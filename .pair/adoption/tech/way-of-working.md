@@ -137,6 +137,12 @@ The per-tier requirements (reviewer count, SLA, checklist depth, whether 🔴 ne
 
 The "Merge" column only bites when `Review enforcement` is `enabled` (above). Disabled — the default — the review runs and reports, and none of these requirements block a merge.
 
+### Regression tests
+
+Keep a targeted regression in its owning module suite when the public interface exposes the fault. Name the condition and expected outcome, and record the issue with the case. Keep real-boundary witnesses in the integration suite that already supplies the boundary and trigger.
+
+Use `regression/<behavior>.replay.<ext>` relative to the owning package or runner directory when reproducing the fault needs separate fixtures, orchestration, or timing. Keep the replay outside ordinary discovery. The [inventory and run guide](../../../docs/testing/regression-inventory.md) records ownership, triggers, and disposition. See the [placement decision](../decision-log/2026-11-26-regression-replay-placement.md).
+
 ### CLI integration test exception (closed)
 
 The temporary exclusion manifest is removed (#742 T-6). Retained real-boundary cases run in the `*.integration.test.ts` / `*.e2e.test.ts` lanes of the quality gate. See [decision record](../decision-log/2026-11-24-cli-integration-test-exception.md).
