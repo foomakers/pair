@@ -288,6 +288,8 @@ export function configureWorkflowRun(
     ...(outcome.plan && { configuration: outcome.plan }),
   }
   if (config.dryRun && !checkConfiguredSkills(services.fs, resolved, resolved.cwd)) return undefined
+  if ((config.verbose || config.dryRun) && outcome.plan === undefined)
+    console.log(`  ${describeEngineResolution(at.engine)}`)
   return resolved
 }
 
@@ -339,16 +341,10 @@ function resumeWorkflow(
 }
 
 /** Validate the workflow and tier declarations before looking up card labels. */
-function reportResolvedWorkflow(
-  config: RunCommandConfig,
-  file: string,
-  checked: Validation,
-  engine: ReturnType<typeof withRunAgentRunner>,
-) {
-  const show = config.verbose || config.dryRun
-  if (show) console.log(`pair run ${basename(file, extname(file))} — ${file}`)
+function reportResolvedWorkflow(config: RunCommandConfig, file: string, checked: Validation) {
+  if (config.verbose || config.dryRun)
+    console.log(`pair run ${basename(file, extname(file))} — ${file}`)
   reportValidation(checked)
-  if (show && checked.workflow) console.log(`  ${describeEngineResolution(engine)}`)
 }
 
 export function resolveWorkflowDefinition(
@@ -374,7 +370,7 @@ export function resolveWorkflowDefinition(
       ? undefined
       : resumeWorkflow(fs, request, source, { main, sources })) ??
     checkWorkflow(fs, project, { cwd, main, sources, engine: engine.engine.id }, source)
-  reportResolvedWorkflow(config, source.file, checked, engine)
+  reportResolvedWorkflow(config, source.file, checked)
   if (checked.workflow === undefined) return undefined
   const workflow = checked.workflow
   const errors = workflowTierErrors({ fs, cwd, main, project })
