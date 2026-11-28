@@ -438,6 +438,10 @@ describe('#701 F-02 retained batch membership', () => {
       for (const dir of fs.readdirSync(join(project, '.pair/working/runs')))
         if (dir.name.startsWith('quick-selection-'))
           fs.rmSync(join(project, '.pair/working/runs', dir.name, 'summary.json'), { force: true })
+      // Simulate a batch interrupted before stable membership was introduced.
+      for (const dir of fs.readdirSync(join(project, '.pair/working/runs')))
+        if (dir.name.startsWith('quick-membership-'))
+          fs.rmSync(join(project, '.pair/working/runs', dir.name), { recursive: true, force: true })
       await handleRunCommand(
         parseRunCommand({ cwd: project, card: '9', config: 'yellow', reconfigure: true }, [
           'quick',
