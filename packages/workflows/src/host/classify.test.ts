@@ -254,7 +254,9 @@ steps:
               verdict: 'changes-requested',
               reportPath: 'review.md',
               reviewedHead: head,
-              findings: [{ id: 'F1', severity: 'Major', title: 'Bug', blocking: true, origin: 'new' }],
+              findings: [
+                { id: 'F1', severity: 'Major', title: 'Bug', blocking: true, origin: 'new' },
+              ],
             }
       return { final: ['```json', JSON.stringify(output), '```'].join('\n') }
     },

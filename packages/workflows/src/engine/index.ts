@@ -1909,7 +1909,16 @@ function withClassifiedPrRisk(
 ): RunStateFile {
   if (kind.name !== 'classify' && kind.name !== 'review') return state
   const tier = kind.name === 'review' ? reviewTier : result['tier']
-  if (outer === undefined || result.status !== 'ok' || typeof tier !== 'string') return state
+  if (outer === undefined || typeof tier !== 'string') return state
+  if (
+    result.status !== 'ok' &&
+    !(
+      kind.name === 'review' &&
+      result.status === 'failed' &&
+      result['verdict'] === 'changes-requested'
+    )
+  )
+    return state
   if (!['green', 'yellow', 'red'].includes(tier)) return state
   const inputs = workflowInputs(state, frozenWorkflow(run), outer)
   const { pr, head } = inputs

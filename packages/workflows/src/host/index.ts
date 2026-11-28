@@ -307,7 +307,10 @@ async function reviewRisk(host: WorkflowHost, step: StepLaunch, result: StepResu
   if (
     step.kind !== 'review' ||
     step.with['classify'] === false ||
-    result.status !== 'ok' ||
+    !(
+      result.status === 'ok' ||
+      (result.status === 'failed' && result['verdict'] === 'changes-requested')
+    ) ||
     typeof step.inputs['pr'] !== 'number' ||
     !host.readPrRiskFloor
   )
