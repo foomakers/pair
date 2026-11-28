@@ -153,6 +153,7 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
 
   it.each([
     { args: [], available: true },
+    { args: ['--setting-sources', 'user'], available: true },
     { args: ['--setting-sources', 'project'], available: false },
     {
       args: ['--settings', '{"enabledPlugins":{"example@market":false}}'],
@@ -160,7 +161,7 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
     },
     { args: ['--settings=./runner-settings.json'], available: false },
   ])(
-    'R764-07 (#674 AC-2/3/5): applies Claude plugin settings for $args',
+    'R764-07/R764-12 (#674 AC-2/3/5): applies Claude settings to a renamed installed plugin skill for $args',
     async ({ args, available }) => {
       const config = join(project, 'claude-config')
       const plugin = join(config, 'plugins/cache/market/example/1.0.0')
@@ -183,7 +184,7 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
         }),
       )
       fs.writeFileSync(
-        join(plugin, 'skills/inspect/SKILL.md'),
+        join(plugin, 'skills/review-folder/SKILL.md'),
         '---\nname: inspect\ndescription: Inspect\n---\n',
       )
       fs.writeFileSync(
@@ -275,14 +276,25 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
       [false, false, false, false, false],
     ],
   ] as const)(
-    'R764-07 (#674 AC-2/3/5): validates the Claude %s inventory',
+    'R764-07/R764-12 (#674 AC-2/3/5): validates the Claude %s inventory',
     async (_mode, source, flags, expected) => {
       vi.stubEnv('CLAUDE_CONFIG_DIR', join(project, 'claude-config'))
       vi.stubEnv('CLAUDE_CODE_SIMPLE', '0')
       vi.stubEnv('CLAUDE_CODE_SAFE_MODE', '0')
       const plugin = './fixtures/local-tools'
-      const manifest = JSON.stringify({ name: 'runner-tools', skills: './extra-skills/' })
+      const manifest = JSON.stringify({
+        name: 'runner-tools',
+        skills: ['./extra-skills/', './standalone-folder'],
+      })
       const inspect = '---\nname: inspect\ndescription: Inspect a fixture\n---\n'
+      const renamedPluginSkills = {
+        'skills/default-folder/SKILL.md': inspect.replace('name: inspect', 'name: default-renamed'),
+        'extra-skills/plugin-folder/SKILL.md': inspect.replace(
+          'name: inspect',
+          'name: plugin-renamed',
+        ),
+        'standalone-folder/SKILL.md': inspect.replace('name: inspect', 'name: standalone-renamed'),
+      }
       fs = new InMemoryFileSystemService(
         {
           [join(project, 'pair.config.json')]: JSON.stringify({
@@ -293,10 +305,18 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
           }),
           [join(project, plugin, '.claude-plugin/plugin.json')]: manifest,
           [join(project, plugin, 'extra-skills/inspect/SKILL.md')]: inspect,
+          ...Object.fromEntries(
+            Object.entries(renamedPluginSkills).map(([path, content]) => [
+              join(project, plugin, path),
+              content,
+            ]),
+          ),
           [join(project, '.claude/skills/project-control/SKILL.md')]:
             '---\nname: project-control\ndescription: Project control\n---\n',
           [join(project, 'claude-config/skills/user-control/SKILL.md')]:
             '---\nname: user-control\ndescription: User control\n---\n',
+          [join(project, 'claude-config/skills/user-folder/SKILL.md')]:
+            '---\nname: user-renamed\ndescription: Renamed user skill\n---\n',
           '/extra-skills/.claude/skills/relative-skill/SKILL.md':
             '---\nname: relative-skill\ndescription: Skill in a relative directory\n---\n',
           '/other-skills/.claude/skills/absolute-skill/SKILL.md':
@@ -311,17 +331,25 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
         const prefix = source === './wrapped.zip' ? 'local-tools/' : ''
         archive.addFile(`${prefix}.claude-plugin/plugin.json`, Buffer.from(manifest))
         archive.addFile(`${prefix}extra-skills/inspect/SKILL.md`, Buffer.from(inspect))
+        for (const [path, content] of Object.entries(renamedPluginSkills)) {
+          archive.addFile(`${prefix}${path}`, Buffer.from(content))
+        }
         await fs.writeFileBinary(join(project, source), archive.toBuffer())
       }
 
       const cases = [
         ['runner-tools:inspect', expected[0]],
+        ['runner-tools:default-renamed', expected[0]],
+        ['runner-tools:plugin-renamed', expected[0]],
+        ['runner-tools:standalone-renamed', expected[0]],
         ['project-control', expected[1]],
         ['user-control', expected[2]],
+        ['user-renamed', expected[2]],
         ['relative-skill', expected[3]],
         ['absolute-skill', expected[4]],
         ['runner-tools:absent', false],
         ['local-tools:inspect', false],
+        ['plugin-renamed', false],
       ] as const
       const steps = cases.map(
         ([skill], index) => `  skill-${index}: { kind: generic, skill: ${skill} }`,
