@@ -98,9 +98,24 @@ describe('#737 T-5 decision authorization', () => {
     const { host, question, row } = await fixture()
     let now = time
     host.now = () => now
-    host.sleep = async ms => { now += ms }
-    host.comments = vi.fn(async () => now >= time + 3000 ? [row] : [])
+    host.sleep = async ms => {
+      now += ms
+    }
+    host.comments = vi.fn(async () => (now >= time + 3000 ? [row] : []))
     expect(await waitForAnswer(host, question)).toBe('clean')
+  })
+
+  it('retains the original reply deadline on resume (F-737-04)', async () => {
+    const { host } = await fixture()
+    let now = time + 30 * 60_000 - 1000
+    host.now = () => now
+    host.sleep = async ms => {
+      now += ms
+    }
+    expect(await waitForAnswer(host, readQuestion(host)!)).toBeUndefined()
+    expect(now).toBe(time + 30 * 60_000)
+    expect(await waitForAnswer(host, readQuestion(host)!)).toBeUndefined()
+    expect(now).toBe(time + 30 * 60_000)
   })
 
   it('matches GitHub logins case-insensitively', async () => {

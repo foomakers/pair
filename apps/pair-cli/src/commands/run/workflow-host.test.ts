@@ -1113,11 +1113,18 @@ ${steps}
     })
     const calls: SpawnIterationInput[] = []
     let response: { result: { content: unknown } } | undefined
+    let now = 0
     await run(
       ['quick'],
       {},
       {},
       {
+        clock: {
+          now: () => now,
+          sleep: async ms => {
+            now += ms
+          },
+        },
         runIteration: async input => {
           calls.push(input)
           if (calls.length === 1)

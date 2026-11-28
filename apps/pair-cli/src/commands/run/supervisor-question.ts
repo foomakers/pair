@@ -181,7 +181,8 @@ export async function waitForAnswer(
   question: Question,
 ): Promise<string | undefined> {
   await postQuestion(host, question)
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const deadline = Date.parse(question.createdAt) + 30 * 60_000
+  while (true) {
     const rows = await host.comments({ id: host.card })
     if (Array.isArray(rows))
       for (const row of rows) {
@@ -198,7 +199,8 @@ export async function waitForAnswer(
           return answer
         }
       }
-    if (attempt < 2) await host.sleep(1000)
+    const remaining = deadline - host.now()
+    if (remaining <= 0) return undefined
+    await host.sleep(Math.min(30_000, remaining))
   }
-  return undefined
 }
