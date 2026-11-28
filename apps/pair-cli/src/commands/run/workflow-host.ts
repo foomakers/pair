@@ -1449,6 +1449,20 @@ export async function handleWorkflowRun(
   return opened === undefined ? 0 : runWithCardLock(config, opened, services, batch?.releases)
 }
 
+function verifyApprovalResume(
+  resolved: Resolved,
+  request: WorkflowRunRequest,
+  runDir: string,
+  fs: FileSystemService,
+): boolean {
+  if (request.flagAnswer === undefined) return false
+  const saved = savedWorkflow(request, runDir, fs)
+  if (saved?.state.workflow.name !== resolved.workflow.name)
+    throw new Error('No parked workflow for this card')
+  parkedApproval({ request, runDir }, fs)
+  return true
+}
+
 async function openCard(
   { config, resolved }: { config: RunCommandConfig; resolved: Resolved },
   request: WorkflowRunRequest,
@@ -1467,13 +1481,8 @@ async function openCard(
     console.log('  Run: already complete — nothing to do. Pass --restart to start over.')
     return undefined
   }
-  const answering = batch === undefined && request.flagAnswer !== undefined
-  if (answering) {
-    const saved = savedWorkflow(request, runDir, services.fs)
-    if (saved?.state.workflow.name !== resolved.workflow.name)
-      throw new Error('No parked workflow for this card')
-    parkedApproval({ request, runDir }, services.fs)
-  }
+  const answering =
+    batch === undefined && verifyApprovalResume(resolved, request, runDir, services.fs)
   if (
     batch === undefined &&
     !answering &&
