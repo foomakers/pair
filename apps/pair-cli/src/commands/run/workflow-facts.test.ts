@@ -44,6 +44,7 @@ const fixture = {
     | number
     | { contexts?: string[]; checks?: { context: string; app_id?: number }[] },
   branchProtected: false,
+  alignmentStrict: true,
   rules: [] as object[],
   actionRuns: [] as object[],
   machine: '',
@@ -60,11 +61,18 @@ const fixture = {
 }
 
 function respondChecks(endpoint: string) {
+  if (endpoint.includes('/compare/'))
+    return json({ base_commit: { sha: 'b'.repeat(40) }, behind_by: 1 })
+  if (
+    endpoint.endsWith('/branches/release%2Fnext/protection/required_status_checks') &&
+    github.alignmentStrict !== undefined
+  )
+    return json({ strict: github.alignmentStrict, contexts: [] })
   if (endpoint.endsWith('/branches/release%2Fnext/protection/required_status_checks'))
     return typeof github.required === 'number' ? httpError(github.required) : json(github.required)
   if (endpoint.includes('/rules/branches/release%2Fnext?')) return json(github.rules)
   if (endpoint.endsWith('/branches/release%2Fnext'))
-    return json({ protected: github.branchProtected })
+    return json({ protected: github.branchProtected, commit: { sha: 'b'.repeat(40) } })
   if (endpoint.includes('/actions/runs?')) return json({ workflow_runs: github.actionRuns })
   if (endpoint.includes('/actions/variables?')) return ok(github.machine)
   const commit = `/commits/${github.head}`
@@ -178,6 +186,17 @@ const facts = (cwd: string, checks: readonly string[] = []) =>
 it.each(['fetch', 'push'] as const)('refuses a different origin %s repository', async which => {
   if (which === 'fetch') github.remoteUrl = 'https://github.com/other/pair.git'
   else github.pushUrl = 'git@github.com:other/pair.git'
+  await expect(
+    workflowOperation(() => scripts, dir, {
+      action: 'pr-alignment',
+      card: '726',
+      data: { expectedHead: sha },
+    }),
+  ).rejects.toThrow()
+})
+
+it('refuses alignment when the latest base policy no longer requires it (F3)', async () => {
+  github.alignmentStrict = false
   await expect(
     workflowOperation(() => scripts, dir, {
       action: 'pr-alignment',
