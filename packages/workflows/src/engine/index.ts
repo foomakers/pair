@@ -1,7 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { readResult } from '../dispatch'
-import type { Diagnosis, FaultAttempt, StepFaults } from '../diagnosis'
+import {
+  ENGINE_CREDITS_EXHAUSTED,
+  LOOP_CONDITION_FAULT,
+  isCreditExhausted,
+  type Diagnosis,
+  type FaultAttempt,
+  type StepFaults,
+} from '../diagnosis'
 import {
   addressedSteps,
   assignmentFor,
@@ -10,6 +17,9 @@ import {
   escalationAction,
   firstWordBeyond,
   parseWorkflow,
+  untilMax,
+  untilOnMax,
+  untilStep,
   type CardState,
   type ContextMode,
   type EscalationRule,
@@ -54,6 +64,7 @@ export interface RunDirectory {
   readonly dir: string
   /** Observes explicit escalation and loop exhaustion after the engine saves the outcome. */
   readonly observeOutcome?: (outcome: EngineOutcome) => void
+  readonly evaluateUntil?: UntilEvaluator
   readonly supervise?: (event: SupervisorEvent) => Promise<unknown>
 }
 
@@ -99,7 +110,7 @@ export type EngineOutcome = {
       readonly status: 'exhausted'
       readonly round: number
       readonly rule?: EscalationRule
-      readonly reason: 'loop-max'
+      readonly reason: 'loop-max' | 'loop-condition'
     }
 )
 
@@ -187,6 +198,8 @@ export interface LoopRecord {
   readonly exhausted?: boolean
   readonly grants?: readonly { readonly rounds: number; readonly by: string; readonly at: string }[]
   readonly untilResult?: Readonly<Record<string, unknown>>
+  readonly untilHistory?: readonly LoopObservation[]
+  readonly untilHistoryOffset?: number
   /** The last completed child survives resets of the current round's step records. */
   readonly lastChild?: StepExecutionIdentity & { readonly id: string; readonly round: number }
 }
@@ -416,11 +429,11 @@ const configurationRecord = (c: NonNullable<StartOptions['configuration']>) => (
 })
 
 function loopMax(text: string | undefined, step: Step): number {
-  if (text === undefined) return step.max ?? 1
+  if (text === undefined) return untilMax(step) ?? 1
   const parsed = parseFrozenConfiguration(text, 'configuration.yaml')
   if (parsed.configuration === undefined)
     throw new Error('run-state-unreadable: frozen configuration is invalid')
-  return parsed.configuration.steps?.[step.id]?.max ?? step.max ?? 1
+  return parsed.configuration.steps?.[step.id]?.max ?? untilMax(step) ?? 1
 }
 
 export interface Started {
@@ -468,10 +481,10 @@ async function reconfigured(
   const loops = Object.fromEntries(
     Object.entries(state.loops ?? {}).map(([id, loop]) => {
       const step = frozenWorkflow(run).steps.find(one => one.id === id)
-      return [
-        id,
-        { ...loop, max: step === undefined ? loop.max : loopMax(configuration.text, step) },
-      ]
+      if (step === undefined) return [id, loop]
+      const configuredMax = loopMax(configuration.text, step)
+      const activeGrant = !loop.exhausted && (loop.grants?.length ?? 0) > 0
+      return [id, { ...loop, max: activeGrant ? Math.max(loop.max, configuredMax) : configuredMax }]
     }),
   )
   return {
@@ -516,6 +529,7 @@ function withMoreRounds(
         round: loop.round + 1,
         max: loop.round + options.moreRounds,
         exhausted: false,
+        untilHistoryOffset: loop.untilHistory?.length ?? 0,
         grants,
       },
     },
@@ -542,7 +556,7 @@ export function stoppedLoop(workflow: Workflow, state: RunStateFile) {
   if (step?.kind !== 'loop') return undefined
   const loop = state.loops?.[step.id]
   if (!loop?.exhausted) return undefined
-  const run = haltFor(step, state.steps[step.id]?.state)
+  const run = haltFor(step, state.steps[step.id]?.state, state.steps[step.id]?.reason)
   return run === undefined ? undefined : { step, loop, run }
 }
 
@@ -568,6 +582,7 @@ function settledStatus(
   state: RunStateFile,
 ): 'failed' | 'parked' | 'complete' | undefined {
   if (Object.values(state.steps).some(step => step.reason === 'supervisor-kill')) return 'failed'
+  if (processPause(state) !== undefined) return undefined
   const exhausted = stoppedLoop(workflow, state)
   if (exhausted !== undefined) return exhausted.run
   return runIsDone(workflow, state) &&
@@ -755,16 +770,25 @@ function reopenedSteps(
     Object.entries(state.steps).map(([id, saved]) => {
       const step = steps.get(id)
       const child = !topLevel.has(id)
-      if (saved.state === 'ok') return [id, saved]
-      if (
-        saved.state !== 'skipped' &&
-        (saved.state !== 'failed' || !retryFailedSteps.has(id)) &&
-        step !== undefined &&
-        (child ? childSettled(step, saved.state) : stepSettled(step, saved.state))
-      )
-        return [id, saved]
+      if (preserveOnResume(saved, step, child, retryFailedSteps.has(id))) return [id, saved]
       return [id, reopenStep(run, saved, child ? undefined : step, step?.retries)]
     }),
+  )
+}
+
+function preserveOnResume(
+  saved: StepRecord,
+  step: Step | undefined,
+  child: boolean,
+  retry: boolean,
+) {
+  if (pausesForProcess(saved.reason)) return false
+  if (saved.state === 'ok') return true
+  return (
+    saved.state !== 'skipped' &&
+    (saved.state !== 'failed' || !retry) &&
+    step !== undefined &&
+    (child ? childSettled(step, saved.state) : stepSettled(step, saved.state))
   )
 }
 
@@ -930,8 +954,8 @@ export function stepSettled(step: Step, status: StepState | undefined): boolean 
 const retryContinuedFailure = (step: Step, status: StepState | undefined): boolean =>
   status === 'failed' && stepSettled(step, status)
 
-function haltFor(step: Step, status: StepState | undefined): Halt | undefined {
-  return status === 'exhausted' && step['on-max'] === 'fail'
+function haltFor(step: Step, status: StepState | undefined, reason?: string): Halt | undefined {
+  return status === 'exhausted' && reason !== 'loop-condition' && untilOnMax(step) === 'fail'
     ? 'failed'
     : HALTED[status ?? 'pending']
 }
@@ -941,8 +965,10 @@ const childSettled = (child: Step, status: StepState | undefined): boolean =>
   stepSettled(child, status) || (status === 'failed' && child.escalate?.failed === undefined)
 
 /** The state of a run with nothing left to launch: the last step decides. */
-const finalState = (state: RunStateFile, steps: readonly Step[]): 'failed' | 'done' =>
-  state.steps[steps[steps.length - 1]?.id ?? '']?.state === 'failed' ? 'failed' : 'done'
+const finalState = (state: RunStateFile, steps: readonly Step[]): 'failed' | 'done' | 'parked' => {
+  if (processPause(state) !== undefined) return 'parked'
+  return state.steps[steps[steps.length - 1]?.id ?? '']?.state === 'failed' ? 'failed' : 'done'
+}
 
 const pick = (produced: Record<string, unknown>, kind: KindName): Record<string, unknown> => {
   const declared = fieldsOf(kindByName[kind].inputs)
@@ -981,11 +1007,29 @@ export function stoppedApproval(workflow: Workflow, state: RunStateFile): string
     : undefined
 }
 
+function pausesForProcess(reason: unknown): boolean {
+  return reason === ENGINE_CREDITS_EXHAUSTED || reason === LOOP_CONDITION_FAULT
+}
+
+function processPause(state: RunStateFile) {
+  return Object.values(state.steps).find(step => pausesForProcess(step.reason))
+}
+
 function haltAt(state: RunStateFile, step: Step, approval?: string): Halt | undefined {
-  const halted = step.id === approval ? undefined : haltFor(step, state.steps[step.id]?.state)
+  if (processPause(state) !== undefined) return 'parked'
+  const halted =
+    step.id === approval
+      ? undefined
+      : haltFor(step, state.steps[step.id]?.state, state.steps[step.id]?.reason)
   if (halted !== undefined || step.kind !== 'loop') return halted
   const { child, id } = loopChild(state, step)
   return id === approval ? undefined : haltFor(child, state.steps[id]?.state)
+}
+
+/** Observe the frozen workflow without reserving a step or writing the checkpoint. */
+export function checkpointCanResume(workflow: Workflow, state: RunStateFile): boolean {
+  const step = workflow.steps.find(one => !stepSettled(one, state.steps[one.id]?.state))
+  return step !== undefined && haltAt(state, step) === undefined
 }
 
 const gatesOf = (step: Step) => (step.gates ? { gates: step.gates } : {})
@@ -997,6 +1041,9 @@ const agentOptionsOf = (step: Step) => ({
   ...(step.prompt !== undefined && { prompt: step.prompt }),
   ...(step['prompt-at'] !== undefined && { promptAt: step['prompt-at'] }),
 })
+
+const creditAwareBudget = (fault: Diagnosis, budget: number) =>
+  isCreditExhausted(fault) ? 0 : budget
 
 /** Keep process faults before moving on to the next launch or settling the step. */
 export async function recordFault(
@@ -1019,7 +1066,7 @@ export async function recordFault(
       ...(round !== undefined && { round }),
     },
   ]
-  const remaining = previous.remainingRetries ?? step.retries ?? 0
+  const remaining = creditAwareBudget(diagnosis, previous.remainingRetries ?? step.retries ?? 0)
   const executions = remaining > 0 ? attempt + 1 : attempt
   const remainingRetries = Math.max(remaining - 1, 0)
   await writeState(run, {
@@ -1294,7 +1341,11 @@ async function checkWhen(
   }
   const recorded = { ...state.steps, [id]: entry }
   const progress: Progress = inLoop
-    ? advanceLoop({ state, outer: step, child: target, status: 'ok', outputs: {} }, recorded)
+    ? await advanceLoop(
+        { state, outer: step, child: target, status: 'ok', outputs: {} },
+        recorded,
+        run.evaluateUntil,
+      )
     : { steps: recorded, loops: state.loops }
   await writeState(run, {
     ...state,
@@ -1438,36 +1489,52 @@ function observeExhaustion(run: RunDirectory, { exhaustion }: Progress): void {
   if (exhaustion !== undefined) run.observeOutcome?.(exhaustion)
 }
 
+function exhaustLoop(
+  { state, outer, outputs }: Pick<Advance, 'state' | 'outer' | 'outputs'>,
+  { steps, loops }: Progress,
+  loop: NonNullable<RunStateFile['loops']>[string],
+  condition: boolean,
+): Progress {
+  const outerId = outer.id
+  const reason = condition ? 'loop-condition' : 'loop-max'
+  const summary = condition
+    ? `loop ${outerId} matched an escalation condition`
+    : `loop ${outerId} reached ${loop.max} rounds`
+  const rule = explicitEscalation(outer, 'exhausted')
+  return {
+    steps: {
+      ...steps,
+      [outerId]: {
+        state: 'exhausted',
+        outputs: mergeOutputs(loop.untilResult, state.latest, outputs),
+        reason,
+        summary,
+      },
+    },
+    loops: { ...loops, [outerId]: { ...loop, exhausted: true } },
+    exhaustion: {
+      id: outerId,
+      status: 'exhausted',
+      round: loop.round,
+      reason,
+      summary,
+      ...(rule !== undefined && { rule }),
+    },
+  }
+}
+
 /** The round is over and the loop goes on: max stops it, otherwise the children run again. */
-function closeRound({ state, outer, outputs }: Advance, { steps, loops }: Progress): Progress {
+function closeRound(
+  { state, outer, outputs }: Advance,
+  { steps, loops }: Progress,
+  condition = false,
+): Progress {
   const outerId = outer.id
   const loop = loops?.[outerId]
   if (loop === undefined) throw new Error(`run-state-unreadable: loop ${outerId} has no round`)
-  if (loop.round >= loop.max) {
-    const reason = 'loop-max'
-    const summary = `loop ${outerId} reached ${loop.max} rounds`
-    const rule = explicitEscalation(outer, 'exhausted')
-    return {
-      steps: {
-        ...steps,
-        [outerId]: {
-          state: 'exhausted',
-          outputs: mergeOutputs(loop.untilResult, state.latest, outputs),
-          reason,
-          summary,
-        },
-      },
-      loops: { ...state.loops, [outerId]: { ...loop, exhausted: true } },
-      exhaustion: {
-        id: outerId,
-        status: 'exhausted',
-        round: loop.round,
-        reason,
-        summary,
-        ...(rule !== undefined && { rule }),
-      },
-    }
-  }
+  if (condition || loop.round >= loop.max)
+    return exhaustLoop({ state, outer, outputs }, { steps, loops }, loop, condition)
+
   return {
     steps: {
       ...steps,
@@ -1482,7 +1549,7 @@ function closeRound({ state, outer, outputs }: Advance, { steps, loops }: Progre
         ]),
       ),
     },
-    loops: { ...state.loops, [outerId]: { ...loop, round: loop.round + 1 } },
+    loops: { ...loops, [outerId]: { ...loop, round: loop.round + 1 } },
   }
 }
 
@@ -1497,7 +1564,7 @@ function withLoopResult(
     ...state.loops,
     [outer.id]: {
       ...loop,
-      ...(child.id === outer.until && { untilResult: outputs }),
+      ...(child.id === untilStep(outer) && { untilResult: outputs }),
       ...(settled &&
         saved?.outputs !== undefined && {
           lastChild: { id: child.id, round: loop.round, ...executionOf(saved) },
@@ -1506,25 +1573,113 @@ function withLoopResult(
   }
 }
 
-/** A loop child finished: the loop is done, loops back to the next round, or stops at max. */
-function advanceLoop(a: Advance, recorded: Record<string, StepRecord>): Progress {
-  const { state, outer, child, status, outputs } = a
+export interface LoopObservation {
+  readonly round: number
+  readonly status: StepStatus
+  readonly outputs: Readonly<Record<string, unknown>>
+}
+
+export interface LoopPromptContext {
+  readonly prompt: string
+  readonly current: LoopObservation
+  readonly history: readonly LoopObservation[]
+  readonly inputs: Readonly<Record<string, unknown>>
+}
+
+type UntilEvaluator = (context: LoopPromptContext) => Promise<boolean>
+
+async function evaluateConditions(
+  until: Exclude<Step['until'], string | undefined>,
+  context: Omit<LoopPromptContext, 'prompt'>,
+  evaluate: UntilEvaluator | undefined,
+) {
+  for (const clause of until.condition) {
+    if ('when' in clause) {
+      const { output, equals } = clause.when
+      const value = output === 'status' ? context.current.status : context.current.outputs[output]
+      if (value !== undefined && Object.is(value, equals)) return clause.do
+    } else {
+      if (evaluate === undefined)
+        throw new Error('loop-condition: this host cannot evaluate prompts')
+      const answer = await evaluate({ ...context, prompt: clause.prompt })
+      if (typeof answer !== 'boolean')
+        throw new Error('loop-condition: expected a boolean decision')
+      if (answer) return clause.do
+    }
+  }
+  return undefined
+}
+
+/** A loop child finished: the loop is done, loops back to the next round, or stops. */
+async function advanceLoop(
+  a: Advance,
+  recorded: Record<string, StepRecord>,
+  evaluate: UntilEvaluator | undefined,
+): Promise<Progress> {
+  const { outer, child, status } = a
   const settled = childSettled(child, status)
   const loops = withLoopResult(a, recorded[`${outer.id}/${child.id}`], settled)
-  const progress = { steps: recorded, loops }
+  const progress: Progress = { steps: recorded, loops }
   if (!settled) return progress
-  if (child.id === outer.until) {
-    if (status === 'ok')
-      return {
-        steps: {
-          ...recorded,
-          [outer.id]: { state: 'ok', outputs: mergeOutputs(state.latest, outputs) },
-        },
-        loops,
-      }
-  } else if (status === 'failed' && explicitEscalation(child, status) === undefined)
+  if (child.id === untilStep(outer)) return advanceUntil(a, progress, evaluate)
+  if (status === 'failed' && explicitEscalation(child, status) === undefined)
     return closeRound(a, progress)
-  return outer.steps?.at(-1)?.id === child.id ? closeRound(a, progress) : progress
+  return advanceChild(a, progress)
+}
+
+function advanceChild(a: Advance, progress: Progress): Progress {
+  return a.outer.steps?.at(-1)?.id === a.child.id ? closeRound(a, progress) : progress
+}
+
+async function observeUntil(
+  { state, status, outputs }: Advance,
+  loop: NonNullable<RunStateFile['loops']>[string],
+  extended: Exclude<Step['until'], string>,
+  evaluate: UntilEvaluator | undefined,
+) {
+  const current = { round: loop.round, status, outputs }
+  const history = loop.untilHistory ?? []
+  const decision = extended
+    ? await evaluateConditions(
+        extended,
+        { current, history: history.slice(loop.untilHistoryOffset), inputs: state.latest ?? {} },
+        evaluate,
+      )
+    : status === 'ok'
+      ? 'complete'
+      : undefined
+  return {
+    decision,
+    observed: {
+      ...loop,
+      untilResult: outputs,
+      ...(extended && { untilHistory: [...history, current] }),
+    },
+  }
+}
+
+async function advanceUntil(
+  a: Advance,
+  progress: Progress,
+  evaluate: UntilEvaluator | undefined,
+): Promise<Progress> {
+  const { state, outer, outputs } = a
+  const loop = progress.loops?.[outer.id]
+  if (loop === undefined) throw new Error(`run-state-unreadable: loop ${outer.id} has no round`)
+  const extended = typeof outer.until === 'object' ? outer.until : undefined
+  const { decision, observed } = await observeUntil(a, loop, extended, evaluate)
+  progress.loops = { ...progress.loops, [outer.id]: observed }
+  if (decision === 'escalate') return closeRound(a, progress, true)
+  if (decision === 'complete')
+    return {
+      ...progress,
+      steps: {
+        ...progress.steps,
+        [outer.id]: { state: 'ok', outputs: mergeOutputs(state.latest, outputs) },
+      },
+    }
+  if (extended && loop.round >= loop.max) return closeRound(a, progress)
+  return advanceChild(a, progress)
 }
 
 /** The step `stepId` names (`id` or `loop/id`), with its loop; a loop itself is not launchable. */
@@ -1621,6 +1776,7 @@ function recordOf(
 type RecordOptions = StepExecutionIdentity & {
   readonly output?: string | undefined
   readonly invalidatePendingSuccess?: boolean | undefined
+  readonly evaluateUntil?: UntilEvaluator
   readonly attempt?: number | undefined
 }
 
@@ -1833,6 +1989,10 @@ function stopKilledLoop(progress: Progress, action: string | undefined, outer: S
     progress.steps[outer.id] = { state: 'failed', reason: 'supervisor-kill' }
 }
 
+function shouldAdvanceLoop(reason: string | undefined, childId: string | undefined, outer: Step | undefined) {
+  return !pausesForProcess(reason) && childId !== undefined && outer?.kind === 'loop'
+}
+
 /**
  * Records the result of a step: validated against its kind (a result that breaks the contract is
  * recorded `failed`, `invalid-result`), written to `steps/<id>/result.json`, then to `state.json`.
@@ -1870,10 +2030,11 @@ export async function record(
     ...retryAfter(status, previous, invalidatePendingSuccess),
   }
   const progress: Progress =
-    childId !== undefined && outer?.kind === 'loop'
-      ? advanceLoop(
+    shouldAdvanceLoop(settled.reason, childId, outer) && outer?.kind === 'loop'
+      ? await advanceLoop(
           { state, outer, child: step, status, outputs },
           { ...state.steps, [stepId]: entry },
+          options.evaluateUntil ?? run.evaluateUntil,
         )
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
   const directive = await superviseOutcome(run, state, stepId, settled)
