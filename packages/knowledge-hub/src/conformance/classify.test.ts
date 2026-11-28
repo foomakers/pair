@@ -105,6 +105,22 @@ describe('/refine-story composes classify in refinement context (AC1 — #233)',
   }
 })
 
+// #713 AC-3/6: autonomous refinement must not instruct a label write when disabled.
+describe('refine-story autonomous classification contract (#713)', () => {
+  it.each([
+    ['dataset', REFINE_DATASET],
+    ['mirror', REFINE_MIRROR],
+  ])('%s makes autonomous risk label output conditional on classification', (_label, content) => {
+    const paragraph = content.split('\n').find(line => line.includes('For an unattended workflow'))
+    expect(paragraph).toMatch(
+      /classif(?:y|ication)[^.]*(?:false|disabled)[^.]*(?:no|omit|skip)[^.]*risk/i,
+    )
+    expect(paragraph).toMatch(
+      /classif(?:y|ication)[^.]*(?:true|enabled|default)[^.]*(?:apply|read)[^.]*risk/i,
+    )
+  })
+})
+
 describe('/review composes classify in review context (AC3 — #233)', () => {
   for (const [label, content, skillRef] of [
     ['dataset', REVIEW_DATASET, '/classify'],

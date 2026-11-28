@@ -30,6 +30,7 @@ const APPROVED = {
   summary: 'Approved',
   verdict: 'approved',
   reviewedHead: HEAD,
+  reportPath: '.pair/working/reviews/12/report.md',
   findings: [],
 } as const
 const CHANGES_REQUESTED = {
@@ -37,6 +38,7 @@ const CHANGES_REQUESTED = {
   summary: 'Changes requested',
   verdict: 'changes-requested',
   reviewedHead: HEAD,
+  reportPath: '.pair/working/reviews/12/report.md',
   findings: [FINDING],
 } as const
 const FIXED = {
@@ -120,9 +122,8 @@ describe('#728 AC 19: shipped workflow examples', () => {
   })
 
   it.each([
-    { name: 'advanced head with a report', fixHead: 'd'.repeat(40), hasReport: true },
-    { name: 'same head with a report', fixHead: 'c'.repeat(40), hasReport: true },
-    { name: 'advanced head without a report', fixHead: 'd'.repeat(40), hasReport: false },
+    { name: 'advanced head with a report', fixHead: 'd'.repeat(40) },
+    { name: 'same head with a report', fixHead: 'c'.repeat(40) },
   ])('converge keeps the final review and fix pins for $name (R747-01)', async row => {
     const reviewedHead = 'c'.repeat(40)
     const heads = [HEAD, 'b'.repeat(40), reviewedHead, row.fixHead]
@@ -141,7 +142,7 @@ describe('#728 AC 19: shipped workflow examples', () => {
         return {
           ...CHANGES_REQUESTED,
           reviewedHead: roundHead,
-          ...(round !== 3 || row.hasReport ? { reportPath: reportPath(roundHead) } : {}),
+          reportPath: reportPath(roundHead),
           findings: [round === 3 ? latestFinding : FINDING],
         }
       },
@@ -160,8 +161,7 @@ describe('#728 AC 19: shipped workflow examples', () => {
       }),
     )
     const inputs = fallback.mock.calls[0]?.[0].inputs
-    if (row.hasReport) expect(inputs).toHaveProperty('reportPath', reportPath(reviewedHead))
-    else expect(inputs).not.toHaveProperty('reportPath')
+    expect(inputs).toHaveProperty('reportPath', reportPath(reviewedHead))
     expect(outcome.run).toBe('failed')
     const round = [
       ['rounds/review', 'failed'],

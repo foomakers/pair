@@ -54,6 +54,56 @@ describe('refinement kinds (#678 AC-1 and AC-9)', () => {
     if (question !== undefined) expect(result.last?.summary).toBe(question)
   })
 
+  // #713 AC-3/6: disabling classification must work on an unlabeled card.
+  it.each([
+    [', with: { mode: autonomous, classify: false }', undefined, [], 'done'],
+    [', with: { mode: autonomous, classify: false }', 'risk:green', [], 'done'],
+    [', with: { mode: autonomous }', 'risk:green', ['risk:green'], 'done'],
+    [', with: { mode: autonomous }', 'risk:green', [], 'failed'],
+    [', with: { mode: autonomous }', undefined, [], 'failed'],
+  ] as const)(
+    'confirms classification option %s with risk %s',
+    async (options, riskTag, labels, outcome) => {
+      const files = createMemoryFiles()
+      await start({ dir, files }, source(options), { card: '12' })
+      let boardStatus = 'Draft'
+      const result = await runSteps(
+        {
+          files,
+          style: 'instruction',
+          isSafeText: () => true,
+          async launch(step) {
+            const outputs =
+              step.kind === 'refine-story'
+                ? { openQuestions: [], ...(riskTag === undefined ? {} : { riskTag }) }
+                : { tasks: 1 }
+            return {
+              final:
+                '```json\n' +
+                JSON.stringify({ status: 'ok', summary: 'Prepared', boardStatus, ...outputs }) +
+                '\n```',
+            }
+          },
+          async readResultFacts() {
+            return {
+              card: {
+                boardStatus,
+                labels,
+                body: '## Acceptance Criteria\n\n## Technical Analysis\n\n## Assumptions\n\n## Task Breakdown\n\n- [ ] **T-1**: Verify',
+              },
+            }
+          },
+          async confirmState(target) {
+            boardStatus = target
+          },
+        },
+        dir,
+      )
+      expect(result.run).toBe(outcome)
+      if (outcome === 'done') expect(boardStatus).toBe('Ready')
+    },
+  )
+
   it('sets Ready on successful refinement by default and respects overrides', () => {
     expect(cardStateOf({ kind: 'refine-story' })).toEqual({ state: 'Ready', when: 'end' })
     expect(cardStateOf({ kind: 'refine-story', state: 'Review' })).toEqual({
