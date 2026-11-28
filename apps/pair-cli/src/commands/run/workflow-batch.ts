@@ -19,7 +19,7 @@ import { mainCheckoutOrCwd } from './cycle-wiring'
 import { isInterrupted, whileInterruptible } from './interrupt'
 import { runPool } from './workflow-pool'
 import { inPooledCard } from './pooled-card'
-import { savedWorkflow } from './workflow-saved-state'
+import { savedRunState, savedWorkflow } from './workflow-saved-state'
 import {
   matchesWorkflowCard,
   pendingWorkflowCard,
@@ -285,6 +285,8 @@ function selectionScope(
     const pastStatus =
       !request.restart &&
       member !== undefined &&
+      run !== undefined &&
+      savedRunState({ card: id, restart: false }, run.dir, fs)?.workflow.name === workflow &&
       ((memberDirectory === directory && completed.has(id)) || fs.existsSync(member))
     return { run, done, pastStatus }
   }
