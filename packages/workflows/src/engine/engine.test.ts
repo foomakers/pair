@@ -1478,6 +1478,59 @@ steps:
     expect(retry).toBeUndefined()
   })
 
+  it('charges a permitted alignment retry before launch (F4, AC6)', async () => {
+    const run = open()
+    const text = source.text
+      .replace('skill: my-skill', 'skill: my-skill\n    retries: 1')
+      .replace('max: 1, on-max', 'max: 2, on-max')
+    await start(run, { ...source, text }, { card: '627' })
+    await next(run)
+    await record(run, 'implement', IMPLEMENTED)
+    await next(run)
+    await record(run, 'rounds/review', REVIEWED)
+    const launch = (await next(run)).ready[0]!
+    expect(
+      await recordFault(run, launch, {
+        kind: 'crash',
+        detail: 'crash',
+        exitCode: 1,
+        signal: null,
+        elapsedMs: 1,
+        stderrTail: [],
+      }),
+    ).toMatchObject({ attempt: 2 })
+    expect(JSON.parse(run.files.readFileSync(`${DIR}/state.json`)).returns.align).toBe(2)
+  })
+
+  it('does not retry a fix beyond its launch limit (F4, AC6)', async () => {
+    const run = open()
+    const text = source.text.replace('fix: { kind: fix }', 'fix: { kind: fix, retries: 1 }')
+    await start(run, { ...source, text }, { card: '627' })
+    await next(run)
+    await record(run, 'implement', IMPLEMENTED)
+    await next(run)
+    await record(run, 'rounds/review', failedReview)
+    await next(run)
+    await record(run, 'rounds/fix', fixed)
+    await next(run)
+    await record(run, 'rounds/review', REVIEWED)
+    await next(run)
+    await record(run, 'align', aligned)
+    await next(run)
+    await record(run, 'rounds/review', failedReview)
+    const fix = (await next(run)).ready[0]!
+    expect(
+      await recordFault(run, fix, {
+        kind: 'crash',
+        detail: 'crash',
+        exitCode: 1,
+        signal: null,
+        elapsedMs: 1,
+        stderrTail: [],
+      }),
+    ).toBeUndefined()
+  })
+
   it('returns to validation and preserves spent fixes after resume (AC1, AC6)', async () => {
     const run = await readyForAlignment(true)
     await record(run, 'align', aligned)

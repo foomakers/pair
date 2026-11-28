@@ -1078,11 +1078,21 @@ export async function recordFault(
       ...(round !== undefined && { round }),
     },
   ]
-  const remaining = creditAwareBudget(diagnosis, previous.remainingRetries ?? step.retries ?? 0)
+  const parent = step.id.includes('/') ? step.id.split('/')[0] : undefined
+  const loop = parent ? state.loops?.[parent] : undefined
+  const route = frozenWorkflow(run).steps.find(item => item.id === step.id)?.return
+  const limited =
+    (route !== undefined && (state.returns?.[step.id] ?? 0) >= route.max) ||
+    (step.kind === 'fix' && loop?.validationReturn && (loop.fixLaunches ?? 0) >= loop.max - 1)
+  const remaining = limited
+    ? 0
+    : creditAwareBudget(diagnosis, previous.remainingRetries ?? step.retries ?? 0)
   const executions = remaining > 0 ? attempt + 1 : attempt
   const remainingRetries = Math.max(remaining - 1, 0)
   await writeState(run, {
     ...state,
+    ...(remaining > 0 && route ? chargeReturn(run, state, step.id) : {}),
+    ...(remaining > 0 && parent && loop ? chargeFix(state, step.kind, { id: parent }) : {}),
     steps: { ...state.steps, [step.id]: { ...previous, executions, attempts, remainingRetries } },
   })
   return remaining > 0 ? { ...step, attempt: executions } : undefined
