@@ -182,12 +182,26 @@ describe('#701 F-02 retained batch membership', () => {
   })
 
   it('F-14 keeps a closed unmerged batch prerequisite blocking its dependent', async () => {
-    write('.pair/adoption/tech/workflows/quick.yaml', QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'))
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'),
+    )
     let closed = false
     const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
-      cards: ['9', '10'].map(id => ({ id, title: id, body: '', labels: [], status: 'Ready', boardState: 'Ready', closed: closed && id === '9', prerequisites: id === '10' ? ['9'] : [] })),
+      cards: ['9', '10'].map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: [],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: closed && id === '9',
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
     })
-    const parked = { 'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }) }
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
     const command = parseRunCommand({ cwd: project, root: '1' }, ['quick'])
     await handleRunCommand(command, fs, deps(parked, { readSelection }))
     closed = true

@@ -157,13 +157,13 @@ function summaryDirectory(
   return join(runs, `${workflow}-selection-${scope}`)
 }
 
-function completedFromSummary(fs: Services['fs'], summary: string): Set<string> {
-  if (!fs.existsSync(summary)) return new Set()
+function priorFromSummary(fs: Services['fs'], summary: string): BatchOutcome[] {
+  if (!fs.existsSync(summary)) return []
   try {
     const saved = JSON.parse(fs.readFileSync(summary)) as { cards: BatchOutcome[] }
-    return new Set(saved.cards.filter(isCompleted).map(card => card.id))
+    return saved.cards
   } catch {
-    return new Set()
+    return []
   }
 }
 
@@ -286,7 +286,9 @@ function selectionScope(
   const directory = directoryOf(selectedStatus(select, configured, flags))
   const summary = join(directory, 'summary.json')
   const members = new Map<string, string>()
-  const completed = completedFromSummary(fs, summary)
+  const previous = priorFromSummary(fs, summary)
+  const completed = new Set(previous.filter(isCompleted).map(card => card.id))
+  const parked = new Set(previous.filter(card => card.outcome === 'parked').map(card => card.id))
   const runId = batchRunId(request, workflow)
   const runOf = (id: string) =>
     request.restart ? undefined : { files: fs, dir: join(runs, runId(id)), workflow, main }
@@ -309,7 +311,7 @@ function selectionScope(
       })
     return { run, done, pastStatus }
   }
-  return { summary, members, stateFor }
+  return { summary, members, stateFor, parked }
 }
 
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
@@ -328,9 +330,11 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const configured = base?.configuration.select
   const flags = flagsOf(request, assignee)
   const invocationSelection = effectiveSelection(undefined, undefined, flags)
-  const { stateFor, summary, members } = selectionScope(input, resolved, configured, flags)
+  const { stateFor, summary, members, parked } = selectionScope(input, resolved, configured, flags)
   const { order } = effectiveSelection(select, configured)
   const candidates = selectCards(cards, order, card => {
+    if (card.closed && parked.has(card.id) && !request.restart)
+      return { id: card.id, outcome: 'parked', reason: 'closed without confirmed merge' }
     let cardSelection = configured
     if (tiered && !card.closed && card.error === undefined) {
       const outcome = batchConfiguration(input, resolved, runId, card)
