@@ -874,6 +874,9 @@ function supervisorSource(run: Launch) {
   return locateWorkflow(services.fs, resolved, resolved.workflow.supervisor!.uses)
 }
 
+const supervisorAutonomy = (engine: EngineDefinition): readonly string[] =>
+  engine.id === 'codex' ? ['--sandbox', 'workspace-write'] : ['--permission-mode', 'default']
+
 function supervisorLaunchInput(
   run: Launch,
   opened: Opened,
@@ -890,7 +893,7 @@ function supervisorLaunchInput(
     base: {
       engine,
       cwd: run.worktree,
-      autonomyArgs: policy.autonomyArgs,
+      autonomyArgs: supervisorAutonomy(engine),
       mcpArgs: supervisorMcpArgs(engine, endpoint),
       model: entry?.model,
       effort: entry?.effort,
@@ -992,6 +995,22 @@ async function finishSupervisorLaunch(
 const supervisorTimeout = (step: StepLaunch, fallback: number | undefined) =>
   step.timeoutMinutes === undefined ? fallback : step.timeoutMinutes * 60
 
+function supervisorHostSteps(run: Launch, execution: RunDirectory) {
+  const { fs } = run.services
+  const { main } = run.resolved
+  const path = join(main, WAY_OF_WORKING)
+  return hostSteps({
+    run: execution,
+    main,
+    worktree: run.worktree,
+    adoption: fs.existsSync(path) ? fs.readFileSync(path) : '',
+    operation: async () => {
+      throw new Error('Supervisor steps cannot access the code host or tracker')
+    },
+    process: runHostProcess,
+  })
+}
+
 async function supervisorAttempt(
   input: ReturnType<typeof supervisorLaunchInput>,
   run: Launch,
@@ -1010,7 +1029,7 @@ async function supervisorAttempt(
         style: input.base.engine.skillInvocationStyle,
         isSafeText: isSafePromptText,
         parkInteractive: INTERACTIVE_PARK,
-        ...hostKindsOf(opened, run.services),
+        ...supervisorHostSteps(run, { files, dir }),
         launch: async (step, message, meter) => {
           const { watch, usage } = supervisorWatch(input.base.engine, step.kind, meter)
           const started = performance.now()

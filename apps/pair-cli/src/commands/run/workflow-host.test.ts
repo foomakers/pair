@@ -475,6 +475,24 @@ steps:
     expect(states()['implement']).toBe('blocked')
   })
 
+  it('#737 F-01: supervisor remote checks cannot reach the code host', async () => {
+    setup()
+    write(
+      '.pair/adoption/tech/workflows/supervisor.yaml',
+      'version: 1\nname: supervisor\nsteps:\n  inspect: { kind: gate, with: { checks: [ci-green] } }\n',
+    )
+    write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
+    write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+    const targets: string[][] = []
+    hostProcess.mockImplementation(async (_bin, args) => {
+      if (args.includes('ci')) targets.push([...args])
+      return success()
+    })
+    await run(['quick'], { 'pair-process-implement': () => blocked })
+    expect(states()['implement']).toBe('blocked')
+    expect(targets).toHaveLength(0)
+  })
+
   it.each([true, false])(
     'executes supervisor host gate and routes its result (success=%s) (#737 AC-2)',
     async gatePasses => {
@@ -552,6 +570,9 @@ steps:
     )
     expect(calls.length).toBeGreaterThan(1)
     expect(calls[1]?.engine.id).toBe(engine)
+    expect(calls[1]?.autonomyArgs).toEqual(
+      engine === 'codex' ? ['--sandbox', 'workspace-write'] : ['--permission-mode', 'default'],
+    )
     expect(buildEngineArgs(calls[1]!).join(' ')).toMatch(mcpOption)
     expect(calls[1]?.promptText).toContain('dirty worktree')
   })
