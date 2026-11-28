@@ -35,6 +35,7 @@ const REVIEWED = {
   status: 'ok',
   summary: 'approved',
   verdict: 'approved',
+  reportPath: '.pair/working/reviews/report.md',
   reviewedHead: HEAD,
   findings: [],
 }
@@ -196,6 +197,7 @@ describe('engine: a linear run (AC-1)', () => {
           pr: 12,
           head: HEAD,
           verdict: 'approved',
+          reportPath: '.pair/working/reviews/report.md',
           reviewedHead: HEAD,
         },
         attempt: 1,
@@ -350,6 +352,7 @@ steps:
     status: 'failed',
     summary: 'gap',
     verdict: 'changes-requested',
+    reportPath: '.pair/working/reviews/report.md',
     reviewedHead: HEAD,
     findings,
   }
@@ -1109,6 +1112,7 @@ describe('engine: on-failed (#708 AC-7)', () => {
     summary: 'blocking',
     reason: 'blocking-findings',
     verdict: 'changes-requested',
+    reportPath: '.pair/working/reviews/report.md',
     reviewedHead: HEAD,
     findings: [{ id: 'F1', severity: 'Major', title: 't', blocking: true, origin: 'new' }],
   }
@@ -1262,6 +1266,7 @@ steps:
     ...REVIEWED,
     status: 'failed',
     verdict: 'changes-requested',
+    reportPath: '.pair/working/reviews/report.md',
     reviewedHead: replacement,
     findings: [{ id: 'F1', severity: 'Major', title: 'Regression', blocking: true, origin: 'new' }],
   })
@@ -1319,6 +1324,7 @@ steps:
       status: 'failed',
       summary: 'gap',
       verdict: 'changes-requested',
+      reportPath: '.pair/working/reviews/report.md',
       reviewedHead: HEAD,
       findings,
     }
@@ -1384,6 +1390,7 @@ steps:
         status: 'failed',
         summary: 'not approved',
         verdict: 'changes-requested',
+        reportPath: '.pair/working/reviews/report.md',
         reviewedHead: HEAD,
         findings: [{ id: 'F1', severity: 'Major', title: 'gap', blocking: true }],
       }

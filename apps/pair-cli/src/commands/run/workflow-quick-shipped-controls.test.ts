@@ -230,6 +230,7 @@ describe('#728 AC 20: adopted workflows validate and quick keeps its gate sequen
         summary: 'Changes requested',
         verdict: 'changes-requested',
         reviewedHead: head,
+        reportPath: '.pair/working/reviews/12/report.md',
         findings: [firstFinding],
       } satisfies StepResult
       const fixed = (finding: typeof firstFinding): StepResult => ({
@@ -359,6 +360,7 @@ describe('#728 AC 20: adopted workflows validate and quick keeps its gate sequen
         summary: 'Approved',
         verdict: 'approved',
         reviewedHead: head,
+        reportPath: '.pair/working/reviews/12/report.md',
         findings: [],
       } satisfies StepResult
       const followUp =

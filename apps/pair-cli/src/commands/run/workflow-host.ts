@@ -135,6 +135,7 @@ import {
   selectionBoardError,
   readWorkflowCard,
   readWorkflowPrHead,
+  readWorkflowPrLabels,
   readWorkflowCards,
   type WorkflowCard,
 } from './workflow-selection'
@@ -770,30 +771,48 @@ interface Opened {
 
 function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Services) {
   const readCard = () => readWorkflowCard({ fs, ...resolved }, cardId)
+  const riskFamily = () => {
+    const path = join(resolved.main, RISK_MATRIX)
+    const family = riskTagFamily(fs.existsSync(path) ? fs.readFileSync(path) : undefined)
+    return family === undefined ? {} : { riskTagFamily: family }
+  }
   const readResultFacts =
     deps.workflow?.readResultFacts ??
     (async (step: StepLaunch, result: StepResult): Promise<ResultFacts> => {
       if (step.kind === 'implement')
         return { head: await readWorkflowPrHead({ fs, ...resolved }, Number(result['pr'])) }
+      if (step.kind === 'classify' && step.inputs['pr'] !== undefined)
+        return {
+          pr: {
+            labels: await readWorkflowPrLabels({ fs, ...resolved }, Number(step.inputs['pr'])),
+          },
+        }
       const card = await readCard()
-      if (card.boardError !== undefined) throw new Error(card.boardError)
+      if (step.kind !== 'classify' && card.boardError !== undefined)
+        throw new Error(card.boardError)
       return { card: { ...card, boardStatus: card.boardState } }
     })
   return {
+    riskTagFamily: () => riskFamily().riskTagFamily,
     async card() {
       const { labels, boardState, boardError } = await readCard()
       return {
         labels,
+        ...riskFamily(),
         ...(boardState !== null && { status: boardState }),
         ...(boardError !== undefined && { statusError: boardError }),
       }
     },
+    async readPrRiskFloor(pr: number) {
+      const family = riskFamily().riskTagFamily
+      if (family === null) return undefined
+      const labels = await readWorkflowPrLabels({ fs, ...resolved }, pr)
+      return ['red', 'yellow', 'green'].find(tier => labels.includes(`${family ?? 'risk'}:${tier}`))
+    },
     async readResultFacts(step: StepLaunch, result: StepResult) {
       const facts = await readResultFacts(step, result)
-      if (facts.card === undefined) return facts
-      const path = join(resolved.main, RISK_MATRIX)
-      const family = riskTagFamily(fs.existsSync(path) ? fs.readFileSync(path) : undefined)
-      return family === undefined ? facts : { ...facts, riskTagFamily: family }
+      if (facts.card === undefined && facts.pr === undefined) return facts
+      return { ...facts, ...riskFamily() }
     },
   }
 }
