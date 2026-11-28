@@ -1601,6 +1601,18 @@ const workflowSink = (config: RunCommandConfig) =>
     plain: config.verbose !== true,
   })
 
+function finishOnConsole(
+  opened: Opened,
+  outcome: RunOutcome,
+  options: { sink: ConsoleSink; fs: Services['fs']; verbose: boolean | undefined },
+): number {
+  const ending = { ...options, verbose: options.verbose === true }
+  return (
+    exhaustedEnding(opened, outcome, ending) ??
+    conclude(outcome, opened, ending.sink, ending.verbose)
+  )
+}
+
 /** The steps, drawn on the run's console: the card line, one line per step outcome, the ending. */
 async function runOnConsole(
   config: RunCommandConfig,
@@ -1644,10 +1656,7 @@ async function runOnConsole(
     )
     if (!(await finishQuestion(opened, services))) return reportPendingQuestion(opened, services.fs)
     reportRunOutcome(opened, outcome, services.fs, config.verbose)
-    const ending = { sink, fs: services.fs, verbose: config.verbose === true }
-    return (
-      exhaustedEnding(opened, outcome, ending) ?? conclude(outcome, opened, sink, ending.verbose)
-    )
+    return finishOnConsole(opened, outcome, { sink, fs: services.fs, verbose: config.verbose })
   } finally {
     sink.finish()
     restore()
