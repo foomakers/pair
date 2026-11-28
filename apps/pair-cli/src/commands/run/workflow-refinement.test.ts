@@ -210,8 +210,8 @@ describe('#701 AC-3 default workflow', () => {
     expect(await run([], OK, {}, { readSelection })).toBe(0)
     expect(launched).toHaveLength(0)
     const listing = lines.join('\n').split('Available workflows')[1]
-    expect(listing).toMatch(/pair run quick/)
-    expect(listing).toMatch(/pair run other/)
+    expect(listing).toContain('pair run quick --card 627')
+    expect(listing).toContain('pair run other --card 627')
   })
 })
 
