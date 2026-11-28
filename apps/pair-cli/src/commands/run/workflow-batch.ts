@@ -176,16 +176,26 @@ function watchExternalDependencies(
   }
 }
 
-function keepWaiting(prior: Map<string, BatchOutcome>, polling?: PoolInput<never, BatchOutcome>['polling']) {
+function keepWaiting(
+  prior: Map<string, BatchOutcome>,
+  polling?: PoolInput<never, BatchOutcome>['polling'],
+) {
   return (id: string) => {
     const result = prior.get(id)
     return result === undefined || (polling?.keepsAlive?.(result) ?? true)
   }
 }
 
-function makeExternal(deps: ReturnType<typeof trackDependencies>, external: ExternalDependencies | undefined,
-  prior: Map<string, BatchOutcome>, polling?: PoolInput<never, BatchOutcome>['polling']) {
-  return external && watchExternalDependencies(deps, { ...external, keepWaiting: keepWaiting(prior, polling) })
+function makeExternal(
+  deps: ReturnType<typeof trackDependencies>,
+  external: ExternalDependencies | undefined,
+  prior: Map<string, BatchOutcome>,
+  polling?: PoolInput<never, BatchOutcome>['polling'],
+) {
+  return (
+    external &&
+    watchExternalDependencies(deps, { ...external, keepWaiting: keepWaiting(prior, polling) })
+  )
 }
 
 export async function scheduleWorkflowCards<T extends Schedulable>(
@@ -497,13 +507,23 @@ async function closedMemberOutcomes(
   cards: readonly WorkflowCard[],
   parked: Set<string>,
   stateFor: ReturnType<typeof selectionScope>['stateFor'],
-  { configured, readMerged }: { configured: CardSelection | undefined; readMerged: WorkflowSelection['readMerged'] },
+  {
+    configured,
+    readMerged,
+  }: { configured: CardSelection | undefined; readMerged: WorkflowSelection['readMerged'] },
 ) {
-  const retained = cards.filter(card => card.closed && (parked.has(card.id) || stateFor(card, configured).pastStatus))
-  const merged = new Set(await readMerged?.(retained.map(card => card.id)).catch(() => []) ?? [])
-  return new Map(retained.map(card => [card.id, merged.has(card.id)
-    ? { id: card.id, outcome: 'done' as const }
-    : { id: card.id, outcome: 'parked' as const, reason: 'closed without confirmed merge' }]))
+  const retained = cards.filter(
+    card => card.closed && (parked.has(card.id) || stateFor(card, configured).pastStatus),
+  )
+  const merged = new Set((await readMerged?.(retained.map(card => card.id)).catch(() => [])) ?? [])
+  return new Map(
+    retained.map(card => [
+      card.id,
+      merged.has(card.id)
+        ? { id: card.id, outcome: 'done' as const }
+        : { id: card.id, outcome: 'parked' as const, reason: 'closed without confirmed merge' },
+    ]),
+  )
 }
 
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
@@ -854,8 +874,15 @@ function watchBatchCheckpoints(
       if (result.retryWhen !== undefined) return true
       if (result.checkpoint === undefined) return false
       if (!approval.has(result)) {
-        const saved = savedWorkflow({ card: result.id, restart: false }, result.checkpoint.runDir, fs)
-        approval.set(result, saved !== undefined && Boolean(stoppedApproval(saved.workflow, saved.state)))
+        const saved = savedWorkflow(
+          { card: result.id, restart: false },
+          result.checkpoint.runDir,
+          fs,
+        )
+        approval.set(
+          result,
+          saved !== undefined && Boolean(stoppedApproval(saved.workflow, saved.state)),
+        )
       }
       return !approval.get(result)
     },

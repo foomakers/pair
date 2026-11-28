@@ -60,13 +60,19 @@ export function availableWorkflowNames(fs: FileSystemService, main: string): str
   } catch {
     // No packaged knowledge base.
   }
-  return [...new Set([
-    ...(quick ? ['quick'] : []),
-    ...dirs.flatMap(dir => fs.existsSync(dir)
-      ? fs.readdirSync(dir).filter(entry => entry.isFile() && entry.name.endsWith('.yaml'))
-          .map(entry => entry.name.slice(0, -5))
-      : []),
-  ])].sort()
+  return [
+    ...new Set([
+      ...(quick ? ['quick'] : []),
+      ...dirs.flatMap(dir =>
+        fs.existsSync(dir)
+          ? fs
+              .readdirSync(dir)
+              .filter(entry => entry.isFile() && entry.name.endsWith('.yaml'))
+              .map(entry => entry.name.slice(0, -5))
+          : [],
+      ),
+    ]),
+  ].sort()
 }
 
 export function checkWorkflow(
