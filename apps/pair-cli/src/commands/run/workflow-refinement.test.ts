@@ -481,6 +481,36 @@ describe('#701 F-02 retained batch membership', () => {
     },
   )
 
+  it('F-27 isolates legacy membership between label selections', async () => {
+    write('.pair/adoption/tech/workflows/quick.yaml',
+      QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'))
+    let fresh = false
+    const readMerged = vi.fn(async () => [] as string[])
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: (fresh ? ['10'] : ['9', '10']).map(id => ({
+        id, title: id, body: '', labels: [fresh ? 'other' : 'with space'],
+        status: 'Ready', boardState: 'Ready', closed: false,
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+      readDependencies: async ids => ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+      readClosed: async ids => fresh ? ids.filter(id => id === '9') : [],
+      readMerged,
+    })
+    const parked = { 'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }) }
+    await handleRunCommand(parseRunCommand({ cwd: project, filter: 'with space' }, ['quick']), fs, deps(parked, { readSelection }))
+    const runs = join(project, '.pair/working/runs')
+    for (const dir of fs.readdirSync(runs)) {
+      if (dir.name.startsWith('quick-membership-')) fs.rmSync(join(runs, dir.name), { recursive: true, force: true })
+      if (dir.name.startsWith('quick-selection-')) fs.rmSync(join(runs, dir.name, 'summary.json'), { force: true })
+    }
+    fresh = true
+    launched = []
+    readMerged.mockClear()
+    await handleRunCommand(parseRunCommand({ cwd: project, filter: 'other' }, ['quick']), fs, deps(parked, { readSelection }))
+    expect(readMerged).not.toHaveBeenCalledWith(['9'])
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(true)
+  })
+
   it('F-14 retains a filtered-out closed prerequisite without a merge', async () => {
     let closed = false
     const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
