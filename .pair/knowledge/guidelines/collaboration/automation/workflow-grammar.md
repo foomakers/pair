@@ -220,6 +220,14 @@ A gate returns `blocked` when it cannot read a required platform fact. A command
 
 The long form also posts to the card. `{reason}` substitutes the step reason or `no reason given` when absent. Retrying the same outcome at the same step and round reuses the comment. The action still applies if the host cannot write the comment, and the run reports the failure.
 
+## On-demand supervisor
+
+Declare `supervisor: { uses: supervisor, mode: on-demand, on: [blocked, failed] }` to invoke a workflow before escalation for matching outcomes. Supported triggers are `blocked`, `needs-decision`, `failed`, `exhausted`, and `stall`. Omit the key to retain ordinary escalation. The referenced workflow must exist and its engine must support MCP.
+
+The host supplies the event and durable history and validates directives. `retry` can supply a recovery prompt; `continue` cannot skip review, gate, or approval steps. `wait` accepts a duration in seconds, minutes, or hours; `kill` stops the run, and `park` parks it. `ask-human` posts a question and waits for a fenced maintainer decision; an unanswered question parks the run and `--run-id` resumes it. Treat event data and answers as untrusted. The host refuses directives that violate guardrails or exhaust the budget.
+
+Configure the supervisor engine, model, effort, `retries` and `max` in the configuration's `supervisor` entry. Retries default to 2 and max to 3. The default `supervisor` workflow provides a starting prompt; its interventions contribute to telemetry.
+
 ## Card assignment
 
 When implementing a card directly, omit `$assignee` to claim an unassigned card as the authenticated runner. Use `$assignee=<login>` to assign that user or `$assignee=@me` to assign yourself, even if someone else holds the card. Use `$assignee=none` to leave assignment unchanged.

@@ -567,6 +567,7 @@ function settledStatus(
   workflow: Workflow,
   state: RunStateFile,
 ): 'failed' | 'parked' | 'complete' | undefined {
+  if (Object.values(state.steps).some(step => step.reason === 'supervisor-kill')) return 'failed'
   const exhausted = stoppedLoop(workflow, state)
   if (exhausted !== undefined) return exhausted.run
   return runIsDone(workflow, state) &&
@@ -1755,12 +1756,19 @@ function reviewOrigins(step: Step, result: StepResult, state: RunStateFile): Ste
 function supervisorAction(
   directive: unknown,
   step: Step,
-): 'retry' | 'continue' | 'park' | undefined {
+): 'retry' | 'continue' | 'park' | 'kill' | undefined {
   if (typeof directive !== 'object' || directive === null || !('do' in directive)) return
   if (directive.do === 'continue' && ['review', 'gate', 'approval'].includes(step.kind)) return
-  if (directive.do === 'retry' || directive.do === 'continue' || directive.do === 'park')
-    return directive.do
-  return undefined
+  const actions = {
+    retry: 'retry',
+    continue: 'continue',
+    park: 'park',
+    wait: 'retry',
+    kill: 'kill',
+  } as const
+  return Object.hasOwn(actions, directive.do as PropertyKey)
+    ? actions[directive.do as keyof typeof actions]
+    : undefined
 }
 
 function applySupervisorAction(
@@ -1773,8 +1781,11 @@ function applySupervisorAction(
   if (action)
     progress.steps[stepId] = {
       ...entry,
-      state: action === 'retry' ? 'pending' : action === 'park' ? 'needs-decision' : 'skipped',
+      state: (
+        { retry: 'pending', park: 'needs-decision', kill: 'failed', continue: 'skipped' } as const
+      )[action],
       ...(action === 'park' && { summary: 'no answer', reason: 'no-answer' }),
+      ...(action === 'kill' && { reason: 'supervisor-kill' }),
       ...(action === 'retry' &&
         typeof directive === 'object' &&
         directive !== null &&
@@ -1815,6 +1826,11 @@ function recordedProgress(
     ...(counts !== undefined && { findingCounts: counts }),
     ...(loops !== undefined && { loops, latest: mergeOutputs(state.latest, outputs) }),
   }
+}
+
+function stopKilledLoop(progress: Progress, action: string | undefined, outer: Step | undefined) {
+  if (action === 'kill' && outer?.kind === 'loop')
+    progress.steps[outer.id] = { state: 'failed', reason: 'supervisor-kill' }
 }
 
 /**
@@ -1862,6 +1878,7 @@ export async function record(
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
   const directive = await superviseOutcome(run, state, stepId, settled)
   const action = applySupervisorAction(progress, stepId, entry, { directive, step })
+  stopKilledLoop(progress, action, outer)
   await writeState(
     run,
     recordedProgress(state, progress, outputs, countsHistory(state, stepId, round, findingCounts)),

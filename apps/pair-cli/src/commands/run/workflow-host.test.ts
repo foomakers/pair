@@ -593,6 +593,241 @@ steps:
     }
   }
 
+  it.each([
+    ['wait', { for: '1m', note: 'settling' }],
+    ['kill', { note: 'stop' }],
+    ['park', { note: 'needs attention' }],
+  ])('#737 AC-3 applies %s through the host MCP bridge', async (directive, args) => {
+    setup()
+    let calls = 0
+    let response: { result: { content: unknown } } | undefined
+    const sleep = vi.fn(async (_ms: number) => {})
+    await run(['quick'], {}, {}, {
+      clock: { now: () => 0, sleep },
+      runIteration: async input => {
+        calls++
+        if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+        else if (calls === 2) response = await callRetry(input, 'claude', directive, args)
+        return { outcome: 'success', detail: 'terminal event: success' }
+      },
+    })
+    expect.soft(response?.result.content).toEqual([{ type: 'text', text: 'applied' }])
+    if (directive === 'wait') expect.soft(sleep).toHaveBeenCalledWith(60_000)
+    if (directive === 'park') {
+      expect.soft(states()['implement']).toBe('needs-decision')
+      expect.soft(lines.join(' ')).toMatch(/parked/i)
+    }
+    if (directive === 'kill') {
+      expect.soft(calls).toBe(2)
+      expect.soft(lines.join(' ')).toMatch(/failed|stopped|killed/i)
+      expect.soft(states()['implement']).not.toBe('ok')
+    }
+  })
+
+  it('#737 AC-3 refuses continue on a protected review through the host MCP bridge', async () => {
+    setup()
+    write('.pair/adoption/tech/workflows/quick.yaml', `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [blocked] }
+steps:
+  implement: { kind: implement }
+  review: { kind: review, escalate: { blocked: stop } }
+`)
+    let calls = 0
+    let response: { result: { content: unknown } } | undefined
+    await run(['quick'], {}, {}, {
+      runIteration: async input => {
+        calls++
+        if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+        else if (calls === 2) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+        else if (calls === 3) response = await callRetry(input, 'claude', 'continue', { note: 'skip' })
+        return { outcome: 'success', detail: 'terminal event: success' }
+      },
+    })
+    expect(response?.result.content, lines.join(' ')).toEqual([{ type: 'text', text: 'refused: protected step' }])
+    expect(states()['review']).toBe('blocked')
+  })
+
+  it('#737 AC-3 applies retry as an MCP control', async () => {
+    setup()
+    let calls = 0
+    let response: { result: { content: unknown } } | undefined
+    await run(['quick'], {}, {}, {
+      runIteration: async input => {
+        calls++
+        if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+        else if (calls === 2) response = await callRetry(input, 'claude')
+        else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+        return { outcome: 'success', detail: 'terminal event: success' }
+      },
+    })
+    expect(response?.result.content).toEqual([{ type: 'text', text: 'applied' }])
+    expect(states()['implement']).toBe('ok')
+  })
+
+  it.each(['plain', 'loop'])('#737 AC-3 kill stops %s despite continue escalation', async shape => {
+    setup()
+    const steps = shape === 'plain'
+      ? `  work: { kind: generic, skill: my-skill, escalate: { blocked: continue } }
+  after: { kind: generic, skill: after-skill }`
+      : `  rounds:
+    kind: loop
+    until: work
+    max: 2
+    on-max: escalate
+    steps:
+      work: { kind: generic, skill: my-skill, escalate: { blocked: continue } }
+      after: { kind: generic, skill: after-skill }
+  later: { kind: generic, skill: after-skill }`
+    write('.pair/adoption/tech/workflows/quick.yaml', `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [blocked] }
+steps:
+${steps}
+`)
+    write('.claude/skills/after-skill/SKILL.md', '# after\n')
+    let calls = 0
+    let response: { result: { content: unknown } } | undefined
+    const prompts: string[] = []
+    await run(['quick'], {}, {}, { runIteration: async input => {
+      prompts.push(input.promptText)
+      calls++
+      if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+      else if (calls === 2) response = await callRetry(input, 'claude', 'kill', { note: 'stop' })
+      else input.onEvent?.({ type: 'result', subtype: 'success', result: fenced({ status: 'ok', summary: 'done' }) })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    } })
+    expect.soft(response?.result.content, lines.join(' ')).toEqual([{ type: 'text', text: 'applied' }])
+    expect.soft(prompts.some(prompt => prompt.includes('after-skill'))).toBe(false)
+    expect.soft(calls).toBe(2)
+  })
+
+  it.each(['invalid', '0s', '-1m'])('#737 AC-3 refuses invalid wait duration %s', async duration => {
+    setup()
+    let calls = 0
+    let response: { result: { content: Array<{ text: string }> } } | undefined
+    const sleep = vi.fn(async (_ms: number) => {})
+    await run(['quick'], {}, {}, { clock: { now: () => 0, sleep }, runIteration: async input => {
+      calls++
+      if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+      else if (calls === 2) response = await callRetry(input, 'claude', 'wait', { for: duration, note: 'settling' })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    } })
+    expect(response?.result.content[0]?.text).toMatch(/^refused:/)
+    expect(sleep).not.toHaveBeenCalled()
+  })
+
+  it('#737 AC-3 resumes an interrupted wait without losing its remaining duration', async () => {
+    setup()
+    let now = 0
+    let calls = 0
+    const sleep = vi.fn(async (ms: number) => {
+      if (now === 0) { now = 20_000; throw new Error('interrupted') }
+      now += ms
+    })
+    const over: Partial<WorkflowHostDependencies> = { clock: { now: () => now, sleep }, runIteration: async input => {
+      calls++
+      if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+      else if (calls === 2) await callRetry(input, 'claude', 'wait', { for: '1m', note: 'settling' })
+      else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    } }
+    await run(['quick'], {}, { runId: 'wait-resume' }, over).catch(() => undefined)
+    await run(['quick'], {}, { runId: 'wait-resume' }, over)
+    expect(sleep.mock.calls.map(call => call[0])).toEqual([60_000, 40_000])
+  })
+
+  it('#737 AC-3 recovers a wait after marker removal before retry is recorded', async () => {
+    setup()
+    let calls = 0
+    const unlink = fs.unlink.bind(fs)
+    const interrupted = vi.spyOn(fs, 'unlink').mockImplementation(async path => {
+      await unlink(path)
+      if (String(path).endsWith('supervisor-wait.json')) throw new Error('crash after removal')
+    })
+    const over: Partial<WorkflowHostDependencies> = { clock: { now: () => 0, sleep: async () => {} }, runIteration: async input => {
+      calls++
+      if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+      else if (calls === 2) await callRetry(input, 'claude', 'wait', { for: '1m', note: 'settling' })
+      else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    } }
+    await run(['quick'], {}, { runId: 'wait-crash' }, over).catch(() => undefined)
+    interrupted.mockRestore()
+    await run(['quick'], {}, { runId: 'wait-crash' }, over)
+    expect(calls).toBe(3)
+    expect(states('wait-crash')['implement']).toBe('ok')
+  })
+
+  it('#737 AC-3 keeps a killed run stopped on resume', async () => {
+    setup()
+    let calls = 0
+    const over: Partial<WorkflowHostDependencies> = { runIteration: async input => {
+      calls++
+      if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+      else if (calls === 2) await callRetry(input, 'claude', 'kill', { note: 'stop' })
+      else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    } }
+    await run(['quick'], {}, { runId: 'kill-resume' }, over)
+    await run(['quick'], {}, { runId: 'kill-resume' }, over)
+    expect(calls).toBe(2)
+    expect(states('kill-resume')['implement']).not.toBe('ok')
+  })
+
+  it('#737 AC-3 resumes a parked directive without rerunning the supervisor', async () => {
+    setup()
+    let calls = 0
+    const over: Partial<WorkflowHostDependencies> = { runIteration: async input => {
+      calls++
+      if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+      else if (calls === 2) await callRetry(input, 'claude', 'park', { note: 'needs attention' })
+      else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    } }
+    await run(['quick'], {}, { runId: 'park-resume' }, over)
+    expect(states('park-resume')['implement']).toBe('needs-decision')
+    await run(['quick'], {}, { runId: 'park-resume' }, over)
+    expect(calls).toBe(3)
+    expect(states('park-resume')['implement']).toBe('ok')
+  })
+
+  it('#737 AC-2 separates the Claude prompt from variadic MCP configuration', async () => {
+    setup()
+    let calls = 0
+    let args: string[] = []
+    await run(['quick'], {}, {}, { runIteration: async input => {
+      calls++
+      if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+      else if (calls === 2) { args = buildEngineArgs(input); await callRetry(input, 'claude') }
+      else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    } })
+    expect(args).toContain('--mcp-config')
+    expect(args.at(-2)).toBe('--')
+    expect(args.at(-1)).toContain('my-skill')
+  })
+
+  it('#737 AC-3 refuses an unsafe retry prompt before acknowledging and accepts a correction', async () => {
+    setup()
+    let calls = 0
+    const responses: string[] = []
+    await run(['quick'], {}, {}, { runIteration: async input => {
+      calls++
+      if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+      else if (calls === 2) {
+        const invalid = await callRetry(input, 'claude', 'retry', { note: 'preserve', prompt: 'Preserve changes using `git stash`.' })
+        responses.push(invalid.result.content[0].text)
+        const corrected = await callRetry(input, 'claude', 'retry', { note: 'preserve', prompt: 'Preserve changes safely before retry.' })
+        responses.push(corrected.result.content[0].text)
+      } else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    } })
+    expect(responses[0]).toMatch(/^refused:/)
+    expect(responses[1]).toBe('applied')
+    expect(states()['implement']).toBe('ok')
+  })
+
   it('#737 AC-10 records supervisor consumption and includes it in run totals', async () => {
     setup()
     let parentCalls = 0

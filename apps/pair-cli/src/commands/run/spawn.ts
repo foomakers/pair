@@ -51,6 +51,7 @@ export function buildEngineArgs(input: EngineArgsInput): string[] {
     ...(continuing ? (resume.headlessArgs ?? engine.headlessArgs) : engine.headlessArgs),
     ...engineOptions(input),
     ...(continuing ? resume.sessionArgs(resumeSessionId) : []),
+    ...(engine.id === 'claude' && input.mcpArgs?.includes('--mcp-config') ? ['--'] : []),
     input.promptText,
   ]
 }

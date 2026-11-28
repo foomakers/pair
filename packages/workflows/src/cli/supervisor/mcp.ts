@@ -20,6 +20,15 @@ const fields: Record<string, string[]> = {
 type Directive = Record<string, unknown> & { do: string }
 type Handler = (name: string, input: unknown) => Promise<string>
 
+function validDuration(duration: string): boolean {
+  const multiplier = { s: 1000, m: 60_000, h: 3_600_000 }[duration.slice(-1)]
+  return (
+    !!multiplier &&
+    /^[1-9]\d{0,3}[smh]$/.test(duration) &&
+    Number(duration.slice(0, -1)) * multiplier <= 2_147_483_647
+  )
+}
+
 function validateFields(name: string, data: Record<string, unknown>): string {
   if (typeof data['note'] !== 'string' || !data['note'].trim()) return 'note required'
   if (
@@ -31,6 +40,7 @@ function validateFields(name: string, data: Record<string, unknown>): string {
   )
     return 'invalid field value'
   if (name === 'wait' && !data['for']) return 'duration required'
+  if (name === 'wait' && !validDuration(String(data['for']))) return 'invalid duration'
   if (name === 'ask-human' && !data['question']) return 'question required'
   return ''
 }
@@ -54,13 +64,26 @@ function validate(
   return ''
 }
 
-export function createDirectiveHandler(options: {
+type HandlerOptions = {
   stepKind: string
   budget: number
   allowed?: readonly string[]
+  isSafePrompt?: (prompt: string) => boolean
   apply: (directive: Directive) => Promise<void>
   append: (entry: unknown) => Promise<void>
-}): Handler {
+}
+
+function unsafePrompt(
+  name: string,
+  data: Record<string, unknown>,
+  check?: (prompt: string) => boolean,
+): string {
+  return name === 'retry' && typeof data['prompt'] === 'string' && check && !check(data['prompt'])
+    ? 'unsafe prompt'
+    : ''
+}
+
+export function createDirectiveHandler(options: HandlerOptions): Handler {
   let applied = false
   let queue = Promise.resolve()
   return (name, input) => {
@@ -76,7 +99,7 @@ export function createDirectiveHandler(options: {
               kind: options.stepKind,
               budget: options.budget,
               applied,
-            })
+            }) || unsafePrompt(name, data, options.isSafePrompt)
       const directive = { do: name, ...data }
       if (reason) {
         const result = `refused: ${reason}`

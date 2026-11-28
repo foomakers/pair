@@ -715,6 +715,28 @@ async function questionHost(services: Services, opened: Opened): Promise<Questio
   }
 }
 
+async function applyWait(
+  services: Services,
+  opened: Opened,
+  event: SupervisorEvent,
+  duration: string,
+) {
+  const multiplier = { s: 1000, m: 60_000, h: 3_600_000 }[duration.slice(-1)]!
+  const clock = services.deps.workflow?.clock
+  const path = join(opened.runDir, 'supervisor-wait.json')
+  const delay = Number(duration.slice(0, -1)) * multiplier
+  await services.fs.writeFile(
+    path,
+    JSON.stringify({ step: event.run.step, deadline: (clock?.now ?? Date.now)() + delay }),
+  )
+  const sleep = clock?.sleep ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)))
+  await sleep(delay)
+  await recoverSupervisorAction({ files: services.fs, dir: opened.runDir }, event.run.step, {
+    do: 'retry',
+  })
+  await services.fs.unlink(path)
+}
+
 function supervisorHandler(services: Services, opened: Opened, event: SupervisorEvent) {
   const path = join(opened.runDir, 'events.jsonl')
   const max = opened.effective?.supervisor?.max ?? 3
@@ -723,13 +745,24 @@ function supervisorHandler(services: Services, opened: Opened, event: Supervisor
       typeof item === 'object' && item !== null && 'result' in item && item.result === 'applied',
   ).length
   let directive: Record<string, unknown> | undefined
+  let waitError: unknown
   const handle = createDirectiveHandler({
     stepKind: stepOf(opened.resolved, event.run.step).kind,
     budget: max - used,
-    allowed: ['retry', 'continue', 'ask-human'],
+    allowed: ['retry', 'continue', 'wait', 'kill', 'park', 'ask-human'],
+    isSafePrompt: isSafePromptText,
     apply: async value => {
       if (value.do === 'ask-human')
         await createQuestion(await questionHost(services, opened), event, value)
+      if (value.do === 'wait') {
+        directive = value
+        try {
+          await applyWait(services, opened, event, String(value['for']))
+        } catch (error) {
+          waitError = error
+          throw error
+        }
+      }
       directive = value
     },
     append: async value => {
@@ -739,7 +772,13 @@ function supervisorHandler(services: Services, opened: Opened, event: Supervisor
       )
     },
   })
-  return { handle, path, budget: max - used, directive: () => directive }
+  return {
+    handle,
+    path,
+    budget: max - used,
+    directive: () => directive,
+    waitError: () => waitError,
+  }
 }
 
 function supervisorSource(run: Launch) {
@@ -856,6 +895,7 @@ function finishSupervisorLaunch(
   finish: () => AgentLaunchResult,
 ): AgentLaunchResult {
   if (isInterrupted()) throw new Error('interrupted')
+  if (state.waitError()) throw state.waitError()
   if (state.directive()) throw stop
   return finish()
 }
@@ -939,6 +979,20 @@ async function answerSupervisor(
 const isHumanQuestion = (directive: unknown): boolean =>
   !!directive && typeof directive === 'object' && 'do' in directive && directive.do === 'ask-human'
 
+function mustInterruptSupervisor(
+  state: ReturnType<typeof supervisorHandler>,
+  run: Launch,
+  opened: Opened,
+) {
+  return (
+    isInterrupted() ||
+    state.directive()?.['do'] === 'wait' ||
+    ['supervisor-question.json', 'supervisor-wait.json'].some(file =>
+      run.services.fs.existsSync(join(opened.runDir, file)),
+    )
+  )
+}
+
 async function runSupervisor(
   event: SupervisorEvent,
   run: Launch,
@@ -955,11 +1009,7 @@ async function runSupervisor(
         if (isHumanQuestion(directive)) return await answerSupervisor(event, run, opened)
         if (directive) return directive
       } catch (error) {
-        if (
-          isInterrupted() ||
-          run.services.fs.existsSync(join(opened.runDir, 'supervisor-question.json'))
-        )
-          throw error
+        if (mustInterruptSupervisor(state, run, opened)) throw error
       }
     }
   } finally {
@@ -1023,6 +1073,19 @@ async function resumeQuestion(
   )
   if (applied) await resolveQuestion(host, question)
   return applied
+}
+
+async function resumeWait(opened: Opened, services: Services): Promise<void> {
+  const path = join(opened.runDir, 'supervisor-wait.json')
+  if (!services.fs.existsSync(path)) return
+  const wait = JSON.parse(services.fs.readFileSync(path)) as { step: string; deadline: number }
+  const clock = services.deps.workflow?.clock
+  const sleep = clock?.sleep ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)))
+  await sleep(Math.max(0, wait.deadline - (clock?.now ?? Date.now)()))
+  await recoverSupervisorAction({ files: services.fs, dir: opened.runDir }, wait.step, {
+    do: 'retry',
+  })
+  await services.fs.unlink(path)
 }
 
 function resumeCommand(request: RunWorkflowRequest): string {
@@ -1385,6 +1448,7 @@ async function runOnConsole(
   const restore = routeConsoleTo(sink)
   try {
     sink.event({ event: 'card-start', card: request.card, title: opened.title })
+    await resumeWait(opened, services)
     if (!(await resumeQuestion(config, opened, services))) {
       console.log(`  Run: parked — no answer. Resume with: ${resumeCommand(request)}`)
       return 1
