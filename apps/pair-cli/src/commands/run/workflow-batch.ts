@@ -592,20 +592,21 @@ export async function handleMappedWorkflow(
   const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config
   const defaultWorkflow = project['defaultWorkflow']
   if (!card) return handleDefaultBatch(config, services, defaultWorkflow)
-  if (typeof defaultWorkflow === 'string')
-    return await handleWorkflowRun(
-      config,
-      { name: defaultWorkflow, card, restart: false },
-      services,
-    )
   const names = mappedNames(project['workflows'] as WorkflowsConfig | undefined)
   const main = mainCheckoutOrCwd(cwd)
-  if (names.length === 0) return listAvailableWorkflows(fs, main, card)
+  if (typeof defaultWorkflow !== 'string' && names.length === 0)
+    return listAvailableWorkflows(fs, main, card)
   const { cards, assignee } = await (services.deps.workflow?.readSelection ?? readWorkflowCards)(
     { fs, project, cwd, main },
     { cards: [card], ...config.scope },
   )
   const flags = flagsOf(config.scope, assignee)
+  if (typeof defaultWorkflow === 'string')
+    return await handleWorkflowRun(
+      config,
+      { name: defaultWorkflow, card, restart: false, routedCard: cards[0], selectionFlags: flags },
+      services,
+    )
   const { selected, excluded } = mappedCard(cards[0], names, { main, config, services, flags })
   if (selected !== undefined)
     return await handleWorkflowRun(config, { ...selected.request, selectionFlags: flags }, services)
