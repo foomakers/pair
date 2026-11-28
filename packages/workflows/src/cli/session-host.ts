@@ -52,11 +52,20 @@ function resultFacts(
   scripts: string,
   main: string,
   cardView: () => ReturnType<typeof sessionCard>,
-  readMapping: () => Promise<unknown>,
+  operation: HostOperation,
 ) {
   let mapping: Partial<Record<CardState, string>> = {}
   return {
     async readResultFacts(step: StepLaunch, result: StepResult) {
+      if (step.kind === 'brainstorm') {
+        const root = step.inputs['card']
+        if (typeof root !== 'string') throw new Error('brainstorm root is missing')
+        return (await operation({
+          action: 'brainstorm-cards',
+          card: root,
+          data: { cards: result['cards'] },
+        })) as { root: string; cards: { id: string; ancestors: string[] }[] }
+      }
       if (step.kind === 'implement')
         return { head: sessionPrHead(scripts, main, Number(result['pr'])) }
       if (step.kind === 'classify' && step.inputs['pr'] !== undefined) {
@@ -69,7 +78,12 @@ function resultFacts(
       const view = cardView()
       if (step.kind !== 'classify' && view.boardError !== undefined)
         throw new Error(view.boardError)
-      if (step.pendingSuccess !== undefined) mapping = (await readMapping()) as typeof mapping
+      if (step.pendingSuccess !== undefined)
+        mapping = (await operation({
+          action: 'board-mapping',
+          card: '',
+          data: undefined,
+        })) as typeof mapping
       const family = riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
       return {
         card: { ...view, boardStatus: view.boardState },
@@ -95,6 +109,16 @@ async function sessionLaunch(): Promise<never> {
   throw new Error('The session must dispatch agent steps from next')
 }
 
+const warn = (message: string) => process.stderr.write(`${message}\n`)
+const mappingOperation =
+  (operation: HostOperation, card: string, adoption: string): HostOperation =>
+  request =>
+    operation(
+      request.action === 'board-mapping'
+        ? { action: 'board-mapping', card, data: adoption }
+        : request,
+    )
+
 export function sessionHost(
   project: Project,
   run: RunDirectory,
@@ -110,7 +134,6 @@ export function sessionHost(
   const call = (action: string, data: unknown) => operation({ action, card, data })
   const cardView = () => sessionCard(scripts, main, card)
   const family = () => riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
-  const warn = (message: string) => process.stderr.write(`${message}\n`)
   const setsState = (state: CardState) => call('board-state', { state, adoption })
   return {
     id: 'session',
@@ -138,7 +161,7 @@ export function sessionHost(
       reply,
       onPark,
     }),
-    ...resultFacts(scripts, main, cardView, () => call('board-mapping', adoption)),
+    ...resultFacts(scripts, main, cardView, mappingOperation(operation, card, adoption)),
     async confirmState(target) {
       await setsState(target)
     },

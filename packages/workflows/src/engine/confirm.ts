@@ -5,6 +5,8 @@ import { matches } from '../select'
 export interface ResultFacts {
   readonly classify?: boolean
   readonly riskFloor?: string | undefined
+  readonly root?: string
+  readonly cards?: readonly { readonly id: string; readonly ancestors: readonly string[] }[]
   readonly head?: string
   /** The adopted label family. An omitted family uses the default; null disables risk tags. */
   readonly riskTagFamily?: string | null
@@ -17,7 +19,7 @@ export interface ResultFacts {
 }
 
 export const hasResultFacts = (kind: KindName): boolean =>
-  kind === 'implement' || kind === 'refine-story' || kind === 'plan-tasks' || kind === 'classify'
+  kind === 'implement' || kind === 'refine-story' || kind === 'plan-tasks' || kind === 'classify' || kind === 'brainstorm'
 
 export const unconfirmed = (detail: string): StepResult => ({
   status: 'failed',
@@ -35,6 +37,7 @@ export function confirmResult(
   if (result.status !== 'ok' || !hasResultFacts(kind)) return result
   if (kind === 'classify') return confirmClassification(result, facts, prTarget)
   if (kind === 'implement') return confirmHead(result, facts.head)
+  if (kind === 'brainstorm') return confirmCards(result, facts)
   const card = facts.card
   if (card === undefined || card.boardStatus !== result['boardStatus'])
     return mismatch('boardStatus', result['boardStatus'], card?.boardStatus)
@@ -42,6 +45,16 @@ export function confirmResult(
   return kind === 'refine-story'
     ? confirmRefinement(result, card, body, facts)
     : confirmTasks(result, body)
+}
+
+function confirmCards(result: StepResult, facts: ResultFacts): StepResult {
+  const cards = result['cards']
+  const root = facts.root
+  if (!Array.isArray(cards) || root === undefined) return mismatch('cards', cards, facts.cards)
+  const missing = cards.find(
+    id => !facts.cards?.some(card => card.id === id && card.ancestors.includes(root)),
+  )
+  return missing === undefined ? result : mismatch('card under root', missing, facts.cards)
 }
 
 function mismatch(field: string, expected: unknown, actual: unknown): StepResult {
