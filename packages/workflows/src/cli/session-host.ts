@@ -4,7 +4,7 @@ import { CARD_STATES, cardStateOf, cardStateToConfirm, type CardState, type Step
 import type { WorkflowHost } from '../host'
 import type { StepResult } from '../kinds'
 import { runHostProcess } from '../worktree/host-process'
-import { sessionCard, sessionPrHead } from '../worktree/session'
+import { sessionCard, sessionPrHead, sessionPrLabels } from '../worktree/session'
 import { riskTagFamily } from './risk-tag-family'
 import { readOptional } from './session-files'
 import { hostSteps } from './host-steps'
@@ -35,9 +35,13 @@ function boardTransition(
   }
 }
 
-function cardFacts({ labels, boardState, boardError, assignees }: ReturnType<typeof sessionCard>) {
+function cardFacts(
+  { labels, boardState, boardError, assignees }: ReturnType<typeof sessionCard>,
+  family: string | null | undefined,
+) {
   return {
     labels,
+    ...(family !== undefined && { riskTagFamily: family }),
     ...(boardState !== null && { status: boardState }),
     ...(boardError !== undefined && { statusError: boardError }),
     ...(assignees !== undefined && { assignees }),
@@ -55,8 +59,16 @@ function resultFacts(
     async readResultFacts(step: StepLaunch, result: StepResult) {
       if (step.kind === 'implement')
         return { head: sessionPrHead(scripts, main, Number(result['pr'])) }
+      if (step.kind === 'classify' && step.inputs['pr'] !== undefined) {
+        const family = riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
+        return {
+          pr: { labels: sessionPrLabels(scripts, main, Number(step.inputs['pr'])) },
+          ...(family !== undefined && { riskTagFamily: family }),
+        }
+      }
       const view = cardView()
-      if (view.boardError !== undefined) throw new Error(view.boardError)
+      if (step.kind !== 'classify' && view.boardError !== undefined)
+        throw new Error(view.boardError)
       if (step.pendingSuccess !== undefined) mapping = (await readMapping()) as typeof mapping
       const family = riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
       return {
@@ -70,6 +82,17 @@ function resultFacts(
       )
     },
   }
+}
+
+async function prRiskFloor(scripts: string, main: string, pr: number) {
+  const family = riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
+  if (family === null) return undefined
+  const labels = sessionPrLabels(scripts, main, pr)
+  return ['red', 'yellow', 'green'].find(tier => labels.includes(`${family ?? 'risk'}:${tier}`))
+}
+
+async function sessionLaunch(): Promise<never> {
+  throw new Error('The session must dispatch agent steps from next')
 }
 
 export function sessionHost(
@@ -86,6 +109,7 @@ export function sessionHost(
     runWorkflowOperation(runHostProcess, () => scripts, main, request)
   const call = (action: string, data: unknown) => operation({ action, card, data })
   const cardView = () => sessionCard(scripts, main, card)
+  const family = () => riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
   const warn = (message: string) => process.stderr.write(`${message}\n`)
   const setsState = (state: CardState) => call('board-state', { state, adoption })
   return {
@@ -93,12 +117,11 @@ export function sessionHost(
     files: run.files,
     style: 'instruction',
     isSafeText,
-    async launch() {
-      throw new Error('The session must dispatch agent steps from next')
-    },
-    async card(filter) {
-      return cardFacts(sessionCard(scripts, main, card, filter.assignee !== undefined))
-    },
+    launch: sessionLaunch,
+    readPrRiskFloor: pr => prRiskFloor(scripts, main, pr),
+    riskTagFamily: family,
+    card: async filter =>
+      cardFacts(sessionCard(scripts, main, card, filter.assignee !== undefined), family()),
     assignCard: assign => assignCard(operation, card, assign, warn),
     async commentOnCard({ marker, body }) {
       await call('comment-on-card', { marker, body })

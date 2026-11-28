@@ -242,6 +242,7 @@
 - [Decision: select YAML workflow configurations by card label](.pair/adoption/decision-log/2026-11-25-yaml-workflow-configuration-tiers.md)
 - [Decision: Adopt the native TypeScript compiler](.pair/adoption/decision-log/2026-11-26-native-typescript-compiler.md)
 - [Decision: Enforce the strict retry domain pilot](.pair/adoption/decision-log/2026-11-26-strict-retry-domain-pilot.md)
+- [Decision: Workflow classification](.pair/adoption/decision-log/2026-11-28-workflow-classification.md)
 
 ## How-To Guides
 

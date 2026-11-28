@@ -61,6 +61,7 @@ const REVIEWED = fenced({
   summary: 'approved',
   verdict: 'approved',
   reviewedHead: HEAD,
+  reportPath: '.pair/working/reviews/12/report.md',
   findings: [],
 })
 const QUICK = `version: 1
@@ -131,7 +132,7 @@ function deps(skills: Record<string, FakeSkill>, over: Partial<WorkflowHostDepen
         : { outcome: 'success', detail: 'terminal event: success' }
     },
     readCard: async () => ({ title: 'A card' }),
-    readResultFacts: async () => ({ head: HEAD }),
+    readResultFacts: async () => ({ head: HEAD, pr: { labels: ['risk:green'] } }),
     prepareWorktree: async ({ main, card }) => {
       const dir = join(main, 'worktrees', card)
       fs.mkdirSync(dir, { recursive: true })
@@ -151,7 +152,11 @@ function deps(skills: Record<string, FakeSkill>, over: Partial<WorkflowHostDepen
   }
 }
 
-const OK = { 'pair-process-implement': () => IMPLEMENTED, 'pair-process-review': () => REVIEWED }
+const OK = {
+  'pair-process-implement': () => IMPLEMENTED,
+  'pair-process-review': () => REVIEWED,
+  'pair-capability-classify': () => fenced({ status: 'ok', summary: 'Classified', tier: 'green' }),
+}
 
 const run = (
   args: string[],
@@ -185,6 +190,7 @@ beforeEach(() => {
     'pair-process-implement',
     'pair-process-review',
     'pair-process-fix',
+    'pair-capability-classify',
     'my-skill',
   ])
     for (const directory of ['.claude/skills', '.agents/skills'])
@@ -3142,6 +3148,7 @@ steps:
     summary: 'gap',
     verdict: 'changes-requested',
     reviewedHead: HEAD,
+    reportPath: '.pair/working/reviews/12/report.md',
     findings,
   })
   const fixed = fenced({
@@ -3733,6 +3740,7 @@ describe('quick: implement, review, fix (#708 AC-8)', () => {
     reason: 'blocking-findings',
     verdict: 'changes-requested',
     reviewedHead: HEAD,
+    reportPath: '.pair/working/reviews/12/report.md',
     findings: [{ id: 'F1', severity: 'Major', title: 't', blocking: true, origin: 'new' }],
   })
   const quick = () =>
@@ -3903,7 +3911,7 @@ it.each([
     })
 
     const runUntilHeadChanges = async () => {
-      expect(await run(['delivery'])).toBe(scenario === 'gate' ? 1 : 0)
+      expect(await run(['delivery']), lines.join('\n')).toBe(scenario === 'gate' ? 1 : 0)
       if (scenario === 'gate') {
         expect(states('delivery-627')).toMatchObject({ gate: 'failed', approval: 'pending' })
         expect(notices).toBe(0)

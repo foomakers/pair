@@ -668,6 +668,9 @@ importers:
         specifier: 'catalog:'
         version: 2.8.2
     devDependencies:
+      '@pair/content-ops':
+        specifier: workspace:*
+        version: link:../content-ops
       '@pair/markdownlint-config':
         specifier: workspace:*
         version: link:../../tools/markdownlint-config
