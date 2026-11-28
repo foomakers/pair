@@ -210,7 +210,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `card`: `string` — The card to classify.
   - `pr`: `integer` — The pull request to classify.
 - **Outputs**, required when `status` is `ok`
-  - `tier`: `string` — The assigned risk tier.
+  - `tier`: `"green" | "yellow" | "red"` — The assigned risk tier.
 - **Options** (`with`)
   - None.
 - **Non-ok returns**
