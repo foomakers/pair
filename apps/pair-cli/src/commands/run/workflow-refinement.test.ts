@@ -325,6 +325,64 @@ describe('#701 F-02 retained batch membership', () => {
     },
   )
 
+  it.each(
+    [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
+      [false, true].map(restart => ({ scope, restart })),
+    ),
+  )('F-14 retains membership when selectors change: %o', async ({ scope, restart }) => {
+    const workflow = (status: string) =>
+      QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
+    const tier = (status: string) =>
+      `version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [${status}] } }\n`
+    write(
+      'pair.config.json',
+      JSON.stringify({ workflows: { quick: { tiers: { 'risk:red': 'red' } } } }),
+    )
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
+    write('.pair/adoption/tech/configurations/red.yaml', tier('Ready'))
+    let closed = false
+    const readMerged = vi.fn(async () => [] as string[])
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: (closed && 'filter' in scope ? ['10'] : ['9', '10']).map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: ['auto', 'risk:red'],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: closed && id === '9',
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+      readDependencies: async ids =>
+        ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+      readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
+      readMerged,
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, verbose: true, ...scope }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    const runs = join(project, '.pair/working/runs')
+    for (const dir of fs.readdirSync(runs))
+      if (dir.name.startsWith('quick-selection-'))
+        fs.rmSync(join(runs, dir.name, 'summary.json'), { force: true })
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Review'))
+    write('.pair/adoption/tech/configurations/red.yaml', tier('Ready, Review'))
+    closed = true
+    launched = []
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, verbose: true, ...scope, restart }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(readMerged).toHaveBeenCalledWith(['9'])
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+  })
+
   it('F-14 retains a filtered-out closed prerequisite without a merge', async () => {
     let closed = false
     const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
