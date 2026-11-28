@@ -569,6 +569,41 @@ function workflowCwd(config: RunCommandConfig, services: Services) {
   return resolve(config.cwd ?? services.fs.currentWorkingDirectory())
 }
 
+function routeUnnamed(
+  config: RunCommandConfig,
+  services: Services,
+  workflow: unknown,
+  main: string,
+) {
+  if (config.invocation.kind !== 'skill' || config.invocation.name !== undefined) return undefined
+  if (typeof workflow === 'string')
+    return handleWorkflowBatch(
+      config,
+      { name: workflow, restart: false, ...config.scope },
+      services,
+    )
+  return listAvailableWorkflows(services.fs, main)
+}
+
+function defaultCardRequest(
+  workflow: string,
+  card: string,
+  found: WorkflowCard | undefined,
+  flags: Filter,
+) {
+  return {
+    name: workflow,
+    card,
+    restart: false,
+    ...(found && { routedCard: found }),
+    selectionFlags: flags,
+  }
+}
+
+function shouldList(workflow: unknown, names: string[]) {
+  return typeof workflow !== 'string' && names.length === 0
+}
+
 /** Explicitly named workflow mappings opt a project into routing a bare card to YAML. */
 export async function handleMappedWorkflow(
   config: RunCommandConfig,
@@ -580,20 +615,10 @@ export async function handleMappedWorkflow(
   const cwd = workflowCwd(config, services)
   const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config
   const defaultWorkflow = project['defaultWorkflow']
-  if (!card) {
-    if (config.invocation.kind !== 'skill' || config.invocation.name !== undefined) return undefined
-    if (typeof defaultWorkflow === 'string')
-      return handleWorkflowBatch(
-        config,
-        { name: defaultWorkflow, restart: false, ...config.scope },
-        services,
-      )
-    return listAvailableWorkflows(fs, mainCheckoutOrCwd(cwd))
-  }
+  if (!card) return routeUnnamed(config, services, defaultWorkflow, mainCheckoutOrCwd(cwd))
   const names = mappedNames(project['workflows'] as WorkflowsConfig | undefined)
   const main = mainCheckoutOrCwd(cwd)
-  if (typeof defaultWorkflow !== 'string' && names.length === 0)
-    return listAvailableWorkflows(fs, main, card)
+  if (shouldList(defaultWorkflow, names)) return listAvailableWorkflows(fs, main, card)
   const { cards, assignee } = await (services.deps.workflow?.readSelection ?? readWorkflowCards)(
     { fs, project, cwd, main },
     { cards: [card], ...config.scope },
@@ -602,13 +627,7 @@ export async function handleMappedWorkflow(
   if (typeof defaultWorkflow === 'string')
     return await handleWorkflowRun(
       config,
-      {
-        name: defaultWorkflow,
-        card,
-        restart: false,
-        ...(cards[0] && { routedCard: cards[0] }),
-        selectionFlags: flags,
-      },
+      defaultCardRequest(defaultWorkflow, card, cards[0], flags),
       services,
     )
   const { selected, excluded } = mappedCard(cards[0], names, { main, config, services, flags })
