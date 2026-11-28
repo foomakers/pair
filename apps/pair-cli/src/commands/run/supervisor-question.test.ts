@@ -94,6 +94,15 @@ describe('#737 T-5 decision authorization', () => {
     expect(await waitForAnswer(host, question)).toBe('clean')
   })
 
+  it('waits for a maintainer response beyond the first two seconds (F-737-04)', async () => {
+    const { host, question, row } = await fixture()
+    let now = time
+    host.now = () => now
+    host.sleep = async ms => { now += ms }
+    host.comments = vi.fn(async () => now >= time + 3000 ? [row] : [])
+    expect(await waitForAnswer(host, question)).toBe('clean')
+  })
+
   it('matches GitHub logins case-insensitively', async () => {
     const { host, question, row } = await fixture()
     row.authorLogin = 'Rucka'
