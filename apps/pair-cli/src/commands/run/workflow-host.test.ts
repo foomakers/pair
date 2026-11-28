@@ -2461,7 +2461,7 @@ steps:
     void running.then(() => { finished = true })
     await vi.advanceTimersByTimeAsync(1000)
     expect(finished).toBe(true)
-    expect(lines.join('\n')).toContain('#10: waiting')
+    expect(lines.join('\n')).toContain('1 cards waiting for the approval of #9')
     expect(lines.join('\n')).toContain('pair-cli run approvals --root 1')
   } finally {
     vi.clearAllTimers()

@@ -158,7 +158,7 @@ function watchExternalDependencies(
   return {
     open,
     intervalMs: external.intervalMs,
-    needed: () => ids().length > 0,
+    needed: () => deps.pending().some(id => open(id).length > 0),
     refresh: async () => {
       const refs = ids()
       if (refs.length === 0) return
@@ -826,7 +826,12 @@ function watchBatchCheckpoints(
     intervalMs,
     watches: ({ checkpoint, observedCheckpoint }) =>
       checkpoint !== undefined || observedCheckpoint !== undefined,
-    keepsAlive: result => result.checkpoint !== undefined || result.retryWhen !== undefined,
+    keepsAlive: result => {
+      if (result.retryWhen !== undefined) return true
+      if (result.checkpoint === undefined) return false
+      const saved = savedWorkflow({ card: result.id, restart: false }, result.checkpoint.runDir, fs)
+      return saved === undefined || !stoppedApproval(saved.workflow, saved.state)
+    },
     refresh: result => refreshCompletedCard(fs, sink, result),
     ready: async result => {
       if (!(await mayRetryCheckpoint(fs, result))) return false
