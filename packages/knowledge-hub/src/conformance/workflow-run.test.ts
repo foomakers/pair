@@ -17,7 +17,9 @@ function instructions(root: string, skill: string) {
 
 describe('workflow-run — session driver (#696 T-6)', () => {
   it('requires the local review report in the installed dispatch contract (F6)', () => {
-    const kinds = JSON.parse(execFileSync('node', [join(INSTALLED, AUTHOR, SCRIPT), 'kinds'], { encoding: 'utf8' }))
+    const kinds = JSON.parse(
+      execFileSync('node', [join(INSTALLED, AUTHOR, SCRIPT), 'kinds'], { encoding: 'utf8' }),
+    )
     expect(kinds.review.outputs.required).toContain('reportPath')
   })
 
