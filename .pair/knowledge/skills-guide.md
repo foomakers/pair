@@ -15,7 +15,7 @@ Run `/pair-next` at the start of every session. It reads project adoption files 
 | Type | Count | Purpose |
 |------|-------|---------|
 | **Process** | 11 | Lifecycle phases — orchestrate capability skills |
-| **Capability** | 36 | Atomic units — perform a single focused operation |
+| **Capability** | 37 | Atomic units — perform a single focused operation |
 | **Workflow** | 8 | Delivery stages and in-session workflow runners |
 
 Process skills compose capability skills. Capability skills are independently invocable. Total: 58 (11 process + 37 capability + 8 workflow + 2 navigator).
