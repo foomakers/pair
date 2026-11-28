@@ -26,7 +26,6 @@ steps:
       review:
         kind: review
         alias: judge
-        with: { classify: false }
         escalate: { failed: continue, blocked: stop, needs-decision: stop }
       fix:
         kind: fix
@@ -36,7 +35,6 @@ steps:
   final-review:
     kind: review
     alias: judge
-    with: { classify: false }
     when: { output: rounds.status, is: [exhausted] }
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
   checks:
