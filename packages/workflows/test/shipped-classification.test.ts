@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { fileSystemService } from '@pair/content-ops'
 import { resolve } from 'node:path'
 import { parse } from 'yaml'
 import { validate } from '../src/validate'
@@ -8,7 +8,7 @@ const copies = ['.pair', 'packages/knowledge-hub/dataset/.pair']
 const names = ['quick', 'refinement', 'delivery', 'full']
 const source = (copy: string, name: string) => {
   const file = resolve(root, copy, 'adoption/tech/workflows', `${name}.yaml`)
-  return { file, text: readFileSync(file, 'utf8') }
+  return { file, text: fileSystemService.readFileSync(file) }
 }
 
 describe.each(copies)('#713 AC-6 shipped workflows: %s', copy => {

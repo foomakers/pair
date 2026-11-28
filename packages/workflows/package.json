@@ -42,15 +42,16 @@
     "yaml": "catalog:"
   },
   "devDependencies": {
-    "@pair/oxlint-config": "workspace:*",
+    "@pair/content-ops": "workspace:*",
     "@pair/markdownlint-config": "workspace:*",
+    "@pair/oxlint-config": "workspace:*",
     "@pair/prettier-config": "workspace:*",
     "@pair/ts-config": "workspace:*",
     "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
     "@vercel/ncc": "0.45.0",
     "@vitest/coverage-v8": "catalog:",
     "ts-node": "catalog:",
-    "@typescript/native": "catalog:",
     "typescript": "catalog:typescript-api",
     "vite-tsconfig-paths": "catalog:",
     "vitest": "catalog:"
