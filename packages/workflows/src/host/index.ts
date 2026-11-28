@@ -1011,17 +1011,16 @@ export async function advanceStep(
   host: WorkflowHost,
   run: RunDirectory,
   canStart?: (step: StepLaunch) => boolean,
-  approval?: string,
-  preflight?: (step: StepLaunch) => Promise<void>,
+  options: { approval?: string | undefined; preflight?: (step: StepLaunch) => Promise<void> } = {},
 ) {
   const found = await next(run, host.card?.bind(host), [], {
     async check(step) {
       if (canStart?.(step) === false) return undefined
-      await preflight?.(step)
+      await options.preflight?.(step)
       const assignment = assignmentAtStart(step)
       return assignment === undefined ? undefined : host.assignCard?.(assignment)
     },
-    approval,
+    approval: options.approval,
   })
   for (const { id, kind } of found.skipped ?? [])
     host.report?.({
