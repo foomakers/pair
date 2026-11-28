@@ -128,8 +128,6 @@ it.each(['approved', 'changes-requested'] as const)(
       pr: 12,
       head,
     })
-    expect((await next(run)).ready[0]?.id).toBe('classify')
-    await record(run, 'classify', { status: 'ok', summary: 'classified', tier: 'green' })
     for (let round = 0; round < 3; round++) {
       expect((await next(run)).ready[0]?.id).toBe('rounds/review')
       await record(run, 'rounds/review', {

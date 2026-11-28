@@ -9,10 +9,6 @@ steps:
     kind: implement
     alias: build
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
-  classify:
-    kind: classify
-    alias: judge
-    escalate: { blocked: stop }
   review-rounds:
     kind: loop
     until: review

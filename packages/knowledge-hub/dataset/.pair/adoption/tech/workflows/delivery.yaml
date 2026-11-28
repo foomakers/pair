@@ -13,10 +13,6 @@ steps:
     alias: build
     gates: [target:pr]
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
-  classify:
-    kind: classify
-    alias: judge
-    escalate: { blocked: stop }
   rounds:
     kind: loop
     until: review
