@@ -20,10 +20,13 @@ export const refineStory: StepKind = {
   inputs,
   outputs: {
     type: 'object',
-    required: ['boardStatus', 'riskTag', 'openQuestions'],
+    required: ['boardStatus', 'openQuestions'],
     properties: {
       boardStatus,
-      riskTag: { type: 'string', description: 'The risk label on the card.' },
+      riskTag: {
+        type: 'string',
+        description: 'The risk label on the card; required when classification is enabled.',
+      },
       openQuestions: { type: 'array', items: { type: 'string' } },
     },
   },

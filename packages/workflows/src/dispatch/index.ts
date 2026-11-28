@@ -35,14 +35,19 @@ const fieldLines = (schema: JsonSchema, optional: (name: string) => boolean): st
 export function resultBlock(kind: StepKind): string {
   const schema = agentResultSchema(kind)
   const common = fieldLines(schema, name => !schema.required?.includes(name))
-  const outputs = fieldLines(kind.outputs, () => false)
+  const outputs = fieldLines(kind.outputs, name => !kind.outputs.required?.includes(name))
   return [
     'End your turn with one JSON object in a fenced `json` block with these fields:',
     ...common,
     ...outputs,
     ...(outputs.length > 0
       ? [
-          `Required when status is "ok"${kind.rule === undefined ? '' : ' or "failed"'}: ${Object.keys(kind.outputs.properties ?? {}).join(', ')}.`,
+          `Required when status is "ok"${kind.rule === undefined ? '' : ' or "failed"'}: ${(kind.outputs.required ?? []).join(', ')}.`,
+        ]
+      : []),
+    ...(kind.name === 'refine-story'
+      ? [
+          'riskTag is required when classification is enabled (the default); omit it when classify is false.',
         ]
       : []),
     ...(kind.rule === undefined ? [] : [kind.rule.text]),
@@ -92,7 +97,11 @@ function invocationLines({ uses, prompt, promptAt }: StepLaunch, style: Invocati
 function stepOptions(step: StepLaunch, kind: StepKind): Readonly<Record<string, unknown>> {
   if (kind.name !== 'classify') return step.with
   const pr = step.inputs['pr']
-  return { ...step.with, context: pr === undefined ? 'refinement' : 'review', target: pr ?? step.inputs['card'] }
+  return {
+    ...step.with,
+    context: pr === undefined ? 'refinement' : 'review',
+    target: pr ?? step.inputs['card'],
+  }
 }
 
 /**

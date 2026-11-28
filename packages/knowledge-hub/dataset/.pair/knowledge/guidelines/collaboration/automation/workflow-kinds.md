@@ -176,7 +176,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `card`: `string` — The card to prepare.
 - **Outputs**, required when `status` is `ok`
   - `boardStatus`: `string` — The current literal board status read from the card before the host transitions it.
-  - `riskTag`: `string` — The risk label on the card.
+  - `riskTag`: `string` — The risk label on the card; required when classification is enabled.
   - `openQuestions`: `array of string`
 - **Options** (`with`)
   - `mode`: `"interactive" | "autonomous"`

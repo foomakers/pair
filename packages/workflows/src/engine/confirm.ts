@@ -3,6 +3,7 @@ import type { StepResult } from '../kinds'
 import { matches } from '../select'
 
 export interface ResultFacts {
+  readonly classify?: boolean
   readonly head?: string
   /** The adopted label family. An omitted family uses the default; null disables risk tags. */
   readonly riskTagFamily?: string | null
@@ -38,7 +39,7 @@ export function confirmResult(
     return mismatch('boardStatus', result['boardStatus'], card?.boardStatus)
   const body = cleanBody(card.body)
   return kind === 'refine-story'
-    ? confirmRefinement(result, card, body, facts.riskTagFamily)
+    ? confirmRefinement(result, card, body, facts)
     : confirmTasks(result, body)
 }
 
@@ -77,14 +78,16 @@ function confirmRefinement(
   result: StepResult,
   card: NonNullable<ResultFacts['card']>,
   body: string,
-  family: string | null = 'risk',
+  facts: ResultFacts,
 ): StepResult {
+  const family = facts.riskTagFamily === undefined ? 'risk' : facts.riskTagFamily
   const risk = result['riskTag']
   const observed =
     family === null
       ? []
       : RISK_TIERS.map(tier => `${family}:${tier}`).filter(tag => matches({ has: [tag] }, card))
-  if (observed.length !== 1 || risk !== observed[0]) return mismatch('riskTag', risk, card.labels)
+  if (facts.classify !== false && (observed.length !== 1 || risk !== observed[0]))
+    return mismatch('riskTag', risk, card.labels)
   const required = ['Acceptance Criteria', 'Technical Analysis', 'Assumptions']
   const missing = required.find(
     section => !body.split('\n').some(line => line.trimEnd() === `## ${section}`),

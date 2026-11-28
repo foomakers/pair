@@ -17,8 +17,10 @@ it('ships delivery and full with the approved expansion (#700 AC-1, AC-2, AC-6)'
   expect(result.errors).toEqual([])
   expect(result.workflow?.steps.map(step => step.id)).toEqual([
     'refinement/refine',
+    'refinement/classify',
     'refinement/tasks',
     'delivery/implement',
+    'delivery/classify',
     'delivery/rounds',
     'delivery/final-review',
     'delivery/checks',
@@ -127,6 +129,8 @@ it.each(['approved', 'changes-requested'] as const)(
       pr: 12,
       head,
     })
+    expect((await next(run)).ready[0]?.id).toBe('classify')
+    await record(run, 'classify', { status: 'ok', summary: 'classified', tier: 'green' })
     for (let round = 0; round < 3; round++) {
       expect((await next(run)).ready[0]?.id).toBe('rounds/review')
       await record(run, 'rounds/review', {

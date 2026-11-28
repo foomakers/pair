@@ -656,15 +656,19 @@ export function pendingBoardStatus(
 }
 
 /** The latest successful refinement before a task-planning step. */
-export function priorRefinement(run: RunDirectory, id: string): StepRecord['outputs'] {
+export function priorRefinement(
+  run: RunDirectory,
+  id: string,
+): { outputs: StepRecord['outputs']; classify: boolean } | undefined {
   const state = requireState(run)
-  let outputs: StepRecord['outputs']
+  let refinement: { outputs: StepRecord['outputs']; classify: boolean } | undefined
   for (const step of addressedSteps(frozenWorkflow(run))) {
     if (step.id === id) break
     const saved = state.steps[step.id]
-    if (step.kind === 'refine-story' && saved?.state === 'ok') outputs = saved.outputs
+    if (step.kind === 'refine-story' && saved?.state === 'ok')
+      refinement = { outputs: saved.outputs, classify: step.with?.['classify'] !== false }
   }
-  return outputs
+  return refinement
 }
 
 async function resume(

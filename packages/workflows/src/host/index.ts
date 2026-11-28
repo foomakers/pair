@@ -208,7 +208,12 @@ async function confirmed(
   try {
     const facts = await host.readResultFacts(step, result)
     if (staged) return checkStagedResult({ host, run }, step, result, facts)
-    const checked = confirmResult(step.kind, result, facts, step.inputs['pr'] !== undefined)
+    const checked = confirmResult(
+      step.kind,
+      result,
+      { ...facts, classify: step.with['classify'] !== false },
+      step.inputs['pr'] !== undefined,
+    )
     return {
       result: checked.status === 'ok' ? confirmPriorRefinement(run, step, checked, facts) : checked,
     }
@@ -230,7 +235,10 @@ function checkStagedResult(
     host.isAtLeastBoardStatus?.(boardStatus, step.confirmState)
       ? { ...result, boardStatus }
       : result
-  const checked = confirmResult(step.kind, declaration, facts)
+  const checked = confirmResult(step.kind, declaration, {
+    ...facts,
+    classify: step.with['classify'] !== false,
+  })
   if (checked.status === 'ok') return { result: confirmPriorRefinement(run, step, result, facts) }
   const observed = step.kind === 'implement' ? facts.head : facts.card
   return { result: checked, invalidatePendingSuccess: observed !== undefined }
@@ -248,8 +256,8 @@ function confirmPriorRefinement(
   if (refinement === undefined) return result
   const checked = confirmResult(
     'refine-story',
-    { ...result, ...refinement, boardStatus: facts.card.boardStatus },
-    facts,
+    { ...result, ...refinement.outputs, boardStatus: facts.card.boardStatus },
+    { ...facts, classify: refinement.classify },
   )
   return checked.status === 'ok' ? result : checked
 }
