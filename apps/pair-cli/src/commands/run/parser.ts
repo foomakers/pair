@@ -451,7 +451,9 @@ function resolveScope(options: ParseRunOptions): RunScopeOptions {
   const assignee = promptSafeText(options.assignee, '--assignee')
   const status = promptSafeText(options.status, '--status')
   return {
-    ...(options.parallel !== undefined && { parallel: parsePositiveInteger('--parallel', options.parallel) }),
+    ...(options.parallel !== undefined && {
+      parallel: parsePositiveInteger('--parallel', options.parallel),
+    }),
     ...(root && { root }),
     ...(filter && { filter }),
     ...(assignee && { assignee }),
