@@ -164,6 +164,36 @@ describe('#737 T-2: intervention boundaries', () => {
 })
 
 describe('#737 T-2: apply supervisor directives before escalation', () => {
+  it('retries a blocked loop child in the same round (F-737-03)', async () => {
+    const run = {
+      dir,
+      files: createMemoryFiles(),
+      supervise: async () => ({ do: 'retry', note: 'fixed' }),
+    } satisfies RunDirectory
+    await start(
+      run,
+      {
+        file: source.file,
+        text: `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [blocked] }
+steps:
+  rounds:
+    kind: loop
+    until: work
+    max: 1
+    on-max: escalate
+    steps:
+      work: { kind: implement, escalate: { blocked: continue } }
+`,
+      },
+      { card: '737' },
+    )
+    const first = await next(run)
+    await record(run, first.ready[0]!.id, blocked)
+    const retry = await next(run)
+    expect(retry.ready[0]).toMatchObject({ id: first.ready[0]!.id, attempt: 2 })
+  })
   const twoSteps = {
     ...source,
     text: `${source.text}  later: { kind: implement }\n`,
