@@ -115,6 +115,14 @@ const skillOf = (prompt: string) => /^(?:\/|Run the )(\S+)/.exec(prompt)?.[1] ??
 function deps(skills: Record<string, FakeSkill>, over: Partial<WorkflowHostDependencies> = {}) {
   const workflow: WorkflowHostDependencies = {
     runIteration: async input => {
+      if (input.promptText.startsWith('Evaluate the workflow condition from the supplied data.')) {
+        input.onEvent?.({
+          type: 'result',
+          subtype: 'success',
+          result: fenced({ status: 'ok', summary: 'false' }),
+        })
+        return { outcome: 'success', detail: 'condition did not match' }
+      }
       launched.push({
         promptText: input.promptText,
         cwd: input.cwd,
@@ -556,7 +564,12 @@ steps:
       prerequisites: id === '9' ? [] : ['9'],
     })),
   })
-  const result = await run(['quick'], {}, { root: '641', card: undefined }, { readSelection })
+  const result = await run(
+    ['quick'],
+    {},
+    { root: '641', card: undefined, verbose: true },
+    { readSelection },
+  )
   expect(result, lines.join('\n')).toBe(0)
   expect(lines.some(line => /#9: parked/.test(line))).toBe(true)
   expect(lines.some(line => /#10: waiting/.test(line))).toBe(true)
@@ -621,7 +634,7 @@ ${declaresAssign ? 'assign: me\n' : ''}steps:
         'my-skill': () => fenced({ status: 'ok', summary: 'Finished' }),
         'pair-process-implement': () => IMPLEMENTED,
       }
-      const batch = () => run(['quick'], skills, { card: '627,628,629' }, workflow)
+      const batch = () => run(['quick'], skills, { card: '627,628,629', verbose: true }, workflow)
       const launches = () =>
         launched.map(({ cwd, promptText }) => `${basename(cwd)}:${skillOf(promptText)}`)
       const summary = (id: string) => lines.find(line => line.trimStart().startsWith(`#${id}:`))
@@ -666,8 +679,16 @@ describe('always autonomous (AC-12)', () => {
 })
 
 describe('a linear run (AC-1)', () => {
-  it('runs the steps in file order in the card worktree, prints each outcome, leaves every step ok', async () => {
+  it('keeps startup and individual step details out of normal output', async () => {
     expect(await run(['quick'])).toBe(0)
+    expect(lines.join('\n')).not.toMatch(
+      /pair run quick —|1\. implement —|Run dir:|Configuration:|Worktree:|implement: ok —/,
+    )
+    expect(lines).toContain('  Run: done — every step is ok.')
+  })
+
+  it('runs the steps in file order in the card worktree, prints each outcome, leaves every step ok', async () => {
+    expect(await run(['quick'], OK, { verbose: true })).toBe(0)
 
     expect(launched.map(one => skillOf(one.promptText))).toEqual([
       'pair-process-implement',
@@ -685,7 +706,7 @@ describe('a linear run (AC-1)', () => {
     expect(await run(['quick'], { ...OK, 'pair-process-implement': failing })).toBe(1)
 
     expect(launched).toHaveLength(1)
-    expect(lines).toContain('  implement: failed — gate red (quality-gate)')
+    expect(lines).not.toContain('  implement: failed — gate red (quality-gate)')
     expect(lines).toContain(
       '  Run: failed at step implement — gate red (quality-gate). Fix it, then resume with: pair-cli run quick --card 627',
     )
@@ -695,8 +716,24 @@ describe('a linear run (AC-1)', () => {
     ).toMatchObject({ status: 'failed', reason: 'quality-gate' })
   })
 
+  it.each([false, true])(
+    'keeps multiline failure details for verbose output (%s)',
+    async verbose => {
+      const detail = 'test output one\ntest output two'
+      const failure = () =>
+        fenced({ status: 'failed', summary: 'gate red', reason: 'quality-gate', detail })
+      expect(await run(['quick'], { ...OK, 'pair-process-implement': failure }, { verbose })).toBe(
+        1,
+      )
+      expect(lines.join('\n').includes(detail)).toBe(verbose)
+      expect(
+        JSON.parse(fs.readFileSync(join(runDir(), 'steps/implement/result.json'))),
+      ).toMatchObject({ detail })
+    },
+  )
+
   it('prints the engine with the level of the cascade that chose it', async () => {
-    await run(['quick'], OK, { engine: 'codex' })
+    await run(['quick'], OK, { engine: 'codex', verbose: true })
     expect(lines.find(line => line.startsWith('  Engine: '))).toMatch(
       /^ {2}Engine: codex — .*\(from --engine\)$/,
     )
@@ -1074,7 +1111,7 @@ it.each([
   expect(state.steps['implement']).toMatchObject({ state: 'blocked', reason: row.reason })
 })
 
-it('#704 F6: the default live terminal prints the final stderr tail (AC-4)', async () => {
+it.each([false, true])('#761: verbose=%s controls the live stderr tail', async verbose => {
   write(
     '.pair/adoption/tech/workflows/quick.yaml',
     QUICK.replace('    kind: implement', '    kind: implement\n    retries: 0'),
@@ -1090,7 +1127,7 @@ it('#704 F6: the default live terminal prints the final stderr tail (AC-4)', asy
     await run(
       ['quick'],
       OK,
-      {},
+      { verbose },
       {
         runIteration: async () => ({
           outcome: 'failed',
@@ -1100,8 +1137,8 @@ it('#704 F6: the default live terminal prints the final stderr tail (AC-4)', asy
       },
     ),
   ).toBe(0)
-  expect(output).toContain('Process fault — implement attempt 1')
-  expect(output).toContain('  stderr: Connection refused\n')
+  expect(output.includes('Process fault — implement attempt 1')).toBe(verbose)
+  expect(output.includes('  stderr: Connection refused\n')).toBe(verbose)
 })
 
 it('#704 F8: telemetry keeps the watchdog limit and redacts stderr (AC-4)', async () => {
@@ -1142,7 +1179,7 @@ it.each(['complete', 'parked', 'failed'])(
         ? `  draft: ${draft}`
         : `  rounds:\n    kind: loop\n    max: 1\n    until: draft\n    on-max: ${disposition === 'parked' ? 'escalate' : 'fail'}\n    steps:\n      draft: ${draft}`
     write('.pair/adoption/tech/workflows/quick.yaml', `version: 1\nname: quick\nsteps:\n${steps}\n`)
-    const options = { telemetry: true }
+    const options = { telemetry: true, verbose: true }
     await run(['quick'], { 'pair-process-implement': () => undefined }, options)
     const ledger = join(runDir(), 'telemetry.jsonl')
     expect(fs.readFileSync(ledger)).toContain('"diagnosis"')
@@ -1331,7 +1368,7 @@ it('#704 AC-4: quick retries a killed agent and records both diagnoses', async (
     })
   }
 
-  expect(await run(['quick'], OK, { telemetry: true }, { runIteration })).toBe(0)
+  expect(await run(['quick'], OK, { telemetry: true, verbose: true }, { runIteration })).toBe(0)
   expect(prompts).toEqual([prompts[0], prompts[0]])
   const state = JSON.parse(fs.readFileSync(join(runDir(), 'state.json'))) as RunStateFile
   const diagnosis = {
@@ -1392,7 +1429,10 @@ describe('skill and options of a step (AC-4, AC-5)', () => {
   ])('fails the step on %s', async (_name, skill, reason) => {
     expect(await run(['quick'], { ...OK, 'pair-process-implement': skill })).toBe(1)
     expect(
-      lines.some(line => line.startsWith('  implement: failed — ') && line.includes(`(${reason}`)),
+      lines.some(
+        line =>
+          line.startsWith('  Run: failed at step implement — ') && line.includes(`(${reason}`),
+      ),
     ).toBe(true)
     expect(states()).toEqual({ implement: 'failed', review: 'pending' })
   })
@@ -1697,6 +1737,7 @@ steps:
       'pair-process-fix': () => fixed,
     }
     expect(await run(['quick'], skills)).toBe(0)
+    expect(lines.join('\n')).not.toContain('last until:')
     expect(states()).toMatchObject({
       rounds: 'exhausted',
       'rounds/review': 'failed',
@@ -1713,6 +1754,210 @@ steps:
     ).toMatchObject({ rounds: 1 })
   })
 
+  it('refreshes a blocked loop review on the same PR and round', async () => {
+    write('.pair/adoption/tech/workflows/quick.yaml', loop)
+    write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
+    write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+    const head = 'b'.repeat(40)
+    const blocked = fenced({
+      status: 'blocked',
+      summary: 'PR advanced before review',
+      reason: 'head moved',
+    })
+    expect(await run(['quick'], { ...OK, 'pair-process-review': () => blocked })).toBe(0)
+    hostProcess.mockImplementation(async (bin, args) => {
+      if (bin === 'git') return success(args[0] === 'rev-parse' ? head : '')
+      if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head }))
+      return success('{}')
+    })
+    launched = []
+    expect(
+      await run(['quick'], {
+        ...OK,
+        'pair-process-review': () => blocked,
+      }),
+    ).toBe(0)
+    expect(launched[0]?.promptText).toContain(head)
+    expect(JSON.parse(fs.readFileSync(join(runDir(), 'state.json'))).loops.rounds.round).toBe(1)
+  })
+
+  it('requeues a moved loop review in the same batch without another round grant', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      write('.pair/adoption/tech/workflows/quick.yaml', loop)
+      write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
+      write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+      const head = 'b'.repeat(40)
+      hostProcess.mockImplementation(async (bin, args) => {
+        if (bin === 'git') return success(args[0] === 'rev-parse' ? head : '')
+        if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head }))
+        return success('{}')
+      })
+      const reviews: string[] = []
+      const skills = {
+        ...OK,
+        'pair-process-review': (input: { cwd: string; promptText: string }) => {
+          if (basename(input.cwd) !== '627') return REVIEWED
+          reviews.push(input.promptText)
+          return reviews.length === 1
+            ? fenced({
+                status: 'blocked',
+                summary: 'PR advanced before review',
+                reason: 'head moved',
+              })
+            : REVIEWED.replace(HEAD, head)
+        },
+      }
+      const readSelection = async () => ({
+        cards: ['627', '628'].map(id => ({
+          id,
+          title: id,
+          body: '',
+          labels: [],
+          boardState: null,
+          closed: false,
+          prerequisites: id === '628' ? ['627'] : [],
+        })),
+      })
+      const batch = run(
+        ['quick'],
+        skills,
+        { card: '627,628' },
+        {
+          readSelection,
+          readResultFacts: async step => ({
+            head: step.inputs['card'] === '627' && reviews.length > 1 ? head : HEAD,
+          }),
+        },
+      )
+      await vi.waitFor(() => expect(states()['rounds/review']).toBe('blocked'))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(await batch).toBe(0)
+      expect(reviews).toHaveLength(2)
+      expect(reviews[1]).toContain(head)
+      expect(states()['rounds']).toBe('ok')
+      const { round, grants } = JSON.parse(fs.readFileSync(join(runDir(), 'state.json'))).loops
+        .rounds
+      expect(round).toBe(1)
+      expect(grants).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('pauses the batch on exhausted engine credits and retries the same review after backoff', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      write('.pair/adoption/tech/workflows/quick.yaml', loop)
+      const runIteration = deps(OK).workflow.runIteration!
+      let funded = false
+      let creditFaults = 0
+      const batch = run(
+        ['quick'],
+        OK,
+        { card: '627,628' },
+        {
+          readSelection: async () => ({
+            cards: ['627', '628'].map(id => ({
+              id,
+              title: id,
+              body: '',
+              labels: [],
+              boardState: null,
+              closed: false,
+              prerequisites: id === '628' ? ['627'] : [],
+            })),
+          }),
+          runIteration: async input => {
+            if (!funded && skillOf(input.promptText) === 'pair-process-review') {
+              creditFaults++
+              return {
+                outcome: 'failed',
+                detail:
+                  'terminal event: Your workspace is out of credits. Add credits to continue.',
+                process: { exitCode: 1, signal: null, elapsedMs: 10, stderrTail: [] },
+              }
+            }
+            return runIteration(input)
+          },
+        },
+      )
+      await vi.waitFor(() => expect(states()['rounds/review']).toBe('blocked'))
+      await vi.advanceTimersByTimeAsync(240_000)
+      expect(creditFaults).toBe(1)
+      funded = true
+      await vi.advanceTimersByTimeAsync(90_000)
+      expect(await batch).toBe(0)
+      const saved = JSON.parse(fs.readFileSync(join(runDir(), 'state.json'))) as RunStateFile
+      expect(saved.loops?.['rounds']?.round).toBe(1)
+      expect(saved.steps['rounds/review']?.attempts).toHaveLength(1)
+      expect(states()['rounds/review']).toBe('ok')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('grants a round to the waiting batch and resumes it from the saved loop', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      write('.pair/adoption/tech/workflows/quick.yaml', loop)
+      const statSync = fs.statSync.bind(fs)
+      const content = fs.readFileSync.bind(fs)
+      vi.spyOn(fs, 'statSync').mockImplementation(path => ({
+        ...statSync(path),
+        ...(path.endsWith('/state.json') && { size: content(path).length }),
+      }))
+      let waiting = false
+      vi.mocked(acquireRunLock).mockImplementation(dir => {
+        if (!dir.endsWith('/batch-wait')) return { kind: 'acquired', release }
+        if (waiting) return { kind: 'run-locked' }
+        waiting = true
+        return {
+          kind: 'acquired',
+          release: () => {
+            waiting = false
+          },
+        }
+      })
+      let reviews = 0
+      const skills = {
+        ...OK,
+        'pair-process-review': ({ cwd }: { cwd: string }) =>
+          basename(cwd) === '627' && ++reviews === 1 ? failedReview : REVIEWED,
+        'pair-process-fix': () => fixed,
+      }
+      const readSelection = async () => ({
+        cards: ['627', '628'].map(id => ({
+          id,
+          title: id,
+          body: '',
+          labels: [],
+          boardState: null,
+          closed: false,
+          prerequisites: id === '628' ? ['627'] : [],
+        })),
+      })
+      const batch = run(['quick'], skills, { card: '627,628' }, { readSelection })
+      await vi.waitFor(() => expect(waiting).toBe(true))
+      const read = vi.spyOn(fs, 'readFileSync')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(read.mock.calls.some(([path]) => path.endsWith('/state.json'))).toBe(false)
+      read.mockRestore()
+      expect(reviews).toBe(1)
+      expect(launched.some(launch => basename(launch.cwd) === '628')).toBe(false)
+      expect(await run(['quick'], skills, { moreRounds: '1' })).toBe(0)
+      expect(reviews).toBe(1)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(reviews).toBe(2)
+      expect(await batch).toBe(0)
+      expect(launched.some(launch => basename(launch.cwd) === '628')).toBe(true)
+      expect(lines.join('\n')).not.toContain('Summary:')
+      expect(waiting).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each(['escalate', 'fail'])(
     'reports exhaustion and the last until outcome on %s (#670-exhaustion-message)',
     async action => {
@@ -1720,11 +1965,15 @@ steps:
         '.pair/adoption/tech/workflows/quick.yaml',
         loop.replace('on-max: escalate', `on-max: ${action}`),
       )
-      await run(['quick'], {
-        ...OK,
-        'pair-process-review': () => failedReview,
-        'pair-process-fix': () => fixed,
-      })
+      await run(
+        ['quick'],
+        {
+          ...OK,
+          'pair-process-review': () => failedReview,
+          'pair-process-fix': () => fixed,
+        },
+        { verbose: true },
+      )
       const output = lines.join('\n')
       expect(output).toContain('loop rounds reached 1 rounds')
       expect(output).toContain('gap')
@@ -2251,7 +2500,7 @@ steps:
       }),
   }
   await handleRunCommand(
-    parseRunCommand({ cwd: project, root: '1' }, ['approvals']),
+    parseRunCommand({ cwd: project, card: '9' }, ['approvals']),
     fs,
     deps(skills, { readSelection }),
   )
@@ -2660,7 +2909,7 @@ steps:
       expect(await resumed).toBe(0)
       expect(states('closure-627')).toMatchObject({ late: 'skipped', merge: 'ok' })
       expect(actions.filter(action => action === 'merge')).toHaveLength(1)
-      expect(lines.join('\n')).toContain('Process fault — implement attempt 1 (crash)')
+      expect(lines.join('\n')).not.toContain('Process fault — implement attempt 1 (crash)')
       expect(fs.readFileSync(join(dir, 'telemetry.jsonl'))).toContain('"diagnosis"')
     } else {
       await expect(resumed).rejects.toThrow('card-closed')

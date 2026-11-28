@@ -172,7 +172,7 @@ describe('#701 F-02 retained batch membership', () => {
     const parked = {
       'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
     }
-    const command = parseRunCommand({ cwd: project, root: '1' }, ['quick'])
+    const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
     await handleRunCommand(command, fs, deps(parked, { readSelection }))
     resumed = true
     launched = []
@@ -202,12 +202,14 @@ describe('#701 F-02 retained batch membership', () => {
     const parked = {
       'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
     }
-    const command = parseRunCommand({ cwd: project, root: '1' }, ['quick'])
+    const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
     await handleRunCommand(command, fs, deps(parked, { readSelection }))
     closed = true
     lines = []
     launched = []
-    const restart = parseRunCommand({ cwd: project, root: '1', restart: true }, ['quick'])
+    const restart = parseRunCommand({ cwd: project, verbose: true, root: '1', restart: true }, [
+      'quick',
+    ])
     await handleRunCommand(restart, fs, deps(parked, { readSelection }))
     expect(launched).toHaveLength(0)
     expect(lines.join('\n')).toContain('#10: waiting')
@@ -231,7 +233,7 @@ describe('#701 F-02 retained batch membership', () => {
     const parked = {
       'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
     }
-    const command = parseRunCommand({ cwd: project, root: '1' }, ['quick'])
+    const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
     await handleRunCommand(command, fs, deps(parked, { readSelection }))
     merged = true
     launched = []
@@ -265,12 +267,12 @@ describe('#701 F-02 retained batch membership', () => {
       const parked = {
         'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
       }
-      const command = parseRunCommand({ cwd: project, root: '1' }, ['quick'])
+      const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
       await handleRunCommand(command, fs, deps(parked, { readSelection }))
       status = 'Review'
       lines = []
       launched = []
-      const retry = parseRunCommand({ cwd: project, root: '1', restart }, ['quick'])
+      const retry = parseRunCommand({ cwd: project, verbose: true, root: '1', restart }, ['quick'])
       await handleRunCommand(retry, fs, deps(parked, { readSelection }))
       expect(lines.join('\n')).toContain('#10: waiting')
       expect(lines.join('\n')).toContain('without --restart')
@@ -574,9 +576,10 @@ describe('shipped refinement (#678 AC-1, AC-5, AC-6 and AC-9)', () => {
         return { outcome: 'success', detail: 'terminal event: success' }
       },
     }
-    const command = parseRunCommand({ cwd: project, card: ids.join(','), parallel: '2' }, [
-      'refinement',
-    ])
+    const command = parseRunCommand(
+      { cwd: project, card: ids.join(','), parallel: '2', verbose: true },
+      ['refinement'],
+    )
     if (noSummary) {
       const writeFile = fs.writeFileSync
       const summaryWrite = vi.spyOn(fs, 'writeFileSync').mockImplementation((path, content) => {
@@ -680,7 +683,7 @@ it.each([
   const batch = run(
     ['quick'],
     OK,
-    { card: '9,10' },
+    { card: '9,10', verbose: true },
     {
       readSelection: async () => ({
         cards: ['9', '10'].map(id => ({
@@ -778,7 +781,7 @@ it.each([
     const exit = await run(
       ['quick'],
       OK,
-      { card: '9,10', ...options },
+      { card: '9,10', verbose: true, ...options },
       {
         readSelection: async () => ({
           cards: ['9', '10'].map(id => ({
@@ -1263,10 +1266,11 @@ it.each(['refine', 'tasks'])(
         board: { getState: async () => facts.boardStatus, setState: async () => {} },
       },
     )
-    const options = { cwd: project, card: '12,13', filter: 'risk:green' }
+    const options = { cwd: project, card: '12,13', filter: 'risk:green', verbose: true }
     write(`${backlog}/13.md`, STORY_BEFORE_TASKS + STORY_TASKS)
     const command = parseRunCommand(options, ['refinement'])
     expect(await handleRunCommand(command, fs, workflow), lines.join('\n')).toBe(1)
+    expect(vi.mocked(process.stdout.write).mock.calls.flat().join('')).toMatch(/stage #12 refine/)
     expect(states('refinement-12')).toEqual(
       step === 'refine'
         ? { refine: 'failed', tasks: 'pending' }
@@ -1500,7 +1504,7 @@ steps:
     const options = { card: '9' }
     expect(await run(['quick'], skills, options), lines.join('\n')).toBe(1)
     expect(lines.join('\n')).toMatch(
-      /check: failed.*board-unreadable: .* after 4 attempts: HTTP 503/,
+      /Run: failed at step check .*board-unreadable: .* after 4 attempts: HTTP 503/,
     )
     expect(states('quick-9')).toEqual({
       label: 'ok',

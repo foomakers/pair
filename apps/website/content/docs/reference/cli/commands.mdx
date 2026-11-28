@@ -834,6 +834,107 @@ The execution engines are `pi`, `opencode`, `claude`, and `codex`. The `[workflo
 
 Options include `--card <id>`, `--card-tags <list>`, and `--preset <name>` (`full`, `escalate-red`, `supervised`, or `custom`). The deprecated gate aliases `always`, `never`, and `when` map to `hold-always`, `hold-never`, and `hold-when`.
 
+### Run a workflow file: `pair-cli run <workflow>`
+
+Run the shipped [refinement workflow](/docs/process-lifecycle/refinement-workflow) on an epic with `pair-cli run refinement --root 641 --parallel 3`. Pass a comma-separated list to `--card`, or use `--filter` to select open cards by label. `--status` and `--assignee` narrow that selection. Set `parallel` in the workflow configuration to change its default of one. `--parallel` overrides that value.
+
+A workflow is a YAML file of typed steps. A workflow name as the positional argument runs it on
+one card, one step at a time, in file order. The grammar and the step kinds are in the knowledge
+base: `.pair/knowledge/guidelines/collaboration/automation/workflow-grammar.md` and
+`workflow-kinds.md`.
+
+```bash
+pair-cli run quick --card 627
+```
+
+With no workflow name, `pair-cli run --card 627` uses the configured default workflow.
+
+- **Which file.** The command uses an existing path first, then
+  `.pair/adoption/tech/workflows/<name>.yaml`, then the knowledge-base default. Quick falls back
+  to the portable three-step definition if the project has no adopted copy.
+- **Validated first.** Form (version, keys, kinds, a non-empty `steps`) and coherence (installed
+  skills, inputs, options, gate keys) are checked before anything is launched. An error names the
+  file, the line and the fix, and the command exits `1`. `--dry-run` validates, prints the steps
+  and launches nothing. Use `pair-cli workflow validate <name-or-file>` to check the definition alone.
+- **Agent steps** each run in the card worktree (`../pair-worktrees/<card>`). The step alias and
+  workflow configuration can select its engine, model and effort. The CLI prints the resolved
+  settings and the selected configuration. See [workflow configurations](/docs/reference/configuration#workflow-configurations-workflows)
+  for label-based selection. The `gate`, `approval` and `merge` kinds run directly in the host.
+- **Each step returns a result.** The agent ends its turn with one JSON object in a fenced `json`
+  block carrying `status`, `summary` and the fields of the step's kind. A kind accepts `ok` and
+  declares its applicable `failed`, `blocked` and `needs-decision` cases. The engine records
+  `exhausted` for loops at their limit and `skipped` when a condition does not match. Invalid
+  results fail with `invalid-result`. An agent that did not return a result fails with `no-result`.
+- **Route on outcomes.** Use `escalate` to stop or continue and optionally post a card comment.
+  `when: { output: implement.status, is: [failed] }` can start a later retry after a continued
+  failure. A skipped producer leaves its status absent, so the reader is skipped too.
+- **The run directory** is `.pair/working/runs/<run-id>/` in the main checkout: `run.lock`,
+  `workflow.yaml` (a copy frozen at the start), `state.json`, and per step `result.json` and
+  `output.log`. `<run-id>` defaults to `<workflow>-<card>`; `--run-id` overrides it. A second
+  process on the same run exits at once on the lock.
+- **Telemetry, when switched on.** `--telemetry` adds `telemetry.jsonl` to the run directory: one
+  record per execution of a step (duration, tokens, outcome, attempt), a zero-token exhaustion
+  record for a loop at its limit and one closing record with the execution totals. Explicit
+  escalation records include the rule that fired. Every token count carries its origin: `measured` from the engine's usage, `estimated`
+  from the exchanged text, or `unknown`. It is off by default, and a record that cannot be written
+  never fails a step. The format is in `workflow-telemetry.md`, beside the grammar; the skill
+  `/pair-capability-analyze-workflow-runs` reads the runs.
+
+| Outcome                         | What the command does                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------- |
+| The run completes               | Exits `0`. |
+| A failure stops the run         | Exits `1` and prints the reason. |
+| `blocked` or `needs-decision` stops the run | Parks with exit `0` and prints the reason and resume command. |
+| A loop exhausts its rounds      | The loop's policy continues, parks or fails the run. Use `--more-rounds` to extend a parked loop. A waiting card releases its slot. The active batch checks checkpoint metadata every 30 seconds by default and requeues the card when its checkpoint allows it. Set `PAIR_CHECKPOINT_POLL_SECONDS` to change the interval. |
+| Codex reports workspace credits exhausted | Shows the card as paused and releases its slot. An active batch makes one attempt on the same step after a five-minute wait. If credits are still unavailable, the card pauses again. The retry preserves the round and the attempt history. |
+| A worker disappears before settling its step | The batch reports the card as interrupted. Relaunching the run retries the unfinished step. |
+| Launched again after a stop     | Resumes at the stopped step and preserves earlier completed and continued outcomes. |
+| Interrupted, launched again     | The step that was running runs again from the start                               |
+| Launched again when complete    | Nothing runs: "already complete". `--restart` archives the directory and starts over |
+| Workflow file changed mid-run   | The frozen copy is used; a warning says the file changed                          |
+| Card not found or closed        | Refused before any launch                                                         |
+
+With a workflow name the command takes `--card`, `--engine`, `--config`, `--config-override`,
+`--reconfigure`, `--more-rounds`, `--run-id`, `--restart`, `--dry-run`, `--approve`, `--reject`,
+`--cwd`, `--autonomous`, `--approve-project-trust`, `--telemetry` / `--no-telemetry`, the timeouts
+and the output flags. Use `--config` for a workflow configuration and `--root`, `--filter` or
+`--parallel` for workflow batch selection as described above.
+
+### Loop exit conditions
+
+The short form `until: review` completes the loop when the named step returns `ok`.
+Its `max` and `on-max` are siblings of `until`. Use the object form to declare
+ordered conditions and place the limit inside `until`:
+
+```yaml
+until:
+  step: review
+  condition:
+    - when: { output: verdict, equals: approved }
+      do: complete
+    - prompt: |
+        Has the blocking finding count grown after at least three follow-up
+        reviews, or stayed unchanged for three consecutive comparisons?
+      do: escalate
+  max: 9
+  on-max: escalate
+```
+
+`step` names a child of the loop, including a custom step. Each clause has one
+`when` or `prompt` and one action. `when` compares a structured output of the named
+child (or its `status`) with a scalar `equals` value. An absent output does not match. With `prompt`, `pair-cli run` passes
+the current result and previous observations to the child's configured engine
+and requires a boolean decision. An invalid decision fails the invocation.
+The first matching clause wins. `complete` exits successfully and `escalate`
+parks the loop for `--more-rounds`. Granting rounds starts a new observation window for prompt conditions and retains earlier observations in the checkpoint. If no clause matches, the workflow continues
+the round unless it has reached `max`. At the limit it evaluates the observed
+child first, then applies `on-max` before launching any remaining children.
+
+In delivery, the first review provides the baseline. Each following review
+verifies the preceding fix. A maximum of nine reviews allows up to eight fixes.
+Existing run checkpoints retain their frozen workflow.
+
+
 ### Tag-driven dispatch
 
 An untagged card is not routed by tag. Dispatch uses a per-card lock and emits a `DISPATCH-RECORD` for the host adapter. See [timeouts, stalls and retries](../../process-lifecycle/delivery-cycle#9-timeouts-stalls-and-retries-by-surface).
