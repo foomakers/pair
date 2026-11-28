@@ -491,7 +491,7 @@ type MemberStateContext = {
   completed: Set<string>
   runId: (id: string) => string
   runOf: (id: string) => SelectionRun | undefined
-  legacyMembers: (id: string) => string[]
+  legacyDirectories: string[]
   previousSelection: (id: string) => ReturnType<typeof selectedStatus>
   select: CardSelection | undefined
   flags: Filter
@@ -510,7 +510,7 @@ function memberState({
   runId,
   runOf,
   previousSelection,
-  legacyMembers,
+  legacyDirectories,
   select,
   flags,
 }: MemberStateContext) {
@@ -531,13 +531,54 @@ function memberState({
         id,
         workflow,
         member:
-          [stableMember, commonMember, member, ...legacyMembers(id)].find(path =>
-            fs.existsSync(path),
-          ) ?? member,
+          [
+            stableMember,
+            commonMember,
+            member,
+            ...legacyDirectories.map(dir => memberPath(join(dir, 'members'), id)),
+          ].find(path => fs.existsSync(path)) ?? member,
         completed: memberDirectory === directory && completed.has(id),
       })
     return { run, done, pastStatus }
   }
+}
+
+function legacySelectionDirectories(fs: Services['fs'], runs: string, workflow: string) {
+  return fs.existsSync(runs)
+    ? fs
+        .readdirSync(runs)
+        .filter(entry => entry.name.startsWith(`${workflow}-selection-`))
+        .map(entry => join(runs, entry.name))
+    : []
+}
+
+function membershipDirectory(runs: string, selection: string) {
+  return join(runs, selection.slice(runs.length + 1).replace('-selection-', '-membership-'))
+}
+
+function selectionHistory(fs: Services['fs'], summary: string) {
+  const previous = priorFromSummary(fs, summary)
+  return {
+    completed: new Set(previous.filter(isCompleted).map(card => card.id)),
+    parked: new Set(previous.filter(card => card.outcome === 'parked').map(card => card.id)),
+  }
+}
+
+function selectionRun(
+  input: BatchRequest,
+  definition: BatchDefinition,
+  runs: string,
+  runId: (id: string) => string,
+) {
+  return (id: string) =>
+    input.request.restart
+      ? undefined
+      : {
+          files: input.services.fs,
+          dir: join(runs, runId(id)),
+          workflow: definition.workflow.name,
+          main: definition.main,
+        }
 }
 
 function selectionScope(
@@ -546,44 +587,24 @@ function selectionScope(
   configured: CardSelection | undefined,
   flags: Filter,
 ) {
-  const {
-    request,
-    services: { fs },
-  } = input
-  const {
-    main,
-    workflow: { name: workflow, select },
-  } = definition
-  const runs = join(main, '.pair/working/runs')
+  const request = input.request
+  const fs = input.services.fs
+  const { name: workflow, select } = definition.workflow
+  const runs = join(definition.main, '.pair/working/runs')
   const directoryOf = (scope: ReturnType<typeof selectedStatus>) =>
     summaryDirectory(request, runs, workflow, scope)
   const directory = directoryOf(selectedStatus(select, configured, flags))
-  const stableDirectory = join(
-    runs,
-    directoryOf(undefined)
-      .slice(runs.length + 1)
-      .replace('-selection-', '-membership-'),
-  )
+  const stableDirectory = membershipDirectory(runs, directoryOf(undefined))
   const summary = join(directory, 'summary.json')
   const members = new Map<string, readonly string[]>()
-  const previous = priorFromSummary(fs, summary)
-  const completed = new Set(previous.filter(isCompleted).map(card => card.id))
-  const parked = new Set(previous.filter(card => card.outcome === 'parked').map(card => card.id))
+  const { completed, parked } = selectionHistory(fs, summary)
   const runId = batchRunId(request, workflow)
-  const runOf = (id: string) =>
-    request.restart ? undefined : { files: fs, dir: join(runs, runId(id)), workflow, main }
+  const runOf = selectionRun(input, definition, runs, runId)
   const previousSelection = priorSelection(input, definition, flags)
-  const legacyDirectories = fs.existsSync(runs)
-    ? fs
-        .readdirSync(runs)
-        .filter(entry => entry.name.startsWith(`${workflow}-selection-`))
-        .map(entry => join(runs, entry.name))
-    : []
-  const legacyMembers = (id: string) =>
-    legacyDirectories.map(dir => memberPath(join(dir, 'members'), id))
+  const legacyDirectories = legacySelectionDirectories(fs, runs, workflow)
   const stateFor = memberState({
     fs,
-    main,
+    main: definition.main,
     workflow,
     runs,
     directory,
@@ -594,17 +615,20 @@ function selectionScope(
     runId,
     runOf,
     previousSelection,
-    legacyMembers,
+    legacyDirectories,
     select,
     flags,
   })
-  const retained = (id: string) => {
-    const previous = directoryOf(previousSelection(id))
-    return [directory, previous, stableDirectory, ...legacyDirectories].some(dir =>
-      hasMember(fs, dir, id),
-    )
+  return {
+    summary,
+    members,
+    stateFor,
+    parked,
+    retained: (id: string) =>
+      [directory, directoryOf(previousSelection(id)), stableDirectory, ...legacyDirectories].some(
+        dir => hasMember(fs, dir, id),
+      ),
   }
-  return { summary, members, stateFor, parked, retained }
 }
 
 function restartOutcome(
