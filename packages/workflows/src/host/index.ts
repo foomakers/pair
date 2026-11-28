@@ -314,9 +314,16 @@ async function reviewRiskLabels(run: RunDirectory, step: StepLaunch, result: Ste
   let completes = loop !== undefined && loop.until === childId && result.status === 'ok'
   if (loop && typeof loop.until === 'object' && loop.until.step === childId) {
     try {
-      completes = (await evaluateConditions(loop.until, {
-        current: { round: 1, status: result.status, outputs: result }, history: [], inputs: {},
-      }, undefined)) === 'complete'
+      completes =
+        (await evaluateConditions(
+          loop.until,
+          {
+            current: { round: 1, status: result.status, outputs: result },
+            history: [],
+            inputs: {},
+          },
+          undefined,
+        )) === 'complete'
     } catch {
       // Prompt conditions must be evaluated by the engine.
     }

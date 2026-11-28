@@ -793,6 +793,7 @@ function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Service
       return { card: { ...card, boardStatus: card.boardState } }
     })
   return {
+    riskTagFamily: () => riskFamily().riskTagFamily,
     async card() {
       const { labels, boardState, boardError } = await readCard()
       return {

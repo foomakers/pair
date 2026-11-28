@@ -326,9 +326,8 @@ it.each([
   ['declarative exit', ''],
 ])('#713 F12 completes with %s when PR labels are unavailable', async (scenario, after) => {
   const files = createMemoryFiles()
-  const text =
-    ['unreachable fix after approval', 'declarative exit'].includes(scenario)
-      ? `version: 1
+  const text = ['unreachable fix after approval', 'declarative exit'].includes(scenario)
+    ? `version: 1
 name: quick
 steps:
   implement: { kind: implement, state: none }
@@ -340,7 +339,7 @@ steps:
       review: { kind: review }
       fix: { kind: fix, when: { has: [risk:red] } }
 `
-      : `version: 1
+    : `version: 1
 name: quick
 steps:
   implement: { kind: implement, state: none }

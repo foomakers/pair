@@ -101,6 +101,7 @@ export function sessionHost(
     runWorkflowOperation(runHostProcess, () => scripts, main, request)
   const call = (action: string, data: unknown) => operation({ action, card, data })
   const cardView = () => sessionCard(scripts, main, card)
+  const family = () => riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
   const warn = (message: string) => process.stderr.write(`${message}\n`)
   const setsState = (state: CardState) => call('board-state', { state, adoption })
   return {
@@ -112,8 +113,14 @@ export function sessionHost(
       throw new Error('The session must dispatch agent steps from next')
     },
     readPrRiskFloor: pr => prRiskFloor(scripts, main, pr),
-    card: async filter =>
-      cardFacts(sessionCard(scripts, main, card, filter.assignee !== undefined)),
+    riskTagFamily: family,
+    card: async filter => {
+      const riskFamily = family()
+      return {
+        ...cardFacts(sessionCard(scripts, main, card, filter.assignee !== undefined)),
+        ...(riskFamily !== undefined && { riskTagFamily: riskFamily }),
+      }
+    },
     assignCard: assign => assignCard(operation, card, assign, warn),
     async commentOnCard({ marker, body }) {
       await call('comment-on-card', { marker, body })
