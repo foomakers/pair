@@ -1509,6 +1509,41 @@ it.each([false, true])('#752 F5: only accepts a published head (published=%s)', 
   )
 })
 
+it('#752 F11: preflight failure does not consume an alignment dispatch', async () => {
+  const head = installCodeHost('write')
+  git('remote', 'add', 'origin', 'https://example.test/fixture/pair.git')
+  git('worktree', 'add', '-b', branch, worktree, 'main')
+  write('worktrees/42/.agents/skills/pair-capability-align-pr/SKILL.md', 'Align the pull request.')
+  const source = namedWorkflow(`  implement: { kind: implement }
+  rounds:
+    kind: loop
+    max: 2
+    until: review
+    steps:
+      review: { kind: generic, skill: pair-fixture-draft }
+  verify: { kind: gate, with: { gates: [quality-gate] } }
+  align:
+    kind: generic
+    skill: pair-capability-align-pr
+    return: { step: rounds, max: 2, on-max: fail }
+`)
+  const run = { dir: runDir, files }
+  await start(run, { file: join(main, workflowFile), text: source }, { card })
+  await next(run)
+  await record(run, 'implement', { status: 'ok', summary: 'Implemented', pr, head, branch })
+  await next(run)
+  await record(run, 'rounds/review', drafted)
+  await next(run)
+  await record(run, 'verify', { status: 'ok', summary: 'Verified', gatedHead: head })
+  const lease = openSession(['resume', runId, '--engine', 'codex'])
+  write(codeState, JSON.stringify({ head: mergeCommit, permission: 'write', merges: [] }))
+  const result = await nextSession(sessionProject(), run, lease[1], {})
+  expect(result).toMatchObject({ ready: [], events: [{ step: 'align', state: 'failed' }] })
+  const state = JSON.parse(readRun('state.json'))
+  expect(state.returns?.align ?? 0).toBe(0)
+  expect(state.steps.align).toMatchObject({ state: 'failed', reason: 'alignment-preflight' })
+})
+
 it('#696 AC-1/AC-4: replays review at the current PR head after a saved gate failure', async () => {
   const reviewedHead = git('rev-parse', 'HEAD').trim()
   write('.claude/skills/pair-process-review/SKILL.md', 'Review the PR.')
