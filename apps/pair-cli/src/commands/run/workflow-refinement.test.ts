@@ -271,6 +271,7 @@ describe('#701 F-02 retained batch membership', () => {
     const retry = parseRunCommand({ cwd: project, root: '1', restart }, ['quick'])
     await handleRunCommand(retry, fs, deps(parked, { readSelection }))
     expect(lines.join('\n')).toContain('#10: waiting')
+    expect(lines.join('\n')).toContain('without --restart')
     expect(launched.every(item => !item.promptText.includes('- card: 10'))).toBe(true)
   })
 })
