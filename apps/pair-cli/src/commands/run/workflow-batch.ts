@@ -583,7 +583,11 @@ export async function handleMappedWorkflow(
   if (!card) {
     if (config.invocation.kind !== 'skill' || config.invocation.name !== undefined) return undefined
     if (typeof defaultWorkflow === 'string')
-      return handleWorkflowBatch(config, { name: defaultWorkflow, restart: false, ...config.scope }, services)
+      return handleWorkflowBatch(
+        config,
+        { name: defaultWorkflow, restart: false, ...config.scope },
+        services,
+      )
     return listAvailableWorkflows(fs, mainCheckoutOrCwd(cwd))
   }
   const names = mappedNames(project['workflows'] as WorkflowsConfig | undefined)
@@ -598,7 +602,13 @@ export async function handleMappedWorkflow(
   if (typeof defaultWorkflow === 'string')
     return await handleWorkflowRun(
       config,
-      { name: defaultWorkflow, card, restart: false, ...(cards[0] && { routedCard: cards[0] }), selectionFlags: flags },
+      {
+        name: defaultWorkflow,
+        card,
+        restart: false,
+        ...(cards[0] && { routedCard: cards[0] }),
+        selectionFlags: flags,
+      },
       services,
     )
   const { selected, excluded } = mappedCard(cards[0], names, { main, config, services, flags })
