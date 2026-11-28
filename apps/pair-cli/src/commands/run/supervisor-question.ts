@@ -176,29 +176,65 @@ function answerOf(row: unknown, host: QuestionHost, question: Question): string 
   if (!originalAuthor(c, host, question) || typeof c['body'] !== 'string') return
   return decision(c['body'], host, question)
 }
+function ignoredComments(host: QuestionHost, path: string, block: string): Set<string> {
+  if (!host.fs.existsSync(path)) return new Set()
+  const ids = new Set<string>()
+  for (const line of host.fs.readFileSync(path).split('\n')) {
+    if (!line) continue
+    const row = JSON.parse(line) as Record<string, unknown>
+    if (
+      row['event'] === 'human-answer-ignored' &&
+      row['block'] === block &&
+      typeof row['comment'] === 'string'
+    )
+      ids.add(row['comment'])
+  }
+  return ids
+}
+
+function appendQuestionEvent(host: QuestionHost, path: string, event: Record<string, unknown>) {
+  const previous = host.fs.existsSync(path) ? host.fs.readFileSync(path) : ''
+  return host.fs.writeFile(path, `${previous}${JSON.stringify(event)}\n`)
+}
+
+async function pollAnswer(host: QuestionHost, question: Question, path: string, seen: Set<string>) {
+  const rows = await host.comments({ id: host.card })
+  if (!Array.isArray(rows)) return undefined
+  for (const row of rows) {
+    const comment = createHash('sha256')
+      .update(JSON.stringify(row) ?? '')
+      .digest('hex')
+    if (seen.has(comment)) continue
+    const answer = answerOf(row, host, question)
+    if (answer) {
+      await appendQuestionEvent(host, path, { event: 'human-answer', answer })
+      return answer
+    }
+    await appendQuestionEvent(host, path, {
+      event: 'human-answer-ignored',
+      block: question.block,
+      comment,
+    })
+    seen.add(comment)
+  }
+  return undefined
+}
+
 export async function waitForAnswer(
   host: QuestionHost,
   question: Question,
 ): Promise<string | undefined> {
   await postQuestion(host, question)
   const deadline = Date.parse(question.createdAt) + 30 * 60_000
+  const path = join(host.dir, 'events.jsonl')
+  const seen = ignoredComments(host, path, question.block)
   while (true) {
-    const rows = await host.comments({ id: host.card })
-    if (Array.isArray(rows))
-      for (const row of rows) {
-        const answer = answerOf(row, host, question)
-        const event = answer ? { event: 'human-answer', answer } : { event: 'human-answer-ignored' }
-        const path = join(host.dir, 'events.jsonl')
-        await host.fs.writeFile(
-          path,
-          `${host.fs.existsSync(path) ? host.fs.readFileSync(path) : ''}${JSON.stringify(event)}\n`,
-        )
-        if (answer) {
-          question.answer = answer
-          await save(host, question)
-          return answer
-        }
-      }
+    const answer = await pollAnswer(host, question, path, seen)
+    if (answer) {
+      question.answer = answer
+      await save(host, question)
+      return answer
+    }
     const remaining = deadline - host.now()
     if (remaining <= 0) return undefined
     await host.sleep(Math.min(30_000, remaining))
