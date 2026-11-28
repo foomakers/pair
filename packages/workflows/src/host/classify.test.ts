@@ -322,10 +322,11 @@ it.each([
   ],
   ['completed risk condition', ''],
   ['unreachable fix after approval', ''],
+  ['declarative exit', ''],
 ])('#713 F12 completes with %s when PR labels are unavailable', async (scenario, after) => {
   const files = createMemoryFiles()
   const text =
-    scenario === 'unreachable fix after approval'
+    ['unreachable fix after approval', 'declarative exit'].includes(scenario)
       ? `version: 1
 name: quick
 steps:
@@ -333,7 +334,7 @@ steps:
   review-rounds:
     kind: loop
     max: 2
-    until: review
+    until: ${scenario === 'declarative exit' ? '{ step: review, max: 2, on-max: fail, condition: [{ when: { output: verdict, equals: approved }, do: complete }] }' : 'review'}
     steps:
       review: { kind: review }
       fix: { kind: fix, when: { has: [risk:red] } }
@@ -345,11 +346,15 @@ steps:
   ${scenario === 'completed risk condition' ? 'prior: { kind: gate, when: { has: [risk:yellow] }, with: { gates: [quality-gate] } }\n  ' : ''}review: { kind: review }
 ${after}`
   await start({ dir, files }, { text, file: 'quick.yaml' }, { card: '713' })
+  let cardReads = 0
   const host: WorkflowHost = {
     files,
     style: 'instruction',
     isSafeText: () => true,
-    card: async () => ({ labels: ['risk:yellow', 'release'] }),
+    card: async () => {
+      if (++cardReads === 1 && scenario === 'ordinary label after review') throw new Error('offline')
+      return { labels: ['risk:yellow', 'release'] }
+    },
     perform: async () => ({ status: 'ok', summary: 'Passed' }),
     async readPrRiskFloor() {
       throw new Error('offline')
