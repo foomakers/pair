@@ -2684,10 +2684,7 @@ describe('delivery alignment host contract (#752)', () => {
 
   const setup = (envelope: Record<string, unknown>, publish = false, finalHead = nextHead) => {
     const definition = disk.readFileSync(
-      join(
-        process.cwd(),
-        '../../.pair/adoption/tech/workflows/delivery.yaml',
-      ),
+      join(process.cwd(), '../../.pair/adoption/tech/workflows/delivery.yaml'),
     )
     write(
       '.pair/adoption/tech/workflows/delivery.yaml',
