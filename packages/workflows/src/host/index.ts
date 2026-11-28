@@ -303,17 +303,31 @@ type RecordResult = Confirmation & {
   handoff?: string | undefined
 }
 
-function needsReviewRisk(run: RunDirectory, step: StepLaunch): boolean {
-  const steps = addressedSteps(frozenWorkflow(run))
+function reviewRiskLabels(run: RunDirectory, step: StepLaunch, result: StepResult) {
+  const workflow = frozenWorkflow(run)
+  const steps = addressedSteps(workflow)
   const index = steps.findIndex(one => one.id === step.id)
-  const loop = step.id.includes('/') ? step.id.split('/')[0] + '/' : undefined
-  return steps.some(
-    (one, i) =>
-      (i > index || (loop !== undefined && one.id.startsWith(loop))) &&
-      [...(one.when?.has ?? []), ...(one.when?.lacks ?? [])].some(label =>
-        label.startsWith('risk:'),
-      ),
+  const [outerId, childId] = step.id.split('/')
+  const loop = childId === undefined ? undefined : workflow.steps.find(one => one.id === outerId)
+  const completes = loop !== undefined && loop.until === childId && result.status === 'ok'
+  const remaining = steps.filter(
+    (one, i) => i > index || (!completes && loop !== undefined && one.id.startsWith(outerId + '/')),
   )
+  return remaining
+    .filter(one => !completes || !one.id.startsWith(outerId + '/'))
+    .flatMap(one => [...(one.when?.has ?? []), ...(one.when?.lacks ?? [])])
+}
+
+async function hasReviewRiskLabels(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+  result: StepResult,
+): Promise<boolean> {
+  const labels = reviewRiskLabels(run, step, result)
+  if (labels.length === 0) return false
+  const family = (await host.card?.({}))?.riskTagFamily
+  return family !== null && labels.some(label => label.startsWith((family ?? 'risk') + ':'))
 }
 
 async function reviewRisk(
@@ -325,7 +339,6 @@ async function reviewRisk(
   if (
     step.kind !== 'review' ||
     step.with['classify'] === false ||
-    !needsReviewRisk(run, step) ||
     !(
       result.status === 'ok' ||
       (result.status === 'failed' && result['verdict'] === 'changes-requested')
@@ -335,6 +348,7 @@ async function reviewRisk(
   )
     return { result }
   try {
+    if (!(await hasReviewRiskLabels(host, run, step, result))) return { result }
     return { result, prRiskTier: await host.readPrRiskFloor(step.inputs['pr']) }
   } catch (error) {
     return {

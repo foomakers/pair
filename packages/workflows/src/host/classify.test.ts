@@ -271,14 +271,14 @@ steps:
   expect((await runSteps(host, dir)).run).toBe('done')
   expect(performed).toEqual(['red-gate'])
 })
-it('#713 F5 uses the tier raised by an embedded review classification', async () => {
+it.each(['risk', 'exposure'])('#713 F5/F13 uses the reviewed tier for %s labels', async family => {
   const files = createMemoryFiles()
   const text = `version: 1
 name: classify
 steps:
   implement: { kind: implement, state: none }
   review: { kind: review }
-  red-gate: { kind: gate, when: { has: [risk:red] }, with: { gates: [quality-gate] } }
+  red-gate: { kind: gate, when: { has: [${family}:red] }, with: { gates: [quality-gate] } }
 `
   await start({ dir, files }, { text, file: 'classify.yaml' }, { card: '713' })
   const performed: string[] = []
@@ -286,7 +286,7 @@ steps:
     files,
     style: 'instruction',
     isSafeText: () => true,
-    card: async () => ({ labels: ['risk:yellow'] }),
+    card: async () => ({ labels: [`${family}:yellow`], riskTagFamily: family }),
     readPrRiskFloor: async () => 'red',
     async launch(step) {
       const output =
@@ -303,7 +303,7 @@ steps:
       return { final: ['```json', JSON.stringify(output), '```'].join('\n') }
     },
     async readResultFacts() {
-      return { head }
+      return { head, riskTagFamily: family }
     },
     async perform(step) {
       performed.push(step.id)
@@ -321,9 +321,24 @@ it.each([
     '  release: { kind: gate, when: { has: [release] }, with: { gates: [quality-gate] } }\n',
   ],
   ['completed risk condition', ''],
+  ['unreachable fix after approval', ''],
 ])('#713 F12 completes with %s when PR labels are unavailable', async (scenario, after) => {
   const files = createMemoryFiles()
-  const text = `version: 1
+  const text =
+    scenario === 'unreachable fix after approval'
+      ? `version: 1
+name: quick
+steps:
+  implement: { kind: implement, state: none }
+  review-rounds:
+    kind: loop
+    max: 2
+    until: review
+    steps:
+      review: { kind: review }
+      fix: { kind: fix, when: { has: [risk:red] } }
+`
+      : `version: 1
 name: quick
 steps:
   implement: { kind: implement, state: none }
