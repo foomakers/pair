@@ -20,7 +20,7 @@ export const review: StepKind = {
   },
   outputs: {
     type: 'object',
-    required: ['verdict', 'reviewedHead', 'findings'],
+    required: ['verdict', 'reportPath', 'reviewedHead', 'findings'],
     properties: {
       verdict: { enum: ['approved', 'changes-requested'] },
       reportPath: { type: 'string', description: 'Local report for this PR and reviewed head.' },
