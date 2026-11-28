@@ -173,7 +173,8 @@ try {
     const target = host.code.workflowPrDetails({ pr })
     const { expectedHead } = JSON.parse(raw)
     if (target.head !== expectedHead || !target.baseSha || !target.base || !target.branch || !target.headRepository || !target.baseRepository || target.headRepository !== target.baseRepository) throw new Error('alignment identity unavailable or changed')
-    if (host.code.workflowBaseUpdate({ pr, expectedHead }) !== 'required') throw new Error('alignment no longer required')
+    const policy = host.code.workflowBaseUpdate({ pr, expectedHead, details: true })
+    if (policy?.status !== 'required' || !/^[a-f0-9]{40,64}$/.test(policy.baseSha)) throw new Error('alignment no longer required or base unreadable')
     const confirmed = host.code.workflowPrDetails({ pr })
     if (confirmed.head !== target.head || confirmed.base !== target.base || confirmed.baseSha !== target.baseSha || confirmed.branch !== target.branch || confirmed.headRepository !== target.headRepository || confirmed.baseRepository !== target.baseRepository) throw new Error('alignment identity changed')
     for (const args of [['remote', 'get-url', '--all', 'origin'], ['remote', 'get-url', '--push', '--all', 'origin']]) {
@@ -181,7 +182,7 @@ try {
       const urls = remote.stdout?.trim().split('\n').filter(Boolean) ?? []
       if (remote.status !== 0 || !urls.length || urls.some(url => !host.code.workflowRepositoryMatches({ url, repository: target.baseRepository }))) throw new Error('alignment repository does not match origin')
     }
-    result = { pr, ref: `refs/heads/${target.branch}`, expectedHead, baseRef: `refs/heads/${target.base}`, baseSha: target.baseSha, remote: 'origin', repository: target.baseRepository }
+    result = { pr, ref: `refs/heads/${target.branch}`, expectedHead, baseRef: `refs/heads/${target.base}`, baseSha: policy.baseSha, remote: 'origin', repository: target.baseRepository }
   } else if (action === 'prerequisites') {
     const data = prereqState({ story: card, host })
     if (data.blocked && data.prerequisites.length === 0) throw new Error(data.blockedBy?.reason ?? 'prerequisites unreadable')

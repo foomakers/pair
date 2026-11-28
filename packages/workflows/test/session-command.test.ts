@@ -1414,7 +1414,7 @@ export default defineAdapter({
       author: 'release-author',
     }),
     workflowRepositoryMatches: ({ repository, url }) => url === 'https://example.test/' + repository + '.git',
-    workflowBaseUpdate: () => 'required',
+    workflowBaseUpdate: ({ details }) => details ? { status: 'required', baseSha: state().head } : 'required',
     workflowReviews: () => [],
     workflowReviewIdentity: () => 'review-bot',
     workflowActor: () => ({ login: ${JSON.stringify(approver)}, human: true }),

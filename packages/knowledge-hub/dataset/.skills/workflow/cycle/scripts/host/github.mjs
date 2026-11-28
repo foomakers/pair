@@ -466,7 +466,7 @@ export default defineAdapter({
         const match = /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(url)
         return match?.[1].toLowerCase() === repository.toLowerCase()
       },
-      workflowBaseUpdate({ pr, expectedHead, repo }) {
+      workflowBaseUpdate({ pr, expectedHead, repo, details = false }) {
         const root = apiRepo(repo)
         const readPull = () => parseJson(gh(['api', `${root}/pulls/${Number(pr)}`]), { command: 'gh api pull' })
         const row = readPull()
@@ -498,7 +498,8 @@ export default defineAdapter({
         if (after.head.sha !== expectedHead) return { headChanged: true }
         if (after?.base?.sha !== row.base.sha || after?.base?.ref !== row.base.ref) throw new Error('PR base changed')
         if (readBase() !== baseSha) throw new Error('target branch changed')
-        return strict && compare.behind_by > 0 ? 'required' : 'current'
+        const status = strict && compare.behind_by > 0 ? 'required' : 'current'
+        return details ? { status, baseSha } : status
       },
       workflowReviews({ pr, repo }) {
         return listPages(`${apiRepo(repo)}/pulls/${Number(pr)}/reviews`).map(row => ({
