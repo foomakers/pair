@@ -2096,6 +2096,47 @@ async function classifiedAfterRecord(
   return withClassifiedPrRisk(run, state, outer, { kind, result, reviewTier })
 }
 
+function resultOutputs(outputs: Parameters<typeof fieldsOf>[0], settled: StepResult) {
+  return Object.fromEntries(
+    fieldsOf(outputs)
+      .filter(name => name in settled)
+      .map(name => [name, settled[name]]),
+  )
+}
+
+async function saveRecordedProgress(
+  run: RunDirectory,
+  state: RunStateFile,
+  outer: Step | undefined,
+  data: {
+    kind: { name: KindName }
+    settled: StepResult
+    progress: Progress
+    options: RecordOptions
+    outputs: StepRecord['outputs']
+    stepId: string
+    round: number | undefined
+    findingCounts: FindingCounts | undefined
+  },
+) {
+  const { kind, settled, progress, options, outputs, stepId, round, findingCounts } = data
+  const updated = await classifiedAfterRecord(run, state, outer, {
+    kind,
+    result: settled,
+    progress,
+    options,
+  })
+  await writeState(
+    run,
+    recordedProgress(
+      updated,
+      progress,
+      outputs,
+      countsHistory(state, stepId, round, findingCounts),
+    ),
+  )
+}
+
 /**
  * Records the result of a step: validated against its kind (a result that breaks the contract is
  * recorded `failed`, `invalid-result`), written to `steps/<id>/result.json`, then to `state.json`.
@@ -2117,38 +2158,37 @@ export async function record(
   const settled = reviewOrigins(step, boundedHandoff(settle(kind, result)), state)
   const round = childId === undefined ? undefined : loopRound(state, outer)
   await writeResult(run, resultDir(run, stepId, round), settled, options.output)
-  const { status } = settled
-  const outputs = Object.fromEntries(
-    fieldsOf(kind.outputs)
-      .filter(name => name in settled)
-      .map(name => [name, settled[name]]),
-  )
+  const outputs = resultOutputs(kind.outputs, settled)
   const findingCounts = reviewFindingCounts(step, outputs, state)
   const entry = {
     ...recordOf(settled, outputs, round, previous),
     ...(findingCounts !== undefined && { findingCounts }),
     ...executionOf(previous?.pendingSuccess === undefined ? options : previous),
     ...fallbackOf(previous),
-    ...retryAfter(status, previous, options.invalidatePendingSuccess),
+    ...retryAfter(settled.status, previous, options.invalidatePendingSuccess),
   }
   const directive = await superviseOutcome(run, state, stepId, settled)
-  const requestedAction = supervisorAction(directive, step)
   const initial: Progress = { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
   const action = applySupervisorAction(initial, stepId, entry, { directive, step })
   const progress: Progress =
-    shouldAdvanceLoop(settled.reason, childId, outer, requestedAction) && outer?.kind === 'loop'
+    shouldAdvanceLoop(settled.reason, childId, outer, action) && outer?.kind === 'loop'
       ? await advanceLoop(
-          { state, outer, child: step, status, outputs },
+          { state, outer, child: step, status: settled.status, outputs },
           initial.steps,
           options.evaluateUntil ?? run.evaluateUntil,
         )
       : initial
   stopKilledLoop(progress, action, outer)
-  const updated = await classifiedAfterRecord(run, state, outer, {
-    kind, result: settled, progress, options,
+  await saveRecordedProgress(run, state, outer, {
+    kind,
+    settled,
+    progress,
+    options,
+    outputs,
+    stepId,
+    round,
+    findingCounts,
   })
-  const counts = countsHistory(state, stepId, round, findingCounts)
-  await writeState(run, recordedProgress(updated, progress, outputs, counts))
   if (!action) observeEscalation(run, { id: stepId, round }, step, settled)
   observeExhaustion(run, progress)
   return settled
