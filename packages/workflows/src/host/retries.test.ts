@@ -226,6 +226,18 @@ describe('#704: process retries', () => {
     expect(outcome.faults).toMatchObject([{ step: 'align', attempts: [{ kind: 'crash' }] }])
   })
 
+  it('#752 F7: reports exhausted alignment after a replay and prior fault', async () => {
+    const steps = `  review: { kind: generic, skill: work }
+  align:
+    kind: generic
+    skill: work
+    retries: 1
+    return: { step: review, max: 3, on-max: fail }`
+    const test = startTest(steps, [ok, crash, ok, ok, crash])
+    expect(await test.run()).toMatchObject({ run: 'failed', last: { reason: 'return-max' } })
+    expect(test.sent).toHaveLength(5)
+  })
+
   it('routes the exhausted fault through blocked escalation (AC-3)', async () => {
     const steps = `${work(', retries: 0, escalate: { blocked: continue }')}
   fallback: { kind: generic, skill: work, when: { output: work.status, is: [blocked] } }`

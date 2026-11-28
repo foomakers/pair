@@ -515,11 +515,6 @@ async function settleParsedResult(
   })
 }
 
-function returnRetryLimited(state: ReturnType<typeof requireState>, step: StepLaunch, max: number) {
-  const attempts = state.steps[step.id]?.attempts?.length ?? 0
-  return attempts <= (step.retries ?? 0) && (state.returns?.[step.id] ?? 0) >= max
-}
-
 function exhaustedReturnFault(
   run: RunDirectory,
   step: StepLaunch,
@@ -528,7 +523,7 @@ function exhaustedReturnFault(
   const state = requireState(run)
   const route = frozenWorkflow(run).steps.find(item => item.id === step.id)?.return
   if (!route || isCreditExhausted(fault)) return undefined
-  if (!returnRetryLimited(state, step, route.max)) return undefined
+  if ((state.returns?.[step.id] ?? 0) < route.max) return undefined
   return {
     status: route['on-max'] === 'fail' ? 'failed' : 'blocked',
     reason: 'return-max',
