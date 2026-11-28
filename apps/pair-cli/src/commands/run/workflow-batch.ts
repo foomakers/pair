@@ -550,18 +550,7 @@ function mappedCard(found: WorkflowCard | undefined, names: string[], routing: R
   return { selected, excluded }
 }
 
-function handleDefaultBatch(config: RunCommandConfig, services: Services, workflow: unknown) {
-  if (
-    typeof workflow !== 'string' ||
-    config.invocation.kind !== 'skill' ||
-    config.invocation.name !== undefined ||
-    Object.values(config.scope).some(Boolean)
-  )
-    return undefined
-  return handleWorkflowBatch(config, { name: workflow, restart: false }, services)
-}
-
-function listAvailableWorkflows(fs: Services['fs'], main: string, card: string) {
+function listAvailableWorkflows(fs: Services['fs'], main: string, card?: string) {
   const dir = join(main, '.pair/adoption/tech/workflows')
   const available = fs.existsSync(dir)
     ? fs
@@ -571,7 +560,7 @@ function listAvailableWorkflows(fs: Services['fs'], main: string, card: string) 
         .sort()
     : []
   console.log(
-    `Available workflows:\n${available.map(name => `  pair run ${name} --card ${card}`).join('\n')}`,
+    `Available workflows:\n${available.map(name => `  pair run ${name}${card ? ` --card ${card}` : ''}`).join('\n')}`,
   )
   return 0
 }
@@ -591,7 +580,12 @@ export async function handleMappedWorkflow(
   const cwd = workflowCwd(config, services)
   const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config
   const defaultWorkflow = project['defaultWorkflow']
-  if (!card) return handleDefaultBatch(config, services, defaultWorkflow)
+  if (!card) {
+    if (config.invocation.kind !== 'skill' || config.invocation.name !== undefined) return undefined
+    if (typeof defaultWorkflow === 'string')
+      return handleWorkflowBatch(config, { name: defaultWorkflow, restart: false, ...config.scope }, services)
+    return listAvailableWorkflows(fs, mainCheckoutOrCwd(cwd))
+  }
   const names = mappedNames(project['workflows'] as WorkflowsConfig | undefined)
   const main = mainCheckoutOrCwd(cwd)
   if (typeof defaultWorkflow !== 'string' && names.length === 0)
