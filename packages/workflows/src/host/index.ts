@@ -303,10 +303,18 @@ type RecordResult = Confirmation & {
   handoff?: string | undefined
 }
 
-async function reviewRisk(host: WorkflowHost, step: StepLaunch, result: StepResult) {
+async function reviewRisk(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+  result: StepResult,
+) {
   if (
     step.kind !== 'review' ||
     step.with['classify'] === false ||
+    !addressedSteps(frozenWorkflow(run)).some(
+      one => one.when?.has?.length || one.when?.lacks?.length,
+    ) ||
     !(
       result.status === 'ok' ||
       (result.status === 'failed' && result['verdict'] === 'changes-requested')
@@ -368,7 +376,7 @@ async function recordResult(
       final = unconfirmed((error as Error).message)
     }
   }
-  const checked = await reviewRisk(host, step, final)
+  const checked = await reviewRisk(host, run, step, final)
   final = checked.result
   const prRiskTier = checked.prRiskTier
   return recordWithCondition(host, run, step, {
