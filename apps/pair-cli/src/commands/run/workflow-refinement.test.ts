@@ -329,6 +329,13 @@ describe('#701 AC-3 default workflow', () => {
     expect(lines.join('\n')).toContain('Available workflows:')
   })
 
+  it('F-21 lists the shipped Quick fallback without adopted workflows', async () => {
+    write('pair.config.json', '{}')
+    fs.rmSync(join(project, '.pair/adoption/tech/workflows'), { recursive: true, force: true })
+    expect(await run([], OK, {}, { readSelection })).toBe(0)
+    expect(lines.join('\n')).toContain('pair run quick --card 627')
+  })
+
   it('F-04 applies explicit filters to the default card', async () => {
     write('pair.config.json', JSON.stringify({ defaultWorkflow: 'quick' }))
     expect(await run([], OK, { filter: 'unrelated' }, { readSelection })).toBe(0)
