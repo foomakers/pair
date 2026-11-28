@@ -422,6 +422,8 @@ describe('#701 F-02 retained batch membership', () => {
       const workflow = (status: string) =>
         QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
       write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
+      write('pair.config.json', JSON.stringify({ workflows: { quick: { tiers: { 'risk:red': 'red' } } } }))
+      write('.pair/adoption/tech/configurations/red.yaml', 'version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Review] } }\n')
       write(
         '.pair/adoption/tech/configurations/yellow.yaml',
         'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
@@ -433,7 +435,7 @@ describe('#701 F-02 retained batch membership', () => {
           id,
           title: id,
           body: '',
-          labels: ['auto'],
+          labels: ['auto', 'risk:red'],
           status: 'Ready',
           boardState: 'Ready',
           closed: closed && id === '9',
@@ -453,8 +455,13 @@ describe('#701 F-02 retained batch membership', () => {
         deps(parked, { readSelection }),
       )
       for (const dir of fs.readdirSync(join(project, '.pair/working/runs')))
-        if (dir.name.startsWith('quick-selection-'))
-          fs.rmSync(join(project, '.pair/working/runs', dir.name, 'summary.json'), { force: true })
+        if (dir.name.startsWith('quick-selection-')) {
+          const directory = join(project, '.pair/working/runs', dir.name)
+          const summary = join(directory, 'summary.json')
+          if (fs.existsSync(summary))
+            fs.rmSync(join(directory, 'members', 'card-9'), { force: true, recursive: true })
+          fs.rmSync(summary, { force: true })
+        }
       // Simulate a batch interrupted before stable membership was introduced.
       for (const dir of fs.readdirSync(join(project, '.pair/working/runs')))
         if (dir.name.startsWith('quick-membership-'))
@@ -467,7 +474,7 @@ describe('#701 F-02 retained batch membership', () => {
         deps(parked, { readSelection }),
       )
       expect(fs.readFileSync(join(runDir('quick-9'), 'configuration.yaml'))).toContain('Draft')
-      write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Review'))
+      write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
       closed = true
       launched = []
       readMerged.mockClear()
