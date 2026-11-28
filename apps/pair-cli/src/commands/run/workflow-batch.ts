@@ -315,7 +315,7 @@ function selectionScope(
 }
 
 const closedParked = (card: WorkflowCard, parked: Set<string>) =>
-  card.closed && parked.has(card.id)
+  card.closed && parked.has(card.id) && card.stateReason?.toUpperCase() !== 'COMPLETED'
 
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
   const {

@@ -20,6 +20,7 @@ export interface WorkflowCard extends CardFacts {
   readonly boardState: string | null
   readonly boardError?: string
   readonly closed: boolean
+  readonly stateReason?: string | null
   readonly created?: string
   readonly priority?: number
   readonly prerequisites: readonly string[]
