@@ -581,16 +581,24 @@ function selectionRun(
         }
 }
 
+function retainedMembers(
+  fs: Services['fs'],
+  directoryOf: MemberStateContext['directoryOf'],
+  dirs: string[],
+  selections: MemberStateContext['previousSelection'][],
+) {
+  return (id: string) =>
+    [...dirs, ...selections.map(get => directoryOf(get(id)))].some(dir => hasMember(fs, dir, id))
+}
+
 function selectionScope(
   input: BatchRequest,
   definition: BatchDefinition,
   configured: CardSelection | undefined,
   flags: Filter,
 ) {
-  const {
-    request,
-    services: { fs },
-  } = input
+  const request = input.request
+  const fs = input.services.fs
   const { name: workflow, select } = definition.workflow
   const runs = join(definition.main, '.pair/working/runs')
   const directoryOf = (scope: ReturnType<typeof selectedStatus>) =>
@@ -601,7 +609,6 @@ function selectionScope(
   const members = new Map<string, readonly string[]>()
   const { completed, parked } = selectionHistory(fs, summary)
   const runId = batchRunId(request, workflow)
-  const runOf = selectionRun(input, definition, runs, runId)
   const previousSelection = priorSelection(input, definition, flags)
   const legacySelection = priorSelection(input, definition, flags, true)
   const stateFor = memberState({
@@ -615,7 +622,7 @@ function selectionScope(
     members,
     completed,
     runId,
-    runOf,
+    runOf: selectionRun(input, definition, runs, runId),
     previousSelection,
     legacySelection,
     select,
@@ -626,13 +633,12 @@ function selectionScope(
     members,
     stateFor,
     parked,
-    retained: (id: string) =>
-      [
-        directory,
-        directoryOf(previousSelection(id)),
-        directoryOf(legacySelection(id)),
-        stableDirectory,
-      ].some(dir => hasMember(fs, dir, id)),
+    retained: retainedMembers(
+      fs,
+      directoryOf,
+      [directory, stableDirectory],
+      [previousSelection, legacySelection],
+    ),
   }
 }
 
