@@ -1,14 +1,26 @@
 import { join } from 'node:path'
-import { identityOf, type RunDirectory, type StepLaunch } from '../engine'
+import {
+  completedRun,
+  identityOf,
+  openFanoutRun,
+  type RunDirectory,
+  type StepLaunch,
+} from '../engine'
 import { CARD_STATES, cardStateOf, cardStateToConfirm, type CardState, type Step } from '../grammar'
 import type { WorkflowHost } from '../host'
 import type { StepResult } from '../kinds'
 import { runHostProcess } from '../worktree/host-process'
-import { sessionCard, sessionPrHead, sessionPrLabels } from '../worktree/session'
+import { sessionCard, sessionCardStatus, sessionPrHead, sessionPrLabels } from '../worktree/session'
 import { riskTagFamily } from './risk-tag-family'
 import { readOptional } from './session-files'
 import { hostSteps } from './host-steps'
-import { cycleScripts, isSafeText, readAdoption, type Project } from './session-project'
+import {
+  controlStateScript,
+  cycleScripts,
+  isSafeText,
+  readAdoption,
+  type Project,
+} from './session-project'
 import { assignCard, runWorkflowOperation, type HostOperation } from './workflow-facts'
 
 type HostInput = Pick<Parameters<typeof hostSteps>[0], 'reply' | 'onPark'> & {
@@ -119,6 +131,55 @@ const mappingOperation =
         : request,
     )
 
+function sessionFanoutCards(project: Project, run: RunDirectory, step: StepLaunch): string[] {
+  const { main } = project
+  const workflow = identityOf(run).workflow
+  return [...new Set(step.each?.cards ?? [])].filter(card => {
+    const dir = join(main, '.pair/working/runs', `${workflow}-${card}`)
+    if (completedRun({ files: run.files, dir }, { card, workflow })) return false
+    const view = sessionCard(cycleScripts(project), main, card)
+    if (view.boardError) throw new Error(view.boardError)
+    if (view.closed || !view.labels.some(label => label.toLowerCase() === 'user story'))
+      return false
+    const status = sessionCardStatus(controlStateScript(project), main, view)
+    if (status === null) throw new Error(`card-status-unavailable: ${card}`)
+    return status === 'Draft'
+  })
+}
+
+function sessionFanout(project: Project, run: RunDirectory): NonNullable<WorkflowHost['fanout']> {
+  return async step => {
+    const { main } = project
+    const workflow = identityOf(run).workflow
+    let cards: string[]
+    try {
+      cards = sessionFanoutCards(project, run, step)
+    } catch (error) {
+      return { status: 'failed', reason: 'fanout-selection-unavailable', summary: String(error) }
+    }
+    if (!cards.length) return { status: 'ok', summary: 'Cards completed' }
+    const children = await Promise.all(cards.map(card => openFanoutRun(run, step, card)))
+    const result = await runHostProcess(
+      'pair-cli',
+      ['run', workflow, '--card', cards.join(','), '--filter', 'user story', '--status', 'Draft'],
+      main,
+      { timeout: 0 },
+    )
+    if (result.error || result.status !== 0)
+      return {
+        status: 'failed',
+        reason: 'fanout-failed',
+        summary: result.error?.message ?? result.stderr ?? 'Card batch failed',
+      }
+    const parked = children.some(
+      (child, index) => !completedRun(child, { card: cards[index]!, workflow }),
+    )
+    return parked
+      ? { status: 'needs-decision', reason: 'fanout-parked', summary: 'Some cards are waiting' }
+      : { status: 'ok', summary: 'Cards completed' }
+  }
+}
+
 export function sessionHost(
   project: Project,
   run: RunDirectory,
@@ -140,6 +201,7 @@ export function sessionHost(
     files: run.files,
     style: 'instruction',
     isSafeText,
+    fanout: sessionFanout(project, run),
     launch: sessionLaunch,
     readPrRiskFloor: pr => prRiskFloor(scripts, main, pr),
     riskTagFamily: family,

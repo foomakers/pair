@@ -75,6 +75,8 @@ export interface RunWorkflowRequest {
   /** A workflow name, or the path of a workflow file. */
   readonly name: string
   readonly card: string
+  /** Parallelism for any fan-out produced by this run. */
+  readonly parallel?: number
   /** `--run-id`, when passed; the host defaults it to `<workflow>-<card>`. */
   readonly runId?: string
   /** `--restart`: archive the run directory and start over. */
@@ -626,10 +628,19 @@ function resolveWorkflowRun(
   assertWorkflowFlags(workflow, options)
   const { cards, ...scope } = parseWorkflowScope(options)
   const request = workflowRequest(workflow, options)
-  if (cards?.length === 1 && Object.keys(scope).length === 0 && options.parallel === undefined) {
+  if (cards?.length === 1 && Object.keys(scope).length === 0) {
     const card = cards[0]!
     const flagAnswer = workflowFlagAnswer(options, card)
-    return { workflow: { ...request, card, ...(flagAnswer !== undefined && { flagAnswer }) } }
+    return {
+      workflow: {
+        ...request,
+        card,
+        ...(options.parallel !== undefined && {
+          parallel: parsePositiveInteger('--parallel', options.parallel),
+        }),
+        ...(flagAnswer !== undefined && { flagAnswer }),
+      },
+    }
   }
   if (
     passed(options, [
@@ -726,9 +737,22 @@ function workflowOf(
   return resolveWorkflowRun(args[0], input)
 }
 
+function workflowOptions(
+  input: ParseRunOptions,
+  workflow: ReturnType<typeof workflowOf>,
+): ParseRunOptions {
+  if (workflow.workflowBatch !== undefined) return withoutWorkflowScope(input)
+  if (workflow.workflow !== undefined && input.parallel !== undefined) {
+    const rest = { ...input }
+    delete rest.parallel
+    return rest
+  }
+  return input
+}
+
 export function parseRunCommand(input: ParseRunOptions, args: string[] = []): RunCommandConfig {
   const workflow = workflowOf(args, input)
-  const options = workflow.workflowBatch === undefined ? input : withoutWorkflowScope(input)
+  const options = workflowOptions(input, workflow)
 
   const engine = resolveEngineFlag(options.engine)
   const cwd = optionalText(options.cwd, '--cwd')

@@ -2,14 +2,18 @@ import { buildMessage, checkAgentResult, type InvocationStyle } from '../dispatc
 import {
   escalationCommentTarget,
   faultsOf,
+  finishFanoutGroup,
   findingCountsOf,
   frozenWorkflow,
   next,
+  openFanoutRun,
   priorRefinement,
   record,
   recordContextFallback,
   recordFault,
   requireState,
+  recordFanout,
+  skipEmptyFanout,
   stageSuccess,
   type EngineOutcome,
   type LoopPromptContext,
@@ -118,6 +122,8 @@ export interface WorkflowHost {
   commentOnCard?(comment: { card: string; marker: string; body: string }): Promise<void>
   /** Reports a failed escalation comment. */
   warn?(message: string): void
+  /** Schedule isolated child runs for a fan-out step. */
+  fanout?(step: StepLaunch, run: RunDirectory): Promise<StepResult>
   /** Runs a step of a host kind (`gate`, `approval`, `merge`): the result it returns, no agent. */
   perform?(step: StepLaunch): Promise<unknown>
   /** Runs the `gates` of a step that ended `ok`: `undefined` when all pass, else the failed result. */
@@ -1007,6 +1013,13 @@ async function ended(
   }
 }
 
+async function skipEmpty(host: WorkflowHost, run: RunDirectory, step?: StepLaunch) {
+  if (step?.each === undefined || step.each.cards.length > 0) return false
+  await skipEmptyFanout(run, step)
+  host.report?.({ step: step.id, kind: step.kind, state: 'skipped', summary: 'no cards produced' })
+  return true
+}
+
 /** The next step, reporting every step passed over because its `when` did not match. */
 export async function advanceStep(
   host: WorkflowHost,
@@ -1016,7 +1029,7 @@ export async function advanceStep(
 ) {
   const found = await next(run, host.card?.bind(host), [], {
     async check(step) {
-      if (canStart?.(step) === false) return undefined
+      if (canStart?.(step) === false || step.each !== undefined) return undefined
       await options.preflight?.(step)
       const assignment = assignmentAtStart(step)
       return assignment === undefined ? undefined : host.assignCard?.(assignment)
@@ -1030,6 +1043,7 @@ export async function advanceStep(
       state: 'skipped',
       summary: 'skipped: when did not match',
     })
+  if (await skipEmpty(host, run, found.ready[0])) return advanceStep(host, run, canStart, approval)
   const { run: state, held, blocked } = found
   if (held !== undefined) {
     const event: StepEvent = {
@@ -1129,6 +1143,12 @@ export async function runStep(
   step: StepLaunch,
   writer?: Writer,
 ): Promise<StepEvent> {
+  if (step.each !== undefined) {
+    const result = await executeFanout(host, run, step)
+    await recordFanout(run, step, result)
+    if (result.status === 'ok') await finishFanoutGroup(run, step)
+    return endStep(host, step, result)
+  }
   let launch: StepLaunch
   try {
     launch = await startStep(host, step)
@@ -1145,6 +1165,28 @@ export async function runStep(
   const result = await executeMetered(host, run, installed, writer)
   await flushOutcomes(host, run, writer)
   return endStep(host, step, result)
+}
+
+async function executeFanout(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+): Promise<StepResult> {
+  if (host.fanout !== undefined) return host.fanout(step, run)
+  if (host.id !== undefined)
+    return {
+      status: 'failed',
+      reason: 'fanout-unavailable',
+      summary: 'The host cannot schedule the produced cards',
+    }
+  const results: RunOutcome[] = []
+  for (const card of step.each?.cards ?? []) {
+    const child = await openFanoutRun(run, step, card)
+    results.push(await runSteps(host, child.dir))
+  }
+  return results.some(result => result.run !== 'done')
+    ? { status: 'failed', reason: 'fanout-failed', summary: 'Some cards did not complete' }
+    : { status: 'ok', summary: 'Cards completed' }
 }
 
 /** The host loop over a started run: `next` → launch → `record`, until the run is no longer running. */

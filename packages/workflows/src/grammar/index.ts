@@ -406,6 +406,7 @@ export const expandedStepSchema: JsonSchema = {
   properties: {
     ...stepSchema.properties,
     'assign-source': text,
+    'each-group': { type: 'string', pattern: expandedId },
     when: {
       ...whenSchema,
       properties: {
@@ -451,6 +452,8 @@ export interface Step {
   readonly args?: Readonly<Record<string, string>>
   readonly interactive?: boolean
   readonly each?: 'cards'
+  /** Internal boundary of an expanded fan-out include. */
+  readonly 'each-group'?: string
   readonly context?: ContextMode
   readonly prompt?: string
   readonly 'prompt-at'?: PromptPosition
