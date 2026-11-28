@@ -598,7 +598,7 @@ export async function handleMappedWorkflow(
   if (typeof defaultWorkflow === 'string')
     return await handleWorkflowRun(
       config,
-      { name: defaultWorkflow, card, restart: false, routedCard: cards[0], selectionFlags: flags },
+      { name: defaultWorkflow, card, restart: false, ...(cards[0] && { routedCard: cards[0] }), selectionFlags: flags },
       services,
     )
   const { selected, excluded } = mappedCard(cards[0], names, { main, config, services, flags })
