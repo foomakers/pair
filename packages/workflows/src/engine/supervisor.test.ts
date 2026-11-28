@@ -212,6 +212,25 @@ steps:
     await record(run, first.ready[0]!.id, blocked)
     expect((await next(run)).ready[0]).toMatchObject({ id: first.ready[0]!.id })
   })
+  it('continues to the next child in the same round (F-737-15)', async () => {
+    const run = { dir, files: createMemoryFiles(), supervise: async () => ({ do: 'continue', note: 'proceed' }) } satisfies RunDirectory
+    await start(run, { file: source.file, text: `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [failed] }
+steps:
+  rounds:
+    kind: loop
+    until: check
+    max: 2
+    on-max: escalate
+    steps:
+      prepare: { kind: implement }
+      check: { kind: implement }
+` }, { card: '737' })
+    const first = await next(run)
+    await record(run, first.ready[0]!.id, { status: 'failed', outputs: {} })
+    expect((await next(run)).ready[0]?.id).toBe('rounds/check')
+  })
   const twoSteps = {
     ...source,
     text: `${source.text}  later: { kind: implement }\n`,
