@@ -54,6 +54,20 @@ export interface RunDirectory {
   readonly dir: string
   /** Observes explicit escalation and loop exhaustion after the engine saves the outcome. */
   readonly observeOutcome?: (outcome: EngineOutcome) => void
+  readonly supervise?: (event: SupervisorEvent) => Promise<unknown>
+}
+
+export interface SupervisorEvent {
+  readonly event: string
+  readonly run: {
+    readonly id: string
+    readonly workflow: string
+    readonly card: string
+    readonly step: string
+    readonly attempt: number
+  }
+  readonly diagnosis: StepResult
+  readonly history: readonly unknown[]
 }
 
 export const STATE_SCHEMA_VERSION = 1
@@ -1649,6 +1663,39 @@ function observeEscalation(
     })
 }
 
+async function superviseOutcome(
+  run: RunDirectory,
+  state: RunStateFile,
+  step: string,
+  result: StepResult,
+): Promise<void> {
+  const workflow = frozenWorkflow(run)
+  if (!run.supervise || !workflow.supervisor?.on.includes(result.status)) return
+  const path = join(run.dir, 'events.jsonl')
+  const content = run.files.existsSync(path) ? run.files.readFileSync(path) : ''
+  const history: unknown[] = content.trim()
+    ? content
+        .trim()
+        .split('\n')
+        .map(line => JSON.parse(line))
+    : []
+  const event: SupervisorEvent = {
+    event: result.status,
+    run: {
+      id: basename(run.dir),
+      workflow: workflow.name,
+      card: state.card,
+      step,
+      attempt: state.steps[step]?.executions ?? 1,
+    },
+    diagnosis: result,
+    history,
+  }
+  await run.files.writeFile(path, `${content}${JSON.stringify(event)}\n`)
+  const directive = await run.supervise(event)
+  await run.files.writeFile(path, `${run.files.readFileSync(path)}${JSON.stringify(directive)}\n`)
+}
+
 function reviewFindingCounts(
   step: Step,
   outputs: Record<string, unknown>,
@@ -1735,6 +1782,7 @@ export async function record(
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
   const { steps, loops } = progress
   const counts = countsHistory(state, stepId, round, findingCounts)
+  await superviseOutcome(run, state, stepId, settled)
   await writeState(run, {
     ...state,
     steps,
