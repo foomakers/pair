@@ -160,13 +160,13 @@ it('F-25 keeps batch membership inside a project with selection in its path', as
   project = renamed
   const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
     cards: [{ id: '9', title: '9', body: '', labels: [], status: 'Ready', boardState: 'Ready', closed: false, prerequisites: [] }],
-    readDependencies: async () => [],
+    readDependencies: async ids => ids.map(id => ({ id, prerequisites: [] })),
     readMerged: async () => [],
     readClosed: async () => [],
   })
   await handleRunCommand(parseRunCommand({ cwd: project, root: '1' }, ['quick']), fs, deps(OK, { readSelection }))
   const dirs = fs.readdirSync(join(project, '.pair/working/runs'))
-  expect(dirs.some(dir => dir.name.startsWith('quick-membership-'))).toBe(true)
+  expect(dirs.some(dir => dir.name.startsWith('quick-membership-')), lines.join('\n')).toBe(true)
 })
 
 describe('#701 F-02 retained batch membership', () => {

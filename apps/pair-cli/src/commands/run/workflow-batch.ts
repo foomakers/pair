@@ -553,7 +553,7 @@ function selectionScope(
   const directoryOf = (scope: ReturnType<typeof selectedStatus>) =>
     summaryDirectory(request, runs, workflow, scope)
   const directory = directoryOf(selectedStatus(select, configured, flags))
-  const stableDirectory = directoryOf(undefined).replace('-selection-', '-membership-')
+  const stableDirectory = join(runs, directoryOf(undefined).slice(runs.length + 1).replace('-selection-', '-membership-'))
   const summary = join(directory, 'summary.json')
   const members = new Map<string, readonly string[]>()
   const previous = priorFromSummary(fs, summary)
