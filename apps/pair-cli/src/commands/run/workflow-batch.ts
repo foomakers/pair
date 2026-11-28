@@ -355,6 +355,9 @@ function priorFromSummary(fs: Services['fs'], summary: string): BatchOutcome[] {
 
 const memberPath = (members: string, id: string) => join(members, `card-${encodeURIComponent(id)}`)
 
+const hasMember = (fs: Services['fs'], dir: string, id: string) =>
+  fs.existsSync(memberPath(join(dir, 'members'), id))
+
 type Selection = ReturnType<typeof effectiveSelection>
 
 function selectionOutcome(
@@ -482,6 +485,7 @@ type MemberStateContext = {
   workflow: string
   runs: string
   directory: string
+  stableDirectory: string
   directoryOf: (scope: ReturnType<typeof selectedStatus>) => string
   members: Map<string, readonly string[]>
   completed: Set<string>
@@ -498,6 +502,7 @@ function memberState({
   workflow,
   runs,
   directory,
+  stableDirectory,
   directoryOf,
   members,
   completed,
@@ -512,7 +517,8 @@ function memberState({
     const memberDirectory = directoryOf(scope)
     const member = memberDirectory && memberPath(join(memberDirectory, 'members'), id)
     const commonMember = memberPath(join(directory, 'members'), id)
-    if (member !== undefined) members.set(id, [member, commonMember])
+    const stableMember = memberPath(join(stableDirectory, 'members'), id)
+    if (member !== undefined) members.set(id, [member, commonMember, stableMember])
     const run = runOf(id)
     const savedRun = { files: fs, dir: join(runs, runId(id)), workflow, main }
     const done =
@@ -522,7 +528,7 @@ function memberState({
       retainedMember(fs, savedRun, {
         id,
         workflow,
-        member: fs.existsSync(commonMember) ? commonMember : member,
+        member: [stableMember, commonMember, member].find(path => fs.existsSync(path)) ?? member,
         completed: memberDirectory === directory && completed.has(id),
       })
     return { run, done, pastStatus }
@@ -547,6 +553,7 @@ function selectionScope(
   const directoryOf = (scope: ReturnType<typeof selectedStatus>) =>
     summaryDirectory(request, runs, workflow, scope)
   const directory = directoryOf(selectedStatus(select, configured, flags))
+  const stableDirectory = directoryOf(undefined).replace('-selection-', '-membership-')
   const summary = join(directory, 'summary.json')
   const members = new Map<string, readonly string[]>()
   const previous = priorFromSummary(fs, summary)
@@ -562,6 +569,7 @@ function selectionScope(
     workflow,
     runs,
     directory,
+    stableDirectory,
     directoryOf,
     members,
     completed,
@@ -573,7 +581,7 @@ function selectionScope(
   })
   const retained = (id: string) => {
     const previous = directoryOf(previousSelection(id))
-    return [directory, previous].some(dir => fs.existsSync(memberPath(join(dir, 'members'), id)))
+    return [directory, previous, stableDirectory].some(dir => hasMember(fs, dir, id))
   }
   return { summary, members, stateFor, parked, retained }
 }
