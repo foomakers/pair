@@ -41,25 +41,21 @@ function hasClaudePluginSkill(fs: ClaudeSkillFiles, root: string, name: string):
   )
 }
 
+function resolveClaudePath(root: string | undefined, path: string): string | undefined {
+  return root !== undefined || isAbsolute(path) ? resolve(root ?? '', path) : undefined
+}
+
 function claudePluginDirs(root: string | undefined, args: readonly string[]): string[] {
   return args.flatMap((arg, index) => {
     const path = arg === '--plugin-dir' ? args[index + 1] : /^--plugin-dir=(.+)$/.exec(arg)?.[1]
-    return path && (root !== undefined || isAbsolute(path)) ? [resolve(root ?? '', path)] : []
+    const directory = path && resolveClaudePath(root, path)
+    return directory ? [directory] : []
   })
 }
 
 function claudeOptions(args: readonly string[]): readonly string[] {
   const end = args.indexOf('--')
   return end < 0 ? args : args.slice(0, end)
-}
-
-function claudeSessionPluginDirs(fs: SkillFiles): string[] {
-  const launch = claudeSessionLaunch(fs)
-  if (!launch) return []
-  const args = claudeOptions(launch.args)
-  if (claudeMode(args) === 'disabled' || !args.some(arg => /^--plugin-dir(?:=|$)/.test(arg)))
-    return []
-  return claudePluginDirs(launch.directory(), args)
 }
 
 function claudePluginSource(fs: ClaudeSkillFiles, root: string, fallbackName = basename(root)) {
@@ -139,30 +135,19 @@ function claudeOption(args: readonly string[], flag: string): string | undefined
   return value
 }
 
-function claudeAddedDirectories(root: string, args: readonly string[]): string[] {
+function claudeAddedDirectories(root: string | undefined, args: readonly string[]): string[] {
   const directories: string[] = []
   let readingDirectories = false
   for (const arg of args) {
     if (arg.startsWith('-')) {
       readingDirectories = arg === '--add-dir'
       const directory = /^--add-dir=(.+)$/.exec(arg)?.[1]
-      if (directory) directories.push(resolve(root, directory))
+      if (directory) directories.push(directory)
     } else if (readingDirectories && arg) {
-      directories.push(resolve(root, arg))
+      directories.push(arg)
     }
   }
-  return directories
-}
-
-function claudeSkillDirectories(
-  root: string,
-  configDir: string | undefined,
-  { settings, args, bare }: { settings: readonly string[]; args: readonly string[]; bare: boolean },
-) {
-  const projectDirs = settings.includes('project') ? claudeAddedDirectories(root, args) : []
-  if (!bare && settings.includes('project')) projectDirs.unshift(root)
-  const userDir = !bare && settings.includes('user') ? configDir : undefined
-  return { projectDirs, userDir }
+  return directories.map(path => resolveClaudePath(root, path)).filter(path => path !== undefined)
 }
 
 function claudeSkillName(fs: Pick<SkillFiles, 'readFileSync'>, file: string): string | undefined {
@@ -211,9 +196,7 @@ function claudePluginSkill(
     .map(([, path]) => readJson(fs, path))
   if (override) {
     layers.push(
-      override.trimStart().startsWith('{')
-        ? parseJsonObject(override)
-        : readJson(fs, resolve(root, override)),
+      override.trimStart().startsWith('{') ? parseJsonObject(override) : readJson(fs, override),
     )
   }
   const enabled = Object.assign({}, ...layers.map(layer => layer['enabledPlugins'] ?? {}))
@@ -243,20 +226,23 @@ function claudePluginProbe(
     args,
     configDir,
     settings,
-    activeSession,
+    launchDir,
   }: {
     args: readonly string[]
     configDir: string | undefined
     settings: readonly string[]
-    activeSession: boolean
+    launchDir: string | undefined
   },
 ) {
-  const override = claudeOption(args, '--settings')
+  const setting = claudeOption(args, '--settings')
+  const override = setting?.trimStart().startsWith('{')
+    ? setting
+    : setting && resolveClaudePath(launchDir, setting)
   let sources: ReturnType<typeof claudeRunnerSources> | undefined
   return (plugin: string, skill: string) => {
-    sources ??= (
-      activeSession ? claudeSessionPluginDirs(fs) : claudePluginDirs(root, args)
-    ).flatMap(path => claudeRunnerSources(fs, skills, path))
+    sources ??= claudePluginDirs(launchDir, args).flatMap(path =>
+      claudeRunnerSources(fs, skills, path),
+    )
     return (
       sources.some(source => source(plugin, skill)) ||
       (configDir !== undefined &&
@@ -288,35 +274,47 @@ type ClaudeSkillOptions = {
   activeSession: boolean
 }
 
-function claudeSkills(
-  fs: EngineSkillFiles,
-  check: (path: string) => boolean,
-  options: ClaudeSkillOptions,
+function claudeLaunchOptions(
+  fs: SkillFiles,
+  { root, home, runnerArgs = [], activeSession }: ClaudeSkillOptions,
 ) {
-  const { root, home, prefix, runnerArgs = [], activeSession } = options
-  const args = claudeOptions(runnerArgs)
+  const launch = activeSession ? claudeSessionLaunch(fs) : undefined
+  const args = claudeOptions(launch?.args ?? runnerArgs)
   const mode = claudeMode(args)
-  if (mode === 'disabled') return () => false
+  if (mode === 'disabled') return undefined
+  // Launch options use Claude's directory. Project skills still follow the workflow worktree.
+  const launchDir = launch ? launch.directory() : root
   const configured = process.env['CLAUDE_CONFIG_DIR']
   const configDir = configured
-    ? resolve(root, configured)
+    ? resolveClaudePath(launchDir, configured)
     : home
       ? join(home, '.claude')
       : undefined
   const settings = (claudeOption(args, '--setting-sources') ?? 'user,project,local')
     .split(',')
     .map(source => source.trim())
-  const { projectDirs, userDir } = claudeSkillDirectories(root, configDir, {
-    settings,
-    args,
-    bare: mode === 'bare',
-  })
+  return { args, mode, launchDir, configDir, settings }
+}
+
+function claudeSkills(
+  fs: EngineSkillFiles,
+  check: (path: string) => boolean,
+  options: ClaudeSkillOptions,
+) {
+  const launch = claudeLaunchOptions(fs, options)
+  if (launch === undefined) return () => false
+  const { args, mode, launchDir, configDir, settings } = launch
+  const { root, prefix } = options
+  const projectSkills = settings.includes('project')
+  const projectDirs = projectSkills ? claudeAddedDirectories(launchDir, args) : []
+  if (mode === 'default' && projectSkills) projectDirs.unshift(root)
+  const userDir = mode === 'default' && settings.includes('user') ? configDir : undefined
   const skills = claudeDiskSkills(fs, check)
   const pluginSkill = claudePluginProbe(fs, skills, root, {
     args,
     configDir: mode === 'default' ? configDir : undefined,
     settings,
-    activeSession,
+    launchDir,
   })
   const directories = projectDirs.map(dir => join(dir, '.claude/skills'))
   if (userDir !== undefined) directories.push(join(userDir, 'skills'))
