@@ -159,6 +159,10 @@ function watchExternalDependencies(
   const open = (id: string) => (deps.outside(id) ?? []).filter(dep => !closed.has(dep))
   const refsFor = (id: string) => [...open(id), ...deps.blocked(id).filter(deps.isSettled)]
   const ids = () => [...new Set(deps.pending().flatMap(refsFor))]
+  const retained = (id: string) => deps.isSelected(id) || external.retained?.(id) === true
+  const markUnmerged = (selected: string[], merged: readonly string[]) => {
+    for (const id of selected) if (!merged.includes(id)) closedUnmerged.add(id)
+  }
   return {
     open,
     intervalMs: external.intervalMs,
@@ -170,13 +174,10 @@ function watchExternalDependencies(
       const refs = ids()
       if (refs.length === 0) return
       const closedCards = await external.readClosed(refs).catch(() => [])
-      const selected = closedCards.filter(id => deps.isSelected(id) || external.retained?.(id))
+      const selected = closedCards.filter(retained)
       const merged = selected.length ? await external.readMerged?.(selected).catch(() => []) : []
-      const resolved = [
-        ...closedCards.filter(id => !deps.isSelected(id) && !external.retained?.(id)),
-        ...(merged ?? []),
-      ]
-      for (const id of selected) if (!(merged ?? []).includes(id)) closedUnmerged.add(id)
+      const resolved = [...closedCards.filter(id => !retained(id)), ...(merged ?? [])]
+      markUnmerged(selected, merged ?? [])
       for (const id of resolved) {
         closed.add(id)
         if (deps.close(id)) external.onClosed?.(id)
@@ -538,14 +539,19 @@ async function closedMemberOutcomes(
   )
 }
 
+function readBatchCards(
+  { request, services: { fs, deps } }: BatchRequest,
+  resolved: BatchDefinition,
+) {
+  return (deps.workflow?.readSelection ?? readWorkflowCards)({ fs, ...resolved }, request)
+}
+
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
-  const {
-    request,
-    services: { fs, deps },
-  } = input
-  const { cards, assignee, readDependencies, readClosed, readMerged } = await (
-    deps.workflow?.readSelection ?? readWorkflowCards
-  )({ fs, ...resolved }, request)
+  const { request } = input
+  const { cards, assignee, readDependencies, readClosed, readMerged } = await readBatchCards(
+    input,
+    resolved,
+  )
   const { name: workflow, select } = resolved.workflow
   const runId = batchRunId(request, workflow)
   const tiered = usesTierLabels(resolved, request)
@@ -553,15 +559,10 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const configured = base?.configuration.select
   const flags = flagsOf(request, assignee)
   const invocationSelection = effectiveSelection(undefined, undefined, flags)
-  const { stateFor, summary, members, parked, retained } = selectionScope(
-    input,
-    resolved,
-    configured,
-    flags,
-  )
-  const { order } = effectiveSelection(select, configured)
+  const scope = selectionScope(input, resolved, configured, flags)
+  const { stateFor, summary, members, parked, retained } = scope
   const closed = await closedMemberOutcomes(cards, parked, stateFor, { configured, readMerged })
-  const candidates = selectCards(cards, order, card => {
+  const candidates = selectCards(cards, effectiveSelection(select, configured).order, card => {
     const retained = closed.get(card.id)
     if (retained) return retained
     let cardSelection = configured
