@@ -15,10 +15,10 @@ Run `/pair-next` at the start of every session. It reads project adoption files 
 | Type | Count | Purpose |
 |------|-------|---------|
 | **Process** | 11 | Lifecycle phases — orchestrate capability skills |
-| **Capability** | 36 | Atomic units — perform a single focused operation |
+| **Capability** | 37 | Atomic units — perform a single focused operation |
 | **Workflow** | 8 | Delivery stages and in-session workflow runners |
 
-Process skills compose capability skills. Capability skills are independently invocable. Total: 57 (11 process + 36 capability + 8 workflow + 2 navigator).
+Process skills compose capability skills. Capability skills are independently invocable. Total: 58 (11 process + 37 capability + 8 workflow + 2 navigator).
 
 ## Full Catalog
 
@@ -42,7 +42,7 @@ Process skills compose capability skills. Capability skills are independently in
 >
 > How-to guides 04 and 05 (subdomain/bounded-context definition) were removed — domain modeling is referenced inline by each real caller's own how-to (02, 03, 06, 09; 08 planned — #242). See [Domain Modeling Skills](#domain-modeling-skills-2) below and [Migration Notes](#migration-notes).
 
-### Capability Skills (36)
+### Capability Skills (37)
 
 #### Workflow Authoring (1)
 
@@ -140,6 +140,12 @@ Analyze + **report only** — never block, propose no adoption decision (verb: `
 | Skill | Scope |
 |-------|-------|
 | `/pair-capability-grill` | Reusable interview engine (interview / sync modes), write-free |
+
+#### Workflow Supervision (1)
+
+| Skill | Scope |
+|-------|-------|
+| `/pair-capability-supervise` | Diagnose a blocked workflow and respond through supervisor MCP tools |
 
 ### Workflow Skills (8)
 
