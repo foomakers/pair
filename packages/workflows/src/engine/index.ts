@@ -1989,7 +1989,11 @@ function stopKilledLoop(progress: Progress, action: string | undefined, outer: S
     progress.steps[outer.id] = { state: 'failed', reason: 'supervisor-kill' }
 }
 
-function shouldAdvanceLoop(reason: string | undefined, childId: string | undefined, outer: Step | undefined) {
+function shouldAdvanceLoop(
+  reason: string | undefined,
+  childId: string | undefined,
+  outer: Step | undefined,
+) {
   return !pausesForProcess(reason) && childId !== undefined && outer?.kind === 'loop'
 }
 

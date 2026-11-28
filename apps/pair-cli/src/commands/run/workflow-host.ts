@@ -1645,7 +1645,9 @@ async function runOnConsole(
     if (!(await finishQuestion(opened, services))) return reportPendingQuestion(opened, services.fs)
     reportRunOutcome(opened, outcome, services.fs, config.verbose)
     const ending = { sink, fs: services.fs, verbose: config.verbose === true }
-    return exhaustedEnding(opened, outcome, ending) ?? conclude(outcome, opened, sink, ending.verbose)
+    return (
+      exhaustedEnding(opened, outcome, ending) ?? conclude(outcome, opened, sink, ending.verbose)
+    )
   } finally {
     sink.finish()
     restore()
