@@ -241,39 +241,42 @@ describe('#701 F-02 retained batch membership', () => {
     expect(lines.join('\n')).not.toContain('#10: waiting')
   })
 
-  it.each([false, true])('F-14 keeps a parked Review prerequisite blocking on restart=%s', async restart => {
-    write(
-      '.pair/adoption/tech/workflows/quick.yaml',
-      QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'),
-    )
-    let status = 'Ready'
-    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
-      cards: ['9', '10'].map(id => ({
-        id,
-        title: id,
-        body: '',
-        labels: [],
-        assignees: [],
-        status: id === '9' ? status : 'Ready',
-        boardState: id === '9' ? status : 'Ready',
-        closed: false,
-        prerequisites: id === '10' ? ['9'] : [],
-      })),
-    })
-    const parked = {
-      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-    }
-    const command = parseRunCommand({ cwd: project, root: '1' }, ['quick'])
-    await handleRunCommand(command, fs, deps(parked, { readSelection }))
-    status = 'Review'
-    lines = []
-    launched = []
-    const retry = parseRunCommand({ cwd: project, root: '1', restart }, ['quick'])
-    await handleRunCommand(retry, fs, deps(parked, { readSelection }))
-    expect(lines.join('\n')).toContain('#10: waiting')
-    expect(lines.join('\n')).toContain('without --restart')
-    expect(launched.every(item => !item.promptText.includes('- card: 10'))).toBe(true)
-  })
+  it.each([false, true])(
+    'F-14 keeps a parked Review prerequisite blocking on restart=%s',
+    async restart => {
+      write(
+        '.pair/adoption/tech/workflows/quick.yaml',
+        QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'),
+      )
+      let status = 'Ready'
+      const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+        cards: ['9', '10'].map(id => ({
+          id,
+          title: id,
+          body: '',
+          labels: [],
+          assignees: [],
+          status: id === '9' ? status : 'Ready',
+          boardState: id === '9' ? status : 'Ready',
+          closed: false,
+          prerequisites: id === '10' ? ['9'] : [],
+        })),
+      })
+      const parked = {
+        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+      }
+      const command = parseRunCommand({ cwd: project, root: '1' }, ['quick'])
+      await handleRunCommand(command, fs, deps(parked, { readSelection }))
+      status = 'Review'
+      lines = []
+      launched = []
+      const retry = parseRunCommand({ cwd: project, root: '1', restart }, ['quick'])
+      await handleRunCommand(retry, fs, deps(parked, { readSelection }))
+      expect(lines.join('\n')).toContain('#10: waiting')
+      expect(lines.join('\n')).toContain('without --restart')
+      expect(launched.every(item => !item.promptText.includes('- card: 10'))).toBe(true)
+    },
+  )
 })
 
 describe('#701 AC-3 default workflow', () => {
