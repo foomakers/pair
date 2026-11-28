@@ -479,11 +479,19 @@ function priorSelection(
     const dir = join(main, '.pair/working/runs', runId(id))
     const saved = savedWorkflow({ card: id, restart: false }, dir, services.fs)
     if (saved?.state.workflow.name !== workflow) return undefined
-    const configured = effectiveConfiguration({ files: services.fs, dir })
-    return selectedStatus(
-      saved.workflow.select,
-      workflowOnly ? undefined : configured?.select,
-      flags,
+    const history = join(dir, 'configuration-history')
+    const dirs =
+      workflowOnly || !services.fs.existsSync(history)
+        ? [dir]
+        : [dir, ...services.fs.readdirSync(history).map(entry => join(history, entry.name))]
+    return dirs.map(path =>
+      selectedStatus(
+        saved.workflow.select,
+        workflowOnly
+          ? undefined
+          : effectiveConfiguration({ files: services.fs, dir: path })?.select,
+        flags,
+      ),
     )
   }
 }
@@ -500,11 +508,26 @@ type MemberStateContext = {
   completed: Set<string>
   runId: (id: string) => string
   runOf: (id: string) => SelectionRun | undefined
-  legacySelection: (id: string) => ReturnType<typeof selectedStatus>
-  previousSelection: (id: string) => ReturnType<typeof selectedStatus>
+  legacySelection: (id: string) => ReturnType<typeof selectedStatus>[] | undefined
+  previousSelection: (id: string) => ReturnType<typeof selectedStatus>[] | undefined
   select: CardSelection | undefined
   flags: Filter
 }
+
+function historicalMemberPaths(
+  id: string,
+  directoryOf: MemberStateContext['directoryOf'],
+  selections: MemberStateContext['previousSelection'][],
+) {
+  return selections.flatMap(get =>
+    (get(id) ?? []).map(scope => memberPath(join(directoryOf(scope), 'members'), id)),
+  )
+}
+
+const priorScope = (
+  closed: boolean | undefined,
+  selections: ReturnType<MemberStateContext['previousSelection']>,
+) => (closed ? selections?.[0] : undefined)
 
 function memberState({
   fs,
@@ -524,7 +547,8 @@ function memberState({
   flags,
 }: MemberStateContext) {
   return ({ id, error, closed }: WorkflowCard, cardSelection: CardSelection | undefined) => {
-    const scope = (closed && previousSelection(id)) || selectedStatus(select, cardSelection, flags)
+    const scope =
+      priorScope(closed, previousSelection(id)) ?? selectedStatus(select, cardSelection, flags)
     const memberDirectory = directoryOf(scope)
     const member = memberDirectory && memberPath(join(memberDirectory, 'members'), id)
     const commonMember = memberPath(join(directory, 'members'), id)
@@ -544,7 +568,7 @@ function memberState({
             stableMember,
             commonMember,
             member,
-            memberPath(join(directoryOf(legacySelection(id)), 'members'), id),
+            ...historicalMemberPaths(id, directoryOf, [previousSelection, legacySelection]),
           ].find(path => fs.existsSync(path)) ?? member,
         completed: memberDirectory === directory && completed.has(id),
       })
@@ -588,7 +612,9 @@ function retainedMembers(
   selections: MemberStateContext['previousSelection'][],
 ) {
   return (id: string) =>
-    [...dirs, ...selections.map(get => directoryOf(get(id)))].some(dir => hasMember(fs, dir, id))
+    [...dirs, ...selections.flatMap(get => (get(id) ?? []).map(directoryOf))].some(dir =>
+      hasMember(fs, dir, id),
+    )
 }
 
 function selectionScope(

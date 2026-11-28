@@ -422,8 +422,14 @@ describe('#701 F-02 retained batch membership', () => {
       const workflow = (status: string) =>
         QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
       write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
-      write('pair.config.json', JSON.stringify({ workflows: { quick: { tiers: { 'risk:red': 'red' } } } }))
-      write('.pair/adoption/tech/configurations/red.yaml', 'version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Review] } }\n')
+      write(
+        'pair.config.json',
+        JSON.stringify({ workflows: { quick: { tiers: { 'risk:red': 'red' } } } }),
+      )
+      write(
+        '.pair/adoption/tech/configurations/red.yaml',
+        'version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Review] } }\n',
+      )
       write(
         '.pair/adoption/tech/configurations/yellow.yaml',
         'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
