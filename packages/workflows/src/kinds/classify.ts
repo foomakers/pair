@@ -16,7 +16,9 @@ export const classify: StepKind = {
   outputs: {
     type: 'object',
     required: ['tier'],
-    properties: { tier: { enum: ['green', 'yellow', 'red'], description: 'The assigned risk tier.' } },
+    properties: {
+      tier: { enum: ['green', 'yellow', 'red'], description: 'The assigned risk tier.' },
+    },
   },
   with: { type: 'object', additionalProperties: false, properties: {} },
   returns: { blocked: 'A required fact, permission or resource is unavailable.' },
