@@ -418,9 +418,9 @@ describe('#701 F-02 retained batch membership', () => {
 
   it.each(
     [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
-      [false, true].map(restart => ({ scope, restart })),
+      [false, true].flatMap(restart => [false, true].map(inherited => ({ scope, restart, inherited }))),
     ),
-  )('F-14 retains membership after per-card reconfiguration: %o', async ({ scope, restart }) => {
+  )('F-14 retains membership after per-card reconfiguration: %o', async ({ scope, restart, inherited }) => {
     const workflow = (status: string) =>
       QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
     write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
@@ -430,7 +430,7 @@ describe('#701 F-02 retained batch membership', () => {
     )
     write(
       '.pair/adoption/tech/configurations/red.yaml',
-      'version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Review] } }\n',
+      `version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\n${inherited ? '' : 'select: { filter: { status: [Ready, Review] } }\n'}`,
     )
     write(
       '.pair/adoption/tech/configurations/yellow.yaml',
@@ -474,6 +474,7 @@ describe('#701 F-02 retained batch membership', () => {
     for (const dir of fs.readdirSync(join(project, '.pair/working/runs')))
       if (dir.name.startsWith('quick-membership-'))
         fs.rmSync(join(project, '.pair/working/runs', dir.name), { recursive: true, force: true })
+    if (inherited) write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
     await handleRunCommand(
       parseRunCommand({ cwd: project, card: '9', config: 'yellow', reconfigure: true }, ['quick']),
       fs,
