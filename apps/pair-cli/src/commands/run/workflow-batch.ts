@@ -21,7 +21,8 @@ import { MACROSTATES } from './card-readiness'
 import { mainCheckoutOrCwd } from './cycle-wiring'
 import { isInterrupted, whileInterruptible } from './interrupt'
 import { runPool, type PoolInput } from './workflow-pool'
-import { availableWorkflowNames } from './workflow-source'
+import { availableWorkflowNames, checkWorkflow, locateWorkflow } from './workflow-source'
+import { formatError } from '@pair/workflows'
 import { inPooledCard } from './pooled-card'
 import { createConsoleSink, routeConsoleTo, type ConsoleSink } from './run-renderer'
 import { acquireRunLock } from './run-lock'
@@ -1113,10 +1114,22 @@ function mappedCard(found: WorkflowCard | undefined, names: string[], routing: R
   return { selected, excluded }
 }
 
-function listAvailableWorkflows(fs: Services['fs'], main: string, card?: string) {
-  const available = availableWorkflowNames(fs, main)
+function listAvailableWorkflows(
+  config: RunCommandConfig,
+  services: Services,
+  main: string,
+  card?: string,
+) {
+  const { fs } = services
+  const cwd = workflowCwd(config, services)
+  const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config
+  const available = availableWorkflowNames(fs, main).map(name => {
+    const source = locateWorkflow(fs, { cwd, main }, name)
+    const errors = checkWorkflow(fs, project, { cwd, main }, source).errors
+    return { name, errors }
+  })
   console.log(
-    `Available workflows:\n${available.map(name => `  pair run ${name}${card ? ` --card ${card}` : ''}`).join('\n')}`,
+    `Available workflows:\n${available.map(({ name, errors }) => `  pair run ${name}${card ? ` --card ${card}` : ''}${errors.length ? ` — ${errors.map(formatError).join('; ')}` : ''}`).join('\n')}`,
   )
   return 0
 }
@@ -1138,7 +1151,7 @@ function routeUnnamed(
       { name: workflow, restart: false, ...config.scope },
       services,
     )
-  return listAvailableWorkflows(services.fs, main)
+  return listAvailableWorkflows(config, services, main)
 }
 
 function defaultCardRequest(
@@ -1174,7 +1187,8 @@ export async function handleMappedWorkflow(
   if (!card) return routeUnnamed(config, services, defaultWorkflow, mainCheckoutOrCwd(cwd))
   const names = mappedNames(project['workflows'] as WorkflowsConfig | undefined)
   const main = mainCheckoutOrCwd(cwd)
-  if (shouldList(defaultWorkflow, names)) return listAvailableWorkflows(fs, main, card)
+  if (shouldList(defaultWorkflow, names))
+    return listAvailableWorkflows(config, services, main, card)
   const { cards, assignee } = await (services.deps.workflow?.readSelection ?? readWorkflowCards)(
     { fs, project, cwd, main },
     { cards: [card], ...config.scope },
@@ -1193,5 +1207,5 @@ export async function handleMappedWorkflow(
     printOutcome({ id: card, outcome: 'not-applicable', reason: 'selection filter' })
     return 0
   }
-  return listAvailableWorkflows(fs, main, card)
+  return listAvailableWorkflows(config, services, main, card)
 }
