@@ -7,6 +7,7 @@ import { idSafetyFailure, isSafeId, isSafePromptText, promptSafetyFailure } from
  * (ADR-017 §1). The driver adds no scoping concept of its own (AC8).
  */
 export interface RunScopeOptions {
+  parallel?: number
   root?: string
   /** One label, or a comma-separated any-of list (US-521); validated as a list by the shared script. */
   filter?: string
@@ -450,6 +451,7 @@ function resolveScope(options: ParseRunOptions): RunScopeOptions {
   const assignee = promptSafeText(options.assignee, '--assignee')
   const status = promptSafeText(options.status, '--status')
   return {
+    ...(options.parallel !== undefined && { parallel: parsePositiveInteger('--parallel', options.parallel) }),
     ...(root && { root }),
     ...(filter && { filter }),
     ...(assignee && { assignee }),
