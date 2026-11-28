@@ -172,6 +172,7 @@ These schemas come from the workflow validator.
                 "refine-story",
                 "plan-tasks",
                 "classify",
+                "brainstorm",
                 "loop"
               ],
               "description": "What the step does and what it returns."

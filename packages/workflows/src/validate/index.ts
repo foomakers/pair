@@ -305,6 +305,15 @@ const promptErrors: Check = (workflow, step, deps, path) => {
 }
 
 const CHECKS: readonly Check[] = [
+  (workflow, step, _deps, path) =>
+    step.kind === 'brainstorm' && step.interactive === false
+      ? [
+          errorAt(workflow, [...path, 'interactive'], {
+            problem: 'brainstorm requires an interactive session',
+            fix: 'remove interactive: false or set it to true',
+          }),
+        ]
+      : [],
   skillErrors,
   withErrors,
   reservedOutputs,

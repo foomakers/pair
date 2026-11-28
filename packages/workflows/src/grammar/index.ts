@@ -16,6 +16,7 @@ export const KIND_NAMES = [
   'refine-story',
   'plan-tasks',
   'classify',
+  'brainstorm',
 ] as const
 export type KindName = (typeof KIND_NAMES)[number]
 
