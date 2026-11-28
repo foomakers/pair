@@ -2796,6 +2796,7 @@ describe('delivery alignment host contract (#752)', () => {
             summary: 'Fix needed',
             reason: 'blocking-findings',
             verdict: 'changes-requested',
+            reportPath: '.pair/working/reviews/report.md',
             reviewedHead: current,
             findings: [
               { id: 'F1', severity: 'Major', title: 'Regression', blocking: true, origin: 'new' },
