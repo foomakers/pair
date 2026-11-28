@@ -199,11 +199,16 @@ async function confirmed(
   if (result.status !== 'ok' || !hasResultFacts(step.kind)) return { result }
   const staged = step.pendingSuccess !== undefined
   if (host.readResultFacts === undefined)
-    return { result: staged ? unconfirmed('the host cannot revalidate the staged result') : result }
+    return {
+      result:
+        staged || step.kind === 'classify'
+          ? unconfirmed('the host cannot revalidate the result')
+          : result,
+    }
   try {
     const facts = await host.readResultFacts(step, result)
     if (staged) return checkStagedResult({ host, run }, step, result, facts)
-    const checked = confirmResult(step.kind, result, facts)
+    const checked = confirmResult(step.kind, result, facts, step.inputs['pr'] !== undefined)
     return {
       result: checked.status === 'ok' ? confirmPriorRefinement(run, step, checked, facts) : checked,
     }

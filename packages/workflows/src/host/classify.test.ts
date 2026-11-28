@@ -1,0 +1,84 @@
+import { runSteps, type WorkflowHost } from '.'
+import { start } from '../engine'
+import { createMemoryFiles } from '../engine/memory-files'
+
+const dir = '/runs/classify-713'
+const head = 'a'.repeat(40)
+const card = (labels: string[]) => ({ labels, boardStatus: 'Draft', body: '' })
+
+// #713 AC-2: the host confirms exactly one risk label on the classification target.
+describe('classification result confirmation', () => {
+  it.each(
+    (['card', 'pr'] as const).flatMap(target =>
+      (
+        [
+          ['matching', ['risk:yellow', 'other'], true],
+          ['absent', ['other'], false],
+          ['wrong', ['risk:red'], false],
+          ['multiple', ['risk:yellow', 'risk:red'], false],
+          ['unrecognized extra', ['risk:yellow', 'risk:unknown'], false],
+          ['duplicate', ['risk:yellow', 'risk:yellow'], false],
+        ] as const
+      ).map(([name, labels, valid]) => ({ target, name, labels, valid })),
+    ),
+  )('$name labels on $target target', async ({ target, labels, valid }) => {
+    const files = createMemoryFiles()
+    const launches: unknown[] = []
+    const workflow = `version: 1\nname: classify\nsteps:\n${target === 'pr' ? '  implement: { kind: implement, state: none }\n' : ''}  classify: { kind: classify }\n`
+    await start({ dir, files }, { text: workflow, file: 'classify.yaml' }, { card: '713' })
+    const host: WorkflowHost = {
+      files,
+      style: 'instruction',
+      isSafeText: () => true,
+      async launch(step) {
+        launches.push(step.inputs)
+        const output =
+          step.kind === 'implement'
+            ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+            : { status: 'ok', summary: 'Classified', tier: 'yellow' }
+        return { final: `\`\`\`json\n${JSON.stringify(output)}\n\`\`\`` }
+      },
+      async readResultFacts(step) {
+        if (step.kind === 'implement') return { head }
+        // The other target has the opposite result, so checking it cannot pass by accident.
+        return target === 'card'
+          ? { card: card([...labels]), pr: { labels: ['risk:red'] } }
+          : { card: card(['risk:red']), pr: { labels: [...labels] } }
+      },
+    }
+    const result = await runSteps(host, dir)
+    expect(launches.at(-1)).toMatchObject(
+      target === 'pr' ? { card: '713', pr: 42 } : { card: '713' },
+    )
+    expect(result.run).toBe(valid ? 'done' : 'failed')
+    if (!valid) expect(result.last?.reason).toBe('result-not-confirmed')
+  })
+
+  it.each(['missing reader', 'unavailable facts'] as const)('fails when %s', async unavailable => {
+    const files = createMemoryFiles()
+    await start(
+      { dir, files },
+      {
+        file: 'classify.yaml',
+        text: 'version: 1\nname: classify\nsteps:\n  classify: { kind: classify }\n',
+      },
+      { card: '713' },
+    )
+    const host: WorkflowHost = {
+      files,
+      style: 'instruction',
+      isSafeText: () => true,
+      async launch() {
+        return { final: '```json\n{"status":"ok","summary":"Classified","tier":"yellow"}\n```' }
+      },
+      ...(unavailable === 'unavailable facts' && {
+        async readResultFacts() {
+          throw new Error('unavailable')
+        },
+      }),
+    }
+    const result = await runSteps(host, dir)
+    expect(result.run).toBe('failed')
+    expect(result.last?.reason).toBe('result-not-confirmed')
+  })
+})

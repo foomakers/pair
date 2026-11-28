@@ -129,6 +129,7 @@ import {
   selectionBoardError,
   readWorkflowCard,
   readWorkflowPrHead,
+  readWorkflowPrLabels,
   readWorkflowCards,
   type WorkflowCard,
 } from './workflow-selection'
@@ -727,8 +728,15 @@ function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Service
     (async (step: StepLaunch, result: StepResult): Promise<ResultFacts> => {
       if (step.kind === 'implement')
         return { head: await readWorkflowPrHead({ fs, ...resolved }, Number(result['pr'])) }
+      if (step.kind === 'classify' && step.inputs['pr'] !== undefined)
+        return {
+          pr: {
+            labels: await readWorkflowPrLabels({ fs, ...resolved }, Number(step.inputs['pr'])),
+          },
+        }
       const card = await readCard()
-      if (card.boardError !== undefined) throw new Error(card.boardError)
+      if (step.kind !== 'classify' && card.boardError !== undefined)
+        throw new Error(card.boardError)
       return { card: { ...card, boardStatus: card.boardState } }
     })
   return {
@@ -742,7 +750,7 @@ function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Service
     },
     async readResultFacts(step: StepLaunch, result: StepResult) {
       const facts = await readResultFacts(step, result)
-      if (facts.card === undefined) return facts
+      if (facts.card === undefined && facts.pr === undefined) return facts
       const path = join(resolved.main, RISK_MATRIX)
       const family = riskTagFamily(fs.existsSync(path) ? fs.readFileSync(path) : undefined)
       return family === undefined ? facts : { ...facts, riskTagFamily: family }

@@ -4,7 +4,7 @@ import { CARD_STATES, cardStateOf, cardStateToConfirm, type CardState, type Step
 import type { WorkflowHost } from '../host'
 import type { StepResult } from '../kinds'
 import { runHostProcess } from '../worktree/host-process'
-import { sessionCard, sessionPrHead } from '../worktree/session'
+import { sessionCard, sessionPrHead, sessionPrLabels } from '../worktree/session'
 import { riskTagFamily } from './risk-tag-family'
 import { readOptional } from './session-files'
 import { hostSteps } from './host-steps'
@@ -55,8 +55,16 @@ function resultFacts(
     async readResultFacts(step: StepLaunch, result: StepResult) {
       if (step.kind === 'implement')
         return { head: sessionPrHead(scripts, main, Number(result['pr'])) }
+      if (step.kind === 'classify' && step.inputs['pr'] !== undefined) {
+        const family = riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
+        return {
+          pr: { labels: sessionPrLabels(scripts, main, Number(step.inputs['pr'])) },
+          ...(family !== undefined && { riskTagFamily: family }),
+        }
+      }
       const view = cardView()
-      if (view.boardError !== undefined) throw new Error(view.boardError)
+      if (step.kind !== 'classify' && view.boardError !== undefined)
+        throw new Error(view.boardError)
       if (step.pendingSuccess !== undefined) mapping = (await readMapping()) as typeof mapping
       const family = riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
       return {
