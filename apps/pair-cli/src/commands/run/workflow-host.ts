@@ -1158,7 +1158,11 @@ async function resumeQuestion(
     ))
   if (readQuestion(host)?.block !== question.block) return false
   if (!directive) {
-    await record({ files: services.fs, dir: opened.runDir }, question.event.run.step, question.event.diagnosis)
+    await record(
+      { files: services.fs, dir: opened.runDir },
+      question.event.run.step,
+      question.event.diagnosis,
+    )
     await resolveQuestion(host, question)
     return true
   }
