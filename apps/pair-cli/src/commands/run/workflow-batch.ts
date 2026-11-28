@@ -616,23 +616,22 @@ function observeExternalStep(
   sink.event({ event: 'stage', card: id, stage: running })
 }
 
-function externalStopped(
-  fs: Services['fs'],
-  id: string,
-  checkpoint: NonNullable<BatchOutcome['observedCheckpoint']>,
-) {
-  const saved = savedWorkflow({ card: id, restart: false }, checkpoint.runDir, fs)
-  const state = saved?.state
-  const step = state?.steps[checkpoint.runningStep ?? '']
-  const stopped = saved && stoppedLoop(saved.workflow, saved.state)
-  if (stopped?.run === 'parked')
-    return {
-      status: 'awaiting-human',
-      reason: state?.steps[stopped.step.id]?.summary ?? 'loop exhausted',
-      ...(step?.state === 'failed' && {
-        note: `last step failed — ${step.summary ?? step.reason ?? 'unknown reason'}`,
-      }),
-    }
+function externallyExhausted(saved: ReturnType<typeof savedWorkflow>, step: string) {
+  if (!saved) return undefined
+  const stopped = stoppedLoop(saved.workflow, saved.state)
+  if (stopped?.run !== 'parked') return undefined
+  const last = saved.state.steps[step]
+  return {
+    status: 'awaiting-human',
+    reason: saved.state.steps[stopped.step.id]?.summary ?? 'loop exhausted',
+    ...(last?.state === 'failed' && {
+      note: `last step failed — ${last.summary ?? last.reason ?? 'unknown reason'}`,
+    }),
+  }
+}
+
+function externalStopped(saved: ReturnType<typeof savedWorkflow>, stepId: string) {
+  const step = saved?.state.steps[stepId]
   if (!step || step.state === 'running' || step.state === 'pending')
     return { status: 'interrupted', reason: 'worker exited before settling the step' }
   const reason = step.summary ?? step.reason ?? ''
@@ -663,9 +662,14 @@ export function refreshCompletedCard(
       )
     ) {
       if (checkpoint.runningStep !== undefined) {
-        const { note, ...ending } = externalStopped(fs, result.id, checkpoint)
+        const saved = savedWorkflow({ card: result.id, restart: false }, checkpoint.runDir, fs)
+        const ending = externallyExhausted(saved, checkpoint.runningStep)
+        const { note, ...status } = ending ?? {
+          ...externalStopped(saved, checkpoint.runningStep),
+          note: undefined,
+        }
         if (note) sink.log(`[${result.id}]   Run: ${note}`)
-        sink.event({ event: 'card-end', card: result.id, ...ending })
+        sink.event({ event: 'card-end', card: result.id, ...status })
         delete checkpoint.runningStep
       }
       return undefined
