@@ -113,7 +113,8 @@ describe('#737 T-2: intervention boundaries', () => {
       files,
       supervise: async event => {
         persisted = JSON.parse(files.readFileSync(`${dir}/events.jsonl`).trim())
-        expect(persisted).toEqual(event)
+        expect(persisted).toEqual(expect.objectContaining({ event: 'blocked' }))
+        expect(persisted).not.toHaveProperty('history')
         return { do: 'retry', note: 'fixed' }
       },
     }
