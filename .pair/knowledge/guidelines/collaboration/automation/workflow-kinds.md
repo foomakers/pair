@@ -55,7 +55,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `findings`: `array of any value` — Findings from the previous review.
 - **Outputs**, required when `status` is `ok` or `failed`
   - `verdict`: `"approved" | "changes-requested"`
-  - `reportPath`: `string` — Local report for this PR and reviewed head.
+  - `reportPath`: `string`, optional — Local report for this PR and reviewed head.
   - `reviewedHead`: `string matching ^[0-9a-f]{40}$` — The head the verdict is about, a 40-hex sha.
   - `findings`: `array of { id: string, severity: string, title: string, blocking: boolean, origin: "new" | "carried" }` — Every finding. The step is `failed` when at least one is blocking.
 - **Rule**: The status is "failed", never "ok", when at least one finding is blocking or the verdict is "changes-requested".
@@ -82,7 +82,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 - **Outputs**, required when `status` is `ok` or `failed`
   - `head`: `string matching ^[0-9a-f]{40}$` — The head after the push, or the input head when nothing changed.
   - `resolutions`: `array of { id: string, status: "resolved" | "not-resolved", reason: string }` — One per finding in scope.
-  - `gateFailures`: `array of { gate: string, reason: string }` — Failed gates reported when continuation is enabled.
+  - `gateFailures`: `array of { gate: string, reason: string }`, optional — Failed gates reported when continuation is enabled.
 - **Rule**: When a resolution is "not-resolved", choose "failed", "blocked" or "needs-decision" according to the reason.
 - **Options** (`with`)
   - `severity`: `"Critical" | "Major" | "Minor"` — The lowest severity to fix. Default `Minor`, the review's blocking floor. Ignored when `findings` is given.
@@ -101,8 +101,8 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 - **Default context**: `handoff`
 - **Inputs**
   - Whatever the launch and the earlier steps produced.
-- **Outputs**, required when `status` is `ok`
-  - The common fields only.
+- **Outputs**
+  - `result`: `string`, optional
 - **Options** (`with`)
   - A free object, passed to the skill as written.
 - **Non-ok returns**
@@ -119,9 +119,9 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `pr`: `integer` — The pull request, for the checks that read it.
   - `head`: `string` — The head the earlier steps produced.
   - `reviewedHead`: `string` — The head verified by the review step.
-- **Outputs**, required when `status` is `ok`
-  - `result`: `"update-required" | "current"` — Whether repository policy requires updating the base.
-  - `gatedHead`: `string matching ^[0-9a-f]{40}$` — Head verified by a passing head-unchanged check, when present.
+- **Outputs**
+  - `result`: `"update-required" | "current"`, optional — Whether repository policy requires updating the base.
+  - `gatedHead`: `string matching ^[0-9a-f]{40}$`, optional — Head verified by a passing head-unchanged check, when present.
 - **Options** (`with`)
   - `gates`: `array of string` — Entries run in the card worktree, in order: a key of the Custom Gate Registry, `target:<name>` (the registry rows of that target) or `command:<shell line>`.
   - `checks`: `array of "ci-green" | "head-unchanged" | "review-approved" | "prerequisites-done" | "base-current"` — Ready-made checks: ci-green, head-unchanged, review-approved, prerequisites-done, base-current.
@@ -138,10 +138,10 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `reviewedHead`: `string` — The head verified by a preceding review.
   - `gatedHead`: `string` — The head verified by a preceding gate.
   - `pr`: `integer` — The pull request, whose native reviews count.
-- **Outputs**, required when `status` is `ok`
-  - `approvedBy`: `string` — The login that approved.
-  - `approvedHead`: `string matching ^[0-9a-f]{40}$` — The head that was approved.
-  - `approvedPr`: `integer` — The PR that was approved.
+- **Outputs**
+  - `approvedBy`: `string`, optional — The login that approved.
+  - `approvedHead`: `string matching ^[0-9a-f]{40}$`, optional — The head that was approved.
+  - `approvedPr`: `integer`, optional — The PR that was approved.
 - **Options** (`with`)
   - `question`: `string` — What is asked of the approver.
 - **Non-ok returns**

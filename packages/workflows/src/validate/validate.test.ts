@@ -838,3 +838,17 @@ steps:
     )
   })
 })
+
+// #752 AC3: the dispatched alignment result must be available to workflow routing.
+it('validates routing on the alignment outcome', () => {
+  const result = check(`version: 1
+name: quick
+steps:
+  align: { kind: generic, skill: my-skill }
+  next:
+    kind: generic
+    skill: my-skill
+    when: { output: align.result, is: [updated] }
+`)
+  expect(result.errors).toEqual([])
+})

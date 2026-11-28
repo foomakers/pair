@@ -10,6 +10,14 @@ describe('kind reference page (AC-8)', () => {
     expect(renderKindReference()).toContain(`\n## ${kind}\n`)
   })
 
+  it('marks the generic result output optional (#752 AC3)', () => {
+    const section = renderKindReference()
+      .split('\n## ')
+      .find(text => text.startsWith('generic\n'))
+    expect(section).toMatch(/`result`: `string`, optional/)
+    expect(section).not.toMatch(/\*\*Outputs\*\*, required/)
+  })
+
   it('puts the implement decision case beside its declared status (#728 AC 18)', () => {
     const section = renderKindReference()
       .split('\n## ')

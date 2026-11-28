@@ -18,7 +18,7 @@ Run `/next` at the start of every session. It reads project adoption files and P
 | **Capability** | 36 | Atomic units — perform a single focused operation |
 | **Workflow** | 8 | Delivery stages and in-session workflow runners |
 
-Process skills compose capability skills. Capability skills are independently invocable. Total: 57 (11 process + 36 capability + 8 workflow + 2 navigator).
+Process skills compose capability skills. Capability skills are independently invocable. Total: 58 (11 process + 37 capability + 8 workflow + 2 navigator).
 
 ## Full Catalog
 
@@ -42,7 +42,7 @@ Process skills compose capability skills. Capability skills are independently in
 >
 > How-to guides 04 and 05 (subdomain/bounded-context definition) were removed — domain modeling is referenced inline by each real caller's own how-to (02, 03, 06, 09; 08 planned — #242). See [Domain Modeling Skills](#domain-modeling-skills-2) below and [Migration Notes](#migration-notes).
 
-### Capability Skills (36)
+### Capability Skills (37)
 
 #### Workflow Authoring (1)
 
@@ -129,10 +129,11 @@ Analyze + **report only** — never block, propose no adoption decision (verb: `
 |-------|-------|
 | `/checkpoint` | Write/resume story progress checkpoint (work survives context resets) |
 
-#### Delivery Skills (1)
+#### Delivery Skills (2)
 
 | Skill | Scope |
 |-------|-------|
+| `/align-pr` | Align a clean PR worktree with its observed base using lease-protected publication |
 | `/publish-pr` | Publish a story branch as a PR: gate, PR from template (conditional sections), tag copy, ready-for-review, board state |
 
 #### Discovery Skills (1)
@@ -198,6 +199,7 @@ Delivery-stage skills the batch engine (`pair-implement-batch`) or the in-sessio
 │   ├── analyze-test-prune/    # report-only
 │   ├── analyze-workflow-runs/ # read-only, numbers from its script
 │   ├── checkpoint/
+│   ├── align-pr/
 │   ├── publish-pr/
 │   ├── manage-flags/
 │   └── grill/

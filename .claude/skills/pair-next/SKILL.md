@@ -53,9 +53,9 @@ A **macro-phase mode** runs one branch of the process end to end behind a single
 
 The scope is **stateless across steps**. Every run — and every step of a mode session — re-queries the PM tool and **re-evaluates** `--root` and `--filter` against the **current** board state. If an issue's tags change between steps (e.g. a review raises `risk:yellow` → `risk:red`), the next step's selection reflects the change immediately. `/pair-next` never reuses a selection computed in a previous step.
 
-## Skill Catalog (57 skills)
+## Skill Catalog (58 skills)
 
-The catalog is **derived from the installed corpus**: every skill directory under `.skills/` must appear here — 11 process + 36 capability + 8 workflow + `/pair-next` and `/pair-loop` (the two bare, uncategorized navigator skills) = 57. If an installed skill is missing from these tables (or a row names a skill that is not installed), the catalog has drifted: update the tables, the stated counts, and the cascade rows together.
+The catalog is **derived from the installed corpus**: every skill directory under `.skills/` must appear here — 11 process + 37 capability + 8 workflow + `/pair-next` and `/pair-loop` (the two bare, uncategorized navigator skills) = 58. If an installed skill is missing from these tables (or a row names a skill that is not installed), the catalog has drifted: update the tables, the stated counts, and the cascade rows together.
 
 ### Process Skills (11)
 
@@ -73,7 +73,7 @@ The catalog is **derived from the installed corpus**: every skill directory unde
 | `/pair-process-review`          | Sprint Execution   | Review PR through structured phases             |
 | `/pair-process-fix`             | Sprint Execution   | Fix the findings of a review                    |
 
-### Capability Skills (36)
+### Capability Skills (37)
 
 | Skill                    | Category        | Description                                                                  |
 | ------------------------ | --------------- | ---------------------------------------------------------------------------- |
@@ -83,6 +83,7 @@ The catalog is **derived from the installed corpus**: every skill directory unde
 | `/pair-capability-grill`                 | Alignment       | Interview engine: explore a topic or sync on a story, one question at a time |
 | `/pair-capability-record-decision`       | Decision        | Record ADR or ADL with adoption update                                       |
 | `/pair-capability-checkpoint`            | Session State   | Write/resume story progress checkpoint (work survives context resets)        |
+| `/pair-capability-align-pr`              | Delivery        | Align a clean PR worktree with its observed base using lease-protected publication |
 | `/pair-capability-publish-pr`            | Delivery        | Publish a story branch as a PR: gate, PR from template, tags, board state    |
 | `/pair-capability-write-issue`           | PM Tool         | Create/update issues in adopted PM tool                                      |
 | `/pair-capability-setup-pm`              | PM Tool         | Configure project management tool                                            |
@@ -389,4 +390,4 @@ See [graceful degradation](../../../.pair/knowledge/guidelines/technical-standar
 - Plain `/pair-next` (without `--mode`) is read-only: it inspects state but never modifies files, PM tool data, or code-host data. With `--mode` it still writes nothing itself — the granular skills it invokes do, exactly as when invoked directly.
 - Row order encodes the tie-break (delivery proximity) — see the **Tie-break** note under the Step 3 table.
 - Re-run `/pair-next` after completing any skill to get an updated recommendation.
-- **Full catalog coverage**: nearly all of the 57 skills can be suggested — process skills via the cascading checks (Steps 2-3), capability skills via targeted checks (row 7 `/pair-capability-checkpoint`, rows 12-16 including `/pair-capability-grill`) or process-skill composition. `/pair-capability-publish-pr` will be reachable via `/pair-process-implement` once wired (not yet composed), so `/pair-next` cannot surface it today. `/pair-process-brainstorm` is a human-initiated discovery entry point — it opens a theme the backlog does not yet contain, which no board-state condition can detect — so it is catalogued here but never suggested by the cascade. `/pair-capability-analyze-delivery-metrics` is the same shape for the same reason: a retro/period report is wanted on a cadence the board does not express, so it is catalogued and reachable on demand, never cascade-suggested.
+- **Full catalog coverage**: nearly all of the 58 skills can be suggested — process skills via the cascading checks (Steps 2-3), capability skills via targeted checks (row 7 `/pair-capability-checkpoint`, rows 12-16 including `/pair-capability-grill`) or process-skill composition. `/pair-capability-align-pr` is composed by delivery workflows and is not cascade-suggested. `/pair-capability-publish-pr` will be reachable via `/pair-process-implement` once wired (not yet composed), so `/pair-next` cannot surface it today. `/pair-process-brainstorm` is a human-initiated discovery entry point — it opens a theme the backlog does not yet contain, which no board-state condition can detect — so it is catalogued here but never suggested by the cascade. `/pair-capability-analyze-delivery-metrics` is the same shape for the same reason: a retro/period report is wanted on a cadence the board does not express, so it is catalogued and reachable on demand, never cascade-suggested.

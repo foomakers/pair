@@ -1558,7 +1558,7 @@ steps:
     expect(await next(run)).toMatchObject({ ready: [], run: 'done' })
   })
 
-  it('does not persist undeclared generic result even for an invalid route (AC1)', async () => {
+  it('does not persist undeclared generic output even for an invalid route (AC1)', async () => {
     const routed = {
       file: 'delivery.yaml',
       text: `version: 1
@@ -1568,7 +1568,7 @@ steps:
   align:
     kind: generic
     skill: my-skill
-    when: { output: gate.result, is: [update-required] }
+    when: { output: gate.unlisted, is: [update-required] }
 `,
     }
     expect(
@@ -1582,9 +1582,9 @@ steps:
     const run = open()
     await start(run, routed, { card: '627' })
     await next(run)
-    await record(run, 'gate', { status: 'ok', summary: 'done', result: 'update-required' })
+    await record(run, 'gate', { status: 'ok', summary: 'done', unlisted: 'update-required' })
     const state = JSON.parse(run.files.readFileSync(`${DIR}/state.json`))
-    expect(state.steps.gate.outputs).not.toHaveProperty('result')
+    expect(state.steps.gate.outputs).not.toHaveProperty('unlisted')
   })
 
   it('rechecks the gate without review after unchanged and stops on repeated requirement (AC5)', async () => {

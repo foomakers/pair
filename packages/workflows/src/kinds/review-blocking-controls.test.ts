@@ -221,13 +221,15 @@ describe('the review rule belongs to the review kind (r0-1 controls)', () => {
     },
   )
 
-  it.each(['implement', 'generic'])(
-    'the %s section of the kind reference keeps its Outputs line',
-    kind => {
-      const section = renderKindReference()
-        .split('\n## ')
-        .find(one => one.startsWith(`${kind}\n`))
-      expect(section?.split('\n')).toContain('- **Outputs**, required when `status` is `ok`')
-    },
-  )
+  it.each([
+    ['implement', '- **Outputs**, required when `status` is `ok`'],
+    ['generic', '- **Outputs**'],
+  ])('the %s section of the kind reference keeps its Outputs line', (kind, heading) => {
+    const section = renderKindReference()
+      .split('\n## ')
+      .find(one => one.startsWith(`${kind}\n`))
+    expect(section?.split('\n')).toContain(heading)
+    if (kind === 'generic')
+      expect(section?.split('\n')).toContain('  - `result`: `string`, optional')
+  })
 })

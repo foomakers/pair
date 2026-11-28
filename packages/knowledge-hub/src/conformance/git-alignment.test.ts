@@ -1,0 +1,356 @@
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+
+// AC3–AC4: the helper takes a JSON request and emits one JSON result.
+const helper = resolve('dataset/.skills/capability/align-pr/scripts/align.mjs')
+const roots: string[] = []
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+
+function fixture(conflict = false, deletedSecret = false) {
+  const root = mkdtempSync(join(tmpdir(), 'pair-align-'))
+  roots.push(root)
+  git(root, 'init', '--bare', 'remote.git')
+  git(root, 'clone', 'remote.git', 'work')
+  const work = join(root, 'work')
+  const remote = join(root, 'remote.git')
+  git(work, 'config', 'user.email', 'test@example.test')
+  git(work, 'config', 'user.name', 'Test')
+  writeFileSync(join(work, 'shared.txt'), 'original\n')
+  if (deletedSecret) writeFileSync(join(work, 'secret'), 'tracked\n')
+  git(work, 'add', '.')
+  git(work, 'commit', '-m', 'initial')
+  git(work, 'branch', '-M', 'main')
+  git(work, 'push', 'origin', 'main')
+  git(work, 'checkout', '-b', 'feature')
+  writeFileSync(join(work, conflict ? 'shared.txt' : 'feature.txt'), 'feature\n')
+  git(work, 'add', '.')
+  git(work, 'commit', '-m', 'feature')
+  git(work, 'push', 'origin', 'feature')
+  const head = git(work, 'rev-parse', 'HEAD')
+  git(work, 'checkout', 'main')
+  writeFileSync(join(work, conflict ? 'shared.txt' : 'base.txt'), 'base\n')
+  if (deletedSecret) rmSync(join(work, 'secret'))
+  git(work, 'add', '.')
+  git(work, 'commit', '-m', 'base')
+  git(work, 'push', 'origin', 'main')
+  const base = git(work, 'rev-parse', 'HEAD')
+  git(work, 'checkout', 'feature')
+  return { work, remote, head, base }
+}
+
+function align(
+  f: ReturnType<typeof fixture>,
+  overrides: Record<string, string> = {},
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const request = {
+    worktree: f.work,
+    remote: 'origin',
+    ref: 'refs/heads/feature',
+    expectedHead: f.head,
+    baseRef: 'refs/heads/main',
+    baseSha: f.base,
+    ...overrides,
+  }
+  const run = spawnSync('node', [helper, JSON.stringify(request)], { encoding: 'utf8', env })
+  expect(run.status, run.stderr).toBe(0)
+  return JSON.parse(run.stdout)
+}
+
+const remoteHead = (f: ReturnType<typeof fixture>) =>
+  git(f.remote, 'rev-parse', 'refs/heads/feature')
+afterEach(() => roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })))
+
+describe('alignment skill distribution (#752)', () => {
+  const skill = readFileSync(resolve('dataset/.skills/capability/align-pr/SKILL.md'), 'utf8')
+
+  it('declares the dataset short name', () => {
+    expect(skill).toMatch(/^name:[ \t]*align-pr[ \t]*$/m)
+  })
+
+  it('instructs a routeable workflow envelope', () => {
+    expect(skill).toMatch(/fenced\s+`?json`?/i)
+    expect(skill).toMatch(/summary/i)
+    expect(skill).toMatch(/result/i)
+    expect(skill).toMatch(/status.*ok/i)
+    expect(skill).toMatch(/status.*failed/i)
+  })
+})
+
+describe('Git alignment (AC3–AC4)', () => {
+  it('publishes a clean aligned head and reports both heads and base', () => {
+    const f = fixture()
+    const result = align(f)
+    expect(result.status).toBe('updated')
+    expect(result.oldHead).toBe(f.head)
+    expect(result.baseSha).toBe(f.base)
+    expect(result.newHead).not.toBe(f.head)
+    expect(remoteHead(f)).toBe(result.newHead)
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(result.newHead)
+    expect(git(f.work, 'merge-base', '--is-ancestor', f.base, 'HEAD')).toBe('')
+    expect(readFileSync(join(f.work, 'feature.txt'), 'utf8')).toBe('feature\n')
+    expect(readFileSync(join(f.work, 'base.txt'), 'utf8')).toBe('base\n')
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+  })
+
+  it('reports unchanged when the base is already an ancestor', () => {
+    const f = fixture()
+    const result = align(f, { baseRef: 'refs/heads/feature', baseSha: f.head })
+    expect(result.status).toBe('unchanged')
+    expect(result.head).toBe(f.head)
+    expect(remoteHead(f)).toBe(f.head)
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(f.head)
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+  })
+
+  it('rejects a dirty worktree without changing files or refs', () => {
+    const f = fixture()
+    writeFileSync(join(f.work, 'feature.txt'), 'local work\n')
+    expect(align(f).status).toBe('error')
+    expect(readFileSync(join(f.work, 'feature.txt'), 'utf8')).toBe('local work\n')
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(f.head)
+    expect(remoteHead(f)).toBe(f.head)
+  })
+
+  // #752 AC3: ignored local work must survive alignment and rollback.
+  it.each(['merge', 'rejected push'])('preserves an ignored file during %s', path => {
+    const f = fixture()
+    git(f.work, 'checkout', 'main')
+    writeFileSync(join(f.work, 'secret'), 'base\n')
+    git(f.work, 'add', 'secret')
+    git(f.work, 'commit', '-m', 'add base file')
+    git(f.work, 'push', 'origin', 'main')
+    f.base = git(f.work, 'rev-parse', 'HEAD')
+    git(f.work, 'checkout', 'feature')
+    writeFileSync(join(f.work, '.git', 'info', 'exclude'), 'secret\n')
+    writeFileSync(join(f.work, 'secret'), 'local\n')
+    if (path === 'rejected push') {
+      writeFileSync(join(f.work, '.git', 'hooks', 'pre-push'), '#!/bin/sh\nexit 1\n', {
+        mode: 0o755,
+      })
+    }
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+    const result = align(f)
+    expect(readFileSync(join(f.work, 'secret'), 'utf8')).toBe('local\n')
+    expect(result.status).toBe('error')
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(f.head)
+    expect(remoteHead(f)).toBe(f.head)
+    expect(git(f.remote, 'rev-parse', 'refs/heads/main')).toBe(f.base)
+  })
+
+  it('rejects a divergent local head without changing refs or content', () => {
+    const f = fixture()
+    writeFileSync(join(f.work, 'local.txt'), 'local commit\n')
+    git(f.work, 'add', '.')
+    git(f.work, 'commit', '-m', 'local')
+    const local = git(f.work, 'rev-parse', 'HEAD')
+    expect(align(f).status).toBe('error')
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(local)
+    expect(remoteHead(f)).toBe(f.head)
+    expect(readFileSync(join(f.work, 'local.txt'), 'utf8')).toBe('local commit\n')
+  })
+
+  it('rejects a remote move during push and preserves the competing head', () => {
+    const f = fixture()
+    const hook = join(f.work, '.git/hooks/pre-push')
+    writeFileSync(
+      hook,
+      `#!/bin/sh\ngit --git-dir='${f.remote}' update-ref refs/heads/feature ${f.base} ${f.head}\n`,
+      { mode: 0o755 },
+    )
+    expect(align(f).status).toBe('error')
+    expect(remoteHead(f)).toBe(f.base)
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(f.head)
+    expect(git(f.work, 'symbolic-ref', 'HEAD')).toBe('refs/heads/feature')
+    expect(readFileSync(join(f.work, 'feature.txt'), 'utf8')).toBe('feature\n')
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+  })
+
+  // #752 AC3: failed rollback transitions must preserve work and explain recovery.
+  it.each(['checkout', 'update-ref', 'symbolic-ref'])(
+    'reports a recoverable rollback after %s fails',
+    transition => {
+      const f = fixture()
+      const bin = join(f.work, '.git', 'test-bin')
+      mkdirSync(bin)
+      const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+      writeFileSync(join(f.work, '.git', 'hooks', 'pre-push'), '#!/bin/sh\nexit 1\n', {
+        mode: 0o755,
+      })
+      writeFileSync(
+        join(bin, 'git'),
+        `#!/bin/sh
+if [ "$1" = '${transition}' ]; then
+  if [ "$1" = checkout ] && [ "$2" != --detach ]; then exec '${realGit}' "$@"; fi
+  if [ "$1" = symbolic-ref ] && [ "$2" != HEAD ]; then exec '${realGit}' "$@"; fi
+  if [ "$1" = update-ref ]; then '${realGit}' update-ref refs/heads/feature ${f.base}; fi
+  echo 'injected rollback failure' >&2
+  exit 1
+fi
+exec '${realGit}' "$@"
+`,
+        { mode: 0o755 },
+      )
+      const result = align(f, {}, { ...process.env, PATH: `${bin}:${process.env.PATH}` })
+      expect(result.status).toBe('error')
+      expect(remoteHead(f)).toBe(f.head)
+      expect(git(f.remote, 'rev-parse', 'refs/heads/main')).toBe(f.base)
+      expect(readFileSync(join(f.work, 'feature.txt'), 'utf8')).toBe('feature\n')
+      expect(git(f.work, 'status', '--porcelain')).toBe('')
+      const branch = git(f.work, 'rev-parse', 'refs/heads/feature')
+      if (transition === 'update-ref') expect(branch).toBe(f.base)
+      else if (transition === 'symbolic-ref') expect(branch).toBe(f.head)
+      else expect(git(f.work, 'merge-base', '--is-ancestor', f.head, branch)).toBe('')
+      // An incomplete rollback must identify its state and how to recover it.
+      expect(JSON.stringify(result)).toMatch(/recover/i)
+      expect(JSON.stringify(result)).toContain('refs/heads/feature')
+      expect(JSON.stringify(result)).toContain(git(f.work, 'rev-parse', 'HEAD'))
+      if (transition !== 'checkout') expect(JSON.stringify(result)).toMatch(/detached/i)
+    },
+  )
+
+  // #752 AC3: rollback must preserve ignored work created after the merge.
+  it('preserves ignored work created during a rejected push', () => {
+    const f = fixture(false, true)
+    writeFileSync(join(f.work, '.git', 'info', 'exclude'), 'secret\n')
+    writeFileSync(
+      join(f.work, '.git', 'hooks', 'pre-push'),
+      `#!/bin/sh
+printf 'local\\n' > secret
+git --git-dir='${f.remote}' update-ref refs/heads/feature ${f.base} ${f.head}
+`,
+      { mode: 0o755 },
+    )
+    expect(align(f).status).toBe('error')
+    expect(readFileSync(join(f.work, 'secret'), 'utf8')).toBe('local\n')
+    expect(remoteHead(f)).toBe(f.base)
+    expect(git(f.remote, 'rev-parse', 'refs/heads/main')).toBe(f.base)
+    expect(git(f.work, 'merge-base', '--is-ancestor', f.head, 'HEAD')).toBe('')
+    expect(readFileSync(join(f.work, 'feature.txt'), 'utf8')).toBe('feature\n')
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+  })
+
+  it('reports an error when conflict abort fails and leaves unmerged paths', () => {
+    const f = fixture(true)
+    const bin = join(f.work, '.git', 'test-bin')
+    mkdirSync(bin)
+    const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+    writeFileSync(
+      join(bin, 'git'),
+      `#!/bin/sh
+if [ "$1" = merge ] && [ "$2" = --abort ]; then exit 1; fi
+exec '${realGit}' "$@"
+`,
+      { mode: 0o755 },
+    )
+    const result = align(f, {}, { ...process.env, PATH: `${bin}:${process.env.PATH}` })
+    expect(result.status).toBe('error')
+    expect(remoteHead(f)).toBe(f.head)
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(f.head)
+    expect(git(f.work, 'diff', '--name-only', '--diff-filter=U')).toBe('shared.txt')
+  })
+
+  it.each(['head', 'base'])(
+    'rejects a remote %s mismatch without changing worktree or PR ref',
+    which => {
+      const f = fixture()
+      const overrides = which === 'head' ? { expectedHead: f.base } : { baseSha: f.head }
+      expect(align(f, overrides).status).toBe('error')
+      expect(remoteHead(f)).toBe(f.head)
+      expect(git(f.work, 'rev-parse', 'HEAD')).toBe(f.head)
+      expect(git(f.work, 'status', '--porcelain')).toBe('')
+      expect(readFileSync(join(f.work, 'feature.txt'), 'utf8')).toBe('feature\n')
+    },
+  )
+
+  it('reports conflict paths and restores the starting worktree', () => {
+    const f = fixture(true)
+    const result = align(f)
+    expect(result.status).toBe('conflict')
+    expect(result.paths).toContain('shared.txt')
+    expect(remoteHead(f)).toBe(f.head)
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(f.head)
+    expect(readFileSync(join(f.work, 'shared.txt'), 'utf8')).toBe('feature\n')
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+  })
+})
+
+// #752 AC3: invalid transport/ref values must be rejected before invoking Git.
+describe('alignment input boundaries', () => {
+  it('documents an invocation that safely passes a quoted request without shell execution', () => {
+    const skill = readFileSync(resolve('dataset/.skills/capability/align-pr/SKILL.md'), 'utf8')
+    const example = skill.match(/`(node <skill-dir>\/scripts\/align\.mjs [^`]+)`/)?.[1]
+    expect(example).toBeDefined()
+    const request = JSON.stringify({
+      worktree: "/tmp/O'Brien; $(touch /tmp/unsafe)",
+      remote: 'origin',
+    })
+    const command = example!.replace('<skill-dir>', '/tmp/skill').replace('<JSON request>', request)
+    // Parse only: never execute request text as shell code.
+    const parsed = spawnSync('sh', ['-n'], { input: command, encoding: 'utf8' })
+    expect(parsed.status, parsed.stderr).toBe(0)
+  })
+  it.each([
+    ['remote helper', { remote: 'ext::sh -c dangerous' }],
+    ['invalid ref', { ref: 'refs/heads/bad..name' }],
+    ['invalid base ref', { baseRef: 'refs/heads/bad.lock' }],
+  ])('rejects %s before any Git command', (_label, input) => {
+    const f = fixture()
+    const bin = join(f.work, '.git', 'test-bin')
+    mkdirSync(bin)
+    const log = join(bin, 'calls')
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\nprintf called >> '${log}'\nexit 1\n`, {
+      mode: 0o755,
+    })
+    expect(align(f, input, { ...process.env, PATH: `${bin}:${process.env.PATH}` }).status).toBe(
+      'error',
+    )
+    expect(() => readFileSync(log)).toThrow()
+    expect(remoteHead(f)).toBe(f.head)
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(f.head)
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+  })
+
+  it('rejects a remote-only PR head move while local HEAD still matches', () => {
+    const f = fixture()
+    git(f.remote, 'update-ref', 'refs/heads/feature', f.base, f.head)
+    expect(align(f).status).toBe('error')
+    expect(remoteHead(f)).toBe(f.base)
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(f.head)
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+    expect(readFileSync(join(f.work, 'feature.txt'), 'utf8')).toBe('feature\n')
+  })
+
+  it('rejects a base move between observation and fetch', () => {
+    const f = fixture()
+    const bin = join(f.work, '.git', 'test-bin')
+    mkdirSync(bin)
+    const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+    writeFileSync(
+      join(bin, 'git'),
+      `#!/bin/sh
+if [ "$1" = fetch ]; then '${realGit}' --git-dir='${f.remote}' update-ref refs/heads/main ${f.head} ${f.base}; fi
+exec '${realGit}' "$@"
+`,
+      { mode: 0o755 },
+    )
+    expect(align(f, {}, { ...process.env, PATH: `${bin}:${process.env.PATH}` }).status).toBe(
+      'error',
+    )
+    expect(git(f.remote, 'rev-parse', 'refs/heads/main')).toBe(f.head)
+    expect(remoteHead(f)).toBe(f.head)
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(f.head)
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+    expect(readFileSync(join(f.work, 'feature.txt'), 'utf8')).toBe('feature\n')
+  })
+
+  it('accepts a local path remote', () => {
+    const f = fixture()
+    expect(align(f, { remote: f.remote }).status).toBe('updated')
+    expect(remoteHead(f)).toBe(git(f.work, 'rev-parse', 'HEAD'))
+  })
+})
