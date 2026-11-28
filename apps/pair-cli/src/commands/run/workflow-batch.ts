@@ -503,15 +503,22 @@ function priorSelection(
         workflowOnly || !services.fs.existsSync(history)
           ? [root]
           : [root, ...services.fs.readdirSync(history).map(entry => join(history, entry.name))]
-      return dirs.map(path =>
-        selectedStatus(
-          historical.select,
-          workflowOnly
-            ? undefined
-            : effectiveConfiguration({ files: services.fs, dir: path })?.select,
-          flags,
-        ),
-      )
+      return dirs.flatMap(path => {
+        try {
+          return [
+            selectedStatus(
+              historical.select,
+              workflowOnly
+                ? undefined
+                : effectiveConfiguration({ files: services.fs, dir: path })?.select,
+              flags,
+            ),
+          ]
+        } catch (error) {
+          if (path === dir) throw error
+          return []
+        }
+      })
     })
   }
 }
