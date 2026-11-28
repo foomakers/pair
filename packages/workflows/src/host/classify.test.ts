@@ -391,13 +391,49 @@ ${after}`
 })
 
 it.each([
-  ['unreachable risk', 'risk:red', '', false, 'done', ['fallback']],
-  ['ordinary guard', 'release', '', false, 'done', ['fallback']],
-  ['reachable risk', 'risk:red', 'when: { has: [risk:red] },', true, 'done', ['fallback']],
-  ['unavailable reachable risk', 'risk:red', 'when: { has: [risk:red] },', false, 'parked', []],
+  [
+    'unreachable risk',
+    {
+      childLabel: 'risk:red',
+      fallbackGuard: '',
+      online: false,
+      expected: 'done',
+      performed: ['fallback'],
+    },
+  ],
+  [
+    'ordinary guard',
+    {
+      childLabel: 'release',
+      fallbackGuard: '',
+      online: false,
+      expected: 'done',
+      performed: ['fallback'],
+    },
+  ],
+  [
+    'reachable risk',
+    {
+      childLabel: 'risk:red',
+      fallbackGuard: 'when: { has: [risk:red] },',
+      online: true,
+      expected: 'done',
+      performed: ['fallback'],
+    },
+  ],
+  [
+    'unavailable reachable risk',
+    {
+      childLabel: 'risk:red',
+      fallbackGuard: 'when: { has: [risk:red] },',
+      online: false,
+      expected: 'parked',
+      performed: [],
+    },
+  ],
 ])(
   '#713 F12 escalation handles %s',
-  async (_, childLabel, fallbackGuard, online, expected, performed) => {
+  async (_, { childLabel, fallbackGuard, online, expected, performed }) => {
     const files = createMemoryFiles()
     const text = `version: 1
 name: quick
