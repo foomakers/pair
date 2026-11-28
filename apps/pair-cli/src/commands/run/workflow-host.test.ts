@@ -2219,6 +2219,22 @@ it.each([
       }
       if (bin === 'git') return git(args)
       expect(bin).toBe(process.execPath)
+      if (args[1] === 'workflow-cards')
+        return success(
+          JSON.stringify({
+            cards: [
+              {
+                id: '627',
+                title: 'Story',
+                body: '',
+                labels: [],
+                assignees: [],
+                boardState: 'Ready',
+                closed: false,
+              },
+            ],
+          }),
+        )
       const [, action, card, raw] = args
       expect(card).toBe('627')
       if (action === moveAt) {

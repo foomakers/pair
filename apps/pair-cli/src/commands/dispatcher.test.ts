@@ -238,7 +238,7 @@ describe('dispatchCommand() - real handlers integration', () => {
   describe('dispatches run command, forwarding the loop outcome as the exit code', () => {
     const runConfig = {
       command: 'run' as const,
-      invocation: { kind: 'skill' as const },
+      invocation: { kind: 'skill' as const, name: 'pair-next' },
       scope: {},
       autonomous: false,
       approveProjectTrust: false,
