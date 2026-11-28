@@ -55,7 +55,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `findings`: `array of any value` — Findings from the previous review.
 - **Outputs**, required when `status` is `ok` or `failed`
   - `verdict`: `"approved" | "changes-requested"`
-  - `reportPath`: `string`, optional — Local report for this PR and reviewed head.
+  - `reportPath`: `string` — Local report for this PR and reviewed head.
   - `reviewedHead`: `string matching ^[0-9a-f]{40}$` — The head the verdict is about, a 40-hex sha.
   - `findings`: `array of { id: string, severity: string, title: string, blocking: boolean, origin: "new" | "carried" }` — Every finding. The step is `failed` when at least one is blocking.
 - **Rule**: The status is "failed", never "ok", when at least one finding is blocking or the verdict is "changes-requested".
@@ -179,7 +179,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `card`: `string` — The card to prepare.
 - **Outputs**, required when `status` is `ok`
   - `boardStatus`: `string` — The current literal board status read from the card before the host transitions it.
-  - `riskTag`: `string` — The risk label on the card; required when classification is enabled.
+  - `riskTag`: `string`, optional — The risk label on the card; required when classification is enabled.
   - `openQuestions`: `array of string`
 - **Options** (`with`)
   - `mode`: `"interactive" | "autonomous"`
