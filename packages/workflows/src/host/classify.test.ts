@@ -120,3 +120,43 @@ steps:
   expect((await runSteps(host, dir)).run).toBe('done')
   expect(performed).toEqual(['red-gate'])
 })
+
+it('#713 F4 rejects a downgrade from the existing PR tier', async () => {
+  const files = createMemoryFiles()
+  const text = `version: 1
+name: classify
+steps:
+  implement: { kind: implement, state: none }
+  classify: { kind: classify }
+  red-gate:
+    kind: gate
+    when: { has: [risk:red] }
+    with: { gates: [quality-gate] }
+`
+  await start({ dir, files }, { text, file: 'classify.yaml' }, { card: '713' })
+  const performed: string[] = []
+  const host: WorkflowHost = {
+    files,
+    style: 'instruction',
+    isSafeText: () => true,
+    ...{ readPrRiskFloor: async () => 'red' },
+    async launch(step) {
+      const output =
+        step.kind === 'implement'
+          ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+          : { status: 'ok', summary: 'Classified', tier: 'yellow' }
+      return { final: ['```json', JSON.stringify(output), '```'].join('\n') }
+    },
+    async readResultFacts(step) {
+      return step.kind === 'implement' ? { head } : { pr: { labels: ['risk:yellow'] } }
+    },
+    async perform(step) {
+      performed.push(step.id)
+      return { status: 'ok', summary: 'Passed' }
+    },
+  }
+  const result = await runSteps(host, dir)
+  expect(result.run).toBe('failed')
+  expect(result.last?.reason).toBe('result-not-confirmed')
+  expect(performed).toEqual([])
+})
