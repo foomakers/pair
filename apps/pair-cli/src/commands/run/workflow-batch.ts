@@ -405,7 +405,7 @@ function previewBatch(plan: Plan): number {
 function resumeCommand({ config, request }: BatchRequest): string {
   const quote = (value: string) =>
     /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
-  const args = ['pair-cli', 'run', quote(request.name)]
+  const args = ['pair-cli', 'run', ...(request.name.startsWith('-') ? [] : [quote(request.name)])]
   const option = (flag: string, value: string | number | undefined) => {
     if (value !== undefined) args.push(flag, quote(String(value)))
   }
@@ -430,6 +430,7 @@ function resumeCommand({ config, request }: BatchRequest): string {
   if (config.output) args.push(`--${config.output}`)
   if (config.verbose) args.push('--verbose')
   if (config.noColor) args.push('--no-color')
+  if (request.name.startsWith('-')) args.push('--', quote(request.name))
   return args.join(' ')
 }
 
