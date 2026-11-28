@@ -45,6 +45,7 @@ const fixture = {
     | { contexts?: string[]; checks?: { context: string; app_id?: number }[] },
   branchProtected: false,
   alignmentStrict: undefined as boolean | undefined,
+  snapshotBase: 'b'.repeat(40),
   rules: [] as object[],
   actionRuns: [] as object[],
   machine: '',
@@ -89,7 +90,7 @@ function respondApi(endpoint: string) {
     return json({
       number: 735,
       head: { sha: github.head, ref: 'feature/US-726-test', repo: { full_name: github.headRepo } },
-      base: { ref: 'release/next', sha: 'b'.repeat(40), repo: { full_name: github.baseRepo } },
+      base: { ref: 'release/next', sha: github.snapshotBase, repo: { full_name: github.baseRepo } },
       user: { login: 'author' },
       draft: github.draft,
     })
@@ -217,6 +218,18 @@ it('accepts equivalent HTTPS fetch and SSH push identities for the PR repository
       data: { expectedHead: sha },
     }),
   ).resolves.toMatchObject({ pr: 735, remote: 'origin', expectedHead: sha })
+})
+
+it('#752 F12: passes the live policy base rather than the PR snapshot', async () => {
+  github.alignmentStrict = true
+  github.snapshotBase = 'c'.repeat(40)
+  await expect(
+    workflowOperation(() => scripts, dir, {
+      action: 'pr-alignment',
+      card: '726',
+      data: { expectedHead: sha },
+    }),
+  ).resolves.toMatchObject({ baseSha: 'b'.repeat(40) })
 })
 
 it('refuses a fork PR before providing a publication target', async () => {
