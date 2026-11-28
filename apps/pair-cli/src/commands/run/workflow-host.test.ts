@@ -1217,7 +1217,10 @@ ${steps}
     await run(['quick'], {}, {}, over)
     expect(boundary.pm.listCardComments.mock.calls.length).toBeGreaterThan(1)
     const answer = launchedEvents.find(prompt => prompt.includes('human-answer'))
-    expect(answer).toContain('clean')
+    expect(JSON.parse(answer!.split('\n').at(-1)!)).toMatchObject({
+      event: 'human-answer',
+      answer: 'clean',
+    })
     expect(answer).not.toContain('"answer":"keep"')
     expect(states()['implement']).toBe('ok')
     expect(fs.readFileSync(join(runDir(), 'events.jsonl'))).toMatch(/ignored/i)
