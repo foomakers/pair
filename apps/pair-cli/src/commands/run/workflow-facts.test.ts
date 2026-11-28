@@ -44,7 +44,7 @@ const fixture = {
     | number
     | { contexts?: string[]; checks?: { context: string; app_id?: number }[] },
   branchProtected: false,
-  alignmentStrict: true,
+  alignmentStrict: undefined as boolean | undefined,
   rules: [] as object[],
   actionRuns: [] as object[],
   machine: '',
@@ -184,6 +184,7 @@ const facts = (cwd: string, checks: readonly string[] = []) =>
 
 // #752 AC3: a matching ref does not establish the publication repository.
 it.each(['fetch', 'push'] as const)('refuses a different origin %s repository', async which => {
+  github.alignmentStrict = true
   if (which === 'fetch') github.remoteUrl = 'https://github.com/other/pair.git'
   else github.pushUrl = 'git@github.com:other/pair.git'
   await expect(
@@ -207,6 +208,7 @@ it('refuses alignment when the latest base policy no longer requires it (F3)', a
 })
 
 it('accepts equivalent HTTPS fetch and SSH push identities for the PR repository', async () => {
+  github.alignmentStrict = true
   await expect(
     workflowOperation(() => scripts, dir, {
       action: 'pr-alignment',

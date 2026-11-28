@@ -173,6 +173,9 @@ try {
     const target = host.code.workflowPrDetails({ pr })
     const { expectedHead } = JSON.parse(raw)
     if (target.head !== expectedHead || !target.baseSha || !target.base || !target.branch || !target.headRepository || !target.baseRepository || target.headRepository !== target.baseRepository) throw new Error('alignment identity unavailable or changed')
+    if (host.code.workflowBaseUpdate({ pr, expectedHead }) !== 'required') throw new Error('alignment no longer required')
+    const confirmed = host.code.workflowPrDetails({ pr })
+    if (confirmed.head !== target.head || confirmed.base !== target.base || confirmed.baseSha !== target.baseSha || confirmed.branch !== target.branch || confirmed.headRepository !== target.headRepository || confirmed.baseRepository !== target.baseRepository) throw new Error('alignment identity changed')
     for (const args of [['remote', 'get-url', '--all', 'origin'], ['remote', 'get-url', '--push', '--all', 'origin']]) {
       const remote = spawnSync('git', args, { encoding: 'utf8' })
       const urls = remote.stdout?.trim().split('\n').filter(Boolean) ?? []
