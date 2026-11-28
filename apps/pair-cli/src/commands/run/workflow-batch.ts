@@ -481,7 +481,7 @@ function priorSelection(
     if (saved?.state.workflow.name !== workflow) return undefined
     const archive = join(dir, 'archive')
     const roots =
-      workflowOnly || !services.fs.existsSync(archive)
+      !services.fs.existsSync(archive)
         ? [dir]
         : [dir, ...services.fs.readdirSync(archive).map(entry => join(archive, entry.name))]
     return roots.flatMap(root => {
