@@ -281,11 +281,11 @@ describe('#701 F-02 retained batch membership', () => {
       let closed = false
       const readMerged = vi.fn(async () => [] as string[])
       const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
-        cards: ['9', '10'].map(id => ({
+        cards: (closed && 'filter' in scope ? ['10'] : ['9', '10']).map(id => ({
           id,
           title: id,
           body: '',
-          labels: ['auto', 'risk:red'],
+          labels: closed && id === '9' ? ['auto', 'risk:yellow'] : ['auto', 'risk:red'],
           status: 'Ready',
           boardState: 'Ready',
           closed: closed && id === '9',
@@ -294,6 +294,7 @@ describe('#701 F-02 retained batch membership', () => {
         readDependencies: async ids =>
           ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
         readMerged,
+        readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
       })
       const parked = {
         'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
