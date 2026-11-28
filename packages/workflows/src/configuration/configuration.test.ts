@@ -38,6 +38,35 @@ const facts = (over: Partial<EngineFacts> = {}): EngineFacts => ({
   ...over,
 })
 
+describe('supervisor configuration (#737 T-1)', () => {
+  const text = `${BASE}supervisor: { engine: codex, model: codex-x, effort: high }\n`
+
+  it('continues to accept configurations without a supervisor', () => {
+    expect(parseConfiguration(BASE, FILE).errors).toEqual([])
+  })
+
+  it('preserves supervisor engine, model and effort', () => {
+    const result = parseConfiguration(text, FILE)
+    expect(result.errors).toEqual([])
+    expect(result.configuration).toMatchObject({
+      supervisor: { engine: 'codex', model: 'codex-x', effort: 'high' },
+    })
+  })
+
+  it('validates the supervisor model against its engine', () => {
+    const result = checkAgainstEngines(parsed(text), {
+      file: FILE,
+      facts: facts({ models: engine => (engine === 'codex' ? ['codex-other'] : undefined) }),
+    })
+    expect(result.errors.map(error => error.key)).toContain('supervisor.model')
+  })
+
+  it('rejects unknown supervisor settings', () => {
+    const result = parseConfiguration(`${BASE}supervisor: { engine: codex, speed: fast }\n`, FILE)
+    expect(result.errors.map(error => error.key)).toContain('supervisor.speed')
+  })
+})
+
 describe('loop max override (#670 AC-8)', () => {
   const text = `${BASE}  rounds: { max: 5 }\n`
   it('accepts max for a loop id', () => {

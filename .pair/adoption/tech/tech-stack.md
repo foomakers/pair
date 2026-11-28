@@ -42,6 +42,8 @@ Use `turbo` from the repository root to run cross-workspace tasks (e.g. `turbo b
 
 ## Runtime & CLI tooling
 
+- `@modelcontextprotocol/sdk` 1.32.2 is adopted for the workflow supervisor MCP stdio bridge, in a host-only `@pair/workflows` entry point; the interpreter remains independent. See [ADR-038](adr/adr-038-supervisor-mcp-protocol.md).
+
 - commander v11.0.0 is adopted for CLI command parsing and argument management.
 - chalk v4.1.2 is adopted for terminal output colorization.
 - @inquirer/prompts v7.5.0 is adopted for interactive CLI prompts in package creation workflows (TypeScript-native, tree-shakeable individual imports).

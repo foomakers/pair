@@ -752,3 +752,28 @@ steps:
     )
   })
 })
+
+describe('supervisor validation (#737 AC-1)', () => {
+  const supervisor = (uses: string) =>
+    `${QUICK}\nsupervisor: { uses: ${uses}, mode: on-demand, on: [blocked] }\n`
+  const resolveWorkflow: NonNullable<ValidationDeps['resolveWorkflow']> = name =>
+    name === 'supervisor'
+      ? {
+          file: 'supervisor.yaml',
+          text: 'version: 1\nname: supervisor\nsteps:\n  work: { kind: generic, skill: my-skill }\n',
+        }
+      : undefined
+
+  it('accepts an existing workflow and a workflow without a supervisor', () => {
+    expect(check(supervisor('supervisor'), { resolveWorkflow }).errors).toEqual([])
+    expect(check(QUICK, { resolveWorkflow }).errors).toEqual([])
+  })
+
+  it('rejects a supervisor that does not name a workflow', () => {
+    const { workflow, errors } = check(supervisor('my-skill'), { resolveWorkflow })
+    expect(workflow).toBeUndefined()
+    expect(errors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'supervisor.uses' })]),
+    )
+  })
+})

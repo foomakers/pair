@@ -147,6 +147,15 @@ function entriesOf(c: Configuration, { steps, aliases }: CheckContext): [Path, E
   const { defaults } = c
   return [
     [['defaults'], defaults, defaults.engine],
+    ...(c.supervisor === undefined
+      ? []
+      : [
+          [['supervisor'], c.supervisor, c.supervisor.engine ?? defaults.engine] as [
+            Path,
+            Entry,
+            string,
+          ],
+        ]),
     ...Object.entries(c.aliases ?? {}).map(([alias, e]): [Path, Entry, string] => [
       ['aliases', alias],
       e,

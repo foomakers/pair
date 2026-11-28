@@ -116,6 +116,37 @@ These schemas come from the workflow validator.
         "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(?:\\[bot\\])?$",
         "description": "Use `me` for the runner, a login, `none` to keep the assignee, or `unassign` to clear it."
       },
+      "supervisor": {
+        "type": "object",
+        "required": [
+          "uses",
+          "mode",
+          "on"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "uses": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "on-demand"
+            ]
+          },
+          "on": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "blocked",
+                "needs-decision",
+                "failed",
+                "exhausted",
+                "stall"
+              ]
+            }
+          }
+        }
+      },
       "steps": {
         "type": "object",
         "minProperties": 1,
@@ -581,6 +612,21 @@ These schemas come from the workflow validator.
       "parallel": {
         "type": "integer",
         "minimum": 1
+      },
+      "supervisor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": "string"
+          }
+        }
       }
     }
   }

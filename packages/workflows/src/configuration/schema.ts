@@ -27,6 +27,7 @@ export interface Configuration {
   readonly telemetry?: boolean
   readonly select?: CardSelection
   readonly parallel?: number
+  readonly supervisor?: Entry
 }
 
 export const configurationSchemaV1: JsonSchema = {
@@ -53,6 +54,7 @@ export const configurationSchemaV1: JsonSchema = {
     telemetry: { type: 'boolean' },
     select: selectSchema,
     parallel: { type: 'integer', minimum: 1 },
+    supervisor: entry,
   },
 }
 

@@ -291,7 +291,7 @@ describe('parseWorkflow (AC-2)', () => {
         line: 3,
         key: 'descripton',
         problem: "unknown key 'descripton'",
-        fix: 'use one of version, name, select, description, outputs, aliases, assign, steps',
+        fix: 'use one of version, name, select, description, outputs, aliases, assign, supervisor, steps',
       },
     ],
     [
@@ -468,5 +468,39 @@ describe('parseWorkflow (AC-2)', () => {
     expect(errors.map(formatError)).toEqual([
       'quick.yaml:10: steps.review.kind: unknown value "deploy" — fix: use one of "implement", "review", "fix", "generic", "gate", "approval", "merge", "refine-story", "plan-tasks", "loop"',
     ])
+  })
+})
+
+describe('supervisor grammar (#737 AC-1)', () => {
+  it('accepts an on-demand supervisor and preserves its declaration', () => {
+    const declaration = { uses: 'supervisor', mode: 'on-demand', on: ['blocked', 'failed'] }
+    const result = parseWorkflow(
+      `${QUICK}\nsupervisor: { uses: supervisor, mode: on-demand, on: [blocked, failed] }\n`,
+      'workflows/quick.yaml',
+    )
+    expect(result.errors).toEqual([])
+    expect(result.workflow).toMatchObject({ supervisor: declaration })
+  })
+
+  it.each(['blocked', 'needs-decision', 'failed', 'exhausted', 'stall'])(
+    'accepts trigger %s',
+    trigger => {
+      const { errors } = parseWorkflow(
+        `${QUICK}\nsupervisor: { uses: supervisor, mode: on-demand, on: [${trigger}] }\n`,
+        'workflows/quick.yaml',
+      )
+      expect(errors).toEqual([])
+    },
+  )
+
+  it.each([
+    ['unknown trigger', 'mode: on-demand, on: [unknown]', expect.stringMatching(/^supervisor\.on/)],
+    ['unknown mode', 'mode: watch, on: [blocked]', 'supervisor.mode'],
+  ])('rejects an %s', (_name, fields, key) => {
+    const { errors } = parseWorkflow(
+      `${QUICK}\nsupervisor: { uses: supervisor, ${fields} }\n`,
+      'workflows/quick.yaml',
+    )
+    expect(errors).toEqual(expect.arrayContaining([expect.objectContaining({ key })]))
   })
 })

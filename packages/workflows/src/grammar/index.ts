@@ -298,6 +298,19 @@ export const workflowSchemaV1: JsonSchema = {
       description: 'The aliases the steps cite, each with its default engine, model and effort.',
     },
     assign: assignmentSchema,
+    supervisor: {
+      type: 'object',
+      required: ['uses', 'mode', 'on'],
+      additionalProperties: false,
+      properties: {
+        uses: { type: 'string' },
+        mode: { enum: ['on-demand'] },
+        on: {
+          type: 'array',
+          items: { enum: ['blocked', 'needs-decision', 'failed', 'exhausted', 'stall'] },
+        },
+      },
+    },
     steps: {
       type: 'object',
       minProperties: 1,
@@ -393,6 +406,11 @@ export interface Workflow {
   /** The declared aliases, each with its defaults. */
   readonly aliases?: Readonly<Record<string, Entry>>
   readonly assign?: Assignment
+  readonly supervisor?: {
+    readonly uses: string
+    readonly mode: string
+    readonly on: readonly string[]
+  }
   /** In file order: the execution order. */
   readonly steps: readonly Step[]
   readonly file: string

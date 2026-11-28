@@ -559,6 +559,16 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
   const errors = [
     ...coherenceErrors(parsed.workflow, deps),
     ...resumeRouteErrors(parsed.workflow),
+    ...(parsed.workflow.supervisor &&
+    deps.resolveWorkflow &&
+    !deps.resolveWorkflow(parsed.workflow.supervisor.uses)
+      ? [
+          errorAt(parsed.workflow, ['supervisor', 'uses'], {
+            problem: `unknown workflow '${parsed.workflow.supervisor.uses}'`,
+            fix: 'add the named workflow',
+          }),
+        ]
+      : []),
   ].map(locate)
   return errors.length > 0
     ? { errors, warnings: [] }
