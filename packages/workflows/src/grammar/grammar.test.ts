@@ -311,7 +311,7 @@ describe('parseWorkflow (AC-2)', () => {
         line: 10,
         key: 'steps.review.kind',
         problem: 'unknown value "deploy"',
-        fix: 'use one of "implement", "review", "fix", "generic", "gate", "approval", "merge", "refine-story", "plan-tasks", "loop"',
+        fix: 'use one of "implement", "review", "fix", "generic", "gate", "approval", "merge", "refine-story", "plan-tasks", "classify", "loop"',
       },
     ],
     [
@@ -466,7 +466,7 @@ describe('parseWorkflow (AC-2)', () => {
   it('formats an error as file:line: key: problem — fix', () => {
     const { errors } = parseWorkflow(seeded('kind: review', 'kind: deploy'), 'quick.yaml')
     expect(errors.map(formatError)).toEqual([
-      'quick.yaml:10: steps.review.kind: unknown value "deploy" — fix: use one of "implement", "review", "fix", "generic", "gate", "approval", "merge", "refine-story", "plan-tasks", "loop"',
+      'quick.yaml:10: steps.review.kind: unknown value "deploy" — fix: use one of "implement", "review", "fix", "generic", "gate", "approval", "merge", "refine-story", "plan-tasks", "classify", "loop"',
     ])
   })
 })
