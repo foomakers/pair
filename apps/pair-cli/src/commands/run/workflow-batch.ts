@@ -21,6 +21,7 @@ import { MACROSTATES } from './card-readiness'
 import { mainCheckoutOrCwd } from './cycle-wiring'
 import { isInterrupted, whileInterruptible } from './interrupt'
 import { runPool, type PoolInput } from './workflow-pool'
+import { availableWorkflowNames } from './workflow-source'
 import { inPooledCard } from './pooled-card'
 import { createConsoleSink, routeConsoleTo, type ConsoleSink } from './run-renderer'
 import { acquireRunLock } from './run-lock'
@@ -1053,14 +1054,7 @@ function mappedCard(found: WorkflowCard | undefined, names: string[], routing: R
 }
 
 function listAvailableWorkflows(fs: Services['fs'], main: string, card?: string) {
-  const dir = join(main, '.pair/adoption/tech/workflows')
-  const available = fs.existsSync(dir)
-    ? fs
-        .readdirSync(dir)
-        .filter(entry => entry.isFile() && /\.ya?ml$/.test(entry.name))
-        .map(entry => entry.name.replace(/\.ya?ml$/, ''))
-        .sort()
-    : []
+  const available = availableWorkflowNames(fs, main)
   console.log(
     `Available workflows:\n${available.map(name => `  pair run ${name}${card ? ` --card ${card}` : ''}`).join('\n')}`,
   )

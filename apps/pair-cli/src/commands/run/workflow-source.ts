@@ -50,6 +50,25 @@ export function locateWorkflow(
   return { file, text: fs.readFileSync(file) }
 }
 
+export function availableWorkflowNames(fs: FileSystemService, main: string): string[] {
+  const dirs = [join(main, WORKFLOWS_DIR)]
+  let quick = false
+  try {
+    const dataset = getKnowledgeHubDatasetPath(fs)
+    dirs.push(join(dataset, WORKFLOWS_DIR))
+    quick = fs.existsSync(join(dataset, PORTABLE_QUICK))
+  } catch {
+    // No packaged knowledge base.
+  }
+  return [...new Set([
+    ...(quick ? ['quick'] : []),
+    ...dirs.flatMap(dir => fs.existsSync(dir)
+      ? fs.readdirSync(dir).filter(entry => entry.isFile() && entry.name.endsWith('.yaml'))
+          .map(entry => entry.name.slice(0, -5))
+      : []),
+  ])].sort()
+}
+
 export function checkWorkflow(
   fs: FileSystemService,
   project: Config,
