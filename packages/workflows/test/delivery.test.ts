@@ -20,7 +20,6 @@ it('ships delivery and full with the approved expansion (#700 AC-1, AC-2, AC-6)'
     'refinement/classify',
     'refinement/tasks',
     'delivery/implement',
-    'delivery/classify',
     'delivery/rounds',
     'delivery/final-review',
     'delivery/checks',

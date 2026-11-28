@@ -43,9 +43,9 @@ describe.each(copies)('#713 AC-6 shipped workflows: %s', copy => {
       steps?: Record<string, { kind: string; with?: { classify?: boolean } }>
     }>
     const implement = ordered.findIndex(step => step.kind === 'implement')
-    expect(ordered[implement + 1]?.kind).toBe('classify')
-    expect(ordered[implement + 2]?.kind).toBe('loop')
-    const loop = ordered[implement + 2]
+    expect(ordered[implement + 1]?.kind).toBe('loop')
+    expect(ordered.filter(step => step.kind === 'classify')).toHaveLength(0)
+    const loop = ordered[implement + 1]
     const reviews = [...Object.values(loop.steps ?? {}), ...ordered].filter(
       step => step.kind === 'review',
     )
