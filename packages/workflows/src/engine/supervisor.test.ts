@@ -195,8 +195,16 @@ steps:
     expect(retry.ready[0]).toMatchObject({ id: first.ready[0]!.id, attempt: 2 })
   })
   it('continues to the next loop round after a blocked last child (F-737-13)', async () => {
-    const run = { dir, files: createMemoryFiles(), supervise: async () => ({ do: 'continue', note: 'proceed' }) } satisfies RunDirectory
-    await start(run, { file: source.file, text: `version: 1
+    const run = {
+      dir,
+      files: createMemoryFiles(),
+      supervise: async () => ({ do: 'continue', note: 'proceed' }),
+    } satisfies RunDirectory
+    await start(
+      run,
+      {
+        file: source.file,
+        text: `version: 1
 name: quick
 supervisor: { uses: supervisor, mode: on-demand, on: [blocked] }
 steps:
@@ -207,14 +215,25 @@ steps:
     on-max: escalate
     steps:
       work: { kind: implement, escalate: { blocked: stop } }
-` }, { card: '737' })
+`,
+      },
+      { card: '737' },
+    )
     const first = await next(run)
     await record(run, first.ready[0]!.id, blocked)
     expect((await next(run)).ready[0]).toMatchObject({ id: first.ready[0]!.id })
   })
   it('continues to the next child in the same round (F-737-15)', async () => {
-    const run = { dir, files: createMemoryFiles(), supervise: async () => ({ do: 'continue', note: 'proceed' }) } satisfies RunDirectory
-    await start(run, { file: source.file, text: `version: 1
+    const run = {
+      dir,
+      files: createMemoryFiles(),
+      supervise: async () => ({ do: 'continue', note: 'proceed' }),
+    } satisfies RunDirectory
+    await start(
+      run,
+      {
+        file: source.file,
+        text: `version: 1
 name: quick
 supervisor: { uses: supervisor, mode: on-demand, on: [failed] }
 steps:
@@ -226,7 +245,10 @@ steps:
     steps:
       prepare: { kind: implement }
       check: { kind: implement }
-` }, { card: '737' })
+`,
+      },
+      { card: '737' },
+    )
     const first = await next(run)
     await record(run, first.ready[0]!.id, { status: 'failed', outputs: {} })
     expect((await next(run)).ready[0]?.id).toBe('rounds/check')

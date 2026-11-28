@@ -663,10 +663,12 @@ function mergeWarnings(workflow: Workflow): WorkflowError[] {
 function supervisorErrors(workflow: Workflow, deps: ValidationDeps): WorkflowError[] {
   const supervisor = workflow.supervisor
   return supervisor && deps.resolveWorkflow && !deps.resolveWorkflow(supervisor.uses)
-    ? [errorAt(workflow, ['supervisor', 'uses'], {
-        problem: `unknown workflow '${supervisor.uses}'`,
-        fix: 'add the named workflow',
-      })]
+    ? [
+        errorAt(workflow, ['supervisor', 'uses'], {
+          problem: `unknown workflow '${supervisor.uses}'`,
+          fix: 'add the named workflow',
+        }),
+      ]
     : []
 }
 
