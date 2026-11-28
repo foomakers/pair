@@ -402,7 +402,39 @@ function previewBatch(plan: Plan): number {
   return [...plan.prior.values()].some(card => card.outcome === 'failed') ? 1 : 0
 }
 
-function writeSummary(fs: Services['fs'], plan: Plan, cards: readonly BatchOutcome[]): number {
+function resumeCommand({ config, request }: BatchRequest): string {
+  const quote = (value: string) =>
+    /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
+  const args = ['pair-cli', 'run', quote(request.name)]
+  const option = (flag: string, value: string | number | undefined) => {
+    if (value !== undefined) args.push(flag, quote(String(value)))
+  }
+  option('--card', request.cards?.join(','))
+  option('--root', request.root)
+  option('--filter', request.filter)
+  option('--assignee', request.assignee)
+  option('--status', request.status)
+  option('--parallel', request.parallel)
+  option('--run-id', request.runId)
+  option('--config', request.config)
+  option('--config-override', request.configOverride)
+  if (request.reconfigure) args.push('--reconfigure')
+  option('--more-rounds', request.moreRounds)
+  option('--cwd', config.cwd)
+  option('--engine', config.engine)
+  option('--iteration-timeout', config.iterationTimeoutSeconds)
+  option('--idle-timeout', config.idleTimeoutSeconds)
+  if (config.telemetry !== undefined) args.push(config.telemetry ? '--telemetry' : '--no-telemetry')
+  if (config.approveProjectTrust) args.push('--approve-project-trust')
+  if (config.approveIneligible) args.push('--approve-ineligible')
+  if (config.output) args.push(`--${config.output}`)
+  if (config.verbose) args.push('--verbose')
+  if (config.noColor) args.push('--no-color')
+  return args.join(' ')
+}
+
+function writeSummary(input: BatchRequest, plan: Plan, cards: readonly BatchOutcome[]): number {
+  const { fs } = input.services
   const { summary } = plan
   const totals: Partial<Record<Outcome, number>> = {}
   for (const result of cards) {
@@ -422,8 +454,10 @@ function writeSummary(fs: Services['fs'], plan: Plan, cards: readonly BatchOutco
     ).length
     if (waiting) console.log(`  ${waiting} cards waiting for the approval of #${parked.id}.`)
   }
-  if (totals.waiting || totals.parked)
+  if (totals.waiting || totals.parked) {
     console.log('  Resume parked and waiting cards by repeating this command without --restart.')
+    console.log(`  ${resumeCommand(input)}`)
+  }
   return totals.failed ? 1 : 0
 }
 
@@ -450,7 +484,7 @@ async function driveBatch(input: BatchRequest, plan: Plan): Promise<number> {
   return await whileInterruptible(
     () => releases.forEach(release => release()),
     async () =>
-      writeSummary(services.fs, plan, [
+      writeSummary(input, plan, [
         ...(await scheduleWorkflowCards(selected, limit, prior, launch)),
         ...excluded,
       ]),
