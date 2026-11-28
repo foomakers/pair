@@ -303,6 +303,19 @@ type RecordResult = Confirmation & {
   handoff?: string | undefined
 }
 
+function needsReviewRisk(run: RunDirectory, step: StepLaunch): boolean {
+  const steps = addressedSteps(frozenWorkflow(run))
+  const index = steps.findIndex(one => one.id === step.id)
+  const loop = step.id.includes('/') ? step.id.split('/')[0] + '/' : undefined
+  return steps.some(
+    (one, i) =>
+      (i > index || (loop !== undefined && one.id.startsWith(loop))) &&
+      [...(one.when?.has ?? []), ...(one.when?.lacks ?? [])].some(label =>
+        label.startsWith('risk:'),
+      ),
+  )
+}
+
 async function reviewRisk(
   host: WorkflowHost,
   run: RunDirectory,
@@ -312,9 +325,7 @@ async function reviewRisk(
   if (
     step.kind !== 'review' ||
     step.with['classify'] === false ||
-    !addressedSteps(frozenWorkflow(run)).some(
-      one => one.when?.has?.length || one.when?.lacks?.length,
-    ) ||
+    !needsReviewRisk(run, step) ||
     !(
       result.status === 'ok' ||
       (result.status === 'failed' && result['verdict'] === 'changes-requested')

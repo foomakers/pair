@@ -316,7 +316,10 @@ steps:
 
 it.each([
   ['no label condition', ''],
-  ['ordinary label after review', '  release: { kind: gate, when: { has: [release] }, with: { gates: [quality-gate] } }\n'],
+  [
+    'ordinary label after review',
+    '  release: { kind: gate, when: { has: [release] }, with: { gates: [quality-gate] } }\n',
+  ],
   ['completed risk condition', ''],
 ])('#713 F12 completes with %s when PR labels are unavailable', async (scenario, after) => {
   const files = createMemoryFiles()
