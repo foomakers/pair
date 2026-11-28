@@ -47,7 +47,7 @@
 
 ## Unattended Dispatch
 
-- **Tag-driven dispatch is opt-in, per card, and declared in adoption.** `## Workflows` in `tech/automation.md` maps a tag to the workflow (a skill name) that runs on a card carrying it; the tag is an opaque routing key and no classification criterion ever lives in the routing code (D18). A card with no mapped tag runs nothing — there is no default workflow. See [ADR-024](adr/adr-024-tag-driven-dispatch-agnostic-core-host-adapter.md).
+- **Workflow dispatch uses the configured default.** `pair.config.json` sets `defaultWorkflow` to `delivery`; `pair run delivery --root N --parallel P` selects and runs cards in the root scope. Workflow configuration and selection are documented in [The Delivery Cycle](../../knowledge/guidelines/collaboration/automation/delivery-cycle.md).
 - **The routing core is host-agnostic and credential-free.** It lives in the `pair-cli run` entry point (ADR-021 tier 2) as a pure function over the card, the labels a trigger observed, and the policy; the labels are an INPUT (`--card`/`--card-tags`) supplied by a thin per-host trigger adapter, never fetched by the driver. Adding a code host is a new adapter, never a change to the core.
 - **Historical (retired by #701):** The former dispatch entry points below are superseded by `pair run delivery --root N --parallel P`.
 
