@@ -423,7 +423,7 @@ function writeSummary(fs: Services['fs'], plan: Plan, cards: readonly BatchOutco
     if (waiting) console.log(`  ${waiting} cards waiting for the approval of #${parked.id}.`)
   }
   if (totals.waiting || totals.parked)
-    console.log('  Resume parked and waiting cards by repeating this command.')
+    console.log('  Resume parked and waiting cards by repeating this command without --restart.')
   return totals.failed ? 1 : 0
 }
 
