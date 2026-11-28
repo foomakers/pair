@@ -802,6 +802,12 @@ function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Service
         ...(boardError !== undefined && { statusError: boardError }),
       }
     },
+    async readPrRiskFloor(pr: number) {
+      const family = riskFamily().riskTagFamily
+      if (family === null) return undefined
+      const labels = await readWorkflowPrLabels({ fs, ...resolved }, pr)
+      return ['red', 'yellow', 'green'].find(tier => labels.includes(`${family ?? 'risk'}:${tier}`))
+    },
     async readResultFacts(step: StepLaunch, result: StepResult) {
       const facts = await readResultFacts(step, result)
       if (facts.card === undefined && facts.pr === undefined) return facts

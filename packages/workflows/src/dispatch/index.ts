@@ -110,6 +110,7 @@ function stepOptions(step: StepLaunch, kind: StepKind): Readonly<Record<string, 
     ...step.with,
     context: pr === undefined ? 'refinement' : 'review',
     target: pr ?? step.inputs['card'],
+    ...(step.riskFloor !== undefined && { riskFloor: step.riskFloor }),
   }
 }
 

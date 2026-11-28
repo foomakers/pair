@@ -211,6 +211,7 @@ export interface StepLaunch {
   readonly inputs: Readonly<Record<string, unknown>>
   readonly timeoutMinutes?: number
   readonly retries?: number
+  readonly riskFloor?: string
   /** The number of this execution of the step in the run: 1 the first time. */
   readonly attempt: number
   readonly round?: number

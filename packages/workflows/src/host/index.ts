@@ -122,6 +122,7 @@ export interface WorkflowHost {
   runGates?(entries: readonly string[], step: StepLaunch): Promise<StepResult | undefined>
   /** The result's observable platform facts. */
   readResultFacts?(step: StepLaunch, result: StepResult): Promise<ResultFacts>
+  readPrRiskFloor?(pr: number): Promise<string | undefined>
   /** Whether the observed board status has already reached the target macrostate. */
   isAtLeastBoardStatus?(status: string | null, target: CardState): boolean
   /** Confirms the board transition before success becomes durable. */
@@ -211,7 +212,7 @@ async function confirmed(
     const checked = confirmResult(
       step.kind,
       result,
-      { ...facts, classify: step.with['classify'] !== false },
+      { ...facts, classify: step.with['classify'] !== false, riskFloor: step.riskFloor },
       step.inputs['pr'] !== undefined,
     )
     return {
@@ -988,6 +989,13 @@ function implementationLaunch(host: WorkflowHost, step: StepLaunch): StepLaunch 
   }
 }
 
+async function classificationLaunch(host: WorkflowHost, step: StepLaunch): Promise<StepLaunch> {
+  const pr = step.inputs['pr']
+  if (step.kind !== 'classify' || typeof pr !== 'number' || !host.readPrRiskFloor) return step
+  const riskFloor = await host.readPrRiskFloor(pr)
+  return riskFloor === undefined ? step : { ...step, riskFloor }
+}
+
 export async function startStep(host: WorkflowHost, step: StepLaunch): Promise<StepLaunch> {
   if (step.exhaustedFault !== undefined) return step
   const implementing = step.kind === 'implement' && step.pendingSuccess === undefined
@@ -1002,7 +1010,7 @@ export async function startStep(host: WorkflowHost, step: StepLaunch): Promise<S
       }),
     })
   } else await emitStep(host, starting(step))
-  return launch
+  return classificationLaunch(host, launch)
 }
 
 export async function endStep(

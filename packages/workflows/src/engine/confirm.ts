@@ -4,6 +4,7 @@ import { matches } from '../select'
 
 export interface ResultFacts {
   readonly classify?: boolean
+  readonly riskFloor?: string | undefined
   readonly head?: string
   /** The adopted label family. An omitted family uses the default; null disables risk tags. */
   readonly riskTagFamily?: string | null
@@ -60,11 +61,16 @@ function confirmHead(result: StepResult, head: string | undefined): StepResult {
     : mismatch('PR head', result['head'], head)
 }
 
+const belowRiskFloor = (tier: unknown, floor: string | undefined) =>
+  RISK_TIERS.indexOf(String(tier)) < RISK_TIERS.indexOf(floor ?? '')
+
 function confirmClassification(
   result: StepResult,
   facts: ResultFacts,
   prTarget: boolean,
 ): StepResult {
+  const floor = prTarget ? facts.riskFloor : undefined
+  if (belowRiskFloor(result['tier'], floor)) return mismatch('risk floor', floor, result['tier'])
   const labels = (prTarget ? facts.pr : facts.card)?.labels
   const family = facts.riskTagFamily === undefined ? 'risk' : facts.riskTagFamily
   const observed =
