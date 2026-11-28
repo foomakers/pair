@@ -785,6 +785,52 @@ ${steps}
     },
   )
 
+  it('#737 F-737-07 waits for the deadline when the supervisor exits during wait', async () => {
+    setup()
+    let release!: () => void
+    let entered!: () => void
+    const sleeping = new Promise<void>(resolve => {
+      entered = resolve
+    })
+    const deadline = new Promise<void>(resolve => {
+      release = resolve
+    })
+    let calls = 0
+    let request: Promise<unknown> | undefined
+    const running = run(
+      ['quick'],
+      {},
+      {},
+      {
+        clock: {
+          now: () => 0,
+          sleep: async () => {
+            entered()
+            await deadline
+          },
+        },
+        runIteration: async input => {
+          calls++
+          if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+          else if (calls === 2) {
+            request = callRetry(input, 'claude', 'wait', { for: '1m', note: 'settling' })
+            await sleeping
+          } else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+          return { outcome: 'success', detail: 'terminal event: success' }
+        },
+      },
+    )
+    await sleeping
+    try {
+      for (let i = 0; i < 100; i++) await new Promise<void>(resolve => setImmediate(resolve))
+      expect(calls).toBe(2)
+    } finally {
+      release()
+      await running
+      await request?.catch(() => undefined)
+    }
+  })
+
   it('#737 AC-3 resumes an interrupted wait without losing its remaining duration', async () => {
     setup()
     let now = 0
