@@ -258,6 +258,22 @@ function batchConfiguration(
   }
 }
 
+function retainedMember(
+  fs: Services['fs'],
+  run: SelectionRun,
+  {
+    id,
+    workflow,
+    member,
+    completed,
+  }: { id: string; workflow: string; member: string; completed: boolean },
+): boolean {
+  return (
+    savedRunState({ card: id, restart: false }, run.dir, fs)?.workflow.name === workflow &&
+    (completed || fs.existsSync(member))
+  )
+}
+
 function selectionScope(
   { request, services: { fs } }: BatchRequest,
   { main, workflow: { name: workflow, select } }: BatchDefinition,
@@ -283,11 +299,14 @@ function selectionScope(
     const done =
       error === undefined && run !== undefined && completedRun(run, { card: id, workflow })
     const pastStatus =
-      !request.restart &&
-      member !== undefined &&
       run !== undefined &&
-      savedRunState({ card: id, restart: false }, run.dir, fs)?.workflow.name === workflow &&
-      ((memberDirectory === directory && completed.has(id)) || fs.existsSync(member))
+      member !== undefined &&
+      retainedMember(fs, run, {
+        id,
+        workflow,
+        member,
+        completed: memberDirectory === directory && completed.has(id),
+      })
     return { run, done, pastStatus }
   }
   return { summary, members, stateFor }
