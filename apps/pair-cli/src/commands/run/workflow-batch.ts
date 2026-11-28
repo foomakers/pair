@@ -459,26 +459,63 @@ function retainedMember(
   )
 }
 
-function selectionScope(
-  { request, services: { fs } }: BatchRequest,
-  { main, workflow: { name: workflow, select } }: BatchDefinition,
-  configured: CardSelection | undefined,
-  flags: Filter,
-) {
-  const runs = join(main, '.pair/working/runs')
-  const directoryOf = (scope: ReturnType<typeof selectedStatus>) =>
-    summaryDirectory(request, runs, workflow, scope)
-  const directory = directoryOf(selectedStatus(select, configured, flags))
-  const summary = join(directory, 'summary.json')
-  const members = new Map<string, readonly string[]>()
-  const previous = priorFromSummary(fs, summary)
-  const completed = new Set(previous.filter(isCompleted).map(card => card.id))
-  const parked = new Set(previous.filter(card => card.outcome === 'parked').map(card => card.id))
+function priorSelection(input: BatchRequest, definition: BatchDefinition) {
+  const { request, services, config } = input
+  const {
+    main,
+    workflow: { name: workflow },
+  } = definition
   const runId = batchRunId(request, workflow)
-  const runOf = (id: string) =>
-    request.restart ? undefined : { files: fs, dir: join(runs, runId(id)), workflow, main }
-  const stateFor = ({ id, error }: WorkflowCard, cardSelection: CardSelection | undefined) => {
-    const scope = selectedStatus(select, cardSelection, flags)
+  return (id: string) => {
+    const saved = savedRunState(
+      { card: id, restart: false },
+      join(main, '.pair/working/runs', runId(id)),
+      services.fs,
+    )
+    if (saved?.workflow.name !== workflow) return undefined
+    const resumed = { request: { ...request, restart: false }, services, config }
+    const card = { id, labels: saved.cardLabels ?? [] } as WorkflowCard
+    return batchConfiguration(resumed, definition, runId, card).plan?.configuration.select
+  }
+}
+
+type MemberStateContext = {
+  fs: Services['fs']
+  main: string
+  workflow: string
+  runs: string
+  directory: string
+  directoryOf: (scope: ReturnType<typeof selectedStatus>) => string
+  members: Map<string, readonly string[]>
+  completed: Set<string>
+  runId: (id: string) => string
+  runOf: (id: string) => SelectionRun | undefined
+  previousSelection: (id: string) => CardSelection | undefined
+  select: CardSelection | undefined
+  flags: Filter
+}
+
+function memberState({
+  fs,
+  main,
+  workflow,
+  runs,
+  directory,
+  directoryOf,
+  members,
+  completed,
+  runId,
+  runOf,
+  previousSelection,
+  select,
+  flags,
+}: MemberStateContext) {
+  return ({ id, error, closed }: WorkflowCard, cardSelection: CardSelection | undefined) => {
+    const scope = selectedStatus(
+      select,
+      closed ? (previousSelection(id) ?? cardSelection) : cardSelection,
+      flags,
+    )
     const memberDirectory = directoryOf(scope)
     const member = memberDirectory && memberPath(join(memberDirectory, 'members'), id)
     const commonMember = memberPath(join(directory, 'members'), id)
@@ -497,7 +534,54 @@ function selectionScope(
       })
     return { run, done, pastStatus }
   }
-  const retained = (id: string) => fs.existsSync(memberPath(join(directory, 'members'), id))
+}
+
+function selectionScope(
+  input: BatchRequest,
+  definition: BatchDefinition,
+  configured: CardSelection | undefined,
+  flags: Filter,
+) {
+  const {
+    request,
+    services: { fs },
+  } = input
+  const {
+    main,
+    workflow: { name: workflow, select },
+  } = definition
+  const runs = join(main, '.pair/working/runs')
+  const directoryOf = (scope: ReturnType<typeof selectedStatus>) =>
+    summaryDirectory(request, runs, workflow, scope)
+  const directory = directoryOf(selectedStatus(select, configured, flags))
+  const summary = join(directory, 'summary.json')
+  const members = new Map<string, readonly string[]>()
+  const previous = priorFromSummary(fs, summary)
+  const completed = new Set(previous.filter(isCompleted).map(card => card.id))
+  const parked = new Set(previous.filter(card => card.outcome === 'parked').map(card => card.id))
+  const runId = batchRunId(request, workflow)
+  const runOf = (id: string) =>
+    request.restart ? undefined : { files: fs, dir: join(runs, runId(id)), workflow, main }
+  const previousSelection = priorSelection(input, definition)
+  const stateFor = memberState({
+    fs,
+    main,
+    workflow,
+    runs,
+    directory,
+    directoryOf,
+    members,
+    completed,
+    runId,
+    runOf,
+    previousSelection,
+    select,
+    flags,
+  })
+  const retained = (id: string) => {
+    const previous = directoryOf(selectedStatus(select, previousSelection(id), flags))
+    return [directory, previous].some(dir => fs.existsSync(memberPath(join(dir, 'members'), id)))
+  }
   return { summary, members, stateFor, parked, retained }
 }
 
