@@ -1005,7 +1005,10 @@ function stopOf(status: string, request: Opened['request']): number | undefined 
   return undefined
 }
 
-function parkedApproval(opened: Opened, fs: FileSystemService): string | undefined {
+function parkedApproval(
+  opened: Pick<Opened, 'request' | 'runDir'>,
+  fs: FileSystemService,
+): string | undefined {
   if (opened.request.flagAnswer === undefined) return undefined
   const saved = savedWorkflow(opened.request, opened.runDir, fs)
   if (saved === undefined) throw new Error('No parked workflow for this card')
@@ -1464,8 +1467,16 @@ async function openCard(
     console.log('  Run: already complete — nothing to do. Pass --restart to start over.')
     return undefined
   }
+  const answering = batch === undefined && request.flagAnswer !== undefined
+  if (answering) {
+    const saved = savedWorkflow(request, runDir, services.fs)
+    if (saved?.state.workflow.name !== resolved.workflow.name)
+      throw new Error('No parked workflow for this card')
+    parkedApproval({ request, runDir }, services.fs)
+  }
   if (
     batch === undefined &&
+    !answering &&
     !(await acceptsCard(resolved, request, { runDir, fs: services.fs, read }))
   ) {
     console.log(`  #${request.card}: not-applicable — selection filter`)
