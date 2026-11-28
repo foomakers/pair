@@ -480,12 +480,17 @@ function priorSelection(
     const saved = savedWorkflow({ card: id, restart: false }, dir, services.fs)
     if (saved?.state.workflow.name !== workflow) return undefined
     const archive = join(dir, 'archive')
-    const roots =
-      !services.fs.existsSync(archive)
-        ? [dir]
-        : [dir, ...services.fs.readdirSync(archive).map(entry => join(archive, entry.name))]
+    const roots = !services.fs.existsSync(archive)
+      ? [dir]
+      : [dir, ...services.fs.readdirSync(archive).map(entry => join(archive, entry.name))]
     return roots.flatMap(root => {
-      const historical = savedWorkflow({ card: id, restart: false }, root, services.fs)
+      let historical: ReturnType<typeof savedWorkflow>
+      try {
+        historical = savedWorkflow({ card: id, restart: false }, root, services.fs)
+      } catch (error) {
+        if (root === dir) throw error
+        return []
+      }
       if (historical?.state.workflow.name !== workflow) return []
       const history = join(root, 'configuration-history')
       const dirs =
