@@ -140,6 +140,13 @@ afterEach(() => {
   fs.rmSync(project, { recursive: true, force: true })
 })
 
+describe('#701 F-01 delivery selection', () => {
+  it('selects Ready cards only for fresh delivery', () => {
+    const delivery = fs.readFileSync(join(__dirname, '../../../../../.pair/adoption/tech/workflows/delivery.yaml'))
+    expect(delivery).toMatch(/select:\s*\n\s*filter:\s*\{\s*status:\s*\[Ready\]/)
+  })
+})
+
 describe('#701 AC-3 default workflow', () => {
   const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
     cards: [
