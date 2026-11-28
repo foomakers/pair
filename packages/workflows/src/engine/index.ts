@@ -1784,6 +1784,7 @@ function recordOf(
 type RecordOptions = StepExecutionIdentity & {
   readonly output?: string | undefined
   readonly prRiskTier?: string | undefined
+  readonly readPrRiskTier?: ((loopCompleted: boolean) => Promise<string | undefined>) | undefined
   readonly invalidatePendingSuccess?: boolean | undefined
   readonly evaluateUntil?: UntilEvaluator
   readonly attempt?: number | undefined
@@ -1923,6 +1924,26 @@ function withClassifiedPrRisk(
     : state
 }
 
+async function classifiedAfterRecord(
+  run: RunDirectory,
+  state: RunStateFile,
+  outer: Step | undefined,
+  data: {
+    kind: { name: KindName }
+    result: StepResult
+    progress: Progress
+    options: RecordOptions
+  },
+) {
+  const { kind, result, progress, options } = data
+  const reviewTier = options.readPrRiskTier
+    ? await options.readPrRiskTier(
+        outer?.kind === 'loop' && progress.steps[outer.id]?.state === 'ok',
+      )
+    : options.prRiskTier
+  return withClassifiedPrRisk(run, state, outer, { kind, result, reviewTier })
+}
+
 /**
  * Records the result of a step: validated against its kind (a result that breaks the contract is
  * recorded `failed`, `invalid-result`), written to `steps/<id>/result.json`, then to `state.json`.
@@ -1966,10 +1987,11 @@ export async function record(
           options.evaluateUntil ?? run.evaluateUntil,
         )
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
-  const updated = withClassifiedPrRisk(run, state, outer, {
+  const updated = await classifiedAfterRecord(run, state, outer, {
     kind,
     result: settled,
-    reviewTier: options.prRiskTier,
+    progress,
+    options,
   })
   const counts = countsHistory(state, stepId, round, findingCounts)
   await writeState(run, recordedProgress(updated, progress, outputs, counts))

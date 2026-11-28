@@ -1,7 +1,6 @@
 import { buildMessage, checkAgentResult, type InvocationStyle } from '../dispatch'
 import {
   escalationCommentTarget,
-  evaluateConditions,
   faultsOf,
   findingCountsOf,
   frozenWorkflow,
@@ -305,34 +304,17 @@ type RecordResult = Confirmation & {
   handoff?: string | undefined
 }
 
-async function reviewRiskLabels(run: RunDirectory, step: StepLaunch, result: StepResult) {
-  const workflow = frozenWorkflow(run)
-  const steps = addressedSteps(workflow)
+function reviewRiskLabels(run: RunDirectory, step: StepLaunch, completes: boolean) {
+  const steps = addressedSteps(frozenWorkflow(run))
   const index = steps.findIndex(one => one.id === step.id)
   const [outerId, childId] = step.id.split('/')
-  const loop = childId === undefined ? undefined : workflow.steps.find(one => one.id === outerId)
-  let completes = loop !== undefined && loop.until === childId && result.status === 'ok'
-  if (loop && typeof loop.until === 'object' && loop.until.step === childId) {
-    try {
-      completes =
-        (await evaluateConditions(
-          loop.until,
-          {
-            current: { round: 1, status: result.status, outputs: result },
-            history: [],
-            inputs: {},
-          },
-          undefined,
-        )) === 'complete'
-    } catch {
-      // Prompt conditions must be evaluated by the engine.
-    }
-  }
-  const remaining = steps.filter(
-    (one, i) => i > index || (!completes && loop !== undefined && one.id.startsWith(outerId + '/')),
-  )
-  return remaining
-    .filter(one => !completes || !one.id.startsWith(outerId + '/'))
+  const inLoop = childId !== undefined
+  return steps
+    .filter(
+      (one, i) =>
+        (i > index || (!completes && inLoop && one.id.startsWith(outerId + '/'))) &&
+        (!completes || !one.id.startsWith(outerId + '/')),
+    )
     .flatMap(one => [...(one.when?.has ?? []), ...(one.when?.lacks ?? [])])
 }
 
@@ -340,20 +322,22 @@ async function hasReviewRiskLabels(
   host: WorkflowHost,
   run: RunDirectory,
   step: StepLaunch,
-  result: StepResult,
+  completes: boolean,
 ): Promise<boolean> {
-  const labels = await reviewRiskLabels(run, step, result)
+  const labels = reviewRiskLabels(run, step, completes)
   if (labels.length === 0) return false
   const family = host.riskTagFamily?.()
   return family !== null && labels.some(label => label.startsWith((family ?? 'risk') + ':'))
 }
 
+class ReviewRiskFault extends Error {}
+
 async function reviewRisk(
   host: WorkflowHost,
   run: RunDirectory,
   step: StepLaunch,
-  result: StepResult,
-) {
+  { result, completes }: { result: StepResult; completes: boolean },
+): Promise<string | undefined> {
   if (
     step.kind !== 'review' ||
     step.with['classify'] === false ||
@@ -364,19 +348,12 @@ async function reviewRisk(
     typeof step.inputs['pr'] !== 'number' ||
     !host.readPrRiskFloor
   )
-    return { result }
+    return undefined
   try {
-    if (!(await hasReviewRiskLabels(host, run, step, result))) return { result }
-    return { result, prRiskTier: await host.readPrRiskFloor(step.inputs['pr']) }
+    if (!(await hasReviewRiskLabels(host, run, step, completes))) return undefined
+    return await host.readPrRiskFloor(step.inputs['pr'])
   } catch (error) {
-    return {
-      result: {
-        status: 'blocked',
-        reason: 'risk-tier-unavailable',
-        summary: 'Could not read the PR risk tier.',
-        detail: (error as Error).message,
-      } as StepResult,
-    }
+    throw new ReviewRiskFault((error as Error).message)
   }
 }
 
@@ -419,12 +396,15 @@ async function recordResult(
       final = unconfirmed((error as Error).message)
     }
   }
-  const checked = await reviewRisk(host, run, step, final)
-  final = checked.result
-  const prRiskTier = checked.prRiskTier
   return recordWithCondition(host, run, step, {
     result: withHandoff(final, handoff),
-    options: { output, invalidatePendingSuccess, ...identity, attempt: step.attempt, prRiskTier },
+    options: {
+      output,
+      invalidatePendingSuccess,
+      ...identity,
+      attempt: step.attempt,
+      readPrRiskTier: completes => reviewRisk(host, run, step, { result: final, completes }),
+    },
   })
 }
 
@@ -446,6 +426,18 @@ async function recordWithCondition(
       evaluateUntil: context => evaluateLoopPrompt(host, step, context),
     })
   } catch (error) {
+    if (error instanceof ReviewRiskFault)
+      return record(
+        run,
+        step.id,
+        {
+          status: 'blocked',
+          reason: 'risk-tier-unavailable',
+          summary: 'Could not read the PR risk tier.',
+          detail: error.message,
+        },
+        { ...options, readPrRiskTier: undefined },
+      )
     if (!(error instanceof LoopConditionFault)) throw error
     const retry = await recordFault(run, step, error.diagnosis)
     const blocked = isCreditExhausted(error.diagnosis)
