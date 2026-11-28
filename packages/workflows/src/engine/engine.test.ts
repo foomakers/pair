@@ -4,6 +4,7 @@ import {
   hashOf,
   next,
   record,
+  recordFault,
   start,
   type RunDirectory,
 } from '.'
@@ -1450,6 +1451,32 @@ steps:
     expect((await next(run)).ready[0]?.id).toBe('align')
     return run
   }
+
+  it('does not retry alignment beyond its launch limit (F4, AC6)', async () => {
+    const run = open()
+    await start(
+      run,
+      {
+        ...source,
+        text: source.text.replace('skill: my-skill', 'skill: my-skill\n    retries: 1'),
+      },
+      { card: '627' },
+    )
+    await next(run)
+    await record(run, 'implement', IMPLEMENTED)
+    await next(run)
+    await record(run, 'rounds/review', REVIEWED)
+    const launch = (await next(run)).ready[0]!
+    const retry = await recordFault(run, launch, {
+      kind: 'crash',
+      detail: 'crash',
+      exitCode: 1,
+      signal: null,
+      elapsedMs: 1,
+      stderrTail: [],
+    })
+    expect(retry).toBeUndefined()
+  })
 
   it('returns to validation and preserves spent fixes after resume (AC1, AC6)', async () => {
     const run = await readyForAlignment(true)
