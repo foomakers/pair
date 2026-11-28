@@ -9,6 +9,8 @@ import {
   dependencyGraph,
   effectiveSelection,
   effectiveConfiguration,
+  FROZEN_WORKFLOW,
+  parseWorkflow,
   matches,
   orderCards,
   stoppedApproval,
@@ -484,14 +486,18 @@ function priorSelection(
       ? [dir]
       : [dir, ...services.fs.readdirSync(archive).map(entry => join(archive, entry.name))]
     return roots.flatMap(root => {
-      let historical: ReturnType<typeof savedWorkflow>
+      let historical: NonNullable<ReturnType<typeof savedWorkflow>>['workflow'] | undefined
       try {
-        historical = savedWorkflow({ card: id, restart: false }, root, services.fs)
+        const saved = savedWorkflow({ card: id, restart: false }, root, services.fs)
+        if (saved?.state.workflow.name === workflow) historical = saved.workflow
       } catch (error) {
         if (root === dir) throw error
-        return []
+        const source = join(root, FROZEN_WORKFLOW)
+        if (services.fs.existsSync(source)) {
+          historical = parseWorkflow(services.fs.readFileSync(source), join(root, `${workflow}.yaml`), true).workflow
+        }
       }
-      if (historical?.state.workflow.name !== workflow) return []
+      if (historical?.name !== workflow) return []
       const history = join(root, 'configuration-history')
       const dirs =
         workflowOnly || !services.fs.existsSync(history)
@@ -499,7 +505,7 @@ function priorSelection(
           : [root, ...services.fs.readdirSync(history).map(entry => join(history, entry.name))]
       return dirs.map(path =>
         selectedStatus(
-          historical.workflow.select,
+          historical.select,
           workflowOnly
             ? undefined
             : effectiveConfiguration({ files: services.fs, dir: path })?.select,
