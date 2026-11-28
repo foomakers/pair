@@ -21,6 +21,7 @@ const reviewed = (over: Record<string, unknown>) => ({
   status: 'ok',
   summary: 'reviewed',
   verdict: 'approved',
+  reportPath: '.pair/working/reviews/report.md',
   reviewedHead: HEAD,
   findings: [],
   ...over,

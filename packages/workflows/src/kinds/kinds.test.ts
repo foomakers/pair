@@ -52,7 +52,7 @@ describe('kind contracts (AC-4, design §3)', () => {
 
   it.each([
     ['implement', ['card'], ['branch', 'pr', 'head']],
-    ['review', ['card', 'pr', 'head'], ['verdict', 'reviewedHead', 'findings']],
+    ['review', ['card', 'pr', 'head'], ['verdict', 'reportPath', 'reviewedHead', 'findings']],
     ['generic', [], []],
   ] as const)('%s receives %j and returns %j', (kind, inputs, outputs) => {
     expect(kindByName[kind].inputs.required ?? []).toEqual(inputs)

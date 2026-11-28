@@ -86,7 +86,9 @@ describe('buildMessage (AC-4, AC-5)', () => {
       '- pr: 12',
     ])
     expect(message).toContain('- reportPath: string\n')
-    expect(message).toContain('Required when status is "ok" or "failed": verdict, reportPath, reviewedHead, findings.')
+    expect(message).toContain(
+      'Required when status is "ok" or "failed": verdict, reportPath, reviewedHead, findings.',
+    )
     expect(message).toContain('- verdict: "approved" | "changes-requested"')
     expect(message).toContain(
       '- findings: array of { id: string, severity: string, title: string, blocking: boolean, origin: "new" | "carried" }',
@@ -227,6 +229,7 @@ describe('readResult (AC-4)', () => {
     status: 'ok',
     summary: 'approved',
     verdict: 'approved',
+    reportPath: '.pair/working/reviews/report.md',
     reviewedHead: HEAD,
     findings: [],
   }
@@ -253,6 +256,7 @@ describe('readResult (AC-4)', () => {
         status: 'failed',
         summary: 'one blocking finding',
         verdict: 'changes-requested',
+        reportPath: '.pair/working/reviews/report.md',
         reviewedHead: HEAD,
         findings: [
           { id: 'f1', severity: 'Major', title: 'missing test', blocking: true, origin: 'new' },
