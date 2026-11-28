@@ -39,6 +39,8 @@
     "schema:reference": "ts-node -T src/describe/reference-cli.ts > ../knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-schema.md"
   },
   "dependencies": {
+    "adm-zip": "catalog:",
+    "jsonc-parser": "3.3.1",
     "yaml": "catalog:"
   },
   "devDependencies": {
@@ -47,6 +49,7 @@
     "@pair/oxlint-config": "workspace:*",
     "@pair/prettier-config": "workspace:*",
     "@pair/ts-config": "workspace:*",
+    "@types/adm-zip": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
     "@vercel/ncc": "0.45.0",
