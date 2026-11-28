@@ -1582,6 +1582,16 @@ async function finishQuestion(opened: Opened, services: Services): Promise<boole
   return false
 }
 
+function reportPendingQuestion(opened: Opened, fs: Services['fs']) {
+  opened.report?.({
+    id: opened.request.card,
+    outcome: 'parked',
+    reason: 'no answer',
+    ...trackedCheckpoint(opened, fs, 'parked', false),
+  })
+  return 0
+}
+
 const workflowSink = (config: RunCommandConfig) =>
   createConsoleSink({
     out: process.stdout,
@@ -1606,7 +1616,7 @@ async function runOnConsole(
     await resumeWait(opened, services)
     if (!(await resumeQuestion(config, opened, services))) {
       console.log(`  Run: parked — no answer. Resume with: ${resumeCommand(request)}`)
-      return 1
+      return reportPendingQuestion(opened, services.fs)
     }
     const outcome = await runSteps(
       {
@@ -1632,7 +1642,7 @@ async function runOnConsole(
       runDir,
       telemetryOf(config, opened),
     )
-    if (!(await finishQuestion(opened, services))) return 1
+    if (!(await finishQuestion(opened, services))) return reportPendingQuestion(opened, services.fs)
     reportRunOutcome(opened, outcome, services.fs, config.verbose)
     const ending = { sink, fs: services.fs, verbose: config.verbose === true }
     return exhaustedEnding(opened, outcome, ending) ?? conclude(outcome, opened, sink, ending.verbose)

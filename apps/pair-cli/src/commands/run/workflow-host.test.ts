@@ -1010,13 +1010,44 @@ ${steps}
     setup()
     const boundary = humanBoundary()
     const { over } = humanRun(boundary)
-    await run(['quick'], {}, { runId: 'human-wait' }, over)
+    expect.soft(await run(['quick'], {}, { runId: 'human-wait' }, over)).toBe(0)
     expect(lines.join(' ')).toMatch(/parked.*no answer/i)
     expect(boundary.pm.listCardComments).toHaveBeenCalled()
     const reads = boundary.pm.listCardComments.mock.calls.length
-    await run(['quick'], {}, { runId: 'human-wait' }, over)
+    expect.soft(await run(['quick'], {}, { runId: 'human-wait' }, over)).toBe(0)
     expect(boundary.pm.listCardComments.mock.calls.length).toBeGreaterThan(reads)
     expect(boundary.pm.commentOnCard).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['initial', 'resume'])('#737 AC-6 reports a parked supervisor question to the batch without releasing dependents on %s', async phase => {
+    setup()
+    write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Host bridge fixture')
+    const boundary = humanBoundary()
+    if (phase === 'resume') {
+      const { over } = humanRun(boundary)
+      await run(['quick'], {}, { runId: 'quick-627' }, over)
+      lines.length = 0
+    }
+    const launches: string[] = []
+    let calls = 0
+    await run(['quick'], {}, { card: '627,628', verbose: true }, {
+      ...boundary,
+      readSelection: async () => ({ cards: ['627', '628'].map(id => ({
+        id, title: `Story ${id}`, body: '', labels: [], boardState: null, closed: false,
+        prerequisites: id === '628' ? ['627'] : [],
+      })) }),
+      runIteration: async input => {
+        calls++
+        launches.push(input.cwd)
+        if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+        else if (calls === 2) await callRetry(input, 'claude', 'ask-human', { question: 'Which fix?', options: ['clean', 'keep'], recommend: 'clean', note: 'decision' })
+        else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+        return { outcome: 'success', detail: 'terminal event: success' }
+      },
+    })
+    expect.soft(lines.join('\n')).toMatch(/#627: parked/)
+    expect.soft(lines.join('\n')).toMatch(/#628: waiting.*627/)
+    expect(launches.some(path => path.endsWith('/628'))).toBe(false)
   })
 
   it('restores an interrupted human wait and reads the answer on resume (#737 AC-6)', async () => {
