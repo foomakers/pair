@@ -1997,8 +1997,14 @@ function shouldAdvanceLoop(
   reason: string | undefined,
   childId: string | undefined,
   outer: Step | undefined,
+  action: ReturnType<typeof supervisorAction>,
 ) {
-  return !pausesForProcess(reason) && childId !== undefined && outer?.kind === 'loop'
+  return (
+    (!action || action === 'continue') &&
+    !pausesForProcess(reason) &&
+    childId !== undefined &&
+    outer?.kind === 'loop'
+  )
 }
 
 /**
@@ -2040,8 +2046,7 @@ export async function record(
   const directive = await superviseOutcome(run, state, stepId, settled)
   const requestedAction = supervisorAction(directive, step)
   const progress: Progress =
-    (!requestedAction || requestedAction === 'continue') &&
-    shouldAdvanceLoop(settled.reason, childId, outer) && outer?.kind === 'loop'
+    shouldAdvanceLoop(settled.reason, childId, outer, requestedAction) && outer?.kind === 'loop'
       ? await advanceLoop(
           { state, outer, child: step, status, outputs },
           { ...state.steps, [stepId]: entry },
