@@ -2,11 +2,14 @@ import { createHash } from 'crypto'
 import { dirname, join, resolve } from 'path'
 import {
   chooseWorkflow,
+  ENGINE_CREDITS_EXHAUSTED,
+  checkpointCanResume,
   completedRun,
   dependencyGraph,
   effectiveSelection,
   matches,
   orderCards,
+  stoppedLoop,
   type CardSelection,
   type Filter,
   type WorkflowsConfig,
@@ -15,8 +18,16 @@ import { loadConfigWithOverrides } from '#config'
 import { MACROSTATES } from './card-readiness'
 import { mainCheckoutOrCwd } from './cycle-wiring'
 import { isInterrupted, whileInterruptible } from './interrupt'
-import { runPool } from './parallel'
+import { runPool, type PoolInput } from './parallel'
 import { inPooledCard } from './pooled-card'
+import { createConsoleSink, routeConsoleTo, type ConsoleSink } from './run-renderer'
+import { acquireRunLock } from './run-lock'
+import {
+  batchWaitDirectory,
+  checkpointVersion,
+  savedRunState,
+  savedWorkflow,
+} from './workflow-saved-state'
 import {
   matchesWorkflowCard,
   pendingWorkflowCard,
@@ -46,6 +57,14 @@ export interface BatchOutcome {
   readonly lastStep?: string
   readonly reason?: string
   readonly skipReason?: 'card-held'
+  readonly checkpoint?: { readonly runDir: string; version: string }
+  readonly retryWhen?: () => Promise<boolean>
+  readonly observedCheckpoint?: {
+    readonly runDir: string
+    version: string
+    readonly workflow: string
+    runningStep?: string
+  }
 }
 
 const isCompleted = (result: BatchOutcome | undefined) =>
@@ -56,31 +75,141 @@ interface Schedulable {
   readonly prerequisites: readonly string[]
 }
 
+async function refreshDependencyFacts(
+  read: NonNullable<WorkflowSelection['readDependencies']>,
+  ids: readonly string[],
+  facts: Map<string, Schedulable>,
+  errors: Map<string, string>,
+) {
+  if (ids.length === 0) return
+  try {
+    const fresh = new Map((await read(ids)).map(row => [row.id, row]))
+    for (const id of ids) {
+      const row = fresh.get(id)
+      if (row && !row.error) {
+        facts.set(id, row)
+        errors.delete(id)
+      } else errors.set(id, row?.error ?? 'dependency facts missing')
+    }
+  } catch (error) {
+    for (const id of ids) errors.set(id, String(error))
+  }
+}
+
+function trackDependencies(
+  cards: readonly Schedulable[],
+  prior: Map<string, BatchOutcome>,
+  read: WorkflowSelection['readDependencies'],
+) {
+  const selected = new Set(cards.map(card => card.id))
+  const pending = new Set(cards.filter(card => !prior.has(card.id)).map(card => card.id))
+  const facts = new Map(cards.map(card => [card.id, card]))
+  const errors = new Map<string, string>()
+  let refresh = Promise.resolve()
+  let updating = 0
+  return {
+    start: (id: string) => pending.delete(id),
+    pending: () => [...pending],
+    isSettled: (id: string) => prior.has(id),
+    isSelected: (id: string) => selected.has(id),
+    close: (id: string) => {
+      if (!selected.has(id)) return false
+      prior.set(id, { id, outcome: 'done' })
+      return true
+    },
+    updating: () => updating > 0,
+    error: (id: string) => errors.get(id),
+    blocked: (id: string) =>
+      facts
+        .get(id)
+        ?.prerequisites.filter(dep => selected.has(dep) && !isCompleted(prior.get(dep))) ?? [],
+    outside: (id: string) => facts.get(id)?.prerequisites.filter(dep => !selected.has(dep)),
+    afterCompletion: () => {
+      if (read === undefined || pending.size === 0) return refresh
+      updating++
+      refresh = refresh
+        .then(() => refreshDependencyFacts(read, [...pending], facts, errors))
+        .finally(() => {
+          updating--
+        })
+      return refresh
+    },
+  }
+}
+
+type ExternalDependencies = {
+  intervalMs: number
+  readClosed: NonNullable<WorkflowSelection['readClosed']>
+  readMerged?: WorkflowSelection['readMerged']
+  onClosed?: (id: string) => void
+}
+
+function watchExternalDependencies(
+  deps: ReturnType<typeof trackDependencies>,
+  external: ExternalDependencies,
+) {
+  const closed = new Set<string>()
+  const open = (id: string) => (deps.outside(id) ?? []).filter(dep => !closed.has(dep))
+  const refsFor = (id: string) => [...open(id), ...deps.blocked(id).filter(deps.isSettled)]
+  const ids = () => [...new Set(deps.pending().flatMap(refsFor))]
+  return {
+    open,
+    intervalMs: external.intervalMs,
+    needed: () => ids().length > 0,
+    refresh: async () => {
+      const refs = ids()
+      if (refs.length === 0) return
+      const closedCards = await external.readClosed(refs).catch(() => [])
+      const selected = closedCards.filter(deps.isSelected)
+      const merged = selected.length ? await external.readMerged?.(selected).catch(() => []) : []
+      const resolved = [...closedCards.filter(id => !deps.isSelected(id)), ...(merged ?? [])]
+      for (const id of resolved) {
+        closed.add(id)
+        if (deps.close(id)) external.onClosed?.(id)
+      }
+      if (resolved.length > 0) await deps.afterCompletion()
+    },
+  }
+}
+
 export async function scheduleWorkflowCards<T extends Schedulable>(
   cards: readonly T[],
-  limit: number,
+  options: {
+    limit: number
+    polling?: PoolInput<never, BatchOutcome>['polling']
+    refreshDependencies?: WorkflowSelection['readDependencies']
+    external?: ExternalDependencies
+  },
   prior: Map<string, BatchOutcome>,
   launch: (card: T) => Promise<BatchOutcome>,
 ): Promise<BatchOutcome[]> {
-  const graph = dependencyGraph(cards)
-  const blocked = (id: string) =>
-    graph.get(id)?.selected.filter(dep => !isCompleted(prior.get(dep))) ?? []
+  const { limit, polling } = options
+  dependencyGraph(cards)
+  const deps = trackDependencies(cards, prior, options.refreshDependencies)
+  const external = options.external && watchExternalDependencies(deps, options.external)
+  if (external) await external.refresh()
+  const blocked = (id: string) => [...deps.blocked(id), ...(external?.open(id) ?? [])]
   await runPool<T, BatchOutcome>({
     items: cards.filter(card => !prior.has(card.id)),
     limit,
-    ready: card => blocked(card.id).length === 0,
+    ready: card => !deps.updating() && !deps.error(card.id) && blocked(card.id).length === 0,
     mayStart: () => !isInterrupted(),
+    ...(polling && { polling: withRefresh(polling, prior) }),
+    ...(external && { pendingPoll: external }),
     worker: async card => {
+      deps.start(card.id)
       const result = await launch(card)
+      if (isCompleted(result)) await deps.afterCompletion()
       prior.set(card.id, result)
       return result
     },
     notStarted: ({ id }) => {
       const reason = isInterrupted()
         ? 'interrupted'
-        : `waiting for ${blocked(id)
+        : (deps.error(id) ??
+          `waiting for ${blocked(id)
             .map(dep => `#${dep}`)
-            .join(', ')}`
+            .join(', ')}`)
       const result = { id, outcome: 'waiting', reason } as const
       prior.set(id, result)
       return result
@@ -91,15 +220,33 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
       return result
     },
   })
-  return cards.map(card => {
-    const outcome = prior.get(card.id)!
-    const outside = graph.get(card.id)?.outside ?? []
-    if (outside.length === 0) return outcome
-    const reason = [outcome.reason, `outside selection: ${outside.map(id => `#${id}`).join(', ')}`]
-      .filter(Boolean)
-      .join(' · ')
-    return { ...outcome, reason }
-  })
+  return cards.map(({ id }) => withOutsideDependencies(prior.get(id)!, deps.outside(id)))
+}
+
+function withRefresh(
+  polling: NonNullable<PoolInput<never, BatchOutcome>['polling']>,
+  prior: Map<string, BatchOutcome>,
+) {
+  return {
+    ...polling,
+    refresh: (result: BatchOutcome) => {
+      const known = prior.get(result.id)
+      const update = isCompleted(known) ? known : polling.refresh?.(result)
+      if (update !== undefined) prior.set(update.id, update)
+      return update
+    },
+  }
+}
+
+function withOutsideDependencies(
+  outcome: BatchOutcome,
+  outside: readonly string[] = [],
+): BatchOutcome {
+  if (!outside.length) return outcome
+  const reason = [outcome.reason, `outside selection: ${outside.map(id => `#${id}`).join(', ')}`]
+    .filter(Boolean)
+    .join(' · ')
+  return { ...outcome, reason }
 }
 
 const split = (value: string | undefined) => value?.split(',').map(part => part.trim())
@@ -120,6 +267,9 @@ interface Plan {
   readonly limit: number
   readonly runId: (id: string) => string
   readonly summary: string
+  readonly readClosed: WorkflowSelection['readClosed']
+  readonly readMerged: WorkflowSelection['readMerged']
+  readonly readDependencies: WorkflowSelection['readDependencies']
   readonly members: ReadonlyMap<string, string>
 }
 
@@ -293,7 +443,7 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
     request,
     services: { fs, deps },
   } = input
-  const { cards, assignee, readDependencies } = await (
+  const { cards, assignee, readDependencies, readClosed, readMerged } = await (
     deps.workflow?.readSelection ?? readWorkflowCards
   )({ fs, ...resolved }, request)
   const { name: workflow, select } = resolved.workflow
@@ -327,6 +477,9 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   return {
     ...candidates,
     selected: await loadDependencies(candidates, readDependencies),
+    readDependencies,
+    readClosed,
+    readMerged,
     limit: request.parallel ?? base?.configuration.parallel ?? 1,
     runId,
     summary,
@@ -354,23 +507,262 @@ function previewBatch(plan: Plan): number {
   return [...plan.prior.values()].some(card => card.outcome === 'failed') ? 1 : 0
 }
 
-function writeSummary(fs: Services['fs'], summary: string, cards: readonly BatchOutcome[]): number {
+function writeSummary(
+  fs: Services['fs'],
+  summary: string,
+  cards: readonly BatchOutcome[],
+  verbose: boolean,
+): number {
   const totals: Partial<Record<Outcome, number>> = {}
   for (const result of cards) {
     totals[result.outcome] = (totals[result.outcome] ?? 0) + 1
-    printOutcome(result)
+    if (verbose) printOutcome(result)
   }
   fs.mkdirSync(dirname(summary), { recursive: true })
   fs.writeFileSync(summary, `${JSON.stringify({ cards, totals }, null, 2)}\n`)
-  console.log(`  Summary: ${summary} · ${JSON.stringify(totals)}`)
-  if (totals.waiting || totals.parked)
-    console.log('  Resume parked and waiting cards by repeating this command.')
+  if (verbose) {
+    console.log(`  Summary: ${summary} · ${JSON.stringify(totals)}`)
+    if (totals.waiting || totals.parked)
+      console.log('  Resume parked and waiting cards by repeating this command.')
+  }
   return totals.failed ? 1 : 0
 }
 
-async function driveBatch(input: BatchRequest, plan: Plan): Promise<number> {
+async function renderBatchCard(
+  sink: ConsoleSink,
+  card: WorkflowCard,
+  launch: () => Promise<BatchOutcome>,
+): Promise<BatchOutcome> {
+  sink.event({ event: 'card-start', card: card.id, title: card.title })
+  let ended = false
+  const result = await inPooledCard(
+    {
+      onLine: (line, print) => print(`[${card.id}] ${line}`),
+      onEvent: event => {
+        if (event.event === 'card-end') ended = true
+        sink.event(event)
+      },
+    },
+    launch,
+  ).catch((error: unknown) => {
+    sink.event({ event: 'card-end', card: card.id, status: 'interrupted', reason: String(error) })
+    throw error
+  })
+  if (!ended) {
+    sink.event({
+      event: 'card-end',
+      card: card.id,
+      status: result.checkpoint === undefined ? result.outcome : 'awaiting-human',
+      ...(result.reason && { reason: result.reason }),
+    })
+  }
+  return result
+}
+
+function renderUnstarted(
+  sink: ConsoleSink,
+  displayed: ReadonlySet<string>,
+  cards: readonly BatchOutcome[],
+) {
+  for (const result of cards) {
+    if (displayed.has(result.id)) continue
+    sink.event({
+      event: 'card-end',
+      card: result.id,
+      status: result.outcome,
+      ...(result.reason && { reason: result.reason }),
+    })
+  }
+}
+
+function batchLauncher(
+  input: BatchRequest,
+  plan: Plan,
+  sink: ConsoleSink,
+  {
+    releases,
+    checkpoint,
+  }: { releases: Set<() => void>; checkpoint: ReturnType<typeof watchBatchCheckpoints> },
+) {
   const { config, request, services } = input
-  const { selected, limit, prior, excluded, runId, members } = plan
+  const { prior, runId } = plan
+  const displayed = new Set<string>()
+  const launch = (card: WorkflowCard) =>
+    renderBatchCard(sink, card, async () => {
+      displayed.add(card.id)
+      const run = {
+        ...request,
+        card: card.id,
+        runId: runId(card.id),
+        restart: request.restart && !checkpoint.resumed.has(card.id),
+      }
+      const exit = await handleWorkflowRun(config, run, services, {
+        card,
+        report: result => prior.set(card.id, result),
+        releases,
+        watch: checkpoint.watch,
+      })
+      return prior.get(card.id) ?? { id: card.id, outcome: exit === 0 ? 'done' : 'failed' }
+    })
+  return { launch, displayed }
+}
+
+function observeExternalStep(
+  fs: Services['fs'],
+  sink: ConsoleSink,
+  id: string,
+  checkpoint: NonNullable<BatchOutcome['observedCheckpoint']>,
+) {
+  const state = savedRunState({ card: id, restart: false }, checkpoint.runDir, fs)
+  const running = Object.entries(state?.steps ?? {}).find(
+    ([step, record]) => record.state === 'running' && state?.loops?.[step] === undefined,
+  )?.[0]
+  if (running === undefined || running === checkpoint.runningStep) return
+  if (checkpoint.runningStep === undefined) sink.event({ event: 'card-start', card: id })
+  checkpoint.runningStep = running
+  sink.event({ event: 'stage', card: id, stage: running })
+}
+
+function externallyExhausted(saved: ReturnType<typeof savedWorkflow>, step: string) {
+  if (!saved) return undefined
+  const stopped = stoppedLoop(saved.workflow, saved.state)
+  if (stopped?.run !== 'parked') return undefined
+  const last = saved.state.steps[step]
+  return {
+    status: 'awaiting-human',
+    reason: saved.state.steps[stopped.step.id]?.summary ?? 'loop exhausted',
+    ...(last?.state === 'failed' && {
+      note: `last step failed — ${last.summary ?? last.reason ?? 'unknown reason'}`,
+    }),
+  }
+}
+
+function externalStopped(saved: ReturnType<typeof savedWorkflow>, stepId: string) {
+  const step = saved?.state.steps[stepId]
+  if (!step || step.state === 'running' || step.state === 'pending')
+    return { status: 'interrupted', reason: 'worker exited before settling the step' }
+  const reason = step.summary ?? step.reason ?? ''
+  if (step.reason === ENGINE_CREDITS_EXHAUSTED) return { status: 'paused', reason }
+  return { status: step.state === 'failed' ? 'failed' : 'awaiting-human', reason }
+}
+
+export function refreshCompletedCard(
+  fs: Services['fs'],
+  sink: ConsoleSink,
+  result: BatchOutcome,
+): BatchOutcome | undefined {
+  const checkpoint = result.observedCheckpoint
+  if (checkpoint === undefined) return undefined
+  const version = checkpointVersion(fs, checkpoint.runDir)
+  if (version === checkpoint.version && checkpoint.runningStep === undefined) return undefined
+  const lock = acquireRunLock(checkpoint.runDir)
+  if (lock.kind !== 'acquired') {
+    observeExternalStep(fs, sink, result.id, checkpoint)
+    return undefined
+  }
+  try {
+    checkpoint.version = version
+    if (
+      !completedRun(
+        { files: fs, dir: checkpoint.runDir },
+        { card: result.id, workflow: checkpoint.workflow },
+      )
+    ) {
+      if (checkpoint.runningStep !== undefined) {
+        const saved = savedWorkflow({ card: result.id, restart: false }, checkpoint.runDir, fs)
+        const ending = externallyExhausted(saved, checkpoint.runningStep)
+        const { note, ...status } = ending ?? {
+          ...externalStopped(saved, checkpoint.runningStep),
+          note: undefined,
+        }
+        if (note) sink.log(`[${result.id}]   Run: ${note}`)
+        sink.event({ event: 'card-end', card: result.id, ...status })
+        delete checkpoint.runningStep
+      }
+      return undefined
+    }
+    sink.event({ event: 'card-end', card: result.id, status: 'completed' })
+    return { id: result.id, outcome: 'done' }
+  } finally {
+    lock.release()
+  }
+}
+
+async function mayRetryCheckpoint(fs: Services['fs'], result: BatchOutcome): Promise<boolean> {
+  const checkpoint = result.checkpoint ?? result.observedCheckpoint
+  if (checkpoint === undefined) return false
+  const version = checkpointVersion(fs, checkpoint.runDir)
+  if (result.retryWhen === undefined && version === checkpoint.version) return false
+  const lock = acquireRunLock(checkpoint.runDir)
+  if (lock.kind !== 'acquired') return false
+  try {
+    if (result.retryWhen !== undefined) return await result.retryWhen()
+    const saved = savedWorkflow({ card: result.id, restart: false }, checkpoint.runDir, fs)
+    checkpoint.version = version
+    return saved !== undefined && checkpointCanResume(saved.workflow, saved.state)
+  } finally {
+    lock.release()
+  }
+}
+
+function watchBatchCheckpoints(
+  fs: Services['fs'],
+  prior: Map<string, BatchOutcome>,
+  intervalMs: number,
+  sink: ConsoleSink,
+) {
+  const resumed = new Set<string>()
+  const watches = new Map<string, () => void>()
+  const watch = (runDir: string): boolean => {
+    if (watches.has(runDir)) return true
+    const directory = batchWaitDirectory(runDir)
+    fs.mkdirSync(directory, { recursive: true })
+    const lock = acquireRunLock(directory)
+    if (lock.kind !== 'acquired') return false
+    watches.set(runDir, lock.release)
+    return true
+  }
+  const polling: NonNullable<PoolInput<never, BatchOutcome>['polling']> = {
+    intervalMs,
+    watches: ({ checkpoint, observedCheckpoint }) =>
+      checkpoint !== undefined || observedCheckpoint !== undefined,
+    keepsAlive: result => result.checkpoint !== undefined || result.retryWhen !== undefined,
+    refresh: result => refreshCompletedCard(fs, sink, result),
+    ready: async result => {
+      if (!(await mayRetryCheckpoint(fs, result))) return false
+      prior.delete(result.id)
+      resumed.add(result.id)
+      return true
+    },
+  }
+  return { watch, polling, resumed, release: () => watches.forEach(release => release()) }
+}
+
+function schedulingOptions(
+  { limit, readClosed, readMerged, readDependencies }: Plan,
+  polling: NonNullable<PoolInput<never, BatchOutcome>['polling']>,
+  intervalMs: number,
+  sink: ConsoleSink,
+) {
+  return {
+    limit,
+    polling,
+    refreshDependencies: readDependencies,
+    ...(readClosed && {
+      external: {
+        intervalMs,
+        readClosed,
+        readMerged,
+        onClosed: id => sink.event({ event: 'card-end', card: id, status: 'completed' }),
+      } satisfies ExternalDependencies,
+    }),
+  }
+}
+
+async function driveBatch(input: BatchRequest, plan: Plan): Promise<number> {
+  const { config, services } = input
+  const { selected, prior, excluded, members } = plan
+  const intervalMs = 1000 * checkpointPollSeconds()
   // Save selection membership before a card can advance past its original status filter.
   for (const { id } of selected) {
     const member = members.get(id)
@@ -378,24 +770,50 @@ async function driveBatch(input: BatchRequest, plan: Plan): Promise<number> {
       services.fs.mkdirSync(member, { recursive: true })
   }
   const releases = new Set<() => void>()
-  const launch = (card: WorkflowCard): Promise<BatchOutcome> =>
-    inPooledCard({ onLine: (line, print) => print(`[${card.id}] ${line}`) }, async () => {
-      const run = { ...request, card: card.id, runId: runId(card.id) }
-      const exit = await handleWorkflowRun(config, run, services, {
-        card,
-        report: result => prior.set(card.id, result),
-        releases,
-      })
-      return prior.get(card.id) ?? { id: card.id, outcome: exit === 0 ? 'done' : 'failed' }
-    })
-  return await whileInterruptible(
-    () => releases.forEach(release => release()),
-    async () =>
-      writeSummary(services.fs, plan.summary, [
-        ...(await scheduleWorkflowCards(selected, limit, prior, launch)),
-        ...excluded,
-      ]),
-  )
+  const sink = createConsoleSink({
+    out: process.stdout,
+    err: process.stderr,
+    mode: config.output ?? 'live',
+    color: config.noColor !== true && process.env['NO_COLOR'] === undefined,
+    plain: config.verbose !== true,
+  })
+  const checkpoint = watchBatchCheckpoints(services.fs, prior, intervalMs, sink)
+  const restore = routeConsoleTo(sink)
+  const { launch, displayed } = batchLauncher(input, plan, sink, { releases, checkpoint })
+  try {
+    return await whileInterruptible(
+      () => {
+        releases.forEach(release => release())
+        checkpoint.release()
+      },
+      async () => {
+        const cards = [
+          ...(await scheduleWorkflowCards(
+            selected,
+            schedulingOptions(plan, checkpoint.polling, intervalMs, sink),
+            prior,
+            launch,
+          )),
+          ...excluded,
+        ]
+        renderUnstarted(sink, displayed, cards)
+        return writeSummary(services.fs, plan.summary, cards, config.verbose === true)
+      },
+    )
+  } finally {
+    checkpoint.release()
+    sink.finish()
+    restore()
+  }
+}
+
+function checkpointPollSeconds(): number {
+  const seconds = Number(process.env['PAIR_CHECKPOINT_POLL_SECONDS'] ?? 30)
+  if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 2_147_483)
+    throw new Error(
+      'PAIR_CHECKPOINT_POLL_SECONDS must be a positive integer within the timer range',
+    )
+  return seconds
 }
 
 export async function handleWorkflowBatch(
