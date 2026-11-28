@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawnSync } from 'child_process'
 import { hostname, tmpdir } from 'os'
+import { renameSync } from 'fs'
 import { join } from 'path'
 import { PassThrough } from 'stream'
 import { fileSystemService as fs } from '@pair/content-ops'
@@ -151,6 +152,21 @@ describe('#701 F-01 delivery selection', () => {
     )
     expect(delivery).toMatch(/select:\s*\n\s*filter:\s*\{\s*status:\s*\[Ready\]/)
   })
+})
+
+it('F-25 keeps batch membership inside a project with selection in its path', async () => {
+  const renamed = `${project}-selection-service`
+  renameSync(project, renamed)
+  project = renamed
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: [{ id: '9', title: '9', body: '', labels: [], status: 'Ready', boardState: 'Ready', closed: false, prerequisites: [] }],
+    readDependencies: async () => [],
+    readMerged: async () => [],
+    readClosed: async () => [],
+  })
+  await handleRunCommand(parseRunCommand({ cwd: project, root: '1' }, ['quick']), fs, deps(OK, { readSelection }))
+  const dirs = fs.readdirSync(join(project, '.pair/working/runs'))
+  expect(dirs.some(dir => dir.name.startsWith('quick-membership-'))).toBe(true)
 })
 
 describe('#701 F-02 retained batch membership', () => {
