@@ -8,6 +8,10 @@ import { findSkillFile, skillsLayout } from './skill-paths'
 import { openCodeSkills, type SkillFiles } from './opencode-skill-paths'
 
 export type EngineSkillFiles = SkillFiles & { readFileBytesSync(path: string): Buffer }
+type ClaudeSkillFiles = Pick<SkillFiles, 'readFileSync'> & {
+  check(path: string): boolean
+  skillDirectories(path: string): readonly string[]
+}
 const claudeManifest = '.claude-plugin/plugin.json'
 
 function claudeManifestSkillPaths(fs: Pick<RunFiles, 'readFileSync'>, root: string): string[] {
@@ -21,19 +25,17 @@ function claudeManifestSkillPaths(fs: Pick<RunFiles, 'readFileSync'>, root: stri
   )
 }
 
-function hasClaudePluginSkill(
-  fs: Pick<RunFiles, 'readFileSync'>,
-  check: (path: string) => boolean,
-  root: string,
-  name: string,
-): boolean {
+function hasClaudePluginSkill(fs: ClaudeSkillFiles, root: string, name: string): boolean {
   const manifestPaths = claudeManifestSkillPaths(fs, root)
+  const targets = ['skills', ...manifestPaths]
   return (
-    findSkillFile(check, root, { targets: ['skills', ...manifestPaths] }, name) !== undefined ||
+    findSkillFile(fs.check, root, { targets }, name) !== undefined ||
     manifestPaths.some(path => {
       const directory = resolve(root, path)
-      return basename(directory) === name && check(join(directory, 'SKILL.md'))
-    })
+      const file = join(directory, 'SKILL.md')
+      return (basename(directory) === name && fs.check(file)) || claudeSkillName(fs, file) === name
+    }) ||
+    targets.some(path => claudeSkillNames(fs, resolve(root, path)).includes(name))
   )
 }
 
@@ -44,48 +46,57 @@ function claudeRunnerPluginDirs(root: string, args: readonly string[]): string[]
   })
 }
 
-function claudePluginSource(
-  fs: Pick<RunFiles, 'readFileSync'>,
-  check: (path: string) => boolean,
-  root: string,
-  fallbackName = basename(root),
-) {
+function claudePluginSource(fs: ClaudeSkillFiles, root: string, fallbackName = basename(root)) {
   const name = readJson(fs, join(root, claudeManifest))['name'] ?? fallbackName
-  return (plugin: string, skill: string) =>
-    plugin === name && hasClaudePluginSkill(fs, check, root, skill)
+  return (plugin: string, skill: string) => plugin === name && hasClaudePluginSkill(fs, root, skill)
 }
 
 function claudeZipSource(fs: EngineSkillFiles, archive: string) {
   // Read entries in place. Validation never extracts a plugin or starts its hooks.
   const zip = new AdmZip(fs.readFileBytesSync(archive))
-  const top = new Set(zip.getEntries().map(entry => entry.entryName.split('/')[0]!))
+  const entries = zip.getEntries()
+  const top = new Set(entries.map(entry => entry.entryName.split('/')[0]!))
   const [only] = top
   const wrapped =
     only !== undefined && top.size === 1 && !['.claude-plugin', 'skills'].includes(only)
   const root = wrapped ? join(archive, only) : archive
-  const entryAt = (file: string) => zip.getEntry(relative(archive, file).split(sep).join('/'))
+  const entryPath = (file: string) => relative(archive, file).split(sep).join('/')
+  const entryAt = (file: string) => zip.getEntry(entryPath(file))
   const readFileSync = (file: string) => {
     const entry = entryAt(file)
-    // Only the plugin manifest is read. Bound the decompression of that metadata.
+    // Bound decompression of the manifest and skill metadata.
     return entry && !entry.isDirectory && entry.header.size <= 1024 * 1024
       ? entry.getData().toString('utf8')
       : ''
   }
+  const skillDirectories = (directory: string) => {
+    const path = entryPath(directory)
+    const prefix = path ? `${path}/` : ''
+    return entries.flatMap(({ entryName }) => {
+      if (!entryName.startsWith(prefix)) return []
+      const [name, file, ...rest] = entryName.slice(prefix.length).split('/')
+      return name && file === 'SKILL.md' && rest.length === 0 ? [name] : []
+    })
+  }
   const check = (file: string) => entryAt(file)?.isDirectory === false
-  return claudePluginSource({ readFileSync }, check, root, basename(archive, '.zip'))
+  return claudePluginSource(
+    { check, readFileSync, skillDirectories },
+    root,
+    basename(archive, '.zip'),
+  )
 }
 
-function claudeRunnerSources(fs: EngineSkillFiles, check: (path: string) => boolean, path: string) {
+function claudeRunnerSources(fs: EngineSkillFiles, skills: ClaudeSkillFiles, path: string) {
   try {
-    if (path.endsWith('.zip') && check(path)) return [claudeZipSource(fs, path)]
-    const direct = claudePluginSource(fs, check, path)
-    if (check(join(path, claudeManifest))) return [direct]
+    if (path.endsWith('.zip') && skills.check(path)) return [claudeZipSource(fs, path)]
+    const direct = claudePluginSource(skills, path)
+    if (skills.check(join(path, claudeManifest))) return [direct]
     const children = fs.readdirSync(path)
     if (children.some(entry => ['skills', 'commands', 'agents', 'hooks'].includes(entry.name)))
       return [direct]
     return children.flatMap(entry => {
       const child = join(path, entry.name)
-      return check(join(child, claudeManifest)) ? [claudePluginSource(fs, check, child)] : []
+      return skills.check(join(child, claudeManifest)) ? [claudePluginSource(skills, child)] : []
     })
   } catch {
     return []
@@ -138,33 +149,34 @@ function claudeSkillDirectories(
   return { projectDirs, userDir }
 }
 
-function claudeProjectSkillNames(fs: SkillFiles, root: string): string[] {
-  const directory = join(root, '.claude/skills')
-  let entries: ReturnType<SkillFiles['readdirSync']>
+function claudeSkillName(fs: Pick<SkillFiles, 'readFileSync'>, file: string): string | undefined {
   try {
-    entries = fs.readdirSync(directory)
+    const text = fs.readFileSync(file)
+    const frontmatter = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1]
+    if (frontmatter === undefined) return undefined
+    const metadata: unknown = parseYaml(frontmatter)
+    return isPlainObject(metadata) && typeof metadata['name'] === 'string'
+      ? metadata['name']
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function claudeSkillNames(fs: ClaudeSkillFiles, directory: string): string[] {
+  try {
+    return fs.skillDirectories(directory).flatMap(child => {
+      if (child.startsWith('.')) return []
+      const name = claudeSkillName(fs, join(directory, child, 'SKILL.md'))
+      return name === undefined ? [] : [name]
+    })
   } catch {
     return []
   }
-  return entries.flatMap(entry => {
-    if (!(entry.isDirectory() || entry.isSymbolicLink()) || entry.name.startsWith('.')) return []
-    try {
-      const text = fs.readFileSync(join(directory, entry.name, 'SKILL.md'))
-      const frontmatter = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1]
-      if (frontmatter === undefined) return []
-      const metadata: unknown = parseYaml(frontmatter)
-      return isPlainObject(metadata) && typeof metadata['name'] === 'string'
-        ? [metadata['name']]
-        : []
-    } catch {
-      return []
-    }
-  })
 }
 
 function claudePluginSkill(
-  fs: Pick<RunFiles, 'readFileSync'>,
-  check: (path: string) => boolean,
+  fs: ClaudeSkillFiles,
   {
     configDir,
     root,
@@ -201,7 +213,7 @@ function claudePluginSkill(
         entry =>
           ((entry.scope !== 'project' && entry.scope !== 'local') || entry.projectPath === root) &&
           typeof entry.installPath === 'string' &&
-          hasClaudePluginSkill(fs, check, entry.installPath, skill),
+          hasClaudePluginSkill(fs, entry.installPath, skill),
       )
     )
   })
@@ -209,7 +221,7 @@ function claudePluginSkill(
 
 function claudePluginProbe(
   fs: EngineSkillFiles,
-  check: (path: string) => boolean,
+  skills: ClaudeSkillFiles,
   root: string,
   {
     args,
@@ -221,18 +233,28 @@ function claudePluginProbe(
   let sources: ReturnType<typeof claudeRunnerSources> | undefined
   return (plugin: string, skill: string) => {
     sources ??= claudeRunnerPluginDirs(root, args).flatMap(path =>
-      claudeRunnerSources(fs, check, path),
+      claudeRunnerSources(fs, skills, path),
     )
     return (
       sources.some(source => source(plugin, skill)) ||
       (configDir !== undefined &&
         claudePluginSkill(
-          fs,
-          check,
+          skills,
           { root, configDir, sources: settings, override },
           { plugin, skill },
         ))
     )
+  }
+}
+
+function claudeDiskSkills(fs: SkillFiles, check: ClaudeSkillFiles['check']): ClaudeSkillFiles {
+  return {
+    check,
+    readFileSync: file => fs.readFileSync(file),
+    skillDirectories: path =>
+      fs
+        .readdirSync(path)
+        .flatMap(entry => (entry.isDirectory() || entry.isSymbolicLink() ? [entry.name] : [])),
   }
 }
 
@@ -267,12 +289,15 @@ function claudeSkills(
     args,
     bare: mode === 'bare',
   })
-  const pluginSkill = claudePluginProbe(fs, check, root, {
+  const skills = claudeDiskSkills(fs, check)
+  const pluginSkill = claudePluginProbe(fs, skills, root, {
     args,
     configDir: mode === 'default' ? configDir : undefined,
     settings,
   })
-  let projectNames: Set<string> | undefined
+  const directories = projectDirs.map(dir => join(dir, '.claude/skills'))
+  if (userDir !== undefined) directories.push(join(userDir, 'skills'))
+  let declaredNames: Set<string> | undefined
   return (name: string) => {
     const match = /^([\w-]+):([\w-]+)$/.exec(name)
     if (match) return pluginSkill(match[1]!, match[2]!)
@@ -283,7 +308,7 @@ function claudeSkills(
       ) ||
       (userDir !== undefined &&
         findSkillFile(check, userDir, { targets: ['skills'] }, name) !== undefined) ||
-      (projectNames ??= new Set(projectDirs.flatMap(dir => claudeProjectSkillNames(fs, dir)))).has(
+      (declaredNames ??= new Set(directories.flatMap(dir => claudeSkillNames(skills, dir)))).has(
         name,
       )
     )
