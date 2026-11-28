@@ -8,6 +8,7 @@ import {
   completedRun,
   dependencyGraph,
   effectiveSelection,
+  effectiveConfiguration,
   matches,
   orderCards,
   stoppedApproval,
@@ -459,23 +460,19 @@ function retainedMember(
   )
 }
 
-function priorSelection(input: BatchRequest, definition: BatchDefinition) {
-  const { request, services, config } = input
+function priorSelection(input: BatchRequest, definition: BatchDefinition, flags: Filter) {
+  const { request, services } = input
   const {
     main,
     workflow: { name: workflow },
   } = definition
   const runId = batchRunId(request, workflow)
   return (id: string) => {
-    const saved = savedRunState(
-      { card: id, restart: false },
-      join(main, '.pair/working/runs', runId(id)),
-      services.fs,
-    )
-    if (saved?.workflow.name !== workflow) return undefined
-    const resumed = { request: { ...request, restart: false }, services, config }
-    const card = { id, labels: saved.cardLabels ?? [] } as WorkflowCard
-    return batchConfiguration(resumed, definition, runId, card).plan?.configuration.select
+    const dir = join(main, '.pair/working/runs', runId(id))
+    const saved = savedWorkflow({ card: id, restart: false }, dir, services.fs)
+    if (saved?.state.workflow.name !== workflow) return undefined
+    const configured = effectiveConfiguration({ files: services.fs, dir })
+    return selectedStatus(saved.workflow.select, configured?.select, flags)
   }
 }
 
@@ -490,7 +487,7 @@ type MemberStateContext = {
   completed: Set<string>
   runId: (id: string) => string
   runOf: (id: string) => SelectionRun | undefined
-  previousSelection: (id: string) => CardSelection | undefined
+  previousSelection: (id: string) => ReturnType<typeof selectedStatus>
   select: CardSelection | undefined
   flags: Filter
 }
@@ -511,11 +508,7 @@ function memberState({
   flags,
 }: MemberStateContext) {
   return ({ id, error, closed }: WorkflowCard, cardSelection: CardSelection | undefined) => {
-    const scope = selectedStatus(
-      select,
-      closed ? (previousSelection(id) ?? cardSelection) : cardSelection,
-      flags,
-    )
+    const scope = (closed && previousSelection(id)) || selectedStatus(select, cardSelection, flags)
     const memberDirectory = directoryOf(scope)
     const member = memberDirectory && memberPath(join(memberDirectory, 'members'), id)
     const commonMember = memberPath(join(directory, 'members'), id)
@@ -562,7 +555,7 @@ function selectionScope(
   const runId = batchRunId(request, workflow)
   const runOf = (id: string) =>
     request.restart ? undefined : { files: fs, dir: join(runs, runId(id)), workflow, main }
-  const previousSelection = priorSelection(input, definition)
+  const previousSelection = priorSelection(input, definition, flags)
   const stateFor = memberState({
     fs,
     main,
@@ -579,7 +572,7 @@ function selectionScope(
     flags,
   })
   const retained = (id: string) => {
-    const previous = directoryOf(selectedStatus(select, previousSelection(id), flags))
+    const previous = directoryOf(previousSelection(id))
     return [directory, previous].some(dir => fs.existsSync(memberPath(join(dir, 'members'), id)))
   }
   return { summary, members, stateFor, parked, retained }
