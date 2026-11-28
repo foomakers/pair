@@ -35,7 +35,7 @@ describe.each(copies)('#713 AC-6 shipped workflows: %s', copy => {
     expect(ordered[refine + 1]?.kind).toBe('classify')
   })
 
-  it('classifies the implemented PR before review and disables every embedded review classification', () => {
+  it('classifies the implemented PR and every reviewed head', () => {
     const { steps } = parse(source(copy, 'delivery').text)
     const ordered = Object.values(steps) as Array<{
       kind: string
@@ -50,7 +50,7 @@ describe.each(copies)('#713 AC-6 shipped workflows: %s', copy => {
       step => step.kind === 'review',
     )
     expect(reviews).toHaveLength(2)
-    expect(reviews.every(review => review.with?.classify === false)).toBe(true)
+    expect(reviews.every(review => review.with?.classify !== false)).toBe(true)
   })
 
   it('keeps quick embedded and composes refinement and delivery in full', () => {
