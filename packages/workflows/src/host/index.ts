@@ -1012,10 +1012,12 @@ export async function advanceStep(
   run: RunDirectory,
   canStart?: (step: StepLaunch) => boolean,
   approval?: string,
+  preflight?: (step: StepLaunch) => Promise<void>,
 ) {
   const found = await next(run, host.card?.bind(host), [], {
     async check(step) {
       if (canStart?.(step) === false) return undefined
+      await preflight?.(step)
       const assignment = assignmentAtStart(step)
       return assignment === undefined ? undefined : host.assignCard?.(assignment)
     },

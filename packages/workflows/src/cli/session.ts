@@ -732,10 +732,31 @@ async function advanceSession(
     needsHost(step) || packet(step).settings.engine === lease.engine
   const offer = agentDispatch(input, packet, { host, writer, events })
   if (lease.launch !== undefined) return offer(lease.launch, lease.launchStartedAt)
-  const selected = await advanceStep(host, run, canStart, lease.approval?.step)
+  let prepared: StepLaunch | undefined
+  let preflightStep: StepLaunch | undefined
+  let selected: Awaited<ReturnType<typeof advanceStep>>
+  try {
+    selected = await advanceStep(host, run, canStart, lease.approval?.step, async step => {
+      if (needsHost(step) || packet(step).uses !== 'pair-capability-align-pr') return
+      preflightStep = step
+      prepared = await prepareSessionAlignment(project, { ...step, uses: packet(step).uses })
+      preflightStep = undefined
+    })
+  } catch (error) {
+    if (preflightStep === undefined) throw error
+    const failure = await record(run, preflightStep.id, {
+      status: 'failed',
+      reason: 'alignment-preflight',
+      summary: 'Alignment preflight failed.',
+      detail: (error as Error).message,
+    })
+    await endStep(host, preflightStep, failure)
+    return { result: { run: 'running' as const, ready: [], events } }
+  }
   const launchStartedAt = writer?.now().getTime()
   await flushOutcomes(host, run, writer)
-  const [step] = selected.ready
+  const [selectedStep] = selected.ready
+  const step = selectedStep && prepared?.id === selectedStep.id ? prepared : selectedStep
   if (step === undefined) return { result: selectedResponse(selected, events) }
   if (needsHost(step)) {
     runningOnHost = true
