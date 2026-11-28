@@ -259,6 +259,55 @@ describe('#701 F-02 retained batch membership', () => {
     expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
   })
 
+  it.each([{ root: '1' }, { filter: 'auto' }])(
+    'F-14 retains tier-scoped membership after interruption: %o',
+    async scope => {
+      write(
+        'pair.config.json',
+        JSON.stringify({ workflows: { quick: { tiers: { 'risk:red': 'red' } } } }),
+      )
+      write(
+        '.pair/adoption/tech/configurations/red.yaml',
+        'version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready] } }\n',
+      )
+      let closed = false
+      const readMerged = vi.fn(async () => [] as string[])
+      const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+        cards: ['9', '10'].map(id => ({
+          id,
+          title: id,
+          body: '',
+          labels: ['auto', 'risk:red'],
+          status: 'Ready',
+          boardState: 'Ready',
+          closed: closed && id === '9',
+          prerequisites: id === '10' ? ['9'] : [],
+        })),
+        readDependencies: async ids =>
+          ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+        readMerged,
+      })
+      const parked = {
+        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+      }
+      const command = parseRunCommand({ cwd: project, verbose: true, ...scope }, ['quick'])
+      await handleRunCommand(command, fs, deps(parked, { readSelection }))
+      expect(
+        launched.some(item => item.promptText.includes('- card: 9')),
+        lines.join('\n'),
+      ).toBe(true)
+      const runs = join(project, '.pair/working/runs')
+      for (const dir of fs.readdirSync(runs))
+        if (dir.name.startsWith('quick-selection-'))
+          fs.rmSync(join(runs, dir.name, 'summary.json'), { force: true })
+      closed = true
+      launched = []
+      await handleRunCommand(command, fs, deps(parked, { readSelection }))
+      expect(readMerged).toHaveBeenCalledWith(['9'])
+      expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+    },
+  )
+
   it('F-14 retains a filtered-out closed prerequisite without a merge', async () => {
     let closed = false
     const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
