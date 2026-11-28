@@ -830,6 +830,7 @@ function supervisorHandler(services: Services, opened: Opened, event: Supervisor
   ).length
   let directive: Record<string, unknown> | undefined
   let waitError: unknown
+  let pendingWait: Promise<void> | undefined
   const handle = createDirectiveHandler({
     stepKind: stepOf(opened.resolved, event.run.step).kind,
     budget: max - used,
@@ -841,7 +842,8 @@ function supervisorHandler(services: Services, opened: Opened, event: Supervisor
       if (value.do === 'wait') {
         directive = value
         try {
-          await applyWait(services, opened, event, String(value['for']))
+          pendingWait = applyWait(services, opened, event, String(value['for']))
+          await pendingWait
         } catch (error) {
           waitError = error
           throw error
@@ -862,6 +864,7 @@ function supervisorHandler(services: Services, opened: Opened, event: Supervisor
     budget: max - used,
     directive: () => directive,
     waitError: () => waitError,
+    pendingWait: () => pendingWait,
   }
 }
 
@@ -973,11 +976,12 @@ async function withSupervisorTelemetry<T>(launch: () => Promise<T>, record: () =
   }
 }
 
-function finishSupervisorLaunch(
+async function finishSupervisorLaunch(
   state: ReturnType<typeof supervisorHandler>,
   stop: Error,
   finish: () => AgentLaunchResult,
-): AgentLaunchResult {
+): Promise<AgentLaunchResult> {
+  await state.pendingWait()
   if (isInterrupted()) throw new Error('interrupted')
   if (state.waitError()) throw state.waitError()
   if (state.directive()) throw stop
