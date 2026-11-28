@@ -465,6 +465,24 @@ function retainedMember(
   )
 }
 
+function historicalWorkflow(
+  fs: Services['fs'],
+  id: string,
+  workflow: string,
+  { root, dir }: { root: string; dir: string },
+) {
+  try {
+    const saved = savedWorkflow({ card: id, restart: false }, root, fs)
+    return saved?.state.workflow.name === workflow ? saved.workflow : undefined
+  } catch (error) {
+    if (root === dir) throw error
+    const source = join(root, FROZEN_WORKFLOW)
+    return fs.existsSync(source)
+      ? parseWorkflow(fs.readFileSync(source), join(root, `${workflow}.yaml`), true).workflow
+      : undefined
+  }
+}
+
 function priorSelection(
   input: BatchRequest,
   definition: BatchDefinition,
@@ -486,17 +504,7 @@ function priorSelection(
       ? [dir]
       : [dir, ...services.fs.readdirSync(archive).map(entry => join(archive, entry.name))]
     return roots.flatMap(root => {
-      let historical: NonNullable<ReturnType<typeof savedWorkflow>>['workflow'] | undefined
-      try {
-        const saved = savedWorkflow({ card: id, restart: false }, root, services.fs)
-        if (saved?.state.workflow.name === workflow) historical = saved.workflow
-      } catch (error) {
-        if (root === dir) throw error
-        const source = join(root, FROZEN_WORKFLOW)
-        if (services.fs.existsSync(source)) {
-          historical = parseWorkflow(services.fs.readFileSync(source), join(root, `${workflow}.yaml`), true).workflow
-        }
-      }
+      const historical = historicalWorkflow(services.fs, id, workflow, { root, dir })
       if (historical?.name !== workflow) return []
       const history = join(root, 'configuration-history')
       const dirs =
