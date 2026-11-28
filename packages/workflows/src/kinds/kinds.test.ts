@@ -25,6 +25,14 @@ describe('kind `with` options (AC-5)', () => {
 })
 
 describe('kind contracts (AC-4, design §3)', () => {
+  it('declares classification for a card and optional PR (AC-1)', () => {
+    const kind = kindByName['classify']
+    expect(kind.defaultSkill).toBe('pair-capability-classify')
+    expect(kind.inputs.required).toEqual(['card'])
+    expect(violations(kind.inputs, { card: '713' })).toEqual([])
+    expect(violations(kind.inputs, { card: '713', pr: 42 })).toEqual([])
+    expect(kind.outputs.required).toEqual(['tier'])
+  })
   it('names the pair skill of each typed kind, and none for generic', () => {
     expect(kindByName.implement.defaultSkill).toBe('pair-process-implement')
     expect(kindByName.review.defaultSkill).toBe('pair-process-review')

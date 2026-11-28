@@ -89,6 +89,12 @@ function invocationLines({ uses, prompt, promptAt }: StepLaunch, style: Invocati
   return [invocation]
 }
 
+function stepOptions(step: StepLaunch, kind: StepKind): Readonly<Record<string, unknown>> {
+  if (kind.name !== 'classify') return step.with
+  const pr = step.inputs['pr']
+  return { ...step.with, context: pr === undefined ? 'refinement' : 'review', target: pr ?? step.inputs['card'] }
+}
+
 /**
  * The launch message places literal instructions relative to the invocation, then appends any
  * predecessor handoff and ends with the kind's result block.
@@ -106,7 +112,7 @@ export function buildMessage(step: StepLaunch, kind: StepKind, options: MessageO
       ? []
       : [`Use ${JSON.stringify(options.worktree)} as the working directory for this step.`]),
     ...section('Inputs', step.inputs),
-    ...section('Options', step.with),
+    ...section('Options', stepOptions(step, kind)),
     ...(instructions.length === 0 ? [] : ['', ...instructions]),
     ...(prompt && promptAt === 'after' ? ['', WORKFLOW_INSTRUCTIONS, prompt] : []),
     ...(handoff ? ['', 'Previous step handoff:', handoff] : []),
