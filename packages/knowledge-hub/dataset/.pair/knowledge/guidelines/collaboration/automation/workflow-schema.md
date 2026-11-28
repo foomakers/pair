@@ -398,6 +398,35 @@ These schemas come from the workflow validator.
               },
               "description": "On resume after this step failed with the given reason, refresh the linked PR head and replay from the named earlier step."
             },
+            "return": {
+              "type": "object",
+              "required": [
+                "step",
+                "max",
+                "on-max"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "step": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]*$"
+                },
+                "max": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "on-max": {
+                  "enum": [
+                    "escalate",
+                    "fail"
+                  ]
+                },
+                "unchanged": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]*$"
+                }
+              }
+            },
             "alias": {
               "type": "string",
               "description": "The alias, declared in `aliases`, the step runs with."

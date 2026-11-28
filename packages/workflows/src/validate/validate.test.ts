@@ -27,6 +27,92 @@ const check = (text: string, over: Partial<ValidationDeps> = {}) =>
 const decisionStops = 'escalate: { blocked: stop, needs-decision: stop }'
 const allStops = 'escalate: { failed: stop, blocked: stop, needs-decision: stop }'
 
+describe('#752 T-1 bounded validation return', () => {
+  const workflow = (route: string) => `version: 1
+name: quick
+steps:
+  validation: { kind: generic, skill: my-skill }
+  alignment:
+    kind: generic
+    skill: my-skill
+    return: ${route}
+`
+
+  it('accepts a bounded return to an earlier validation step', () => {
+    expect(check(workflow('{ step: validation, max: 2, on-max: fail }')).errors).toEqual([])
+  })
+
+  it.each([
+    ['validation', true],
+    ['gate', true],
+    ['before', false],
+    ['alignment', false],
+    ['missing', false],
+  ])('checks unchanged route boundary %s (AC1)', (target, valid) => {
+    const text = `version: 1
+name: quick
+steps:
+  before: { kind: generic, skill: my-skill }
+  validation: { kind: generic, skill: my-skill }
+  gate: { kind: generic, skill: my-skill }
+  alignment:
+    kind: generic
+    skill: my-skill
+    return: { step: validation, max: 2, on-max: fail, unchanged: ${target} }
+`
+    expect(check(text).errors.length === 0).toBe(valid)
+  })
+
+  it('rejects a return on a loop child (AC1)', () => {
+    const text = `version: 1
+name: quick
+steps:
+  validation: { kind: generic, skill: my-skill }
+  rounds:
+    kind: loop
+    until: review
+    max: 2
+    on-max: fail
+    steps:
+      review: { kind: generic, skill: my-skill, return: { step: missing, max: 1, on-max: fail } }
+`
+    expect(check(text).errors.length).toBeGreaterThan(0)
+  })
+
+  it('rejects a return on a loop itself (AC1, AC6)', () => {
+    const text = `version: 1
+name: quick
+steps:
+  validation: { kind: generic, skill: my-skill }
+  rounds:
+    kind: loop
+    until: review
+    max: 2
+    on-max: fail
+    steps:
+      review: { kind: generic, skill: my-skill }
+`
+    expect(check(text).errors).toEqual([])
+    expect(
+      check(
+        text.replace(
+          '    kind: loop',
+          '    kind: loop\n    return: { step: validation, max: 1, on-max: fail }',
+        ),
+      ).errors.length,
+    ).toBeGreaterThan(0)
+  })
+
+  it.each([
+    '{ step: missing, max: 2, on-max: fail }',
+    '{ step: alignment, max: 2, on-max: fail }',
+    '{ step: validation, max: 0, on-max: fail }',
+    '{ step: validation, max: 2 }',
+  ])('rejects an invalid return %s', route => {
+    expect(check(workflow(route)).errors.length).toBeGreaterThan(0)
+  })
+})
+
 describe('#728 T-1: kind outputs', () => {
   it.each([
     [

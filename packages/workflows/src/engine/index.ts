@@ -167,6 +167,8 @@ export interface RunStateFile {
   readonly loops?: Readonly<Record<string, LoopRecord>>
   readonly latest?: Readonly<Record<string, unknown>>
   readonly replay?: StepReplay
+  readonly returns?: Readonly<Record<string, number>>
+  readonly unchangedReturns?: Readonly<Record<string, boolean>>
 }
 
 function executionHistory(previous?: StepRecord) {
@@ -181,6 +183,8 @@ export interface LoopRecord {
   readonly round: number
   readonly max: number
   readonly exhausted?: boolean
+  readonly validationReturn?: boolean
+  readonly fixLaunches?: number
   readonly grants?: readonly { readonly rounds: number; readonly by: string; readonly at: string }[]
   readonly untilResult?: Readonly<Record<string, unknown>>
   readonly untilHistory?: readonly LoopObservation[]
@@ -470,7 +474,7 @@ async function reconfigured(
     Object.entries(state.loops ?? {}).map(([id, loop]) => {
       const step = frozenWorkflow(run).steps.find(one => one.id === id)
       if (step === undefined) return [id, loop]
-      const configuredMax = loopMax(configuration.text, step)
+      const configuredMax = loopMax(configuration.text, step) + (loop.validationReturn ? 1 : 0)
       const activeGrant = !loop.exhausted && (loop.grants?.length ?? 0) > 0
       return [id, { ...loop, max: activeGrant ? Math.max(loop.max, configuredMax) : configuredMax }]
     }),
@@ -710,7 +714,10 @@ function replayFrom(run: RunDirectory, state: RunStateFile, replay: StepReplay):
   for (const step of steps.slice(from)) {
     records[step.id] = { state: 'pending', ...executionHistory(records[step.id]) }
     if (step.kind === 'loop') {
-      loops[step.id] = { round: 1, max: loopMax(frozenConfiguration(run), step) }
+      loops[step.id] =
+        returnedLoop(frozenWorkflow(run), step.id) && loops[step.id] !== undefined
+          ? loops[step.id]!
+          : { round: 1, max: loopMax(frozenConfiguration(run), step) }
       for (const child of step.steps ?? []) {
         const id = `${step.id}/${child.id}`
         records[id] = { state: 'pending', ...executionHistory(records[id]) }
@@ -829,6 +836,14 @@ function reopenStep(
   }
 }
 
+function returnedLoop(workflow: Workflow, id: string): boolean {
+  const index = workflow.steps.findIndex(step => step.id === id)
+  return workflow.steps.some((step, end) => {
+    const from = workflow.steps.findIndex(candidate => candidate.id === step.return?.step)
+    return step.return !== undefined && from <= index && index < end
+  })
+}
+
 /** The state of a run that has not launched anything. */
 function initialState(workflow: Workflow, text: string, options: StartOptions): RunStateFile {
   const { configuration } = options
@@ -850,7 +865,14 @@ function initialState(workflow: Workflow, text: string, options: StartOptions): 
       loops: Object.fromEntries(
         workflow.steps
           .filter(step => step.kind === 'loop')
-          .map(step => [step.id, { round: 1, max: loopMax(configuration?.text, step) }]),
+          .map(step => [
+            step.id,
+            {
+              round: 1,
+              max: loopMax(configuration?.text, step) + (returnedLoop(workflow, step.id) ? 1 : 0),
+              ...(returnedLoop(workflow, step.id) && { validationReturn: true }),
+            },
+          ]),
       ),
       latest: {},
     }),
@@ -1126,6 +1148,28 @@ interface NextLaunch {
   readonly held?: SkippedStep & { readonly summary: string }
 }
 
+function chargeReturn(run: RunDirectory, state: RunStateFile, id: string, loop?: { id: string }) {
+  if (
+    loop !== undefined ||
+    frozenWorkflow(run).steps.find(step => step.id === id)?.return === undefined
+  )
+    return {}
+  return { returns: { ...state.returns, [id]: (state.returns?.[id] ?? 0) + 1 } }
+}
+
+function chargeFix(state: RunStateFile, kind: string, loop?: { id: string }) {
+  if (loop === undefined || kind !== 'fix' || !state.loops?.[loop.id]?.validationReturn) return {}
+  return {
+    loops: {
+      ...state.loops,
+      [loop.id]: {
+        ...state.loops[loop.id]!,
+        fixLaunches: (state.loops[loop.id]?.fixLaunches ?? 0) + 1,
+      },
+    },
+  }
+}
+
 async function reserveLaunch(
   run: RunDirectory,
   { state, check }: LaunchContext,
@@ -1143,6 +1187,8 @@ async function reserveLaunch(
   const remainingRetries = saved?.remainingRetries ?? launch.retries
   await writeState(run, {
     ...state,
+    ...chargeReturn(run, state, id, loop),
+    ...chargeFix(state, kind, loop),
     steps: {
       ...state.steps,
       ...(loop !== undefined && { [loop.id]: { state: 'running' as const, round: loop.round } }),
@@ -1162,6 +1208,30 @@ async function reserveLaunch(
   return { ready: [launch], run: 'running' }
 }
 
+async function exhaustedFixLaunch(
+  run: RunDirectory,
+  state: RunStateFile,
+  step: Step,
+  child: Step,
+): Promise<NextLaunch | undefined> {
+  const loop = state.loops?.[step.id]
+  if (child.kind !== 'fix' || !loop?.validationReturn || (loop.fixLaunches ?? 0) < loop.max - 1)
+    return undefined
+  const progress = exhaustLoop(
+    { state, outer: step, outputs: state.latest ?? {} },
+    { steps: { ...state.steps }, loops: state.loops },
+    loop,
+    false,
+  )
+  await writeState(run, {
+    ...state,
+    steps: progress.steps,
+    ...(progress.loops && { loops: progress.loops }),
+  })
+  observeExhaustion(run, progress)
+  return { ready: [], run: haltFor(step, 'exhausted', 'loop-max') ?? 'parked' }
+}
+
 /** Launches the next loop child if its launch check passes. */
 async function nextInLoop(
   run: RunDirectory,
@@ -1171,6 +1241,8 @@ async function nextInLoop(
 ): Promise<NextLaunch> {
   const { state } = context
   const { child, id } = loopChild(state, step)
+  const exhausted = await exhaustedFixLaunch(run, state, step, child)
+  if (exhausted !== undefined) return exhausted
   const attempt = launches(state, id)
   const round = state.loops?.[step.id]?.round ?? 1
   const saved = state.steps[id]
@@ -1239,11 +1311,49 @@ export async function next(
       ...seen(skipped),
     }
   if (condition !== undefined) return next(run, card, [...skipped, condition.step], check)
+  const exhausted = await stopExhaustedReturn(run, state, step)
+  if (exhausted !== undefined) return { ready: [], run: exhausted, ...seen(skipped) }
   const context = { state, check, approval }
-  const launched = await (step.kind === 'loop'
-    ? nextInLoop(run, context, workflow, step)
-    : reserveLaunch(run, context, plainLaunch(state, workflow, step, run)))
+  const launched = await launchNext(run, context, workflow, step)
   return { ...launched, ...seen(skipped) }
+}
+
+function launchNext(
+  run: RunDirectory,
+  context: Parameters<typeof nextInLoop>[1],
+  workflow: Workflow,
+  step: Step,
+) {
+  return step.kind === 'loop'
+    ? nextInLoop(run, context, workflow, step)
+    : reserveLaunch(run, context, plainLaunch(context.state, workflow, step, run))
+}
+
+async function stopExhaustedReturn(
+  run: RunDirectory,
+  state: RunStateFile,
+  step: Step,
+): Promise<'failed' | 'parked' | undefined> {
+  const route = step.return
+  if (route === undefined) return undefined
+  const noProgress = state.unchangedReturns?.[step.id] === true
+  if (!noProgress && (state.returns?.[step.id] ?? 0) < route.max) return undefined
+  const outcome = route['on-max'] === 'fail' ? 'failed' : 'blocked'
+  const detail = noProgress
+    ? { reason: 'return-unchanged', summary: `return ${step.id} made no progress` }
+    : { reason: 'return-max', summary: `return ${step.id} reached ${route.max} attempts` }
+  await writeState(run, {
+    ...state,
+    steps: {
+      ...state.steps,
+      [step.id]: {
+        ...state.steps[step.id],
+        state: outcome,
+        ...detail,
+      },
+    },
+  })
+  return outcome === 'blocked' ? 'parked' : 'failed'
 }
 
 const seen = (skipped: SkippedStep[]) => (skipped.length > 0 ? { skipped } : {})
@@ -1656,7 +1766,7 @@ async function advanceUntil(
         [outer.id]: { state: 'ok', outputs: mergeOutputs(state.latest, outputs) },
       },
     }
-  if (extended && loop.round >= loop.max) return closeRound(a, progress)
+  if ((extended || loop.validationReturn) && loop.round >= loop.max) return closeRound(a, progress)
   return advanceChild(a, progress)
 }
 
@@ -1866,12 +1976,43 @@ function recordedProgress(
   }
 }
 
+function applyReturn(
+  workflow: Workflow,
+  state: RunStateFile,
+  step: Step,
+  result: StepResult,
+): RunStateFile {
+  const route = step.return
+  if (route === undefined || result.status !== 'ok') return state
+  const unchanged = route.unchanged !== undefined && result['result'] === 'unchanged'
+  const from = workflow.steps.findIndex(
+    candidate => candidate.id === (unchanged ? route.unchanged : route.step),
+  )
+  const steps = { ...state.steps }
+  for (const target of workflow.steps.slice(from)) {
+    steps[target.id] = { state: 'pending', ...executionHistory(steps[target.id]) }
+    for (const child of target.steps ?? []) {
+      const id = `${target.id}/${child.id}`
+      steps[id] = { state: 'pending', ...executionHistory(steps[id]) }
+    }
+  }
+  return { ...state, steps, unchangedReturns: { ...state.unchangedReturns, [step.id]: unchanged } }
+}
+
 /**
  * Records the result of a step: validated against its kind (a result that breaks the contract is
  * recorded `failed`, `invalid-result`), written to `steps/<id>/result.json`, then to `state.json`.
  * `output` is the agent's final message, kept as `steps/<id>/output.log`. The executing host and
  * engine identity go into `state.json`, including when a different host confirms a staged result.
  */
+function resultOutputs(settled: StepResult, kind: (typeof kindByName)[KindName]) {
+  return Object.fromEntries(
+    fieldsOf(kind.outputs)
+      .filter(name => name in settled)
+      .map(name => [name, settled[name]]),
+  )
+}
+
 export async function record(
   run: RunDirectory,
   stepId: string,
@@ -1879,28 +2020,22 @@ export async function record(
   outputOrOptions?: string | RecordOptions,
 ): Promise<StepResult> {
   const options = recordOptions(outputOrOptions)
-  const { output, invalidatePendingSuccess } = options
   const state = requireState(run)
   const previous = state.steps[stepId]
   checkAttempt(stepId, previous, options.attempt)
   const { step, outer, childId } = launchable(run, stepId)
-  const kind = kindByName[step.kind]
-  const settled = reviewOrigins(step, boundedHandoff(settle(kind, result)), state)
+  const settled = reviewOrigins(step, boundedHandoff(settle(kindByName[step.kind], result)), state)
   const round = childId === undefined ? undefined : loopRound(state, outer)
-  await writeResult(run, resultDir(run, stepId, round), settled, output)
+  await writeResult(run, resultDir(run, stepId, round), settled, options.output)
   const { status } = settled
-  const outputs = Object.fromEntries(
-    fieldsOf(kind.outputs)
-      .filter(name => name in settled)
-      .map(name => [name, settled[name]]),
-  )
+  const outputs = resultOutputs(settled, kindByName[step.kind])
   const findingCounts = reviewFindingCounts(step, outputs, state)
   const entry = {
     ...recordOf(settled, outputs, round, previous),
     ...(findingCounts !== undefined && { findingCounts }),
     ...executionOf(previous?.pendingSuccess === undefined ? options : previous),
     ...fallbackOf(previous),
-    ...retryAfter(status, previous, invalidatePendingSuccess),
+    ...retryAfter(status, previous, options.invalidatePendingSuccess),
   }
   const progress: Progress =
     !pausesForProcess(settled.reason) && childId !== undefined && outer?.kind === 'loop'
@@ -1912,7 +2047,17 @@ export async function record(
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
   await writeState(
     run,
-    recordedProgress(state, progress, outputs, countsHistory(state, stepId, round, findingCounts)),
+    applyReturn(
+      frozenWorkflow(run),
+      recordedProgress(
+        state,
+        progress,
+        outputs,
+        countsHistory(state, stepId, round, findingCounts),
+      ),
+      step,
+      settled,
+    ),
   )
   observeEscalation(run, { id: stepId, round }, step, settled)
   observeExhaustion(run, progress)

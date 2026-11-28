@@ -379,7 +379,15 @@ function loopOwnErrors(workflow: Workflow, step: Step, path: readonly string[]):
         fix: 'remove it',
       }),
     )
-  for (const key of ['skill', 'uses', 'with', 'gates', 'on-resume', ...AGENT_ONLY] as const)
+  for (const key of [
+    'skill',
+    'uses',
+    'with',
+    'gates',
+    'on-resume',
+    'return',
+    ...AGENT_ONLY,
+  ] as const)
     if (step[key] !== undefined)
       errors.push(
         errorAt(workflow, [...path, key], {
@@ -421,6 +429,13 @@ function loopChildErrors(
     errors.push(
       errorAt(workflow, [...childPath, 'on-resume'], {
         problem: 'on-resume is not allowed inside a loop',
+        fix: 'declare the route on a top-level step',
+      }),
+    )
+  if (child.return !== undefined)
+    errors.push(
+      errorAt(workflow, [...childPath, 'return'], {
+        problem: 'return is not allowed inside a loop',
         fix: 'declare the route on a top-level step',
       }),
     )
@@ -563,13 +578,33 @@ function coherenceErrors(workflow: Workflow, deps: ValidationDeps): WorkflowErro
 
 function resumeRouteErrors(workflow: Workflow): WorkflowError[] {
   return workflow.steps.flatMap((step, index) => {
-    const route = step['on-resume']
-    if (route === undefined || workflow.steps.slice(0, index).some(one => one.id === route.step))
-      return []
+    const unchanged = step.return?.unchanged
+    const target = workflow.steps.findIndex(one => one.id === unchanged)
+    const start = workflow.steps.findIndex(one => one.id === step.return?.step)
+    const unchangedErrors =
+      unchanged !== undefined && (target < start || target >= index)
+        ? [
+            errorAt(workflow, ['steps', step.id, 'return', 'unchanged'], {
+              problem: `'${unchanged}' is not between the return target and this step`,
+              fix: 'name a step between the return target and this step',
+            }),
+          ]
+        : []
     return [
-      errorAt(workflow, ['steps', step.id, 'on-resume', 'step'], {
-        problem: `'${route.step}' is not an earlier top-level step`,
-        fix: 'name an earlier step or loop',
+      ...unchangedErrors,
+      ...(['on-resume', 'return'] as const).flatMap(key => {
+        const route = step[key]
+        if (
+          route === undefined ||
+          workflow.steps.slice(0, index).some(one => one.id === route.step)
+        )
+          return []
+        return [
+          errorAt(workflow, ['steps', step.id, key, 'step'], {
+            problem: `'${route.step}' is not an earlier top-level step`,
+            fix: 'name an earlier step or loop',
+          }),
+        ]
       }),
     ]
   })

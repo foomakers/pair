@@ -315,6 +315,17 @@ export const stepSchema: JsonSchema = {
       description:
         'On resume after this step failed with the given reason, refresh the linked PR head and replay from the named earlier step.',
     },
+    return: {
+      type: 'object',
+      required: ['step', 'max', 'on-max'],
+      additionalProperties: false,
+      properties: {
+        step: { type: 'string', pattern: STEP_ID },
+        max: { type: 'integer', minimum: 1 },
+        'on-max': loopLimitAction,
+        unchanged: { type: 'string', pattern: STEP_ID },
+      },
+    },
     alias: { type: 'string', description: 'The alias, declared in `aliases`, the step runs with.' },
     state: {
       enum: [...CARD_STATES, 'none'],
@@ -437,6 +448,12 @@ export interface Step {
   readonly 'on-failed'?: EscalationAction
   readonly escalate?: Readonly<Partial<Record<EscalationStatus, EscalationRule>>>
   readonly 'on-resume'?: { readonly reason: string; readonly step: string }
+  readonly return?: {
+    readonly step: string
+    readonly max: number
+    readonly 'on-max': 'escalate' | 'fail'
+    readonly unchanged?: string
+  }
   /** One of the workflow's `aliases`: what a configuration sets for the step. */
   readonly alias?: string
   /** The card's board state the host sets for the step; `none` sets nothing. */
