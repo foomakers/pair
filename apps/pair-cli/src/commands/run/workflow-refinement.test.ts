@@ -213,6 +213,34 @@ describe('#701 F-02 retained batch membership', () => {
     expect(lines.join('\n')).toContain('#10: waiting')
   })
 
+  it('F-15 releases a dependent when a parked prerequisite is completed', async () => {
+    let merged = false
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: ['9', '10'].map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: [],
+        boardState: 'Ready',
+        status: 'Ready',
+        closed: merged && id === '9',
+        stateReason: merged && id === '9' ? 'COMPLETED' : null,
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    const command = parseRunCommand({ cwd: project, root: '1' }, ['quick'])
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    merged = true
+    launched = []
+    lines = []
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(true)
+    expect(lines.join('\n')).not.toContain('#10: waiting')
+  })
+
   it('keeps a parked prerequisite ahead of its dependent after its status changes', async () => {
     write(
       '.pair/adoption/tech/workflows/quick.yaml',
