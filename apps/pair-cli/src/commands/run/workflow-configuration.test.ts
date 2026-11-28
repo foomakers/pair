@@ -265,6 +265,7 @@ steps:
       )
       expect(await run(['quick'], OK, { config: 'mine', dryRun: true })).toBe(0)
       const output = lines.join('\n')
+      expect(output).not.toContain('Engine: claude') // R764-17: the schema default runs no step.
       expect(output).toContain('rounds: loop host on-max=escalate (human escalation)')
       expect(output).toContain('approve: approval host')
       expect(output.split('\n').find(line => line.includes('approve: approval'))).not.toContain(
