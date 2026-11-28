@@ -2037,7 +2037,10 @@ export async function record(
     ...fallbackOf(previous),
     ...retryAfter(status, previous, invalidatePendingSuccess),
   }
+  const directive = await superviseOutcome(run, state, stepId, settled)
+  const requestedAction = supervisorAction(directive, step)
   const progress: Progress =
+    (!requestedAction || requestedAction === 'continue') &&
     shouldAdvanceLoop(settled.reason, childId, outer) && outer?.kind === 'loop'
       ? await advanceLoop(
           { state, outer, child: step, status, outputs },
@@ -2045,7 +2048,6 @@ export async function record(
           options.evaluateUntil ?? run.evaluateUntil,
         )
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
-  const directive = await superviseOutcome(run, state, stepId, settled)
   const action = applySupervisorAction(progress, stepId, entry, { directive, step })
   stopKilledLoop(progress, action, outer)
   await writeState(
