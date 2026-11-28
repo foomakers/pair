@@ -1393,7 +1393,15 @@ async function acceptsCard(
   const run = request.restart
     ? undefined
     : { files: fs, dir: runDir, workflow: resolved.workflow.name, main: resolved.main }
-  return matchesWorkflowCard(found, selection.accepts, run)
+  const saved = savedWorkflow(request, runDir, fs)
+  const parked =
+    saved?.state.workflow.name === resolved.workflow.name &&
+    stoppedApproval(saved.workflow, saved.state) !== undefined
+  const accepts = parked
+    ? (facts: Parameters<typeof selection.accepts>[0]) =>
+        selection.accepts(facts) || selection.needsStatus(facts)
+    : selection.accepts
+  return matchesWorkflowCard(found, accepts, run)
 }
 
 function restoreStoppedFaults(
