@@ -60,16 +60,15 @@ const fixture = {
   pushUrl: 'git@github.com:foomakers/pair.git',
 }
 
-function respondChecks(endpoint: string) {
-  if (endpoint.includes('/compare/'))
-    return json({ base_commit: { sha: 'b'.repeat(40) }, behind_by: 1 })
-  if (
-    endpoint.endsWith('/branches/release%2Fnext/protection/required_status_checks') &&
-    github.alignmentStrict !== undefined
-  )
+function alignmentProtection() {
+  if (github.alignmentStrict !== undefined)
     return json({ strict: github.alignmentStrict, contexts: [] })
+  return typeof github.required === 'number' ? httpError(github.required) : json(github.required)
+}
+
+function respondChecks(endpoint: string) {
   if (endpoint.endsWith('/branches/release%2Fnext/protection/required_status_checks'))
-    return typeof github.required === 'number' ? httpError(github.required) : json(github.required)
+    return alignmentProtection()
   if (endpoint.includes('/rules/branches/release%2Fnext?')) return json(github.rules)
   if (endpoint.endsWith('/branches/release%2Fnext'))
     return json({ protected: github.branchProtected, commit: { sha: 'b'.repeat(40) } })
@@ -82,6 +81,8 @@ function respondChecks(endpoint: string) {
 }
 
 function respondApi(endpoint: string) {
+  if (endpoint.includes('/compare/'))
+    return json({ base_commit: { sha: 'b'.repeat(40) }, behind_by: 1 })
   if (endpoint === 'user') return json(github.actor)
   if (endpoint.includes('/pulls?state=all')) return json(github.pulls)
   if (endpoint.endsWith('/pulls/735'))
