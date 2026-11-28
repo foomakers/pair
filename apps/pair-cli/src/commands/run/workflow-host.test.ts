@@ -2435,6 +2435,40 @@ steps:
   expect(states('approvals-10')['approval']).toBe('needs-decision')
 })
 
+it('#701 F-20 finishes an approval-only batch with dependency reads', async () => {
+  write('.pair/adoption/tech/workflows/approvals.yaml', `version: 1
+name: approvals
+steps:
+  approval: { kind: approval }
+`)
+  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  hostProcess.mockImplementation(async (_bin, args) => {
+    if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
+    if (args[1] === 'approval-answers') return success('[]')
+    return success('{}')
+  })
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: ['9', '10'].map(id => ({ id, title: id, body: '', labels: [], status: 'Ready', boardState: 'Ready', closed: false, prerequisites: id === '10' ? ['9'] : [] })),
+    readDependencies: async ids => ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+    readClosed: async () => [],
+    readMerged: async () => [],
+  })
+  vi.useFakeTimers()
+  try {
+    const running = handleRunCommand(parseRunCommand({ cwd: project, root: '1' }, ['approvals']), fs, deps(OK, { readSelection }))
+    let finished = false
+    void running.then(() => { finished = true })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(finished).toBe(true)
+    expect(lines.join('\n')).toContain('#10: waiting')
+    expect(lines.join('\n')).toContain('pair-cli run approvals --root 1')
+  } finally {
+    vi.clearAllTimers()
+    vi.useRealTimers()
+  }
+})
+
 it('#701 F-19 omits a consumed rounds grant on approval resume', async () => {
   write(
     '.pair/adoption/tech/workflows/approvals.yaml',
