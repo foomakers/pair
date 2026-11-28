@@ -4,11 +4,11 @@
   "files": 412,
   "distinctContents": 377,
   "dispositionCounts": {
-    "standalone-script": 17,
-    "os-guarantee": 35,
+    "standalone-script": 18,
+    "os-guarantee": 36,
     "type-contract": 13,
     "in-flight-churn": 241,
-    "repo-contract": 105,
+    "repo-contract": 106,
     "boundary-adapter": 1
   },
   "limits": [
@@ -6816,6 +6816,28 @@
       "testCategory": "installed-script-smoke"
     },
     {
+      "path": "packages/workflows/src/cli/supervisor/bridge.test.ts",
+      "hash": "52aa33abca2334a317de10c3c45271e5bd3709b65e131f4f94d040cb7ea210ae",
+      "dependencies": [{ "form": "import", "specifier": "node:fs/promises", "line": 1 }],
+      "disposition": "os-guarantee",
+      "producer": "packages/workflows/src/cli/supervisor/bridge.test.ts",
+      "observedOperations": ["stat"],
+      "reason": "Checks actual Unix socket and directory permissions and removal across the real MCP process boundary.",
+      "decision": "Keep real filesystem metadata checks for the IPC security contract.",
+      "testCategory": "real-process"
+    },
+    {
+      "path": "packages/workflows/src/cli/supervisor/mcp.ts",
+      "hash": "d7b3700f72b8edd2ab7b752827f451bc5444e5cf7cacbb4c907f55adf8f1fbc6",
+      "dependencies": [{ "form": "import", "specifier": "node:fs/promises", "line": 2 }],
+      "disposition": "standalone-script",
+      "producer": "packages/workflows/src/cli/supervisor/mcp.ts",
+      "observedOperations": ["chmod", "mkdtemp", "rm"],
+      "reason": "The installed standalone workflow bundle creates and removes a private Unix socket directory and sets OS permissions.",
+      "decision": "Keep native filesystem operations at the supervisor IPC boundary.",
+      "testCategory": "real-process"
+    },
+    {
       "path": "packages/workflows/test/bundle.test.ts",
       "hash": "605da78a0809e244ff277bab071b8a0bad6297d6d0441bee3e8d02eba6d3eaf8",
       "dependencies": [
@@ -6876,6 +6898,17 @@
       "reason": "Runs the installed script in a real Git fixture and verifies actual worktree reuse and cross-process ownership.",
       "decision": "Keep direct filesystem access at the integration boundary.",
       "testCategory": "real-process"
+    },
+    {
+      "path": "packages/workflows/test/supervisor-dataset.test.ts",
+      "hash": "e55723763ae19a770c1b823b938130a730293dfc8d13423e5218354960280e11",
+      "dependencies": [{ "form": "import", "specifier": "node:fs", "line": 1 }],
+      "disposition": "repo-contract",
+      "producer": "packages/workflows/test/supervisor-dataset.test.ts",
+      "observedOperations": ["existsSync", "readFileSync"],
+      "reason": "Validates the actual shipped supervisor and delivery workflow files and their resolution.",
+      "decision": "Keep the checked-in dataset as the test subject.",
+      "testCategory": "repository-contract"
     },
     {
       "path": "scripts/dev/delivery-process-overwrite.test.mjs",
