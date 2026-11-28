@@ -1003,6 +1003,7 @@ async function answerSupervisor(
     {
       ...event,
       event: 'human-answer',
+      answer,
       history: [...event.history, { event: 'human-answer', answer }],
     },
     run,
@@ -1096,6 +1097,7 @@ async function resumeQuestion(
       {
         ...question.event,
         event: 'human-answer',
+        answer,
         history: [...question.event.history, { event: 'human-answer', answer }],
       },
       run,

@@ -78,6 +78,7 @@ export interface SupervisorEvent {
     readonly attempt: number
   }
   readonly diagnosis: StepResult
+  readonly answer?: string
   readonly history: readonly unknown[]
 }
 
