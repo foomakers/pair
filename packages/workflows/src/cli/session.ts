@@ -654,7 +654,22 @@ async function advanceSession(
     const definition = steps.find(candidate => candidate.id === step.id)
     return hostStepResponse(result, step, events, { definition, target })
   }
-  const launch = canStart(step) ? await startStep(host, step) : step
+  let launch = step
+  try {
+    if (canStart(step)) launch = await startStep(host, step)
+  } catch (error) {
+    const failure = await record(run, step.id, {
+      status: 'blocked',
+      reason: 'risk-floor-unavailable',
+      summary: 'Could not read the PR risk floor.',
+      detail: (error as Error).message,
+    })
+    const event = await endStep(host, step, failure)
+    return hostStepResponse(event, step, events, {
+      definition: steps.find(candidate => candidate.id === step.id),
+      target,
+    })
+  }
   return offer(launch, launchStartedAt)
 }
 
