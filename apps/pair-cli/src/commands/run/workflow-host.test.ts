@@ -552,7 +552,7 @@ steps:
   })
 
   // Exercise the command and arguments delivered to each engine through the actual MCP bridge.
-  const callRetry = async (input: SpawnIterationInput, engine: string) => {
+  const callRetry = async (input: SpawnIterationInput, engine: string, name = 'retry', toolArgs: Record<string, unknown> = { note: 'fixed', prompt: 'use repaired files' }) => {
     const args = buildEngineArgs(input)
     let command: string
     let bridgeArgs: string[]
@@ -583,8 +583,8 @@ steps:
         `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`,
       )
       return await request(2, 'tools/call', {
-        name: 'retry',
-        arguments: { note: 'fixed', prompt: 'use repaired files' },
+        name,
+        arguments: toolArgs,
       })
     } finally {
       child.stdin.end()
@@ -592,6 +592,161 @@ steps:
       child.kill()
     }
   }
+
+  it('posts a marker question when ask-human is applied (#737 AC-4)', async () => {
+    setup()
+    write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+    write('.pair/adoption/tech/way-of-working.md', `${REGISTRY}\n## Assignment\n- \`default-assignee\`: \`rucka\`\n`)
+    const operations: Array<{ action: string; data: Record<string, unknown> }> = []
+    hostProcess.mockImplementation(async (_bin, args) => {
+      const [, action, , raw] = args
+      operations.push({ action: action!, data: JSON.parse(raw ?? '{}') })
+      return success('{}')
+    })
+    const calls: SpawnIterationInput[] = []
+    let response: { result: { content: unknown } } | undefined
+    await run(['quick'], {}, {}, {
+      runIteration: async input => {
+        calls.push(input)
+        if (calls.length === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+        else if (calls.length === 2) response = await callRetry(input, 'claude', 'ask-human', {
+          question: 'Which fix?', options: ['clean', 'keep'], recommend: 'clean', note: 'dirty worktree',
+        })
+        return { outcome: 'success', detail: 'terminal event: success' }
+      },
+    })
+    expect(response?.result.content).toEqual([{ type: 'text', text: 'applied' }])
+    const question = operations.find(op => op.action === 'comment-on-card')
+    expect(question?.data['marker']).toBeTruthy()
+    expect(JSON.stringify(question?.data)).toContain('Which fix?')
+    expect(JSON.stringify(question?.data)).toContain('clean')
+    expect(JSON.stringify(question?.data)).toContain('dirty worktree')
+  })
+
+  // The host owns the PM adapter and the clock. These fakes model its public boundaries.
+  const humanBoundary = () => {
+    let now = Date.parse('2026-11-28T12:00:00Z')
+    let block = ''
+    const commentOnCard = vi.fn(async ({ body }: { body: string }) => {
+      block = body.match(/[a-z0-9][a-z0-9.-]*\.json@[0-9a-f]{12}/)?.[0] ?? ''
+      return { id: 'question' }
+    })
+    const decision = (login: string, reason: string) => ({
+      id: login, authorLogin: login, authorIsUser: true, performedViaApp: false,
+      createdAt: new Date(now + 1).toISOString(), updatedAt: new Date(now + 1).toISOString(),
+      body: fenced({ schemaVersion: 1, kind: 'maintainer-decision', story: '627', block, choice: 'decide', reason }),
+    })
+    return {
+      pm: { commentOnCard, listCardComments: vi.fn(async () => [] as ReturnType<typeof decision>[]) },
+      decision,
+      clock: { now: () => now, sleep: vi.fn(async (ms: number) => { now += ms }) },
+    }
+  }
+  const humanRun = (boundary: ReturnType<typeof humanBoundary>) => {
+    let calls = 0
+    const launchedEvents: string[] = []
+    const over = {
+      ...boundary,
+      runIteration: async (input: SpawnIterationInput) => {
+        calls++
+        launchedEvents.push(input.promptText)
+        if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+        else if (calls === 2) await callRetry(input, 'claude', 'ask-human', { question: 'Which fix?', options: ['clean', 'keep'], recommend: 'clean', note: 'dirty worktree' })
+        else if (input.promptText.includes('human-answer')) await callRetry(input, 'claude')
+        else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+        return { outcome: 'success' as const, detail: 'terminal event: success' }
+      },
+    } as WorkflowHostDependencies
+    return { over, launchedEvents }
+  }
+
+  it('ignores another author and passes the later maintainer decision to the supervisor (#737 AC-5)', async () => {
+    setup()
+    write('.pair/adoption/tech/way-of-working.md', `${REGISTRY}\n## Assignment\n- \`default-assignee\`: \`rucka\`\n`)
+    const boundary = humanBoundary()
+    boundary.pm.listCardComments.mockImplementationOnce(async () => [boundary.decision('other', 'keep')])
+      .mockImplementation(async () => [boundary.decision('other', 'keep'), boundary.decision('rucka', 'clean')])
+    const { over, launchedEvents } = humanRun(boundary)
+    await run(['quick'], {}, {}, over)
+    expect(boundary.pm.listCardComments.mock.calls.length).toBeGreaterThan(1)
+    const answer = launchedEvents.find(prompt => prompt.includes('human-answer'))
+    expect(answer).toContain('clean')
+    expect(answer).not.toContain('"answer":"keep"')
+    expect(states()['implement']).toBe('ok')
+    expect(fs.readFileSync(join(runDir(), 'events.jsonl'))).toMatch(/ignored/i)
+  })
+
+  it('parks after no answer and rereads the card on resume (#737 AC-6)', async () => {
+    setup()
+    const boundary = humanBoundary()
+    const { over } = humanRun(boundary)
+    await run(['quick'], {}, { runId: 'human-wait' }, over)
+    expect(lines.join(' ')).toMatch(/parked.*no answer/i)
+    expect(boundary.pm.listCardComments).toHaveBeenCalled()
+    const reads = boundary.pm.listCardComments.mock.calls.length
+    await run(['quick'], {}, { runId: 'human-wait' }, over)
+    expect(boundary.pm.listCardComments.mock.calls.length).toBeGreaterThan(reads)
+    expect(boundary.pm.commentOnCard).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores an interrupted human wait and reads the answer on resume (#737 AC-6)', async () => {
+    setup()
+    write('.pair/adoption/tech/way-of-working.md', `${REGISTRY}\n## Assignment\n- \`default-assignee\`: \`rucka\`\n`)
+    const boundary = humanBoundary()
+    boundary.clock.sleep.mockRejectedValueOnce(new Error('host interrupted'))
+    const { over, launchedEvents } = humanRun(boundary)
+    await run(['quick'], {}, { runId: 'interrupted' }, over).catch(() => undefined)
+    expect(boundary.pm.commentOnCard).toHaveBeenCalledTimes(1)
+    expect(boundary.clock.sleep).toHaveBeenCalledTimes(1)
+    boundary.pm.listCardComments.mockImplementation(async () => [boundary.decision('rucka', 'clean')])
+    await run(['quick'], {}, { runId: 'interrupted' }, over)
+    expect(boundary.pm.listCardComments).toHaveBeenCalled()
+    expect(launchedEvents.some(prompt => prompt.includes('human-answer') && prompt.includes('clean'))).toBe(true)
+    expect(launchedEvents.filter(prompt => prompt.includes('pair-process-implement'))).toHaveLength(2)
+    expect(states('interrupted')['implement']).toBe('ok')
+    expect(boundary.pm.commentOnCard).toHaveBeenCalledTimes(1)
+  })
+
+  it('resolves code-host-assignee before default-assignee regardless of declaration order (#737 AC-5)', async () => {
+    setup()
+    write('.pair/adoption/tech/way-of-working.md', `${REGISTRY}\n## Assignment\n- \`default-assignee\`: \`fallback\`\n- \`code-host-assignee\`: \`rucka\`\n`)
+    const boundary = humanBoundary()
+    boundary.pm.listCardComments.mockImplementation(async () => [boundary.decision('rucka', 'clean')])
+    const { over, launchedEvents } = humanRun(boundary)
+    await run(['quick'], {}, {}, over)
+    expect(launchedEvents.some(prompt => prompt.includes('human-answer') && prompt.includes('clean'))).toBe(true)
+    expect(states()['implement']).toBe('ok')
+  })
+
+  it('resumes a second question without reposting or applying the first answer (#737 AC-5, AC-6)', async () => {
+    setup()
+    write('.pair/adoption/tech/way-of-working.md', `${REGISTRY}\n## Assignment\n- \`default-assignee\`: \`rucka\`\n`)
+    const boundary = humanBoundary()
+    let reads = 0
+    boundary.pm.listCardComments.mockImplementation(async () => ++reads === 1 ? [boundary.decision('rucka', 'first')] : [])
+    const prompts: string[] = []
+    let calls = 0
+    const over = {
+      ...boundary,
+      runIteration: async (input: SpawnIterationInput) => {
+        calls++
+        prompts.push(input.promptText)
+        if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+        else if (calls === 2 || calls === 3) await callRetry(input, 'claude', 'ask-human', { question: calls === 2 ? 'First?' : 'Second?', options: ['yes', 'no'], recommend: 'yes', note: 'decision' })
+        else if (input.promptText.includes('human-answer')) await callRetry(input, 'claude')
+        else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+        return { outcome: 'success' as const, detail: 'terminal event: success' }
+      },
+    } as WorkflowHostDependencies
+    await run(['quick'], {}, { runId: 'nested-wait' }, over)
+    expect(boundary.pm.commentOnCard).toHaveBeenCalledTimes(2)
+    expect(lines.join(' ')).toMatch(/parked.*no answer/i)
+    boundary.pm.listCardComments.mockImplementation(async () => [boundary.decision('rucka', 'second')])
+    await run(['quick'], {}, { runId: 'nested-wait' }, over)
+    expect(boundary.pm.commentOnCard).toHaveBeenCalledTimes(2)
+    expect(prompts.some(prompt => prompt.includes('human-answer') && prompt.includes('second'))).toBe(true)
+    expect(states('nested-wait')['implement']).toBe('ok')
+  })
 
   it.each(['claude', 'codex'])(
     'retries after a failed %s supervisor with history and MCP directive',

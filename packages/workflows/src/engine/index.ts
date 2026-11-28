@@ -1093,7 +1093,10 @@ const supervisorPromptOf = (saved?: StepRecord) =>
 
 const withSupervisorPrompt = (candidate: StepLaunch, saved?: StepRecord): StepLaunch =>
   saved?.supervisorPrompt
-    ? { ...candidate, prompt: [candidate.prompt, saved.supervisorPrompt].filter(Boolean).join('\n\n') }
+    ? {
+        ...candidate,
+        prompt: [candidate.prompt, saved.supervisorPrompt].filter(Boolean).join('\n\n'),
+      }
     : candidate
 
 async function reserveLaunch(
@@ -1749,10 +1752,14 @@ function reviewOrigins(step: Step, result: StepResult, state: RunStateFile): Ste
   }
 }
 
-function supervisorAction(directive: unknown, step: Step): 'retry' | 'continue' | undefined {
+function supervisorAction(
+  directive: unknown,
+  step: Step,
+): 'retry' | 'continue' | 'park' | undefined {
   if (typeof directive !== 'object' || directive === null || !('do' in directive)) return
   if (directive.do === 'continue' && ['review', 'gate', 'approval'].includes(step.kind)) return
-  if (directive.do === 'retry' || directive.do === 'continue') return directive.do
+  if (directive.do === 'retry' || directive.do === 'continue' || directive.do === 'park')
+    return directive.do
   return undefined
 }
 
@@ -1766,13 +1773,34 @@ function applySupervisorAction(
   if (action)
     progress.steps[stepId] = {
       ...entry,
-      state: action === 'retry' ? 'pending' : 'skipped',
-      ...(action === 'retry' && typeof directive === 'object' && directive !== null &&
-        'prompt' in directive && typeof directive.prompt === 'string' && {
+      state: action === 'retry' ? 'pending' : action === 'park' ? 'needs-decision' : 'skipped',
+      ...(action === 'park' && { summary: 'no answer', reason: 'no-answer' }),
+      ...(action === 'retry' &&
+        typeof directive === 'object' &&
+        directive !== null &&
+        'prompt' in directive &&
+        typeof directive.prompt === 'string' && {
           supervisorPrompt: directive.prompt,
         }),
     }
   return action
+}
+
+/** Recover a supervisor directive before reopening an interrupted step. */
+export async function recoverSupervisorAction(
+  run: RunDirectory,
+  stepId: string,
+  directive: unknown,
+): Promise<boolean> {
+  const state = requireState(run)
+  const step = addressedSteps(frozenWorkflow(run)).find(candidate => candidate.id === stepId)
+  const entry = state.steps[stepId]
+  if (!step || !entry) return false
+  const progress: Progress = { steps: { ...state.steps }, loops: state.loops }
+  const action = applySupervisorAction(progress, stepId, entry, { directive, step })
+  if (!action || action === 'park') return false
+  await writeState(run, { ...state, steps: progress.steps })
+  return true
 }
 
 function recordedProgress(

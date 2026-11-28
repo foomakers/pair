@@ -34,6 +34,7 @@ import {
   parseWorkflow,
   pendingMergeClosure,
   record,
+  recoverSupervisorAction,
   resumeEngineWarnings,
   runSteps,
   settingsFor,
@@ -125,6 +126,14 @@ import {
   type WorkflowCard,
 } from './workflow-selection'
 import { assignWorkflowCard, workflowOperation } from './workflow-facts'
+import {
+  createQuestion,
+  readQuestion,
+  resolveQuestion,
+  saveQuestionResult,
+  waitForAnswer,
+  type QuestionHost,
+} from './supervisor-question'
 import { isInterrupted, whileInterruptible } from './interrupt'
 import { resolveIdleTimeout, spawnIteration, type SpawnIterationInput } from './spawn'
 import {
@@ -156,6 +165,11 @@ const RISK_MATRIX = '.pair/adoption/tech/risk-matrix.md'
 
 /** Injected in tests: no real agent, tracker or git. */
 export interface WorkflowHostDependencies {
+  readonly pm?: {
+    commentOnCard(input: { id: string; marker: string; body: string }): Promise<unknown>
+    listCardComments(input: { id: string }): Promise<unknown>
+  }
+  readonly clock?: { now(): number; sleep(ms: number): Promise<void> }
   /** One agent process (shipped: `spawnIteration`). */
   readonly runIteration?: (input: SpawnIterationInput) => Promise<IterationResult>
   /** The card's title, or why it cannot be run (shipped: the PM adapter read). */
@@ -635,6 +649,71 @@ function supervisorMcpArgs(
   ]
 }
 
+function questionScriptDir(services: Services, opened: Opened): string {
+  const { fs } = services
+  const { resolved } = opened
+  try {
+    return locateCycleScripts(fs, resolved.project, resolved.cwd).scriptsDir
+  } catch (error) {
+    const fallback = join(resolved.main, '.claude/skills/pair-workflow-cycle/scripts')
+    if (fs.existsSync(join(fallback, 'workflow-facts.mjs'))) return fallback
+    throw error
+  }
+}
+async function questionMaintainer(
+  services: Services,
+  opened: Opened,
+  operation: (action: string) => Promise<unknown>,
+): Promise<string | undefined> {
+  if (!services.deps.workflow?.pm) {
+    try {
+      return ((await operation('supervisor-maintainer')) as { login?: string }).login
+    } catch {
+      return
+    }
+  }
+  const path = join(opened.resolved.main, WAY_OF_WORKING)
+  const source = services.fs.existsSync(path)
+    ? services.fs.readFileSync(path).replace(/<!--[\s\S]*?-->|```[\s\S]*?```/g, '')
+    : ''
+  for (const key of ['code-host-assignee', 'default-assignee']) {
+    const match = new RegExp('^\\s*[-*]\\s*`' + key + '`\\s*:\\s*`([^`\\s]+)`', 'm').exec(source)
+    if (match) return match[1]
+  }
+  return undefined
+}
+function questionTransport(
+  injected: WorkflowHostDependencies['pm'],
+  operation: (action: string, data?: unknown) => Promise<unknown>,
+): Pick<QuestionHost, 'post' | 'comments'> {
+  return {
+    post: injected?.commentOnCard ?? (input => operation('comment-on-card', input)),
+    comments: injected?.listCardComments ?? (() => operation('list-card-comments')),
+  }
+}
+async function questionHost(services: Services, opened: Opened): Promise<QuestionHost> {
+  const { fs, deps } = services
+  const { resolved, request, runDir } = opened
+  const injected = deps.workflow?.pm
+  const operation = (action: string, data?: unknown) =>
+    workflowOperation(() => questionScriptDir(services, opened), resolved.main, {
+      action,
+      card: request.card,
+      data,
+    })
+  const maintainer = await questionMaintainer(services, opened, operation)
+  const clock = deps.workflow?.clock
+  return {
+    fs,
+    dir: runDir,
+    card: request.card,
+    ...(maintainer && { maintainer }),
+    now: clock?.now ?? Date.now,
+    sleep: clock?.sleep ?? (ms => new Promise(resolveSleep => setTimeout(resolveSleep, ms))),
+    ...questionTransport(injected, operation),
+  }
+}
+
 function supervisorHandler(services: Services, opened: Opened, event: SupervisorEvent) {
   const path = join(opened.runDir, 'events.jsonl')
   const max = opened.effective?.supervisor?.max ?? 3
@@ -646,8 +725,10 @@ function supervisorHandler(services: Services, opened: Opened, event: Supervisor
   const handle = createDirectiveHandler({
     stepKind: stepOf(opened.resolved, event.run.step).kind,
     budget: max - used,
-    allowed: ['retry', 'continue'],
+    allowed: ['retry', 'continue', 'ask-human'],
     apply: async value => {
+      if (value.do === 'ask-human')
+        await createQuestion(await questionHost(services, opened), event, value)
       directive = value
     },
     append: async value => {
@@ -768,6 +849,31 @@ async function supervisorAttempt(
   return state.directive()
 }
 
+async function answerSupervisor(
+  event: SupervisorEvent,
+  run: Launch,
+  opened: Opened,
+): Promise<unknown> {
+  const host = await questionHost(run.services, opened)
+  const question = readQuestion(host)!
+  const answer = await waitForAnswer(host, question)
+  if (!answer) return { do: 'park' }
+  const next = await runSupervisor(
+    {
+      ...event,
+      event: 'human-answer',
+      history: [...event.history, { event: 'human-answer', answer }],
+    },
+    run,
+    opened,
+  )
+  if (readQuestion(host)?.block !== question.block) return { do: 'park' }
+  if (next) await saveQuestionResult(host, question, next)
+  return next ?? { do: 'park' }
+}
+const isHumanQuestion = (directive: unknown): boolean =>
+  !!directive && typeof directive === 'object' && 'do' in directive && directive.do === 'ask-human'
+
 async function runSupervisor(
   event: SupervisorEvent,
   run: Launch,
@@ -781,9 +887,14 @@ async function runSupervisor(
     for (let attempt = 0; attempt <= input.retries; attempt++) {
       try {
         const directive = await supervisorAttempt(input, run, opened, { event, state })
+        if (isHumanQuestion(directive)) return await answerSupervisor(event, run, opened)
         if (directive) return directive
       } catch (error) {
-        if (isInterrupted()) throw error
+        if (
+          isInterrupted() ||
+          run.services.fs.existsSync(join(opened.runDir, 'supervisor-question.json'))
+        )
+          throw error
       }
     }
   } finally {
@@ -806,6 +917,47 @@ function supervisorOf(
     effective: opened.effective,
   }
   return event => runSupervisor(event, run, opened)
+}
+
+async function resumeQuestion(
+  config: RunCommandConfig,
+  opened: Opened,
+  services: Services,
+): Promise<boolean> {
+  if (!services.fs.existsSync(join(opened.runDir, 'supervisor-question.json'))) return true
+  const host = await questionHost(services, opened)
+  const question = readQuestion(host)!
+  if (question.resolved) return true
+  const answer = await waitForAnswer(host, question)
+  if (!answer) return false
+  const run: Launch = {
+    config,
+    resolved: opened.resolved,
+    services,
+    worktree: opened.worktree ?? opened.resolved.cwd,
+    effective: opened.effective,
+  }
+  const directive =
+    question.result ??
+    (await runSupervisor(
+      {
+        ...question.event,
+        event: 'human-answer',
+        history: [...question.event.history, { event: 'human-answer', answer }],
+      },
+      run,
+      opened,
+    ))
+  if (readQuestion(host)?.block !== question.block) return false
+  if (!directive) return false
+  await saveQuestionResult(host, question, directive)
+  const applied = await recoverSupervisorAction(
+    { files: services.fs, dir: opened.runDir },
+    question.event.run.step,
+    directive,
+  )
+  if (applied) await resolveQuestion(host, question)
+  return applied
 }
 
 function resumeCommand(request: RunWorkflowRequest): string {
@@ -1136,6 +1288,25 @@ function reportRunOutcome(opened: Opened, outcome: RunOutcome): void {
   })
 }
 
+async function finishQuestion(opened: Opened, services: Services): Promise<boolean> {
+  if (!services.fs.existsSync(join(opened.runDir, 'supervisor-question.json'))) return true
+  const host = await questionHost(services, opened)
+  const question = readQuestion(host)!
+  if (question.result) await resolveQuestion(host, question)
+  if (question.resolved) return true
+  console.log(`  Run: parked — no answer. Resume with: ${resumeCommand(opened.request)}`)
+  return false
+}
+
+const workflowSink = (config: RunCommandConfig) =>
+  createConsoleSink({
+    out: process.stdout,
+    err: process.stderr,
+    mode: config.output ?? 'live',
+    color: config.noColor !== true && process.env['NO_COLOR'] === undefined,
+    plain: config.verbose !== true,
+  })
+
 /** The steps, drawn on the run's console: the card line, one line per step outcome, the ending. */
 async function runOnConsole(
   config: RunCommandConfig,
@@ -1145,16 +1316,14 @@ async function runOnConsole(
 ): Promise<number> {
   const { fs } = services
   const { resolved, request, runDir } = opened
-  const sink = createConsoleSink({
-    out: process.stdout,
-    err: process.stderr,
-    mode: config.output ?? 'live',
-    color: config.noColor !== true && process.env['NO_COLOR'] === undefined,
-    plain: config.verbose !== true,
-  })
+  const sink = workflowSink(config)
   const restore = routeConsoleTo(sink)
   try {
     sink.event({ event: 'card-start', card: request.card, title: opened.title })
+    if (!(await resumeQuestion(config, opened, services))) {
+      console.log(`  Run: parked — no answer. Resume with: ${resumeCommand(request)}`)
+      return 1
+    }
     const outcome = await runSteps(
       {
         id: 'pair-run',
@@ -1179,6 +1348,7 @@ async function runOnConsole(
       runDir,
       telemetryOf(config, opened),
     )
+    if (!(await finishQuestion(opened, services))) return 1
     reportRunOutcome(opened, outcome)
     reportProcessFaults(outcome.faults)
     return exhaustedEnding(opened, outcome, sink, fs) ?? conclude(outcome, opened, sink)

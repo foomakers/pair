@@ -1,0 +1,204 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import type { FileSystemService } from '@pair/content-ops'
+import type { SupervisorEvent } from '@pair/workflows'
+
+export interface Question {
+  block: string
+  marker: string
+  createdAt: string
+  event: SupervisorEvent
+  directive: Record<string, unknown>
+  posted: boolean
+  answer?: string
+  resolved?: boolean
+  result?: unknown
+}
+
+export interface QuestionHost {
+  fs: FileSystemService
+  dir: string
+  card: string
+  maintainer?: string
+  now(): number
+  sleep(ms: number): Promise<void>
+  post(input: { id: string; marker: string; body: string }): Promise<unknown>
+  comments(input: { id: string }): Promise<unknown>
+}
+const file = (host: QuestionHost) => join(host.dir, 'supervisor-question.json')
+const blockFile = (host: QuestionHost) => join(host.dir, 'supervisor-question-block.json')
+export const readQuestion = (host: QuestionHost): Question | undefined => {
+  if (!host.fs.existsSync(file(host))) return undefined
+  const question = JSON.parse(host.fs.readFileSync(file(host))) as Question
+  const content = host.fs.readFileSync(blockFile(host))
+  const block = `supervisor-question-block.json@${createHash('sha256').update(content).digest('hex').slice(0, 12)}`
+  const frozen = JSON.parse(content) as Pick<Question, 'event' | 'directive' | 'createdAt'>
+  if (
+    question.block !== block ||
+    JSON.stringify([question.event, question.directive, question.createdAt]) !==
+      JSON.stringify([frozen.event, frozen.directive, frozen.createdAt])
+  )
+    throw new Error('supervisor-question-invalid')
+  return question
+}
+async function save(host: QuestionHost, question: Question) {
+  const path = file(host)
+  const temp = `${path}.${randomUUID()}.tmp`
+  await host.fs.writeFile(temp, JSON.stringify(question))
+  await host.fs.rename(temp, path)
+}
+export async function resolveQuestion(host: QuestionHost, question: Question) {
+  question.resolved = true
+  await save(host, question)
+}
+export async function saveQuestionResult(host: QuestionHost, question: Question, result: unknown) {
+  question.result = result
+  await save(host, question)
+}
+export async function createQuestion(
+  host: QuestionHost,
+  event: SupervisorEvent,
+  directive: Record<string, unknown>,
+) {
+  const createdAt = new Date(host.now()).toISOString()
+  const content = JSON.stringify({ event, directive, createdAt, nonce: randomUUID() })
+  const block = `supervisor-question-block.json@${createHash('sha256').update(content).digest('hex').slice(0, 12)}`
+  const question: Question = {
+    block,
+    marker: `<!-- pair-supervisor-question:${block} -->`,
+    createdAt,
+    event,
+    directive,
+    posted: false,
+  }
+  await host.fs.writeFile(blockFile(host), content)
+  await save(host, question)
+  await postQuestion(host, question)
+}
+async function postQuestion(host: QuestionHost, question: Question) {
+  if (question.posted) return
+  const template = {
+    schemaVersion: 1,
+    kind: 'maintainer-decision',
+    story: host.card,
+    block: question.block,
+    choice: 'decide',
+    reason: '<your answer>',
+  }
+  const body = `${question.marker}\n${String(question.directive['question'])}\nOptions: ${JSON.stringify(question.directive['options'] ?? [])}\nRecommendation: ${String(question.directive['recommend'] ?? '')}\nContext: ${String(question.directive['note'])}\nReply in a new comment:\n\`\`\`json\n${JSON.stringify(template, null, 2)}\n\`\`\``
+  await host.post({ id: host.card, marker: question.marker, body })
+  question.posted = true
+  await save(host, question)
+}
+function originalAuthor(
+  c: Record<string, unknown>,
+  host: QuestionHost,
+  question: Question,
+): boolean {
+  return (
+    !!host.maintainer &&
+    c['authorIsUser'] === true &&
+    c['performedViaApp'] !== true &&
+    typeof c['authorLogin'] === 'string' &&
+    c['authorLogin'].toLowerCase() === host.maintainer.toLowerCase() &&
+    typeof c['createdAt'] === 'string' &&
+    c['createdAt'] === c['updatedAt'] &&
+    Number.isFinite(Date.parse(c['createdAt'])) &&
+    Date.parse(c['createdAt']) >= Date.parse(question.createdAt)
+  )
+}
+const validScopeValues = (v: unknown, check: (s: string) => boolean) =>
+  Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'string' && x.trim() && check(x))
+const validScopePath = (x: string) =>
+  !x.startsWith('/') &&
+  !x.startsWith('-') &&
+  !x
+    .replace(/\/$/, '')
+    .split('/')
+    .some(s => !s || s === '.' || s === '..')
+const validScopeKey = (key: string) => key === 'paths' || key === 'acs'
+function validScope(s: unknown): boolean {
+  return s === undefined || validPresentScope(s)
+}
+function validPresentScope(s: unknown): boolean {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return false
+  const scope = s as Record<string, unknown>
+  if (!Object.keys(scope).length || !Object.keys(scope).every(validScopeKey)) return false
+  if (scope['acs'] !== undefined && !validScopeValues(scope['acs'], x => /^AC-[\w.-]+$/.test(x)))
+    return false
+  if (scope['paths'] !== undefined && !validScopeValues(scope['paths'], validScopePath))
+    return false
+  return true
+}
+const validStory = (story: unknown, card: string) =>
+  ['string', 'number'].includes(typeof story) && String(story).trim() === card
+function validDecision(
+  p: Record<string, unknown>,
+  host: QuestionHost,
+  question: Question,
+): boolean {
+  if (
+    Object.keys(p).some(
+      k => !['schemaVersion', 'kind', 'story', 'block', 'choice', 'reason', 'scope'].includes(k),
+    )
+  )
+    return false
+  if (!validScope(p['scope'])) return false
+  if (
+    p['schemaVersion'] !== 1 ||
+    p['kind'] !== 'maintainer-decision' ||
+    !validStory(p['story'], host.card) ||
+    p['block'] !== question.block
+  )
+    return false
+  return (
+    p['choice'] === 'decide' &&
+    typeof p['reason'] === 'string' &&
+    !!p['reason'].trim() &&
+    p['reason'].length <= 2000
+  )
+}
+function decision(body: string, host: QuestionHost, question: Question): string | undefined {
+  if (body.includes('<!-- pair')) return
+  const fences = [...body.matchAll(/```json[ \t]*\r?\n([\s\S]*?)```/g)]
+  if (fences.length !== 1) return
+  try {
+    const p = JSON.parse(fences[0]![1]!) as Record<string, unknown>
+    if (!p || Array.isArray(p) || !validDecision(p, host, question)) return
+    return (p['reason'] as string).trim()
+  } catch {
+    return
+  }
+}
+function answerOf(row: unknown, host: QuestionHost, question: Question): string | undefined {
+  if (!row || typeof row !== 'object') return
+  const c = row as Record<string, unknown>
+  if (!originalAuthor(c, host, question) || typeof c['body'] !== 'string') return
+  return decision(c['body'], host, question)
+}
+export async function waitForAnswer(
+  host: QuestionHost,
+  question: Question,
+): Promise<string | undefined> {
+  await postQuestion(host, question)
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const rows = await host.comments({ id: host.card })
+    if (Array.isArray(rows))
+      for (const row of rows) {
+        const answer = answerOf(row, host, question)
+        const event = answer ? { event: 'human-answer', answer } : { event: 'human-answer-ignored' }
+        const path = join(host.dir, 'events.jsonl')
+        await host.fs.writeFile(
+          path,
+          `${host.fs.existsSync(path) ? host.fs.readFileSync(path) : ''}${JSON.stringify(event)}\n`,
+        )
+        if (answer) {
+          question.answer = answer
+          await save(host, question)
+          return answer
+        }
+      }
+    if (attempt < 2) await host.sleep(1000)
+  }
+  return undefined
+}

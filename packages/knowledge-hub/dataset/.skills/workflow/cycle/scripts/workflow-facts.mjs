@@ -2,7 +2,7 @@
 import { basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bindHosts, HostError } from './host/index.mjs'
-import { prereqState } from './cycle-state.mjs'
+import { prereqState, resolveMaintainer } from './cycle-state.mjs'
 import { closeStory } from './cycle-merge.mjs'
 import { stateMapping } from './board-sync.mjs'
 
@@ -127,6 +127,10 @@ try {
     result = stateMapping(JSON.parse(raw))
   } else if (action === 'card-comment-support') {
     result = Object.hasOwn(host.pm, 'commentOnCard')
+  } else if (action === 'list-card-comments') {
+    result = host.pm.listCardComments({ id: card })
+  } else if (action === 'supervisor-maintainer') {
+    result = resolveMaintainer({ dir: process.cwd() })
   } else if (action === 'approval-notice' || action === 'comment-on-card') {
     const { marker, body } = JSON.parse(raw)
     result = host.pm.commentOnCard({ id: card, marker, body })
