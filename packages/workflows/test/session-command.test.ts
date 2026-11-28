@@ -15,11 +15,16 @@ import {
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { hostname, tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { acquireCardLock, acquireRunLock } from '../src/cli'
 import { next, record, start } from '../src/engine'
 import { runSteps } from '../src/host'
-import { openSession as openWorkflowSession, stopSession } from '../src/cli/session'
+import {
+  nextSession,
+  openSession as openWorkflowSession,
+  recordSession,
+  stopSession,
+} from '../src/cli/session'
 
 const repo = join(__dirname, '../../..')
 const script = '.claude/skills/pair-capability-workflow/scripts/workflow.mjs'
@@ -68,9 +73,11 @@ const files = {
   writeFile,
 }
 
+let fixture: string
 let main: string
 let runDir: string
 let worktree: string
+const sessionProject = () => ({ main, cwd: main, scriptDir: dirname(join(main, script)) })
 
 function write(path: string, value: string) {
   const file = join(main, path)
@@ -101,10 +108,10 @@ function commitFixture() {
   )
 }
 
-beforeEach(() => {
-  main = realpathSync(mkdtempSync(join(tmpdir(), 'pair-session-command-')))
-  runDir = join(main, '.pair/working/runs', runId)
-  worktree = join(main, 'worktrees', card)
+beforeAll(() => {
+  // Prepare the committed repository once, then give each test its own copy.
+  fixture = realpathSync(mkdtempSync(join(tmpdir(), 'pair-session-fixture-')))
+  main = fixture
   git('init', '-b', 'main')
   write('.gitignore', '/worktrees/\n/.pair/working/\n')
   write('pair.config.json', JSON.stringify({ worktreeRoot: 'worktrees' }))
@@ -131,7 +138,15 @@ beforeEach(() => {
   commitFixture()
 })
 
+beforeEach(() => {
+  main = realpathSync(mkdtempSync(join(tmpdir(), 'pair-session-command-')))
+  runDir = join(main, '.pair/working/runs', runId)
+  worktree = join(main, 'worktrees', card)
+  cpSync(fixture, main, { recursive: true })
+})
+
 afterEach(() => rmSync(main, { recursive: true, force: true }))
+afterAll(() => rmSync(fixture, { recursive: true, force: true }))
 
 function invoke(args: string[], input?: string, cwd = main) {
   return spawnSync(process.execPath, [join(main, script), ...args], {
@@ -153,7 +168,7 @@ function successful(args: string[], input?: string, cwd?: string): string {
   return result.stdout
 }
 
-function openSession(args: string[], cwd?: string) {
+function openSession(args: string[], cwd?: string): ['--lease', string] {
   const opened = JSON.parse(successful(args, undefined, cwd)) as {
     runId: string
     lease: string
@@ -183,7 +198,7 @@ it('#696 AC-8: validates and previews effective settings without opening a run',
   expect(git('worktree', 'list', '--porcelain')).not.toContain(`worktree ${worktree}\n`)
 })
 
-it.each([
+describe.each([
   { producer: 'claude', engine: 'claude', warnings: [] },
   {
     producer: 'claude',
@@ -200,28 +215,34 @@ it.each([
     ],
   },
 ])(
-  'R760-06 (#698 AC-5): reports resume warnings for $producer to $engine',
+  'R760-06 (#698 AC-5): resume warnings for $producer to $engine',
   ({ producer, engine, warnings }) => {
-    write(workflowFile, workflow.replace('    interactive: true', '    context: resume'))
-    write(
-      configFile,
-      `version: 1\nname: mine\ndefaults: { engine: ${producer} }\nsteps: { discuss: { engine: ${engine} } }\n`,
-    )
-
-    const validated = JSON.parse(successful(['validate', 'quick', '--config', 'mine']))
-    expect(validated).toMatchObject({
-      steps: [
-        { id: 'draft', settings: { engine: producer } },
-        { id: 'discuss', settings: { engine } },
-      ],
-      warnings,
+    beforeEach(() => {
+      write(workflowFile, workflow.replace('    interactive: true', '    context: resume'))
+      write(
+        configFile,
+        `version: 1\nname: mine\ndefaults: { engine: ${producer} }\nsteps: { discuss: { engine: ${engine} } }\n`,
+      )
     })
-    expect(existsSync(dirname(runDir))).toBe(false)
 
-    const started = JSON.parse(
-      successful(['start', 'quick', '--card', card, '--engine', producer, '--config', 'mine']),
-    )
-    expect(started.warnings).toEqual(validated.warnings)
+    it('validates with warnings before opening a run', () => {
+      expect(JSON.parse(successful(['validate', 'quick', '--config', 'mine']))).toMatchObject({
+        steps: [
+          { id: 'draft', settings: { engine: producer } },
+          { id: 'discuss', settings: { engine } },
+        ],
+        warnings,
+      })
+      expect(existsSync(dirname(runDir))).toBe(false)
+    })
+
+    it('starts with the expected warnings', () => {
+      git('worktree', 'add', '-b', branch, worktree, 'main')
+      const started = JSON.parse(
+        successful(['start', 'quick', '--card', card, '--engine', producer, '--config', 'mine']),
+      )
+      expect(started.warnings).toEqual(warnings)
+    })
   },
 )
 
@@ -606,18 +627,24 @@ it('#696 AC-1/AC-2/AC-5: advances a session run through the shipped script and r
 
 const draftHandoff = 'The draft covers two release notes.'
 
-function recordDraft(lease: string[], sessionId?: string, handoff = draftHandoff) {
-  expect(JSON.parse(successful(['next', runId, ...lease]))).toMatchObject({
+async function recordDraft(
+  [, token]: ['--lease', string],
+  sessionId?: string,
+  handoff = draftHandoff,
+) {
+  // Exercise the session APIs for setup and reserve CLI launches for the handoff assertions.
+  const run = { dir: runDir, files }
+  const project = sessionProject()
+  expect(await nextSession(project, run, token, {})).toMatchObject({
     ready: [{ id: 'draft', attempt: 1 }],
   })
-  const identity = sessionId === undefined ? [] : ['--session-id', sessionId]
-  successful(
-    ['record', runId, 'draft', ...lease, '--result', '-', ...identity],
-    fenced({ ...drafted, handoff }),
-  )
+  const file = join(runDir, 'draft-result.txt')
+  writeFileSync(file, fenced({ ...drafted, handoff }))
+  await recordSession(project, run, token, { step: 'draft', file, sessionId })
 }
 
 function startContextSession(context: 'resume' | 'handoff', interactive = false) {
+  git('worktree', 'add', '-b', branch, worktree, 'main')
   write(
     workflowFile,
     workflow
@@ -635,9 +662,9 @@ it.each([
   { context: 'main conversation', sessionId: 'conversation', interactive: true },
 ])(
   '#698 AC-4: continues the preceding $context in the same lease',
-  ({ sessionId, interactive }) => {
+  async ({ sessionId, interactive }) => {
     const lease = startContextSession('resume', interactive)
-    recordDraft(lease, sessionId)
+    await recordDraft(lease, sessionId)
 
     const { ready } = JSON.parse(successful(['next', runId, ...lease]))
     expect(ready).toMatchObject([
@@ -656,10 +683,10 @@ it.each([
   },
 )
 
-it('#698 AC-4: replaces an unavailable continuation with handoff on the same attempt', () => {
+it('#698 AC-4: replaces an unavailable continuation with handoff on the same attempt', async () => {
   const lease = startContextSession('resume')
   const sessionId = 'agent-draft-42'
-  recordDraft(lease, sessionId)
+  await recordDraft(lease, sessionId)
   expect(JSON.parse(successful(['next', runId, ...lease]))).toMatchObject({
     ready: [{ id: 'discuss', attempt: 1, resumeSessionId: sessionId }],
   })
@@ -685,10 +712,10 @@ it.each([
   { context: 'an interrupted attempt reopened under a new lease', reopen: true },
 ])(
   '#698 AC-4: falls back to handoff when $context',
-  ({ reopen }) => {
+  async ({ reopen }) => {
     const firstLease = startContextSession('resume')
     const sessionId = 'agent-draft-42'
-    recordDraft(firstLease, reopen ? sessionId : undefined)
+    await recordDraft(firstLease, reopen ? sessionId : undefined)
     if (reopen) {
       expect(JSON.parse(successful(['next', runId, ...firstLease]))).toMatchObject({
         ready: [{ id: 'discuss', attempt: 1, resumeSessionId: sessionId }],
@@ -714,9 +741,9 @@ it.each([
   20_000,
 )
 
-it('#698 AC-4 control: dispatches an explicit handoff without a fallback', () => {
+it('#698 AC-4 control: dispatches an explicit handoff without a fallback', async () => {
   const lease = startContextSession('handoff')
-  recordDraft(lease)
+  await recordDraft(lease)
 
   const { ready } = JSON.parse(successful(['next', runId, ...lease]))
   expect(ready).toMatchObject([
@@ -727,7 +754,7 @@ it('#698 AC-4 control: dispatches an explicit handoff without a fallback', () =>
 
 it.each(['handoff', 'resume'] as const)(
   'R760-02 (#698 AC-2): records rejected prose and continues from %s',
-  context => {
+  async context => {
     write(
       workflowFile,
       workflow.replace(
@@ -742,7 +769,7 @@ it.each(['handoff', 'resume'] as const)(
 `,
     )
     const lease = openSession(['start', 'quick', '--card', card, '--engine', 'codex'])
-    recordDraft(lease, 'agent-draft-42', 'See `release-notes.md` for the draft.')
+    await recordDraft(lease, 'agent-draft-42', 'See `release-notes.md` for the draft.')
     const advance = ['next', runId, ...lease]
     if (context === 'resume') {
       expect(JSON.parse(successful(advance))).toMatchObject({
@@ -767,7 +794,8 @@ it.each(['handoff', 'resume'] as const)(
   },
 )
 
-it('R760-05 (#698 AC-4): leaves handoff validation to the receiving engine', () => {
+it('R760-05 (#698 AC-4): leaves handoff validation to the receiving engine', async () => {
+  git('worktree', 'add', '-b', branch, worktree, 'main')
   write(workflowFile, workflow.replace('    interactive: true', '    context: resume'))
   write(
     configFile,
@@ -783,7 +811,7 @@ it('R760-05 (#698 AC-4): leaves handoff validation to the receiving engine', () 
     '--config',
     'mine',
   ])
-  recordDraft(claude, 'agent-draft-42', 'See `release-notes.md` for the draft.')
+  await recordDraft(claude, 'agent-draft-42', 'See `release-notes.md` for the draft.')
 
   const transfer = successful(['next', runId, ...claude])
   expect(JSON.parse(transfer)).toMatchObject({
@@ -792,7 +820,7 @@ it('R760-05 (#698 AC-4): leaves handoff validation to the receiving engine', () 
   })
   expect(JSON.parse(transfer).ready[0]).not.toHaveProperty('message')
   expect(transfer).not.toContain('release-notes.md')
-  successful(['stop', runId, ...claude])
+  await stopSession(main, { dir: runDir, files }, claude[1])
 
   const codex = openSession(['resume', runId, '--engine', 'codex'])
   expect(JSON.parse(successful(['next', runId, ...codex]))).toMatchObject({
@@ -1004,10 +1032,7 @@ it.each([
       const opened =
         n === 0
           ? JSON.parse(successful(['resume', runId, '--engine', 'codex']))
-          : await openWorkflowSession(
-              { main, cwd: main, scriptDir: dirname(join(main, script)) },
-              { runId, engine: 'codex' },
-            )
+          : await openWorkflowSession(sessionProject(), { runId, engine: 'codex' })
       expect(opened.status).toBe(disposition)
       const rows = readTelemetry()
       expect(rows).toEqual([
@@ -1081,22 +1106,19 @@ const readTelemetry = () =>
     .split('\n')
     .map(line => JSON.parse(line) as unknown)
 
-it('R764-10 (#674 AC-2/5): checks remaining skills when resuming under another engine', () => {
+it('R764-10 (#674 AC-2/5): checks remaining skills when resuming under another engine', async () => {
   const skillFile = (name: string) => `---\nname: ${name}\ndescription: Fixture skill\n---\n`
   git('worktree', 'add', '-b', branch, worktree, 'main')
   for (const name of ['completed-claude-skill', 'remaining-skill'])
     write(`worktrees/${card}/.claude/skills/${name}/SKILL.md`, skillFile(name))
-  write(
-    workflowFile,
-    namedWorkflow(
-      '  draft: { kind: generic, skill: completed-claude-skill }\n' +
-        '  discuss: { kind: generic, skill: remaining-skill }\n',
-    ),
+  const source = namedWorkflow(
+    '  draft: { kind: generic, skill: completed-claude-skill }\n' +
+      '  discuss: { kind: generic, skill: remaining-skill }\n',
   )
-  const lease = openSession(['start', 'quick', '--card', card, '--engine', 'claude'])
-  expect(advance(lease)).toMatchObject({ ready: [{ id: 'draft' }] })
-  successful(['record', runId, 'draft', ...lease, '--result', '-'], fenced(drafted))
-  successful(['stop', runId, ...lease])
+  const run = { dir: runDir, files }
+  await start(run, { file: join(main, workflowFile), text: source }, { card })
+  expect(await next(run)).toMatchObject({ ready: [{ id: 'draft' }] })
+  await record(run, 'draft', drafted, { host: 'session', engine: 'claude' })
   write(workflowFile, 'The authoring source changed.\n')
 
   const state = readRun('state.json')
