@@ -176,6 +176,18 @@ function watchExternalDependencies(
   }
 }
 
+function keepWaiting(prior: Map<string, BatchOutcome>, polling?: PoolInput<never, BatchOutcome>['polling']) {
+  return (id: string) => {
+    const result = prior.get(id)
+    return result === undefined || (polling?.keepsAlive?.(result) ?? true)
+  }
+}
+
+function makeExternal(deps: ReturnType<typeof trackDependencies>, external: ExternalDependencies | undefined,
+  prior: Map<string, BatchOutcome>, polling?: PoolInput<never, BatchOutcome>['polling']) {
+  return external && watchExternalDependencies(deps, { ...external, keepWaiting: keepWaiting(prior, polling) })
+}
+
 export async function scheduleWorkflowCards<T extends Schedulable>(
   cards: readonly T[],
   options: {
@@ -190,13 +202,7 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
   const { limit, polling } = options
   dependencyGraph(cards)
   const deps = trackDependencies(cards, prior, options.refreshDependencies)
-  const external = options.external && watchExternalDependencies(deps, {
-    ...options.external,
-    keepWaiting: id => {
-      const result = prior.get(id)
-      return result === undefined || (polling?.keepsAlive?.(result) ?? true)
-    },
-  })
+  const external = makeExternal(deps, options.external, prior, polling)
   if (external) await external.refresh()
   const blocked = (id: string) => [...deps.blocked(id), ...(external?.open(id) ?? [])]
   await runPool<T, BatchOutcome>({
@@ -487,6 +493,19 @@ function restartOutcome(
   return outcome
 }
 
+async function closedMemberOutcomes(
+  cards: readonly WorkflowCard[],
+  parked: Set<string>,
+  stateFor: ReturnType<typeof selectionScope>['stateFor'],
+  { configured, readMerged }: { configured: CardSelection | undefined; readMerged: WorkflowSelection['readMerged'] },
+) {
+  const retained = cards.filter(card => card.closed && (parked.has(card.id) || stateFor(card, configured).pastStatus))
+  const merged = new Set(await readMerged?.(retained.map(card => card.id)).catch(() => []) ?? [])
+  return new Map(retained.map(card => [card.id, merged.has(card.id)
+    ? { id: card.id, outcome: 'done' as const }
+    : { id: card.id, outcome: 'parked' as const, reason: 'closed without confirmed merge' }]))
+}
+
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
   const {
     request,
@@ -504,13 +523,10 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const invocationSelection = effectiveSelection(undefined, undefined, flags)
   const { stateFor, summary, members, parked } = selectionScope(input, resolved, configured, flags)
   const { order } = effectiveSelection(select, configured)
-  const retainedClosed = cards.filter(card => card.closed && (parked.has(card.id) || stateFor(card, configured).pastStatus))
-  const merged = new Set(await readMerged?.(retainedClosed.map(card => card.id)).catch(() => []) ?? [])
+  const closed = await closedMemberOutcomes(cards, parked, stateFor, { configured, readMerged })
   const candidates = selectCards(cards, order, card => {
-    if (retainedClosed.includes(card))
-      return merged.has(card.id)
-        ? { id: card.id, outcome: 'done' }
-        : { id: card.id, outcome: 'parked', reason: 'closed without confirmed merge' }
+    const retained = closed.get(card.id)
+    if (retained) return retained
     let cardSelection = configured
     if (tiered && !card.closed && card.error === undefined) {
       const outcome = batchConfiguration(input, resolved, runId, card)
