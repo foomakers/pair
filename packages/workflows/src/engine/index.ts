@@ -1057,6 +1057,52 @@ const agentOptionsOf = (step: Step) => ({
 const creditAwareBudget = (fault: Diagnosis, budget: number) =>
   isCreditExhausted(fault) ? 0 : budget
 
+function retryReturn(run: RunDirectory, state: RunStateFile, step: StepLaunch) {
+  const route = frozenWorkflow(run).steps.find(item => item.id === step.id)?.return
+  if (!route) return { limited: false, charge: {} }
+  return {
+    limited: (state.returns?.[step.id] ?? 0) >= route.max,
+    charge: chargeReturn(run, state, step.id),
+  }
+}
+
+function retryFix(state: RunStateFile, step: StepLaunch) {
+  const parent = step.id.split('/')[0]
+  const loop = state.loops?.[parent ?? '']
+  if (step.kind !== 'fix' || !parent || !loop?.validationReturn)
+    return { limited: false, charge: {} }
+  return {
+    limited: (loop.fixLaunches ?? 0) >= loop.max - 1,
+    charge: chargeFix(state, step.kind, { id: parent }),
+  }
+}
+
+function faultAttempts(
+  previous: StepRecord,
+  step: StepLaunch,
+  diagnosis: Diagnosis,
+  origin?: FaultAttempt['origin'],
+) {
+  return [
+    ...(previous.attempts ?? []),
+    {
+      ...diagnosis,
+      attempt: step.attempt,
+      origin,
+      ...(step.round !== undefined && { round: step.round }),
+    },
+  ]
+}
+
+function retryBudget(
+  limited: boolean,
+  diagnosis: Diagnosis,
+  previous: StepRecord,
+  step: StepLaunch,
+) {
+  return limited ? 0 : creditAwareBudget(diagnosis, previous.remainingRetries ?? step.retries ?? 0)
+}
+
 /** Keep process faults before moving on to the next launch or settling the step. */
 export async function recordFault(
   run: RunDirectory,
@@ -1068,31 +1114,16 @@ export async function recordFault(
   const previous = state.steps[step.id]
   if (previous?.state !== 'running' || previous.executions !== step.attempt)
     throw new Error(`cannot record a fault for inactive step ${step.id}`)
-  const { attempt, round } = step
-  const attempts = [
-    ...(previous.attempts ?? []),
-    {
-      ...diagnosis,
-      attempt,
-      origin,
-      ...(round !== undefined && { round }),
-    },
-  ]
-  const parent = step.id.includes('/') ? step.id.split('/')[0] : undefined
-  const loop = parent ? state.loops?.[parent] : undefined
-  const route = frozenWorkflow(run).steps.find(item => item.id === step.id)?.return
-  const limited =
-    (route !== undefined && (state.returns?.[step.id] ?? 0) >= route.max) ||
-    (step.kind === 'fix' && loop?.validationReturn && (loop.fixLaunches ?? 0) >= loop.max - 1)
-  const remaining = limited
-    ? 0
-    : creditAwareBudget(diagnosis, previous.remainingRetries ?? step.retries ?? 0)
+  const attempt = step.attempt
+  const attempts = faultAttempts(previous, step, diagnosis, origin)
+  const route = retryReturn(run, state, step)
+  const fix = retryFix(state, step)
+  const remaining = retryBudget(route.limited || fix.limited, diagnosis, previous, step)
   const executions = remaining > 0 ? attempt + 1 : attempt
   const remainingRetries = Math.max(remaining - 1, 0)
   await writeState(run, {
     ...state,
-    ...(remaining > 0 && route ? chargeReturn(run, state, step.id) : {}),
-    ...(remaining > 0 && parent && loop ? chargeFix(state, step.kind, { id: parent }) : {}),
+    ...(remaining > 0 ? { ...route.charge, ...fix.charge } : {}),
     steps: { ...state.steps, [step.id]: { ...previous, executions, attempts, remainingRetries } },
   })
   return remaining > 0 ? { ...step, attempt: executions } : undefined
