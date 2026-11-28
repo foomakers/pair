@@ -155,6 +155,74 @@ describe('when validation (#680 AC-6, AC-9)', () => {
   })
 })
 
+describe('risk condition warnings (#713 AC-5)', () => {
+  const validateRisk = (steps: string) =>
+    validate(wf(steps), 'quick.yaml', {
+      ...deps,
+      skillExists: () => true,
+      launchInputs: ['card', 'pr', 'head'],
+    })
+  const condition = (operator: string, label = 'risk:red') =>
+    `  guarded: { kind: gate, with: { checks: [head-unchanged] }, when: { ${operator}: [${label}] } }\n`
+  const classifier = (kind: string, option = '') =>
+    `  classifier: { kind: ${kind}${option}, escalate: { ${allStops} } }\n`
+
+  it.each(['has', 'lacks'])(
+    'warns without an earlier classifier for %s, without blocking',
+    operator => {
+      const result = validateRisk(condition(operator))
+      expect(result.errors).toEqual([])
+      expect(result.workflow).toBeDefined()
+      expect(result.warnings).toContainEqual(
+        expect.objectContaining({
+          key: 'steps.guarded.when',
+          problem: expect.stringMatching(/risk|classif/i),
+        }),
+      )
+    },
+  )
+
+  it.each(['review', 'refine-story'])('warns when earlier %s disables classification', kind => {
+    const result = validateRisk(classifier(kind, ', with: { classify: false }') + condition('has'))
+    expect(result.errors).toEqual([])
+    expect(result.warnings).toContainEqual(
+      expect.objectContaining({
+        key: 'steps.guarded.when',
+        problem: expect.stringMatching(/risk|classif/i),
+      }),
+    )
+  })
+
+  it('warns when a classifier only appears later', () => {
+    const result = validateRisk(condition('lacks') + classifier('classify'))
+    expect(result.errors).toEqual([])
+    expect(result.warnings).toContainEqual(
+      expect.objectContaining({
+        key: 'steps.guarded.when',
+        problem: expect.stringMatching(/risk|classif/i),
+      }),
+    )
+  })
+
+  it.each([
+    ['classify', ''],
+    ['review', ''],
+    ['review', ', with: { classify: true }'],
+    ['refine-story', ''],
+    ['refine-story', ', with: { classify: true }'],
+  ])('does not warn after %s %s', (kind, option) => {
+    const result = validateRisk(classifier(kind, option) + condition('has'))
+    expect(result.errors).toEqual([])
+    expect(result.warnings.filter(warning => warning.key === 'steps.guarded.when')).toEqual([])
+  })
+
+  it('does not warn for a non-risk label', () => {
+    const result = validateRisk(condition('has', 'cost:red'))
+    expect(result.errors).toEqual([])
+    expect(result.warnings.filter(warning => warning.key === 'steps.guarded.when')).toEqual([])
+  })
+})
+
 describe('escalation diagnostics (#728 AC-15)', () => {
   const implement = (rules: string) => `  implement:
     kind: implement

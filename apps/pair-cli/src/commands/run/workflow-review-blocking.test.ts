@@ -22,7 +22,14 @@ const IMPLEMENTED = fenced({
   head: HEAD,
 })
 const review = (findings: unknown[], verdict: string) =>
-  fenced({ status: 'ok', summary: 'reviewed', verdict, reviewedHead: HEAD, findings })
+  fenced({
+    status: 'ok',
+    summary: 'reviewed',
+    verdict,
+    reviewedHead: HEAD,
+    reportPath: '.pair/working/reviews/12/report.md',
+    findings,
+  })
 const QUICK = `version: 1
 name: quick
 steps:

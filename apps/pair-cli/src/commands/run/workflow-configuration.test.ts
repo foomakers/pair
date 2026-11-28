@@ -34,6 +34,7 @@ const REVIEWED = fenced({
   summary: 'approved',
   verdict: 'approved',
   reviewedHead: HEAD,
+  reportPath: '.pair/working/reviews/12/report.md',
   findings: [],
 })
 const QUICK = `version: 1

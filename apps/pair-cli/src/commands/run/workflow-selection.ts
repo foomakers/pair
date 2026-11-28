@@ -185,6 +185,11 @@ export async function readWorkflowPrHead(at: Platform, pr: number): Promise<stri
   return (await readPlatform<{ head: string }>(at, ['workflow-pr-head', '--ref', String(pr)])).head
 }
 
+export async function readWorkflowPrLabels(at: Platform, pr: number): Promise<readonly string[]> {
+  return (await readPlatform<{ labels: readonly string[] }>(at, ['pr-labels', '--ref', String(pr)]))
+    .labels
+}
+
 export function readWorkflowCard(at: Platform, card: string) {
   return readPlatform<Pick<WorkflowCard, 'body' | 'labels' | 'boardState' | 'boardError'>>(at, [
     'workflow-card',

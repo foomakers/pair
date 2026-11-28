@@ -3,9 +3,12 @@ import type { StepResult } from '../kinds'
 import { matches } from '../select'
 
 export interface ResultFacts {
+  readonly classify?: boolean
+  readonly riskFloor?: string | undefined
   readonly head?: string
   /** The adopted label family. An omitted family uses the default; null disables risk tags. */
   readonly riskTagFamily?: string | null
+  readonly pr?: { readonly labels: readonly string[] }
   readonly card?: {
     readonly boardStatus: string | null
     readonly labels: readonly string[]
@@ -14,7 +17,7 @@ export interface ResultFacts {
 }
 
 export const hasResultFacts = (kind: KindName): boolean =>
-  kind === 'implement' || kind === 'refine-story' || kind === 'plan-tasks'
+  kind === 'implement' || kind === 'refine-story' || kind === 'plan-tasks' || kind === 'classify'
 
 export const unconfirmed = (detail: string): StepResult => ({
   status: 'failed',
@@ -23,19 +26,21 @@ export const unconfirmed = (detail: string): StepResult => ({
   detail,
 })
 
-export function confirmResult(kind: KindName, result: StepResult, facts: ResultFacts): StepResult {
+export function confirmResult(
+  kind: KindName,
+  result: StepResult,
+  facts: ResultFacts,
+  prTarget = false,
+): StepResult {
   if (result.status !== 'ok' || !hasResultFacts(kind)) return result
-  if (kind === 'implement') {
-    return facts.head !== undefined && facts.head === result['head']
-      ? result
-      : mismatch('PR head', result['head'], facts.head)
-  }
+  if (kind === 'classify') return confirmClassification(result, facts, prTarget)
+  if (kind === 'implement') return confirmHead(result, facts.head)
   const card = facts.card
   if (card === undefined || card.boardStatus !== result['boardStatus'])
     return mismatch('boardStatus', result['boardStatus'], card?.boardStatus)
   const body = cleanBody(card.body)
   return kind === 'refine-story'
-    ? confirmRefinement(result, card, body, facts.riskTagFamily)
+    ? confirmRefinement(result, card, body, facts)
     : confirmTasks(result, body)
 }
 
@@ -50,18 +55,45 @@ const cleanBody = (body: string) =>
 
 const RISK_TIERS = ['green', 'yellow', 'red']
 
+function confirmHead(result: StepResult, head: string | undefined): StepResult {
+  return head !== undefined && head === result['head']
+    ? result
+    : mismatch('PR head', result['head'], head)
+}
+
+const belowRiskFloor = (tier: unknown, floor: string | undefined) =>
+  RISK_TIERS.indexOf(String(tier)) < RISK_TIERS.indexOf(floor ?? '')
+
+function confirmClassification(
+  result: StepResult,
+  facts: ResultFacts,
+  prTarget: boolean,
+): StepResult {
+  const floor = prTarget ? facts.riskFloor : undefined
+  if (belowRiskFloor(result['tier'], floor)) return mismatch('risk floor', floor, result['tier'])
+  const labels = (prTarget ? facts.pr : facts.card)?.labels
+  const family = facts.riskTagFamily === undefined ? 'risk' : facts.riskTagFamily
+  const observed =
+    family === null ? [] : (labels ?? []).filter(label => label.startsWith(`${family}:`))
+  return observed.length === 1 && observed[0] === `${family}:${result['tier']}`
+    ? result
+    : mismatch('riskTag', `${family}:${result['tier']}`, labels)
+}
+
 function confirmRefinement(
   result: StepResult,
   card: NonNullable<ResultFacts['card']>,
   body: string,
-  family: string | null = 'risk',
+  facts: ResultFacts,
 ): StepResult {
+  const family = facts.riskTagFamily === undefined ? 'risk' : facts.riskTagFamily
   const risk = result['riskTag']
   const observed =
     family === null
       ? []
       : RISK_TIERS.map(tier => `${family}:${tier}`).filter(tag => matches({ has: [tag] }, card))
-  if (observed.length !== 1 || risk !== observed[0]) return mismatch('riskTag', risk, card.labels)
+  if (facts.classify !== false && (observed.length !== 1 || risk !== observed[0]))
+    return mismatch('riskTag', risk, card.labels)
   const required = ['Acceptance Criteria', 'Technical Analysis', 'Assumptions']
   const missing = required.find(
     section => !body.split('\n').some(line => line.trimEnd() === `## ${section}`),

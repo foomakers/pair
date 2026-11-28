@@ -20,17 +20,23 @@ export const refineStory: StepKind = {
   inputs,
   outputs: {
     type: 'object',
-    required: ['boardStatus', 'riskTag', 'openQuestions'],
+    required: ['boardStatus', 'openQuestions'],
     properties: {
       boardStatus,
-      riskTag: { type: 'string', description: 'The risk label on the card.' },
+      riskTag: {
+        type: 'string',
+        description: 'The risk label on the card; required when classification is enabled.',
+      },
       openQuestions: { type: 'array', items: { type: 'string' } },
     },
   },
   with: {
     type: 'object',
     additionalProperties: false,
-    properties: { mode: { enum: ['interactive', 'autonomous'] } },
+    properties: {
+      mode: { enum: ['interactive', 'autonomous'] },
+      classify: { type: 'boolean', description: 'Run embedded classification. Default: true.' },
+    },
   },
   returns: { 'needs-decision': 'A question requires a product decision.' },
 }

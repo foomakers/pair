@@ -1,6 +1,7 @@
 /** The card facts a filter reads, at the moment it is evaluated. */
 export interface CardFacts {
   readonly labels: readonly string[]
+  readonly riskTagFamily?: string | null
   readonly status?: string
   /** The tracker could not read the status. Other card facts remain usable. */
   readonly statusError?: string
