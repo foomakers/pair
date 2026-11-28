@@ -370,6 +370,16 @@ describe('#701 AC-3 default workflow', () => {
     expect(lines.join('\n')).toContain('Available workflows:')
   })
 
+  it('F-23 identifies missing gate targets in workflow listings', async () => {
+    write('pair.config.json', '{}')
+    write(
+      '.pair/adoption/tech/workflows/delivery.yaml',
+      QUICK.replace('name: quick', 'name: delivery').replace('quality-gate', 'target:pr'),
+    )
+    expect(await run([], OK, {}, { readSelection })).toBe(0)
+    expect(lines.join('\n')).toMatch(/pair run delivery --card 627.*unknown gate target 'pr'/)
+  })
+
   it('F-21 lists the shipped Quick fallback without adopted workflows', async () => {
     write('pair.config.json', '{}')
     fs.rmSync(join(project, '.pair/adoption/tech/workflows'), { recursive: true, force: true })
