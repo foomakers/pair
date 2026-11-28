@@ -307,7 +307,7 @@ interface Plan {
   readonly readClosed: WorkflowSelection['readClosed']
   readonly readMerged: WorkflowSelection['readMerged']
   readonly readDependencies: WorkflowSelection['readDependencies']
-  readonly members: ReadonlyMap<string, string>
+  readonly members: ReadonlyMap<string, readonly string[]>
   readonly retained: (id: string) => boolean
 }
 
@@ -470,7 +470,7 @@ function selectionScope(
     summaryDirectory(request, runs, workflow, scope)
   const directory = directoryOf(selectedStatus(select, configured, flags))
   const summary = join(directory, 'summary.json')
-  const members = new Map<string, string>()
+  const members = new Map<string, readonly string[]>()
   const previous = priorFromSummary(fs, summary)
   const completed = new Set(previous.filter(isCompleted).map(card => card.id))
   const parked = new Set(previous.filter(card => card.outcome === 'parked').map(card => card.id))
@@ -481,7 +481,8 @@ function selectionScope(
     const scope = selectedStatus(select, cardSelection, flags)
     const memberDirectory = directoryOf(scope)
     const member = memberDirectory && memberPath(join(memberDirectory, 'members'), id)
-    if (member !== undefined) members.set(id, member)
+    const commonMember = memberPath(join(directory, 'members'), id)
+    if (member !== undefined) members.set(id, [member, commonMember])
     const run = runOf(id)
     const savedRun = { files: fs, dir: join(runs, runId(id)), workflow, main }
     const done =
@@ -491,7 +492,7 @@ function selectionScope(
       retainedMember(fs, savedRun, {
         id,
         workflow,
-        member,
+        member: fs.existsSync(commonMember) ? commonMember : member,
         completed: memberDirectory === directory && completed.has(id),
       })
     return { run, done, pastStatus }
@@ -944,9 +945,9 @@ async function driveBatch(input: BatchRequest, plan: Plan): Promise<number> {
   const intervalMs = 1000 * checkpointPollSeconds()
   // Save selection membership before a card can advance past its original status filter.
   for (const { id } of selected) {
-    const member = members.get(id)
-    if (member !== undefined && prior.get(id)?.outcome !== 'failed')
-      services.fs.mkdirSync(member, { recursive: true })
+    const paths = members.get(id)
+    if (paths !== undefined && prior.get(id)?.outcome !== 'failed')
+      for (const member of paths) services.fs.mkdirSync(member, { recursive: true })
   }
   const releases = new Set<() => void>()
   const sink = createConsoleSink({
