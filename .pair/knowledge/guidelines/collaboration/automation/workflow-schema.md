@@ -196,6 +196,12 @@ These schemas come from the workflow validator.
               "type": "boolean",
               "description": "Run this step in the session conversation. Headless runs park when they reach it. Defaults to the kind contract. Set it on loop children and included steps."
             },
+            "each": {
+              "enum": [
+                "cards"
+              ],
+              "description": "Run the step for each card from an earlier step."
+            },
             "context": {
               "enum": [
                 "fresh",

@@ -553,6 +553,37 @@ function plainStepErrors(
   ]
 }
 
+function eachErrors(
+  workflow: Workflow,
+  step: Step,
+  path: readonly string[],
+  cardsProduced: boolean,
+): WorkflowError[] {
+  const errors: WorkflowError[] = []
+  if (step.each !== undefined && (step.kind === 'loop' || !cardsProduced))
+    errors.push(
+      errorAt(workflow, [...path, 'each'], {
+        problem:
+          step.kind === 'loop'
+            ? 'each is not allowed on a loop'
+            : 'cards requires an earlier producer',
+        fix:
+          step.kind === 'loop'
+            ? 'remove each from the loop'
+            : 'put a step that produces cards earlier',
+      }),
+    )
+  for (const child of step.steps ?? [])
+    if (child.each !== undefined)
+      errors.push(
+        errorAt(workflow, [...path, 'steps', child.id, 'each'], {
+          problem: 'each is not allowed inside a loop',
+          fix: 'move the step outside the loop',
+        }),
+      )
+  return errors
+}
+
 function coherenceErrors(workflow: Workflow, deps: ValidationDeps): WorkflowError[] {
   const available = new Set(deps.launchInputs)
   const scope = { workflow, deps, available, optional: new Set<string>() }
@@ -594,7 +625,14 @@ function coherenceErrors(workflow: Workflow, deps: ValidationDeps): WorkflowErro
     exitInputs.forEach(input => available.add(input))
     return errors
   }
-  return workflow.steps.flatMap(step => checkStep(step, ['steps', step.id]))
+  let cardsProduced = false
+  return workflow.steps.flatMap(step => {
+    const path = ['steps', step.id]
+    const errors = [...eachErrors(workflow, step, path, cardsProduced), ...checkStep(step, path)]
+    if (step.kind !== 'loop' && fieldsOf(kindByName[step.kind].outputs).includes('cards'))
+      cardsProduced = true
+    return errors
+  })
 }
 
 function resumeRouteErrors(workflow: Workflow): WorkflowError[] {

@@ -255,6 +255,7 @@ export const stepSchema: JsonSchema = {
       description:
         'Run this step in the session conversation. Headless runs park when they reach it. Defaults to the kind contract. Set it on loop children and included steps.',
     },
+    each: { enum: ['cards'], description: 'Run the step for each card from an earlier step.' },
     context: {
       enum: CONTEXT_MODES,
       description:
@@ -449,6 +450,7 @@ export interface Step {
   readonly skill?: string
   readonly args?: Readonly<Record<string, string>>
   readonly interactive?: boolean
+  readonly each?: 'cards'
   readonly context?: ContextMode
   readonly prompt?: string
   readonly 'prompt-at'?: PromptPosition
