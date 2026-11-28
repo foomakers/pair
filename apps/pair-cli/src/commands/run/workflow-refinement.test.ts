@@ -263,7 +263,11 @@ describe('#701 F-02 retained batch membership', () => {
     expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
   })
 
-  it.each([{ root: '1' }, { filter: 'auto' }].flatMap(scope => [false, true].map(restart => ({ scope, restart }))))(
+  it.each(
+    [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
+      [false, true].map(restart => ({ scope, restart })),
+    ),
+  )(
     'F-14 retains legacy tier-scoped membership after interruption: %o',
     async ({ scope, restart }) => {
       write(
@@ -304,12 +308,17 @@ describe('#701 F-02 retained batch membership', () => {
       for (const dir of fs.readdirSync(runs))
         if (dir.name.startsWith('quick-selection-')) {
           const summary = join(runs, dir.name, 'summary.json')
-          if (fs.existsSync(summary)) fs.rmSync(join(runs, dir.name, 'members', 'card-9'), { force: true, recursive: true })
+          if (fs.existsSync(summary))
+            fs.rmSync(join(runs, dir.name, 'members', 'card-9'), { force: true, recursive: true })
           fs.rmSync(summary, { force: true })
         }
       closed = true
       launched = []
-      await handleRunCommand(parseRunCommand({ cwd: project, verbose: true, ...scope, restart }, ['quick']), fs, deps(parked, { readSelection }))
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, verbose: true, ...scope, restart }, ['quick']),
+        fs,
+        deps(parked, { readSelection }),
+      )
       expect(readMerged).toHaveBeenCalledWith(['9'])
       expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
     },

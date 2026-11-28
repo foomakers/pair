@@ -524,10 +524,13 @@ async function closedMemberOutcomes(
   {
     configured,
     readMerged,
-  }: { configured: CardSelection | undefined; readMerged: WorkflowSelection['readMerged'] },
+  }: {
+    configured: (card: WorkflowCard) => CardSelection | undefined
+    readMerged: WorkflowSelection['readMerged']
+  },
 ) {
   const retained = cards.filter(
-    card => card.closed && (parked.has(card.id) || stateFor(card, configured).pastStatus),
+    card => card.closed && (parked.has(card.id) || stateFor(card, configured(card)).pastStatus),
   )
   const merged = new Set((await readMerged?.(retained.map(card => card.id)).catch(() => [])) ?? [])
   return new Map(
@@ -547,6 +550,29 @@ function readBatchCards(
   return (deps.workflow?.readSelection ?? readWorkflowCards)({ fs, ...resolved }, request)
 }
 
+function closedSelection(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  configured: CardSelection | undefined,
+  card: WorkflowCard,
+) {
+  if (!usesTierLabels(resolved, input.request)) return configured
+  const runId = batchRunId(input.request, resolved.workflow.name)
+  return batchConfiguration(input, resolved, runId, card).plan?.configuration.select ?? configured
+}
+
+function closedOptions(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  configured: CardSelection | undefined,
+  readMerged: WorkflowSelection['readMerged'],
+) {
+  return {
+    configured: (card: WorkflowCard) => closedSelection(input, resolved, configured, card),
+    readMerged,
+  }
+}
+
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
   const { request } = input
   const { cards, assignee, readDependencies, readClosed, readMerged } = await readBatchCards(
@@ -562,7 +588,8 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const invocationSelection = effectiveSelection(undefined, undefined, flags)
   const scope = selectionScope(input, resolved, configured, flags)
   const { stateFor, summary, members, parked, retained } = scope
-  const closed = await closedMemberOutcomes(cards, parked, stateFor, { configured, readMerged })
+  const options = closedOptions(input, resolved, configured, readMerged)
+  const closed = await closedMemberOutcomes(cards, parked, stateFor, options)
   const candidates = selectCards(cards, effectiveSelection(select, configured).order, card => {
     const retained = closed.get(card.id)
     if (retained) return retained
