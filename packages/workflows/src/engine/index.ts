@@ -2026,7 +2026,6 @@ export async function record(
   outputOrOptions?: string | RecordOptions,
 ): Promise<StepResult> {
   const options = recordOptions(outputOrOptions)
-  const { output, invalidatePendingSuccess } = options
   const state = requireState(run)
   const previous = state.steps[stepId]
   checkAttempt(stepId, previous, options.attempt)
@@ -2034,7 +2033,7 @@ export async function record(
   const kind = kindByName[step.kind]
   const settled = reviewOrigins(step, boundedHandoff(settle(kind, result)), state)
   const round = childId === undefined ? undefined : loopRound(state, outer)
-  await writeResult(run, resultDir(run, stepId, round), settled, output)
+  await writeResult(run, resultDir(run, stepId, round), settled, options.output)
   const { status } = settled
   const outputs = Object.fromEntries(
     fieldsOf(kind.outputs)
@@ -2047,7 +2046,7 @@ export async function record(
     ...(findingCounts !== undefined && { findingCounts }),
     ...executionOf(previous?.pendingSuccess === undefined ? options : previous),
     ...fallbackOf(previous),
-    ...retryAfter(status, previous, invalidatePendingSuccess),
+    ...retryAfter(status, previous, options.invalidatePendingSuccess),
   }
   const directive = await superviseOutcome(run, state, stepId, settled)
   const requestedAction = supervisorAction(directive, step)
