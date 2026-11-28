@@ -2173,7 +2173,7 @@ steps:
   expect(await run(['approvals'], OK, {}, { readSelection })).toBe(0)
   expect(states('approvals-627')).toMatchObject({ approval: 'needs-decision' })
   status = 'Review'
-  expect(await run(['approvals'], OK, { approve: '627' }, { readSelection })).toBe(0)
+  expect(await run(['approvals'], OK, {}, { readSelection })).toBe(0)
   expect(states('approvals-627')).toMatchObject({ approval: 'ok' })
 })
 
