@@ -2134,6 +2134,49 @@ steps:
   },
 )
 
+it('#701 F-10 answers a parked approval after the card enters Review', async () => {
+  write(
+    '.pair/adoption/tech/workflows/approvals.yaml',
+    `version: 1
+name: approvals
+select: { filter: { status: [Ready] } }
+steps:
+  approval: { kind: approval }
+`,
+  )
+  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  hostProcess.mockImplementation(async (_bin, args) => {
+    if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
+    if (args[1] === 'approval-answers')
+      return success(
+        JSON.stringify([{ verdict: 'approved', login: 'maintainer', channel: 'flag' }]),
+      )
+    return success('{}')
+  })
+  let status = 'Ready'
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: [
+      {
+        id: '627',
+        title: 'Story',
+        body: '',
+        labels: [],
+        assignees: [],
+        status,
+        boardState: status,
+        closed: false,
+        prerequisites: [],
+      },
+    ],
+  })
+  expect(await run(['approvals'], OK, {}, { readSelection })).toBe(0)
+  expect(states('approvals-627')).toMatchObject({ approval: 'needs-decision' })
+  status = 'Review'
+  expect(await run(['approvals'], OK, { approve: '627' }, { readSelection })).toBe(0)
+  expect(states('approvals-627')).toMatchObject({ approval: 'ok' })
+})
+
 it.each([
   'unchanged',
   'moved',
