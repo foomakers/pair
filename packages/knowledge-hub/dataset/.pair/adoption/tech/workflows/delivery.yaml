@@ -13,6 +13,10 @@ steps:
     alias: build
     gates: [target:pr]
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  classify:
+    kind: classify
+    alias: judge
+    escalate: { blocked: stop }
   rounds:
     kind: loop
     until: review
@@ -22,6 +26,7 @@ steps:
       review:
         kind: review
         alias: judge
+        with: { classify: false }
         escalate: { failed: continue, blocked: stop, needs-decision: stop }
       fix:
         kind: fix
@@ -31,6 +36,7 @@ steps:
   final-review:
     kind: review
     alias: judge
+    with: { classify: false }
     when: { output: rounds.status, is: [exhausted] }
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
   checks:

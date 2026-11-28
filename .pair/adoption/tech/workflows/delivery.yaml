@@ -9,6 +9,10 @@ steps:
     kind: implement
     alias: build
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  classify:
+    kind: classify
+    alias: judge
+    escalate: { blocked: stop }
   review-rounds:
     kind: loop
     until: review
@@ -18,7 +22,7 @@ steps:
       review:
         kind: review
         alias: judge
-        with: { publication: first-and-approved }
+        with: { publication: first-and-approved, classify: false }
         escalate: { failed: continue, blocked: stop, needs-decision: stop }
       fix:
         kind: fix
@@ -28,7 +32,7 @@ steps:
   final-review:
     kind: review
     alias: judge
-    with: { publication: first-and-approved }
+    with: { publication: first-and-approved, classify: false }
     when: { output: review-rounds.status, is: [exhausted] }
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
   gate:
