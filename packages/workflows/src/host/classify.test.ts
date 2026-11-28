@@ -314,19 +314,25 @@ steps:
   expect(performed).toEqual(['red-gate'])
 })
 
-it('#713 F12 completes a review without risk conditions when labels are unavailable', async () => {
+it.each([
+  ['no label condition', ''],
+  ['ordinary label after review', '  release: { kind: gate, when: { has: [release] }, with: { gates: [quality-gate] } }\n'],
+  ['completed risk condition', ''],
+])('#713 F12 completes with %s when PR labels are unavailable', async (scenario, after) => {
   const files = createMemoryFiles()
   const text = `version: 1
 name: quick
 steps:
   implement: { kind: implement, state: none }
-  review: { kind: review }
-`
+  ${scenario === 'completed risk condition' ? 'prior: { kind: gate, when: { has: [risk:yellow] }, with: { gates: [quality-gate] } }\n  ' : ''}review: { kind: review }
+${after}`
   await start({ dir, files }, { text, file: 'quick.yaml' }, { card: '713' })
   const host: WorkflowHost = {
     files,
     style: 'instruction',
     isSafeText: () => true,
+    card: async () => ({ labels: ['risk:yellow', 'release'] }),
+    perform: async () => ({ status: 'ok', summary: 'Passed' }),
     async readPrRiskFloor() {
       throw new Error('offline')
     },
