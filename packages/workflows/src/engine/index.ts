@@ -2242,20 +2242,9 @@ export async function record(
     progress,
     options,
   })
-  await writeState(
-    run,
-    applyReturn(
-      frozenWorkflow(run),
-      recordedProgress(
-        updated,
-        progress,
-        outputs,
-        countsHistory(state, stepId, round, findingCounts),
-      ),
-      step,
-      settled,
-    ),
-  )
+  const counts = countsHistory(state, stepId, round, findingCounts)
+  const recorded = recordedProgress(updated, progress, outputs, counts)
+  await writeState(run, applyReturn(frozenWorkflow(run), recorded, step, settled))
   observeEscalation(run, { id: stepId, round }, step, settled)
   observeExhaustion(run, progress)
   return settled
