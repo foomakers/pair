@@ -1668,7 +1668,7 @@ async function superviseOutcome(
   state: RunStateFile,
   step: string,
   result: StepResult,
-): Promise<void> {
+): Promise<unknown> {
   const workflow = frozenWorkflow(run)
   if (!run.supervise || !workflow.supervisor?.on.includes(result.status)) return
   const path = join(run.dir, 'events.jsonl')
@@ -1693,7 +1693,9 @@ async function superviseOutcome(
   }
   await run.files.writeFile(path, `${content}${JSON.stringify(event)}\n`)
   const directive = await run.supervise(event)
-  await run.files.writeFile(path, `${run.files.readFileSync(path)}${JSON.stringify(directive)}\n`)
+  if (directive !== undefined)
+    await run.files.writeFile(path, `${run.files.readFileSync(path)}${JSON.stringify(directive)}\n`)
+  return directive
 }
 
 function reviewFindingCounts(
@@ -1734,6 +1736,37 @@ function reviewOrigins(step: Step, result: StepResult, state: RunStateFile): Ste
       ...one,
       origin: Array.isArray(prior) && prior.some(old => old.id === one.id) ? 'carried' : 'new',
     })),
+  }
+}
+
+function supervisorAction(directive: unknown, step: Step): 'retry' | 'continue' | undefined {
+  if (typeof directive !== 'object' || directive === null || !('do' in directive)) return
+  if (directive.do === 'continue' && ['review', 'gate', 'approval'].includes(step.kind)) return
+  if (directive.do === 'retry' || directive.do === 'continue') return directive.do
+  return undefined
+}
+
+function applySupervisorAction(
+  progress: Progress,
+  stepId: string,
+  entry: StepRecord,
+  action: ReturnType<typeof supervisorAction>,
+) {
+  if (action)
+    progress.steps[stepId] = { ...entry, state: action === 'retry' ? 'pending' : 'skipped' }
+}
+
+function recordedProgress(
+  state: RunStateFile,
+  { steps, loops }: Progress,
+  outputs: StepRecord['outputs'],
+  counts: RunStateFile['findingCounts'],
+): RunStateFile {
+  return {
+    ...state,
+    steps,
+    ...(counts !== undefined && { findingCounts: counts }),
+    ...(loops !== undefined && { loops, latest: mergeOutputs(state.latest, outputs) }),
   }
 }
 
@@ -1780,16 +1813,13 @@ export async function record(
           { ...state.steps, [stepId]: entry },
         )
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
-  const { steps, loops } = progress
-  const counts = countsHistory(state, stepId, round, findingCounts)
-  await superviseOutcome(run, state, stepId, settled)
-  await writeState(run, {
-    ...state,
-    steps,
-    ...(counts !== undefined && { findingCounts: counts }),
-    ...(loops !== undefined && { loops, latest: mergeOutputs(state.latest, outputs) }),
-  })
-  observeEscalation(run, { id: stepId, round }, step, settled)
+  const action = supervisorAction(await superviseOutcome(run, state, stepId, settled), step)
+  applySupervisorAction(progress, stepId, entry, action)
+  await writeState(
+    run,
+    recordedProgress(state, progress, outputs, countsHistory(state, stepId, round, findingCounts)),
+  )
+  if (!action) observeEscalation(run, { id: stepId, round }, step, settled)
   observeExhaustion(run, progress)
   return settled
 }

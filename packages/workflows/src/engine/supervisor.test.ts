@@ -85,6 +85,44 @@ describe('#737 T-2: supervisor before escalation and durable history', () => {
 })
 
 describe('#737 T-2: intervention boundaries', () => {
+  it('keeps history valid when supervision returns no directive', async () => {
+    const supervise = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ do: 'park', note: 'stop' })
+    const run = { dir, files: createMemoryFiles(), supervise } satisfies RunDirectory
+    await start(run, source, { card: '737' })
+    await next(run)
+    await record(run, 'build', blocked)
+    const history = run.files
+      .readFileSync(`${dir}/events.jsonl`)
+      .trim()
+      .split('\n')
+      .map(line => JSON.parse(line))
+    await start(run, source, { card: '737' })
+    await next(run)
+    await record(run, 'build', blocked)
+    expect(supervise.mock.calls[1]?.[0].history).toEqual(history)
+  })
+
+  it('persists the event before invoking the supervisor', async () => {
+    const files = createMemoryFiles()
+    let persisted: unknown
+    const run: RunDirectory = {
+      dir,
+      files,
+      supervise: async event => {
+        persisted = JSON.parse(files.readFileSync(`${dir}/events.jsonl`).trim())
+        expect(persisted).toEqual(event)
+        return { do: 'retry', note: 'fixed' }
+      },
+    }
+    await start(run, source, { card: '737' })
+    await next(run)
+    await record(run, 'build', blocked)
+    expect(persisted).toMatchObject({ event: 'blocked', diagnosis: blocked })
+  })
+
   it('does not apply stop escalation while the supervisor is intervening', async () => {
     const files = createMemoryFiles()
     let during: string | undefined
@@ -121,5 +159,67 @@ describe('#737 T-2: intervention boundaries', () => {
     await next(run)
     await record(run, 'build', blocked)
     expect(supervise.mock.calls[1]?.[0].history).toContainEqual(intervening)
+  })
+})
+
+describe('#737 T-2: apply supervisor directives before escalation', () => {
+  const twoSteps = {
+    ...source,
+    text: `${source.text}  later: { kind: implement }\n`,
+  }
+
+  it('retries the blocked step instead of applying stop escalation', async () => {
+    const observeOutcome = vi.fn()
+    const run = {
+      dir,
+      files: createMemoryFiles(),
+      supervise: async () => ({ do: 'retry', note: 'fixed' }),
+      observeOutcome,
+    } satisfies RunDirectory
+    await start(run, twoSteps, { card: '737' })
+    await next(run)
+    await record(run, 'build', blocked)
+
+    expect((await next(run)).ready[0]).toMatchObject({ id: 'build', attempt: 2 })
+    expect(observeOutcome).not.toHaveBeenCalled()
+  })
+
+  it('continues to the next step instead of applying stop escalation', async () => {
+    const observeOutcome = vi.fn()
+    const run = {
+      dir,
+      files: createMemoryFiles(),
+      supervise: async () => ({ do: 'continue', note: 'proceed' }),
+      observeOutcome,
+    } satisfies RunDirectory
+    await start(run, twoSteps, { card: '737' })
+    await next(run)
+    await record(run, 'build', blocked)
+
+    expect((await next(run)).ready[0]?.id).toBe('later')
+    expect(observeOutcome).not.toHaveBeenCalled()
+  })
+
+  it.each(['review', 'gate', 'approval'])('refuses to skip a %s step', async kind => {
+    const protectedSource = {
+      ...source,
+      text:
+        source.text.replace(
+          'kind: implement',
+          `kind: ${kind}${kind === 'gate' ? '\n    with: { checks: [head-unchanged] }' : ''}`,
+        ) + '  later: { kind: implement }\n',
+    }
+    const observeOutcome = vi.fn()
+    const run = {
+      dir,
+      files: createMemoryFiles(),
+      supervise: async () => ({ do: 'continue', note: 'proceed' }),
+      observeOutcome,
+    } satisfies RunDirectory
+    await start(run, protectedSource, { card: '737' })
+    await next(run)
+    await record(run, 'build', blocked)
+    expect((await next(run)).ready.some(step => step.id === 'later')).toBe(false)
+    expect(observeOutcome).toHaveBeenCalled()
   })
 })
