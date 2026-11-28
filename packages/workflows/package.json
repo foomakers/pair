@@ -22,9 +22,9 @@
       "require": "./dist/worktree/index.js"
     },
     "./supervisor": {
-      "types": "./dist/supervisor/mcp.d.ts",
-      "import": "./dist/supervisor/mcp.js",
-      "require": "./dist/supervisor/mcp.js"
+      "types": "./dist/cli/supervisor/mcp.d.ts",
+      "import": "./dist/cli/supervisor/mcp.js",
+      "require": "./dist/cli/supervisor/mcp.js"
     }
   },
   "scripts": {

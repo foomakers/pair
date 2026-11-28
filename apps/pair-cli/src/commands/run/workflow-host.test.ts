@@ -593,6 +593,93 @@ steps:
     }
   }
 
+  it('#737 AC-10 records supervisor consumption and includes it in run totals', async () => {
+    setup()
+    let parentCalls = 0
+    const usage = (input: number, output: number) => ({
+      input_tokens: input,
+      cache_creation_input_tokens: 0,
+      cache_read_input_tokens: 0,
+      output_tokens: output,
+    })
+    await run(['quick'], {}, { telemetry: true }, {
+      runIteration: async input => {
+        if (input.promptText.includes('my-skill')) {
+          input.onEvent?.({ type: 'result', subtype: 'success', result: 'repairing', usage: usage(70, 7) })
+          await callRetry(input, 'claude')
+        } else {
+          input.onEvent?.({ type: 'result', subtype: 'success', result: ++parentCalls === 1 ? blocked : IMPLEMENTED, usage: usage(10, 1) })
+        }
+        return { outcome: 'success', detail: 'terminal event: success' }
+      },
+    })
+    expect(states()['implement']).toBe('ok')
+    const records = fs.readFileSync(join(runDir(), 'telemetry.jsonl')).trim().split('\n').map(line => JSON.parse(line))
+    const interventions = records.filter(row => row.directive?.do === 'retry')
+    expect.soft(interventions).toHaveLength(1)
+    expect.soft(interventions[0]).toMatchObject({
+      directive: { do: 'retry' },
+      tokens: { read: { value: 70, source: 'measured' }, cached: { value: 0, source: 'measured' }, written: { value: 7, source: 'measured' } },
+    })
+    expect.soft(interventions[0]?.durationMs).toBeGreaterThan(0)
+    expect(records.at(-1)).toMatchObject({
+      type: 'run',
+      tokens: { read: { value: 90, source: 'measured' }, cached: { value: 0, source: 'measured' }, written: { value: 9, source: 'measured' } },
+    })
+  })
+
+  it('#737 AC-10 accounts for a thrown supervisor launch before its retry', async () => {
+    setup()
+    let parentCalls = 0
+    let supervisorCalls = 0
+    await run(['quick'], {}, { telemetry: true }, {
+      runIteration: async input => {
+        const supervisor = input.promptText.includes('my-skill')
+        const count = supervisor ? ++supervisorCalls : ++parentCalls
+        const value = supervisor ? (count === 1 ? 30 : 70) : 10
+        input.onEvent?.({ type: 'result', subtype: 'success', result: supervisor ? 'working' : count === 1 ? blocked : IMPLEMENTED,
+          usage: { input_tokens: value, output_tokens: value / 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } })
+        if (supervisor && count === 1) throw new Error('launch crashed')
+        if (supervisor) await callRetry(input, 'claude')
+        return { outcome: 'success', detail: 'terminal event: success' }
+      },
+    })
+    expect(supervisorCalls).toBe(2)
+    expect(states()['implement']).toBe('ok')
+    const records = fs.readFileSync(join(runDir(), 'telemetry.jsonl')).trim().split('\n').map(line => JSON.parse(line))
+    const supervisors = records.filter(row => row.type === 'supervisor')
+    expect.soft(supervisors).toHaveLength(2)
+    expect.soft(supervisors.map(row => row.tokens.read.value)).toEqual([30, 70])
+    expect(records.at(-1)).toMatchObject({ type: 'run', tokens: { read: { value: 120 }, written: { value: 12 } } })
+  })
+
+  it('#737 AC-10 accounts for every supervisor workflow step without leaking directive text', async () => {
+    setup()
+    write('.pair/adoption/tech/workflows/supervisor.yaml', 'version: 1\nname: supervisor\nsteps:\n  inspect: { kind: generic, skill: my-skill }\n  repair: { kind: generic, skill: repair-skill }\n')
+    write('.claude/skills/repair-skill/SKILL.md', '# repair\n')
+    let parentCalls = 0
+    const secret = 'private-credential-example-737'
+    await run(['quick'], {}, { telemetry: true }, {
+      runIteration: async input => {
+        const inspect = input.promptText.includes('my-skill')
+        const repair = input.promptText.includes('repair-skill')
+        const value = inspect ? 30 : repair ? 70 : 10
+        const result = inspect ? fenced({ status: 'ok', summary: 'inspected' }) : repair ? 'repairing' : ++parentCalls === 1 ? blocked : IMPLEMENTED
+        input.onEvent?.({ type: 'result', subtype: 'success', result, usage: { input_tokens: value, output_tokens: value / 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } })
+        if (repair) await callRetry(input, 'claude', 'retry', { prompt: secret, note: secret })
+        return { outcome: 'success', detail: 'terminal event: success' }
+      },
+    })
+    expect(states()['implement']).toBe('ok')
+    const text = fs.readFileSync(join(runDir(), 'telemetry.jsonl'))
+    const records = text.trim().split('\n').map(line => JSON.parse(line))
+    const supervisors = records.filter(row => row.type === 'supervisor')
+    expect.soft(supervisors.reduce((sum, row) => sum + row.tokens.read.value, 0)).toBe(100)
+    expect.soft(supervisors.some(row => row.directive?.do === 'retry')).toBe(true)
+    expect.soft(text).not.toContain(secret)
+    expect(records.at(-1)).toMatchObject({ type: 'run', tokens: { read: { value: 120 }, written: { value: 12 } } })
+  })
+
   it('posts a marker question when ask-human is applied (#737 AC-4)', async () => {
     setup()
     write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')

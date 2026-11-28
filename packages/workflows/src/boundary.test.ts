@@ -6,6 +6,24 @@ const HOST_ADAPTER = /^(?:cli|worktree)(?:\/|$)/
 
 const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)['"]([^'"]+)['"]/g
 
+function allowSupervisorImports(path: string, isTest: boolean, allowed: Set<string>): void {
+  if (!path.startsWith('cli/supervisor/')) return
+  for (const dependency of [
+    'node:fs/promises',
+    'node:net',
+    'node:os',
+    'node:readline',
+    '@modelcontextprotocol/sdk/server/index.js',
+    '@modelcontextprotocol/sdk/server/stdio.js',
+    '@modelcontextprotocol/sdk/types.js',
+  ])
+    allowed.add(dependency)
+  if (isTest) {
+    allowed.add('@modelcontextprotocol/sdk/client/index.js')
+    allowed.add('@modelcontextprotocol/sdk/client/stdio.js')
+  }
+}
+
 /** Every import of `source` (a file at `path`, relative to `src/`) the boundary forbids. */
 function forbiddenImports(path: string, source: string): string[] {
   const isTest = path.endsWith('.test.ts')
@@ -13,6 +31,7 @@ function forbiddenImports(path: string, source: string): string[] {
   const allowed = new Set(ALLOWED)
   if (isTest) allowed.add('vitest')
   if (isHost) allowed.add('node:fs')
+  allowSupervisorImports(path, isTest, allowed)
   if (['cli/card-lock.ts', 'cli/lock-holder.ts', 'cli/run-lock.ts'].includes(path))
     allowed.add('node:os')
   if (path === 'cli/session-files.ts') allowed.add('node:fs/promises')
