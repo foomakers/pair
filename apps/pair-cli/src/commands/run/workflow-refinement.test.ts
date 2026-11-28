@@ -216,6 +216,14 @@ describe('#701 AC-3 default workflow', () => {
     expect(lines.join('\n')).toContain('Dry run: 627')
   })
 
+  it('F-11 forwards and validates parallelism for the default workflow', async () => {
+    write('pair.config.json', JSON.stringify({ defaultWorkflow: 'quick' }))
+    const command = parseRunCommand({ cwd: project, root: '100', parallel: '3', dryRun: true }, [])
+    expect(await handleRunCommand(command, fs, deps(OK, { readSelection }))).toBe(0)
+    expect(lines.join('\n')).toContain('parallel 3')
+    expect(() => parseRunCommand({ root: '100', parallel: '0' }, [])).toThrow(/parallel/)
+  })
+
   it('F-03 lists workflows for an unnamed run without a default', async () => {
     write('pair.config.json', '{}')
     const command = parseRunCommand({ cwd: project }, [])
