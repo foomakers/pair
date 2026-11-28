@@ -697,6 +697,25 @@ steps:
     },
   )
 
+  it('preserves granted rounds across batch reconfiguration (#761)', async () => {
+    const run = await opened()
+    for (let round = 0; round < 2; round++) {
+      await next(run)
+      await record(run, 'rounds/review', failedReview)
+      await next(run)
+      await record(run, 'rounds/fix', fixed)
+    }
+    await start(run, source, { card: '627', moreRounds: 5 })
+    const configuration = {
+      text: 'version: 1\nname: c\ndefaults: { engine: codex }\nsteps: { rounds: { max: 2 } }\n',
+    }
+    await start(run, source, { card: '627', configuration, reconfigure: true })
+    expect(stateOf(run).loops.rounds.max).toBe(7)
+    expect((await next(run)).ready[0]).toMatchObject({ id: 'rounds/review', round: 3 })
+    await record(run, 'rounds/review', failedReview)
+    expect((await next(run)).ready[0]).toMatchObject({ id: 'rounds/fix', round: 3 })
+  })
+
   it('increments attempts across rounds and grants (#670-telemetry-attempt)', async () => {
     const run = await opened()
     for (let attempt = 1; attempt <= 3; attempt++) {
@@ -1268,4 +1287,118 @@ steps:
     id: 'gate',
     inputs: { reviewedHead: repaired },
   })
+})
+
+describe('declarative loop exit', () => {
+  it('gives a granted convergence window its own baseline (#761)', async () => {
+    const run = {
+      ...open(),
+      evaluateUntil: async ({ history }: { history: readonly unknown[] }) => history.length >= 3,
+    }
+    const source = {
+      file: 'workflows/quick.yaml',
+      text: `version: 1
+name: quick
+steps:
+  rounds:
+    kind: loop
+    until:
+      step: review
+      condition:
+        - prompt: Escalate after four reviews with the same blocking finding count.
+          do: escalate
+      max: 9
+      on-max: escalate
+    steps:
+      review: { kind: review, escalate: { failed: continue } }
+      fix: { kind: fix }
+`,
+    }
+    const findings = [{ id: 'a', severity: 'Major', title: 'gap', blocking: true }]
+    const failedReview = {
+      status: 'failed',
+      summary: 'gap',
+      verdict: 'changes-requested',
+      reviewedHead: HEAD,
+      findings,
+    }
+    const fixed = {
+      status: 'ok',
+      summary: 'fixed',
+      head: HEAD,
+      resolutions: [{ id: 'a', status: 'resolved', reason: 'fixed' }],
+    }
+
+    await start(run, source, { card: '627' })
+    for (const round of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      if (round === 5) await start(run, source, { card: '627', moreRounds: 5 })
+      expect((await next(run)).ready[0]).toMatchObject({ id: 'rounds/review', round })
+      await record(run, 'rounds/review', failedReview)
+      if (round === 4 || round === 8) {
+        expect((await next(run)).run).toBe('parked')
+        expect(stateOf(run).steps.rounds.reason).toBe('loop-condition')
+      } else {
+        expect((await next(run)).ready[0]).toMatchObject({ id: 'rounds/fix', round })
+        await record(run, 'rounds/fix', fixed)
+      }
+    }
+    expect(stateOf(run).loops.rounds.untilHistory).toHaveLength(8)
+  })
+
+  it.each([
+    { matched: true, approved: true },
+    { matched: false, approved: true },
+    { matched: false, approved: false },
+  ])(
+    'evaluates the last round before the limit and can park early (%s)',
+    async ({ matched, approved }) => {
+      const calls: unknown[] = []
+      const run = {
+        ...open(),
+        evaluateUntil: async (context: unknown) => {
+          calls.push(context)
+          return matched
+        },
+      }
+      const source = {
+        file: 'workflows/quick.yaml',
+        text: `version: 1
+name: quick
+steps:
+  rounds:
+    kind: loop
+    until:
+      step: check
+      condition:
+        - when: { output: verdict, equals: approved }
+          do: complete
+        - prompt: Should the loop pause?
+          do: escalate
+      max: 2
+      on-max: fail
+    steps:
+      check: { kind: review }
+`,
+      }
+      const rejected = {
+        status: 'failed',
+        summary: 'not approved',
+        verdict: 'changes-requested',
+        reviewedHead: HEAD,
+        findings: [{ id: 'F1', severity: 'Major', title: 'gap', blocking: true }],
+      }
+      await start(run, source, { card: '627' })
+      expect((await next(run)).ready[0]?.id).toBe('rounds/check')
+      await record(run, 'rounds/check', rejected)
+      expect(calls).toHaveLength(1)
+      if (matched) {
+        expect(await next(run)).toEqual({ ready: [], run: 'parked' })
+        await start(run, source, { card: '627', moreRounds: 1 })
+      }
+      expect((await next(run)).ready[0]?.id).toBe('rounds/check')
+      await record(run, 'rounds/check', approved ? REVIEWED : rejected)
+      expect(await next(run)).toEqual({ ready: [], run: approved ? 'done' : 'failed' })
+      expect(calls).toHaveLength(approved ? 1 : 2)
+    },
+  )
 })

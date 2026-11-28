@@ -1,11 +1,19 @@
 import { workflowDefaultSkill } from './skill-probe'
-import { savedRunState, savedWorkflow } from './workflow-saved-state'
+import {
+  batchWaitDirectory,
+  blockedReviewTarget,
+  saveReviewHead,
+  checkpointVersion,
+  savedRunState,
+  savedWorkflow,
+} from './workflow-saved-state'
 import { prepareReplayHead } from './workflow-worktree'
 import { basename, extname, join, resolve } from 'path'
 import { createHash } from 'crypto'
 import { stripVTControlCharacters } from 'util'
 import type { FileSystemService } from '@pair/content-ops'
 import {
+  ENGINE_CREDITS_EXHAUSTED,
   skillForStep,
   cardStateOf,
   cardStateToConfirm,
@@ -38,6 +46,8 @@ import {
   start,
   stoppedApproval,
   stoppedLoop,
+  untilOnMax,
+  untilStep,
   type AgentLaunchResult,
   type Assignment,
   type CardState,
@@ -64,6 +74,7 @@ import {
   hostSteps,
   refreshReplayInputs,
   riskTagFamily,
+  worktreeMismatch,
 } from '@pair/workflows/cli'
 import { prepareCardWorktree } from '@pair/workflows/worktree'
 import { loadConfigWithOverrides } from '#config'
@@ -265,6 +276,8 @@ export function configureWorkflowRun(
     reportConfigurationErrors(outcome.errors)
     return undefined
   }
+  if ((config.verbose || config.dryRun) && outcome.plan === undefined)
+    console.log(`  ${describeEngineResolution(at.engine)}`)
   return {
     ...at,
     ...(outcome.plan && { configuration: outcome.plan }),
@@ -313,14 +326,14 @@ export function resolveWorkflowDefinition(
       ? undefined
       : resumeWorkflow(fs, request, source, { main, sources })) ??
     checkWorkflow(fs, project, { cwd, main, sources }, source)
-  console.log(`pair run ${basename(source.file, extname(source.file))} — ${source.file}`)
+  if (config.verbose || config.dryRun)
+    console.log(`pair run ${basename(source.file, extname(source.file))} — ${source.file}`)
   reportValidation(checked)
   if (checked.workflow === undefined) return undefined
   const engine = withRunAgentRunner(
     resolveEngine({ flag: config.engine, declared: declaredEngine(project) }),
     project,
   )
-  console.log(`  ${describeEngineResolution(engine)}`)
   const errors = workflowTierErrors({ fs, cwd, main, project })
   if (errors.length > 0) {
     reportConfigurationErrors(errors)
@@ -383,11 +396,19 @@ export function resolveWorkflowRun(
 }
 
 /** What a recorded step says: its summary, then its reason and detail when it has them. */
-function explain(event: StepEvent | undefined): string {
+function explain(event: StepEvent | undefined, verbose = true): string {
   if (event === undefined) return 'no step was recorded'
-  const detail = event.detail === undefined ? '' : `: ${event.detail}`
+  const detail = consoleDetail(event.detail, verbose)
   const reason = event.reason === undefined ? '' : ` (${event.reason}${detail})`
-  return `${event.summary ?? ''}${reason}`
+  const summary = event.summary ?? ''
+  return verbose ? `${summary}${reason}` : `${summary}${reason}`.replace(/\s+/g, ' ')
+}
+
+function consoleDetail(detail: string | undefined, verbose: boolean): string {
+  if (detail === undefined) return ''
+  if (!verbose && /[\r\n]/.test(detail))
+    return /host command timed out after [0-9]+ms/.exec(detail)?.[0].replace(/^/, ': ') ?? ''
+  return `: ${detail}`
 }
 
 const stepLine = (event: StepEvent): string => `  ${event.step}: ${event.state} — ${explain(event)}`
@@ -397,6 +418,7 @@ interface Launch {
   readonly resolved: Resolved
   readonly services: Services
   readonly worktree: string
+  readonly runDir: string
   /** The run's frozen configuration; absent: the run's one engine and its declared model for every step. */
   readonly effective?: Configuration | undefined
 }
@@ -466,6 +488,19 @@ function agentOutcome(
   const kind =
     stoppedBy ?? (result.outcome === 'success' || cleanExitWithoutResult ? 'no-result' : 'crash')
   return { fault: { kind, detail: result.detail, ...process } }
+}
+
+function stderrOptions(run: Launch, stepId: string) {
+  if (run.config.verbose) return {}
+  return {
+    onStderr: async (line: string) => {
+      try {
+        await run.services.fs.appendFile(join(run.runDir, 'stderr.log'), `[${stepId}] ${line}\n`)
+      } catch {
+        console.log(line)
+      }
+    },
+  }
 }
 
 function lostSession(
@@ -574,6 +609,7 @@ function launcher(run: Launch) {
           ? config.iterationTimeoutSeconds
           : step.timeoutMinutes * 60,
       diagnoseProcess: true,
+      ...stderrOptions(run, step.id),
       idleTimeoutSeconds: idle,
       shouldFinalizeLastMessage,
       onEvent,
@@ -642,20 +678,29 @@ function reportProcessFaults(faults: readonly StepFaults[] = []): void {
   }
 }
 
-function conclude(outcome: RunOutcome, { request, runDir }: Opened, sink: ConsoleSink): number {
+const runEndStatus = (outcome: RunOutcome) =>
+  outcome.last?.reason === ENGINE_CREDITS_EXHAUSTED ? 'paused' : ENDINGS[outcome.run].status
+
+function conclude(
+  outcome: RunOutcome,
+  { request, runDir }: Opened,
+  sink: ConsoleSink,
+  verbose: boolean,
+): number {
   const ending = ENDINGS[outcome.run]
-  const why = explain(outcome.last)
+  const why = explain(outcome.last, verbose)
   sink.event({
     event: 'card-end',
     card: request.card,
-    status: ending.status,
+    status: runEndStatus(outcome),
     ...(outcome.run !== 'done' && { reason: why }),
   })
   const resume =
     outcome.run === 'parked' && outcome.last?.reason === INTERACTIVE_PARK.reason
       ? `pair-workflow-run ${basename(runDir)}`
       : resumeCommand(request)
-  console.log(`  Run: ${ending.line(outcome.last?.step ?? '?', why, resume)}`)
+  if (verbose || !sink.inPlace)
+    console.log(`  Run: ${ending.line(outcome.last?.step ?? '?', why, resume)}`)
   return ending.exit
 }
 
@@ -669,6 +714,7 @@ interface Opened {
   /** The card's worktree, where gate commands run. */
   readonly worktree?: string
   readonly report?: (outcome: BatchOutcome) => void
+  readonly watch?: (runDir: string) => boolean
   readonly flagStep?: string
   readonly closureOnly?: true
   readonly telemetryWarned?: boolean
@@ -873,37 +919,145 @@ function cardTransitions({ request, resolved }: Opened, services: Services) {
   }
 }
 
-/** The ending of a run parked or failed on an exhausted loop, drawn on the console; undefined otherwise. */
-function exhaustedEnding(
-  { request, runDir }: Opened,
+function describeExhaustion(
+  opened: Pick<Opened, 'request' | 'runDir'>,
   outcome: RunOutcome,
-  sink: ConsoleSink,
   fs: Services['fs'],
-): number | undefined {
+) {
   if (outcome.run === 'done' || outcome.run === 'skipped') return undefined
+  const { request, runDir } = opened
   const saved = savedWorkflow({ card: request.card, restart: false }, runDir, fs)
-  if (saved === undefined) return undefined
+  if (!saved) return undefined
   const stopped = stoppedLoop(saved.workflow, saved.state)
   if (stopped?.run !== outcome.run) return undefined
-  const { id, until } = stopped.step
-  const last = saved.state.steps[`${id}/${until}`]
-  const why = `${saved.state.steps[id]?.summary}; last until: ${last?.state} — ${last?.summary}`
+  const { id } = stopped.step
+  const last = saved.state.steps[`${id}/${untilStep(stopped.step)}`]
+  const summary = saved.state.steps[id]?.summary ?? 'loop exhausted'
+  const why = `${summary}; last until: ${last?.state} — ${last?.summary}`
+  return { stopped, summary, why }
+}
+
+/** The ending of a run parked or failed on an exhausted loop, drawn on the console; undefined otherwise. */
+function exhaustedEnding(
+  opened: Opened,
+  outcome: RunOutcome,
+  { sink, fs, verbose }: { sink: ConsoleSink; fs: Services['fs']; verbose: boolean },
+): number | undefined {
+  const { request, runDir, report } = opened
+  const description = describeExhaustion({ request, runDir }, outcome, fs)
+  if (!description) return undefined
+  const { stopped, summary, why } = description
   const { status, exit } = ENDINGS[stopped.run]
+  if (stopped.run === 'parked')
+    report?.({
+      id: request.card,
+      outcome: 'parked',
+      reason: why,
+      ...trackedCheckpoint(opened, fs, stopped.run),
+    })
   sink.event({
     event: 'card-end',
     card: request.card,
     status,
-    reason: why,
+    reason: verbose ? why : summary,
   })
   const flag = stopped.run === 'failed' ? '--restart' : '--more-rounds <n>'
-  console.log(`  Run: ${why}. Resume with: ${resumeCommand(request)} ${flag}`)
+  if (verbose) console.log(`  Run: ${why}. Resume with: ${resumeCommand(request)} ${flag}`)
   return exit
 }
 
-function reportRunOutcome(opened: Opened, outcome: RunOutcome): void {
-  opened.report?.({
+function verifyGateRecovery(
+  opened: Opened,
+  outcome: RunOutcome,
+  fs: Services['fs'],
+): (() => Promise<boolean>) | undefined {
+  const { worktree, request, runDir } = opened
+  if (outcome.last?.reason !== 'gate-worktree-mismatch' || worktree === undefined) return undefined
+  const state = savedRunState({ card: request.card, restart: false }, runDir, fs)
+  const head = state?.latest?.['reviewedHead']
+  if (typeof head !== 'string') return undefined
+  return async () => (await worktreeMismatch(runHostProcess, worktree, head)) === undefined
+}
+
+function readMovedReviewHead(
+  opened: Opened,
+  fs: FileSystemService,
+  previous: { pr: number; head: string },
+) {
+  const { resolved, request } = opened
+  const locate = () => locateCycleScripts(fs, resolved.project, resolved.cwd).scriptsDir
+  const platform = approvalPlatform((action, card, data) =>
+    workflowOperation(locate, resolved.cwd, { action, card, data }),
+  )
+  return async () => {
+    const target = await platform.target(request.card).catch(() => undefined)
+    return target?.pr === previous.pr && target.head !== previous.head ? target.head : undefined
+  }
+}
+
+async function prepareReviewResume(
+  opened: Opened,
+  fs: FileSystemService,
+  prepare: () => Promise<string>,
+) {
+  const saved = savedWorkflow(opened.request, opened.runDir, fs)
+  const previous = blockedReviewTarget(saved)
+  if (!previous || !saved) return undefined
+  const head = await readMovedReviewHead(opened, fs, previous)()
+  if (!head) return undefined
+  const worktree = await prepare()
+  await prepareReplayHead(worktree, head)
+  await saveReviewHead(fs, opened.runDir, saved.state, head)
+  return worktree
+}
+
+function verifyReviewRecovery(opened: Opened, outcome: RunOutcome, fs: FileSystemService) {
+  if (outcome.last?.kind !== 'review' || outcome.last.state !== 'blocked') return undefined
+  const previous = blockedReviewTarget(savedWorkflow(opened.request, opened.runDir, fs))
+  if (!previous) return undefined
+  const read = readMovedReviewHead(opened, fs, previous)
+  return async () => (await read()) !== undefined
+}
+
+function trackedCheckpoint(
+  opened: Opened,
+  fs: FileSystemService,
+  outcome: RunOutcome['run'],
+  wait = true,
+) {
+  if (outcome !== 'failed' && outcome !== 'parked') return {}
+  const { runDir, resolved } = opened
+  const state = { runDir, version: checkpointVersion(fs, runDir) }
+  return {
+    ...(wait && outcome === 'parked' && opened.watch?.(runDir) === true && { checkpoint: state }),
+    observedCheckpoint: { ...state, workflow: resolved.workflow.name },
+  }
+}
+
+function verifyCreditRecovery(outcome: RunOutcome): BatchOutcome['retryWhen'] {
+  if (outcome.last?.reason !== ENGINE_CREDITS_EXHAUSTED) return undefined
+  // A bounded, same-step launch checks availability without a separate engine invocation.
+  const retryAt = Date.now() + 5 * 60_000
+  return async () => Date.now() >= retryAt
+}
+
+function reportRunOutcome(
+  opened: Opened,
+  outcome: RunOutcome,
+  fs: Services['fs'],
+  verbose?: boolean,
+): void {
+  if (verbose) reportProcessFaults(outcome.faults)
+  if (opened.report === undefined) return
+  const retryWhen =
+    verifyCreditRecovery(outcome) ??
+    verifyGateRecovery(opened, outcome, fs) ??
+    verifyReviewRecovery(opened, outcome, fs)
+  opened.report({
     id: opened.request.card,
     outcome: outcome.run,
+    ...(retryWhen && { retryWhen }),
+    ...trackedCheckpoint(opened, fs, outcome.run, retryWhen !== undefined),
     ...(outcome.run === 'skipped' &&
       outcome.last?.reason === 'card-held' && {
         skipReason: outcome.last.reason,
@@ -919,7 +1073,6 @@ async function runOnConsole(
   launch: ReturnType<typeof launcher>,
   services: Services,
 ): Promise<number> {
-  const { fs } = services
   const { resolved, request, runDir } = opened
   const sink = createConsoleSink({
     out: process.stdout,
@@ -934,7 +1087,7 @@ async function runOnConsole(
     const outcome = await runSteps(
       {
         id: 'pair-run',
-        files: fs,
+        files: services.fs,
         style: resolved.engine.engine.skillInvocationStyle,
         isSafeText: isSafePromptText,
         parkInteractive: INTERACTIVE_PARK,
@@ -948,15 +1101,17 @@ async function runOnConsole(
         report: event => {
           if (event.state === 'running')
             sink.event({ event: 'stage', card: request.card, stage: event.step })
-          else console.log(stepLine(event))
+          else if (config.verbose) console.log(stepLine(event))
         },
       },
       runDir,
       telemetryOf(config, opened),
     )
-    reportRunOutcome(opened, outcome)
-    reportProcessFaults(outcome.faults)
-    return exhaustedEnding(opened, outcome, sink, fs) ?? conclude(outcome, opened, sink)
+    reportRunOutcome(opened, outcome, services.fs, config.verbose)
+    const ending = { sink, fs: services.fs, verbose: config.verbose === true }
+    return (
+      exhaustedEnding(opened, outcome, ending) ?? conclude(outcome, opened, sink, ending.verbose)
+    )
   } finally {
     sink.finish()
     restore()
@@ -987,10 +1142,12 @@ function startOptions({ resolved, request }: Opened, replay?: StepReplay) {
 }
 
 /** The exit code of a run that has nothing to launch, with its message; undefined when steps remain. */
-function stopOf(status: string, request: Opened['request']): number | undefined {
+function stopOf(status: string, request: Opened['request'], verbose: boolean): number | undefined {
   if (status === 'parked') {
     console.log(
-      `  Run: loop reached max — resume with: ${resumeCommand(request)} --more-rounds <n>`,
+      verbose
+        ? `  Run: loop reached max — resume with: ${resumeCommand(request)} --more-rounds <n>`
+        : '  Run: awaiting-human — grant more rounds with --more-rounds <n>.',
     )
     return 0
   }
@@ -1038,13 +1195,19 @@ function recordIncludeSources(
   }
 }
 
-function reportStopped(opened: Opened, status: string): number | undefined {
-  const stopped = stopOf(status, opened.request)
+function reportStopped(
+  opened: Opened,
+  status: string,
+  fs: FileSystemService,
+  verbose: boolean,
+): number | undefined {
+  const stopped = stopOf(status, opened.request, verbose)
   if (stopped === undefined) return undefined
   opened.report?.({
     id: opened.request.card,
     outcome: status === 'complete' ? 'skipped' : status === 'parked' ? 'parked' : 'failed',
     reason: status === 'complete' ? 'workflow already complete' : 'loop exhausted',
+    ...trackedCheckpoint(opened, fs, status === 'parked' ? 'parked' : 'done'),
   })
   return stopped
 }
@@ -1076,7 +1239,12 @@ async function finishClosure(
   return result.status === 'ok' ? 0 : 1
 }
 
-async function startOnConsole(opened: Opened, fs: FileSystemService, replay?: StepReplay) {
+async function startOnConsole(
+  opened: Opened,
+  fs: FileSystemService,
+  verbose: boolean,
+  replay?: StepReplay,
+) {
   const { resolved, runDir } = opened
   const started = await start(
     { files: fs, dir: runDir },
@@ -1086,7 +1254,7 @@ async function startOnConsole(opened: Opened, fs: FileSystemService, replay?: St
   recordIncludeSources(fs, runDir, resolved.sources, started.status)
   started.warnings.forEach(warning => console.log(`  Warning: ${warning}`))
   if (started.telemetryWarning !== undefined) console.log(`  Warning: ${started.telemetryWarning}`)
-  console.log(`  Run dir: ${runDir} (${started.status})`)
+  if (verbose) console.log(`  Run dir: ${runDir} (${started.status})`)
   return started
 }
 
@@ -1110,24 +1278,18 @@ async function drive(
       card: request.card,
       title: opened.title,
     })
-  const replayTree = replay && (await prepare())
+  const replayTree = replay ? await prepare() : await prepareReviewResume(opened, fs, prepare)
   if (replay && replayTree) await prepareReplayHead(replayTree, replay.inputs.head)
-  const started = await startOnConsole(opened, fs, replay)
+  const started = await startOnConsole(opened, fs, config.verbose === true, replay)
   const effective = effectiveConfiguration({ files: fs, dir: runDir })
-  printSettings(resolved, effective)
-  probeUnchecked(
-    resolved,
-    effective,
-    runDir,
-    deps.workflow?.engineAvailable ?? createExecutableProbe(fs),
-  )
-  const stopped = reportStopped(opened, started.status)
+  prepareSettings(config, opened, services, effective)
+  const stopped = reportStopped(opened, started.status, fs, config.verbose === true)
   if (stopped !== undefined) {
     await restoreStoppedFaults({ files: fs, dir: runDir }, started.status, config, resolved)
     return stopped
   }
   const worktree = replayTree ?? (await prepare())
-  console.log(`  Worktree: ${worktree}`)
+  logWorktree(config, worktree)
   return runOnConsole(
     config,
     {
@@ -1137,8 +1299,27 @@ async function drive(
       telemetryWarned: started.telemetryWarning !== undefined,
       ...(flagStep === undefined ? {} : { flagStep }),
     },
-    launcher({ config, resolved, services, worktree, effective }),
+    launcher({ config, resolved, services, worktree, runDir, effective }),
     services,
+  )
+}
+
+function logWorktree(config: RunCommandConfig, worktree: string) {
+  if (config.verbose) console.log(`  Worktree: ${worktree}`)
+}
+
+function prepareSettings(
+  config: RunCommandConfig,
+  { resolved, runDir }: Opened,
+  { fs, deps }: Services,
+  effective: Configuration | undefined,
+) {
+  if (config.verbose) printSettings(resolved, effective)
+  probeUnchecked(
+    resolved,
+    effective,
+    runDir,
+    deps.workflow?.engineAvailable ?? createExecutableProbe(fs),
   )
 }
 
@@ -1278,13 +1459,15 @@ function dryRunExhaustion(step: ReturnType<typeof addressedSteps>[number]): stri
   if (step.kind !== 'loop') return ''
   const action = escalationAction(step.escalate?.exhausted)
   if (action !== undefined) return ` exhausted=${action}`
-  return ` on-max=${step['on-max']}${step['on-max'] === 'escalate' ? ' (human escalation)' : ' (fails)'}`
+  const onMax = untilOnMax(step)
+  return ` on-max=${onMax}${onMax === 'escalate' ? ' (human escalation)' : ' (fails)'}`
 }
 
 type BatchCard = {
   card: WorkflowCard
   report: (outcome: BatchOutcome) => void
   releases: Set<() => void>
+  watch?: (runDir: string) => boolean
 }
 
 type WorkflowRunRequest = RunWorkflowRequest & {
@@ -1399,7 +1582,7 @@ function restoreStoppedFaults(
   config: RunCommandConfig,
   resolved: Resolved,
 ) {
-  reportProcessFaults(faultsOf(run))
+  if (config.verbose) reportProcessFaults(faultsOf(run))
   const options = telemetryOf(config, { resolved, effective: effectiveConfiguration(run) })
   return recoverTerminalFaults(status, options && telemetryWriter(observeRun(run), options))
 }
@@ -1440,8 +1623,10 @@ export async function handleWorkflowRun(
   const cardLabels = await runTierLabels(definition, request, services, card)
   const resolved = configureWorkflowRun(config, request, services, { ...definition, cardLabels })
   if (resolved === undefined) return 1
-  printPlan(resolved.workflow)
+  if (config.verbose || config.dryRun) printPlan(resolved.workflow)
   if (config.dryRun) return printWorkflowPreview(resolved)
+  const granted = await grantToWatchingBatch(resolved, request, services.fs)
+  if (granted !== undefined) return granted
   const opened = await openCard({ config, resolved }, request, services, card)
   return opened === undefined ? 0 : runWithCardLock(config, opened, services, batch?.releases)
 }
@@ -1474,7 +1659,42 @@ async function openCard(
   const opened = { resolved, request, runDir }
   return batch === undefined
     ? preflight(opened, services)
-    : { ...opened, title: batch.card.title, report: batch.report }
+    : {
+        ...opened,
+        title: batch.card.title,
+        report: batch.report,
+        ...(batch.watch && { watch: batch.watch }),
+      }
+}
+
+async function grantToWatchingBatch(
+  resolved: Resolved,
+  request: WorkflowRunRequest,
+  fs: FileSystemService,
+): Promise<number | undefined> {
+  if (request.moreRounds === undefined || request.restart) return undefined
+  const runDir = workflowRunDir(resolved, request)
+  const waiting = batchWaitDirectory(runDir)
+  if (!fs.existsSync(waiting)) return undefined
+  const owner = acquireRunLock(waiting)
+  if (owner.kind === 'acquired') {
+    owner.release()
+    return undefined
+  }
+  const lock = acquireRunLock(runDir)
+  if (lock.kind !== 'acquired')
+    throw new Error('run-locked: retry the round grant once the checkpoint is parked')
+  try {
+    await start(
+      { files: fs, dir: runDir },
+      resolved.source,
+      startOptions({ resolved, request, runDir, title: '' }),
+    )
+    console.log(`  Round grant saved for #${request.card}. The active batch will resume it.`)
+    return 0
+  } finally {
+    lock.release()
+  }
 }
 
 async function runWithCardLock(
