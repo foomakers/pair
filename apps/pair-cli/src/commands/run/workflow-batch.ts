@@ -317,6 +317,22 @@ function selectionScope(
 const closedParked = (card: WorkflowCard, parked: Set<string>) =>
   card.closed && parked.has(card.id) && card.stateReason?.toUpperCase() !== 'COMPLETED'
 
+function restartOutcome(
+  card: WorkflowCard,
+  selection: Selection,
+  state: Parameters<typeof selectionOutcome>[2],
+  retain: boolean,
+): BatchOutcome | undefined {
+  const outcome = selectionOutcome(card, selection, state)
+  if (
+    retain &&
+    outcome?.outcome === 'not-applicable' &&
+    selectionOutcome(card, selection, { ...state, pastStatus: true }) === undefined
+  )
+    return { id: card.id, outcome: 'parked', reason: 'previous run awaits resolution' }
+  return outcome
+}
+
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
   const {
     request,
@@ -349,10 +365,11 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
       }
       cardSelection = outcome.plan?.configuration.select
     }
-    return selectionOutcome(
+    return restartOutcome(
       card,
       effectiveSelection(select, cardSelection, flags),
       stateFor(card, cardSelection),
+      request.restart === true && parked.has(card.id),
     )
   })
   return {
