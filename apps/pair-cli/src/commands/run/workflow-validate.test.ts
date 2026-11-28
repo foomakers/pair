@@ -276,7 +276,7 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
       [false, false, false, false, false],
     ],
   ] as const)(
-    'R764-07/R764-12 (#674 AC-2/3/5): validates the Claude %s inventory',
+    'R764-07/R764-12/R764-13 (#674 AC-2/3/5): validates the Claude %s inventory',
     async (_mode, source, flags, expected) => {
       vi.stubEnv('CLAUDE_CONFIG_DIR', join(project, 'claude-config'))
       vi.stubEnv('CLAUDE_CODE_SIMPLE', '0')
@@ -284,7 +284,7 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
       const plugin = './fixtures/local-tools'
       const manifest = JSON.stringify({
         name: 'runner-tools',
-        skills: ['./extra-skills/', './standalone-folder'],
+        skills: ['./extra-skills/', './standalone-folder', './unnamed/'],
       })
       const inspect = '---\nname: inspect\ndescription: Inspect a fixture\n---\n'
       const renamedPluginSkills = {
@@ -294,6 +294,11 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
           'name: plugin-renamed',
         ),
         'standalone-folder/SKILL.md': inspect.replace('name: inspect', 'name: standalone-renamed'),
+        'standalone-folder/example/SKILL.md': inspect.replace(
+          'name: inspect',
+          'name: example-renamed',
+        ),
+        'unnamed/SKILL.md': '---\ndescription: Direct skill with a default name\n---\n',
       }
       fs = new InMemoryFileSystemService(
         {
@@ -342,6 +347,10 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
         ['runner-tools:default-renamed', expected[0]],
         ['runner-tools:plugin-renamed', expected[0]],
         ['runner-tools:standalone-renamed', expected[0]],
+        ['runner-tools:unnamed', expected[0]],
+        ['runner-tools:standalone-folder', false],
+        ['runner-tools:example-renamed', false],
+        ['runner-tools:example', false],
         ['project-control', expected[1]],
         ['user-control', expected[2]],
         ['user-renamed', expected[2]],

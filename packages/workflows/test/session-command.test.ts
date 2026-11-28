@@ -247,6 +247,57 @@ it('#696 AC-8: rejects validation when a workflow requires a missing skill', () 
   })
 })
 
+it('R764-13 (#674 AC-2/5): validates only the direct skill in an installed plugin manifest path', () => {
+  const config = join(main, 'claude-config')
+  const plugin = 'claude-config/plugins/cache/market/manifest-pack/1.0.0'
+  vi.stubEnv('CLAUDE_CONFIG_DIR', config)
+  vi.stubEnv('CLAUDE_CODE_SIMPLE', '0')
+  vi.stubEnv('CLAUDE_CODE_SAFE_MODE', '0')
+
+  try {
+    write('claude-config/settings.json', '{"enabledPlugins":{"manifest-pack@market":true}}')
+    write(
+      'claude-config/plugins/installed_plugins.json',
+      JSON.stringify({
+        version: 2,
+        plugins: { 'manifest-pack@market': [{ scope: 'user', installPath: join(main, plugin) }] },
+      }),
+    )
+    write(`${plugin}/.claude-plugin/plugin.json`, '{"name":"manifest-pack","skills":"./direct/"}')
+    write(
+      `${plugin}/direct/SKILL.md`,
+      '---\nname: direct-renamed\ndescription: Direct skill\n---\n',
+    )
+    write(
+      `${plugin}/direct/example/SKILL.md`,
+      '---\nname: example-renamed\ndescription: Example\n---\n',
+    )
+
+    const args = ['validate', 'quick', '--engine', 'claude']
+    write(
+      workflowFile,
+      namedWorkflow('  draft: { kind: generic, skill: manifest-pack:direct-renamed }\n'),
+    )
+    expect(JSON.parse(successful(args))).toMatchObject({
+      steps: [{ id: 'draft', skill: 'manifest-pack:direct-renamed' }],
+    })
+
+    const missing = ['direct', 'example', 'example-renamed']
+    const steps = missing.map(
+      name => `  ${name}: { kind: generic, skill: manifest-pack:${name} }\n`,
+    )
+    write(workflowFile, namedWorkflow(steps.join('')))
+    const result = invoke(args)
+    expect(result.status, result.stderr || result.stdout).toBe(1)
+    for (const name of missing)
+      expect(result.stderr).toContain(
+        `steps.${name}.skill: skill 'manifest-pack:${name}' is not installed`,
+      )
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 // #674 AC-2, R764-02: availability must follow the working directory in the packet.
 it.each(['caller', 'worktree'])(
   'starts according to the card worktree when the skill exists only in the %s',
