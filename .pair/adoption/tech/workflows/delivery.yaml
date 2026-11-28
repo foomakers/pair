@@ -36,7 +36,13 @@ steps:
     on-resume: { reason: head-changed, step: review-rounds }
     with:
       gates: [target:pr]
-      checks: [ci-green, head-unchanged]
+      checks: [ci-green, head-unchanged, base-current]
+  align:
+    kind: generic
+    skill: pair-capability-align-pr
+    when: { output: gate.result, is: [update-required] }
+    return: { step: review-rounds, max: 3, on-max: fail, unchanged: gate }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
   approval:
     kind: approval
     escalate: { failed: stop, needs-decision: stop }
