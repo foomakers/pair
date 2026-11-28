@@ -477,9 +477,13 @@ function historicalWorkflow(
   } catch (error) {
     if (root === dir) throw error
     const source = join(root, FROZEN_WORKFLOW)
-    return fs.existsSync(source)
-      ? parseWorkflow(fs.readFileSync(source), join(root, `${workflow}.yaml`), true).workflow
-      : undefined
+    try {
+      return fs.existsSync(source)
+        ? parseWorkflow(fs.readFileSync(source), join(root, `${workflow}.yaml`), true).workflow
+        : undefined
+    } catch {
+      return undefined
+    }
   }
 }
 
