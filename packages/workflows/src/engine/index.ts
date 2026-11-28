@@ -1596,7 +1596,7 @@ export interface LoopPromptContext {
 
 type UntilEvaluator = (context: LoopPromptContext) => Promise<boolean>
 
-async function evaluateConditions(
+export async function evaluateConditions(
   until: Exclude<Step['until'], string | undefined>,
   context: Omit<LoopPromptContext, 'prompt'>,
   evaluate: UntilEvaluator | undefined,

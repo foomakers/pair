@@ -1,6 +1,7 @@
 import { buildMessage, checkAgentResult, type InvocationStyle } from '../dispatch'
 import {
   escalationCommentTarget,
+  evaluateConditions,
   faultsOf,
   findingCountsOf,
   frozenWorkflow,
@@ -123,6 +124,7 @@ export interface WorkflowHost {
   /** The result's observable platform facts. */
   readResultFacts?(step: StepLaunch, result: StepResult): Promise<ResultFacts>
   readPrRiskFloor?(pr: number): Promise<string | undefined>
+  riskTagFamily?(): string | null | undefined
   /** Whether the observed board status has already reached the target macrostate. */
   isAtLeastBoardStatus?(status: string | null, target: CardState): boolean
   /** Confirms the board transition before success becomes durable. */
@@ -303,13 +305,22 @@ type RecordResult = Confirmation & {
   handoff?: string | undefined
 }
 
-function reviewRiskLabels(run: RunDirectory, step: StepLaunch, result: StepResult) {
+async function reviewRiskLabels(run: RunDirectory, step: StepLaunch, result: StepResult) {
   const workflow = frozenWorkflow(run)
   const steps = addressedSteps(workflow)
   const index = steps.findIndex(one => one.id === step.id)
   const [outerId, childId] = step.id.split('/')
   const loop = childId === undefined ? undefined : workflow.steps.find(one => one.id === outerId)
-  const completes = loop !== undefined && loop.until === childId && result.status === 'ok'
+  let completes = loop !== undefined && loop.until === childId && result.status === 'ok'
+  if (loop && typeof loop.until === 'object' && loop.until.step === childId) {
+    try {
+      completes = (await evaluateConditions(loop.until, {
+        current: { round: 1, status: result.status, outputs: result }, history: [], inputs: {},
+      }, undefined)) === 'complete'
+    } catch {
+      // Prompt conditions must be evaluated by the engine.
+    }
+  }
   const remaining = steps.filter(
     (one, i) => i > index || (!completes && loop !== undefined && one.id.startsWith(outerId + '/')),
   )
@@ -324,9 +335,9 @@ async function hasReviewRiskLabels(
   step: StepLaunch,
   result: StepResult,
 ): Promise<boolean> {
-  const labels = reviewRiskLabels(run, step, result)
+  const labels = await reviewRiskLabels(run, step, result)
   if (labels.length === 0) return false
-  const family = (await host.card?.({}))?.riskTagFamily
+  const family = host.riskTagFamily?.()
   return family !== null && labels.some(label => label.startsWith((family ?? 'risk') + ':'))
 }
 

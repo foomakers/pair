@@ -287,6 +287,7 @@ steps:
     style: 'instruction',
     isSafeText: () => true,
     card: async () => ({ labels: [`${family}:yellow`], riskTagFamily: family }),
+    riskTagFamily: () => family,
     readPrRiskFloor: async () => 'red',
     async launch(step) {
       const output =
@@ -352,7 +353,7 @@ ${after}`
     style: 'instruction',
     isSafeText: () => true,
     card: async () => {
-      if (++cardReads === 1 && scenario === 'ordinary label after review') throw new Error('offline')
+      cardReads++
       return { labels: ['risk:yellow', 'release'] }
     },
     perform: async () => ({ status: 'ok', summary: 'Passed' }),
@@ -378,4 +379,5 @@ ${after}`
     },
   }
   expect((await runSteps(host, dir)).run).toBe('done')
+  if (scenario === 'ordinary label after review') expect(cardReads).toBe(1)
 })
