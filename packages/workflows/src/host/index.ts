@@ -123,6 +123,8 @@ export interface WorkflowHost {
   runGates?(entries: readonly string[], step: StepLaunch): Promise<StepResult | undefined>
   /** The result's observable platform facts. */
   readResultFacts?(step: StepLaunch, result: StepResult): Promise<ResultFacts>
+  readPrRiskFloor?(pr: number): Promise<string | undefined>
+  riskTagFamily?(): string | null | undefined
   /** Whether the observed board status has already reached the target macrostate. */
   isAtLeastBoardStatus?(status: string | null, target: CardState): boolean
   /** Confirms the board transition before success becomes durable. */
@@ -200,11 +202,21 @@ async function confirmed(
   if (result.status !== 'ok' || !hasResultFacts(step.kind)) return { result }
   const staged = step.pendingSuccess !== undefined
   if (host.readResultFacts === undefined)
-    return { result: staged ? unconfirmed('the host cannot revalidate the staged result') : result }
+    return {
+      result:
+        staged || step.kind === 'classify'
+          ? unconfirmed('the host cannot revalidate the result')
+          : result,
+    }
   try {
     const facts = await host.readResultFacts(step, result)
     if (staged) return checkStagedResult({ host, run }, step, result, facts)
-    const checked = confirmResult(step.kind, result, facts)
+    const checked = confirmResult(
+      step.kind,
+      result,
+      { ...facts, classify: step.with['classify'] !== false, riskFloor: step.riskFloor },
+      step.inputs['pr'] !== undefined,
+    )
     return {
       result: checked.status === 'ok' ? confirmPriorRefinement(run, step, checked, facts) : checked,
     }
@@ -226,7 +238,10 @@ function checkStagedResult(
     host.isAtLeastBoardStatus?.(boardStatus, step.confirmState)
       ? { ...result, boardStatus }
       : result
-  const checked = confirmResult(step.kind, declaration, facts)
+  const checked = confirmResult(step.kind, declaration, {
+    ...facts,
+    classify: step.with['classify'] !== false,
+  })
   if (checked.status === 'ok') return { result: confirmPriorRefinement(run, step, result, facts) }
   const observed = step.kind === 'implement' ? facts.head : facts.card
   return { result: checked, invalidatePendingSuccess: observed !== undefined }
@@ -244,8 +259,8 @@ function confirmPriorRefinement(
   if (refinement === undefined) return result
   const checked = confirmResult(
     'refine-story',
-    { ...result, ...refinement, boardStatus: facts.card.boardStatus },
-    facts,
+    { ...result, ...refinement.outputs, boardStatus: facts.card.boardStatus },
+    { ...facts, classify: refinement.classify },
   )
   return checked.status === 'ok' ? result : checked
 }
@@ -290,6 +305,59 @@ type RecordResult = Confirmation & {
   handoff?: string | undefined
 }
 
+function reviewRiskLabels(run: RunDirectory, step: StepLaunch, completes: boolean) {
+  const steps = addressedSteps(frozenWorkflow(run))
+  const index = steps.findIndex(one => one.id === step.id)
+  const [outerId, childId] = step.id.split('/')
+  const inLoop = childId !== undefined
+  return steps
+    .filter(
+      (one, i) =>
+        (i > index || (!completes && inLoop && one.id.startsWith(outerId + '/'))) &&
+        (!completes || !one.id.startsWith(outerId + '/')),
+    )
+    .flatMap(one => [...(one.when?.has ?? []), ...(one.when?.lacks ?? [])])
+}
+
+async function hasReviewRiskLabels(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+  completes: boolean,
+): Promise<boolean> {
+  const labels = reviewRiskLabels(run, step, completes)
+  if (labels.length === 0) return false
+  const family = host.riskTagFamily?.()
+  return family !== null && labels.some(label => label.startsWith((family ?? 'risk') + ':'))
+}
+
+class ReviewRiskFault extends Error {}
+
+async function reviewRisk(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+  { result, completes }: { result: StepResult; completes: boolean },
+): Promise<string | undefined> {
+  if (
+    step.kind !== 'review' ||
+    step.with['classify'] === false ||
+    !(
+      result.status === 'ok' ||
+      (result.status === 'failed' && result['verdict'] === 'changes-requested')
+    ) ||
+    typeof step.inputs['pr'] !== 'number' ||
+    !host.readPrRiskFloor
+  )
+    return undefined
+  try {
+    if (!(await hasReviewRiskLabels(host, run, step, completes))) return undefined
+    return await host.readPrRiskFloor(step.inputs['pr'])
+  } catch (error) {
+    throw new ReviewRiskFault((error as Error).message)
+  }
+}
+
 async function recordResult(
   host: WorkflowHost,
   run: RunDirectory,
@@ -331,7 +399,13 @@ async function recordResult(
   }
   return recordWithCondition(host, run, step, {
     result: withHandoff(final, handoff),
-    options: { output, invalidatePendingSuccess, ...identity, attempt: step.attempt },
+    options: {
+      output,
+      invalidatePendingSuccess,
+      ...identity,
+      attempt: step.attempt,
+      readPrRiskTier: completes => reviewRisk(host, run, step, { result: final, completes }),
+    },
   })
 }
 
@@ -353,6 +427,18 @@ async function recordWithCondition(
       evaluateUntil: context => evaluateLoopPrompt(host, step, context),
     })
   } catch (error) {
+    if (error instanceof ReviewRiskFault)
+      return record(
+        run,
+        step.id,
+        {
+          status: 'blocked',
+          reason: 'risk-tier-unavailable',
+          summary: 'Could not read the PR risk tier.',
+          detail: error.message,
+        },
+        { ...options, readPrRiskTier: undefined },
+      )
     if (!(error instanceof LoopConditionFault)) throw error
     const retry = await recordFault(run, step, error.diagnosis)
     const blocked = isCreditExhausted(error.diagnosis)
@@ -994,6 +1080,13 @@ function implementationLaunch(host: WorkflowHost, step: StepLaunch): StepLaunch 
   }
 }
 
+async function classificationLaunch(host: WorkflowHost, step: StepLaunch): Promise<StepLaunch> {
+  const pr = step.inputs['pr']
+  if (step.kind !== 'classify' || typeof pr !== 'number' || !host.readPrRiskFloor) return step
+  const riskFloor = await host.readPrRiskFloor(pr)
+  return riskFloor === undefined ? step : { ...step, riskFloor }
+}
+
 export async function startStep(host: WorkflowHost, step: StepLaunch): Promise<StepLaunch> {
   if (step.exhaustedFault !== undefined) return step
   const implementing = step.kind === 'implement' && step.pendingSuccess === undefined
@@ -1008,7 +1101,7 @@ export async function startStep(host: WorkflowHost, step: StepLaunch): Promise<S
       }),
     })
   } else await emitStep(host, starting(step))
-  return launch
+  return classificationLaunch(host, launch)
 }
 
 export async function endStep(
@@ -1034,7 +1127,18 @@ export async function runStep(
   step: StepLaunch,
   writer?: Writer,
 ): Promise<StepEvent> {
-  const launch = await startStep(host, step)
+  let launch: StepLaunch
+  try {
+    launch = await startStep(host, step)
+  } catch (error) {
+    const result = await record(run, step.id, {
+      status: 'blocked',
+      reason: 'risk-floor-unavailable',
+      summary: 'Could not read the PR risk floor.',
+      detail: (error as Error).message,
+    })
+    return endStep(host, step, result)
+  }
   const installed = host.skillOf ? { ...launch, uses: host.skillOf(launch) } : launch
   const result = await executeMetered(host, run, installed, writer)
   await flushOutcomes(host, run, writer)

@@ -20,6 +20,7 @@ it('ships delivery and full with the approved expansion (#700 AC-1, AC-2, AC-6)'
   expect(result.errors).toEqual([])
   expect(result.workflow?.steps.map(step => step.id)).toEqual([
     'refinement/refine',
+    'refinement/classify',
     'refinement/tasks',
     'delivery/implement',
     'delivery/rounds',
@@ -139,6 +140,7 @@ it.each(['approved', 'changes-requested'] as const)(
         status: 'failed',
         summary: 'gap',
         verdict: 'changes-requested',
+        reportPath: '.pair/working/reviews/report.md',
         reviewedHead: round ? fixedHead : head,
         findings,
       })
@@ -156,8 +158,22 @@ it.each(['approved', 'changes-requested'] as const)(
       run,
       finalReview!.id,
       verdict === 'approved'
-        ? { status: 'ok', summary: 'approved', verdict, reviewedHead: fixedHead, findings: [] }
-        : { status: 'failed', summary: 'gap remains', verdict, reviewedHead: fixedHead, findings },
+        ? {
+            status: 'ok',
+            summary: 'approved',
+            verdict,
+            reportPath: '.pair/working/reviews/report.md',
+            reviewedHead: fixedHead,
+            findings: [],
+          }
+        : {
+            status: 'failed',
+            summary: 'gap remains',
+            verdict,
+            reportPath: '.pair/working/reviews/report.md',
+            reviewedHead: fixedHead,
+            findings,
+          },
     )
     const count = { approved: 0, 'changes-requested': 1 }[verdict]
     expect(findingCountsOf(run, finalReview!.id)).toMatchObject({

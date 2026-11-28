@@ -18,6 +18,26 @@ const implement: StepLaunch = {
 const BLOCKED_CASE = 'The checkout is unavailable.'
 const blockedOnly = { ...kindByName.generic, returns: { blocked: BLOCKED_CASE } }
 
+// #713 AC-1: classification uses story context for a card and review context for a PR.
+describe('classify launch context', () => {
+  it.each([
+    [{ card: '713' }, 'refinement', '713'],
+    [{ card: '713', pr: 42 }, 'review', '42'],
+  ])('selects the context and target for %j', (inputs, context, target) => {
+    const step: StepLaunch = {
+      id: 'classify',
+      kind: 'classify',
+      uses: 'pair-capability-classify',
+      with: {},
+      inputs,
+      attempt: 1,
+    }
+    const message = buildMessage(step, kindByName.classify, { style: 'slash', ...safe })
+    expect(message).toContain(`context: ${context}`)
+    expect(message).toContain(`target: ${target}`)
+  })
+})
+
 describe('buildMessage (AC-4, AC-5)', () => {
   it.each(['external-skill', 'vendor:external-skill'])(
     'passes %s unchanged and enforces the typed result contract (#674 AC-1, AC-4)',
@@ -86,6 +106,10 @@ describe('buildMessage (AC-4, AC-5)', () => {
       '- card: 627',
       '- pr: 12',
     ])
+    expect(message).toContain('- reportPath: string\n')
+    expect(message).toContain(
+      'Required when status is "ok" or "failed": verdict, reportPath, reviewedHead, findings.',
+    )
     expect(message).toContain('- verdict: "approved" | "changes-requested"')
     expect(message).toContain(
       '- findings: array of { id: string, severity: string, title: string, blocking: boolean, origin: "new" | "carried" }',
@@ -226,6 +250,7 @@ describe('readResult (AC-4)', () => {
     status: 'ok',
     summary: 'approved',
     verdict: 'approved',
+    reportPath: '.pair/working/reviews/report.md',
     reviewedHead: HEAD,
     findings: [],
   }
@@ -252,6 +277,7 @@ describe('readResult (AC-4)', () => {
         status: 'failed',
         summary: 'one blocking finding',
         verdict: 'changes-requested',
+        reportPath: '.pair/working/reviews/report.md',
         reviewedHead: HEAD,
         findings: [
           { id: 'f1', severity: 'Major', title: 'missing test', blocking: true, origin: 'new' },

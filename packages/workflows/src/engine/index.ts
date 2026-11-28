@@ -169,6 +169,7 @@ export interface RunStateFile {
   readonly replay?: StepReplay
   readonly returns?: Readonly<Record<string, number>>
   readonly unchangedReturns?: Readonly<Record<string, boolean>>
+  readonly prRisk?: { readonly pr: number; readonly head: string; readonly tier: string }
 }
 
 function executionHistory(previous?: StepRecord) {
@@ -214,6 +215,7 @@ export interface StepLaunch {
   readonly inputs: Readonly<Record<string, unknown>>
   readonly timeoutMinutes?: number
   readonly retries?: number
+  readonly riskFloor?: string
   /** The number of this execution of the step in the run: 1 the first time. */
   readonly attempt: number
   readonly round?: number
@@ -663,15 +665,19 @@ export function pendingBoardStatus(
 }
 
 /** The latest successful refinement before a task-planning step. */
-export function priorRefinement(run: RunDirectory, id: string): StepRecord['outputs'] {
+export function priorRefinement(
+  run: RunDirectory,
+  id: string,
+): { outputs: StepRecord['outputs']; classify: boolean } | undefined {
   const state = requireState(run)
-  let outputs: StepRecord['outputs']
+  let refinement: { outputs: StepRecord['outputs']; classify: boolean } | undefined
   for (const step of addressedSteps(frozenWorkflow(run))) {
     if (step.id === id) break
     const saved = state.steps[step.id]
-    if (step.kind === 'refine-story' && saved?.state === 'ok') outputs = saved.outputs
+    if (step.kind === 'refine-story' && saved?.state === 'ok')
+      refinement = { outputs: saved.outputs, classify: step.with?.['classify'] !== false }
   }
-  return outputs
+  return refinement
 }
 
 async function resume(
@@ -1343,7 +1349,7 @@ export async function next(
   if (step === undefined) return { ready: [], run: finalState(state, steps), ...seen(skipped) }
   const halted = haltAt(state, step, approval)
   if (halted !== undefined) return { ready: [], run: halted, ...seen(skipped) }
-  const condition = await checkWhen(run, state, step, card)
+  const condition = await checkWhen(run, { state, workflow }, step, card)
   if (condition?.error !== undefined)
     return {
       ready: [],
@@ -1427,6 +1433,7 @@ async function whenFailure(
   when: When | undefined,
   state: RunStateFile,
   card: ReadCardFacts | undefined,
+  tier: string | undefined,
 ): Promise<{ reason: string; unavailable?: true } | undefined> {
   if (when === undefined) return undefined
   const { output, is, ...filter } = when
@@ -1440,15 +1447,38 @@ async function whenFailure(
       return outputReason === undefined
         ? { reason: facts.statusError, unavailable: true }
         : { reason: outputReason }
-    if (!matches(filter, facts)) return { reason: `card does not match ${JSON.stringify(filter)}` }
+    if (!matches(filter, withPrRisk(facts, tier)))
+      return { reason: `card does not match ${JSON.stringify(filter)}` }
   }
   return outputReason === undefined ? undefined : { reason: outputReason }
+}
+
+function withPrRisk(facts: CardFacts, tier: string | undefined): CardFacts {
+  const family = facts.riskTagFamily === undefined ? 'risk' : facts.riskTagFamily
+  if (tier === undefined || family === null) return facts
+  const prefix = `${family}:`
+  return {
+    ...facts,
+    labels: [...facts.labels.filter(label => !label.startsWith(prefix)), prefix + tier],
+  }
+}
+
+function riskTierFor(state: RunStateFile, workflow: Workflow, step: Step) {
+  const risk = state.prRisk
+  if (!risk) return undefined
+  const inputs = workflowInputs(state, workflow, step)
+  return risk.pr === inputs['pr'] && risk.head === inputs['head'] ? risk.tier : undefined
+}
+
+function workflowInputs(state: RunStateFile, workflow: Workflow, step: Step) {
+  const inputs = inputsBefore(step, workflow.steps, state)
+  return step.kind === 'loop' ? mergeOutputs(inputs, state.latest) : inputs
 }
 
 /** Persists a known mismatch. An unavailable fact leaves the step eligible for retry. */
 async function checkWhen(
   run: RunDirectory,
-  state: RunStateFile,
+  { state, workflow }: { state: RunStateFile; workflow: Workflow },
   step: Step,
   card: ReadCardFacts | undefined,
 ): Promise<{ step: SkippedStep; error?: string } | undefined> {
@@ -1458,7 +1488,7 @@ async function checkWhen(
   const id = inLoop ? `${step.id}/${target.id}` : step.id
   const saved = state.steps[id]
   if (awaitingTransition(saved) || exhaustedFault(saved, target.retries)) return undefined
-  const failure = await whenFailure(target.when, state, card)
+  const failure = await whenFailure(target.when, state, card, riskTierFor(state, workflow, step))
   if (failure === undefined) return undefined
   const checked = { id, kind: target.kind as KindName }
   if (failure.unavailable) return { step: checked, error: failure.reason }
@@ -1717,7 +1747,7 @@ export interface LoopPromptContext {
 
 type UntilEvaluator = (context: LoopPromptContext) => Promise<boolean>
 
-async function evaluateConditions(
+export async function evaluateConditions(
   until: Exclude<Step['until'], string | undefined>,
   context: Omit<LoopPromptContext, 'prompt'>,
   evaluate: UntilEvaluator | undefined,
@@ -1904,6 +1934,8 @@ function recordOf(
 
 type RecordOptions = StepExecutionIdentity & {
   readonly output?: string | undefined
+  readonly prRiskTier?: string | undefined
+  readonly readPrRiskTier?: ((loopCompleted: boolean) => Promise<string | undefined>) | undefined
   readonly invalidatePendingSuccess?: boolean | undefined
   readonly evaluateUntil?: UntilEvaluator
   readonly attempt?: number | undefined
@@ -2059,6 +2091,53 @@ function applyReturn(
   }
 }
 
+const eligibleRiskResult = (kind: KindName, result: StepResult) =>
+  result.status === 'ok' ||
+  (kind === 'review' && result.status === 'failed' && result['verdict'] === 'changes-requested')
+
+function withClassifiedPrRisk(
+  run: RunDirectory,
+  state: RunStateFile,
+  outer: Step | undefined,
+  {
+    kind,
+    result,
+    reviewTier,
+  }: { kind: { name: KindName }; result: StepResult; reviewTier?: string | undefined },
+): RunStateFile {
+  if (kind.name !== 'classify' && kind.name !== 'review') return state
+  const tier = kind.name === 'review' ? reviewTier : result['tier']
+  if (outer === undefined || typeof tier !== 'string') return state
+  if (!eligibleRiskResult(kind.name, result)) return state
+  if (!['green', 'yellow', 'red'].includes(tier)) return state
+  const inputs = workflowInputs(state, frozenWorkflow(run), outer)
+  const { pr, head } = inputs
+  return typeof pr === 'number' && typeof head === 'string'
+    ? { ...state, prRisk: { pr, head, tier } }
+    : state
+}
+
+async function classifiedAfterRecord(
+  run: RunDirectory,
+  state: RunStateFile,
+  outer: Step | undefined,
+  data: {
+    kind: { name: KindName }
+    result: StepResult
+    progress: Progress
+    options: RecordOptions
+  },
+) {
+  const { kind, result, progress, options } = data
+  const loopState = outer?.kind === 'loop' ? progress.steps[outer.id]?.state : undefined
+  const stops = outer !== undefined && loopState === 'exhausted' && !stepSettled(outer, loopState)
+  const reviewTier =
+    options.readPrRiskTier && !stops
+      ? await options.readPrRiskTier(loopState === 'ok' || loopState === 'exhausted')
+      : options.prRiskTier
+  return withClassifiedPrRisk(run, state, outer, { kind, result, reviewTier })
+}
+
 /**
  * Records the result of a step: validated against its kind (a result that breaks the contract is
  * recorded `failed`, `invalid-result`), written to `steps/<id>/result.json`, then to `state.json`.
@@ -2137,15 +2216,16 @@ export async function record(
   const previous = state.steps[stepId]
   checkAttempt(stepId, previous, options.attempt)
   const { step, outer, childId } = launchable(run, stepId)
+  const kind = kindByName[step.kind]
   const settled = alignmentResult(
     step,
-    reviewOrigins(step, boundedHandoff(settle(kindByName[step.kind], result)), state),
+    reviewOrigins(step, boundedHandoff(settle(kind, result)), state),
     state,
   )
   const round = childId === undefined ? undefined : loopRound(state, outer)
   await writeResult(run, resultDir(run, stepId, round), settled, options.output)
   const { status } = settled
-  const outputs = resultOutputs(settled, kindByName[step.kind])
+  const outputs = resultOutputs(settled, kind)
   const findingCounts = reviewFindingCounts(step, outputs, state)
   const entry = resultEntry({ settled, outputs, round, previous, options, findingCounts })
   const progress: Progress =
@@ -2156,12 +2236,18 @@ export async function record(
           options.evaluateUntil ?? run.evaluateUntil,
         )
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
+  const updated = await classifiedAfterRecord(run, state, outer, {
+    kind,
+    result: settled,
+    progress,
+    options,
+  })
   await writeState(
     run,
     applyReturn(
       frozenWorkflow(run),
       recordedProgress(
-        state,
+        updated,
         progress,
         outputs,
         countsHistory(state, stepId, round, findingCounts),

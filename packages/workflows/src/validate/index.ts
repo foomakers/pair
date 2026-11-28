@@ -173,10 +173,22 @@ export function checkWorkflowSkills(
   ])
 }
 
-const withErrors: Check = (workflow, step, _deps, path) =>
-  (step.kind === 'loop' ? [] : violations(kindByName[step.kind].with, step.with ?? {})).map(found =>
-    errorAt(workflow, [...path, 'with', ...found.path], found),
-  )
+const withErrors: Check = (workflow, step, _deps, path) => {
+  const disallowedClassify =
+    step.kind !== 'review' && step.kind !== 'refine-story' && step.with?.['classify'] !== undefined
+  const found = step.kind === 'loop' ? [] : violations(kindByName[step.kind].with, step.with ?? {})
+  const errors = found
+    .filter(one => !(disallowedClassify && one.path.length === 1 && one.path[0] === 'classify'))
+    .map(one => errorAt(workflow, [...path, 'with', ...one.path], one))
+  if (disallowedClassify)
+    errors.push(
+      errorAt(workflow, [...path, 'with', 'classify'], {
+        problem: "'classify' is only allowed on review and refine-story steps",
+        fix: 'remove it or use a review or refine-story step',
+      }),
+    )
+  return errors
+}
 
 const reservedOutputs: Check = (workflow, step, _deps, path) =>
   step.kind !== 'loop' && fieldsOf(kindByName[step.kind].outputs).includes('status')
@@ -623,6 +635,31 @@ function warnings(workflow: Workflow): WorkflowError[] {
     : []
 }
 
+const classifies = (step: Step): boolean =>
+  step.kind === 'classify' ||
+  ((step.kind === 'review' || step.kind === 'refine-story') && step.with?.['classify'] !== false)
+
+function riskWarnings(workflow: Workflow): WorkflowError[] {
+  let classified = false
+  return addressedSteps(workflow).flatMap(step => {
+    const risk = [...(step.when?.has ?? []), ...(step.when?.lacks ?? [])].some(label =>
+      label.startsWith('risk:'),
+    )
+    const path = step.id.split('/').flatMap(id => ['steps', id])
+    const found =
+      risk && !classified
+        ? [
+            errorAt(workflow, [...path, 'when'], {
+              problem: 'risk condition has no earlier classification step',
+              fix: 'add a classify step before this condition',
+            }),
+          ]
+        : []
+    if (classifies(step)) classified = true
+    return found
+  })
+}
+
 /** A successful review loop exits at the review, before running any later fix. */
 function reviewExit(step: Step): boolean {
   return (
@@ -738,6 +775,7 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
         }),
         warnings: [
           ...warnings(parsed.workflow),
+          ...riskWarnings(parsed.workflow),
           ...escalationWarnings(parsed.workflow, deps.canCommentOnCard),
           ...mergeWarnings(parsed.workflow),
           ...contextWarnings(parsed.workflow, deps.resume),

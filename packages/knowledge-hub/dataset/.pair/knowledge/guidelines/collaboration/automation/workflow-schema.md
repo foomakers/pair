@@ -140,6 +140,7 @@ These schemas come from the workflow validator.
                 "merge",
                 "refine-story",
                 "plan-tasks",
+                "classify",
                 "loop"
               ],
               "description": "What the step does and what it returns."

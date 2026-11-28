@@ -46,6 +46,11 @@ export function resultBlock(kind: StepKind): string {
           `Required when status is "ok"${kind.rule === undefined ? '' : ' or "failed"'}: ${required.join(', ')}.`,
         ]
       : []),
+    ...(kind.name === 'refine-story'
+      ? [
+          'riskTag is required when classification is enabled (the default); omit it when classify is false.',
+        ]
+      : []),
     ...(kind.rule === undefined ? [] : [kind.rule.text]),
     ...Object.entries(kind.returns).map(([status, when]) => `- "${status}" — ${when}`),
   ].join('\n')
@@ -99,6 +104,17 @@ function invocationLines(
   return [invocation]
 }
 
+function stepOptions(step: StepLaunch, kind: StepKind): Readonly<Record<string, unknown>> {
+  if (kind.name !== 'classify') return step.with
+  const pr = step.inputs['pr']
+  return {
+    ...step.with,
+    context: pr === undefined ? 'refinement' : 'review',
+    target: pr ?? step.inputs['card'],
+    ...(step.riskFloor !== undefined && { riskFloor: step.riskFloor }),
+  }
+}
+
 /**
  * The launch message places literal instructions relative to the invocation, then appends any
  * predecessor handoff and ends with the kind's result block.
@@ -116,7 +132,7 @@ export function buildMessage(step: StepLaunch, kind: StepKind, options: MessageO
       ? []
       : [`Use ${JSON.stringify(options.worktree)} as the working directory for this step.`]),
     ...section('Inputs', step.inputs),
-    ...section('Options', step.with),
+    ...section('Options', stepOptions(step, kind)),
     ...(instructions.length === 0 ? [] : ['', ...instructions]),
     ...(prompt && promptAt === 'after' ? ['', WORKFLOW_INSTRUCTIONS, prompt] : []),
     ...(handoff ? ['', 'Previous step handoff:', handoff] : []),

@@ -661,6 +661,51 @@ function agentDispatch(
   }
 }
 
+async function startSessionAgent({
+  host,
+  run,
+  step,
+  canStart,
+  offer,
+  launchStartedAt,
+  events,
+  steps,
+  target,
+}: {
+  host: WorkflowHost
+  run: ReturnType<typeof observeRun>
+  step: StepLaunch
+  canStart: (step: StepLaunch) => boolean
+  offer: ReturnType<typeof agentDispatch>
+  launchStartedAt: number | undefined
+  events: StepEvent[]
+  steps: ReturnType<typeof addressedSteps>
+  target: ApprovalTarget | undefined
+}) {
+  try {
+    return offer(canStart(step) ? await startStep(host, step) : step, launchStartedAt)
+  } catch (error) {
+    const failure = await record(run, step.id, {
+      status: 'blocked',
+      reason: 'risk-floor-unavailable',
+      summary: 'Could not read the PR risk floor.',
+      detail: (error as Error).message,
+    })
+    const event = await endStep(host, step, failure)
+    return hostStepResponse(event, step, events, {
+      definition: steps.find(candidate => candidate.id === step.id),
+      target,
+    })
+  }
+}
+
+function sessionReporter(events: StepEvent[], runningOnHost: () => boolean) {
+  return (event: StepEvent) => {
+    if (event.state !== 'running') events.push(event)
+    else if (runningOnHost()) process.stderr.write(`${JSON.stringify({ event })}\n`)
+  }
+}
+
 async function advanceSession(
   input: AdvanceInput,
   steps: ReturnType<typeof addressedSteps>,
@@ -668,7 +713,6 @@ async function advanceSession(
   writer: ReturnType<typeof sessionTelemetry>,
 ) {
   const { project, run, lease, answer } = input
-  const parked = lease.approval
   const events: StepEvent[] = []
   let target: ApprovalTarget | undefined
   let runningOnHost = false
@@ -677,33 +721,40 @@ async function advanceSession(
       target = approval
     },
     reply:
-      answer !== undefined && parked !== undefined
-        ? { step: parked.step, answer: sessionAnswer(answer), target: parked }
+      answer !== undefined && lease.approval !== undefined
+        ? { step: lease.approval.step, answer: sessionAnswer(answer), target: lease.approval }
         : undefined,
     worktree: lease.worktree,
     steps,
   })
-  host.report = event => {
-    if (event.state !== 'running') events.push(event)
-    else if (runningOnHost) process.stderr.write(`${JSON.stringify({ event })}\n`)
-  }
+  host.report = sessionReporter(events, () => runningOnHost)
   const canStart = (step: StepLaunch) =>
     needsHost(step) || packet(step).settings.engine === lease.engine
   const offer = agentDispatch(input, packet, { host, writer, events })
   if (lease.launch !== undefined) return offer(lease.launch, lease.launchStartedAt)
-  const selected = await advanceStep(host, run, canStart, parked?.step)
+  const selected = await advanceStep(host, run, canStart, lease.approval?.step)
   const launchStartedAt = writer?.now().getTime()
   await flushOutcomes(host, run, writer)
   const [step] = selected.ready
   if (step === undefined) return { result: selectedResponse(selected, events) }
   if (needsHost(step)) {
     runningOnHost = true
-    const result = await runStep(host, run, step, writer)
-    const definition = steps.find(candidate => candidate.id === step.id)
-    return hostStepResponse(result, step, events, { definition, target })
+    return hostStepResponse(await runStep(host, run, step, writer), step, events, {
+      definition: steps.find(candidate => candidate.id === step.id),
+      target,
+    })
   }
-  const launch = canStart(step) ? await startStep(host, step) : step
-  return offer(launch, launchStartedAt)
+  return startSessionAgent({
+    host,
+    run,
+    step,
+    canStart,
+    offer,
+    launchStartedAt,
+    events,
+    steps,
+    target,
+  })
 }
 
 type NextRequest = { answer?: string | undefined; fallbackHandoff?: boolean | undefined }
