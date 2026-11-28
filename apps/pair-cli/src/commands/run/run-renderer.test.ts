@@ -87,14 +87,20 @@ describe('cardLine — pure over (card, columns, color, now)', () => {
     expect(displayId('573')).toBe('#573')
   })
 
-  it('colors only when asked', () => {
-    expect(
-      cardLine(
-        { ...running, status: 'merged', endedAt: T0 },
-        { columns: 80, color: true, now: T0 },
-      ),
-    ).toMatch(ANSI)
-    expect(cardLine(running, { columns: 80, color: false, now: T0 })).not.toMatch(ANSI)
+  it.each([
+    [undefined, 36],
+    ['awaiting-human', '38;5;208'],
+    ['failed', 31],
+    ['merged', 32],
+  ])('colors the entire %s row only when asked (#761)', (status, code) => {
+    const card = { ...running, status }
+    for (const columns of [12, 80]) {
+      const plain = cardLine(card, { columns, color: false, now: T0 })
+      expect(plain).not.toMatch(ANSI)
+      expect(cardLine(card, { columns, color: true, now: T0 })).toBe(
+        `\x1b[${code}m${plain}\x1b[39m`,
+      )
+    }
   })
 })
 
@@ -199,6 +205,36 @@ describe('console sink — TTY: one line per card, rewritten in place (AC2)', ()
     expect(out.screen.at(-1)).toBe(
       '✖ #577 · Linear · escalate: human decision requested by the review · 00:00',
     )
+  })
+
+  it('replaces batch context below its card and clears it on resume', () => {
+    const out = new FakeOut(true, 100)
+    sink = createConsoleSink({
+      out,
+      err: out,
+      mode: 'live',
+      color: false,
+      ticker: false,
+      plain: true,
+    })
+    sink.event({ event: 'card-start', card: '750' })
+    sink.event({ event: 'card-start', card: '710' })
+    sink.log('[750]   Warning: workflow changed')
+    sink.log('[750]   Run: awaiting-human — grant more rounds')
+    sink.event({ event: 'card-end', card: '750', status: 'awaiting-human' })
+    sink.log('[710]   Merge gate: worktree-setup-command')
+    expect(out.screen.map(line => line.replace(/ · \d\d:\d\d$/, ''))).toEqual([
+      '⏸ #750 · awaiting-human',
+      '    Run: awaiting-human — grant more rounds',
+      '⠋ #710',
+      '    Merge gate: worktree-setup-command',
+    ])
+    sink.event({ event: 'card-start', card: '750' })
+    sink.event({ event: 'stage', card: '710', stage: 'implement' })
+    expect(out.screen.map(line => line.replace(/ · \d\d:\d\d$/, ''))).toEqual([
+      '⠋ #750',
+      '⠋ #710 · implement',
+    ])
   })
 
   it('re-reads the width on resize', () => {
