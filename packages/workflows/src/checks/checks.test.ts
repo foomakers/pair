@@ -187,3 +187,68 @@ it.each([false, true])(
     expect(result.status).toBe(persistent ? 'blocked' : 'ok')
   },
 )
+
+describe('policy-required base update (#752 AC2)', () => {
+  const decision = (
+    update: () => Promise<'required' | 'current'>,
+    over: Partial<FactReader> = {},
+  ) =>
+    runGate(
+      { checks: ['head-unchanged', 'ci-green', 'base-current'] as never },
+      {
+        registry,
+        run: run(),
+        facts: facts({ ...over, baseUpdate: update } as Partial<FactReader>),
+      },
+    )
+
+  it('signals alignment only when policy requires an update', async () => {
+    expect(await decision(async () => 'required')).toMatchObject({
+      status: 'ok',
+      result: 'update-required',
+    })
+  })
+
+  it('passes without an alignment signal when current', async () => {
+    const result = await decision(async () => 'current')
+    expect(result.status).toBe('ok')
+    expect(result.result).not.toBe('update-required')
+  })
+
+  it.each([
+    ['head moved', { head: async () => 'h2' }, 'head-changed'],
+    ['CI failed', { ci: async () => 'red' as const }, 'ci-red'],
+  ])('%s cannot authorize alignment', async (_label, over, reason) => {
+    const result = await decision(async () => 'required', over)
+    expect(result).toMatchObject({ status: 'failed', reason })
+    expect(result.result).not.toBe('update-required')
+  })
+
+  it('does not signal alignment when a later check fails', async () => {
+    const result = await runGate(
+      { checks: ['base-current', 'ci-green'] as never },
+      {
+        registry,
+        run: run(),
+        facts: facts({
+          ci: async () => 'red',
+          baseUpdate: async () => 'required',
+        } as Partial<FactReader>),
+      },
+    )
+    expect(result).toMatchObject({ status: 'failed', reason: 'ci-red' })
+    expect(result.result).not.toBe('update-required')
+  })
+
+  it('blocks an unreadable decision without an alignment signal', async () => {
+    const result = await decision(async () => {
+      throw new Error('unreadable policy')
+    })
+    expect(result).toMatchObject({
+      status: 'blocked',
+      reason: 'fact-unreadable',
+      detail: 'unreadable policy',
+    })
+    expect(result.result).not.toBe('update-required')
+  })
+})

@@ -120,10 +120,11 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `head`: `string` — The head the earlier steps produced.
   - `reviewedHead`: `string` — The head verified by the review step.
 - **Outputs**, required when `status` is `ok`
+  - `result`: `"update-required" | "current"` — Whether repository policy requires updating the base.
   - `gatedHead`: `string matching ^[0-9a-f]{40}$` — Head verified by a passing head-unchanged check, when present.
 - **Options** (`with`)
   - `gates`: `array of string` — Entries run in the card worktree, in order: a key of the Custom Gate Registry, `target:<name>` (the registry rows of that target) or `command:<shell line>`.
-  - `checks`: `array of "ci-green" | "head-unchanged" | "review-approved" | "prerequisites-done"` — Ready-made checks: ci-green, head-unchanged, review-approved, prerequisites-done.
+  - `checks`: `array of "ci-green" | "head-unchanged" | "review-approved" | "prerequisites-done" | "base-current"` — Ready-made checks: ci-green, head-unchanged, review-approved, prerequisites-done, base-current.
   - `timeout-minutes`: `integer` — How long `ci-green` waits. Default 30.
 - **Non-ok returns**
   - None.

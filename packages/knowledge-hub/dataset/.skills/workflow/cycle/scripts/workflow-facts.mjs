@@ -177,9 +177,10 @@ try {
     const pr = code.workflowPr({ id: card })
     const target = action === 'ci' ? code.workflowPrDetails({ pr }) : undefined
     const sha = target?.head ?? code.prHead({ pr })
-    if ((action === 'ci' || action === 'review') && raw !== undefined && JSON.parse(raw).expectedHead !== sha)
+    if ((action === 'ci' || action === 'review' || action === 'base-update') && raw !== undefined && JSON.parse(raw).expectedHead !== sha)
       result = { headChanged: true }
     else if (action === 'head') result = sha
+    else if (action === 'base-update') result = code.workflowBaseUpdate({ pr, expectedHead: JSON.parse(raw).expectedHead })
     else if (action === 'ci') result = code.workflowCi({ sha, base: target.base })
     else if (action === 'review') {
       result = (code.readCheckRun({ sha, context: 'pair-review' }) ?? code.readCheck({ sha, context: 'pair-review' })) === 'success'
