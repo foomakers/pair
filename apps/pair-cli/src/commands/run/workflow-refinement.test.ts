@@ -82,7 +82,10 @@ function deps(skills: Record<string, FakeSkill>, over: Partial<WorkflowHostDepen
         cwd: input.cwd,
         autonomyArgs: input.autonomyArgs,
       })
-      const text = (skills[skillOf(input.promptText)] as FakeSkill)()
+      const skill = skillOf(input.promptText)
+      const classify = () => fenced({ status: 'ok', summary: 'Classified', tier: 'green' })
+      const text = (skills[skill] ??
+        (skill === 'pair-capability-classify' ? classify : undefined))!()
       if (text !== undefined) input.onEvent?.({ type: 'result', subtype: 'success', result: text })
       return text === undefined
         ? { outcome: 'failed', detail: 'timed out (idle): no engine event for 1800s' }
@@ -123,6 +126,7 @@ beforeEach(() => {
     'pair-process-implement',
     'pair-process-review',
     'pair-process-fix',
+    'pair-capability-classify',
     'my-skill',
   ])
     write(`.claude/skills/${skill}/SKILL.md`, `# ${skill}\n`)
@@ -174,8 +178,9 @@ describe('shipped refinement (#678 AC-1, AC-5, AC-6 and AC-9)', () => {
     let failReady = failure !== undefined && !noSummary
     let cycle = false
     const applied = failure === 'unconfirmed' || failure === 'legacy'
-    function prepareCard(id: string, refine: boolean) {
-      if (refine) {
+    function prepareCard(id: string, skill: string) {
+      if (skill === 'pair-capability-classify') return { tier: 'green' }
+      if (skill === 'pair-process-refine-story') {
         bodies.set(id, '## Acceptance Criteria\n\n## Technical Analysis\n\n## Assumptions')
         return { riskTag: 'risk:green', openQuestions: [] }
       }
@@ -233,7 +238,7 @@ describe('shipped refinement (#678 AC-1, AC-5, AC-6 and AC-9)', () => {
           })
           return { outcome: 'success', detail: 'terminal event: success' }
         }
-        const result = prepareCard(id, skillOf(input.promptText) === 'pair-process-refine-story')
+        const result = prepareCard(id, skillOf(input.promptText))
         expect(current).toBe(result.tasks === 2 && applied ? ready : draft)
         input.onEvent?.({
           type: 'result',
@@ -277,7 +282,7 @@ describe('shipped refinement (#678 AC-1, AC-5, AC-6 and AC-9)', () => {
     async function retryReady() {
       const afterFailure = applied ? ready : draft
       expect(status.get('9')).toBe(afterFailure)
-      expect(states('refinement-9')).toEqual({ refine: 'ok', tasks: 'failed' })
+      expect(states('refinement-9')).toEqual({ refine: 'ok', classify: 'ok', tasks: 'failed' })
       expect(lines.some(line => line.includes('#12: waiting'))).toBe(true)
       expect(lines.some(line => line.includes('Ready write unconfirmed'))).toBe(true)
       if (failure === 'legacy') {
@@ -293,7 +298,7 @@ describe('shipped refinement (#678 AC-1, AC-5, AC-6 and AC-9)', () => {
         failRead = true
         expect(await handleRunCommand(command, fs, { workflow })).toBe(1)
         expect(lines.some(line => line.includes('tracker unavailable'))).toBe(true)
-        expect(launched).toHaveLength(4)
+        expect(launched).toHaveLength(6)
         failRead = false
       }
       if (stale !== undefined) {
@@ -305,19 +310,19 @@ describe('shipped refinement (#678 AC-1, AC-5, AC-6 and AC-9)', () => {
             : original.replace(`## ${stale}`, '## Removed'),
         )
         expect(await handleRunCommand(command, fs, { workflow })).toBe(1)
-        expect(states('refinement-9')).toEqual({ refine: 'ok', tasks: 'failed' })
+        expect(states('refinement-9')).toEqual({ refine: 'ok', classify: 'ok', tasks: 'failed' })
         expect(status.get('9')).toBe(afterFailure)
         expect(lines.some(line => line.includes(`${stale}: declared`))).toBe(true)
-        expect(launched).toHaveLength(4)
+        expect(launched).toHaveLength(6)
         if (stale !== 'tasks') bodies.set('9', original)
       }
       expect(await handleRunCommand(command, fs, { workflow })).toBe(0)
-      expect(states('refinement-9')).toEqual({ refine: 'ok', tasks: 'ok' })
-      expect(launched).toHaveLength(stale === 'tasks' ? 7 : 6)
+      expect(states('refinement-9')).toEqual({ refine: 'ok', classify: 'ok', tasks: 'ok' })
+      expect(launched).toHaveLength(stale === 'tasks' ? 10 : 9)
     }
     expect(await handleRunCommand(command, fs, { workflow })).toBe(failReady ? 1 : 0)
     if (failReady) await retryReady()
-    expect(prerequisiteAtLaunch).toEqual(['ok', 'ok'])
+    expect(prerequisiteAtLaunch).toEqual(['ok', 'ok', 'ok'])
     expect([...status.values()]).toEqual([ready, ready, ready])
     expect(new Set(launched.map(step => step.cwd)).size).toBe(3)
     const executions = launched.length
@@ -833,12 +838,17 @@ ${design ? 'Design: not required' : ''}
   )
   const command = parseRunCommand({ cwd: project, card: '12' }, ['refinement'])
   expect(await handleRunCommand(command, fs, workflow)).toBe(design ? 0 : 1)
-  expect(states('refinement-12')).toEqual({ refine: 'ok', tasks: design ? 'ok' : 'failed' })
+  expect(states('refinement-12')).toEqual({
+    refine: 'ok',
+    classify: 'ok',
+    tasks: design ? 'ok' : 'failed',
+  })
   expect(setState).not.toHaveBeenCalled()
   if (design) {
     expect(await handleRunCommand(command, fs, workflow)).toBe(0)
     expect(launched.map(one => skillOf(one.promptText))).toEqual([
       'pair-process-refine-story',
+      'pair-capability-classify',
       'pair-process-plan-tasks',
     ])
   } else expect(lines.some(line => line.includes('unmet: Design flag'))).toBe(true)
@@ -945,8 +955,8 @@ it.each(['refine', 'tasks'])(
     expect(vi.mocked(process.stdout.write).mock.calls.flat().join('')).toMatch(/stage #12 refine/)
     expect(states('refinement-12')).toEqual(
       step === 'refine'
-        ? { refine: 'failed', tasks: 'pending' }
-        : { refine: 'ok', tasks: 'failed' },
+        ? { refine: 'failed', classify: 'pending', tasks: 'pending' }
+        : { refine: 'ok', classify: 'ok', tasks: 'failed' },
     )
 
     write(card, ready.replace('risk:green', 'risk:yellow'))
@@ -956,7 +966,7 @@ it.each(['refine', 'tasks'])(
 
     write(card, ready)
     expect(await handleRunCommand(command, fs, workflow), lines.join('\n')).toBe(0)
-    expect(states('refinement-12')).toEqual({ refine: 'ok', tasks: 'ok' })
+    expect(states('refinement-12')).toEqual({ refine: 'ok', classify: 'ok', tasks: 'ok' })
     expect(interrupted).toHaveBeenCalledTimes(2)
   },
 )
@@ -977,7 +987,7 @@ it.each(['batch', 'single card'])(
     const withCheck = route === 'single card'
     let text = fs.readFileSync(file)
     if (withCheck) {
-      text = text.replace('  tasks:', '  check: { kind: generic, skill: my-skill }\n  tasks:')
+      text = text.replace('  classify:', '  check: { kind: generic, skill: my-skill }\n  classify:')
       fs.writeFileSync(file, text)
     }
     const result = { status: 'ok', summary: 'Prepared', boardStatus: 'Todo' }
@@ -995,6 +1005,7 @@ it.each(['batch', 'single card'])(
     }
     expect(states('refinement-12')).toEqual({
       refine: 'ok',
+      classify: 'pending',
       ...(withCheck && { check: 'failed' }),
       tasks: 'pending',
     })
@@ -1038,11 +1049,13 @@ it.each(['batch', 'single card'])(
     expect(await handleRunCommand(command, fs, workflow), lines.join('\n')).toBe(0)
     expect(states('refinement-12'), lines.join('\n')).toEqual({
       refine: 'ok',
+      classify: 'ok',
       ...(withCheck && { check: 'ok' }),
       tasks: 'ok',
     })
     expect(launched.map(one => skillOf(one.promptText))).toEqual([
       ...(withCheck ? ['my-skill'] : []),
+      'pair-capability-classify',
       'pair-process-plan-tasks',
     ])
   },
