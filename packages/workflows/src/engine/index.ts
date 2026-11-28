@@ -1862,7 +1862,10 @@ async function superviseOutcome(
     diagnosis: result,
     history,
   }
-  await run.files.writeFile(path, `${content}${JSON.stringify({ event: event.event, run: event.run, diagnosis: event.diagnosis })}\n`)
+  await run.files.writeFile(
+    path,
+    `${content}${JSON.stringify({ event: event.event, run: event.run, diagnosis: event.diagnosis })}\n`,
+  )
   const directive = await run.supervise(event)
   if (directive !== undefined)
     await run.files.writeFile(path, `${run.files.readFileSync(path)}${JSON.stringify(directive)}\n`)
