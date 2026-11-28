@@ -2006,6 +2006,66 @@ it.each([
   expect(packet?.message.includes('Execution mode: unattended.')).toBe(!interactive)
 })
 
+it('#703 AC-2: resumes a headless parked brainstorm in the conversation', async () => {
+  const text = `version: 1
+name: quick
+steps:
+  discover: { kind: brainstorm }
+`
+  write(workflowFile, text)
+  write('.claude/skills/pair-process-brainstorm/SKILL.md', 'Brainstorm.')
+  commitFixture()
+  const run = { dir: runDir, files }
+  await start(run, { file: workflowFile, text }, { card })
+  const launch = vi.fn()
+  expect(
+    await runSteps(
+      {
+        id: 'pair-run',
+        files,
+        style: 'instruction',
+        isSafeText: () => true,
+        launch,
+        parkInteractive: {
+          status: 'needs-decision',
+          reason: 'interactive-step',
+          summary: 'Needs conversation',
+        },
+      },
+      runDir,
+    ),
+  ).toMatchObject({ run: 'parked' })
+  expect(launch).not.toHaveBeenCalled()
+  git('worktree', 'add', '-b', branch, worktree, 'main')
+  const lease = openSession(['resume', runId, '--engine', 'codex'])
+  const resumed = advance(lease) as { ready: Array<{ attempt: number }> }
+  expect(resumed).toMatchObject({
+    run: 'running',
+    ready: [
+      {
+        id: 'discover',
+        interactive: true,
+        message: expect.stringContaining('pair-process-brainstorm'),
+      },
+    ],
+  })
+  successful(
+    [
+      'record',
+      runId,
+      'discover',
+      ...lease,
+      '--attempt',
+      String(resumed.ready[0]?.attempt),
+      '--result',
+      '-',
+    ],
+    fenced({ status: 'ok', summary: 'No cards', cards: [] }),
+  )
+  expect(advance(lease)).toMatchObject({ run: 'done', ready: [] })
+  successful(['stop', runId, ...lease])
+})
+
 it('#703 AC-4/6: a session skips fan-out after an empty brainstorm', async () => {
   const text = `version: 1
 name: quick
