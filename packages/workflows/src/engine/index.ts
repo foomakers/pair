@@ -1901,8 +1901,11 @@ function withClassifiedPrRisk(
   run: RunDirectory,
   state: RunStateFile,
   outer: Step | undefined,
-  { kind, result }: { kind: { name: KindName }; result: StepResult },
-  reviewTier?: string,
+  {
+    kind,
+    result,
+    reviewTier,
+  }: { kind: { name: KindName }; result: StepResult; reviewTier?: string | undefined },
 ): RunStateFile {
   if (kind.name !== 'classify' && kind.name !== 'review') return state
   const tier = kind.name === 'review' ? reviewTier : result['tier']
@@ -1928,7 +1931,6 @@ export async function record(
   outputOrOptions?: string | RecordOptions,
 ): Promise<StepResult> {
   const options = recordOptions(outputOrOptions)
-  const { output, invalidatePendingSuccess } = options
   const state = requireState(run)
   const previous = state.steps[stepId]
   checkAttempt(stepId, previous, options.attempt)
@@ -1936,7 +1938,7 @@ export async function record(
   const kind = kindByName[step.kind]
   const settled = reviewOrigins(step, boundedHandoff(settle(kind, result)), state)
   const round = childId === undefined ? undefined : loopRound(state, outer)
-  await writeResult(run, resultDir(run, stepId, round), settled, output)
+  await writeResult(run, resultDir(run, stepId, round), settled, options.output)
   const { status } = settled
   const outputs = Object.fromEntries(
     fieldsOf(kind.outputs)
@@ -1949,7 +1951,7 @@ export async function record(
     ...(findingCounts !== undefined && { findingCounts }),
     ...executionOf(previous?.pendingSuccess === undefined ? options : previous),
     ...fallbackOf(previous),
-    ...retryAfter(status, previous, invalidatePendingSuccess),
+    ...retryAfter(status, previous, options.invalidatePendingSuccess),
   }
   const progress: Progress =
     !pausesForProcess(settled.reason) && childId !== undefined && outer?.kind === 'loop'
@@ -1959,13 +1961,11 @@ export async function record(
           options.evaluateUntil ?? run.evaluateUntil,
         )
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
-  const updated = withClassifiedPrRisk(
-    run,
-    state,
-    outer,
-    { kind, result: settled },
-    options.prRiskTier,
-  )
+  const updated = withClassifiedPrRisk(run, state, outer, {
+    kind,
+    result: settled,
+    reviewTier: options.prRiskTier,
+  })
   const counts = countsHistory(state, stepId, round, findingCounts)
   await writeState(run, recordedProgress(updated, progress, outputs, counts))
   observeEscalation(run, { id: stepId, round }, step, settled)

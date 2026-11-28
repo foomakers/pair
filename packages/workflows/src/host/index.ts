@@ -303,6 +303,29 @@ type RecordResult = Confirmation & {
   handoff?: string | undefined
 }
 
+async function reviewRisk(host: WorkflowHost, step: StepLaunch, result: StepResult) {
+  if (
+    step.kind !== 'review' ||
+    step.with['classify'] === false ||
+    result.status !== 'ok' ||
+    typeof step.inputs['pr'] !== 'number' ||
+    !host.readPrRiskFloor
+  )
+    return { result }
+  try {
+    return { result, prRiskTier: await host.readPrRiskFloor(step.inputs['pr']) }
+  } catch (error) {
+    return {
+      result: {
+        status: 'blocked',
+        reason: 'risk-tier-unavailable',
+        summary: 'Could not read the PR risk tier.',
+        detail: (error as Error).message,
+      } as StepResult,
+    }
+  }
+}
+
 async function recordResult(
   host: WorkflowHost,
   run: RunDirectory,
@@ -342,25 +365,9 @@ async function recordResult(
       final = unconfirmed((error as Error).message)
     }
   }
-  let prRiskTier: string | undefined
-  if (
-    step.kind === 'review' &&
-    step.with['classify'] !== false &&
-    final.status === 'ok' &&
-    typeof step.inputs['pr'] === 'number' &&
-    host.readPrRiskFloor
-  ) {
-    try {
-      prRiskTier = await host.readPrRiskFloor(step.inputs['pr'])
-    } catch (error) {
-      final = {
-        status: 'blocked',
-        reason: 'risk-tier-unavailable',
-        summary: 'Could not read the PR risk tier.',
-        detail: (error as Error).message,
-      }
-    }
-  }
+  const checked = await reviewRisk(host, step, final)
+  final = checked.result
+  const prRiskTier = checked.prRiskTier
   return recordWithCondition(host, run, step, {
     result: withHandoff(final, handoff),
     options: { output, invalidatePendingSuccess, ...identity, attempt: step.attempt, prRiskTier },
