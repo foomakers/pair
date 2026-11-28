@@ -1818,38 +1818,48 @@ it('R754-05: renews the lease without replacing an outstanding step attempt', ()
   }
 })
 
-it('R754-06: uses the redirected cycle while Codex discovers explicit skills', () => {
-  const target = 'team/skills'
-  write(
-    'pair.config.json',
-    JSON.stringify({
-      worktreeRoot: 'worktrees',
-      asset_registries: {
-        skills: { prefix: 'team', targets: [{ path: target, mode: 'canonical' }] },
-      },
-    }),
-  )
-  for (const skill of ['team-pair-fixture-draft', 'fixture-discuss'])
+describe('R754-06: redirected cycle with explicit Codex skills', () => {
+  beforeEach(() => {
+    const target = 'team/skills'
     write(
-      `.agents/skills/${skill}/SKILL.md`,
-      `---\nname: ${skill}\ndescription: Fixture skill\n---\n`,
+      'pair.config.json',
+      JSON.stringify({
+        worktreeRoot: 'worktrees',
+        asset_registries: {
+          skills: { prefix: 'team', targets: [{ path: target, mode: 'canonical' }] },
+        },
+      }),
     )
-  write(
-    workflowFile,
-    workflow
-      .replace('pair-fixture-draft', 'team-pair-fixture-draft')
-      .replace('pair-fixture-discuss', 'fixture-discuss'),
-  )
-  cpSync(join(main, cycle), join(main, target, 'team-workflow-cycle/scripts'), { recursive: true })
-  rmSync(join(main, '.claude/skills/pair-fixture-draft'), { recursive: true })
-  rmSync(join(main, cycle), { recursive: true })
-  commitFixture()
-  expect(JSON.parse(successful(['validate', 'quick', '--engine', 'codex']))).toMatchObject({
-    workflow: 'quick',
+    for (const skill of ['team-pair-fixture-draft', 'fixture-discuss'])
+      write(
+        `.agents/skills/${skill}/SKILL.md`,
+        `---\nname: ${skill}\ndescription: Fixture skill\n---\n`,
+      )
+    write(
+      workflowFile,
+      workflow
+        .replace('pair-fixture-draft', 'team-pair-fixture-draft')
+        .replace('pair-fixture-discuss', 'fixture-discuss'),
+    )
+    cpSync(join(main, cycle), join(main, target, 'team-workflow-cycle/scripts'), {
+      recursive: true,
+    })
+    rmSync(join(main, '.claude/skills/pair-fixture-draft'), { recursive: true })
+    rmSync(join(main, cycle), { recursive: true })
   })
-  const lease = openSession(['start', 'quick', '--card', card, '--engine', 'codex'])
-  expect(advance(lease)).toMatchObject({
-    ready: [{ id: 'draft', uses: 'team-pair-fixture-draft' }],
+
+  it('validates the workflow through the shipped CLI', () => {
+    expect(JSON.parse(successful(['validate', 'quick', '--engine', 'codex']))).toMatchObject({
+      workflow: 'quick',
+    })
+  })
+
+  it('dispatches the exact skill through the shipped CLI', async () => {
+    commitFixture()
+    const lease = await openSessionForSetup({ workflow: 'quick', card, engine: 'codex' })
+    expect(advance(lease)).toMatchObject({
+      ready: [{ id: 'draft', uses: 'team-pair-fixture-draft' }],
+    })
   })
 })
 
