@@ -571,7 +571,7 @@ function listAvailableWorkflows(fs: Services['fs'], main: string, card: string) 
         .sort()
     : []
   console.log(
-    `Available workflows:\n${available.map(name => `  pair run ${name} ${card}`).join('\n')}`,
+    `Available workflows:\n${available.map(name => `  pair run ${name} --card ${card}`).join('\n')}`,
   )
   return 0
 }
