@@ -150,6 +150,37 @@ describe('#701 F-01 delivery selection', () => {
 })
 
 describe('#701 F-02 retained batch membership', () => {
+  it('F-12 does not launch an unstarted member moved to Draft', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'),
+    )
+    let resumed = false
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: ['9', '10'].map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: [],
+        assignees: [],
+        status: resumed && id === '10' ? 'Draft' : 'Ready',
+        boardState: resumed && id === '10' ? 'Draft' : 'Ready',
+        closed: resumed && id === '9',
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    const command = parseRunCommand({ cwd: project, root: '1' }, ['quick'])
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    resumed = true
+    launched = []
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    expect(launched).toHaveLength(0)
+    expect(lines.join('\n')).toContain('#10: not-applicable')
+  })
+
   it('keeps a parked prerequisite ahead of its dependent after its status changes', async () => {
     write(
       '.pair/adoption/tech/workflows/quick.yaml',
