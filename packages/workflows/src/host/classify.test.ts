@@ -227,6 +227,48 @@ it('#713 F10 blocks and retries an unavailable PR floor read', async () => {
   expect((await runSteps(host, dir)).run).toBe('done')
 })
 
+it('#713 F5 uses the tier after a changes-requested review continues', async () => {
+  const files = createMemoryFiles()
+  const text = `version: 1
+name: classify
+steps:
+  implement: { kind: implement, state: none }
+  review: { kind: review, escalate: { failed: continue } }
+  red-gate: { kind: gate, when: { has: [risk:red] }, with: { gates: [quality-gate] } }
+`
+  await start({ dir, files }, { text, file: 'classify.yaml' }, { card: '713' })
+  const performed: string[] = []
+  const host: WorkflowHost = {
+    files,
+    style: 'instruction',
+    isSafeText: () => true,
+    card: async () => ({ labels: ['risk:yellow'] }),
+    readPrRiskFloor: async () => 'red',
+    async launch(step) {
+      const output =
+        step.kind === 'implement'
+          ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+          : {
+              status: 'failed',
+              summary: 'Reviewed',
+              verdict: 'changes-requested',
+              reportPath: 'review.md',
+              reviewedHead: head,
+              findings: [{ id: 'F1', severity: 'Major', title: 'Bug', blocking: true, origin: 'new' }],
+            }
+      return { final: ['```json', JSON.stringify(output), '```'].join('\n') }
+    },
+    async readResultFacts() {
+      return { head }
+    },
+    async perform(step) {
+      performed.push(step.id)
+      return { status: 'ok', summary: 'Passed' }
+    },
+  }
+  expect((await runSteps(host, dir)).run).toBe('done')
+  expect(performed).toEqual(['red-gate'])
+})
 it('#713 F5 uses the tier raised by an embedded review classification', async () => {
   const files = createMemoryFiles()
   const text = `version: 1
