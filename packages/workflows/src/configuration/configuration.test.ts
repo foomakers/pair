@@ -80,6 +80,22 @@ describe('loop max override (#670 AC-8)', () => {
   })
 })
 
+describe('workflow-only prompt options (#698 AC-7 and AC-9)', () => {
+  it.each([
+    ['prompt', 'Check tests'],
+    ['prompt-at', 'before'],
+  ])('rejects %s in a configuration step', (key, value) => {
+    const { configuration, errors } = parseConfiguration(
+      `${BASE}  review: { ${key}: ${value} }\n`,
+      FILE,
+    )
+    expect(configuration).toBeUndefined()
+    expect(errors).toEqual([
+      expect.objectContaining({ key: `steps.review.${key}`, problem: `unknown key '${key}'` }),
+    ])
+  })
+})
+
 describe('settings of a step (AC-1)', () => {
   const c = parsed()
   it.each([
@@ -333,7 +349,7 @@ describe('the shipped set with quick (AC-8, AC-11)', () => {
     ])
   })
 
-  it('ships the six profile equivalents and the two base configurations', () => {
+  it('ships profile, base and full configurations', () => {
     const names = Object.keys(files)
       .filter(path => path.includes('/configurations/'))
       .map(path => path.replace(/^.*\//, '').replace('.yaml', ''))
@@ -341,10 +357,12 @@ describe('the shipped set with quick (AC-8, AC-11)', () => {
       [
         'claude',
         'claude-cheap',
+        'claude-full',
         'claude-high',
         'claude-medium',
         'codex',
         'codex-cheap',
+        'codex-full',
         'codex-high',
         'codex-medium',
       ].sort(),

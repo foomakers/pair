@@ -11,6 +11,7 @@ The agent ends its turn with one JSON object in a fenced `json` block. Whatever 
 - `status`: `"ok" | "failed" | "blocked" | "needs-decision"`
 - `summary`: `string` — One line: what the step did.
 - `reason`: `string`, optional — Why, when the status is not `ok`.
+- `handoff`: `string`, optional — Markdown for the next step, saved as `handoff.md` and truncated after 800 words.
 
 An agent can return `ok` and the statuses listed for its kind below.
 The `returns` contract describes when each non-success outcome applies. The workflow decides what happens next through [`escalate`](workflow-grammar.md#outcomes-and-escalation). The engine produces `exhausted` and `skipped`.
@@ -25,6 +26,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 
 - **Default skill**: `pair-process-implement`
 - **Default interactive**: `false`
+- **Default context**: `handoff`
 - **Handoff**: `published-pr`
 - **Inputs**
   - `card`: `string` — The card to implement.
@@ -43,15 +45,17 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 
 - **Default skill**: `pair-process-review`
 - **Default interactive**: `false`
+- **Default context**: `fresh`
 - **Inputs**
   - `card`: `string` — The card the pull request delivers.
   - `pr`: `integer` — The pull request to review.
   - `head`: `string` — The head to review.
+  - `findings`: `array of any value` — Findings from the previous review.
 - **Outputs**, required when `status` is `ok` or `failed`
   - `verdict`: `"approved" | "changes-requested"`
   - `reportPath`: `string` — Local report for this PR and reviewed head.
   - `reviewedHead`: `string matching ^[0-9a-f]{40}$` — The head the verdict is about, a 40-hex sha.
-  - `findings`: `array of { id: string, severity: string, title: string, blocking: boolean }` — Every finding. The step is `failed` when at least one is blocking.
+  - `findings`: `array of { id: string, severity: string, title: string, blocking: boolean, origin: "new" | "carried" }` — Every finding. The step is `failed` when at least one is blocking.
 - **Rule**: The status is "failed", never "ok", when at least one finding is blocking or the verdict is "changes-requested".
 - **Options** (`with`)
   - `publication`: `"always" | "first-and-approved" | "never"` — Publish every review, the first and approved reviews, or none. Default: always.
@@ -65,6 +69,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 
 - **Default skill**: `pair-process-fix`
 - **Default interactive**: `false`
+- **Default context**: `handoff`
 - **Inputs**
   - `card`: `string` — The card the pull request delivers.
   - `pr`: `integer` — The pull request to fix.
@@ -91,6 +96,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 
 - **Default skill**: none: `skill` is required
 - **Default interactive**: `false`
+- **Default context**: `handoff`
 - **Inputs**
   - Whatever the launch and the earlier steps produced.
 - **Outputs**, required when `status` is `ok`
@@ -164,6 +170,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 
 - **Default skill**: `pair-process-refine-story`
 - **Default interactive**: `false`
+- **Default context**: `handoff`
 - **Inputs**
   - `card`: `string` — The card to prepare.
 - **Outputs**, required when `status` is `ok`
@@ -179,6 +186,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 
 - **Default skill**: `pair-process-plan-tasks`
 - **Default interactive**: `false`
+- **Default context**: `handoff`
 - **Inputs**
   - `card`: `string` — The card to prepare.
 - **Outputs**, required when `status` is `ok`
