@@ -419,7 +419,6 @@ function resumeCommand({ config, request }: BatchRequest): string {
   option('--config', request.config)
   option('--config-override', request.configOverride)
   if (request.reconfigure) args.push('--reconfigure')
-  option('--more-rounds', request.moreRounds)
   option('--cwd', config.cwd)
   option('--engine', config.engine)
   option('--iteration-timeout', config.iterationTimeoutSeconds)
