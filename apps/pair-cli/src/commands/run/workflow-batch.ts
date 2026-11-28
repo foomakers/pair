@@ -587,8 +587,10 @@ function selectionScope(
   configured: CardSelection | undefined,
   flags: Filter,
 ) {
-  const request = input.request
-  const fs = input.services.fs
+  const {
+    request,
+    services: { fs },
+  } = input
   const { name: workflow, select } = definition.workflow
   const runs = join(definition.main, '.pair/working/runs')
   const directoryOf = (scope: ReturnType<typeof selectedStatus>) =>
