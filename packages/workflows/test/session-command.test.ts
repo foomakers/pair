@@ -27,6 +27,7 @@ const cycle = '.claude/skills/pair-workflow-cycle/scripts'
 const workflowFile = '.pair/adoption/tech/workflows/quick.yaml'
 const configFile = '.pair/adoption/tech/configurations/mine.yaml'
 const adoptionFile = '.pair/adoption/tech/way-of-working.md'
+const engineBin = '.pair/working/engine-bin'
 const filesystemPm = '- `pm-tool`: `filesystem`\n'
 const card = '42'
 const title = 'Prepare release notes'
@@ -111,6 +112,10 @@ beforeEach(() => {
   write(cardFile, `# ${title}\n\n**Status**: Ready\n`)
   write(workflowFile, workflow)
   write(configFile, configuration)
+  // Use the fixture's skill files without starting the developer's Codex app server.
+  const codex = `${engineBin}/codex`
+  write(codex, '#!/bin/sh\nexit 1\n')
+  chmodSync(join(main, codex), 0o755)
   for (const directory of ['.claude/skills', '.agents/skills'])
     for (const skill of ['pair-fixture-draft', 'pair-fixture-discuss'])
       write(
@@ -134,7 +139,11 @@ function invoke(args: string[], input?: string, cwd = main) {
     input,
     encoding: 'utf8',
     timeout: 5_000,
-    env: { ...process.env, NODE_PATH: '' },
+    env: {
+      ...process.env,
+      NODE_PATH: '',
+      PATH: [join(main, engineBin), process.env['PATH']].join(delimiter),
+    },
   })
 }
 
