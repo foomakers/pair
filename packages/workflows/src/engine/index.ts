@@ -1938,7 +1938,8 @@ async function classifiedAfterRecord(
   const { kind, result, progress, options } = data
   const reviewTier = options.readPrRiskTier
     ? await options.readPrRiskTier(
-        outer?.kind === 'loop' && progress.steps[outer.id]?.state === 'ok',
+        outer?.kind === 'loop' &&
+          ['ok', 'exhausted'].includes(progress.steps[outer.id]?.state ?? ''),
       )
     : options.prRiskTier
   return withClassifiedPrRisk(run, state, outer, { kind, result, reviewTier })

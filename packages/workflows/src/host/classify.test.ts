@@ -395,9 +395,11 @@ it.each([
   ['ordinary guard', 'release', '', false, 'done', ['fallback']],
   ['reachable risk', 'risk:red', 'when: { has: [risk:red] },', true, 'done', ['fallback']],
   ['unavailable reachable risk', 'risk:red', 'when: { has: [risk:red] },', false, 'parked', []],
-])('#713 F12 escalation handles %s', async (_, childLabel, fallbackGuard, online, expected, performed) => {
-  const files = createMemoryFiles()
-  const text = `version: 1
+])(
+  '#713 F12 escalation handles %s',
+  async (_, childLabel, fallbackGuard, online, expected, performed) => {
+    const files = createMemoryFiles()
+    const text = `version: 1
 name: quick
 steps:
   implement: { kind: implement, state: none }
@@ -411,32 +413,40 @@ steps:
       fix: { kind: fix, when: { has: [${childLabel}] } }
   fallback: { kind: gate, ${fallbackGuard} with: { gates: [quality-gate] } }
 `
-  await start({ dir, files }, { text, file: 'quick.yaml' }, { card: '713' })
-  const actual: string[] = []
-  const host: WorkflowHost = {
-    files,
-    style: 'instruction',
-    isSafeText: () => true,
-    card: async () => ({ labels: ['release'] }),
-    readPrRiskFloor: async () => {
-      if (!online) throw new Error('offline')
-      return 'red'
-    },
-    perform: async step => {
-      actual.push(step.id)
-      return { status: 'ok', summary: 'Passed' }
-    },
-    launch: async step => ({
-      final: `\`\`\`json\n${JSON.stringify(
-        step.kind === 'generic'
-          ? { status: 'ok', summary: 'true' }
-          : step.kind === 'implement'
-            ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
-            : { status: 'ok', summary: 'Reviewed', verdict: 'approved', reportPath: 'review.md', reviewedHead: head, findings: [] },
-      )}\n\`\`\``,
-    }),
-    readResultFacts: async () => ({ head }),
-  }
-  expect((await runSteps(host, dir)).run).toBe(expected)
-  expect(actual).toEqual(performed)
-})
+    await start({ dir, files }, { text, file: 'quick.yaml' }, { card: '713' })
+    const actual: string[] = []
+    const host: WorkflowHost = {
+      files,
+      style: 'instruction',
+      isSafeText: () => true,
+      card: async () => ({ labels: ['release'] }),
+      readPrRiskFloor: async () => {
+        if (!online) throw new Error('offline')
+        return 'red'
+      },
+      perform: async step => {
+        actual.push(step.id)
+        return { status: 'ok', summary: 'Passed' }
+      },
+      launch: async step => ({
+        final: `\`\`\`json\n${JSON.stringify(
+          step.kind === 'generic'
+            ? { status: 'ok', summary: 'true' }
+            : step.kind === 'implement'
+              ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+              : {
+                  status: 'ok',
+                  summary: 'Reviewed',
+                  verdict: 'approved',
+                  reportPath: 'review.md',
+                  reviewedHead: head,
+                  findings: [],
+                },
+        )}\n\`\`\``,
+      }),
+      readResultFacts: async () => ({ head }),
+    }
+    expect((await runSteps(host, dir)).run).toBe(expected)
+    expect(actual).toEqual(performed)
+  },
+)
