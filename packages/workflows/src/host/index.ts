@@ -820,7 +820,7 @@ function escalationOf(outcome: EngineOutcome | undefined): Pick<StepExecution, '
 }
 
 async function commentOnEscalation(
-  host: WorkflowHost,
+  host: Pick<WorkflowHost, 'commentOnCard' | 'warn'>,
   run: RunDirectory,
   outcome: EngineOutcome,
 ): Promise<void> {
@@ -839,7 +839,7 @@ async function commentOnEscalation(
 }
 
 export async function flushOutcomes(
-  host: WorkflowHost,
+  host: Pick<WorkflowHost, 'commentOnCard' | 'warn'>,
   run: ObservedRun,
   writer?: Writer,
 ): Promise<void> {

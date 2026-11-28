@@ -22,6 +22,7 @@ import {
   completedRun,
   faultsOf,
   observeRun,
+  flushOutcomes,
   recoverTerminalFaults,
   telemetryWriter,
   recordSupervisor,
@@ -1158,11 +1159,9 @@ async function resumeQuestion(
     ))
   if (readQuestion(host)?.block !== question.block) return false
   if (!directive) {
-    await record(
-      { files: services.fs, dir: opened.runDir },
-      question.event.run.step,
-      question.event.diagnosis,
-    )
+    const observed = observeRun({ files: services.fs, dir: opened.runDir })
+    await record(observed, question.event.run.step, question.event.diagnosis)
+    await flushOutcomes(hostKindsOf(opened, services), observed)
     await resolveQuestion(host, question)
     return true
   }

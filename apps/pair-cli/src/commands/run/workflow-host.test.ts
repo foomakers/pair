@@ -1300,6 +1300,15 @@ ${steps}
     async phase => {
       setup()
       write(
+        '.pair/adoption/tech/workflows/quick.yaml',
+        `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [blocked] }
+steps:
+  implement: { kind: implement, escalate: { blocked: { do: stop, comment: 'Fallback: {reason}' } } }
+`,
+      )
+      write(
         '.pair/adoption/tech/way-of-working.md',
         `${REGISTRY}\n## Assignment\n- ` + '`default-assignee`: `rucka`\n',
       )
@@ -1322,6 +1331,7 @@ ${steps}
         await run(['quick'], {}, { runId: 'answered-exhausted', config: 'supervised' }, over)
       }
       expect(lines.join(' ')).not.toMatch(/no answer/i)
+      expect(lines.join(' ')).toMatch(/escalation comment was not written/i)
       expect(states('answered-exhausted')['implement']).toBe('blocked')
     },
   )
