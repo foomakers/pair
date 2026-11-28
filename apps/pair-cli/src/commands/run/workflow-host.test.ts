@@ -1295,6 +1295,23 @@ ${steps}
     expect(boundary.pm.commentOnCard).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['initial', 'resume'])('#737 F-737-06 escalates after an answered question when supervisor budget is spent (%s)', async phase => {
+    setup()
+    write('.pair/adoption/tech/way-of-working.md', `${REGISTRY}\n## Assignment\n- ` + '`default-assignee`: `rucka`\n')
+    write('.pair/adoption/tech/configurations/supervised.yaml', 'version: 1\nname: supervised\ndefaults: { engine: claude }\nsupervisor: { max: 1 }\n')
+    const boundary = humanBoundary()
+    if (phase === 'initial') boundary.pm.listCardComments.mockImplementation(async () => [boundary.decision('rucka', 'clean')])
+    const { over } = humanRun(boundary)
+    await run(['quick'], {}, { runId: 'answered-exhausted', config: 'supervised' }, over)
+    if (phase === 'resume') {
+      boundary.pm.listCardComments.mockImplementation(async () => [boundary.decision('rucka', 'clean')])
+      lines.length = 0
+      await run(['quick'], {}, { runId: 'answered-exhausted', config: 'supervised' }, over)
+    }
+    expect(lines.join(' ')).not.toMatch(/no answer/i)
+    expect(states('answered-exhausted')['implement']).toBe('blocked')
+  })
+
   it.each(['initial', 'resume'])(
     '#737 AC-6 reports a parked supervisor question to the batch without releasing dependents on %s',
     async phase => {
