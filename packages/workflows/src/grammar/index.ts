@@ -15,6 +15,7 @@ export const KIND_NAMES = [
   'merge',
   'refine-story',
   'plan-tasks',
+  'classify',
 ] as const
 export type KindName = (typeof KIND_NAMES)[number]
 
