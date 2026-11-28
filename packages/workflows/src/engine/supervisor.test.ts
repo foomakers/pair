@@ -194,6 +194,24 @@ steps:
     const retry = await next(run)
     expect(retry.ready[0]).toMatchObject({ id: first.ready[0]!.id, attempt: 2 })
   })
+  it('continues to the next loop round after a blocked last child (F-737-13)', async () => {
+    const run = { dir, files: createMemoryFiles(), supervise: async () => ({ do: 'continue', note: 'proceed' }) } satisfies RunDirectory
+    await start(run, { file: source.file, text: `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [blocked] }
+steps:
+  rounds:
+    kind: loop
+    until: work
+    max: 2
+    on-max: escalate
+    steps:
+      work: { kind: implement, escalate: { blocked: stop } }
+` }, { card: '737' })
+    const first = await next(run)
+    await record(run, first.ready[0]!.id, blocked)
+    expect((await next(run)).ready[0]).toMatchObject({ id: first.ready[0]!.id })
+  })
   const twoSteps = {
     ...source,
     text: `${source.text}  later: { kind: implement }\n`,
