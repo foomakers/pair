@@ -1,12 +1,17 @@
-import type { Dirent } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { parse as parseYaml } from 'yaml'
 import { isPlainObject } from './project-config'
 
+interface SkillDirectoryEntry {
+  name: string
+  isDirectory(): boolean
+  isSymbolicLink(): boolean
+}
+
 export interface SkillFiles {
   readFileSync(path: string): string
-  readdirSync(path: string): readonly Dirent[]
+  readdirSync(path: string): readonly SkillDirectoryEntry[]
   realpathSync(path: string): string
 }
 
@@ -94,7 +99,7 @@ function skillName(fs: SkillFiles, file: string): string | undefined {
   }
 }
 
-function canDescend(entry: Dirent): boolean {
+function canDescend(entry: SkillDirectoryEntry): boolean {
   return (
     (entry.isDirectory() || entry.isSymbolicLink()) &&
     !entry.name.startsWith('.') &&
@@ -108,7 +113,7 @@ function discover(
   names: Set<string>,
   visited: Set<string>,
 ): void {
-  let entries: readonly Dirent[]
+  let entries: readonly SkillDirectoryEntry[]
   try {
     const physical = fs.realpathSync(directory)
     if (visited.has(physical)) return
