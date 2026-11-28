@@ -1407,8 +1407,14 @@ export default defineAdapter({
       merged: state().merges.length > 0,
       mergeCommit: ${JSON.stringify(mergeCommit)},
       branch: ${JSON.stringify(prBranch)},
+      base: 'main',
+      baseSha: state().head,
+      headRepository: 'fixture/pair',
+      baseRepository: 'fixture/pair',
       author: 'release-author',
     }),
+    workflowRepositoryMatches: ({ repository, url }) => url === 'https://example.test/' + repository + '.git',
+    workflowBaseUpdate: () => 'required',
     workflowReviews: () => [],
     workflowReviewIdentity: () => 'review-bot',
     workflowActor: () => ({ login: ${JSON.stringify(approver)}, human: true }),
@@ -1445,6 +1451,62 @@ it('#696 AC-1/AC-4: resumes on the registered worktree from the linked PR branch
   } finally {
     vi.unstubAllEnvs()
   }
+})
+
+it.each([false, true])('#752 F5: only accepts a published head (published=%s)', async published => {
+  const head = installCodeHost('write')
+  git('remote', 'add', 'origin', 'https://example.test/fixture/pair.git')
+  git('worktree', 'add', '-b', branch, worktree, 'main')
+  write(
+    'worktrees/42/.agents/skills/pair-capability-align-pr/SKILL.md',
+    '---\nname: pair-capability-align-pr\ndescription: Align the pull request\n---\nAlign the pull request.',
+  )
+  const source = namedWorkflow(`  implement: { kind: implement }
+  rounds:
+    kind: loop
+    max: 2
+    until: review
+    steps:
+      review: { kind: generic, skill: pair-fixture-draft }
+  verify: { kind: gate, with: { gates: [quality-gate] } }
+  align:
+    kind: generic
+    skill: pair-capability-align-pr
+    return: { step: rounds, max: 2, on-max: fail }
+`)
+  const run = { dir: runDir, files }
+  await start(run, { file: join(main, workflowFile), text: source }, { card })
+  await next(run)
+  await record(run, 'implement', { status: 'ok', summary: 'Implemented', pr, head, branch })
+  await next(run)
+  await record(run, 'rounds/review', drafted)
+  await next(run)
+  await record(run, 'verify', { status: 'ok', summary: 'Verified', gatedHead: head })
+  const lease = openSession(['resume', runId, '--engine', 'codex'])
+  const file = join(runDir, 'align-result.txt')
+  const offer = await nextSession(sessionProject(), run, lease[1], {})
+  expect.soft(offer.ready[0]).toMatchObject({ id: 'align' })
+  expect.soft(JSON.stringify(offer.ready[0])).toContain('refs/heads/main')
+  writeFileSync(
+    file,
+    fenced({
+      status: 'ok',
+      summary: 'Aligned',
+      result: 'updated',
+      handoff: JSON.stringify({
+        status: 'updated',
+        oldHead: head,
+        newHead: mergeCommit,
+        baseSha: head,
+      }),
+    }),
+  )
+  if (published)
+    write(codeState, JSON.stringify({ head: mergeCommit, permission: 'write', merges: [] }))
+  const outcome = await recordSession(sessionProject(), run, lease[1], { step: 'align', file })
+  expect(outcome, JSON.stringify(outcome)).toMatchObject(
+    published ? { status: 'ok' } : { status: 'failed', reason: 'invalid-result' },
+  )
 })
 
 it('#696 AC-1/AC-4: replays review at the current PR head after a saved gate failure', async () => {

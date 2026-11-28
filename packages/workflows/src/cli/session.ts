@@ -1,7 +1,13 @@
+import {
+  alignmentFacts,
+  matchesAlignmentTarget,
+  validAlignment,
+  type AlignmentFacts,
+} from './alignment'
 import { createHash } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
 import { configurationText, type Configuration } from '../configuration'
-import { buildMessage, UnsafeMessageError } from '../dispatch'
+import { buildMessage, checkAgentResult, UnsafeMessageError } from '../dispatch'
 import {
   FROZEN_WORKFLOW,
   STATE_FILE,
@@ -575,8 +581,39 @@ async function readyPacket(
   return { ...ready, worktree, settings, message: sessionMessage(ready, settings.engine, worktree) }
 }
 
+const alignmentOperation =
+  (project: Project) => (request: Parameters<typeof runWorkflowOperation>[3]) =>
+    runWorkflowOperation(runHostProcess, () => cycleScripts(project), project.main, request)
+
+async function prepareSessionAlignment(project: Project, step: StepLaunch) {
+  if (step.uses !== 'pair-capability-align-pr') return step
+  const facts =
+    step.inputs['alignmentFacts'] ?? (await alignmentFacts(alignmentOperation(project), step))
+  return { ...step, inputs: { ...step.inputs, alignmentFacts: facts } }
+}
+
+async function verifySessionAlignment(project: Project, step: StepLaunch, final: string) {
+  if (step.uses !== 'pair-capability-align-pr') return final
+  const facts = step.inputs['alignmentFacts'] as AlignmentFacts | undefined
+  if (facts && validAlignment(final, facts)) {
+    const result = checkAgentResult(final, kindByName.generic).result
+    if (result.status !== 'ok') return final
+    const handoff = JSON.parse(String(result.handoff)) as { head?: string; newHead?: string }
+    try {
+      const observed = await alignmentOperation(project)({
+        action: 'approval-target',
+        card: String(step.inputs['card']),
+      })
+      if (matchesAlignmentTarget(observed, facts.pr, handoff.newHead ?? handoff.head)) return final
+    } catch {
+      // A host read failure cannot confirm an alignment.
+    }
+  }
+  return '```json\n{"status":"failed","summary":"Invalid alignment result","reason":"invalid-result"}\n```'
+}
+
 function agentDispatch(
-  { run, lease, fallbackHandoff }: AdvanceInput,
+  { project, run, lease, fallbackHandoff }: AdvanceInput,
   packet: Packet,
   {
     host,
@@ -592,7 +629,18 @@ function agentDispatch(
       return { result: { ...result, ready: [{ id, kind, attempt, settings }] } }
     let ready
     try {
-      ready = await readyPacket({ run, lease }, routed, fallbackHandoff)
+      launch = await prepareSessionAlignment(project, { ...launch, uses: routed.uses })
+      const prepared = { ...routed, inputs: launch.inputs }
+      ready = await readyPacket({ run, lease }, prepared, fallbackHandoff)
+      const facts = launch.inputs['alignmentFacts']
+      if (facts !== undefined)
+        ready = {
+          ...ready,
+          message:
+            ready.message +
+            '\n\nAuthoritative alignment inputs: ' +
+            JSON.stringify({ ...(facts as AlignmentFacts), worktree: lease.worktree }),
+        }
     } catch (error) {
       if (!(error instanceof UnsafeMessageError)) throw error
       const failure = await record(run, launch.id, {
@@ -758,7 +806,7 @@ export async function recordSession(
       writer === undefined
         ? ''
         : sessionMessage(sessionDispatch(resolved, resumeSessionId), lease.engine, lease.worktree)
-    const final = readMessage(file)
+    const final = await verifySessionAlignment(project, resolved, readMessage(file))
     const result = await settleAgentStep(host, observed, launch, {
       final,
       model,

@@ -1,3 +1,9 @@
+import {
+  alignmentFacts as readAlignmentFacts,
+  matchesAlignmentTarget,
+  validAlignment,
+  type AlignmentFacts,
+} from '@pair/workflows/cli'
 import { workflowDefaultSkill } from './skill-probe'
 import {
   batchWaitDirectory,
@@ -624,84 +630,17 @@ function watchAgent(
 }
 
 /** One agent per step, in the card's worktree, on the engine, model and effort its settings say. */
-type AlignmentFacts = {
-  pr: number
-  ref: string
-  expectedHead: string
-  baseRef: string
-  baseSha: string
-  remote: string
-  repository: string
-}
-
-async function alignmentFacts(run: Launch, step: StepLaunch): Promise<AlignmentFacts> {
-  const card = step.inputs['card']
-  const expectedHead = step.inputs['gatedHead']
-  const pr = step.inputs['pr']
-  if (typeof card !== 'string' || typeof expectedHead !== 'string')
-    throw new Error('missing alignment identity')
-  const value = (await workflowOperation(
-    () => locateCycleScripts(run.services.fs, run.resolved.project, run.resolved.cwd).scriptsDir,
-    run.resolved.cwd,
-    { action: 'pr-alignment', card, data: { expectedHead } },
-  )) as AlignmentFacts
-  const sha = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{40}$/.test(v)
-  const ref = (v: unknown) => typeof v === 'string' && /^refs\/heads\/[^\s]+$/.test(v)
-  if (!value || String(value.pr) !== String(pr) || value.expectedHead !== expectedHead)
-    throw new Error('unreadable alignment identity')
-  if (
-    ![value.expectedHead, value.baseSha].every(sha) ||
-    ![value.ref, value.baseRef].every(ref) ||
-    !/^[a-zA-Z0-9._-]+$/.test(value.remote)
+const alignmentFacts = (run: Launch, step: StepLaunch) =>
+  readAlignmentFacts(
+    request =>
+      workflowOperation(
+        () =>
+          locateCycleScripts(run.services.fs, run.resolved.project, run.resolved.cwd).scriptsDir,
+        run.resolved.cwd,
+        request,
+      ),
+    step,
   )
-    throw new Error('unreadable alignment facts')
-  return value
-}
-
-function validUpdated(
-  result: StepResult,
-  handoff: Record<string, unknown>,
-  facts: AlignmentFacts,
-): boolean {
-  const head = handoff['newHead']
-  return (
-    result.status === 'ok' &&
-    handoff['oldHead'] === facts.expectedHead &&
-    typeof head === 'string' &&
-    /^[0-9a-f]{40}$/.test(head) &&
-    head !== facts.expectedHead &&
-    handoff['baseSha'] === facts.baseSha
-  )
-}
-
-function validFailure(result: StepResult, handoff: Record<string, unknown>): boolean {
-  if (result.status !== 'failed') return false
-  const paths = handoff['paths']
-  if (handoff['status'] === 'conflict')
-    return (
-      Array.isArray(paths) &&
-      paths.length > 0 &&
-      paths.every(path => typeof path === 'string' && path.length > 0)
-    )
-  const reason = handoff['reason']
-  return handoff['status'] === 'error' && typeof reason === 'string' && reason.length > 0
-}
-
-function validAlignment(final: string, facts: AlignmentFacts): boolean {
-  const checked = checkAgentResult(final, kindByName.generic)
-  if (!checked.valid) return false
-  const result: StepResult = checked.result
-  try {
-    const handoff = JSON.parse(String(result.handoff)) as Record<string, unknown>
-    if (handoff['status'] !== result['result']) return false
-    if (handoff['status'] === 'unchanged')
-      return result.status === 'ok' && handoff['head'] === facts.expectedHead
-    if (handoff['status'] === 'updated') return validUpdated(result, handoff, facts)
-    return validFailure(result, handoff)
-  } catch {
-    return false
-  }
-}
 
 function rawLauncher(run: Launch) {
   const { config, resolved, services } = run
@@ -774,17 +713,6 @@ function launcher(run: Launch) {
     const outcome = await launch(step, message, meter, resumeSessionId)
     return verifyAlignment(run, step, facts, outcome)
   }
-}
-
-function matchesAlignmentTarget(observed: unknown, pr: number, head: string | undefined): boolean {
-  return (
-    typeof observed === 'object' &&
-    observed !== null &&
-    'pr' in observed &&
-    observed.pr === pr &&
-    'head' in observed &&
-    observed.head === head
-  )
 }
 
 async function verifyAlignment(
