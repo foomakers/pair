@@ -35,9 +35,13 @@ function boardTransition(
   }
 }
 
-function cardFacts({ labels, boardState, boardError, assignees }: ReturnType<typeof sessionCard>) {
+function cardFacts(
+  { labels, boardState, boardError, assignees }: ReturnType<typeof sessionCard>,
+  family: string | null | undefined,
+) {
   return {
     labels,
+    ...(family !== undefined && { riskTagFamily: family }),
     ...(boardState !== null && { status: boardState }),
     ...(boardError !== undefined && { statusError: boardError }),
     ...(assignees !== undefined && { assignees }),
@@ -87,6 +91,10 @@ async function prRiskFloor(scripts: string, main: string, pr: number) {
   return ['red', 'yellow', 'green'].find(tier => labels.includes(`${family ?? 'risk'}:${tier}`))
 }
 
+async function sessionLaunch(): Promise<never> {
+  throw new Error('The session must dispatch agent steps from next')
+}
+
 export function sessionHost(
   project: Project,
   run: RunDirectory,
@@ -109,18 +117,11 @@ export function sessionHost(
     files: run.files,
     style: 'instruction',
     isSafeText,
-    async launch() {
-      throw new Error('The session must dispatch agent steps from next')
-    },
+    launch: sessionLaunch,
     readPrRiskFloor: pr => prRiskFloor(scripts, main, pr),
     riskTagFamily: family,
-    card: async filter => {
-      const riskFamily = family()
-      return {
-        ...cardFacts(sessionCard(scripts, main, card, filter.assignee !== undefined)),
-        ...(riskFamily !== undefined && { riskTagFamily: riskFamily }),
-      }
-    },
+    card: async filter =>
+      cardFacts(sessionCard(scripts, main, card, filter.assignee !== undefined), family()),
     assignCard: assign => assignCard(operation, card, assign, warn),
     async commentOnCard({ marker, body }) {
       await call('comment-on-card', { marker, body })
