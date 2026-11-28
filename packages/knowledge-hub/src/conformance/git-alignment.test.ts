@@ -166,6 +166,18 @@ exec '${realGit}' "$@"
     expect(git(f.work, 'status', '--porcelain')).toBe('')
   })
 
+  // #752 F10: a resolved pending merge is still an active operation.
+  it('preserves a pending merge even when its index is clean', () => {
+    const f = fixture(true)
+    spawnSync('git', ['merge', f.base], { cwd: f.work })
+    writeFileSync(join(f.work, 'shared.txt'), 'feature\n')
+    git(f.work, 'add', 'shared.txt')
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+    expect(align(f).status).toBe('error')
+    expect(git(f.work, 'rev-parse', 'MERGE_HEAD')).toBe(f.base)
+    expect(remoteHead(f)).toBe(f.head)
+  })
+
   it('rejects a dirty worktree without changing files or refs', () => {
     const f = fixture()
     writeFileSync(join(f.work, 'feature.txt'), 'local work\n')
