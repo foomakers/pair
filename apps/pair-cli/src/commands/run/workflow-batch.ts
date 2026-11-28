@@ -179,7 +179,7 @@ function selectionOutcome(
   const { id } = card
   const error = card.error ?? (pastStatus ? undefined : selectionBoardError(card, selection))
   if (error !== undefined) return { id, outcome: 'failed', reason: error }
-  // Only a completed member of this selection can bypass its original status filter.
+  // A member retains its original status eligibility while its batch is unfinished.
   const accepts: Selection['accepts'] = pastStatus
     ? facts => selection.accepts(facts) || selection.needsStatus(facts)
     : selection.accepts
@@ -283,7 +283,7 @@ function selectionScope(
     const done =
       error === undefined && run !== undefined && completedRun(run, { card: id, workflow })
     const pastStatus =
-      done &&
+      !request.restart &&
       member !== undefined &&
       ((memberDirectory === directory && completed.has(id)) || fs.existsSync(member))
     return { run, done, pastStatus }
