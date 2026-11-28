@@ -1629,7 +1629,11 @@ async function advanceLoop(
   const progress: Progress = { steps: recorded, loops }
   if (!settled) return progress
   if (child.id === untilStep(outer)) return advanceUntil(a, progress, evaluate)
-  if (status === 'failed' && recorded[`${outer.id}/${child.id}`]?.state !== 'skipped' && explicitEscalation(child, status) === undefined)
+  if (
+    status === 'failed' &&
+    recorded[`${outer.id}/${child.id}`]?.state !== 'skipped' &&
+    explicitEscalation(child, status) === undefined
+  )
     return closeRound(a, progress)
   return advanceChild(a, progress)
 }
