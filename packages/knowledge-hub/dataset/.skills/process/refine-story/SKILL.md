@@ -19,7 +19,7 @@ Executable form of the **`refine-story`** step, and a composer of `define-subdom
 
 Before in-session dispatch, check the selected `refine-story` stage against the detected host with the shared resolver's `gaps --host` command. Show any gap and wait; see [workflow host gaps](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/workflow-host-gaps.md).
 
-For an unattended workflow with `mode: autonomous`, use its `card` as `$story`, set `$approval` to `auto` and `$prepare` to `hold-never`. Apply the adopted risk label and read it back as `riskTag`. After writing the story, read the literal tracker column as `boardStatus`. The host confirms the facts and handles board transitions. Return open product questions in the summary of a `needs-decision` result.
+For an unattended workflow with `mode: autonomous`, use its `card` as `$story`, set `$approval` to `auto` and `$prepare` to `hold-never`. When classification is disabled (`classify: false`), omit `riskTag` and skip risk label application; when classification is enabled (default), apply the adopted risk label and read it back as `riskTag`. After writing the story, read the literal tracker column as `boardStatus`. The host confirms the facts and handles board transitions. Return open product questions in the summary of a `needs-decision` result.
 
 ## Composed Skills
 
@@ -35,6 +35,7 @@ For an unattended workflow with `mode: autonomous`, use its `card` as `$story`, 
 
 | Argument | Required | Description                                                                                                     |
 | -------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| `$classify` | No | `true` (default) runs Step 3b; `false` skips classification and writes no matrix or classification label. |
 | `$story` | No       | Story identifier (e.g., `#42`). If omitted, the skill selects the highest-priority `Draft` story from the backlog. |
 | `$approval` | No    | Approval-round mode: `interactive` (default — every round runs as written) or `auto` (Steps 2–4 rounds ask nothing: the presented criteria, analysis and sizing are accepted and reported; Step 0's selection needs `$story`). Phase 0 is a judgement gate and **HALTs under every value of `$approval`** unless `$prepare` also lifts it. See [approval rounds](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/approval-rounds.md). |
 | `$prepare` | No     | Prepare mode (ADR-028): `hold-always` (default, R3.11 intact — phase 0 composes `/grill` and blocks), `hold-never` or `hold-when` (the maintainer-declared exception — with `$approval: auto`, phase 0 self-answers into `## Assumptions` and the Ready write is held back). `$approval: auto` alone never lifts phase 0 — it still HALTs. |
@@ -161,7 +162,7 @@ Opt-in. With a `## Package-Local Adoption` router in central adoption, load glob
 
 ### Step 3b: Classification (shift-left matrix)
 
-**Skip if**: the story body already carries a classification matrix section for the current model + adoption (deterministic — re-running yields the same matrix).
+**Skip if**: `$classify: false` — move to Step 4 without composing classification, writing a matrix, or changing classification labels. Otherwise, skip if the story body already carries a classification matrix section for the current model + adoption (deterministic — re-running yields the same matrix).
 
 1. **Check**: Is `/classify` installed?
 2. **Skip**: If not installed, warn (`/classify not installed — skipping the shift-left risk matrix; classify at review time`) and move to Step 4.
@@ -220,7 +221,7 @@ STORY REFINEMENT COMPLETE:
 ├── Status:   [Ready | Updated | Ready (DoR-on-body — no board mapping) | Draft (Ready held — prepare exception)]
 ├── Sync:     [shared understanding confirmed | grill skipped — per-step gates | self-answered — N assumptions recorded]
 ├── Sections: [N/N complete]
-├── Matrix:   [risk:<tier> · cost:<class> | classify not installed — no matrix]
+├── Matrix:   [risk:<tier> · cost:<class> | classification disabled | classify not installed — no matrix]
 ├── Domain:   [subdomain placement + touched contexts | map-* not installed — skipped]
 ├── Adoption: [N decisions cited · M revisits flagged | no adoption history]
 ├── Sizing:   [X points — fits sprint: Yes/No]

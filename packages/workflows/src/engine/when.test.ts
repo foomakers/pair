@@ -8,6 +8,7 @@ const REVIEWED = (verdict: string) => ({
   status: 'ok',
   summary: 'x',
   verdict,
+  reportPath: '.pair/working/reviews/report.md',
   reviewedHead: H,
   findings: [],
 })

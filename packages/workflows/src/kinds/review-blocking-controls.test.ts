@@ -16,7 +16,13 @@ const BLOCKING = {
   origin: 'new',
 }
 const NOTE = { id: 'F2', severity: 'Minor', title: 'a typo', blocking: false, origin: 'new' }
-const approved = { status: 'ok', summary: 'approved', verdict: 'approved', reviewedHead: HEAD }
+const approved = {
+  status: 'ok',
+  summary: 'approved',
+  verdict: 'approved',
+  reportPath: '.pair/working/reviews/report.md',
+  reviewedHead: HEAD,
+}
 const changes = { ...approved, summary: 'reviewed', verdict: 'changes-requested' }
 const PARKED = {
   ...changes,
@@ -36,6 +42,7 @@ describe('review result: what stays as returned (r0-1 controls, design §3)', ()
         status: 'failed',
         summary: 'one blocking finding',
         verdict: 'changes-requested',
+        reportPath: '.pair/working/reviews/report.md',
         reviewedHead: HEAD,
         findings: [NOTE, BLOCKING],
       },

@@ -37,6 +37,10 @@ The green, yellow or red level the quality model derives from a story's classifi
 
 The `risk:green`, `risk:yellow` or `risk:red` label written onto a card and its PR when the project's tag projection is on. "Chromatic" means the same thing: the tier shown as a colour.
 
+### Classification step
+
+A workflow step of kind `classify` runs classification on a card, or on a PR diff when given a PR. Review classification confirms or raises the existing risk tier; it never lowers it. `refine-story` and `review` classify by default; set `with: { classify: false }` to skip their embedded classification. A risk-label condition without an earlier classification step produces a warning, while an existing label can still match.
+
 ### Gate
 
 A check that must pass before a PR moves on: lint, type check, build, unit tests and so on, scaled by tier. Also the three autonomy gates below.

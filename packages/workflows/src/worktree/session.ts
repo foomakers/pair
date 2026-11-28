@@ -112,6 +112,13 @@ export const sessionPrHead = (scripts: string, main: string, pr: number): string
     String(pr),
   ]).head
 
+export const sessionPrLabels = (scripts: string, main: string, pr: number): readonly string[] =>
+  script<{ labels: readonly string[] }>(scripts, main, 'cycle-state.mjs', [
+    'pr-labels',
+    '--ref',
+    String(pr),
+  ]).labels
+
 function branchFor(scripts: string, main: string, story: string, title: () => string): string {
   const pattern = `feature/US-${story}-*`
   const local = git(main, 'branch', '--list', pattern, '--format=%(refname:short)')?.split('\n')[0]

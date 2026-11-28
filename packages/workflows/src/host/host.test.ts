@@ -66,6 +66,7 @@ steps:
       status: 'failed',
       summary: 'gap',
       verdict: 'changes-requested',
+      reportPath: '.pair/working/reviews/report.md',
       reviewedHead: HEAD,
       findings: [{ id: 'f', severity: 'Major', title: 'gap', blocking: true, origin: 'new' }],
     })
@@ -126,6 +127,7 @@ steps:
         status: 'failed',
         summary: 'gaps',
         verdict: 'changes-requested',
+        reportPath: '.pair/working/reviews/report.md',
         reviewedHead: HEAD,
         findings:
           ++reviews === 1
@@ -325,6 +327,7 @@ const REVIEWED = fenced({
   status: 'ok',
   summary: 'approved',
   verdict: 'approved',
+  reportPath: '.pair/working/reviews/report.md',
   reviewedHead: HEAD,
   findings: [],
 })

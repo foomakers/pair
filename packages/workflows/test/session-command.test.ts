@@ -1475,6 +1475,7 @@ it('#696 AC-1/AC-4: replays review at the current PR head after a saved gate fai
     status: 'ok',
     summary: 'Approved',
     verdict: 'approved',
+    reportPath: '.pair/working/reviews/report.md',
     reviewedHead,
     findings: [],
   })
@@ -1605,7 +1606,12 @@ it.each([
   await start(run, { file: join(main, workflowFile), text: source }, { card })
   for (const [step, outputs] of Object.entries({
     implement: { pr, head, branch },
-    review: { verdict: 'approved', reviewedHead: head, findings: [] },
+    review: {
+      verdict: 'approved',
+      reportPath: '.pair/working/reviews/report.md',
+      reviewedHead: head,
+      findings: [],
+    },
     verify: { gatedHead: matches ? head : 'f'.repeat(40) },
     consent: { approvedHead: head, approvedPr: pr, approvedBy: approver },
   })) {
