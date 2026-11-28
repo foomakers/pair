@@ -1624,7 +1624,7 @@ async function advanceLoop(
   evaluate: UntilEvaluator | undefined,
 ): Promise<Progress> {
   const { outer, child, status } = a
-  const settled = childSettled(child, status)
+  const settled = childSettled(child, recorded[`${outer.id}/${child.id}`]?.state)
   const loops = withLoopResult(a, recorded[`${outer.id}/${child.id}`], settled)
   const progress: Progress = { steps: recorded, loops }
   if (!settled) return progress
@@ -2051,15 +2051,16 @@ export async function record(
   }
   const directive = await superviseOutcome(run, state, stepId, settled)
   const requestedAction = supervisorAction(directive, step)
+  const initial: Progress = { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
+  const action = applySupervisorAction(initial, stepId, entry, { directive, step })
   const progress: Progress =
     shouldAdvanceLoop(settled.reason, childId, outer, requestedAction) && outer?.kind === 'loop'
       ? await advanceLoop(
           { state, outer, child: step, status, outputs },
-          { ...state.steps, [stepId]: entry },
+          initial.steps,
           options.evaluateUntil ?? run.evaluateUntil,
         )
-      : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
-  const action = applySupervisorAction(progress, stepId, entry, { directive, step })
+      : initial
   stopKilledLoop(progress, action, outer)
   await writeState(
     run,
