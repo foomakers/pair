@@ -143,9 +143,13 @@ beforeEach(() => {
   runDir = join(main, '.pair/working/runs', runId)
   worktree = join(main, 'worktrees', card)
   cpSync(fixture, main, { recursive: true })
+  vi.stubEnv('PATH', [join(main, engineBin), process.env['PATH']].join(delimiter))
 })
 
-afterEach(() => rmSync(main, { recursive: true, force: true }))
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(main, { recursive: true, force: true })
+})
 afterAll(() => rmSync(fixture, { recursive: true, force: true }))
 
 function invoke(args: string[], input?: string, cwd = main) {
@@ -157,7 +161,6 @@ function invoke(args: string[], input?: string, cwd = main) {
     env: {
       ...process.env,
       NODE_PATH: '',
-      PATH: [join(main, engineBin), process.env['PATH']].join(delimiter),
     },
   })
 }
@@ -174,6 +177,15 @@ function openSession(args: string[], cwd?: string): ['--lease', string] {
     lease: string
     worktree: string
   }
+  expect(opened).toMatchObject({ runId, worktree, lease: expect.any(String) })
+  expect(opened.lease).not.toBe('')
+  return ['--lease', opened.lease]
+}
+
+async function openSessionForSetup(
+  input: Parameters<typeof openWorkflowSession>[1],
+): Promise<['--lease', string]> {
+  const opened = await openWorkflowSession(sessionProject(), input)
   expect(opened).toMatchObject({ runId, worktree, lease: expect.any(String) })
   expect(opened.lease).not.toBe('')
   return ['--lease', opened.lease]
@@ -654,7 +666,7 @@ function startContextSession(context: 'resume' | 'handoff', interactive = false)
         `skill: pair-fixture-draft\n    interactive: ${interactive}`,
       ),
   )
-  return openSession(['start', 'quick', '--card', card, '--engine', 'codex'])
+  return openSessionForSetup({ workflow: 'quick', card, engine: 'codex' })
 }
 
 it.each([
@@ -663,7 +675,7 @@ it.each([
 ])(
   '#698 AC-4: continues the preceding $context in the same lease',
   async ({ sessionId, interactive }) => {
-    const lease = startContextSession('resume', interactive)
+    const lease = await startContextSession('resume', interactive)
     await recordDraft(lease, sessionId)
 
     const { ready } = JSON.parse(successful(['next', runId, ...lease]))
@@ -684,7 +696,7 @@ it.each([
 )
 
 it('#698 AC-4: replaces an unavailable continuation with handoff on the same attempt', async () => {
-  const lease = startContextSession('resume')
+  const lease = await startContextSession('resume')
   const sessionId = 'agent-draft-42'
   await recordDraft(lease, sessionId)
   expect(JSON.parse(successful(['next', runId, ...lease]))).toMatchObject({
@@ -713,7 +725,7 @@ it.each([
 ])(
   '#698 AC-4: falls back to handoff when $context',
   async ({ reopen }) => {
-    const firstLease = startContextSession('resume')
+    const firstLease = await startContextSession('resume')
     const sessionId = 'agent-draft-42'
     await recordDraft(firstLease, reopen ? sessionId : undefined)
     if (reopen) {
@@ -742,7 +754,7 @@ it.each([
 )
 
 it('#698 AC-4 control: dispatches an explicit handoff without a fallback', async () => {
-  const lease = startContextSession('handoff')
+  const lease = await startContextSession('handoff')
   await recordDraft(lease)
 
   const { ready } = JSON.parse(successful(['next', runId, ...lease]))
@@ -801,28 +813,25 @@ it('R760-05 (#698 AC-4): leaves handoff validation to the receiving engine', asy
     configFile,
     'version: 1\nname: mine\ndefaults: { engine: claude }\nsteps: { discuss: { engine: codex } }\n',
   )
-  const claude = openSession([
-    'start',
-    'quick',
-    '--card',
+  const claude = await openSessionForSetup({
+    workflow: 'quick',
     card,
-    '--engine',
-    'claude',
-    '--config',
-    'mine',
-  ])
+    engine: 'claude',
+    config: 'mine',
+  })
   await recordDraft(claude, 'agent-draft-42', 'See `release-notes.md` for the draft.')
 
-  const transfer = successful(['next', runId, ...claude])
-  expect(JSON.parse(transfer)).toMatchObject({
+  const run = { dir: runDir, files }
+  const transfer = await nextSession(sessionProject(), run, claude[1], {})
+  expect(transfer).toMatchObject({
     ready: [{ id: 'discuss', settings: { engine: 'codex' } }],
     events: [],
   })
-  expect(JSON.parse(transfer).ready[0]).not.toHaveProperty('message')
-  expect(transfer).not.toContain('release-notes.md')
-  await stopSession(main, { dir: runDir, files }, claude[1])
+  expect(transfer.ready[0]).not.toHaveProperty('message')
+  expect(JSON.stringify(transfer)).not.toContain('release-notes.md')
+  await stopSession(main, run, claude[1])
 
-  const codex = openSession(['resume', runId, '--engine', 'codex'])
+  const codex = await openSessionForSetup({ runId, engine: 'codex' })
   expect(JSON.parse(successful(['next', runId, ...codex]))).toMatchObject({
     ready: [],
     events: [{ step: 'discuss', state: 'failed', reason: 'unsafe-value' }],
@@ -1544,10 +1553,12 @@ it('#696 AC-9: a session answer from an authorized actor approves its exact PR h
   expect(advance(lease)).toMatchObject({ run: 'done', ready: [] })
 })
 
-it('#696 AC-9: an authorized session rejection stops the run and retains its note', () => {
+it('#696 AC-9: an authorized session rejection stops the run and retains its note', async () => {
   installCodeHost('write')
-  const lease = startWorkflow(approvalStep)
-  advance(lease)
+  write(workflowFile, namedWorkflow(approvalStep))
+  const lease = await openSessionForSetup({ workflow: 'quick', card, engine: 'codex' })
+  const run = { dir: runDir, files }
+  await nextSession(sessionProject(), run, lease[1], {})
 
   const note = 'Release notes omit the upgrade steps'
   expect(
@@ -1557,7 +1568,10 @@ it('#696 AC-9: an authorized session rejection stops the run and retains its not
     status: 'failed',
     reason: note,
   })
-  expect(advance(lease)).toMatchObject({ run: 'failed', ready: [] })
+  expect(await nextSession(sessionProject(), run, lease[1], {})).toMatchObject({
+    run: 'failed',
+    ready: [],
+  })
 })
 
 it.each([
@@ -1634,23 +1648,23 @@ it.each([
   expect(existsSync(join(main, backlog, 'completed', `${card}.md`))).toBe(matches)
 })
 
-it('R754-01 / AC-4: holds the card across workflows until the session stops', () => {
+it('R754-01 / AC-4: holds the card across workflows until the session stops', async () => {
   write('.pair/adoption/tech/workflows/other.yaml', workflow.replace('name: quick', 'name: other'))
-  const startQuick = ['start', 'quick', '--card', card, '--engine', 'codex']
+  const startQuick = { workflow: 'quick', card, engine: 'codex' }
   const lockRequest = { workingArea: join(main, '.pair/working'), card }
   const terminalLock = acquireCardLock(lockRequest)
   if (terminalLock.kind !== 'acquired') throw new Error('fixture could not lock the card')
-  expect(invoke(startQuick).stderr).toContain('card-locked')
+  await expect(openWorkflowSession(sessionProject(), startQuick)).rejects.toThrow('card-locked')
   terminalLock.lock.release()
 
-  const lease = openSession(startQuick)
+  const lease = await openSessionForSetup(startQuick)
   expect(acquireCardLock(lockRequest)).toMatchObject({ kind: 'held', alive: true })
   const args = ['start', 'other', '--card', card, '--engine', 'codex']
   const refused = invoke(args)
   expect(refused.status).toBe(1)
   expect(refused.stderr).toContain('card-locked')
   expect(existsSync(join(main, '.pair/working/runs', `other-${card}`, 'state.json'))).toBe(false)
-  successful(['stop', runId, ...lease])
+  await stopSession(main, { dir: runDir, files }, lease[1])
   expect(JSON.parse(successful(args))).toMatchObject({ runId: `other-${card}`, worktree })
 })
 
