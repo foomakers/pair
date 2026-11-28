@@ -216,7 +216,13 @@ it('#713 F10 blocks and retries an unavailable PR floor read', async () => {
     },
   }
   const first = await runSteps(host, dir)
-  expect(first.run).toBe('blocked')
+  expect(first.run).toBe('parked')
+  expect(first.last?.state).toBe('blocked')
   unavailable = false
+  await start(
+    { dir, files },
+    { text, file: 'classify.yaml' },
+    { card: '713', replay: { from: 'classify' } },
+  )
   expect((await runSteps(host, dir)).run).toBe('done')
 })

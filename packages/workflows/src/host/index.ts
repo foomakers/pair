@@ -1036,7 +1036,18 @@ export async function runStep(
   step: StepLaunch,
   writer?: Writer,
 ): Promise<StepEvent> {
-  const launch = await startStep(host, step)
+  let launch: StepLaunch
+  try {
+    launch = await startStep(host, step)
+  } catch (error) {
+    const result = await record(run, step.id, {
+      status: 'blocked',
+      reason: 'risk-floor-unavailable',
+      summary: 'Could not read the PR risk floor.',
+      detail: (error as Error).message,
+    })
+    return endStep(host, step, result)
+  }
   const installed = host.skillOf ? { ...launch, uses: host.skillOf(launch) } : launch
   const result = await executeMetered(host, run, installed, writer)
   await flushOutcomes(host, run, writer)
