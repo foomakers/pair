@@ -145,8 +145,6 @@ In delivery, the first review provides the baseline. Each following review
 verifies the preceding fix. A maximum of nine reviews allows up to eight fixes.
 Existing run checkpoints retain their frozen workflow.
 
-
-
 An `ok` result from `until` exits the loop immediately. By default, a failed `until` makes its outputs available to following children. Another failed child spends the round. A blocked child or one that needs a decision parks at the same step and round unless its rule continues. When the loop exhausts its budget, `rounds.status` is `exhausted` and the last `until` outputs are retained. Extend a parked exhausted loop with `--more-rounds <n>`. Each child result lives under `steps/<loop>/<child>/round-<n>/result.json`.
 
 ### Steps the host runs
