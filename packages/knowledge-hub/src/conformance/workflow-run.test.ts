@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fileSystemService } from '@pair/content-ops'
 import { join } from 'path'
+import { execFileSync } from 'node:child_process'
 
 const DATASET = join(__dirname, '../../dataset/.skills')
 const INSTALLED = join(__dirname, '../../../../.claude/skills')
@@ -15,6 +16,11 @@ function instructions(root: string, skill: string) {
 }
 
 describe('workflow-run — session driver (#696 T-6)', () => {
+  it('requires the local review report in the installed dispatch contract (F6)', () => {
+    const kinds = JSON.parse(execFileSync('node', [join(INSTALLED, AUTHOR, SCRIPT), 'kinds'], { encoding: 'utf8' }))
+    expect(kinds.review.outputs.required).toContain('reportPath')
+  })
+
   it('has one shared bundle in the authoring skill in both distributions (AC-8 control)', () => {
     const script = read(join(DATASET, 'capability/workflow', SCRIPT))
     expect(read(join(INSTALLED, AUTHOR, SCRIPT))).toBe(script)
