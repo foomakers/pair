@@ -50,6 +50,7 @@ export const review: StepKind = {
     type: 'object',
     additionalProperties: false,
     properties: {
+      classify: { type: 'boolean', description: 'Run embedded classification. Default: true.' },
       publication: {
         enum: ['always', 'first-and-approved', 'never'],
         description:

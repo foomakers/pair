@@ -30,7 +30,10 @@ export const refineStory: StepKind = {
   with: {
     type: 'object',
     additionalProperties: false,
-    properties: { mode: { enum: ['interactive', 'autonomous'] } },
+    properties: {
+      mode: { enum: ['interactive', 'autonomous'] },
+      classify: { type: 'boolean', description: 'Run embedded classification. Default: true.' },
+    },
   },
   returns: { 'needs-decision': 'A question requires a product decision.' },
 }

@@ -98,10 +98,22 @@ const skillErrors: Check = (workflow, step, deps, path) => {
   ]
 }
 
-const withErrors: Check = (workflow, step, _deps, path) =>
-  (step.kind === 'loop' ? [] : violations(kindByName[step.kind].with, step.with ?? {})).map(found =>
-    errorAt(workflow, [...path, 'with', ...found.path], found),
-  )
+const withErrors: Check = (workflow, step, _deps, path) => {
+  const disallowedClassify =
+    step.kind !== 'review' && step.kind !== 'refine-story' && step.with?.['classify'] !== undefined
+  const found = step.kind === 'loop' ? [] : violations(kindByName[step.kind].with, step.with ?? {})
+  const errors = found
+    .filter(one => !(disallowedClassify && one.path.length === 1 && one.path[0] === 'classify'))
+    .map(one => errorAt(workflow, [...path, 'with', ...one.path], one))
+  if (disallowedClassify)
+    errors.push(
+      errorAt(workflow, [...path, 'with', 'classify'], {
+        problem: "'classify' is only allowed on review and refine-story steps",
+        fix: 'remove it or use a review or refine-story step',
+      }),
+    )
+  return errors
+}
 
 const reservedOutputs: Check = (workflow, step, _deps, path) =>
   step.kind !== 'loop' && fieldsOf(kindByName[step.kind].outputs).includes('status')
