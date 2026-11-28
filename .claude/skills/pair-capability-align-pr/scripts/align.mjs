@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 
 function align(request) {
   const { worktree, remote, ref, expectedHead, baseRef, baseSha } = request
@@ -29,6 +29,7 @@ function align(request) {
     const match = lines.map(line => line.split(/\s+/)).find(([, found]) => found === name)
     return match?.[0]
   }
+  if (['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'REBASE_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer', 'BISECT_LOG'].some(name => existsSync(resolve(worktree, git('rev-parse', '--git-path', name))))) throw Error('Git operation in progress')
   if (git('status', '--porcelain', '--untracked-files=all')) throw Error('Worktree is dirty')
   if (git('symbolic-ref', '-q', 'HEAD') !== ref || git('rev-parse', 'HEAD') !== expectedHead) throw Error('Worktree does not match expected PR ref and head')
   if (remoteSha(ref) !== expectedHead) throw Error('Remote PR head changed')
