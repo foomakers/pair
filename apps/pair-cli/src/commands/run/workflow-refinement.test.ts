@@ -173,6 +173,20 @@ describe('#701 AC-3 default workflow', () => {
     expect(states()).toEqual({ implement: 'ok', review: 'ok' })
   })
 
+  it('F-03 routes an unnamed scoped run to the default workflow', async () => {
+    write('pair.config.json', JSON.stringify({ defaultWorkflow: 'quick' }))
+    const command = parseRunCommand({ cwd: project, root: '100', dryRun: true }, [])
+    expect(await handleRunCommand(command, fs, deps(OK, { readSelection }))).toBe(0)
+    expect(lines.join('\n')).toContain('Dry run: 627')
+  })
+
+  it('F-03 lists workflows for an unnamed run without a default', async () => {
+    write('pair.config.json', '{}')
+    const command = parseRunCommand({ cwd: project }, [])
+    expect(await handleRunCommand(command, fs, deps(OK))).toBe(0)
+    expect(lines.join('\n')).toContain('Available workflows:')
+  })
+
   it('F-04 applies explicit filters to the default card', async () => {
     write('pair.config.json', JSON.stringify({ defaultWorkflow: 'quick' }))
     expect(await run([], OK, { filter: 'unrelated' }, { readSelection })).toBe(0)
