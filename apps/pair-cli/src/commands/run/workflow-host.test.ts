@@ -2427,9 +2427,12 @@ it.each([
     )
     write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Fixture host bridge\n')
     write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+    write('.claude/skills/pair-capability-align-pr/SKILL.md', '# Align')
     const moveFailure = { status: 'failed', reason: 'head-moved', summary: 'PR head moved' }
     const respond = (action: string | undefined, data: { flag?: object; head?: string }) => {
       switch (action) {
+        case 'base-update':
+          return 'current'
         case 'ci':
           return 'green'
         case 'head':
