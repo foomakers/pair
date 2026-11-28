@@ -219,11 +219,15 @@ export function checkSessionWorkflowSkills(
     engine,
     defaultSkill: name => sessionDefaultSkill(project, name),
     isSafeText,
-    skillExists(name, engine) {
+    skillExists(name, stepEngine) {
       const probe =
-        probes.get(engine) ??
-        engineSkillProbe(sessionFiles, isFile, project.cwd, { config, engine })
-      probes.set(engine, probe)
+        probes.get(stepEngine) ??
+        engineSkillProbe(sessionFiles, isFile, project.cwd, {
+          config,
+          engine: stepEngine,
+          activeClaudeSession: engine === 'claude',
+        })
+      probes.set(stepEngine, probe)
       return probe(name)
     },
   })

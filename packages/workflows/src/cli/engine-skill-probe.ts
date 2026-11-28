@@ -2,6 +2,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import AdmZip from 'adm-zip'
 import { parse as parseYaml } from 'yaml'
 import type { RunFiles } from '../engine'
+import { claudeSessionLaunch } from '../worktree/claude-session-launch'
 import { inventoryRequest } from '../worktree/inventory-process'
 import { isPlainObject } from './project-config'
 import { findSkillFile, skillsLayout } from './skill-paths'
@@ -40,11 +41,25 @@ function hasClaudePluginSkill(fs: ClaudeSkillFiles, root: string, name: string):
   )
 }
 
-function claudeRunnerPluginDirs(root: string, args: readonly string[]): string[] {
+function claudePluginDirs(root: string | undefined, args: readonly string[]): string[] {
   return args.flatMap((arg, index) => {
     const path = arg === '--plugin-dir' ? args[index + 1] : /^--plugin-dir=(.+)$/.exec(arg)?.[1]
-    return path ? [resolve(root, path)] : []
+    return path && (root !== undefined || isAbsolute(path)) ? [resolve(root ?? '', path)] : []
   })
+}
+
+function claudeOptions(args: readonly string[]): readonly string[] {
+  const end = args.indexOf('--')
+  return end < 0 ? args : args.slice(0, end)
+}
+
+function claudeSessionPluginDirs(fs: SkillFiles): string[] {
+  const launch = claudeSessionLaunch(fs)
+  if (!launch) return []
+  const args = claudeOptions(launch.args)
+  if (claudeMode(args) === 'disabled' || !args.some(arg => /^--plugin-dir(?:=|$)/.test(arg)))
+    return []
+  return claudePluginDirs(launch.directory(), args)
 }
 
 function claudePluginSource(fs: ClaudeSkillFiles, root: string, fallbackName = basename(root)) {
@@ -228,14 +243,20 @@ function claudePluginProbe(
     args,
     configDir,
     settings,
-  }: { args: readonly string[]; configDir: string | undefined; settings: readonly string[] },
+    activeSession,
+  }: {
+    args: readonly string[]
+    configDir: string | undefined
+    settings: readonly string[]
+    activeSession: boolean
+  },
 ) {
   const override = claudeOption(args, '--settings')
   let sources: ReturnType<typeof claudeRunnerSources> | undefined
   return (plugin: string, skill: string) => {
-    sources ??= claudeRunnerPluginDirs(root, args).flatMap(path =>
-      claudeRunnerSources(fs, skills, path),
-    )
+    sources ??= (
+      activeSession ? claudeSessionPluginDirs(fs) : claudePluginDirs(root, args)
+    ).flatMap(path => claudeRunnerSources(fs, skills, path))
     return (
       sources.some(source => source(plugin, skill)) ||
       (configDir !== undefined &&
@@ -264,6 +285,7 @@ type ClaudeSkillOptions = {
   home: string | undefined
   prefix: string | undefined
   runnerArgs?: readonly string[] | undefined
+  activeSession: boolean
 }
 
 function claudeSkills(
@@ -271,9 +293,8 @@ function claudeSkills(
   check: (path: string) => boolean,
   options: ClaudeSkillOptions,
 ) {
-  const { root, home, prefix, runnerArgs = [] } = options
-  const end = runnerArgs.indexOf('--')
-  const args = end < 0 ? runnerArgs : runnerArgs.slice(0, end)
+  const { root, home, prefix, runnerArgs = [], activeSession } = options
+  const args = claudeOptions(runnerArgs)
   const mode = claudeMode(args)
   if (mode === 'disabled') return () => false
   const configured = process.env['CLAUDE_CONFIG_DIR']
@@ -295,6 +316,7 @@ function claudeSkills(
     args,
     configDir: mode === 'default' ? configDir : undefined,
     settings,
+    activeSession,
   })
   const directories = projectDirs.map(dir => join(dir, '.claude/skills'))
   if (userDir !== undefined) directories.push(join(userDir, 'skills'))
@@ -532,13 +554,14 @@ type EngineSkillOptions = {
   exact?: boolean
   engine?: string | undefined
   runner?: SkillRunner | undefined
+  activeClaudeSession?: boolean
 }
 
 export function engineSkillProbe(
   fs: EngineSkillFiles,
   check: (path: string) => boolean,
   projectRoot: string,
-  { config, exact = true, engine, runner }: EngineSkillOptions,
+  { config, exact = true, engine, runner, activeClaudeSession = false }: EngineSkillOptions,
 ): (name: string) => boolean {
   const layout = skillsLayout(config)
   const prefix = exact ? undefined : layout.prefix
@@ -552,6 +575,7 @@ export function engineSkillProbe(
       home,
       prefix,
       runnerArgs: runner?.runnerArgs,
+      activeSession: activeClaudeSession,
     })
   if (engine === 'opencode') {
     let names: Set<string> | undefined
