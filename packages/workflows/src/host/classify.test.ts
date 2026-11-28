@@ -313,3 +313,40 @@ steps:
   expect((await runSteps(host, dir)).run).toBe('done')
   expect(performed).toEqual(['red-gate'])
 })
+
+it('#713 F12 completes a review without risk conditions when labels are unavailable', async () => {
+  const files = createMemoryFiles()
+  const text = `version: 1
+name: quick
+steps:
+  implement: { kind: implement, state: none }
+  review: { kind: review }
+`
+  await start({ dir, files }, { text, file: 'quick.yaml' }, { card: '713' })
+  const host: WorkflowHost = {
+    files,
+    style: 'instruction',
+    isSafeText: () => true,
+    async readPrRiskFloor() {
+      throw new Error('offline')
+    },
+    async launch(step) {
+      const output =
+        step.kind === 'implement'
+          ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+          : {
+              status: 'ok',
+              summary: 'Reviewed',
+              verdict: 'approved',
+              reportPath: 'review.md',
+              reviewedHead: head,
+              findings: [],
+            }
+      return { final: ['```json', JSON.stringify(output), '```'].join('\n') }
+    },
+    async readResultFacts() {
+      return { head }
+    },
+  }
+  expect((await runSteps(host, dir)).run).toBe('done')
+})
