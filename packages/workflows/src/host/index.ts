@@ -70,6 +70,7 @@ export type AgentLaunchResult = (
  * owns everything the package must not touch: processes, the worktree, the console.
  */
 export interface WorkflowHost {
+  readonly supervise?: RunDirectory['supervise']
   /** The host that executes steps, when the caller identifies it. */
   readonly id?: RunHost
   /** The disk, for the run directory. */
@@ -947,7 +948,11 @@ export async function runSteps(
   dir: string,
   telemetry?: TelemetryOptions,
 ): Promise<RunOutcome> {
-  const run = observeRun({ files: host.files, dir })
+  const run = observeRun({
+    files: host.files,
+    dir,
+    ...(host.supervise && { supervise: host.supervise }),
+  })
   const writer = telemetry && telemetryWriter(run, telemetry)
   if (writer === undefined) await reopenRun(run).catch(() => undefined)
   else await writer.reconcile()

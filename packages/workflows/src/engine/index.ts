@@ -145,6 +145,7 @@ export interface StepRecord extends StepExecutionIdentity {
   readonly pendingSuccess?: StepResult
   /** Selection status before a Ready transition whose staged result became stale. */
   readonly retryBoardStatus?: string
+  readonly supervisorPrompt?: string
 }
 
 export interface FindingCounts {
@@ -1087,6 +1088,14 @@ interface NextLaunch {
   readonly held?: SkippedStep & { readonly summary: string }
 }
 
+const supervisorPromptOf = (saved?: StepRecord) =>
+  saved?.supervisorPrompt ? { supervisorPrompt: saved.supervisorPrompt } : {}
+
+const withSupervisorPrompt = (candidate: StepLaunch, saved?: StepRecord): StepLaunch =>
+  saved?.supervisorPrompt
+    ? { ...candidate, prompt: [candidate.prompt, saved.supervisorPrompt].filter(Boolean).join('\n\n') }
+    : candidate
+
 async function reserveLaunch(
   run: RunDirectory,
   { state, check }: LaunchContext,
@@ -1095,7 +1104,7 @@ async function reserveLaunch(
 ): Promise<NextLaunch> {
   const { id, kind, attempt, round } = candidate
   const saved = state.steps[id]
-  const launch = { ...candidate, ...interruptedOf(saved) }
+  const launch = withSupervisorPrompt({ ...candidate, ...interruptedOf(saved) }, saved)
   const fault = exhaustedFault(saved, launch.retries)
   if (fault !== undefined)
     return { ready: [{ ...launch, attempt: fault.attempt, exhaustedFault: fault }], run: 'running' }
@@ -1117,6 +1126,7 @@ async function reserveLaunch(
         ...retryBoardStatusOf(launch),
         ...stagedExecutionOf(state.steps[id]),
         ...fallbackOf(saved),
+        ...supervisorPromptOf(saved),
       },
     },
   })
@@ -1750,10 +1760,19 @@ function applySupervisorAction(
   progress: Progress,
   stepId: string,
   entry: StepRecord,
-  action: ReturnType<typeof supervisorAction>,
+  { directive, step }: { directive: unknown; step: Step },
 ) {
+  const action = supervisorAction(directive, step)
   if (action)
-    progress.steps[stepId] = { ...entry, state: action === 'retry' ? 'pending' : 'skipped' }
+    progress.steps[stepId] = {
+      ...entry,
+      state: action === 'retry' ? 'pending' : 'skipped',
+      ...(action === 'retry' && typeof directive === 'object' && directive !== null &&
+        'prompt' in directive && typeof directive.prompt === 'string' && {
+          supervisorPrompt: directive.prompt,
+        }),
+    }
+  return action
 }
 
 function recordedProgress(
@@ -1813,8 +1832,8 @@ export async function record(
           { ...state.steps, [stepId]: entry },
         )
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
-  const action = supervisorAction(await superviseOutcome(run, state, stepId, settled), step)
-  applySupervisorAction(progress, stepId, entry, action)
+  const directive = await superviseOutcome(run, state, stepId, settled)
+  const action = applySupervisorAction(progress, stepId, entry, { directive, step })
   await writeState(
     run,
     recordedProgress(state, progress, outputs, countsHistory(state, stepId, round, findingCounts)),

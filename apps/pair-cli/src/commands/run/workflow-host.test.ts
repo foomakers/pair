@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { once } from 'node:events'
+import { spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
 import { createServer, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { PassThrough } from 'node:stream'
@@ -192,6 +194,527 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('#737 T-4 supervisor host recovery (AC-7)', () => {
+  const setup = (enabled = true) => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      `version: 1
+name: quick
+${enabled ? 'supervisor: { uses: supervisor, mode: on-demand, on: [blocked] }\n' : ''}steps:
+  implement: { kind: implement, escalate: { blocked: stop } }
+`,
+    )
+    write(
+      '.pair/adoption/tech/workflows/supervisor.yaml',
+      `version: 1
+name: supervisor
+steps:
+  intervene: { kind: generic, skill: my-skill, prompt: "inspect the blocked worktree" }
+`,
+    )
+  }
+  const blocked = fenced({ status: 'blocked', summary: 'dirty worktree', reason: 'dirty' })
+
+  it('runs the supervisor workflow through its later step before escalating (#737 AC-2, AC-7)', async () => {
+    setup()
+    write(
+      '.pair/adoption/tech/workflows/supervisor.yaml',
+      `version: 1\nname: supervisor\nsteps:\n  inspect: { kind: generic, skill: my-skill, prompt: inspect }\n  repair: { kind: generic, skill: repair-skill, prompt: repair }\n`,
+    )
+    write('.claude/skills/repair-skill/SKILL.md', '# repair-skill\n')
+    const calls: SpawnIterationInput[] = []
+    await run(
+      ['quick'],
+      {},
+      {},
+      {
+        runIteration: async input => {
+          calls.push(input)
+          if (calls.length === 1)
+            input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+          else if (input.promptText.includes('repair-skill')) await callRetry(input, 'claude')
+          else if (input.promptText.includes('my-skill'))
+            input.onEvent?.({
+              type: 'result',
+              subtype: 'success',
+              result: fenced({ status: 'ok', summary: 'inspected' }),
+            })
+          else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+          return { outcome: 'success', detail: 'terminal event: success' }
+        },
+      },
+    )
+    expect(calls.some(input => input.promptText.includes('repair-skill'))).toBe(true)
+    expect(states()['implement']).toBe('ok')
+  })
+
+  it('honors supervisor workflow output conditions (#737 AC-2)', async () => {
+    setup()
+    write(
+      '.pair/adoption/tech/workflows/supervisor.yaml',
+      `version: 1
+name: supervisor
+steps:
+  inspect: { kind: generic, skill: my-skill }
+  conditional: { kind: generic, skill: conditional-skill, when: { output: inspect.status, is: [failed] } }
+  repair: { kind: generic, skill: repair-skill }
+`,
+    )
+    for (const skill of ['conditional-skill', 'repair-skill'])
+      write(`.claude/skills/${skill}/SKILL.md`, `# ${skill}\n`)
+    const calls: SpawnIterationInput[] = []
+    await run(
+      ['quick'],
+      {},
+      {},
+      {
+        runIteration: async input => {
+          calls.push(input)
+          if (calls.length === 1)
+            input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+          else if (input.promptText.includes('repair-skill')) await callRetry(input, 'claude')
+          else if (input.promptText.includes('my-skill'))
+            input.onEvent?.({
+              type: 'result',
+              subtype: 'success',
+              result: fenced({ status: 'ok', summary: 'inspected' }),
+            })
+          else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+          return { outcome: 'success', detail: 'terminal event: success' }
+        },
+      },
+    )
+    expect(calls.some(input => input.promptText.includes('conditional-skill'))).toBe(false)
+    expect(calls.some(input => input.promptText.includes('repair-skill'))).toBe(true)
+    expect(states()['implement']).toBe('ok')
+  })
+
+  it('stops the supervisor workflow on a blocked step before recovery (#737 AC-7)', async () => {
+    setup()
+    write(
+      '.pair/adoption/tech/configurations/supervised.yaml',
+      'version: 1\nname: supervised\ndefaults: { engine: claude }\nsupervisor: { retries: 0 }\n',
+    )
+    write(
+      '.pair/adoption/tech/workflows/supervisor.yaml',
+      'version: 1\nname: supervisor\nsteps:\n  inspect: { kind: generic, skill: my-skill }\n  repair: { kind: generic, skill: repair-skill }\n',
+    )
+    write('.claude/skills/repair-skill/SKILL.md', '# repair-skill\n')
+    const calls: SpawnIterationInput[] = []
+    await run(
+      ['quick'],
+      {},
+      { config: 'supervised' },
+      {
+        runIteration: async input => {
+          calls.push(input)
+          input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+          return { outcome: 'success', detail: 'terminal event: success' }
+        },
+      },
+    )
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.promptText).toContain('my-skill')
+    expect(states()['implement']).toBe('blocked')
+  })
+
+  it('uses frozen supervisor engine and retries after configuration changes on resume (#672 AC-7)', async () => {
+    setup()
+    const file = '.pair/adoption/tech/configurations/supervised.yaml'
+    const original =
+      'version: 1\nname: supervised\ndefaults: { engine: claude }\nsupervisor: { engine: codex, retries: 0 }\n'
+    const text = fs.readFileSync(join(project, '.pair/adoption/tech/workflows/quick.yaml'))
+    write(file, original)
+    await start(
+      { files: fs, dir: runDir() },
+      { text, file: 'quick.yaml' },
+      {
+        card: '627',
+        configuration: { text: original },
+      },
+    )
+    write(file, original.replace('engine: codex, retries: 0', 'engine: claude, retries: 2'))
+    const calls: SpawnIterationInput[] = []
+    await run(
+      ['quick'],
+      {},
+      { config: 'supervised' },
+      {
+        runIteration: async input => {
+          calls.push(input)
+          if (calls.length === 1)
+            input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+          return { outcome: 'success', detail: 'terminal event: success' }
+        },
+      },
+    )
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.engine.id).toBe('codex')
+    expect(states()['implement']).toBe('blocked')
+  })
+
+  it('retries a supervisor workflow step process fault within the same intervention (#737 AC-2)', async () => {
+    setup()
+    write(
+      '.pair/adoption/tech/configurations/supervised.yaml',
+      'version: 1\nname: supervised\ndefaults: { engine: claude }\nsupervisor: { retries: 0 }\n',
+    )
+    write(
+      '.pair/adoption/tech/workflows/supervisor.yaml',
+      'version: 1\nname: supervisor\nsteps:\n  inspect: { kind: generic, skill: my-skill, retries: 1 }\n  repair: { kind: generic, skill: repair-skill }\n',
+    )
+    write('.claude/skills/repair-skill/SKILL.md', '# repair-skill\n')
+    const calls: SpawnIterationInput[] = []
+    let inspections = 0
+    await run(
+      ['quick'],
+      {},
+      { config: 'supervised' },
+      {
+        runIteration: async input => {
+          calls.push(input)
+          if (calls.length === 1)
+            input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+          else if (input.promptText.includes('my-skill')) {
+            if (++inspections === 1) return { outcome: 'failed', detail: 'timed out' }
+            input.onEvent?.({
+              type: 'result',
+              subtype: 'success',
+              result: fenced({ status: 'ok', summary: 'inspected' }),
+            })
+          } else if (input.promptText.includes('repair-skill')) await callRetry(input, 'claude')
+          else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+          return { outcome: 'success', detail: 'terminal event: success' }
+        },
+      },
+    )
+    expect(inspections).toBe(2)
+    expect(calls.some(input => input.promptText.includes('repair-skill'))).toBe(true)
+    expect(states()['implement']).toBe('ok')
+  })
+
+  it('executes supervisor loop rounds until its until step succeeds (#737 AC-2)', async () => {
+    setup()
+    write(
+      '.pair/adoption/tech/configurations/supervised.yaml',
+      'version: 1\nname: supervised\ndefaults: { engine: claude }\nsupervisor: { retries: 0 }\n',
+    )
+    write(
+      '.pair/adoption/tech/workflows/supervisor.yaml',
+      `version: 1
+name: supervisor
+steps:
+  rounds:
+    kind: loop
+    until: inspect
+    max: 2
+    on-max: escalate
+    steps:
+      inspect: { kind: generic, skill: my-skill }
+      fix: { kind: generic, skill: fix-skill }
+  repair: { kind: generic, skill: repair-skill }
+`,
+    )
+    for (const skill of ['fix-skill', 'repair-skill'])
+      write(`.claude/skills/${skill}/SKILL.md`, `# ${skill}\n`)
+    const skills: string[] = []
+    let inspections = 0
+    await run(
+      ['quick'],
+      {},
+      { config: 'supervised' },
+      {
+        runIteration: async input => {
+          const prompt = input.promptText
+          if (prompt.includes('my-skill')) {
+            skills.push('inspect')
+            input.onEvent?.({
+              type: 'result',
+              subtype: 'success',
+              result: fenced(
+                ++inspections === 1
+                  ? { status: 'failed', summary: 'needs fix', reason: 'dirty' }
+                  : { status: 'ok', summary: 'clean' },
+              ),
+            })
+          } else if (prompt.includes('fix-skill')) {
+            skills.push('fix')
+            input.onEvent?.({
+              type: 'result',
+              subtype: 'success',
+              result: fenced({ status: 'ok', summary: 'fixed' }),
+            })
+          } else if (prompt.includes('repair-skill')) {
+            skills.push('repair')
+            await callRetry(input, 'claude')
+          } else
+            input.onEvent?.({
+              type: 'result',
+              subtype: 'success',
+              result: skills.length ? IMPLEMENTED : blocked,
+            })
+          return { outcome: 'success', detail: 'terminal event: success' }
+        },
+      },
+    )
+    expect(skills).toEqual(['inspect', 'fix', 'inspect', 'repair'])
+    expect(states()['implement']).toBe('ok')
+  })
+
+  it('keeps the existing escalation when no supervisor is declared', async () => {
+    setup(false)
+    expect(await run(['quick'], { 'pair-process-implement': () => blocked })).toBe(0)
+    expect(launched).toHaveLength(1)
+    expect(states()['implement']).toBe('blocked')
+  })
+
+  it.each([true, false])(
+    'executes supervisor host gate and routes its result (success=%s) (#737 AC-2)',
+    async gatePasses => {
+      setup()
+      write(
+        '.pair/adoption/tech/configurations/supervised.yaml',
+        'version: 1\nname: supervised\ndefaults: { engine: claude }\nsupervisor: { retries: 0 }\n',
+      )
+      write(
+        '.pair/adoption/tech/workflows/supervisor.yaml',
+        'version: 1\nname: supervisor\nsteps:\n  check: { kind: gate, gates: [quality-gate] }\n  repair: { kind: generic, skill: repair-skill }\n',
+      )
+      write('.claude/skills/repair-skill/SKILL.md', '# repair-skill\n')
+      const gateCalls: string[] = []
+      hostProcess.mockImplementation(async (bin, args) => {
+        if (bin === 'sh') {
+          gateCalls.push(args.join(' '))
+          return { ...success(), status: gatePasses ? 0 : 1 }
+        }
+        return success()
+      })
+      let steps = 0
+      let repairs = 0
+      await run(
+        ['quick'],
+        {},
+        { config: 'supervised' },
+        {
+          runIteration: async input => {
+            if (input.promptText.includes('repair-skill')) {
+              repairs++
+              await callRetry(input, 'claude')
+            } else {
+              steps++
+              input.onEvent?.({
+                type: 'result',
+                subtype: 'success',
+                result: steps === 1 ? blocked : IMPLEMENTED,
+              })
+            }
+            return { outcome: 'success', detail: 'terminal event: success' }
+          },
+        },
+      )
+      expect(gateCalls).toEqual(['-c true'])
+      expect(repairs).toBe(gatePasses ? 1 : 0)
+      expect(states()['implement']).toBe(gatePasses ? 'ok' : 'blocked')
+    },
+  )
+
+  it.each([
+    ['claude', /--mcp-config/],
+    ['codex', /mcp_servers/],
+  ])('launches the %s supervisor with MCP configuration', async (engine, mcpOption) => {
+    setup()
+    const calls: SpawnIterationInput[] = []
+    await run(
+      ['quick'],
+      {},
+      { engine },
+      {
+        runIteration: async input => {
+          calls.push(input)
+          if (calls.length === 1) {
+            if (engine === 'codex')
+              input.onEvent?.({
+                type: 'item.completed',
+                item: { type: 'agent_message', text: blocked },
+              })
+            else input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+          }
+          return { outcome: 'success', detail: 'terminal event: success' }
+        },
+      },
+    )
+    expect(calls.length).toBeGreaterThan(1)
+    expect(calls[1]?.engine.id).toBe(engine)
+    expect(buildEngineArgs(calls[1]!).join(' ')).toMatch(mcpOption)
+    expect(calls[1]?.promptText).toContain('dirty worktree')
+  })
+
+  // Exercise the command and arguments delivered to each engine through the actual MCP bridge.
+  const callRetry = async (input: SpawnIterationInput, engine: string) => {
+    const args = buildEngineArgs(input)
+    let command: string
+    let bridgeArgs: string[]
+    if (engine === 'claude') {
+      const config = JSON.parse(args[args.indexOf('--mcp-config') + 1]!)
+      ;({ command, args: bridgeArgs } = config.mcpServers['pair-supervisor'])
+    } else {
+      const commandArg = args.find(arg => arg.startsWith('mcp_servers.pair-supervisor.command='))!
+      const argsArg = args.find(arg => arg.startsWith('mcp_servers.pair-supervisor.args='))!
+      command = JSON.parse(commandArg.slice(commandArg.indexOf('=') + 1))
+      bridgeArgs = JSON.parse(argsArg.slice(argsArg.indexOf('=') + 1))
+    }
+    const child = spawn(command, bridgeArgs, { stdio: ['pipe', 'pipe', 'pipe'] })
+    const lines = createInterface({ input: child.stdout })
+    const replies = lines[Symbol.asyncIterator]()
+    const request = async (id: number, method: string, params: unknown) => {
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+      const line = await replies.next()
+      return JSON.parse(line.value as string)
+    }
+    try {
+      await request(1, 'initialize', {
+        protocolVersion: '2024-11-05',
+        capabilities: {},
+        clientInfo: { name: 'test', version: '1' },
+      })
+      child.stdin.write(
+        `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`,
+      )
+      return await request(2, 'tools/call', {
+        name: 'retry',
+        arguments: { note: 'fixed', prompt: 'use repaired files' },
+      })
+    } finally {
+      child.stdin.end()
+      lines.close()
+      child.kill()
+    }
+  }
+
+  it.each(['claude', 'codex'])(
+    'retries after a failed %s supervisor with history and MCP directive',
+    async engine => {
+      setup()
+      const calls: SpawnIterationInput[] = []
+      let response: { result: { content: unknown } } | undefined
+      await run(
+        ['quick'],
+        {},
+        { engine },
+        {
+          runIteration: async input => {
+            calls.push(input)
+            if (calls.length === 1 || calls.length === 4) {
+              const text = calls.length === 1 ? blocked : IMPLEMENTED
+              if (engine === 'codex')
+                input.onEvent?.({ type: 'item.completed', item: { type: 'agent_message', text } })
+              else input.onEvent?.({ type: 'result', subtype: 'success', result: text })
+            } else if (calls.length === 2) throw new Error('crash')
+            else if (calls.length === 3) response = await callRetry(input, engine)
+            return { outcome: 'success', detail: 'terminal event: success' }
+          },
+        },
+      )
+      expect(response?.result.content).toEqual([{ type: 'text', text: 'applied' }])
+      expect(calls).toHaveLength(4)
+      expect(calls[2]?.promptText).toContain('dirty worktree')
+      expect(calls[2]?.promptText).toContain('inspect the blocked worktree')
+      const history = JSON.parse(calls[2]!.promptText.split('\n').at(-1)!).history
+      expect(history).toEqual(
+        expect.arrayContaining([expect.objectContaining({ event: 'blocked' })]),
+      )
+      expect(calls[3]?.promptText).toContain('use repaired files')
+      expect(states()['implement']).toBe('ok')
+    },
+  )
+
+  it.each([0, 1, 3])('honors configured supervisor retries %i', async retries => {
+    setup()
+    write(
+      '.pair/adoption/tech/configurations/supervised.yaml',
+      `version: 1\nname: supervised\ndefaults: { engine: claude }\nsupervisor: { retries: ${retries} }\n`,
+    )
+    let calls = 0
+    await run(
+      ['quick'],
+      {},
+      { config: 'supervised' },
+      {
+        runIteration: async input => {
+          calls++
+          if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+          return { outcome: 'success', detail: 'terminal event: success' }
+        },
+      },
+    )
+    expect(calls).toBe(2 + retries)
+    expect(states()['implement']).toBe('blocked')
+  })
+
+  it('escalates after the configured intervention max despite repeated retry directives', async () => {
+    setup()
+    write(
+      '.pair/adoption/tech/configurations/supervised.yaml',
+      'version: 1\nname: supervised\ndefaults: { engine: claude }\nsupervisor: { max: 1 }\n',
+    )
+    let stepCalls = 0
+    let supervisorCalls = 0
+    await run(
+      ['quick'],
+      {},
+      { config: 'supervised' },
+      {
+        runIteration: async input => {
+          if (input.promptText.startsWith('Run my-skill.')) {
+            supervisorCalls++
+            const response = await callRetry(input, 'claude')
+            expect(response.result.content).toEqual([{ type: 'text', text: 'applied' }])
+          } else {
+            stepCalls++
+            input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+          }
+          return { outcome: 'success', detail: 'terminal event: success' }
+        },
+      },
+    )
+    expect(stepCalls).toBe(2)
+    expect(supervisorCalls).toBe(1)
+    expect(states()['implement']).toBe('blocked')
+  })
+
+  it.each(['crash', 'timeout', 'no directive'] as const)(
+    'relaunches after %s with durable history, then escalates after the default two retries',
+    async failure => {
+      setup()
+      const calls: SpawnIterationInput[] = []
+      const runIteration = async (input: SpawnIterationInput) => {
+        calls.push(input)
+        if (calls.length === 1) {
+          input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
+          return { outcome: 'success' as const, detail: 'terminal event: success' }
+        }
+        if (failure === 'crash') throw new Error('supervisor crashed')
+        if (failure === 'timeout') return { outcome: 'failed' as const, detail: 'timed out (idle)' }
+        return { outcome: 'success' as const, detail: 'terminal event: success' }
+      }
+      expect(await run(['quick'], {}, {}, { runIteration })).toBe(0)
+      expect(calls).toHaveLength(4)
+      expect(calls[1]?.promptText).toContain('dirty worktree')
+      const events = fs
+        .readFileSync(join(runDir(), 'events.jsonl'))
+        .trim()
+        .split('\n')
+        .map(line => JSON.parse(line))
+      expect(events).toEqual(
+        expect.arrayContaining([expect.objectContaining({ event: 'blocked' })]),
+      )
+      expect(calls[2]?.promptText).toContain('history')
+      expect(calls[3]?.promptText).toContain('history')
+      expect(states()['implement']).toBe('blocked')
+    },
+  )
 })
 
 it('reports a missing escalation comment to the console while the run stays parked (#728 AC-8)', async () => {

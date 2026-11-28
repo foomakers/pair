@@ -57,6 +57,7 @@ function validate(
 export function createDirectiveHandler(options: {
   stepKind: string
   budget: number
+  allowed?: readonly string[]
   apply: (directive: Directive) => Promise<void>
   append: (entry: unknown) => Promise<void>
 }): Handler {
@@ -68,11 +69,14 @@ export function createDirectiveHandler(options: {
         typeof input === 'object' && input !== null && !Array.isArray(input)
           ? (input as Record<string, unknown>)
           : {}
-      const reason = validate(name, input, data, {
-        kind: options.stepKind,
-        budget: options.budget,
-        applied,
-      })
+      const reason =
+        options.allowed && !options.allowed.includes(name)
+          ? 'unsupported directive'
+          : validate(name, input, data, {
+              kind: options.stepKind,
+              budget: options.budget,
+              applied,
+            })
       const directive = { do: name, ...data }
       if (reason) {
         const result = `refused: ${reason}`

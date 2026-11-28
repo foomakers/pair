@@ -27,7 +27,7 @@ export interface Configuration {
   readonly telemetry?: boolean
   readonly select?: CardSelection
   readonly parallel?: number
-  readonly supervisor?: Entry
+  readonly supervisor?: Entry & { readonly retries?: number; readonly max?: number }
 }
 
 export const configurationSchemaV1: JsonSchema = {
@@ -54,7 +54,14 @@ export const configurationSchemaV1: JsonSchema = {
     telemetry: { type: 'boolean' },
     select: selectSchema,
     parallel: { type: 'integer', minimum: 1 },
-    supervisor: entry,
+    supervisor: {
+      ...entry,
+      properties: {
+        ...entry.properties,
+        retries: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+        max: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+      },
+    },
   },
 }
 
