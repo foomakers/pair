@@ -624,7 +624,86 @@ function watchAgent(
 }
 
 /** One agent per step, in the card's worktree, on the engine, model and effort its settings say. */
-function launcher(run: Launch) {
+type AlignmentFacts = {
+  pr: number
+  ref: string
+  expectedHead: string
+  baseRef: string
+  baseSha: string
+  remote: string
+  repository: string
+}
+
+async function alignmentFacts(run: Launch, step: StepLaunch): Promise<AlignmentFacts> {
+  const card = step.inputs['card']
+  const expectedHead = step.inputs['gatedHead']
+  const pr = step.inputs['pr']
+  if (typeof card !== 'string' || typeof expectedHead !== 'string')
+    throw new Error('missing alignment identity')
+  const value = (await workflowOperation(
+    () => locateCycleScripts(run.services.fs, run.resolved.project, run.resolved.cwd).scriptsDir,
+    run.resolved.cwd,
+    { action: 'pr-alignment', card, data: { expectedHead } },
+  )) as AlignmentFacts
+  const sha = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{40}$/.test(v)
+  const ref = (v: unknown) => typeof v === 'string' && /^refs\/heads\/[^\s]+$/.test(v)
+  if (!value || String(value.pr) !== String(pr) || value.expectedHead !== expectedHead)
+    throw new Error('unreadable alignment identity')
+  if (
+    ![value.expectedHead, value.baseSha].every(sha) ||
+    ![value.ref, value.baseRef].every(ref) ||
+    !/^[a-zA-Z0-9._-]+$/.test(value.remote)
+  )
+    throw new Error('unreadable alignment facts')
+  return value
+}
+
+function validUpdated(
+  result: StepResult,
+  handoff: Record<string, unknown>,
+  facts: AlignmentFacts,
+): boolean {
+  const head = handoff['newHead']
+  return (
+    result.status === 'ok' &&
+    handoff['oldHead'] === facts.expectedHead &&
+    typeof head === 'string' &&
+    /^[0-9a-f]{40}$/.test(head) &&
+    head !== facts.expectedHead &&
+    handoff['baseSha'] === facts.baseSha
+  )
+}
+
+function validFailure(result: StepResult, handoff: Record<string, unknown>): boolean {
+  if (result.status !== 'failed') return false
+  const paths = handoff['paths']
+  if (handoff['status'] === 'conflict')
+    return (
+      Array.isArray(paths) &&
+      paths.length > 0 &&
+      paths.every(path => typeof path === 'string' && path.length > 0)
+    )
+  const reason = handoff['reason']
+  return handoff['status'] === 'error' && typeof reason === 'string' && reason.length > 0
+}
+
+function validAlignment(final: string, facts: AlignmentFacts): boolean {
+  const checked = checkAgentResult(final, kindByName.generic)
+  if (!checked.valid) return false
+  const result: StepResult = checked.result
+  try {
+    const handoff = JSON.parse(String(result.handoff)) as Record<string, unknown>
+    if (handoff['status'] !== result['result']) return false
+    if (handoff['status'] === 'unchanged')
+      return result.status === 'ok' && handoff['head'] === facts.expectedHead
+    if (handoff['status'] === 'updated') return validUpdated(result, handoff, facts)
+    return validFailure(result, handoff)
+  } catch {
+    return false
+  }
+}
+
+function rawLauncher(run: Launch) {
   const { config, resolved, services } = run
   const policyOf = policiesOf(run)
   const runIteration = services.deps.workflow?.runIteration ?? spawnIteration
@@ -664,8 +743,92 @@ function launcher(run: Launch) {
     })
     // An interrupted run records nothing: the step stays `running` on disk and runs again at the next launch.
     if (isInterrupted()) throw new Error('interrupted')
-    return finish(result, settings, Math.round(performance.now() - started))
+    const outcome = finish(result, settings, Math.round(performance.now() - started))
+    return outcome
   }
+}
+
+function launcher(run: Launch) {
+  const launch = rawLauncher(run)
+  const { resolved } = run
+  return async (
+    step: StepLaunch,
+    message: string,
+    meter: (usage: Usage) => void,
+    resumeSessionId?: string,
+  ): Promise<AgentLaunchResult> => {
+    const alignment =
+      stepSkill(resolved, run.effective, stepOf(resolved, step.id)) === 'pair-capability-align-pr'
+    let facts: AlignmentFacts | undefined
+    if (alignment) {
+      try {
+        facts = await alignmentFacts(run, step)
+      } catch {
+        return {
+          final:
+            '```json\n{"status":"failed","summary":"Alignment facts unavailable","reason":"invalid-result"}\n```',
+        }
+      }
+      message += `\n\nAuthoritative alignment inputs: ${JSON.stringify({ ...facts, worktree: run.worktree })}`
+    }
+    const outcome = await launch(step, message, meter, resumeSessionId)
+    return verifyAlignment(run, step, facts, outcome)
+  }
+}
+
+function matchesAlignmentTarget(observed: unknown, pr: number, head: string | undefined): boolean {
+  return (
+    typeof observed === 'object' &&
+    observed !== null &&
+    'pr' in observed &&
+    observed.pr === pr &&
+    'head' in observed &&
+    observed.head === head
+  )
+}
+
+async function verifyAlignment(
+  run: Launch,
+  step: StepLaunch,
+  facts: AlignmentFacts | undefined,
+  outcome: AgentLaunchResult,
+): Promise<AgentLaunchResult> {
+  if (facts && 'final' in outcome) {
+    let valid = validAlignment(outcome.final, facts)
+    if (valid) {
+      const result = checkAgentResult(outcome.final, kindByName.generic).result
+      if (result.status === 'ok') {
+        const handoff = JSON.parse(String(result.handoff)) as {
+          status: string
+          head?: string
+          newHead?: string
+        }
+        try {
+          const observed = await workflowOperation(
+            () =>
+              locateCycleScripts(run.services.fs, run.resolved.project, run.resolved.cwd)
+                .scriptsDir,
+            run.resolved.cwd,
+            { action: 'approval-target', card: String(step.inputs['card']) },
+          )
+          valid = matchesAlignmentTarget(
+            observed,
+            facts.pr,
+            handoff['status'] === 'updated' ? handoff['newHead'] : handoff['head'],
+          )
+        } catch {
+          valid = false
+        }
+      }
+    }
+    if (!valid)
+      return {
+        ...outcome,
+        final:
+          '```json\n{"status":"failed","summary":"Invalid alignment result","reason":"invalid-result"}\n```',
+      }
+  }
+  return outcome
 }
 
 function resumeCommand(request: RunWorkflowRequest): string {

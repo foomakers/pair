@@ -1,11 +1,11 @@
 {
   "base": "a453ad7f5996d73d87b8bd61c78b16dd43c26e2b",
   "scanned": 1086,
-  "files": 412,
-  "distinctContents": 377,
+  "files": 415,
+  "distinctContents": 380,
   "dispositionCounts": {
-    "standalone-script": 17,
-    "os-guarantee": 35,
+    "standalone-script": 18,
+    "os-guarantee": 37,
     "type-contract": 13,
     "in-flight-churn": 241,
     "repo-contract": 105,
@@ -2954,7 +2954,13 @@
     {
       "path": "packages/content-ops/src/http/retry.domain.test.ts",
       "hash": "12f671c3ffc6db59a07819e0c0c02cb5ea53aac91a655e28cd828383932a3d4c",
-      "dependencies": [{ "form": "import", "specifier": "node:fs", "line": 2 }],
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
       "disposition": "os-guarantee",
       "producer": "packages/content-ops/src/http/retry.domain.test.ts",
       "reason": "The real tsc subprocess resolves inherited config, dependencies and a mutated copy of the production retry model from disk.",
@@ -3339,6 +3345,25 @@
       "decision": "Retain direct fs inside the independently shipped Node script",
       "testCategory": "installed-script-smoke",
       "operationConsumer": "Node fs for the installed mirror command; consumed by generated project mirror workflow"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/align-pr/scripts/align.mjs",
+      "hash": "115cedd2b3dcb23373ce3390fc45807e788246646b1a64ab92ea2cf0f8f62164",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 3
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/align-pr/scripts/align.mjs",
+      "sourceSymbols": ["realpathSync"],
+      "observedOperations": ["realpathSync"],
+      "operationConsumer": "Published alignment helper runs in installed projects without workspace packages; canonicalizes local Git remote paths.",
+      "reason": "Published alignment helper runs in installed projects without workspace packages; canonicalizes local Git remote paths.",
+      "decision": "Retain the exact-path boundary exception.",
+      "testCategory": "installed-script-smoke"
     },
     {
       "path": "packages/knowledge-hub/dataset/.skills/capability/analyze-workflow-runs/scripts/analyze.mjs",
@@ -5768,6 +5793,25 @@
       "testCategory": "repo-file-contract"
     },
     {
+      "path": "packages/knowledge-hub/src/conformance/git-alignment.test.ts",
+      "hash": "9a2b890e2a54c382f9986f02b6642ee92677dcd65a07f3dc3792f07d67e6618e",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/knowledge-hub/src/conformance/git-alignment.test.ts",
+      "sourceSymbols": ["mkdirSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
+      "observedOperations": ["mkdirSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
+      "operationConsumer": "Real Git subprocesses consume temporary repositories and their files to prove publication and rollback.",
+      "reason": "Real Git subprocesses consume temporary repositories and their files to prove publication and rollback.",
+      "decision": "Retain the exact-path boundary exception.",
+      "testCategory": "real-git-integration"
+    },
+    {
       "path": "packages/knowledge-hub/src/conformance/github-automation.test.ts",
       "hash": "50f2d8c2e8b87fe10aee3da44950d9ff1ade3c95a67ee41e0c4e72c162800ed5",
       "dependencies": [
@@ -5801,6 +5845,25 @@
       "reason": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
       "decision": "Exact-path exception; out of the story migration scope.",
       "testCategory": "real-process"
+    },
+    {
+      "path": "packages/knowledge-hub/src/conformance/github-base-update.test.ts",
+      "hash": "2fe2f4a0cea5518ab9c8d8ea722ae9b02eb8ad8d63ec9a03ffaf5e41155c7a13",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/knowledge-hub/src/conformance/github-base-update.test.ts",
+      "sourceSymbols": ["chmodSync", "mkdtempSync", "rmSync", "writeFileSync"],
+      "observedOperations": ["chmodSync", "mkdtempSync", "rmSync", "writeFileSync"],
+      "operationConsumer": "The host adapter executes a temporary gh fixture with a real executable bit and filesystem state.",
+      "reason": "The host adapter executes a temporary gh fixture with a real executable bit and filesystem state.",
+      "decision": "Retain the exact-path boundary exception.",
+      "testCategory": "real-subprocess-integration"
     },
     {
       "path": "packages/knowledge-hub/src/conformance/headless-stage-execution.test.ts",
@@ -6835,7 +6898,13 @@
     {
       "path": "packages/workflows/test/delivery.test.ts",
       "hash": "4c3e01bbc13af154fea9a38e0dd29084c3a14fac42a77cb303031a5e41898f85",
-      "dependencies": [{ "form": "import", "specifier": "node:fs", "line": 2 }],
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
       "disposition": "repo-contract",
       "producer": "packages/workflows/test/delivery.test.ts",
       "observedOperations": ["readFileSync"],
@@ -6932,7 +7001,13 @@
     {
       "path": "scripts/dev/domain-ratchet.test.mjs",
       "hash": "e3616327665184d45a0b4e3bc46a394ce0035bd1a873a5c08488c72b05573463",
-      "dependencies": [{ "form": "import", "specifier": "node:fs", "line": 3 }],
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 3
+        }
+      ],
       "disposition": "os-guarantee",
       "producer": "scripts/dev/domain-ratchet.test.mjs",
       "reason": "Real Git, Oxlint and TypeScript resolve and inspect paths in disposable tracked repositories.",
@@ -6942,7 +7017,13 @@
     {
       "path": "scripts/dev/domain-semantic.test.mjs",
       "hash": "0c5529c73ef0f5ee9f20733fb1474a949e76697d51c62303acc60ff547b71dbb",
-      "dependencies": [{ "form": "import", "specifier": "node:fs", "line": 11 }],
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 11
+        }
+      ],
       "disposition": "os-guarantee",
       "producer": "scripts/dev/domain-semantic.test.mjs",
       "reason": "The real pnpm lint entry point and compiler resolve the temporary workspace and its linked dependencies from disk.",

@@ -82,6 +82,65 @@ describe('alignment skill distribution (#752)', () => {
 })
 
 describe('Git alignment (AC3–AC4)', () => {
+  // #752 AC3: matching object IDs in another repository do not authorize publication there.
+  it('refuses a different push URL even when both repositories have matching refs', () => {
+    const f = fixture()
+    const other = join(f.work, '..', 'other.git')
+    git(f.work, 'clone', '--bare', f.remote, other)
+    git(f.work, 'remote', 'set-url', '--push', 'origin', other)
+    const result = align(f)
+    expect(remoteHead(f)).toBe(f.head)
+    expect(git(other, 'rev-parse', 'refs/heads/feature')).toBe(f.head)
+    expect(result.status).toBe('error')
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(f.head)
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+  })
+
+  it('accepts an explicit push URL naming the same repository', () => {
+    const f = fixture()
+    git(f.work, 'remote', 'set-url', '--push', 'origin', f.remote)
+    expect(align(f).status).toBe('updated')
+    expect(remoteHead(f)).toBe(git(f.work, 'rev-parse', 'HEAD'))
+  })
+
+  // #752 AC3: equivalent HTTPS fetch and SSH push identities use the verified push transport.
+  it('publishes to the verified SSH push URL with a lease when fetch uses HTTPS', () => {
+    const f = fixture()
+    const bin = join(f.work, '.git', 'test-bin')
+    mkdirSync(bin)
+    const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+    const log = join(bin, 'push')
+    writeFileSync(
+      join(bin, 'git'),
+      `#!/bin/sh
+if [ "$1" = remote ] && [ "$2" = get-url ]; then
+  case "$3" in --push) printf '%s\\n' 'git@github.com:owner/repo.git';; *) printf '%s\\n' 'https://github.com/owner/repo.git';; esac
+  exit 0
+fi
+if [ "$1" = push ]; then
+  printf '%s\\n' "$2" "$4" "$5" > '${log}'
+  [ "$4" = 'git@github.com:owner/repo.git' ] || exit 1
+  exec '${realGit}' push "$2" -- '${f.remote}' "$5"
+fi
+exec '${realGit}' "$@"
+`,
+      { mode: 0o755 },
+    )
+    const result = align(
+      f,
+      { repository: 'owner/repo' },
+      { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    )
+    expect(result.status).toBe('updated')
+    expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual([
+      `--force-with-lease=refs/heads/feature:${f.head}`,
+      'git@github.com:owner/repo.git',
+      `${result.newHead}:refs/heads/feature`,
+    ])
+    expect(remoteHead(f)).toBe(result.newHead)
+    expect(git(f.work, 'status', '--porcelain')).toBe('')
+  })
+
   it('publishes a clean aligned head and reports both heads and base', () => {
     const f = fixture()
     const result = align(f)

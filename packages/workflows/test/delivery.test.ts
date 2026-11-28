@@ -22,6 +22,7 @@ it('ships delivery and full with the approved expansion (#700 AC-1, AC-2, AC-6)'
     'delivery/rounds',
     'delivery/final-review',
     'delivery/checks',
+    'delivery/align',
     'delivery/approve',
     'delivery/merge',
   ])
@@ -47,13 +48,14 @@ it.each([
     launchInputs: ['card'],
     isSafeText: () => true,
   })
-  expect(result.workflow?.steps.map(step => step.id).slice(-3)).toEqual([
+  expect(result.workflow?.steps.map(step => step.id).slice(-4)).toEqual([
     'checks',
+    'align',
     'approve',
     'merge',
   ])
   const gate = result.workflow?.steps.find(step => step.id === 'checks')
-  expect(gate?.with?.checks).toEqual(['ci-green', 'head-unchanged'])
+  expect(gate?.with?.checks).toEqual(['ci-green', 'head-unchanged', 'base-current'])
   const reviewedHead = 'a'.repeat(40)
   const requests: Array<{ action: string; data?: unknown }> = []
   let index = 0
@@ -63,6 +65,7 @@ it.each([
       requests.push(request)
       if (request.action === 'ci') return answers[index++] ?? answers[answers.length - 1]
       if (request.action === 'head') return head
+      if (request.action === 'base-update') return 'current'
       throw new Error(`unexpected ${request.action}`)
     },
     {
@@ -76,7 +79,7 @@ it.each([
   )
   const verdict = await runGate(
     {
-      checks: gate!.with!.checks as ('ci-green' | 'head-unchanged')[],
+      checks: gate!.with!.checks as ('ci-green' | 'head-unchanged' | 'base-current')[],
       'timeout-minutes': gate!.with!['timeout-minutes'] as number | undefined,
     },
     {

@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
+import { realpathSync } from 'node:fs'
 
 function align(request) {
   const { worktree, remote, ref, expectedHead, baseRef, baseSha } = request
@@ -12,6 +14,16 @@ function align(request) {
     if (result.status !== 0) throw Error(result.stderr?.trim() || `git ${args[0]} failed`)
     return result.stdout.trim()
   }
+  const repository = url => {
+    const match = /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(url)
+    return match ? `github:${match[1].toLowerCase()}` : /^(?:[\w+.-]+:\/\/|[^/]+:)/.test(url) ? url : realpathSync(resolve(worktree, url))
+  }
+  const configured = run('remote', 'get-url', '--all', remote)
+  const fetchUrls = configured.status === 0 ? configured.stdout.trim().split('\n') : [remote]
+  const pushUrls = configured.status === 0 ? git('remote', 'get-url', '--push', '--all', remote).split('\n') : [remote]
+  if (fetchUrls.length !== 1 || pushUrls.length !== 1 || repository(fetchUrls[0]) !== repository(pushUrls[0])) throw Error('Remote push URL does not match fetch URL')
+  if (request.repository && repository(fetchUrls[0]) !== `github:${request.repository.toLowerCase()}`) throw Error('Remote does not match PR repository')
+  const destination = pushUrls[0]
   const remoteSha = name => {
     const lines = git('ls-remote', '--refs', '--', remote, name).split('\n').filter(Boolean)
     const match = lines.map(line => line.split(/\s+/)).find(([, found]) => found === name)
@@ -43,7 +55,7 @@ function align(request) {
     throw Error(merge.stderr?.trim() || 'Merge failed')
   }
   const newHead = git('rev-parse', 'HEAD')
-  const push = run('push', `--force-with-lease=${ref}:${expectedHead}`, '--', remote, `${newHead}:${ref}`)
+  const push = run('push', `--force-with-lease=${ref}:${expectedHead}`, '--', destination, `${newHead}:${ref}`)
   if (push.status !== 0) {
     // Do not discard work introduced by hooks or another process.
     if (git('rev-parse', 'HEAD') === newHead && !git('status', '--porcelain', '--untracked-files=all')) {

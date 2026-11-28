@@ -278,9 +278,9 @@ export function findingCountsOf(
 ): FindingCounts | undefined {
   const state = readState(run)
   const step = state?.steps[id]
+  if (round === undefined) return step?.findingCounts
   return (
-    (round === undefined ? undefined : state?.findingCounts?.[id]?.[round]) ??
-    (step?.round === round ? step?.findingCounts : undefined)
+    state?.findingCounts?.[id]?.[round] ?? (step?.round === round ? step.findingCounts : undefined)
   )
 }
 
@@ -1976,6 +1976,19 @@ function recordedProgress(
   }
 }
 
+function alignmentLatest(state: RunStateFile, step: Step, result: StepResult) {
+  if (step.skill !== 'pair-capability-align-pr' || result['result'] !== 'updated')
+    return state.latest
+  const latest: Record<string, unknown> = {
+    ...state.latest,
+    head: (JSON.parse(result.handoff!) as { newHead: string }).newHead,
+  }
+  delete latest['reviewedHead']
+  delete latest['reportPath']
+  delete latest['verdict']
+  return latest
+}
+
 function applyReturn(
   workflow: Workflow,
   state: RunStateFile,
@@ -1996,7 +2009,13 @@ function applyReturn(
       steps[id] = { state: 'pending', ...executionHistory(steps[id]) }
     }
   }
-  return { ...state, steps, unchangedReturns: { ...state.unchangedReturns, [step.id]: unchanged } }
+  const latest = alignmentLatest(state, step, result)
+  return {
+    ...state,
+    steps,
+    ...(latest !== undefined && { latest }),
+    unchangedReturns: { ...state.unchangedReturns, [step.id]: unchanged },
+  }
 }
 
 /**
@@ -2013,6 +2032,59 @@ function resultOutputs(settled: StepResult, kind: (typeof kindByName)[KindName])
   )
 }
 
+function validAlignmentHead(settled: StepResult, state: RunStateFile): boolean {
+  try {
+    const handoff = JSON.parse(settled.handoff ?? '') as Record<string, unknown>
+    return (
+      handoff['oldHead'] === state.latest?.['head'] &&
+      typeof handoff['newHead'] === 'string' &&
+      /^[0-9a-f]{40}$/.test(handoff['newHead'])
+    )
+  } catch {
+    return false
+  }
+}
+
+function alignmentResult(step: Step, settled: StepResult, state: RunStateFile): StepResult {
+  if (
+    step.return === undefined ||
+    step.skill !== 'pair-capability-align-pr' ||
+    settled.status !== 'ok' ||
+    settled['result'] !== 'updated' ||
+    validAlignmentHead(settled, state)
+  )
+    return settled
+  return {
+    status: 'failed',
+    reason: 'invalid-result',
+    summary: 'Alignment did not provide a valid published head.',
+  }
+}
+
+function resultEntry({
+  settled,
+  outputs,
+  round,
+  previous,
+  options,
+  findingCounts,
+}: {
+  settled: StepResult
+  outputs: Record<string, unknown>
+  round: number | undefined
+  previous: StepRecord | undefined
+  options: RecordOptions
+  findingCounts: FindingCounts | undefined
+}) {
+  return {
+    ...recordOf(settled, outputs, round, previous),
+    ...(findingCounts !== undefined && { findingCounts }),
+    ...executionOf(previous?.pendingSuccess === undefined ? options : previous),
+    ...fallbackOf(previous),
+    ...retryAfter(settled.status, previous, options.invalidatePendingSuccess),
+  }
+}
+
 export async function record(
   run: RunDirectory,
   stepId: string,
@@ -2024,19 +2096,17 @@ export async function record(
   const previous = state.steps[stepId]
   checkAttempt(stepId, previous, options.attempt)
   const { step, outer, childId } = launchable(run, stepId)
-  const settled = reviewOrigins(step, boundedHandoff(settle(kindByName[step.kind], result)), state)
+  const settled = alignmentResult(
+    step,
+    reviewOrigins(step, boundedHandoff(settle(kindByName[step.kind], result)), state),
+    state,
+  )
   const round = childId === undefined ? undefined : loopRound(state, outer)
   await writeResult(run, resultDir(run, stepId, round), settled, options.output)
   const { status } = settled
   const outputs = resultOutputs(settled, kindByName[step.kind])
   const findingCounts = reviewFindingCounts(step, outputs, state)
-  const entry = {
-    ...recordOf(settled, outputs, round, previous),
-    ...(findingCounts !== undefined && { findingCounts }),
-    ...executionOf(previous?.pendingSuccess === undefined ? options : previous),
-    ...fallbackOf(previous),
-    ...retryAfter(status, previous, options.invalidatePendingSuccess),
-  }
+  const entry = resultEntry({ settled, outputs, round, previous, options, findingCounts })
   const progress: Progress =
     !pausesForProcess(settled.reason) && childId !== undefined && outer?.kind === 'loop'
       ? await advanceLoop(

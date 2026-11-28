@@ -53,6 +53,10 @@ const fixture = {
   card: { state: 'OPEN' } as { state: string; stateReason?: string },
   draft: false,
   solo: 'false',
+  headRepo: 'foomakers/pair',
+  baseRepo: 'foomakers/pair',
+  remoteUrl: 'https://github.com/foomakers/pair.git',
+  pushUrl: 'git@github.com:foomakers/pair.git',
 }
 
 function respondChecks(endpoint: string) {
@@ -75,8 +79,8 @@ function respondApi(endpoint: string) {
   if (endpoint.endsWith('/pulls/735'))
     return json({
       number: 735,
-      head: { sha: github.head, ref: 'feature/US-726-test' },
-      base: { ref: 'release/next' },
+      head: { sha: github.head, ref: 'feature/US-726-test', repo: { full_name: github.headRepo } },
+      base: { ref: 'release/next', sha: 'b'.repeat(40), repo: { full_name: github.baseRepo } },
       user: { login: 'author' },
       draft: github.draft,
     })
@@ -121,7 +125,12 @@ beforeEach(() => {
   github = { ...fixture }
   transport.mockReset().mockImplementation((bin, args, options) => {
     if (!Array.isArray(args)) throw new Error('Missing argv for ' + bin)
-    const result = bin === 'gh' ? respond(args) : soloPolicy(bin, args, options)
+    const result =
+      bin === 'gh'
+        ? respond(args)
+        : bin === 'git'
+          ? ok(args.includes('--push') ? github.pushUrl : github.remoteUrl)
+          : soloPolicy(bin, args, options)
     return { ...result, pid: 1, signal: null, output: [] }
   })
   vi.mocked(runHostProcess).mockImplementation(async (bin, args, cwd) => {
@@ -136,8 +145,8 @@ beforeEach(() => {
       process.argv = [bin, ...args]
       process.exitCode = 0
       vi.resetModules()
-      // @ts-expect-error The installed script is JavaScript.
-      await import('../../../../../.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs')
+      const script = '../../../../../.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs'
+      await import(script)
       return {
         status: Number(process.exitCode),
         stdout: stdout.mock.calls.flat().join('\n'),
@@ -164,6 +173,40 @@ const facts = (cwd: string, checks: readonly string[] = []) =>
     attempt: 1,
     inputs: { card: '726', reviewedHead: sha },
   })
+
+// #752 AC3: a matching ref does not establish the publication repository.
+it.each(['fetch', 'push'] as const)('refuses a different origin %s repository', async which => {
+  if (which === 'fetch') github.remoteUrl = 'https://github.com/other/pair.git'
+  else github.pushUrl = 'git@github.com:other/pair.git'
+  await expect(
+    workflowOperation(() => scripts, dir, {
+      action: 'pr-alignment',
+      card: '726',
+      data: { expectedHead: sha },
+    }),
+  ).rejects.toThrow()
+})
+
+it('accepts equivalent HTTPS fetch and SSH push identities for the PR repository', async () => {
+  await expect(
+    workflowOperation(() => scripts, dir, {
+      action: 'pr-alignment',
+      card: '726',
+      data: { expectedHead: sha },
+    }),
+  ).resolves.toMatchObject({ pr: 735, remote: 'origin', expectedHead: sha })
+})
+
+it('refuses a fork PR before providing a publication target', async () => {
+  github.headRepo = 'contributor/pair'
+  await expect(
+    workflowOperation(() => scripts, dir, {
+      action: 'pr-alignment',
+      card: '726',
+      data: { expectedHead: sha },
+    }),
+  ).rejects.toThrow()
+})
 
 it('uses the linked GitHub PR head and the prior review handoff (#726 T-1)', async () => {
   await expect(facts(dir).head()).resolves.toBe(sha)

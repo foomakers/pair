@@ -59,7 +59,9 @@ Board facts come from the adopted view only: GitHub's `pm-project` project, Line
 | `linkedPr`        | code-host      | `linkedPr({ id, repo })` → `open`, `merged`, `closed-unmerged`, `none`, `unknown` for unreadable linkage, or `{ gap: 'pr-link-ambiguous', prs, candidates }` when a PR mentioning the card links several cards (`resolveLinked` in the adapter kit); only same-repository PRs count (a fork's PR never links); several linked PRs resolve merged > open > closed-unmerged; read the PR listing once per adapter instance; the audit treats `unknown` as a gap |
 | `workflowPr` | code-host | `workflowPr({ id, repo })` → the unique linked PR number. Throws when absent or ambiguous. |
 | `workflowActor` | code-host | `workflowActor()` → `{ login, human }` for the authenticated caller. |
-| `workflowPrDetails` | code-host | `workflowPrDetails({ pr, repo })` → `{ pr, head, author, branch, base, merged, mergeCommit, draft }` for the linked PR. |
+| `workflowPrDetails` | code-host | `workflowPrDetails({ pr, repo })` → `{ pr, head, author, branch, base, baseSha, headRepository, baseRepository, merged, mergeCommit, draft }` for the linked PR. |
+| `workflowRepositoryMatches` | code-host | `workflowRepositoryMatches({ url, repository })` → whether the remote URL identifies the given repository. |
+| `workflowBaseUpdate` | code-host | `workflowBaseUpdate({ pr, expectedHead, repo })` → `required` when policy requires an update and the PR is behind, `current` otherwise, or `{ headChanged: true }` if the PR head differs from `expectedHead`; throws when policy or base evidence is unreadable or changes during the check. |
 | `workflowReviews` | code-host | `workflowReviews({ pr, repo })` → native reviews as `{ login, human, at, state, head, body }` rows. |
 | `workflowReviewIdentity` | code-host | `workflowReviewIdentity({ repo })` → the review identity from the repository variable, or `null` after confirming its absence when no machine identity is declared locally. |
 | `workflowApprovalToken` | code-host | `workflowApprovalToken({ repo, head, author, comment })` → whether the adopted solo approval policy recognizes the author’s comment for this head. |

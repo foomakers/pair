@@ -460,7 +460,45 @@ export default defineAdapter({
       workflowPrDetails({ pr, repo }) {
         const row = parseJson(gh(['api', `${apiRepo(repo)}/pulls/${Number(pr)}`]), { command: 'gh api pull' })
         if (!SHA_RE.test(row?.head?.sha) || !row?.user?.login || !row?.head?.ref) throw new Error('PR identity unreadable')
-        return { pr: row.number, head: row.head.sha, author: row.user.login, branch: row.head.ref, base: row.base?.ref, merged: row.merged === true, mergeCommit: row.merge_commit_sha, draft: row.draft === true }
+        return { pr: row.number, head: row.head.sha, author: row.user.login, branch: row.head.ref, base: row.base?.ref, baseSha: row.base?.sha, headRepository: row.head?.repo?.full_name, baseRepository: row.base?.repo?.full_name, merged: row.merged === true, mergeCommit: row.merge_commit_sha, draft: row.draft === true }
+      },
+      workflowRepositoryMatches({ url, repository }) {
+        const match = /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(url)
+        return match?.[1].toLowerCase() === repository.toLowerCase()
+      },
+      workflowBaseUpdate({ pr, expectedHead, repo }) {
+        const root = apiRepo(repo)
+        const readPull = () => parseJson(gh(['api', `${root}/pulls/${Number(pr)}`]), { command: 'gh api pull' })
+        const row = readPull()
+        if (!SHA_RE.test(row?.head?.sha)) throw new Error('PR head unreadable')
+        if (row.head.sha !== expectedHead) return { headChanged: true }
+        if (!SHA_RE.test(row?.base?.sha) || typeof row?.base?.ref !== 'string' || !row.base.ref) throw new Error('PR base unreadable')
+        const branch = encodeURIComponent(row.base.ref)
+        const readBase = () => {
+          const base = parseJson(gh(['api', `${root}/branches/${branch}`]), { command: 'gh api branch' })
+          if (!SHA_RE.test(base?.commit?.sha)) throw new Error('target branch unreadable')
+          return base.commit.sha
+        }
+        const baseSha = readBase()
+        const rules = listPages(`${root}/rules/branches/${branch}`)
+        const checks = rules.filter(rule => rule?.type === 'required_status_checks')
+        if (checks.some(rule => typeof rule?.parameters?.strict_required_status_checks_policy !== 'boolean')) throw new Error('base update policy unreadable')
+        let strict = checks.some(rule => rule.parameters.strict_required_status_checks_policy)
+        try {
+          const protection = parseJson(gh(['api', `${root}/branches/${branch}/protection/required_status_checks`]), { command: 'gh api branch protection' })
+          if (typeof protection?.strict !== 'boolean') throw new Error('branch protection unreadable')
+          strict ||= protection.strict
+        } catch (error) {
+          if (!/HTTP 404\b/i.test(String(error.detail)) || !/Branch not protected|Required status checks not enabled/i.test(String(error.detail))) throw error
+        }
+        const compare = parseJson(gh(['api', `${root}/compare/${baseSha}...${row.head.sha}`]), { command: 'gh api compare' })
+        if (compare?.base_commit?.sha !== baseSha || !Number.isSafeInteger(compare?.behind_by) || compare.behind_by < 0) throw new Error('base comparison unreadable')
+        const after = readPull()
+        if (!SHA_RE.test(after?.head?.sha)) throw new Error('PR head unreadable')
+        if (after.head.sha !== expectedHead) return { headChanged: true }
+        if (after?.base?.sha !== row.base.sha || after?.base?.ref !== row.base.ref) throw new Error('PR base changed')
+        if (readBase() !== baseSha) throw new Error('target branch changed')
+        return strict && compare.behind_by > 0 ? 'required' : 'current'
       },
       workflowReviews({ pr, repo }) {
         return listPages(`${apiRepo(repo)}/pulls/${Number(pr)}/reviews`).map(row => ({
