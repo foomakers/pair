@@ -173,6 +173,13 @@ describe('#701 AC-3 default workflow', () => {
     expect(states()).toEqual({ implement: 'ok', review: 'ok' })
   })
 
+  it('F-04 applies explicit filters to the default card', async () => {
+    write('pair.config.json', JSON.stringify({ defaultWorkflow: 'quick' }))
+    expect(await run([], OK, { filter: 'unrelated' }, { readSelection })).toBe(0)
+    expect(launched).toHaveLength(0)
+    expect(lines.join('\n')).toContain('selection filter')
+  })
+
   it('refuses an unknown default before launching', async () => {
     write(
       'pair.config.json',
