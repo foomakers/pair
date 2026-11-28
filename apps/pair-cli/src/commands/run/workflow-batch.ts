@@ -444,7 +444,7 @@ function selectionScope(
     request.restart ? undefined : { files: fs, dir: join(runs, runId(id)), workflow, main }
   const stateFor = ({ id, error }: WorkflowCard, cardSelection: CardSelection | undefined) => {
     const scope = selectedStatus(select, cardSelection, flags)
-    const memberDirectory = scope && directoryOf(scope)
+    const memberDirectory = directoryOf(scope)
     const member = memberDirectory && memberPath(join(memberDirectory, 'members'), id)
     if (member !== undefined) members.set(id, member)
     const run = runOf(id)
@@ -463,9 +463,6 @@ function selectionScope(
   }
   return { summary, members, stateFor, parked }
 }
-
-const closedParked = (card: WorkflowCard, parked: Set<string>) =>
-  card.closed && parked.has(card.id) && card.stateReason?.toUpperCase() !== 'COMPLETED'
 
 function restartOutcome(
   card: WorkflowCard,
@@ -500,9 +497,13 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const invocationSelection = effectiveSelection(undefined, undefined, flags)
   const { stateFor, summary, members, parked } = selectionScope(input, resolved, configured, flags)
   const { order } = effectiveSelection(select, configured)
+  const retainedClosed = cards.filter(card => card.closed && (parked.has(card.id) || stateFor(card, configured).pastStatus))
+  const merged = new Set(await readMerged?.(retainedClosed.map(card => card.id)).catch(() => []) ?? [])
   const candidates = selectCards(cards, order, card => {
-    if (closedParked(card, parked))
-      return { id: card.id, outcome: 'parked', reason: 'closed without confirmed merge' }
+    if (retainedClosed.includes(card))
+      return merged.has(card.id)
+        ? { id: card.id, outcome: 'done' }
+        : { id: card.id, outcome: 'parked', reason: 'closed without confirmed merge' }
     let cardSelection = configured
     if (tiered && !card.closed && card.error === undefined) {
       const outcome = batchConfiguration(input, resolved, runId, card)

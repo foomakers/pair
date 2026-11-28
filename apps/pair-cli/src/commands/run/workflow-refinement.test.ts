@@ -216,6 +216,7 @@ describe('#701 F-02 retained batch membership', () => {
   })
 
   it.each(['NOT_PLANNED', 'COMPLETED'])('F-14 retains interrupted closed member %s without merge', async reason => {
+    write('.pair/adoption/tech/workflows/quick.yaml', QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'))
     let closed = false
     const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
       cards: ['9', '10'].map(id => ({
@@ -241,6 +242,7 @@ describe('#701 F-02 retained batch membership', () => {
   it('F-15 releases a dependent when a parked prerequisite is completed', async () => {
     let merged = false
     const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      readMerged: async ids => merged ? [...ids] : [],
       cards: ['9', '10'].map(id => ({
         id,
         title: id,
