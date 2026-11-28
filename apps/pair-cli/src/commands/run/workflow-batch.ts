@@ -314,6 +314,9 @@ function selectionScope(
   return { summary, members, stateFor, parked }
 }
 
+const closedParked = (card: WorkflowCard, parked: Set<string>, restart: boolean | undefined) =>
+  card.closed && parked.has(card.id) && !restart
+
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
   const {
     request,
@@ -333,7 +336,7 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const { stateFor, summary, members, parked } = selectionScope(input, resolved, configured, flags)
   const { order } = effectiveSelection(select, configured)
   const candidates = selectCards(cards, order, card => {
-    if (card.closed && parked.has(card.id) && !request.restart)
+    if (closedParked(card, parked, request.restart))
       return { id: card.id, outcome: 'parked', reason: 'closed without confirmed merge' }
     let cardSelection = configured
     if (tiered && !card.closed && card.error === undefined) {
