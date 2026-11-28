@@ -167,6 +167,7 @@ export interface RunStateFile {
   readonly loops?: Readonly<Record<string, LoopRecord>>
   readonly latest?: Readonly<Record<string, unknown>>
   readonly replay?: StepReplay
+  readonly prRisk?: { readonly pr: number; readonly head: string; readonly tier: string }
 }
 
 function executionHistory(previous?: StepRecord) {
@@ -1234,7 +1235,7 @@ export async function next(
   if (step === undefined) return { ready: [], run: finalState(state, steps), ...seen(skipped) }
   const halted = haltAt(state, step, approval)
   if (halted !== undefined) return { ready: [], run: halted, ...seen(skipped) }
-  const condition = await checkWhen(run, state, step, card)
+  const condition = await checkWhen(run, { state, workflow }, step, card)
   if (condition?.error !== undefined)
     return {
       ready: [],
@@ -1280,6 +1281,7 @@ async function whenFailure(
   when: When | undefined,
   state: RunStateFile,
   card: ReadCardFacts | undefined,
+  tier: string | undefined,
 ): Promise<{ reason: string; unavailable?: true } | undefined> {
   if (when === undefined) return undefined
   const { output, is, ...filter } = when
@@ -1293,15 +1295,38 @@ async function whenFailure(
       return outputReason === undefined
         ? { reason: facts.statusError, unavailable: true }
         : { reason: outputReason }
-    if (!matches(filter, facts)) return { reason: `card does not match ${JSON.stringify(filter)}` }
+    if (!matches(filter, withPrRisk(facts, tier)))
+      return { reason: `card does not match ${JSON.stringify(filter)}` }
   }
   return outputReason === undefined ? undefined : { reason: outputReason }
+}
+
+function withPrRisk(facts: CardFacts, tier: string | undefined): CardFacts {
+  const family = facts.riskTagFamily === undefined ? 'risk' : facts.riskTagFamily
+  if (tier === undefined || family === null) return facts
+  const prefix = `${family}:`
+  return {
+    ...facts,
+    labels: [...facts.labels.filter(label => !label.startsWith(prefix)), prefix + tier],
+  }
+}
+
+function riskTierFor(state: RunStateFile, workflow: Workflow, step: Step) {
+  const risk = state.prRisk
+  if (!risk) return undefined
+  const inputs = workflowInputs(state, workflow, step)
+  return risk.pr === inputs['pr'] && risk.head === inputs['head'] ? risk.tier : undefined
+}
+
+function workflowInputs(state: RunStateFile, workflow: Workflow, step: Step) {
+  const inputs = inputsBefore(step, workflow.steps, state)
+  return step.kind === 'loop' ? mergeOutputs(inputs, state.latest) : inputs
 }
 
 /** Persists a known mismatch. An unavailable fact leaves the step eligible for retry. */
 async function checkWhen(
   run: RunDirectory,
-  state: RunStateFile,
+  { state, workflow }: { state: RunStateFile; workflow: Workflow },
   step: Step,
   card: ReadCardFacts | undefined,
 ): Promise<{ step: SkippedStep; error?: string } | undefined> {
@@ -1311,7 +1336,7 @@ async function checkWhen(
   const id = inLoop ? `${step.id}/${target.id}` : step.id
   const saved = state.steps[id]
   if (awaitingTransition(saved) || exhaustedFault(saved, target.retries)) return undefined
-  const failure = await whenFailure(target.when, state, card)
+  const failure = await whenFailure(target.when, state, card, riskTierFor(state, workflow, step))
   if (failure === undefined) return undefined
   const checked = { id, kind: target.kind as KindName }
   if (failure.unavailable) return { step: checked, error: failure.reason }
@@ -1870,6 +1895,23 @@ function recordedProgress(
   }
 }
 
+function withClassifiedPrRisk(
+  run: RunDirectory,
+  state: RunStateFile,
+  outer: Step | undefined,
+  { kind, result }: { kind: { name: KindName }; result: StepResult },
+): RunStateFile {
+  if (kind.name !== 'classify') return state
+  const tier = result['tier']
+  if (outer === undefined || result.status !== 'ok' || typeof tier !== 'string') return state
+  if (!['green', 'yellow', 'red'].includes(tier)) return state
+  const inputs = workflowInputs(state, frozenWorkflow(run), outer)
+  const { pr, head } = inputs
+  return typeof pr === 'number' && typeof head === 'string'
+    ? { ...state, prRisk: { pr, head, tier } }
+    : state
+}
+
 /**
  * Records the result of a step: validated against its kind (a result that breaks the contract is
  * recorded `failed`, `invalid-result`), written to `steps/<id>/result.json`, then to `state.json`.
@@ -1914,10 +1956,9 @@ export async function record(
           options.evaluateUntil ?? run.evaluateUntil,
         )
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
-  await writeState(
-    run,
-    recordedProgress(state, progress, outputs, countsHistory(state, stepId, round, findingCounts)),
-  )
+  const updated = withClassifiedPrRisk(run, state, outer, { kind, result: settled })
+  const counts = countsHistory(state, stepId, round, findingCounts)
+  await writeState(run, recordedProgress(updated, progress, outputs, counts))
   observeEscalation(run, { id: stepId, round }, step, settled)
   observeExhaustion(run, progress)
   return settled

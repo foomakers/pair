@@ -771,6 +771,11 @@ interface Opened {
 
 function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Services) {
   const readCard = () => readWorkflowCard({ fs, ...resolved }, cardId)
+  const riskFamily = () => {
+    const path = join(resolved.main, RISK_MATRIX)
+    const family = riskTagFamily(fs.existsSync(path) ? fs.readFileSync(path) : undefined)
+    return family === undefined ? {} : { riskTagFamily: family }
+  }
   const readResultFacts =
     deps.workflow?.readResultFacts ??
     (async (step: StepLaunch, result: StepResult): Promise<ResultFacts> => {
@@ -792,6 +797,7 @@ function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Service
       const { labels, boardState, boardError } = await readCard()
       return {
         labels,
+        ...riskFamily(),
         ...(boardState !== null && { status: boardState }),
         ...(boardError !== undefined && { statusError: boardError }),
       }
@@ -799,9 +805,7 @@ function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Service
     async readResultFacts(step: StepLaunch, result: StepResult) {
       const facts = await readResultFacts(step, result)
       if (facts.card === undefined && facts.pr === undefined) return facts
-      const path = join(resolved.main, RISK_MATRIX)
-      const family = riskTagFamily(fs.existsSync(path) ? fs.readFileSync(path) : undefined)
-      return family === undefined ? facts : { ...facts, riskTagFamily: family }
+      return { ...facts, ...riskFamily() }
     },
   }
 }
