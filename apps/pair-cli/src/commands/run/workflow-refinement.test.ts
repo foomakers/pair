@@ -416,6 +416,21 @@ describe('#701 F-02 retained batch membership', () => {
     expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
   })
 
+  function interruptLegacyBatch(inherited: boolean) {
+    for (const dir of fs.readdirSync(join(project, '.pair/working/runs')))
+      if (dir.name.startsWith('quick-selection-')) {
+        const directory = join(project, '.pair/working/runs', dir.name)
+        const summary = join(directory, 'summary.json')
+        if (!inherited && fs.existsSync(summary))
+          fs.rmSync(join(directory, 'members', 'card-9'), { force: true, recursive: true })
+        fs.rmSync(summary, { force: true })
+      }
+    // Simulate a batch interrupted before stable membership was introduced.
+    for (const dir of fs.readdirSync(join(project, '.pair/working/runs')))
+      if (dir.name.startsWith('quick-membership-'))
+        fs.rmSync(join(project, '.pair/working/runs', dir.name), { recursive: true, force: true })
+  }
+
   it.each(
     [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
       [false, true].flatMap(restart =>
@@ -466,18 +481,7 @@ describe('#701 F-02 retained batch membership', () => {
         fs,
         deps(parked, { readSelection }),
       )
-      for (const dir of fs.readdirSync(join(project, '.pair/working/runs')))
-        if (dir.name.startsWith('quick-selection-')) {
-          const directory = join(project, '.pair/working/runs', dir.name)
-          const summary = join(directory, 'summary.json')
-          if (!inherited && fs.existsSync(summary))
-            fs.rmSync(join(directory, 'members', 'card-9'), { force: true, recursive: true })
-          fs.rmSync(summary, { force: true })
-        }
-      // Simulate a batch interrupted before stable membership was introduced.
-      for (const dir of fs.readdirSync(join(project, '.pair/working/runs')))
-        if (dir.name.startsWith('quick-membership-'))
-          fs.rmSync(join(project, '.pair/working/runs', dir.name), { recursive: true, force: true })
+      interruptLegacyBatch(inherited)
       if (inherited) write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
       await handleRunCommand(
         parseRunCommand({ cwd: project, card: '9', config: 'yellow', reconfigure: true }, [
