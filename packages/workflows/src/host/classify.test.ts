@@ -184,3 +184,39 @@ it('#713 F9 rejects a matching label outside the risk model', async () => {
   }
   expect((await runSteps(host, dir)).run).toBe('failed')
 })
+
+it('#713 F10 blocks and retries an unavailable PR floor read', async () => {
+  const files = createMemoryFiles()
+  const text =
+    'version: 1\nname: classify\nsteps:\n  implement: { kind: implement, state: none }\n  classify: { kind: classify }\n'
+  await start({ dir, files }, { text, file: 'classify.yaml' }, { card: '713' })
+  let unavailable = true
+  const host: WorkflowHost = {
+    files,
+    style: 'instruction',
+    isSafeText: () => true,
+    async readPrRiskFloor() {
+      if (unavailable) throw new Error('offline')
+      return 'red'
+    },
+    async launch(step) {
+      return {
+        final:
+          '```json\n' +
+          JSON.stringify(
+            step.kind === 'implement'
+              ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+              : { status: 'ok', summary: 'Classified', tier: 'red' },
+          ) +
+          '\n```',
+      }
+    },
+    async readResultFacts(step) {
+      return step.kind === 'implement' ? { head } : { pr: { labels: ['risk:red'] } }
+    },
+  }
+  const first = await runSteps(host, dir)
+  expect(first.run).toBe('blocked')
+  unavailable = false
+  expect((await runSteps(host, dir)).run).toBe('done')
+})
