@@ -125,3 +125,20 @@ describe('#737 T-5 decision authorization', () => {
     expect(await waitForAnswer(host, question)).toBe('clean')
   })
 })
+
+it('records an unchanged ignored comment once across polls (F-737-17)', async () => {
+  const { host, question, row } = await fixture()
+  let now = time
+  host.now = () => now
+  host.sleep = async ms => {
+    now += ms
+  }
+  const ignored = { ...row, id: 2, authorLogin: 'other' }
+  host.comments = vi.fn(async () => (now >= time + 90_000 ? [ignored, row] : [ignored]))
+  expect(await waitForAnswer(host, question)).toBe('clean')
+  const events = host.fs.readFileSync('/run/events.jsonl').trim().split('\n')
+  expect(events.map(line => JSON.parse(line).event)).toEqual([
+    'human-answer-ignored',
+    'human-answer',
+  ])
+})
