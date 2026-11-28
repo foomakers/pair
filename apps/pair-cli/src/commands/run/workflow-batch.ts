@@ -145,6 +145,7 @@ type ExternalDependencies = {
   readClosed: NonNullable<WorkflowSelection['readClosed']>
   readMerged?: WorkflowSelection['readMerged']
   onClosed?: (id: string) => void
+  keepWaiting?: (id: string) => boolean
 }
 
 function watchExternalDependencies(
@@ -158,7 +159,7 @@ function watchExternalDependencies(
   return {
     open,
     intervalMs: external.intervalMs,
-    needed: () => deps.pending().some(id => open(id).length > 0),
+    needed: () => ids().some(id => !deps.isSelected(id) || (external.keepWaiting?.(id) ?? true)),
     refresh: async () => {
       const refs = ids()
       if (refs.length === 0) return
@@ -189,7 +190,13 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
   const { limit, polling } = options
   dependencyGraph(cards)
   const deps = trackDependencies(cards, prior, options.refreshDependencies)
-  const external = options.external && watchExternalDependencies(deps, options.external)
+  const external = options.external && watchExternalDependencies(deps, {
+    ...options.external,
+    keepWaiting: id => {
+      const result = prior.get(id)
+      return result === undefined || (polling?.keepsAlive?.(result) ?? true)
+    },
+  })
   if (external) await external.refresh()
   const blocked = (id: string) => [...deps.blocked(id), ...(external?.open(id) ?? [])]
   await runPool<T, BatchOutcome>({
@@ -822,6 +829,7 @@ function watchBatchCheckpoints(
     watches.set(runDir, lock.release)
     return true
   }
+  const approval = new WeakMap<BatchOutcome, boolean>()
   const polling: NonNullable<PoolInput<never, BatchOutcome>['polling']> = {
     intervalMs,
     watches: ({ checkpoint, observedCheckpoint }) =>
@@ -829,8 +837,11 @@ function watchBatchCheckpoints(
     keepsAlive: result => {
       if (result.retryWhen !== undefined) return true
       if (result.checkpoint === undefined) return false
-      const saved = savedWorkflow({ card: result.id, restart: false }, result.checkpoint.runDir, fs)
-      return saved === undefined || !stoppedApproval(saved.workflow, saved.state)
+      if (!approval.has(result)) {
+        const saved = savedWorkflow({ card: result.id, restart: false }, result.checkpoint.runDir, fs)
+        approval.set(result, saved !== undefined && Boolean(stoppedApproval(saved.workflow, saved.state)))
+      }
+      return !approval.get(result)
     },
     refresh: result => refreshCompletedCard(fs, sink, result),
     ready: async result => {
