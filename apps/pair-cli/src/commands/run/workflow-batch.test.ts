@@ -5,7 +5,7 @@ import { refreshCompletedCard, scheduleWorkflowCards } from './workflow-batch'
 
 vi.mock('./run-lock', () => ({ acquireRunLock: vi.fn() }))
 
-it('shows an externally resumed checkpoint as running without claiming its lock', () => {
+it.each([false, true])('shows an external checkpoint ending (loop exhausted: %s)', exhausted => {
   const fs = new InMemoryFileSystemService(
     {
       '/run/workflow.yaml': `version: 1
@@ -44,14 +44,23 @@ steps:
   ])
   refreshCompletedCard(fs, sink, result)
   expect(sink.event).toHaveBeenCalledTimes(2)
+  if (exhausted) {
+    const state = JSON.parse(fs.readFileSync('/run/state.json'))
+    state.steps.loop = { state: 'exhausted', reason: 'loop-max', summary: 'loop reached 12 rounds' }
+    state.steps['loop/review'] = { state: 'failed', summary: 'findings remain' }
+    state.loops.loop.exhausted = true
+    fs.writeFileSync('/run/state.json', JSON.stringify(state))
+  }
   vi.mocked(acquireRunLock).mockReturnValue({ kind: 'acquired', release: vi.fn() })
   refreshCompletedCard(fs, sink, result)
   expect(sink.event).toHaveBeenLastCalledWith({
     event: 'card-end',
     card: '750',
-    status: 'interrupted',
-    reason: 'worker exited before settling the step',
+    status: exhausted ? 'awaiting-human' : 'interrupted',
+    reason: exhausted ? 'loop reached 12 rounds' : 'worker exited before settling the step',
   })
+  if (exhausted)
+    expect(sink.log).toHaveBeenCalledWith('[750]   Run: last step failed — findings remain')
 })
 
 describe('workflow scheduling (#678 AC-4, AC-5, AC-6)', () => {

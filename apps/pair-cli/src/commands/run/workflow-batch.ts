@@ -9,6 +9,7 @@ import {
   effectiveSelection,
   matches,
   orderCards,
+  stoppedLoop,
   type CardSelection,
   type Filter,
   type WorkflowsConfig,
@@ -620,8 +621,18 @@ function externalStopped(
   id: string,
   checkpoint: NonNullable<BatchOutcome['observedCheckpoint']>,
 ) {
-  const state = savedRunState({ card: id, restart: false }, checkpoint.runDir, fs)
+  const saved = savedWorkflow({ card: id, restart: false }, checkpoint.runDir, fs)
+  const state = saved?.state
   const step = state?.steps[checkpoint.runningStep ?? '']
+  const stopped = saved && stoppedLoop(saved.workflow, saved.state)
+  if (stopped?.run === 'parked')
+    return {
+      status: 'awaiting-human',
+      reason: state?.steps[stopped.step.id]?.summary ?? 'loop exhausted',
+      ...(step?.state === 'failed' && {
+        note: `last step failed — ${step.summary ?? step.reason ?? 'unknown reason'}`,
+      }),
+    }
   if (!step || step.state === 'running' || step.state === 'pending')
     return { status: 'interrupted', reason: 'worker exited before settling the step' }
   const reason = step.summary ?? step.reason ?? ''
@@ -652,11 +663,9 @@ export function refreshCompletedCard(
       )
     ) {
       if (checkpoint.runningStep !== undefined) {
-        sink.event({
-          event: 'card-end',
-          card: result.id,
-          ...externalStopped(fs, result.id, checkpoint),
-        })
+        const { note, ...ending } = externalStopped(fs, result.id, checkpoint)
+        if (note) sink.log(`[${result.id}]   Run: ${note}`)
+        sink.event({ event: 'card-end', card: result.id, ...ending })
         delete checkpoint.runningStep
       }
       return undefined
