@@ -147,6 +147,7 @@ type ExternalDependencies = {
   readMerged?: WorkflowSelection['readMerged']
   onClosed?: (id: string) => void
   keepWaiting?: (id: string) => boolean
+  retained?: (id: string) => boolean
 }
 
 function watchExternalDependencies(
@@ -154,20 +155,28 @@ function watchExternalDependencies(
   external: ExternalDependencies,
 ) {
   const closed = new Set<string>()
+  const closedUnmerged = new Set<string>()
   const open = (id: string) => (deps.outside(id) ?? []).filter(dep => !closed.has(dep))
   const refsFor = (id: string) => [...open(id), ...deps.blocked(id).filter(deps.isSettled)]
   const ids = () => [...new Set(deps.pending().flatMap(refsFor))]
   return {
     open,
     intervalMs: external.intervalMs,
-    needed: () => ids().some(id => !deps.isSelected(id) || (external.keepWaiting?.(id) ?? true)),
+    needed: () =>
+      ids().some(id =>
+        deps.isSelected(id) ? (external.keepWaiting?.(id) ?? true) : !closedUnmerged.has(id),
+      ),
     refresh: async () => {
       const refs = ids()
       if (refs.length === 0) return
       const closedCards = await external.readClosed(refs).catch(() => [])
-      const selected = closedCards.filter(deps.isSelected)
+      const selected = closedCards.filter(id => deps.isSelected(id) || external.retained?.(id))
       const merged = selected.length ? await external.readMerged?.(selected).catch(() => []) : []
-      const resolved = [...closedCards.filter(id => !deps.isSelected(id)), ...(merged ?? [])]
+      const resolved = [
+        ...closedCards.filter(id => !deps.isSelected(id) && !external.retained?.(id)),
+        ...(merged ?? []),
+      ]
+      for (const id of selected) if (!(merged ?? []).includes(id)) closedUnmerged.add(id)
       for (const id of resolved) {
         closed.add(id)
         if (deps.close(id)) external.onClosed?.(id)
@@ -298,6 +307,7 @@ interface Plan {
   readonly readMerged: WorkflowSelection['readMerged']
   readonly readDependencies: WorkflowSelection['readDependencies']
   readonly members: ReadonlyMap<string, string>
+  readonly retained: (id: string) => boolean
 }
 
 type BatchRequest = { config: RunCommandConfig; request: RunWorkflowBatch; services: Services }
@@ -472,12 +482,12 @@ function selectionScope(
     const member = memberDirectory && memberPath(join(memberDirectory, 'members'), id)
     if (member !== undefined) members.set(id, member)
     const run = runOf(id)
+    const savedRun = { files: fs, dir: join(runs, runId(id)), workflow, main }
     const done =
       error === undefined && run !== undefined && completedRun(run, { card: id, workflow })
     const pastStatus =
-      run !== undefined &&
       member !== undefined &&
-      retainedMember(fs, run, {
+      retainedMember(fs, savedRun, {
         id,
         workflow,
         member,
@@ -485,7 +495,8 @@ function selectionScope(
       })
     return { run, done, pastStatus }
   }
-  return { summary, members, stateFor, parked }
+  const retained = (id: string) => fs.existsSync(memberPath(join(directory, 'members'), id))
+  return { summary, members, stateFor, parked, retained }
 }
 
 function restartOutcome(
@@ -542,7 +553,12 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const configured = base?.configuration.select
   const flags = flagsOf(request, assignee)
   const invocationSelection = effectiveSelection(undefined, undefined, flags)
-  const { stateFor, summary, members, parked } = selectionScope(input, resolved, configured, flags)
+  const { stateFor, summary, members, parked, retained } = selectionScope(
+    input,
+    resolved,
+    configured,
+    flags,
+  )
   const { order } = effectiveSelection(select, configured)
   const closed = await closedMemberOutcomes(cards, parked, stateFor, { configured, readMerged })
   const candidates = selectCards(cards, order, card => {
@@ -575,6 +591,7 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
     runId,
     summary,
     members,
+    retained,
   }
 }
 
@@ -899,7 +916,7 @@ function watchBatchCheckpoints(
 }
 
 function schedulingOptions(
-  { limit, readClosed, readMerged, readDependencies }: Plan,
+  { limit, readClosed, readMerged, readDependencies, retained }: Plan,
   polling: NonNullable<PoolInput<never, BatchOutcome>['polling']>,
   intervalMs: number,
   sink: ConsoleSink,
@@ -913,6 +930,7 @@ function schedulingOptions(
         intervalMs,
         readClosed,
         readMerged,
+        retained,
         onClosed: id => sink.event({ event: 'card-end', card: id, status: 'completed' }),
       } satisfies ExternalDependencies,
     }),
