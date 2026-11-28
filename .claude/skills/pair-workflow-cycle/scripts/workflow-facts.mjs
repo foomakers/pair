@@ -114,6 +114,9 @@ try {
     result = workflowMerge(host, card, JSON.parse(raw))
   } else if (action === 'linked-pr') {
     result = host.code.workflowPr({ id: card })
+  } else if (action === 'linked-pr-merged') {
+    const pr = host.code.workflowPr({ id: card })
+    result = Number.isInteger(pr) && host.code.workflowPrDetails({ pr }).merged === true
   } else if (action === 'pr-branch') {
     result = host.code.workflowPrDetails({ pr: Number(card) }).branch
   } else if (action === 'merge-resume') {

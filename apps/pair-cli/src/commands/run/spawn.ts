@@ -91,6 +91,7 @@ export function resolveIdleTimeout(input: {
 export interface SpawnIterationInput extends EngineArgsInput {
   /** Capture process facts for workflow attempt history. */
   readonly diagnoseProcess?: boolean
+  readonly onStderr?: (line: string) => Promise<void>
   /** Opt in to waiting for a finalized result file when the stream result is insufficient. */
   readonly shouldFinalizeLastMessage?: (result: IterationResult) => boolean
   /** Opt-in total wall-clock cap per iteration (`--iteration-timeout`); absent ⇒ none (US-573). */
@@ -310,13 +311,13 @@ function watchTransport(child: EngineChild, input: SpawnIterationInput) {
     }
   })
   // Ending the terminal-event reader cancels its iterator; Node reports ABORT_ERR on the pipe.
-  child.stdout.on('error', capture)
-  child.stderr.on('error', capture)
+  for (const pipe of [child.stdout, child.stderr]) pipe.on('error', capture)
   const stderrTail: string[] = []
   const stderr = relayLines(
     child.stderr,
     input.engine.id,
     input.diagnoseProcess ? stderrTail : undefined,
+    input.onStderr,
   ).catch(capture)
   return {
     stderr,
@@ -530,6 +531,7 @@ export async function relayLines(
   stream: AsyncIterable<string | Uint8Array>,
   engineId?: string,
   stderrTail?: string[],
+  onLine: (line: string) => void | Promise<void> = line => console.log(line),
 ): Promise<void> {
   for await (const line of toLines(stream)) {
     if (stderrTail !== undefined) {
@@ -537,6 +539,6 @@ export async function relayLines(
       stderrTail.push(line)
     }
     if (!line.trim() || (engineId === 'codex' && line.trim() === CODEX_STDIN_NOISE)) continue
-    console.log(line)
+    await onLine(line)
   }
 }
