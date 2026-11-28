@@ -111,6 +111,7 @@ function trackDependencies(
     start: (id: string) => pending.delete(id),
     pending: () => [...pending],
     isSettled: (id: string) => prior.has(id),
+    isSelected: (id: string) => selected.has(id),
     close: (id: string) => {
       if (!selected.has(id)) return false
       prior.set(id, { id, outcome: 'done' })
@@ -139,6 +140,7 @@ function trackDependencies(
 type ExternalDependencies = {
   intervalMs: number
   readClosed: NonNullable<WorkflowSelection['readClosed']>
+  readMerged?: WorkflowSelection['readMerged']
   onClosed?: (id: string) => void
 }
 
@@ -157,7 +159,10 @@ function watchExternalDependencies(
     refresh: async () => {
       const refs = ids()
       if (refs.length === 0) return
-      const resolved = await external.readClosed(refs).catch(() => [])
+      const closedCards = await external.readClosed(refs).catch(() => [])
+      const selected = closedCards.filter(deps.isSelected)
+      const merged = selected.length ? await external.readMerged?.(selected).catch(() => []) : []
+      const resolved = [...closedCards.filter(id => !deps.isSelected(id)), ...(merged ?? [])]
       for (const id of resolved) {
         closed.add(id)
         if (deps.close(id)) external.onClosed?.(id)
@@ -263,6 +268,7 @@ interface Plan {
   readonly runId: (id: string) => string
   readonly summary: string
   readonly readClosed: WorkflowSelection['readClosed']
+  readonly readMerged: WorkflowSelection['readMerged']
   readonly readDependencies: WorkflowSelection['readDependencies']
   readonly members: ReadonlyMap<string, string>
 }
@@ -437,7 +443,7 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
     request,
     services: { fs, deps },
   } = input
-  const { cards, assignee, readDependencies, readClosed } = await (
+  const { cards, assignee, readDependencies, readClosed, readMerged } = await (
     deps.workflow?.readSelection ?? readWorkflowCards
   )({ fs, ...resolved }, request)
   const { name: workflow, select } = resolved.workflow
@@ -473,6 +479,7 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
     selected: await loadDependencies(candidates, readDependencies),
     readDependencies,
     readClosed,
+    readMerged,
     limit: request.parallel ?? base?.configuration.parallel ?? 1,
     runId,
     summary,
@@ -647,7 +654,7 @@ export function refreshCompletedCard(
   const checkpoint = result.observedCheckpoint
   if (checkpoint === undefined) return undefined
   const version = checkpointVersion(fs, checkpoint.runDir)
-  if (version === checkpoint.version) return undefined
+  if (version === checkpoint.version && checkpoint.runningStep === undefined) return undefined
   const lock = acquireRunLock(checkpoint.runDir)
   if (lock.kind !== 'acquired') {
     observeExternalStep(fs, sink, result.id, checkpoint)
@@ -732,7 +739,7 @@ function watchBatchCheckpoints(
 }
 
 function schedulingOptions(
-  { limit, readClosed, readDependencies }: Plan,
+  { limit, readClosed, readMerged, readDependencies }: Plan,
   polling: NonNullable<PoolInput<never, BatchOutcome>['polling']>,
   intervalMs: number,
   sink: ConsoleSink,
@@ -745,6 +752,7 @@ function schedulingOptions(
       external: {
         intervalMs,
         readClosed,
+        readMerged,
         onClosed: id => sink.event({ event: 'card-end', card: id, status: 'completed' }),
       } satisfies ExternalDependencies,
     }),

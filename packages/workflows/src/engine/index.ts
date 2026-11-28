@@ -3,6 +3,7 @@ import { basename, join } from 'node:path'
 import { readResult } from '../dispatch'
 import {
   ENGINE_CREDITS_EXHAUSTED,
+  LOOP_CONDITION_FAULT,
   isCreditExhausted,
   type Diagnosis,
   type FaultAttempt,
@@ -565,7 +566,7 @@ function settledStatus(
   workflow: Workflow,
   state: RunStateFile,
 ): 'failed' | 'parked' | 'complete' | undefined {
-  if (creditPause(state) !== undefined) return undefined
+  if (processPause(state) !== undefined) return undefined
   const exhausted = stoppedLoop(workflow, state)
   if (exhausted !== undefined) return exhausted.run
   return runIsDone(workflow, state) &&
@@ -765,7 +766,7 @@ function preserveOnResume(
   child: boolean,
   retry: boolean,
 ) {
-  if (saved.reason === ENGINE_CREDITS_EXHAUSTED) return false
+  if (pausesForProcess(saved.reason)) return false
   if (saved.state === 'ok') return true
   return (
     saved.state !== 'skipped' &&
@@ -949,7 +950,7 @@ const childSettled = (child: Step, status: StepState | undefined): boolean =>
 
 /** The state of a run with nothing left to launch: the last step decides. */
 const finalState = (state: RunStateFile, steps: readonly Step[]): 'failed' | 'done' | 'parked' => {
-  if (creditPause(state) !== undefined) return 'parked'
+  if (processPause(state) !== undefined) return 'parked'
   return state.steps[steps[steps.length - 1]?.id ?? '']?.state === 'failed' ? 'failed' : 'done'
 }
 
@@ -990,12 +991,16 @@ export function stoppedApproval(workflow: Workflow, state: RunStateFile): string
     : undefined
 }
 
-function creditPause(state: RunStateFile) {
-  return Object.values(state.steps).find(step => step.reason === ENGINE_CREDITS_EXHAUSTED)
+function pausesForProcess(reason: unknown): boolean {
+  return reason === ENGINE_CREDITS_EXHAUSTED || reason === LOOP_CONDITION_FAULT
+}
+
+function processPause(state: RunStateFile) {
+  return Object.values(state.steps).find(step => pausesForProcess(step.reason))
 }
 
 function haltAt(state: RunStateFile, step: Step, approval?: string): Halt | undefined {
-  if (creditPause(state) !== undefined) return 'parked'
+  if (processPause(state) !== undefined) return 'parked'
   const halted =
     step.id === approval
       ? undefined
@@ -1892,7 +1897,7 @@ export async function record(
     ...retryAfter(status, previous, invalidatePendingSuccess),
   }
   const progress: Progress =
-    settled.reason !== ENGINE_CREDITS_EXHAUSTED && childId !== undefined && outer?.kind === 'loop'
+    !pausesForProcess(settled.reason) && childId !== undefined && outer?.kind === 'loop'
       ? await advanceLoop(
           { state, outer, child: step, status, outputs },
           { ...state.steps, [stepId]: entry },

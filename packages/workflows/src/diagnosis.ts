@@ -33,6 +33,7 @@ export interface StepFaults {
 }
 
 export const ENGINE_CREDITS_EXHAUSTED = 'engine-credits-exhausted'
+export const LOOP_CONDITION_FAULT = 'loop-condition-fault'
 
 export function isCreditExhausted(fault: Diagnosis): boolean {
   return (

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { InMemoryFileSystemService } from '@pair/content-ops/test-utils/in-memory-fs'
 import { acquireRunLock } from './run-lock'
+import { checkpointVersion } from './workflow-saved-state'
 import { refreshCompletedCard, scheduleWorkflowCards } from './workflow-batch'
 
 vi.mock('./run-lock', () => ({ acquireRunLock: vi.fn() }))
@@ -51,6 +52,7 @@ steps:
     state.loops.loop.exhausted = true
     fs.writeFileSync('/run/state.json', JSON.stringify(state))
   }
+  if (!exhausted) result.observedCheckpoint.version = checkpointVersion(fs, '/run')
   vi.mocked(acquireRunLock).mockReturnValue({ kind: 'acquired', release: vi.fn() })
   refreshCompletedCard(fs, sink, result)
   expect(sink.event).toHaveBeenLastCalledWith({
@@ -193,7 +195,7 @@ describe('workflow scheduling (#678 AC-4, AC-5, AC-6)', () => {
     }
   })
 
-  it('releases a dependent when another process closes a parked card from this batch', async () => {
+  it('releases a dependent only after another process merges a parked card from this batch', async () => {
     vi.useFakeTimers()
     try {
       const launch = vi.fn(async ({ id }: { id: string }) => ({
@@ -201,18 +203,24 @@ describe('workflow scheduling (#678 AC-4, AC-5, AC-6)', () => {
         outcome: id === '742' ? ('parked' as const) : ('done' as const),
       }))
       const readClosed = vi.fn(async () => ['742'])
+      const readMerged = vi
+        .fn<() => Promise<readonly string[]>>()
+        .mockResolvedValueOnce([])
+        .mockResolvedValue(['742'])
       const batch = scheduleWorkflowCards(
         [
           { id: '742', prerequisites: [] },
           { id: '756', prerequisites: ['742'] },
         ],
-        { limit: 1, external: { intervalMs: 30_000, readClosed } },
+        { limit: 1, external: { intervalMs: 30_000, readClosed, readMerged } },
         new Map(),
         launch,
       )
       await vi.advanceTimersByTimeAsync(0)
       expect(launch.mock.calls.map(([card]) => card.id)).toEqual(['742'])
       expect(readClosed).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(launch.mock.calls.map(([card]) => card.id)).toEqual(['742'])
       await vi.advanceTimersByTimeAsync(30_000)
       expect((await batch).map(card => card.outcome)).toEqual(['done', 'done'])
       expect(launch.mock.calls.map(([card]) => card.id)).toEqual(['742', '756'])

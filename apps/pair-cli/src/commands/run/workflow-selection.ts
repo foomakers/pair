@@ -1,6 +1,7 @@
 import { pendingBoardStatus, type CardFacts, type effectiveSelection } from '@pair/workflows'
 import { locateCycleScripts } from './cycle-scripts'
 import { runHostProcess } from './host-process'
+import { workflowOperation } from './workflow-facts'
 import { join } from 'node:path'
 import type { FileSystemService } from '@pair/content-ops'
 import type { Config } from '#registry'
@@ -38,6 +39,7 @@ type DependencyFacts = Pick<WorkflowCard, 'id' | 'prerequisites' | 'uncertain' |
 export interface WorkflowSelection {
   readonly cards: readonly WorkflowCard[]
   readonly assignee?: string
+  readonly readMerged?: (ids: readonly string[]) => Promise<readonly string[]>
   readonly readClosed?: (ids: readonly string[]) => Promise<readonly string[]>
   readonly readDependencies?: (ids: readonly string[]) => Promise<readonly DependencyFacts[]>
 }
@@ -117,6 +119,20 @@ async function readClosedCards(at: Platform, ids: readonly string[]): Promise<st
   return cards.filter(card => card.closed).map(card => card.id)
 }
 
+async function readMergedCards(at: Platform, ids: readonly string[]): Promise<string[]> {
+  const locate = () => locateCycleScripts(at.fs, at.project, at.cwd).scriptsDir
+  const merged: string[] = []
+  for (const card of ids) {
+    try {
+      if ((await workflowOperation(locate, at.cwd, { action: 'linked-pr-merged', card })) === true)
+        merged.push(card)
+    } catch {
+      continue
+    }
+  }
+  return merged
+}
+
 export async function readWorkflowCards(
   at: Platform,
   scope: WorkflowScope,
@@ -139,6 +155,7 @@ export async function readWorkflowCards(
   return {
     ...output,
     readClosed: ids => readClosedCards(at, ids),
+    readMerged: ids => readMergedCards(at, ids),
     readDependencies: ids =>
       readPlatform<DependencyFacts[]>(
         at,

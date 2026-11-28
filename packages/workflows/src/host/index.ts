@@ -32,6 +32,7 @@ import {
 import { violations } from '../schema'
 import {
   ENGINE_CREDITS_EXHAUSTED,
+  LOOP_CONDITION_FAULT,
   isCreditExhausted,
   type Diagnosis,
   type FaultAttempt,
@@ -248,6 +249,12 @@ function confirmPriorRefinement(
   return checked.status === 'ok' ? result : checked
 }
 
+class LoopConditionFault extends Error {
+  constructor(readonly diagnosis: Diagnosis) {
+    super(diagnosis.detail)
+  }
+}
+
 async function evaluateLoopPrompt(
   host: WorkflowHost,
   step: StepLaunch,
@@ -264,7 +271,7 @@ async function evaluateLoopPrompt(
     JSON.stringify(evidence),
   ].join('\n\n')
   const reply = await host.launch({ ...step, kind: 'generic' }, message, () => {})
-  if ('fault' in reply) throw new Error(`loop-condition: ${reply.fault.detail}`)
+  if ('fault' in reply) throw new LoopConditionFault(reply.fault)
   if (!('final' in reply)) throw new Error('loop-condition: no decision returned')
 
   const { valid, result } = checkAgentResult(reply.final, kindByName.generic)
@@ -321,13 +328,37 @@ async function recordResult(
       final = unconfirmed((error as Error).message)
     }
   }
-  return record(run, step.id, withHandoff(final, handoff), {
-    output,
-    invalidatePendingSuccess,
-    ...identity,
-    attempt: step.attempt,
-    evaluateUntil: context => evaluateLoopPrompt(host, step, context),
+  return recordWithCondition(host, run, step, {
+    result: withHandoff(final, handoff),
+    options: { output, invalidatePendingSuccess, ...identity, attempt: step.attempt },
   })
+}
+
+async function recordWithCondition(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+  {
+    result,
+    options,
+  }: {
+    result: StepResult
+    options: Exclude<Parameters<typeof record>[3], string | undefined>
+  },
+) {
+  try {
+    return await record(run, step.id, result, {
+      ...options,
+      evaluateUntil: context => evaluateLoopPrompt(host, step, context),
+    })
+  } catch (error) {
+    if (!(error instanceof LoopConditionFault)) throw error
+    const retry = await recordFault(run, step, error.diagnosis)
+    const blocked = isCreditExhausted(error.diagnosis)
+      ? faultResult(step.retries, { fault: error.diagnosis })
+      : { status: 'blocked', reason: LOOP_CONDITION_FAULT, summary: error.diagnosis.detail }
+    return record(run, step.id, blocked, { ...options, attempt: retry?.attempt ?? step.attempt })
+  }
 }
 
 const NO_AGENT_RESULT: StepResult = {
@@ -368,11 +399,9 @@ function recordExhausted(
   fault: FaultAttempt,
 ) {
   const { host = 'pair-run', model } = fault.origin ?? {}
-  return record(run, step.id, faultResult(step.retries, { fault }), {
-    host,
-    model,
-    attempt: step.attempt,
-    evaluateUntil: context => evaluateLoopPrompt(hostDriver, step, context),
+  return recordWithCondition(hostDriver, run, step, {
+    result: faultResult(step.retries, { fault }),
+    options: { host, model, attempt: step.attempt },
   })
 }
 
@@ -435,12 +464,14 @@ async function executeAgent(
     })
   const execution = { ...exchange.identity, model: exchange.model }
   if ('fault' in reply)
-    return record(run, current.id, faultResult(current.retries, reply), {
-      output: reply.invalid?.final,
-      host: host.id,
-      ...execution,
-      attempt: current.attempt,
-      evaluateUntil: context => evaluateLoopPrompt(host, current, context),
+    return recordWithCondition(host, run, current, {
+      result: faultResult(current.retries, reply),
+      options: {
+        output: reply.invalid?.final,
+        host: host.id,
+        ...execution,
+        attempt: current.attempt,
+      },
     })
   return settleParsedResult(host, run, current, { ...reply, execution })
 }
