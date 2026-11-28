@@ -26,16 +26,17 @@ function claudeManifestSkillPaths(fs: Pick<RunFiles, 'readFileSync'>, root: stri
 }
 
 function hasClaudePluginSkill(fs: ClaudeSkillFiles, root: string, name: string): boolean {
-  const manifestPaths = claudeManifestSkillPaths(fs, root)
-  const targets = ['skills', ...manifestPaths]
+  const hasChildSkill = (directory: string) =>
+    fs.check(join(directory, name, 'SKILL.md')) || claudeSkillNames(fs, directory).includes(name)
   return (
-    findSkillFile(fs.check, root, { targets }, name) !== undefined ||
-    manifestPaths.some(path => {
+    hasChildSkill(join(root, 'skills')) ||
+    claudeManifestSkillPaths(fs, root).some(path => {
       const directory = resolve(root, path)
       const file = join(directory, 'SKILL.md')
-      return (basename(directory) === name && fs.check(file)) || claudeSkillName(fs, file) === name
-    }) ||
-    targets.some(path => claudeSkillNames(fs, resolve(root, path)).includes(name))
+      return fs.check(file)
+        ? (claudeSkillName(fs, file) ?? basename(directory)) === name
+        : hasChildSkill(directory)
+    })
   )
 }
 
