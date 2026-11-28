@@ -104,6 +104,12 @@ export function sessionHost(
     async launch() {
       throw new Error('The session must dispatch agent steps from next')
     },
+    async readPrRiskFloor(pr) {
+      const family = riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
+      if (family === null) return undefined
+      const labels = sessionPrLabels(scripts, main, pr)
+      return ['red', 'yellow', 'green'].find(tier => labels.includes(`${family ?? 'risk'}:${tier}`))
+    },
     async card(filter) {
       return cardFacts(sessionCard(scripts, main, card, filter.assignee !== undefined))
     },
