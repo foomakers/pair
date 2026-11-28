@@ -1063,7 +1063,8 @@ async function answerSupervisor(
   )
   if (readQuestion(host)?.block !== question.block) return { do: 'park' }
   if (next) await saveQuestionResult(host, question, next)
-  return next ?? { do: 'park' }
+  else await resolveQuestion(host, question)
+  return next
 }
 const isHumanQuestion = (directive: unknown): boolean =>
   !!directive && typeof directive === 'object' && 'do' in directive && directive.do === 'ask-human'
@@ -1156,7 +1157,11 @@ async function resumeQuestion(
       opened,
     ))
   if (readQuestion(host)?.block !== question.block) return false
-  if (!directive) return false
+  if (!directive) {
+    await record({ files: services.fs, dir: opened.runDir }, question.event.run.step, question.event.diagnosis)
+    await resolveQuestion(host, question)
+    return true
+  }
   await saveQuestionResult(host, question, directive)
   const applied = await recoverSupervisorAction(
     { files: services.fs, dir: opened.runDir },
