@@ -1936,12 +1936,12 @@ async function classifiedAfterRecord(
   },
 ) {
   const { kind, result, progress, options } = data
-  const reviewTier = options.readPrRiskTier
-    ? await options.readPrRiskTier(
-        outer?.kind === 'loop' &&
-          ['ok', 'exhausted'].includes(progress.steps[outer.id]?.state ?? ''),
-      )
-    : options.prRiskTier
+  const loopState = outer?.kind === 'loop' ? progress.steps[outer.id]?.state : undefined
+  const stops = outer !== undefined && loopState === 'exhausted' && !stepSettled(outer, loopState)
+  const reviewTier =
+    options.readPrRiskTier && !stops
+      ? await options.readPrRiskTier(loopState === 'ok' || loopState === 'exhausted')
+      : options.prRiskTier
   return withClassifiedPrRisk(run, state, outer, { kind, result, reviewTier })
 }
 

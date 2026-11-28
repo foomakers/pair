@@ -431,9 +431,20 @@ it.each([
       performed: [],
     },
   ],
+  [
+    'stopped loop with a later risk guard',
+    {
+      childLabel: 'risk:red',
+      fallbackGuard: 'when: { has: [risk:red] },',
+      online: false,
+      expected: 'parked',
+      performed: [],
+      stop: true,
+    },
+  ],
 ])(
   '#713 F12 escalation handles %s',
-  async (_, { childLabel, fallbackGuard, online, expected, performed }) => {
+  async (_, { childLabel, fallbackGuard, online, expected, performed, stop }) => {
     const files = createMemoryFiles()
     const text = `version: 1
 name: quick
@@ -443,7 +454,7 @@ steps:
     kind: loop
     max: 2
     until: { step: review, max: 2, on-max: fail, condition: [{ prompt: Escalate?, do: escalate }] }
-    escalate: { exhausted: continue }
+    escalate: { exhausted: ${stop ? 'stop' : 'continue'} }
     steps:
       review: { kind: review }
       fix: { kind: fix, when: { has: [${childLabel}] } }
@@ -451,12 +462,14 @@ steps:
 `
     await start({ dir, files }, { text, file: 'quick.yaml' }, { card: '713' })
     const actual: string[] = []
+    let riskReads = 0
     const host: WorkflowHost = {
       files,
       style: 'instruction',
       isSafeText: () => true,
       card: async () => ({ labels: ['release'] }),
       readPrRiskFloor: async () => {
+        riskReads++
         if (!online) throw new Error('offline')
         return 'red'
       },
@@ -484,5 +497,6 @@ steps:
     }
     expect((await runSteps(host, dir)).run).toBe(expected)
     expect(actual).toEqual(performed)
+    if (stop) expect(riskReads).toBe(0)
   },
 )
