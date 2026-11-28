@@ -298,6 +298,62 @@ it('R764-13 (#674 AC-2/5): validates only the direct skill in an installed plugi
   }
 })
 
+it('R764-14 (#674 AC-3/5): preflights a plugin loaded by the active Claude session', () => {
+  const plugin = 'session plugin'
+  const skill = 'session-pack:declared'
+  write(`${plugin}/.claude-plugin/plugin.json`, '{"name":"session-pack","skills":"./direct"}')
+  write(`${plugin}/direct/SKILL.md`, '---\nname: declared\ndescription: Session skill\n---\n')
+  write(workflowFile, namedWorkflow('  draft: { kind: generic, skill: pair-fixture-draft }\n'))
+  write(
+    configFile,
+    `${configurationDefaults.replace('codex, model: gpt-5', 'claude, model: sonnet')}steps:\n  draft: { skill: ${skill} }\n`,
+  )
+  write(
+    'missing.yaml',
+    'version: 1\nname: missing\nsteps:\n  draft: { kind: generic, skill: session-pack:absent }\n',
+  )
+  write(
+    'claude-launch.cjs',
+    `const { spawnSync } = require('node:child_process')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
+const env = { ...process.env, NODE_PATH: '', CLAUDE_PID: String(process.pid),
+  CLAUDE_CODE_SIMPLE: '0', CLAUDE_CODE_SAFE_MODE: '0',
+  CLAUDE_PROJECT_DIR: process.cwd(), CLAUDE_CONFIG_DIR: join(process.cwd(), 'claude-config') }
+const commands = JSON.parse(readFileSync(0, 'utf8'))
+process.stdout.write(JSON.stringify(commands.map(args => {
+  const result = spawnSync(process.execPath, [${JSON.stringify(join(main, script))}, ...args],
+    { env, encoding: 'utf8', timeout: 5000 })
+  return { status: result.status, stderr: result.stderr, stdout: result.stdout }
+})))\n`,
+  )
+
+  const result = spawnSync(
+    process.execPath,
+    [join(main, 'claude-launch.cjs'), '--plugin-dir', plugin],
+    {
+      cwd: main,
+      encoding: 'utf8',
+      timeout: 5_000,
+      input: JSON.stringify([
+        ['validate', 'quick', '--engine', 'claude', '--config', 'mine'],
+        ['start', 'quick', '--card', card, '--engine', 'claude', '--config', 'mine'],
+        ['validate', 'missing.yaml', '--engine', 'claude'],
+      ]),
+    },
+  )
+  expect(result.status, result.stderr).toBe(0)
+  const [valid, started, missing] = JSON.parse(result.stdout)
+  expect(valid.status, valid.stderr).toBe(0)
+  expect(JSON.parse(valid.stdout)).toMatchObject({ steps: [{ id: 'draft', skill }] })
+  expect(started.status, started.stderr).toBe(0)
+  expect(JSON.parse(started.stdout)).toMatchObject({ runId })
+  expect(missing.status).toBe(1)
+  expect(missing.stderr).toContain(
+    "steps.draft.skill: skill 'session-pack:absent' is not installed",
+  )
+})
+
 // #674 AC-2, R764-02: availability must follow the working directory in the packet.
 it.each(['caller', 'worktree'])(
   'starts according to the card worktree when the skill exists only in the %s',
