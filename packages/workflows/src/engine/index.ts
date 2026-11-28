@@ -1897,8 +1897,9 @@ function recordedProgress(
   }
 }
 
-const completedReview = (kind: KindName, result: StepResult) =>
-  kind === 'review' && result.status === 'failed' && result['verdict'] === 'changes-requested'
+const eligibleRiskResult = (kind: KindName, result: StepResult) =>
+  result.status === 'ok' ||
+  (kind === 'review' && result.status === 'failed' && result['verdict'] === 'changes-requested')
 
 function withClassifiedPrRisk(
   run: RunDirectory,
@@ -1913,7 +1914,7 @@ function withClassifiedPrRisk(
   if (kind.name !== 'classify' && kind.name !== 'review') return state
   const tier = kind.name === 'review' ? reviewTier : result['tier']
   if (outer === undefined || typeof tier !== 'string') return state
-  if (result.status !== 'ok' && !completedReview(kind.name, result)) return state
+  if (!eligibleRiskResult(kind.name, result)) return state
   if (!['green', 'yellow', 'red'].includes(tier)) return state
   const inputs = workflowInputs(state, frozenWorkflow(run), outer)
   const { pr, head } = inputs
