@@ -324,9 +324,10 @@ it.each([
   ['completed risk condition', ''],
   ['unreachable fix after approval', ''],
   ['declarative exit', ''],
+  ['prompt exit', ''],
 ])('#713 F12 completes with %s when PR labels are unavailable', async (scenario, after) => {
   const files = createMemoryFiles()
-  const text = ['unreachable fix after approval', 'declarative exit'].includes(scenario)
+  const text = ['unreachable fix after approval', 'declarative exit', 'prompt exit'].includes(scenario)
     ? `version: 1
 name: quick
 steps:
@@ -334,7 +335,7 @@ steps:
   review-rounds:
     kind: loop
     max: 2
-    until: ${scenario === 'declarative exit' ? '{ step: review, max: 2, on-max: fail, condition: [{ when: { output: verdict, equals: approved }, do: complete }] }' : 'review'}
+    until: ${scenario === 'declarative exit' ? '{ step: review, max: 2, on-max: fail, condition: [{ when: { output: verdict, equals: approved }, do: complete }] }' : scenario === 'prompt exit' ? '{ step: review, max: 2, on-max: fail, condition: [{ prompt: Is it approved?, do: complete }] }' : 'review'}
     steps:
       review: { kind: review }
       fix: { kind: fix, when: { has: [risk:red] } }
@@ -360,6 +361,8 @@ ${after}`
       throw new Error('offline')
     },
     async launch(step) {
+      if (step.kind === 'generic')
+        return { final: '```json\n{"status":"ok","summary":"true"}\n```' }
       const output =
         step.kind === 'implement'
           ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
