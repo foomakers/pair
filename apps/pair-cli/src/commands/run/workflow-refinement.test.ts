@@ -181,7 +181,7 @@ describe('#701 F-02 retained batch membership', () => {
     expect(lines.join('\n')).toContain('#10: not-applicable')
   })
 
-  it('F-14 keeps a closed unmerged batch prerequisite blocking its dependent', async () => {
+  it('F-14 keeps a closed unmerged batch prerequisite blocking its dependent on restart', async () => {
     write(
       '.pair/adoption/tech/workflows/quick.yaml',
       QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'),
@@ -207,7 +207,8 @@ describe('#701 F-02 retained batch membership', () => {
     closed = true
     lines = []
     launched = []
-    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    const restart = parseRunCommand({ cwd: project, root: '1', restart: true }, ['quick'])
+    await handleRunCommand(restart, fs, deps(parked, { readSelection }))
     expect(launched).toHaveLength(0)
     expect(lines.join('\n')).toContain('#10: waiting')
   })
