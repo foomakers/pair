@@ -484,21 +484,24 @@ function priorSelection(
       workflowOnly || !services.fs.existsSync(archive)
         ? [dir]
         : [dir, ...services.fs.readdirSync(archive).map(entry => join(archive, entry.name))]
-    const dirs = roots.flatMap(root => {
+    return roots.flatMap(root => {
+      const historical = savedWorkflow({ card: id, restart: false }, root, services.fs)
+      if (historical?.state.workflow.name !== workflow) return []
       const history = join(root, 'configuration-history')
-      return workflowOnly || !services.fs.existsSync(history)
-        ? [root]
-        : [root, ...services.fs.readdirSync(history).map(entry => join(history, entry.name))]
+      const dirs =
+        workflowOnly || !services.fs.existsSync(history)
+          ? [root]
+          : [root, ...services.fs.readdirSync(history).map(entry => join(history, entry.name))]
+      return dirs.map(path =>
+        selectedStatus(
+          historical.workflow.select,
+          workflowOnly
+            ? undefined
+            : effectiveConfiguration({ files: services.fs, dir: path })?.select,
+          flags,
+        ),
+      )
     })
-    return dirs.map(path =>
-      selectedStatus(
-        saved.workflow.select,
-        workflowOnly
-          ? undefined
-          : effectiveConfiguration({ files: services.fs, dir: path })?.select,
-        flags,
-      ),
-    )
   }
 }
 
