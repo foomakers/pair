@@ -313,6 +313,7 @@ describe.each(sources)('delivery alignment: %s (#752)', path => {
       status: 'ok',
       summary: 'approved',
       verdict: 'approved',
+      reportPath: '.pair/working/reviews/report.md',
       reviewedHead: H,
       findings: [],
     })
@@ -376,6 +377,7 @@ describe.each(sources)('delivery alignment: %s (#752)', path => {
       status: 'ok',
       summary: 'approved',
       verdict: 'approved',
+      reportPath: '.pair/working/reviews/report.md',
       reviewedHead: H2,
       findings: [],
     })
