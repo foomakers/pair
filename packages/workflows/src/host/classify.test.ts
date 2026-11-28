@@ -160,3 +160,27 @@ steps:
   expect(result.last?.reason).toBe('result-not-confirmed')
   expect(performed).toEqual([])
 })
+
+it('#713 F9 rejects a matching label outside the risk model', async () => {
+  const files = createMemoryFiles()
+  await start(
+    { dir, files },
+    {
+      file: 'classify.yaml',
+      text: 'version: 1\nname: classify\nsteps:\n  classify: { kind: classify }\n',
+    },
+    { card: '713' },
+  )
+  const host: WorkflowHost = {
+    files,
+    style: 'instruction',
+    isSafeText: () => true,
+    async launch() {
+      return { final: '```json\n{"status":"ok","summary":"Classified","tier":"orange"}\n```' }
+    },
+    async readResultFacts() {
+      return { card: card(['risk:orange']) }
+    },
+  }
+  expect((await runSteps(host, dir)).run).toBe('failed')
+})
