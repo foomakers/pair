@@ -65,6 +65,7 @@ const REVIEWED = fenced({
   summary: 'approved',
   verdict: 'approved',
   reviewedHead: HEAD,
+  reportPath: '.pair/working/reviews/12/report.md',
   findings: [],
 })
 const QUICK = `version: 1
@@ -1728,6 +1729,7 @@ steps:
     summary: 'gap',
     verdict: 'changes-requested',
     reviewedHead: HEAD,
+    reportPath: '.pair/working/reviews/12/report.md',
     findings,
   })
   const fixed = fenced({
@@ -2319,6 +2321,7 @@ describe('quick: implement, review, fix (#708 AC-8)', () => {
     reason: 'blocking-findings',
     verdict: 'changes-requested',
     reviewedHead: HEAD,
+    reportPath: '.pair/working/reviews/12/report.md',
     findings: [{ id: 'F1', severity: 'Major', title: 't', blocking: true, origin: 'new' }],
   })
   const quick = () =>
@@ -2519,7 +2522,6 @@ it.each([
       expect(await run(['delivery'])).toBe(1)
       expect(launched.map(one => skillOf(one.promptText))).toEqual([
         'pair-process-implement',
-        'pair-capability-classify',
         'pair-process-review',
       ])
       return
@@ -2588,7 +2590,6 @@ it.each([
       expect(review.promptText).toContain('- publication: first-and-approved')
     expect(launched.map(one => skillOf(one.promptText))).toEqual([
       'pair-process-implement',
-      'pair-capability-classify',
       'pair-process-review',
       ...(moved ? ['pair-process-review'] : []),
       ...(scenario === 'fix' ? ['pair-process-fix', 'pair-process-review'] : []),
