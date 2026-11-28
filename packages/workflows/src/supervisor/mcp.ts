@@ -1,0 +1,213 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { chmod, mkdtemp, rm } from 'node:fs/promises'
+import { createServer, createConnection } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { Server } from '@modelcontextprotocol/sdk/server/index.js'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+
+const fields: Record<string, string[]> = {
+  retry: ['prompt', 'note'],
+  continue: ['note'],
+  wait: ['for', 'note'],
+  kill: ['note'],
+  park: ['note'],
+  'ask-human': ['question', 'options', 'recommend', 'note'],
+}
+
+type Directive = Record<string, unknown> & { do: string }
+type Handler = (name: string, input: unknown) => Promise<string>
+
+function validateFields(name: string, data: Record<string, unknown>): string {
+  if (typeof data['note'] !== 'string' || !data['note'].trim()) return 'note required'
+  if (
+    Object.entries(data).some(([key, value]) =>
+      key === 'options'
+        ? !Array.isArray(value) || !value.every(item => typeof item === 'string' && item.trim())
+        : typeof value !== 'string' || !value.trim(),
+    )
+  )
+    return 'invalid field value'
+  if (name === 'wait' && !data['for']) return 'duration required'
+  if (name === 'ask-human' && !data['question']) return 'question required'
+  return ''
+}
+
+function validate(
+  name: string,
+  input: unknown,
+  data: Record<string, unknown>,
+  state: { kind: string; budget: number; applied: boolean },
+): string {
+  const allowed = fields[name]
+  if (!allowed) return 'unknown directive'
+  if (input !== data || Object.keys(data).some(key => !allowed.includes(key)))
+    return 'invalid fields'
+  const invalid = validateFields(name, data)
+  if (invalid) return invalid
+  if (name === 'continue' && ['review', 'gate', 'approval'].includes(state.kind))
+    return 'protected step'
+  if (state.budget <= 0) return 'budget exhausted'
+  if (state.applied) return 'directive already applied'
+  return ''
+}
+
+export function createDirectiveHandler(options: {
+  stepKind: string
+  budget: number
+  apply: (directive: Directive) => Promise<void>
+  append: (entry: unknown) => Promise<void>
+}): Handler {
+  let applied = false
+  let queue = Promise.resolve()
+  return (name, input) => {
+    const request = queue.then(async () => {
+      const data =
+        typeof input === 'object' && input !== null && !Array.isArray(input)
+          ? (input as Record<string, unknown>)
+          : {}
+      const reason = validate(name, input, data, {
+        kind: options.stepKind,
+        budget: options.budget,
+        applied,
+      })
+      const directive = { do: name, ...data }
+      if (reason) {
+        const result = `refused: ${reason}`
+        await options.append({ directive, result })
+        return result
+      }
+      // Reserve before effects: a failed effect must not allow a second application.
+      applied = true
+      await options.apply(directive)
+      await options.append({ directive, result: 'applied' })
+      return 'applied'
+    })
+    queue = request.then(
+      () => undefined,
+      () => undefined,
+    )
+    return request
+  }
+}
+
+/** Host-owned, per-intervention endpoint. The bridge holds no run state. */
+export async function createSupervisorEndpoint(handle: Handler) {
+  const dir = await mkdtemp(join(tmpdir(), 'pair-supervisor-'))
+  await chmod(dir, 0o700)
+  const path = join(dir, 'socket')
+  const capability = randomBytes(32).toString('hex')
+  const sockets = new Set<import('node:net').Socket>()
+  const server = createServer(socket => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+    const lines = createInterface({ input: socket })
+    lines.on('line', line => {
+      void (async () => {
+        try {
+          const request = JSON.parse(line) as { capability?: unknown; name: string; input: unknown }
+          const token =
+            typeof request.capability === 'string'
+              ? Buffer.from(request.capability)
+              : Buffer.alloc(0)
+          const expected = Buffer.from(capability)
+          if (token.length !== expected.length || !timingSafeEqual(token, expected)) {
+            socket.destroy()
+            return
+          }
+          const result = await handle(request.name, request.input)
+          socket.write(`${JSON.stringify({ result })}\n`)
+        } catch {
+          socket.write(`${JSON.stringify({ error: 'request failed' })}\n`)
+        }
+      })()
+    })
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(path, resolve)
+  })
+  await chmod(path, 0o600)
+  return {
+    path,
+    capability,
+    close: async () => {
+      for (const socket of sockets) socket.destroy()
+      await new Promise<void>((resolve, reject) =>
+        server.close(error => (error ? reject(error) : resolve())),
+      )
+      await rm(dir, { recursive: true, force: true })
+    },
+  }
+}
+
+function callEndpoint(
+  path: string,
+  capability: string,
+  name: string,
+  input: unknown,
+): Promise<string> {
+  return new Promise<string>(resolve => {
+    const socket = createConnection(path)
+    socket.once('error', () => resolve('refused: unavailable'))
+    socket.once('connect', () =>
+      socket.write(`${JSON.stringify({ capability, name: name, input: input })}\n`),
+    )
+    const lines = createInterface({ input: socket })
+    lines.on('error', () => resolve('refused: unavailable'))
+    lines.once('line', line => {
+      socket.destroy()
+      try {
+        const response = JSON.parse(line) as { result?: string; error?: string }
+        resolve(
+          response.error
+            ? `refused: ${response.error}`
+            : (response.result ?? 'refused: unavailable'),
+        )
+      } catch {
+        resolve('refused: unavailable')
+      }
+    })
+    socket.once('end', () => resolve('refused: unavailable'))
+  })
+}
+
+/** Run in the agent-launched process; stdout is reserved for MCP. */
+export async function runSupervisorBridge(path: string, capability: string) {
+  const server = new Server(
+    { name: 'pair-supervisor', version: '1.0.0' },
+    { capabilities: { tools: {} } },
+  )
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: Object.entries(fields).map(([name, keys]) => ({
+      name,
+      description: `Request ${name}`,
+      inputSchema: {
+        type: 'object' as const,
+        properties: Object.fromEntries(
+          keys.map(key => [
+            key,
+            key === 'options' ? { type: 'array', items: { type: 'string' } } : { type: 'string' },
+          ]),
+        ),
+        required: [
+          'note',
+          ...(name === 'wait' ? ['for'] : name === 'ask-human' ? ['question'] : []),
+        ],
+        additionalProperties: false,
+      },
+    })),
+  }))
+  server.setRequestHandler(CallToolRequestSchema, async request => {
+    const result = await callEndpoint(
+      path,
+      capability,
+      request.params.name,
+      request.params.arguments,
+    )
+    return { content: [{ type: 'text', text: result }] }
+  })
+  await server.connect(new StdioServerTransport())
+}
