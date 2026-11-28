@@ -342,9 +342,28 @@ async function recordResult(
       final = unconfirmed((error as Error).message)
     }
   }
+  let prRiskTier: string | undefined
+  if (
+    step.kind === 'review' &&
+    step.with['classify'] !== false &&
+    final.status === 'ok' &&
+    typeof step.inputs['pr'] === 'number' &&
+    host.readPrRiskFloor
+  ) {
+    try {
+      prRiskTier = await host.readPrRiskFloor(step.inputs['pr'])
+    } catch (error) {
+      final = {
+        status: 'blocked',
+        reason: 'risk-tier-unavailable',
+        summary: 'Could not read the PR risk tier.',
+        detail: (error as Error).message,
+      }
+    }
+  }
   return recordWithCondition(host, run, step, {
     result: withHandoff(final, handoff),
-    options: { output, invalidatePendingSuccess, ...identity, attempt: step.attempt },
+    options: { output, invalidatePendingSuccess, ...identity, attempt: step.attempt, prRiskTier },
   })
 }
 

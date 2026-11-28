@@ -1783,6 +1783,7 @@ function recordOf(
 
 type RecordOptions = StepExecutionIdentity & {
   readonly output?: string | undefined
+  readonly prRiskTier?: string | undefined
   readonly invalidatePendingSuccess?: boolean | undefined
   readonly evaluateUntil?: UntilEvaluator
   readonly attempt?: number | undefined
@@ -1901,9 +1902,10 @@ function withClassifiedPrRisk(
   state: RunStateFile,
   outer: Step | undefined,
   { kind, result }: { kind: { name: KindName }; result: StepResult },
+  reviewTier?: string,
 ): RunStateFile {
-  if (kind.name !== 'classify') return state
-  const tier = result['tier']
+  if (kind.name !== 'classify' && kind.name !== 'review') return state
+  const tier = kind.name === 'review' ? reviewTier : result['tier']
   if (outer === undefined || result.status !== 'ok' || typeof tier !== 'string') return state
   if (!['green', 'yellow', 'red'].includes(tier)) return state
   const inputs = workflowInputs(state, frozenWorkflow(run), outer)
@@ -1957,7 +1959,13 @@ export async function record(
           options.evaluateUntil ?? run.evaluateUntil,
         )
       : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
-  const updated = withClassifiedPrRisk(run, state, outer, { kind, result: settled })
+  const updated = withClassifiedPrRisk(
+    run,
+    state,
+    outer,
+    { kind, result: settled },
+    options.prRiskTier,
+  )
   const counts = countsHistory(state, stepId, round, findingCounts)
   await writeState(run, recordedProgress(updated, progress, outputs, counts))
   observeEscalation(run, { id: stepId, round }, step, settled)
