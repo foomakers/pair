@@ -15,17 +15,11 @@ import {
 } from '@pair/workflows'
 import { fileSystemService as disk } from '@pair/content-ops'
 import { InMemoryFileSystemService } from '@pair/content-ops/test-utils/in-memory-fs'
-// @ts-expect-error Vite loads the adopted definition as fixture text.
 import deliveryDefinition from '../../../../../.pair/adoption/tech/workflows/delivery.yaml?raw'
-// @ts-expect-error Vite loads the shipped definition as fixture text.
 import quickDefinition from '../../../../../packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/quick.yaml?raw'
-// @ts-expect-error Vite loads the portable definition as fixture text.
 import portableQuick from '../../../../../packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/quick.yaml?raw'
-// @ts-expect-error Vite loads the recorded engine stream as fixture text.
 import piSuccess from './__fixtures__/pi-success.jsonl?raw'
-// @ts-expect-error Vite loads the recorded engine stream as fixture text.
 import openCodeSuccess from './__fixtures__/opencode-success.jsonl?raw'
-// @ts-expect-error Vite loads the recorded engine stream as fixture text.
 import openCodeIntermediate from './__fixtures__/opencode-intermediate-steps.jsonl?raw'
 import baseConfig from '../../../config.json'
 import { acquireRunLock } from './run-lock'
