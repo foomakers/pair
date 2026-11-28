@@ -2680,11 +2680,10 @@ describe('delivery alignment host contract (#752)', () => {
   const baseRef = 'refs/heads/main'
 
   const setup = (envelope: Record<string, unknown>, publish = false, finalHead = nextHead) => {
-    // Read the canonical source: the local adoption mirror can lag during implementation.
     const definition = disk.readFileSync(
       join(
         process.cwd(),
-        '../../packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/delivery.yaml',
+        '../../.pair/adoption/tech/workflows/delivery.yaml',
       ),
     )
     write(
