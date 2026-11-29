@@ -514,8 +514,9 @@ steps:
       write('.claude/skills/repair-skill/SKILL.md', '# repair-skill\n')
       const gateCalls: string[] = []
       hostProcess.mockImplementation(async (bin, args) => {
-        if (bin === 'sh') {
-          gateCalls.push(args.join(' '))
+        if (bin === '/usr/bin/env') {
+          expect(args[0]).toBe('-i')
+          gateCalls.push(args.slice(-3).join(' '))
           return { ...success(), status: gatePasses ? 0 : 1 }
         }
         return success()
@@ -543,7 +544,7 @@ steps:
           },
         },
       )
-      expect(gateCalls).toEqual(['-c true'])
+      expect(gateCalls).toEqual(['/bin/sh -c true'])
       expect(repairs).toBe(gatePasses ? 1 : 0)
       expect(states()['implement']).toBe(gatePasses ? 'ok' : 'blocked')
     },
