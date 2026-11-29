@@ -836,7 +836,11 @@ function supervisorHandler(services: Services, opened: Opened, event: Supervisor
   const handle = createDirectiveHandler({
     stepKind: stepOf(opened.resolved, event.run.step).kind,
     budget: max - used,
-    allowed: ['retry', 'continue', 'wait', 'kill', 'park', 'ask-human'],
+    // A spent loop has no runnable child or remaining rounds to resume.
+    allowed:
+      event.event === 'exhausted'
+        ? ['kill']
+        : ['retry', 'continue', 'wait', 'kill', 'park', 'ask-human'],
     isSafePrompt: isSafePromptText,
     apply: async value => {
       if (value.do === 'ask-human')

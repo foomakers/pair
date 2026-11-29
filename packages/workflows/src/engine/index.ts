@@ -1398,13 +1398,18 @@ async function checkWhen(
         run.evaluateUntil,
       )
     : { steps: recorded, loops: state.loops }
+  await saveCheckedProgress(run, state, progress)
+  return { step: checked }
+}
+
+async function saveCheckedProgress(run: RunDirectory, state: RunStateFile, progress: Progress) {
+  await superviseExhaustion(run, state, progress)
   await writeState(run, {
     ...state,
     steps: progress.steps,
     ...(progress.loops !== undefined && { loops: progress.loops }),
   })
   observeExhaustion(run, progress)
-  return { step: checked }
 }
 
 const assignmentOf = (workflow: Workflow, step: Step, run?: RunDirectory) => {
@@ -1538,6 +1543,22 @@ interface Progress {
 
 function observeExhaustion(run: RunDirectory, { exhaustion }: Progress): void {
   if (exhaustion !== undefined) run.observeOutcome?.(exhaustion)
+}
+
+async function superviseExhaustion(run: RunDirectory, state: RunStateFile, progress: Progress) {
+  const { exhaustion } = progress
+  if (!exhaustion) return
+  const { id, reason, summary } = exhaustion
+  const directive = await superviseOutcome(run, state, id, {
+    result: { status: 'blocked', reason, summary },
+    trigger: 'exhausted',
+  })
+  const entry = progress.steps[id]
+  if (!entry || !directive || typeof directive !== 'object' || !('do' in directive)) return
+  if (directive.do === 'kill') {
+    progress.steps[id] = { ...entry, state: 'failed', reason: 'supervisor-kill' }
+    delete progress.exhaustion
+  }
 }
 
 function exhaustLoop(
@@ -1894,10 +1915,10 @@ async function superviseOutcome(
   run: RunDirectory,
   state: RunStateFile,
   step: string,
-  result: StepResult,
+  { result, trigger = result.status }: { result: StepResult; trigger?: string },
 ): Promise<unknown> {
   const workflow = frozenWorkflow(run)
-  if (!run.supervise || !workflow.supervisor?.on.includes(result.status)) return
+  if (!run.supervise || !workflow.supervisor?.on.includes(trigger)) return
   const path = join(run.dir, 'events.jsonl')
   const content = run.files.existsSync(path) ? run.files.readFileSync(path) : ''
   const history: unknown[] = content.trim()
@@ -1907,7 +1928,7 @@ async function superviseOutcome(
         .map(line => JSON.parse(line))
     : []
   const event: SupervisorEvent = {
-    event: result.status,
+    event: trigger,
     run: {
       id: basename(run.dir),
       workflow: workflow.name,
@@ -2151,6 +2172,32 @@ async function saveRecordedProgress(
   )
 }
 
+async function superviseStep(
+  run: RunDirectory,
+  state: RunStateFile,
+  id: string,
+  result: StepResult,
+) {
+  const previous = state.steps[id]
+  const fault = previous?.attempts?.at(-1)
+  const stall =
+    result.status !== 'ok' &&
+    fault?.kind === 'idle' &&
+    fault.attempt === previous?.executions &&
+    frozenWorkflow(run).supervisor?.on.includes('stall')
+  return superviseOutcome(run, state, id, { result, trigger: stall ? 'stall' : result.status })
+}
+
+async function saveSupervisedProgress(
+  run: RunDirectory,
+  state: RunStateFile,
+  outer: Step | undefined,
+  outcome: Parameters<typeof saveRecordedProgress>[3],
+) {
+  await superviseExhaustion(run, state, outcome.progress)
+  await saveRecordedProgress(run, state, outer, outcome)
+}
+
 /**
  * Records the result of a step: validated against its kind (a result that breaks the contract is
  * recorded `failed`, `invalid-result`), written to `steps/<id>/result.json`, then to `state.json`.
@@ -2181,7 +2228,7 @@ export async function record(
     ...fallbackOf(previous),
     ...retryAfter(settled.status, previous, options.invalidatePendingSuccess),
   }
-  const directive = await superviseOutcome(run, state, stepId, settled)
+  const directive = await superviseStep(run, state, stepId, settled)
   const initial: Progress = { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
   const action = applySupervisorAction(initial, stepId, entry, { directive, step })
   const progress: Progress =
@@ -2193,7 +2240,7 @@ export async function record(
         )
       : initial
   stopKilledLoop(progress, action, outer)
-  await saveRecordedProgress(run, state, outer, {
+  await saveSupervisedProgress(run, state, outer, {
     kind,
     settled,
     progress,
