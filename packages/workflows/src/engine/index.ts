@@ -184,6 +184,8 @@ export interface RunStateFile {
   readonly loops?: Readonly<Record<string, LoopRecord>>
   readonly latest?: Readonly<Record<string, unknown>>
   readonly replay?: StepReplay
+  readonly returns?: Readonly<Record<string, number>>
+  readonly unchangedReturns?: Readonly<Record<string, boolean>>
   readonly prRisk?: { readonly pr: number; readonly head: string; readonly tier: string }
 }
 
@@ -199,6 +201,8 @@ export interface LoopRecord {
   readonly round: number
   readonly max: number
   readonly exhausted?: boolean
+  readonly validationReturn?: boolean
+  readonly fixLaunches?: number
   readonly grants?: readonly { readonly rounds: number; readonly by: string; readonly at: string }[]
   readonly untilResult?: Readonly<Record<string, unknown>>
   readonly untilHistory?: readonly LoopObservation[]
@@ -293,9 +297,9 @@ export function findingCountsOf(
 ): FindingCounts | undefined {
   const state = readState(run)
   const step = state?.steps[id]
+  if (round === undefined) return step?.findingCounts
   return (
-    (round === undefined ? undefined : state?.findingCounts?.[id]?.[round]) ??
-    (step?.round === round ? step?.findingCounts : undefined)
+    state?.findingCounts?.[id]?.[round] ?? (step?.round === round ? step.findingCounts : undefined)
   )
 }
 
@@ -503,7 +507,7 @@ async function reconfigured(
     Object.entries(state.loops ?? {}).map(([id, loop]) => {
       const step = frozenWorkflow(run).steps.find(one => one.id === id)
       if (step === undefined) return [id, loop]
-      const configuredMax = loopMax(configuration.text, step)
+      const configuredMax = loopMax(configuration.text, step) + (loop.validationReturn ? 1 : 0)
       const activeGrant = !loop.exhausted && (loop.grants?.length ?? 0) > 0
       return [id, { ...loop, max: activeGrant ? Math.max(loop.max, configuredMax) : configuredMax }]
     }),
@@ -748,7 +752,10 @@ function replayFrom(run: RunDirectory, state: RunStateFile, replay: StepReplay):
   for (const step of steps.slice(from)) {
     records[step.id] = { state: 'pending', ...executionHistory(records[step.id]) }
     if (step.kind === 'loop') {
-      loops[step.id] = { round: 1, max: loopMax(frozenConfiguration(run), step) }
+      loops[step.id] =
+        returnedLoop(frozenWorkflow(run), step.id) && loops[step.id] !== undefined
+          ? loops[step.id]!
+          : { round: 1, max: loopMax(frozenConfiguration(run), step) }
       for (const child of step.steps ?? []) {
         const id = `${step.id}/${child.id}`
         records[id] = { state: 'pending', ...executionHistory(records[id]) }
@@ -867,6 +874,14 @@ function reopenStep(
   }
 }
 
+function returnedLoop(workflow: Workflow, id: string): boolean {
+  const index = workflow.steps.findIndex(step => step.id === id)
+  return workflow.steps.some((step, end) => {
+    const from = workflow.steps.findIndex(candidate => candidate.id === step.return?.step)
+    return step.return !== undefined && from <= index && index < end
+  })
+}
+
 /** The state of a run that has not launched anything. */
 function initialState(workflow: Workflow, text: string, options: StartOptions): RunStateFile {
   const { configuration } = options
@@ -888,7 +903,14 @@ function initialState(workflow: Workflow, text: string, options: StartOptions): 
       loops: Object.fromEntries(
         workflow.steps
           .filter(step => step.kind === 'loop')
-          .map(step => [step.id, { round: 1, max: loopMax(configuration?.text, step) }]),
+          .map(step => [
+            step.id,
+            {
+              round: 1,
+              max: loopMax(configuration?.text, step) + (returnedLoop(workflow, step.id) ? 1 : 0),
+              ...(returnedLoop(workflow, step.id) && { validationReturn: true }),
+            },
+          ]),
       ),
       latest: {},
     }),
@@ -1073,6 +1095,52 @@ const agentOptionsOf = (step: Step) => ({
 const creditAwareBudget = (fault: Diagnosis, budget: number) =>
   isCreditExhausted(fault) ? 0 : budget
 
+function retryReturn(run: RunDirectory, state: RunStateFile, step: StepLaunch) {
+  const route = frozenWorkflow(run).steps.find(item => item.id === step.id)?.return
+  if (!route) return { limited: false, charge: {} }
+  return {
+    limited: (state.returns?.[step.id] ?? 0) >= route.max,
+    charge: chargeReturn(run, state, step.id),
+  }
+}
+
+function retryFix(state: RunStateFile, step: StepLaunch) {
+  const parent = step.id.split('/')[0]
+  const loop = state.loops?.[parent ?? '']
+  if (step.kind !== 'fix' || !parent || !loop?.validationReturn)
+    return { limited: false, charge: {} }
+  return {
+    limited: (loop.fixLaunches ?? 0) >= loop.max - 1,
+    charge: chargeFix(state, step.kind, { id: parent }),
+  }
+}
+
+function faultAttempts(
+  previous: StepRecord,
+  step: StepLaunch,
+  diagnosis: Diagnosis,
+  origin?: FaultAttempt['origin'],
+) {
+  return [
+    ...(previous.attempts ?? []),
+    {
+      ...diagnosis,
+      attempt: step.attempt,
+      origin,
+      ...(step.round !== undefined && { round: step.round }),
+    },
+  ]
+}
+
+function retryBudget(
+  limited: boolean,
+  diagnosis: Diagnosis,
+  previous: StepRecord,
+  step: StepLaunch,
+) {
+  return limited ? 0 : creditAwareBudget(diagnosis, previous.remainingRetries ?? step.retries ?? 0)
+}
+
 /** Keep process faults before moving on to the next launch or settling the step. */
 export async function recordFault(
   run: RunDirectory,
@@ -1084,21 +1152,16 @@ export async function recordFault(
   const previous = state.steps[step.id]
   if (previous?.state !== 'running' || previous.executions !== step.attempt)
     throw new Error(`cannot record a fault for inactive step ${step.id}`)
-  const { attempt, round } = step
-  const attempts = [
-    ...(previous.attempts ?? []),
-    {
-      ...diagnosis,
-      attempt,
-      origin,
-      ...(round !== undefined && { round }),
-    },
-  ]
-  const remaining = creditAwareBudget(diagnosis, previous.remainingRetries ?? step.retries ?? 0)
+  const attempt = step.attempt
+  const attempts = faultAttempts(previous, step, diagnosis, origin)
+  const route = retryReturn(run, state, step)
+  const fix = retryFix(state, step)
+  const remaining = retryBudget(route.limited || fix.limited, diagnosis, previous, step)
   const executions = remaining > 0 ? attempt + 1 : attempt
   const remainingRetries = Math.max(remaining - 1, 0)
   await writeState(run, {
     ...state,
+    ...(remaining > 0 ? { ...route.charge, ...fix.charge } : {}),
     steps: { ...state.steps, [step.id]: { ...previous, executions, attempts, remainingRetries } },
   })
   return remaining > 0 ? { ...step, attempt: executions } : undefined
@@ -1164,6 +1227,28 @@ interface NextLaunch {
   readonly held?: SkippedStep & { readonly summary: string }
 }
 
+function chargeReturn(run: RunDirectory, state: RunStateFile, id: string, loop?: { id: string }) {
+  if (
+    loop !== undefined ||
+    frozenWorkflow(run).steps.find(step => step.id === id)?.return === undefined
+  )
+    return {}
+  return { returns: { ...state.returns, [id]: (state.returns?.[id] ?? 0) + 1 } }
+}
+
+function chargeFix(state: RunStateFile, kind: string, loop?: { id: string }) {
+  if (loop === undefined || kind !== 'fix' || !state.loops?.[loop.id]?.validationReturn) return {}
+  return {
+    loops: {
+      ...state.loops,
+      [loop.id]: {
+        ...state.loops[loop.id]!,
+        fixLaunches: (state.loops[loop.id]?.fixLaunches ?? 0) + 1,
+      },
+    },
+  }
+}
+
 const supervisorPromptOf = (saved?: StepRecord) =>
   saved?.supervisorPrompt ? { supervisorPrompt: saved.supervisorPrompt } : {}
 
@@ -1192,6 +1277,8 @@ async function reserveLaunch(
   const remainingRetries = saved?.remainingRetries ?? launch.retries
   await writeState(run, {
     ...state,
+    ...chargeReturn(run, state, id, loop),
+    ...chargeFix(state, kind, loop),
     steps: {
       ...state.steps,
       ...(loop !== undefined && { [loop.id]: { state: 'running' as const, round: loop.round } }),
@@ -1212,6 +1299,30 @@ async function reserveLaunch(
   return { ready: [launch], run: 'running' }
 }
 
+async function exhaustedFixLaunch(
+  run: RunDirectory,
+  state: RunStateFile,
+  step: Step,
+  child: Step,
+): Promise<NextLaunch | undefined> {
+  const loop = state.loops?.[step.id]
+  if (child.kind !== 'fix' || !loop?.validationReturn || (loop.fixLaunches ?? 0) < loop.max - 1)
+    return undefined
+  const progress = exhaustLoop(
+    { state, outer: step, outputs: state.latest ?? {} },
+    { steps: { ...state.steps }, loops: state.loops },
+    loop,
+    false,
+  )
+  await writeState(run, {
+    ...state,
+    steps: progress.steps,
+    ...(progress.loops && { loops: progress.loops }),
+  })
+  observeExhaustion(run, progress)
+  return { ready: [], run: haltFor(step, 'exhausted', 'loop-max') ?? 'parked' }
+}
+
 /** Launches the next loop child if its launch check passes. */
 async function nextInLoop(
   run: RunDirectory,
@@ -1221,6 +1332,8 @@ async function nextInLoop(
 ): Promise<NextLaunch> {
   const { state } = context
   const { child, id } = loopChild(state, step)
+  const exhausted = await exhaustedFixLaunch(run, state, step, child)
+  if (exhausted !== undefined) return exhausted
   const attempt = launches(state, id)
   const round = state.loops?.[step.id]?.round ?? 1
   const saved = state.steps[id]
@@ -1289,11 +1402,49 @@ export async function next(
       ...seen(skipped),
     }
   if (condition !== undefined) return next(run, card, [...skipped, condition.step], check)
+  const exhausted = await stopExhaustedReturn(run, state, step)
+  if (exhausted !== undefined) return { ready: [], run: exhausted, ...seen(skipped) }
   const context = { state, check, approval }
-  const launched = await (step.kind === 'loop'
-    ? nextInLoop(run, context, workflow, step)
-    : reserveLaunch(run, context, plainLaunch(state, workflow, step, run)))
+  const launched = await launchNext(run, context, workflow, step)
   return { ...launched, ...seen(skipped) }
+}
+
+function launchNext(
+  run: RunDirectory,
+  context: Parameters<typeof nextInLoop>[1],
+  workflow: Workflow,
+  step: Step,
+) {
+  return step.kind === 'loop'
+    ? nextInLoop(run, context, workflow, step)
+    : reserveLaunch(run, context, plainLaunch(context.state, workflow, step, run))
+}
+
+async function stopExhaustedReturn(
+  run: RunDirectory,
+  state: RunStateFile,
+  step: Step,
+): Promise<'failed' | 'parked' | undefined> {
+  const route = step.return
+  if (route === undefined) return undefined
+  const noProgress = state.unchangedReturns?.[step.id] === true
+  if (!noProgress && (state.returns?.[step.id] ?? 0) < route.max) return undefined
+  const outcome = route['on-max'] === 'fail' ? 'failed' : 'blocked'
+  const detail = noProgress
+    ? { reason: 'return-unchanged', summary: `return ${step.id} made no progress` }
+    : { reason: 'return-max', summary: `return ${step.id} reached ${route.max} attempts` }
+  await writeState(run, {
+    ...state,
+    steps: {
+      ...state.steps,
+      [step.id]: {
+        ...state.steps[step.id],
+        state: outcome,
+        ...detail,
+      },
+    },
+  })
+  return outcome === 'blocked' ? 'parked' : 'failed'
 }
 
 const seen = (skipped: SkippedStep[]) => (skipped.length > 0 ? { skipped } : {})
@@ -1772,7 +1923,7 @@ async function advanceUntil(
         [outer.id]: { state: 'ok', outputs: mergeOutputs(state.latest, outputs) },
       },
     }
-  if (extended && loop.round >= loop.max) return closeRound(a, progress)
+  if ((extended || loop.validationReturn) && loop.round >= loop.max) return closeRound(a, progress)
   return advanceChild(a, progress)
 }
 
@@ -2127,6 +2278,48 @@ function recordedProgress(
   }
 }
 
+function alignmentLatest(state: RunStateFile, step: Step, result: StepResult) {
+  if (step.skill !== 'pair-capability-align-pr' || result['result'] !== 'updated')
+    return state.latest
+  const latest: Record<string, unknown> = {
+    ...state.latest,
+    head: (JSON.parse(result.handoff!) as { newHead: string }).newHead,
+  }
+  delete latest['reviewedHead']
+  delete latest['reportPath']
+  delete latest['verdict']
+  return latest
+}
+
+function applyReturn(
+  workflow: Workflow,
+  state: RunStateFile,
+  step: Step,
+  result: StepResult,
+): RunStateFile {
+  const route = step.return
+  if (route === undefined || result.status !== 'ok') return state
+  const unchanged = route.unchanged !== undefined && result['result'] === 'unchanged'
+  const from = workflow.steps.findIndex(
+    candidate => candidate.id === (unchanged ? route.unchanged : route.step),
+  )
+  const steps = { ...state.steps }
+  for (const target of workflow.steps.slice(from)) {
+    steps[target.id] = { state: 'pending', ...executionHistory(steps[target.id]) }
+    for (const child of target.steps ?? []) {
+      const id = `${target.id}/${child.id}`
+      steps[id] = { state: 'pending', ...executionHistory(steps[id]) }
+    }
+  }
+  const latest = alignmentLatest(state, step, result)
+  return {
+    ...state,
+    steps,
+    ...(latest !== undefined && { latest }),
+    unchangedReturns: { ...state.unchangedReturns, [step.id]: unchanged },
+  }
+}
+
 function stopKilledLoop(progress: Progress, action: string | undefined, outer: Step | undefined) {
   if (action === 'kill' && outer?.kind === 'loop')
     progress.steps[outer.id] = { state: 'failed', reason: 'supervisor-kill' }
@@ -2207,6 +2400,7 @@ async function saveRecordedProgress(
   outer: Step | undefined,
   data: {
     kind: { name: KindName }
+    step: Step
     settled: StepResult
     progress: Progress
     options: RecordOptions
@@ -2223,15 +2417,13 @@ async function saveRecordedProgress(
     progress,
     options,
   })
-  await writeState(
-    run,
-    recordedProgress(
-      updated,
-      progress,
-      outputs,
-      countsHistory(state, stepId, round, findingCounts),
-    ),
+  const recorded = recordedProgress(
+    updated,
+    progress,
+    outputs,
+    countsHistory(state, stepId, round, findingCounts),
   )
+  await writeState(run, applyReturn(frozenWorkflow(run), recorded, data.step, settled))
 }
 
 function isWatchdogStall(previous: StepRecord | undefined, result: StepResult) {
@@ -2292,6 +2484,45 @@ function recordedStepEntry(
  * `output` is the agent's final message, kept as `steps/<id>/output.log`. The executing host and
  * engine identity go into `state.json`, including when a different host confirms a staged result.
  */
+function validAlignmentHead(settled: StepResult, state: RunStateFile): boolean {
+  try {
+    const handoff = JSON.parse(settled.handoff ?? '') as Record<string, unknown>
+    return (
+      handoff['oldHead'] === state.latest?.['head'] &&
+      typeof handoff['newHead'] === 'string' &&
+      /^[0-9a-f]{40}$/.test(handoff['newHead'])
+    )
+  } catch {
+    return false
+  }
+}
+
+function alignmentResult(step: Step, settled: StepResult, state: RunStateFile): StepResult {
+  if (
+    step.return === undefined ||
+    step.skill !== 'pair-capability-align-pr' ||
+    settled.status !== 'ok' ||
+    settled['result'] !== 'updated' ||
+    validAlignmentHead(settled, state)
+  )
+    return settled
+  return {
+    status: 'failed',
+    reason: 'invalid-result',
+    summary: 'Alignment did not provide a valid published head.',
+  }
+}
+
+function settledStepResult(
+  step: Step,
+  result: unknown,
+  state: RunStateFile,
+  kind: (typeof kindByName)[KindName],
+): StepResult {
+  const settled = settle(kind, result)
+  return alignmentResult(step, reviewOrigins(step, boundedHandoff(settled), state), state)
+}
+
 export async function record(
   run: RunDirectory,
   stepId: string,
@@ -2304,7 +2535,7 @@ export async function record(
   checkAttempt(stepId, previous, options.attempt)
   const { step, outer, childId } = launchable(run, stepId)
   const kind = kindByName[step.kind]
-  const settled = reviewOrigins(step, boundedHandoff(settle(kind, result)), state)
+  const settled = settledStepResult(step, result, state, kind)
   const round = childId === undefined ? undefined : loopRound(state, outer)
   await writeResult(run, resultDir(run, stepId, round), settled, options.output)
   const outputs = resultOutputs(kind.outputs, settled)
@@ -2327,6 +2558,7 @@ export async function record(
   stopKilledLoop(progress, action, outer)
   await saveSupervisedProgress(run, state, outer, {
     kind,
+    step,
     settled,
     progress,
     options,

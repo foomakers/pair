@@ -19,6 +19,10 @@ export const gate: StepKind = {
   outputs: {
     type: 'object',
     properties: {
+      result: {
+        enum: ['update-required', 'current'],
+        description: 'Whether repository policy requires updating the base.',
+      },
       gatedHead: {
         type: 'string',
         pattern: '^[0-9a-f]{40}$',

@@ -1,3 +1,9 @@
+import {
+  alignmentFacts as readAlignmentFacts,
+  matchesAlignmentTarget,
+  validAlignment,
+  type AlignmentFacts,
+} from '@pair/workflows/cli'
 import { createDirectiveHandler, createSupervisorEndpoint } from '@pair/workflows/supervisor'
 import { workflowDefaultSkill } from './skill-probe'
 import {
@@ -662,7 +668,19 @@ function watchAgent(
 }
 
 /** One agent per step, in the card's worktree, on the engine, model and effort its settings say. */
-function launcher(run: Launch) {
+const alignmentFacts = (run: Launch, step: StepLaunch) =>
+  readAlignmentFacts(
+    request =>
+      workflowOperation(
+        () =>
+          locateCycleScripts(run.services.fs, run.resolved.project, run.resolved.cwd).scriptsDir,
+        run.resolved.cwd,
+        request,
+      ),
+    step,
+  )
+
+function rawLauncher(run: Launch) {
   const { config, resolved, services } = run
   const policyOf = policiesOf(run)
   const runIteration = services.deps.workflow?.runIteration ?? spawnIteration
@@ -702,8 +720,81 @@ function launcher(run: Launch) {
     })
     // An interrupted run records nothing: the step stays `running` on disk and runs again at the next launch.
     if (isInterrupted()) throw new Error('interrupted')
-    return finish(result, settings, Math.round(performance.now() - started))
+    const outcome = finish(result, settings, Math.round(performance.now() - started))
+    return outcome
   }
+}
+
+function launcher(run: Launch) {
+  const launch = rawLauncher(run)
+  const { resolved } = run
+  return async (
+    step: StepLaunch,
+    message: string,
+    meter: (usage: Usage) => void,
+    resumeSessionId?: string,
+  ): Promise<AgentLaunchResult> => {
+    const alignment =
+      stepSkill(resolved, run.effective, stepOf(resolved, step.id)) === 'pair-capability-align-pr'
+    let facts: AlignmentFacts | undefined
+    if (alignment) {
+      try {
+        facts = await alignmentFacts(run, step)
+      } catch {
+        return {
+          final:
+            '```json\n{"status":"failed","summary":"Alignment facts unavailable","reason":"invalid-result"}\n```',
+        }
+      }
+      message += `\n\nAuthoritative alignment inputs: ${JSON.stringify({ ...facts, worktree: run.worktree })}`
+    }
+    const outcome = await launch(step, message, meter, resumeSessionId)
+    return verifyAlignment(run, step, facts, outcome)
+  }
+}
+
+async function verifyAlignment(
+  run: Launch,
+  step: StepLaunch,
+  facts: AlignmentFacts | undefined,
+  outcome: AgentLaunchResult,
+): Promise<AgentLaunchResult> {
+  if (facts && 'final' in outcome) {
+    let valid = validAlignment(outcome.final, facts)
+    if (valid) {
+      const result = checkAgentResult(outcome.final, kindByName.generic).result
+      if (result.status === 'ok') {
+        const handoff = JSON.parse(String(result.handoff)) as {
+          status: string
+          head?: string
+          newHead?: string
+        }
+        try {
+          const observed = await workflowOperation(
+            () =>
+              locateCycleScripts(run.services.fs, run.resolved.project, run.resolved.cwd)
+                .scriptsDir,
+            run.resolved.cwd,
+            { action: 'approval-target', card: String(step.inputs['card']) },
+          )
+          valid = matchesAlignmentTarget(
+            observed,
+            facts.pr,
+            handoff['status'] === 'updated' ? handoff['newHead'] : handoff['head'],
+          )
+        } catch {
+          valid = false
+        }
+      }
+    }
+    if (!valid)
+      return {
+        ...outcome,
+        final:
+          '```json\n{"status":"failed","summary":"Invalid alignment result","reason":"invalid-result"}\n```',
+      }
+  }
+  return outcome
 }
 
 function supervisorHistory(services: Services, path: string): unknown[] {

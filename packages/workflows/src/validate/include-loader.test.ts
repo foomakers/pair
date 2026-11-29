@@ -1,6 +1,40 @@
 import { expect, it } from 'vitest'
 import { validate } from '.'
 
+it.each(['shared', 'outer'])('rebases return targets in included workflow %s (#752 AC1)', name => {
+  const sources: Record<string, string> = {
+    outer: 'version: 1\nname: outer\nsteps:\n  nested: { kind: generic, uses: shared }\n',
+    shared: `version: 1
+name: shared
+steps:
+  validation: { kind: generic, skill: example }
+  checks: { kind: generic, skill: example }
+  align:
+    kind: generic
+    skill: example
+    return: { step: validation, unchanged: checks, max: 2, on-max: fail }
+`,
+  }
+  const result = validate(
+    `version: 1\nname: root\nsteps:\n  use: { kind: generic, uses: ${name} }\n`,
+    'root.yaml',
+    {
+      skillExists: skill => skill === 'example',
+      gateKeys: [],
+      launchInputs: [],
+      isSafeText: () => true,
+      resolveWorkflow: workflow =>
+        sources[workflow] ? { file: `${workflow}.yaml`, text: sources[workflow]! } : undefined,
+    },
+  )
+  const prefix = name === 'outer' ? 'use/nested' : 'use'
+  expect(result.errors).toEqual([])
+  expect(result.workflow?.steps.at(-1)?.return).toMatchObject({
+    step: `${prefix}/validation`,
+    unchanged: `${prefix}/checks`,
+  })
+})
+
 it('validates expanded steps in caller order (AC-1)', () => {
   const source = `version: 1
 name: root

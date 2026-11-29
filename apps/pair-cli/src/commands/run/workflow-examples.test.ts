@@ -183,7 +183,7 @@ describe('#728 AC 19: shipped workflow examples', () => {
   })
 
   it.each([
-    ['unreadable', 'done', 'blocked', 'fact-unreadable'],
+    ['unreadable', 'parked', 'blocked', 'fact-unreadable'],
     ['changed', 'failed', 'failed', 'head-changed'],
   ] as const)(
     'delivery routes %s gate evidence through the CLI gate (R747-02)',
@@ -202,7 +202,7 @@ describe('#728 AC 19: shipped workflow examples', () => {
       )
       const { outcome, results } = await simulate(
         'delivery',
-        { implement: IMPLEMENTED, review: APPROVED },
+        { implement: IMPLEMENTED, 'rounds/review': APPROVED },
         perform,
       )
 
@@ -211,14 +211,9 @@ describe('#728 AC 19: shipped workflow examples', () => {
       await expect(perform.mock.results[0]?.value).resolves.toMatchObject({ status, reason })
       expect(results).toEqual([
         ['implement', 'ok'],
-        ['review', 'ok'],
+        ['rounds/review', 'ok'],
+        ['final-review', 'skipped'],
         ['gate', status],
-        ...(status === 'blocked'
-          ? [
-              ['approval', 'skipped'],
-              ['merge', 'skipped'],
-            ]
-          : []),
       ])
     },
   )
