@@ -149,12 +149,6 @@ test('moved pages: render at their new locations', async ({ page }) => {
 
   await page.goto('/docs/guides/update-kb')
   await expect(page.locator('main h1')).toContainText('Update the Knowledge Base')
-
-  await page.goto('/docs/process-lifecycle/delivery-cycle')
-  await expect(page.locator('main h1')).toContainText('The delivery cycle in depth')
-
-  await page.goto('/docs/contributing/batch-engine-internals')
-  await expect(page.locator('main h1')).toContainText('Batch engine internals')
 })
 
 test('redirects: old FAQ/troubleshooting URLs land on support/troubleshooting', async ({
@@ -187,8 +181,8 @@ test('redirects: moved and dissolved URLs land on live pages, one hop', async ({
       from: '/docs/developer-journey/lifecycle-modes',
       to: '/docs/process-lifecycle/lifecycle-modes',
     },
-    { from: '/docs/reference/delivery-cycle', to: '/docs/process-lifecycle/delivery-cycle' },
-    { from: '/docs/reference/batch-engine', to: '/docs/contributing/batch-engine-internals' },
+    { from: '/docs/reference/delivery-cycle', to: '/docs/process-lifecycle/delivery-workflow' },
+    { from: '/docs/reference/batch-engine', to: '/docs/process-lifecycle/delivery-workflow' },
     { from: '/docs/reference/cli/workflows', to: '/docs/reference/cli/examples' },
     { from: '/docs/customization', to: '/docs/guides' },
     { from: '/docs/customization/adopt', to: '/docs/getting-started/quickstart' },
@@ -372,7 +366,6 @@ test('smoke: all developer journey pages return 200', async ({ page }) => {
     { url: '/docs/process-lifecycle/phases/iteration', title: 'Iteration' },
     { url: '/docs/process-lifecycle/phases/execution', title: 'Execution' },
     { url: '/docs/process-lifecycle/phases', title: 'Phases' },
-    { url: '/docs/process-lifecycle/delivery-cycle', title: 'The delivery cycle in depth' },
     { url: '/docs/process-lifecycle/lifecycle-modes', title: 'Lifecycle modes' },
     { url: '/docs/process-lifecycle/tag-driven-automation', title: 'Tag-driven automation' },
   ]
@@ -705,7 +698,6 @@ test('smoke: all contributing pages return 200 with correct titles', async ({ pa
     { url: '/docs/contributing/writing-skills', title: 'Writing Skills' },
     { url: '/docs/contributing/writing-guidelines', title: 'Writing Guidelines' },
     { url: '/docs/contributing/release-process', title: 'Release Process' },
-    { url: '/docs/contributing/batch-engine-internals', title: 'Batch engine internals' },
   ]
   for (const { url, title } of pages) {
     const response = await page.goto(url)
@@ -910,7 +902,6 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/concepts/tag-driven-gates',
     '/docs/contributing',
     '/docs/contributing/architecture',
-    '/docs/contributing/batch-engine-internals',
     '/docs/contributing/development-setup',
     '/docs/contributing/release-process',
     '/docs/contributing/writing-guidelines',
@@ -964,7 +955,6 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/pm-tools/github-projects',
     '/docs/pm-tools/linear',
     '/docs/process-lifecycle',
-    '/docs/process-lifecycle/delivery-cycle',
     '/docs/process-lifecycle/delivery-workflow',
     '/docs/process-lifecycle/shipped-workflows',
     '/docs/process-lifecycle/lifecycle-modes',

@@ -17,9 +17,6 @@ import {
   readSkillDescription,
   checkCatalogContent,
   generateCatalogRows,
-  checkBatchEnginePaths,
-  checkBatchEngineAgents,
-  batchEngineErrors,
   checkListTargetsSamples,
   PLANNED_MARKER_RE,
   findStalePlannedMarkers,
@@ -443,7 +440,7 @@ describe('generateCatalogRows + committed catalog parity (Check 2c integration)'
   const SKILLS_DIR = join(REPO_ROOT, 'packages/knowledge-hub/dataset/.skills')
   it('derives a command + non-empty description for every dataset skill', () => {
     const rows = generateCatalogRows(SKILLS_DIR)
-    expect(rows.size).toBe(58)
+    expect(rows.size).toBe(50)
     expect(rows.get('next')?.command).toBe('/pair-next')
     for (const [, row] of rows) expect(row.description.length).toBeGreaterThan(0)
   })
@@ -504,90 +501,6 @@ describe('US-514 T-8: check 2d removed — a stale header no longer fails docs:s
       vi.resetModules()
     }
   }, 60_000)
-})
-
-// ── The batch-engine page's claims (#219, review of #432) ─────────────────────
-// Both gates were shipped without a unit test, so their failure branches had never been
-// executed — including the one for a DELETED registry, which cannot be reached from the real
-// config at all. The repo's own convention (ADL 2026-07-13) is that gate logic lives in tested
-// production modules, and every sibling check in this file has tests.
-describe('checkBatchEnginePaths', () => {
-  const doc = 'installs into `.claude/agents/`'
-  const registries = {
-    'agent-definitions': { targets: [{ path: '.claude/agents/' }] },
-  }
-
-  it('fails when a registry target is RENAMED and the page still names the old one', () => {
-    const renamed = {
-      ...registries,
-      'agent-definitions': { targets: [{ path: '.claude/flows/' }] },
-    }
-    expect(checkBatchEnginePaths(renamed, doc)).toEqual([
-      'batch-engine.mdx does not mention ".claude/flows/", where the "agent-definitions" registry installs',
-    ])
-  })
-
-  it('fails when a registry is REMOVED entirely but the page still documents it', () => {
-    // Unreachable from the real config, which is exactly why it needs a test: this branch had
-    // never run, so a doc describing an install that no longer happens would have passed.
-    const rest = Object.fromEntries(
-      Object.entries(registries).filter(([name]) => name !== 'agent-definitions'),
-    )
-    expect(checkBatchEnginePaths(rest, doc)).toEqual([
-      'asset_registries."agent-definitions" is gone but batch-engine.mdx still documents it',
-    ])
-  })
-})
-
-describe('checkBatchEngineAgents', () => {
-  const agents = [
-    { name: 'pair-implementer', tools: 'Read, Edit, Write, Bash' },
-    { name: 'pair-reviewer', tools: 'Read, Grep, Bash' },
-  ]
-  const doc =
-    '`pair-implementer` holds `Read, Edit, Write, Bash`; `pair-reviewer` holds `Read, Grep, Bash`'
-
-  it('fails when an agent is not enumerated at all', () => {
-    const withThird = [...agents, { name: 'pair-contract-generator', tools: 'Read, Write, Bash' }]
-    expect(checkBatchEngineAgents(withThird, doc)).toEqual([
-      'batch-engine.mdx does not name the shipped agent "pair-contract-generator"',
-    ])
-  })
-
-  it('fails when an agent is named but its tool list is understated', () => {
-    // The measured case: the page said `pair-reviewer` holds `Bash` while its frontmatter
-    // declared five tools, so the note understated the authority an adopter installs.
-    const widened = [{ name: 'pair-reviewer', tools: 'Read, Grep, Glob, Bash, Skill' }]
-    expect(checkBatchEngineAgents(widened, doc)).toEqual([
-      'batch-engine.mdx does not state "pair-reviewer" tools as declared in its frontmatter: "Read, Grep, Glob, Bash, Skill"',
-    ])
-  })
-
-  it('reports an empty agent set rather than passing vacuously', () => {
-    // Deleting the dataset agents directory would otherwise turn the check green.
-    expect(checkBatchEngineAgents([], doc)).toEqual([
-      'no agent definitions found in the dataset — the batch-engine agent check is vacuous',
-    ])
-  })
-})
-
-// The AGENT table is derived; the WORKFLOW table beside it was not, so a third shipped
-// workflow — or a renamed one — left the page silently describing a set that no longer exists.
-// The page's own gate must not be disabled by deleting the page. `batchEngineErrors` returned
-// `[]` when the file was absent, so removing `batch-engine.mdx` turned every check above green
-// — and AC8 requires the note to EXIST. The same file states the loud-on-absence convention
-// twice for other checks; this one contradicted it.
-describe('batchEngineErrors on a missing page', () => {
-  it('fails loudly instead of self-disabling when the page is gone', () => {
-    const errors = batchEngineErrors({
-      BATCH_ENGINE_FILE: '/nowhere/batch-engine.mdx',
-      CLI_CONFIG: '/nowhere/config.json',
-      AGENTS_DIR: '/nowhere/.agents',
-    })
-    expect(errors).toEqual([
-      'Batch engine page not found: /nowhere/batch-engine.mdx — the batch-engine checks cannot run',
-    ])
-  })
 })
 
 describe('checkListTargetsSamples', () => {

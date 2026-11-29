@@ -1147,24 +1147,12 @@ describe('automation README — indexes the mapping next to the eligibility filt
 
 describe('docs site — tag-driven dispatch is documented where an operator looks (story #217 T4)', () => {
   const adoptionDocs = read(join(DOCS, 'concepts/adoption-files.mdx'))
-  const cliDocs = read(join(DOCS, 'reference/cli/commands.mdx'))
   const tutorial = read(join(DOCS, 'tutorials/automated-development.mdx'))
 
   it('adoption-files.mdx documents the `## Workflows` section and its opt-in boundary', () => {
     expect(adoptionDocs).toContain('## Workflows')
     expect(adoptionDocs).toMatch(/no mapped tag/)
     expect(adoptionDocs).toMatch(/no mapping declared/)
-  })
-
-  it('commands.mdx documents both dispatch flags in the `run` option table', () => {
-    const run = cliDocs.slice(cliDocs.indexOf('## run'), cliDocs.indexOf('## Global Options'))
-    expect(run).toMatch(/`--card <id>`/)
-    expect(run).toMatch(/`--card-tags <list>`/)
-    expect(run).toMatch(/### Tag-driven dispatch/)
-    // The three things that make it safe, at the surface an operator reads before wiring a trigger.
-    expect(run).toMatch(/untagged/i)
-    expect(run).toMatch(/per-card lock/)
-    expect(run).toMatch(/DISPATCH-RECORD/)
   })
 
   it('the unattended-delivery tutorial shows the trigger-driven variant', () => {

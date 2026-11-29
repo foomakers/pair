@@ -49,12 +49,6 @@
         { "path": ".agents/skills/", "mode": "symlink" },
         { "path": ".windsurf/skills/", "mode": "symlink" }
       ]
-    },
-    "agent-definitions": {
-      "source": ".agents",
-      "behavior": "overwrite",
-      "targets": [{ "path": ".claude/agents/", "mode": "canonical" }],
-      "description": "Agent execution layer the workflows dispatch to (pair-implementer, pair-reviewer, pair-fix-test-author, pair-red-contract-verifier, pair-contract-generator) — five subagents, one per judgment role of the delivery workflow"
     }
   }
 }

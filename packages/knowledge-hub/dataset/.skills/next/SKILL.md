@@ -1,27 +1,26 @@
 ---
 name: next
-description: "Determines the most relevant next action for your project by reading adoption files and PM tool state. Suggests which skill to invoke next. Use at the start of a session, when switching tasks, or whenever you need guidance on what to work on. With --mode analysis|implementation|review it runs that macro-phase end to end."
+description: "Determines the most relevant next action for your project by reading adoption files and PM tool state. Suggests which skill to invoke next. Use at the start of a session, when switching tasks, or whenever you need guidance on what to work on."
 version: 0.7.0
 author: Foomakers
 ---
 
 # /next — Project Navigator
 
-Analyze project state and recommend the single most relevant next skill to invoke. Covers the full 58-skill catalog across all lifecycle phases.
+Analyze project state and recommend the single most relevant next skill to invoke. Covers the full 50-skill catalog across all lifecycle phases.
 
 ## Arguments (optional)
 
-`/next` accepts **optional** arguments (`--root`, `--filter`, `--assignee`, `--status`) that SCOPE which backlog items it may select, and an optional `--mode` that runs one macro-phase end to end. With none, it behaves exactly as before — the whole backlog is in scope and it only recommends. This scoping is what makes `/next` the parametrizable atom of automation.
+`/next` accepts **optional** arguments (`--root`, `--filter`, `--assignee`, `--status`) that SCOPE which backlog items it may select. With none, it behaves exactly as before — the whole backlog is in scope and it only recommends. This scoping is what makes `/next` the parametrizable atom of automation.
 
 | Argument   | Value                                          | Effect                                                          |
 | ---------- | ---------------------------------------------- | -------------------------------------------------------------- |
 | `--root`   | an issue id (epic or story)                    | Restrict selection to that issue's subtree in the PM hierarchy. |
 | `--filter` | one label, or a comma-separated any-of list (e.g. `ui`, `risk:red`, `risk:green,risk:yellow`), or `*` | Restrict selection to issues carrying ANY listed label (exact string equality). `*` (US-576, `filter: *`) = every card in scope, untagged included — no label narrowing; `*` inside a list is refused. |
-| `--assignee` | `@me` or a login                             | Restrict selection to issues assigned to that user (`@me` = the user the bound PM adapter is authenticated as — `cycle-state.mjs whoami`; any other value is an opaque login). |
+| `--assignee` | `@me` or a login                             | Restrict selection to issues assigned to that user (`@me` = the user the bound PM adapter is authenticated as — `workflow-facts.mjs whoami`; any other value is an opaque login). |
 | `--status` | a comma-separated list of canonical macrostates (e.g. `Draft,Ready`) | Restrict selection to issues in ANY listed macrostate, resolved through the state mapping. Default: all open. |
-| `--mode` | `analysis`, `implementation` or `review` | Run that macro-phase: restrict the cascade to the mode's rows and execute the selected steps until the phase exit (see below). Default: none — plain `/next` only recommends. On an empty `## Autonomy` a `--mode` run first asks the autonomy preset (see Step 0, item 0). |
 
-All may be combined — the effective scope is the **intersection**: `subtree ∩ matching tags ∩ assignee ∩ macrostates` (see Step 0); `--mode` narrows which cascade rows may fire inside that scope. These are the same names the Autonomy policy uses (`filter`, `assignee`, `status`, `root`). Precedence: argument > argument preset > explicit adoption key (`## Autonomy`, then translated legacy sections) > adoption preset > KB default — every effective value is printed with its source. Selection stays here: `/next` has no loop state and no `--until` (ADR-017 §1 as amended by ADR-027).
+The filters combine by intersection. The result is a recommendation for one next step.
 
 ### `--root <issue-id>` — subtree scope
 
@@ -36,26 +35,13 @@ The root issue is itself a **first-class member** of the candidate set, alongsid
 
 Keep only candidate issues that carry ANY of the given labels. `--filter` takes **one label or a comma-separated any-of list** (`a,b` = carries `a` OR `b`) — there is no AND/OR/NOT grammar, and the comma is only a list separator (an AND is a classification tag that synthesises it, upstream); each element is matched literally against each issue's labels. **A single-label `--filter` behaves exactly as before.** An empty element, a duplicate, or an element that could become a command fragment (backtick, `$(`, control character, over 50 characters) **HALTs** naming the element. The tag is interpreted **GENERICALLY: `/next` assigns NO meaning to any tag value.** `risk:red` is matched by exactly the same string-equality predicate as `team:ui` — there is no classification, tiering, or severity logic anywhere in this skill (D18). A namespaced-looking label such as `tag:ui` carries **no** namespace semantics either: the whole string (colon included) is one opaque label, matched entire — so `--filter tag:ui` selects issues labelled literally `tag:ui`, exactly as `--filter ui` selects issues labelled `ui`. A filter is a plain PM-tool label query, nothing more.
 
-### `--mode <analysis|implementation|review>` — macro-phase facade
-
-A **macro-phase mode** runs one branch of the process end to end behind a single name, for a user who does not want to know the granular steps. It is a **facade over this cascade** — no new skill, no new process step (D24), no duplicated logic: the granular skills behave exactly as when invoked directly, and the mode ↔ step mapping (rows, steps, exit conditions) lives in one place, the [macro-phase modes guideline](../../.pair/knowledge/guidelines/technical-standards/ai-development/macro-phase-modes.md), never restated here. Everything below is the **mechanism**; the guideline is the **data**.
-
-- **A row filter, not loop state**: `--mode` restricts the Step 2–3 rows the cascade may select to the mode's rows. It composes with every other argument by the same intersection and with the process profile (Step 0.5 — a disabled step's row is **skipped** and the enabled steps still chain across the gap). It is read here, not by `autonomy-policy.mjs`, and adds no loop state to the selector (ADR-017 §1 stands).
-- **It runs, then re-selects**: where plain `/next` recommends and asks, a mode **runs** the selected step by invoking the granular skill for the work unit, then re-runs Step 0 against the current board state (never a cached selection) — until the guideline's phase exit holds, a step HALTs, or the same step would run again on an unchanged unit. The invoked skill keeps its own approval gates; invoking the mode is not an approval for them.
-- **One work unit per invocation**: the first item (or planning gap) the mode's rows select. When more units remain in scope, say so and point to `/pair-workflow-run delivery --root <id>` (many cards) — a mode never iterates several cards in one context (ADR-017 §3).
-- **Macrostates and DoR stay in force**: a mode selects through the same row predicates — macrostate, checkpoint, task breakdown, Definition of Ready / Readiness Fallback — and never moves an item past a gate.
-- **Wrong context**: when the mode's rows select nothing, report what is missing, run the unmoded cascade once and **suggest the mode** whose rows match the action it would have proposed (clean exit, not an error). Rows 12–16 are never surfaced in a mode.
-- **A step HALT surfaces as-is**: named step, original message; the mode ends and never retries, reinterprets or continues. Profile and scope HALTs surface the same way.
-- **Unknown mode** → **HALT** listing `analysis`, `implementation`, `review`; never a quiet fallback to plain `/next`.
-- **Narration at phase level**: describe what the phase does to the unit; name granular steps only when the user asks (and always when one HALTs).
-
 ### Re-evaluation — selection is never cached
 
 The scope is **stateless across steps**. Every run — and every step of a mode session — re-queries the PM tool and **re-evaluates** `--root` and `--filter` against the **current** board state. If an issue's tags change between steps (e.g. a review raises `risk:yellow` → `risk:red`), the next step's selection reflects the change immediately. `/next` never reuses a selection computed in a previous step.
 
-## Skill Catalog (58 skills)
+## Skill Catalog (50 skills)
 
-The catalog is **derived from the installed corpus**: every skill directory under `.skills/` must appear here — 11 process + 38 capability + 8 workflow + `/next` (the navigator skill) = 57. If an installed skill is missing from these tables (or a row names a skill that is not installed), the catalog has drifted: update the tables, the stated counts, and the cascade rows together.
+The catalog is **derived from the installed corpus**: every skill directory under `.skills/` must appear here — 11 process + 37 capability + 1 workflow + `/next` (the navigator skill) = 50. If an installed skill is missing from these tables (or a row names a skill that is not installed), the catalog has drifted: update the tables, the stated counts, and the cascade rows together.
 
 ### Process Skills (11)
 
@@ -73,7 +59,7 @@ The catalog is **derived from the installed corpus**: every skill directory unde
 | `/review`          | Sprint Execution   | Review PR through structured phases             |
 | `/fix`             | Sprint Execution   | Fix the findings of a review                    |
 
-### Capability Skills (38)
+### Capability Skills (37)
 
 | Skill                    | Category        | Description                                                                  |
 | ------------------------ | --------------- | ---------------------------------------------------------------------------- |
@@ -105,7 +91,6 @@ The catalog is **derived from the installed corpus**: every skill directory unde
 | `/assess-coupling`       | Assessment      | Assess coupling balance (strength × distance × volatility) — diff verdict + full audit |
 | `/analyze-debt`          | Analysis        | Analyze technical debt with prioritization                                   |
 | `/analyze-code-quality`  | Analysis        | Analyze code quality with metrics                                            |
-| `/analyze-delivery-metrics` | Analysis     | Delivery/AI metrics for a period (bug resolution, PR lead time, adoption) → one period panel |
 | `/analyze-test-speed`    | Analysis        | Test/pre-push speed report: bottlenecks, causes, gains |
 | `/analyze-test-prune`    | Analysis        | Test prune candidates report (mutation in a disposable worktree) |
 | `/workflow` | Authoring | Create, configure and explain workflows from the validating grammar |
@@ -116,9 +101,9 @@ The catalog is **derived from the installed corpus**: every skill directory unde
 | `/design-manual-tests`   | Testing         | Generate manual test suite from project analysis                             |
 | `/execute-manual-tests`  | Testing         | Execute manual test suite + generate report                                  |
 
-### Workflow Skills (8)
+### Workflow Skills (1)
 
-Delivery-stage skills under `workflow/`, dispatched by the `pair-implement-batch` engine or by the in-session coordinator `/cycle` — the four judgment stages of a delivery cycle, the batch-level template contract and the coordinator itself. They are catalogued for completeness and never cascade-suggested: a human does not invoke a remediation phase from a board state.
+Use the workflow skill to run or resume a named YAML workflow from an interactive session.
 
 Invoke `/pair-workflow-run` directly to run a named YAML workflow in the session or resume a saved run by ID.
 
@@ -149,14 +134,14 @@ Execute these checks **in order**. Stop at the first match.
 
 Run this before every other step, on **every** invocation — the result is never carried over from a previous run or step.
 
-0. **Resolve the effective selection first** — run `node <pair-workflow-cycle skill dir>/scripts/autonomy-policy.mjs resolve --adoption .pair/adoption/tech/automation.md --surface interactive --args '<JSON of the selection arguments given>'` — a JSON object carrying only the selection keys `root`, `filter`, `assignee` and `status` that were given (the one shared script `pair-cli run` and `/pair-workflow-cycle` also use; `## Autonomy` is read there, with the legacy `## Eligibility` translation). `--mode` is never passed to the script: it is read in Step 0.6, and the script refuses it as an unknown key, so passing it would HALT every moded run. and use its `effective` `root`/`filter`/`assignee`/`status` as the arguments below: argument > adoption (`## Autonomy`) > default, per key. `--surface interactive` (always passed here): a `filter` that comes ONLY from the legacy `## Eligibility` translation is the unattended-loop eligibility (`pair-implement-batch`) and is **set aside** for this interactive selection — the printed `lines` say so; an explicit `## Autonomy` `filter:` or a `--filter` argument still applies. An explicit `--root` is never excluded by an inherited (adoption) filter on this interactive run (unattended callers keep filter and root together, intersected). A non-empty `errors` ⇒ **HALT** naming each key; never read a malformed key as absent. **Print** the script's `lines` (every effective value with its source) and its `warnings` before anything else. With `--mode` only: **Empty `## Autonomy` — ask the preset once (US-576).** When the resolution shows nothing declared or passed (every effective source `default`, no translated legacy section) and a human is present, ask `full / escalate-red / supervised` (Enter = `supervised`) and write `preset: <answer>` under `## Autonomy` in `.pair/adoption/tech/automation.md` through `/pair-capability-record-decision`, then resolve again. Unattended (no human to answer): write nothing, run with the KB defaults (every gate held — the supervised behaviour) and print how to set one (`preset: escalate-red` under `## Autonomy`, or `--preset` on `pair run`).
+0. **Use the explicit selection arguments** for root, filter, assignee and status.
 1. **No arguments and no adoption selection** (every selection key `default`) → the candidate set is the full backlog; skip to Step 1.
 2. **`--root <id>`** → resolve the issue via the PM tool.
    - **Root not found** (id does not resolve to an issue): **HALT** with a clear message (`root <id> not found`) and propose no action.
    - **Root resolves to a Done issue**: report that the root is already Done and exit; propose no work.
    - Otherwise: the candidate set is **the root issue itself plus its transitive children** through the PM-tool hierarchy (parent/child links). The root is a **first-class member** — a childless story or epic root yields a **one-issue** set, not an empty one — and is itself subject to the item-selection rows (a Draft story root → `/refine-story`; a Ready story root → `/implement` or `/plan-tasks`). Later steps read this set instead of the full backlog.
 3. **`--filter <tag>`** → narrow the candidate set to issues carrying ANY listed tag (a single tag is a list of one), using a plain string-equality label query (tag-agnostic — no tag value gets special treatment). **When `--root` is absent the candidate set defaults to the full backlog, which `--filter` then narrows**; when `--root` is present it narrows that subtree.
-   - **`--assignee <login|@me>`** → keep issues assigned to that user. `@me` resolves through the bound PM adapter: `node .claude/skills/pair-workflow-cycle/scripts/cycle-state.mjs whoami` → `{ login }`; a `{ halt }` (e.g. `not-implemented` naming `resolveUser` on a tracker with no user, such as `filesystem`) **HALTs** with that reason — never a silent unassigned scope, never a code-host CLI of your own.
+   - **`--assignee <login|@me>`** → keep issues assigned to that user. `@me` resolves through the bound PM adapter: `node .claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs whoami` → `{ login }`; a `{ halt }` (e.g. `not-implemented` naming `resolveUser` on a tracker with no user, such as `filesystem`) **HALTs** with that reason — never a silent unassigned scope, never a code-host CLI of your own.
    - **`--status <macrostates>`** → keep issues in ANY listed canonical macrostate, resolved through [Control-State Resolution](#control-state-resolution); `Draft` and `Ready` always resolve (on a board with no state mapped to `Ready` the procedure's DoR fallback decides, never a HALT); a value that is not one of the five canonical macrostates, or any other macrostate no board state maps, **HALTs** naming the value and the mapped set. Absent ⇒ all open.
 4. **Several** → apply the intersection of every argument given: `subtree ∩ matching tags ∩ assignee ∩ macrostates`.
 5. **Empty candidate set** — **zero issues** (e.g. `--filter` matches no issue): report `no matching issues` and exit cleanly — an empty result is normal, **not an error**. A childless `--root` (root with no children) is **one** issue, not empty: it flows into the cascade (see item 2). A **non-empty** set whose issues happen to be all non-actionable (e.g. all Done) is likewise not empty here — it falls through to the Step 5 fallback; actionability is decided in Steps 3–4, not by this emptiness check. Item 5's clean exit governs **backlog-item selection only**: a scoped run that finds no actionable item exits here and does **not** surface the project-wide config rows 12–15.
@@ -206,14 +191,6 @@ A project may run a **subset** of the process. Read [.pair/adoption/tech/way-of-
 Row 7 and rows 12–16 propose **capabilities that are not steps** ([why](../../.pair/knowledge/guidelines/technical-standards/ai-development/step-catalogue.md#what-this-catalogue-does-not-govern)): the profile governs the process a team runs, not every tool a skill reaches for, so those rows are never filtered by it. `/brainstorm` and `/map-subdomains` / `/map-contexts` are steps but have no cascade row — nothing to filter there either; their profile handling is the [process-profile gate](../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/process-profile-gate.md) at invocation.
 
 Under `poc` this is what makes the guarantee hold end to end: rows 3 and 4 are dropped, and no DDD-mapping step is reachable from `/next` at all.
-
-### Step 0.6: Resolve the Mode (`--mode`)
-
-Skip when no `--mode` is given — the cascade runs unchanged and recommends. Otherwise, on **every** invocation, never cached:
-
-1. **Validate**: a value other than `analysis`, `implementation`, `review` → **HALT** (unknown mode), listing the three.
-2. **Read the row set** for the mode from the [macro-phase modes guideline](../../.pair/knowledge/guidelines/technical-standards/ai-development/macro-phase-modes.md) → `## The Mode Table`. A missing or unreadable table → **HALT** naming the file; never fall back to plain `/next`.
-3. **Carry the row set into Steps 2–5**: a row outside it is skipped, exactly like a disabled step. Evaluation stays top-to-bottom, first match wins; the scope (Step 0) and the profile (Step 0.5) apply first.
 
 ### Control-State Resolution
 
@@ -313,7 +290,6 @@ If no condition matched in Steps 2-4:
 1. **Never name a disabled step.** Drop it from the sentence. If both named steps are disabled, the sentence is empty — go to rule 2.
 2. **Never name a step whose input cannot exist.** `/plan-stories` needs epics. On a backlog with no epics, rows 3–4 normally fire first; a profile may disable them, and then nothing upstream covers the empty backlog. In that case name the enabled step that **produces** a backlog — `/brainstorm`, which has no cascade row and is otherwise never proposed anywhere.
 3. If neither rule leaves a candidate, **report the state and propose no skill**. An empty backlog under a profile with no reachable entry point is a configuration to fix, not a step to run.
-4. **Under `--mode`** the sentence names only steps of the mode (its Steps and Fallback-only lists in the guideline), and a mode does not stop at naming its fallback-only step: Step 6 item 1 runs it once. A mode with nothing to run is a wrong-context report (Step 6), not a fallback to another mode's steps.
 
 | Profile   | Backlog                | Fallback names                                                                       |
 | --------- | ---------------------- | -------------------------------------------------------------------------------------- |
@@ -321,16 +297,6 @@ If no condition matched in Steps 2-4:
 | `poc`     | epics exist            | `/plan-stories` + `/review`                                                            |
 | `poc`     | no epics               | `/brainstorm` — rows 3–4 are disabled and row 5 needs epics, so it is the only enabled producer of the input `/plan-stories` requires |
 | `custom`  | any                    | rules 1–3 above, in order                                                              |
-
-### Step 6: Run the Phase (only with `--mode`)
-
-Plain `/next` stops after Step 5 with a recommendation. With `--mode`:
-
-1. **Pick the work unit** from the first match (Steps 2–4, restricted to the mode's rows). When no row selects and the mode lists a fallback-only step, run it once: invoke the step Step 5 rule 2 names, under its own gates and the Step 0.5 filter. The fallback-only step is run only when the cascade run once without the mode filter also reaches Step 5 (no enabled row of any mode holds for the board; rows 12–16 are capabilities that belong to no mode and never count as a row holding) and the backlog has no epics. When a row of another mode holds, the fallback-only step is not run: the session is a wrong-context report suggesting that mode. A wrong-context report outranks the profile report, so it holds even if the profile skipped the mode's own rows. Otherwise no match → **wrong context**: report what is missing and suggest the mode whose rows match the answer of the cascade run once without the mode filter; when that proposes nothing either, report as the plain run would.
-2. **Invoke the granular skill** the row names for the unit, with the arguments a user would give it. Its output, gates and HALTs belong to it.
-3. **Re-evaluate** — Step 0 onward, same scope, same mode, current board state — and continue from item 2 with the next match for the same unit. Row 7's `/checkpoint` resume leaves the checkpoint file in place, so row 7 still holds after it and row 8's predicate (no checkpoint file) is still false. After the row 7 `/checkpoint` resume has run for the unit in this session, the same unit continues with row 8's step `/implement`, and when that step is disabled by the profile it is skipped like any other. The resume is read-only and leaves the unit unchanged, so the unchanged-unit stop of item 4 does not apply to it.
-4. **Stop** when the guideline's exit holds for the unit, when a step HALTs (surface it as-is), or when the selected step would repeat on an unchanged unit.
-5. **Report at phase level**: the unit, what the phase did to it, why it stopped, and the mode that continues the process; list remaining units in scope without running them.
 
 ## Output Format
 
@@ -345,7 +311,6 @@ PROJECT STATE:
 ├── PM Tool: [tool name | not configured]
 ├── Scope: [full backlog | root #ID (subtree) | filter <tag[,tag…]> | assignee <login> | status <macrostates> | any intersection of them], each value with its source (argument | adoption | default)
 ├── Profile: [default (no section) | poc | custom — N/M steps enabled]
-├── Mode: [none (recommend only) | analysis | implementation | review — from `--mode`]
 ├── Control state: [per item: macrostate, and how it resolved — state mapping | canonical name | DoR fallback]
 └── Backlog: [summary of current items — within scope; out-of-process items counted apart]
 
@@ -364,16 +329,6 @@ CONFLICT: #<id> — state says Ready, DoR fails: <failing criterion>, <failing c
 
 Then ask: "Shall I run `/skill-name`?"
 
-With `--mode` there is no question: the phase runs (Step 6) and ends with a phase-level report instead of a recommendation:
-
-```text
-PHASE: [analysis | implementation | review] on [#ID | planning gap]
-DONE: [what the phase did to the unit, at phase level]
-STOPPED: [phase exit | HALT — <step, message as-is> | wrong context — <what is missing>; try --mode <mode> | all steps disabled by profile — <steps>]
-REMAINING: [other units in scope, not run — /pair-workflow-run delivery --root <id> for many cards | none]
-NEXT MODE: [the mode that continues the process | none]
-```
-
 ## Graceful Degradation
 
 See [graceful degradation](../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/graceful-degradation.md) (PM tool not accessible → skip Step 3, recommend from adoption files only; adoption files missing → suggest `/bootstrap` as the entry point) for the standard scenarios. Additional cases:
@@ -387,7 +342,7 @@ See [graceful degradation](../../.pair/knowledge/guidelines/technical-standards/
 
 ## Notes
 
-- Plain `/next` (without `--mode`) is read-only: it inspects state but never modifies files, PM tool data, or code-host data. With `--mode` it still writes nothing itself — the granular skills it invokes do, exactly as when invoked directly.
+- `/next` is read-only. It inspects project and tracker state and asks before invoking the recommended skill.
 - Row order encodes the tie-break (delivery proximity) — see the **Tie-break** note under the Step 3 table.
 - Re-run `/next` after completing any skill to get an updated recommendation.
-- **Full catalog coverage**: nearly all of the 58 skills can be suggested — process skills via the cascading checks (Steps 2-3), capability skills via targeted checks (row 7 `/checkpoint`, rows 12-16 including `/grill`) or process-skill composition. `/align-pr` is composed by delivery workflows and is not cascade-suggested. `/publish-pr` will be reachable via `/implement` once wired (not yet composed), so `/next` cannot surface it today. `/brainstorm` is a human-initiated discovery entry point — it opens a theme the backlog does not yet contain, which no board-state condition can detect — so it is catalogued here but never suggested by the cascade. `/analyze-delivery-metrics` is the same shape for the same reason: a retro/period report is wanted on a cadence the board does not express, so it is catalogued and reachable on demand, never cascade-suggested.
+- **Full catalog coverage**: nearly all of the 50 skills can be suggested — process skills via the cascading checks (Steps 2-3), capability skills via targeted checks (row 7 `/checkpoint`, rows 12-16 including `/grill`) or process-skill composition. `/align-pr` is composed by delivery workflows and is not cascade-suggested. `/publish-pr` will be reachable via `/implement` once wired (not yet composed), so `/next` cannot surface it today. `/brainstorm` is a human-initiated discovery entry point — it opens a theme the backlog does not yet contain, which no board-state condition can detect — so it is catalogued here but never suggested by the cascade. `/analyze-delivery-metrics` is the same shape for the same reason: a retro/period report is wanted on a cadence the board does not express, so it is catalogued and reachable on demand, never cascade-suggested.

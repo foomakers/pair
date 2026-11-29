@@ -9,12 +9,9 @@ import {
   checkStepCatalogue,
   checkStepMarkers,
   checkProcessProfiles,
-  parseWowProfileSection,
-  resolveProcessProfile,
   STEP_MARKER,
 } from '../tools/skills-conformance-check'
 import { installedSkillDir } from '../tools/skill-md-mirror'
-import { sectionBetween } from './test-utils'
 
 // Conformance guard for story #251: a `## Process Profile` section in
 // way-of-working declares which PROCESS STEPS a project runs, and `/next` never
@@ -643,33 +640,8 @@ describe('a completion report names no disabled step, exactly as `/next` Step 5'
   })
 })
 
-describe('way-of-working — the `## Process Profile` adoption section', () => {
-  const template = read(WOW_TEMPLATE)
-
-  it('documents the section in the shipped adoption template', () => {
-    expect(template).toContain('## Process Profile')
-  })
-
-  // Round 14 Minor: the template told every adopting project "a key is a plain list
-  // item at the top level of this section", while the reader deliberately reads a
-  // NESTED one (two spaces is a key, four spaces or a tab HALTs, so the profile does
-  // not depend on the author's Tab width). An author who believed the template parked
-  // their old choice as a sub-bullet note and got "`profile` is declared more than
-  // once" on a file the template called well-formed. The behaviour is right; the
-  // prose was not.
-  it('describes the indent rule the reader implements, not a stricter one', () => {
-    const section = sectionBetween(template, '## Process Profile', '\n## ')
-    // The real reader, on the shape the old wording called out of bounds.
-    const nested = resolveProcessProfile(
-      parseWowProfileSection('## Process Profile\n\n- keys:\n  - `profile`: `poc`\n'),
-      parseStepCatalogue(catalogueSource),
-      parseProcessProfiles(profilesSource),
-    )
-    expect(nested.ok && nested.profile).toBe('poc')
-    expect(section).not.toMatch(/top level/)
-    expect(section.toLowerCase()).toMatch(/nested/)
-    expect(section.toLowerCase()).toMatch(/four spaces/)
-  })
+it('does not ship a Process Profile declaration in the adoption template', () => {
+  expect(read(WOW_TEMPLATE)).not.toMatch(/^## Process Profile$/m)
 })
 
 describe('/next resolves the profile and never proposes a disabled step', () => {

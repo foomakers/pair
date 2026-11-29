@@ -744,71 +744,6 @@ export function checkCatalogSync(allSkills: string[], catalog: string): string[]
   return errors
 }
 
-/**
- * Check: the batch-engine page names the directories the registries actually install.
- *
- * AC8 asks for a note "derived from the dataset rather than hand-copied". The prose is
- * hand-written, but the FACTS it states — which paths appear in an adopter's repo — are
- * read from `config.json` here, so renaming a registry target without touching the page
- * fails the gate instead of leaving a doc that points at a directory nobody gets.
- */
-export function checkBatchEnginePaths(
-  registries: Record<string, { targets: { path: string }[] }>,
-  doc: string,
-): string[] {
-  const errors: string[] = []
-  for (const name of ['agent-definitions']) {
-    const reg = registries[name]
-    if (!reg) {
-      errors.push(`asset_registries."${name}" is gone but batch-engine.mdx still documents it`)
-      continue
-    }
-    for (const t of reg.targets) {
-      // Documented with or without the trailing slash — the path is the fact, not its spelling.
-      const bare = t.path.replace(/\/$/, '')
-      if (!doc.includes(bare)) {
-        errors.push(
-          `batch-engine.mdx does not mention "${t.path}", where the "${name}" registry installs`,
-        )
-      }
-    }
-  }
-  return errors
-}
-
-/**
- * Check: the batch-engine page's authority note enumerates EVERY shipped agent, with the
- * exact `tools:` list its frontmatter declares.
- *
- * The note is the only user-facing signal about what authority an adopter installs
- * unconditionally, so an understated one is worse than none. Review of #432 found it claiming
- * "three subagents" and then listing two, and describing `pair-reviewer` as holding `Bash`
- * when it declares five tools — while `pair-contract-generator`, which holds `Write`, was
- * absent. Reading the frontmatter here makes the claim gate-checked rather than hand-copied.
- */
-export function checkBatchEngineAgents(
-  agents: { name: string; tools: string }[],
-  doc: string,
-): string[] {
-  const errors: string[] = []
-  if (agents.length === 0) {
-    // Without this, deleting the agents directory turns the check green.
-    return ['no agent definitions found in the dataset — the batch-engine agent check is vacuous']
-  }
-  for (const { name, tools } of agents) {
-    if (!doc.includes(name)) {
-      errors.push(`batch-engine.mdx does not name the shipped agent "${name}"`)
-      continue
-    }
-    if (!doc.includes(tools)) {
-      errors.push(
-        `batch-engine.mdx does not state "${name}" tools as declared in its frontmatter: "${tools}"`,
-      )
-    }
-  }
-  return errors
-}
-
 /** Check 3: every command dir has an anchor in commands.mdx. */
 export function checkCommandAnchors(commandDirs: string[], commandsDoc: string): string[] {
   const errors: string[] = []
@@ -1199,56 +1134,8 @@ function checkPaths(root: string) {
       'packages/knowledge-hub/dataset/plugin/skills/pair-assistant/SKILL.md',
     ),
     PLUGIN_MANIFEST: join(root, 'packages/knowledge-hub/dataset/plugin/.claude-plugin/plugin.json'),
-    BATCH_ENGINE_FILE: join(DOCS_DIR, 'contributing/batch-engine-internals.mdx'),
     CLI_CONFIG: join(root, 'apps/pair-cli/config.json'),
-    AGENTS_DIR: join(root, 'packages/knowledge-hub/dataset/.agents'),
   }
-}
-
-/** `name:` and `tools:` from an agent definition's YAML frontmatter. */
-function readAgentFrontmatter(dir: string): { name: string; tools: string }[] {
-  if (!fileSystemService.existsSync(dir)) return []
-  return fileSystemService
-    .readdirSync(dir)
-    .map(d => d.name)
-    .filter(f => f.endsWith('.md'))
-    .sort()
-    .map(f => {
-      const src = fileSystemService.readFileSync(join(dir, f))
-      return {
-        name: /^name:\s*(.+)$/m.exec(src)?.[1]?.trim() ?? f.replace(/\.md$/, ''),
-        tools: /^tools:\s*(.+)$/m.exec(src)?.[1]?.trim() ?? '',
-      }
-    })
-}
-
-/**
- * The batch-engine page states WHERE `pair-cli install` puts the engine, WHAT ships, and WHAT
- * authority arrives. Every one of those claims is read back from the dataset and the registries
- * rather than trusted, so renaming a target — or adding a workflow — without touching the page
- * fails here instead of leaving a doc pointing at something nobody gets.
- */
-export function batchEngineErrors(paths: {
-  BATCH_ENGINE_FILE: string
-  CLI_CONFIG: string
-  AGENTS_DIR: string
-}): string[] {
-  // LOUD on absence, like every sibling check in this file. Returning `[]` here meant deleting
-  // `batch-engine.mdx` turned its own gate green — the page whose existence AC8 requires
-  // disabling the checks that hold it honest, which is the one failure direction a staleness
-  // gate must never have.
-  if (!fileSystemService.existsSync(paths.BATCH_ENGINE_FILE))
-    return [
-      `Batch engine page not found: ${paths.BATCH_ENGINE_FILE} — the batch-engine checks cannot run`,
-    ]
-  const cliConfig = JSON.parse(fileSystemService.readFileSync(paths.CLI_CONFIG)) as {
-    asset_registries: Record<string, { targets: { path: string }[] }>
-  }
-  const doc = fileSystemService.readFileSync(paths.BATCH_ENGINE_FILE)
-  return [
-    ...checkBatchEnginePaths(cliConfig.asset_registries, doc),
-    ...checkBatchEngineAgents(readAgentFrontmatter(paths.AGENTS_DIR), doc),
-  ]
 }
 
 /**
@@ -1326,16 +1213,6 @@ export function listTargetsSampleErrors(paths: { CLI_CONFIG: string; DOCS_DIR: s
     asset_registries,
     files.map(f => ({ rel: f.rel, content: fileSystemService.readFileSync(f.file) })),
   )
-}
-
-/**
- * Checks 2b + 2d — everything derived from `apps/pair-cli/config.json`: the batch-engine
- * asset paths, and the three docs pages that print `pair-cli install --list-targets` output.
- */
-function cliConfigDerivedErrors(
-  paths: Parameters<typeof batchEngineErrors>[0] & Parameters<typeof listTargetsSampleErrors>[0],
-): string[] {
-  return [...batchEngineErrors(paths), ...listTargetsSampleErrors(paths)]
 }
 
 /**
@@ -1486,7 +1363,7 @@ export function runAllChecks(
   // header's own date was not also bumped in the same commit, which the content checks above
   // already catch independently)
   const catalog = fileSystemService.readFileSync(paths.CATALOG_FILE)
-  errors.push(...cliConfigDerivedErrors(paths), ...catalogErrors(catalog, allSkills, SKILLS_DIR))
+  errors.push(...listTargetsSampleErrors(paths), ...catalogErrors(catalog, allSkills, SKILLS_DIR))
 
   // Checks 3 & 4: CLI command anchors + tutorial references; 6: planned-capability markers
   const docs = docsFiles.map(file => ({

@@ -1,4 +1,3 @@
 [
-  "apps/pair-cli/src/commands/run/card-entry-prepare.test.ts:21:  // @ts-expect-error \u2014 an untyped .mjs shipped as a skill script",
-  "apps/pair-cli/src/commands/run/cycle.test.ts:621:      // @ts-expect-error \u2014 `merge` is not a recognised collaborator; the loop's own type has none."
+  "apps/pair-cli/src/commands/run/cycle.test.ts:621:      // @ts-expect-error — `merge` is not a recognised collaborator; the loop's own type has none."
 ]

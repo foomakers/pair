@@ -1295,21 +1295,6 @@ export async function handleWorkflowBatch(
   return driveBatch(input, unscoped ? { ...plan, excluded: [] } : plan)
 }
 
-function legacyCycleRequested(config: RunCommandConfig): boolean {
-  return [
-    config.dispatch?.pr,
-    config.profile,
-    config.workflowConfig,
-    config.autonomy,
-    config.autonomous,
-    config.eligibilityFilter,
-    config.approveIneligible,
-    config.dispatch?.tagsObserved,
-    config.dispatch?.rounds,
-    config.runSnapshot,
-  ].some(Boolean)
-}
-
 type Routing = Pick<BatchRequest, 'config' | 'services'> & { main: string; flags: Filter }
 
 function configuredWorkflow(
@@ -1432,7 +1417,6 @@ export async function handleMappedWorkflow(
   services: Services,
 ): Promise<number | undefined> {
   const card = config.dispatch?.card
-  if (legacyCycleRequested(config)) return undefined
   const { fs } = services
   const cwd = workflowCwd(config, services)
   const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config

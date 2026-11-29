@@ -48,10 +48,9 @@
 - `$BASE_URL/docs/concepts/skills`
 - `$BASE_URL/docs/concepts/tag-driven-gates`
 
-**Process Lifecycle** (13 pages):
+**Process Lifecycle** (12 pages):
 
 - `$BASE_URL/docs/process-lifecycle`
-- `$BASE_URL/docs/process-lifecycle/delivery-cycle`
 - `$BASE_URL/docs/process-lifecycle/delivery-workflow`
 - `$BASE_URL/docs/process-lifecycle/shipped-workflows`
 - `$BASE_URL/docs/process-lifecycle/lifecycle-modes`
@@ -159,11 +158,10 @@
 - `$BASE_URL/docs/tutorials/share-ai-artifacts`
 - `$BASE_URL/docs/tutorials/team-setup`
 
-**Contributing** (8 pages):
+**Contributing** (7 pages):
 
 - `$BASE_URL/docs/contributing`
 - `$BASE_URL/docs/contributing/architecture`
-- `$BASE_URL/docs/contributing/batch-engine-internals`
 - `$BASE_URL/docs/contributing/development-setup`
 - `$BASE_URL/docs/contributing/release-process`
 - `$BASE_URL/docs/contributing/writing-guidelines`
@@ -172,13 +170,13 @@
 
 ### Expected Result
 
-- All 117 URLs return HTTP 200
+- All 115 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 117 pages
+- Total: 115 pages
 
 ---
 

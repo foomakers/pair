@@ -8,7 +8,7 @@ import { sessionCard, sessionPrHead, sessionPrLabels } from '../worktree/session
 import { riskTagFamily } from './risk-tag-family'
 import { readOptional } from './session-files'
 import { hostSteps } from './host-steps'
-import { cycleScripts, isSafeText, readAdoption, type Project } from './session-project'
+import { workflowScripts, isSafeText, readAdoption, type Project } from './session-project'
 import { assignCard, runWorkflowOperation, type HostOperation } from './workflow-facts'
 
 type HostInput = Pick<Parameters<typeof hostSteps>[0], 'reply' | 'onPark'> & {
@@ -101,7 +101,7 @@ export function sessionHost(
   { worktree, steps, reply, onPark }: HostInput,
 ): WorkflowHost {
   if (worktree === undefined) throw new Error('invalid-lease: missing worktree')
-  const scripts = cycleScripts(project)
+  const scripts = workflowScripts(project)
   const { main } = project
   const { card } = identityOf(run)
   const adoption = readAdoption(project)

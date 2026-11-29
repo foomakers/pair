@@ -22,7 +22,6 @@ beforeAll(() => {
     '.skills/capability/workflow',
     '.skills/capability/estimate',
     '.skills/process/refine-story',
-    '.skills/workflow/cycle',
     '.skills/workflow/run',
     '.skills/next',
   ]) {
@@ -536,7 +535,7 @@ steps:
     expect(link && resolve(dirname(runSkill), link)).toBe(script(root))
     const facts = runner(
       root,
-      join(root, target, `${prefix}-workflow-cycle/scripts/workflow-facts.mjs`),
+      join(root, target, `${prefix}-capability-workflow/scripts/workflow-facts.mjs`),
     )
     const preview = {
       steps: [

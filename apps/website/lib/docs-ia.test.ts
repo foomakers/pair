@@ -65,7 +65,6 @@ const SPINE = [
   'process-lifecycle/refinement-workflow.mdx',
   'process-lifecycle/delivery-workflow.mdx',
   'process-lifecycle/shipped-workflows.mdx',
-  'process-lifecycle/delivery-cycle.mdx',
   'process-lifecycle/lifecycle-modes.mdx',
   'process-lifecycle/skill-layers.mdx',
   'process-lifecycle/tag-driven-automation.mdx',
@@ -99,7 +98,6 @@ describe('AC53: Process Lifecycle is a 5-part spine under the process-lifecycle 
       'refinement-workflow',
       'delivery-workflow',
       'shipped-workflows',
-      'delivery-cycle',
       'lifecycle-modes',
       'skill-layers',
       'tag-driven-automation',
@@ -312,11 +310,8 @@ describe('AC57: Concepts lists itself; glossary; reference moves', () => {
     expect(exists('reference/cli/workflows.mdx')).toBe(false)
     expect(read('reference/cli/examples.mdx')).toMatch(/^## Monorepo/m)
     expect(exists('reference/batch-engine.mdx')).toBe(false)
-    const internals = read('contributing/batch-engine-internals.mdx')
-    expect(meta('contributing/meta.json')).toContain('batch-engine-internals')
-    expect(internals).not.toMatch(/US-\d+/)
-    expect(internals).not.toMatch(/\bS1[12]\b/)
-    expect(internals).toMatch(/^## Related/m)
+    expect(exists('contributing/batch-engine-internals.mdx')).toBe(false)
+    expect(meta('contributing/meta.json')).not.toContain('batch-engine-internals')
   })
 })
 

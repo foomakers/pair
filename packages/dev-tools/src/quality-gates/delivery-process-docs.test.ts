@@ -29,7 +29,6 @@ describe('delivery process docs (#646 AC-D)', () => {
     [GUIDE, 'treats the refusal as stale'],
     [GUIDE, 'Spent ⇒ `needs-human: <reason>`'],
     [GUIDE, 'the stage ends `failed-<step>`'],
-    ['packages/knowledge-hub/dataset/.skills/workflow/red-spec/SKILL.md', 'once a human clears it'],
   ])('%s no longer states %s', (file, phrase) => {
     expect(read(file)).not.toContain(phrase)
   })

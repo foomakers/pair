@@ -595,7 +595,6 @@
 - [pi](.pair/knowledge/guidelines/technical-standards/ai-development/agent-harness/pi.md)
 - [AI Development Tools](.pair/knowledge/guidelines/technical-standards/ai-development/ai-tools.md)
 - [AI Development Documentation Standards](.pair/knowledge/guidelines/technical-standards/ai-development/documentation-standards.md)
-- [Macro-Phase Modes](.pair/knowledge/guidelines/technical-standards/ai-development/macro-phase-modes.md)
 - [Model Context Protocol (MCP) Integration](.pair/knowledge/guidelines/technical-standards/ai-development/mcp-integration.md)
 - [Process Profiles](.pair/knowledge/guidelines/technical-standards/ai-development/process-profiles.md)
 - [Shrink Discipline](.pair/knowledge/guidelines/technical-standards/ai-development/shrink-discipline.md)

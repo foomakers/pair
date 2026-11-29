@@ -56,7 +56,6 @@ CI_TESTS=(
   "update-minor-fixes.sh"
   "inspect-commands.sh"
   "run-card.sh"
-  "cycle-hooks.sh"
   "runner-outcomes.sh"
 )
 

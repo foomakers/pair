@@ -25,8 +25,10 @@ const docsRedirects = [
   ['/docs/developer-journey/iteration', '/docs/process-lifecycle/phases/iteration'],
   ['/docs/developer-journey/execution', '/docs/process-lifecycle/phases/execution'],
   ['/docs/developer-journey/:path*', '/docs/process-lifecycle/:path*'],
-  ['/docs/reference/delivery-cycle', '/docs/process-lifecycle/delivery-cycle'],
-  ['/docs/reference/batch-engine', '/docs/contributing/batch-engine-internals'],
+  ['/docs/reference/delivery-cycle', '/docs/process-lifecycle/delivery-workflow'],
+  ['/docs/reference/batch-engine', '/docs/process-lifecycle/delivery-workflow'],
+  ['/docs/process-lifecycle/delivery-cycle', '/docs/process-lifecycle/delivery-workflow'],
+  ['/docs/contributing/batch-engine-internals', '/docs/process-lifecycle/delivery-workflow'],
   ['/docs/reference/cli/workflows', '/docs/reference/cli/examples'],
   // #552 increment 6: Customization dissolved into Guides, Reference and Concepts
   ['/docs/customization', '/docs/guides'],

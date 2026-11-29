@@ -28,7 +28,7 @@ import {
 
 const repo = join(__dirname, '../../..')
 const script = '.claude/skills/pair-capability-workflow/scripts/workflow.mjs'
-const cycle = '.claude/skills/pair-workflow-cycle/scripts'
+const workflowRuntime = '.claude/skills/pair-capability-workflow/scripts'
 const workflowFile = '.pair/adoption/tech/workflows/quick.yaml'
 const configFile = '.pair/adoption/tech/configurations/mine.yaml'
 const adoptionFile = '.pair/adoption/tech/way-of-working.md'
@@ -129,7 +129,7 @@ beforeAll(() => {
         `${directory}/${skill}/SKILL.md`,
         `---\nname: ${skill}\ndescription: Fixture skill\n---\n`,
       )
-  cpSync(join(repo, cycle), join(main, cycle), { recursive: true })
+  cpSync(join(repo, workflowRuntime), join(main, workflowRuntime), { recursive: true })
   const control = '.claude/skills/pair-next/control-state.mjs'
   mkdirSync(dirname(join(main, control)), { recursive: true })
   cpSync(join(repo, control), join(main, control))
@@ -1386,7 +1386,7 @@ const approvalStep = `  consent:
 function installCodeHost(permission: 'read' | 'write', prBranch = branch) {
   write(adoptionFile, `${filesystemPm}\n## Git Workflow\n\n- \`code-host\`: \`fixture-code\`\n`)
   write(
-    `${cycle}/host/fixture-code.mjs`,
+    `${workflowRuntime}/host/fixture-code.mjs`,
     `import { readFileSync, writeFileSync } from 'node:fs'
 import { defineAdapter, REQUIRED_METHODS } from './adapter-kit.mjs'
 
@@ -1944,11 +1944,12 @@ describe('R754-06: redirected cycle with explicit Codex skills', () => {
         .replace('pair-fixture-draft', 'team-pair-fixture-draft')
         .replace('pair-fixture-discuss', 'fixture-discuss'),
     )
-    cpSync(join(main, cycle), join(main, target, 'team-workflow-cycle/scripts'), {
+    cpSync(join(main, workflowRuntime), join(main, target, 'team-capability-workflow/scripts'), {
       recursive: true,
     })
     rmSync(join(main, '.claude/skills/pair-fixture-draft'), { recursive: true })
-    rmSync(join(main, cycle), { recursive: true })
+    for (const name of ['workflow-facts.mjs', 'worktree.mjs'])
+      rmSync(join(main, workflowRuntime, name))
   })
 
   it('validates the workflow through the shipped CLI', () => {

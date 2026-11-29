@@ -1,14 +1,14 @@
 {
   "base": "a453ad7f5996d73d87b8bd61c78b16dd43c26e2b",
   "scanned": 1086,
-  "files": 339,
-  "distinctContents": 304,
+  "files": 263,
+  "distinctContents": 261,
   "dispositionCounts": {
-    "standalone-script": 18,
-    "os-guarantee": 36,
+    "standalone-script": 31,
+    "os-guarantee": 34,
     "type-contract": 13,
-    "in-flight-churn": 169,
-    "repo-contract": 102,
+    "in-flight-churn": 95,
+    "repo-contract": 89,
     "boundary-adapter": 1
   },
   "limits": [
@@ -17,6 +17,299 @@
     "excludes node_modules, dist, build, .next, coverage"
   ],
   "rows": [
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-audit.mjs",
+      "hash": "298a872e0b9d1a93c71e3b2c57d71fe19e89ed88145d4fbef53d93ed7019231c",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-audit.mjs",
+      "sourceSymbols": [
+        "appendFileSync",
+        "existsSync",
+        "readdirSync",
+        "readFileSync",
+        "realpathSync",
+        "statSync"
+      ],
+      "observedOperations": [
+        "appendFileSync",
+        "existsSync",
+        "readdirSync",
+        "readFileSync",
+        "realpathSync",
+        "statSync"
+      ],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-event.mjs",
+      "hash": "d8b5f9f33eb16f5ba6295be69cdadc38880a3ece79902ce17e9696cac810e725",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 6
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-event.mjs",
+      "sourceSymbols": ["existsSync", "readFileSync", "realpathSync"],
+      "observedOperations": ["existsSync", "readFileSync", "realpathSync"],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-transition.mjs",
+      "hash": "de4b38e6d3e8f2424e54e1de1b2fc9afa2214326f2220fde2290797fe46a9e1a",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-transition.mjs",
+      "sourceSymbols": ["existsSync", "readFileSync", "realpathSync"],
+      "observedOperations": ["existsSync", "readFileSync", "realpathSync"],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/card-facts.mjs",
+      "hash": "850c9963092244354ceae6a389326e2bfb09a68dcecc3d06aa0dc2c16e74f465",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/card-facts.mjs",
+      "sourceSymbols": ["readFileSync"],
+      "observedOperations": ["readFileSync"],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/close-story.mjs",
+      "hash": "d29b420a24d132ad86504725f4a2eb0345d3bd8bc51376eb913080965573343a",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/close-story.mjs",
+      "sourceSymbols": ["existsSync", "readFileSync", "rmSync"],
+      "observedOperations": ["existsSync", "readFileSync", "rmSync"],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/adapter-kit.mjs",
+      "hash": "1d9769beb412a3e997258623de297aa268d49bfd7901d2883f2816d45255d843",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 18
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/adapter-kit.mjs",
+      "sourceSymbols": ["existsSync", "readFileSync"],
+      "observedOperations": ["existsSync", "readFileSync"],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/azure-devops.mjs",
+      "hash": "c48c788ce54c936bd98f9045f1bf6a57833ee1ddfd5ab093b0e466ffc06e9ef1",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 32
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/azure-devops.mjs",
+      "sourceSymbols": ["mkdtempSync", "rmSync", "writeFileSync"],
+      "observedOperations": ["mkdtempSync", "rmSync", "writeFileSync"],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/filesystem.mjs",
+      "hash": "7a9158ebd957470603358ce6034460b59b56642109f77bce15c3805160ded528",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 17
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/filesystem.mjs",
+      "sourceSymbols": [
+        "existsSync",
+        "mkdirSync",
+        "readdirSync",
+        "readFileSync",
+        "renameSync",
+        "statSync",
+        "writeFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "mkdirSync",
+        "readdirSync",
+        "readFileSync",
+        "renameSync",
+        "statSync",
+        "writeFileSync"
+      ],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/index.mjs",
+      "hash": "3f00f3ee37966d54dc42d48575937024e8ce7791f24f2891357947ab59bea0b2",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 23
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/index.mjs",
+      "sourceSymbols": [
+        "existsSync",
+        "mkdirSync",
+        "readdirSync",
+        "readFileSync",
+        "realpathSync",
+        "renameSync",
+        "writeFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "mkdirSync",
+        "readdirSync",
+        "readFileSync",
+        "realpathSync",
+        "renameSync",
+        "writeFileSync"
+      ],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/pr-comment.mjs",
+      "hash": "fa99722c89def5fe92068646bdd7467ec252406a0be5bd98a7f0258d6118293d",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 28
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/pr-comment.mjs",
+      "sourceSymbols": ["readFileSync", "realpathSync"],
+      "observedOperations": ["readFileSync", "realpathSync"],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/pr-state.mjs",
+      "hash": "6e8281b82a08402d7475bcc39083bf8142267eb95f0769a23487ab2c9ca13d97",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 30
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/pr-state.mjs",
+      "sourceSymbols": ["realpathSync", "readFileSync", "existsSync"],
+      "observedOperations": ["realpathSync", "readFileSync", "existsSync"],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/run-guard.mjs",
+      "hash": "11f8bc360db0db11c2051d92c9b10d0a27ab163b9b9c6bf7aa8646c284de4433",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 3
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/run-guard.mjs",
+      "sourceSymbols": ["readdirSync", "readFileSync"],
+      "observedOperations": ["readdirSync", "readFileSync"],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/worktree.mjs",
+      "hash": "c47674f220158d2ccac230ce44ee79f930200116556f4530f5ba942c1b06f786",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 3
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/worktree.mjs",
+      "sourceSymbols": ["existsSync", "mkdirSync", "readFileSync", "realpathSync"],
+      "observedOperations": ["existsSync", "mkdirSync", "readFileSync", "realpathSync"],
+      "operationConsumer": "Runs from the installed workflow skill via Node.",
+      "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
+      "decision": "Keep the exact path as an installed-script boundary.",
+      "testCategory": "real-filesystem-boundary"
+    },
     {
       "path": "apps/pair-cli/scripts/postbuild.js",
       "hash": "88c3fd783babe44e88ddd26e1dfe2ec1792b4bcb5a5805410c597387273ce028",
@@ -255,54 +548,6 @@
       "testCategory": "real subprocess and lock integration"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/autonomy-card-entry.test.ts",
-      "hash": "e3ed5be50a2c18f8034c5d5a97f24b7778ca9cf06be342a3b161a1f0c51a0af2",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/autonomy-card-entry.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/autonomy-legacy-parity.test.ts",
-      "hash": "1cc87c88f257a7f4262455df28b9de10172497a95c74da5916604cef664f488f",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/autonomy-legacy-parity.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/autonomy-parity.test.ts",
-      "hash": "4d2a1106906e06c09f94881a43decef7a4be7f0ce64084d7ceb96e75461d705c",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/autonomy-parity.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/autonomy-policy.ts",
       "hash": "e4c2b46b0a436a68c5132f6c53f34ad74cdd963f8783a49cdcfd3491e5fb67e5",
       "dependencies": [
@@ -330,38 +575,6 @@
       ],
       "disposition": "in-flight-churn",
       "producer": "apps/pair-cli/src/commands/run/autonomy-relay.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/autonomy-selection.test.ts",
-      "hash": "e3017dcee06835196090ac5cb8b680b62d0608fc84c6a5e6fad1cc286d4dfb4b",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/autonomy-selection.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/card-entry-prepare.test.ts",
-      "hash": "d600e701992c736387781b3e9d8c8e440a797dff7c490b77cd5d3eea7b10b9c1",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/card-entry-prepare.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
@@ -575,22 +788,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/cycle-agents-sync-wiring.test.ts",
-      "hash": "f114618deb012a244d1e9a83ddd729815a1272e67e97d2ebc95b370790b913b9",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/cycle-agents-sync-wiring.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/cycle-blocking-policy-relay.test.ts",
       "hash": "624fa2762e0c79a681c3e185a38002868e439f18e536bf1be2053be996900485",
       "dependencies": [
@@ -719,22 +916,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/cycle-hooks-executor.test.ts",
-      "hash": "ac62732ddd4a89387b3e49751cf322977bb41a9fc194b08b86c8d244654e2140",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/cycle-hooks-executor.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/cycle-hooks-output-transport.test.ts",
       "hash": "dd9c47bf2bf19aecfb9b027b19e7bcee9e5400ed6e0045969282343a70f0c579",
       "dependencies": [
@@ -831,38 +1012,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/cycle-merge-stage-2.test.ts",
-      "hash": "d57a3900c16e1afaa454b2e626dfef8e99e3e8aa37bd33fd3452b20ed053f003",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/cycle-merge-stage-2.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/cycle-merge-stage-3.test.ts",
-      "hash": "45e8e46dd3f2cf4ab8767cb400dbfbacdc659011b1136685cd71f2af873f522f",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/cycle-merge-stage-3.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/cycle-merge-stage-lib.ts",
       "hash": "8bf7c74531ec94dfc5e6c533d8a3f9c326617f662d4ed2ea8107b8b176355ec8",
       "dependencies": [
@@ -890,22 +1039,6 @@
       ],
       "disposition": "in-flight-churn",
       "producer": "apps/pair-cli/src/commands/run/cycle-profile-docs.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/cycle-profile-entry.test.ts",
-      "hash": "b52aa6b47e4c727c11573b722233f823b561ab35538ca0c3b8f014710e04a1bd",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 6
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/cycle-profile-entry.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
@@ -1087,38 +1220,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/dor-fallback-eligibility.test.ts",
-      "hash": "b99b75ac07bb903db78149a274b39c1d2375fbcebce46952c35af96916a4e2c0",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 3
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/dor-fallback-eligibility.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/dor-fallback-routing.test.ts",
-      "hash": "cb32db155316e4506d33dee3e7f8d7bd65050cef2ee78163009c6e806744085d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/dor-fallback-routing.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/early-signal-601.test.ts",
       "hash": "17434c630c1e99da319c6bd0a53da88ac33a8d158fe5ed9fa517d363422eeff9",
       "dependencies": [
@@ -1165,22 +1266,6 @@
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/handler.ts",
-      "hash": "870d9a805e04a9266a948c8b2e07df42283d2e9e337c62a509181b4431190ef1",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/handler.ts",
-      "reason": "Create the real lock directory before acquiring operating-system locks.",
-      "decision": "Keep this exact execution boundary covered by the host recovery regression tests.",
-      "testCategory": "real subprocess and lock integration"
     },
     {
       "path": "apps/pair-cli/src/commands/run/host-entry-cli-601.test.ts",
@@ -1455,22 +1540,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/profile-stages-617.test.ts",
-      "hash": "a64eab1f89ff36706ca40205860e36c331da52c2ff68cf3a93fade1f6faab1af",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/profile-stages-617.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/routing-purity.test.ts",
       "hash": "e302a51fc9f62f46fc911d743b48f82933738bac2ffad283d998b724b05d024e",
       "dependencies": [
@@ -1704,24 +1773,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/telemetry-card-supersede.test.ts",
-      "dependencies": [],
-      "reason": "File is in the declared Scope Limit zone being rewritten by in-flight cards.",
-      "decision": "Registered, not migrated here (issue #621 Scope Limit).",
-      "testCategory": "root-guard",
-      "disposition": "in-flight-churn",
-      "hash": "45f100ce255000b2d468979fc38bae62366e058893d436c1a8ba8b6abc21a22d"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/telemetry-manual.test.ts",
-      "dependencies": [],
-      "reason": "File is in the declared Scope Limit zone being rewritten by in-flight cards.",
-      "decision": "Registered, not migrated here (issue #621 Scope Limit).",
-      "testCategory": "root-guard",
-      "disposition": "in-flight-churn",
-      "hash": "ec22c6c78b36f1728df2bdd2ac7f524e48db6d611a7b3d16ee08319efbb9d2d2"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/telemetry-policy.test.ts",
       "hash": "eaee20e28777aeb91bbb49459adf32725023a73a6066a336c361d3a9a2df18ad",
       "dependencies": [
@@ -1898,22 +1949,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/workflow-profile.test.ts",
-      "hash": "b3fcbdbd59b9cf579e5dff08431e1a94f3a94a830f7c8041abb341beb6f7e3ff",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/workflow-profile.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/working-cleanup.test.ts",
       "hash": "f60346fb151874295d7a5844c93d01630b3024c49eaad4e2dc73f7ba3488f297",
       "dependencies": [
@@ -1960,16 +1995,6 @@
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/telemetry/telemetry.test.ts",
-      "dependencies": [],
-      "disposition": "repo-contract",
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract",
-      "hash": "729da1cea9ddf0cbed7cb5cc5b4fc96dc6d62cdba0458ad72ea9b987947d4f1b"
     },
     {
       "path": "apps/pair-cli/src/commands/tokens/tokens.acceptance.test.ts",
@@ -2986,923 +3011,6 @@
       "operationConsumer": "readFileSync/realpathSync for template and body limits; consumed by the published skill"
     },
     {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/contract-phase/scripts/ensure-contract.mjs",
-      "hash": "f8a676507672e0de3d64b478b6f196069fe4e202f17902d75e5069b856bc01e6",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 42
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/contract-phase/scripts/ensure-contract.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/autonomy-policy.mjs",
-      "hash": "973bf1e383ba425bcd26a4462f5411a9119195e867fd47b84f53c8486a81d51d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 19
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/autonomy-policy.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/blocking-severities.mjs",
-      "hash": "1751482a4c4f08e60ab9d53df7abf9bf9e46ca41603fb7625a9c90b473f4f348",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 16
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/blocking-severities.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/board-audit.mjs",
-      "hash": "298a872e0b9d1a93c71e3b2c57d71fe19e89ed88145d4fbef53d93ed7019231c",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/board-audit.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/board-event.mjs",
-      "hash": "d8b5f9f33eb16f5ba6295be69cdadc38880a3ece79902ce17e9696cac810e725",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 6
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/board-event.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/board-transition.mjs",
-      "hash": "de4b38e6d3e8f2424e54e1de1b2fc9afa2214326f2220fde2290797fe46a9e1a",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/board-transition.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-dispatch.mjs",
-      "hash": "f8a437122cfdc08003ea1c90c9b417a555bae318521fe43e1dcb1c02737a79b6",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 23
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-dispatch.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-hooks.mjs",
-      "hash": "96f44ff174fd6f86506ebcf56d2c328d583df5699b32b7f599530ce5898ff3ec",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 22
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-hooks.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-merge.mjs",
-      "hash": "0a515a4d26d8e4c0681d2ed8c7855c0713dc7c7d035142bad6c65f122f117296",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 39
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-merge.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-prepare.mjs",
-      "hash": "bf30815085cbceb76128855039302e6ce33dc14c6e376c4da2e89073f75b39c1",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 21
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-prepare.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-state.mjs",
-      "hash": "6a3479def3a52ce7263b03a0f1bae6923b294d7298080bc6f9daec6227c82353",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 86
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-state.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/adapter-kit.mjs",
-      "hash": "6d38c8ff3f2410c8face745687845b37c576cb5e293f781ed32c431b601bc7dc",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 18
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/adapter-kit.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/azure-devops.mjs",
-      "hash": "f2550c667fe18e4eacd505cd6a8fc59ff21fdb197a966bbdae78f711e4fa08c1",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 32
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/azure-devops.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/filesystem.mjs",
-      "hash": "10c78418aee85e1579ade986ee4f92d2fa5555ebcbdb75380a1689d672342201",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 17
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/filesystem.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/index.mjs",
-      "hash": "3f00f3ee37966d54dc42d48575937024e8ce7791f24f2891357947ab59bea0b2",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 23
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/index.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/loop-workflow-dispatch.mjs",
-      "hash": "cdcdb48e51974f0692a34be6aed63ac35d650042fc78862c42a46346ef123284",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 1
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/loop-workflow-dispatch.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/pi-bridge.mjs",
-      "hash": "570106ee6a0bdc9b2f1df199ef27af6913d0251a58dfbd6ef785cd17f19a50a0",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 33
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/pi-bridge.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/run-guard.mjs",
-      "hash": "11f8bc360db0db11c2051d92c9b10d0a27ab163b9b9c6bf7aa8646c284de4433",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 3
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/run-guard.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/workflow-profile.mjs",
-      "hash": "844d7ab3c03d8a2201c1009414b8f904cb9cf6a91068c15ae3befa92d30dcdcd",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 12
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/workflow-profile.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/green-fix/scripts/autonomy-policy.mjs",
-      "hash": "973bf1e383ba425bcd26a4462f5411a9119195e867fd47b84f53c8486a81d51d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 19
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/autonomy-policy.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/green-fix/scripts/cycle-state.mjs",
-      "hash": "6a3479def3a52ce7263b03a0f1bae6923b294d7298080bc6f9daec6227c82353",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 86
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-state.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/green-fix/scripts/host/adapter-kit.mjs",
-      "hash": "6d38c8ff3f2410c8face745687845b37c576cb5e293f781ed32c431b601bc7dc",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 18
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/adapter-kit.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/green-fix/scripts/host/azure-devops.mjs",
-      "hash": "f2550c667fe18e4eacd505cd6a8fc59ff21fdb197a966bbdae78f711e4fa08c1",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 32
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/azure-devops.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/green-fix/scripts/host/filesystem.mjs",
-      "hash": "10c78418aee85e1579ade986ee4f92d2fa5555ebcbdb75380a1689d672342201",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 17
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/filesystem.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/green-fix/scripts/host/index.mjs",
-      "hash": "3f00f3ee37966d54dc42d48575937024e8ce7791f24f2891357947ab59bea0b2",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 23
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/index.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/green-fix/scripts/pr-comment.mjs",
-      "hash": "fa99722c89def5fe92068646bdd7467ec252406a0be5bd98a7f0258d6118293d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 28
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/green-fix/scripts/pr-comment.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/implement-phase/scripts/autonomy-policy.mjs",
-      "hash": "973bf1e383ba425bcd26a4462f5411a9119195e867fd47b84f53c8486a81d51d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 19
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/autonomy-policy.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/implement-phase/scripts/cycle-state.mjs",
-      "hash": "6a3479def3a52ce7263b03a0f1bae6923b294d7298080bc6f9daec6227c82353",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 86
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-state.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/implement-phase/scripts/host/adapter-kit.mjs",
-      "hash": "6d38c8ff3f2410c8face745687845b37c576cb5e293f781ed32c431b601bc7dc",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 18
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/adapter-kit.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/implement-phase/scripts/host/azure-devops.mjs",
-      "hash": "f2550c667fe18e4eacd505cd6a8fc59ff21fdb197a966bbdae78f711e4fa08c1",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 32
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/azure-devops.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/implement-phase/scripts/host/filesystem.mjs",
-      "hash": "10c78418aee85e1579ade986ee4f92d2fa5555ebcbdb75380a1689d672342201",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 17
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/filesystem.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/implement-phase/scripts/host/index.mjs",
-      "hash": "3f00f3ee37966d54dc42d48575937024e8ce7791f24f2891357947ab59bea0b2",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 23
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/index.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-spec/scripts/autonomy-policy.mjs",
-      "hash": "973bf1e383ba425bcd26a4462f5411a9119195e867fd47b84f53c8486a81d51d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 19
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/autonomy-policy.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-spec/scripts/cycle-state.mjs",
-      "hash": "6a3479def3a52ce7263b03a0f1bae6923b294d7298080bc6f9daec6227c82353",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 86
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-state.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-spec/scripts/host/adapter-kit.mjs",
-      "hash": "6d38c8ff3f2410c8face745687845b37c576cb5e293f781ed32c431b601bc7dc",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 18
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/adapter-kit.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-spec/scripts/host/azure-devops.mjs",
-      "hash": "f2550c667fe18e4eacd505cd6a8fc59ff21fdb197a966bbdae78f711e4fa08c1",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 32
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/azure-devops.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-spec/scripts/host/filesystem.mjs",
-      "hash": "10c78418aee85e1579ade986ee4f92d2fa5555ebcbdb75380a1689d672342201",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 17
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/filesystem.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-spec/scripts/host/index.mjs",
-      "hash": "3f00f3ee37966d54dc42d48575937024e8ce7791f24f2891357947ab59bea0b2",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 23
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/index.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-verify/scripts/autonomy-policy.mjs",
-      "hash": "973bf1e383ba425bcd26a4462f5411a9119195e867fd47b84f53c8486a81d51d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 19
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/autonomy-policy.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-verify/scripts/cycle-state.mjs",
-      "hash": "6a3479def3a52ce7263b03a0f1bae6923b294d7298080bc6f9daec6227c82353",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 86
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-state.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-verify/scripts/host/adapter-kit.mjs",
-      "hash": "6d38c8ff3f2410c8face745687845b37c576cb5e293f781ed32c431b601bc7dc",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 18
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/adapter-kit.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-verify/scripts/host/azure-devops.mjs",
-      "hash": "f2550c667fe18e4eacd505cd6a8fc59ff21fdb197a966bbdae78f711e4fa08c1",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 32
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/azure-devops.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-verify/scripts/host/filesystem.mjs",
-      "hash": "10c78418aee85e1579ade986ee4f92d2fa5555ebcbdb75380a1689d672342201",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 17
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/filesystem.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-verify/scripts/host/index.mjs",
-      "hash": "3f00f3ee37966d54dc42d48575937024e8ce7791f24f2891357947ab59bea0b2",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 23
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/index.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/red-verify/scripts/red-snapshot.mjs",
-      "hash": "3995f7e9868b8a14cf34a2acbbafbc690c6f11ef90deb5113fd8c5a135c8e309",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 42
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/red-verify/scripts/red-snapshot.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/autonomy-policy.mjs",
-      "hash": "973bf1e383ba425bcd26a4462f5411a9119195e867fd47b84f53c8486a81d51d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 19
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/autonomy-policy.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/cycle-metrics.mjs",
-      "hash": "fe269b5c04a7cfe547143e5b45441a25b715dc10220a17aa8671029d4edd3a76",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 22
-        },
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 1046
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/cycle-metrics.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/cycle-runtime.mjs",
-      "hash": "5ef7972c59e0f58cd9d29477faa5142dfb96320dcf7b70004426382efeba9fac",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 53
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/cycle-runtime.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/cycle-state.mjs",
-      "hash": "6a3479def3a52ce7263b03a0f1bae6923b294d7298080bc6f9daec6227c82353",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 86
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/cycle-state.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/host/adapter-kit.mjs",
-      "hash": "6d38c8ff3f2410c8face745687845b37c576cb5e293f781ed32c431b601bc7dc",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 18
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/adapter-kit.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/host/azure-devops.mjs",
-      "hash": "f2550c667fe18e4eacd505cd6a8fc59ff21fdb197a966bbdae78f711e4fa08c1",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 32
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/azure-devops.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/host/filesystem.mjs",
-      "hash": "10c78418aee85e1579ade986ee4f92d2fa5555ebcbdb75380a1689d672342201",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 17
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/filesystem.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/host/index.mjs",
-      "hash": "3f00f3ee37966d54dc42d48575937024e8ce7791f24f2891357947ab59bea0b2",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 23
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts/host/index.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/pr-comment.mjs",
-      "hash": "fa99722c89def5fe92068646bdd7467ec252406a0be5bd98a7f0258d6118293d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 28
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/green-fix/scripts/pr-comment.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/pr-state.mjs",
-      "hash": "6e8281b82a08402d7475bcc39083bf8142267eb95f0769a23487ab2c9ca13d97",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 30
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/pr-state.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/red-snapshot.mjs",
-      "hash": "3995f7e9868b8a14cf34a2acbbafbc690c6f11ef90deb5113fd8c5a135c8e309",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 42
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/workflow/red-verify/scripts/red-snapshot.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/knowledge-hub/dataset/.skills/workflow/review-phase/scripts/word-limits.mjs",
-      "hash": "9210ef7c8bcc78ec533e830d4966740b2f351d553466487a1751f9e91f654f1b",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 8
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "packages/knowledge-hub/dataset/.skills/capability/publish-pr/scripts/word-limits.mjs",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/adoption-informed-generation.test.ts",
       "hash": "d81010a2ae9a54467ea5086148507e9fba87b88a231191c50bd7b190555ca9d1",
       "dependencies": [
@@ -3973,25 +3081,6 @@
       "producer": "packages/knowledge-hub/src/conformance/agents-md.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/analyze-delivery-metrics.test.ts",
-      "hash": "037f8f3dec1b8bf929962a33fd5faa108857f3844b4ab38172a600252c1552dd",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/analyze-delivery-metrics.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -4169,25 +3258,6 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/autonomy-arguments.test.ts",
-      "hash": "9ed85f0ecf3d1db86bbd2a914c263efdfd440664d546f40ea858acba20808891",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/autonomy-arguments.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync"],
-      "observedOperations": ["readFileSync", "readdirSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/bootstrap-classification-delta.test.ts",
       "hash": "8fd3c27925a31fafaaf4f804d8a25b56bda9581465f10877c4be0834fef736bc",
       "dependencies": [
@@ -4340,82 +3410,6 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/cycle-autonomy-active.test.ts",
-      "hash": "9b9a2cba0e61a5b71ae137d3e7ec7f38d14d93c4ccd8231eab9c52713bcc2604",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "packages/knowledge-hub/src/conformance/cycle-autonomy-active.test.ts",
-      "sourceSymbols": ["mkdirSync", "mkdtempSync", "readFileSync", "writeFileSync"],
-      "observedOperations": ["mkdirSync", "mkdtempSync", "readFileSync", "writeFileSync"],
-      "operationConsumer": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
-      "reason": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
-      "decision": "Exact-path exception; out of the story migration scope.",
-      "testCategory": "real-process"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/cycle-hooks-cwd.test.ts",
-      "hash": "5254bdbffcc09fcff5566c0e9914622e9824ee6ed11e36f05b16a30ffca12091",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/cycle-hooks-cwd.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/cycle-hooks-schema.test.ts",
-      "hash": "0feefe913bd63ab9d2064565fdc9fc3717e5945d7b680ff22738e9823b764763",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/cycle-hooks-schema.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/cycle-overview-backlink.test.ts",
-      "hash": "8b0379d1416b3d0f47fc073e185467baba213ba1b05093c913ca899321acea78",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/cycle-overview-backlink.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/dataset-adoption-no-leak.test.ts",
       "hash": "fafa023622e1250d3c3709dd9386d432e865299f659f763c8bc4ebaeaacb0e36",
       "dependencies": [
@@ -4454,25 +3448,6 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/delivery-cycle-process-gaps.test.ts",
-      "hash": "26e5167e9c0cc0131d90c4d657aaead5d4151e55cbd1ebd76801e1fccd04fcf7",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/delivery-cycle-process-gaps.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/delivery-metrics.test.ts",
       "hash": "0c88dafcedf2c93cb17060b7a3f6f3291d0afb462f19fec11341ab45ae3f23ed",
       "dependencies": [
@@ -4484,25 +3459,6 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/delivery-metrics.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/doc-groups.test.ts",
-      "hash": "e670b866e91d9fd7831906a339859aded93d56692f6729ff4cedefc309035b1b",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/doc-groups.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",
@@ -4603,25 +3559,6 @@
       "testCategory": "real-subprocess-integration"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/headless-stage-execution.test.ts",
-      "hash": "f63f57561e57b8c43689da71998dcc5f579f7fb4ec6168dfffaa3d842a10e6a4",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/headless-stage-execution.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/implement-compose-close.test.ts",
       "hash": "729b313335e9dfbbaacc3fbe784abfbf85479f73322da20051bfdfafc611dea5",
       "dependencies": [
@@ -4633,25 +3570,6 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/implement-compose-close.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/implement-phase-fresh-branch.test.ts",
-      "hash": "234877565fb4722d3b9ec3b88be10408b52a68a2a4cf9ee76ec97a9e5295471c",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/implement-phase-fresh-branch.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",
@@ -4677,37 +3595,6 @@
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
       "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/macro-phase-modes.test.ts",
-      "hash": "1a1acda238727866fa52233937459c4d396247739c405b4c188df0baa93ab918",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 3
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "packages/knowledge-hub/src/conformance/macro-phase-modes.test.ts",
-      "sourceSymbols": [
-        "existsSync",
-        "mkdtempSync",
-        "readFileSync",
-        "readdirSync",
-        "writeFileSync"
-      ],
-      "observedOperations": [
-        "existsSync",
-        "mkdtempSync",
-        "readFileSync",
-        "readdirSync",
-        "writeFileSync"
-      ],
-      "operationConsumer": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
-      "reason": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
-      "decision": "Exact-path exception; out of the story migration scope.",
-      "testCategory": "real-process"
     },
     {
       "path": "packages/knowledge-hub/src/conformance/mirror-realign-asset.test.ts",
@@ -4797,25 +3684,6 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/pair-assistant-install-footprint.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/pair-next-autonomy-selection.test.ts",
-      "hash": "3523f5690538644006dca9df0301cd338a341721dfe9fde87836a8010ee81806",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/pair-next-autonomy-selection.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",
@@ -4995,25 +3863,6 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/review-phase-classifies.test.ts",
-      "hash": "4e3a3d72fb28710b066a919857751e123c27d8d84032b9b7d2dba78c5ce43804",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/review-phase-classifies.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/scoped-context-skills.test.ts",
       "hash": "ba5d1384c51fe3df1cf0595320c4f585cd81e823a201462da9dbdc3f44143a20",
       "dependencies": [
@@ -5126,16 +3975,6 @@
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
       "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/telemetry-card-final-state.test.ts",
-      "dependencies": [],
-      "disposition": "repo-contract",
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract",
-      "hash": "71813e9b90fa0ce9c608343d551dee19e9a08a06a5814d483b8f1ee60adc6a00"
     },
     {
       "path": "packages/knowledge-hub/src/conformance/template-resolution.test.ts",

@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-const REPO = join(__dirname, '../../../..')
 const DATASET = join(__dirname, '../../dataset')
 const OWNER = '.pair/knowledge/guidelines/collaboration/automation/delivery-cycle.md'
 const ANCHOR = 'timeouts-stalls-and-retries-by-surface'
@@ -32,13 +31,6 @@ describe('"Timeouts, stalls and retries by surface" — one owner, referenced ev
       /second writer/,
     ])
       expect(section).toMatch(re)
-  })
-
-  it.each([
-    'apps/website/content/docs/process-lifecycle/delivery-cycle.mdx',
-    'apps/website/content/docs/reference/cli/commands.mdx',
-  ])('%s references the owner section instead of duplicating it', file => {
-    expect(read(join(REPO, file))).toContain(ANCHOR)
   })
 
   it.each(['.pair/knowledge/guidelines/collaboration/automation/automation-policy.md'])(

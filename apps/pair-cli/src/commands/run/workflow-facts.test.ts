@@ -1,12 +1,39 @@
+import { InMemoryFileSystemService } from '@pair/content-ops'
 import { runChecks } from '@pair/workflows'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { workflowFacts, workflowOperation } from './workflow-facts'
+import { workflowFacts, workflowOperation, workflowScripts } from './workflow-facts'
 import { runHostProcess } from './host-process'
 import { approvalPlatform } from './workflow-approval'
 
-const scripts = join(__dirname, '../../../../../.claude/skills/pair-workflow-cycle/scripts')
+const platformRoots = [
+  ['darwin', '/private/var/folders/pair/Project With Spaces'],
+  ['linux', '/tmp/pair/Project With Spaces'],
+] as const
+
+it.each(platformRoots)(
+  'locates installed workflow scripts under a redirected %s project path',
+  (_, root) => {
+    const target = '.agents/team skills'
+    const installed = join(root, target, 'team-capability-workflow/scripts')
+    const fs = new InMemoryFileSystemService(
+      {
+        [join(root, '.pair/.skill-name-map.json')]: JSON.stringify({
+          version: 1,
+          targets: [target],
+          skills: { workflow: 'team-capability-workflow' },
+        }),
+        [join(installed, 'workflow-facts.mjs')]: '',
+      },
+      root,
+      root,
+    )
+    expect(workflowScripts(fs, { asset_registries: {} }, root)).toBe(installed)
+  },
+)
+
+const scripts = join(__dirname, '../../../../../.claude/skills/pair-capability-workflow/scripts')
 const sha = 'a'.repeat(40)
 const dir = '/project'
 const adoptionPath = join(dir, '.pair/adoption/tech/way-of-working.md')
@@ -155,7 +182,8 @@ beforeEach(() => {
       process.argv = [bin, ...args]
       process.exitCode = 0
       vi.resetModules()
-      const script = '../../../../../.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs'
+      const script =
+        '../../../../../.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs'
       await import(script)
       return {
         status: Number(process.exitCode),
