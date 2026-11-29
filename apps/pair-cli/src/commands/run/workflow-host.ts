@@ -715,6 +715,8 @@ function supervisorHistory(services: Services, path: string): unknown[] {
     .map(line => JSON.parse(line) as unknown)
 }
 
+const supervisorTools = ['retry', 'continue', 'wait', 'kill', 'park', 'ask-human']
+
 function supervisorMcpArgs(
   engine: EngineDefinition,
   endpoint: { path: string; capability: string },
@@ -731,9 +733,7 @@ function supervisorMcpArgs(
   if (engine.id === 'claude')
     return [
       '--allowedTools',
-      ['retry', 'continue', 'wait', 'kill', 'park', 'ask-human']
-        .map(name => `mcp__pair-supervisor__${name}`)
-        .join(','),
+      supervisorTools.map(name => `mcp__pair-supervisor__${name}`).join(','),
       '--mcp-config',
       JSON.stringify({ mcpServers: { 'pair-supervisor': server } }),
     ]
@@ -742,6 +742,10 @@ function supervisorMcpArgs(
     `mcp_servers.pair-supervisor.command=${JSON.stringify(server.command)}`,
     '-c',
     `mcp_servers.pair-supervisor.args=${JSON.stringify(server.args)}`,
+    '-c',
+    `mcp_servers.pair-supervisor.enabled_tools=${JSON.stringify(supervisorTools)}`,
+    '-c',
+    'mcp_servers.pair-supervisor.default_tools_approval_mode="approve"',
   ]
 }
 
