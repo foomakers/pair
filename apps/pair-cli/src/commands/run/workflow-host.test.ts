@@ -911,37 +911,62 @@ ${steps}
     expect(states('wait-crash')['implement']).toBe('ok')
   })
 
-  it('#737 F-737-09 replays an acknowledged kill after the state write fails', async () => {
-    setup()
-    const write = fs.writeFile.bind(fs)
-    let acknowledged = false
-    let calls = 0
-    const interrupted = vi.spyOn(fs, 'writeFile').mockImplementation(async (path, content) => {
-      if (acknowledged && String(path).endsWith('state.json.tmp'))
-        throw new Error('interrupted before state commit')
-      await write(path, content)
-    })
-    const over: Partial<WorkflowHostDependencies> = {
-      runIteration: async input => {
-        calls++
-        if (calls === 1) input.onEvent?.({ type: 'result', subtype: 'success', result: blocked })
-        else if (calls === 2) {
-          const response = await callRetry(input, 'claude', 'kill', { note: 'stop' })
-          expect(response?.result.content[0]?.text).toBe('applied')
-          acknowledged = true
-        } else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
-        return { outcome: 'success', detail: 'terminal event: success' }
-      },
-    }
-    await run(['quick'], {}, { runId: 'kill-interrupted' }, over).catch(() => undefined)
-    interrupted.mockRestore()
-    expect(acknowledged).toBe(true)
-    await run(['quick'], {}, { runId: 'kill-interrupted' }, over)
-    await run(['quick'], {}, { runId: 'kill-interrupted' }, over)
+  it.each(['step', 'loop'])(
+    '#737 F-737-09 replays an acknowledged kill after the %s state write fails',
+    async target => {
+      setup()
+      if (target === 'loop')
+        write(
+          '.pair/adoption/tech/workflows/quick.yaml',
+          `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [exhausted] }
+steps:
+  rounds:
+    kind: loop
+    until: work
+    max: 1
+    escalate: { exhausted: continue }
+    steps:
+      work: { kind: implement }
+  later: { kind: implement }
+`,
+        )
+      const writeFile = fs.writeFile.bind(fs)
+      let acknowledged = false
+      let calls = 0
+      const interrupted = vi.spyOn(fs, 'writeFile').mockImplementation(async (path, content) => {
+        if (acknowledged && String(path).endsWith('state.json.tmp'))
+          throw new Error('interrupted before state commit')
+        await writeFile(path, content)
+      })
+      const over: Partial<WorkflowHostDependencies> = {
+        runIteration: async input => {
+          calls++
+          if (calls === 1)
+            input.onEvent?.({
+              type: 'result',
+              subtype: 'success',
+              result: target === 'loop' ? fenced({ status: 'failed', summary: 'failed' }) : blocked,
+            })
+          else if (calls === 2) {
+            const response = await callRetry(input, 'claude', 'kill', { note: 'stop' })
+            expect(response?.result.content[0]?.text).toBe('applied')
+            acknowledged = true
+          } else input.onEvent?.({ type: 'result', subtype: 'success', result: IMPLEMENTED })
+          return { outcome: 'success', detail: 'terminal event: success' }
+        },
+      }
+      await run(['quick'], {}, { runId: 'kill-interrupted' }, over).catch(() => undefined)
+      interrupted.mockRestore()
+      expect(acknowledged).toBe(true)
+      await run(['quick'], {}, { runId: 'kill-interrupted' }, over)
+      await run(['quick'], {}, { runId: 'kill-interrupted' }, over)
 
-    expect(calls).toBe(2)
-    expect(states('kill-interrupted')['implement']).toBe('failed')
-  })
+      expect(calls).toBe(2)
+      expect(states('kill-interrupted')[target === 'loop' ? 'rounds' : 'implement']).toBe('failed')
+    },
+  )
 
   it('#737 AC-3 keeps a killed run stopped on resume', async () => {
     setup()
