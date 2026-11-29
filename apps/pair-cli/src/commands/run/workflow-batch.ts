@@ -1,5 +1,6 @@
 import { createHash } from 'crypto'
 import { dirname, join, resolve } from 'path'
+import { createInterface } from 'node:readline/promises'
 import {
   chooseWorkflow,
   ENGINE_CREDITS_EXHAUSTED,
@@ -7,8 +8,12 @@ import {
   completedRun,
   dependencyGraph,
   effectiveSelection,
+  effectiveConfiguration,
+  FROZEN_WORKFLOW,
+  parseWorkflow,
   matches,
   orderCards,
+  stoppedApproval,
   stoppedLoop,
   type CardSelection,
   type Filter,
@@ -18,7 +23,9 @@ import { loadConfigWithOverrides } from '#config'
 import { MACROSTATES } from './card-readiness'
 import { mainCheckoutOrCwd } from './cycle-wiring'
 import { isInterrupted, whileInterruptible } from './interrupt'
-import { runPool, type PoolInput } from './parallel'
+import { runPool, type PoolInput } from './workflow-pool'
+import { availableWorkflowNames, checkWorkflow, locateWorkflow } from './workflow-source'
+import { formatError } from '@pair/workflows'
 import { inPooledCard } from './pooled-card'
 import { createConsoleSink, routeConsoleTo, type ConsoleSink } from './run-renderer'
 import { acquireRunLock } from './run-lock'
@@ -142,6 +149,8 @@ type ExternalDependencies = {
   readClosed: NonNullable<WorkflowSelection['readClosed']>
   readMerged?: WorkflowSelection['readMerged']
   onClosed?: (id: string) => void
+  keepWaiting?: (id: string) => boolean
+  retained?: (id: string) => boolean
 }
 
 function watchExternalDependencies(
@@ -149,20 +158,29 @@ function watchExternalDependencies(
   external: ExternalDependencies,
 ) {
   const closed = new Set<string>()
+  const closedUnmerged = new Set<string>()
   const open = (id: string) => (deps.outside(id) ?? []).filter(dep => !closed.has(dep))
   const refsFor = (id: string) => [...open(id), ...deps.blocked(id).filter(deps.isSettled)]
   const ids = () => [...new Set(deps.pending().flatMap(refsFor))]
+  const retained = (id: string) => deps.isSelected(id) || external.retained?.(id) === true
+  const markUnmerged = (selected: string[], merged: readonly string[]) => {
+    for (const id of selected) if (!merged.includes(id)) closedUnmerged.add(id)
+  }
   return {
     open,
     intervalMs: external.intervalMs,
-    needed: () => ids().length > 0,
+    needed: () =>
+      ids().some(id =>
+        deps.isSelected(id) ? (external.keepWaiting?.(id) ?? true) : !closedUnmerged.has(id),
+      ),
     refresh: async () => {
       const refs = ids()
       if (refs.length === 0) return
       const closedCards = await external.readClosed(refs).catch(() => [])
-      const selected = closedCards.filter(deps.isSelected)
+      const selected = closedCards.filter(retained)
       const merged = selected.length ? await external.readMerged?.(selected).catch(() => []) : []
-      const resolved = [...closedCards.filter(id => !deps.isSelected(id)), ...(merged ?? [])]
+      const resolved = [...closedCards.filter(id => !retained(id)), ...(merged ?? [])]
+      markUnmerged(selected, merged ?? [])
       for (const id of resolved) {
         closed.add(id)
         if (deps.close(id)) external.onClosed?.(id)
@@ -170,6 +188,28 @@ function watchExternalDependencies(
       if (resolved.length > 0) await deps.afterCompletion()
     },
   }
+}
+
+function keepWaiting(
+  prior: Map<string, BatchOutcome>,
+  polling?: PoolInput<never, BatchOutcome>['polling'],
+) {
+  return (id: string) => {
+    const result = prior.get(id)
+    return result === undefined || (polling?.keepsAlive?.(result) ?? true)
+  }
+}
+
+function makeExternal(
+  deps: ReturnType<typeof trackDependencies>,
+  external: ExternalDependencies | undefined,
+  prior: Map<string, BatchOutcome>,
+  polling?: PoolInput<never, BatchOutcome>['polling'],
+) {
+  return (
+    external &&
+    watchExternalDependencies(deps, { ...external, keepWaiting: keepWaiting(prior, polling) })
+  )
 }
 
 export async function scheduleWorkflowCards<T extends Schedulable>(
@@ -186,7 +226,7 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
   const { limit, polling } = options
   dependencyGraph(cards)
   const deps = trackDependencies(cards, prior, options.refreshDependencies)
-  const external = options.external && watchExternalDependencies(deps, options.external)
+  const external = makeExternal(deps, options.external, prior, polling)
   if (external) await external.refresh()
   const blocked = (id: string) => [...deps.blocked(id), ...(external?.open(id) ?? [])]
   await runPool<T, BatchOutcome>({
@@ -270,7 +310,8 @@ interface Plan {
   readonly readClosed: WorkflowSelection['readClosed']
   readonly readMerged: WorkflowSelection['readMerged']
   readonly readDependencies: WorkflowSelection['readDependencies']
-  readonly members: ReadonlyMap<string, string>
+  readonly members: ReadonlyMap<string, readonly string[]>
+  readonly retained: (id: string) => boolean
 }
 
 type BatchRequest = { config: RunCommandConfig; request: RunWorkflowBatch; services: Services }
@@ -304,17 +345,20 @@ function summaryDirectory(
   return join(runs, `${workflow}-selection-${scope}`)
 }
 
-function completedFromSummary(fs: Services['fs'], summary: string): Set<string> {
-  if (!fs.existsSync(summary)) return new Set()
+function priorFromSummary(fs: Services['fs'], summary: string): BatchOutcome[] {
+  if (!fs.existsSync(summary)) return []
   try {
     const saved = JSON.parse(fs.readFileSync(summary)) as { cards: BatchOutcome[] }
-    return new Set(saved.cards.filter(isCompleted).map(card => card.id))
+    return saved.cards
   } catch {
-    return new Set()
+    return []
   }
 }
 
 const memberPath = (members: string, id: string) => join(members, `card-${encodeURIComponent(id)}`)
+
+const hasMember = (fs: Services['fs'], dir: string, id: string) =>
+  fs.existsSync(memberPath(join(dir, 'members'), id))
 
 type Selection = ReturnType<typeof effectiveSelection>
 
@@ -326,7 +370,7 @@ function selectionOutcome(
   const { id } = card
   const error = card.error ?? (pastStatus ? undefined : selectionBoardError(card, selection))
   if (error !== undefined) return { id, outcome: 'failed', reason: error }
-  // Only a completed member of this selection can bypass its original status filter.
+  // A member retains its original status eligibility while its batch is unfinished.
   const accepts: Selection['accepts'] = pastStatus
     ? facts => selection.accepts(facts) || selection.needsStatus(facts)
     : selection.accepts
@@ -405,73 +449,371 @@ function batchConfiguration(
   }
 }
 
-function selectionScope(
-  { request, services: { fs } }: BatchRequest,
-  { main, workflow: { name: workflow, select } }: BatchDefinition,
-  configured: CardSelection | undefined,
-  flags: Filter,
+function retainedMember(
+  fs: Services['fs'],
+  run: SelectionRun,
+  {
+    id,
+    workflow,
+    member,
+    completed,
+  }: { id: string; workflow: string; member: string; completed: boolean },
+): boolean {
+  return (
+    savedRunState({ card: id, restart: false }, run.dir, fs)?.workflow.name === workflow &&
+    (completed || fs.existsSync(member))
+  )
+}
+
+function historicalWorkflow(
+  fs: Services['fs'],
+  id: string,
+  workflow: string,
+  { root, dir }: { root: string; dir: string },
 ) {
-  const runs = join(main, '.pair/working/runs')
-  const directoryOf = (scope: ReturnType<typeof selectedStatus>) =>
-    summaryDirectory(request, runs, workflow, scope)
-  const directory = directoryOf(selectedStatus(select, configured, flags))
-  const summary = join(directory, 'summary.json')
-  const members = new Map<string, string>()
-  const completed = completedFromSummary(fs, summary)
+  try {
+    const saved = savedWorkflow({ card: id, restart: false }, root, fs)
+    return saved?.state.workflow.name === workflow ? saved.workflow : undefined
+  } catch (error) {
+    if (root === dir) throw error
+    const source = join(root, FROZEN_WORKFLOW)
+    try {
+      return fs.existsSync(source)
+        ? parseWorkflow(fs.readFileSync(source), join(root, `${workflow}.yaml`), true).workflow
+        : undefined
+    } catch {
+      return undefined
+    }
+  }
+}
+
+function priorSelection(
+  input: BatchRequest,
+  definition: BatchDefinition,
+  flags: Filter,
+  workflowOnly = false,
+) {
+  const { request, services } = input
+  const {
+    main,
+    workflow: { name: workflow },
+  } = definition
   const runId = batchRunId(request, workflow)
-  const runOf = (id: string) =>
-    request.restart ? undefined : { files: fs, dir: join(runs, runId(id)), workflow, main }
-  const stateFor = ({ id, error }: WorkflowCard, cardSelection: CardSelection | undefined) => {
-    const scope = selectedStatus(select, cardSelection, flags)
-    const memberDirectory = scope && directoryOf(scope)
+  return (id: string) => {
+    const dir = join(main, '.pair/working/runs', runId(id))
+    const saved = savedWorkflow({ card: id, restart: false }, dir, services.fs)
+    if (saved?.state.workflow.name !== workflow) return undefined
+    const archive = join(dir, 'archive')
+    const roots = !services.fs.existsSync(archive)
+      ? [dir]
+      : [dir, ...services.fs.readdirSync(archive).map(entry => join(archive, entry.name))]
+    return roots.flatMap(root => {
+      const historical = historicalWorkflow(services.fs, id, workflow, { root, dir })
+      if (historical?.name !== workflow) return []
+      const history = join(root, 'configuration-history')
+      const dirs =
+        workflowOnly || !services.fs.existsSync(history)
+          ? [root]
+          : [root, ...services.fs.readdirSync(history).map(entry => join(history, entry.name))]
+      return dirs.flatMap(path => {
+        try {
+          return [
+            selectedStatus(
+              historical.select,
+              workflowOnly
+                ? undefined
+                : effectiveConfiguration({ files: services.fs, dir: path })?.select,
+              flags,
+            ),
+          ]
+        } catch (error) {
+          if (path === dir) throw error
+          return []
+        }
+      })
+    })
+  }
+}
+
+type MemberStateContext = {
+  fs: Services['fs']
+  main: string
+  workflow: string
+  runs: string
+  directory: string
+  stableDirectory: string
+  directoryOf: (scope: ReturnType<typeof selectedStatus>) => string
+  members: Map<string, readonly string[]>
+  completed: Set<string>
+  runId: (id: string) => string
+  runOf: (id: string) => SelectionRun | undefined
+  legacySelection: (id: string) => ReturnType<typeof selectedStatus>[] | undefined
+  previousSelection: (id: string) => ReturnType<typeof selectedStatus>[] | undefined
+  select: CardSelection | undefined
+  flags: Filter
+}
+
+function historicalMemberPaths(
+  id: string,
+  directoryOf: MemberStateContext['directoryOf'],
+  selections: MemberStateContext['previousSelection'][],
+) {
+  return selections.flatMap(get =>
+    (get(id) ?? []).map(scope => memberPath(join(directoryOf(scope), 'members'), id)),
+  )
+}
+
+const priorScope = (
+  closed: boolean | undefined,
+  selections: ReturnType<MemberStateContext['previousSelection']>,
+) => (closed ? selections?.[0] : undefined)
+
+function memberState({
+  fs,
+  main,
+  workflow,
+  runs,
+  directory,
+  stableDirectory,
+  directoryOf,
+  members,
+  completed,
+  runId,
+  runOf,
+  previousSelection,
+  legacySelection,
+  select,
+  flags,
+}: MemberStateContext) {
+  return ({ id, error, closed }: WorkflowCard, cardSelection: CardSelection | undefined) => {
+    const scope =
+      priorScope(closed, previousSelection(id)) ?? selectedStatus(select, cardSelection, flags)
+    const memberDirectory = directoryOf(scope)
     const member = memberDirectory && memberPath(join(memberDirectory, 'members'), id)
-    if (member !== undefined) members.set(id, member)
+    const commonMember = memberPath(join(directory, 'members'), id)
+    const stableMember = memberPath(join(stableDirectory, 'members'), id)
+    if (member !== undefined) members.set(id, [member, commonMember, stableMember])
     const run = runOf(id)
+    const savedRun = { files: fs, dir: join(runs, runId(id)), workflow, main }
     const done =
       error === undefined && run !== undefined && completedRun(run, { card: id, workflow })
     const pastStatus =
-      done &&
       member !== undefined &&
-      ((memberDirectory === directory && completed.has(id)) || fs.existsSync(member))
+      retainedMember(fs, savedRun, {
+        id,
+        workflow,
+        member:
+          [
+            stableMember,
+            commonMember,
+            member,
+            ...historicalMemberPaths(id, directoryOf, [previousSelection, legacySelection]),
+          ].find(path => fs.existsSync(path)) ?? member,
+        completed: memberDirectory === directory && completed.has(id),
+      })
     return { run, done, pastStatus }
   }
-  return { summary, members, stateFor }
+}
+
+function membershipDirectory(runs: string, selection: string) {
+  return join(runs, selection.slice(runs.length + 1).replace('-selection-', '-membership-'))
+}
+
+function selectionHistory(fs: Services['fs'], summary: string) {
+  const previous = priorFromSummary(fs, summary)
+  return {
+    completed: new Set(previous.filter(isCompleted).map(card => card.id)),
+    parked: new Set(previous.filter(card => card.outcome === 'parked').map(card => card.id)),
+  }
+}
+
+function selectionRun(
+  input: BatchRequest,
+  definition: BatchDefinition,
+  runs: string,
+  runId: (id: string) => string,
+) {
+  return (id: string) =>
+    input.request.restart
+      ? undefined
+      : {
+          files: input.services.fs,
+          dir: join(runs, runId(id)),
+          workflow: definition.workflow.name,
+          main: definition.main,
+        }
+}
+
+function retainedMembers(
+  fs: Services['fs'],
+  directoryOf: MemberStateContext['directoryOf'],
+  dirs: string[],
+  selections: MemberStateContext['previousSelection'][],
+) {
+  return (id: string) =>
+    [...dirs, ...selections.flatMap(get => (get(id) ?? []).map(directoryOf))].some(dir =>
+      hasMember(fs, dir, id),
+    )
+}
+
+function selectionScope(
+  input: BatchRequest,
+  definition: BatchDefinition,
+  configured: CardSelection | undefined,
+  flags: Filter,
+) {
+  const request = input.request
+  const fs = input.services.fs
+  const { name: workflow, select } = definition.workflow
+  const runs = join(definition.main, '.pair/working/runs')
+  const directoryOf = (scope: ReturnType<typeof selectedStatus>) =>
+    summaryDirectory(request, runs, workflow, scope)
+  const directory = directoryOf(selectedStatus(select, configured, flags))
+  const stableDirectory = membershipDirectory(runs, directoryOf(undefined))
+  const summary = join(directory, 'summary.json')
+  const members = new Map<string, readonly string[]>()
+  const { completed, parked } = selectionHistory(fs, summary)
+  const runId = batchRunId(request, workflow)
+  const previousSelection = priorSelection(input, definition, flags)
+  const legacySelection = priorSelection(input, definition, flags, true)
+  const stateFor = memberState({
+    fs,
+    main: definition.main,
+    workflow,
+    runs,
+    directory,
+    stableDirectory,
+    directoryOf,
+    members,
+    completed,
+    runId,
+    runOf: selectionRun(input, definition, runs, runId),
+    previousSelection,
+    legacySelection,
+    select,
+    flags,
+  })
+  return {
+    summary,
+    members,
+    stateFor,
+    parked,
+    retained: retainedMembers(
+      fs,
+      directoryOf,
+      [directory, stableDirectory],
+      [previousSelection, legacySelection],
+    ),
+  }
+}
+
+function restartOutcome(
+  card: WorkflowCard,
+  selection: Selection,
+  state: Parameters<typeof selectionOutcome>[2],
+  retain: boolean,
+): BatchOutcome | undefined {
+  const outcome = selectionOutcome(card, selection, state)
+  if (
+    retain &&
+    outcome?.outcome === 'not-applicable' &&
+    selectionOutcome(card, selection, { ...state, pastStatus: true }) === undefined
+  )
+    return { id: card.id, outcome: 'parked', reason: 'previous run awaits resolution' }
+  return outcome
+}
+
+async function closedMemberOutcomes(
+  cards: readonly WorkflowCard[],
+  parked: Set<string>,
+  stateFor: ReturnType<typeof selectionScope>['stateFor'],
+  {
+    configured,
+    readMerged,
+  }: {
+    configured: (card: WorkflowCard) => CardSelection | undefined
+    readMerged: WorkflowSelection['readMerged']
+  },
+) {
+  const retained = cards.filter(
+    card => card.closed && (parked.has(card.id) || stateFor(card, configured(card)).pastStatus),
+  )
+  const merged = new Set((await readMerged?.(retained.map(card => card.id)).catch(() => [])) ?? [])
+  return new Map(
+    retained.map(card => [
+      card.id,
+      merged.has(card.id)
+        ? { id: card.id, outcome: 'done' as const }
+        : { id: card.id, outcome: 'parked' as const, reason: 'closed without confirmed merge' },
+    ]),
+  )
+}
+
+function readBatchCards(
+  { request, services: { fs, deps } }: BatchRequest,
+  resolved: BatchDefinition,
+) {
+  return (deps.workflow?.readSelection ?? readWorkflowCards)({ fs, ...resolved }, request)
+}
+
+function closedSelection(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  configured: CardSelection | undefined,
+  card: WorkflowCard,
+) {
+  if (!usesTierLabels(resolved, input.request)) return configured
+  const runId = batchRunId(input.request, resolved.workflow.name)
+  return batchConfiguration(input, resolved, runId, card).plan?.configuration.select ?? configured
+}
+
+function closedOptions(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  configured: CardSelection | undefined,
+  readMerged: WorkflowSelection['readMerged'],
+) {
+  return {
+    configured: (card: WorkflowCard) => closedSelection(input, resolved, configured, card),
+    readMerged,
+  }
 }
 
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
-  const {
-    request,
-    services: { fs, deps },
-  } = input
-  const { cards, assignee, readDependencies, readClosed, readMerged } = await (
-    deps.workflow?.readSelection ?? readWorkflowCards
-  )({ fs, ...resolved }, request)
+  const { request } = input
+  const { cards, assignee, readDependencies, readClosed, readMerged } = await readBatchCards(
+    input,
+    resolved,
+  )
   const { name: workflow, select } = resolved.workflow
   const runId = batchRunId(request, workflow)
   const tiered = usesTierLabels(resolved, request)
-  // The fallback also carries batch-wide order and parallelism when it is available.
   const base = tiered ? batchConfiguration(input, resolved, runId).plan : resolved.configuration
   const configured = base?.configuration.select
   const flags = flagsOf(request, assignee)
   const invocationSelection = effectiveSelection(undefined, undefined, flags)
-  const { stateFor, summary, members } = selectionScope(input, resolved, configured, flags)
-  const { order } = effectiveSelection(select, configured)
-  const candidates = selectCards(cards, order, card => {
+  const scope = selectionScope(input, resolved, configured, flags)
+  const { stateFor, summary, members, parked, retained } = scope
+  const options = closedOptions(input, resolved, configured, readMerged)
+  const closed = await closedMemberOutcomes(cards, parked, stateFor, options)
+  const candidates = selectCards(cards, effectiveSelection(select, configured).order, card => {
+    const retained = closed.get(card.id)
+    if (retained) return retained
     let cardSelection = configured
     if (tiered && !card.closed && card.error === undefined) {
       const outcome = batchConfiguration(input, resolved, runId, card)
       if (outcome.errors.length > 0) {
-        // CLI flags still apply when the card's configuration cannot supply a selection.
         const scope = selectionOutcome(card, invocationSelection, stateFor(card, undefined))
         if (scope?.outcome === 'not-applicable') return scope
         return { id: card.id, outcome: 'failed', reason: outcome.errors.join(' · ') }
       }
       cardSelection = outcome.plan?.configuration.select
     }
-    return selectionOutcome(
+    return restartOutcome(
       card,
       effectiveSelection(select, cardSelection, flags),
       stateFor(card, cardSelection),
+      request.restart === true && parked.has(card.id),
     )
   })
   return {
@@ -484,6 +826,7 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
     runId,
     summary,
     members,
+    retained,
   }
 }
 
@@ -507,12 +850,64 @@ function previewBatch(plan: Plan): number {
   return [...plan.prior.values()].some(card => card.outcome === 'failed') ? 1 : 0
 }
 
-function writeSummary(
+function workflowArgument(name: string, quoted: string): [string[], string[]] {
+  return name.startsWith('-') ? [[], ['--', quoted]] : [[quoted], []]
+}
+
+function resumeCommand({ config, request }: BatchRequest): string {
+  const quote = (value: string) =>
+    /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
+  const [before, after] = workflowArgument(request.name, quote(request.name))
+  const args = ['pair-cli', 'run', ...before]
+  const option = (flag: string, value: string | number | undefined) => {
+    if (value !== undefined) args.push(flag, quote(String(value)))
+  }
+  option('--card', request.cards?.join(','))
+  option('--root', request.root)
+  option('--filter', request.filter)
+  option('--assignee', request.assignee)
+  option('--status', request.status)
+  option('--parallel', request.parallel)
+  option('--run-id', request.runId)
+  option('--config', request.config)
+  option('--config-override', request.configOverride)
+  if (request.reconfigure) args.push('--reconfigure')
+  option('--cwd', config.cwd)
+  option('--engine', config.engine)
+  option('--iteration-timeout', config.iterationTimeoutSeconds)
+  option('--idle-timeout', config.idleTimeoutSeconds)
+  if (config.telemetry !== undefined) args.push(config.telemetry ? '--telemetry' : '--no-telemetry')
+  if (config.approveProjectTrust) args.push('--approve-project-trust')
+  if (config.approveIneligible) args.push('--approve-ineligible')
+  if (config.output) args.push(`--${config.output}`)
+  if (config.verbose) args.push('--verbose')
+  if (config.noColor) args.push('--no-color')
+  args.push(...after)
+  return args.join(' ')
+}
+
+function reportApprovalDependencies(
   fs: Services['fs'],
-  summary: string,
+  plan: Plan,
   cards: readonly BatchOutcome[],
-  verbose: boolean,
-): number {
+) {
+  const { summary } = plan
+  const graph = dependencyGraph(plan.selected)
+  for (const parked of cards.filter(card => card.outcome === 'parked')) {
+    const runDir = join(dirname(dirname(summary)), plan.runId(parked.id))
+    const saved = savedWorkflow({ card: parked.id, restart: false }, runDir, fs)
+    if (!saved || !stoppedApproval(saved.workflow, saved.state)) continue
+    const waiting = cards.filter(
+      card => card.outcome === 'waiting' && graph.get(card.id)?.selected.includes(parked.id),
+    ).length
+    if (waiting) console.log(`  ${waiting} cards waiting for the approval of #${parked.id}.`)
+  }
+}
+
+function writeSummary(input: BatchRequest, plan: Plan, cards: readonly BatchOutcome[]): number {
+  const { fs } = input.services
+  const verbose = input.config.verbose === true
+  const { summary } = plan
   const totals: Partial<Record<Outcome, number>> = {}
   for (const result of cards) {
     totals[result.outcome] = (totals[result.outcome] ?? 0) + 1
@@ -520,10 +915,11 @@ function writeSummary(
   }
   fs.mkdirSync(dirname(summary), { recursive: true })
   fs.writeFileSync(summary, `${JSON.stringify({ cards, totals }, null, 2)}\n`)
-  if (verbose) {
-    console.log(`  Summary: ${summary} · ${JSON.stringify(totals)}`)
-    if (totals.waiting || totals.parked)
-      console.log('  Resume parked and waiting cards by repeating this command.')
+  if (verbose) console.log(`  Summary: ${summary} · ${JSON.stringify(totals)}`)
+  reportApprovalDependencies(fs, plan, cards)
+  if (totals.waiting || totals.parked) {
+    console.log('  Resume parked and waiting cards by repeating this command without --restart.')
+    console.log(`  ${resumeCommand(input)}`)
   }
   return totals.failed ? 1 : 0
 }
@@ -722,11 +1118,27 @@ function watchBatchCheckpoints(
     watches.set(runDir, lock.release)
     return true
   }
+  const approval = new WeakMap<BatchOutcome, boolean>()
   const polling: NonNullable<PoolInput<never, BatchOutcome>['polling']> = {
     intervalMs,
     watches: ({ checkpoint, observedCheckpoint }) =>
       checkpoint !== undefined || observedCheckpoint !== undefined,
-    keepsAlive: result => result.checkpoint !== undefined || result.retryWhen !== undefined,
+    keepsAlive: result => {
+      if (result.retryWhen !== undefined) return true
+      if (result.checkpoint === undefined) return false
+      if (!approval.has(result)) {
+        const saved = savedWorkflow(
+          { card: result.id, restart: false },
+          result.checkpoint.runDir,
+          fs,
+        )
+        approval.set(
+          result,
+          saved !== undefined && Boolean(stoppedApproval(saved.workflow, saved.state)),
+        )
+      }
+      return !approval.get(result)
+    },
     refresh: result => refreshCompletedCard(fs, sink, result),
     ready: async result => {
       if (!(await mayRetryCheckpoint(fs, result))) return false
@@ -739,7 +1151,7 @@ function watchBatchCheckpoints(
 }
 
 function schedulingOptions(
-  { limit, readClosed, readMerged, readDependencies }: Plan,
+  { limit, readClosed, readMerged, readDependencies, retained }: Plan,
   polling: NonNullable<PoolInput<never, BatchOutcome>['polling']>,
   intervalMs: number,
   sink: ConsoleSink,
@@ -753,6 +1165,7 @@ function schedulingOptions(
         intervalMs,
         readClosed,
         readMerged,
+        retained,
         onClosed: id => sink.event({ event: 'card-end', card: id, status: 'completed' }),
       } satisfies ExternalDependencies,
     }),
@@ -765,9 +1178,9 @@ async function driveBatch(input: BatchRequest, plan: Plan): Promise<number> {
   const intervalMs = 1000 * checkpointPollSeconds()
   // Save selection membership before a card can advance past its original status filter.
   for (const { id } of selected) {
-    const member = members.get(id)
-    if (member !== undefined && prior.get(id)?.outcome !== 'failed')
-      services.fs.mkdirSync(member, { recursive: true })
+    const paths = members.get(id)
+    if (paths !== undefined && prior.get(id)?.outcome !== 'failed')
+      for (const member of paths) services.fs.mkdirSync(member, { recursive: true })
   }
   const releases = new Set<() => void>()
   const sink = createConsoleSink({
@@ -797,7 +1210,7 @@ async function driveBatch(input: BatchRequest, plan: Plan): Promise<number> {
           ...excluded,
         ]
         renderUnstarted(sink, displayed, cards)
-        return writeSummary(services.fs, plan.summary, cards, config.verbose === true)
+        return writeSummary(input, plan, cards)
       },
     )
   } finally {
@@ -814,6 +1227,48 @@ function checkpointPollSeconds(): number {
       'PAIR_CHECKPOINT_POLL_SECONDS must be a positive integer within the timer range',
     )
   return seconds
+}
+
+async function confirmUnscopedBatch(plan: Awaited<ReturnType<typeof planBatch>>): Promise<boolean> {
+  const cards = plan.selected.filter(card => !plan.prior.has(card.id))
+  console.log('  Selected cards:')
+  for (const card of cards) console.log(`  #${card.id}: ${card.title}`)
+  if (cards.length === 0) return false
+  if (!process.stdin.isTTY) {
+    console.log('  Specify --card, --root or --filter to run without a terminal.')
+    return false
+  }
+  const prompt = createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    if (!/^y(es)?$/i.test((await prompt.question('Run these cards? [y/N] ')).trim())) return false
+  } finally {
+    prompt.close()
+  }
+  return true
+}
+
+async function migratePriorBatch(
+  plan: Awaited<ReturnType<typeof planBatch>>,
+  config: RunCommandConfig,
+  resolved: NonNullable<ReturnType<typeof resolveWorkflowDefinition>>,
+  services: Services,
+) {
+  for (const [id, outcome] of plan.prior) {
+    if (outcome.outcome === 'skipped')
+      await migrateCompletedRunTelemetry(
+        {
+          files: services.fs,
+          dir: join(resolved.main, '.pair/working/runs', plan.runId(id)),
+        },
+        config,
+        resolved,
+        id,
+      )
+  }
+}
+
+function isUnscopedBatch(request: RunWorkflowBatch) {
+  return request.cards === undefined && request.root === undefined && request.filter === undefined
 }
 
 export async function handleWorkflowBatch(
@@ -834,19 +1289,10 @@ export async function handleWorkflowBatch(
     if (card.uncertain) console.log(`  #${card.id}: unparsed dependency: ${card.uncertain}`)
   }
   if (config.dryRun) return previewBatch(plan)
-  for (const [id, outcome] of plan.prior) {
-    if (outcome.outcome === 'skipped')
-      await migrateCompletedRunTelemetry(
-        {
-          files: services.fs,
-          dir: join(resolved.main, '.pair/working/runs', plan.runId(id)),
-        },
-        config,
-        resolved,
-        id,
-      )
-  }
-  return driveBatch(input, plan)
+  const unscoped = isUnscopedBatch(request)
+  if (unscoped && !(await confirmUnscopedBatch(plan))) return 0
+  await migratePriorBatch(plan, config, resolved, services)
+  return driveBatch(input, unscoped ? { ...plan, excluded: [] } : plan)
 }
 
 function legacyCycleRequested(config: RunCommandConfig): boolean {
@@ -855,12 +1301,12 @@ function legacyCycleRequested(config: RunCommandConfig): boolean {
     config.profile,
     config.workflowConfig,
     config.autonomy,
+    config.autonomous,
     config.eligibilityFilter,
     config.approveIneligible,
     config.dispatch?.tagsObserved,
     config.dispatch?.rounds,
     config.runSnapshot,
-    config.cards,
   ].some(Boolean)
 }
 
@@ -921,24 +1367,92 @@ function mappedCard(found: WorkflowCard | undefined, names: string[], routing: R
   return { selected, excluded }
 }
 
+function listAvailableWorkflows(
+  config: RunCommandConfig,
+  services: Services,
+  main: string,
+  card?: string,
+) {
+  const { fs } = services
+  const cwd = workflowCwd(config, services)
+  const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config
+  const available = availableWorkflowNames(fs, main).map(name => {
+    const source = locateWorkflow(fs, { cwd, main }, name)
+    const errors = checkWorkflow(fs, project, { cwd, main }, source).errors
+    return { name, errors }
+  })
+  console.log(
+    `Available workflows:\n${available.map(({ name, errors }) => `  pair run ${name}${card ? ` --card ${card}` : ''}${errors.length ? ` — ${errors.map(formatError).join('; ')}` : ''}`).join('\n')}`,
+  )
+  return 0
+}
+
+function workflowCwd(config: RunCommandConfig, services: Services) {
+  return resolve(config.cwd ?? services.fs.currentWorkingDirectory())
+}
+
+function routeUnnamed(
+  config: RunCommandConfig,
+  services: Services,
+  workflow: unknown,
+  main: string,
+) {
+  if (config.invocation.kind !== 'skill' || config.invocation.name !== undefined) return undefined
+  if (typeof workflow === 'string')
+    return handleWorkflowBatch(
+      config,
+      { name: workflow, restart: false, ...config.scope },
+      services,
+    )
+  return listAvailableWorkflows(config, services, main)
+}
+
+function defaultCardRequest(
+  workflow: string,
+  card: string,
+  found: WorkflowCard | undefined,
+  flags: Filter,
+) {
+  return {
+    name: workflow,
+    card,
+    restart: false,
+    ...(found && { routedCard: found }),
+    selectionFlags: flags,
+  }
+}
+
+function shouldList(workflow: unknown, names: string[]) {
+  return typeof workflow !== 'string' && names.length === 0
+}
+
 /** Explicitly named workflow mappings opt a project into routing a bare card to YAML. */
 export async function handleMappedWorkflow(
   config: RunCommandConfig,
   services: Services,
 ): Promise<number | undefined> {
   const card = config.dispatch?.card
-  if (!card || legacyCycleRequested(config)) return undefined
-  const { fs, deps } = services
-  const cwd = resolve(config.cwd ?? fs.currentWorkingDirectory())
+  if (legacyCycleRequested(config)) return undefined
+  const { fs } = services
+  const cwd = workflowCwd(config, services)
   const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config
+  const defaultWorkflow = project['defaultWorkflow']
+  if (!card) return routeUnnamed(config, services, defaultWorkflow, mainCheckoutOrCwd(cwd))
   const names = mappedNames(project['workflows'] as WorkflowsConfig | undefined)
-  if (names.length === 0) return undefined
   const main = mainCheckoutOrCwd(cwd)
-  const { cards, assignee } = await (deps.workflow?.readSelection ?? readWorkflowCards)(
+  if (shouldList(defaultWorkflow, names))
+    return listAvailableWorkflows(config, services, main, card)
+  const { cards, assignee } = await (services.deps.workflow?.readSelection ?? readWorkflowCards)(
     { fs, project, cwd, main },
     { cards: [card], ...config.scope },
   )
   const flags = flagsOf(config.scope, assignee)
+  if (typeof defaultWorkflow === 'string')
+    return await handleWorkflowRun(
+      config,
+      defaultCardRequest(defaultWorkflow, card, cards[0], flags),
+      services,
+    )
   const { selected, excluded } = mappedCard(cards[0], names, { main, config, services, flags })
   if (selected !== undefined)
     return await handleWorkflowRun(config, { ...selected.request, selectionFlags: flags }, services)
@@ -946,7 +1460,5 @@ export async function handleMappedWorkflow(
     printOutcome({ id: card, outcome: 'not-applicable', reason: 'selection filter' })
     return 0
   }
-  throw new Error(
-    `workflow-not-applicable: no mapped workflow accepts card ${card}; pass a workflow name explicitly`,
-  )
+  return listAvailableWorkflows(config, services, main, card)
 }

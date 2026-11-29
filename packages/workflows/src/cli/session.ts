@@ -716,12 +716,15 @@ async function selectSessionStep(
   let preflightStep: StepLaunch | undefined
   let selected: Awaited<ReturnType<typeof advanceStep>>
   try {
-    selected = await advanceStep(host, run, canStart, { approval: lease.approval?.step, preflight: async step => {
-      if (needsHost(step) || packet(step).uses !== 'pair-capability-align-pr') return
-      preflightStep = step
-      prepared = await prepareSessionAlignment(project, { ...step, uses: packet(step).uses })
-      preflightStep = undefined
-    } })
+    selected = await advanceStep(host, run, canStart, {
+      approval: lease.approval?.step,
+      preflight: async step => {
+        if (needsHost(step) || packet(step).uses !== 'pair-capability-align-pr') return
+        preflightStep = step
+        prepared = await prepareSessionAlignment(project, { ...step, uses: packet(step).uses })
+        preflightStep = undefined
+      },
+    })
   } catch (error) {
     if (preflightStep === undefined) throw error
     const failure = await record(run, preflightStep.id, {
@@ -736,13 +739,20 @@ async function selectSessionStep(
   return { selected, prepared }
 }
 
+function sessionReply({ answer, lease }: AdvanceInput) {
+  const approval = lease.approval
+  return answer !== undefined && approval !== undefined
+    ? { step: approval.step, answer: sessionAnswer(answer), target: approval }
+    : undefined
+}
+
 async function advanceSession(
   input: AdvanceInput,
   steps: ReturnType<typeof addressedSteps>,
   packet: Packet,
   writer: ReturnType<typeof sessionTelemetry>,
 ) {
-  const { project, run, lease, answer } = input
+  const { project, run, lease } = input
   const events: StepEvent[] = []
   let target: ApprovalTarget | undefined
   let runningOnHost = false
@@ -750,15 +760,13 @@ async function advanceSession(
     onPark: approval => {
       target = approval
     },
-    reply:
-      answer !== undefined && lease.approval !== undefined
-        ? { step: lease.approval.step, answer: sessionAnswer(answer), target: lease.approval }
-        : undefined,
+    reply: sessionReply(input),
     worktree: lease.worktree,
     steps,
   })
   host.report = sessionReporter(events, () => runningOnHost)
-  const canStart = (step: StepLaunch) => needsHost(step) || packet(step).settings.engine === lease.engine
+  const canStart = (step: StepLaunch) =>
+    needsHost(step) || packet(step).settings.engine === lease.engine
   const offer = agentDispatch(input, packet, { host, writer, events })
   if (lease.launch !== undefined) return offer(lease.launch, lease.launchStartedAt)
   const selection = await selectSessionStep(input, host, canStart, { packet, events })
@@ -771,7 +779,10 @@ async function advanceSession(
   if (needsHost(step)) {
     runningOnHost = true
     const definition = steps.find(candidate => candidate.id === step.id)
-    return hostStepResponse(await runStep(host, run, step, writer), step, events, { definition, target })
+    return hostStepResponse(await runStep(host, run, step, writer), step, events, {
+      definition,
+      target,
+    })
   }
   return startSessionAgent({
     host,

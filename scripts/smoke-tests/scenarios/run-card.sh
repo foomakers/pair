@@ -42,7 +42,7 @@ install_cycle_skill() {
 install_cycle_skill
 mkdir -p "$MAIN/.claude/agents" "$MAIN/.pair/adoption/tech"
 cp "$REPO_ROOT"/.claude/agents/*.md "$MAIN/.claude/agents/"
-for skill in pair-process-refine-story pair-process-plan-tasks; do
+for skill in pair-process-refine-story pair-process-plan-tasks pair-process-implement; do
   mkdir -p "$MAIN/.claude/skills/$skill" && : >"$MAIN/.claude/skills/$skill/SKILL.md"
 done
 cat >"$MAIN/.pair/adoption/tech/way-of-working.md" <<'EOF'
@@ -115,12 +115,6 @@ spawns() { [ -f "$ENGINE_LOG" ] && wc -l <"$ENGINE_LOG" | tr -d ' ' || echo 0; }
 FAILED=0
 fail() { log_fail "$1"; FAILED=1; }
 
-# ── 1. AC14 via the adopted State Mapping: a Todo card routes to refinement (supervised) ───────
-log_info "Test 1: Todo card (Draft via State Mapping), supervised ⇒ pair-process-refine-story"
-run_pair run --card 11 --max-iterations 1 || fail "supervised Todo card exited non-zero"
-assert_output_contains "board state \`Todo\` ⇒ Draft" || FAILED=1
-grep -q "pair-process-refine-story" "$ENGINE_LOG" 2>/dev/null || fail "no refine-story dispatch recorded"
-
 # ── 2. AC14 amended: unattended runs never start a preparation skill ───────────────────────────
 log_info "Test 2: Todo card, --autonomous ⇒ clean skip, 'needs a human', nothing spawned"
 before="$(spawns)"
@@ -163,116 +157,20 @@ grep -q "/pair-workflow-implement-phase" "$ENGINE_LOG" || fail "the implement st
 if grep -q "/pair-workflow-red-spec" "$ENGINE_LOG"; then fail "a fresh card dispatched a preparation before any code"; fi
 [ -d "$STORY_WT" ] || fail "the story worktree was not created under the script's root"
 
-# ── 4b. #543 AC7: the v0.5.0 run flags, each asserted at its shipped outcome (stub engine, no spawn
-#    that matters). A mismatch with these is a product bug card, never a reason to edit the assertion. ──
-log_info "Test 4b-1: --root --parallel 2 with an empty selection ⇒ clean 'Nothing to do'"
-: >"$ENGINE_LOG"
-run_pair run --root 12 --parallel 2 || fail "--root --parallel 2 exited non-zero"
-assert_output_contains "Requested: --parallel 2" || FAILED=1
-assert_output_contains "Nothing to do: pair-next --root 12 selected no card." || FAILED=1
-
-log_info "Test 4b-1a: real installed pair-next authority selects custom mapped items for --root"
-cp "$MAIN/.pair/adoption/tech/way-of-working.md" "$WORK/original-way-of-working.md"
-mkdir -p "$MAIN/.claude/skills/pair-next"
-cp "$REPO_ROOT/.claude/skills/pair-next/control-state.mjs" "$MAIN/.claude/skills/pair-next/"
-cat > "$MAIN/.pair/adoption/tech/way-of-working.md" <<'EOF'
-## State Mapping
-
-| Board State | Macrostate |
-| --- | --- |
-| Queued | Draft |
-| Approved | Ready |
-| Shipped | Done |
+# US-701 AC-5: named workflows replace the retired loop flags.
+log_info "Test 4b: named workflow validates without launching an engine"
+mkdir -p "$MAIN/.pair/adoption/tech/workflows"
+cat > "$MAIN/.pair/adoption/tech/workflows/smoke.yaml" <<'EOF'
+version: 1
+name: smoke
+steps:
+  implement:
+    kind: implement
 EOF
-card 16 "First story" "Approved" "## Task Breakdown\\n\\n- [ ] **T-1**: build it\\n"
-card 17 "Second story" "Queued" "## Task Breakdown\\n\\n- [ ] **T-1**: build it\\n"
-card 18 "Delivered story" "Shipped" "## Task Breakdown\\n\\n- [ ] **T-1**: done\\n"
-card 19 "Outside story" "Mystery" "## Task Breakdown\\n\\n- [ ] **T-1**: unknown\\n"
-export PAIR_SELECTION_ITEMS="$CARDS" PAIR_SELECTION_TRACE="$WORK/selection.json"
-run_pair run --root 50 --parallel 2 --status Ready --autonomous --until ready || fail "first mapped selection exited non-zero"
-assert_output_contains "#16: completed — exit 0" || FAILED=1
-node -e 'const a=require(process.argv[1]);if(JSON.stringify(a.selected)!==JSON.stringify(["16"])||a.allowed[0]!=="Ready"||!a.observed.find(x=>x.id==="16").state.warnings.length||a.observed.find(x=>x.id==="18").state.macrostate!=="Done"||!a.observed.find(x=>x.id==="19").state.outOfProcess)process.exit(1)' "$WORK/selection.json" || fail "first map, warning, Done or unknown control failed"
-
-cat > "$MAIN/.pair/adoption/tech/way-of-working.md" <<'EOF'
-## State Mapping
-
-| Board State | Macrostate |
-| --- | --- |
-| Backlog | Draft |
-| Qualified | Ready |
-| Delivered | Done |
-EOF
-card 16 "First story" "Backlog" "## Task Breakdown\\n\\n- [ ] **T-1**: build it\\n"
-card 17 "Second story" "Qualified" "## Task Breakdown\\n\\n- [ ] **T-1**: build it\\n"
-card 18 "Delivered story" "Delivered" "## Task Breakdown\\n\\n- [ ] **T-1**: done\\n"
-run_pair run --root 50 --parallel 2 --status Ready --autonomous --until ready || fail "second mapped selection exited non-zero"
-assert_output_contains "#17: completed — exit 0" || FAILED=1
-node -e 'const a=require(process.argv[1]);if(JSON.stringify(a.selected)!==JSON.stringify(["17"])||!a.observed.find(x=>x.id==="17").state.warnings.length)process.exit(1)' "$WORK/selection.json" || fail "second project map did not select its own Ready item"
-
-mkdir -p "$WORK/wrong-project/.claude/skills/pair-next" "$WORK/wrong-project/.pair/adoption/tech"
-cp "$MAIN/.claude/skills/pair-next/control-state.mjs" "$WORK/wrong-project/.claude/skills/pair-next/"
-cp "$WORK/original-way-of-working.md" "$WORK/wrong-project/.pair/adoption/tech/way-of-working.md"
-PAIR_SELECTION_ROOT="$WORK/wrong-project" run_pair run --root 50 --parallel 2 --status Ready --autonomous --until ready || fail "wrong-project mapping control exited non-zero"
-assert_output_contains "Nothing to do: pair-next --root 50 selected no card." || FAILED=1
-node -e 'const a=require(process.argv[1]);if(a.selected.length)process.exit(1)' "$WORK/selection.json" || fail "wrong-project mapping emitted a candidate"
-mv "$MAIN/.claude/skills/pair-next/control-state.mjs" "$WORK/pair-next-control-state.mjs"
-if run_pair run --root 50 --parallel 2 --status Ready --autonomous --until ready; then fail "missing installed selector resolver was accepted"; fi
-assert_output_contains "control-state.mjs" || FAILED=1
-mv "$WORK/pair-next-control-state.mjs" "$MAIN/.claude/skills/pair-next/control-state.mjs"
-unset PAIR_SELECTION_ITEMS PAIR_SELECTION_TRACE
-cp "$WORK/original-way-of-working.md" "$MAIN/.pair/adoption/tech/way-of-working.md"
-
-# --watch never stops on its own while idle (an idle poll never spends the cap): run it in the background, Ctrl-C once it waits.
-watch_until_idle() {
-  # A fresh log: the previous run's "waiting" must never trigger this run's Ctrl-C before it printed anything.
-  ensure_tmp_dir
-  : >"$TMP_DIR/last_cmd_output.log"
-  run_pair "$@" &
-  local job=$! i
-  for i in $(seq 1 240); do grep -q "waiting" "$TMP_DIR/last_cmd_output.log" 2>/dev/null && break; sleep 0.5; done
-  # Ctrl-C until it is gone (a signal sent before the process exists is lost); never a hung scenario.
-  for i in $(seq 1 60); do
-    kill -0 "$job" 2>/dev/null || break
-    pkill -INT -f "run --root 12 .*--watch" 2>/dev/null
-    sleep 0.5
-  done
-  pkill -KILL -f "run --root 12 .*--watch" 2>/dev/null
-  local code=0
-  wait "$job" || code=$?
-  return "$code"
-}
-
-log_info "Test 4b-2: --watch --max-iterations 1, nothing workable ⇒ an idle poll never spends the cap: it waits until Ctrl-C (130)"
-if [ "${PAIR_RED_SPEC_FOREGROUND_ONLY:-}" != "1" ]; then
-  watch_until_idle run --root 12 --parallel 2 --watch --max-iterations 1 && fail "an idle --watch loop stopped on its own"
-  assert_output_contains "waiting" || FAILED=1
-  assert_output_contains "Loop interrupted by SIGINT" || FAILED=1
-fi
-
-log_info "Test 4b-3: --watch without --parallel uses KB default 1; with --card it is refused"
-if [ "${PAIR_RED_SPEC_FOREGROUND_ONLY:-}" != "1" ]; then
-  watch_until_idle run --root 12 --watch --max-iterations 1
-  assert_output_contains "Parallel: 1 (KB default)" || FAILED=1
-fi
-if run_pair run --card 12 --watch --autonomous; then fail "--watch with --card was accepted"; fi
-assert_output_contains "--watch belongs to the loop" || FAILED=1
-
-log_info "Test 4b-4: --until ready stops at the prepare→implement boundary, nothing spawned"
 : >"$ENGINE_LOG"
-run_pair run --card 12 --autonomous --until ready || fail "--until ready exited non-zero"
-assert_output_contains "Cycle status: target-ready" || FAILED=1
-[ "$(spawns)" = "0" ] || fail "--until ready spawned a stage"
-
-log_info "Test 4b-5: --engine pi without pi installed ⇒ engine-not-located, nothing spawned"
-# hermetic: PATH without any dir holding a `pi`, whatever the host has installed
-OLD_PATH="$PATH"; NOPI=""
-IFS=:; for d in $OLD_PATH; do [ -e "$d/pi" ] || NOPI="$NOPI${NOPI:+:}$d"; done; unset IFS
-PATH="$NOPI"
-if run_pair run --card 12 --autonomous --engine pi; then PATH="$OLD_PATH"; fail "a missing engine was accepted"; fi
-PATH="$OLD_PATH"
-assert_output_contains "Engine 'pi' could not be located" || FAILED=1
-[ "$(spawns)" = "0" ] || fail "a stage was spawned without its engine"
-rm -rf "$MAIN/.pair/working/runs"
+run_pair run smoke --card 12 --dry-run || fail "named workflow dry run failed"
+assert_output_contains "Dry run:" || FAILED=1
+[ "$(spawns)" = "0" ] || fail "dry run spawned an engine"
 
 # ── 5. AC11: the FIRST stage's missing agent definition HALTs agent-definition-missing before any
 #    spawn (the role is checked per packet: a later stage's role is checked when that stage is due) ─

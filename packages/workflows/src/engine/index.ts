@@ -65,6 +65,22 @@ export interface RunDirectory {
   /** Observes explicit escalation and loop exhaustion after the engine saves the outcome. */
   readonly observeOutcome?: (outcome: EngineOutcome) => void
   readonly evaluateUntil?: UntilEvaluator
+  readonly supervise?: (event: SupervisorEvent) => Promise<unknown>
+}
+
+export interface SupervisorEvent {
+  readonly event: string
+  readonly run: {
+    readonly id: string
+    readonly workflow: string
+    readonly card: string
+    readonly step: string
+    readonly attempt: number
+    readonly round?: number
+  }
+  readonly diagnosis: StepResult
+  readonly answer?: string
+  readonly history: readonly unknown[]
 }
 
 export const STATE_SCHEMA_VERSION = 1
@@ -142,6 +158,7 @@ export interface StepRecord extends StepExecutionIdentity {
   readonly pendingSuccess?: StepResult
   /** Selection status before a Ready transition whose staged result became stale. */
   readonly retryBoardStatus?: string
+  readonly supervisorPrompt?: string
 }
 
 export interface FindingCounts {
@@ -441,7 +458,14 @@ export interface Started {
 async function archive(run: RunDirectory, now: Date): Promise<void> {
   const target = join(run.dir, 'archive', now.toISOString().replace(/[:.]/g, '-'))
   await run.files.mkdir(target, { recursive: true })
-  for (const name of [STATE_FILE, FROZEN_WORKFLOW, FROZEN_CONFIGURATION, TELEMETRY_FILE, 'steps']) {
+  for (const name of [
+    STATE_FILE,
+    FROZEN_WORKFLOW,
+    FROZEN_CONFIGURATION,
+    'configuration-history',
+    TELEMETRY_FILE,
+    'steps',
+  ]) {
     const from = join(run.dir, name)
     if (run.files.existsSync(from)) await run.files.rename(from, join(target, name))
   }
@@ -471,7 +495,14 @@ async function reconfigured(
   state: RunStateFile,
   configuration: NonNullable<StartOptions['configuration']>,
 ): Promise<RunStateFile> {
-  await writeAtomic(run.files, join(run.dir, FROZEN_CONFIGURATION), configuration.text)
+  const current = join(run.dir, FROZEN_CONFIGURATION)
+  if (run.files.existsSync(current)) {
+    const text = run.files.readFileSync(current)
+    const history = join(run.dir, 'configuration-history', hashOf(text))
+    await run.files.mkdir(history, { recursive: true })
+    await writeAtomic(run.files, join(history, FROZEN_CONFIGURATION), text)
+  }
+  await writeAtomic(run.files, current, configuration.text)
   const loops = Object.fromEntries(
     Object.entries(state.loops ?? {}).map(([id, loop]) => {
       const step = frozenWorkflow(run).steps.find(one => one.id === id)
@@ -575,6 +606,7 @@ function settledStatus(
   workflow: Workflow,
   state: RunStateFile,
 ): 'failed' | 'parked' | 'complete' | undefined {
+  if (Object.values(state.steps).some(step => step.reason === 'supervisor-kill')) return 'failed'
   if (processPause(state) !== undefined) return undefined
   const exhausted = stoppedLoop(workflow, state)
   if (exhausted !== undefined) return exhausted.run
@@ -1217,6 +1249,17 @@ function chargeFix(state: RunStateFile, kind: string, loop?: { id: string }) {
   }
 }
 
+const supervisorPromptOf = (saved?: StepRecord) =>
+  saved?.supervisorPrompt ? { supervisorPrompt: saved.supervisorPrompt } : {}
+
+const withSupervisorPrompt = (candidate: StepLaunch, saved?: StepRecord): StepLaunch =>
+  saved?.supervisorPrompt
+    ? {
+        ...candidate,
+        prompt: [candidate.prompt, saved.supervisorPrompt].filter(Boolean).join('\n\n'),
+      }
+    : candidate
+
 async function reserveLaunch(
   run: RunDirectory,
   { state, check }: LaunchContext,
@@ -1225,7 +1268,7 @@ async function reserveLaunch(
 ): Promise<NextLaunch> {
   const { id, kind, attempt, round } = candidate
   const saved = state.steps[id]
-  const launch = { ...candidate, ...interruptedOf(saved) }
+  const launch = withSupervisorPrompt({ ...candidate, ...interruptedOf(saved) }, saved)
   const fault = exhaustedFault(saved, launch.retries)
   if (fault !== undefined)
     return { ready: [{ ...launch, attempt: fault.attempt, exhaustedFault: fault }], run: 'running' }
@@ -1249,6 +1292,7 @@ async function reserveLaunch(
         ...retryBoardStatusOf(launch),
         ...stagedExecutionOf(state.steps[id]),
         ...fallbackOf(saved),
+        ...supervisorPromptOf(saved),
       },
     },
   })
@@ -1506,13 +1550,19 @@ async function checkWhen(
         run.evaluateUntil,
       )
     : { steps: recorded, loops: state.loops }
-  await writeState(run, {
-    ...state,
-    steps: progress.steps,
-    ...(progress.loops !== undefined && { loops: progress.loops }),
-  })
-  observeExhaustion(run, progress)
+  await saveCheckedProgress(run, state, progress)
   return { step: checked }
+}
+
+async function saveCheckedProgress(run: RunDirectory, state: RunStateFile, progress: Progress) {
+  await saveWithSupervisedExhaustion(run, state, progress, () =>
+    writeState(run, {
+      ...state,
+      steps: progress.steps,
+      ...(progress.loops !== undefined && { loops: progress.loops }),
+    }),
+  )
+  observeExhaustion(run, progress)
 }
 
 const assignmentOf = (workflow: Workflow, step: Step, run?: RunDirectory) => {
@@ -1648,6 +1698,37 @@ function observeExhaustion(run: RunDirectory, { exhaustion }: Progress): void {
   if (exhaustion !== undefined) run.observeOutcome?.(exhaustion)
 }
 
+function killedBySupervisor(entry: StepRecord): StepRecord {
+  return { ...entry, state: 'failed', reason: 'supervisor-kill' }
+}
+
+function isSupervisorKill(directive: unknown) {
+  return (
+    !!directive && typeof directive === 'object' && 'do' in directive && directive.do === 'kill'
+  )
+}
+
+async function saveWithSupervisedExhaustion(
+  run: RunDirectory,
+  state: RunStateFile,
+  progress: Progress,
+  persist: () => Promise<void>,
+) {
+  await persist()
+  const { exhaustion } = progress
+  if (!exhaustion) return
+  const { id, reason, summary } = exhaustion
+  const directive = await superviseOutcome(run, { ...state, steps: progress.steps }, id, {
+    result: { status: 'blocked', reason, summary },
+    trigger: 'exhausted',
+  })
+  if (!isSupervisorKill(directive)) return
+  progress.steps[id] = killedBySupervisor(progress.steps[id]!)
+  delete progress.exhaustion
+  const committed = requireState(run)
+  await writeState(run, { ...committed, steps: progress.steps })
+}
+
 function exhaustLoop(
   { state, outer, outputs }: Pick<Advance, 'state' | 'outer' | 'outputs'>,
   { steps, loops }: Progress,
@@ -1665,6 +1746,7 @@ function exhaustLoop(
       ...steps,
       [outerId]: {
         state: 'exhausted',
+        round: loop.round,
         outputs: mergeOutputs(loop.untilResult, state.latest, outputs),
         reason,
         summary,
@@ -1776,12 +1858,16 @@ async function advanceLoop(
   evaluate: UntilEvaluator | undefined,
 ): Promise<Progress> {
   const { outer, child, status } = a
-  const settled = childSettled(child, status)
+  const settled = childSettled(child, recorded[`${outer.id}/${child.id}`]?.state)
   const loops = withLoopResult(a, recorded[`${outer.id}/${child.id}`], settled)
   const progress: Progress = { steps: recorded, loops }
   if (!settled) return progress
   if (child.id === untilStep(outer)) return advanceUntil(a, progress, evaluate)
-  if (status === 'failed' && explicitEscalation(child, status) === undefined)
+  if (
+    status === 'failed' &&
+    recorded[`${outer.id}/${child.id}`]?.state !== 'skipped' &&
+    explicitEscalation(child, status) === undefined
+  )
     return closeRound(a, progress)
   return advanceChild(a, progress)
 }
@@ -1939,6 +2025,7 @@ type RecordOptions = StepExecutionIdentity & {
   readonly invalidatePendingSuccess?: boolean | undefined
   readonly evaluateUntil?: UntilEvaluator
   readonly attempt?: number | undefined
+  readonly recoveredDirective?: unknown
 }
 
 function retryAfter(status: StepStatus, previous?: StepRecord, invalidate?: boolean) {
@@ -1994,6 +2081,54 @@ function observeEscalation(
     })
 }
 
+function supervisorReservation(
+  runId: string,
+  state: RunStateFile,
+  step: string,
+): SupervisorEvent['run'] {
+  const { executions = 1, round } = state.steps[step] ?? {}
+  return {
+    id: runId,
+    workflow: state.workflow.name,
+    card: state.card,
+    step,
+    attempt: executions,
+    ...(round !== undefined && { round }),
+  }
+}
+
+async function superviseOutcome(
+  run: RunDirectory,
+  state: RunStateFile,
+  step: string,
+  { result, trigger = result.status }: { result: StepResult; trigger?: string },
+): Promise<unknown> {
+  const workflow = frozenWorkflow(run)
+  if (!run.supervise || !workflow.supervisor?.on.includes(trigger)) return
+  const path = join(run.dir, 'events.jsonl')
+  const content = run.files.existsSync(path) ? run.files.readFileSync(path) : ''
+  const history: unknown[] = content.trim()
+    ? content
+        .trim()
+        .split('\n')
+        .map(line => JSON.parse(line))
+    : []
+  const event: SupervisorEvent = {
+    event: trigger,
+    run: supervisorReservation(basename(run.dir), state, step),
+    diagnosis: result,
+    history,
+  }
+  await run.files.writeFile(
+    path,
+    `${content}${JSON.stringify({ event: event.event, run: event.run, diagnosis: event.diagnosis })}\n`,
+  )
+  const directive = await run.supervise(event)
+  if (directive !== undefined)
+    await run.files.writeFile(path, `${run.files.readFileSync(path)}${JSON.stringify(directive)}\n`)
+  return directive
+}
+
 function reviewFindingCounts(
   step: Step,
   outputs: Record<string, unknown>,
@@ -2033,6 +2168,100 @@ function reviewOrigins(step: Step, result: StepResult, state: RunStateFile): Ste
       origin: Array.isArray(prior) && prior.some(old => old.id === one.id) ? 'carried' : 'new',
     })),
   }
+}
+
+function supervisorAction(
+  directive: unknown,
+  step: Step,
+): 'retry' | 'continue' | 'park' | 'kill' | undefined {
+  if (typeof directive !== 'object' || directive === null || !('do' in directive)) return
+  if (directive.do === 'continue' && ['review', 'gate', 'approval'].includes(step.kind)) return
+  const actions = {
+    retry: 'retry',
+    continue: 'continue',
+    park: 'park',
+    wait: 'retry',
+    kill: 'kill',
+  } as const
+  return Object.hasOwn(actions, directive.do as PropertyKey)
+    ? actions[directive.do as keyof typeof actions]
+    : undefined
+}
+
+function applySupervisorAction(
+  progress: Progress,
+  stepId: string,
+  entry: StepRecord,
+  { directive, step }: { directive: unknown; step: Step },
+) {
+  const action = supervisorAction(directive, step)
+  if (action)
+    progress.steps[stepId] = {
+      ...entry,
+      state: (
+        { retry: 'pending', park: 'needs-decision', kill: 'failed', continue: 'skipped' } as const
+      )[action],
+      ...(action === 'park' && { summary: 'no answer', reason: 'no-answer' }),
+      ...(action === 'kill' && { reason: 'supervisor-kill' }),
+      ...(action === 'retry' &&
+        typeof directive === 'object' &&
+        directive !== null &&
+        'prompt' in directive &&
+        typeof directive.prompt === 'string' && {
+          supervisorPrompt: directive.prompt,
+        }),
+    }
+  return action
+}
+
+/** Recover a supervisor directive before reopening an interrupted step. */
+export async function recoverSupervisorAction(
+  run: RunDirectory,
+  stepId: string,
+  directive: unknown,
+): Promise<boolean> {
+  const state = requireState(run)
+  const step = addressedSteps(frozenWorkflow(run)).find(candidate => candidate.id === stepId)
+  const entry = state.steps[stepId]
+  if (!step || !entry) return false
+  const progress: Progress = { steps: { ...state.steps }, loops: state.loops }
+  const action = applySupervisorAction(progress, stepId, entry, { directive, step })
+  if (!action || action === 'park') return false
+  await writeState(run, { ...state, steps: progress.steps })
+  return true
+}
+
+function matchesSupervisorRun(
+  run: RunDirectory,
+  state: RunStateFile,
+  identity: SupervisorEvent['run'],
+) {
+  return (
+    identity.card === state.card &&
+    identity.workflow === state.workflow.name &&
+    identity.id === basename(run.dir)
+  )
+}
+
+/** Replay only the reservation for which the host durably accepted the directive. */
+export async function replaySupervisorDirective(
+  run: RunDirectory,
+  event: Pick<SupervisorEvent, 'run' | 'diagnosis'>,
+  directive: unknown,
+): Promise<void> {
+  const { step, attempt, round } = event.run
+  const state = requireState(run)
+  if (!matchesSupervisorRun(run, state, event.run)) return
+  const saved = state.steps[step]
+  if (saved?.state === 'exhausted' && saved.round === round && isSupervisorKill(directive)) {
+    await writeState(run, {
+      ...state,
+      steps: { ...state.steps, [step]: killedBySupervisor(saved) },
+    })
+    return
+  }
+  if (saved?.state !== 'running' || saved.executions !== attempt || saved.round !== round) return
+  await record(run, step, event.diagnosis, { attempt, recoveredDirective: directive })
 }
 
 function recordedProgress(
@@ -2091,6 +2320,25 @@ function applyReturn(
   }
 }
 
+function stopKilledLoop(progress: Progress, action: string | undefined, outer: Step | undefined) {
+  if (action === 'kill' && outer?.kind === 'loop')
+    progress.steps[outer.id] = { state: 'failed', reason: 'supervisor-kill' }
+}
+
+function shouldAdvanceLoop(
+  reason: string | undefined,
+  childId: string | undefined,
+  outer: Step | undefined,
+  action: ReturnType<typeof supervisorAction>,
+) {
+  return (
+    (!action || action === 'continue') &&
+    !pausesForProcess(reason) &&
+    childId !== undefined &&
+    outer?.kind === 'loop'
+  )
+}
+
 const eligibleRiskResult = (kind: KindName, result: StepResult) =>
   result.status === 'ok' ||
   (kind === 'review' && result.status === 'failed' && result['verdict'] === 'changes-requested')
@@ -2138,20 +2386,104 @@ async function classifiedAfterRecord(
   return withClassifiedPrRisk(run, state, outer, { kind, result, reviewTier })
 }
 
+function resultOutputs(outputs: Parameters<typeof fieldsOf>[0], settled: StepResult) {
+  return Object.fromEntries(
+    fieldsOf(outputs)
+      .filter(name => name in settled)
+      .map(name => [name, settled[name]]),
+  )
+}
+
+async function saveRecordedProgress(
+  run: RunDirectory,
+  state: RunStateFile,
+  outer: Step | undefined,
+  data: {
+    kind: { name: KindName }
+    step: Step
+    settled: StepResult
+    progress: Progress
+    options: RecordOptions
+    outputs: StepRecord['outputs']
+    stepId: string
+    round: number | undefined
+    findingCounts: FindingCounts | undefined
+  },
+) {
+  const { kind, settled, progress, options, outputs, stepId, round, findingCounts } = data
+  const updated = await classifiedAfterRecord(run, state, outer, {
+    kind,
+    result: settled,
+    progress,
+    options,
+  })
+  const recorded = recordedProgress(
+    updated,
+    progress,
+    outputs,
+    countsHistory(state, stepId, round, findingCounts),
+  )
+  await writeState(run, applyReturn(frozenWorkflow(run), recorded, data.step, settled))
+}
+
+function isWatchdogStall(previous: StepRecord | undefined, result: StepResult) {
+  const fault = previous?.attempts?.at(-1)
+  return result.status !== 'ok' && fault?.kind === 'idle' && fault.attempt === previous?.executions
+}
+
+async function superviseStep(
+  run: RunDirectory,
+  state: RunStateFile,
+  id: string,
+  { result, recovered }: { result: StepResult; recovered?: unknown },
+) {
+  if (recovered !== undefined) return recovered
+  const trigger =
+    isWatchdogStall(state.steps[id], result) && frozenWorkflow(run).supervisor?.on.includes('stall')
+      ? 'stall'
+      : result.status
+  return superviseOutcome(run, state, id, { result, trigger })
+}
+
+async function saveSupervisedProgress(
+  run: RunDirectory,
+  state: RunStateFile,
+  outer: Step | undefined,
+  outcome: Parameters<typeof saveRecordedProgress>[3],
+) {
+  await saveWithSupervisedExhaustion(run, state, outcome.progress, () =>
+    saveRecordedProgress(run, state, outer, outcome),
+  )
+}
+
+function recordedStepEntry(
+  previous: StepRecord | undefined,
+  options: RecordOptions,
+  {
+    settled,
+    outputs,
+    round,
+    findingCounts,
+  }: Pick<
+    Parameters<typeof saveRecordedProgress>[3],
+    'settled' | 'outputs' | 'round' | 'findingCounts'
+  >,
+) {
+  return {
+    ...recordOf(settled, outputs ?? {}, round, previous),
+    ...(findingCounts !== undefined && { findingCounts }),
+    ...executionOf(previous?.pendingSuccess === undefined ? options : previous),
+    ...fallbackOf(previous),
+    ...retryAfter(settled.status, previous, options.invalidatePendingSuccess),
+  }
+}
+
 /**
  * Records the result of a step: validated against its kind (a result that breaks the contract is
  * recorded `failed`, `invalid-result`), written to `steps/<id>/result.json`, then to `state.json`.
  * `output` is the agent's final message, kept as `steps/<id>/output.log`. The executing host and
  * engine identity go into `state.json`, including when a different host confirms a staged result.
  */
-function resultOutputs(settled: StepResult, kind: (typeof kindByName)[KindName]) {
-  return Object.fromEntries(
-    fieldsOf(kind.outputs)
-      .filter(name => name in settled)
-      .map(name => [name, settled[name]]),
-  )
-}
-
 function validAlignmentHead(settled: StepResult, state: RunStateFile): boolean {
   try {
     const handoff = JSON.parse(settled.handoff ?? '') as Record<string, unknown>
@@ -2181,28 +2513,14 @@ function alignmentResult(step: Step, settled: StepResult, state: RunStateFile): 
   }
 }
 
-function resultEntry({
-  settled,
-  outputs,
-  round,
-  previous,
-  options,
-  findingCounts,
-}: {
-  settled: StepResult
-  outputs: Record<string, unknown>
-  round: number | undefined
-  previous: StepRecord | undefined
-  options: RecordOptions
-  findingCounts: FindingCounts | undefined
-}) {
-  return {
-    ...recordOf(settled, outputs, round, previous),
-    ...(findingCounts !== undefined && { findingCounts }),
-    ...executionOf(previous?.pendingSuccess === undefined ? options : previous),
-    ...fallbackOf(previous),
-    ...retryAfter(settled.status, previous, options.invalidatePendingSuccess),
-  }
+function settledStepResult(
+  step: Step,
+  result: unknown,
+  state: RunStateFile,
+  kind: (typeof kindByName)[KindName],
+): StepResult {
+  const settled = settle(kind, result)
+  return alignmentResult(step, reviewOrigins(step, boundedHandoff(settled), state), state)
 }
 
 export async function record(
@@ -2217,35 +2535,39 @@ export async function record(
   checkAttempt(stepId, previous, options.attempt)
   const { step, outer, childId } = launchable(run, stepId)
   const kind = kindByName[step.kind]
-  const settled = alignmentResult(
-    step,
-    reviewOrigins(step, boundedHandoff(settle(kind, result)), state),
-    state,
-  )
+  const settled = settledStepResult(step, result, state, kind)
   const round = childId === undefined ? undefined : loopRound(state, outer)
   await writeResult(run, resultDir(run, stepId, round), settled, options.output)
-  const { status } = settled
-  const outputs = resultOutputs(settled, kind)
+  const outputs = resultOutputs(kind.outputs, settled)
   const findingCounts = reviewFindingCounts(step, outputs, state)
-  const entry = resultEntry({ settled, outputs, round, previous, options, findingCounts })
+  const entry = recordedStepEntry(previous, options, { settled, outputs, round, findingCounts })
+  const directive = await superviseStep(run, state, stepId, {
+    result: settled,
+    recovered: options.recoveredDirective,
+  })
+  const initial: Progress = { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
+  const action = applySupervisorAction(initial, stepId, entry, { directive, step })
   const progress: Progress =
-    !pausesForProcess(settled.reason) && childId !== undefined && outer?.kind === 'loop'
+    shouldAdvanceLoop(settled.reason, childId, outer, action) && outer?.kind === 'loop'
       ? await advanceLoop(
-          { state, outer, child: step, status, outputs },
-          { ...state.steps, [stepId]: entry },
+          { state, outer, child: step, status: settled.status, outputs },
+          initial.steps,
           options.evaluateUntil ?? run.evaluateUntil,
         )
-      : { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
-  const updated = await classifiedAfterRecord(run, state, outer, {
+      : initial
+  stopKilledLoop(progress, action, outer)
+  await saveSupervisedProgress(run, state, outer, {
     kind,
-    result: settled,
+    step,
+    settled,
     progress,
     options,
+    outputs,
+    stepId,
+    round,
+    findingCounts,
   })
-  const counts = countsHistory(state, stepId, round, findingCounts)
-  const recorded = recordedProgress(updated, progress, outputs, counts)
-  await writeState(run, applyReturn(frozenWorkflow(run), recorded, step, settled))
-  observeEscalation(run, { id: stepId, round }, step, settled)
+  if (!action) observeEscalation(run, { id: stepId, round }, step, settled)
   observeExhaustion(run, progress)
   return settled
 }

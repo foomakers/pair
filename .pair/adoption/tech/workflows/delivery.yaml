@@ -1,6 +1,8 @@
 version: 1
 name: delivery
 description: Implement, review, check, approve and merge one card.
+select:
+  filter: { status: [Ready] }
 aliases:
   build: { effort: medium }
   judge: { effort: medium }

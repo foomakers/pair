@@ -272,9 +272,9 @@ describe('analyze-delivery-metrics — catalog registration (#222)', () => {
     ['dataset', NEXT_DATASET, GUIDE_DATASET],
     ['mirror', NEXT_MIRROR, GUIDE_MIRROR],
   ] as const) {
-    it(`${label} next catalog lists it and states 37 capability / 58 total`, () => {
+    it(`${label} next catalog lists it and states 38 capability / 58 total`, () => {
       expect(next).toMatch(/analyze-delivery-metrics/)
-      expect(next).toContain('37 capability')
+      expect(next).toContain('38 capability')
       expect(next).toContain('58 skills')
     })
 
