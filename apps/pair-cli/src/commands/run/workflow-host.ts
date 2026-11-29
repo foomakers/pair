@@ -166,6 +166,7 @@ import {
 import { observeEngineEvent, type EngineObservation } from './telemetry'
 import { createConsoleSink, routeConsoleTo, type ConsoleSink } from './run-renderer'
 import { mainCheckoutOrCwd, readRunnableCard, resolveBranch, runSetupCommand } from './cycle-wiring'
+import { supervisorGateProcess } from './supervisor-gate-process'
 import { runHostProcess } from './host-process'
 import { workflowMerge } from './workflow-merge'
 import {
@@ -1080,7 +1081,7 @@ function supervisorHostSteps(run: Launch, execution: RunDirectory) {
     operation: async () => {
       throw new Error('Supervisor steps cannot access the code host or tracker')
     },
-    process: runHostProcess,
+    process: supervisorGateProcess(fs.realpathSync(run.worktree)),
   })
 }
 
