@@ -1,11 +1,11 @@
 {
   "base": "a453ad7f5996d73d87b8bd61c78b16dd43c26e2b",
   "scanned": 1086,
-  "files": 386,
-  "distinctContents": 351,
+  "files": 389,
+  "distinctContents": 354,
   "dispositionCounts": {
-    "standalone-script": 18,
-    "os-guarantee": 36,
+    "standalone-script": 19,
+    "os-guarantee": 38,
     "type-contract": 13,
     "in-flight-churn": 213,
     "repo-contract": 105,
@@ -2915,6 +2915,25 @@
       "operationConsumer": "Node fs for the installed mirror command; consumed by generated project mirror workflow"
     },
     {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/align-pr/scripts/align.mjs",
+      "hash": "115cedd2b3dcb23373ce3390fc45807e788246646b1a64ab92ea2cf0f8f62164",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 3
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/align-pr/scripts/align.mjs",
+      "sourceSymbols": ["realpathSync"],
+      "observedOperations": ["realpathSync"],
+      "operationConsumer": "Published alignment helper runs in installed projects without workspace packages; canonicalizes local Git remote paths.",
+      "reason": "Published alignment helper runs in installed projects without workspace packages; canonicalizes local Git remote paths.",
+      "decision": "Retain the exact-path boundary exception.",
+      "testCategory": "installed-script-smoke"
+    },
+    {
       "path": "packages/knowledge-hub/dataset/.skills/capability/analyze-workflow-runs/scripts/analyze.mjs",
       "hash": "79a4979d678f9a21405667ee3fb6482eda6ee7cde270fa96b305fcbf4cd94b62",
       "dependencies": [
@@ -5326,6 +5345,25 @@
       "testCategory": "repo-file-contract"
     },
     {
+      "path": "packages/knowledge-hub/src/conformance/git-alignment.test.ts",
+      "hash": "9a2b890e2a54c382f9986f02b6642ee92677dcd65a07f3dc3792f07d67e6618e",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/knowledge-hub/src/conformance/git-alignment.test.ts",
+      "sourceSymbols": ["mkdirSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
+      "observedOperations": ["mkdirSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
+      "operationConsumer": "Real Git subprocesses consume temporary repositories and their files to prove publication and rollback.",
+      "reason": "Real Git subprocesses consume temporary repositories and their files to prove publication and rollback.",
+      "decision": "Retain the exact-path boundary exception.",
+      "testCategory": "real-git-integration"
+    },
+    {
       "path": "packages/knowledge-hub/src/conformance/github-automation.test.ts",
       "hash": "50f2d8c2e8b87fe10aee3da44950d9ff1ade3c95a67ee41e0c4e72c162800ed5",
       "dependencies": [
@@ -5359,6 +5397,25 @@
       "reason": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
       "decision": "Exact-path exception; out of the story migration scope.",
       "testCategory": "real-process"
+    },
+    {
+      "path": "packages/knowledge-hub/src/conformance/github-base-update.test.ts",
+      "hash": "2fe2f4a0cea5518ab9c8d8ea722ae9b02eb8ad8d63ec9a03ffaf5e41155c7a13",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/knowledge-hub/src/conformance/github-base-update.test.ts",
+      "sourceSymbols": ["chmodSync", "mkdtempSync", "rmSync", "writeFileSync"],
+      "observedOperations": ["chmodSync", "mkdtempSync", "rmSync", "writeFileSync"],
+      "operationConsumer": "The host adapter executes a temporary gh fixture with a real executable bit and filesystem state.",
+      "reason": "The host adapter executes a temporary gh fixture with a real executable bit and filesystem state.",
+      "decision": "Retain the exact-path boundary exception.",
+      "testCategory": "real-subprocess-integration"
     },
     {
       "path": "packages/knowledge-hub/src/conformance/headless-stage-execution.test.ts",

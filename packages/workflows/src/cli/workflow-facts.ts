@@ -56,24 +56,43 @@ export async function assignCard(
   }
 }
 
-export function stepFacts(operation: HostOperation, step: StepLaunch): FactReader {
+function pinnedHead(action: string, pinHead: boolean, reviewedHead: unknown): string | undefined {
+  if (!(action === 'base-update' || (pinHead && (action === 'ci' || action === 'review'))))
+    return undefined
+  if (typeof reviewedHead !== 'string' || !/^[0-9a-f]{40}$/.test(reviewedHead))
+    throw new Error('unreadable reviewed head')
+  return reviewedHead
+}
+
+function factRead(operation: HostOperation, step: StepLaunch) {
   const checks = step.with['checks']
   const reviewedHead = step.inputs['reviewedHead']
   const pinHead = Array.isArray(checks) && checks.includes('head-unchanged')
   const read = async (action: string, timeout?: number): Promise<unknown> => {
     const card = step.inputs['card']
     if (typeof card !== 'string' || card.length === 0) throw new Error('workflow card is missing')
-    const pinned = pinHead && (action === 'ci' || action === 'review')
+    const expectedHead = pinnedHead(action, pinHead, reviewedHead)
     const value = await operation({
       action,
       card,
-      ...(pinned && { data: { expectedHead: reviewedHead } }),
+      ...(expectedHead !== undefined && { data: { expectedHead } }),
       ...(timeout === undefined ? {} : { timeout }),
     })
-    if (pinned && isHeadChanged(value)) throw new HeadChangedError()
+    if (expectedHead !== undefined && isHeadChanged(value)) throw new HeadChangedError()
     return value
   }
+  return read
+}
+
+export function stepFacts(operation: HostOperation, step: StepLaunch): FactReader {
+  const read = factRead(operation, step)
   return {
+    baseUpdate: async () => {
+      const decision = await read('base-update')
+      if (decision !== 'required' && decision !== 'current')
+        throw new Error('unreadable base update policy')
+      return decision
+    },
     head: async () => {
       const head = await read('head')
       if (typeof head !== 'string' || !/^[0-9a-f]{40}$/.test(head))

@@ -9,6 +9,7 @@ import {
   record,
   recordContextFallback,
   recordFault,
+  requireState,
   stageSuccess,
   type EngineOutcome,
   type LoopPromptContext,
@@ -487,7 +488,7 @@ function recordExhausted(
 ) {
   const { host = 'pair-run', model } = fault.origin ?? {}
   return recordWithCondition(hostDriver, run, step, {
-    result: faultResult(step.retries, { fault }),
+    result: exhaustedReturnFault(run, step, fault) ?? faultResult(step.retries, { fault }),
     options: { host, model, attempt: step.attempt },
   })
 }
@@ -552,7 +553,8 @@ async function executeAgent(
   const execution = { ...exchange.identity, model: exchange.model }
   if ('fault' in reply)
     return recordWithCondition(host, run, current, {
-      result: faultResult(current.retries, reply),
+      result:
+        exhaustedReturnFault(run, current, reply.fault) ?? faultResult(current.retries, reply),
       options: {
         output: reply.invalid?.final,
         host: host.id,
@@ -598,6 +600,23 @@ async function settleParsedResult(
     execution,
     handoff: result.handoff,
   })
+}
+
+function exhaustedReturnFault(
+  run: RunDirectory,
+  step: StepLaunch,
+  fault: Diagnosis,
+): StepResult | undefined {
+  const state = requireState(run)
+  const route = frozenWorkflow(run).steps.find(item => item.id === step.id)?.return
+  if (!route || isCreditExhausted(fault)) return undefined
+  if ((state.returns?.[step.id] ?? 0) < route.max) return undefined
+  return {
+    status: route['on-max'] === 'fail' ? 'failed' : 'blocked',
+    reason: 'return-max',
+    summary: `return ${step.id} reached ${route.max} attempts`,
+    detail: fault.detail,
+  }
 }
 
 type AgentReply =
@@ -993,15 +1012,16 @@ export async function advanceStep(
   host: WorkflowHost,
   run: RunDirectory,
   canStart?: (step: StepLaunch) => boolean,
-  approval?: string,
+  options: { approval?: string | undefined; preflight?: (step: StepLaunch) => Promise<void> } = {},
 ) {
   const found = await next(run, host.card?.bind(host), [], {
     async check(step) {
       if (canStart?.(step) === false) return undefined
+      await options.preflight?.(step)
       const assignment = assignmentAtStart(step)
       return assignment === undefined ? undefined : host.assignCard?.(assignment)
     },
-    approval,
+    approval: options.approval,
   })
   for (const { id, kind } of found.skipped ?? [])
     host.report?.({

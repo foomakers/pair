@@ -6,6 +6,7 @@ export const CHECK_NAMES = [
   'head-unchanged',
   'review-approved',
   'prerequisites-done',
+  'base-current',
 ] as const
 export type CheckName = (typeof CHECK_NAMES)[number]
 
@@ -28,6 +29,7 @@ export interface FactReader {
   reviewApproved(): Promise<boolean>
   /** The cards this card depends on that are still open. */
   openPrerequisites(): Promise<readonly string[]>
+  baseUpdate?(): Promise<'required' | 'current'>
 }
 
 export interface CheckOptions {
@@ -40,6 +42,14 @@ export interface CheckOptions {
 
 /** `undefined` when the check passes, else its reason. */
 type Verdict = string | undefined
+
+async function baseUpdate(facts: FactReader): Promise<boolean> {
+  if (!facts.baseUpdate) throw new Error('unreadable base update policy')
+  const decision = await facts.baseUpdate()
+  if (decision !== 'required' && decision !== 'current')
+    throw new Error('unreadable base update policy')
+  return decision === 'required'
+}
 
 async function ciGreen(facts: FactReader, options: CheckOptions): Promise<Verdict> {
   const {
@@ -87,6 +97,7 @@ const verdicts: Record<CheckName, (facts: FactReader, options: CheckOptions) => 
       const open = await facts.openPrerequisites()
       return open.length === 0 ? undefined : `prerequisites-open: ${open.join(', ')}`
     },
+    'base-current': async () => undefined,
   }
 
 /** Runs `names` in order and returns the first failure or unavailable fact. */
@@ -95,8 +106,13 @@ export async function runChecks(
   facts: FactReader,
   options: CheckOptions = {},
 ): Promise<StepResult> {
+  let updateRequired: boolean | undefined
   for (const name of names) {
     try {
+      if (name === 'base-current') {
+        updateRequired = await baseUpdate(facts)
+        continue
+      }
       const reason = await verdicts[name](facts, options)
       if (reason !== undefined) return { status: 'failed', reason, summary: `check ${name} failed` }
     } catch (error) {
@@ -110,7 +126,11 @@ export async function runChecks(
       }
     }
   }
-  return { status: 'ok', summary: `${names.length} check(s) passed` }
+  return {
+    status: 'ok',
+    summary: `${names.length} check(s) passed`,
+    ...(updateRequired !== undefined && { result: updateRequired ? 'update-required' : 'current' }),
+  }
 }
 
 /** What runs a registry command in the card worktree. */

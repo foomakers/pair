@@ -99,6 +99,9 @@ const SHARED_LOCK_OS_PATHS = [
 // Reviewed, pinned set of OUT-of-SCOPE paths (not editable by this story) that may keep an exception row.
 // A path outside migration SCOPE cannot be migrated here, so it may only be relabeled by being listed.
 const EXCEPTION_OUT_OF_SCOPE = new Set([
+  'packages/knowledge-hub/dataset/.skills/capability/align-pr/scripts/align.mjs', // standalone installed skill
+  'packages/knowledge-hub/src/conformance/git-alignment.test.ts', // real Git repositories
+  'packages/knowledge-hub/src/conformance/github-base-update.test.ts', // executable subprocess fixture
   ...SHARED_LOCK_OS_PATHS,
   'packages/workflows/scripts/bundle-workflow.mjs',
   'packages/workflows/src/cli/session-files.ts',

@@ -17,7 +17,7 @@ steps:
     kind: loop
     until: review
     max: 3
-    escalate: { exhausted: continue }
+    escalate: { exhausted: stop }
     steps:
       review:
         kind: review
@@ -35,7 +35,13 @@ steps:
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
   checks:
     kind: gate
-    with: { gates: [target:pr], checks: [ci-green, head-unchanged] }
+    with: { gates: [target:pr], checks: [ci-green, head-unchanged, base-current] }
+  align:
+    kind: generic
+    skill: pair-capability-align-pr
+    when: { output: checks.result, is: [update-required] }
+    return: { step: rounds, max: 3, on-max: fail, unchanged: checks }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
   approve:
     kind: approval
     escalate: { failed: stop, needs-decision: stop }

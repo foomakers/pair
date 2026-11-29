@@ -36,13 +36,14 @@ export function resultBlock(kind: StepKind): string {
   const schema = agentResultSchema(kind)
   const common = fieldLines(schema, name => !schema.required?.includes(name))
   const outputs = fieldLines(kind.outputs, name => !kind.outputs.required?.includes(name))
+  const required = kind.outputs.required ?? []
   return [
     'End your turn with one JSON object in a fenced `json` block with these fields:',
     ...common,
     ...outputs,
-    ...(outputs.length > 0
+    ...(required.length > 0
       ? [
-          `Required when status is "ok"${kind.rule === undefined ? '' : ' or "failed"'}: ${(kind.outputs.required ?? []).join(', ')}.`,
+          `Required when status is "ok"${kind.rule === undefined ? '' : ' or "failed"'}: ${required.join(', ')}.`,
         ]
       : []),
     ...(kind.name === 'refine-story'

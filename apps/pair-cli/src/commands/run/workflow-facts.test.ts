@@ -44,6 +44,8 @@ const fixture = {
     | number
     | { contexts?: string[]; checks?: { context: string; app_id?: number }[] },
   branchProtected: false,
+  alignmentStrict: undefined as boolean | undefined,
+  snapshotBase: 'b'.repeat(40),
   rules: [] as object[],
   actionRuns: [] as object[],
   machine: '',
@@ -53,14 +55,24 @@ const fixture = {
   card: { state: 'OPEN' } as { state: string; stateReason?: string },
   draft: false,
   solo: 'false',
+  headRepo: 'foomakers/pair',
+  baseRepo: 'foomakers/pair',
+  remoteUrl: 'https://github.com/foomakers/pair.git',
+  pushUrl: 'git@github.com:foomakers/pair.git',
+}
+
+function alignmentProtection() {
+  if (github.alignmentStrict !== undefined)
+    return json({ strict: github.alignmentStrict, contexts: [] })
+  return typeof github.required === 'number' ? httpError(github.required) : json(github.required)
 }
 
 function respondChecks(endpoint: string) {
   if (endpoint.endsWith('/branches/release%2Fnext/protection/required_status_checks'))
-    return typeof github.required === 'number' ? httpError(github.required) : json(github.required)
+    return alignmentProtection()
   if (endpoint.includes('/rules/branches/release%2Fnext?')) return json(github.rules)
   if (endpoint.endsWith('/branches/release%2Fnext'))
-    return json({ protected: github.branchProtected })
+    return json({ protected: github.branchProtected, commit: { sha: 'b'.repeat(40) } })
   if (endpoint.includes('/actions/runs?')) return json({ workflow_runs: github.actionRuns })
   if (endpoint.includes('/actions/variables?')) return ok(github.machine)
   const commit = `/commits/${github.head}`
@@ -70,13 +82,15 @@ function respondChecks(endpoint: string) {
 }
 
 function respondApi(endpoint: string) {
+  if (endpoint.includes('/compare/'))
+    return json({ base_commit: { sha: 'b'.repeat(40) }, behind_by: 1 })
   if (endpoint === 'user') return json(github.actor)
   if (endpoint.includes('/pulls?state=all')) return json(github.pulls)
   if (endpoint.endsWith('/pulls/735'))
     return json({
       number: 735,
-      head: { sha: github.head, ref: 'feature/US-726-test' },
-      base: { ref: 'release/next' },
+      head: { sha: github.head, ref: 'feature/US-726-test', repo: { full_name: github.headRepo } },
+      base: { ref: 'release/next', sha: github.snapshotBase, repo: { full_name: github.baseRepo } },
       user: { login: 'author' },
       draft: github.draft,
     })
@@ -121,7 +135,12 @@ beforeEach(() => {
   github = { ...fixture }
   transport.mockReset().mockImplementation((bin, args, options) => {
     if (!Array.isArray(args)) throw new Error('Missing argv for ' + bin)
-    const result = bin === 'gh' ? respond(args) : soloPolicy(bin, args, options)
+    const result =
+      bin === 'gh'
+        ? respond(args)
+        : bin === 'git'
+          ? ok(args.includes('--push') ? github.pushUrl : github.remoteUrl)
+          : soloPolicy(bin, args, options)
     return { ...result, pid: 1, signal: null, output: [] }
   })
   vi.mocked(runHostProcess).mockImplementation(async (bin, args, cwd) => {
@@ -136,8 +155,8 @@ beforeEach(() => {
       process.argv = [bin, ...args]
       process.exitCode = 0
       vi.resetModules()
-      // @ts-expect-error The installed script is JavaScript.
-      await import('../../../../../.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs')
+      const script = '../../../../../.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs'
+      await import(script)
       return {
         status: Number(process.exitCode),
         stdout: stdout.mock.calls.flat().join('\n'),
@@ -164,6 +183,65 @@ const facts = (cwd: string, checks: readonly string[] = []) =>
     attempt: 1,
     inputs: { card: '726', reviewedHead: sha },
   })
+
+// #752 AC3: a matching ref does not establish the publication repository.
+it.each(['fetch', 'push'] as const)('refuses a different origin %s repository', async which => {
+  github.alignmentStrict = true
+  if (which === 'fetch') github.remoteUrl = 'https://github.com/other/pair.git'
+  else github.pushUrl = 'git@github.com:other/pair.git'
+  await expect(
+    workflowOperation(() => scripts, dir, {
+      action: 'pr-alignment',
+      card: '726',
+      data: { expectedHead: sha },
+    }),
+  ).rejects.toThrow()
+})
+
+it('refuses alignment when the latest base policy no longer requires it (F3)', async () => {
+  github.alignmentStrict = false
+  await expect(
+    workflowOperation(() => scripts, dir, {
+      action: 'pr-alignment',
+      card: '726',
+      data: { expectedHead: sha },
+    }),
+  ).rejects.toThrow()
+})
+
+it('accepts equivalent HTTPS fetch and SSH push identities for the PR repository', async () => {
+  github.alignmentStrict = true
+  await expect(
+    workflowOperation(() => scripts, dir, {
+      action: 'pr-alignment',
+      card: '726',
+      data: { expectedHead: sha },
+    }),
+  ).resolves.toMatchObject({ pr: 735, remote: 'origin', expectedHead: sha })
+})
+
+it('#752 F12: passes the live policy base rather than the PR snapshot', async () => {
+  github.alignmentStrict = true
+  github.snapshotBase = 'c'.repeat(40)
+  await expect(
+    workflowOperation(() => scripts, dir, {
+      action: 'pr-alignment',
+      card: '726',
+      data: { expectedHead: sha },
+    }),
+  ).resolves.toMatchObject({ baseSha: 'b'.repeat(40) })
+})
+
+it('refuses a fork PR before providing a publication target', async () => {
+  github.headRepo = 'contributor/pair'
+  await expect(
+    workflowOperation(() => scripts, dir, {
+      action: 'pr-alignment',
+      card: '726',
+      data: { expectedHead: sha },
+    }),
+  ).rejects.toThrow()
+})
 
 it('uses the linked GitHub PR head and the prior review handoff (#726 T-1)', async () => {
   await expect(facts(dir).head()).resolves.toBe(sha)
