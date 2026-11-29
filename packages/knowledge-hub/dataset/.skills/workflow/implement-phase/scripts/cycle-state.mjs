@@ -2977,11 +2977,10 @@ export function workflowCards(host, { root, cards, filter, assignee } = {}) {
   const candidates = requested ?? (root === undefined
     ? host.pm.listCards({ labels: filter && filter !== '*' ? filter.split(',').map(label => label.trim()) : undefined })
     : host.pm.childCards({ id: workflowCardId(host, root) }))
-  const selected = [...new Set(candidates.filter(card => !card.closed).map(card => String(card.id)))]
+  const selected = [...new Set(candidates.map(card => String(card.id)))]
   const facts = selected.flatMap(id => {
     const view = cardView({ story: id, host, selection: true })
     if (view.error) return [{ id, error: view.error }]
-    if (view.closed && requested === undefined) return []
     return [view]
   })
   return { cards: facts, ...(assignee === '@me' ? { assignee: host.pm.resolveUser() } : {}) }
