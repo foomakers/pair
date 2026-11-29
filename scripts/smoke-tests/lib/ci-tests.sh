@@ -46,7 +46,6 @@ CI_TESTS=(
   "review-identity.sh"
   "pr-tree-resolve.sh"
   "format-ignore-delegation.sh"
-  "batch-engine-install.sh"
   "registry-exclude.sh"
   "concurrent-install.sh"
   "no-dataset-in-artifacts.sh"

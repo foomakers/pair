@@ -59,7 +59,6 @@ const EXCEPTION_TESTS = new Set([
   'apps/pair-cli/src/kb-manager/git-clone.integration.test.ts',
   'apps/pair-cli/src/registry/atomic-target-race.test.ts',
   'apps/pair-cli/src/registry/atomic-target.test.ts',
-  'apps/pair-cli/src/registry/board-authorization-install.test.ts',
   'apps/pair-cli/src/registry/layout.test.ts',
   'apps/pair-cli/src/registry/llms-generation.win32.test.ts',
   'apps/pair-cli/src/registry/symlink-race.test.ts',
@@ -112,10 +111,6 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/workflows/test/session-command.test.ts',
   'packages/workflows/test/supervisor-dataset.test.ts', // #737 shipped workflow dataset
   'packages/knowledge-hub/src/conformance/workflow-authoring.test.ts',
-  'scripts/workflow-test-runner.mjs',
-  'packages/knowledge-hub/src/conformance/fixtures/red-snapshot-r5-mutation.mjs',
-  'packages/knowledge-hub/src/conformance/fixtures/red-snapshot-r5-witness.mjs',
-  'packages/knowledge-hub/src/conformance/fixtures/red-snapshot-whole-index-probe.mjs',
   'apps/website/scripts/landing-video/github-scroll.mjs',
   'apps/website/scripts/landing-video/login-closing.mjs',
   'packages/content-ops/src/file-system/file-operations.ts',
@@ -205,10 +200,10 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/knowledge-hub/src/conformance/verified-writes-contract.test.ts',
   'packages/knowledge-hub/src/conformance/verify-quality.test.ts',
   'packages/knowledge-hub/src/conformance/web-cloud-environment.test.ts',
-  'packages/knowledge-hub/src/conformance/workflow-scripts-shape.test.ts',
   'packages/knowledge-hub/src/conformance/workflows-test-cache-inputs-controls.test.ts',
   'packages/knowledge-hub/src/conformance/workflows-test-cache-inputs.test.ts',
   'packages/knowledge-hub/src/conformance/working-area.test.ts',
+  'scripts/retired-workflows.test.mjs',
   'scripts/dev/hook-git-env.test.mjs',
   'scripts/dev/oxlint-policy.test.mjs',
   'scripts/dev/domain-ratchet.test.mjs', // #750 real Git, Oxlint and TypeScript
@@ -226,7 +221,6 @@ const FORMER_DEFERRED_OUT_OF_SCOPE = [
   'packages/knowledge-hub/src/conformance/cycle-autonomy-active.test.ts',
   'packages/knowledge-hub/src/conformance/github-automation.test.ts',
   'packages/knowledge-hub/src/conformance/macro-phase-modes.test.ts',
-  'scripts/dev/delivery-process-overwrite.test.mjs',
   'scripts/dev/sealed-manifest-format.test.mjs',
   'scripts/smoke-tests/lib/run-card-omission.test.js',
 ]

@@ -757,7 +757,7 @@ export function checkBatchEnginePaths(
   doc: string,
 ): string[] {
   const errors: string[] = []
-  for (const name of ['workflows', 'agent-definitions']) {
+  for (const name of ['agent-definitions']) {
     const reg = registries[name]
     if (!reg) {
       errors.push(`asset_registries."${name}" is gone but batch-engine.mdx still documents it`)
@@ -1202,7 +1202,6 @@ function checkPaths(root: string) {
     BATCH_ENGINE_FILE: join(DOCS_DIR, 'contributing/batch-engine-internals.mdx'),
     CLI_CONFIG: join(root, 'apps/pair-cli/config.json'),
     AGENTS_DIR: join(root, 'packages/knowledge-hub/dataset/.agents'),
-    WORKFLOWS_DIR: join(root, 'packages/knowledge-hub/dataset/.workflows'),
   }
 }
 
@@ -1223,74 +1222,6 @@ function readAgentFrontmatter(dir: string): { name: string; tools: string }[] {
     })
 }
 
-/** The shipped workflow NAMES: every `.js` at the root of the dataset workflows dir, minus the
- * dry-run suites the registry excludes. Names, not paths — the page's table is keyed by name. */
-function readShippedWorkflowNames(dir: string, exclude: string[] = []): string[] {
-  if (!fileSystemService.existsSync(dir)) return []
-  return fileSystemService
-    .readdirSync(dir)
-    .map(d => d.name)
-    .filter(f => f.endsWith('.js') && !exclude.includes(f))
-    .map(f => f.replace(/\.js$/, ''))
-    .sort()
-}
-
-/**
- * Check: the batch-engine page's WORKFLOW table enumerates every shipped workflow, and no more.
- *
- * The agent table beside it is derived; this one was hand-maintained, so a third shipped
- * workflow (or a renamed one) left the page describing a set that no longer exists — and the
- * page's whole job is to say what an adopter receives. Both directions are checked: a shipped
- * workflow missing from the table understates the install, and a table naming a workflow that
- * no longer ships promises something nobody gets.
- */
-/**
- * The first cell of every row of the page's WORKFLOW table, located by that table's own header.
- * Scoped rather than document-wide: the agent table below it has the same row shape and its
- * `pair-*` names are not workflows, so a whole-document scan would either false-positive on
- * them or (as it did) be narrowed to a name suffix and stop catching renames.
- */
-function workflowTableRows(doc: string): string[] {
-  const lines = doc.split('\n')
-  const start = lines.findIndex(l => /^\|\s*Workflow\s*\|/i.test(l))
-  if (start === -1) return []
-  const names: string[] = []
-  for (const line of lines.slice(start + 1)) {
-    if (!line.trim().startsWith('|')) break
-    const name = /^\|\s*`([^`]+)`/.exec(line)?.[1]
-    if (name) names.push(name.trim())
-  }
-  return names
-}
-
-export function checkBatchEngineWorkflows(shipped: string[], doc: string): string[] {
-  if (shipped.length === 0) {
-    // Without this, deleting the dataset workflows directory turns the check green.
-    return [
-      'no shipped workflows found in the dataset — the batch-engine workflow check is vacuous',
-    ]
-  }
-  const errors: string[] = []
-  for (const name of shipped)
-    if (!doc.includes(name))
-      errors.push(`batch-engine.mdx does not name the shipped workflow "${name}"`)
-  // The reverse, read off the TABLE's own rows rather than off the whole document. Matching
-  // `` `pair-*-batch` `` anywhere caught a stale name only while it kept the `-batch` suffix:
-  // a future `pair-triage` left in the table after it stopped shipping passed, which is exactly
-  // the promise-what-nobody-gets defect this direction exists to catch. Reading the rows makes
-  // it name-shape-agnostic AND keeps the agent table's own `pair-*` names — which this check
-  // does not own — out of the scan.
-  const rows = workflowTableRows(doc)
-  if (rows.length === 0)
-    errors.push(
-      'batch-engine.mdx has no workflow table — the reverse check (a name the registry does not ship) cannot run',
-    )
-  for (const name of rows)
-    if (!shipped.includes(name) && !errors.some(e => e.includes(name)))
-      errors.push(`batch-engine.mdx names "${name}", which the workflows registry does not ship`)
-  return [...new Set(errors)]
-}
-
 /**
  * The batch-engine page states WHERE `pair-cli install` puts the engine, WHAT ships, and WHAT
  * authority arrives. Every one of those claims is read back from the dataset and the registries
@@ -1301,7 +1232,6 @@ export function batchEngineErrors(paths: {
   BATCH_ENGINE_FILE: string
   CLI_CONFIG: string
   AGENTS_DIR: string
-  WORKFLOWS_DIR: string
 }): string[] {
   // LOUD on absence, like every sibling check in this file. Returning `[]` here meant deleting
   // `batch-engine.mdx` turned its own gate green — the page whose existence AC8 requires
@@ -1312,19 +1242,12 @@ export function batchEngineErrors(paths: {
       `Batch engine page not found: ${paths.BATCH_ENGINE_FILE} — the batch-engine checks cannot run`,
     ]
   const cliConfig = JSON.parse(fileSystemService.readFileSync(paths.CLI_CONFIG)) as {
-    asset_registries: Record<string, { targets: { path: string }[]; exclude?: string[] }>
+    asset_registries: Record<string, { targets: { path: string }[] }>
   }
   const doc = fileSystemService.readFileSync(paths.BATCH_ENGINE_FILE)
   return [
     ...checkBatchEnginePaths(cliConfig.asset_registries, doc),
     ...checkBatchEngineAgents(readAgentFrontmatter(paths.AGENTS_DIR), doc),
-    ...checkBatchEngineWorkflows(
-      readShippedWorkflowNames(
-        paths.WORKFLOWS_DIR,
-        cliConfig.asset_registries['workflows']?.exclude ?? [],
-      ),
-      doc,
-    ),
   ]
 }
 

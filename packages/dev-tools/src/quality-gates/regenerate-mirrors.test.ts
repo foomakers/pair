@@ -309,32 +309,21 @@ describe('regenerate-mirrors.sh — the local, deterministic mirror remedy (#419
     SCRIPT_RUN_TIMEOUT_MS,
   )
 
-  const platformCases = ['darwin', 'linux'] as const
-  it.each(platformCases)(
-    'copies the dataset workflow suites into .claude/workflows (excluded from the install, guarded byte-identical) (platform %s)',
-    platform => {
-      const original = Object.getOwnPropertyDescriptor(process, 'platform')!
-      Object.defineProperty(process, 'platform', { value: platform })
-      try {
-        tmp = makeFixture()
-        const suite = 'pair-contracts/red-snapshot.test.mjs'
-        write(join(tmp, 'packages/knowledge-hub/dataset/.workflows', suite), 'export const v = 2\n')
-        write(
-          join(tmp, 'packages/knowledge-hub/dataset/.workflows/pair-contracts/new.test.mjs'),
-          'export const n = 1\n',
-        )
-        write(join(tmp, '.claude/workflows', suite), 'export const v = 1\n')
+  it(
+    'leaves retired JavaScript workflows outside mirror regeneration',
+    () => {
+      tmp = makeFixture()
+      write(join(tmp, '.pair/knowledge/index.md'), KB_INDEX)
+      const legacyFile = '.claude/workflows/user-workflow.js'
+      const datasetFile = 'packages/knowledge-hub/dataset/.workflows/new.js'
+      write(join(tmp, legacyFile), 'export const userWorkflow = true\n')
+      write(join(tmp, datasetFile), 'export const retired = true\n')
 
-        const result = run(tmp, isolatedHome(tmp))
+      const result = run(tmp, isolatedHome(tmp))
 
-        expect(result.status).toBe(0)
-        expect(readFileSync(join(tmp, '.claude/workflows', suite))).toBe('export const v = 2\n')
-        expect(readFileSync(join(tmp, '.claude/workflows/pair-contracts/new.test.mjs'))).toBe(
-          'export const n = 1\n',
-        )
-      } finally {
-        Object.defineProperty(process, 'platform', original)
-      }
+      expect(result.status, result.stderr).toBe(0)
+      expect(readFileSync(join(tmp, legacyFile), 'utf8')).toBe('export const userWorkflow = true\n')
+      expect(existsSync(join(tmp, '.claude/workflows/new.js'))).toBe(false)
     },
     SCRIPT_RUN_TIMEOUT_MS,
   )

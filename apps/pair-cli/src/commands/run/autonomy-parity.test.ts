@@ -6,9 +6,8 @@ import { createCycleScriptsBridge } from './cycle-scripts'
 import { pinnedTier } from './cycle-wiring'
 
 /**
- * US-524 AC-6 — the `pair-cli run --card` realization of the parity matrix. The fixture file is the SAME one
- * `dataset/.workflows/pair-contracts/autonomy-parity.test.mjs` reads for the cycle and for the batch (sequential and
- * parallel): the same policy + card gives the same decision, conditions and stage. `run --card` reaches the
+ * US-524 AC-6 — the `pair-cli run --card` realization of the parity matrix. The fixture records the decisions for the legacy CLI route.
+ * `run --card` reaches the
  * decision through the typed bridge over the REAL installed scripts (real spawn, a fake `gh` through PAIR_GH_BIN) —
  * `autonomyResolve` → `resolve` at the stage boundary (policy `{ autonomy: { until, merge } }`, labels) →
  * `mergeCheck` (`--mergeGate`) at the merge boundary — and re-derives nothing: a rule copied into this app could not
@@ -33,15 +32,9 @@ interface Row {
 
 const REPO = join(__dirname, '../../../../..')
 const rows = (
-  JSON.parse(
-    readFileSync(
-      join(
-        REPO,
-        'packages/knowledge-hub/dataset/.workflows/pair-contracts/autonomy-parity.fixtures.json',
-      ),
-      'utf8',
-    ),
-  ) as { rows: Row[] }
+  JSON.parse(readFileSync(join(__dirname, 'fixtures/autonomy-parity.json'), 'utf8')) as {
+    rows: Row[]
+  }
 ).rows
 const HEAD = 'a'.repeat(40)
 const tierOf = (labels: readonly string[]) => labels.find(l => l.startsWith('risk:')) ?? 'risk:red'

@@ -19,7 +19,6 @@ import {
   generateCatalogRows,
   checkBatchEnginePaths,
   checkBatchEngineAgents,
-  checkBatchEngineWorkflows,
   batchEngineErrors,
   checkListTargetsSamples,
   PLANNED_MARKER_RE,
@@ -513,16 +512,18 @@ describe('US-514 T-8: check 2d removed — a stale header no longer fails docs:s
 // config at all. The repo's own convention (ADL 2026-07-13) is that gate logic lives in tested
 // production modules, and every sibling check in this file has tests.
 describe('checkBatchEnginePaths', () => {
-  const doc = 'installs into `.claude/workflows/` and `.claude/agents/`'
+  const doc = 'installs into `.claude/agents/`'
   const registries = {
-    workflows: { targets: [{ path: '.claude/workflows/' }] },
     'agent-definitions': { targets: [{ path: '.claude/agents/' }] },
   }
 
   it('fails when a registry target is RENAMED and the page still names the old one', () => {
-    const renamed = { ...registries, workflows: { targets: [{ path: '.claude/flows/' }] } }
+    const renamed = {
+      ...registries,
+      'agent-definitions': { targets: [{ path: '.claude/flows/' }] },
+    }
     expect(checkBatchEnginePaths(renamed, doc)).toEqual([
-      'batch-engine.mdx does not mention ".claude/flows/", where the "workflows" registry installs',
+      'batch-engine.mdx does not mention ".claude/flows/", where the "agent-definitions" registry installs',
     ])
   })
 
@@ -530,10 +531,10 @@ describe('checkBatchEnginePaths', () => {
     // Unreachable from the real config, which is exactly why it needs a test: this branch had
     // never run, so a doc describing an install that no longer happens would have passed.
     const rest = Object.fromEntries(
-      Object.entries(registries).filter(([name]) => name !== 'workflows'),
+      Object.entries(registries).filter(([name]) => name !== 'agent-definitions'),
     )
     expect(checkBatchEnginePaths(rest, doc)).toEqual([
-      'asset_registries."workflows" is gone but batch-engine.mdx still documents it',
+      'asset_registries."agent-definitions" is gone but batch-engine.mdx still documents it',
     ])
   })
 })
@@ -572,36 +573,6 @@ describe('checkBatchEngineAgents', () => {
 
 // The AGENT table is derived; the WORKFLOW table beside it was not, so a third shipped
 // workflow — or a renamed one — left the page silently describing a set that no longer exists.
-// Same shape as the agent check, same reason: what installs is a fact, and a fact on this page
-// is read from the dataset rather than hand-copied.
-describe('checkBatchEngineWorkflows', () => {
-  const doc =
-    '| Workflow | What it drives |\n| --- | --- |\n| `pair-implement-batch` | … |\n| `pair-refine-batch` | … |\n\nprose about `pair-implementer` and `pair-reviewer`.'
-
-  it('fails when the page names a workflow that no longer ships', () => {
-    // The reverse direction matters as much: a page promising a workflow the adopter never
-    // receives is the same defect pointed the other way.
-    expect(checkBatchEngineWorkflows(['pair-implement-batch'], doc)).toEqual([
-      'batch-engine.mdx names "pair-refine-batch", which the workflows registry does not ship',
-    ])
-  })
-
-  it('reports an empty workflow set rather than passing vacuously', () => {
-    expect(checkBatchEngineWorkflows([], doc)).toEqual([
-      'no shipped workflows found in the dataset — the batch-engine workflow check is vacuous',
-    ])
-  })
-
-  it('reports a missing workflow TABLE rather than passing its reverse check vacuously', () => {
-    // Same loud-on-absence rule the sibling checks follow: with no table to read, the reverse
-    // direction proves nothing and must say so instead of returning green.
-    expect(checkBatchEngineWorkflows(['pair-implement-batch'], 'no table here')).toEqual([
-      'batch-engine.mdx does not name the shipped workflow "pair-implement-batch"',
-      'batch-engine.mdx has no workflow table — the reverse check (a name the registry does not ship) cannot run',
-    ])
-  })
-})
-
 // The page's own gate must not be disabled by deleting the page. `batchEngineErrors` returned
 // `[]` when the file was absent, so removing `batch-engine.mdx` turned every check above green
 // — and AC8 requires the note to EXIST. The same file states the loud-on-absence convention
@@ -612,7 +583,6 @@ describe('batchEngineErrors on a missing page', () => {
       BATCH_ENGINE_FILE: '/nowhere/batch-engine.mdx',
       CLI_CONFIG: '/nowhere/config.json',
       AGENTS_DIR: '/nowhere/.agents',
-      WORKFLOWS_DIR: '/nowhere/.workflows',
     })
     expect(errors).toEqual([
       'Batch engine page not found: /nowhere/batch-engine.mdx — the batch-engine checks cannot run',

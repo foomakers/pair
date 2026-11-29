@@ -496,30 +496,26 @@ describe('registry validation - targets', () => {
   })
 })
 
-describe('US-219 — the workflow + agent registries are installable and reserved-path safe', () => {
+describe('US-219 — the agent registry is installable and reserved-path safe', () => {
   const config = JSON.parse(
     fileSystemService.readFileSync(join(__dirname, '../../config.json')),
   ) as {
     asset_registries: Record<string, RegistryConfig>
   }
 
-  it('registers both the workflows and the agent execution layer', () => {
-    // A workflow installed without the agent definitions its `agentType`s resolve to
-    // cannot run: the pair is the unit, not the workflow alone (AC3).
-    expect(config.asset_registries['workflows']).toBeDefined()
+  it('keeps the agent registry and retires the JavaScript workflow registry', () => {
+    expect(config.asset_registries['workflows']).toBeUndefined()
     expect(config.asset_registries['agent-definitions']).toBeDefined()
   })
 
-  it('neither target overlaps the reserved working area', () => {
+  it('the target does not overlap the reserved working area', () => {
     // D14: `.pair/working` holds checkpoints and audit logs that survive context resets.
     // A registry writing there would have an install wipe a run's own audit trail.
     const registries = config.asset_registries
     const result = validateAllRegistries(registries)
     expect(result.valid, JSON.stringify(result.errors)).toBe(true)
 
-    const mine = Object.fromEntries(
-      ['workflows', 'agent-definitions'].map(n => [n, registries[n]!]),
-    )
+    const mine = Object.fromEntries(['agent-definitions'].map(n => [n, registries[n]!]))
     expect(detectReservedPathOverlap(mine, getReservedPaths('.pair/working'))).toEqual([])
   })
 
@@ -545,7 +541,7 @@ describe('US-219 — the workflow + agent registries are installable and reserve
     ]
     const gatingKeysIn = (o: object) =>
       Object.keys(o).filter(k => CONDITION_KEYS.includes(k.toLowerCase()))
-    for (const name of ['workflows', 'agent-definitions']) {
+    for (const name of ['agent-definitions']) {
       const reg = config.asset_registries[name]!
       expect(reg.targets.length).toBe(1)
       expect(

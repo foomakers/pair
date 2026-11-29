@@ -130,9 +130,3 @@ fi
 cd "$TARGET_ROOT"
 export INIT_CWD="$TARGET_ROOT"
 node "$CLI" update --source "$DATASET" --offline
-# The workflow dry-run suites are EXCLUDED from the install (adopters never get them), yet the guard
-# requires `.claude/workflows/` to hold them byte-identical — they run only there. The install cannot
-# write them, so this does: the dataset copy is the source, as for every other mirror.
-if [ -d "$DATASET/.workflows" ] && [ -d "$TARGET_ROOT/.claude/workflows" ]; then
-  cp -R "$DATASET/.workflows/." "$TARGET_ROOT/.claude/workflows/"
-fi

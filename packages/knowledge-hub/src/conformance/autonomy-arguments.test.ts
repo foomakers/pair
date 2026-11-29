@@ -5,7 +5,7 @@ import { pathToFileURL } from 'url'
 
 // US-521 T-9 — ONE vocabulary across the consumers of the autonomy model: the same argument names and the
 // same precedence sentence in `/pair-next`, `/pair-workflow-cycle`, `pair-cli run` (metadata) and the KB
-// guideline. The consumer list is DATA: US-524 added the batch, the loop workflow and the `/pair-loop` skill as rows.
+// guideline.
 
 const REPO_ROOT = join(__dirname, '../../../..')
 const DATASET = join(__dirname, '../../dataset')
@@ -43,11 +43,6 @@ const CONSUMERS: readonly Consumer[] = [
       '--merge <gate>',
       '--root <id>',
     ],
-  },
-  {
-    name: 'pair-implement-batch (workflow)',
-    file: join(DATASET, '.workflows/pair-implement-batch.js'),
-    names: ['`until`', '`prepare`', '`merge`'],
   },
   {
     name: 'KB automation-policy guideline',
@@ -99,7 +94,6 @@ describe('US-521 T-9: one vocabulary across the autonomy consumers', () => {
     for (const rel of [
       '.claude/skills/pair-next/SKILL.md',
       '.claude/skills/pair-workflow-cycle/SKILL.md',
-      '.claude/workflows/pair-implement-batch.js',
     ]) {
       const text = read(join(REPO_ROOT, rel))
       expect(text, rel).toContain('Precedence: argument > argument preset > explicit adoption key')
@@ -107,11 +101,7 @@ describe('US-521 T-9: one vocabulary across the autonomy consumers', () => {
   })
 })
 
-describe('US-524: batch and loop honour the model — the A1 refusal is gone', () => {
-  const files = [join(DATASET, '.workflows/pair-implement-batch.js')]
-  it('no consumer still refuses with the #524 pointer', () => {
-    for (const file of files) expect(read(file), file).not.toContain('autonomy-not-supported')
-  })
+describe('US-524: pair-cli does not cite the retired refusal', () => {
   it('no pair-cli source cites the dead #524 code or an "until #524" reason', () => {
     const root = join(REPO_ROOT, 'apps/pair-cli/src')
     const walk = (d: string): string[] =>
@@ -130,12 +120,6 @@ describe('US-524: batch and loop honour the model — the A1 refusal is gone', (
     expect(
       read(join(REPO_ROOT, 'apps/website/content/docs/reference/cli/commands.mdx')),
     ).not.toMatch(/until #524/)
-  })
-  it('the batch description no longer says it NEVER merges; it states the merge gate and the sequential fallback', () => {
-    const text = read(files[0]!)
-    expect(text).not.toMatch(/Stops at PR-ready; NEVER merges/)
-    expect(text).toContain('a card merges ONLY when the merge gate allows it')
-    expect(text).toContain('/pair-workflow-cycle one card at a time with the same arguments')
   })
 })
 
@@ -199,7 +183,6 @@ describe('US-576: the gate vocabulary is hold-*, everywhere it is taught', () =>
     ...walk(join(DATASET, '.skills'), /\.md$/),
     ...walk(join(DATASET, '.pair/knowledge'), /\.md$/),
     ...walk(join(DATASET, 'plugin'), /\.md$/),
-    ...walk(join(DATASET, '.workflows'), /^pair-[a-z-]+\.js$/),
     // the v0.4→v0.5 migration page records history as it was written
     ...walk(join(REPO_ROOT, 'apps/website/content/docs'), /\.mdx$/).filter(
       f => !f.includes('/migrations/'),
