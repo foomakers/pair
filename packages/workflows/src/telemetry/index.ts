@@ -112,6 +112,16 @@ export interface RunTelemetry extends RunIdentity {
   readonly steps: number
 }
 
+export interface SupervisorTelemetry extends RunIdentity {
+  readonly type: 'supervisor'
+  readonly schema: typeof TELEMETRY_SCHEMA
+  readonly directive?: unknown
+  readonly durationMs: number
+  readonly tokens: Tokens
+}
+
+type TelemetryRow = StepTelemetry | SupervisorTelemetry | RunTelemetry
+
 /** What a host knows about one step execution or loop exhaustion. */
 export interface StepExecution {
   readonly step: Pick<StepLaunch, 'id' | 'uses' | 'attempt' | 'round'> & {
@@ -137,13 +147,13 @@ export interface StepExecution {
 const fileOf = (run: RunDirectory): string => join(run.dir, TELEMETRY_FILE)
 
 /** The step records of the run. A closing record is of a run that ended: it goes when the run moves again. */
-function recordsOf(run: RunDirectory): (StepTelemetry | RunTelemetry)[] {
+function recordsOf(run: RunDirectory): TelemetryRow[] {
   if (!run.files.existsSync(fileOf(run))) return []
   return migrateTelemetryStatuses(run.files.readFileSync(fileOf(run)))
     .split('\n')
     .filter(line => line !== '')
-    .map(line => JSON.parse(line) as StepTelemetry | RunTelemetry)
-    .filter(record => record.type === 'step' || record.status === 'parked')
+    .map(line => JSON.parse(line) as TelemetryRow)
+    .filter(record => record.type !== 'run' || record.status === 'parked')
 }
 
 const stepsOf = (run: RunDirectory): StepTelemetry[] =>
@@ -175,8 +185,8 @@ function safeTimeout({ kind, timeoutSeconds }: Diagnosis) {
   return undefined
 }
 
-function telemetryLine(record: StepTelemetry | RunTelemetry): string {
-  if (record.type === 'run' || record.diagnosis === undefined) return JSON.stringify(record)
+function telemetryLine(record: TelemetryRow): string {
+  if (record.type !== 'step' || record.diagnosis === undefined) return JSON.stringify(record)
   const { kind, detail, exitCode, signal, elapsedMs, stderrTail } = record.diagnosis
   return JSON.stringify({
     ...record,
@@ -191,7 +201,7 @@ function telemetryLine(record: StepTelemetry | RunTelemetry): string {
   })
 }
 
-const write = (run: RunDirectory, records: readonly (StepTelemetry | RunTelemetry)[]) =>
+const write = (run: RunDirectory, records: readonly TelemetryRow[]) =>
   writeAtomic(
     run.files,
     fileOf(run),
@@ -200,6 +210,30 @@ const write = (run: RunDirectory, records: readonly (StepTelemetry | RunTelemetr
       preserveMode: true,
     },
   )
+
+export async function recordSupervisor(
+  run: RunDirectory,
+  execution: Pick<SupervisorTelemetry, 'directive' | 'durationMs' | 'tokens'>,
+): Promise<void> {
+  const directive = execution.directive
+  const action =
+    directive && typeof directive === 'object' && 'do' in directive ? directive.do : undefined
+  const safe =
+    typeof action === 'string' &&
+    ['retry', 'continue', 'wait', 'kill', 'park', 'ask-human'].includes(action)
+      ? { do: action }
+      : undefined
+  await write(run, [
+    ...recordsOf(run),
+    {
+      type: 'supervisor',
+      schema: TELEMETRY_SCHEMA,
+      ...identityOf(run),
+      ...execution,
+      directive: safe,
+    },
+  ])
+}
 
 function stepRecord(run: RunDirectory, execution: StepExecution): StepTelemetry {
   const { step, settings, tokens, reason, escalate, diagnosis, findingCounts } = execution
@@ -298,18 +332,20 @@ export async function recordMissingFaultSteps(
           ...repaired,
           closingRecord(
             run,
-            repaired.filter((row): row is StepTelemetry => row.type === 'step'),
+            repaired.filter(
+              (row): row is StepTelemetry | SupervisorTelemetry => row.type !== 'run',
+            ),
             terminal,
           ),
         ],
   )
 }
 
-function sumOf(name: TokenName, steps: readonly StepTelemetry[]): TokenSum {
+function sumOf(name: TokenName, steps: readonly (StepTelemetry | SupervisorTelemetry)[]): TokenSum {
   const known = steps.map(step => step.tokens[name]).filter(entry => entry.value !== null)
   const unknown = steps
     .filter(step => step.tokens[name].value === null)
-    .map(step => `${step.step}#${String(step.attempt)}`)
+    .map(step => (step.type === 'step' ? `${step.step}#${String(step.attempt)}` : 'supervisor'))
   const listed = unknown.length > 0 ? { unknown } : {}
   if (known.length === 0) return { ...UNKNOWN, ...listed }
   return {
@@ -321,18 +357,24 @@ function sumOf(name: TokenName, steps: readonly StepTelemetry[]): TokenSum {
 
 /** Writes a completed run's outcome and the totals of its step executions. */
 export async function closeRun(run: RunDirectory, status: RunTelemetry['status']): Promise<void> {
-  const steps = stepsOf(run)
   const records = recordsOf(run)
   if (status === 'parked' && records.at(-1)?.type === 'run') return
-  await write(run, [...records, closingRecord(run, steps, status)])
+  await write(run, [
+    ...records,
+    closingRecord(
+      run,
+      records.filter((row): row is StepTelemetry | SupervisorTelemetry => row.type !== 'run'),
+      status,
+    ),
+  ])
 }
 
 function closingRecord(
   run: RunDirectory,
-  steps: readonly StepTelemetry[],
+  steps: readonly (StepTelemetry | SupervisorTelemetry)[],
   status: RunTelemetry['status'],
 ): RunTelemetry {
-  const executions = steps.filter(step => step.kind !== 'loop')
+  const executions = steps.filter(step => step.type !== 'step' || step.kind !== 'loop')
   return {
     type: 'run',
     schema: TELEMETRY_SCHEMA,
@@ -344,7 +386,7 @@ function closingRecord(
       cached: sumOf('cached', executions),
       written: sumOf('written', executions),
     },
-    steps: executions.length,
+    steps: executions.filter(step => step.type === 'step').length,
   }
 }
 

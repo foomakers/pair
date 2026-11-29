@@ -38,6 +38,7 @@ export interface EngineArgsInput {
   readonly lastMessagePath?: string | undefined
   /** A previous workflow step's session, when the engine supports continuation. */
   readonly resumeSessionId?: string | undefined
+  readonly mcpArgs?: readonly string[] | undefined
 }
 
 /** The engine's argv: headless/stream flags, an optional cwd flag, autonomy, then the prompt. */
@@ -50,6 +51,7 @@ export function buildEngineArgs(input: EngineArgsInput): string[] {
     ...(continuing ? (resume.headlessArgs ?? engine.headlessArgs) : engine.headlessArgs),
     ...engineOptions(input),
     ...(continuing ? resume.sessionArgs(resumeSessionId) : []),
+    ...(engine.id === 'claude' && input.mcpArgs?.includes('--mcp-config') ? ['--'] : []),
     input.promptText,
   ]
 }
@@ -63,6 +65,7 @@ function engineOptions(input: EngineArgsInput): string[] {
       ? input.engine.lastMessageArgs(input.lastMessagePath)
       : []),
     ...input.autonomyArgs,
+    ...(input.mcpArgs ?? []),
   ]
 }
 

@@ -79,6 +79,7 @@ export type AgentLaunchResult = (
  * owns everything the package must not touch: processes, the worktree, the console.
  */
 export interface WorkflowHost {
+  readonly supervise?: RunDirectory['supervise']
   /** The host that executes steps, when the caller identifies it. */
   readonly id?: RunHost
   /** The disk, for the run directory. */
@@ -905,7 +906,7 @@ function escalationOf(outcome: EngineOutcome | undefined): Pick<StepExecution, '
 }
 
 async function commentOnEscalation(
-  host: WorkflowHost,
+  host: Pick<WorkflowHost, 'commentOnCard' | 'warn'>,
   run: RunDirectory,
   outcome: EngineOutcome,
 ): Promise<void> {
@@ -924,7 +925,7 @@ async function commentOnEscalation(
 }
 
 export async function flushOutcomes(
-  host: WorkflowHost,
+  host: Pick<WorkflowHost, 'commentOnCard' | 'warn'>,
   run: ObservedRun,
   writer?: Writer,
 ): Promise<void> {
@@ -1132,7 +1133,11 @@ export async function runSteps(
   dir: string,
   telemetry?: TelemetryOptions,
 ): Promise<RunOutcome> {
-  const run = observeRun({ files: host.files, dir })
+  const run = observeRun({
+    files: host.files,
+    dir,
+    ...(host.supervise && { supervise: host.supervise }),
+  })
   const writer = telemetry && telemetryWriter(run, telemetry)
   if (writer === undefined) await reopenRun(run).catch(() => undefined)
   else await writer.reconcile()

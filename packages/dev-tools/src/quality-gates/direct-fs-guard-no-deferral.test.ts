@@ -102,9 +102,12 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   ...SHARED_LOCK_OS_PATHS,
   'packages/workflows/scripts/bundle-workflow.mjs',
   'packages/workflows/src/cli/session-files.ts',
+  'packages/workflows/src/cli/supervisor/mcp.ts', // #737 standalone IPC socket permissions and cleanup
+  'packages/workflows/src/cli/supervisor/bridge.test.ts', // #737 real socket permissions and cleanup
   'packages/workflows/test/bundle.test.ts',
   'packages/workflows/test/delivery.test.ts',
   'packages/workflows/test/session-command.test.ts',
+  'packages/workflows/test/supervisor-dataset.test.ts', // #737 shipped workflow dataset
   'packages/knowledge-hub/src/conformance/workflow-authoring.test.ts',
   'scripts/workflow-test-runner.mjs',
   'packages/knowledge-hub/src/conformance/fixtures/red-snapshot-r5-mutation.mjs',
