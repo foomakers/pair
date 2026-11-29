@@ -76,6 +76,7 @@ export interface SupervisorEvent {
     readonly card: string
     readonly step: string
     readonly attempt: number
+    readonly round?: number
   }
   readonly diagnosis: StepResult
   readonly answer?: string
@@ -1856,6 +1857,7 @@ type RecordOptions = StepExecutionIdentity & {
   readonly invalidatePendingSuccess?: boolean | undefined
   readonly evaluateUntil?: UntilEvaluator
   readonly attempt?: number | undefined
+  readonly recoveredDirective?: unknown
 }
 
 function retryAfter(status: StepStatus, previous?: StepRecord, invalidate?: boolean) {
@@ -1911,6 +1913,22 @@ function observeEscalation(
     })
 }
 
+function supervisorReservation(
+  runId: string,
+  state: RunStateFile,
+  step: string,
+): SupervisorEvent['run'] {
+  const { executions = 1, round } = state.steps[step] ?? {}
+  return {
+    id: runId,
+    workflow: state.workflow.name,
+    card: state.card,
+    step,
+    attempt: executions,
+    ...(round !== undefined && { round }),
+  }
+}
+
 async function superviseOutcome(
   run: RunDirectory,
   state: RunStateFile,
@@ -1929,13 +1947,7 @@ async function superviseOutcome(
     : []
   const event: SupervisorEvent = {
     event: trigger,
-    run: {
-      id: basename(run.dir),
-      workflow: workflow.name,
-      card: state.card,
-      step,
-      attempt: state.steps[step]?.executions ?? 1,
-    },
+    run: supervisorReservation(basename(run.dir), state, step),
     diagnosis: result,
     history,
   }
@@ -2049,6 +2061,18 @@ export async function recoverSupervisorAction(
   if (!action || action === 'park') return false
   await writeState(run, { ...state, steps: progress.steps })
   return true
+}
+
+/** Replay only the reservation for which the host durably accepted the directive. */
+export async function replaySupervisorDirective(
+  run: RunDirectory,
+  event: Pick<SupervisorEvent, 'run' | 'diagnosis'>,
+  directive: unknown,
+): Promise<void> {
+  const { step, attempt, round } = event.run
+  const saved = requireState(run).steps[step]
+  if (saved?.state !== 'running' || saved.executions !== attempt || saved.round !== round) return
+  await record(run, step, event.diagnosis, { attempt, recoveredDirective: directive })
 }
 
 function recordedProgress(
@@ -2172,20 +2196,23 @@ async function saveRecordedProgress(
   )
 }
 
+function isWatchdogStall(previous: StepRecord | undefined, result: StepResult) {
+  const fault = previous?.attempts?.at(-1)
+  return result.status !== 'ok' && fault?.kind === 'idle' && fault.attempt === previous?.executions
+}
+
 async function superviseStep(
   run: RunDirectory,
   state: RunStateFile,
   id: string,
-  result: StepResult,
+  { result, recovered }: { result: StepResult; recovered?: unknown },
 ) {
-  const previous = state.steps[id]
-  const fault = previous?.attempts?.at(-1)
-  const stall =
-    result.status !== 'ok' &&
-    fault?.kind === 'idle' &&
-    fault.attempt === previous?.executions &&
-    frozenWorkflow(run).supervisor?.on.includes('stall')
-  return superviseOutcome(run, state, id, { result, trigger: stall ? 'stall' : result.status })
+  if (recovered !== undefined) return recovered
+  const trigger =
+    isWatchdogStall(state.steps[id], result) && frozenWorkflow(run).supervisor?.on.includes('stall')
+      ? 'stall'
+      : result.status
+  return superviseOutcome(run, state, id, { result, trigger })
 }
 
 async function saveSupervisedProgress(
@@ -2196,6 +2223,28 @@ async function saveSupervisedProgress(
 ) {
   await superviseExhaustion(run, state, outcome.progress)
   await saveRecordedProgress(run, state, outer, outcome)
+}
+
+function recordedStepEntry(
+  previous: StepRecord | undefined,
+  options: RecordOptions,
+  {
+    settled,
+    outputs,
+    round,
+    findingCounts,
+  }: Pick<
+    Parameters<typeof saveRecordedProgress>[3],
+    'settled' | 'outputs' | 'round' | 'findingCounts'
+  >,
+) {
+  return {
+    ...recordOf(settled, outputs ?? {}, round, previous),
+    ...(findingCounts !== undefined && { findingCounts }),
+    ...executionOf(previous?.pendingSuccess === undefined ? options : previous),
+    ...fallbackOf(previous),
+    ...retryAfter(settled.status, previous, options.invalidatePendingSuccess),
+  }
 }
 
 /**
@@ -2221,14 +2270,11 @@ export async function record(
   await writeResult(run, resultDir(run, stepId, round), settled, options.output)
   const outputs = resultOutputs(kind.outputs, settled)
   const findingCounts = reviewFindingCounts(step, outputs, state)
-  const entry = {
-    ...recordOf(settled, outputs, round, previous),
-    ...(findingCounts !== undefined && { findingCounts }),
-    ...executionOf(previous?.pendingSuccess === undefined ? options : previous),
-    ...fallbackOf(previous),
-    ...retryAfter(settled.status, previous, options.invalidatePendingSuccess),
-  }
-  const directive = await superviseStep(run, state, stepId, settled)
+  const entry = recordedStepEntry(previous, options, { settled, outputs, round, findingCounts })
+  const directive = await superviseStep(run, state, stepId, {
+    result: settled,
+    recovered: options.recoveredDirective,
+  })
   const initial: Progress = { steps: { ...state.steps, [stepId]: entry }, loops: state.loops }
   const action = applySupervisorAction(initial, stepId, entry, { directive, step })
   const progress: Progress =

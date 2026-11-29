@@ -70,7 +70,7 @@ type HandlerOptions = {
   allowed?: readonly string[]
   isSafePrompt?: (prompt: string) => boolean
   apply: (directive: Directive) => Promise<void>
-  append: (entry: unknown) => Promise<void>
+  append: (entry: { directive: Record<string, unknown>; result: string }) => Promise<void>
 }
 
 function unsafePrompt(

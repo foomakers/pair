@@ -46,6 +46,7 @@ import {
   pendingMergeClosure,
   record,
   recoverSupervisorAction,
+  replaySupervisorDirective,
   resumeEngineWarnings,
   runSteps,
   settingsFor,
@@ -823,6 +824,34 @@ async function applyWait(
   await services.fs.unlink(path)
 }
 
+type SupervisorDecision = {
+  result: 'applied'
+  directive: { do: string }
+  reservation: Pick<SupervisorEvent, 'run' | 'diagnosis'>
+}
+
+function isReplayableDecision(row: unknown): row is SupervisorDecision {
+  if (!row || typeof row !== 'object') return false
+  const decision = row as Partial<SupervisorDecision>
+  return (
+    decision.result === 'applied' &&
+    decision.reservation !== undefined &&
+    ['retry', 'continue', 'kill', 'park'].includes(decision.directive?.do ?? '')
+  )
+}
+
+async function resumeSupervisorDirective(opened: Opened, services: Services) {
+  const path = join(opened.runDir, 'events.jsonl')
+  if (!services.fs.existsSync(path)) return
+  const decision = supervisorHistory(services, path).reverse().find(isReplayableDecision)
+  if (decision)
+    await replaySupervisorDirective(
+      { files: services.fs, dir: opened.runDir },
+      decision.reservation,
+      decision.directive,
+    )
+}
+
 function supervisorHandler(services: Services, opened: Opened, event: SupervisorEvent) {
   const path = join(opened.runDir, 'events.jsonl')
   const max = opened.effective?.supervisor?.max ?? 3
@@ -858,9 +887,9 @@ function supervisorHandler(services: Services, opened: Opened, event: Supervisor
       directive = value
     },
     append: async value => {
-      await services.fs.writeFile(
+      await services.fs.appendFile(
         path,
-        `${services.fs.readFileSync(path)}${JSON.stringify(value)}\n`,
+        `${JSON.stringify({ ...value, ...(event.event !== 'human-answer' && { reservation: { run: event.run, diagnosis: event.diagnosis } }) })}\n`,
       )
     },
   })
@@ -1926,6 +1955,7 @@ async function prepareWorkflowStart(
 ) {
   const { resolved, runDir } = opened
   const { fs } = services
+  if (!opened.request.restart) await resumeSupervisorDirective(opened, services)
   const precheck = needsExecutionSkillCheck(opened, fs)
   let prepared: string | undefined
   const prepare = async () => (prepared ??= await workflowWorktree(opened, services))
