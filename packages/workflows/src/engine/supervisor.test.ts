@@ -1,4 +1,4 @@
-import { next, record, start, type RunDirectory } from '.'
+import { next, record, recordFault, start, type RunDirectory } from '.'
 import { createMemoryFiles } from './memory-files'
 
 const dir = '/main/.pair/working/runs/quick-737'
@@ -16,6 +16,63 @@ steps:
 const blocked = { status: 'blocked', summary: 'dirty worktree', reason: 'dirty' }
 
 describe('#737 T-2: supervisor before escalation and durable history', () => {
+  it('supervises a watchdog stall before falling back to the step escalation (F-737-02)', async () => {
+    const calls: string[] = []
+    const run = {
+      dir,
+      files: createMemoryFiles(),
+      supervise: async event => {
+        calls.push(event.event)
+      },
+      observeOutcome: () => calls.push('escalate'),
+    } satisfies RunDirectory
+    await start(
+      run,
+      { ...source, text: source.text.replace('[blocked]', '[stall]') },
+      { card: '737' },
+    )
+    const launch = (await next(run)).ready[0]!
+    await recordFault(run, launch, { kind: 'idle', detail: 'watchdog timeout' })
+    await record(run, launch.id, blocked)
+
+    expect(calls).toEqual(['stall', 'escalate'])
+  })
+
+  it('supervises loop exhaustion before falling back to the loop escalation (F-737-02)', async () => {
+    const calls: string[] = []
+    const run = {
+      dir,
+      files: createMemoryFiles(),
+      supervise: async event => {
+        calls.push(event.event)
+      },
+      observeOutcome: outcome => calls.push(outcome.status),
+    } satisfies RunDirectory
+    await start(
+      run,
+      {
+        file: source.file,
+        text: `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [exhausted] }
+steps:
+  rounds:
+    kind: loop
+    until: check
+    max: 1
+    escalate: { exhausted: stop }
+    steps:
+      check: { kind: implement }
+`,
+      },
+      { card: '737' },
+    )
+    const launch = (await next(run)).ready[0]!
+    await record(run, launch.id, { status: 'failed', summary: 'check failed' })
+
+    expect(calls).toEqual(['exhausted', 'exhausted'])
+  })
+
   it('delivers a configured outcome before escalation, and logs the event and directive', async () => {
     const calls: string[] = []
     const events: unknown[] = []
