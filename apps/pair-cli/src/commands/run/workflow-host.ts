@@ -937,7 +937,18 @@ function supervisorSource(run: Launch) {
 }
 
 const supervisorAutonomy = (engine: EngineDefinition): readonly string[] =>
-  engine.id === 'codex' ? ['--sandbox', 'workspace-write'] : ['--permission-mode', 'default']
+  engine.id === 'codex'
+    ? [
+        '--sandbox',
+        'workspace-write',
+        '--ignore-user-config',
+        '--ignore-rules',
+        '-c',
+        'sandbox_workspace_write.network_access=false',
+        '-c',
+        'mcp_servers={}',
+      ]
+    : ['--permission-mode', 'default', '--restricted', '--strict-mcp-config']
 
 function supervisorLaunchInput(
   run: Launch,
