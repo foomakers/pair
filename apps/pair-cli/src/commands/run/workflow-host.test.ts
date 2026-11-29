@@ -600,6 +600,13 @@ steps:
         ),
       )
     }
+    if (engine === 'codex') {
+      const args = buildEngineArgs(calls[1]!)
+      expect(args).toContain('mcp_servers.pair-supervisor.default_tools_approval_mode="approve"')
+      expect(args).toContain(
+        'mcp_servers.pair-supervisor.enabled_tools=["retry","continue","wait","kill","park","ask-human"]',
+      )
+    }
     expect(calls[1]?.promptText).toContain('dirty worktree')
   })
 
