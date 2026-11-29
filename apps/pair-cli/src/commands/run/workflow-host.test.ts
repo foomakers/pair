@@ -592,6 +592,14 @@ steps:
         : ['--permission-mode', 'default', '--restricted', '--strict-mcp-config'],
     )
     expect(buildEngineArgs(calls[1]!).join(' ')).toMatch(mcpOption)
+    if (engine === 'claude') {
+      const args = buildEngineArgs(calls[1]!)
+      expect(args[args.indexOf('--allowedTools') + 1]?.split(',')).toEqual(
+        ['retry', 'continue', 'wait', 'kill', 'park', 'ask-human'].map(
+          name => `mcp__pair-supervisor__${name}`,
+        ),
+      )
+    }
     expect(calls[1]?.promptText).toContain('dirty worktree')
   })
 
