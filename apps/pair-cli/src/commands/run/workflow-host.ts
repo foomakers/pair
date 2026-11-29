@@ -1229,7 +1229,10 @@ function stopOf(status: string, request: Opened['request'], verbose: boolean): n
   return undefined
 }
 
-function parkedApproval(opened: Opened, fs: FileSystemService): string | undefined {
+function parkedApproval(
+  opened: Pick<Opened, 'request' | 'runDir'>,
+  fs: FileSystemService,
+): string | undefined {
   if (opened.request.flagAnswer === undefined) return undefined
   const saved = savedWorkflow(opened.request, opened.runDir, fs)
   if (saved === undefined) throw new Error('No parked workflow for this card')
@@ -1683,7 +1686,15 @@ async function acceptsCard(
   const run = request.restart
     ? undefined
     : { files: fs, dir: runDir, workflow: resolved.workflow.name, main: resolved.main }
-  return matchesWorkflowCard(found, selection.accepts, run)
+  const saved = savedWorkflow(request, runDir, fs)
+  const parked =
+    saved?.state.workflow.name === resolved.workflow.name &&
+    stoppedApproval(saved.workflow, saved.state) !== undefined
+  const accepts = parked
+    ? (facts: Parameters<typeof selection.accepts>[0]) =>
+        selection.accepts(facts) || selection.needsStatus(facts)
+    : selection.accepts
+  return matchesWorkflowCard(found, accepts, run)
 }
 
 function restoreStoppedFaults(
@@ -1741,6 +1752,20 @@ export async function handleWorkflowRun(
   return opened === undefined ? 0 : runWithCardLock(config, opened, services, batch?.releases)
 }
 
+function verifyApprovalResume(
+  resolved: Resolved,
+  request: WorkflowRunRequest,
+  runDir: string,
+  fs: FileSystemService,
+): boolean {
+  if (request.flagAnswer === undefined) return false
+  const saved = savedWorkflow(request, runDir, fs)
+  if (saved?.state.workflow.name !== resolved.workflow.name)
+    throw new Error('No parked workflow for this card')
+  parkedApproval({ request, runDir }, fs)
+  return true
+}
+
 async function openCard(
   { config, resolved }: { config: RunCommandConfig; resolved: Resolved },
   request: WorkflowRunRequest,
@@ -1759,22 +1784,30 @@ async function openCard(
     console.log('  Run: already complete — nothing to do. Pass --restart to start over.')
     return undefined
   }
+  const answering =
+    batch === undefined && verifyApprovalResume(resolved, request, runDir, services.fs)
   if (
     batch === undefined &&
+    !answering &&
     !(await acceptsCard(resolved, request, { runDir, fs: services.fs, read }))
   ) {
     console.log(`  #${request.card}: not-applicable — selection filter`)
     return undefined
   }
   const opened = { resolved, request, runDir }
-  return batch === undefined
-    ? preflight(opened, services)
-    : {
-        ...opened,
-        title: batch.card.title,
-        report: batch.report,
-        ...(batch.watch && { watch: batch.watch }),
-      }
+  return batch === undefined ? preflight(opened, services) : openedBatchCard(opened, batch)
+}
+
+function openedBatchCard(
+  opened: Pick<Opened, 'resolved' | 'request' | 'runDir'>,
+  batch: NonNullable<CardSource['batch']>,
+): Opened {
+  return {
+    ...opened,
+    title: batch.card.title,
+    report: batch.report,
+    ...(batch.watch && { watch: batch.watch }),
+  }
 }
 
 async function grantToWatchingBatch(

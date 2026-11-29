@@ -59,21 +59,29 @@ export function locateWorkflow(
   return { file, text: fs.readFileSync(file) }
 }
 
-function availableWorkflows(fs: FileSystemService, main: string): string[] {
+export function availableWorkflowNames(fs: FileSystemService, main: string): string[] {
   const dirs = [join(main, WORKFLOWS_DIR)]
+  let quick = false
   try {
-    dirs.push(join(getKnowledgeHubDatasetPath(fs), WORKFLOWS_DIR))
+    const dataset = getKnowledgeHubDatasetPath(fs)
+    dirs.push(join(dataset, WORKFLOWS_DIR))
+    quick = fs.existsSync(join(dataset, PORTABLE_QUICK))
   } catch {
-    // No knowledge base beside this CLI.
+    // No packaged knowledge base.
   }
-  return dirs.flatMap(dir =>
-    fs.existsSync(dir)
-      ? fs
-          .readdirSync(dir)
-          .filter(entry => entry.isFile() && entry.name.endsWith('.yaml'))
-          .map(entry => entry.name.slice(0, -5))
-      : [],
-  )
+  return [
+    ...new Set([
+      ...(quick ? ['quick'] : []),
+      ...dirs.flatMap(dir =>
+        fs.existsSync(dir)
+          ? fs
+              .readdirSync(dir)
+              .filter(entry => entry.isFile() && entry.name.endsWith('.yaml'))
+              .map(entry => entry.name.slice(0, -5))
+          : [],
+      ),
+    ]),
+  ].sort()
 }
 
 export function checkWorkflow(
@@ -101,7 +109,7 @@ export function checkWorkflow(
     isSafeText: isSafePromptText,
     canCommentOnCard: () =>
       canCommentOnCard(() => locateCycleScripts(fs, project, cwd).scriptsDir, cwd),
-    availableWorkflows: availableWorkflows(fs, main),
+    availableWorkflows: availableWorkflowNames(fs, main),
     resolveWorkflow: name => {
       try {
         const included = locateWorkflow(fs, { cwd, main }, name)

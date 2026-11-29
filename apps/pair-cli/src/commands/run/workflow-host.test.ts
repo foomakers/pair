@@ -548,6 +548,45 @@ ${assign === undefined ? '' : `assign: ${assign}\n`}steps:
   })
 })
 
+it('#701 AC-2 names the approval blocking dependents and how to resume', async () => {
+  write(
+    '.pair/adoption/tech/workflows/quick.yaml',
+    `version: 1
+name: quick
+steps:
+  approval: { kind: approval }
+`,
+  )
+  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  hostProcess.mockImplementation(async (_bin, args) =>
+    success(JSON.stringify(args[1] === 'approval-target' ? { pr: 12, head: HEAD } : {})),
+  )
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: ['9', '10', '11'].map(id => ({
+      id,
+      title: `Card ${id}`,
+      body: '',
+      labels: [],
+      boardState: 'Ready',
+      closed: false,
+      prerequisites: id === '9' ? [] : ['9'],
+    })),
+  })
+  const result = await run(
+    ['quick'],
+    {},
+    { root: '641', card: undefined, verbose: true },
+    { readSelection },
+  )
+  expect(result, lines.join('\n')).toBe(0)
+  expect(lines.some(line => /#9: parked/.test(line))).toBe(true)
+  expect(lines.some(line => /#10: waiting/.test(line))).toBe(true)
+  expect(lines.some(line => /#11: waiting/.test(line))).toBe(true)
+  expect(lines.some(line => /2 cards? waiting for (?:the )?approval of #9/i.test(line))).toBe(true)
+  expect(lines.some(line => /resume/i.test(line) && /command/i.test(line))).toBe(true)
+})
+
 describe('#723 T-7 held cards in a batch (AC-4)', () => {
   it.each([
     { source: 'explicit assignment', declaresAssign: true, routing: '' },
@@ -2395,6 +2434,293 @@ steps:
   },
 )
 
+it('#701 F-16 resumes the emitted batch command and releases the dependent', async () => {
+  write(
+    '.pair/adoption/tech/workflows/approvals.yaml',
+    `version: 1
+name: approvals
+select: { filter: { status: [Ready] } }
+steps:
+  approval: { kind: approval }
+`,
+  )
+  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  hostProcess.mockImplementation(async (_bin, args) => {
+    if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
+    if (args[1] === 'approval-answers')
+      return success(
+        JSON.stringify([{ verdict: 'approved', login: 'maintainer', channel: 'flag' }]),
+      )
+    return success('{}')
+  })
+  let status = 'Ready'
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: ['9', '10'].map(id => ({
+      id,
+      title: id,
+      body: '',
+      labels: [],
+      assignees: [],
+      status: id === '9' ? status : 'Ready',
+      boardState: id === '9' ? status : 'Ready',
+      closed: false,
+      prerequisites: id === '10' ? ['9'] : [],
+    })),
+  })
+  await handleRunCommand(
+    parseRunCommand({ cwd: project, root: '1', restart: true }, ['approvals']),
+    fs,
+    deps(OK, { readSelection }),
+  )
+  const command = lines.find(line => line.trim().startsWith('pair-cli run '))?.trim()
+  expect(command).toBe('pair-cli run approvals --root 1 --cwd /project')
+  status = 'Review'
+  const words = command!.split(' ')
+  await handleRunCommand(
+    parseRunCommand({ root: words[4]!, cwd: words[6]! }, [words[2]!]),
+    fs,
+    deps(OK, { readSelection }),
+  )
+  expect(states('approvals-9')['approval']).toBe('ok')
+  expect(states('approvals-10')['approval']).toBe('needs-decision')
+})
+
+it('#701 F-20 finishes an approval-only batch with dependency reads', async () => {
+  write(
+    '.pair/adoption/tech/workflows/approvals.yaml',
+    `version: 1
+name: approvals
+steps:
+  approval: { kind: approval }
+`,
+  )
+  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  hostProcess.mockImplementation(async (_bin, args) => {
+    if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
+    if (args[1] === 'approval-answers') return success('[]')
+    return success('{}')
+  })
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: ['9', '10'].map(id => ({
+      id,
+      title: id,
+      body: '',
+      labels: [],
+      status: 'Ready',
+      boardState: 'Ready',
+      closed: false,
+      prerequisites: id === '10' ? ['9'] : [],
+    })),
+    readDependencies: async ids => ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+    readClosed: async () => [],
+    readMerged: async () => [],
+  })
+  vi.useFakeTimers()
+  try {
+    const running = handleRunCommand(
+      parseRunCommand({ cwd: project, root: '1' }, ['approvals']),
+      fs,
+      deps(OK, { readSelection }),
+    )
+    let finished = false
+    void running.then(() => {
+      finished = true
+    })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(finished).toBe(true)
+    expect(lines.join('\n')).toContain('1 cards waiting for the approval of #9')
+    expect(lines.join('\n')).toContain('pair-cli run approvals --root 1')
+  } finally {
+    vi.clearAllTimers()
+    vi.useRealTimers()
+  }
+})
+
+it('#701 F-19 omits a consumed rounds grant on approval resume', async () => {
+  write(
+    '.pair/adoption/tech/workflows/approvals.yaml',
+    `version: 1
+name: approvals
+select: { filter: { status: [Ready] } }
+steps:
+  implement: { kind: implement }
+  rounds:
+    kind: loop
+    until: review
+    max: 1
+    on-max: escalate
+    steps:
+      review: { kind: review }
+      fix: { kind: fix }
+  approval: { kind: approval }
+`,
+  )
+  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  hostProcess.mockImplementation(async (_bin, args) => {
+    if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
+    if (args[1] === 'approval-answers')
+      return success(
+        JSON.stringify([{ verdict: 'approved', login: 'maintainer', channel: 'flag' }]),
+      )
+    return success('{}')
+  })
+  let status = 'Ready'
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: ['9', '10'].map(id => ({
+      id,
+      title: id,
+      body: '',
+      labels: [],
+      assignees: [],
+      status: id === '9' ? status : 'Ready',
+      boardState: id === '9' ? status : 'Ready',
+      closed: false,
+      prerequisites: id === '10' ? ['9'] : [],
+    })),
+  })
+  let reviews = 0
+  const skills = {
+    ...OK,
+    'pair-process-review': () =>
+      ++reviews === 1
+        ? fenced({
+            status: 'failed',
+            summary: 'gap',
+            verdict: 'changes-requested',
+            reviewedHead: HEAD,
+            findings: [{ id: 'f', severity: 'Major', title: 'gap', blocking: true, origin: 'new' }],
+          })
+        : REVIEWED,
+    'pair-process-fix': () =>
+      fenced({
+        status: 'ok',
+        summary: 'fixed',
+        head: HEAD,
+        resolutions: [{ id: 'f', status: 'resolved', reason: 'fixed' }],
+      }),
+  }
+  await handleRunCommand(
+    parseRunCommand({ cwd: project, card: '9' }, ['approvals']),
+    fs,
+    deps(skills, { readSelection }),
+  )
+  lines.length = 0
+  await handleRunCommand(
+    parseRunCommand({ cwd: project, root: '1', moreRounds: '1' }, ['approvals']),
+    fs,
+    deps(skills, { readSelection }),
+  )
+  const command = lines.find(line => line.trim().startsWith('pair-cli run '))?.trim()
+  expect(command, lines.join('\n')).toBe('pair-cli run approvals --root 1 --cwd /project')
+  status = 'Review'
+  const words = command!.split(' ')
+  await handleRunCommand(
+    parseRunCommand({ root: words[4]!, cwd: words[6]! }, [words[2]!]),
+    fs,
+    deps(skills, { readSelection }),
+  )
+  expect(states('approvals-9')['approval']).toBe('ok')
+  expect(states('approvals-10')['approval']).toBe('needs-decision')
+})
+
+it('#701 F-18 resumes a dash-prefixed workflow path', async () => {
+  write(
+    '-folder/approvals.yaml',
+    `version: 1
+name: approvals
+select: { filter: { status: [Ready] } }
+steps:
+  approval: { kind: approval }
+`,
+  )
+  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  hostProcess.mockImplementation(async (_bin, args) => {
+    if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
+    if (args[1] === 'approval-answers')
+      return success(
+        JSON.stringify([{ verdict: 'approved', login: 'maintainer', channel: 'flag' }]),
+      )
+    return success('{}')
+  })
+  let status = 'Ready'
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: ['9', '10'].map(id => ({
+      id,
+      title: id,
+      body: '',
+      labels: [],
+      assignees: [],
+      status: id === '9' ? status : 'Ready',
+      boardState: id === '9' ? status : 'Ready',
+      closed: false,
+      prerequisites: id === '10' ? ['9'] : [],
+    })),
+  })
+  await handleRunCommand(
+    parseRunCommand({ cwd: project, root: '1', restart: true }, ['-folder/approvals.yaml']),
+    fs,
+    deps(OK, { readSelection }),
+  )
+  const command = lines.find(line => line.trim().startsWith('pair-cli run '))?.trim()
+  expect(command).toBe('pair-cli run --root 1 --cwd /project -- -folder/approvals.yaml')
+  status = 'Review'
+  const words = command!.split(' ')
+  await handleRunCommand(
+    parseRunCommand({ root: words[3]!, cwd: words[5]! }, [words[7]!]),
+    fs,
+    deps(OK, { readSelection }),
+  )
+  expect(states('approvals-9')['approval']).toBe('ok')
+  expect(states('approvals-10')['approval']).toBe('needs-decision')
+})
+
+it('#701 F-10 answers a parked approval after the card enters Review', async () => {
+  write(
+    '.pair/adoption/tech/workflows/approvals.yaml',
+    `version: 1
+name: approvals
+select: { filter: { status: [Ready] } }
+steps:
+  approval: { kind: approval }
+`,
+  )
+  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  hostProcess.mockImplementation(async (_bin, args) => {
+    if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
+    if (args[1] === 'approval-answers')
+      return success(
+        JSON.stringify([{ verdict: 'approved', login: 'maintainer', channel: 'flag' }]),
+      )
+    return success('{}')
+  })
+  let status = 'Ready'
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: [
+      {
+        id: '627',
+        title: 'Story',
+        body: '',
+        labels: [],
+        assignees: [],
+        status,
+        boardState: status,
+        closed: false,
+        prerequisites: [],
+      },
+    ],
+  })
+  expect(await run(['approvals'], OK, {}, { readSelection })).toBe(0)
+  expect(states('approvals-627')).toMatchObject({ approval: 'needs-decision' })
+  status = 'Review'
+  expect(await run(['approvals'], OK, {}, { readSelection })).toBe(0)
+  expect(states('approvals-627')).toMatchObject({ approval: 'ok' })
+})
+
 it.each([
   'unchanged',
   'moved',
@@ -2480,6 +2806,22 @@ it.each([
       }
       if (bin === 'git') return git(args)
       expect(bin).toBe(process.execPath)
+      if (args[1] === 'workflow-cards')
+        return success(
+          JSON.stringify({
+            cards: [
+              {
+                id: '627',
+                title: 'Story',
+                body: '',
+                labels: [],
+                assignees: [],
+                boardState: 'Ready',
+                closed: false,
+              },
+            ],
+          }),
+        )
       const [, action, card, raw] = args
       expect(card).toBe('627')
       if (action === moveAt) {

@@ -38,7 +38,7 @@ assert_dir ".claude/agents"
 assert_file ".claude/workflows/pair-implement-batch.js"
 assert_file ".pair/adoption/tech/workflows/refinement.yaml"
 assert_no_file ".claude/workflows/pair-refine-batch.js"
-assert_file ".claude/workflows/pair-loop.js"
+assert_no_file ".claude/workflows/pair-loop.js"
 assert_file ".claude/skills/pair-workflow-contract-phase/scripts/ensure-contract.mjs"
 for skill in red-spec red-verify implement-phase green-fix review-phase; do
   assert_file ".claude/skills/pair-workflow-${skill}/scripts/cycle-state.mjs"
