@@ -655,25 +655,25 @@ describe('brainstorm — catalog registration (#230)', () => {
       '/pair-process-brainstorm',
     ],
   ] as const) {
-    it(`${label} next catalog lists brainstorm and states 11 process / 58 total`, () => {
+    it(`${label} next catalog lists brainstorm and states 11 process / 57 total`, () => {
       expect(next).toContain(`\`${command}\``)
       expect(next).toContain('11 process')
-      expect(next).toContain('58 skills')
+      expect(next).toContain('57 skills')
     })
 
-    it(`${label} skills-guide lists brainstorm and states 11 process / 58 total`, () => {
+    it(`${label} skills-guide lists brainstorm and states 11 process / 57 total`, () => {
       expect(guide).toContain(`\`${command}\``)
       expect(guide).toContain('11 process')
-      expect(guide).toMatch(/Total: 58/)
+      expect(guide).toMatch(/Total: 57/)
     })
 
-    it(`${label} way-of-working states the 58-skill catalog`, () => {
-      expect(wow).toContain('58 skills')
+    it(`${label} way-of-working states the 57-skill catalog`, () => {
+      expect(wow).toContain('57 skills')
     })
 
-    it(`${label} getting-started states 58 Agent Skills (11 process + 37 capability + 8 workflow + 2 navigator)`, () => {
-      expect(gettingStarted).toContain('58 Agent Skills')
-      expect(gettingStarted).toContain('(11 process + 37 capability + 8 workflow + 2 navigator)')
+    it(`${label} getting-started states 57 Agent Skills (11 process + 37 capability + 8 workflow + 1 navigator)`, () => {
+      expect(gettingStarted).toContain('57 Agent Skills')
+      expect(gettingStarted).toContain('(11 process + 37 capability + 8 workflow + 1 navigator)')
     })
   }
 })

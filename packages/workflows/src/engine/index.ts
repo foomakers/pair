@@ -453,7 +453,14 @@ export interface Started {
 async function archive(run: RunDirectory, now: Date): Promise<void> {
   const target = join(run.dir, 'archive', now.toISOString().replace(/[:.]/g, '-'))
   await run.files.mkdir(target, { recursive: true })
-  for (const name of [STATE_FILE, FROZEN_WORKFLOW, FROZEN_CONFIGURATION, TELEMETRY_FILE, 'steps']) {
+  for (const name of [
+    STATE_FILE,
+    FROZEN_WORKFLOW,
+    FROZEN_CONFIGURATION,
+    'configuration-history',
+    TELEMETRY_FILE,
+    'steps',
+  ]) {
     const from = join(run.dir, name)
     if (run.files.existsSync(from)) await run.files.rename(from, join(target, name))
   }
@@ -483,7 +490,14 @@ async function reconfigured(
   state: RunStateFile,
   configuration: NonNullable<StartOptions['configuration']>,
 ): Promise<RunStateFile> {
-  await writeAtomic(run.files, join(run.dir, FROZEN_CONFIGURATION), configuration.text)
+  const current = join(run.dir, FROZEN_CONFIGURATION)
+  if (run.files.existsSync(current)) {
+    const text = run.files.readFileSync(current)
+    const history = join(run.dir, 'configuration-history', hashOf(text))
+    await run.files.mkdir(history, { recursive: true })
+    await writeAtomic(run.files, join(history, FROZEN_CONFIGURATION), text)
+  }
+  await writeAtomic(run.files, current, configuration.text)
   const loops = Object.fromEntries(
     Object.entries(state.loops ?? {}).map(([id, loop]) => {
       const step = frozenWorkflow(run).steps.find(one => one.id === id)
