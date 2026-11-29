@@ -8,7 +8,11 @@ export const generic: StepKind = {
     type: 'object',
     description: 'Whatever the launch and the earlier steps produced.',
   },
-  outputs: { type: 'object', description: 'The common fields only.' },
+  outputs: {
+    type: 'object',
+    description: 'An optional routeable result from the named skill.',
+    properties: { result: { type: 'string' } },
+  },
   with: { type: 'object', description: 'A free object, passed to the skill as written.' },
   returns: {
     failed: 'The named skill reports unsuccessful work.',

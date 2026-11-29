@@ -83,7 +83,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 - **Outputs**, required when `status` is `ok` or `failed`
   - `head`: `string matching ^[0-9a-f]{40}$` — The head after the push, or the input head when nothing changed.
   - `resolutions`: `array of { id: string, status: "resolved" | "not-resolved", reason: string }` — One per finding in scope.
-  - `gateFailures`: `array of { gate: string, reason: string }` — Failed gates reported when continuation is enabled.
+  - `gateFailures`: `array of { gate: string, reason: string }`, optional — Failed gates reported when continuation is enabled.
 - **Rule**: When a resolution is "not-resolved", choose "failed", "blocked" or "needs-decision" according to the reason.
 - **Options** (`with`)
   - `severity`: `"Critical" | "Major" | "Minor"` — The lowest severity to fix. Default `Minor`, the review's blocking floor. Ignored when `findings` is given.
@@ -102,8 +102,8 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 - **Default context**: `handoff`
 - **Inputs**
   - Whatever the launch and the earlier steps produced.
-- **Outputs**, required when `status` is `ok`
-  - The common fields only.
+- **Outputs**
+  - `result`: `string`, optional
 - **Options** (`with`)
   - A free object, passed to the skill as written.
 - **Non-ok returns**
@@ -120,11 +120,12 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `pr`: `integer` — The pull request, for the checks that read it.
   - `head`: `string` — The head the earlier steps produced.
   - `reviewedHead`: `string` — The head verified by the review step.
-- **Outputs**, required when `status` is `ok`
-  - `gatedHead`: `string matching ^[0-9a-f]{40}$` — Head verified by a passing head-unchanged check, when present.
+- **Outputs**
+  - `result`: `"update-required" | "current"`, optional — Whether repository policy requires updating the base.
+  - `gatedHead`: `string matching ^[0-9a-f]{40}$`, optional — Head verified by a passing head-unchanged check, when present.
 - **Options** (`with`)
   - `gates`: `array of string` — Entries run in the card worktree, in order: a key of the Custom Gate Registry, `target:<name>` (the registry rows of that target) or `command:<shell line>`.
-  - `checks`: `array of "ci-green" | "head-unchanged" | "review-approved" | "prerequisites-done"` — Ready-made checks: ci-green, head-unchanged, review-approved, prerequisites-done.
+  - `checks`: `array of "ci-green" | "head-unchanged" | "review-approved" | "prerequisites-done" | "base-current"` — Ready-made checks: ci-green, head-unchanged, review-approved, prerequisites-done, base-current.
   - `timeout-minutes`: `integer` — How long `ci-green` waits. Default 30.
 - **Non-ok returns**
   - None.
@@ -138,10 +139,10 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `reviewedHead`: `string` — The head verified by a preceding review.
   - `gatedHead`: `string` — The head verified by a preceding gate.
   - `pr`: `integer` — The pull request, whose native reviews count.
-- **Outputs**, required when `status` is `ok`
-  - `approvedBy`: `string` — The login that approved.
-  - `approvedHead`: `string matching ^[0-9a-f]{40}$` — The head that was approved.
-  - `approvedPr`: `integer` — The PR that was approved.
+- **Outputs**
+  - `approvedBy`: `string`, optional — The login that approved.
+  - `approvedHead`: `string matching ^[0-9a-f]{40}$`, optional — The head that was approved.
+  - `approvedPr`: `integer`, optional — The PR that was approved.
 - **Options** (`with`)
   - `question`: `string` — What is asked of the approver.
 - **Non-ok returns**
@@ -178,7 +179,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `card`: `string` — The card to prepare.
 - **Outputs**, required when `status` is `ok`
   - `boardStatus`: `string` — The current literal board status read from the card before the host transitions it.
-  - `riskTag`: `string` — The risk label on the card; required when classification is enabled.
+  - `riskTag`: `string`, optional — The risk label on the card; required when classification is enabled.
   - `openQuestions`: `array of string`
 - **Options** (`with`)
   - `mode`: `"interactive" | "autonomous"`
