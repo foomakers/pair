@@ -628,7 +628,7 @@ function resolveWorkflowRun(
   assertWorkflowFlags(workflow, options)
   const { cards, ...scope } = parseWorkflowScope(options)
   const request = workflowRequest(workflow, options)
-  if (cards?.length === 1 && Object.keys(scope).length === 0) {
+  if (cards?.length === 1 && Object.keys(scope).every(key => key === 'parallel')) {
     const card = cards[0]!
     const flagAnswer = workflowFlagAnswer(options, card)
     return {

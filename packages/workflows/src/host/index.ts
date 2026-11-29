@@ -1043,7 +1043,7 @@ export async function advanceStep(
       state: 'skipped',
       summary: 'skipped: when did not match',
     })
-  if (await skipEmpty(host, run, found.ready[0])) return advanceStep(host, run, canStart, approval)
+  if (await skipEmpty(host, run, found.ready[0])) return advanceStep(host, run, canStart, options)
   const { run: state, held, blocked } = found
   if (held !== undefined) {
     const event: StepEvent = {

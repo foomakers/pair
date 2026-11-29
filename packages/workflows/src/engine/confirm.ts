@@ -19,7 +19,11 @@ export interface ResultFacts {
 }
 
 export const hasResultFacts = (kind: KindName): boolean =>
-  kind === 'implement' || kind === 'refine-story' || kind === 'plan-tasks' || kind === 'classify' || kind === 'brainstorm'
+  kind === 'implement' ||
+  kind === 'refine-story' ||
+  kind === 'plan-tasks' ||
+  kind === 'classify' ||
+  kind === 'brainstorm'
 
 export const unconfirmed = (detail: string): StepResult => ({
   status: 'failed',
