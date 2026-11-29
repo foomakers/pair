@@ -6,6 +6,7 @@ import { join } from 'node:path'
 // AC2 (#752): the GitHub producer must establish an effective policy for the
 // observed head and base before it can authorize alignment.
 const adapterPath = '../../dataset/.skills/workflow/cycle/scripts/host/github.mjs'
+const githubAdapter = (await import(adapterPath)).default
 const head = 'a'.repeat(40)
 const base = 'b'.repeat(40)
 const other = 'c'.repeat(40)
@@ -57,7 +58,7 @@ if (/pulls\\/42(?:\\s|$)/.test(args)) {
 `,
   )
   chmodSync(bin, 0o755)
-  const adapter = (await import(adapterPath)).default.instantiate({ ghBin: bin })
+  const adapter = githubAdapter.instantiate({ ghBin: bin })
   return adapter.workflowBaseUpdate({ pr: 42, repo: 'owner/repo', expectedHead: head })
 }
 
