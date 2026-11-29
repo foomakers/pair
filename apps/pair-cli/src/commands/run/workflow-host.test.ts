@@ -577,7 +577,18 @@ steps:
     expect(calls.length).toBeGreaterThan(1)
     expect(calls[1]?.engine.id).toBe(engine)
     expect(calls[1]?.autonomyArgs).toEqual(
-      engine === 'codex' ? ['--sandbox', 'workspace-write'] : ['--permission-mode', 'default'],
+      engine === 'codex'
+        ? [
+            '--sandbox',
+            'workspace-write',
+            '--ignore-user-config',
+            '--ignore-rules',
+            '-c',
+            'sandbox_workspace_write.network_access=false',
+            '-c',
+            'mcp_servers={}',
+          ]
+        : ['--permission-mode', 'default', '--restricted', '--strict-mcp-config'],
     )
     expect(buildEngineArgs(calls[1]!).join(' ')).toMatch(mcpOption)
     expect(calls[1]?.promptText).toContain('dirty worktree')
