@@ -6,7 +6,7 @@
 
 ## Status
 
-Active
+Superseded by [ADR-032](../tech/adr/adr-032-step-kinds-contracts-and-result-collection.md).
 
 ## Category
 
