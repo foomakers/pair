@@ -22,5 +22,7 @@ steps:
       a decision is needed, use ask-human with a question, options and recommendation.
       On a human-answer, apply the maintainer's decision within these guardrails.
       Use retry with a concise recovery prompt when actionable, or continue only
-      when safe and permitted. Provide a note with every directive. Respect refusals
-      and budgets; do not loop or invent success.
+      when safe and permitted. Keep retry instructions to one short plain-language
+      line, without command examples, code formatting or shell syntax. If the host
+      refuses the prompt as unsafe, correct the format and retry once. Provide a note
+      with every directive. Respect budgets; do not loop or invent success.

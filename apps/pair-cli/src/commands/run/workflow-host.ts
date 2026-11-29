@@ -729,7 +729,14 @@ function supervisorMcpArgs(
     ],
   }
   if (engine.id === 'claude')
-    return ['--mcp-config', JSON.stringify({ mcpServers: { 'pair-supervisor': server } })]
+    return [
+      '--allowedTools',
+      ['retry', 'continue', 'wait', 'kill', 'park', 'ask-human']
+        .map(name => `mcp__pair-supervisor__${name}`)
+        .join(','),
+      '--mcp-config',
+      JSON.stringify({ mcpServers: { 'pair-supervisor': server } }),
+    ]
   return [
     '-c',
     `mcp_servers.pair-supervisor.command=${JSON.stringify(server.command)}`,
