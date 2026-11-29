@@ -1475,6 +1475,31 @@ steps:
     expect(boundary.pm.commentOnCard).toHaveBeenCalledTimes(1)
   })
 
+  it('#737 F-09 reuses a confirmed directive if saving the human outcome was interrupted', async () => {
+    setup()
+    write(
+      '.pair/adoption/tech/way-of-working.md',
+      `${REGISTRY}\n## Assignment\n- \`default-assignee\`: \`rucka\`\n`,
+    )
+    const boundary = humanBoundary()
+    boundary.pm.listCardComments.mockImplementation(async () => [
+      boundary.decision('rucka', 'clean'),
+    ])
+    const { over, launchedEvents } = humanRun(boundary)
+    const writeFile = fs.writeFile.bind(fs)
+    const failResult = vi.spyOn(fs, 'writeFile').mockImplementation(async (path, content) => {
+      if (String(path).includes('supervisor-question.json.') && JSON.parse(String(content)).result)
+        throw new Error('interrupted after supervisor acknowledgment')
+      await writeFile(path, content)
+    })
+    await run(['quick'], {}, { runId: 'answer-interrupted' }, over).catch(() => undefined)
+    failResult.mockRestore()
+    await run(['quick'], {}, { runId: 'answer-interrupted' }, over)
+
+    expect(launchedEvents.filter(prompt => prompt.includes('human-answer'))).toHaveLength(1)
+    expect(states('answer-interrupted')['implement']).toBe('ok')
+  })
+
   it('resolves code-host-assignee before default-assignee regardless of declaration order (#737 AC-5)', async () => {
     setup()
     write(
