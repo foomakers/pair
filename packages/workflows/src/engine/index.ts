@@ -1404,12 +1404,13 @@ async function checkWhen(
 }
 
 async function saveCheckedProgress(run: RunDirectory, state: RunStateFile, progress: Progress) {
-  await superviseExhaustion(run, state, progress)
-  await writeState(run, {
-    ...state,
-    steps: progress.steps,
-    ...(progress.loops !== undefined && { loops: progress.loops }),
-  })
+  await saveWithSupervisedExhaustion(run, state, progress, () =>
+    writeState(run, {
+      ...state,
+      steps: progress.steps,
+      ...(progress.loops !== undefined && { loops: progress.loops }),
+    }),
+  )
   observeExhaustion(run, progress)
 }
 
@@ -1546,20 +1547,35 @@ function observeExhaustion(run: RunDirectory, { exhaustion }: Progress): void {
   if (exhaustion !== undefined) run.observeOutcome?.(exhaustion)
 }
 
-async function superviseExhaustion(run: RunDirectory, state: RunStateFile, progress: Progress) {
+function killedBySupervisor(entry: StepRecord): StepRecord {
+  return { ...entry, state: 'failed', reason: 'supervisor-kill' }
+}
+
+function isSupervisorKill(directive: unknown) {
+  return (
+    !!directive && typeof directive === 'object' && 'do' in directive && directive.do === 'kill'
+  )
+}
+
+async function saveWithSupervisedExhaustion(
+  run: RunDirectory,
+  state: RunStateFile,
+  progress: Progress,
+  persist: () => Promise<void>,
+) {
+  await persist()
   const { exhaustion } = progress
   if (!exhaustion) return
   const { id, reason, summary } = exhaustion
-  const directive = await superviseOutcome(run, state, id, {
+  const directive = await superviseOutcome(run, { ...state, steps: progress.steps }, id, {
     result: { status: 'blocked', reason, summary },
     trigger: 'exhausted',
   })
-  const entry = progress.steps[id]
-  if (!entry || !directive || typeof directive !== 'object' || !('do' in directive)) return
-  if (directive.do === 'kill') {
-    progress.steps[id] = { ...entry, state: 'failed', reason: 'supervisor-kill' }
-    delete progress.exhaustion
-  }
+  if (!isSupervisorKill(directive)) return
+  progress.steps[id] = killedBySupervisor(progress.steps[id]!)
+  delete progress.exhaustion
+  const committed = requireState(run)
+  await writeState(run, { ...committed, steps: progress.steps })
 }
 
 function exhaustLoop(
@@ -1579,6 +1595,7 @@ function exhaustLoop(
       ...steps,
       [outerId]: {
         state: 'exhausted',
+        round: loop.round,
         outputs: mergeOutputs(loop.untilResult, state.latest, outputs),
         reason,
         summary,
@@ -2063,6 +2080,18 @@ export async function recoverSupervisorAction(
   return true
 }
 
+function matchesSupervisorRun(
+  run: RunDirectory,
+  state: RunStateFile,
+  identity: SupervisorEvent['run'],
+) {
+  return (
+    identity.card === state.card &&
+    identity.workflow === state.workflow.name &&
+    identity.id === basename(run.dir)
+  )
+}
+
 /** Replay only the reservation for which the host durably accepted the directive. */
 export async function replaySupervisorDirective(
   run: RunDirectory,
@@ -2070,7 +2099,16 @@ export async function replaySupervisorDirective(
   directive: unknown,
 ): Promise<void> {
   const { step, attempt, round } = event.run
-  const saved = requireState(run).steps[step]
+  const state = requireState(run)
+  if (!matchesSupervisorRun(run, state, event.run)) return
+  const saved = state.steps[step]
+  if (saved?.state === 'exhausted' && saved.round === round && isSupervisorKill(directive)) {
+    await writeState(run, {
+      ...state,
+      steps: { ...state.steps, [step]: killedBySupervisor(saved) },
+    })
+    return
+  }
   if (saved?.state !== 'running' || saved.executions !== attempt || saved.round !== round) return
   await record(run, step, event.diagnosis, { attempt, recoveredDirective: directive })
 }
@@ -2221,8 +2259,9 @@ async function saveSupervisedProgress(
   outer: Step | undefined,
   outcome: Parameters<typeof saveRecordedProgress>[3],
 ) {
-  await superviseExhaustion(run, state, outcome.progress)
-  await saveRecordedProgress(run, state, outer, outcome)
+  await saveWithSupervisedExhaustion(run, state, outcome.progress, () =>
+    saveRecordedProgress(run, state, outer, outcome),
+  )
 }
 
 function recordedStepEntry(
