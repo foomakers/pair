@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawnSync } from 'child_process'
 import { hostname, tmpdir } from 'os'
 import { join } from 'path'
+import { PassThrough } from 'stream'
 import { fileSystemService as fs } from '@pair/content-ops'
 import { next, record, start } from '@pair/workflows'
 import { CLI_ENTRY } from '../../test-utils/cli-entry'
@@ -146,6 +147,1162 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   fs.rmSync(project, { recursive: true, force: true })
+})
+
+describe('#701 F-01 delivery selection', () => {
+  it('selects Ready cards only for fresh delivery', () => {
+    const delivery = fs.readFileSync(
+      join(__dirname, '../../../../../.pair/adoption/tech/workflows/delivery.yaml'),
+    )
+    expect(delivery).toMatch(/select:\s*\n\s*filter:\s*\{\s*status:\s*\[Ready\]/)
+  })
+})
+
+it('F-25 keeps batch membership inside a project with selection in its path', async () => {
+  const renamed = `${project}-selection-service`
+  await fs.rename(project, renamed)
+  project = renamed
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: [
+      {
+        id: '9',
+        title: '9',
+        body: '',
+        labels: [],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: false,
+        prerequisites: [],
+      },
+    ],
+    readDependencies: async ids => ids.map(id => ({ id, prerequisites: [] })),
+    readMerged: async () => [],
+    readClosed: async () => [],
+  })
+  await handleRunCommand(
+    parseRunCommand({ cwd: project, root: '1' }, ['quick']),
+    fs,
+    deps(OK, { readSelection }),
+  )
+  const dirs = fs.readdirSync(join(project, '.pair/working/runs'))
+  expect(
+    dirs.some(dir => dir.name.startsWith('quick-membership-')),
+    lines.join('\n'),
+  ).toBe(true)
+})
+
+describe('#701 F-02 retained batch membership', () => {
+  it('F-12 does not launch an unstarted member moved to Draft', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'),
+    )
+    let resumed = false
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: ['9', '10'].map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: [],
+        assignees: [],
+        status: resumed && id === '10' ? 'Draft' : 'Ready',
+        boardState: resumed && id === '10' ? 'Draft' : 'Ready',
+        closed: resumed && id === '9',
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    resumed = true
+    launched = []
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    expect(launched).toHaveLength(0)
+    expect(lines.join('\n')).toContain('#10: not-applicable')
+  })
+
+  it('F-14 keeps a closed unmerged batch prerequisite blocking its dependent on restart', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'),
+    )
+    let closed = false
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: ['9', '10'].map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: [],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: closed && id === '9',
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    closed = true
+    lines = []
+    launched = []
+    const restart = parseRunCommand({ cwd: project, verbose: true, root: '1', restart: true }, [
+      'quick',
+    ])
+    await handleRunCommand(restart, fs, deps(parked, { readSelection }))
+    expect(launched).toHaveLength(0)
+    expect(lines.join('\n')).toContain('#10: waiting')
+  })
+
+  it.each([
+    ['NOT_PLANNED', false],
+    ['COMPLETED', true],
+  ])('F-14 retains interrupted closed member %s restart=%s', async (reason, restart) => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'),
+    )
+    let closed = false
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: ['9', '10'].map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: [],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: closed && id === '9',
+        stateReason: closed && id === '9' ? reason : null,
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+      readDependencies: async ids =>
+        ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    const runs = join(project, '.pair/working/runs')
+    for (const dir of fs.readdirSync(runs)) {
+      if (dir.name.startsWith('quick-selection-'))
+        fs.rmSync(join(runs, dir.name, 'summary.json'), { force: true })
+    }
+    closed = true
+    launched = []
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, verbose: true, root: '1', restart }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+  })
+
+  it.each(
+    [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
+      [false, true].map(restart => ({ scope, restart })),
+    ),
+  )(
+    'F-14 retains legacy tier-scoped membership after interruption: %o',
+    async ({ scope, restart }) => {
+      write(
+        'pair.config.json',
+        JSON.stringify({ workflows: { quick: { tiers: { 'risk:red': 'red' } } } }),
+      )
+      write(
+        '.pair/adoption/tech/configurations/red.yaml',
+        'version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready] } }\n',
+      )
+      let closed = false
+      const readMerged = vi.fn(async () => [] as string[])
+      const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+        cards: (closed && 'filter' in scope ? ['10'] : ['9', '10']).map(id => ({
+          id,
+          title: id,
+          body: '',
+          labels: closed && id === '9' ? ['auto', 'risk:yellow'] : ['auto', 'risk:red'],
+          status: 'Ready',
+          boardState: 'Ready',
+          closed: closed && id === '9',
+          prerequisites: id === '10' ? ['9'] : [],
+        })),
+        readDependencies: async ids =>
+          ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+        readMerged,
+        readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
+      })
+      const parked = {
+        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+      }
+      const command = parseRunCommand({ cwd: project, verbose: true, ...scope }, ['quick'])
+      await handleRunCommand(command, fs, deps(parked, { readSelection }))
+      expect(
+        launched.some(item => item.promptText.includes('- card: 9')),
+        lines.join('\n'),
+      ).toBe(true)
+      const runs = join(project, '.pair/working/runs')
+      for (const dir of fs.readdirSync(runs))
+        if (dir.name.startsWith('quick-selection-')) {
+          const summary = join(runs, dir.name, 'summary.json')
+          if (fs.existsSync(summary))
+            fs.rmSync(join(runs, dir.name, 'members', 'card-9'), { force: true, recursive: true })
+          fs.rmSync(summary, { force: true })
+        }
+      closed = true
+      launched = []
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, verbose: true, ...scope, restart }, ['quick']),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      expect(readMerged).toHaveBeenCalledWith(['9'])
+      expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+    },
+  )
+
+  it.each(
+    [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
+      [false, true].map(restart => ({ scope, restart })),
+    ),
+  )('F-14 retains membership when selectors change: %o', async ({ scope, restart }) => {
+    const workflow = (status: string) =>
+      QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
+    const tier = (status: string) =>
+      `version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [${status}] } }\n`
+    write(
+      'pair.config.json',
+      JSON.stringify({ workflows: { quick: { tiers: { 'risk:red': 'red' } } } }),
+    )
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
+    write('.pair/adoption/tech/configurations/red.yaml', tier('Ready'))
+    let closed = false
+    const readMerged = vi.fn(async () => [] as string[])
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: (closed && 'filter' in scope ? ['10'] : ['9', '10']).map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: ['auto', 'risk:red'],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: closed && id === '9',
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+      readDependencies: async ids =>
+        ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+      readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
+      readMerged,
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, verbose: true, ...scope }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    const runs = join(project, '.pair/working/runs')
+    for (const dir of fs.readdirSync(runs))
+      if (dir.name.startsWith('quick-selection-'))
+        fs.rmSync(join(runs, dir.name, 'summary.json'), { force: true })
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Review'))
+    write('.pair/adoption/tech/configurations/red.yaml', tier('Ready, Review'))
+    closed = true
+    launched = []
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, verbose: true, ...scope, restart }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(readMerged).toHaveBeenCalledWith(['9'])
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+  })
+
+  function interruptLegacyBatch(inherited: boolean) {
+    for (const dir of fs.readdirSync(join(project, '.pair/working/runs')))
+      if (dir.name.startsWith('quick-selection-')) {
+        const directory = join(project, '.pair/working/runs', dir.name)
+        const summary = join(directory, 'summary.json')
+        if (!inherited && fs.existsSync(summary))
+          fs.rmSync(join(directory, 'members', 'card-9'), { force: true, recursive: true })
+        fs.rmSync(summary, { force: true })
+      }
+    // Simulate a batch interrupted before stable membership was introduced.
+    for (const dir of fs.readdirSync(join(project, '.pair/working/runs')))
+      if (dir.name.startsWith('quick-membership-'))
+        fs.rmSync(join(project, '.pair/working/runs', dir.name), { recursive: true, force: true })
+  }
+
+  it.each(
+    [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
+      [false, true].flatMap(restart =>
+        [false, true].map(inherited => ({ scope, restart, inherited })),
+      ),
+    ),
+  )(
+    'F-14 retains membership after per-card reconfiguration: %o',
+    async ({ scope, restart, inherited }) => {
+      const workflow = (status: string) =>
+        QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
+      write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
+      write(
+        'pair.config.json',
+        JSON.stringify({ workflows: { quick: { tiers: { 'risk:red': 'red' } } } }),
+      )
+      write(
+        '.pair/adoption/tech/configurations/red.yaml',
+        `version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\n${inherited ? '' : 'select: { filter: { status: [Ready, Review] } }\n'}`,
+      )
+      write(
+        '.pair/adoption/tech/configurations/yellow.yaml',
+        'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+      )
+      let closed = false
+      const readMerged = vi.fn(async () => [] as string[])
+      const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+        cards: (closed && 'filter' in scope ? ['10'] : ['9', '10']).map(id => ({
+          id,
+          title: id,
+          body: '',
+          labels: ['auto', 'risk:red'],
+          status: 'Ready',
+          boardState: 'Ready',
+          closed: closed && id === '9',
+          prerequisites: id === '10' ? ['9'] : [],
+        })),
+        readDependencies: async ids =>
+          ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+        readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
+        readMerged,
+      })
+      const parked = {
+        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+      }
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, ...scope }, ['quick']),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      interruptLegacyBatch(inherited)
+      if (inherited) write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, card: '9', config: 'yellow', reconfigure: true }, [
+          'quick',
+        ]),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      expect(fs.readFileSync(join(runDir('quick-9'), 'configuration.yaml'))).toContain('Draft')
+      if (restart || inherited)
+        await handleRunCommand(
+          parseRunCommand({ cwd: project, card: '9', config: 'yellow', restart: true }, ['quick']),
+          fs,
+          deps(parked, { readSelection }),
+        )
+      write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+      closed = true
+      launched = []
+      readMerged.mockClear()
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, ...scope, restart: inherited ? restart : true }, ['quick']),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      expect(readMerged).toHaveBeenCalledWith(['9'])
+      expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+    },
+  )
+
+  it.each(
+    [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
+      [false, true].map(restart => ({ scope, restart })),
+    ),
+  )(
+    'F-14 retains archived membership without original configuration: %o',
+    async ({ scope, restart }) => {
+      const workflow = (status: string) =>
+        QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
+      write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
+      write(
+        '.pair/adoption/tech/configurations/yellow.yaml',
+        'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+      )
+      let closed = false
+      const readMerged = vi.fn(async () => [] as string[])
+      const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+        cards: (closed && 'filter' in scope ? ['10'] : ['9', '10']).map(id => ({
+          id,
+          title: id,
+          body: '',
+          labels: ['auto', 'risk:red'],
+          status: 'Ready',
+          boardState: 'Ready',
+          closed: closed && id === '9',
+          prerequisites: id === '10' ? ['9'] : [],
+        })),
+        readDependencies: async ids =>
+          ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+        readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
+        readMerged,
+      })
+      const parked = {
+        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+      }
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, ...scope }, ['quick']),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      interruptLegacyBatch(true)
+      write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, card: '9', config: 'yellow', reconfigure: true }, [
+          'quick',
+        ]),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      expect(fs.readFileSync(join(runDir('quick-9'), 'configuration.yaml'))).toContain('Draft')
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, card: '9', config: 'yellow', restart: true }, ['quick']),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+      closed = true
+      launched = []
+      readMerged.mockClear()
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, ...scope, restart }, ['quick']),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      expect(readMerged).toHaveBeenCalledWith(['9'])
+      expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+    },
+  )
+
+  it.each(
+    [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
+      [false, true].map(restart => ({ scope, restart })),
+    ),
+  )('F-29 ignores malformed archived state: %o', async ({ scope, restart }) => {
+    const workflow = (status: string) =>
+      QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
+    write(
+      '.pair/adoption/tech/configurations/yellow.yaml',
+      'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+    )
+    let closed = false
+    const readMerged = vi.fn(async () => [] as string[])
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: (closed && 'filter' in scope ? ['10'] : ['9', '10']).map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: ['auto', 'risk:red'],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: closed && id === '9',
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+      readDependencies: async ids =>
+        ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+      readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
+      readMerged,
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, ...scope }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    interruptLegacyBatch(true)
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, card: '9', config: 'yellow', reconfigure: true }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(fs.readFileSync(join(runDir('quick-9'), 'configuration.yaml'))).toContain('Draft')
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, card: '9', config: 'yellow', restart: true }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    fs.writeFileSync(join(runDir('quick-9'), 'state.json'), '{')
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, card: '9', config: 'yellow', restart: true }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+    closed = true
+    launched = []
+    readMerged.mockClear()
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, ...scope, restart }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(readMerged).toHaveBeenCalledWith(['9'])
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+  })
+
+  it.each(
+    [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
+      [false, true].map(restart => ({ scope, restart })),
+    ),
+  )('F-14 recovers selector with corrupt archived state: %o', async ({ scope, restart }) => {
+    const workflow = (status: string) =>
+      QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
+    write(
+      '.pair/adoption/tech/configurations/yellow.yaml',
+      'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+    )
+    let closed = false
+    const readMerged = vi.fn(async () => [] as string[])
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: (closed && 'filter' in scope ? ['10'] : ['9', '10']).map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: ['auto', 'risk:red'],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: closed && id === '9',
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+      readDependencies: async ids =>
+        ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+      readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
+      readMerged,
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, ...scope }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    interruptLegacyBatch(true)
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, card: '9', config: 'yellow', reconfigure: true }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(fs.readFileSync(join(runDir('quick-9'), 'configuration.yaml'))).toContain('Draft')
+    fs.writeFileSync(join(runDir('quick-9'), 'state.json'), '{')
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, card: '9', config: 'yellow', restart: true }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+    closed = true
+    launched = []
+    readMerged.mockClear()
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, ...scope, restart }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(readMerged).toHaveBeenCalledWith(['9'])
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+  })
+
+  it.each(
+    [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
+      [false, true].map(restart => ({ scope, restart })),
+    ),
+  )('F-29 ignores corrupt archived configuration: %o', async ({ scope, restart }) => {
+    const workflow = (status: string) =>
+      QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
+    write(
+      '.pair/adoption/tech/configurations/yellow.yaml',
+      'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+    )
+    let closed = false
+    const readMerged = vi.fn(async () => [] as string[])
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: (closed && 'filter' in scope ? ['10'] : ['9', '10']).map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: ['auto', 'risk:red'],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: closed && id === '9',
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+      readDependencies: async ids =>
+        ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+      readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
+      readMerged,
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, ...scope }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    interruptLegacyBatch(true)
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, card: '9', config: 'yellow', reconfigure: true }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(fs.readFileSync(join(runDir('quick-9'), 'configuration.yaml'))).toContain('Draft')
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, card: '9', config: 'yellow', restart: true }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    fs.writeFileSync(join(runDir('quick-9'), 'configuration.yaml'), '[')
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, card: '9', config: 'yellow', restart: true }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+    closed = true
+    launched = []
+    readMerged.mockClear()
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, ...scope, restart }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(readMerged).toHaveBeenCalledWith(['9'])
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+  })
+
+  it.each(
+    [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
+      [false, true].map(restart => ({ scope, restart })),
+    ),
+  )('review probe F-29 skips unreadable archived workflow: %o', async ({ scope, restart }) => {
+    const workflow = (status: string) =>
+      QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
+    write(
+      '.pair/adoption/tech/configurations/yellow.yaml',
+      'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+    )
+    let closed = false
+    const readMerged = vi.fn(async () => [] as string[])
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: (closed && 'filter' in scope ? ['10'] : ['9', '10']).map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: ['auto', 'risk:red'],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: closed && id === '9',
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+      readDependencies: async ids =>
+        ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+      readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
+      readMerged,
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, ...scope }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    interruptLegacyBatch(true)
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, card: '9', config: 'yellow', reconfigure: true }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(fs.readFileSync(join(runDir('quick-9'), 'configuration.yaml'))).toContain('Draft')
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, card: '9', config: 'yellow', restart: true }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    const unavailable = join(runDir('quick-9'), 'workflow.yaml')
+    fs.chmodSync(unavailable, 0o000)
+    expect(() => fs.readFileSync(unavailable)).toThrow(/EACCES/)
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, card: '9', config: 'yellow', restart: true }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(states('quick-9')['implement']).toBe('blocked')
+    const archives = join(runDir('quick-9'), 'archive')
+    const unreadable = fs
+      .readdirSync(archives)
+      .map(entry => join(archives, entry.name, 'workflow.yaml'))
+      .filter(path => (fs.statSync(path).mode & 0o777) === 0)
+    expect(unreadable).toHaveLength(1)
+    expect(() => fs.readFileSync(unreadable[0]!)).toThrow(/EACCES/)
+    expect(fs.readFileSync(unavailable)).toContain('name: quick')
+    write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+    closed = true
+    launched = []
+    readMerged.mockClear()
+    const exit = await handleRunCommand(
+      parseRunCommand({ cwd: project, ...scope, restart }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(exit, lines.join('\n')).toBe(0)
+    expect(readMerged).toHaveBeenCalledWith(['9'])
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+  })
+
+  it.each(
+    [{ root: '1' }, { filter: 'auto' }].flatMap(scope =>
+      [false, true].map(restart => ({ scope, restart })),
+    ),
+  )(
+    'review probe F-29 skips unreadable archived workflow for a still-open card: %o',
+    async ({ scope, restart }) => {
+      const workflow = (status: string) =>
+        QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
+      write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
+      write(
+        '.pair/adoption/tech/configurations/yellow.yaml',
+        'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+      )
+      const readMerged = vi.fn(async () => [] as string[])
+      const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+        cards: ['9', '10'].map(id => ({
+          id,
+          title: id,
+          body: '',
+          labels: ['auto', 'risk:red'],
+          status: 'Ready',
+          boardState: 'Ready',
+          closed: false,
+          prerequisites: id === '10' ? ['9'] : [],
+        })),
+        readDependencies: async ids =>
+          ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+        readClosed: async () => [],
+        readMerged,
+      })
+      const parked = {
+        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+      }
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, ...scope }, ['quick']),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, card: '9', config: 'yellow', reconfigure: true }, [
+          'quick',
+        ]),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      expect(fs.readFileSync(join(runDir('quick-9'), 'configuration.yaml'))).toContain('Draft')
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, card: '9', config: 'yellow', restart: true }, ['quick']),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      const unavailable = join(runDir('quick-9'), 'workflow.yaml')
+      fs.chmodSync(unavailable, 0o000)
+      expect(() => fs.readFileSync(unavailable)).toThrow(/EACCES/)
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, card: '9', config: 'yellow', restart: true }, ['quick']),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      expect(states('quick-9')['implement']).toBe('blocked')
+      const archives = join(runDir('quick-9'), 'archive')
+      const unreadable = fs
+        .readdirSync(archives)
+        .map(entry => join(archives, entry.name, 'workflow.yaml'))
+        .filter(path => (fs.statSync(path).mode & 0o777) === 0)
+      expect(unreadable).toHaveLength(1)
+      expect(() => fs.readFileSync(unreadable[0]!)).toThrow(/EACCES/)
+      expect(fs.readFileSync(unavailable)).toContain('name: quick')
+      write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready, Done'))
+      launched = []
+      readMerged.mockClear()
+      const exit = await handleRunCommand(
+        parseRunCommand({ cwd: project, ...scope, restart }, ['quick']),
+        fs,
+        deps(parked, { readSelection }),
+      )
+      expect(exit, lines.join('\n')).toBe(0)
+      expect(readMerged).not.toHaveBeenCalledWith(['9'])
+      expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+    },
+  )
+
+  it('F-27 isolates legacy membership between label selections', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'),
+    )
+    let fresh = false
+    const readMerged = vi.fn(async () => [] as string[])
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: (fresh ? ['10'] : ['9', '10']).map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: [fresh ? 'other' : 'with space'],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: false,
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+      readDependencies: async ids =>
+        ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+      readClosed: async ids => (fresh ? ids.filter(id => id === '9') : []),
+      readMerged,
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, filter: 'with space' }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    const runs = join(project, '.pair/working/runs')
+    for (const dir of fs.readdirSync(runs)) {
+      if (dir.name.startsWith('quick-membership-'))
+        fs.rmSync(join(runs, dir.name), { recursive: true, force: true })
+      if (dir.name.startsWith('quick-selection-'))
+        fs.rmSync(join(runs, dir.name, 'summary.json'), { force: true })
+    }
+    fresh = true
+    launched = []
+    readMerged.mockClear()
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, filter: 'other' }, ['quick']),
+      fs,
+      deps(parked, { readSelection }),
+    )
+    expect(readMerged).not.toHaveBeenCalledWith(['9'])
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(true)
+  })
+
+  it('F-14 retains a filtered-out closed prerequisite without a merge', async () => {
+    let closed = false
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: (closed ? ['10'] : ['9', '10']).map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: ['auto'],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: false,
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+      readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
+      readMerged: async () => [],
+      readDependencies: async ids =>
+        ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    const command = parseRunCommand({ cwd: project, verbose: true, filter: 'auto' }, ['quick'])
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    closed = true
+    launched = []
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(false)
+  })
+
+  it('F-15 releases a dependent when a parked prerequisite is completed', async () => {
+    let merged = false
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      readMerged: async ids => (merged ? [...ids] : []),
+      cards: ['9', '10'].map(id => ({
+        id,
+        title: id,
+        body: '',
+        labels: [],
+        boardState: 'Ready',
+        status: 'Ready',
+        closed: merged && id === '9',
+        stateReason: merged && id === '9' ? 'COMPLETED' : null,
+        prerequisites: id === '10' ? ['9'] : [],
+      })),
+    })
+    const parked = {
+      'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+    }
+    const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    merged = true
+    launched = []
+    lines = []
+    await handleRunCommand(command, fs, deps(parked, { readSelection }))
+    expect(launched.some(item => item.promptText.includes('- card: 10'))).toBe(true)
+    expect(lines.join('\n')).not.toContain('#10: waiting')
+  })
+
+  it.each([false, true])(
+    'F-14 keeps a parked Review prerequisite blocking on restart=%s',
+    async restart => {
+      write(
+        '.pair/adoption/tech/workflows/quick.yaml',
+        QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'),
+      )
+      let status = 'Ready'
+      const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+        cards: ['9', '10'].map(id => ({
+          id,
+          title: id,
+          body: '',
+          labels: [],
+          assignees: [],
+          status: id === '9' ? status : 'Ready',
+          boardState: id === '9' ? status : 'Ready',
+          closed: false,
+          prerequisites: id === '10' ? ['9'] : [],
+        })),
+      })
+      const parked = {
+        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+      }
+      const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
+      await handleRunCommand(command, fs, deps(parked, { readSelection }))
+      status = 'Review'
+      lines = []
+      launched = []
+      const retry = parseRunCommand({ cwd: project, verbose: true, root: '1', restart }, ['quick'])
+      await handleRunCommand(retry, fs, deps(parked, { readSelection }))
+      expect(lines.join('\n')).toContain('#10: waiting')
+      expect(lines.join('\n')).toContain('without --restart')
+      expect(launched.every(item => !item.promptText.includes('- card: 10'))).toBe(true)
+    },
+  )
+})
+
+describe('#701 AC-3 default workflow', () => {
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: [
+      {
+        id: '627',
+        title: 'Story',
+        body: '',
+        labels: [],
+        assignees: [],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: false,
+        prerequisites: [],
+      },
+    ],
+  })
+  it('uses the configured default ahead of the first matching mapped workflow', async () => {
+    write(
+      'pair.config.json',
+      JSON.stringify({ defaultWorkflow: 'quick', workflows: { other: {}, quick: {} } }),
+    )
+    write('.pair/adoption/tech/workflows/other.yaml', QUICK.replace('name: quick', 'name: other'))
+    expect(await run([], OK, {}, { readSelection })).toBe(0)
+    expect(states()).toEqual({ implement: 'ok', review: 'ok' })
+  })
+
+  it('F-03 routes an unnamed scoped run to the default workflow', async () => {
+    write('pair.config.json', JSON.stringify({ defaultWorkflow: 'quick' }))
+    const command = parseRunCommand({ cwd: project, root: '100', dryRun: true }, [])
+    expect(await handleRunCommand(command, fs, deps(OK, { readSelection }))).toBe(0)
+    expect(lines.join('\n')).toContain('Dry run: 627')
+  })
+
+  it('F-11 forwards and validates parallelism for the default workflow', async () => {
+    write('pair.config.json', JSON.stringify({ defaultWorkflow: 'quick' }))
+    const command = parseRunCommand({ cwd: project, root: '100', parallel: '3', dryRun: true }, [])
+    expect(await handleRunCommand(command, fs, deps(OK, { readSelection }))).toBe(0)
+    expect(lines.join('\n')).toContain('parallel 3')
+    expect(() => parseRunCommand({ root: '100', parallel: '0' }, [])).toThrow(/parallel/)
+  })
+
+  it('F-03 lists workflows for an unnamed run without a default', async () => {
+    write('pair.config.json', '{}')
+    const command = parseRunCommand({ cwd: project }, [])
+    expect(await handleRunCommand(command, fs, deps(OK))).toBe(0)
+    expect(lines.join('\n')).toContain('Available workflows:')
+  })
+
+  it('F-23 identifies missing gate targets in workflow listings', async () => {
+    write('pair.config.json', '{}')
+    write(
+      '.pair/adoption/tech/workflows/delivery.yaml',
+      QUICK.replace('name: quick', 'name: delivery').replace('quality-gate', 'target:pr'),
+    )
+    expect(await run([], OK, {}, { readSelection })).toBe(0)
+    expect(lines.join('\n')).toMatch(/pair run delivery --card 627.*unknown gate target 'pr'/)
+  })
+
+  it('F-21 lists the shipped Quick fallback without adopted workflows', async () => {
+    write('pair.config.json', '{}')
+    fs.rmSync(join(project, '.pair/adoption/tech/workflows'), { recursive: true, force: true })
+    expect(await run([], OK, {}, { readSelection })).toBe(0)
+    expect(lines.join('\n')).toContain('pair run quick --card 627')
+  })
+
+  it('F-04 applies explicit filters to the default card', async () => {
+    write('pair.config.json', JSON.stringify({ defaultWorkflow: 'quick' }))
+    expect(await run([], OK, { filter: 'unrelated' }, { readSelection })).toBe(0)
+    expect(launched).toHaveLength(0)
+    expect(lines.join('\n')).toContain('selection filter')
+  })
+
+  it('refuses an unknown default before launching', async () => {
+    write(
+      'pair.config.json',
+      JSON.stringify({ defaultWorkflow: 'missing', workflows: { quick: {} } }),
+    )
+    await expect(run([], OK, {}, { readSelection })).rejects.toThrow(/missing/)
+    expect(launched).toHaveLength(0)
+  })
+
+  it('lists available workflows and exits successfully when none accepts the card', async () => {
+    write('pair.config.json', JSON.stringify({ workflows: { quick: {} } }))
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Draft] } }'),
+    )
+    expect(await run([], OK, {}, { readSelection })).toBe(0)
+    expect(launched).toHaveLength(0)
+    expect(lines.join('\n').split('Available workflows')[1]).toMatch(/pair run quick/)
+  })
+
+  it('lists available workflows even when no workflow is mapped', async () => {
+    write('pair.config.json', JSON.stringify({}))
+    expect(await run([], OK, {}, { readSelection })).toBe(0)
+    expect(launched).toHaveLength(0)
+    expect(lines.join('\n').split('Available workflows')[1]).toMatch(/pair run quick/)
+  })
+
+  it('lists all available workflows, including unmapped ones, one per launch line', async () => {
+    write('pair.config.json', JSON.stringify({ workflows: { quick: {} } }))
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Draft] } }'),
+    )
+    write('.pair/adoption/tech/workflows/other.yaml', QUICK.replace('name: quick', 'name: other'))
+    expect(await run([], OK, {}, { readSelection })).toBe(0)
+    expect(launched).toHaveLength(0)
+    const listing = lines.join('\n').split('Available workflows')[1]
+    expect(listing).toContain('pair run quick --card 627')
+    expect(listing).toContain('pair run other --card 627')
+  })
+})
+
+describe('#701 AC-4 no-selection confirmation', () => {
+  const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+    cards: [
+      {
+        id: '627',
+        title: 'Ready story',
+        body: '',
+        labels: [],
+        assignees: [],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: false,
+        prerequisites: [],
+      },
+      {
+        id: '628',
+        title: 'Draft story',
+        body: '',
+        labels: [],
+        assignees: [],
+        status: 'Draft',
+        boardState: 'Draft',
+        closed: false,
+        prerequisites: [],
+      },
+      {
+        id: '629',
+        title: 'Closed story',
+        body: '',
+        labels: [],
+        assignees: [],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: true,
+        prerequisites: [],
+      },
+    ],
+  })
+
+  it.each([
+    ['named', 'confirmed', 'y\n', true],
+    ['named', 'declined', 'n\n', false],
+    ['named', 'no terminal', undefined, false],
+    ['default', 'confirmed', 'y\n', true],
+    ['default', 'declined', 'n\n', false],
+    ['default', 'no terminal', undefined, false],
+  ] as const)(
+    '%s workflow, %s: previews eligible cards before any launch',
+    async (route, _case, answer, shouldLaunch) => {
+      if (route === 'default')
+        write('pair.config.json', JSON.stringify({ defaultWorkflow: 'quick' }))
+      write(
+        '.pair/adoption/tech/workflows/quick.yaml',
+        QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Ready] } }'),
+      )
+      const input = Object.assign(new PassThrough(), { isTTY: answer !== undefined })
+      if (answer !== undefined) input.end(answer)
+      vi.spyOn(process, 'stdin', 'get').mockReturnValue(input as unknown as typeof process.stdin)
+      const observed: string[] = []
+      vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) =>
+        observed.push(args.join(' ')),
+      )
+      const runIteration: NonNullable<WorkflowHostDependencies['runIteration']> = async value => {
+        expect(observed.join('\n')).toContain('627')
+        launched.push(value)
+        value.onEvent?.({
+          type: 'result',
+          subtype: 'success',
+          result: OK[skillOf(value.promptText) as keyof typeof OK](),
+        })
+        return { outcome: 'success', detail: 'terminal event: success' }
+      }
+      expect(
+        await handleRunCommand(
+          parseRunCommand({ cwd: project }, route === 'default' ? [] : ['quick']),
+          fs,
+          deps(OK, { readSelection, runIteration }),
+        ),
+      ).toBe(0)
+      const preview = observed.join('\n')
+      expect(preview).toContain('627')
+      expect(preview).not.toContain('628')
+      expect(preview).not.toContain('629')
+      if (answer === undefined) expect(preview).toMatch(/--card|--root|--filter/)
+      expect(launched.length > 0).toBe(shouldLaunch)
+    },
+  )
 })
 
 describe('shipped refinement (#678 AC-1, AC-5, AC-6 and AC-9)', () => {
