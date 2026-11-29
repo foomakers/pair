@@ -4564,10 +4564,7 @@ describe('delivery alignment host contract (#752)', () => {
     const definition = disk.readFileSync(
       join(process.cwd(), '../../.pair/adoption/tech/workflows/delivery.yaml'),
     )
-    write(
-      '.pair/adoption/tech/workflows/delivery.yaml',
-      definition.replace(/select:\n {2}filter:.*\n {2}order:.*\n/, ''),
-    )
+    write('.pair/adoption/tech/workflows/delivery.yaml', definition)
     write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Host bridge')
     write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
     write('.claude/skills/pair-capability-align-pr/SKILL.md', '# Align')
@@ -4585,6 +4582,22 @@ describe('delivery alignment host contract (#752)', () => {
     hostProcess.mockImplementation(async (bin, args) => {
       if (bin === 'sh') return success()
       if (bin === 'git') return success(args[0] === 'status' ? '' : head)
+      if (args[1] === 'workflow-cards')
+        return success(
+          JSON.stringify({
+            cards: [
+              {
+                id: '627',
+                title: 'Align a stale PR',
+                body: '',
+                labels: [],
+                boardState: 'Ready',
+                closed: false,
+              },
+            ],
+          }),
+        )
+
       const [, action, , raw] = args
       const data = JSON.parse(raw ?? '{}') as Record<string, unknown>
       calls.push({ action: String(action), data })
