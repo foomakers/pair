@@ -130,6 +130,13 @@ jobs:
         run: pnpm ts:check
       - name: Run build
         run: pnpm build
+      - name: Verify Linux supervisor gate isolation
+        run: |
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes bubblewrap
+          fi
+          node apps/pair-cli/scripts/verify-supervisor-sandbox.cjs
       - name: Run lint
         run: pnpm lint
       - name: Check domain baseline
