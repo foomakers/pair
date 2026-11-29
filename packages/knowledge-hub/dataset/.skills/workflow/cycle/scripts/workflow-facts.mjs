@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
 import { bindHosts, HostError } from './host/index.mjs'
 import { prereqState, resolveMaintainer } from './cycle-state.mjs'
 import { closeStory } from './cycle-merge.mjs'
@@ -171,6 +172,21 @@ try {
         result = [...flagged, ...session, ...comments, ...reviews].filter(authorized).sort((a,b) => Date.parse(b.at) - Date.parse(a.at))
       }
     }
+  } else if (action === 'pr-alignment') {
+    const pr = host.code.workflowPr({ id: card })
+    const target = host.code.workflowPrDetails({ pr })
+    const { expectedHead } = JSON.parse(raw)
+    if (target.head !== expectedHead || !target.baseSha || !target.base || !target.branch || !target.headRepository || !target.baseRepository || target.headRepository !== target.baseRepository) throw new Error('alignment identity unavailable or changed')
+    const policy = host.code.workflowBaseUpdate({ pr, expectedHead, details: true })
+    if (policy?.status !== 'required' || !/^[a-f0-9]{40,64}$/.test(policy.baseSha)) throw new Error('alignment no longer required or base unreadable')
+    const confirmed = host.code.workflowPrDetails({ pr })
+    if (confirmed.head !== target.head || confirmed.base !== target.base || confirmed.baseSha !== target.baseSha || confirmed.branch !== target.branch || confirmed.headRepository !== target.headRepository || confirmed.baseRepository !== target.baseRepository) throw new Error('alignment identity changed')
+    for (const args of [['remote', 'get-url', '--all', 'origin'], ['remote', 'get-url', '--push', '--all', 'origin']]) {
+      const remote = spawnSync('git', args, { encoding: 'utf8' })
+      const urls = remote.stdout?.trim().split('\n').filter(Boolean) ?? []
+      if (remote.status !== 0 || !urls.length || urls.some(url => !host.code.workflowRepositoryMatches({ url, repository: target.baseRepository }))) throw new Error('alignment repository does not match origin')
+    }
+    result = { pr, ref: `refs/heads/${target.branch}`, expectedHead, baseRef: `refs/heads/${target.base}`, baseSha: policy.baseSha, remote: 'origin', repository: target.baseRepository }
   } else if (action === 'prerequisites') {
     const data = prereqState({ story: card, host })
     if (data.blocked && data.prerequisites.length === 0) throw new Error(data.blockedBy?.reason ?? 'prerequisites unreadable')
@@ -181,9 +197,10 @@ try {
     const pr = code.workflowPr({ id: card })
     const target = action === 'ci' ? code.workflowPrDetails({ pr }) : undefined
     const sha = target?.head ?? code.prHead({ pr })
-    if ((action === 'ci' || action === 'review') && raw !== undefined && JSON.parse(raw).expectedHead !== sha)
+    if ((action === 'ci' || action === 'review' || action === 'base-update') && raw !== undefined && JSON.parse(raw).expectedHead !== sha)
       result = { headChanged: true }
     else if (action === 'head') result = sha
+    else if (action === 'base-update') result = code.workflowBaseUpdate({ pr, expectedHead: JSON.parse(raw).expectedHead })
     else if (action === 'ci') result = code.workflowCi({ sha, base: target.base })
     else if (action === 'review') {
       result = (code.readCheckRun({ sha, context: 'pair-review' }) ?? code.readCheck({ sha, context: 'pair-review' })) === 'success'

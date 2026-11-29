@@ -2,7 +2,7 @@ import { describeType } from '../dispatch'
 import { KIND_NAMES } from '../grammar'
 import type { JsonSchema } from '../schema'
 import { kindByName } from '.'
-import { COMMON_RESULT } from './kind'
+import { COMMON_RESULT, type StepKind } from './kind'
 
 /** One bullet per field of a schema: name, type, and what it is for. `marked` flags the fields that are not required. */
 function fields(schema: JsonSchema, marked = false): string[] {
@@ -13,6 +13,11 @@ function fields(schema: JsonSchema, marked = false): string[] {
     const about = field.description === undefined ? '' : ` — ${field.description}`
     return `  - \`${name}\`: \`${describeType(field)}\`${optional}${about}`
   })
+}
+
+function outputHeading(kind: StepKind): string {
+  if (!kind.outputs.required?.length) return '- **Outputs**'
+  return `- **Outputs**, required when \`status\` is \`ok\`${kind.rule === undefined ? '' : ' or `failed`'}`
 }
 
 function section(name: (typeof KIND_NAMES)[number]): string[] {
@@ -33,8 +38,8 @@ function section(name: (typeof KIND_NAMES)[number]): string[] {
     ...(kind.handoff === undefined ? [] : [`- **Handoff**: \`${kind.handoff}\``]),
     '- **Inputs**',
     ...fields(kind.inputs),
-    `- **Outputs**, required when \`status\` is \`ok\`${kind.rule === undefined ? '' : ' or `failed`'}`,
-    ...fields(kind.outputs),
+    outputHeading(kind),
+    ...fields(kind.outputs, true),
     ...(kind.rule === undefined ? [] : [`- **Rule**: ${kind.rule.text}`]),
     '- **Options** (`with`)',
     ...fields(kind.with),

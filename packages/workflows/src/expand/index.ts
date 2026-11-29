@@ -163,6 +163,14 @@ function rebaseStep(step: Step, id: string): Step {
     ...(step.when?.output &&
       prefix && { when: { ...step.when, output: `${prefix}${step.when.output}` } }),
     ...(route && prefix && { 'on-resume': { ...route, step: `${prefix}${route.step}` } }),
+    ...(step.return &&
+      prefix && {
+        return: {
+          ...step.return,
+          step: `${prefix}${step.return.step}`,
+          ...(step.return.unchanged && { unchanged: `${prefix}${step.return.unchanged}` }),
+        },
+      }),
   }
 }
 
