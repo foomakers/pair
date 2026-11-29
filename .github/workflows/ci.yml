@@ -130,6 +130,14 @@ jobs:
         run: pnpm ts:check
       - name: Run build
         run: pnpm build
+      - name: Verify Linux supervisor gate isolation
+        run: |
+          if ! command -v bwrap >/dev/null || [ ! -f /usr/share/apparmor/extra-profiles/bwrap-userns-restrict ]; then
+            sudo apt-get update
+            sudo apt-get install --yes bubblewrap apparmor-profiles
+          fi
+          sudo apparmor_parser -r /usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+          node apps/pair-cli/scripts/verify-supervisor-sandbox.cjs
       - name: Run lint
         run: pnpm lint
       - name: Check domain baseline

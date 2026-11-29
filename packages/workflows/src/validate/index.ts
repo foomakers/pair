@@ -697,6 +697,18 @@ function mergeWarnings(workflow: Workflow): WorkflowError[] {
   })
 }
 
+function supervisorErrors(workflow: Workflow, deps: ValidationDeps): WorkflowError[] {
+  const supervisor = workflow.supervisor
+  return supervisor && deps.resolveWorkflow && !deps.resolveWorkflow(supervisor.uses)
+    ? [
+        errorAt(workflow, ['supervisor', 'uses'], {
+          problem: `unknown workflow '${supervisor.uses}'`,
+          fix: 'add the named workflow',
+        }),
+      ]
+    : []
+}
+
 /**
  * The one validator: form (the grammar) then coherence (skills, inputs, options, gate keys).
  * `pair run <workflow>` calls it before any launch, and `--dry-run` calls nothing else.
@@ -724,6 +736,7 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
   const errors = [
     ...coherenceErrors(parsed.workflow, deps),
     ...resumeRouteErrors(parsed.workflow),
+    ...supervisorErrors(parsed.workflow, deps),
   ].map(locate)
   return errors.length > 0
     ? { errors, warnings: [] }
