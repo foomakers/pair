@@ -852,20 +852,49 @@ async function resumeSupervisorDirective(opened: Opened, services: Services) {
     )
 }
 
-function supervisorHandler(services: Services, opened: Opened, event: SupervisorEvent) {
-  const path = join(opened.runDir, 'events.jsonl')
-  const max = opened.effective?.supervisor?.max ?? 3
-  const used = supervisorHistory(services, path).filter(
+function acknowledgedAnswer(services: Services, runDir: string, block: string) {
+  const path = join(runDir, 'events.jsonl')
+  if (!services.fs.existsSync(path)) return undefined
+  for (const row of supervisorHistory(services, path).reverse()) {
+    if (!row || typeof row !== 'object') continue
+    const decision = row as { result?: string; questionBlock?: string; directive?: unknown }
+    if (decision.result === 'applied' && decision.questionBlock === block) return decision.directive
+  }
+  return undefined
+}
+
+function decisionContext(event: SupervisorEvent, questionBlock?: string) {
+  return questionBlock
+    ? { questionBlock }
+    : { reservation: { run: event.run, diagnosis: event.diagnosis } }
+}
+
+function appendSupervisorDecision(services: Services, path: string, entry: object) {
+  return services.fs.appendFile(path, `${JSON.stringify(entry)}\n`)
+}
+
+function appliedSupervisorDecisions(services: Services, path: string) {
+  return supervisorHistory(services, path).filter(
     item =>
       typeof item === 'object' && item !== null && 'result' in item && item.result === 'applied',
   ).length
+}
+
+function supervisorHandler(
+  services: Services,
+  opened: Opened,
+  event: SupervisorEvent,
+  questionBlock?: string,
+) {
+  const path = join(opened.runDir, 'events.jsonl')
+  const max = opened.effective?.supervisor?.max ?? 3
+  const budget = max - appliedSupervisorDecisions(services, path)
   let directive: Record<string, unknown> | undefined
   let waitError: unknown
   let pendingWait: Promise<void> | undefined
   const handle = createDirectiveHandler({
     stepKind: stepOf(opened.resolved, event.run.step).kind,
-    budget: max - used,
-    // A spent loop has no runnable child or remaining rounds to resume.
+    budget,
     allowed:
       event.event === 'exhausted'
         ? ['kill']
@@ -886,17 +915,16 @@ function supervisorHandler(services: Services, opened: Opened, event: Supervisor
       }
       directive = value
     },
-    append: async value => {
-      await services.fs.appendFile(
-        path,
-        `${JSON.stringify({ ...value, ...(event.event !== 'human-answer' && { reservation: { run: event.run, diagnosis: event.diagnosis } }) })}\n`,
-      )
-    },
+    append: value =>
+      appendSupervisorDecision(services, path, {
+        ...value,
+        ...decisionContext(event, questionBlock),
+      }),
   })
   return {
     handle,
     path,
-    budget: max - used,
+    budget,
     directive: () => directive,
     waitError: () => waitError,
     pendingWait: () => pendingWait,
@@ -1114,6 +1142,7 @@ async function answerSupervisor(
     },
     run,
     opened,
+    question.block,
   )
   if (readQuestion(host)?.block !== question.block) return { do: 'park' }
   if (next) await saveQuestionResult(host, question, next)
@@ -1141,8 +1170,9 @@ async function runSupervisor(
   event: SupervisorEvent,
   run: Launch,
   opened: Opened,
+  questionBlock?: string,
 ): Promise<unknown> {
-  const state = supervisorHandler(run.services, opened, event)
+  const state = supervisorHandler(run.services, opened, event, questionBlock)
   if (state.budget <= 0) return undefined
   const endpoint = await createSupervisorEndpoint(state.handle)
   try {
@@ -1179,6 +1209,14 @@ function supervisorOf(
   return event => runSupervisor(event, run, opened)
 }
 
+function savedAnswer(
+  services: Services,
+  runDir: string,
+  question: NonNullable<ReturnType<typeof readQuestion>>,
+) {
+  return question.result ?? acknowledgedAnswer(services, runDir, question.block)
+}
+
 async function resumeQuestion(
   config: RunCommandConfig,
   opened: Opened,
@@ -1198,8 +1236,9 @@ async function resumeQuestion(
     runDir: opened.runDir,
     effective: opened.effective,
   }
+  const saved = savedAnswer(services, opened.runDir, question)
   const directive =
-    question.result ??
+    saved ??
     (await runSupervisor(
       {
         ...question.event,
@@ -1209,6 +1248,7 @@ async function resumeQuestion(
       },
       run,
       opened,
+      question.block,
     ))
   if (readQuestion(host)?.block !== question.block) return false
   if (!directive) {
