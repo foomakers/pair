@@ -37,7 +37,6 @@ const SCOPE =
   /^(?:apps\/pair-cli\/(?:src|scripts)|apps\/website\/lib|packages\/dev-tools\/src|packages\/knowledge-hub\/src\/tools)\//
 const TEST_PATH = /\.(?:test|spec)\.[cm]?[jt]sx?$|\/test-utils\//
 const EXCEPTION_PRODUCTION = new Set([
-  'apps/pair-cli/src/commands/run/fixtures/recovered-custody.ts',
   'apps/pair-cli/src/commands/run/main-checkout.ts', // os-guarantee: git worktree layout + setup process launch
   'packages/dev-tools/src/quality-gates/direct-fs-guard.ts', // repo-contract: the root guard reads real disk
   'apps/pair-cli/src/registry/llms-generation.ts', // type-contract: types only
@@ -48,10 +47,7 @@ const EXCEPTION_PRODUCTION = new Set([
 // Reviewed, pinned set of in-scope TEST paths that may keep a registry row (real process/OS/repo-contract
 // boundaries, type-only fs). Every other in-scope test must use InMemoryFileSystemService and carry no row.
 const EXCEPTION_TESTS = new Set([
-  'apps/pair-cli/src/commands/run/cycle-recovered-custody-authority.test.ts',
-  'apps/pair-cli/src/commands/run/cycle-sibling-recovery.test.ts',
   'apps/pair-cli/src/commands/dispatcher.test.ts',
-  'apps/pair-cli/src/commands/install/workflow-presets.test.ts',
   'apps/pair-cli/src/commands/package/link-rewriter.test.ts',
   'apps/pair-cli/src/commands/package/round-trip.test.ts',
   'apps/pair-cli/src/commands/tokens/tokens.acceptance.test.ts',
@@ -179,12 +175,10 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/knowledge-hub/src/conformance/output-shapes.test.ts',
   'packages/knowledge-hub/src/conformance/pair-assistant-config-guide.test.ts',
   'packages/knowledge-hub/src/conformance/pair-assistant-install-footprint.test.ts',
-  'packages/knowledge-hub/src/conformance/pair-loop-dispatch.test.ts',
   'packages/knowledge-hub/src/conformance/pair-next-control-state.test.ts',
   'packages/knowledge-hub/src/conformance/pair-next-scoping.test.ts',
   'packages/knowledge-hub/src/conformance/pm-tool-adapter-contract.test.ts',
   'packages/knowledge-hub/src/conformance/pr-state-flow.test.ts',
-  'packages/knowledge-hub/src/conformance/process-profile.test.ts',
   'packages/knowledge-hub/src/conformance/quality-model.test.ts',
   'packages/knowledge-hub/src/conformance/record-decision.test.ts',
   'packages/knowledge-hub/src/conformance/refine-story-draft-to-ready.test.ts',
@@ -197,7 +191,6 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/knowledge-hub/src/conformance/task-progress-feedback.test.ts',
   'packages/knowledge-hub/src/conformance/template-resolution.test.ts',
   'packages/knowledge-hub/src/conformance/template-shrink.test.ts',
-  'packages/knowledge-hub/src/conformance/timeouts-section.test.ts',
   'packages/knowledge-hub/src/conformance/to-issues-triage.test.ts',
   'packages/knowledge-hub/src/conformance/verified-writes-contract.test.ts',
   'packages/knowledge-hub/src/conformance/verify-quality.test.ts',
