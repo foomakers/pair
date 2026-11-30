@@ -637,18 +637,23 @@ it('#696 AC-1/AC-2/AC-5: advances a session run through the shipped script and r
   expect(existsSync(join(runDir, 'run.lock'))).toBe(false)
 }, 15_000)
 
-it('#706 AC-8: attributes executed steps to the wrapper host across resume, defaulting to session', () => {
-  write(workflowFile, namedWorkflow('  draft: { kind: generic, skill: pair-fixture-draft }\n'))
-  const lease = openSession([
-    'start', 'quick', '--card', card, '--engine', 'claude', '--host', 'claude-workflow',
-  ])
+it('#706 AC-8: attributes executed steps to the wrapper host across resume', () => {
+  write(
+    workflowFile,
+    namedWorkflow(
+      '  draft: { kind: generic, skill: pair-fixture-draft }\n  second: { kind: generic, skill: pair-fixture-draft }\n',
+    ),
+  )
+  const claude = ['--engine', 'claude', '--host', 'claude-workflow']
+  const lease = openSession(['start', 'quick', '--card', card, ...claude])
   successful(['next', runId, ...lease])
   successful(['record', runId, 'draft', ...lease, '--result', '-'], fenced(drafted))
   successful(['stop', runId, ...lease])
-  const resumed = openSession(['resume', runId, '--engine', 'claude', '--host', 'claude-workflow'])
-  expect(advance(resumed)).toMatchObject({ run: 'done' })
+  const resumed = openSession(['resume', runId, ...claude])
+  expect(advance(resumed)).toMatchObject({ ready: [{ id: 'second' }] })
+  successful(['record', runId, 'second', ...resumed, '--result', '-'], fenced(drafted))
   expect(JSON.parse(readRun('state.json'))).toMatchObject({
-    steps: { draft: { state: 'ok', host: 'claude-workflow' } },
+    steps: { draft: { host: 'claude-workflow' }, second: { host: 'claude-workflow' } },
   })
   successful(['stop', runId, ...resumed])
   expect(invoke(['resume', runId, '--engine', 'claude', '--host', 'other']).status).toBe(1)
