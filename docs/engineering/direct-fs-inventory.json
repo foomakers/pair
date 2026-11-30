@@ -6,8 +6,8 @@
   "dispositionCounts": {
     "standalone-script": 31,
     "type-contract": 13,
-    "os-guarantee": 32,
-    "in-flight-churn": 29,
+    "os-guarantee": 33,
+    "in-flight-churn": 28,
     "repo-contract": 85,
     "boundary-adapter": 1
   },
@@ -589,6 +589,22 @@
       "operationConsumer": "The test opens a real file descriptor and pipes child-process stdout into it; this is process and descriptor interoperability.",
       "reason": "The test opens a real file descriptor and pipes child-process stdout into it; this is process and descriptor interoperability.",
       "decision": "Keep an isolated temp-directory process witness with cleanup.",
+      "testCategory": "real-process"
+    },
+    {
+      "path": "apps/pair-cli/src/commands/run/host-pm-recovery.integration.test.ts",
+      "hash": "c3e73fcf81c62f6e941c85d29eeac08e951fd141ab0a11113c4c1f7c6c9b1613",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 3
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "apps/pair-cli/src/commands/run/host-pm-recovery.integration.test.ts",
+      "reason": "Real process boundary: sh/curl executable fixture for host transport recovery",
+      "decision": "Keep isolated integration test; module twin uses a fake transport",
       "testCategory": "real-process"
     },
     {

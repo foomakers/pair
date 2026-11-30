@@ -52,6 +52,7 @@ const EXCEPTION_TESTS = new Set([
   'apps/pair-cli/src/commands/package/round-trip.test.ts',
   'apps/pair-cli/src/commands/tokens/tokens.acceptance.test.ts',
   'apps/pair-cli/src/commands/tokens/tokens.pipe.test.ts',
+  'apps/pair-cli/src/commands/run/host-pm-recovery.integration.test.ts',
   'apps/pair-cli/src/kb-manager/git-clone.integration.test.ts',
   'apps/pair-cli/src/registry/atomic-target-race.test.ts',
   'apps/pair-cli/src/registry/atomic-target.test.ts',
