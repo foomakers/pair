@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { InMemoryFileSystemService } from '@pair/content-ops'
-import { handleRunCommand } from './handler'
-import { parseRunCommand } from './parser'
 
 const dispatch = vi.fn()
 vi.mock('../dispatcher', async importOriginal => ({
@@ -65,27 +63,5 @@ describe('US-701 AC-5: removed loop flags', () => {
       httpClient: { get: vi.fn(), request: vi.fn() } as never,
     })
     expect(dispatch).toHaveBeenCalledOnce()
-  })
-})
-
-describe('US-701 business rule: skill launches once', () => {
-  it('ignores a continue token returned by the skill', async () => {
-    vi.stubEnv('PATH', '/bin')
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    const runner = vi
-      .fn()
-      .mockResolvedValueOnce({
-        outcome: 'success',
-        detail: 'done',
-        continueToken: 'pair-next --root 641',
-      })
-      .mockResolvedValue({ outcome: 'success', detail: 'done' })
-    const code = await handleRunCommand(
-      parseRunCommand({ skill: 'pair-next', root: '641' }),
-      fs(),
-      { runIteration: runner },
-    )
-    expect(code).toBe(0)
-    expect(runner).toHaveBeenCalledOnce()
   })
 })

@@ -39,17 +39,14 @@ const ciTestsList = (): string =>
 const smokeReadme = (): string =>
   readFileSync(join(REPO_ROOT, 'scripts/smoke-tests/README.md'), 'utf-8')
 
-const changedPathsAgainstBase = (): string[] => {
-  const tracked = execFileSync('git', ['diff', '--name-only', 'origin/main...HEAD'], {
+const changedPathsAgainstBase = (base: string): string[] =>
+  execFileSync('git', ['diff', '--name-only', base], {
     cwd: REPO_ROOT,
     encoding: 'utf-8',
   })
-  const worktree = execFileSync('git', ['diff', '--name-only'], {
-    cwd: REPO_ROOT,
-    encoding: 'utf-8',
-  })
-  return [...new Set(`${tracked}\n${worktree}`.split(/\n+/).filter(Boolean))].sort()
-}
+    .split(/\n+/)
+    .filter(Boolean)
+    .sort()
 
 const preservedNodeTypes = '+/// <reference types="node" preserve="true" />'
 
@@ -122,11 +119,11 @@ describe('smoke CI platform coverage (#135)', () => {
   })
 
   it('AC6 requires a platform-injected unit test when product path handling changes', () => {
-    const changed = changedPathsAgainstBase()
     const base = execFileSync('git', ['merge-base', 'origin/main', 'HEAD'], {
       cwd: REPO_ROOT,
       encoding: 'utf-8',
     }).trim()
+    const changed = changedPathsAgainstBase(base)
     const productionPathFixes = changed.filter(
       path =>
         (path.startsWith('packages/content-ops/src/') || path.startsWith('apps/pair-cli/src/')) &&

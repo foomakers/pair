@@ -7,7 +7,7 @@ export const URLS = {
   LIFECYCLE: '/docs/process-lifecycle',
   LIFECYCLE_MODES: '/docs/process-lifecycle/lifecycle-modes',
   DELIVERY_WORKFLOW: '/docs/process-lifecycle/delivery-workflow',
-  TAG_AUTOMATION: '/docs/process-lifecycle/tag-driven-automation',
+  TAG_AUTOMATION: '/docs/concepts/tag-driven-gates',
   DOCS_TEAM: '/docs/getting-started/choose-your-path#team',
   DOCS_ORG: '/docs/guides/external-kb',
 } as const

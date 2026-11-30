@@ -75,12 +75,12 @@ export function canCommentOnCard(scripts: () => string, cwd: string): boolean {
 }
 
 export function sessionCard(scripts: string, main: string, story: string, owners = false): Card {
-  if (!owners) return script(scripts, main, 'cycle-state.mjs', ['workflow-card', '--story', story])
+  if (!owners) return script(scripts, main, 'workflow-facts.mjs', ['workflow-card', story])
   const { cards } = script<{ cards: readonly (Card & { error?: string })[] }>(
     scripts,
     main,
-    'cycle-state.mjs',
-    ['workflow-cards', '--cards', story],
+    'workflow-facts.mjs',
+    ['workflow-cards', '', JSON.stringify({ cards: story })],
   )
   const [view] = cards
   if (view?.assignees === undefined)
@@ -106,16 +106,12 @@ export function sessionBoardMacrostate(authority: string, main: string, boardSta
 }
 
 export const sessionPrHead = (scripts: string, main: string, pr: number): string =>
-  script<{ head: string }>(scripts, main, 'cycle-state.mjs', [
-    'workflow-pr-head',
-    '--ref',
-    String(pr),
-  ]).head
+  script<{ head: string }>(scripts, main, 'workflow-facts.mjs', ['workflow-pr-head', String(pr)])
+    .head
 
 export const sessionPrLabels = (scripts: string, main: string, pr: number): readonly string[] =>
-  script<{ labels: readonly string[] }>(scripts, main, 'cycle-state.mjs', [
+  script<{ labels: readonly string[] }>(scripts, main, 'workflow-facts.mjs', [
     'pr-labels',
-    '--ref',
     String(pr),
   ]).labels
 
@@ -133,7 +129,7 @@ function branchFor(scripts: string, main: string, story: string, title: () => st
   return (
     local ||
     remote ||
-    script<{ branch: string }>(scripts, main, 'cycle-dispatch.mjs', [
+    script<{ branch: string }>(scripts, main, 'worktree.mjs', [
       'branch',
       '--id',
       story,
@@ -143,12 +139,17 @@ function branchFor(scripts: string, main: string, story: string, title: () => st
   )
 }
 
-export function sessionWorktree(
-  scripts: string,
-  input: { main: string; story: string; title: () => string; adoption: string },
-): Promise<string> {
+interface SessionWorktreeInput {
+  main: string
+  story: string
+  title: () => string
+  adoption: string
+  setup?: (main: string, cwd: string) => Promise<string | undefined>
+}
+
+export function sessionWorktree(scripts: string, input: SessionWorktreeInput): Promise<string> {
   const { main, story, title, adoption } = input
-  const dispatch = <T>(...args: string[]) => script<T>(scripts, main, 'cycle-dispatch.mjs', args)
+  const dispatch = <T>(...args: string[]) => script<T>(scripts, main, 'worktree.mjs', args)
   const { root } = dispatch<{ root: string }>('root', '--main', main)
   const declared = /`base-branch`\s*:\s*`([^`]+)`/.exec(adoption)?.[1] ?? 'main'
   const base = git(main, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${declared}`)
@@ -181,9 +182,11 @@ export function sessionWorktree(
       async linkedPr() {
         return script<number>(scripts, main, 'workflow-facts.mjs', ['linked-pr', story])
       },
-      async setup(_main, cwd) {
-        return setup === undefined ? undefined : setupWorktree(setup, cwd)
-      },
+      setup:
+        input.setup ??
+        (async (_main, cwd) => {
+          return setup === undefined ? undefined : setupWorktree(setup, cwd)
+        }),
     },
   )
 }

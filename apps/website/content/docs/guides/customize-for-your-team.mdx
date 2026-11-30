@@ -20,7 +20,7 @@ description: Override guidelines, set quality gates and record decisions in adop
 | architecture pattern | `tech/architecture.md` |
 | methodology, quality gates, review enforcement, PM tool | `tech/way-of-working.md` |
 | classification tiers, tag projection | `tech/risk-matrix.md` |
-| autonomy, hooks, blocking severities | `tech/automation.md` |
+| publish-PR hooks, harness | `tech/automation.md` |
 | a guideline the KB does not have | a new file under `.pair/adoption/tech/` |
 | a decision that needs a rationale | an ADR in `tech/adr/` |
 
@@ -30,7 +30,7 @@ description: Override guidelines, set quality gates and record decisions in adop
    - In your assistant: `ls .pair/knowledge/guidelines/` and read the file; or ask the assistant which guideline governs the thing.
 2. **Record the decision in the adoption file**
    - In your assistant: write it as an adopted decision, for example in `tech/tech-stack.md`: `- jest is adopted as the testing framework (jest v29.x).` The next session uses Jest; the KB default is ignored.
-   - With `/pair-assistant` (optional, Claude Code): name the setting ("make the review a required check", "switch to the poc profile"); it shows the diff, validates and writes through `/pair-capability-record-decision`.
+   - With `/pair-assistant` (optional, Claude Code): name the setting ("make the review a required check", "add a pre-publish hook"); it shows the diff, validates and writes through `/pair-capability-record-decision`.
 3. **Adjust the gates**
    - In your assistant: in `tech/way-of-working.md` set the quality gate command and, if you want more, a `### Custom Gate Registry` table (`Order | Gate | Command | Required`). Tiered gates and the coverage ratchet are their own recipe: [Quality gates](/docs/guides/quality-gates).
 4. **Decide whether the review may block**
@@ -50,5 +50,5 @@ description: Override guidelines, set quality gates and record decisions in adop
 
 - [Adoption settings](/docs/reference/adoption-settings): every section and key you can set, with defaults
 - [Adoption files](/docs/concepts/adoption-files): what each file records
-- [Classify stories and use risk tags](/docs/guides/classify-risk), [Card states, DoR/DoD and the process profile](/docs/guides/card-states), [Customize templates](/docs/guides/customize-templates)
+- [Classify stories and use risk tags](/docs/guides/classify-risk), [Card states and DoR/DoD](/docs/guides/card-states), [Customize templates](/docs/guides/customize-templates)
 - [Own and publish a Knowledge Base](/docs/guides/external-kb): when the customizations should become an organization KB

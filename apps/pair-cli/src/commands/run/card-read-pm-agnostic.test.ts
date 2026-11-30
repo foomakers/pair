@@ -10,21 +10,17 @@ import {
 } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import {
-  readCardClosedAt,
-  readCardDocumentViaGh,
-  readCardLabels,
-  readCardTier,
-  readCardTitle,
-} from './cycle-wiring'
+import { fileSystemService } from '@pair/content-ops'
+import { loadConfigWithOverrides } from '#config'
+import { readWorkflowCard } from './workflow-selection'
 
 /**
  * US-572 AC7: on `pm-tool: filesystem` (+ `code-host: github`) pair-cli reads the card through the
- * installed cycle skill's bound adapter — the backlog file — with no `gh` on PATH at all.
+ * installed workflow skill's bound adapter — the backlog file — with no `gh` on PATH at all.
  */
 const SCRIPTS_SRC = join(
   __dirname,
-  '../../../../../packages/knowledge-hub/dataset/.skills/workflow/cycle/scripts',
+  '../../../../../packages/knowledge-hub/dataset/.skills/capability/workflow/scripts',
 )
 const CARD =
   '# US 01-01-001: Login\n\n**Status**: In Progress\n**Labels**: risk:yellow, cli\n\nbody\n'
@@ -32,7 +28,9 @@ const CARD =
 let root: string
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'card-read-fs-')))
-  cpSync(SCRIPTS_SRC, join(root, '.claude/skills/pair-workflow-cycle/scripts'), { recursive: true })
+  cpSync(SCRIPTS_SRC, join(root, '.claude/skills/pair-capability-workflow/scripts'), {
+    recursive: true,
+  })
   mkdirSync(join(root, '.pair/adoption/tech'), { recursive: true })
   writeFileSync(
     join(root, '.pair/adoption/tech/way-of-working.md'),
@@ -53,21 +51,28 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
+function readCard(card: string) {
+  const project = loadConfigWithOverrides(fileSystemService, { projectRoot: root }).config
+  return readWorkflowCard({ fs: fileSystemService, project, cwd: root, main: root }, card)
+}
+
 describe('pair-cli reads a filesystem card through the bound adapter (US-572)', () => {
-  it('labels, tier, title and board state come from the backlog file', async () => {
-    expect(await readCardLabels('01-01-001', root)).toEqual(['risk:yellow', 'cli'])
-    expect(await readCardTier('01-01-001', root)).toBe('risk:yellow')
-    expect(await readCardTitle('01-01-001', root)).toBe('US 01-01-001: Login')
-    expect((await readCardDocumentViaGh('01-01-001', root)).boardState).toBe('In Progress')
+  it('labels, title and board state come from the backlog file', async () => {
+    expect(await readCard('01-01-001')).toMatchObject({
+      labels: ['risk:yellow', 'cli'],
+      title: 'US 01-01-001: Login',
+      boardState: 'In Progress',
+    })
   })
 
-  it('closure: an open card is null, a completed one carries a date', async () => {
-    expect(await readCardClosedAt('01-01-001', root)).toBeNull()
-    expect(await readCardClosedAt('01-01-002', root)).toBeInstanceOf(Date)
+  it.each([
+    ['01-01-001', false],
+    ['01-01-002', true],
+  ])('reports whether card %s is closed', async (card, closed) => {
+    expect(await readCard(card)).toMatchObject({ closed })
   })
 
-  it('an unknown or path-shaped id is unreadable, never a guess', async () => {
-    expect(await readCardLabels('09-09-009', root)).toBeUndefined()
-    expect(await readCardLabels('../etc', root)).toBeUndefined()
+  it.each(['09-09-009', '../etc'])('refuses unreadable card %s', async card => {
+    await expect(readCard(card)).rejects.toThrow()
   })
 })

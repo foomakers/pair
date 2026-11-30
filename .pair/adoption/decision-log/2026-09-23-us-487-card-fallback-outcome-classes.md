@@ -6,7 +6,9 @@
 
 ## Status
 
-Active (amended 2026-09-23 after review round r0 — items 2 and 6–10 below; the class list of
+Superseded by [ADR-031](../tech/adr/adr-031-workflows-package-and-hosts.md).
+
+Previous status: Active (amended 2026-09-23 after review round r0 — items 2 and 6–10 below; the class list of
 item 2 is replaced by item 6, and the code moved out of `handler.ts`, see Consequences; amended
 again after review round r1 — items 1 and 11–14)
 

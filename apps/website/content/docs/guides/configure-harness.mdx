@@ -16,7 +16,7 @@ description: Make Codex, pi or opencode read pair and run it headless, and decla
 2. **Install the targets it reads**
    - With pair-cli: `pair-cli install --list-targets` shows the registries; `pair-cli install` writes the bridge files and skill directories every supported harness discovers.
 3. **Declare it**
-   - In your assistant: `/pair-capability-setup-harness` writes `## Harness` (and optionally `## Model Policy`) in `tech/automation.md`.
+   - In your assistant: `/pair-capability-setup-harness` writes `## Harness` in `tech/automation.md`.
    - With `/pair-assistant` (optional, Claude Code): "switch the harness to pi".
 4. **Try it headless (optional)**
    - With pair-cli: `pair-cli run --card <id> --engine <pi|opencode|codex|claude> --dry-run`.

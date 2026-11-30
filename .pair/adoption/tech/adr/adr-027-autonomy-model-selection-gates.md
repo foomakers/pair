@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted (story #521, epic #485). **Revises ADR-013 Q2b** (eligibility is an any-of `filter`, no longer one tier label), **amends ADR-017 §1** (`pair-next` gains `--assignee`/`--status`; `--filter` is any-of), **supersedes** decision-log `2026-08-20-eligibility-is-one-literal-label-until-the-filter-widens`.
+Superseded by [ADR-036](adr-036-no-hidden-rules-approvals-and-gates-are-steps.md).
+
+Previous status: Accepted (story #521, epic #485). **Revises ADR-013 Q2b** (eligibility is an any-of `filter`, no longer one tier label), **amends ADR-017 §1** (`pair-next` gains `--assignee`/`--status`; `--filter` is any-of), **supersedes** decision-log `2026-08-20-eligibility-is-one-literal-label-until-the-filter-widens`.
 
 ## Date
 

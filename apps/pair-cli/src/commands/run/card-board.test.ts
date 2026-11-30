@@ -5,7 +5,7 @@ import { join, resolve } from 'path'
 import { ghBoard } from './card-board'
 
 // AC-13: the board state set on the card's project item, membership first. Fake `gh`, real adapter.
-const SCRIPTS = resolve(__dirname, '../../../../../.claude/skills/pair-workflow-cycle/scripts')
+const SCRIPTS = resolve(__dirname, '../../../../../.claude/skills/pair-capability-workflow/scripts')
 const WOW = '# way\n\n- `pm-project`: `B`\n- GitHub Projects\n'
 
 const setup = (member: boolean, failWrites = false) => {

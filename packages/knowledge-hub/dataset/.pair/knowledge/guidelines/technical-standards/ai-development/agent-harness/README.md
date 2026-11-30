@@ -57,7 +57,7 @@ A conformance test asserts every guide carries all nine section headings, in ord
 - **[pi.md](pi.md)** — the no-MCP-by-design case; proves the framework doesn't assume MCP.
 - **[opencode.md](opencode.md)** — MCP-native, and the only harness with a persistent headless server (`opencode serve`).
 - **[claude-code.md](claude-code.md)** — the control case pair was built on; documents `claude -p` and `Workflow` as two distinct execution layers.
-- **[codex.md](codex.md)** — MCP-native, with an in-session sub-agent primitive (`collaboration.*`) that `pair-workflow-cycle` binds as its `codex` realization.
+- **[codex.md](codex.md)** — MCP-native, with an in-session sub-agent primitive (`collaboration.*`).
 
 ## Credentials Never Pass Through This Framework or Its Skill
 

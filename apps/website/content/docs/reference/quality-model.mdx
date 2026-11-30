@@ -49,15 +49,15 @@ The result is one **consolidated panel** in the working area (`.pair/working/rep
 
 See [KB Structure](/docs/reference/kb-structure#working-operational-area-d14) for the shared panel convention. With no cost data in the period (cost never assessed, or the `cost` tag not activated) the panel says exactly that instead of failing.
 
-## Tag Projection & Eligibility
+## Tag Projection
 
 Tags are a **chromatic projection** of the matrix. `risk:green|yellow|red` is the only tag family the KB names and proposes by default, `classify` asks to activate it the first time it runs and writes the declaration once you confirm, so you get sensible tagging without needing to know the schema exists.
 
 Every other parameter the model computes (cost class, security relevance, business impact, coupling balance) is available to expose as its own tag, but the KB doesn't pre-select which, if any: that's entirely your call, added to the declaration when you want it.
 
-There is no dedicated "eligibility" tag: which cards an unattended run may pick is a **filter you declare over classification tags**, consumed generically by `pair-next`. That filter is the `filter` key of `## Autonomy` in the optional `tech/automation.md`, an any-of list of labels, typically `risk:green`. (The v0.4 `## Eligibility` section, one label, is translated to the same `filter` and still honoured; it is legacy.)
+There is no dedicated "eligibility" tag: which cards a run picks is a **filter you pass over classification tags** (`--filter <label>` on `pair-cli run`, `pair-next --filter`), matched by plain string equality against the card's labels.
 
-Each label is matched by plain string equality against the card's labels (no AND/OR/NOT grammar: the same rule `pair-next --filter` applies), so with `filter: risk:green` no `risk:yellow` or `risk:red` work is ever developed unattended. A malformed value halts instead of widening.
+There is no AND/OR/NOT grammar: with `--filter risk:green` no `risk:yellow` or `risk:red` card is selected.
 
 ## Project Overrides: `tech/risk-matrix.md`
 

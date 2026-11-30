@@ -30,8 +30,7 @@ const FEATURES: Feature[] = [
   },
   {
     name: 'Workflows',
-    description:
-      '/pair-workflow-cycle and pair-cli run chain the skills and stop where you tell them.',
+    description: 'pair-cli run delivery chains the skills and stops where you tell it.',
     accent: 'from-pair-blue to-pair-teal',
     icon: <LinkIcon className='h-6 w-6' />,
   },

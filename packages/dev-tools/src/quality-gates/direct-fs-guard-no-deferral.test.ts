@@ -37,7 +37,7 @@ const SCOPE =
   /^(?:apps\/pair-cli\/(?:src|scripts)|apps\/website\/lib|packages\/dev-tools\/src|packages\/knowledge-hub\/src\/tools)\//
 const TEST_PATH = /\.(?:test|spec)\.[cm]?[jt]sx?$|\/test-utils\//
 const EXCEPTION_PRODUCTION = new Set([
-  'apps/pair-cli/src/commands/run/fixtures/recovered-custody.ts',
+  'apps/pair-cli/src/commands/run/main-checkout.ts', // os-guarantee: git worktree layout + setup process launch
   'packages/dev-tools/src/quality-gates/direct-fs-guard.ts', // repo-contract: the root guard reads real disk
   'apps/pair-cli/src/registry/llms-generation.ts', // type-contract: types only
   'apps/pair-cli/scripts/postbuild.js', // standalone-script: runs before the package is built
@@ -47,19 +47,14 @@ const EXCEPTION_PRODUCTION = new Set([
 // Reviewed, pinned set of in-scope TEST paths that may keep a registry row (real process/OS/repo-contract
 // boundaries, type-only fs). Every other in-scope test must use InMemoryFileSystemService and carry no row.
 const EXCEPTION_TESTS = new Set([
-  'apps/pair-cli/src/commands/run/cycle-recovered-custody-authority.test.ts',
-  'apps/pair-cli/src/commands/run/cycle-sibling-recovery.test.ts',
   'apps/pair-cli/src/commands/dispatcher.test.ts',
-  'apps/pair-cli/src/commands/install/workflow-presets.test.ts',
   'apps/pair-cli/src/commands/package/link-rewriter.test.ts',
   'apps/pair-cli/src/commands/package/round-trip.test.ts',
-  'apps/pair-cli/src/commands/telemetry/telemetry.test.ts',
   'apps/pair-cli/src/commands/tokens/tokens.acceptance.test.ts',
   'apps/pair-cli/src/commands/tokens/tokens.pipe.test.ts',
   'apps/pair-cli/src/kb-manager/git-clone.integration.test.ts',
   'apps/pair-cli/src/registry/atomic-target-race.test.ts',
   'apps/pair-cli/src/registry/atomic-target.test.ts',
-  'apps/pair-cli/src/registry/board-authorization-install.test.ts',
   'apps/pair-cli/src/registry/layout.test.ts',
   'apps/pair-cli/src/registry/llms-generation.win32.test.ts',
   'apps/pair-cli/src/registry/symlink-race.test.ts',
@@ -99,6 +94,19 @@ const SHARED_LOCK_OS_PATHS = [
 // Reviewed, pinned set of OUT-of-SCOPE paths (not editable by this story) that may keep an exception row.
 // A path outside migration SCOPE cannot be migrated here, so it may only be relabeled by being listed.
 const EXCEPTION_OUT_OF_SCOPE = new Set([
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-audit.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-event.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-transition.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/card-facts.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/close-story.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/adapter-kit.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/azure-devops.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/filesystem.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/index.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/pr-comment.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/pr-state.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/run-guard.mjs',
+  'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/worktree.mjs',
   'packages/knowledge-hub/dataset/.skills/capability/align-pr/scripts/align.mjs', // standalone installed skill
   'packages/knowledge-hub/src/conformance/git-alignment.test.ts', // real Git repositories
   'packages/knowledge-hub/src/conformance/github-base-update.test.ts', // executable subprocess fixture
@@ -112,10 +120,6 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/workflows/test/session-command.test.ts',
   'packages/workflows/test/supervisor-dataset.test.ts', // #737 shipped workflow dataset
   'packages/knowledge-hub/src/conformance/workflow-authoring.test.ts',
-  'scripts/workflow-test-runner.mjs',
-  'packages/knowledge-hub/src/conformance/fixtures/red-snapshot-r5-mutation.mjs',
-  'packages/knowledge-hub/src/conformance/fixtures/red-snapshot-r5-witness.mjs',
-  'packages/knowledge-hub/src/conformance/fixtures/red-snapshot-whole-index-probe.mjs',
   'apps/website/scripts/landing-video/github-scroll.mjs',
   'apps/website/scripts/landing-video/login-closing.mjs',
   'packages/content-ops/src/file-system/file-operations.ts',
@@ -139,10 +143,10 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/knowledge-hub/dataset/.skills/next/control-state.mjs',
   'packages/knowledge-hub/dataset/.skills/process/review/scripts/word-limits.mjs',
   'packages/knowledge-hub/src/conformance/adoption-informed-generation.test.ts',
+  'packages/knowledge-hub/src/conformance/step-catalogue.test.ts',
   'packages/knowledge-hub/src/conformance/adr-template.test.ts',
   'packages/knowledge-hub/src/conformance/agent-harness-guides.test.ts',
   'packages/knowledge-hub/src/conformance/agents-md.test.ts',
-  'packages/knowledge-hub/src/conformance/analyze-delivery-metrics.test.ts',
   'packages/knowledge-hub/src/conformance/analyze-test-skills-root-scripts.test.ts',
   'packages/knowledge-hub/src/conformance/analyze-test-skills.test.ts',
   'packages/knowledge-hub/src/conformance/approval-signal.test.ts',
@@ -152,7 +156,6 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/knowledge-hub/src/conformance/assess-security.test.ts',
   'packages/knowledge-hub/src/conformance/automation-eligibility.test.ts',
   'packages/knowledge-hub/src/conformance/autonomous-prepare-skills.test.ts',
-  'packages/knowledge-hub/src/conformance/autonomy-arguments.test.ts',
   'packages/knowledge-hub/src/conformance/bootstrap-classification-delta.test.ts',
   'packages/knowledge-hub/src/conformance/bootstrap.test.ts',
   'packages/knowledge-hub/src/conformance/brainstorm-phases.test.ts',
@@ -161,54 +164,41 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/knowledge-hub/src/conformance/code-review-verdict-first.test.ts',
   'packages/knowledge-hub/src/conformance/coverage-ratchet-adopter-path.test.ts',
   'packages/knowledge-hub/src/conformance/coverage-ratchet-asset.test.ts',
-  'packages/knowledge-hub/src/conformance/cycle-hooks-cwd.test.ts',
-  'packages/knowledge-hub/src/conformance/cycle-hooks-schema.test.ts',
-  'packages/knowledge-hub/src/conformance/cycle-overview-backlink.test.ts',
   'packages/knowledge-hub/src/conformance/dataset-adoption-no-leak.test.ts',
   'packages/knowledge-hub/src/conformance/definition-of-ready-and-done.test.ts',
-  'packages/knowledge-hub/src/conformance/delivery-cycle-process-gaps.test.ts',
   'packages/knowledge-hub/src/conformance/delivery-metrics.test.ts',
-  'packages/knowledge-hub/src/conformance/doc-groups.test.ts',
   'packages/knowledge-hub/src/conformance/docs-page-coverage.test.ts',
-  'packages/knowledge-hub/src/conformance/headless-stage-execution.test.ts',
   'packages/knowledge-hub/src/conformance/implement-compose-close.test.ts',
-  'packages/knowledge-hub/src/conformance/implement-phase-fresh-branch.test.ts',
   'packages/knowledge-hub/src/conformance/implementation-never-files-a-card.test.ts',
   'packages/knowledge-hub/src/conformance/mirror-realign-asset.test.ts',
   'packages/knowledge-hub/src/conformance/mirror-realignment.test.ts',
   'packages/knowledge-hub/src/conformance/output-shapes.test.ts',
   'packages/knowledge-hub/src/conformance/pair-assistant-config-guide.test.ts',
   'packages/knowledge-hub/src/conformance/pair-assistant-install-footprint.test.ts',
-  'packages/knowledge-hub/src/conformance/pair-loop-dispatch.test.ts',
-  'packages/knowledge-hub/src/conformance/pair-next-autonomy-selection.test.ts',
   'packages/knowledge-hub/src/conformance/pair-next-control-state.test.ts',
   'packages/knowledge-hub/src/conformance/pair-next-scoping.test.ts',
   'packages/knowledge-hub/src/conformance/pm-tool-adapter-contract.test.ts',
   'packages/knowledge-hub/src/conformance/pr-state-flow.test.ts',
-  'packages/knowledge-hub/src/conformance/process-profile.test.ts',
   'packages/knowledge-hub/src/conformance/quality-model.test.ts',
   'packages/knowledge-hub/src/conformance/record-decision.test.ts',
   'packages/knowledge-hub/src/conformance/refine-story-draft-to-ready.test.ts',
   'packages/knowledge-hub/src/conformance/review-identity.test.ts',
-  'packages/knowledge-hub/src/conformance/review-phase-classifies.test.ts',
   'packages/knowledge-hub/src/conformance/scoped-context-skills.test.ts',
   'packages/knowledge-hub/src/conformance/secret-scanning.test.ts',
   'packages/knowledge-hub/src/conformance/setup-pm.test.ts',
   'packages/knowledge-hub/src/conformance/skills-defects-b.test.ts',
   'packages/knowledge-hub/src/conformance/story-local-markers.test.ts',
   'packages/knowledge-hub/src/conformance/task-progress-feedback.test.ts',
-  'packages/knowledge-hub/src/conformance/telemetry-card-final-state.test.ts',
   'packages/knowledge-hub/src/conformance/template-resolution.test.ts',
   'packages/knowledge-hub/src/conformance/template-shrink.test.ts',
-  'packages/knowledge-hub/src/conformance/timeouts-section.test.ts',
   'packages/knowledge-hub/src/conformance/to-issues-triage.test.ts',
   'packages/knowledge-hub/src/conformance/verified-writes-contract.test.ts',
   'packages/knowledge-hub/src/conformance/verify-quality.test.ts',
   'packages/knowledge-hub/src/conformance/web-cloud-environment.test.ts',
-  'packages/knowledge-hub/src/conformance/workflow-scripts-shape.test.ts',
   'packages/knowledge-hub/src/conformance/workflows-test-cache-inputs-controls.test.ts',
   'packages/knowledge-hub/src/conformance/workflows-test-cache-inputs.test.ts',
   'packages/knowledge-hub/src/conformance/working-area.test.ts',
+  'scripts/retired-workflows.test.mjs',
   'scripts/dev/hook-git-env.test.mjs',
   'scripts/dev/oxlint-policy.test.mjs',
   'scripts/dev/domain-ratchet.test.mjs', // #750 real Git, Oxlint and TypeScript
@@ -223,10 +213,6 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
 // Former deferred-migration rows outside SCOPE: each spawns a real process (git/sh/bash/node script) or
 // runs a repo script over a real temp tree, so the only honest resolution is a real-boundary exception.
 const FORMER_DEFERRED_OUT_OF_SCOPE = [
-  'packages/knowledge-hub/src/conformance/cycle-autonomy-active.test.ts',
-  'packages/knowledge-hub/src/conformance/github-automation.test.ts',
-  'packages/knowledge-hub/src/conformance/macro-phase-modes.test.ts',
-  'scripts/dev/delivery-process-overwrite.test.mjs',
   'scripts/dev/sealed-manifest-format.test.mjs',
   'scripts/smoke-tests/lib/run-card-omission.test.js',
 ]

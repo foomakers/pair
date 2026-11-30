@@ -48,6 +48,8 @@ describe('r0-4: idle and total timeouts are bounded to what setTimeout can hold'
 
   it('C-r0-4b: the bound is timeout-specific — shared integer flags still accept values above it', () => {
     const above = MAX_SECONDS + 1
-    expect(parseRunCommand({ card: '487', pr: OVER }).dispatch?.pr).toBe(above)
+    expect(
+      parseRunCommand({ card: '487', moreRounds: OVER }, ['delivery']).workflow?.moreRounds,
+    ).toBe(above)
   })
 })

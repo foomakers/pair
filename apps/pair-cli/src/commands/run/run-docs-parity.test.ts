@@ -9,16 +9,13 @@ import { ENGINE_IDS } from './engines'
  *
  * r0-7: `--help` (metadata) and the CLI reference name every engine in the engine map and every
  * `run` flag commander registers, document the `engine.bin` / `engine.model` keys, and no longer
- * claim that an unmapped card changes nothing. r0-6: the KB automation slice (source and dataset
- * mirror) describes the readiness fallback instead of "an unmapped card never runs".
+ * claim that an unmapped card changes nothing.
  */
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..', '..')
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), 'utf8')
 const COMMANDS = 'apps/website/content/docs/reference/cli/commands.mdx'
 const CONFIGURATION = 'apps/website/content/docs/reference/configuration.mdx'
-const KB = '.pair/knowledge/guidelines/collaboration/automation'
-const DATASET = `packages/knowledge-hub/dataset/${KB}`
 
 /** The `## run` section of the CLI reference, up to the next level-2 heading. */
 function runSection(): string {
@@ -57,22 +54,4 @@ describe('r0-7: --help and the CLI reference match the shipped run command', () 
     expect(section).toMatch(/`model`/)
     for (const id of ENGINE_IDS) expect(section, id).toContain(`\`${id}\``)
   })
-})
-
-describe('r0-6: the KB automation slice describes the readiness fallback', () => {
-  for (const root of [KB, DATASET]) {
-    it(`R6-W1 (${root.startsWith('packages') ? 'dataset' : 'source'}): automation-policy.md states the fallback, not "never runs"`, () => {
-      const doc = read(`${root}/automation-policy.md`)
-      expect(doc).not.toMatch(/A card carrying \*\*no mapped tag never runs\*\*/)
-      expect(doc).toMatch(/`pair-cli run --card` on an unmapped card/)
-      expect(doc).toMatch(/Unattended runs never start a preparation skill/)
-      expect(doc).toMatch(/State Mapping/)
-    })
-
-    it(`R6-W2 (${root.startsWith('packages') ? 'dataset' : 'source'}): github-automation.md names what the adapter's --autonomous run does next`, () => {
-      const doc = read(`${root}/github-automation.md`)
-      expect(doc).toMatch(/card-readiness fallback/)
-      expect(doc).toMatch(/enters the delivery cycle/)
-    })
-  }
 })

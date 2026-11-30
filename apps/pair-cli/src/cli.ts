@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { removedRunFlags } from './commands/run/parser'
 import { Command, Option } from 'commander'
 import { join } from 'path'
 import chalk from 'chalk'
@@ -191,6 +192,8 @@ function addCommandOptions(
   for (const opt of options) {
     if (opt.flags.startsWith('[') || opt.flags.startsWith('<')) {
       cmd.argument(opt.flags, opt.description)
+    } else if (cmd.name() === 'run' && removedRunFlags.has(opt.flags.split(' ')[0] ?? '')) {
+      cmd.addOption(new Option(opt.flags, opt.description).hideHelp())
     } else {
       if ('defaultValue' in opt) {
         cmd.option(opt.flags, opt.description, opt.defaultValue as string | boolean | string[])

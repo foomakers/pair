@@ -107,8 +107,4 @@ The run writes the effective configuration to `runs/<run-id>/configuration.yaml`
 
 ## Shipped set
 
-`claude-cheap`, `claude-medium`, `claude-high`, `codex-cheap`, `codex-medium`, `codex-high`: the profiles of the delivery cycle with each model class replaced by its model id (cheap ones excepted, below). `claude` and `codex`: base configurations, equal to the medium ones except that `claude` judges on `claude-sonnet-5-5` medium (`pair run quick --config codex`). `claude-cheap` and `codex-cheap` deliberately deviate from the old profiles: build and fix on the lightest model (`claude-haiku-5-5`, `gpt-6-luna`), medium; judge on `claude-sonnet-5-5` / `gpt-6.1-terra`, medium. Each defines `build` and `judge`.
-
-## Coexistence with profiles
-
-`pair run --card N` keeps reading `workflow-profiles/*.json`, `workflowProfiles` and `## Model Policy`. `--profile` and `--workflow-config` are valid only there; `--config`, `--config-override` and `--reconfigure` only with a workflow name. Mixing them is an error. See ADR-034 in the project adoption (`adoption/tech/adr/`).
+`claude-cheap`, `claude-medium`, `claude-high`, `codex-cheap`, `codex-medium`, `codex-high`: one model id per class (cheap ones below). `claude` and `codex`: base configurations, equal to the medium ones except that `claude` judges on `claude-sonnet-5-5` medium (`pair run quick --config codex`). `claude-cheap` and `codex-cheap` pick: build and fix on the lightest model (`claude-haiku-5-5`, `gpt-6-luna`), medium; judge on `claude-sonnet-5-5` / `gpt-6.1-terra`, medium. Each defines `build` and `judge`.

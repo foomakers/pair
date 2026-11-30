@@ -337,8 +337,8 @@ id, sit beside it:
 - **`idleTimeout`**: seconds without an engine event before `pair-cli run` stops an iteration
   (positive integer, default `1800`). Below `--idle-timeout`
   `idle-timeout:` in precedence.
-- **`model`**: the model an engine drives, run-wide (`{"model": {"codex": "gpt-5.5"}}`). Per-stage
-  selection is the [workflow profile](#workflow-profiles-workflowprofiles)'s.
+- **`model`**: the model an engine drives, run-wide (`{"model": {"codex": "gpt-5.5"}}`). Per-step
+  selection is the [workflow configuration](#workflow-configurations-workflows)'s.
 
 ```json
 { "engine": { "id": "codex", "bin": { "codex": "/usr/local/bin/codex" }, "model": { "codex": "gpt-5.5" } } }
@@ -360,7 +360,7 @@ The block is **optional and delta-only**. Precedence, strongest first:
 it executes anything.
 
 <Callout type="warn">
-  Autonomy and project-trust approval are deliberately **not** configurable here. They are
+  Unattended-run permission and project-trust approval are deliberately **not** configurable here. They are
   per-invocation flags only (`--autonomous`, `--approve-project-trust`): a committed file must
   never be able to grant an unattended run permission to skip confirmations or to execute code
   from a repository the engine does not trust.
@@ -389,64 +389,7 @@ For YAML workflows, `pair.config.json` selects a configuration by card label. Pu
 
 Run `pair-cli run delivery --card <id> --engine codex --dry-run` to see the selection. A red card using the shipped defaults prints `pair.config.json workflows.default.tiers.risk:red` as the source. A resumed run keeps the labels recorded at its start.
 
-This setting replaces the legacy workflow profile resolver's `byTier` mechanism for YAML workflows. It selects a whole configuration for the card. The selected file supplies per-step model and effort through aliases and step settings.
-
-## Workflow Profiles (`workflowProfiles`)
-
-An optional top-level `workflowProfiles` field declares which engine, model, effort level and
-context policy each delivery-cycle stage (`prepare`, `validate`, `implement`, `green`, `verify`,
-`contract`, `merge`, `refine-story`, `plan-tasks`, `triage`, `classify`) uses across `pair-cli run`, skills and batches through one shared resolver.
-
-```json
-{
-  "workflowProfiles": {
-    "default": "claude-cheap",
-    "files": ".pair/adoption/tech/workflow-profiles/*.json",
-    "inline": { "quick": { "name": "quick", "defaults": { "effort": "low" } } }
-  }
-}
-```
-
-- **`default`**: the profile used when no `--profile` / `--workflow-config` is passed.
-- **`files`**: a glob or array of globs; each file is one profile, indexed by its own `name`.
-- **`inline`**: profiles declared directly, keyed by name. Wins over a file of the same name.
-
-A profile is `{ name, description, defaults, stages, modelClasses }` (`name` required; an inline
-profile takes its key as name). A stage entry overrides only the fields it declares, falling back to
-`defaults`, then to the KB default (the run's engine, its default model, default effort, `fresh`
-context).
-
-| Field | Values |
-| --- | --- |
-| `engine` | `default` (the run's engine), `pi`, `opencode`, `claude`, `codex`. Spawned per stage by `pair-cli`; in a session only reported |
-| `model` | `default` (the engine's own), an explicit id, a class (`cheap`, `balanced`, `frontier`) mapped to an id by `modelClasses`, or `by-tier` (the card's `risk:*` label through `## Model Policy`). A near-miss of a keyword is refused as a typo |
-| `effort` | `default`, `low`, `medium`, `high`, `xhigh`, `max`. In a session enforced on Codex, a prompt request on Claude; `pair-cli` sends it to `claude` (`--effort`) and `codex` (`-c model_reasoning_effort`, passed through unclamped); for `pi` and `opencode` it warns once and marks the stage `ignored` |
-| `context` | `fresh`, `reuse`, or `{ "shared-with": "prepare", "when": { "risk": "yellow" } }`. `verify` is always fresh; `validate` is fresh at `risk:red` |
-
-Resolution is once per run, in this order: `--workflow-config` (verbatim), then `--profile`, then `workflowProfiles.default`, then the KB default. Both flags work with `--card`, `--root`, `--parallel`, `--skill` and `--prompt`, including mapped workflows and preparation routes. A skill uses its `process-step` marker; unmapped skills and prompts use `defaults`. Batches use their work mode. Root/parallel children retain the run's configuration snapshot, with model policy resolved for each card's risk tier. The coordinator prints the resolved profile, its source and the per-stage table before the first dispatch; `node .claude/skills/pair-workflow-cycle/scripts/workflow-profile.mjs resolve --root . [--profile <name>] [--tier risk:<tier>]` prints the same table (`table` in its JSON) without running anything.
-
-`workflowProfiles.default` also accepts an engine map, for example `{"codex":"codex-medium","claude":"claude-medium"}`. The actual CLI execution engine or in-session host selects its entry, followed by configured engine fallbacks. An absent entry uses the KB default, never another engine's profile. Every key must be a supported engine and every value a nonempty profile name, including unused entries. Explicit selectors retain precedence; child snapshots and external remedies preserve the selected profile.
-
-Fresh official-dataset installs ship six Claude/Codex profiles and seed this medium-profile map. Install and update preserve existing project config and customized profiles, adding only missing assets. No installed config means ordinary KB defaults.
-
-An unknown name is `profile-unresolved`; forbidden context sharing, an unknown stage or key, or a name collision is refused at load. The profile's name and hash are recorded in every handoff.
-
-### Run defaults and agent runners
-
-```json
-{
-  "run": {
-    "defaults": { "engine": "claude", "model": "claude-sonnet-4-5", "idleTimeout": 900 },
-    "agents": { "codex": { "command": "/opt/codex", "args": ["--config", "literal value"], "model": "gpt-6-sol", "idleTimeout": 600 } }
-  }
-}
-```
-
-Each setting resolves from CLI flag, profile stage, profile defaults, `run.agents.<engine>`, `run.defaults`, legacy `engine.*`, then the KB default. An agent entry cannot select engine or effort. Runner `command` and `args` are executed as literal argv, without a shell. Invalid unused entries fail validation. A skill uses its `process-step` marker, a batch uses its mode, and an unmapped invocation uses profile `defaults`. An in-session host reports incompatible engine/model settings before dispatch.
-
-No `workflowProfiles` field and no flag: nothing changes.
-
-Worked example and recipe: [Automated development](/docs/tutorials/automated-development#per-stage-engine-model-and-effort-workflow-profiles), [Autonomy and per-stage engine and model](/docs/guides/autonomy-and-profiles). Full reference: the KB's `workflow-profiles.md` (automation guidelines).
+It selects a whole configuration for the card. The selected file supplies per-step model and effort through aliases and step settings.
 
 ## Validation
 

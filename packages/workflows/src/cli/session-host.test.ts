@@ -10,7 +10,7 @@ vi.mock('../worktree/session', () => ({
   sessionPrHead: () => '',
 }))
 vi.mock('./session-project', () => ({
-  cycleScripts: () => '',
+  workflowScripts: () => '',
   readAdoption: () => '',
   isSafeText: () => true,
 }))

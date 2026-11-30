@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-036](adr-036-no-hidden-rules-approvals-and-gates-are-steps.md).
+
+Previous status: Accepted
 
 ## Date
 

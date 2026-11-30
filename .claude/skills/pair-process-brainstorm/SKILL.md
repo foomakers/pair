@@ -13,11 +13,7 @@ Discovery is **parametrized**, not a fixed script: with `$root` the level, orien
 
 Discovery is also the **only** new process skill (D24): every phase delegates to existing capabilities — brainstorm owns the phase order, the parametrization, and nothing else.
 
-## Process Profile
-
 <!-- process-step: id=brainstorm -->
-
-Executable form of the **`brainstorm`** step. Gate and composer rule: [degradation.md](./degradation.md).
 
 ## Workflow Host
 
@@ -140,8 +136,6 @@ BRAINSTORM COMPLETE:
 ├── PRD:         untouched
 └── Next:        [/refine-story on the first Draft story | /plan-stories on the first Draft epic (initiative-root discovery stops at epics)]
 ```
-
-The `Next:` line names only steps enabled by the project's [process profile](../../../.pair/knowledge/guidelines/technical-standards/ai-development/process-profiles.md): a disabled one is dropped, and when none is left the line names no skill.
 
 ## HALT Conditions
 

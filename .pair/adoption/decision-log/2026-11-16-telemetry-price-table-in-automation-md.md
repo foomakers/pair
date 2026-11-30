@@ -6,7 +6,7 @@
 
 ## Status
 
-Active
+Superseded by [ADR-033](../tech/adr/adr-033-workflow-run-telemetry-file.md).
 
 ## Category
 

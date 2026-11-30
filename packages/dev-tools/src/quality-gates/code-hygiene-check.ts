@@ -26,7 +26,7 @@ const EXPECT_ERROR = '@ts-' + 'expect-error'
 const ESLINT_DISABLE = 'eslint-' + 'disable'
 const OXLINT_DISABLE = 'oxlint-' + 'disable'
 const COMPILE_NEGATIVE_FIXTURES = 'packages/content-ops/test/fixtures/domain-compile-negative/'
-const FROZEN_SUPPRESSIONS = new Set(legacySuppressions)
+const FROZEN_SUPPRESSIONS = new Set<string>(legacySuppressions)
 
 export interface HygienePattern {
   label: string

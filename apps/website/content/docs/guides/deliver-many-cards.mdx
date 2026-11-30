@@ -11,4 +11,6 @@ Run `pair-cli run delivery --root <epic> --parallel 3` from the project checkout
 
 The workflow selects eligible cards and runs independent cards in parallel. A dependent card waits until its prerequisites merge. If a prerequisite needs approval, the summary names it and explains how to resume.
 
+Add `--filter <label>` to restrict the selection to cards with that label.
+
 Without `--card`, `--root`, or `--filter`, the CLI previews the selection and asks for confirmation. Without a terminal, it prints the selection and launches nothing.

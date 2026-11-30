@@ -1,6 +1,6 @@
 ---
 name: pair-assistant
-description: "Your assistant for pair. Sets pair up when it is missing — installs pair-cli (locally when a package.json exists, otherwise npx), creates the git repository if absent, runs the install — and once pair is in place, turns a request into the right CLI command or the right knowledge-base answer: install, update, version check, KB validation, packaging, scaffolding an external KB — and guides configuring pair (autonomy, hooks, blocking severities, workflow profiles, adoption files). Discovers the CLI surface from the CLI itself and the project's standards from its own .pair/llms.txt, so neither can go stale. Idempotent; the entry point on the Claude Code marketplace channel."
+description: "Your assistant for pair. Sets pair up when it is missing — installs pair-cli (locally when a package.json exists, otherwise npx), creates the git repository if absent, runs the install — and once pair is in place, turns a request into the right CLI command or the right knowledge-base answer: install, update, version check, KB validation, packaging, scaffolding an external KB — and guides configuring pair (workflows, hooks, adoption files). Discovers the CLI surface from the CLI itself and the project's standards from its own .pair/llms.txt, so neither can go stale. Idempotent; the entry point on the Claude Code marketplace channel."
 version: 0.2.0
 author: Foomakers
 ---
@@ -233,10 +233,10 @@ This map is judgment rather than syntax, which is why it is worth stating. Confi
 | words or estimated tokens of their pair files counted | `tokens` | per area; options from `--help` |
 | create, change, explain or configure a workflow | `/pair-capability-workflow` | invoke the authoring skill |
 | deliver ready cards of an epic | `/pair-workflow-run delivery --root <epic>` | invoke the session skill with the root |
-| run the cycle on a card | `/pair-workflow-run delivery` | invoke the delivery workflow with the card |
+| deliver a card | `/pair-workflow-run delivery` | invoke the delivery workflow with the card |
 | run a workflow in the session | `/pair-workflow-run` | invoke the installed skill with the workflow and card or a saved run ID |
 | run a workflow from the terminal | `pair-cli run <workflow> --card <id>` | launch from the project checkout |
-| to change how pair behaves in this project | **Configure** (below) | autonomy, hooks, profiles, adoption files |
+| to change how pair behaves in this project | **Configure** (below) | workflows, hooks, adoption files |
 | to know this project's standards, process or decisions | `.pair/llms.txt` → the file it points to | never answer from memory when the project has its own record |
 | to know what to work on next | `/pair-next` | invoke it — it reads adoption files and PM state; never reimplement it here |
 | anything a catalogue skill owns (refine, plan, implement, review, gates) | that skill, by bare name | see step 6, including the adoption precondition |
@@ -276,31 +276,27 @@ When asked what you can do, list this — and nothing outside it. Say so for an 
 
 **CLI jobs** (run through the project's `pair-cli`, options from `--help`): `install`, `update`, `kb-info` (version / behind?), `kb-validate`, `kb-verify`, `package`, `scaffold-kb`, `update-link`, `validate-config`, `kb-cache`, `tokens`.
 
-**Configuration areas** (see **Configure**): `## Autonomy`, `## Cycle Hooks`, `## Blocking Severities`, Publish-PR Hooks, `workflowProfiles`, `skipRegistries`, `format-check-command`, `worktree-setup-command`, Review enforcement and identity, Coverage guardrail, PR states, PM tool / code host / `## State Mapping`, Definition of Ready / Done, `## Process Profile`, risk matrix and `## Tag Projection`, Harness / Model Policy, quality gates and branch protection, package-local adoption, template overrides, a full adoption pass.
+**Configuration areas** (see **Configure**): workflow files and configuration (`.pair/adoption/tech/workflows/*.yaml`, `workflows` and `defaultWorkflow`), Publish-PR Hooks, `skipRegistries`, `format-check-command`, `worktree-setup-command`, Review enforcement and identity, Coverage guardrail, PR states, PM tool / code host / `## State Mapping`, Definition of Ready / Done, risk matrix and `## Tag Projection`, Harness, quality gates and branch protection, package-local adoption, template overrides, a full adoption pass.
 
 **Delegated skills**: anything a catalogue skill owns (`/pair-next`, refine, plan, implement, review).
 
 ## Configure
 
-A request to change how pair behaves ("let green cards go up to merge", "add a pre-verify hook that runs the tests", "use profile X for the review"). Never from memory of a schema: read the owning file and the KB guideline named by `.pair/llms.txt` (automation policy, canonical states, quality model) at runtime.
+A request to change how pair behaves ("add an approval before merge", "run a command before publishing a PR", "use the cheap configuration for green cards"). Never from memory of a schema: read the owning file and the KB guideline named by `.pair/llms.txt` (workflow configuration, automation policy, canonical states, quality model) at runtime.
 
 ### Area → file and section → owner
 
 | Area | File and section | Owner |
 | --- | --- | --- |
-| Autonomy: `preset`, `until`, `prepare`, `merge`, filter | `.pair/adoption/tech/automation.md` `## Autonomy` | `/pair-capability-record-decision` |
-| Working cleanup (`cleanup: never \| on-close \| after <duration>`) | `tech/automation.md` `## Working Cleanup` | `/pair-capability-record-decision` |
-| Cycle hooks | `tech/automation.md` `## Cycle Hooks` | `/pair-capability-record-decision` |
-| Blocking severities and `max-dispatches` | `tech/automation.md` `## Blocking Severities` | `/pair-capability-record-decision` |
+| Workflows (steps, approvals, gates) | `.pair/adoption/tech/workflows/*.yaml` | `/pair-capability-workflow` |
 | Publish-PR Hooks | `tech/automation.md` Publish-PR Hooks | `/pair-capability-record-decision` |
-| Workflow profiles | `pair.config.json` `workflowProfiles` | shown edit + ADL via `/pair-capability-record-decision` |
+| Workflow configuration, default workflow | `pair.config.json` `workflows`, `defaultWorkflow` | shown edit + ADL via `/pair-capability-record-decision` |
 | Kept registries | `pair.config.json` `skipRegistries` | `update --skip-registries`; removal is a shown edit |
 | `format-check-command`, `worktree-setup-command`, Review enforcement, Review identity, Coverage guardrail, PR states | `tech/way-of-working.md` | `/pair-capability-record-decision` |
 | PM tool, code host, `## State Mapping` (incl. unmapped states and not-planned) | `tech/way-of-working.md` | `/pair-capability-setup-pm` |
 | Definition of Ready / Definition of Done tier requirements | `tech/way-of-working.md` Review Tier Matrix (the criteria themselves are in the KB) | `/pair-capability-record-decision` |
-| `## Process Profile` | `tech/way-of-working.md` | `/pair-capability-record-decision` |
 | risk matrix, `## Tag Projection` | `tech/risk-matrix.md` | `/pair-capability-record-decision` |
-| Harness, Model Policy | harness adoption | `/pair-capability-setup-harness` |
+| Harness | harness adoption | `/pair-capability-setup-harness` |
 | Gates, branch protection | CI and repository settings | `/pair-capability-setup-gates` |
 | A full adoption pass | all of `.pair/adoption/` | `/pair-process-bootstrap` |
 | package-local adoption | a package's own `.pair/adoption/` | `/pair-capability-record-decision` |
@@ -313,30 +309,18 @@ Delegate to the owner when it is a skill; do not do its job here.
 1. **Show the diff** (file, section, before, after) and ask. Write only after an explicit yes.
 2. **Validate before writing** (below). A non-zero result or HALT stops: show the script output, nothing is written.
 3. **Write through `/pair-capability-record-decision`** (or the section-owning skill above). This skill never edits adoption files itself.
-4. `pair.config.json` is not an adoption file: `skipRegistries` via `update --skip-registries` (removal is a shown edit); `workflowProfiles` is a shown edit plus an ADL via record-decision.
-5. After writing, re-run the validator and echo the effective result (for autonomy: the effective gates).
+4. `pair.config.json` is not an adoption file: `skipRegistries` via `update --skip-registries` (removal is a shown edit); `workflows` and `defaultWorkflow` are a shown edit plus an ADL via record-decision.
+5. After writing, re-run the validator and echo the effective result (for a workflow: the validator output).
 
-### Migrate legacy autonomy (`## Eligibility` / `## Auto-Advance`)
-
-When updating a project whose `tech/automation.md` still declares `## Eligibility` or `## Auto-Advance` (and no `## Autonomy`):
-
-1. Resolve the current file (`autonomy-policy.mjs resolve --adoption <file>`) and read the `translated` equivalents it prints.
-2. Propose `preset: <name>` when the translation equals a preset's values (the table in the automation template, `.pair/knowledge/guidelines/collaboration/templates/automation-template.md`); otherwise propose `preset: custom` plus the explicit keys, gates written with their `hold-*` names (`merge: hold-when; lacks: risk:green`, never the deprecated bare `when`).
-3. Show the diff (the legacy sections removed, the `## Autonomy` block added) and re-resolve the proposed copy: its effective values must equal today's, line by line.
-4. Write only on an explicit yes, through `/pair-capability-record-decision`. A no leaves the file untouched — the legacy sections keep working.
-
-### Validate with the installed cycle scripts
+### Validate before writing
 
 Run from the project, on a temporary copy holding the proposed value, never on the real file:
 
 ```bash
-node .claude/skills/pair-workflow-cycle/scripts/autonomy-policy.mjs resolve ...   # autonomy
-node .claude/skills/pair-workflow-cycle/scripts/cycle-hooks.mjs load <file>       # hooks
-node .claude/skills/pair-workflow-cycle/scripts/blocking-severities.mjs read <file>  # severities
-node .claude/skills/pair-workflow-cycle/scripts/workflow-profile.mjs resolve ...  # profiles
+pair-cli workflow validate <workflow>
 ```
 
-Arguments exactly as each script's header documents. Scripts absent (`.claude/skills/pair-workflow-cycle/scripts/` missing) → offer `update` first. A malformed existing file → stop, show the script output, offer a fix; never write over it.
+`pair-cli` missing → offer `update` first. A malformed existing file → stop, show the output, offer a fix; never write over it.
 
 ## Step 6 — Run the CLI, and invoke the installed skills
 

@@ -25,21 +25,10 @@ import {
   ROUND_KINDS,
   AUTO_RESOLUTIONS,
   parseStepCatalogue,
-  parseProcessProfiles,
   checkStepCatalogue,
   checkStepMarkers,
   checkStepMarkersInMirror,
-  checkInstalledProfileCorpus,
-  checkManualPathEntrypoint,
-  extractProfileExamples,
-  checkProcessProfiles,
-  checkShippedProfileProse,
-  resolveProcessProfile,
-  parseWowProfileSection,
-  WOW_TEMPLATE_FILE,
-  REPO_WOW_FILE,
-  PROFILE_PROSE_FILES,
-  PROFILE_DECLARATION_FILES,
+  checkInstalledCatalogue,
 } from './skills-conformance-check'
 import { SKILL_COPY_OPTS } from './skill-md-mirror'
 import { join as pathJoin } from 'node:path'
@@ -756,62 +745,29 @@ describe('checkStepMarkers', () => {
   }
 
   const entries = [{ id: 'review', howTo: null, executable: '/review', requires: [] as string[] }]
+  const marker = (id: string): string => `<!-- process-step: id=${id} -->\n`
 
-  // The two behavioural clauses of the shipped delta (process-profile-gate.md,
-  // "What stays in the skill") — the sentence an executor actually reads.
-  const CLAUSES =
-    "A **direct** invocation while a step is disabled by the project's profile warns and asks " +
-    'for confirmation; a **composed** one never prompts — it degrades exactly as a step that is ' +
-    'not installed. No section ⇒ no-op.'
-  const delta = (id: string, body = `${CLAUSES} See [gate](process-profile-gate.md).`): string =>
-    `## Process Profile\n\n<!-- process-step: id=${id} -->\n\n${body}\n`
+  it('accepts the declared marker on a catalogued executable', () => {
+    writeSkill('process/review', marker('review'))
+    expect(checkStepMarkers(entries, root, fs)).toEqual([])
+  })
 
   it('fails when the declared id disagrees with the catalogue', () => {
-    writeSkill('process/review', delta('implement'))
+    writeSkill('process/review', marker('implement'))
     expect(checkStepMarkers(entries, root, fs).join('\n')).toContain(
       'maps `/review` to step `review`',
     )
   })
 
-  // QUARANTINE U6 (#613): fixture `root` is shared and mutated across tests; result depends on order. Tracking: docs/testing/test-policy.config.json `quarantine`.
-  it.skip('fails when neither the skill nor a disclosed sibling points at the gate convention', () => {
-    writeSkill('process/review', delta('review', 'Nothing else.'))
-    expect(checkStepMarkers(entries, root, fs).join('\n')).toContain('points at skill-conventions/')
-  })
-
-  // QUARANTINE U6 (#613): fixture `root` is shared and mutated across tests; result depends on order. Tracking: docs/testing/test-policy.config.json `quarantine`.
-  it.skip('accepts the convention pointer in a DISCLOSED SIBLING (progressive disclosure)', () => {
-    // A skill under a byte budget keeps the marker in its entrypoint and discloses
-    // its half of the convention to the sibling that already owns that topic.
-    writeSkill('process/review', delta('review', 'See [more](more.md).'))
-    fs.writeFileSync(
-      join(root, 'process/review', 'more.md'),
-      `${CLAUSES} See [gate](process-profile-gate.md).\n`,
-    )
-    expect(checkStepMarkers(entries, root, fs)).toEqual([])
-  })
-
   it('fails when an UNCATALOGUED skill carries a marker', () => {
-    writeSkill('process/review', delta('review'))
-    writeSkill('capability/estimate', '<!-- process-step: id=estimate -->\n')
+    writeSkill('process/review', marker('review'))
+    writeSkill('capability/estimate', marker('estimate'))
     expect(checkStepMarkers(entries, root, fs).join('\n')).toContain('is not a catalogued step')
   })
 
-  it('fails when the skill carries the marker but no `## Process Profile` section at all', () => {
-    writeSkill(
-      'process/review',
-      `<!-- process-step: id=review -->\n\n${CLAUSES} [gate](process-profile-gate.md)\n`,
-    )
-    expect(checkStepMarkers(entries, root, fs).join('\n')).toContain('`## Process Profile` section')
-  })
-
-  it('does NOT let the linked CONVENTION itself satisfy the clauses (it is one level up)', () => {
-    // `../../../.pair/knowledge/**/process-profile-gate.md` states both clauses;
-    // resolving through it would make every delta pass by carrying a link.
-    fs.mkdirSync(join(root, 'conv'), { recursive: true })
-    fs.writeFileSync(join(root, 'conv', 'process-profile-gate.md'), `${CLAUSES}\n`)
-    writeSkill('process/review', delta('review', 'See [gate](../../conv/process-profile-gate.md).'))
-    expect(checkStepMarkers(entries, root, fs).join('\n')).toContain('never states the DIRECT')
+  it('fails when a catalogued executable declares no marker', () => {
+    writeSkill('process/review', 'body\n')
+    expect(checkStepMarkers(entries, root, fs).join('\n')).toContain('declares no')
   })
 })
 
@@ -835,13 +791,9 @@ describe('checkStepMarkersInMirror', () => {
     write(base, dir, 'SKILL.md', `---\nname: x\ndescription: "x"\n---\n${body}`)
 
   const entries = [{ id: 'review', howTo: null, executable: '/review', requires: [] as string[] }]
-  const CLAUSES =
-    "A **direct** invocation while a step is disabled by the project's profile warns and asks " +
-    'for confirmation; a **composed** one never prompts — it degrades exactly as a step that is ' +
-    'not installed. No section ⇒ no-op.'
-  const good = `## Process Profile\n\n<!-- process-step: id=review -->\n\n${CLAUSES} See [gate](process-profile-gate.md).\n`
+  const good = '<!-- process-step: id=review -->\n'
 
-  it('passes when the mirror carries the same marker and a gate pointer', () => {
+  it('passes when the mirror carries the same marker', () => {
     skill(dataset, 'process/review', good)
     skill(mirror, 'pair-process-review', good)
     expect(checkStepMarkersInMirror(entries, dataset, mirror, fs)).toEqual([])
@@ -849,7 +801,7 @@ describe('checkStepMarkersInMirror', () => {
 
   it('fails when the mirror LOST the marker the dataset declares', () => {
     skill(dataset, 'process/review', good)
-    skill(mirror, 'pair-process-review', 'See [gate](process-profile-gate.md).\n')
+    skill(mirror, 'pair-process-review', 'No marker here.\n')
     expect(checkStepMarkersInMirror(entries, dataset, mirror, fs).join('\n')).toContain(
       'declares no',
     )
@@ -864,189 +816,7 @@ describe('checkStepMarkersInMirror', () => {
   })
 })
 
-// Round 1 Major: the profile was reachable from `/next` and from the 12 step skills,
-// but nothing a human with NO skills installed reads mentioned it — so a `poc` team
-// following AGENTS.md step 3 picked `03-how-to-create-and-prioritize-initiatives.md`
-// and ran by hand a step the project declared it does not run, with no warning.
-describe('checkManualPathEntrypoint', () => {
-  const flow = (extra: string): string =>
-    `# AGENTS.md\n\n## 🎯 Quick Start Process\n\n**Without skills** (manual flow):\n\n1. Understand the project\n${extra}2. Identify your task using \`.pair/knowledge/how-to/\`\n\n## Available Tasks\n\nsomething\n`
-
-  it('does NOT accept the mention living outside the manual flow section', () => {
-    const elsewhere = `${flow('')}\n## Notes\n\n\`## Process Profile\` in way-of-working.md, step-catalogue.md.\n`
-    expect(checkManualPathEntrypoint(elsewhere)).not.toEqual([])
-  })
-
-  it('fails when the Quick Start section is missing altogether', () => {
-    expect(checkManualPathEntrypoint('# AGENTS.md\n\nnothing here\n').join('\n')).toContain(
-      'Quick Start',
-    )
-  })
-})
-
-describe('extractProfileExamples', () => {
-  it('finds the fenced worked examples, and nothing else', () => {
-    const doc =
-      '# Schema\n\n```text\n## Process Profile\n\n- `profile`: `poc`\n```\n\n```text\nunrelated\n```\n\n## Process Profile\n\n- `profile`: `custom`\n'
-    const examples = extractProfileExamples(doc)
-    expect(examples).toHaveLength(1)
-    expect(examples[0]).toContain('`poc`')
-  })
-
-  // Round 6 Minor: a closing fence must be at least as long as the one that opened
-  // it (CommonMark). The recognizer's backreference already enforces that; pinned
-  // here so it stays mirrored with `scanFences`, which did NOT.
-  it('takes a ````-fenced block containing a ``` example as ONE example', () => {
-    const doc = '## Process Profile\n\n````text\n```\n- `profile`: `poc`\n```\n````\n'
-    const examples = extractProfileExamples(doc)
-    expect(examples).toHaveLength(1)
-    expect(examples[0]).toContain('```')
-  })
-})
-
-describe('checkShippedProfileProse — the shipped TEMPLATE’s worked examples', () => {
-  const entries = [
-    { id: 'brainstorm', howTo: null, executable: '/brainstorm', requires: [] as string[] },
-    {
-      id: 'plan-stories',
-      howTo: null,
-      executable: '/plan-stories',
-      requires: ['brainstorm'],
-    },
-    { id: 'refine-story', howTo: null, executable: '/refine-story', requires: ['plan-stories'] },
-    { id: 'plan-tasks', howTo: null, executable: '/plan-tasks', requires: ['refine-story'] },
-    { id: 'implement', howTo: null, executable: '/implement', requires: ['plan-tasks'] },
-    { id: 'review', howTo: null, executable: '/review', requires: ['implement'] },
-  ]
-  const builtIns = {
-    default: '*' as const,
-    poc: ['brainstorm', 'plan-stories', 'refine-story', 'plan-tasks', 'implement'],
-  }
-  const shippedTemplate = fileSystemService.readFileSync(
-    join(__dirname, '../..', WOW_TEMPLATE_FILE),
-  )
-
-  const fs = new InMemoryFileSystemService({}, '/module', '/')
-  // The prose root sits two levels DOWN inside the temp box: the sweep reaches
-  // outside the package (`../../apps/website/…`, `../../.pair/…`) exactly as the
-  // mirror check does, and those writes must stay inside the box.
-  const proseRootWithFiles = (files: Record<string, string>): string => {
-    const box = fs.mkdtempSync(join(tmpdir(), 'wow-template-'))
-    const root = join(box, 'repo', 'packages', 'knowledge-hub')
-    for (const [rel, content] of Object.entries(files)) {
-      const path = join(root, rel)
-      fs.mkdirSync(dirname(path), { recursive: true })
-      fs.writeFileSync(path, content)
-    }
-    return root
-  }
-  // Round 10 Minor: a governed file that is absent is an ERROR now, not a skip, so
-  // every box is seeded with a clean copy of all five and each test overrides the
-  // one it is about.
-  const GOVERNED_DEFAULTS: Record<string, string> = {
-    ...Object.fromEntries(PROFILE_PROSE_FILES.map(f => [f, '# doc\n\nNo worked example.\n'])),
-    ...Object.fromEntries(
-      PROFILE_DECLARATION_FILES.map(f => [f, '## Process Profile\n\n- `profile`: `poc`\n']),
-    ),
-    [WOW_TEMPLATE_FILE]: shippedTemplate,
-  }
-  const checkFiles = (files: Record<string, string>): string[] =>
-    checkShippedProfileProse(
-      proseRootWithFiles({ ...GOVERNED_DEFAULTS, ...files }),
-      entries,
-      builtIns,
-      fs,
-    )
-  const check = (template: string): string[] => checkFiles({ [WOW_TEMPLATE_FILE]: template })
-
-  // Round 10 Minor: both loops did `if (!fileSystemService.existsSync(path)) continue`, so a governed
-  // file that was MISSING or RENAMED was silently not checked while the CLI printed
-  // a PASS banner naming it as validated — zero errors being the same observable
-  // result as "all five validated clean". Two of the five reach outside the package
-  // into the docs site, so any reorganisation there dropped a page out of the gate
-  // with no signal. A guard that answers "nothing to check" when its input is gone
-  // is indistinguishable from one that passes (approval-rounds.md, "fail closed,
-  // everywhere").
-  it('reports a governed file that is MISSING instead of skipping it', () => {
-    const errors = checkShippedProfileProse(proseRootWithFiles({}), entries, builtIns, fs)
-    for (const file of new Set([...PROFILE_DECLARATION_FILES, ...PROFILE_PROSE_FILES])) {
-      expect(errors.some(e => e.startsWith(`${file}: `) && e.includes('not found'))).toBe(true)
-    }
-  })
-
-  // Round 5 Minor: the error named the RESOLUTION's fallback profile, because
-  // every HALT path returns `default` — so a corrupted `custom` example printed
-  // "worked example (`default`)", and `default` accepts no whitelist at all.
-  it('labels an example by position and by the profile IT declares', () => {
-    const template =
-      '## Process Profile\n\n```text\n- `profile`: `poc`\n```\n\n```text\n- `profile`: `custom`\n- `whitelist`: `plan-storys`\n```\n'
-    const errors = check(template).join('\n')
-    expect(errors).toContain('worked example #2 (`custom`)')
-    expect(errors).not.toContain('(`default`)')
-  })
-
-  // Round 7 Minor: the sweep read this repo's own way-of-working for FENCED
-  // examples ONLY, and its `## Process Profile` section carries none — so the
-  // one thing that matters about that file (the declaration `/next` resolves
-  // when run here) was checked by nothing, while the gate's PASS line named the
-  // file as checked. A `pocc` typo shipped green and HALTed every `/next`.
-  it.each([['the shipped adoption template', WOW_TEMPLATE_FILE]])(
-    'resolves %s as a DECLARATION, not only as a bag of examples',
-    (_, file) => {
-      const declared = '# Way of Working\n\n## Process Profile\n\n- `profile`: `pocc`\n'
-      const errors = checkFiles({ [file]: declared }).join('\n')
-      expect(errors).toContain('unknown process profile `pocc`')
-      expect(errors).toContain(file)
-    },
-  )
-
-  it('passes on this repo’s own way-of-working as committed', () => {
-    const repoWow = join(__dirname, '../..', REPO_WOW_FILE)
-    expect(fileSystemService.existsSync(repoWow)).toBe(true)
-    expect(checkFiles({ [REPO_WOW_FILE]: fileSystemService.readFileSync(repoWow) })).toEqual([])
-  })
-})
-
-describe('checkProcessProfiles', () => {
-  const entries = [
-    { id: 'specify-prd', howTo: null, executable: '/specify-prd', requires: [] as string[] },
-    { id: 'brainstorm', howTo: null, executable: '/brainstorm', requires: [] as string[] },
-    { id: 'plan-epics', howTo: null, executable: '/plan-epics', requires: ['specify-prd'] },
-    {
-      id: 'plan-stories',
-      howTo: null,
-      executable: '/plan-stories',
-      requires: ['plan-epics', 'brainstorm'],
-    },
-  ]
-
-  it('rejects a profile whose enabled step has NO enabled prerequisite', () => {
-    expect(checkProcessProfiles({ poc: ['plan-stories'] }, entries).join('\n')).toContain(
-      'none of its prerequisites',
-    )
-  })
-
-  it('rejects an unknown step id', () => {
-    expect(checkProcessProfiles({ poc: ['ghost'] }, entries).join('\n')).toContain(
-      'not a catalogued step id',
-    )
-  })
-
-  it('rejects an empty whitelist as a misconfiguration, not “everything disabled”', () => {
-    const errors = checkProcessProfiles({ poc: [] }, entries).join('\n')
-    expect(errors).toContain('enables no step')
-    expect(errors).toContain('misconfiguration')
-  })
-})
-
-// Round 11 Major: the gate bound the DATASET copies of the three files the feature
-// rests on and left the GENERATED ones — the copies `/next`, every step skill and
-// every human actually read at runtime — ungoverned. Deleting the `brainstorm` row
-// from `.pair/knowledge/**/step-catalogue.md`, typo-ing `poc`'s first whitelist id
-// in the installed `process-profiles.md`, or replacing the manual-flow profile step
-// in the root `AGENTS.md`/`CLAUDE.md` each printed `PASS — 44 skills conformant`.
-// Fixtures are the REAL files, corrupted exactly as the reviewer corrupted them.
-describe('checkInstalledProfileCorpus — the copies a reader resolves', () => {
+describe('checkInstalledCatalogue — the copy a reader resolves', () => {
   const REPO = join(__dirname, '../..')
   const SKILLS = join(REPO, 'dataset/.skills')
   const INSTALLED_KB = '.pair/knowledge/guidelines/technical-standards/ai-development'
@@ -1054,22 +824,11 @@ describe('checkInstalledProfileCorpus — the copies a reader resolves', () => {
 
   const real = (rel: string): string => fileSystemService.readFileSync(join(REPO, rel))
   const datasetCatalogue = real(`${DATASET_KB}/step-catalogue.md`)
-  const datasetProfiles = real(`${DATASET_KB}/process-profiles.md`)
   const entries = parseStepCatalogue(datasetCatalogue)
-  const builtIns = parseProcessProfiles(datasetProfiles)
 
   const DEFAULTS: Record<string, string> = {
     [`${DATASET_KB}/step-catalogue.md`]: datasetCatalogue,
-    [`${DATASET_KB}/process-profiles.md`]: datasetProfiles,
     [`../../${INSTALLED_KB}/step-catalogue.md`]: real(`../../${INSTALLED_KB}/step-catalogue.md`),
-    [`../../${INSTALLED_KB}/process-profiles.md`]: real(
-      `../../${INSTALLED_KB}/process-profiles.md`,
-    ),
-    [`../../${INSTALLED_KB}/skill-conventions/process-profile-gate.md`]: real(
-      `../../${INSTALLED_KB}/skill-conventions/process-profile-gate.md`,
-    ),
-    '../../AGENTS.md': real('../../AGENTS.md'),
-    '../../CLAUDE.md': real('../../CLAUDE.md'),
   }
 
   const fs = new InMemoryFileSystemService({}, '/module', '/')
@@ -1085,7 +844,7 @@ describe('checkInstalledProfileCorpus — the copies a reader resolves', () => {
       fs.mkdirSync(dirname(path), { recursive: true })
       fs.writeFileSync(path, content)
     }
-    return checkInstalledProfileCorpus(SKILLS, root, { entries, builtIns }, fs)
+    return checkInstalledCatalogue(SKILLS, root, entries, fs)
   }
 
   it('passes on the real installed copies', () => {
@@ -1121,82 +880,9 @@ describe('checkInstalledProfileCorpus — the copies a reader resolves', () => {
     expect(check({ [rel]: untransformed }).join('\n')).toContain('/pair-process-review')
   })
 
-  it('fails on a typo in an installed built-in whitelist', () => {
-    const rel = `../../${INSTALLED_KB}/process-profiles.md`
-    // `poc`'s FIRST whitelist id, in the built-in table (the reviewer's corruption).
-    const typo = (DEFAULTS[rel] as string).replace(
-      /^(\| `poc`\s*\|\s*)`specify-prd`/m,
-      '$1`spcify-prd`',
-    )
-    expect(typo).not.toBe(DEFAULTS[rel])
-    expect(check({ [rel]: typo }).join('\n')).toContain('process-profiles.md')
-  })
-
   it('fails CLOSED when an installed governed file is missing', () => {
     const rel = `../../${INSTALLED_KB}/step-catalogue.md`
     expect(check({ [rel]: null }).join('\n')).toContain('not found')
-  })
-
-  // Round 12 Major, corruption 2: the CELLS of the installed profile schema were
-  // bound and the PROSE around them was not, so a typo inside its `custom` worked
-  // example was reported by nothing — while the identical typo in the DATASET copy
-  // failed the gate. This repo dogfoods pair: its agents and developers read
-  // `.pair/knowledge/**`, and a reader who copies that example into
-  // `way-of-working.md` HALTs on every subsequent `/next` run.
-  it('fails on a typo in a worked example of the INSTALLED profile schema', () => {
-    const rel = `../../${INSTALLED_KB}/process-profiles.md`
-    const typo = (DEFAULTS[rel] as string).replace(
-      '- `whitelist`: `specify-prd`',
-      '- `whitelist`: `spcify-prd`',
-    )
-    expect(typo).not.toBe(DEFAULTS[rel])
-    const errors = check({ [rel]: typo }).join('\n')
-    expect(errors).toContain('worked example')
-    expect(errors).toContain('spcify-prd')
-  })
-
-  // Round 12 Major: the third governed file of the same feature was not bound at
-  // all. All twelve installed step skills point at it, and it is the only home of
-  // the prompt wording, "proceed silently", the HALT carve-out and `auto=halt`.
-  it('fails when the installed gate convention is reduced to a placeholder', () => {
-    const rel = `../../${INSTALLED_KB}/skill-conventions/process-profile-gate.md`
-    const errors = check({ [rel]: '# Process Profile Gate\n\nTODO\n' }).join('\n')
-    expect(errors).toContain('DIRECT')
-    expect(errors).toContain('COMPOSED')
-    expect(errors).toContain('auto=halt')
-  })
-
-  // Round 13 Minor: round 12 bound three clauses of this file and added a FOURTH
-  // rule to the convention in the same commit — the completion-report filter —
-  // without binding it. Deleting that paragraph from the installed copy left
-  // `pnpm skills:conformance` at `PASS — 44 skills conformant`, exit 0, its banner
-  // still naming `installed gate convention` as validated, while the identical
-  // deletion in the DATASET copy reddens. This repo dogfoods pair: an author
-  // adding a 13th step skill follows the installed pointer, reads a convention
-  // that no longer states the rule, and ships an unfiltered `Next:` line.
-  it('fails when the installed gate convention drops the completion-report filter', () => {
-    const rel = `../../${INSTALLED_KB}/skill-conventions/process-profile-gate.md`
-    const without = (DEFAULTS[rel] as string)
-      .split('\n')
-      .filter(l => !l.startsWith('**A completion report that names a next skill'))
-      .join('\n')
-    expect(without).not.toBe(DEFAULTS[rel])
-    const errors = check({ [rel]: without }).join('\n')
-    expect(errors).toContain('Next:')
-    expect(errors).not.toContain('DIRECT')
-    expect(errors).not.toContain('auto=halt')
-  })
-
-  it.each(['AGENTS.md'])('fails when the root %s manual flow stops naming the profile', file => {
-    const rel = `../../${file}`
-    const gutted = (DEFAULTS[rel] as string).replace(
-      /^3\. \*\*Check the process profile\*\*.*$/m,
-      '3. **Check something else**: nothing to see here',
-    )
-    expect(gutted).not.toBe(DEFAULTS[rel])
-    const errors = check({ [rel]: gutted }).join('\n')
-    expect(errors).toContain(file)
-    expect(errors).toContain('Process Profile')
   })
 })
 
@@ -1212,469 +898,6 @@ describe('runChecks — the catalogue is required, not optional', () => {
     )
     const { errors } = runChecks(root, fs)
     expect(errors.join('\n')).toContain('step-catalogue.md: missing')
-  })
-})
-
-describe('resolveProcessProfile — the six way-of-working states', () => {
-  const entries = [
-    { id: 'specify-prd', howTo: null, executable: '/specify-prd', requires: [] as string[] },
-    { id: 'brainstorm', howTo: null, executable: '/brainstorm', requires: [] as string[] },
-    { id: 'plan-epics', howTo: null, executable: '/plan-epics', requires: ['specify-prd'] },
-    {
-      id: 'plan-stories',
-      howTo: null,
-      executable: '/plan-stories',
-      requires: ['plan-epics', 'brainstorm'],
-    },
-    { id: 'implement', howTo: null, executable: '/implement', requires: ['plan-stories'] },
-  ]
-  const builtIns = { default: '*' as const, poc: ['brainstorm', 'plan-stories', 'implement'] }
-
-  /**
-   * A flat VIEW of the resolution union, for assertions only.
-   *
-   * `profile` and `enabled` exist on the readable arm alone (round 7 Questions),
-   * so the view reports them as `null` on a HALT — every halt case below asserts
-   * that null, which is the pin that a halted resolution hands out no step set.
-   * Production callers never see this shape: they narrow on `ok`, or read
-   * `profileProblems`.
-   */
-  const resolve = (
-    wow: string,
-  ): {
-    profile: string | null
-    enabled: string[] | null
-    halts: string[]
-    warnings: string[]
-  } => {
-    const r = resolveProcessProfile(parseWowProfileSection(wow), entries, builtIns)
-    return {
-      profile: r.ok ? r.profile : null,
-      enabled: r.ok ? r.enabled : null,
-      halts: r.ok ? [] : r.halts,
-      warnings: r.ok ? r.warnings : [],
-    }
-  }
-
-  /**
-   * A HALT hands out NO step set — not the full catalogue (the widening this
-   * module exists to prevent), not an empty one (the narrowing the schema calls
-   * the worse direction). Asserted at every halt case below.
-   */
-  const expectNoStepSet = (r: { profile: string | null; enabled: string[] | null }): void => {
-    expect(r.profile).toBeNull()
-    expect(r.enabled).toBeNull()
-  }
-
-  it('`poc` ⇒ the built-in set, DDD/strategic steps excluded (AC3)', () => {
-    const r = resolve('## Process Profile\n\n- `profile`: `poc`\n')
-    expect(r.profile).toBe('poc')
-    expect(r.enabled).toEqual(['brainstorm', 'plan-stories', 'implement'])
-    expect(r.enabled).not.toContain('plan-epics')
-    expect(r.halts).toEqual([])
-    expect(r.warnings).toEqual([])
-  })
-
-  it('a disabled prerequisite is FLAGGED with the minimal fix, not repaired (AC9)', () => {
-    const r = resolve('## Process Profile\n\n- `profile`: `custom`\n- `whitelist`: `implement`\n')
-    expect(r.halts).toEqual([])
-    expect(r.enabled).toEqual(['implement'])
-    expect(r.warnings).toHaveLength(1)
-    expect(r.warnings[0]).toContain('minimal fix')
-    expect(r.warnings[0]).toContain('`plan-stories`')
-  })
-
-  it('an unknown step id HALTs listing the valid ids (AC5)', () => {
-    const r = resolve('## Process Profile\n\n- `profile`: `custom`\n- `whitelist`: `plan-tsaks`\n')
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('unknown step id')
-    expect(r.halts[0]).toContain('`plan-stories`')
-  })
-
-  // Round 8 Minor: a repeated id was neither deduped nor reported. The SAME KEY on
-  // two lines HALTs one level up ("only the last is read"), and two values on a
-  // `profile` line HALT — but the same authoring mistake INSIDE a whitelist value
-  // was silently accepted: one typo produced two byte-identical warnings and an
-  // `enabled` list carrying the id twice, so any consumer counting "N steps
-  // enabled" over-counted. HALTing rather than deduping is what the duplicate-key
-  // precedent does, and a repeated id is genuinely ambiguous — the second name may
-  // be a copy-paste that was never edited into the step actually meant.
-  it('a whitelist repeating a step id HALTs naming it, never dedupes it in silence', () => {
-    const r = resolve(
-      '## Process Profile\n\n- `profile`: `custom`\n- `whitelist`: `implement`, `implement`\n',
-    )
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('`implement`')
-    expect(r.halts[0]).toContain('once')
-    expect(r.warnings).toEqual([])
-    expectNoStepSet(r)
-  })
-
-  it('an unknown profile name HALTs listing the known profiles — a different message (AC5)', () => {
-    const r = resolve('## Process Profile\n\n- `profile`: `pocc`\n')
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('unknown process profile')
-    expect(r.halts[0]).toContain('`poc`')
-    expect(r.halts[0]).not.toContain('unknown step id')
-  })
-
-  it('HALTs on a whitelist under a built-in profile rather than ignoring it', () => {
-    const r = resolve('## Process Profile\n\n- `profile`: `poc`\n- `whitelist`: `implement`\n')
-    expect(r.halts[0]).toContain('silently ignored')
-  })
-
-  it('HALTs on a whitelist with no profile key', () => {
-    const r = resolve('## Process Profile\n\n- `whitelist`: `implement`\n')
-    expect(r.halts[0]).toContain('only applies to')
-  })
-
-  it('never reads a fenced EXAMPLE as a declaration', () => {
-    const r = resolve(
-      '## Process Profile\n\nOptional. Example:\n\n```text\n- `profile`: `poc`\n```\n',
-    )
-    expect(r.profile).toBe('default')
-    expect(r.halts).toEqual([])
-  })
-
-  // Detection is LOOSE, acceptance is STRICT. Round 1 Major: a `profile` key whose
-  // value was not backticked matched no key regex at all, so the section resolved to
-  // `default` — 12 steps enabled — with zero halts and zero warnings. That narrows in
-  // the WIDENING direction, the one direction nothing else catches: a PoC team copying
-  // the shape from the schema TABLE rather than the fenced example silently got the
-  // full process.
-  it('HALTs on a `profile` line whose VALUE is not backticked, never silently `default`', () => {
-    const r = resolve('## Process Profile\n\n- `profile`: poc\n')
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('`profile`')
-    // The message hands back the schema shape rather than naming a state.
-    expect(r.halts[0]).toContain('- `profile`: `poc`')
-    expectNoStepSet(r)
-  })
-
-  it('HALTs on a `profile` line with no backticks at all', () => {
-    const r = resolve('## Process Profile\n\n- profile: poc\n')
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('`profile`')
-  })
-
-  it('HALTs on an unreadable `whitelist` line instead of reporting it as EMPTY', () => {
-    const r = resolve(
-      '## Process Profile\n\n- `profile`: `custom`\n- `whitelist`: brainstorm, implement\n',
-    )
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('`whitelist`')
-    expect(r.halts[0]).not.toContain('empty')
-  })
-
-  // Round 1 Minor: `custom` with NO whitelist key reported "declares an empty
-  // whitelist", sending the reader looking for a line that does not exist — and
-  // conflating two distinct mistakes behind one message.
-  it('`custom` with no `whitelist` KEY is a different message from an EMPTY whitelist', () => {
-    const missing = resolve('## Process Profile\n\n- `profile`: `custom`\n')
-    expect(missing.halts).toHaveLength(1)
-    expect(missing.halts[0]).toContain('no `whitelist`')
-    expect(missing.halts[0]).not.toContain('empty')
-
-    const empty = resolve('## Process Profile\n\n- `profile`: `custom`\n- `whitelist`:\n')
-    expect(empty.halts[0]).toContain('empty')
-    expect(empty.halts[0]).not.toBe(missing.halts[0])
-  })
-
-  it('is not fooled by the heading appearing inside a fenced block', () => {
-    const r = resolve(
-      '## Intro\n\n```text\n## Process Profile\n\n- `profile`: `custom`\n```\n\n## Process Profile\n\n- `profile`: `poc`\n',
-    )
-    expect(r.profile).toBe('poc')
-    expect(r.halts).toEqual([])
-  })
-
-  // Round 3 Minor: heading LEVEL was the one level of the declaration the round-2
-  // "detect loosely" fix did not reach. A `### Process Profile` was not a section
-  // AND was not reported — `## Git Workflow` + `### Process Profile` over a
-  // perfectly valid `- `profile`: `poc`` resolved to `default`, 12 steps, zero
-  // halts, zero warnings: byte-identical to having written nothing, in the
-  // widening direction nothing downstream catches.
-  it.each([['h1', '# Process Profile']])(
-    'HALTs on a %s profile heading rather than not seeing it at all',
-    (_, heading) => {
-      const r = resolve(`## Git Workflow\n\n- something\n\n${heading}\n\n- \`profile\`: \`poc\`\n`)
-      expect(r.halts).toHaveLength(1)
-      expect(r.halts[0]).toContain('heading level')
-      expect(r.halts[0]).toContain('## Process Profile')
-      // Still not read as the section — but no longer silently.
-      expectNoStepSet(r)
-    },
-  )
-
-  // Round 14 Minor: every rule above is per-HEADING-SHAPE, so each round closed the
-  // spellings that round thought of, while a key line was only ever READ inside a
-  // matched section and never REPORTED when it sat outside one. `## Process
-  // Profiles` is not an invented typo — it is the KB schema page's own H1
-  // (`# Process Profiles`), the page the adoption template links to as the place to
-  // look the section up. Each of these resolved a perfectly valid
-  // `- `profile`: `poc`` to `default`, 12 steps, zero halts, zero warnings.
-  it.each([
-    ['the plural of the schema page’s own title', '## Process Profiles'],
-    ['the unspaced spelling', '## ProcessProfile'],
-  ])('HALTs on a key declared under %s', (_, heading) => {
-    const r = resolve(`${heading === '' ? 'Some prose.' : heading}\n\n- \`profile\`: \`poc\`\n`)
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('OUTSIDE')
-    expect(r.halts[0]).toContain('## Process Profile')
-    expectNoStepSet(r)
-  })
-
-  it('reports a key that sits outside the section a file DOES have', () => {
-    const r = resolve(
-      '## Process Profile\n\n- `profile`: `custom`\n- `whitelist`: `implement`\n\n' +
-        '## Notes\n\n- `profile`: `poc`\n',
-    )
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('OUTSIDE')
-  })
-
-  it('counts a DECORATED second heading as the same section, not a different one', () => {
-    const r = resolve(
-      '## Process Profile\n\n- `profile`: `poc`\n\n## **Process profile** (optional)\n\n- `profile`: `custom`\n',
-    )
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('more than once')
-  })
-
-  // Round 2 Minor: heading DETECTION was exact-match while key detection is
-  // deliberately loose — so a decorated heading made the whole declaration
-  // evaporate into `default` (every step re-enabled) with zero halts and zero
-  // warnings, byte-identical to having written nothing.
-  it.each([['trailing colon', '## Process Profile:']])(
-    'reads a %s heading as the section rather than widening to `default`',
-    (_, heading) => {
-      const r = resolve(`${heading}\n\n- \`profile\`: \`poc\`\n`)
-      expect(r.profile).toBe('poc')
-      expect(r.halts).toEqual([])
-    },
-  )
-
-  // Round 13 Minor: the same widening one notch wider — only TRAILING decoration
-  // was stripped, so LEADING decoration and INTERNAL separators left the heading
-  // unmatched and the section unread. Each of these four resolved to `default`
-  // with all 12 steps, zero halts and zero warnings — byte-identical to writing
-  // nothing — while `## 🎯 Quick Start Process` / `## 📋 Available Tasks` are this
-  // corpus's own house style in the very files the gate reads.
-  it.each([
-    ['a leading emoji', '## 🎯 Process Profile'],
-    ['a leading numbering', '## 1. Process Profile'],
-    ['a doubled internal space', '## Process  Profile'],
-    ['a hyphen separator', '## Process-Profile'],
-  ])('reads a heading written with %s as the section', (_, heading) => {
-    const r = resolve(`${heading}\n\n- \`profile\`: \`poc\`\n`)
-    expect(r.profile).toBe('poc')
-    expect(r.halts).toEqual([])
-  })
-
-  it('HALTs when `whitelist` is declared on two lines of the same section', () => {
-    const r = resolve(
-      '## Process Profile\n\n- `profile`: `custom`\n- `whitelist`: `implement`, `brainstorm`\n- `whitelist`: `brainstorm`\n',
-    )
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('`whitelist`')
-    expect(r.halts[0]).toContain('more than once')
-  })
-
-  // Round 8 Questions: a key inside a BLOCKQUOTE matched neither the accepted-shape
-  // regex (`^\s*[-*+]`, and `>` is not whitespace) nor the off-marker one
-  // (`^[ \t]*`), so the whole declaration was invisible text — `default`, all 12
-  // steps, zero halts, zero warnings, byte-identical to writing nothing. That is the
-  // silent WIDENING direction every other off-shape here HALTs on. The blockquote is
-  // ruled the opposite way from the table row on purpose: a table row is the shape
-  // the shipped template and the KB schema use to DOCUMENT the keys, while
-  // `> - \`profile\`: \`poc\`` is a decorated declaration nothing in this corpus
-  // writes as documentation.
-  it.each([
-    ['a bulleted key inside a blockquote', '> **Note**: PoC subset.\n>\n> - `profile`: `poc`'],
-  ])('HALTs on %s instead of resolving to `default`', (_, block) => {
-    const r = resolve(`## Process Profile\n\n${block}\n`)
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('`profile`')
-    expect(r.halts[0]).toContain('blockquote')
-    expectNoStepSet(r)
-  })
-
-  // The other arm of the same rule: a blockquote OPENS a block, so blockquoted
-  // prose right under a key line is not the second half of a wrapped value. Before
-  // the blockquote was modelled at all, `isSpilledValueLine` read it as a lazy
-  // continuation and HALTed on a perfectly readable declaration.
-  it('does not read blockquoted PROSE under a key line as a spilled value', () => {
-    const r = resolve('## Process Profile\n\n- `profile`: `poc`\n> Note: PoC subset.\n')
-    expect(r.profile).toBe('poc')
-    expect(r.halts).toEqual([])
-  })
-
-  // Asserted on the SHAPE halt, not merely on the key name: unread, this line left
-  // `custom` with no whitelist at all, so the run HALTed anyway — with "declares no
-  // `whitelist`" about a line visibly in the file, the anti-pattern the schema's own
-  // table writes down.
-  it('HALTs on an unbackticked ordered `whitelist` key as an unreadable SHAPE', () => {
-    const r = resolve('## Process Profile\n\n- `profile`: `custom`\n\n1. whitelist: implement\n')
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('`whitelist`')
-    expect(r.halts[0]).toContain('a shape this reader does not accept')
-  })
-
-  // The third, weaker shape of the same class: the bullet and the backticks are
-  // both there, padded inside the ticks. Detected on the accepted pattern (the
-  // marker is present and the value is readable), so it RESOLVES rather than
-  // HALTs — before, it was neither.
-  it('accepts a bulleted key whose backticks are padded', () => {
-    const r = resolve('## Process Profile\n\n- ` profile `: `poc`\n')
-    expect(r.profile).toBe('poc')
-    expect(r.halts).toEqual([])
-  })
-
-  // Detection is case-insensitive on the rejected shapes too — otherwise a
-  // case-variant key on an off-marker or inside a blockquote reopens the same
-  // silent widening one shape lower down. The HALT names the CANONICAL spelling.
-  it.each([
-    ['no bullet at all', '`Profile`: `poc`'],
-    ['a blockquote', '> - `Profile`: `poc`'],
-  ])('HALTs on a case-variant key written with %s', (_, line) => {
-    const r = resolve(`## Process Profile\n\n${line}\n`)
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('`profile`')
-    expect(r.halts[0]).not.toContain('`Profile`')
-    expectNoStepSet(r)
-  })
-
-  it('reports the SECTION problems on a CRLF file too', () => {
-    const dup = resolve(
-      '## Process Profile\r\n\r\n- `profile`: `poc`\r\n\r\n## Process Profile\r\n\r\n- `profile`: `custom`\r\n',
-    )
-    expect(dup.halts).toHaveLength(1)
-    expect(dup.halts[0]).toContain('more than once')
-
-    const misLevelled = resolve('### Process Profile\r\n\r\n- `profile`: `poc`\r\n')
-    expect(misLevelled.halts).toHaveLength(1)
-    expect(misLevelled.halts[0]).toContain('heading level')
-  })
-
-  it('still closes a ``` fence on ``` and not on a `~~~` line inside it', () => {
-    const r = resolve(
-      '## Process Profile\n\n```text\n~~~\n- `profile`: `custom`\n```\n\n- `profile`: `poc`\n',
-    )
-    expect(r.profile).toBe('poc')
-    expect(r.halts).toEqual([])
-  })
-
-  // Round 5 Minor: three CommonMark-valid spellings of the heading were neither
-  // matched nor reported — each re-enabled all 12 steps on a project that declared
-  // `poc`, indistinguishable from having written nothing.
-  it.each([['closed ATX', '## Process Profile ##']])(
-    'reads a heading written with %s as the section',
-    (_, heading) => {
-      const r = resolve(`${heading}\n\n- \`profile\`: \`poc\`\n`)
-      expect(r.profile).toBe('poc')
-      expect(r.halts).toEqual([])
-    },
-  )
-
-  it.each([
-    ['a level-2 underline', '---------------'],
-    ['a level-1 underline', '==============='],
-  ])('HALTs on a setext heading with %s rather than not seeing it', (_, underline) => {
-    const r = resolve(`Process Profile\n${underline}\n\n- \`profile\`: \`poc\`\n`)
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('SETEXT')
-    expect(r.halts[0]).toContain('## Process Profile')
-    expectNoStepSet(r)
-  })
-
-  it('HALTs on a value line that ends on a dangling separator', () => {
-    const r = resolve('## Process Profile\n\n- `profile`: `custom`\n- `whitelist`: `implement`,\n')
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('ONE line')
-  })
-
-  it('HALTs on a value continued on the next line with no trailing separator', () => {
-    const r = resolve(
-      '## Process Profile\n\n- `profile`: `custom`\n' +
-        '- `whitelist`: `specify-prd` `brainstorm`\n  `plan-stories` `implement`\n',
-    )
-    expect(r.halts.join('\n')).toContain('ONE line')
-  })
-
-  it('leaves a following bullet that is not a key alone', () => {
-    const r = resolve(
-      '## Process Profile\n\n- `profile`: `poc`\n- see the KB schema for the rest\n',
-    )
-    expect(r.profile).toBe('poc')
-    expect(r.halts).toEqual([])
-  })
-
-  // Round 6 Minor: the fence scanner tracked the fence CHARACTER but not its LENGTH,
-  // so the inner ``` closed the outer ````. Wrapping a four-backtick fence around a
-  // block that itself contains backticks is exactly how a markdown example of a
-  // backticked declaration is shown — which is all this section documents.
-  it('does not let an inner ``` close an outer ```` fence', () => {
-    const r = resolve(
-      '## Process Profile\n\n````text\n```\n- `profile`: `poc`\n```\n````\n\n' +
-        '- `profile`: `custom`\n- `whitelist`: `implement`, `plan-stories`\n',
-    )
-    expect(r.profile).toBe('custom')
-    expect(r.enabled).toEqual(['implement', 'plan-stories'])
-    expect(r.halts).toEqual([])
-  })
-
-  // Round 6 Minor: commenting a block out is the ordinary way to disable it without
-  // deleting it, and an HTML comment is the same class of non-content as a fence.
-  it('does not count a commented-out section as a second section', () => {
-    const r = resolve(
-      '<!--\n## Process Profile\n\n- `profile`: `custom`\n-->\n\n' +
-        '## Process Profile\n\n- `profile`: `poc`\n',
-    )
-    expect(r.profile).toBe('poc')
-    expect(r.halts).toEqual([])
-  })
-
-  // Round 6 Minor: `open` stayed set for every remaining line, so the real heading
-  // was inside a fence as far as the reader was concerned and the section was simply
-  // not found — `default`, 12 steps, byte-identical to writing nothing.
-  it('HALTs on an UNTERMINATED fence above the section instead of not seeing it', () => {
-    const r = resolve('## Intro\n\n```text\nblah\n\n## Process Profile\n\n- `profile`: `poc`\n')
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('UNTERMINATED')
-    expectNoStepSet(r)
-  })
-
-  it('HALTs on an unterminated HTML comment for the same reason', () => {
-    const r = resolve('## Intro\n\n<!-- parked\n\n## Process Profile\n\n- `profile`: `poc`\n')
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('UNTERMINATED')
-  })
-
-  // Round 11 Minor: the section ended only at the next LEVEL-2 heading, so a level-1
-  // one did not terminate it and every key under that `#` was read as still inside
-  // `## Process Profile` — reported as "declares `profile` more than once (2 lines)"
-  // about a section that visibly carries one, sending the author looking for a
-  // duplicate that is not there.
-  //
-  // Round 14: the key under that `#` is now reported — as what it is, a key sitting
-  // outside every section, naming its own line. What round 11 closed is the WRONG
-  // message, not the report: it is still not a duplicate inside the section above.
-  it('ends the section at a LEVEL-1 heading too, not only at the next level-2 one', () => {
-    const r = resolve(
-      '## Process Profile\n\n- `profile`: `poc`\n\n# Other\n\n- `profile`: `custom`\n',
-    )
-    expect(r.halts).toHaveLength(1)
-    expect(r.halts[0]).toContain('OUTSIDE')
-    expect(r.halts[0]).toContain('line 7')
-    expect(r.halts[0]).not.toContain('more than once')
-  })
-
-  // The other half of the same predicate, unchanged on purpose (documented at the
-  // level-check HALT): an `###` sub-heading is legitimately INSIDE a section.
-  it('keeps a `###` sub-heading inside the section', () => {
-    const r = resolve('## Process Profile\n\n### The keys\n\n- `profile`: `poc`\n')
-    expect(r.halts).toEqual([])
-    expect(r.profile).toBe('poc')
   })
 })
 

@@ -15,10 +15,8 @@ This framework covers:
 - Development workflow automation (branch, PR, deployment)
 - Project management automation (sprint planning, progress reporting)
 - Notification and communication automation
-- Unattended-development policy: which cards may run without a human (`tech/automation.md` — [automation-policy.md](automation-policy.md))
-- Workflow profiles: which engine, model, effort and context each delivery-cycle stage uses ([workflow-profiles.md](workflow-profiles.md))
-- The delivery cycle end to end: stages, realizations, hooks, merge, adapters ([delivery-cycle.md](delivery-cycle.md))
-- Workflows described in YAML: the grammar ([workflow-grammar.md](workflow-grammar.md)), the step kinds ([workflow-kinds.md](workflow-kinds.md)) the shipped `quick` workflow ([workflow-quick.md](workflow-quick.md)) and the telemetry of a run ([workflow-telemetry.md](workflow-telemetry.md))
+- Project automation declarations: publish hooks and supported harnesses (`tech/automation.md`, [automation-policy.md](automation-policy.md))
+- Workflows described in YAML: the grammar ([workflow-grammar.md](workflow-grammar.md)), the step kinds ([workflow-kinds.md](workflow-kinds.md)), configuration ([workflow-configuration.md](workflow-configuration.md)), the shipped `quick` workflow ([workflow-quick.md](workflow-quick.md)), refinement ([workflow-refinement.md](workflow-refinement.md)) and the telemetry of a run ([workflow-telemetry.md](workflow-telemetry.md))
 
 ## Out of Scope
 
@@ -31,13 +29,9 @@ This framework does not cover:
 
 ## Directory Contents
 
-**[delivery-cycle.md](delivery-cycle.md)** - the consolidated map of the delivery cycle: stages, realizations, profiles, Cycle Hooks, the `merge` stage, host adapters and the unattended flow, with links out to each owner
+**[automation-policy.md](automation-policy.md)** - `tech/automation.md` schema: the `## Publish-PR Hooks` and `## Harness` declarations
 
-**[automation-policy.md](automation-policy.md)** - `tech/automation.md` schema: the `## Eligibility` declaration that selects which cards may run unattended, and the `## Workflows` mapping that routes a tagged card to the workflow that runs on it, and the opt-in `## Telemetry` local delivery records
-
-**[workflow-profiles.md](workflow-profiles.md)** - named JSON profiles declaring the engine, model, effort and context each delivery-cycle stage uses; the resolution cascade, the `context` validation against the cycle's transition table, model classes, and the example `claude-cheap` profile
-
-**[github-automation.md](github-automation.md)** - GitHub Actions and workflow automation strategies, including the reference tag-driven dispatch trigger adapter
+**[github-automation.md](github-automation.md)** - GitHub Actions and workflow automation strategies
 
 **[azure-devops-automation.md](azure-devops-automation.md)** - Azure DevOps board rules, branch policies, and service hooks
 

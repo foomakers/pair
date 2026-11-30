@@ -72,8 +72,8 @@ pair-cli run delivery --engine pi --root 212
 ```
 
 pi has **no permission prompts** by design, so it cannot run with confirmations active. `pair-cli run`
-therefore requires `--autonomous` explicitly for pi rather than pretending confirmations exist,
-autonomy is a decision you take, not one the driver takes for you.
+therefore requires `--autonomous` explicitly for pi rather than pretending confirmations exist:
+running unattended is a decision you take, not one the driver takes for you.
 
 To make pi the project's default engine, declare it in `pair.config.json`:
 
@@ -81,29 +81,11 @@ To make pi the project's default engine, declare it in `pair.config.json`:
 { "engine": { "id": "pi" } }
 ```
 
-## In-Session Cycle with `pi-subagents`
+## In-Session Workflows with `pi-subagents`
 
 Use [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) for YAML workflows when the session has the `subagent` tool.
 
-pi's base agent has no sub-agents. The third-party [`pi-subagents`](https://github.com/nicobailon/pi-subagents)
-package adds them, and `/pair-workflow-cycle` uses it to drive a card from inside an interactive pi
-session: every stage runs as a `subagent` child, and a `reuse` transition revives the same stage
-agent instead of starting a new one.
-
-- **Install on request only**: ask `/pair-capability-setup-harness` (`$harness: pi`) for
-  `pi-subagents`: it installs the pinned version (`0.71.0`), globally or project-local as you
-  choose. A project-local package loads only once the project is trusted.
-- **Started without it**, the cycle proposes the install: on yes it installs and asks you to re-run;
-  on no it stops (use `pair-cli run --card N` from a shell instead). It never installs on its own.
-- **A different version** is reported with an offer to align it; decline and the cycle proceeds,
-  stating the version is unverified.
-- **Tool shape** is checked before every dispatch; a mismatch stops with an error naming the
-  expected version.
-- **Resume is rehydrated from the transcript**: `pi-subagents` revives a stage as a new child that
-  reads its previous session file. pair's bridge always tells it to read that file first, so the
-  step does not depend on the model choosing to.
-- **Resume stays in its session**: a stage is resumed only inside the pi session that ran it. In a
-  new pi session (or when pi cannot resume the child) the stage runs fresh, and the cycle says so.
+pi's base agent has no sub-agents. The third-party [`pi-subagents`](https://github.com/nicobailon/pi-subagents) package adds them. Install it on request only: ask `/pair-capability-setup-harness` (`$harness: pi`), which installs the pinned version (`0.71.0`), globally or project-local as you choose. A project-local package loads only once the project is trusted. Without it, run the workflow from a shell with `pair-cli run <workflow> --card N`.
 
 ## What pi Does Not Support
 

@@ -737,6 +737,33 @@ function workflowOf(
   return resolveWorkflowRun(args[0], input)
 }
 
+const removedRunOptions = {
+  profile: ['--profile', 'Use --config to select a workflow configuration.'],
+  workflowConfig: ['--workflow-config', 'Use --config with the workflow configuration file.'],
+  preset: ['--preset', 'Select the workflow that declares the desired steps.'],
+  until: ['--until', 'Select the workflow that stops at the desired step.'],
+  prepare: ['--prepare', 'Use the full workflow or declare refinement and planning steps.'],
+  merge: ['--merge', 'Declare approval and merge steps in the workflow.'],
+  rounds: ['--rounds', 'Set loop.max in the workflow or use --more-rounds on a parked loop.'],
+  pr: ['--pr', 'Use the documented review-fix workflow example for an existing PR.'],
+  cardTags: ['--card-tags', 'The workflow reads live card labels.'],
+  eligibilityFilter: ['--eligibility-filter', 'Use --filter or declare selection in the workflow.'],
+  approveIneligible: ['--approve-ineligible', 'Use --filter or change the workflow selection.'],
+  runSnapshot: ['--run-snapshot', 'Resume the saved workflow with --run-id.'],
+} as const satisfies Partial<Record<keyof ParseRunOptions, readonly [string, string]>>
+
+export const removedRunFlags = new Set(
+  Object.values(removedRunOptions).map(([flag]) => flag as string),
+)
+
+function rejectRemovedOptions(input: ParseRunOptions): void {
+  for (const key of Object.keys(removedRunOptions) as (keyof typeof removedRunOptions)[]) {
+    if (input[key] === undefined) continue
+    const [flag, replacement] = removedRunOptions[key]
+    throw new Error(`${flag} was removed. ${replacement}`)
+  }
+}
+
 function workflowOptions(
   input: ParseRunOptions,
   workflow: ReturnType<typeof workflowOf>,
@@ -751,6 +778,7 @@ function workflowOptions(
 }
 
 export function parseRunCommand(input: ParseRunOptions, args: string[] = []): RunCommandConfig {
+  rejectRemovedOptions(input)
   const workflow = workflowOf(args, input)
   const options = workflowOptions(input, workflow)
 

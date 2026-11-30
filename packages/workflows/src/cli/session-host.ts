@@ -16,7 +16,7 @@ import { readOptional } from './session-files'
 import { hostSteps } from './host-steps'
 import {
   controlStateScript,
-  cycleScripts,
+  workflowScripts,
   isSafeText,
   readAdoption,
   type Project,
@@ -140,7 +140,7 @@ function sessionFanoutCards(project: Project, run: RunDirectory, step: StepLaunc
   return [...new Set(step.each?.cards ?? [])].filter(card => {
     const dir = join(main, '.pair/working/runs', `${workflow}-${card}`)
     if (completedRun({ files: run.files, dir }, { card, workflow })) return false
-    const view = sessionCard(cycleScripts(project), main, card)
+    const view = sessionCard(workflowScripts(project), main, card)
     if (view.boardError) throw new Error(view.boardError)
     if (view.closed || !view.labels.some(label => label.toLowerCase() === 'user story'))
       return false
@@ -189,7 +189,7 @@ export function sessionHost(
   { worktree, steps, reply, onPark, host }: HostInput,
 ): WorkflowHost {
   if (worktree === undefined) throw new Error('invalid-lease: missing worktree')
-  const scripts = cycleScripts(project)
+  const scripts = workflowScripts(project)
   const { main } = project
   const { card } = identityOf(run)
   const adoption = readAdoption(project)

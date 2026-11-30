@@ -2041,7 +2041,7 @@ function minimalRefinementBoard() {
 | Done | Done |
 `,
   )
-  const skill = '.claude/skills/pair-workflow-cycle'
+  const skill = '.claude/skills/pair-capability-workflow'
   write(`${skill}/SKILL.md`, '# Cycle\n')
   fs.symlinkSync(
     join(__dirname, '../../../../../', skill, 'scripts'),
@@ -2228,7 +2228,7 @@ function fakeWorkflowBoard(boardFailure?: string, failSelected = false) {
     '.pair/adoption/tech/way-of-working.md',
     REGISTRY + '\n- `pm-tool`: `github`\n- `pm-project`: `Pair`\n',
   )
-  const skill = '.claude/skills/pair-workflow-cycle'
+  const skill = '.claude/skills/pair-capability-workflow'
   write(`${skill}/SKILL.md`, '# Cycle\n')
   fs.symlinkSync(
     join(__dirname, '../../../../../', skill, 'scripts'),

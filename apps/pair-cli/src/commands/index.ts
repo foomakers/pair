@@ -14,7 +14,6 @@ import type { ScaffoldKbCommandConfig } from './scaffold-kb/parser'
 import type { KbCacheCommandConfig } from './kb-cache/parser'
 import type { RunCommandConfig } from './run/parser'
 import type { TokensCommandConfig } from './tokens/parser'
-import type { TelemetryCommandConfig } from './telemetry/parser'
 import type { WorkflowCommandConfig } from './workflow'
 
 export type {
@@ -67,9 +66,6 @@ import { parseRunCommand } from './run/parser'
 import { handleRunCommand } from './run/handler'
 import { runCommandMetadata } from './run/metadata'
 import { parseTokensCommand } from './tokens/parser'
-import { parseTelemetryCommand } from './telemetry/parser'
-import { handleTelemetryCommand } from './telemetry/handler'
-import { telemetryCommandMetadata } from './telemetry/metadata'
 import { handleTokensCommand } from './tokens/handler'
 import { tokensCommandMetadata } from './tokens/metadata'
 import { handleWorkflowCommand, parseWorkflowCommand, workflowCommandMetadata } from './workflow'
@@ -115,7 +111,6 @@ export type CommandConfig =
   | KbCacheCommandConfig
   | RunCommandConfig
   | TokensCommandConfig
-  | TelemetryCommandConfig
   | WorkflowCommandConfig
 
 /**
@@ -186,11 +181,6 @@ export const commandRegistry = {
     parse: parseTokensCommand,
     handle: handleTokensCommand,
     metadata: tokensCommandMetadata,
-  },
-  telemetry: {
-    parse: parseTelemetryCommand,
-    handle: handleTelemetryCommand,
-    metadata: telemetryCommandMetadata,
   },
 } as const
 

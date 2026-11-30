@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-034](adr-034-workflow-configuration-files.md).
+
+Previous status: Accepted
 
 ## Date
 

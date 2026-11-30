@@ -409,30 +409,20 @@ describe('the shipped set with quick (AC-8, AC-11)', () => {
     )
   })
 
-  // Expected: the profile JSON of the same name, per stage (implement, verify, green), model classes resolved;
-  // `claude` and `codex` as their medium.
-  const profiles = import.meta.glob(
-    '../../../knowledge-hub/dataset/.pair/adoption/tech/workflow-profiles/*.json',
-    { import: 'default', eager: true },
-  ) as Record<string, ProfileJson>
-  type Pick3 = { model?: string; effort?: string }
-  type ProfileJson = {
-    defaults: Pick3
-    modelClasses: Record<string, string>
-    stages?: Record<string, Pick3>
-  }
-  const profileSettings = (name: string) => {
-    const profile = Object.entries(profiles).find(([key]) => key.endsWith(`/${name}.json`))?.[1]
-    if (profile === undefined) throw new Error(`no profile ${name}`)
-    return ['implement', 'verify', 'green'].map(stage => {
-      const merged = { ...profile.defaults, ...profile.stages?.[stage] }
-      return [profile.modelClasses[merged.model ?? ''] ?? merged.model, merged.effort]
-    })
-  }
-  // Deliberate deviations from the profile of the same name (#672): `claude` judges on sonnet medium;
-  // the two cheap ones build and fix on the lightest model and judge one step up. Per step: [model, effort].
-  type Settings = [string, string][]
-  const DEVIATIONS: Record<string, Settings> = {
+  // Per quick step (implement, review, fix): [model, effort].
+  const expectedSettings: Record<string, [string, string][]> = {
+    'claude-medium': [
+      ['claude-sonnet-5-5', 'medium'],
+      ['claude-opus-5-5', 'high'],
+      ['claude-sonnet-5-5', 'medium'],
+    ],
+    'claude-high': Array.from({ length: 3 }, () => ['claude-opus-5-5', 'high']),
+    'codex-medium': [
+      ['gpt-6.1-terra', 'medium'],
+      ['gpt-6.2-sol', 'high'],
+      ['gpt-6.1-terra', 'medium'],
+    ],
+    'codex-high': Array.from({ length: 3 }, () => ['gpt-6.2-sol', 'high']),
     claude: [
       ['claude-sonnet-5-5', 'medium'],
       ['claude-sonnet-5-5', 'medium'],
@@ -458,8 +448,8 @@ describe('the shipped set with quick (AC-8, AC-11)', () => {
     ['codex-medium', 'codex', 'codex-medium'],
     ['codex-high', 'codex', 'codex-high'],
     ['codex', 'codex', 'codex-medium'],
-  ])('%s runs quick clean on %s, as the profile %s', (name, engine, profile) => {
-    const expected = DEVIATIONS[name] ?? profileSettings(profile)
+  ])('%s runs quick on %s with the %s settings', (name, engine, settings) => {
+    const expected = expectedSettings[name] ?? expectedSettings[settings]!
     const c = shipped(name)
     const steps = workflow?.steps ?? []
     expect(

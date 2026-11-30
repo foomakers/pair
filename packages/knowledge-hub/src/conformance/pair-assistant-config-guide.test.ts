@@ -29,8 +29,8 @@ describe('pair-assistant configuration guide (US-552 AC14-19)', () => {
       'tokens',
     ])
       expect(menu, job).toContain(job)
-    expect(menu).toMatch(/Autonomy/)
-    expect(menu).toMatch(/Cycle Hooks/)
+    expect(menu).toMatch(/Publish-PR Hooks/)
+    expect(menu).toMatch(/defaultWorkflow/)
   })
 
   it('AC15: intent table maps kb-cache and tokens, with no flag list', () => {
@@ -40,13 +40,10 @@ describe('pair-assistant configuration guide (US-552 AC14-19)', () => {
   })
 
   it.each([
-    '## Autonomy',
-    '## Cycle Hooks',
-    '## Blocking Severities',
-    'max-dispatches',
     'Publish-PR Hooks',
     'tech/automation.md',
-    'workflowProfiles',
+    '.pair/adoption/tech/workflows/*.yaml',
+    'defaultWorkflow',
     'skipRegistries',
     'pair.config.json',
     'format-check-command',
@@ -61,7 +58,6 @@ describe('pair-assistant configuration guide (US-552 AC14-19)', () => {
     'not-planned',
     'Definition of Ready',
     'Definition of Done',
-    '## Process Profile',
     'risk matrix',
     '## Tag Projection',
     '/pair-capability-setup-harness',
@@ -80,17 +76,10 @@ describe('pair-assistant configuration guide (US-552 AC14-19)', () => {
     expect(configSection).toContain('update --skip-registries')
   })
 
-  it('AC18: validates with the installed cycle scripts before writing', () => {
-    expect(configSection).toContain('.claude/skills/pair-workflow-cycle/scripts/')
-    for (const s of [
-      'autonomy-policy.mjs resolve',
-      'cycle-hooks.mjs load',
-      'blocking-severities.mjs read',
-      'workflow-profile.mjs resolve',
-    ])
-      expect(configSection, s).toContain(s)
+  it('AC18: validates with the workflow validator before writing', () => {
+    expect(configSection).toContain('pair-cli workflow validate')
     expect(configSection).toMatch(/temp(orary)? copy/i)
-    expect(configSection).toMatch(/nothing (is )?written/i)
+    expect(configSection).toMatch(/never write over it/i)
     expect(configSection).toMatch(/offer `update`/)
   })
 

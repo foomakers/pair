@@ -14,7 +14,7 @@ import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
 import { isSafePromptText } from './prompt-safety'
 import { createSkillProbe, workflowDefaultSkill, workflowSkillProbe } from './skill-probe'
 import { isEngineId, type EngineId } from './engines'
-import { locateCycleScripts } from './cycle-scripts'
+import { workflowScripts } from './workflow-facts'
 import { canCommentOnCard } from './workflow-facts'
 import { resolveEngine } from './resolve-engine'
 import { withRunAgentRunner } from './run-context'
@@ -107,8 +107,7 @@ export function checkWorkflow(
     gateTargets: Object.keys(readGateTargets(registryText)),
     launchInputs: ['card'],
     isSafeText: isSafePromptText,
-    canCommentOnCard: () =>
-      canCommentOnCard(() => locateCycleScripts(fs, project, cwd).scriptsDir, cwd),
+    canCommentOnCard: () => canCommentOnCard(() => workflowScripts(fs, project, cwd), cwd),
     availableWorkflows: availableWorkflowNames(fs, main),
     resolveWorkflow: name => {
       try {

@@ -3,6 +3,10 @@ title: "v0.4 → v0.5: Canonical States + Domain Modeling"
 description: Migration prompt for pair's canonical backlog states, n-m state-mapping schema, the map-subdomains/map-contexts process-to-capability rename, the classification / risk-matrix capability, and mirror cleanup on pair-cli update.
 ---
 
+<Callout type="warn">
+  Historical. The delivery cycle policy sections described below (`## Autonomy`, `## Cycle Hooks`, `## Blocking Severities`, `workflowProfiles`, `## Process Profile`) were later removed. Delivery is now a YAML workflow under `.pair/adoption/tech/workflows/`: see [Delivery workflow](/docs/process-lifecycle/delivery-workflow) and [Create a workflow](/docs/guides/create-workflow). Ignore those sections and the related steps below.
+</Callout>
+
 This page covers every adoption and config change in the v0.4 → v0.5 jump that needs your action or offers an option: canonical states, the domain context map and `.pair/working/`, the domain-modeling rename, classification, mirror cleanup on `pair-cli update`, the delivery cycle's policy sections, and `pair.config.json` keys. Each change below says whether it is required or optional.
 
 Structural background: [Canonical states (#202)](https://github.com/foomakers/pair/issues/202) · [map-subdomains/map-contexts reclassification (#246)](https://github.com/foomakers/pair/issues/246) · [Versioning & migration epic (#214)](https://github.com/foomakers/pair/issues/214) · [Migration note: legacy `Refined` boards (#243)](https://github.com/foomakers/pair/issues/243) · [Classification & risk matrix (#233)](https://github.com/foomakers/pair/issues/233) · [Mirror cleanup on the CLI path (#393)](https://github.com/foomakers/pair/issues/393)
@@ -80,7 +84,7 @@ All in `.pair/adoption/tech/automation.md`; every one is optional and absent mea
 
 ### `pair.config.json` keys (optional)
 
-- **`workflowProfiles`**: engine, model and effort per stage ([Configuration](/docs/reference/configuration#workflow-profiles-workflowprofiles)).
+- **`workflowProfiles`**: engine, model and effort per stage (removed; replaced by workflow configurations, see [Configuration](/docs/reference/configuration#workflow-configurations-workflows)).
 - **`skipRegistries`**: registries `install` and `update` leave alone, for example `agents` to keep your own `AGENTS.md` and `CLAUDE.md`. `update --skip-registries` writes it; removing the entry opts back in. See [Quickstart](/docs/guides/adopt-existing-repo).
 
 ### Process Profile, code host, review identity (optional)

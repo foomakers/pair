@@ -6,7 +6,7 @@
 
 ## Status
 
-Active
+Superseded by [ADR-034](../tech/adr/adr-034-workflow-configuration-files.md).
 
 ## Category
 

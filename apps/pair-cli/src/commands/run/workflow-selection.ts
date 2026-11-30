@@ -1,8 +1,5 @@
 import { pendingBoardStatus, type CardFacts, type effectiveSelection } from '@pair/workflows'
-import { locateCycleScripts } from './cycle-scripts'
-import { runHostProcess } from './host-process'
-import { workflowOperation } from './workflow-facts'
-import { join } from 'node:path'
+import { workflowOperation, workflowScripts } from './workflow-facts'
 import type { FileSystemService } from '@pair/content-ops'
 import type { Config } from '#registry'
 import {
@@ -98,30 +95,31 @@ const unreadableCard = {
   prerequisites: [],
 }
 
-async function readPlatform<T>(at: Platform, args: string[], timeout = 30_000): Promise<T> {
-  const { scriptsDir } = locateCycleScripts(at.fs, at.project, at.cwd)
-  const result = await runHostProcess(
-    process.execPath,
-    [join(scriptsDir, 'cycle-state.mjs'), ...args],
-    at.cwd,
-    { timeout },
-  )
-  if (result.status !== 0 || result.error)
-    throw new Error(result.error?.message ?? (result.stderr || result.stdout).trim())
-  return JSON.parse(result.stdout) as T
+async function readPlatform<T>(
+  at: Platform,
+  action: string,
+  card: string,
+  data?: unknown,
+): Promise<T> {
+  const locate = () => workflowScripts(at.fs, at.project, at.main)
+  const result = await workflowOperation(locate, at.cwd, { action, card, data })
+  const error = (result as { error?: string }).error
+  if (error !== undefined) throw new Error(error)
+  return result as T
 }
 
 async function readClosedCards(at: Platform, ids: readonly string[]): Promise<string[]> {
   const { cards } = await readPlatform<{ cards: Pick<WorkflowCard, 'id' | 'closed'>[] }>(
     at,
-    ['workflow-cards', '--cards', ids.join(',')],
-    180_000,
+    'workflow-cards',
+    '',
+    { cards: ids.join(',') },
   )
   return cards.filter(card => card.closed).map(card => card.id)
 }
 
 async function readMergedCards(at: Platform, ids: readonly string[]): Promise<string[]> {
-  const locate = () => locateCycleScripts(at.fs, at.project, at.cwd).scriptsDir
+  const locate = () => workflowScripts(at.fs, at.project, at.main)
   const merged: string[] = []
   for (const card of ids) {
     try {
@@ -141,28 +139,19 @@ export async function readWorkflowCards(
   const output = await readPlatform<{
     cards: (Omit<WorkflowCard, 'prerequisites'> | { id: string; error: string })[]
     assignee?: string
-  }>(
-    at,
-    [
-      'workflow-cards',
-      ...(scope.cards ? ['--cards', scope.cards.join(',')] : []),
-      ...(scope.root ? ['--root', scope.root] : []),
-      ...(scope.filter && !scope.cards && !scope.root ? ['--filter', scope.filter] : []),
-      ...(scope.assignee === '@me' ? ['--assignee', '@me'] : []),
-    ],
-    180_000,
-  )
+  }>(at, 'workflow-cards', '', {
+    cards: scope.cards?.join(','),
+    root: scope.root,
+    filter: !scope.cards && !scope.root ? scope.filter : undefined,
+    assignee: scope.assignee === '@me' ? '@me' : undefined,
+  })
   const mapping = readStateMapping(at.fs, at.main)
   return {
     ...output,
     readClosed: ids => readClosedCards(at, ids),
     readMerged: ids => readMergedCards(at, ids),
     readDependencies: ids =>
-      readPlatform<DependencyFacts[]>(
-        at,
-        ['workflow-dependencies', '--cards', ids.join(',')],
-        180_000,
-      ),
+      readPlatform<DependencyFacts[]>(at, 'workflow-dependencies', '', { cards: ids.join(',') }),
     cards: output.cards.map(card => {
       if (!('title' in card)) return { ...unreadableCard, ...card }
       const { macrostate } = resolveControlState(
@@ -183,18 +172,15 @@ export async function readWorkflowCards(
 }
 
 export async function readWorkflowPrHead(at: Platform, pr: number): Promise<string> {
-  return (await readPlatform<{ head: string }>(at, ['workflow-pr-head', '--ref', String(pr)])).head
+  return (await readPlatform<{ head: string }>(at, 'workflow-pr-head', String(pr))).head
 }
 
 export async function readWorkflowPrLabels(at: Platform, pr: number): Promise<readonly string[]> {
-  return (await readPlatform<{ labels: readonly string[] }>(at, ['pr-labels', '--ref', String(pr)]))
-    .labels
+  return (await readPlatform<{ labels: readonly string[] }>(at, 'pr-labels', String(pr))).labels
 }
 
 export function readWorkflowCard(at: Platform, card: string) {
-  return readPlatform<Pick<WorkflowCard, 'body' | 'labels' | 'boardState' | 'boardError'>>(at, [
-    'workflow-card',
-    '--story',
-    card,
-  ])
+  return readPlatform<
+    Pick<WorkflowCard, 'title' | 'closed' | 'body' | 'labels' | 'boardState' | 'boardError'>
+  >(at, 'workflow-card', card)
 }

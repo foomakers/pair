@@ -39,8 +39,8 @@ vi.mock('#config/kb-resolver', () => ({
 }))
 vi.mock('./run-lock', () => ({ acquireRunLock: vi.fn() }))
 vi.mock('./host-process', () => ({ runHostProcess: vi.fn() }))
-vi.mock('./cycle-wiring', async importOriginal => ({
-  ...(await importOriginal<typeof import('./cycle-wiring')>()),
+vi.mock('./main-checkout', async importOriginal => ({
+  ...(await importOriginal<typeof import('./main-checkout')>()),
   mainCheckoutOrCwd: (cwd: string) => cwd,
 }))
 
@@ -487,8 +487,8 @@ steps:
       '.pair/adoption/tech/workflows/supervisor.yaml',
       'version: 1\nname: supervisor\nsteps:\n  inspect: { kind: gate, with: { checks: [ci-green] } }\n',
     )
-    write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
-    write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
     const targets: string[][] = []
     hostProcess.mockImplementation(async (_bin, args) => {
       if (args.includes('ci')) targets.push([...args])
@@ -1257,7 +1257,7 @@ steps:
 
   it('posts a marker question when ask-human is applied (#737 AC-4)', async () => {
     setup()
-    write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
     write(
       '.pair/adoption/tech/way-of-working.md',
       `${REGISTRY}\n## Assignment\n- \`default-assignee\`: \`rucka\`\n`,
@@ -1451,7 +1451,8 @@ steps:
     '#737 AC-6 reports a parked supervisor question to the batch without releasing dependents on %s',
     async phase => {
       setup()
-      write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Host bridge fixture')
+      write('.claude/skills/pair-capability-workflow/SKILL.md', '# Host bridge fixture')
+      write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
       const boundary = humanBoundary()
       if (phase === 'resume') {
         const { over } = humanRun(boundary)
@@ -1871,7 +1872,8 @@ ${assign === undefined ? '' : `assign: ${assign}\n`}steps:
       actions: string[],
       response = success(JSON.stringify({ status: 'assigned' })),
     ) => {
-      write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Host bridge fixture')
+      write('.claude/skills/pair-capability-workflow/SKILL.md', '# Host bridge fixture')
+      write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
       hostProcess.mockImplementation(async (bin, args) => {
         if (bin === 'sh') {
           expect(args).toEqual(['-c', 'true'])
@@ -2085,8 +2087,8 @@ steps:
   approval: { kind: approval }
 `,
   )
-  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
-  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
   hostProcess.mockImplementation(async (_bin, args) =>
     success(JSON.stringify(args[1] === 'approval-target' ? { pr: 12, head: HEAD } : {})),
   )
@@ -2134,7 +2136,8 @@ ${declaresAssign ? 'assign: me\n' : ''}steps:
   finish: { kind: generic, skill: my-skill }
 `
       write('.pair/adoption/tech/workflows/quick.yaml', definition)
-      write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Host bridge fixture')
+      write('.claude/skills/pair-capability-workflow/SKILL.md', '# Host bridge fixture')
+      write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
       write('.pair/adoption/tech/way-of-working.md', REGISTRY + MAPPING)
 
       let held = true
@@ -3351,8 +3354,8 @@ steps:
 
   it('refreshes a blocked loop review on the same PR and round', async () => {
     write('.pair/adoption/tech/workflows/quick.yaml', loop)
-    write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
-    write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
     const head = 'b'.repeat(40)
     const blocked = fenced({
       status: 'blocked',
@@ -3380,8 +3383,8 @@ steps:
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       write('.pair/adoption/tech/workflows/quick.yaml', loop)
-      write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
-      write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+      write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+      write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
       const head = 'b'.repeat(40)
       hostProcess.mockImplementation(async (bin, args) => {
         if (bin === 'git') return success(args[0] === 'rev-parse' ? head : '')
@@ -3950,8 +3953,8 @@ steps:
         : '  required: { kind: approval }\n'
     const file = '.pair/adoption/tech/workflows/approvals.yaml'
     write(file, prefix + blocking)
-    write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
-    write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
     const answer = vi.fn((data: Record<string, unknown>) =>
       data['flag'] ? [{ ...(data['flag'] as object), login: 'maintainer', channel: 'flag' }] : [],
     )
@@ -3989,8 +3992,8 @@ steps:
   approval: { kind: approval }
 `,
   )
-  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
-  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
   hostProcess.mockImplementation(async (_bin, args) => {
     if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
     if (args[1] === 'approval-answers')
@@ -4040,8 +4043,8 @@ steps:
   approval: { kind: approval }
 `,
   )
-  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
-  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
   hostProcess.mockImplementation(async (_bin, args) => {
     if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
     if (args[1] === 'approval-answers') return success('[]')
@@ -4102,8 +4105,8 @@ steps:
   approval: { kind: approval }
 `,
   )
-  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
-  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
   hostProcess.mockImplementation(async (_bin, args) => {
     if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
     if (args[1] === 'approval-answers')
@@ -4181,8 +4184,8 @@ steps:
   approval: { kind: approval }
 `,
   )
-  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
-  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
   hostProcess.mockImplementation(async (_bin, args) => {
     if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
     if (args[1] === 'approval-answers')
@@ -4233,8 +4236,8 @@ steps:
   approval: { kind: approval }
 `,
   )
-  write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
-  write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+  write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+  write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
   hostProcess.mockImplementation(async (_bin, args) => {
     if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
     if (args[1] === 'approval-answers')
@@ -4304,8 +4307,8 @@ it.each([
 | 1 | adopted | PR gate | \`check-pr\` | quality | pr | Yes | Project gate |
 `,
     )
-    write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Fixture host bridge\n')
-    write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Fixture host bridge\n')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
     write('.claude/skills/pair-capability-align-pr/SKILL.md', '# Align')
     const moveFailure = { status: 'failed', reason: 'head-moved', summary: 'PR head moved' }
     const respond = (action: string | undefined, data: { flag?: object; head?: string }) => {
@@ -4502,8 +4505,8 @@ steps:
   merge: { kind: merge, when: { status: [Review] } }
 `
     write(file, text)
-    write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Cycle')
-    write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
     const dir = runDir('closure-627')
     await start({ files: fs, dir }, { file, text }, { card: '627' })
     const path = join(dir, 'state.json')
@@ -4582,8 +4585,8 @@ describe('delivery alignment host contract (#752)', () => {
       join(process.cwd(), '../../.pair/adoption/tech/workflows/delivery.yaml'),
     )
     write('.pair/adoption/tech/workflows/delivery.yaml', definition)
-    write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Host bridge')
-    write('.claude/skills/pair-workflow-cycle/scripts/workflow-facts.mjs', '')
+    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Host bridge')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
     write('.claude/skills/pair-capability-align-pr/SKILL.md', '# Align')
     write(
       '.pair/adoption/tech/way-of-working.md',
