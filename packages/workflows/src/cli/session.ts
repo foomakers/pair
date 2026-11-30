@@ -265,7 +265,7 @@ async function resumeSaved(
   const operation: Operation = (action, card, data) =>
     runWorkflowOperation(runHostProcess, () => scripts, project.main, { action, card, data })
   if (view.closed)
-    return finishSessionClosure(
+    return closeSession(
       project.main,
       run,
       { card, state, saved, host: input.host },
@@ -295,7 +295,7 @@ async function resumeSaved(
 
 type Closure = { card: string; state: RunStateFile; saved: Workflow } & Wrapper
 
-async function finishSessionClosure(
+async function closeSession(
   main: string,
   run: RunDirectory,
   { card, state, saved, host }: Closure,
