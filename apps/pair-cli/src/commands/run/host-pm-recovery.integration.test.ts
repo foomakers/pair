@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { call, cases, isReal, scripts, type Case, type Reply } from '../../test-utils/host-pm-recovery-cases'
+import {
+  call,
+  cases,
+  isReal,
+  scripts,
+  type Case,
+  type Reply,
+} from '../../test-utils/host-pm-recovery-cases'
 
 // #601 AC1/AC4: real adapters over a real sh/curl executable fixture; only host binaries and time are fake. Module-lane twin: host-pm-recovery.test.ts.
 const root = resolve(__dirname, '../../../../..')

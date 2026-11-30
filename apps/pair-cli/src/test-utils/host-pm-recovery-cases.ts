@@ -4,7 +4,12 @@ import repairRows from '../commands/run/fixtures/host-pm-recovery-repair.json'
 // #601 AC1/AC4 case table, shared by the module lane (fake transport) and the integration lane (real sh/curl fixture).
 export const scripts = 'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts'
 export type Host = 'azure-devops' | 'linear'
-export type Reply = { stdout: string; stderr: string; code: number; headers?: Record<string, string> }
+export type Reply = {
+  stdout: string
+  stderr: string
+  code: number
+  headers?: Record<string, string>
+}
 export type Case = {
   id: string
   host: Host
@@ -363,7 +368,13 @@ add('azure-devops', 'intent-listComments', [http('azure-devops', 503), json({ va
 // Repair of verifier counterexamples: #601 AC1 aggregate budget and AC4 unsafe replay.
 cases.push(...(repairRows as Case[]))
 
-const nativeIds = ['success', 'http-503-recover', 'http-503-exhaust', 'update-reset', 'permanent-403']
+const nativeIds = [
+  'success',
+  'http-503-recover',
+  'http-503-exhaust',
+  'update-reset',
+  'permanent-403',
+]
 export const isReal = (row: Case) =>
   !!row.native || nativeIds.some(id => row.id === `${row.host}-${id}`)
 

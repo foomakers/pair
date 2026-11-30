@@ -3,7 +3,14 @@ import { syncBuiltinESMExports } from 'node:module'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { call, cases, hosts, isReal, scripts, type Case } from '../../test-utils/host-pm-recovery-cases'
+import {
+  call,
+  cases,
+  hosts,
+  isReal,
+  scripts,
+  type Case,
+} from '../../test-utils/host-pm-recovery-cases'
 
 // #601 AC1/AC4: real adapters, fake transport (spawnSync) and fake time. Real sh/curl cases: host-pm-recovery.integration.test.ts.
 const root = resolve(__dirname, '../../../../..')
@@ -24,7 +31,11 @@ async function runAdapter(row: Case) {
     elapsed += row.oversleep ? 30_001 : Number(ms)
     return 'timed-out'
   })
-  vi.spyOn(childProcess, 'spawnSync').mockImplementation(((bin: string, _args: unknown, opts: unknown) => {
+  vi.spyOn(childProcess, 'spawnSync').mockImplementation(((
+    bin: string,
+    _args: unknown,
+    opts: unknown,
+  ) => {
     const o = opts as { input?: string; timeout?: number }
     if (bin === 'git') return { pid: 1, status: 0, signal: null, stdout: '', stderr: '' }
     requests.push(String(o?.input ?? ''))
@@ -43,7 +54,12 @@ async function runAdapter(row: Case) {
   syncBuiltinESMExports()
   vi.spyOn(process.stderr, 'write').mockReturnValue(true)
   try {
-    const adapter = definition.instantiate({ azBin: 'az', curlBin: 'curl', team: 'ENG', wayOfWorking: '' })
+    const adapter = definition.instantiate({
+      azBin: 'az',
+      curlBin: 'curl',
+      team: 'ENG',
+      wayOfWorking: '',
+    })
     let value: unknown
     let error: unknown
     try {
