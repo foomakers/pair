@@ -61,3 +61,9 @@ it.each([false, true])('applies included settings (699 AC-5, INC-05), alias=%s',
     fs.rmSync(project, { recursive: true, force: true })
   }
 })
+
+// The test cwd is an in-memory path with no git repository: the lookup falls back to cwd (own cases in main-checkout.test.ts).
+vi.mock('./main-checkout', async importOriginal => ({
+  ...(await importOriginal<typeof import('./main-checkout')>()),
+  mainCheckoutOrCwd: (cwd: string) => cwd,
+}))

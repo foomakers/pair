@@ -62,6 +62,8 @@ The rule is corrected to this, tighter form:
 
 Concrete precedent: `apps/pair-cli`'s prior 7-file e2e split (`cli-errors`, `cli-install`, `cli-kb-validate`, `cli-link`, `cli-packaging`, `cli-update`, `cli-validate-config` — all `.e2e.test.ts`) was consolidated back into a single `cli.e2e.test.ts` containing only the one test with a genuine cross-command dependency (install → update → update-link against the same disjoint target). Duplicates of existing unit tests were deleted; the remaining genuine coverage gaps were moved into the relevant handler/module `*.test.ts` files (e.g. `commands/install/handler.test.ts`, `commands/update/handler.test.ts`, `registry/validation.test.ts`).
 
+**Amendment (2026-12-01, #742)**: the "no standalone integration-test file" rule applies to module tests only. Tests that must observe a real process/disk/Git boundary live in `*.integration.test.ts` next to the owner module; see the project ADL "CLI test lanes and unit isolation" (2026-12-01).
+
 **Types**: Co-locate types when feature-specific:
 ```
 
