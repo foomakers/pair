@@ -1,13 +1,13 @@
 {
   "base": "a453ad7f5996d73d87b8bd61c78b16dd43c26e2b",
   "scanned": 1086,
-  "files": 190,
+  "files": 191,
   "distinctContents": 261,
   "dispositionCounts": {
     "standalone-script": 31,
     "type-contract": 13,
     "os-guarantee": 32,
-    "in-flight-churn": 28,
+    "in-flight-churn": 29,
     "repo-contract": 85,
     "boundary-adapter": 1
   },
@@ -1859,6 +1859,22 @@
       "decision": "Retain direct fs inside the independently shipped Node script",
       "testCategory": "installed-script-smoke",
       "operationConsumer": "readFileSync/realpathSync for template and body limits; consumed by the published skill"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.workflows/pair-workflow-run.test.mjs",
+      "hash": "b707444f563d7ebd8ad343254e939cc7e87b40c1d304883a1be52e1405e2ad56",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 4
+        }
+      ],
+      "disposition": "in-flight-churn",
+      "producer": "packages/knowledge-hub/dataset/.workflows/pair-workflow-run.test.mjs",
+      "reason": "in-flight-churn",
+      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
+      "testCategory": "root import guard"
     },
     {
       "path": "packages/knowledge-hub/src/conformance/adoption-informed-generation.test.ts",
