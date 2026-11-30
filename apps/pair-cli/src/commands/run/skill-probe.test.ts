@@ -11,7 +11,9 @@ import {
 
 // The engine inventory is a real stdio exchange with the engine binary; the exchange itself is covered by skill-probe.integration.test.ts.
 const inventory = vi.hoisted(() =>
-  vi.fn<(cwd: string, bin: string, args: readonly string[], messages: readonly object[]) => unknown>(),
+  vi.fn<
+    (cwd: string, bin: string, args: readonly string[], messages: readonly object[]) => unknown
+  >(),
 )
 vi.mock('@pair/workflows/worktree/inventory-process', () => ({ inventoryRequest: inventory }))
 
@@ -504,9 +506,9 @@ describe('createSkillProbe', () => {
       root,
     )
     const exists = createSkillProbe(fs, skillsConfig([]), root, true, 'codex')
-    expect(
-      ['tools:Inspect', 'tools:inspect', 'tools:disabled', 'tools:stale'].map(exists),
-    ).toEqual([true, false, false, false])
+    expect(['tools:Inspect', 'tools:inspect', 'tools:disabled', 'tools:stale'].map(exists)).toEqual(
+      [true, false, false, false],
+    )
   })
 
   // #674 AC-2/AC-5, R764-01: a registry target does not add to Codex's inventory.
@@ -514,7 +516,9 @@ describe('createSkillProbe', () => {
     'rejects a registry-only skill in %s',
     target => {
       const root = fakeEngine({
-        result: { data: [{ cwd: '/engine-project', skills: [{ name: 'control', enabled: true }] }] },
+        result: {
+          data: [{ cwd: '/engine-project', skills: [{ name: 'control', enabled: true }] }],
+        },
       })
       {
         const fs = new InMemoryFileSystemService(

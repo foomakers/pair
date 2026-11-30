@@ -27,7 +27,10 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
     disk.chmodSync(executable, 0o755)
     const exists = createSkillProbe(
       new InMemoryFileSystemService(
-        { [`${root}/.agents/skills/control/SKILL.md`]: '', [`${root}/.agents/skills/off/SKILL.md`]: '' },
+        {
+          [`${root}/.agents/skills/control/SKILL.md`]: '',
+          [`${root}/.agents/skills/off/SKILL.md`]: '',
+        },
         root,
         root,
       ),

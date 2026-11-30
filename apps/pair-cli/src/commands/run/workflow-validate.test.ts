@@ -10,7 +10,9 @@ import {
 import { runCli } from '../../cli'
 
 const inventory = vi.hoisted(() =>
-  vi.fn<(cwd: string, bin: string, args: readonly string[], messages: readonly object[]) => unknown>(),
+  vi.fn<
+    (cwd: string, bin: string, args: readonly string[], messages: readonly object[]) => unknown
+  >(),
 )
 
 const project = '/validation-project'
@@ -114,7 +116,9 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
         [join(root, 'pair.config.json')]: JSON.stringify({
           run: {
             defaults: { engine: 'codex' },
-            agents: { codex: { command: process.execPath, args: ['runner.cjs', 'custom profile'] } },
+            agents: {
+              codex: { command: process.execPath, args: ['runner.cjs', 'custom profile'] },
+            },
           },
         }),
         ...Object.fromEntries(
