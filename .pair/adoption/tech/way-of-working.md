@@ -137,9 +137,11 @@ The per-tier requirements (reviewer count, SLA, checklist depth, whether 🔴 ne
 
 The "Merge" column only bites when `Review enforcement` is `enabled` (above). Disabled — the default — the review runs and reports, and none of these requirements block a merge.
 
-### Temporary CLI integration test exception
+### CLI integration test exception (closed)
 
-The maintainer accepts excluding the tests in `apps/pair-cli/temporarily-excluded-integration-tests.json` from all CLI test runs and CI until P0 #742 restores retained coverage. See [decision record](../decision-log/2026-11-24-cli-integration-test-exception.md).
+The temporary exclusion manifest is removed (#742 T-6). Retained real-boundary cases run in the `*.integration.test.ts` / `*.e2e.test.ts` lanes of the quality gate. See [decision record](../decision-log/2026-11-24-cli-integration-test-exception.md).
+
+**Test placement (#742):** module tests (`*.test.ts`, `pnpm test`) fail any real subprocess, fs write or network call (reads allowed; guarded); real-boundary tests are `*.integration.test.ts` (`pnpm test:integration`); cross-command handoffs are `*.e2e.test.ts` (`pnpm test:e2e`); smoke stays in `scripts/smoke-tests/`. `pnpm quality-gate` owns all Vitest lanes. See ADLs [lanes](../decision-log/2026-12-01-cli-test-lanes-and-unit-isolation.md), [real-I/O guard](../decision-log/2026-12-01-module-lane-real-io-guard.md).
 
 ### Workflow classification
 

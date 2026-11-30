@@ -1,7 +1,11 @@
 import { configDefaults, defineConfig } from 'vitest/config'
-import temporarilyExcludedIntegrationTests from './temporarily-excluded-integration-tests.json'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { resolve } from 'path'
+
+// Lanes are disjoint: module (default) | integration | e2e. See way-of-working.md `Test lanes`.
+const lane = process.env['PAIR_TEST_LANE'] ?? 'module'
+const suffix = { integration: '.integration.test.ts', e2e: '.e2e.test.ts' }[lane]
+const real = ['**/*.integration.test.ts', '**/*.e2e.test.ts']
 
 export default defineConfig({
   plugins: [tsconfigPaths()],
@@ -23,8 +27,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     globals: true,
-    // Temporary: #742 inventories and restores retained process/Git coverage.
-    exclude: [...configDefaults.exclude, ...temporarilyExcludedIntegrationTests],
+    include: suffix ? [`src/**/*${suffix}`] : ['src/**/*.{test,spec}.ts'],
+    exclude: [...configDefaults.exclude, ...(suffix ? [] : real)],
     // Under the parallel quality gate (turbo x vitest) the default (cores - 1 forks) oversubscribes the CPU: real-CLI tests exceed their 60 s and workers hit the onTaskUpdate RPC timeout.
     maxWorkers: 4,
     setupFiles: ['./vitest.setup.ts'],

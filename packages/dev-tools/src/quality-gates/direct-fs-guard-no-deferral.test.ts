@@ -47,17 +47,25 @@ const EXCEPTION_PRODUCTION = new Set([
 // Reviewed, pinned set of in-scope TEST paths that may keep a registry row (real process/OS/repo-contract
 // boundaries, type-only fs). Every other in-scope test must use InMemoryFileSystemService and carry no row.
 const EXCEPTION_TESTS = new Set([
+  'apps/pair-cli/src/commands/run/host-pm-recovery.test.ts',
+  'apps/pair-cli/src/commands/run/card-lock.integration.test.ts',
+  'apps/pair-cli/src/commands/run/card-read-pm-agnostic.integration.test.ts',
+  'apps/pair-cli/src/commands/run/spawn-codex-home-relative.integration.test.ts',
+  'apps/pair-cli/src/commands/run/spawn-idle-guards.integration.test.ts',
+  'apps/pair-cli/src/test-utils/unit-boundary-guard.ts',
+  'apps/pair-cli/src/test-utils/unit-boundary-guard.test.ts',
   'apps/pair-cli/src/commands/dispatcher.test.ts',
   'apps/pair-cli/src/commands/package/link-rewriter.test.ts',
-  'apps/pair-cli/src/commands/package/round-trip.test.ts',
-  'apps/pair-cli/src/commands/tokens/tokens.acceptance.test.ts',
-  'apps/pair-cli/src/commands/tokens/tokens.pipe.test.ts',
+  'apps/pair-cli/src/commands/package/round-trip.integration.test.ts',
+  'apps/pair-cli/src/commands/tokens/tokens.acceptance.integration.test.ts',
+  'apps/pair-cli/src/commands/tokens/tokens.pipe.integration.test.ts',
+  'apps/pair-cli/src/commands/run/host-pm-recovery.integration.test.ts',
   'apps/pair-cli/src/kb-manager/git-clone.integration.test.ts',
-  'apps/pair-cli/src/registry/atomic-target-race.test.ts',
-  'apps/pair-cli/src/registry/atomic-target.test.ts',
+  'apps/pair-cli/src/registry/atomic-target-race.integration.test.ts',
+  'apps/pair-cli/src/registry/atomic-target.integration.test.ts',
   'apps/pair-cli/src/registry/layout.test.ts',
   'apps/pair-cli/src/registry/llms-generation.win32.test.ts',
-  'apps/pair-cli/src/registry/symlink-race.test.ts',
+  'apps/pair-cli/src/registry/symlink-race.integration.test.ts',
   'apps/pair-cli/src/test-utils/cli-entry.ts',
   'apps/website/lib/adoption-files-fences.test.ts',
   'apps/website/lib/ci-docs-staleness-env.test.ts',
@@ -317,7 +325,10 @@ describe('registry rows are reasoned exceptions, not relabeled deferrals', () =>
       reason: 'Real process and symlink semantics on disk.',
       observedOperations: ['writeFileSync'],
     }
-    const pinned: Row = { ...relabeled, path: 'apps/pair-cli/src/registry/atomic-target.test.ts' }
+    const pinned: Row = {
+      ...relabeled,
+      path: 'apps/pair-cli/src/registry/atomic-target.integration.test.ts',
+    }
     expect(ordinaryRows([relabeled, pinned], true)).toEqual([relabeled.path])
   })
 
