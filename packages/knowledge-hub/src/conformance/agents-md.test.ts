@@ -31,10 +31,6 @@ describe('dataset AGENTS.md shrink (#433 T-7)', () => {
     const anchors = [
       'Always start by reading the project context',
       '/next',
-      'Process Profile',
-      'step-catalogue.md',
-      'process-profiles.md',
-      'HALT',
       'way-of-working.md',
       '.pair/knowledge/how-to/',
       '.pair/llms.txt',

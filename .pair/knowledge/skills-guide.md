@@ -15,10 +15,10 @@ Run `/pair-next` at the start of every session. It reads project adoption files 
 | Type | Count | Purpose |
 |------|-------|---------|
 | **Process** | 11 | Lifecycle phases — orchestrate capability skills |
-| **Capability** | 38 | Atomic units — perform a single focused operation |
-| **Workflow** | 8 | Delivery stages and in-session workflow runners |
+| **Capability** | 37 | Atomic units — perform a single focused operation |
+| **Workflow** | 1 | Run a named YAML workflow inside the current session |
 
-Process skills compose capability skills. Capability skills are independently invocable. Total: 58 (11 process + 38 capability + 8 workflow + 1 navigator).
+Process skills compose capability skills. Capability skills are independently invocable. Total: 50 (11 process + 37 capability + 1 workflow + 1 navigator).
 
 ## Full Catalog
 
@@ -42,7 +42,7 @@ Process skills compose capability skills. Capability skills are independently in
 >
 > How-to guides 04 and 05 (subdomain/bounded-context definition) were removed — domain modeling is referenced inline by each real caller's own how-to (02, 03, 06, 09; 08 planned — #242). See [Domain Modeling Skills](#domain-modeling-skills-2) below and [Migration Notes](#migration-notes).
 
-### Capability Skills (38)
+### Capability Skills (37)
 
 #### Workflow Authoring (1)
 
@@ -91,7 +91,6 @@ Analyze + **report only** — never block, propose no adoption decision (verb: `
 |-------|-------|
 | `/pair-capability-analyze-debt` | Technical debt detection + prioritization (report-only) |
 | `/pair-capability-analyze-code-quality` | Code quality metrics — complexity, size, coverage, maintainability (report-only) |
-| `/pair-capability-analyze-delivery-metrics` | Delivery/AI metrics for a period — bug resolution time, PR lead time, process adoption — computed from the adopted PM tool/code host against the [delivery-metrics guideline](guidelines/quality-assurance/delivery-metrics.md) and written as one period-keyed panel under `.pair/working/reports/metrics/` per the [report-panel convention](guidelines/collaboration/working-area.md). Report-only, but (like `/pair-capability-assess-security`'s audit) it writes its own panel — the D14 operational-artifact exception; never blocks, never touches adoption |
 | `/pair-capability-analyze-test-speed` | Test and pre-push speed — measure, profile, rank bottlenecks, classify causes; asks before opening a card (report-only) |
 | `/pair-capability-analyze-test-prune` | Test prune candidates — baseline, mutation in a disposable worktree, U1–U8, protections, waves; asks before opening a card (report-only) |
 | `/pair-capability-analyze-workflow-runs` | Cost, time, passes, comparison and trend of workflow runs from their telemetry — a deterministic script computes every number with its origin (read-only) |
@@ -148,26 +147,13 @@ Analyze + **report only** — never block, propose no adoption decision (verb: `
 |-------|-------|
 | `/pair-capability-supervise` | Diagnose a blocked workflow and respond through supervisor MCP tools |
 
-### Workflow Skills (8)
+### Workflow Skills (1)
 
-Delivery-stage skills the batch engine (`pair-implement-batch`) or the in-session coordinator (`/pair-workflow-cycle`) dispatches to — the four judgment stages of a delivery cycle (US-479, ADR-024 amendment b), the batch-level template contract and the coordinator that drives them. A fresh card starts at implementation — test-first, no up-front contract — and preparation + validation run for each round of review findings (US-506, ADR-024 amendment 2026-09-23). Each resolves the durable cycle state first (`cycle-state.mjs`), owns one mutation boundary and publishes one handoff under `.pair/working/runs/<run>/<story>/`; probe, seal, hash, state and comment publication run as scripts inside them, never as their own dispatch.
+Use the workflow skill to run or resume a named YAML workflow from an interactive session.
 
 | Skill | Stage | Description |
 |-------|-------|-------------|
-| `/pair-workflow-red-spec` | 1 preparation | Inventory (AC/finding → producer → classes/interactions), grouping of a round, executable acceptance contract: red witnesses + pass controls, stable row ids, test-only |
-| `/pair-workflow-red-verify` | 2 validation + seal | Reproduce every row and artifact, re-derive the inventory, emit all gaps in one rejection; on approval run `red-snapshot.mjs seal` in the same execution |
-| `/pair-workflow-implement-phase` | 3 implementation (initial) | Build the story test-first above the sealed contract, gate verified, checkpoint written, one PR published through publish-pr |
-| `/pair-workflow-green-fix` | 3 implementation (remediation) | Make the sealed contract pass inside fixScope; GREEN above the seal; PR updated; one retry on the same seal |
-| `/pair-workflow-review-phase` | 4 final verification | `red-snapshot.mjs verify-chain`, evidence re-run, tier passes, stable finding ids and transitions, readiness bound to the remote head, marker-keyed idempotent publication |
-| `/pair-workflow-contract-phase` | 0 | Ensure the template-derived machine contract (cache-by-hash via ensure-contract.mjs) |
-| `/pair-workflow-cycle` | coordinator | Turns the crank from inside a session: `resolve` → dispatch one stage to a subagent → `resolve`, on any harness with a subagent primitive (probed, never inferred). Owns no cycle rule and never merges |
 | `/pair-workflow-run` | runner | Run a named YAML workflow on a card or resume it by ID, with interactive steps in the conversation |
-
-## Macro-Phase Modes
-
-`/pair-next --mode analysis|implementation|review` runs one branch of the process end to end for a user who does not want to know the granular steps. A mode is a **facade over `/pair-next`'s cascade, not a skill**: the catalog above is unchanged, the granular skills behave exactly as when invoked directly, and the mode ↔ step mapping — rows, steps, exit conditions — lives in the [macro-phase modes guideline](guidelines/technical-standards/ai-development/macro-phase-modes.md) and nowhere else.
-
-**Authoring checklist item (facade drift)**: a new process step, or a new `/pair-next` cascade row, is placed in the mode table (or declared under "Outside the modes") in the same change — `skills:conformance` fails when a catalogue step or a row 1–11 belongs to no mode.
 
 ## Directory Structure
 
@@ -200,7 +186,6 @@ Delivery-stage skills the batch engine (`pair-implement-batch`) or the in-sessio
 │   ├── setup-harness/
 │   ├── analyze-debt/          # report-only
 │   ├── analyze-code-quality/  # report-only
-│   ├── analyze-delivery-metrics/ # report-only, writes one period panel
 │   ├── analyze-test-speed/    # report-only
 │   ├── analyze-test-prune/    # report-only
 │   ├── analyze-workflow-runs/ # read-only, numbers from its script

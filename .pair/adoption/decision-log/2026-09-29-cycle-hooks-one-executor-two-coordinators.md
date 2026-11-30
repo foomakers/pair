@@ -6,7 +6,7 @@
 
 ## Status
 
-Active
+Superseded by [ADR-036](../tech/adr/adr-036-no-hidden-rules-approvals-and-gates-are-steps.md).
 
 ## Category
 

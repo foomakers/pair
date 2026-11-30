@@ -46,18 +46,15 @@ CI_TESTS=(
   "review-identity.sh"
   "pr-tree-resolve.sh"
   "format-ignore-delegation.sh"
-  "batch-engine-install.sh"
   "registry-exclude.sh"
   "concurrent-install.sh"
   "no-dataset-in-artifacts.sh"
-  "github-dispatch-adapter.sh"
   "update-removes-files.sh"
   "install-no-pair-adoption.sh"
   "package-roundtrip.sh"
   "update-minor-fixes.sh"
   "inspect-commands.sh"
   "run-card.sh"
-  "cycle-hooks.sh"
   "runner-outcomes.sh"
 )
 

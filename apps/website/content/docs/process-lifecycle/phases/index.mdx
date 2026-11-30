@@ -8,7 +8,7 @@ Four phases, nine steps. Each step has a how-to guide in the Knowledge Base and 
 <Callout type="info" title="The building blocks, not a manual checklist">
   This section describes every building block of the pair process. You do not need to know them all, nor run each step by hand, unless you want maximum control.
 
-  pair ships **workflow and loop skills** that chain these steps for you: the [refinement workflow](/docs/process-lifecycle/refinement-workflow) takes a card from idea to Ready, the [delivery workflow](/docs/process-lifecycle/delivery-workflow) takes it from Ready to a reviewed pull request. Together with [classification and tag-driven automation](/docs/process-lifecycle/tag-driven-automation), they automate most of the process and escalate to you only when your own rules say a human is needed.
+  pair ships **workflow and loop skills** that chain these steps for you: the [refinement workflow](/docs/process-lifecycle/refinement-workflow) takes a card from idea to Ready, the [delivery workflow](/docs/process-lifecycle/delivery-workflow) takes it from Ready to a reviewed pull request. Together with [classification](/docs/guides/classify-risk), they automate most of the process and escalate to you only when your own rules say a human is needed.
 
   **How to read on:** go through the phases to learn how pair works, then read the workflow pages to automate the process.
 </Callout>
@@ -21,7 +21,7 @@ The steps are the same in every mode; what changes is who drives them.
 | --- | --- | --- | --- |
 | **Assisted** | pair guides you through every phase with AI, you run each skill | at every step | the phase pages below |
 | **Supervised** | pair automates one card from start to finish | at checkpoints and escalations | [Refinement workflow](/docs/process-lifecycle/refinement-workflow), [Delivery workflow](/docs/process-lifecycle/delivery-workflow) |
-| **Autonomous** | pair watches the backlog and runs the whole process on every card matching your criterion (e.g. all `risk:green` or all UI cards) | only when classification escalates a card | [Tag-driven automation](/docs/process-lifecycle/tag-driven-automation), [Lifecycle modes](/docs/process-lifecycle/lifecycle-modes) |
+| **Autonomous** | pair runs a workflow on every card a selection picks (e.g. the children of a root, or all cards with a label) | only when a step escalates | [Lifecycle modes](/docs/process-lifecycle/lifecycle-modes) |
 
 Think of driving automation in cars: assistance, then a car that drives a stretch while you supervise, then one that drives itself inside a defined area. The analogy is spelled out in [Lifecycle modes](/docs/process-lifecycle/lifecycle-modes). You can mix them: plan Assisted, deliver Supervised, and let low-risk cards run Autonomous. Details and per-assistant support: [Lifecycle modes](/docs/process-lifecycle/lifecycle-modes).
 

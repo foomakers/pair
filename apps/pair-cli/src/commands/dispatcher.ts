@@ -88,8 +88,6 @@ function dispatchAuxiliaryCommand(
   switch (config.command) {
     case 'workflow':
       return dispatchWithExitCode(() => commandRegistry.workflow.handle(config, fs))
-    case 'telemetry':
-      return dispatchWithExitCode(() => commandRegistry.telemetry.handle(config, fs))
     case 'tokens':
       return dispatchWithExitCode(() => commandRegistry.tokens.handle(config, fs))
     case 'kb-validate':

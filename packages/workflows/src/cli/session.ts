@@ -67,7 +67,7 @@ import {
   checkSessionWorkflowSkills,
   checkWorkflowConfiguration,
   controlStateScript,
-  cycleScripts,
+  workflowScripts,
   effectiveSettings,
   isSafeText,
   readAdoption,
@@ -193,7 +193,7 @@ async function startFresh(
   input: StartInput,
   definition: Definition,
 ) {
-  const scripts = cycleScripts(project)
+  const scripts = workflowScripts(project)
   const { card } = input
   const view = sessionCard(scripts, project.main, card)
   if (view.closed) throw new Error(`card-closed: ${card}`)
@@ -259,7 +259,7 @@ async function resumeSaved(
   const configuration = effectiveConfiguration(run)
   if (completedRun(run, { card, workflow }))
     return { ...(await start(run, source, { card })), card, worktree: undefined }
-  const scripts = cycleScripts(project)
+  const scripts = workflowScripts(project)
   const view = sessionCard(scripts, project.main, card)
   const saved = frozenWorkflow(run)
   const operation: Operation = (action, card, data) =>
@@ -597,7 +597,7 @@ async function readyPacket(
 
 const alignmentOperation =
   (project: Project) => (request: Parameters<typeof runWorkflowOperation>[3]) =>
-    runWorkflowOperation(runHostProcess, () => cycleScripts(project), project.main, request)
+    runWorkflowOperation(runHostProcess, () => workflowScripts(project), project.main, request)
 
 async function prepareSessionAlignment(project: Project, step: StepLaunch) {
   if (step.uses !== 'pair-capability-align-pr') return step

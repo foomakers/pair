@@ -10,8 +10,6 @@ import {
   workflowSkillProbe,
 } from './skill-probe'
 
-import { locateCycleScripts } from './cycle-scripts'
-
 const cwd = '/project'
 
 const skillsConfig = (targets: string[], prefix?: string): Config =>
@@ -561,14 +559,6 @@ describe('createSkillProbe', () => {
       }
     },
   )
-
-  it('R754-06: prepares workflow runs with the configured built-in cycle skill', () => {
-    const directory = join(cwd, 'team/skills/team-workflow-cycle')
-    const fs = new InMemoryFileSystemService({ [join(directory, 'SKILL.md')]: '' }, cwd, cwd)
-    expect(locateCycleScripts(fs, skillsConfig(['team/skills'], 'team'), cwd).scriptsDir).toBe(
-      join(directory, 'scripts'),
-    )
-  })
 
   it('R754-06: uses a legacy install manifest until its recorded skill is removed', () => {
     const old = 'pair-process-refine-story'

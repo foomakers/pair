@@ -95,7 +95,7 @@ import {
   riskTagFamily,
   worktreeMismatch,
 } from '@pair/workflows/cli'
-import { prepareCardWorktree } from '@pair/workflows/worktree'
+import { sessionWorktree } from '@pair/workflows/worktree'
 import { loadConfigWithOverrides } from '#config'
 import type { Config } from '#registry'
 import type { RunCommandConfig, RunWorkflowRequest } from './parser'
@@ -153,7 +153,7 @@ import {
   readWorkflowCards,
   type WorkflowCard,
 } from './workflow-selection'
-import { assignWorkflowCard, workflowOperation } from './workflow-facts'
+import { assignWorkflowCard, workflowOperation, workflowScripts } from './workflow-facts'
 import {
   createQuestion,
   readQuestion,
@@ -172,16 +172,10 @@ import {
 } from './stream-reader'
 import { observeEngineEvent, type EngineObservation } from './telemetry'
 import { createConsoleSink, routeConsoleTo, type ConsoleSink } from './run-renderer'
-import { mainCheckoutOrCwd, readRunnableCard, resolveBranch, runSetupCommand } from './cycle-wiring'
+import { mainCheckoutOrCwd, runSetupCommand } from './main-checkout'
 import { supervisorGateProcess } from './supervisor-gate-process'
 import { runHostProcess } from './host-process'
 import { workflowMerge } from './workflow-merge'
-import {
-  createCycleScriptsBridge,
-  locateCycleScripts,
-  readCycleDefaults,
-  resolveCycleWorktreeRoot,
-} from './cycle-scripts'
 
 /**
  * `pair run <workflow> --card <id>` — the host of `@pair/workflows` (US-652).
@@ -202,7 +196,10 @@ export interface WorkflowHostDependencies {
   /** One agent process (shipped: `spawnIteration`). */
   readonly runIteration?: (input: SpawnIterationInput) => Promise<IterationResult>
   /** The card's title, or why it cannot be run (shipped: the PM adapter read). */
-  readonly readCard?: typeof readRunnableCard
+  readonly readCard?: (
+    card: string,
+    cwd: string,
+  ) => Promise<{ readonly title: string } | 'missing' | 'closed'>
   readonly readSelection?: typeof readWorkflowCards
   readonly readResultFacts?: (step: StepLaunch, result: StepResult) => Promise<ResultFacts>
   /** Creates or reuses the card's worktree and returns its path (shipped: the cycle's own mechanism). */
@@ -232,29 +229,16 @@ export interface Services {
   readonly deps: RunHandlerDependencies
 }
 
-/** The cycle's own worktree mechanism: `<worktree root>/<card>`, the card's branch, the setup command on a fresh one. */
-async function cycleWorktree(input: WorktreeInput): Promise<string> {
-  const location = locateCycleScripts(input.fs, input.project, input.cwd)
-  const bridge = createCycleScriptsBridge(location, input.cwd)
-  return prepareCardWorktree(
-    {
-      main: input.main,
-      story: input.card,
-      base: readCycleDefaults(location).baseBranch,
-      worktreeRoot: resolveCycleWorktreeRoot(location, input.main, undefined),
-    },
-    {
-      worktree: bridge.worktree,
-      resolveBranch: pr => resolveBranch(input.card, input.title, pr, input.cwd),
-      async linkedPr() {
-        const platform = approvalPlatform((action, card, data) =>
-          workflowOperation(() => location.scriptsDir, input.cwd, { action, card, data }),
-        )
-        return (await platform.target(input.card)).pr
-      },
-      setup: runSetupCommand,
-    },
-  )
+async function prepareWorkflowWorktree(input: WorktreeInput): Promise<string> {
+  const { fs, project, main, card, title } = input
+  const adoptionFile = join(main, '.pair/adoption/tech/way-of-working.md')
+  return sessionWorktree(workflowScripts(fs, project, main), {
+    main,
+    story: card,
+    title: () => title,
+    adoption: fs.existsSync(adoptionFile) ? fs.readFileSync(adoptionFile) : '',
+    setup: runSetupCommand,
+  })
 }
 
 interface Resolved {
@@ -673,8 +657,7 @@ const alignmentFacts = (run: Launch, step: StepLaunch) =>
   readAlignmentFacts(
     request =>
       workflowOperation(
-        () =>
-          locateCycleScripts(run.services.fs, run.resolved.project, run.resolved.cwd).scriptsDir,
+        () => workflowScripts(run.services.fs, run.resolved.project, run.resolved.main),
         run.resolved.cwd,
         request,
       ),
@@ -772,9 +755,7 @@ async function verifyAlignment(
         }
         try {
           const observed = await workflowOperation(
-            () =>
-              locateCycleScripts(run.services.fs, run.resolved.project, run.resolved.cwd)
-                .scriptsDir,
+            () => workflowScripts(run.services.fs, run.resolved.project, run.resolved.main),
             run.resolved.cwd,
             { action: 'approval-target', card: String(step.inputs['card']) },
           )
@@ -841,16 +822,8 @@ function supervisorMcpArgs(
   ]
 }
 
-function questionScriptDir(services: Services, opened: Opened): string {
-  const { fs } = services
-  const { resolved } = opened
-  try {
-    return locateCycleScripts(fs, resolved.project, resolved.cwd).scriptsDir
-  } catch (error) {
-    const fallback = join(resolved.main, '.claude/skills/pair-workflow-cycle/scripts')
-    if (fs.existsSync(join(fallback, 'workflow-facts.mjs'))) return fallback
-    throw error
-  }
+function questionScriptDir({ fs }: Services, { resolved }: Opened): string {
+  return workflowScripts(fs, resolved.project, resolved.main)
 }
 async function questionMaintainer(
   services: Services,
@@ -1555,7 +1528,7 @@ function hostKindsOf(
   const { fs } = services
   const path = join(resolved.main, WAY_OF_WORKING)
   const way = fs.existsSync(path) ? fs.readFileSync(path) : ''
-  const scriptDir = () => locateCycleScripts(fs, resolved.project, resolved.cwd).scriptsDir
+  const scriptDir = () => workflowScripts(fs, resolved.project, resolved.main)
   const reply =
     flagStep !== undefined && request.flagAnswer !== undefined
       ? { step: flagStep, answer: request.flagAnswer }
@@ -1681,7 +1654,7 @@ async function setCardState(
     if (literal === undefined) throw new Error(`no board state maps to ${macrostate}`)
     const board =
       deps.workflow?.board ??
-      ghBoard(fs, locateCycleScripts(fs, resolved.project, resolved.cwd).scriptsDir, resolved.main)
+      ghBoard(fs, workflowScripts(fs, resolved.project, resolved.main), resolved.main)
     // The state only moves forward: a step whose state is behind (or equal) sets nothing.
     if (isAtLeast(await board.getState(card), macrostate, mapping)) return
     await board.setState(card, literal)
@@ -1779,7 +1752,7 @@ function readMovedReviewHead(
   previous: { pr: number; head: string },
 ) {
   const { resolved, request } = opened
-  const locate = () => locateCycleScripts(fs, resolved.project, resolved.cwd).scriptsDir
+  const locate = () => workflowScripts(fs, resolved.project, resolved.main)
   const platform = approvalPlatform((action, card, data) =>
     workflowOperation(locate, resolved.cwd, { action, card, data }),
   )
@@ -2157,7 +2130,7 @@ function parkedApproval(
 }
 
 function workflowReplay({ request, runDir, resolved }: Opened, fs: FileSystemService) {
-  const locate = () => locateCycleScripts(fs, resolved.project, resolved.cwd).scriptsDir
+  const locate = () => workflowScripts(fs, resolved.project, resolved.main)
   return refreshReplayInputs(savedWorkflow(request, runDir, fs), (action, card, data) =>
     workflowOperation(locate, resolved.cwd, { action, card, data }),
   )
@@ -2205,7 +2178,7 @@ async function finishClosure(
   const { resolved, runDir } = opened
   const step = await closureStep(opened, fs)
   if (!step) throw new Error('The closed card no longer has a resumable merge')
-  const locate = () => locateCycleScripts(fs, resolved.project, resolved.cwd).scriptsDir
+  const locate = () => workflowScripts(fs, resolved.project, resolved.main)
   const finish = workflowMerge(
     (action, card, data) => workflowOperation(locate, resolved.cwd, { action, card, data }),
     resolved.main,
@@ -2242,7 +2215,7 @@ async function startOnConsole(
 }
 
 function workflowWorktree({ resolved, request, title }: Opened, { fs, deps }: Services) {
-  return (deps.workflow?.prepareWorktree ?? cycleWorktree)({
+  return (deps.workflow?.prepareWorktree ?? prepareWorkflowWorktree)({
     fs,
     project: resolved.project,
     cwd: resolved.cwd,
@@ -2428,7 +2401,7 @@ async function closureStep(
   if (!step) return undefined
   const { pr, head } = step.inputs
   const { resolved, request } = opened
-  const scriptDir = () => locateCycleScripts(fs, resolved.project, resolved.cwd).scriptsDir
+  const scriptDir = () => workflowScripts(fs, resolved.project, resolved.main)
   const merged = await workflowOperation(scriptDir, resolved.cwd, {
     action: 'merge-resume',
     card: request.card,
@@ -2443,8 +2416,15 @@ async function preflight(opened: Omit<Opened, 'title'>, services: Services): Pro
   const { card } = request
   const readCard =
     services.deps.workflow?.readCard ??
-    ((id, cwd) =>
-      readRunnableCard(id, cwd, locateCycleScripts(services.fs, resolved.project, cwd).scriptsDir))
+    (async (id, cwd) => {
+      try {
+        const view = await readWorkflowCard({ fs: services.fs, ...resolved, cwd }, id)
+        return view.closed ? 'closed' : { title: view.title?.trim() ?? '' }
+      } catch (error) {
+        if (String(error).includes('host-transient:')) throw error
+        return 'missing'
+      }
+    })
   const read = await readCard(card, resolved.cwd)
   if (read === 'missing')
     throw new Error(
