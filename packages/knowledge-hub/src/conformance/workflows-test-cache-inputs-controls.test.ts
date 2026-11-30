@@ -132,6 +132,8 @@ describe('the @pair/workflows test tasks keep what they had (r0-5 controls)', ()
       'boundary.test.ts: knowledge-hub/dataset/x.md',
       `describe/reference.test.ts: ${SCHEMA_PAGE}`,
       `kinds/reference.test.ts: ${PAGE}`,
+      'pocock-example.test.ts: apps/website/content/docs/guides/matt-pocock-flow.mdx',
+      'pocock-example.test.ts: apps/website/content/examples/pocock-feature.yaml',
     ])
   })
 })

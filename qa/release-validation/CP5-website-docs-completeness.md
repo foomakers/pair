@@ -120,7 +120,7 @@
 - `$BASE_URL/docs/support/general-faq`
 - `$BASE_URL/docs/support/troubleshooting`
 
-**Guides** (23 pages):
+**Guides** (24 pages):
 
 - `$BASE_URL/docs/guides`
 - `$BASE_URL/docs/guides/adopt-existing-repo`
@@ -135,6 +135,7 @@
 - `$BASE_URL/docs/guides/deliver-many-cards`
 - `$BASE_URL/docs/guides/create-workflow`
 - `$BASE_URL/docs/guides/run-workflow-in-session`
+- `$BASE_URL/docs/guides/matt-pocock-flow`
 - `$BASE_URL/docs/guides/delivery-metrics`
 - `$BASE_URL/docs/guides/external-kb`
 - `$BASE_URL/docs/guides/hooks-and-severities`
@@ -172,13 +173,13 @@
 
 ### Expected Result
 
-- All 117 URLs return HTTP 200
+- All 118 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 117 pages
+- Total: 118 pages
 
 ---
 

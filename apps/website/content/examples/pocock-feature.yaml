@@ -1,0 +1,42 @@
+version: 1
+name: pocock-feature
+description: Ship one feature with the mattpocock/skills flow on pair's board and gates.
+steps:
+  grill:
+    kind: generic
+    skill: grill-with-docs
+    interactive: true
+    prompt: Create no issues. Write the glossary in pair's context map and ADRs in .pair/adoption/tech/adr/. Return the requirements found.
+  prototype:
+    kind: generic
+    skill: prototype
+    interactive: true
+    prompt: Throwaway variants, outside the story branch.
+  spec:
+    kind: refine-story
+    skill: to-spec
+    context: resume
+    prompt: Write the spec in the story body on pair's template. Move the story to Ready.
+  tickets:
+    kind: plan-tasks
+    skill: to-tickets
+    context: resume
+    prompt: Write tickets as the task checklist in the story body, with dependencies. Create no separate issues.
+  implement:
+    kind: implement
+    skill: implement-spec
+    context: fresh
+    prompt: One PR for the story. Return branch, PR and head.
+  review:
+    kind: review
+    skill: code-review
+    prompt: Return the verdict and the findings with severity, as the contract asks.
+  approve:
+    kind: approval
+    with:
+      question: Approve the pull request?
+  merge:
+    kind: merge
+  retro:
+    kind: generic
+    skill: retro

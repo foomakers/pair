@@ -43,7 +43,7 @@ function forbiddenImports(path: string, source: string): string[] {
     .map(match => match[1] as string)
     .filter(specifier => {
       // A test may read a published page as text, to prove it is not stale.
-      if (isTest && specifier.endsWith('.md?raw')) return false
+      if (isTest && /\.(md|mdx|yaml)\?raw$/.test(specifier)) return false
       // The standalone host embeds the installer's data. The core remains independent.
       if (
         path === 'cli/session-project.ts' &&
