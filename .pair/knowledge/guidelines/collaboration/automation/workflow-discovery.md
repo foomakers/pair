@@ -1,6 +1,6 @@
 # Discovery workflow
 
-Run `pair-cli run discovery --card 641`, where the card is the root to explore.
+Run `pair-cli run discovery --card 641`, where the card is the root to explore. The root must be an initiative or epic: brainstorm refuses any other root before the interview (`failed`), because the host confirms `cards` as descendants of the root.
 
 The shipped workflow has two steps:
 
