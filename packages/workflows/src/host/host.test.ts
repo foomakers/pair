@@ -637,6 +637,21 @@ describe('runSteps: results and resume (AC-4, AC-6)', () => {
     })
   })
 
+  it.each([
+    ['a valid result', IMPLEMENTED, 'done', 'ok'],
+    ['no result', 'All done.', 'failed', 'failed'],
+  ] as const)(
+    '#702 AC-7: an external skill with %s routes through the step contract, no checkpoint',
+    async (_name, final, run, state) => {
+      const { host } = fakeHost({ 'implement-spec': () => final })
+      const text = 'version: 1\nname: quick\nsteps:\n  implement: { kind: implement, skill: implement-spec }\n'
+      await start({ files: host.files, dir: DIR }, { text, file: 'quick.yaml' }, { card: '627' })
+      expect((await runSteps(host, DIR)).run).toBe(run)
+      expect(statesOf(host)).toEqual({ implement: state })
+      expect(host.files.existsSync(`${DIR}/checkpoint.md`)).toBe(false)
+    },
+  )
+
   it('runs for a host that listens to no event', async () => {
     const { host } = fakeHost({
       'pair-process-implement': () => IMPLEMENTED,
