@@ -1374,7 +1374,7 @@ describe('regenerate-mirrors.sh — the local, deterministic mirror remedy (#419
     () => {
       tmp = makeFixture()
       write(join(tmp, '.pair/knowledge/index.md'), '# hand-edited drift\n')
-      const probes = ['cli.js', 'commands/run/card-entry.js'].map(f =>
+      const probes = ['cli.js', 'commands/dispatcher.js'].map(f =>
         join(REPO_ROOT, 'apps/pair-cli/dist', f),
       )
       const stamp = () => probes.map(p => statSync(p).mtimeMs)
