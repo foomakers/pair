@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { existsSync, readFileSync, statSync } from 'fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
 import { stripAllMarkers, applyTransformCommands } from '@pair/content-ops'
 import {
@@ -363,6 +363,14 @@ describe('the guarded mirrors are the ones this comparison is valid for (#393)',
         .filter(k => !guardedKeys.has(k))
         .sort(),
     ).toEqual(['adoption', 'project-config', 'skills', 'workflows'])
+  })
+
+  it('keeps the verbatim workflows mirror byte-identical to the dataset', () => {
+    const src = join(REPO_ROOT, 'packages/knowledge-hub/dataset/.workflows')
+    const dst = join(REPO_ROOT, '.claude/workflows')
+    for (const f of readdirSync(src)) {
+      expect(readFileSync(join(dst, f), 'utf-8'), f).toBe(readFileSync(join(src, f), 'utf-8'))
+    }
   })
 
   it('guards the three .github agent files the github registry ships', () => {
