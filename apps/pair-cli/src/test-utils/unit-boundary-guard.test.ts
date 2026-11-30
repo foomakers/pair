@@ -13,6 +13,6 @@ describe('installUnitBoundaryGuard', () => {
     } finally {
       restore()
     }
-    expect(cp.execFileSync).toBe(original)
+    expect(execFileSync).toBe(original)
   })
 })
