@@ -1,7 +1,10 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { handleValidateConfigCommand } from './handler'
 import type { ValidateConfigCommandConfig } from './parser'
 import { InMemoryFileSystemService } from '@pair/content-ops'
+
+// Git boundary: the test doubles have no repository behind them.
+vi.mock('../run/main-checkout', () => ({ mainCheckoutOrCwd: (cwd: string) => cwd }))
 
 describe('#707 AC-5 workflow tier validation', () => {
   const cwd = '/test-project'

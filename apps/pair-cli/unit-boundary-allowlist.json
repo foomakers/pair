@@ -1,6 +1,4 @@
 [
-  "src/commands/dispatcher.test.ts",
-  "src/commands/install/workflow-session.test.ts",
   "src/commands/run/card-board.test.ts",
   "src/commands/run/card-read-pm-agnostic.test.ts",
   "src/commands/run/spawn-codex-home-relative.test.ts",
@@ -9,7 +7,5 @@
   "src/commands/run/workflow-host.test.ts",
   "src/commands/run/workflow-process-ownership.test.ts",
   "src/commands/run/workflow-refinement.test.ts",
-  "src/commands/run/workflow-validate.test.ts",
-  "src/commands/validate-config/handler.test.ts",
-  "src/test-utils/unit-boundary-guard.test.ts"
+  "src/commands/run/workflow-validate.test.ts"
 ]

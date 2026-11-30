@@ -10,6 +10,5 @@
   "src/commands/run/spawn.test.ts",
   "src/commands/tokens/tokens.acceptance.test.ts",
   "src/commands/tokens/tokens.pipe.test.ts",
-  "src/kb-manager/git-clone.integration.test.ts",
-  "src/kb-manager/git-clone.test.ts"
+  "src/kb-manager/git-clone.integration.test.ts"
 ]
