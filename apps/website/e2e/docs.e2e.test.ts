@@ -930,6 +930,7 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/guides/configure-harness',
     '/docs/guides/create-workflow',
     '/docs/guides/run-workflow-in-session',
+    '/docs/guides/matt-pocock-flow',
     '/docs/guides/customize-for-your-team',
     '/docs/guides/customize-templates',
     '/docs/guides/deliver-a-card',
