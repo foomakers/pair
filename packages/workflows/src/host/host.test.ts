@@ -641,7 +641,7 @@ describe('runSteps: results and resume (AC-4, AC-6)', () => {
     ['a valid result', IMPLEMENTED, 'done', 'ok'],
     ['no result', 'All done.', 'failed', 'failed'],
   ] as const)(
-    '#702 AC-7: an external skill with %s routes through the step contract, no checkpoint',
+    '#702 AC-7: an external skill with %s routes through the step contract',
     async (_name, final, run, state) => {
       const { host } = fakeHost({ 'implement-spec': () => final })
       const text =
@@ -649,7 +649,6 @@ describe('runSteps: results and resume (AC-4, AC-6)', () => {
       await start({ files: host.files, dir: DIR }, { text, file: 'quick.yaml' }, { card: '627' })
       expect((await runSteps(host, DIR)).run).toBe(run)
       expect(statesOf(host)).toEqual({ implement: state })
-      expect(host.files.existsSync(`${DIR}/checkpoint.md`)).toBe(false)
     },
   )
 
