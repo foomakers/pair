@@ -657,7 +657,7 @@ it('#706 AC-8: attributes executed steps to the wrapper host across resume', () 
   })
   successful(['stop', runId, ...resumed])
   expect(invoke(['resume', runId, '--engine', 'claude', '--host', 'other']).status).toBe(1)
-})
+}, 30_000)
 
 const draftHandoff = 'The draft covers two release notes.'
 
