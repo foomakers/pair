@@ -7,7 +7,7 @@
     "standalone-script": 19,
     "os-guarantee": 38,
     "type-contract": 13,
-    "in-flight-churn": 213,
+    "in-flight-churn": 214,
     "repo-contract": 105,
     "boundary-adapter": 1
   },
@@ -4665,6 +4665,22 @@
       ],
       "disposition": "in-flight-churn",
       "producer": "packages/knowledge-hub/dataset/.workflows/pair-profile-batch-regressions.test.mjs",
+      "reason": "in-flight-churn",
+      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
+      "testCategory": "root import guard"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.workflows/pair-workflow-run.test.mjs",
+      "hash": "b707444f563d7ebd8ad343254e939cc7e87b40c1d304883a1be52e1405e2ad56",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 4
+        }
+      ],
+      "disposition": "in-flight-churn",
+      "producer": "packages/knowledge-hub/dataset/.workflows/pair-workflow-run.test.mjs",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
