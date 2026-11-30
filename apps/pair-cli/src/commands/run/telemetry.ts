@@ -1,4 +1,3 @@
-
 export type Tokens =
   | {
       readonly freshIn: number
@@ -121,4 +120,3 @@ export function observeEngineEvent(
     tokens: observedTokens(engine, event, previous),
   }
 }
-

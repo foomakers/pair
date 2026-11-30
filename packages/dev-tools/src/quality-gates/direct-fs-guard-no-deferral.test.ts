@@ -38,6 +38,7 @@ const SCOPE =
 const TEST_PATH = /\.(?:test|spec)\.[cm]?[jt]sx?$|\/test-utils\//
 const EXCEPTION_PRODUCTION = new Set([
   'apps/pair-cli/src/commands/run/fixtures/recovered-custody.ts',
+  'apps/pair-cli/src/commands/run/main-checkout.ts', // os-guarantee: git worktree layout + setup process launch
   'packages/dev-tools/src/quality-gates/direct-fs-guard.ts', // repo-contract: the root guard reads real disk
   'apps/pair-cli/src/registry/llms-generation.ts', // type-contract: types only
   'apps/pair-cli/scripts/postbuild.js', // standalone-script: runs before the package is built
@@ -146,6 +147,7 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/knowledge-hub/dataset/.skills/next/control-state.mjs',
   'packages/knowledge-hub/dataset/.skills/process/review/scripts/word-limits.mjs',
   'packages/knowledge-hub/src/conformance/adoption-informed-generation.test.ts',
+  'packages/knowledge-hub/src/conformance/step-catalogue.test.ts',
   'packages/knowledge-hub/src/conformance/adr-template.test.ts',
   'packages/knowledge-hub/src/conformance/agent-harness-guides.test.ts',
   'packages/knowledge-hub/src/conformance/agents-md.test.ts',
@@ -218,7 +220,6 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
 // Former deferred-migration rows outside SCOPE: each spawns a real process (git/sh/bash/node script) or
 // runs a repo script over a real temp tree, so the only honest resolution is a real-boundary exception.
 const FORMER_DEFERRED_OUT_OF_SCOPE = [
-  'packages/knowledge-hub/src/conformance/github-automation.test.ts',
   'scripts/dev/sealed-manifest-format.test.mjs',
   'scripts/smoke-tests/lib/run-card-omission.test.js',
 ]

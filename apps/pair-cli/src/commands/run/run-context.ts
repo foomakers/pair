@@ -58,7 +58,6 @@ export function declaredRunIdleTimeout(config: Config, id: string): number | und
   )
 }
 
-
 /** Apply a configured runner as executable and literal argv before engine flags. */
 export function withRunAgentRunner(resolved: ResolvedEngine, config: Config): ResolvedEngine {
   const run = readRunDeclaration(config, ENGINE_IDS)
