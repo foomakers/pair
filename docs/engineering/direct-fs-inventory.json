@@ -1,13 +1,13 @@
 {
   "base": "a453ad7f5996d73d87b8bd61c78b16dd43c26e2b",
   "scanned": 1086,
-  "files": 196,
+  "files": 190,
   "distinctContents": 261,
   "dispositionCounts": {
     "standalone-script": 31,
     "type-contract": 13,
     "os-guarantee": 32,
-    "in-flight-churn": 34,
+    "in-flight-churn": 28,
     "repo-contract": 85,
     "boundary-adapter": 1
   },
