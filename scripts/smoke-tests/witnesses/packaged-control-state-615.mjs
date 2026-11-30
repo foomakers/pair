@@ -85,8 +85,8 @@ try {
     '# Way of Working\n\n## State Mapping\n\n| Board State | Macrostate |\n| --- | --- |\n| Refined | Ready |\n',
   )
   cpSync(
-    join(root, '.claude/skills/pair-workflow-cycle'),
-    join(project, '.claude/skills/pair-workflow-cycle'),
+    join(root, '.claude/skills/pair-capability-workflow'),
+    join(project, '.claude/skills/pair-capability-workflow'),
     { recursive: true },
   )
   cpSync(join(root, '.claude/agents'), join(project, '.claude/agents'), { recursive: true })
@@ -153,8 +153,8 @@ try {
     }),
   )
   cpSync(
-    join(root, '.claude/skills/pair-workflow-cycle'),
-    join(project, '.agents/skills/pair-workflow-cycle'),
+    join(root, '.claude/skills/pair-capability-workflow'),
+    join(project, '.agents/skills/pair-capability-workflow'),
     { recursive: true },
   )
   const marker = (target, name, value) => {
