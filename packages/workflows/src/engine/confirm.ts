@@ -42,6 +42,10 @@ export function confirmResult(
   if (kind === 'classify') return confirmClassification(result, facts, prTarget)
   if (kind === 'implement') return confirmHead(result, facts.head)
   if (kind === 'brainstorm') return confirmCards(result, facts)
+  return confirmCardKind(kind, result, facts)
+}
+
+function confirmCardKind(kind: KindName, result: StepResult, facts: ResultFacts): StepResult {
   const card = facts.card
   if (card === undefined || card.boardStatus !== result['boardStatus'])
     return mismatch('boardStatus', result['boardStatus'], card?.boardStatus)

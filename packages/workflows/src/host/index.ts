@@ -1020,6 +1020,9 @@ async function skipEmpty(host: WorkflowHost, run: RunDirectory, step?: StepLaunc
   return true
 }
 
+const fanoutOrBlocked = (step: StepLaunch, canStart?: (step: StepLaunch) => boolean) =>
+  canStart?.(step) === false || step.each !== undefined
+
 /** The next step, reporting every step passed over because its `when` did not match. */
 export async function advanceStep(
   host: WorkflowHost,
@@ -1029,7 +1032,7 @@ export async function advanceStep(
 ) {
   const found = await next(run, host.card?.bind(host), [], {
     async check(step) {
-      if (canStart?.(step) === false || step.each !== undefined) return undefined
+      if (fanoutOrBlocked(step, canStart)) return undefined
       await options.preflight?.(step)
       const assignment = assignmentAtStart(step)
       return assignment === undefined ? undefined : host.assignCard?.(assignment)
@@ -1044,6 +1047,13 @@ export async function advanceStep(
       summary: 'skipped: when did not match',
     })
   if (await skipEmpty(host, run, found.ready[0])) return advanceStep(host, run, canStart, options)
+  return reportHeldOrBlocked(host, found)
+}
+
+function reportHeldOrBlocked(
+  host: WorkflowHost,
+  found: Awaited<ReturnType<typeof next>>,
+) {
   const { run: state, held, blocked } = found
   if (held !== undefined) {
     const event: StepEvent = {

@@ -60,6 +60,16 @@ function cardFacts(
   }
 }
 
+async function brainstormFacts(step: StepLaunch, result: StepResult, operation: HostOperation) {
+  const root = step.inputs['card']
+  if (typeof root !== 'string') throw new Error('brainstorm root is missing')
+  return (await operation({
+    action: 'brainstorm-cards',
+    card: root,
+    data: { cards: result['cards'] },
+  })) as { root: string; cards: { id: string; ancestors: string[] }[] }
+}
+
 function resultFacts(
   scripts: string,
   main: string,
@@ -69,15 +79,7 @@ function resultFacts(
   let mapping: Partial<Record<CardState, string>> = {}
   return {
     async readResultFacts(step: StepLaunch, result: StepResult) {
-      if (step.kind === 'brainstorm') {
-        const root = step.inputs['card']
-        if (typeof root !== 'string') throw new Error('brainstorm root is missing')
-        return (await operation({
-          action: 'brainstorm-cards',
-          card: root,
-          data: { cards: result['cards'] },
-        })) as { root: string; cards: { id: string; ancestors: string[] }[] }
-      }
+      if (step.kind === 'brainstorm') return brainstormFacts(step, result, operation)
       if (step.kind === 'implement')
         return { head: sessionPrHead(scripts, main, Number(result['pr'])) }
       if (step.kind === 'classify' && step.inputs['pr'] !== undefined) {
