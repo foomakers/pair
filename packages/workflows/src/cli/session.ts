@@ -86,8 +86,14 @@ export function sessionRun(main: string, runId: string): RunDirectory {
   return { dir: join(main, '.pair/working/runs', runId), files: sessionFiles }
 }
 
-type StartInput = { workflow: string; card: string; engine: string; config?: string | undefined }
-type OpenInput = { runId: string; engine: string } | StartInput
+type Wrapper = { host?: 'claude-workflow' | undefined }
+type StartInput = Wrapper & {
+  workflow: string
+  card: string
+  engine: string
+  config?: string | undefined
+}
+type OpenInput = (Wrapper & { runId: string; engine: string }) | StartInput
 type Definition = ReturnType<typeof workflowDefinition>
 
 function atWorktree(project: Project, worktree: string | undefined): Project {
@@ -312,7 +318,7 @@ async function finishSessionClosure(
 function withCardSessionLease<T>(
   main: string,
   run: RunDirectory,
-  input: { engine: string; card?: string } | { token: string },
+  input: { engine: string; card?: string; host?: 'claude-workflow' } | { token: string },
   command: Parameters<typeof withSessionLease<T>>[2],
 ): Promise<T> {
   const config = loadSessionProjectConfig(main)
@@ -349,7 +355,11 @@ export async function openSession(project: Project, input: OpenInput) {
   return withCardSessionLease(
     project.main,
     run,
-    { engine: input.engine, ...('card' in input && { card: input.card }) },
+    {
+      engine: input.engine,
+      ...(input.host !== undefined && { host: input.host }),
+      ...('card' in input && { card: input.card }),
+    },
     async lease => {
       const opened =
         'card' in input && definition !== undefined && !hasState()
@@ -475,7 +485,7 @@ function sessionTelemetry(
   const steps = addressedSteps(workflow)
   const { engine } = lease
   return telemetryWriter(run, {
-    host: 'session',
+    host: lease.host ?? 'session',
     settings(id) {
       const step = steps.find(candidate => candidate.id === id)
       const effort =
@@ -763,6 +773,7 @@ async function advanceSession(
     reply: sessionReply(input),
     worktree: lease.worktree,
     steps,
+    host: lease.host,
   })
   host.report = sessionReporter(events, () => runningOnHost)
   const canStart = (step: StepLaunch) =>
@@ -886,6 +897,7 @@ export async function recordSession(
     const host = sessionHost(project, run, {
       steps,
       worktree: lease.worktree,
+      host: lease.host,
     })
     const observed = observeRun(run)
     const writer = sessionTelemetry(observed, workflow, config, lease)

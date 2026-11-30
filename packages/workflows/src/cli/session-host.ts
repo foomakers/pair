@@ -14,6 +14,7 @@ import { assignCard, runWorkflowOperation, type HostOperation } from './workflow
 type HostInput = Pick<Parameters<typeof hostSteps>[0], 'reply' | 'onPark'> & {
   worktree: string | undefined
   steps: readonly Step[]
+  host?: 'claude-workflow' | undefined
 }
 
 function boardTransition(
@@ -98,7 +99,7 @@ async function sessionLaunch(): Promise<never> {
 export function sessionHost(
   project: Project,
   run: RunDirectory,
-  { worktree, steps, reply, onPark }: HostInput,
+  { worktree, steps, reply, onPark, host }: HostInput,
 ): WorkflowHost {
   if (worktree === undefined) throw new Error('invalid-lease: missing worktree')
   const scripts = cycleScripts(project)
@@ -113,7 +114,7 @@ export function sessionHost(
   const warn = (message: string) => process.stderr.write(`${message}\n`)
   const setsState = (state: CardState) => call('board-state', { state, adoption })
   return {
-    id: 'session',
+    id: host ?? 'session',
     files: run.files,
     style: 'instruction',
     isSafeText,

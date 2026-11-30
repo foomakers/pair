@@ -26,6 +26,8 @@ export type SessionApproval = ApprovalTarget & { readonly step: string; readonly
 export interface SessionLease {
   readonly token: string
   readonly engine: string
+  /** Host attribution for executed steps; absent means `session`. */
+  readonly host?: 'claude-workflow'
   readonly expiresAt: number
   readonly worktree?: string
   readonly launch?: StepLaunch | undefined
@@ -157,7 +159,10 @@ function requireLease(lease: SessionLease | Locked): SessionLease {
 }
 
 /** Claim the lease and mark the short command live before releasing the transaction guard. */
-function claim(runDir: string, input: { engine: string } | { token: string }): SessionLease {
+function claim(
+  runDir: string,
+  input: { engine: string; host?: 'claude-workflow' } | { token: string },
+): SessionLease {
   return requireLease(
     guarded(runDir, file => {
       const note = readNote(file)
@@ -165,7 +170,12 @@ function claim(runDir: string, input: { engine: string } | { token: string }): S
       const lease =
         'engine' in input
           ? unused
-            ? { token: randomUUID(), engine: input.engine, expiresAt: 0 }
+            ? {
+                token: randomUUID(),
+                engine: input.engine,
+                ...(input.host !== undefined && { host: input.host }),
+                expiresAt: 0,
+              }
             : undefined
           : idleLease(note, unused, input.token)
       if (lease === undefined) return locked(note)
@@ -200,7 +210,7 @@ function finish(runDir: string, lease: SessionLease, keep: boolean): void {
 
 export async function withSessionLease<T>(
   runDir: string,
-  input: { engine: string } | { token: string },
+  input: { engine: string; host?: 'claude-workflow' } | { token: string },
   command: (lease: SessionLease) => Promise<{
     result: T
     launch?: StepLaunch
