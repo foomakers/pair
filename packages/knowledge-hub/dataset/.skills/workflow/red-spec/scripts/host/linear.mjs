@@ -193,7 +193,18 @@ export default defineAdapter({
         return rows.map(view).map(({ number, url, title, body }) => ({ number, url, title, body }))
       },
       childCards({ id }) {
-        return (issue(id, 'childCards', 'children(first: 100) { nodes { identifier } pageInfo { hasNextPage } }').children?.nodes ?? []).map(child => ({ id: child.identifier }))
+        const key = keyOf(id, 'childCards')
+        const cards = []
+        let after = null
+        for (;;) {
+          const result = gql('query PairIssue($id: String!, $after: String) { issue(id: $id) { children(first: 100, after: $after) { nodes { identifier } pageInfo { hasNextPage endCursor } } } }', { id: key, after })?.issue
+          if (!result) throw fail('failed', `issue ${key} not found`, 'childCards')
+          const page = result.children
+          cards.push(...(page?.nodes ?? []).map(child => ({ id: child.identifier })))
+          if (!page?.pageInfo?.hasNextPage) return cards
+          if (!page.pageInfo.endCursor || page.pageInfo.endCursor === after) throw fail('invalid-output', 'children pagination did not advance', 'childCards')
+          after = page.pageInfo.endCursor
+        }
       },
       blockedBy({ id }) {
         return (issue(id, 'blockedBy', 'inverseRelations(first: 100) { nodes { type issue { identifier } } }').inverseRelations?.nodes ?? []).filter(rel => rel.type === 'blocks').map(rel => rel.issue.identifier)

@@ -19,6 +19,10 @@ Discovery is also the **only** new process skill (D24): every phase delegates to
 
 Executable form of the **`brainstorm`** step. Gate and composer rule: [degradation.md](./degradation.md).
 
+## Workflow Host
+
+In a `discovery` workflow, `card` is `$root` and must be an initiative or epic (the host confirms `cards` beneath it): any other root → **HALT before the interview**, `failed`. Return `cards` = the id of every issue phase 3 wrote (never the root or EXTEND targets).
+
 ## Composed Skills
 
 | Skill             | Type       | Required                                                                                                                                                          |

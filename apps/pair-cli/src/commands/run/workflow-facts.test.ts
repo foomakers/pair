@@ -81,9 +81,22 @@ function respondChecks(endpoint: string) {
   throw new Error('Unexpected GitHub endpoint: ' + endpoint)
 }
 
+function respondChildren(id: string) {
+  const children: Record<string, number[]> = { '726': [727], '727': [728], '728': [] }
+  return json(
+    (children[id] ?? []).map(number => ({
+      number,
+      state: 'open',
+      repository_url: 'https://api.github.com/repos/foomakers/pair',
+    })),
+  )
+}
+
 function respondApi(endpoint: string) {
   if (endpoint.includes('/compare/'))
     return json({ base_commit: { sha: 'b'.repeat(40) }, behind_by: 1 })
+  const relation = /\/issues\/(\d+)\/sub_issues\?/.exec(endpoint)
+  if (relation) return respondChildren(String(relation[1]))
   if (endpoint === 'user') return json(github.actor)
   if (endpoint.includes('/pulls?state=all')) return json(github.pulls)
   if (endpoint.endsWith('/pulls/735'))
@@ -100,6 +113,22 @@ function respondApi(endpoint: string) {
   if (endpoint.endsWith('/issues/726/comments')) return json(github.comments)
   return respondChecks(endpoint)
 }
+
+it('reads descendants from the tracker and excludes unrelated cards (#703 AC-3)', async () => {
+  await expect(
+    workflowOperation(() => scripts, dir, {
+      action: 'brainstorm-cards',
+      card: '726',
+      data: { cards: ['727', '728', '729'] },
+    }),
+  ).resolves.toEqual({
+    root: '726',
+    cards: [
+      { id: '727', ancestors: ['726'] },
+      { id: '728', ancestors: ['727', '726'] },
+    ],
+  })
+})
 
 function respond(args: readonly string[]) {
   switch (args.slice(0, 2).join(' ')) {

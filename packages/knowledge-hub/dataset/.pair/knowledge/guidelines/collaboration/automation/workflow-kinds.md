@@ -216,3 +216,19 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - None.
 - **Non-ok returns**
   - `blocked`: A required fact, permission or resource is unavailable.
+
+## brainstorm
+
+- **Default skill**: `pair-process-brainstorm`
+- **Default interactive**: `true`
+- **Default context**: `handoff`
+- **Inputs**
+  - `card`: `string` — The root card for discovery.
+- **Outputs**, required when `status` is `ok`
+  - `cards`: `array of string`
+- **Options** (`with`)
+  - None.
+- **Non-ok returns**
+  - `failed`: Brainstorming fails.
+  - `blocked`: A required fact, permission or resource is unavailable.
+  - `needs-decision`: A product decision is needed.

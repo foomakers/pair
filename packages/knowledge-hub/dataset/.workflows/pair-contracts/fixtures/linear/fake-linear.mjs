@@ -49,6 +49,13 @@ const shape = i => {
   }
 }
 
+if (world.childPages && /children\s*\(/.test(req.query)) {
+  const second = Object.values(v).includes('next-page')
+  reply({ data: { issue: { ...shape(find(v.id)), children: {
+    nodes: [{ identifier: second ? 'ENG-3' : 'ENG-2' }],
+    pageInfo: { hasNextPage: !second, endCursor: second ? null : 'next-page' },
+  } } } })
+}
 switch (op) {
   case 'PairIssue':
     reply(find(v.id) ? { data: { issue: shape(find(v.id)) } } : { data: null, errors: [{ message: 'Entity not found: Issue', extensions: { code: 'INVALID_INPUT' } }] })

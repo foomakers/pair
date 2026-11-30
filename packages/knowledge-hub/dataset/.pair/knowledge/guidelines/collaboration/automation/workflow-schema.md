@@ -172,6 +172,7 @@ These schemas come from the workflow validator.
                 "refine-story",
                 "plan-tasks",
                 "classify",
+                "brainstorm",
                 "loop"
               ],
               "description": "What the step does and what it returns."
@@ -194,6 +195,12 @@ These schemas come from the workflow validator.
             "interactive": {
               "type": "boolean",
               "description": "Run this step in the session conversation. Headless runs park when they reach it. Defaults to the kind contract. Set it on loop children and included steps."
+            },
+            "each": {
+              "enum": [
+                "cards"
+              ],
+              "description": "Run the step for each card from an earlier step."
             },
             "context": {
               "enum": [

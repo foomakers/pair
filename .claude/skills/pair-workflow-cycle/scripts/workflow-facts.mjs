@@ -125,6 +125,25 @@ try {
     const expected = JSON.parse(raw)
     const target = host.code.workflowPrDetails({ pr })
     result = pr === expected.pr && target.head === expected.head && target.merged === true
+  } else if (action === 'brainstorm-cards') {
+    const requested = JSON.parse(raw).cards
+    if (!Array.isArray(requested) || !requested.every(id => typeof id === 'string')) throw new Error('invalid cards')
+    host.pm.readCard(card)
+    const seen = new Set([card])
+    const queue = [{ id: card, ancestors: [] }]
+    const cards = []
+    while (queue.length && cards.length < requested.length) {
+      const current = queue.shift()
+      for (const child of host.pm.childCards({ id: current.id })) {
+        const id = String(child.id)
+        if (seen.has(id)) continue
+        seen.add(id)
+        const item = { id, ancestors: [current.id, ...current.ancestors] }
+        if (requested.includes(id)) { host.pm.readCard(id); cards.push(item) }
+        queue.push(item)
+      }
+    }
+    result = { root: card, cards }
   } else if (action === 'board-state') {
     result = await boardState(host.pm, card, JSON.parse(raw))
   } else if (action === 'board-mapping') {

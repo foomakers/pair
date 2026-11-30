@@ -877,3 +877,59 @@ describe('supervisor validation (#737 AC-1)', () => {
     )
   })
 })
+
+describe('#703 T-2: each cards', () => {
+  const producer = '  discover: { kind: brainstorm }\n'
+  const consumer = '  refine: { kind: generic, skill: my-skill, each: cards }\n'
+  const workflow = (steps: string) => `version: 1\nname: quick\nsteps:\n${steps}`
+  const withBrainstorm = {
+    skillExists: (name: string) => ['pair-process-brainstorm', 'my-skill'].includes(name),
+  }
+
+  it('accepts and preserves each cards after a cards producer (AC-4)', () => {
+    const { workflow: parsed, errors } = check(workflow(producer + consumer), withBrainstorm)
+    expect(errors).toEqual([])
+    expect(parsed?.steps[1]).toMatchObject({ id: 'refine', each: 'cards' })
+  })
+
+  it.each([
+    ['no producer', consumer],
+    ['a later producer', consumer + producer],
+  ])('refuses each cards with %s and names the step (AC-8)', (_case, steps) => {
+    const { errors } = check(workflow(steps), withBrainstorm)
+    expect(errors).toContainEqual(
+      expect.objectContaining({
+        key: 'steps.refine.each',
+        problem: expect.stringMatching(
+          /cards.*(earlier|previous|preced|prior)|(earlier|previous|preced|prior).*cards/i,
+        ),
+      }),
+    )
+  })
+
+  it('refuses each cards inside a loop and names the step (AC-8)', () => {
+    const loop = `  rounds:
+    kind: loop
+    until: refine
+    max: 2
+    on-max: escalate
+    steps:
+      refine: { kind: generic, skill: my-skill, each: cards }
+`
+    const { errors } = check(workflow(producer + loop), withBrainstorm)
+    expect(errors).toContainEqual(
+      expect.objectContaining({
+        key: 'steps.rounds.steps.refine.each',
+        problem: expect.stringMatching(/loop/i),
+      }),
+    )
+  })
+
+  it('refuses other each values (A-1)', () => {
+    const { errors } = check(
+      workflow(producer + consumer.replace('each: cards', 'each: stories')),
+      withBrainstorm,
+    )
+    expect(errors).toContainEqual(expect.objectContaining({ key: 'steps.refine.each' }))
+  })
+})

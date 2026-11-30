@@ -1,0 +1,11 @@
+version: 1
+name: discovery
+description: Brainstorm a root card, then refine each Draft story it produced.
+steps:
+  brainstorm:
+    kind: brainstorm
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  refine:
+    kind: generic
+    uses: refinement
+    each: cards

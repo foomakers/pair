@@ -1,5 +1,33 @@
-import { kindByName, readGateRegistry } from '.'
+import { interactiveOf, kindByName, readGateRegistry, skillForStep } from '.'
 import { violations } from '../schema'
+import { validate } from '../validate'
+
+describe('brainstorm kind (#703 AC-1)', () => {
+  const check = (extra = '') =>
+    validate(
+      `version: 1\nname: discovery\nsteps:\n  brainstorm: { kind: brainstorm${extra} }\n`,
+      'discovery.yaml',
+      {
+        skillExists: () => true,
+        gateKeys: [],
+        launchInputs: ['card'],
+        isSafeText: () => true,
+      },
+    )
+
+  it('validates with the brainstorm skill and interactive defaults', () => {
+    const { workflow, errors } = check()
+    expect(errors).toEqual([])
+    const step = workflow!.steps[0]!
+    expect(skillForStep(step, () => undefined)).toBe('pair-process-brainstorm')
+    expect(interactiveOf(step)).toBe(true)
+  })
+
+  it('refuses interactive: false', () => {
+    const { errors } = check(', interactive: false')
+    expect(errors.some(error => error.key.includes('interactive'))).toBe(true)
+  })
+})
 
 describe('kind `with` options (AC-5)', () => {
   it.each([

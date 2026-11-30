@@ -179,7 +179,9 @@ export default defineAdapter({
           .map(({ number, url, title, body }) => ({ number, url, title, body }))
       },
       childCards({ id }) {
-        return this.listCards().filter(card => card.id.slice(0, card.id.lastIndexOf('-')) === id)
+        id = cardId(id)
+        return files().filter(f => levelOf(f) === id.split('-').length + 1 && isChild(f, id))
+          .flatMap(f => { const segment = /^\d+(?=-|$)/.exec(idOf(f).slice(id.length + 1))?.[0]; return segment ? [{ id: `${id}-${segment}` }] : [] })
       },
       blockedBy() { return [] },
       listCards() {

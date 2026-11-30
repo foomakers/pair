@@ -103,3 +103,27 @@ steps:
     ])
   })
 })
+
+it('#703 AC-4/7: preserves fan-out on an included refinement workflow', () => {
+  const root = {
+    file: 'discovery.yaml',
+    text: `version: 1
+name: discovery
+steps:
+  discover: { kind: brainstorm }
+  refine: { kind: generic, uses: refinement, each: cards }
+`,
+  }
+  const refinement = {
+    file: 'refinement.yaml',
+    text: `version: 1
+name: refinement
+steps:
+  story: { kind: refine-story }
+  tasks: { kind: plan-tasks }
+`,
+  }
+  const result = expand(root, name => (name === 'refinement' ? refinement : undefined))
+  expect(result.errors).toEqual([])
+  expect(result.workflow?.steps.some(step => step.each === 'cards')).toBe(true)
+})

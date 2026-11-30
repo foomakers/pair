@@ -75,6 +75,7 @@ function forwardOptions(context: StepContext, selected: Step, included: Workflow
   const assign = step.assign ?? included.assign
   return included.steps.map((child, index) => ({
     ...child,
+    ...(index === 0 && step.each === 'cards' && { each: 'cards' as const, 'each-group': id }),
     ...(child === selected && step.with && { with: { ...child.with, ...step.with } }),
     ...(index === included.steps.length - 1 &&
       step['on-failed'] && { 'on-failed': step['on-failed'] }),
