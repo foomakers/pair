@@ -1,9 +1,10 @@
-import { execFileSync, spawn } from 'node:child_process'
+import cp, { execFileSync, spawn } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { installUnitBoundaryGuard, UnitBoundaryError } from './unit-boundary-guard'
 
 describe('installUnitBoundaryGuard', () => {
   it('rejects direct, sync and helper-mediated spawns; restores after', () => {
+    const original = cp.execFileSync
     const restore = installUnitBoundaryGuard()
     const viaHelper = () => execFileSync('git', ['--version'])
     try {
@@ -12,6 +13,6 @@ describe('installUnitBoundaryGuard', () => {
     } finally {
       restore()
     }
-    expect(execFileSync('node', ['-e', '0']).length).toBe(0)
+    expect(cp.execFileSync).toBe(original)
   })
 })
