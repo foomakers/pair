@@ -265,12 +265,7 @@ async function resumeSaved(
   const operation: Operation = (action, card, data) =>
     runWorkflowOperation(runHostProcess, () => scripts, project.main, { action, card, data })
   if (view.closed)
-    return closeSession(
-      project.main,
-      run,
-      { card, state, saved, host: input.host },
-      operation,
-    )
+    return closeSession(project.main, run, { state, saved, host: input.host }, operation)
   checkSelection(project, scripts, view, { workflow: saved, configuration, run })
   const replay = await refreshReplayInputs({ workflow: saved, state }, operation)
   const worktree = await prepareSessionWorktree(project, scripts, card, view)
@@ -293,14 +288,15 @@ async function resumeSaved(
   return { ...resumed, card, worktree }
 }
 
-type Closure = { card: string; state: RunStateFile; saved: Workflow } & Wrapper
+type Closure = { state: RunStateFile; saved: Workflow } & Wrapper
 
 async function closeSession(
   main: string,
   run: RunDirectory,
-  { card, state, saved, host }: Closure,
+  { state, saved, host }: Closure,
   operation: Operation,
 ) {
+  const { card } = state
   const step = pendingMergeClosure(saved, state)
   if (
     step === undefined ||
