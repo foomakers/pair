@@ -128,6 +128,7 @@ describe('smoke CI platform coverage (#135)', () => {
       path =>
         (path.startsWith('packages/content-ops/src/') || path.startsWith('apps/pair-cli/src/')) &&
         !path.endsWith('.test.ts') &&
+        !path.includes('/test-utils/') &&
         !onlyPreservesNodeTypes(fileDiffAgainstBase(base, path)),
     )
     if (productionPathFixes.length === 0) return
