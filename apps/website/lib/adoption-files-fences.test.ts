@@ -76,17 +76,7 @@ describe('adoption-files.mdx — every fenced example opens and closes', () => {
   })
 })
 
-describe('adoption-files.mdx — the automation.md examples render as code', () => {
-  it.each(AUTOMATION_SECTIONS)(
-    'E: the `## %s` example sits in its own fenced block, starting with the heading',
-    name => {
-      const blocks = codes.filter(c => firstLine(c) === `## ${name}`)
-      expect(blocks.map(c => c.value.split('\n').filter(l => /^##\s/.test(l)))).toEqual([
-        [`## ${name}`],
-      ])
-    },
-  )
-
+describe('adoption-files.mdx — removed automation.md sections never leak as headings', () => {
   it.each([...AUTOMATION_SECTIONS, ...LEGACY_SECTIONS])(
     'H: `## %s` never leaks out as a page heading',
     name => {

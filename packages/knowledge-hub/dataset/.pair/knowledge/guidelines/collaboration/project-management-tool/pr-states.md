@@ -138,13 +138,12 @@ One row, and it is inert unless a project turns it on. When **all four** hold �
 | --- | --- |
 | `/publish-pr` | Creates the PR **without classification tags** (the review classifies it; untagged = fail-safe red until then), registers `pair-review` as **pending**, labels the PR `pr-state:to-be-reviewed`, and triggers the review in a clean-context subagent |
 | `/review` | Produces the judgment verdict in the native review, publishes the `pair-review` check conclusion (`review_check_conclusion`), computes the state (`resolve_pr_state`), swaps the `pr-state:*` label, and refuses to merge unless `merge_allowed` passes |
-| `/review-phase` (delivery workflow, batch engine) | The final non-partial reviewer of a cycle publishes the `pair-review` conclusion on the exact head it verified and swaps the `pr-state:*` label (`scripts/pr-state.mjs conclude`, the same mapping as `pr-state.sh`); a non-decision publishes nothing, so the pending check keeps the merge blocked. **At the same `conclude` call it also writes the PR's classification tags** — `risk:*` from its own tier, `cost:*` when it computed one — for whichever families the adoption's `## Tag Projection` (`tech/risk-matrix.md`) declares active; this is the only place those tags are written — `/publish-pr` never copies them. Never merges — merging is the loop's, not the reviewer's. |
 | `pair run delivery` | Runs the configured gate, approval and merge steps against the reviewed head |
 | `/implement` Phase 4 | The **other** merge path (the author re-invoked after an approving review): runs the *same* precondition as `/review`'s — re-synthesize the current signals, `merge_allowed`, HALT otherwise — before merging. "At least one approval" is **not** the condition; a 🔴 PR with an approving verdict and no explicit human approval must not merge here either |
 | **Dedicated review identity** (optional) | The **actor**, not a decider: executes the code-host writes `/publish-pr` and `/review` perform — the native verdict, the `pair-review` publication, the audit comment — when one is configured. It signs an **approving** review only below 🔴 and only where adoption declares the `light` family; every other approving verdict stays a comment-form review. It never satisfies the 🔴 explicit human approval |
 | `/setup-gates` | Wires `pair-review` + `pair-explicit-approval` as required checks on the protected branch alongside the gate jobs, or reports degraded mode |
 | Code host | Enforces: blocks the merge button while any required check is red, pending, or absent |
-| Human | Fixes findings, gives the explicit approval at 🔴, and presses merge wherever `## Auto-Advance` does not cover the tier |
+| Human | Fixes findings, gives the explicit approval at 🔴, and presses merge wherever the workflow has no `merge` step |
 
 ## Related
 

@@ -6,7 +6,7 @@
 
 ## Status
 
-Active
+Superseded by [ADR-031](../tech/adr/adr-031-workflows-package-and-hosts.md).
 
 ## Category
 

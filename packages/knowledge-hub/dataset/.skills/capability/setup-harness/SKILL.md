@@ -7,7 +7,7 @@ author: Foomakers
 
 # /setup-harness — Agent Harness Configuration
 
-Configure an agent harness so it becomes a valid environment for pair's process. Reads the [agent-harness framework](../../../.pair/knowledge/guidelines/technical-standards/ai-development/agent-harness/README.md) and `adoption/tech/automation.md`'s Harness/Model Policy declarations, verifies the requested harness is fit before touching any configuration, then provisions it. Shaped after `/setup-pm` and `/setup-gates`: read adoption → verify → provision → idempotent → HITL.
+Configure an agent harness so it becomes a valid environment for pair's process. Reads the [agent-harness framework](../../../.pair/knowledge/guidelines/technical-standards/ai-development/agent-harness/README.md) and `adoption/tech/automation.md`'s Harness declaration, verifies the requested harness is fit before touching any configuration, then provisions it. Shaped after `/setup-pm` and `/setup-gates`: read adoption → verify → provision → idempotent → HITL.
 
 ## Arguments
 
@@ -69,28 +69,11 @@ Configure an agent harness so it becomes a valid environment for pair's process.
 
 3. **Act** (`pi` — install or verify; this branch runs standalone, for `pi` only, long after pair was installed, and is the only harness this skill ever installs):
    - `pi` absent ⇒ propose the install command from [pi.md](../../../.pair/knowledge/guidelines/technical-standards/ai-development/agent-harness/pi.md) § 9 Setup and run it only on an explicit **yes**; on no, stop with the Step 3.2 message. Nothing is installed without that yes.
-   - `pi` present ⇒ read `pi --version` and compare it with the minimum pi.md § 9 states (`0.86.1`, required by `pi-subagents`' dynamic tool activation):
+   - `pi` present ⇒ read `pi --version` and compare it with the minimum pi.md § 9 states (`0.86.1`):
      - older than `0.86.1` ⇒ propose the update command from pi.md § 9 Setup (again, run only on yes); declined ⇒ continue, reporting the version as below the minimum for the in-pi cycle;
      - at or above it ⇒ **confirmed**, nothing written.
    - An install or update that fails (no network, registry refused) ⇒ report the command's own error and stop — npm installs a global package atomically, so there is no half-installed state to clean; never retry silently, never fall back to another install path.
 4. **Verify**: The harness binary responds (and, for `pi`, its version was reported against the minimum). Proceed to Step 4 only once confirmed present.
-
-### Step 3b: `pi-subagents` — Only on Request (pi only)
-
-1. **Check**: Did the developer ask for `pi-subagents` (the package the in-pi delivery cycle dispatches its stages through)? It is set up only when the developer asks for it — never as part of a plain `pi` setup, never inferred.
-2. **Skip**: Not asked ⇒ go to Step 4.
-3. **Act**: Read the pin and the current install from the bridge the cycle uses, so both speak one version:
-
-   ```bash
-   node "$SKILL_DIR/../pair-workflow-cycle/scripts/pi-bridge.mjs" pin
-   node "$SKILL_DIR/../pair-workflow-cycle/scripts/pi-bridge.mjs" probe --project "$PWD"
-   ```
-
-   - `missing` ⇒ ask **global or project-local** (never chosen silently), then propose the matching install line the probe printed (`install.user` / `install.project`) and run it only on yes. For project-local, explain the project-trust step first: pi does not load packages of an untrusted project, so the package stays inert until this project is trusted (Step 5.5).
-   - `pinned` ⇒ **confirmed**, nothing written.
-   - `drift` ⇒ report both versions and propose aligning to the pin with the same install line; declined ⇒ leave it, reporting the version as unverified.
-   - A failed install ⇒ the command's own error, reported; nothing retried.
-4. **Verify**: Re-run `probe`: `pinned` after a yes. Report the pinned version as the `verifiedAgainst` pi.md § 9 records for `pi-subagents` — the bridge's pin and that line are kept equal by a test, so this skill reads them and never edits the KB.
 
 ### Step 4: Verify Authentication — Report, Never Touch
 
@@ -108,7 +91,7 @@ For the resolved, fitness-checked, present harness:
 1. **Config file** — per the guide's § Config File Locations, confirm (or, for a genuinely new/never-configured harness, create) the project-local config file at its documented path. Never touch the global/credential files (§ Authentication).
 2. **Skill paths** — per the guide's § Skill-Path Declaration: for harnesses that already discover pair's skills with no wiring (pi, opencode — confirmed in their guides), verify discovery works (the project's `.agents/skills/` or `.claude/skills/` is reachable from the harness's search paths) rather than writing anything. Only write a skill-path entry when the guide documents one as required (e.g. pointing at another harness's directory).
 3. **Context** — per the guide's § Project Context Loading: nothing to provision for any of the three current harnesses (each guide's context-loading finding confirms no duplication and no reduced-variant emission is needed today). If a future harness's guide reports duplication, this step regenerates the `@<harness>-skip-*` variant via the existing content-transform pipeline — never new transform code (Business Rule 4).
-4. **Model provider** — per the guide's § Model Provider Configuration and `tech/automation.md`'s `## Model Policy` (if declared): report which model class (`cheap`/`balanced`/`frontier`) applies to which `risk:*` tier, and which concrete provider/gateway configuration in the harness's own guide realizes that class today (e.g. an opencode Zen free model for `cheap`). **Never write a credential** — name the environment variable or auth command the developer runs themselves.
+4. **Model provider** — per the guide's § Model Provider Configuration: report which concrete provider/gateway configuration in the harness's own guide applies. **Never write a credential** — name the environment variable or auth command the developer runs themselves.
 5. **Headless readiness (pi only, today)** — pi's guide documents a load-bearing headless/trust gate: a headless run ignores project resources unless a trust decision exists for it. If the resolved harness is `pi` and headless execution is in scope for this configuration, report this gate explicitly and offer, **in this order**:
    1. **Default: a per-directory entry in `~/.pi/agent/trust.json`, scoped to this project's canonical path only** (a trust-configuration write, not a credential — permitted) — or point at the interactive `/trust` step to write the same scoped entry.
    2. **Only if the developer explicitly asks for it**: `defaultProjectTrust: "always"` in `~/.pi/agent/settings.json` — state plainly that this trusts every project pi opens headlessly on this machine, not just this one, before writing it.
@@ -128,12 +111,10 @@ HARNESS CONFIGURED:
 ├── Harness:     [pi | opencode | claude-code]
 ├── Fitness:     [Declared and compatible | No tech/automation.md declaration — zero-config path]
 ├── Installed:   [version observed | installed on yes: <version> | declined — HALTed] (pi: vs minimum 0.86.1)
-├── pi-subagents: [n/a — not requested | confirmed <version> | installed <version> (<scope>) | drift <installed> vs pinned <version> — unverified] (pi only)
 ├── Auth:        [Ready — <path> | Missing — <what to obtain, and CI-viability>]
 ├── Config:      [file written/confirmed]
 ├── Skills:      [already discovered — no write | path added: <entry>]
 ├── Context:     [no action needed | reduced variant emitted: <path>]
-├── Model policy: [class → provider mapping reported | tech/automation.md has no ## Model Policy — none applied]
 ├── Headless:    [n/a | trust gate reported — <action>] (pi only)
 └── Status:      [Configured | Already configured (unchanged) | HALTed — <reason>]
 ```
@@ -144,9 +125,9 @@ HARNESS CONFIGURED:
 - **Harness not among the project's declared supported harnesses** (Step 2.3) — before any write.
 - **Harness cannot satisfy a project-required access path** (Step 2.4) — before any write, e.g. MCP required and `pi` (no MCP by design) requested.
 - **Harness not installed on this machine** (Step 3.2) — reported as an environment fact, not a project error; for `pi`, only after the developer declined the proposed install (Step 3.3).
-- **An install the developer approved failed** (Step 3.3, Step 3b) — the command's own error, nothing retried.
+- **An install the developer approved failed** (Step 3.3) — the command's own error, nothing retried.
 
-None of these HALTs follow a configuration write — fitness (Step 2) and presence (Step 3) are both checked before Step 5 provisions anything. The only writes before Step 5 are the `pi` / `pi-subagents` installs the developer explicitly approved.
+None of these HALTs follow a configuration write — fitness (Step 2) and presence (Step 3) are both checked before Step 5 provisions anything. The only writes before Step 5 are the `pi` install the developer explicitly approved.
 
 ## Composition Interface
 
@@ -162,7 +143,7 @@ When invoked **independently**:
 ## Edge Cases
 
 - **Developer carries a personal global config** (e.g. `~/.pi/agent/AGENTS.md`, opencode's `~/.config/opencode/AGENTS.md`): report that it brings context the project does not control (each guide states this); this skill neither reads nor modifies it.
-- **`tech/automation.md` exists but has no `## Harness`/`## Model Policy` heading**: treated identically to the file being absent (zero-configuration path) — presence of the file alone does not turn on fitness-checking; presence of the specific heading does.
+- **`tech/automation.md` exists but has no `## Harness` heading**: treated identically to the file being absent (zero-configuration path) — presence of the file alone does not turn on fitness-checking; presence of the specific heading does.
 - **Multiple harnesses configured over time**: each run configures exactly one harness (the resolved `$harness`); running again with a different value configures that one too — this skill does not deduplicate or reconcile across harnesses, and a project's `## Harness` list is not a limit on how many a developer configures, only on which ones the project accepts as supported.
 
 ## Graceful Degradation
@@ -177,4 +158,4 @@ See [graceful degradation](../../../.pair/knowledge/guidelines/technical-standar
 
 - **Credentials never pass through this skill (the hard constraint)**: it reads readiness, never a value; it reports what is missing and how a human obtains it. Rationale: pi persists sessions as JSONL and shares them via `/share` — a token that entered a session's context is a token that can leave the machine through that channel.
 - **Adding a harness is one markdown file and zero skill changes** (Business Rule 4): a new `<name>.md` guide following the fixed index is immediately resolvable by `$harness: <name>` — nothing in this file's algorithm names a harness by special case.
-- This skill provisions configuration and reports readiness; it installs nothing without an explicit yes, and the only things it can install are `pi` (Step 3.3) and, on request, `pi-subagents` at the pinned version (Step 3b) — every other harness's binary is verified and HALTed on (Step 3.2). It does not perform the functional smoke run (that is the separate smoke scenario in `scripts/smoke-tests/`).
+- This skill provisions configuration and reports readiness; it installs nothing without an explicit yes, and the only thing it can install is `pi` (Step 3.3) — every other harness's binary is verified and HALTed on (Step 3.2). It does not perform the functional smoke run (that is the separate smoke scenario in `scripts/smoke-tests/`).

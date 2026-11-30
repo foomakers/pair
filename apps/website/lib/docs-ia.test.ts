@@ -65,10 +65,8 @@ const SPINE = [
   'process-lifecycle/refinement-workflow.mdx',
   'process-lifecycle/delivery-workflow.mdx',
   'process-lifecycle/shipped-workflows.mdx',
-  'process-lifecycle/delivery-cycle.mdx',
   'process-lifecycle/lifecycle-modes.mdx',
   'process-lifecycle/skill-layers.mdx',
-  'process-lifecycle/tag-driven-automation.mdx',
 ]
 
 describe('AC53: Process Lifecycle is a 5-part spine under the process-lifecycle slug', () => {
@@ -93,16 +91,14 @@ describe('AC53: Process Lifecycle is a 5-part spine under the process-lifecycle 
     expect(exists('customization')).toBe(false)
   })
 
-  it('spine order: overview, phases, refinement, delivery + in depth, modes, layers, tags', () => {
+  it('spine order: overview, phases, refinement, delivery + in depth, modes, layers', () => {
     expect(meta('process-lifecycle/meta.json')).toEqual([
       'phases',
       'refinement-workflow',
       'delivery-workflow',
       'shipped-workflows',
-      'delivery-cycle',
       'lifecycle-modes',
       'skill-layers',
-      'tag-driven-automation',
     ])
     expect(meta('process-lifecycle/phases/meta.json')).toEqual([
       'induction',
@@ -287,17 +283,7 @@ describe('AC57: Concepts lists itself; glossary; reference moves', () => {
 
   it('glossary exists and the spine links it at first use', () => {
     const glossary = read('concepts/glossary.mdx')
-    for (const term of [
-      'card',
-      'macrostate',
-      'harness',
-      'engine',
-      'seal',
-      'handoff',
-      'ADL',
-      'realization',
-      'escalation',
-    ])
+    for (const term of ['card', 'macrostate', 'harness', 'engine', 'ADL', 'escalation'])
       expect(glossary, `glossary lacks "${term}"`).toMatch(new RegExp(`^##+ .*\\b${term}\\b`, 'mi'))
     for (const page of [
       'process-lifecycle/index.mdx',
@@ -312,41 +298,14 @@ describe('AC57: Concepts lists itself; glossary; reference moves', () => {
     expect(exists('reference/cli/workflows.mdx')).toBe(false)
     expect(read('reference/cli/examples.mdx')).toMatch(/^## Monorepo/m)
     expect(exists('reference/batch-engine.mdx')).toBe(false)
-    const internals = read('contributing/batch-engine-internals.mdx')
-    expect(meta('contributing/meta.json')).toContain('batch-engine-internals')
-    expect(internals).not.toMatch(/US-\d+/)
-    expect(internals).not.toMatch(/\bS1[12]\b/)
-    expect(internals).toMatch(/^## Related/m)
+    expect(exists('contributing/batch-engine-internals.mdx')).toBe(false)
+    expect(meta('contributing/meta.json')).not.toContain('batch-engine-internals')
   })
 })
 
 describe('AC58: factual contradictions fixed', () => {
-  it('fresh-card stage order agrees between the guide and the workflow page', () => {
-    const order = 'implement → verify → merge'
-    expect(read('guides/deliver-a-card.mdx')).toContain(order)
-    expect(read('process-lifecycle/delivery-workflow.mdx')).toContain(order)
-    expect(read('guides/deliver-a-card.mdx')).not.toContain('prepare, validate, implement, verify')
-  })
-
   it('iteration uses Ready, not the legacy Refined state', () => {
     expect(read('process-lifecycle/phases/iteration.mdx')).not.toMatch(/\bRefined\b/)
-  })
-
-  it('automation vocabulary: Autonomy is canonical, Eligibility and Auto-Advance only as legacy', () => {
-    const exempt = new Set([
-      'migrations/v0.4-to-v0.5.mdx',
-      'reference/cli/commands.mdx', // the `run` flag reference names the legacy section it still honours
-    ])
-    const offenders: string[] = []
-    for (const page of allPages()) {
-      if (exempt.has(page)) continue
-      for (const line of read(page).split('\n')) {
-        if (/## (Eligibility|Auto-Advance)/.test(line) && !/legacy/i.test(line))
-          offenders.push(`${page}: ${line.trim()}`)
-      }
-    }
-    expect(offenders).toEqual([])
-    expect(read('process-lifecycle/tag-driven-automation.mdx')).toContain('`## Autonomy`')
   })
 
   it('Windows support is stated the same way everywhere', () => {

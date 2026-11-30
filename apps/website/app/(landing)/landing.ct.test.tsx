@@ -142,15 +142,13 @@ test('renders the delivery workflow with independent review, seals and resumable
 })
 
 // AC-8: Risk tiers and gates
-test('renders the risk tiers section linking to tag-driven automation', async ({ mount }) => {
+test('renders the risk tiers section linking to tag-driven gates', async ({ mount }) => {
   const component = await mount(<HomePage />)
   const section = component.locator('section[aria-label="Risk tiers and gates"]')
   await expect(section).toBeVisible()
   await expect(section).toContainText('risk tier')
   await expect(section).toContainText('human')
-  await expect(
-    section.locator('a[href="/docs/process-lifecycle/tag-driven-automation"]'),
-  ).toBeVisible()
+  await expect(section.locator('a[href="/docs/concepts/tag-driven-gates"]')).toBeVisible()
 })
 
 // AC-9: audience tracks reroute

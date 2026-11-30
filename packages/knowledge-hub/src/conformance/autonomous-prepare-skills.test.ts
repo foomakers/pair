@@ -197,23 +197,3 @@ describe('r0-3 — plan-tasks runs on the Draft card the autonomous prepare phas
     })
   }
 })
-
-describe('r0-2 / r0-4 — the in-session cycle passes the mapped Ready state and its attendance to `complete`', () => {
-  const CYCLE: Array<readonly [string, string]> = [
-    ['dataset', join(__dirname, '../../dataset/.skills/workflow/cycle/SKILL.md')],
-    ['installed', join(INSTALLED, 'pair-workflow-cycle', 'SKILL.md')],
-  ]
-  for (const [label, path] of CYCLE) {
-    const completeLines = read(path)
-      .split('\n')
-      .filter(l => /cycle-prepare\.mjs"? complete\b/.test(l))
-    it(`${label} — [r1g1-s2] every \`cycle-prepare.mjs complete\` invocation passes --state`, () => {
-      expect(completeLines.length).toBeGreaterThan(0)
-      for (const l of completeLines) expect(l).toMatch(/--state\s/)
-    })
-    it(`${label} — [r1g1-s3] every \`cycle-prepare.mjs complete\` invocation passes --attended`, () => {
-      expect(completeLines.length).toBeGreaterThan(0)
-      for (const l of completeLines) expect(l).toMatch(/--attended\s/)
-    })
-  }
-})

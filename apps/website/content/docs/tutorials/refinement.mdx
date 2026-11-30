@@ -15,7 +15,7 @@ description: Take one user story from Draft to Ready, grill sync, refine, plan t
 
 Then the skill writes Given-When-Then acceptance criteria, the technical analysis, a [classification](/docs/reference/quality-model) and a size, and moves the card toward Ready. Detail: [Iteration](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
 
-**With pair-cli:** `pair-cli run --card 88 --prepare never --until ready` refines alone and stops before implementation. **With `/pair-assistant` (optional, Claude Code):** ask it to set the `prepare` gate ([how to ask](/docs/reference/pair-assistant#how-to-ask)); the run itself is pair-cli.
+**With pair-cli:** `pair-cli run refinement --card 88` refines alone and stops at Ready, before implementation.
 
 ## 2. Plan tasks
 
@@ -32,7 +32,7 @@ Two sections on the card record what the interview could not settle:
 - **Assumptions**: a question, the answer the AI chose, and what would overturn it. Skim them; reject any you disagree with.
 - **Open Questions**: unresolved items. Resolve or accept each before delivery.
 
-When the `prepare` gate lets pair refine alone ([autonomy](/docs/tutorials/automated-development#autonomy-until-gates-escalation)), these sections are your review surface.
+When `pair-cli run refinement` refines alone, these sections are your review surface.
 
 ## What you have
 

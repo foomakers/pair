@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted — **amends [ADR-017](adr-017-automation-loop-pair-loop-over-atom.md)** §4 (the `pair-loop` skill's Realization rule) and retires one of its stated limitations ("No portable unattended loop"). ADR-017 §1 (`pair-next` as a frozen atom), §2 (`implement-batch` as the batch engine), §3 (context isolation as an architectural invariant) and §6 (`tech/automation.md` as the policy home) are **left intact** and are not restated here.
+Superseded by [ADR-031](adr-031-workflows-package-and-hosts.md).
+
+Previous status: Accepted — **amends [ADR-017](adr-017-automation-loop-pair-loop-over-atom.md)** §4 (the `pair-loop` skill's Realization rule) and retires one of its stated limitations ("No portable unattended loop"). ADR-017 §1 (`pair-next` as a frozen atom), §2 (`implement-batch` as the batch engine), §3 (context isolation as an architectural invariant) and §6 (`tech/automation.md` as the policy home) are **left intact** and are not restated here.
 
 > Numbering note: `adr-018` is claimed by two files already merged; `019` stays free for whichever of them renumbers. This ADR takes the next number above the highest in use.
 

@@ -83,3 +83,5 @@ export async function prepareReplayHead(
     throw new Error('replay-worktree: fast-forward did not reach the replay head')
   await clean()
 }
+
+export { sessionWorktree } from './session'

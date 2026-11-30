@@ -4,7 +4,7 @@ import { createRequire } from 'module'
 import { existsSync } from 'fs'
 import type { FileSystemService } from '@pair/content-ops'
 import { extractRegistries, type Config } from '#registry'
-import type { CardReadiness } from './cycle-scripts'
+export type CardReadiness = 'draft' | 'refined-no-breakdown' | 'ready'
 
 /** The CLI reads the installed pair-next authority; the source path is for source-level unit tests. */
 const SOURCE_SCRIPT = resolve(

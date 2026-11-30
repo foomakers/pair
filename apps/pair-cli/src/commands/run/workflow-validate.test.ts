@@ -398,11 +398,11 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
   it('recognizes a GitHub card-comment host without a GitHub executable (#728 AC-8)', async () => {
     const hosted = disk.mkdtempSync(join(tmpdir(), 'pair-comment-validation-'))
     const skills = join(hosted, '.claude', 'skills')
-    const cycle = '../../../../../.claude/skills/pair-workflow-cycle'
+    const cycle = '../../../../../.claude/skills/pair-capability-workflow'
     try {
       disk.mkdirSync(join(skills, 'pair-process-implement'), { recursive: true })
       disk.writeFileSync(join(skills, 'pair-process-implement', 'SKILL.md'), '# Implement')
-      disk.symlinkSync(join(__dirname, cycle), join(skills, 'pair-workflow-cycle'))
+      disk.symlinkSync(join(__dirname, cycle), join(skills, 'pair-capability-workflow'))
       disk.writeFileSync(join(hosted, 'commented.yaml'), commented)
       vi.stubEnv('PAIR_GH_BIN', join(hosted, 'no-github-executable'))
 
