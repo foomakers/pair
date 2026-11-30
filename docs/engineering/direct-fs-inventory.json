@@ -169,22 +169,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/card-interrupt.test.ts",
-      "hash": "5532499d7b02aeed941a925263466f234d27863c05190f9f276ecea498e5f4dd",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 3
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/card-interrupt.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/card-lock.test.ts",
       "hash": "316ed9292e5c94c5c9a5cbb041fb305672865abb5bfe71c4e3a8a2b9a88910d0",
       "dependencies": [
@@ -297,38 +281,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/early-signal-601.test.ts",
-      "hash": "17434c630c1e99da319c6bd0a53da88ac33a8d158fe5ed9fa517d363422eeff9",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 10
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/early-signal-601.test.ts",
-      "reason": "Real subprocess and filesystem integration fixture.",
-      "decision": "Keep this exact execution boundary covered by the host recovery regression tests.",
-      "testCategory": "real subprocess and lock integration"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/host-entry-cli-601.test.ts",
-      "hash": "4343a7c5f673b2a39240e71e4ee0220f1147c90cd21cf53deb5b65096e4e9f20",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 12
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/host-entry-cli-601.test.ts",
-      "reason": "Real subprocess and filesystem integration fixture.",
-      "decision": "Keep this exact execution boundary covered by the host recovery regression tests.",
-      "testCategory": "real subprocess and lock integration"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/host-pm-recovery.test.ts",
       "hash": "a482b284a671c983e17655a893b7b76e375dd2fff2a4d342f5e92950b5b6c53a",
       "dependencies": [
@@ -343,22 +295,6 @@
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/host-process.test.ts",
-      "hash": "e6c8dac9f0c1639751bf40d197e2e35db9e95bf3cbf6a5f308995167295897ea",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 4
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/host-process.test.ts",
-      "reason": "Real subprocess and filesystem integration fixture.",
-      "decision": "Keep this exact execution boundary covered by the host recovery regression tests.",
-      "testCategory": "real subprocess and lock integration"
     },
     {
       "path": "apps/pair-cli/src/commands/run/host-recovery-cli.test.ts",
@@ -409,22 +345,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/live-guard-597.test.ts",
-      "hash": "d07613e0fffbd8acca1823100103b3a818b35f0674781a75cd93e7fbd296c67b",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 1
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/live-guard-597.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/main-checkout.ts",
       "hash": "",
       "dependencies": [
@@ -447,22 +367,6 @@
       "reason": "Resolves the main checkout from a worktree and runs its setup command; git layout and process launch require the OS.",
       "decision": "Moved unchanged from the removed delivery-cycle run-context (#710).",
       "testCategory": "real-process"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/nested-host-signal-601.test.ts",
-      "hash": "1bef9c5a12a9217333be48e8de5c78166848269cfad8b59cce93e730daab81c4",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/nested-host-signal-601.test.ts",
-      "reason": "Real subprocess and filesystem integration fixture.",
-      "decision": "Keep this exact execution boundary covered by the host recovery regression tests.",
-      "testCategory": "real subprocess and lock integration"
     },
     {
       "path": "apps/pair-cli/src/commands/run/profile-caveat-docs.test.ts",
