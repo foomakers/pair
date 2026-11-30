@@ -284,7 +284,7 @@ async function evaluateLoopPrompt(
   context: LoopPromptContext,
 ): Promise<boolean> {
   const { prompt, ...evidence } = context
-  if (host.id === 'session')
+  if (host.id === 'session' || host.id === 'claude-workflow')
     throw new Error('loop-condition: run prompt conditions with pair-cli run')
   const message = [
     'Evaluate the workflow condition from the supplied data. Do not take any actions.',

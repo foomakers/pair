@@ -86,8 +86,14 @@ export function sessionRun(main: string, runId: string): RunDirectory {
   return { dir: join(main, '.pair/working/runs', runId), files: sessionFiles }
 }
 
-type StartInput = { workflow: string; card: string; engine: string; config?: string | undefined }
-type OpenInput = { runId: string; engine: string } | StartInput
+type Wrapper = { host?: 'claude-workflow' | undefined }
+type StartInput = Wrapper & {
+  workflow: string
+  card: string
+  engine: string
+  config?: string | undefined
+}
+type OpenInput = (Wrapper & { runId: string; engine: string }) | StartInput
 type Definition = ReturnType<typeof workflowDefinition>
 
 function atWorktree(project: Project, worktree: string | undefined): Project {
@@ -259,7 +265,7 @@ async function resumeSaved(
   const operation: Operation = (action, card, data) =>
     runWorkflowOperation(runHostProcess, () => scripts, project.main, { action, card, data })
   if (view.closed)
-    return finishSessionClosure(project.main, run, { card, state, workflow: saved }, operation)
+    return closeSession(project.main, run, { state, saved, host: input.host }, operation)
   checkSelection(project, scripts, view, { workflow: saved, configuration, run })
   const replay = await refreshReplayInputs({ workflow: saved, state }, operation)
   const worktree = await prepareSessionWorktree(project, scripts, card, view)
@@ -282,13 +288,16 @@ async function resumeSaved(
   return { ...resumed, card, worktree }
 }
 
-async function finishSessionClosure(
+type Closure = { state: RunStateFile; saved: Workflow } & Wrapper
+
+async function closeSession(
   main: string,
   run: RunDirectory,
-  { card, state, workflow }: { card: string; state: RunStateFile; workflow: Workflow },
+  { state, saved, host }: Closure,
   operation: Operation,
 ) {
-  const step = pendingMergeClosure(workflow, state)
+  const { card } = state
+  const step = pendingMergeClosure(saved, state)
   if (
     step === undefined ||
     (await operation('merge-resume', card, {
@@ -298,7 +307,7 @@ async function finishSessionClosure(
   )
     throw new Error(`card-closed: ${card}`)
   const result = await record(run, step.id, await workflowMerge(operation, main, true)(step), {
-    host: 'session',
+    host: host ?? 'session',
   })
   return {
     card,
@@ -312,7 +321,7 @@ async function finishSessionClosure(
 function withCardSessionLease<T>(
   main: string,
   run: RunDirectory,
-  input: { engine: string; card?: string } | { token: string },
+  input: { engine: string; card?: string; host?: 'claude-workflow' } | { token: string },
   command: Parameters<typeof withSessionLease<T>>[2],
 ): Promise<T> {
   const config = loadSessionProjectConfig(main)
@@ -349,7 +358,11 @@ export async function openSession(project: Project, input: OpenInput) {
   return withCardSessionLease(
     project.main,
     run,
-    { engine: input.engine, ...('card' in input && { card: input.card }) },
+    {
+      engine: input.engine,
+      ...(input.host !== undefined && { host: input.host }),
+      ...('card' in input && { card: input.card }),
+    },
     async lease => {
       const opened =
         'card' in input && definition !== undefined && !hasState()
@@ -475,7 +488,7 @@ function sessionTelemetry(
   const steps = addressedSteps(workflow)
   const { engine } = lease
   return telemetryWriter(run, {
-    host: 'session',
+    host: lease.host ?? 'session',
     settings(id) {
       const step = steps.find(candidate => candidate.id === id)
       const effort =
@@ -758,12 +771,11 @@ async function advanceSession(
   let target: ApprovalTarget | undefined
   let runningOnHost = false
   const host = sessionHost(project, run, {
-    onPark: approval => {
-      target = approval
-    },
+    onPark: approval => (target = approval),
     reply: sessionReply(input),
     worktree: lease.worktree,
     steps,
+    host: lease.host,
   })
   host.report = sessionReporter(events, () => runningOnHost)
   const canStart = (step: StepLaunch) =>
@@ -887,6 +899,7 @@ export async function recordSession(
     const host = sessionHost(project, run, {
       steps,
       worktree: lease.worktree,
+      host: lease.host,
     })
     const observed = observeRun(run)
     const writer = sessionTelemetry(observed, workflow, config, lease)

@@ -94,7 +94,7 @@ export const TELEMETRY_FILE = 'telemetry.jsonl'
 /** `skipped`: the step's `when` did not match when it was about to start; it produces no outputs. */
 export type StepState = 'pending' | 'running' | 'skipped' | 'exhausted' | StepStatus
 export type RunState = 'running' | 'done' | 'failed' | 'parked'
-export type RunHost = 'pair-run' | 'session'
+export type RunHost = 'pair-run' | 'session' | 'claude-workflow'
 /** A held card ends the current invocation while the stored run remains resumable. */
 export type RunEndStatus = Exclude<RunState, 'running'> | 'skipped'
 
