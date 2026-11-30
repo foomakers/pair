@@ -116,17 +116,17 @@ export function sessionDefaultSkill(project: Project, name: string): string | un
   )
 }
 
-export function cycleScripts(project: Project): string {
+export function workflowScripts(project: Project): string {
   const candidates = [
-    ...installedSkillPaths(project, 'pair-workflow-cycle').map(dir => join(dir, 'scripts')),
-    resolve(project.scriptDir, '../../../workflow/cycle/scripts'),
+    project.scriptDir,
+    ...installedSkillPaths(project, 'pair-capability-workflow').map(dir => join(dir, 'scripts')),
   ]
   const scripts = candidates.find(dir =>
-    ['cycle-state.mjs', 'cycle-dispatch.mjs'].every(file => isFile(join(dir, file))),
+    ['workflow-facts.mjs', 'worktree.mjs'].every(file => isFile(join(dir, file))),
   )
   if (scripts === undefined)
     throw new Error(
-      'skill-missing: declare the installed skills target in pair.config.json or install pair-workflow-cycle',
+      'skill-missing: declare the installed skills target in pair.config.json or install pair-capability-workflow',
     )
   return scripts
 }
@@ -181,7 +181,7 @@ export function workflowDefinition(project: Project, name: string, engine?: stri
     gateTargets: Object.keys(readGateTargets(adoption)),
     launchInputs: ['card'],
     isSafeText,
-    canCommentOnCard: () => canCommentOnCard(() => cycleScripts(project), project.main),
+    canCommentOnCard: () => canCommentOnCard(() => workflowScripts(project), project.main),
     availableWorkflows: directories(project, 'workflows').flatMap(({ directory }) =>
       yamlFiles(directory).map(workflowName),
     ),

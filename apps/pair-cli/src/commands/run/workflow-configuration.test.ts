@@ -724,7 +724,8 @@ describe('#707 T-3 workflow tier selection (AC-1, AC-2)', () => {
       '.pair/adoption/tech/way-of-working.md',
       `${REGISTRY}\n## State Mapping\n\nOptional. Add a table if the board uses different names.\n`,
     )
-    write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Host bridge fixture')
+    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Host bridge fixture')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
     write(
       'pair.config.json',
       JSON.stringify({
@@ -735,12 +736,12 @@ describe('#707 T-3 workflow tier selection (AC-1, AC-2)', () => {
     const card = { ...cardWithLabels(['risk:red']), boardState: 'In Progress' }
     vi.spyOn(hostProcess, 'runHostProcess').mockImplementation(async (bin, [script, ...args]) => {
       const available: Record<string, unknown> = {
-        'workflow-cards --cards 627': { cards: [card] },
-        'workflow-card --story 627': card,
+        'workflow-cards  {"cards":"627"}': { cards: [card] },
+        'workflow-card 627': card,
       }
       const command = args.join(' ')
       const result =
-        bin === process.execPath && script?.endsWith('cycle-state.mjs')
+        bin === process.execPath && script?.endsWith('workflow-facts.mjs')
           ? available[command]
           : undefined
       return result === undefined
@@ -813,7 +814,8 @@ describe('#723 T-6 assignment configuration (AC-7, AC-9)', () => {
         'alias: judge\n    assign: unassign',
       ),
     )
-    write('.claude/skills/pair-workflow-cycle/SKILL.md', '# Host bridge fixture')
+    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Host bridge fixture')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
     vi.spyOn(hostProcess, 'runHostProcess').mockImplementation(async (bin, args) => {
       if (bin === 'sh') return { status: 0, stdout: '', stderr: '' }
       const [, operation, , raw] = args

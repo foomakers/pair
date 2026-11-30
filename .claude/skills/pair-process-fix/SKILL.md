@@ -11,11 +11,7 @@ Resolve the findings of a review on one pull request, inside the story's worktre
 
 **Headless execution (single owner: `.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/headless-stage-execution.md`)** — this step runs headless: never leave a command in the background and never end your turn while a command runs (a gate, a push with a pre-push hook): use the maximum tool timeout, poll to completion in the same turn, and ALWAYS end with the structured result below.
 
-## Process Profile
-
 <!-- process-step: id=fix -->
-
-Executable form of the **`fix`** step. No how-to guide: the step exists only as a skill. A **direct** invocation while a step is disabled by the project's profile warns and asks for confirmation; a **composed** one never prompts — it degrades exactly as a step that is not installed. No section ⇒ no-op. See [process-profile gate](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/process-profile-gate.md).
 
 ## Arguments
 

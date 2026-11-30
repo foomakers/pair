@@ -3,7 +3,7 @@ import type { FileSystemService } from '@pair/content-ops'
 import { loadConfigWithOverrides } from '#config'
 import { declaredEngine } from '../run/run-context'
 import { DEFAULT_ENGINE_ID } from '../run/engines'
-import { mainCheckoutOrCwd } from '../run/cycle-wiring'
+import { mainCheckoutOrCwd } from '../run/main-checkout'
 import {
   resolveConfiguration,
   workflowTierErrors,

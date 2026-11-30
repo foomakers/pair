@@ -18,7 +18,7 @@ export function RiskTiersSection() {
           variant='outline'
           href={URLS.TAG_AUTOMATION}
           className='inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-2 text-sm'>
-          How tags drive automation
+          How tags drive quality gates
         </Button>
       </div>
     </section>

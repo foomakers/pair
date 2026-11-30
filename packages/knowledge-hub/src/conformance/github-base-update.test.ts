@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 // AC2 (#752): the GitHub producer must establish an effective policy for the
 // observed head and base before it can authorize alignment.
-const adapterPath = '../../dataset/.skills/workflow/cycle/scripts/host/github.mjs'
+const adapterPath = '../../dataset/.skills/capability/workflow/scripts/host/github.mjs'
 const githubAdapter = (await import(adapterPath)).default
 const head = 'a'.repeat(40)
 const base = 'b'.repeat(40)

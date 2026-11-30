@@ -15,11 +15,7 @@ Implement a user story by processing its tasks sequentially. Each task follows a
 
 **One PR per story:** the story lands on ONE branch with ONE PR; subsequent work on the story (further tasks/features) updates that same PR, never a new one unless a human explicitly requests it.
 
-## Process Profile
-
 <!-- process-step: id=implement -->
-
-Executable form of the **`implement`** step. A **direct** invocation while a step is disabled by the project's profile warns and asks for confirmation; a **composed** one never prompts — it degrades exactly as a step that is not installed. No section ⇒ no-op. See [process-profile gate](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/process-profile-gate.md).
 
 ## Composed Skills
 
@@ -73,7 +69,7 @@ The opening phase re-reads the checkpoint so an interrupted story resumes exactl
 
 ### Step 0.1b: Activate Story in PM Tool (NEVER SKIP)
 
-1. **Assign before board writes**, even when the story is already `In Progress`. Use the installed `pair-workflow-cycle` skill's script from the story repository: `node "<cycle-skill-dir>"/scripts/workflow-facts.mjs assign-card <card>`.
+1. **Assign before board writes**, even when the story is already `In Progress`. Use the installed `pair-capability-workflow` skill's script from the story repository: `node "<workflow-skill-dir>"/scripts/workflow-facts.mjs assign-card <card>`.
    - Omit the JSON argument when `$assignee` is omitted to claim an unassigned card for the authenticated runner.
    - Pass `'{"login":"<login>"}'` or `'{"assign":"@me"}'` as the last argument to override ownership. Replace `<login>` with the literal username, including `me` or `unassign` when that is the requested username. The adapter posts a comment naming the previous owners when it takes over.
    - Pass `'{"assign":"none"}'` to leave the current assignment untouched.

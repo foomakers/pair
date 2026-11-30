@@ -231,16 +231,4 @@ describe('PR title publication precedence', () => {
     expect(skill.replace(MISMATCH, 'read the title')).not.toContain(MISMATCH)
     expect(skill.replace(TEMPLATE_ONLY, '')).not.toContain(TEMPLATE_ONLY)
   })
-
-  it('direct publish-pr and the cycle share one title rule: implement-phase delegates PR publication', () => {
-    const phase = read(DATASET_SKILLS, 'workflow/implement-phase/SKILL.md')
-    const mirror = read(MIRROR, 'pair-workflow-implement-phase/SKILL.md')
-    for (const text of [phase, mirror]) {
-      expect(text).toContain('Publish the PR by invoking `$publishPr`. Do NOT hand-roll the PR')
-      expect(text).not.toMatch(/Naming & References/)
-      expect(text).not.toMatch(/PR title/i)
-    }
-    // the title rule lives only in publish-pr
-    expect(PUBLISH[0].skill).toContain('Naming & References')
-  })
 })

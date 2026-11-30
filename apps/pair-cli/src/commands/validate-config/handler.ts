@@ -3,7 +3,7 @@ import type { FileSystemService } from '@pair/content-ops'
 import { checkWorkflowTiers } from '@pair/workflows'
 import chalk from 'chalk'
 import { loadConfigWithOverrides, readEngineDeclaration, readRunDeclaration } from '#config'
-import { mainCheckoutOrCwd } from '../run/cycle-wiring'
+import { mainCheckoutOrCwd } from '../run/main-checkout'
 import { ENGINE_IDS } from '../run/engines'
 import { locateConfiguration } from '../run/workflow-configuration'
 import {
