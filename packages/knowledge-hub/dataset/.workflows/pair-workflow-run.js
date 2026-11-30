@@ -125,6 +125,14 @@ async function runCard(card) {
     return end(status, (opened.json.warnings ?? []).join('; ') || status)
   if (!isToken(lease)) return stopWith('failed', 'relay-failed: no lease', runId)
 
+  const why = (j, fallback) => {
+    const ev = (j.events ?? [])
+      .filter(e => e.state === 'failed' || e.state === 'blocked')
+      .map(e => `${e.step}: ${e.reason ?? e.summary ?? e.state}`)
+      .join('; ')
+    return j.held?.summary ?? j.blocked?.detail ?? (ev || fallback)
+  }
+
   for (;;) {
     const nx = await relay(`${tag} next`, `next ${runId} --lease ${lease}`)
     if (!nx) return stopWith('failed', 'relay-failed', runId)
@@ -132,7 +140,7 @@ async function runCard(card) {
     const { run, ready = [], approval } = nx.json
     if (approval) return end('parked', `needs-human: approval pending — resume in a session or with ${resumeCommand(card, runId)}`)
     if (run === 'done') return end('done')
-    if (run === 'failed' || run === 'parked') return end(run, nx.json.held?.summary ?? nx.json.reason ?? run)
+    if (run === 'failed' || run === 'parked') return end(run, why(nx.json, run))
     const human = ready.find(s => s.interactive === true)
     if (human) return end('parked', `needs-human: ${human.id} is interactive — resume in a session or with ${resumeCommand(card, runId)}`)
     const other = ready.find(s => (s.settings?.engine ?? ENGINE) !== ENGINE)

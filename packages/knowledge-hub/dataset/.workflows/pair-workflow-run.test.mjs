@@ -150,9 +150,9 @@ test('AC-7: another engine stops the card with pair run; an unsettable model run
 })
 
 test('AC-5: a failed run reports reason and resume command; a held card stops without launching', async () => {
-  const h = harness({ nexts: [{ run: 'failed', ready: [], reason: 'step s1 failed' }] })
+  const h = harness({ nexts: [{ run: 'failed', ready: [], events: [{ step: 's1', state: 'failed', summary: 'tests red' }] }] })
   const [failed] = (await run({ workflow: 'any-flow', card: '42' }, h.agent)).cards
-  assert.deepEqual([failed.state, failed.reason], ['failed', 'step s1 failed'])
+  assert.deepEqual([failed.state, failed.reason], ['failed', 's1: tests red'])
   assert.match(failed.resume, /--run-id run-42/)
 
   const held = harness({ nexts: [], relayReply: command => (command.includes(' start ') ? { exit: 1, stdout: '', stderr: '{"error":"run-locked: pid 9"}' } : undefined) })
