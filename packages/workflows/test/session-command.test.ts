@@ -1746,8 +1746,13 @@ it.each([
     write(codeState, JSON.stringify({ head, permission: 'write', merges: [{ pr }] }))
     write(`${backlog}/completed/${card}.md`, `# ${title}\n\n**Status**: Done\n`)
     rmSync(join(main, cardFile))
-    const opened = JSON.parse(successful(['resume', runId, '--engine', 'codex']))
+    const opened = JSON.parse(
+      successful(['resume', runId, '--engine', 'codex', '--host', 'claude-workflow']),
+    )
     expect(opened).toMatchObject({ status: 'complete' })
+    expect(JSON.parse(readRun('state.json'))).toMatchObject({
+      steps: { land: { host: 'claude-workflow' } },
+    })
     expect(existsSync(worktree)).toBe(false)
     expect(JSON.parse(readRun('steps/land/result.json'))).toMatchObject({
       status: 'ok',
