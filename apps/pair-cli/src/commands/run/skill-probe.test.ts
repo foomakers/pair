@@ -1,7 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { tmpdir } from 'node:os'
 import { join } from 'path'
-import { fileSystemService as disk, InMemoryFileSystemService } from '@pair/content-ops'
+import { InMemoryFileSystemService } from '@pair/content-ops'
 import type { Config } from '#registry'
 import {
   createSkillProbe,
@@ -9,6 +8,12 @@ import {
   workflowDefaultSkill,
   workflowSkillProbe,
 } from './skill-probe'
+
+// The engine inventory is a real stdio exchange with the engine binary; the exchange itself is covered by skill-probe.integration.test.ts.
+const inventory = vi.hoisted(() =>
+  vi.fn<(cwd: string, bin: string, args: readonly string[], messages: readonly object[]) => unknown>(),
+)
+vi.mock('@pair/workflows/worktree/inventory-process', () => ({ inventoryRequest: inventory }))
 
 const cwd = '/project'
 
@@ -36,23 +41,22 @@ function probe(files: string[], config: Config) {
   return createSkillProbe(fs, config, cwd)
 }
 
-function fakeEngine(engine: 'codex' | 'pi', script: string): string {
-  const root = disk.realpathSync(disk.mkdtempSync(join(tmpdir(), 'pair-skill-probe-')))
-  vi.stubEnv('PATH', root)
+/** Virtual project root whose engine answers the inventory request with `reply`; nothing touches the disk. */
+function fakeEngine(reply: unknown): string {
+  const root = '/engine-project'
+  vi.stubEnv('PATH', '')
   vi.stubEnv('HOME', join(root, 'home'))
   vi.stubEnv('CODEX_HOME', join(root, 'home/.codex'))
   vi.stubEnv('PI_CODING_AGENT_DIR', join(root, 'home/.pi/agent'))
-  const executable = join(root, engine)
-  disk.writeFileSync(
-    executable,
-    `#!${process.execPath}\nconst { createInterface } = require('node:readline');\n${script}`,
-  )
-  disk.chmodSync(executable, 0o755)
+  inventory.mockReturnValue(reply)
   return root
 }
 
 describe('createSkillProbe', () => {
-  afterEach(() => vi.unstubAllEnvs())
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    inventory.mockReset()
+  })
 
   // #674 AC-2/AC-3: availability belongs to the engine that will launch the step.
   it.each([
@@ -358,48 +362,38 @@ describe('createSkillProbe', () => {
 
   // #674 AC-2/AC-3: Pi applies selectors and resolves versioned Git packages itself.
   it('uses the offline Pi inventory for selected versioned package skills', () => {
-    const root = fakeEngine(
-      'pi',
-      `
-      if (!process.argv.includes('--offline') || !process.argv.includes('rpc')) process.exit(1);
-      createInterface({ input: process.stdin }).on('line', line => {
-        const { id, type } = JSON.parse(line);
-        if (type !== 'get_commands') process.exit(1);
-        const commands = ['selected', 'good-skill'].map(name => ({
-          name: 'skill:' + name, source: 'skill', sourceInfo: { scope: 'project' },
-        }));
-        commands.push({ name: 'skill:prompt-only', source: 'prompt' });
-        console.log(JSON.stringify({ id, type: 'response', command: type, success: true,
-          data: { commands } }));
-      });
-    `,
+    const root = fakeEngine({
+      type: 'response',
+      success: true,
+      data: {
+        commands: [
+          ...['selected', 'good-skill'].map(name => ({ name: `skill:${name}`, source: 'skill' })),
+          { name: 'skill:prompt-only', source: 'prompt' },
+        ],
+      },
+    })
+    const fs = new InMemoryFileSystemService(
+      {
+        [`${root}/.pi/settings.json`]: JSON.stringify({
+          packages: [
+            { source: 'npm:@example/tools@1.2.3', skills: ['skills/selected'] },
+            'git:github.com/example/tools@v2.0.0',
+          ],
+        }),
+        [`${root}/.pi/npm/node_modules/@example/tools/skills/selected/SKILL.md`]: '',
+        [`${root}/.pi/npm/node_modules/@example/tools/skills/excluded/SKILL.md`]: '',
+        [`${root}/.pi/git/github.com/example/tools/skills/good-skill/SKILL.md`]: '',
+      },
+      root,
+      root,
     )
-    try {
-      const fs = new InMemoryFileSystemService(
-        {
-          [`${root}/.pi/settings.json`]: JSON.stringify({
-            packages: [
-              { source: 'npm:@example/tools@1.2.3', skills: ['skills/selected'] },
-              'git:github.com/example/tools@v2.0.0',
-            ],
-          }),
-          [`${root}/.pi/npm/node_modules/@example/tools/skills/selected/SKILL.md`]: '',
-          [`${root}/.pi/npm/node_modules/@example/tools/skills/excluded/SKILL.md`]: '',
-          [`${root}/.pi/git/github.com/example/tools/skills/good-skill/SKILL.md`]: '',
-        },
-        root,
-        root,
-      )
-      const exists = createSkillProbe(fs, skillsConfig([]), root, true, 'pi')
-      expect(['selected', 'good-skill', 'excluded', 'prompt-only'].map(exists)).toEqual([
-        true,
-        true,
-        false,
-        false,
-      ])
-    } finally {
-      disk.rmSync(root, { recursive: true, force: true })
-    }
+    const exists = createSkillProbe(fs, skillsConfig([]), root, true, 'pi')
+    expect(['selected', 'good-skill', 'excluded', 'prompt-only'].map(exists)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ])
   })
 
   // #674 AC-2/AC-3: cached Codex plugins must be enabled for the launching project.
@@ -484,65 +478,45 @@ describe('createSkillProbe', () => {
 
   // #674 AC-2/AC-3: Codex reports exact names from active managed plugins.
   it('uses Codex inventory for the active managed plugin version', () => {
-    const root = fakeEngine(
-      'codex',
-      `
-      if (process.argv[2] !== 'app-server') process.exit(1);
-      createInterface({ input: process.stdin }).on('line', line => {
-        const { id, method, params } = JSON.parse(line);
-        if (method === 'initialize') console.log(JSON.stringify({ id, result: {} }));
-        if (method !== 'skills/list') return;
-        if (!params?.cwds?.includes(process.cwd())) process.exit(1);
-        const path = process.env.CODEX_HOME + '/plugins/cache/remote-market/tools/2.0.0/skills/';
-        const skills = [
-          { name: 'tools:Inspect', path: path + 'Inspect/SKILL.md', enabled: true,
-            pluginId: 'tools@remote-market' },
-          { name: 'tools:disabled', path: path + 'disabled/SKILL.md', enabled: false,
-            pluginId: 'tools@remote-market' },
-        ];
-        console.log(JSON.stringify({ id, result: { data: [{ cwd: process.cwd(), skills }] } }));
-      });
-    `,
+    const root = fakeEngine({
+      result: {
+        data: [
+          {
+            cwd: '/engine-project',
+            skills: [
+              { name: 'tools:Inspect', enabled: true, pluginId: 'tools@remote-market' },
+              { name: 'tools:disabled', enabled: false, pluginId: 'tools@remote-market' },
+            ],
+          },
+        ],
+      },
+    })
+    const codexHome = join(root, 'home/.codex')
+    const cache = join(codexHome, 'plugins/cache/remote-market/tools')
+    const fs = new InMemoryFileSystemService(
+      {
+        [`${codexHome}/config.toml`]: '[plugins."tools@remote-market"]\nenabled = true\n',
+        [`${cache}/2.0.0/skills/Inspect/SKILL.md`]: '',
+        [`${cache}/2.0.0/skills/disabled/SKILL.md`]: '',
+        [`${cache}/1.0.0/skills/stale/SKILL.md`]: '',
+      },
+      root,
+      root,
     )
-    try {
-      const codexHome = join(root, 'home/.codex')
-      const cache = join(codexHome, 'plugins/cache/remote-market/tools')
-      const fs = new InMemoryFileSystemService(
-        {
-          [`${codexHome}/config.toml`]: '[plugins."tools@remote-market"]\nenabled = true\n',
-          [`${cache}/2.0.0/skills/Inspect/SKILL.md`]: '',
-          [`${cache}/2.0.0/skills/disabled/SKILL.md`]: '',
-          [`${cache}/1.0.0/skills/stale/SKILL.md`]: '',
-        },
-        root,
-        root,
-      )
-      const exists = createSkillProbe(fs, skillsConfig([]), root, true, 'codex')
-      expect(
-        ['tools:Inspect', 'tools:inspect', 'tools:disabled', 'tools:stale'].map(exists),
-      ).toEqual([true, false, false, false])
-    } finally {
-      disk.rmSync(root, { recursive: true, force: true })
-    }
+    const exists = createSkillProbe(fs, skillsConfig([]), root, true, 'codex')
+    expect(
+      ['tools:Inspect', 'tools:inspect', 'tools:disabled', 'tools:stale'].map(exists),
+    ).toEqual([true, false, false, false])
   })
 
   // #674 AC-2/AC-5, R764-01: a registry target does not add to Codex's inventory.
   it.each(['.claude/skills', 'custom/skills', '.agents/skills'])(
     'rejects a registry-only skill in %s',
     target => {
-      const root = fakeEngine(
-        'codex',
-        `
-      createInterface({ input: process.stdin }).on('line', line => {
-        const { id, method } = JSON.parse(line);
-        if (method === 'initialize') console.log(JSON.stringify({ id, result: {} }));
-        if (method === 'skills/list') console.log(JSON.stringify({ id, result: { data: [{
-          cwd: process.cwd(), skills: [{ name: 'control', enabled: true }],
-        }] } }));
-      });
-    `,
-      )
-      try {
+      const root = fakeEngine({
+        result: { data: [{ cwd: '/engine-project', skills: [{ name: 'control', enabled: true }] }] },
+      })
+      {
         const fs = new InMemoryFileSystemService(
           {
             [`${root}/${target}/registry-only/SKILL.md`]: '',
@@ -554,8 +528,6 @@ describe('createSkillProbe', () => {
         const exists = workflowSkillProbe(fs, skillsConfig([target]), root, 'codex')
         expect(exists('control')).toBe(true)
         expect(exists('registry-only')).toBe(false)
-      } finally {
-        disk.rmSync(root, { recursive: true, force: true })
       }
     },
   )

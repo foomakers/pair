@@ -9,6 +9,10 @@ import {
 } from '@pair/content-ops'
 import { runCli } from '../../cli'
 
+const inventory = vi.hoisted(() =>
+  vi.fn<(cwd: string, bin: string, args: readonly string[], messages: readonly object[]) => unknown>(),
+)
+
 const project = '/validation-project'
 const workflow = `version: 1
 name: validation
@@ -98,57 +102,37 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
   })
 
   it('R764-07 (#674 AC-2/5): validates with the configured Codex runner and its literal arguments', async () => {
-    const root = disk.mkdtempSync(join(tmpdir(), 'pair-runner-validation-'))
-    const inventory = (name: string) => `
-      require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
-        const { id, method } = JSON.parse(line);
-        const result = method === 'skills/list'
-          ? { data: [{ skills: [{ name: ${JSON.stringify(name)}, enabled: true }] }] }
-          : {};
-        if (id !== undefined) console.log(JSON.stringify({ id, result }));
-      });
-    `
-    try {
-      vi.stubEnv('PATH', root)
-      const fallback = join(root, 'codex')
-      disk.writeFileSync(fallback, `#!${process.execPath}\n${inventory('default-skill')}`)
-      disk.chmodSync(fallback, 0o755)
-      const runner = join(root, 'custom-runner.cjs')
-      disk.writeFileSync(
-        runner,
-        `if (process.argv[2] !== 'custom profile' || process.argv[3] !== 'app-server')
-           process.exit(1);
-         ${inventory('runner-skill')}`,
-      )
-      fs = new InMemoryFileSystemService(
-        {
-          [join(root, 'pair.config.json')]: JSON.stringify({
-            run: {
-              defaults: { engine: 'codex' },
-              agents: { codex: { command: process.execPath, args: [runner, 'custom profile'] } },
-            },
-          }),
-          ...Object.fromEntries(
-            ['runner-skill', 'default-skill'].map(skill => [
-              join(root, `${skill}.yaml`),
-              `version: 1\nname: ${skill}\nsteps:\n  build: { kind: generic, skill: ${skill} }\n`,
-            ]),
-          ),
-        },
-        root,
-        root,
-      )
+    const root = '/runner-validation'
+    // Engine inventory boundary: only the configured runner (its literal arguments) reports `runner-skill`.
+    inventory.mockImplementation((_cwd, bin, args) =>
+      bin === process.execPath && args.includes('custom profile')
+        ? { result: { data: [{ skills: [{ name: 'runner-skill', enabled: true }] }] } }
+        : undefined,
+    )
+    fs = new InMemoryFileSystemService(
+      {
+        [join(root, 'pair.config.json')]: JSON.stringify({
+          run: {
+            defaults: { engine: 'codex' },
+            agents: { codex: { command: process.execPath, args: ['runner.cjs', 'custom profile'] } },
+          },
+        }),
+        ...Object.fromEntries(
+          ['runner-skill', 'default-skill'].map(skill => [
+            join(root, `${skill}.yaml`),
+            `version: 1\nname: ${skill}\nsteps:\n  build: { kind: generic, skill: ${skill} }\n`,
+          ]),
+        ),
+      },
+      root,
+      root,
+    )
 
-      await validate('./runner-skill.yaml')
-      expect(process.exitCode ?? 0, lines.join('\n')).toBe(0)
-      await validate('./default-skill.yaml')
-      expect(process.exitCode).toBe(1)
-      expect(lines.join('\n')).toContain(
-        "steps.build.skill: skill 'default-skill' is not installed",
-      )
-    } finally {
-      disk.rmSync(root, { recursive: true, force: true })
-    }
+    await validate('./runner-skill.yaml')
+    expect(process.exitCode ?? 0, lines.join('\n')).toBe(0)
+    await validate('./default-skill.yaml')
+    expect(process.exitCode).toBe(1)
+    expect(lines.join('\n')).toContain("steps.build.skill: skill 'default-skill' is not installed")
   })
 
   it.each([
@@ -419,3 +403,12 @@ describe('pair workflow validate (#728 AC-15, AC-16)', () => {
     }
   })
 })
+
+// The test cwd is an in-memory path with no git repository: the lookup falls back to cwd (own cases in main-checkout.test.ts).
+vi.mock('./main-checkout', async importOriginal => ({
+  ...(await importOriginal<typeof import('./main-checkout')>()),
+  mainCheckoutOrCwd: (cwd: string) => cwd,
+}))
+
+// The engine inventory is a real stdio exchange with the engine binary (skill-probe.integration.test.ts covers it).
+vi.mock('@pair/workflows/worktree/inventory-process', () => ({ inventoryRequest: inventory }))
