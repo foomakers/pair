@@ -6,7 +6,7 @@
 
 ## Status
 
-Active
+Closed by #742 T-6 (manifest removed; retained cases run in the integration/e2e lanes; obsolete per-copy host-recovery cases deleted with their scripts)
 
 ## Category
 

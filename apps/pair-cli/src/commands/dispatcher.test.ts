@@ -11,6 +11,9 @@ import type {
 } from './index'
 import type { KbInfoCommandConfig } from './kb-info/parser'
 
+// Git boundary: the test doubles have no repository behind them.
+vi.mock('./run/main-checkout', () => ({ mainCheckoutOrCwd: (cwd: string) => cwd }))
+
 /**
  * #186: config forwarding from dispatch context to handlers
  *

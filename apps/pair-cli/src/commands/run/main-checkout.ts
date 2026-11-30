@@ -2,6 +2,25 @@ import { execFileSync, spawn, spawnSync } from 'child_process'
 import { existsSync, readFileSync, realpathSync } from 'fs'
 import { dirname, isAbsolute, join } from 'path'
 
+/** External boundary of the main-checkout lookup: git, the disk (symlinks) and the repository probe. */
+export type CheckoutIo = {
+  git: (at: string, ...args: string[]) => string
+  realpath: (path: string) => string
+  isRepository: (cwd: string) => boolean
+}
+
+const realIo: CheckoutIo = {
+  git: (at, ...args) =>
+    execFileSync('git', args, {
+      cwd: at,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim(),
+  realpath: realpathSync,
+  isRepository: cwd =>
+    spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd, stdio: 'ignore' }).status === 0,
+}
+
 /**
  * The repository's MAIN checkout — never the directory the command happened to run in.
  *
@@ -13,14 +32,9 @@ import { dirname, isAbsolute, join } from 'path'
  *
  * `--git-common-dir` is the one answer that is the same from every worktree of a repository.
  */
-export function mainCheckout(cwd: string): string {
+export function mainCheckout(cwd: string, io: CheckoutIo = realIo): string {
+  const { git, realpath: realpathSync } = io
   try {
-    const git = (at: string, ...args: string[]) =>
-      execFileSync('git', args, {
-        cwd: at,
-        encoding: 'utf-8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      }).trim()
     const common = realpathSync(git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
     const dir = realpathSync(git(cwd, 'rev-parse', '--absolute-git-dir'))
     if (dir === common) return realpathSync(git(cwd, 'rev-parse', '--show-toplevel'))
@@ -47,12 +61,11 @@ export function mainCheckout(cwd: string): string {
 }
 
 /** `cwd` is often a test double with no git repository behind it: the policy read falls back to `cwd` itself. */
-export function mainCheckoutOrCwd(cwd: string): string {
+export function mainCheckoutOrCwd(cwd: string, io: CheckoutIo = realIo): string {
   try {
-    return mainCheckout(cwd)
+    return mainCheckout(cwd, io)
   } catch (error) {
-    if (spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd, stdio: 'ignore' }).status === 0)
-      throw error
+    if (io.isRepository(cwd)) throw error
     return cwd
   }
 }

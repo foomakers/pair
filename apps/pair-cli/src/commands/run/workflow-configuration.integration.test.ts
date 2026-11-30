@@ -1110,3 +1110,22 @@ describe('the shipped configurations (AC-8)', () => {
     },
   )
 })
+
+// The test cwd is an in-memory path with no git repository: the lookup falls back to cwd (own cases in main-checkout.test.ts).
+vi.mock('./main-checkout', async importOriginal => ({
+  ...(await importOriginal<typeof import('./main-checkout')>()),
+  mainCheckoutOrCwd: (cwd: string) => cwd,
+}))
+
+// Gate commands (`true`/`false`) run through the host-process boundary, faked; every other host command stays real until its cases move to the integration lane.
+vi.mock('./host-process', async importOriginal => {
+  const actual = await importOriginal<typeof import('./host-process')>()
+  const { fakeHostProcess } = await import('../../test-utils/fake-host-process.js')
+  return {
+    ...actual,
+    runHostProcess: (bin: string, args: readonly string[], ...rest: unknown[]) =>
+      bin === 'sh' && args[0] === '-c'
+        ? fakeHostProcess(bin, args)
+        : (actual.runHostProcess as (...a: unknown[]) => unknown)(bin, args, ...rest),
+  }
+})

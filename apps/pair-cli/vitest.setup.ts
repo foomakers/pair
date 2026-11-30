@@ -1,5 +1,6 @@
 import chalk from 'chalk'
-import { beforeEach } from 'vitest'
+import { afterEach, beforeEach } from 'vitest'
+import { installUnitBoundaryGuard } from './src/test-utils/unit-boundary-guard'
 
 /**
  * The KB cache root is overridable with `PAIR_KB_CACHE_DIR` (US-395). Suites that assert
@@ -24,3 +25,17 @@ beforeEach(() => {
  * them. A test that genuinely exercises colouring sets its own level.
  */
 chalk.level = 0
+
+/**
+ * Module lane = no real subprocess, fs write or network. Installed per test (not at load) so the
+ * runner and fixtures keep working; real-boundary cases live in *.integration/e2e lanes.
+ */
+let restoreGuard: (() => void) | undefined
+beforeEach(() => {
+  if (process.env['PAIR_TEST_LANE'] && process.env['PAIR_TEST_LANE'] !== 'module') return
+  restoreGuard = installUnitBoundaryGuard()
+})
+afterEach(() => {
+  restoreGuard?.()
+  restoreGuard = undefined
+})

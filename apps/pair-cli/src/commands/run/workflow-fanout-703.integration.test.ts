@@ -240,3 +240,9 @@ steps:
     expect(state.steps['refine/second'].state).toBe('ok')
   }
 })
+
+// The test cwd is an in-memory path with no git repository: the lookup falls back to cwd (own cases in main-checkout.test.ts).
+vi.mock('./main-checkout', async importOriginal => ({
+  ...(await importOriginal<typeof import('./main-checkout')>()),
+  mainCheckoutOrCwd: (cwd: string) => cwd,
+}))

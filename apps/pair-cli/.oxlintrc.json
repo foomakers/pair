@@ -19,7 +19,7 @@
   ],
   "overrides": [
     {
-      "files": ["src/commands/run/workflow-host.test.ts"],
+      "files": ["src/commands/run/workflow-host.integration.test.ts"],
       "rules": {
         "legacy-typescript/ban-ts-comment": [
           "error",
