@@ -367,7 +367,6 @@ test('smoke: all developer journey pages return 200', async ({ page }) => {
     { url: '/docs/process-lifecycle/phases/execution', title: 'Execution' },
     { url: '/docs/process-lifecycle/phases', title: 'Phases' },
     { url: '/docs/process-lifecycle/lifecycle-modes', title: 'Lifecycle modes' },
-    { url: '/docs/process-lifecycle/tag-driven-automation', title: 'Tag-driven automation' },
   ]
   for (const { url, title } of pages) {
     const response = await page.goto(url)
@@ -915,7 +914,6 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/guides',
     '/docs/guides/adopt-existing-repo',
     '/docs/guides/assess-security-cost-coupling',
-    '/docs/guides/autonomy-and-profiles',
     '/docs/guides/card-states',
     '/docs/guides/classify-risk',
     '/docs/guides/configure-harness',
@@ -927,13 +925,11 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/guides/deliver-many-cards',
     '/docs/guides/delivery-metrics',
     '/docs/guides/external-kb',
-    '/docs/guides/hooks-and-severities',
     '/docs/guides/install-via-marketplace',
     '/docs/guides/join-a-pair-project',
     '/docs/guides/monorepo-rules',
     '/docs/guides/quality-gates',
     '/docs/guides/review-identity',
-    '/docs/guides/tag-automation',
     '/docs/guides/update-kb',
     '/docs/integrations',
     '/docs/integrations/adding-a-harness',
@@ -965,7 +961,6 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/process-lifecycle/phases/strategic-planning',
     '/docs/process-lifecycle/refinement-workflow',
     '/docs/process-lifecycle/skill-layers',
-    '/docs/process-lifecycle/tag-driven-automation',
     '/docs/reference',
     '/docs/reference/adoption-settings',
     '/docs/reference/cli/commands',

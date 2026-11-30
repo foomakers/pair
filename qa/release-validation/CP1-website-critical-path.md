@@ -264,7 +264,7 @@
 - Process lifecycle section: 4 phases (Induction, Strategic planning, Iteration, Execution), link to `/docs/process-lifecycle`
 - Three modes section: Assisted, Supervised, Autonomous, each with a steering wheel icon and an automation-level bar (1, 2, 3 of 3 filled); "Choose your mode" link to `/docs/process-lifecycle/lifecycle-modes`
 - Delivery section: Implement, Verify, Fix inside a seal, Resume anywhere; link to `/docs/process-lifecycle/delivery-workflow`
-- Risk tiers section present, link to `/docs/process-lifecycle/tag-driven-automation`
+- Risk tiers section present, link to `/docs/concepts/tag-driven-gates`
 - All links return HTTP 200
 
 ---

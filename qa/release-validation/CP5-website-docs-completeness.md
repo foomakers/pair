@@ -48,7 +48,7 @@
 - `$BASE_URL/docs/concepts/skills`
 - `$BASE_URL/docs/concepts/tag-driven-gates`
 
-**Process Lifecycle** (12 pages):
+**Process Lifecycle** (11 pages):
 
 - `$BASE_URL/docs/process-lifecycle`
 - `$BASE_URL/docs/process-lifecycle/delivery-workflow`
@@ -61,7 +61,6 @@
 - `$BASE_URL/docs/process-lifecycle/phases/strategic-planning`
 - `$BASE_URL/docs/process-lifecycle/refinement-workflow`
 - `$BASE_URL/docs/process-lifecycle/skill-layers`
-- `$BASE_URL/docs/process-lifecycle/tag-driven-automation`
 
 **Integrations** (10 pages):
 
@@ -119,12 +118,11 @@
 - `$BASE_URL/docs/support/general-faq`
 - `$BASE_URL/docs/support/troubleshooting`
 
-**Guides** (23 pages):
+**Guides** (20 pages):
 
 - `$BASE_URL/docs/guides`
 - `$BASE_URL/docs/guides/adopt-existing-repo`
 - `$BASE_URL/docs/guides/assess-security-cost-coupling`
-- `$BASE_URL/docs/guides/autonomy-and-profiles`
 - `$BASE_URL/docs/guides/card-states`
 - `$BASE_URL/docs/guides/classify-risk`
 - `$BASE_URL/docs/guides/configure-harness`
@@ -136,13 +134,11 @@
 - `$BASE_URL/docs/guides/run-workflow-in-session`
 - `$BASE_URL/docs/guides/delivery-metrics`
 - `$BASE_URL/docs/guides/external-kb`
-- `$BASE_URL/docs/guides/hooks-and-severities`
 - `$BASE_URL/docs/guides/install-via-marketplace`
 - `$BASE_URL/docs/guides/join-a-pair-project`
 - `$BASE_URL/docs/guides/monorepo-rules`
 - `$BASE_URL/docs/guides/quality-gates`
 - `$BASE_URL/docs/guides/review-identity`
-- `$BASE_URL/docs/guides/tag-automation`
 - `$BASE_URL/docs/guides/update-kb`
 
 **Tutorials** (10 pages):
@@ -170,13 +166,13 @@
 
 ### Expected Result
 
-- All 115 URLs return HTTP 200
+- All 111 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 115 pages
+- Total: 111 pages
 
 ---
 
@@ -230,3 +226,4 @@
 - #552 (increment 5a): added `developer-journey/skill-layers`, `refinement-workflow` and `delivery-workflow` (moved from Concepts), `tutorials/brainstorming` and `refinement`, `pm-tools/custom`; Concepts 14 → 13, Process Lifecycle +3, Tutorials +2, PM Tools 5 → 6.
 - #543: channel note (final-only / PR preview); MT-CP502 scoped to install/version snippets.
 - #552 (increment 6): MT-CP501 page count 114 → 113. Slug `developer-journey` → `process-lifecycle` with a `phases/` folder (+1 folder page, +`delivery-cycle` moved from Reference); Customization (7) dissolved into Guides (+5: `customize-for-your-team`, `join-a-pair-project`; `external-kb` merged), Reference (+3: `templates-catalog`, `cli/install-sources`, `cli/update-link`; `cli/workflows`, `delivery-cycle`, `batch-engine` removed) and Concepts (+2: `package-local-adoption`, `glossary`); Getting Started 6 → 5 (`quickstart-solo/team/org` → `choose-your-path`, +`verify`); Guides 21 → 21 (`adoption-checklist`, `release-tests` removed); Tutorials 8 → 10 (+`release-testing`, `share-ai-artifacts`); Contributing 7 → 8 (+`batch-engine-internals`).
+- #710 (delete the old delivery cycle): MT-CP501 page count 115 → 111 — removed `/docs/guides/autonomy-and-profiles`, `/docs/guides/hooks-and-severities`, `/docs/guides/tag-automation` and `/docs/process-lifecycle/tag-driven-automation`.

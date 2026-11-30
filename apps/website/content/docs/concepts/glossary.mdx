@@ -1,6 +1,6 @@
 ---
 title: Glossary
-description: The words pair uses, defined once, card, macrostate, tier, gate, harness, engine, realization, stage, handoff, seal, escalation, ADR, ADL, DDR, bridge file, registry, adoption file, Knowledge Base.
+description: The words pair uses, defined once, card, macrostate, tier, gate, harness, engine, escalation, ADR, ADL, DDR, bridge file, registry, adoption file, Knowledge Base.
 ---
 
 Every term is defined here once and linked from its first use in the [Process Lifecycle](/docs/process-lifecycle). Terms are grouped by what they describe.
@@ -9,7 +9,7 @@ Every term is defined here once and linked from its first use in the [Process Li
 
 ### Card
 
-Any work item on your board: an initiative, an epic, a story or a task. pair says "card" when the kind does not matter, for example "the delivery cycle drives one card".
+Any work item on your board: an initiative, an epic, a story or a task. pair says "card" when the kind does not matter, for example "the delivery workflow runs one card".
 
 ### Initiative, epic, story, task
 
@@ -31,7 +31,7 @@ A `/pair-capability-grill` interview: one question at a time, always with a reco
 
 ### Risk tier
 
-The green, yellow or red level the quality model derives from a story's classification matrix. It decides which gates run, how much review a PR needs and what automation may pick up. See [Tag-driven quality gates](/docs/concepts/tag-driven-gates).
+The green, yellow or red level the quality model derives from a story's classification matrix. It decides which gates run, how much review a PR needs and what review and merge require. See [Tag-driven quality gates](/docs/concepts/tag-driven-gates).
 
 ### Risk tag
 
@@ -43,41 +43,21 @@ A workflow step of kind `classify` runs classification on a card, or on a PR dif
 
 ### Gate
 
-A check that must pass before a PR moves on: lint, type check, build, unit tests and so on, scaled by tier. Also the three autonomy gates below.
-
-### Autonomy gates
-
-`until`, `prepare` and `merge` in `## Autonomy` of `tech/automation.md`. They decide how far a card goes without a human: how far the cycle runs, who refines a Draft card, whether a review-approved card merges. See [Adoption settings](/docs/reference/adoption-settings#techautomationmd).
+A check that must pass before a PR moves on: lint, type check, build, unit tests and so on, scaled by tier.
 
 ### Escalation
 
-What happens when a `hold-when` gate condition fires or a budget is spent: the card stops as `escalated`, one comment on it names the reason, and a human takes over. The PR stays open.
+What happens when a step's `escalate` rule stops the run (a step failed, is blocked or needs a decision): the run parks, the reason is reported, and a human takes over. Resume it after resolving the cause.
 
 ## Delivery mechanics
 
 ### Lifecycle modes
 
-Who drives the process. **Assisted**: pair guides you through every phase with AI, one skill at a time. **Supervised**: pair automates one card from start to finish. **Autonomous**: pair watches the backlog and applies the whole process to every card matching a criterion you set (for example all `risk:green` or all UI cards). They mirror driving automation levels 2, 3 and 4. See [Lifecycle modes](/docs/process-lifecycle/lifecycle-modes).
-
-### Stage
-
-One judgment inside the delivery cycle: `implement`, `verify`, `prepare`, `validate`, `green` or `merge`. Each is a skill dispatched to a fresh agent. See [Delivery workflow](/docs/process-lifecycle/delivery-workflow).
-
-### Handoff
-
-The file a stage writes under the run directory when it finishes. The next stage reads it; a cycle resumes from its first incomplete handoff. State is files, not conversation memory.
-
-### Seal
-
-The commit that fixes a remediation round's failing tests as a contract. After the seal, the fixer may change production code but not a byte of the sealed tests; verification checks the bytes.
-
-### Realization
-
-One of the three ways to drive the cycle: the in-session coordinator (`/pair-workflow-cycle`), the console driver (`pair-cli run`) or the Claude Code parallel batch. Same rules, different dispatcher. See [Delivery workflow](/docs/process-lifecycle/delivery-workflow).
+Who drives the process. **Assisted**: pair guides you through every phase with AI, one skill at a time. **Supervised**: pair automates one card from start to finish. **Autonomous**: pair applies a workflow to every card a selection picks (for example the children of a root card, or cards with a given label). They mirror driving automation levels 2, 3 and 4. See [Lifecycle modes](/docs/process-lifecycle/lifecycle-modes).
 
 ### Run directory
 
-`.pair/working/runs/<run>/<card>/`, where a cycle keeps its handoffs and log. Never loaded as context unless a skill asks for it.
+`.pair/working/runs/<run>/<card>/`, where a workflow run keeps its state. Never loaded as context unless a skill asks for it.
 
 ## Tools
 
@@ -91,7 +71,7 @@ A process `pair-cli run` can drive one iteration at a time without a human: `cla
 
 ### Workflow configuration tier
 
-A `pair.config.json` entry that selects a YAML workflow configuration by card label. It replaces legacy profile `byTier` selection for YAML workflows. See [Workflow configurations](/docs/reference/configuration#workflow-configurations-workflows).
+A `pair.config.json` entry that selects a YAML workflow configuration by card label. See [Workflow configurations](/docs/reference/configuration#workflow-configurations-workflows).
 
 ### Bridge file
 

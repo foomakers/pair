@@ -39,7 +39,7 @@ You do not need to memorize the sequence. Run `/pair-next` at any point: pair re
 
 ## The risk-driven thread
 
-Every story carries a **risk tier**, and the tier decides how much gate, review and merge ceremony its pull request gets. It enters at refinement (`/pair-capability-classify` writes the matrix and, when the project projects tags, the `risk:*` tag), is copied onto the PR by `publish-pr`, scales the pre-merge gate and the review, and filters what [tag-driven automation](/docs/process-lifecycle/tag-driven-automation) may pick up. Review may raise a tier, never lower it. The model lives in [Tag-driven quality gates](/docs/concepts/tag-driven-gates) and the [Quality model](/docs/reference/quality-model); switching it on is a guide: [Classify stories and use risk tags](/docs/guides/classify-risk).
+Every story carries a **risk tier**, and the tier decides how much gate, review and merge ceremony its pull request gets. It enters at refinement (`/pair-capability-classify` writes the matrix and, when the project projects tags, the `risk:*` tag), is copied onto the PR by `publish-pr`, scales the pre-merge gate and the review. Review may raise a tier, never lower it. The model lives in [Tag-driven quality gates](/docs/concepts/tag-driven-gates) and the [Quality model](/docs/reference/quality-model); switching it on is a guide: [Classify stories and use risk tags](/docs/guides/classify-risk).
 
 ## What to read next
 

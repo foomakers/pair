@@ -22,10 +22,7 @@
     "create-workflow",
     "run-workflow-in-session",
     "deliver-a-card",
-    "autonomy-and-profiles",
-    "hooks-and-severities",
     "deliver-many-cards",
-    "tag-automation",
     "delivery-metrics"
   ]
 }

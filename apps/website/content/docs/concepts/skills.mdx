@@ -20,7 +20,7 @@ When a developer invokes a skill (for example `/pair-process-implement`), the AI
 
 ## Skill Categories
 
-pair organizes skills into families: [process](#process-skills) and [capability](#capability-skills) skills, [workflow](#workflow-skills) skills, [loop and batch entry points](#loop-and-batch-entry-points), and one [plugin skill](#plugin-skill).
+pair organizes skills into families: [process](#process-skills) and [capability](#capability-skills) skills, [workflow](#workflow-skills) skills, and one [plugin skill](#plugin-skill).
 
 ### Process Skills
 
@@ -55,41 +55,13 @@ Capability skills perform specific, reusable operations. They are invoked indepe
 
 ### Workflow Skills
 
-Workflow skills are the **stages of the [delivery workflow](/docs/process-lifecycle/delivery-workflow)**. A stage skill does one stage of one card (one role, one handoff) and is dispatched by the coordinator or the batch engine, never suggested by `/pair-next`. You normally invoke only the coordinator.
+`/pair-workflow-run <workflow> --card <id>` runs a named [YAML workflow](/docs/process-lifecycle/delivery-workflow) on a card inside your session, or resumes a saved run by id. The same workflows run from a shell with `pair-cli run <workflow>`. `/pair-capability-workflow` creates and explains workflows.
 
-| Skill | Role |
-|-------|------|
-| `/pair-workflow-cycle` | coordinator: drives one card through the stages |
-| `/pair-workflow-contract-phase` | stage: fresh acceptance contract |
-| `/pair-workflow-implement-phase` | stage: implement and open the PR |
-| `/pair-workflow-red-spec` | stage: write the failing test of a finding |
-| `/pair-workflow-red-verify` | stage: validate and seal that test |
-| `/pair-workflow-green-fix` | stage: fix above the seal |
-| `/pair-workflow-review-phase` | stage: independent verification of the PR head |
-
-Detail: [Delivery workflow](/docs/process-lifecycle/delivery-workflow), [Skills Catalog](/docs/reference/skills-catalog#workflow-skills). How the layers stack: [Skill layers](/docs/process-lifecycle/skill-layers).
-
-### Loop and Batch Entry Points
-
-`pair-implement-batch` dispatches five subagents installed in `.claude/agents/`:
-
-| Subagent | Role |
-|----------|------|
-| `pair-implementer` | implements and publishes |
-| `pair-fix-test-author` | writes a finding's failing test |
-| `pair-contract-generator` | prepares the acceptance contract |
-| `pair-red-contract-verifier` | validates and seals it |
-| `pair-reviewer` | verifies the PR head |
-
-See [Delivery workflow](/docs/process-lifecycle/delivery-workflow).
+Detail: [Skills Catalog](/docs/reference/skills-catalog#workflow-skills). How the layers stack: [Skill layers](/docs/process-lifecycle/skill-layers).
 
 ### Plugin Skill
 
 `/pair-assistant` is the single bootstrap skill the optional Claude Code plugin ships. The CLI never installs it into your project; it installs pair and configures it. See [Claude Code plugin & /pair-assistant](/docs/reference/pair-assistant).
-
-![Skill families and how they compose](/diagrams/skill-families.svg)
-
-*Figure: process skills compose capability skills, never the other way round; the workflow row on top only orchestrates.*
 
 ## Composition
 
@@ -107,7 +79,7 @@ And `/review` composes:
 - `/analyze-debt`: to analyze and report technical debt
 - `/record-decision`: if a decision needs recording
 
-Across families: process skills compose capability skills; `/pair-workflow-cycle` composes stage skills; `/pair-assistant` delegates to the project's skills.
+Across families: process skills compose capability skills; workflow steps run process skills; `/pair-assistant` delegates to the project's skills.
 
 This composition means complex processes are built from simple, tested parts. Each capability skill works the same whether invoked directly or composed by a process skill.
 
@@ -127,6 +99,6 @@ Skills are stored in `.skills/` within the KB and distributed to AI tool directo
 
 The canonical copy goes to `.claude/skills/`. Secondary targets receive symlinks, so all AI tools share the same skill definitions. The directory structure uses a flatten/prefix naming convention: `process/implement` becomes `pair-process-implement`.
 
-**What ships where.** `pair-cli install` and `update` write the process, capability, workflow and loop skills into `.claude/skills/`, the batch workflows into `.claude/workflows/` and the subagents into `.claude/agents/`. The [marketplace plugin](/docs/reference/pair-assistant#what-the-plugin-installs) ships only `/pair-assistant`.
+**What ships where.** `pair-cli install` and `update` write the process, capability and workflow skills into `.claude/skills/`. The [marketplace plugin](/docs/reference/pair-assistant#what-the-plugin-installs) ships only `/pair-assistant`.
 
 **Next:** [Adoption files](/docs/concepts/adoption-files), the decisions every skill reads first.
