@@ -24,8 +24,8 @@ const commands = {
   schema: { count: 0, flags: [] },
   kinds: { count: 0, flags: [] },
   ...diagnostics,
-  start: { count: 1, flags: ['card', 'engine', 'config'] },
-  resume: { count: 1, flags: ['engine'] },
+  start: { count: 1, flags: ['card', 'engine', 'config', 'host'] },
+  resume: { count: 1, flags: ['engine', 'host'] },
   next: { count: 1, flags: ['lease', 'answer', 'fallback-handoff'] },
   record: { count: 2, flags: ['lease', 'result', 'model', 'attempt', 'usage', 'session-id'] },
   renew: { count: 1, flags: ['lease'] },
@@ -35,6 +35,7 @@ const commands = {
 const options = {
   card: { type: 'string' },
   engine: { type: 'string' },
+  host: { type: 'string' },
   config: { type: 'string' },
   lease: { type: 'string' },
   answer: { type: 'string' },
@@ -58,6 +59,11 @@ const isDiagnostic = (command: Command): command is keyof typeof diagnostics =>
 function required(flag: string, value: string | undefined): string {
   if (value === undefined || value.trim() === '') throw new Error(`--${flag} is required`)
   return value
+}
+
+function hostOf(value: string | undefined): 'claude-workflow' | undefined {
+  if (value === undefined || value === 'claude-workflow') return value
+  throw new Error('--host must be claude-workflow')
 }
 
 function attemptNumber(value: string | undefined): number | undefined {
@@ -159,9 +165,14 @@ async function main([name = '', ...args]: string[]) {
       card: required('card', values.card),
       engine: required('engine', values.engine),
       config: values.config,
+      host: hostOf(values.host),
     })
   if (command === 'resume')
-    return openSession(project, { runId: target, engine: required('engine', values.engine) })
+    return openSession(project, {
+      runId: target,
+      engine: required('engine', values.engine),
+      host: hostOf(values.host),
+    })
 
   return operate(command, project, positionals, values)
 }
