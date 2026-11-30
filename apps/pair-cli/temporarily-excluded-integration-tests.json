@@ -1,7 +1,6 @@
 [
   "src/cli.epipe.test.ts",
   "src/commands/kb-info/version-resolver.integration.test.ts",
-  "src/commands/run/host-pm-recovery.test.ts",
   "src/commands/run/host-recovery-cli.test.ts",
   "src/commands/run/host-recovery.test.ts",
   "src/commands/run/interrupt-group.test.ts",
