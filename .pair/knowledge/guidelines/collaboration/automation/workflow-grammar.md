@@ -47,6 +47,7 @@ steps:
 | `prompt-at` | `before`, `with` or `after`. | `after`. | Agent steps that declare a prompt. | `prompt-at: before` |
 | `args` | Map of argument names to short plain-text values. | Absent. | Agent steps. | `args: { spec: docs/spec.md, mode: strict }` |
 | `when` | Object with card filters (`has`, `lacks`, `status`, `assignee`) or an earlier `output` and an `is` list. | Run unconditionally. | Executable steps other than a loop's `until` child. A mismatch skips the step. | `when: { output: implement.status, is: [failed] }` |
+| `each` | `cards`. | Absent. | A top-level step after a step that returns `cards`; refused inside a `loop`. The host runs the step, or the included workflow, once per produced Draft story, each as its own run through the batch scheduler. Epics and non-Draft cards are `not-applicable`; no cards skips the step. | `each: cards` |
 | `uses` | String naming an included workflow. | Absent. | A typed or generic include call. The included steps replace the call in file order. | `uses: shared` |
 | `with` | Object of kind-specific options. | Empty object and kind defaults. | Executable steps. On an include, options apply to the selected output step of the same kind. | `with: { question: 'Merge this PR?' }` |
 | `gates` | List of gate keys, `target:<name>` values or project-owned `command:<shell line>` entries. | Empty. | Post-success checks for executable steps. On `gate`, it supplies the gate's commands and takes precedence over `with.gates`. | `gates: [target:increment]` |

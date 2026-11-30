@@ -29,6 +29,7 @@ import {
   faultsOf,
   observeRun,
   flushOutcomes,
+  openFanoutRun,
   recoverTerminalFaults,
   telemetryWriter,
   recordSupervisor,
@@ -142,7 +143,7 @@ import {
 } from './workflow-source'
 import { acquireRunLock } from './run-lock'
 import { acquireCardLock } from './card-lock'
-import type { BatchOutcome } from './workflow-batch'
+import { scheduleWorkflowCards, type BatchOutcome } from './workflow-batch'
 import {
   matchesWorkflowCard,
   selectionBoardError,
@@ -1800,6 +1801,154 @@ function trackedCheckpoint(
   }
 }
 
+type FanoutContext = { config: RunCommandConfig; opened: Opened; services: Services }
+
+function fanoutEligible(card: WorkflowCard, done: boolean): boolean {
+  return (
+    done ||
+    (!card.closed &&
+      card.status === 'Draft' &&
+      card.labels.some(label => label.toLowerCase() === 'user story'))
+  )
+}
+
+function fanoutCardError(card: WorkflowCard | undefined): string | undefined {
+  if (card === undefined) return 'card missing'
+  if (card.error || card.boardError) return card.error ?? card.boardError
+  if (
+    !card.closed &&
+    card.labels.some(label => label.toLowerCase() === 'user story') &&
+    !card.status
+  )
+    return 'card status unavailable'
+  return undefined
+}
+
+async function fanoutSelect(
+  { opened, services }: FanoutContext,
+  step: StepLaunch,
+  run: RunDirectory,
+  selection: Awaited<ReturnType<typeof readWorkflowCards>>,
+) {
+  const found = new Map(selection.cards.map(card => [card.id, card]))
+  const prior = new Map<string, BatchOutcome>()
+  const selected: WorkflowCard[] = []
+  for (const id of step.each?.cards ?? []) {
+    const card = found.get(id)
+    const error = fanoutCardError(card)
+    if (error !== undefined || card === undefined) {
+      prior.set(id, { id, outcome: 'failed', reason: error ?? 'card missing' })
+      continue
+    }
+    const childDir = join(
+      opened.resolved.main,
+      '.pair/working/runs',
+      `${opened.resolved.workflow.name}-${id}`,
+    )
+    const done = completedRun(
+      { files: services.fs, dir: childDir },
+      { card: id, workflow: opened.resolved.workflow.name },
+    )
+    if (!fanoutEligible(card, done)) {
+      console.log(`  #${id}: not-applicable`)
+      continue
+    }
+    const child = await openFanoutRun(run, step, id)
+    selected.push(card)
+    if (completedRun(child, { card: id, workflow: opened.resolved.workflow.name }))
+      prior.set(id, { id, outcome: 'skipped', reason: 'workflow already complete' })
+  }
+  return { found, prior, selected }
+}
+
+async function fanoutDependencies(
+  selection: Awaited<ReturnType<typeof readWorkflowCards>>,
+  { selected, prior }: Awaited<ReturnType<typeof fanoutSelect>>,
+) {
+  if (!selection.readDependencies || !selected.length) return
+  const facts = new Map(
+    (await selection.readDependencies(selected.map(card => card.id))).map(row => [row.id, row]),
+  )
+  for (let i = 0; i < selected.length; i++) {
+    const card = selected[i]!
+    const dependency = facts.get(card.id)
+    if (!dependency || dependency.error)
+      prior.set(card.id, {
+        id: card.id,
+        outcome: 'failed',
+        reason: dependency?.error ?? 'dependency facts missing',
+      })
+    else selected[i] = { ...card, ...dependency }
+  }
+}
+
+async function fanoutLaunch(
+  { config, opened, services }: FanoutContext,
+  card: WorkflowCard,
+): Promise<BatchOutcome> {
+  let outcome: BatchOutcome | undefined
+  const exit = await handleWorkflowRun(
+    config,
+    {
+      ...opened.request,
+      card: card.id,
+      runId: `${opened.resolved.workflow.name}-${card.id}`,
+      restart: false,
+    },
+    services,
+    {
+      card,
+      releases: new Set(),
+      report: result => {
+        outcome = result
+      },
+    },
+  )
+  return outcome ?? { id: card.id, outcome: exit === 0 ? 'done' : 'failed' }
+}
+
+function fanoutOutcome(cards: BatchOutcome[], prior: Map<string, BatchOutcome>): StepResult {
+  if ([...prior.values()].some(result => result.outcome === 'failed'))
+    return { status: 'failed', reason: 'fanout-failed', summary: 'Some cards did not complete' }
+  if (
+    cards.some(
+      result =>
+        result.outcome === 'parked' ||
+        result.outcome === 'waiting' ||
+        result.skipReason === 'card-held',
+    )
+  )
+    return { status: 'needs-decision', reason: 'fanout-parked', summary: 'Some cards are waiting' }
+  return { status: 'ok', summary: 'Cards completed' }
+}
+
+async function fanoutCards(
+  context: FanoutContext,
+  step: StepLaunch,
+  run: RunDirectory,
+): Promise<StepResult> {
+  const { opened, services } = context
+  const selection = await (services.deps.workflow?.readSelection ?? readWorkflowCards)(
+    { fs: services.fs, ...opened.resolved },
+    { cards: step.each?.cards ?? [] },
+  )
+  const plan = await fanoutSelect(context, step, run, selection)
+  await fanoutDependencies(selection, plan)
+  const { found, prior, selected } = plan
+  const cards = await scheduleWorkflowCards(
+    selected,
+    {
+      limit: opened.request.parallel ?? opened.effective?.parallel ?? 1,
+      refreshDependencies: selection.readDependencies,
+    },
+    prior,
+    card => fanoutLaunch(context, card),
+  )
+  for (const result of [...cards, ...[...prior.values()].filter(result => !found.has(result.id))])
+    console.log(`  #${result.id}: ${result.outcome}`)
+  return fanoutOutcome(cards, prior)
+}
+
 function verifyCreditRecovery(outcome: RunOutcome): BatchOutcome['retryWhen'] {
   if (outcome.last?.reason !== ENGINE_CREDITS_EXHAUSTED) return undefined
   // A bounded, same-step launch checks availability without a separate engine invocation.
@@ -1897,6 +2046,7 @@ async function runOnConsole(
         style: resolved.engine.engine.skillInvocationStyle,
         isSafeText: isSafePromptText,
         parkInteractive: INTERACTIVE_PARK,
+        fanout: (step, run) => fanoutCards({ config, opened, services }, step, run),
         skillOf: step =>
           stepSkill(resolved, opened.effective, stepOf(resolved, step.id)) ?? step.uses,
         styleOf: id => ENGINES[engineIdOf(opened, id)].skillInvocationStyle,

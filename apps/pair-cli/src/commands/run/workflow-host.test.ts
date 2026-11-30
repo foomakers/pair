@@ -3019,6 +3019,23 @@ describe('skill and options of a step (AC-4, AC-5)', () => {
 })
 
 describe('headless interactive steps (#696 AC-2)', () => {
+  it('#703 AC-2: parks brainstorm and prints the session resume instruction', async () => {
+    write('.claude/skills/pair-process-brainstorm/SKILL.md', 'Brainstorm.')
+    write(
+      '.pair/adoption/tech/workflows/discovery.yaml',
+      `version: 1
+name: discovery
+steps:
+  discover: { kind: brainstorm }
+`,
+    )
+    expect(await run(['discovery'], {}, { runId: 'discovery-627' })).toBe(0)
+    expect(launched).toHaveLength(0)
+    expect(states('discovery-627')).toEqual({ discover: 'needs-decision' })
+    expect(lines.join('\n')).toMatch(/parked at step discover/)
+    expect(lines.join('\n')).toMatch(/resume[^\n]*pair-workflow-run[^\n]*\bdiscovery-627\b/i)
+  })
+
   it.each([
     {
       scenario: 'after an ordinary step',

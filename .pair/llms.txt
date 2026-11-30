@@ -350,6 +350,7 @@
 - [From autonomy policy to workflow steps](.pair/knowledge/guidelines/collaboration/automation/from-autonomy-policy-to-workflow-steps.md)
 - [GitHub Automation](.pair/knowledge/guidelines/collaboration/automation/github-automation.md)
 - [Configuration of a workflow run](.pair/knowledge/guidelines/collaboration/automation/workflow-configuration.md)
+- [Discovery workflow](.pair/knowledge/guidelines/collaboration/automation/workflow-discovery.md)
 - [Workflow grammar — version 1](.pair/knowledge/guidelines/collaboration/automation/workflow-grammar.md)
 - [Workflow step kinds](.pair/knowledge/guidelines/collaboration/automation/workflow-kinds.md)
 - [The `quick` workflow](.pair/knowledge/guidelines/collaboration/automation/workflow-quick.md)

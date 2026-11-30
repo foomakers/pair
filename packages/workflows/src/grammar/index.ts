@@ -16,6 +16,7 @@ export const KIND_NAMES = [
   'refine-story',
   'plan-tasks',
   'classify',
+  'brainstorm',
 ] as const
 export type KindName = (typeof KIND_NAMES)[number]
 
@@ -254,6 +255,7 @@ export const stepSchema: JsonSchema = {
       description:
         'Run this step in the session conversation. Headless runs park when they reach it. Defaults to the kind contract. Set it on loop children and included steps.',
     },
+    each: { enum: ['cards'], description: 'Run the step for each card from an earlier step.' },
     context: {
       enum: CONTEXT_MODES,
       description:
@@ -404,6 +406,7 @@ export const expandedStepSchema: JsonSchema = {
   properties: {
     ...stepSchema.properties,
     'assign-source': text,
+    'each-group': { type: 'string', pattern: expandedId },
     when: {
       ...whenSchema,
       properties: {
@@ -448,6 +451,9 @@ export interface Step {
   readonly skill?: string
   readonly args?: Readonly<Record<string, string>>
   readonly interactive?: boolean
+  readonly each?: 'cards'
+  /** Internal boundary of an expanded fan-out include. */
+  readonly 'each-group'?: string
   readonly context?: ContextMode
   readonly prompt?: string
   readonly 'prompt-at'?: PromptPosition
