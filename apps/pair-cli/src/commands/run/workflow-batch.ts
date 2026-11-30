@@ -21,7 +21,7 @@ import {
 } from '@pair/workflows'
 import { loadConfigWithOverrides } from '#config'
 import { MACROSTATES } from './card-readiness'
-import { mainCheckoutOrCwd } from './cycle-wiring'
+import { mainCheckoutOrCwd } from './main-checkout'
 import { isInterrupted, whileInterruptible } from './interrupt'
 import { runPool, type PoolInput } from './workflow-pool'
 import { availableWorkflowNames, checkWorkflow, locateWorkflow } from './workflow-source'

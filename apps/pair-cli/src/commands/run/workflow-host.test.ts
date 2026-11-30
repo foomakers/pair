@@ -39,8 +39,8 @@ vi.mock('#config/kb-resolver', () => ({
 }))
 vi.mock('./run-lock', () => ({ acquireRunLock: vi.fn() }))
 vi.mock('./host-process', () => ({ runHostProcess: vi.fn() }))
-vi.mock('./cycle-wiring', async importOriginal => ({
-  ...(await importOriginal<typeof import('./cycle-wiring')>()),
+vi.mock('./main-checkout', async importOriginal => ({
+  ...(await importOriginal<typeof import('./main-checkout')>()),
   mainCheckoutOrCwd: (cwd: string) => cwd,
 }))
 

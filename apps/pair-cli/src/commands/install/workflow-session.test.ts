@@ -6,7 +6,7 @@ import { fileSystemService } from '@pair/content-ops'
 import { handleInstallCommand } from './handler'
 import { handleRunCommand } from '../run/handler'
 import { parseRunCommand } from '../run/parser'
-import { resolveContext, takeCardLock } from '../run/run-context'
+import { acquireCardLock } from '../run/card-lock'
 import type { SpawnIterationInput } from '../run/spawn'
 import { handleUpdateCommand } from '../update/handler'
 
@@ -179,8 +179,10 @@ async function verifyCardExclusion(
     '.pair/adoption/tech/workflows/compete.yaml',
     'version: 1\nname: compete\nsteps:\n  notes: { kind: generic, skill: vendor-notes }\n',
   )
-  const bare = (cwd: string) =>
-    takeCardLock(resolveContext(parseRunCommand({ card, cwd }, []), fs, cwd, true), {}, card)
+  const bare = (_cwd: string) => {
+    const acquisition = acquireCardLock({ workingArea: join(root, workingArea), card })
+    return acquisition.kind === 'acquired' ? acquisition.lock : undefined
+  }
   const runIteration = vi.fn(async ({ onEvent }: SpawnIterationInput) => {
     onEvent?.({
       type: 'result',

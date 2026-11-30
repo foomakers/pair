@@ -171,7 +171,7 @@ import {
 } from './stream-reader'
 import { observeEngineEvent, type EngineObservation } from './telemetry'
 import { createConsoleSink, routeConsoleTo, type ConsoleSink } from './run-renderer'
-import { mainCheckoutOrCwd, runSetupCommand } from './cycle-wiring'
+import { mainCheckoutOrCwd, runSetupCommand } from './main-checkout'
 import { supervisorGateProcess } from './supervisor-gate-process'
 import { runHostProcess } from './host-process'
 import { workflowMerge } from './workflow-merge'
