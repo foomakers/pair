@@ -1,7 +1,15 @@
 import cp from 'node:child_process'
 import { syncBuiltinESMExports } from 'node:module'
 
-const SPAWNERS = ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'] as const
+const SPAWNERS = [
+  'spawn',
+  'spawnSync',
+  'exec',
+  'execSync',
+  'execFile',
+  'execFileSync',
+  'fork',
+] as const
 
 export class UnitBoundaryError extends Error {
   constructor(call: string) {
