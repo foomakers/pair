@@ -350,7 +350,7 @@ describe('the guarded mirrors are the ones this comparison is valid for (#393)',
     // in prose. `adoption` and `project-config` are seeded-then-owned (divergence is the point);
     // `skills` flattens, which makes the pipeline skip the skill-ref rewrite
     // for it (that pair is guarded by `skill-md-mirror`);
-    // `workflows` copies VERBATIM, so a byte-equality guard (`workflow-mirror.test.ts`) covers it.
+    // `workflows` copies VERBATIM, so no transform-equality guard applies.
     expect(REGISTRY_CONFIG.adoption!.behavior).toBe('add')
     expect(REGISTRY_CONFIG['project-config']!.behavior).toBe('add')
     expect(REGISTRY_CONFIG.skills!.flatten).toBe(true)

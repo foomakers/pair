@@ -41,7 +41,7 @@ Ubiquitous language scoped to this subdomain.
 | Loop | A step that repeats its steps until the one named in `until` returns ok, at most `max` times ([#641](https://github.com/foomakers/pair/issues/641)) |
 | Configuration | How a workflow runs: engine, model and effort per step, parallelism, telemetry. |
 | Run | One execution of a workflow on one card, with its own directory: frozen workflow copy, state, per-step handoff, telemetry ([#641](https://github.com/foomakers/pair/issues/641)) |
-| Host | What executes the steps a workflow declares ready: `pair run`, the in-session skill, or the Claude Workflow tool wrapper (`pair-workflow-run.js`, host `claude-workflow`). Replaces realization, coordinator, driver ([#641](https://github.com/foomakers/pair/issues/641)) |
+| Host | What executes the steps a workflow declares ready: `pair run`, the in-session skill, or the Claude Workflow tool wrapper (`pair-workflow-run.js`, host `claude-workflow`). |
 | Card | Any item on the board: initiative, epic or story. "Story" is used only for a story ([#641](https://github.com/foomakers/pair/issues/641)) |
 | Telemetry | The measurement of a run (duration, tokens, outcomes per step), written beside the run state and never needed to run. Owned by this subdomain; off unless the configuration turns it on ([#641](https://github.com/foomakers/pair/issues/641)) |
 
