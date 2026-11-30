@@ -495,10 +495,9 @@ describe('registry validation - targets', () => {
   })
 })
 
-it('does not register retired delivery workflows or agents', () => {
+it('does not register retired delivery agents', () => {
   const config = JSON.parse(
     fileSystemService.readFileSync(join(__dirname, '../../config.json')),
   ) as { asset_registries: Record<string, RegistryConfig> }
-  expect(config.asset_registries['workflows']).toBeUndefined()
   expect(config.asset_registries['agent-definitions']).toBeUndefined()
 })

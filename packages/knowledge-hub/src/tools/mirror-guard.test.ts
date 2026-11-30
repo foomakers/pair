@@ -349,10 +349,12 @@ describe('the guarded mirrors are the ones this comparison is valid for (#393)',
     // The excluded registries, and WHY each is excluded — asserted, not argued
     // in prose. `adoption` and `project-config` are seeded-then-owned (divergence is the point);
     // `skills` flattens, which makes the pipeline skip the skill-ref rewrite
-    // for it (that pair is guarded by `skill-md-mirror`).
+    // for it (that pair is guarded by `skill-md-mirror`);
+    // `workflows` copies VERBATIM, so a byte-equality guard (`workflow-mirror.test.ts`) covers it.
     expect(REGISTRY_CONFIG.adoption!.behavior).toBe('add')
     expect(REGISTRY_CONFIG['project-config']!.behavior).toBe('add')
     expect(REGISTRY_CONFIG.skills!.flatten).toBe(true)
+    expect(REGISTRY_CONFIG.workflows!.behavior).toBe('overwrite')
     // ...and every OTHER declared registry is guarded, so a new rewritten
     // registry cannot be added to config.json and silently stay unguarded.
     const guardedKeys = new Set(GUARDED_MIRRORS.map(m => m.key))
@@ -360,7 +362,7 @@ describe('the guarded mirrors are the ones this comparison is valid for (#393)',
       Object.keys(REGISTRY_CONFIG)
         .filter(k => !guardedKeys.has(k))
         .sort(),
-    ).toEqual(['adoption', 'project-config', 'skills'])
+    ).toEqual(['adoption', 'project-config', 'skills', 'workflows'])
   })
 
   it('guards the three .github agent files the github registry ships', () => {
