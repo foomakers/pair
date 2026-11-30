@@ -767,9 +767,7 @@ async function advanceSession(
   let target: ApprovalTarget | undefined
   let runningOnHost = false
   const host = sessionHost(project, run, {
-    onPark: approval => {
-      target = approval
-    },
+    onPark: approval => (target = approval),
     reply: sessionReply(input),
     worktree: lease.worktree,
     steps,
