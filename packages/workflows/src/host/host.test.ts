@@ -1042,3 +1042,46 @@ steps:
     )
   },
 )
+
+describe('#703 AC-4/AC-6: fan-out', () => {
+  const source = {
+    file: 'discovery-test.yaml',
+    text: `version: 1
+name: discovery-test
+steps:
+  discover: { kind: brainstorm }
+  refine: { kind: generic, skill: my-skill, each: cards }
+`,
+  }
+
+  it.each([
+    [['21', '22'], ['21', '22'], 'ok'],
+    [[], [], 'skipped'],
+  ] as const)(
+    'runs once per produced card, or skips an empty selection',
+    async (cards, expected, state) => {
+      const files = createMemoryFiles()
+      const launched: string[] = []
+      const host: WorkflowHost = {
+        files,
+        style: 'slash',
+        isSafeText: () => true,
+        readResultFacts: async () => ({
+          root: '627',
+          cards: cards.map(id => ({ id, ancestors: ['627'] })),
+        }),
+        launch: async step => {
+          if (step.kind === 'brainstorm')
+            return { final: fenced({ status: 'ok', summary: 'discovered', cards }) }
+          launched.push(String(step.inputs.card))
+          return { final: fenced({ status: 'ok', summary: 'refined' }) }
+        },
+      }
+      await start({ files, dir: DIR }, source, { card: '627' })
+
+      expect((await runSteps(host, DIR)).run).toBe('done')
+      expect(launched).toEqual(expected)
+      expect(statesOf(host).refine).toBe(state)
+    },
+  )
+})
