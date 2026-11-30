@@ -49,6 +49,12 @@ test('parseCardRef: opaque ids pass unchanged; traversal, separators, whitespace
   assert.throws(() => pm.readCard('../../etc/passwd'), e => e.kind === 'invalid-input')
 })
 
+test('#703 AC-3: initiative children include epics and epic children include stories', () => {
+  const { pm } = fixture()
+  assert.deepEqual(pm.childCards({ id: '01' }), [{ id: '01-01' }])
+  assert.deepEqual(pm.childCards({ id: '01-01' }).map(c => c.id).sort(), ['01-01-001', '01-01-002'])
+})
+
 test('readCard: body excludes state/labels/comments, fields follow the code-host --json dialect, the hash is stable across meta writes', () => {
   const { pm } = fixture()
   const v = pm.readCard('01-01-001', { fields: ['number', 'title', 'labels', 'state'] })

@@ -2,6 +2,7 @@ import type { KindName, Step } from '../grammar'
 import { violations } from '../schema'
 import { approval } from './approval'
 import { classify } from './classify'
+import { brainstorm } from './brainstorm'
 import { fix } from './fix'
 import { gate } from './gate'
 import { generic } from './generic'
@@ -32,6 +33,7 @@ export const kindByName: Readonly<Record<KindName, StepKind>> = {
   'refine-story': refineStory,
   'plan-tasks': planTasks,
   classify,
+  brainstorm,
 }
 
 /** Explicit names are literal. Only a kind default follows the installation's naming convention. */

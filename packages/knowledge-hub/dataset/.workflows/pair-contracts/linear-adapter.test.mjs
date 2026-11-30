@@ -38,8 +38,16 @@ function fake({ token = SECRET, limited = 0, wayOfWorking = WOW } = {}) {
     w.labels = [...w.labels.filter(l => l.name !== 'needs-review'), ...list]
     writeFileSync(world, JSON.stringify(w))
   }
-  return { pm, calls, issue, labels }
+  return { pm, calls, issue, labels, world }
 }
+
+test('#703 AC-3: childCards reads every Linear page', () => {
+  const { pm, world } = fake()
+  const data = JSON.parse(readFileSync(world, 'utf8'))
+  data.childPages = true
+  writeFileSync(world, JSON.stringify(data))
+  assert.deepEqual(pm.childCards({ id: 'ENG-1' }), [{ id: 'ENG-2' }, { id: 'ENG-3' }])
+})
 
 test('AC1: pm-tool linear binds linear.mjs on the PM side and github on the code side, with every PM method', () => {
   assert.ok(implementedHosts().includes('linear'))
