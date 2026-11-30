@@ -518,6 +518,7 @@ const approvalPrompt = ({ step, question, pr, head }: SessionApproval) => ({
 })
 
 const needsHost = (step: StepLaunch) =>
+  step.each !== undefined ||
   step.exhaustedFault !== undefined ||
   kindByName[step.kind].host === true ||
   step.pendingSuccess !== undefined ||

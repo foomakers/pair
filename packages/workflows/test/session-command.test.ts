@@ -2032,3 +2032,139 @@ it.each([
   expect(packet).toMatchObject({ id: 'refine', interactive })
   expect(packet?.message.includes('Execution mode: unattended.')).toBe(!interactive)
 })
+
+it('#703 AC-2: resumes a headless parked brainstorm in the conversation', async () => {
+  const text = `version: 1
+name: quick
+steps:
+  discover: { kind: brainstorm }
+`
+  write(workflowFile, text)
+  write('.claude/skills/pair-process-brainstorm/SKILL.md', 'Brainstorm.')
+  commitFixture()
+  const run = { dir: runDir, files }
+  await start(run, { file: workflowFile, text }, { card })
+  const launch = vi.fn()
+  expect(
+    await runSteps(
+      {
+        id: 'pair-run',
+        files,
+        style: 'instruction',
+        isSafeText: () => true,
+        launch,
+        parkInteractive: {
+          status: 'needs-decision',
+          reason: 'interactive-step',
+          summary: 'Needs conversation',
+        },
+      },
+      runDir,
+    ),
+  ).toMatchObject({ run: 'parked' })
+  expect(launch).not.toHaveBeenCalled()
+  git('worktree', 'add', '-b', branch, worktree, 'main')
+  const lease = openSession(['resume', runId, '--engine', 'codex'])
+  const resumed = advance(lease) as { ready: Array<{ attempt: number }> }
+  expect(resumed).toMatchObject({
+    run: 'running',
+    ready: [
+      {
+        id: 'discover',
+        interactive: true,
+        message: expect.stringContaining('pair-process-brainstorm'),
+      },
+    ],
+  })
+  successful(
+    [
+      'record',
+      runId,
+      'discover',
+      ...lease,
+      '--attempt',
+      String(resumed.ready[0]?.attempt),
+      '--result',
+      '-',
+    ],
+    fenced({ status: 'ok', summary: 'No cards', cards: [] }),
+  )
+  expect(advance(lease)).toMatchObject({ run: 'done', ready: [] })
+  successful(['stop', runId, ...lease])
+})
+
+it('#703 AC-4/6: a session skips fan-out after an empty brainstorm', async () => {
+  const text = `version: 1
+name: quick
+steps:
+  discover: { kind: brainstorm }
+  refine: { kind: generic, skill: pair-fixture-draft, each: cards }
+`
+  write(workflowFile, text)
+  const run = { dir: runDir, files }
+  await start(run, { file: workflowFile, text }, { card })
+  await next(run)
+  await record(run, 'discover', { status: 'ok', summary: 'no cards', cards: [] })
+  const lease = await openSessionForSetup({ runId, engine: 'codex' })
+  expect(await nextSession(sessionProject(), run, lease[1], {})).toMatchObject({
+    run: 'done',
+    ready: [],
+  })
+  expect(JSON.parse(readRun('state.json')).steps.refine.state).toBe('skipped')
+})
+
+it.each([false, true])(
+  '#703 AC-4: session reports completion only when Draft story children complete (complete=%s)',
+  async complete => {
+    const text = `version: 1
+name: quick
+steps:
+  discover: { kind: brainstorm }
+  refine: { kind: generic, skill: pair-fixture-draft, each: cards }
+`
+    write(workflowFile, text)
+    for (const id of ['21', '22'])
+      write(
+        `${backlog}/not-started/${id}.md`,
+        `# Story ${id}\n\n**Status**: Draft\n**Labels**: user story\n`,
+      )
+    write(
+      `${engineBin}/pair-cli`,
+      `#!${process.execPath}
+const fs = require('node:fs')
+const path = require('node:path')
+fs.writeFileSync('.pair/working/fanout-args.json', JSON.stringify(process.argv.slice(2)))
+if (${complete}) for (const id of ['21', '22']) {
+  const file = path.join('.pair/working/runs', 'quick-' + id, 'state.json')
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'))
+  state.steps.refine.state = 'ok'
+  fs.writeFileSync(file, JSON.stringify(state))
+}
+`,
+    )
+    chmodSync(join(main, engineBin, 'pair-cli'), 0o755)
+    const run = { dir: runDir, files }
+    await start(run, { file: workflowFile, text }, { card })
+    await next(run)
+    await record(run, 'discover', { status: 'ok', summary: 'cards', cards: ['21', '22'] })
+    const lease = await openSessionForSetup({ runId, engine: 'codex' })
+    await nextSession(sessionProject(), run, lease[1], {})
+    expect(JSON.parse(readFileSync(join(main, '.pair/working/fanout-args.json'), 'utf8'))).toEqual([
+      'run',
+      'quick',
+      '--card',
+      '21,22',
+      '--filter',
+      'user story',
+      '--status',
+      'Draft',
+    ])
+    for (const id of ['21', '22']) {
+      const child = JSON.parse(
+        readFileSync(join(main, '.pair/working/runs', `quick-${id}`, 'state.json'), 'utf8'),
+      )
+      expect(child.steps.refine.state).toBe(complete ? 'ok' : 'pending')
+    }
+    expect(JSON.parse(readRun('state.json')).steps.refine.state === 'ok').toBe(complete)
+  },
+)

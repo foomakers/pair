@@ -1,0 +1,104 @@
+---
+title: Use pair in the Matt Pocock flow
+description: Map the mattpocock/skills flow onto pair step kinds and run it with pair's board, telemetry and gates.
+---
+
+## Steps
+
+This is an example workflow, not a shipped one. Copy [`pocock-feature.yaml`](https://github.com/foomakers/pair/blob/main/apps/website/content/examples/pocock-feature.yaml) into `.pair/adoption/tech/workflows/`.
+
+1. Copy the skills into the repository and commit them, so their version is under your control. Note the commit of `mattpocock/skills` you copied in your own notes.
+
+   ```sh
+   npx skills@latest add mattpocock/skills
+   git add .claude/skills && git commit -m "chore: add mattpocock skills"
+   ```
+
+2. Run `setup-matt-pocock-skills` by hand once: tracker, labels, docs location.
+3. Ask `/pair-capability-workflow` to create the workflow from a description of the flow. See [Create a workflow](/docs/guides/create-workflow).
+4. Validate and launch:
+
+   ```sh
+   pair-cli run pocock-feature --card <card>
+   ```
+
+   Or run `/pair-workflow-run pocock-feature --card <card>` in a session. See [Run a workflow in a session](/docs/guides/run-workflow-in-session).
+
+## The workflow
+
+```yaml
+version: 1
+name: pocock-feature
+description: Ship one feature with the mattpocock/skills flow on pair's board and gates.
+steps:
+  grill:
+    kind: generic
+    skill: grill-with-docs
+    interactive: true
+    prompt: Create no issues. Write the glossary in pair's context map and ADRs in .pair/adoption/tech/adr/. Return the requirements found.
+  prototype:
+    kind: generic
+    skill: prototype
+    interactive: true
+    prompt: Throwaway variants, outside the story branch.
+  spec:
+    kind: refine-story
+    skill: to-spec
+    context: resume
+    prompt: Write the spec in the story body on pair's template. Move the story to Ready.
+  tickets:
+    kind: plan-tasks
+    skill: to-tickets
+    context: resume
+    prompt: Write tickets as the task checklist in the story body, with dependencies. Create no separate issues.
+  implement:
+    kind: implement
+    skill: implement-spec
+    context: fresh
+    prompt: One PR for the story. Return branch, PR and head.
+  review:
+    kind: review
+    skill: code-review
+    prompt: Return the verdict and the findings with severity, as the contract asks.
+  approve:
+    kind: approval
+    with:
+      question: Approve the pull request?
+  merge:
+    kind: merge
+  retro:
+    kind: generic
+    skill: retro
+```
+
+## Mapping
+
+| Step of the flow | Skill | pair kind | What its `prompt` asks |
+| --- | --- | --- | --- |
+| Grilling, glossary, ADRs | `grill-with-docs` | `generic`, `interactive: true` | No issues. Glossary to pair's context map, ADRs to `.pair/adoption/tech/adr/`. Return the requirements found. |
+| Prototype variants | `prototype` | `generic`, `interactive: true` | Throwaway, outside the story branch. |
+| Spec | `to-spec` | `refine-story`, `context: resume` | Spec in the story body on pair's template. Story to Ready. |
+| Tickets | `to-tickets` | `plan-tasks`, `context: resume` | Tickets as the task checklist in the story body, with dependencies. No separate issues. |
+| AFK implementation | `implement-spec` | `implement`, `context: fresh` | One PR for the story. Return branch, PR and head. |
+| Review | `code-review` | `review` | Verdict and findings with severity, as the contract asks. |
+| Human review of the PR | none | `approval` | Answered by a native review on the PR. |
+| Merge | none | `merge` | None. |
+| Retro | `retro` | `generic` | None. |
+
+The four typed kinds (`refine-story`, `plan-tasks`, `implement`, `review`) run Matt Pocock skills, so board state and telemetry work as for a pair workflow. The engine routes a skill's result through the kind's public contract. A missing or invalid result is a contract failure. The skill owns its own task selection and any checkpoint it uses.
+
+## Differences from the video
+
+- **Stacked PRs**: the video splits the result into stacked PRs. pair delivers one PR per story, so the workflow does not map this. Stacked PRs are out of scope of this guide.
+- **`brainstorm` kind**: it does not exist yet, so the first step is `generic` with `interactive: true`. Story #703 adds it and updates this step.
+- **Review and fix loop**: the video has none. To add one, wrap `review` in `rounds`. See [Create a workflow](/docs/guides/create-workflow).
+
+## Verify
+
+Check the file against the grammar with the copied skills installed:
+
+```sh
+pair-cli run pocock-feature --card <card> --dry-run
+```
+
+It validates and launches nothing. A docs test keeps the YAML above equal to the example file and parsing with the current grammar.

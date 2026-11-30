@@ -103,6 +103,18 @@ function preamble(content: string): string {
   return end === -1 ? content : content.slice(0, end)
 }
 
+describe('brainstorm — workflow-step contract (#703 F1/F2)', () => {
+  it.each([BRAINSTORM_DATASET, BRAINSTORM_MIRROR])(
+    'maps card to $root, refuses a non-container root and returns every written id',
+    content => {
+      const section = content.match(/^## Workflow Host\n([\s\S]*?)^## /m)?.[1] ?? ''
+      expect(section).toMatch(/`card` is `\$root`/)
+      expect(section).toMatch(/HALT before the interview/)
+      expect(section).toMatch(/`cards` = the id of every issue phase 3 wrote/)
+    },
+  )
+})
+
 describe('brainstorm — skill exists in both dataset and installed mirror (#230)', () => {
   it('dataset carries process/brainstorm/SKILL.md', () => {
     expect(existsSync(BRAINSTORM_DATASET_PATH)).toBe(true)
