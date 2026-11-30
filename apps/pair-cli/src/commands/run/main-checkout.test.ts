@@ -40,9 +40,11 @@ describe('mainCheckout', () => {
   it('prefers the declared pair.mainCheckout', () => {
     const fake = io({
       ...fromWorktree,
-      '/wt config --path --get pair.mainCheckout': '/repo',
+      '/wt config --path --get pair.mainCheckout': '/main',
+      [`/main rev-parse ${TOP}`]: '/main',
+      [`/main rev-parse ${GIT_DIR}`]: '/repo/.git',
     })
-    expect(mainCheckout('/wt', fake)).toBe('/repo')
+    expect(mainCheckout('/wt', fake)).toBe('/main')
   })
 
   it('rejects a declared checkout that is not the main repository', () => {
