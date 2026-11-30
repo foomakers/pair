@@ -1050,10 +1050,7 @@ export async function advanceStep(
   return reportHeldOrBlocked(host, found)
 }
 
-function reportHeldOrBlocked(
-  host: WorkflowHost,
-  found: Awaited<ReturnType<typeof next>>,
-) {
+function reportHeldOrBlocked(host: WorkflowHost, found: Awaited<ReturnType<typeof next>>) {
   const { run: state, held, blocked } = found
   if (held !== undefined) {
     const event: StepEvent = {
