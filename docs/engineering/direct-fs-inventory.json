@@ -281,22 +281,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/host-pm-recovery.test.ts",
-      "hash": "a482b284a671c983e17655a893b7b76e375dd2fff2a4d342f5e92950b5b6c53a",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 3
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/host-pm-recovery.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/host-recovery-cli.test.ts",
       "hash": "1910c2ce0f8eb1709283dff0c5d5d671326ca9fe0f8b2dc4edcb13579f3e1e40",
       "dependencies": [
