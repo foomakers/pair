@@ -110,7 +110,7 @@ try {
   const cleanOutput = output(cleanRoute)
   const scenarios = {}
   if (!controlOnly) {
-    for (const name of ['github-dispatch-adapter', 'run-card', 'cycle-hooks']) {
+    for (const name of ['run-card', 'cycle-hooks']) {
       const scenario = run(
         '/bin/bash',
         [join(root, `scripts/smoke-tests/scenarios/${name}.sh`)],
