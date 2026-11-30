@@ -143,7 +143,7 @@ One row, and it is inert unless a project turns it on. When **all four** hold �
 | **Dedicated review identity** (optional) | The **actor**, not a decider: executes the code-host writes `/publish-pr` and `/review` perform — the native verdict, the `pair-review` publication, the audit comment — when one is configured. It signs an **approving** review only below 🔴 and only where adoption declares the `light` family; every other approving verdict stays a comment-form review. It never satisfies the 🔴 explicit human approval |
 | `/setup-gates` | Wires `pair-review` + `pair-explicit-approval` as required checks on the protected branch alongside the gate jobs, or reports degraded mode |
 | Code host | Enforces: blocks the merge button while any required check is red, pending, or absent |
-| Human | Fixes findings, gives the explicit approval at 🔴, and presses merge wherever `## Auto-Advance` does not cover the tier |
+| Human | Fixes findings, gives the explicit approval at 🔴, and presses merge wherever the workflow has no `merge` step |
 
 ## Related
 
