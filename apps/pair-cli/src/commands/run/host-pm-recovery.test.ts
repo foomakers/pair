@@ -3,7 +3,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { call, cases, hosts, isReal, scripts, type Case } from './host-pm-recovery.cases'
+import { call, cases, hosts, isReal, scripts, type Case } from '../../test-utils/host-pm-recovery-cases'
 
 // #601 AC1/AC4: real adapters, fake transport (spawnSync) and fake time. Real sh/curl cases: host-pm-recovery.integration.test.ts.
 const root = resolve(__dirname, '../../../../..')

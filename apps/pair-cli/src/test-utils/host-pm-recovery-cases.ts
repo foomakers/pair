@@ -1,5 +1,5 @@
 import { expect } from 'vitest'
-import repairRows from './fixtures/host-pm-recovery-repair.json'
+import repairRows from '../commands/run/fixtures/host-pm-recovery-repair.json'
 
 // #601 AC1/AC4 case table, shared by the module lane (fake transport) and the integration lane (real sh/curl fixture).
 export const scripts = 'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts'
