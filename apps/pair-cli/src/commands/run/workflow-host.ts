@@ -1061,18 +1061,30 @@ const supervisorAutonomy = (engine: EngineDefinition): readonly string[] =>
       ]
     : ['--permission-mode', 'default', '--restricted', '--strict-mcp-config']
 
+/** A watcher waits in `next-event` for the whole run: no idle or total timeout applies. */
+function supervisorBounds(run: Launch, idle: number, watch: boolean) {
+  return watch
+    ? { idleTimeoutSeconds: WATCH_IDLE_SECONDS, timeoutSeconds: undefined }
+    : { idleTimeoutSeconds: idle, timeoutSeconds: run.config.iterationTimeoutSeconds }
+}
+
+function supervisorEngine(run: Launch, opened: Opened) {
+  const { resolved } = run
+  const id =
+    opened.effective?.supervisor?.engine ??
+    opened.effective?.defaults.engine ??
+    resolved.engine.engine.id
+  return engineOf(resolved, id)
+}
+
 function supervisorLaunchInput(
   run: Launch,
   opened: Opened,
   endpoint: { path: string; capability: string },
   watch = false,
 ) {
-  const { resolved } = run
   const entry = opened.effective?.supervisor
-  const engine = engineOf(
-    resolved,
-    entry?.engine ?? opened.effective?.defaults.engine ?? resolved.engine.engine.id,
-  )
+  const engine = supervisorEngine(run, opened)
   const policy = policiesOf(run)(engine)
   return {
     base: {
@@ -1082,8 +1094,7 @@ function supervisorLaunchInput(
       mcpArgs: supervisorMcpArgs(engine, endpoint, watch),
       model: entry?.model,
       effort: entry?.effort,
-      idleTimeoutSeconds: watch ? WATCH_IDLE_SECONDS : policy.idle,
-      timeoutSeconds: watch ? undefined : run.config.iterationTimeoutSeconds,
+      ...supervisorBounds(run, policy.idle, watch),
     },
     source: supervisorSource(run),
     retries: entry?.retries ?? 2,
@@ -1323,13 +1334,55 @@ Loop: call next-event; it waits at no token cost. React to an event only when ne
 A directive sent while a step runs applies at that step's outcome; kill stops it at once. A stall event is a warning, not a kill.
 When next-event returns run-end, write a final note and stop.`
 
-/** One watching supervisor session: the whole conversation, notes included, is one telemetry row. */
-async function watchSession(
-  run: Launch,
-  opened: Opened,
-  session: WatchSession,
-  lifecycle: { stop?: () => void },
+type WatchContext = {
+  run: Launch
+  opened: Opened
+  session: WatchSession
+  lifecycle: { stop?: () => void }
+}
+
+/** One launch of the watching supervisor's step: the whole conversation is one telemetry row. */
+async function launchWatching(
+  { run, opened, session, lifecycle }: WatchContext,
+  input: ReturnType<typeof supervisorLaunchInput>,
+  step: StepLaunch,
+  { message, meter }: { message: string; meter: (usage: Usage) => void },
 ) {
+  const { watch, usage } = supervisorWatch(input.base.engine, step.kind, meter)
+  const started = performance.now()
+  const context = JSON.stringify({
+    run: { workflow: run.resolved.workflow.name, card: opened.request.card },
+    history: session.history,
+  })
+  const result = await withSupervisorTelemetry(
+    () =>
+      (run.services.deps.workflow?.runIteration ?? spawnIteration)({
+        ...input.base,
+        diagnoseProcess: true,
+        promptText: `Run ${step.uses}. ${message}\n${WATCH_PROMPT}\n${context}`,
+        onEvent: watch.onEvent,
+        shouldFinalizeLastMessage: watch.shouldFinalizeLastMessage,
+        // Only to reach the process: the watcher itself never reports a stall.
+        watch: {
+          onStall: () => undefined,
+          bind: handle => {
+            lifecycle.stop = handle.kill
+          },
+        },
+      }),
+    () =>
+      supervisorTelemetry(run, opened, { directive: () => undefined }, { started, usage: usage() }),
+  )
+  return watch.finish(
+    result,
+    { engine: input.base.engine.id },
+    Math.round(performance.now() - started),
+  )
+}
+
+/** One watching supervisor session over its own endpoint. */
+async function watchSession(context: WatchContext) {
+  const { run, opened, session } = context
   const endpoint = await createSupervisorEndpoint(session.handle)
   try {
     const input = supervisorLaunchInput(run, opened, endpoint, true)
@@ -1343,43 +1396,8 @@ async function watchSession(
         isSafeText: isSafePromptText,
         parkInteractive: INTERACTIVE_PARK,
         ...supervisorHostSteps(run, { files, dir }),
-        launch: async (step, message, meter) => {
-          const { watch, usage } = supervisorWatch(input.base.engine, step.kind, meter)
-          const started = performance.now()
-          const context = JSON.stringify({
-            run: { workflow: run.resolved.workflow.name, card: opened.request.card },
-            history: session.history,
-          })
-          const result = await withSupervisorTelemetry(
-            () =>
-              (run.services.deps.workflow?.runIteration ?? spawnIteration)({
-                ...input.base,
-                diagnoseProcess: true,
-                promptText: `Run ${step.uses}. ${message}\n${WATCH_PROMPT}\n${context}`,
-                onEvent: watch.onEvent,
-                shouldFinalizeLastMessage: watch.shouldFinalizeLastMessage,
-                // Only to reach the process: the watcher itself never reports a stall.
-                watch: {
-                  onStall: () => undefined,
-                  bind: handle => {
-                    lifecycle.stop = handle.kill
-                  },
-                },
-              }),
-            () =>
-              supervisorTelemetry(
-                run,
-                opened,
-                { directive: () => undefined },
-                { started, usage: usage() },
-              ),
-          )
-          return watch.finish(
-            result,
-            { engine: input.base.engine.id },
-            Math.round(performance.now() - started),
-          )
-        },
+        launch: (step, message, meter) =>
+          launchWatching(context, input, step, { message, meter }),
       },
       dir,
     )
@@ -1420,7 +1438,7 @@ function watcherOf(config: RunCommandConfig, opened: Opened, services: Services)
       ),
     wait: (duration, step) => applyWait(services, opened, step, duration),
     history: () => supervisorHistory(services, path),
-    launch: session => watchSession(run, opened, session, lifecycle),
+    launch: session => watchSession({ run, opened, session, lifecycle }),
     blockWaitMs: WATCH_BLOCK_WAIT_MS,
     graceMs: WATCH_GRACE_MS,
     maxRelaunches: entry?.retries ?? 2,
@@ -1627,6 +1645,8 @@ interface Opened {
   readonly flagStep?: string
   readonly closureOnly?: true
   readonly telemetryWarned?: boolean
+  /** `supervisor.mode: watch`: the run's one watching supervisor. */
+  readonly watcher?: Watcher | undefined
 }
 
 function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Services) {
@@ -2182,15 +2202,68 @@ function finishOnConsole(
   )
 }
 
+/** The host `runSteps` drives on the run's console: one line per step outcome. */
+function consoleHost(
+  context: { config: RunCommandConfig; opened: Opened; services: Services },
+  launch: ReturnType<typeof launcher>,
+  sink: ConsoleSink,
+): Parameters<typeof runSteps>[0] {
+  const { config, opened, services } = context
+  const { resolved, request, watcher } = opened
+  return {
+    id: 'pair-run',
+    files: services.fs,
+    style: resolved.engine.engine.skillInvocationStyle,
+    isSafeText: isSafePromptText,
+    parkInteractive: INTERACTIVE_PARK,
+    fanout: (step, run) => fanoutCards({ config, opened, services }, step, run),
+    skillOf: step => stepSkill(resolved, opened.effective, stepOf(resolved, step.id)) ?? step.uses,
+    styleOf: id => ENGINES[engineIdOf(opened, id)].skillInvocationStyle,
+    launch,
+    supervise: watcher ? watcher.supervise : supervisorOf(config, opened, services),
+    ...(watcher && { emit: watcher.emit, takeProactive: watcher.takeProactive }),
+    ...resumeHostOf(opened),
+    ...hostKindsOf(opened, services),
+    ...cardTransitions(opened, services),
+    report: event => {
+      if (event.state === 'running')
+        sink.event({ event: 'stage', card: request.card, stage: event.step })
+      else if (config.verbose) console.log(stepLine(event))
+    },
+  }
+}
+
+/** The steps, with the run's watching supervisor (if any) alive from the first step to the last. */
+async function runWatching(
+  context: { config: RunCommandConfig; opened: Opened; services: Services },
+  launch: ReturnType<typeof launcher>,
+  sink: ConsoleSink,
+): Promise<RunOutcome> {
+  const { config, opened } = context
+  const { watcher } = opened
+  watcher?.start()
+  let status = 'interrupted'
+  try {
+    const outcome = await runSteps(
+      consoleHost(context, launch, sink),
+      opened.runDir,
+      telemetryOf(config, opened),
+    )
+    status = outcome.run
+    return outcome
+  } finally {
+    if (watcher) printWatchSummary(await watcher.finish({ status }))
+  }
+}
+
 /** The steps, drawn on the run's console: the card line, one line per step outcome, the ending. */
 async function runOnConsole(
   config: RunCommandConfig,
   opened: Opened,
   launch: ReturnType<typeof launcher>,
   services: Services,
-  watching: { watcher?: Watcher | undefined } = {},
 ): Promise<number> {
-  const { resolved, request, runDir } = opened
+  const { request } = opened
   const sink = workflowSink(config)
   const restore = routeConsoleTo(sink)
   try {
@@ -2200,39 +2273,7 @@ async function runOnConsole(
       console.log(`  Run: parked — no answer. Resume with: ${resumeCommand(request)}`)
       return reportPendingQuestion(opened, services.fs)
     }
-    const watcher = (watching.watcher = watcherOf(config, opened, services))
-    watcher?.start()
-    let outcome: RunOutcome | undefined
-    try {
-      outcome = await runSteps(
-      {
-        id: 'pair-run',
-        files: services.fs,
-        style: resolved.engine.engine.skillInvocationStyle,
-        isSafeText: isSafePromptText,
-        parkInteractive: INTERACTIVE_PARK,
-        fanout: (step, run) => fanoutCards({ config, opened, services }, step, run),
-        skillOf: step =>
-          stepSkill(resolved, opened.effective, stepOf(resolved, step.id)) ?? step.uses,
-        styleOf: id => ENGINES[engineIdOf(opened, id)].skillInvocationStyle,
-        launch,
-        supervise: watcher ? watcher.supervise : supervisorOf(config, opened, services),
-        ...(watcher && { emit: watcher.emit, takeProactive: watcher.takeProactive }),
-        ...resumeHostOf(opened),
-        ...hostKindsOf(opened, services),
-        ...cardTransitions(opened, services),
-        report: event => {
-          if (event.state === 'running')
-            sink.event({ event: 'stage', card: request.card, stage: event.step })
-          else if (config.verbose) console.log(stepLine(event))
-        },
-      },
-      runDir,
-      telemetryOf(config, opened),
-    )
-    } finally {
-      if (watcher) printWatchSummary(await watcher.finish({ status: outcome?.run ?? 'interrupted' }))
-    }
+    const outcome = await runWatching({ config, opened, services }, launch, sink)
     if (!(await finishQuestion(opened, services))) return reportPendingQuestion(opened, services.fs)
     reportRunOutcome(opened, outcome, services.fs, config.verbose)
     return finishOnConsole(opened, outcome, { sink, fs: services.fs, verbose: config.verbose })
@@ -2470,10 +2511,8 @@ async function drive(
   }
   logWorktree(config, worktree)
   if (config.verbose) console.log(`  Run dir: ${runDir} (${started.status})`)
-  const watching: { watcher?: Watcher | undefined } = {}
-  return runOnConsole(
-    config,
-    {
+  return startConsoleRun(config, services, {
+    opened: {
       ...opened,
       resolved: execution,
       effective,
@@ -2481,18 +2520,28 @@ async function drive(
       telemetryWarned: started.telemetryWarning !== undefined,
       ...(flagStep === undefined ? {} : { flagStep }),
     },
-    launcher({
-      config,
-      resolved,
-      services,
-      worktree,
-      runDir,
-      effective,
-      stall: step => watching.watcher?.stallWatch(step),
-    }),
+    resolved,
+  })
+}
+
+/** Builds the run's watching supervisor (if declared) and its stall hook, then runs on the console. */
+function startConsoleRun(
+  config: RunCommandConfig,
+  services: Services,
+  { opened, resolved }: { opened: Opened; resolved: Resolved },
+): Promise<number> {
+  const watcher = watcherOf(config, opened, services)
+  const { worktree, runDir, effective } = opened
+  const launch = launcher({
+    config,
+    resolved,
     services,
-    watching,
-  )
+    worktree: worktree!,
+    runDir,
+    effective,
+    ...(watcher && { stall: step => watcher.stallWatch(step) }),
+  })
+  return runOnConsole(config, { ...opened, ...(watcher && { watcher }) }, launch, services)
 }
 
 function logWorktree(config: RunCommandConfig, worktree: string) {

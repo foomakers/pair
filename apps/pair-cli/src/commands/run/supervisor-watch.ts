@@ -35,148 +35,167 @@ export interface WatcherOptions {
   readonly stop?: () => void
 }
 
-const PROACTIVE = ['retry', 'continue', 'wait', 'kill', 'park']
-const BLOCK = ['retry', 'continue', 'wait', 'kill', 'park']
+const DIRECTIVES = ['retry', 'continue', 'wait', 'kill', 'park']
 
 const timeout = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms).unref())
 
-/** Watch mode: one supervisor session for the whole run; every action still goes through the host. */
-export function createWatcher(options: WatcherOptions) {
-  const queue = createEventQueue()
-  const stats = { events: 0, applied: 0, refused: 0, notes: 0, relaunches: 0, down: false }
-  let current: { step: string; kind: string } | undefined
-  let handle: { kill: () => void; acknowledge: () => void } | undefined
-  let pending: Directive | undefined
-  let block:
-    | { event: SupervisorEvent; allowed: string[]; resolve: (directive: Directive) => void }
-    | undefined
-  let ended = false
-  let session: Promise<void> | undefined
-  let serial = Promise.resolve()
+type Block = {
+  event: SupervisorEvent
+  resolve: (directive: Directive | undefined) => void
+}
 
-  const emit = (event: WatchEvent) => {
-    stats.events++
+interface State {
+  readonly queue: ReturnType<typeof createEventQueue>
+  readonly stats: { events: number; applied: number; refused: number; notes: number; relaunches: number; down: boolean }
+  current?: { step: string; kind: string }
+  handle?: { kill: () => void; acknowledge: () => void }
+  pending?: Directive
+  block?: Block
+  ended: boolean
+  session?: Promise<void>
+  serial: Promise<unknown>
+}
+
+function emitter(options: WatcherOptions, state: State) {
+  return (event: WatchEvent) => {
+    state.stats.events++
     if (event.event === 'step-start' && event.step)
-      current = { step: event.step, kind: options.stepKind(event.step) }
-    if (event.event === 'step-end') current = undefined
-    queue.push(event)
+      state.current = { step: event.step, kind: options.stepKind(event.step) }
+    if (event.event === 'step-end') delete state.current
+    state.queue.push(event)
   }
+}
 
-  const answer = async (name: string, input: unknown): Promise<string> => {
-    const waiting = block
-    const context = waiting ?? (current && { allowed: PROACTIVE, ...current })
-    if (!context) {
+/** Where a directive lands: the block event being held, or the step now running. */
+function applier(options: WatcherOptions, state: State, waiting: Block | undefined) {
+  return async (directive: Directive) => {
+    if (waiting) {
+      if (directive.do === 'wait') await options.wait(String(directive['for']), waiting.event.run.step)
+      delete state.block
+      waiting.resolve(directive)
+      return
+    }
+    state.pending = directive
+    if (directive.do === 'kill') state.handle?.kill()
+    else state.handle?.acknowledge()
+  }
+}
+
+function answerer(options: WatcherOptions, state: State, emit: (event: WatchEvent) => void) {
+  const record = async (
+    entry: { directive: Record<string, unknown>; result: string },
+    block?: SupervisorEvent,
+  ) => {
+    await options.append(entry, block)
+    const ok = entry.result === 'applied'
+    state.stats[ok ? 'applied' : 'refused']++
+    emit({
+      event: ok ? 'applied' : 'refused',
+      directive: String(entry.directive['do']),
+      ...(!ok && { reason: entry.result.replace(/^refused: /, '') }),
+    })
+  }
+  return async (name: string, input: unknown): Promise<string> => {
+    const waiting = state.block
+    const step = waiting?.event.run.step ?? state.current?.step
+    if (step === undefined) {
       const result = 'refused: no active step'
-      await options.append({ directive: { do: name }, result })
-      stats.refused++
-      emit({ event: 'refused', directive: name, reason: 'no active step' })
+      await record({ directive: { do: name }, result })
       return result
     }
-    const kind = 'kind' in context ? context.kind : options.stepKind(context.event.run.step)
-    const result = await createDirectiveHandler({
-      stepKind: kind,
+    return createDirectiveHandler({
+      stepKind: options.stepKind(step),
       budget: options.budget(),
-      allowed: waiting?.event.event === 'exhausted' ? ['kill'] : context.allowed,
+      allowed: waiting?.event.event === 'exhausted' ? ['kill'] : DIRECTIVES,
       ...(options.isSafePrompt && { isSafePrompt: options.isSafePrompt }),
-      apply: async directive => {
-        if (waiting) {
-          if (directive.do === 'wait')
-            await options.wait(String(directive['for']), waiting.event.run.step)
-          block = undefined
-          waiting.resolve(directive)
-          return
-        }
-        pending = directive
-        if (directive.do === 'kill') handle?.kill()
-        else handle?.acknowledge()
-      },
-      append: async entry => {
-        await options.append(entry, waiting?.event)
-        const ok = entry.result === 'applied'
-        stats[ok ? 'applied' : 'refused']++
-        emit({
-          event: ok ? 'applied' : 'refused',
-          directive: String(entry.directive['do']),
-          ...(!ok && { reason: entry.result.replace(/^refused: /, '') }),
-        })
-      },
+      apply: applier(options, state, waiting),
+      append: entry => record(entry, waiting?.event),
     })(name, input)
-    return result
   }
+}
 
-  const tools = createWatchHandler({
-    queue,
+/** The supervisor session, relaunched when it ends early, until the run ends or the cap is hit. */
+async function keepAlive(options: WatcherOptions, state: State, handle: Handler) {
+  for (;;) {
+    try {
+      await options.launch({ handle, history: options.history() })
+    } catch {
+      // a crash is handled like an early exit: relaunch below
+    }
+    if (state.ended) return
+    if (state.stats.relaunches >= options.maxRelaunches) {
+      state.stats.down = true
+      state.block?.resolve(undefined)
+      delete state.block
+      return
+    }
+    state.stats.relaunches++
+  }
+}
+
+function watchTools(options: WatcherOptions, state: State, answer: Handler) {
+  return createWatchHandler({
+    queue: state.queue,
     note: async text => {
       await options.note(text)
-      stats.notes++
+      state.stats.notes++
     },
     directives: (name, input) => {
-      const request = serial.then(() => answer(name, input))
-      serial = request.then(
-        () => undefined,
-        () => undefined,
-      )
+      const request = state.serial.then(() => answer(name, input))
+      state.serial = request.catch(() => undefined)
       return request
     },
   })
+}
 
-  const sessions = async () => {
-    for (;;) {
-      try {
-        await options.launch({ handle: tools, history: options.history() })
-      } catch {
-        // a crash is handled like an early exit: relaunch below
-      }
-      if (ended) return
-      if (stats.relaunches >= options.maxRelaunches) {
-        stats.down = true
-        const waiting = block
-        block = undefined
-        waiting?.resolve(undefined as never)
-        return
-      }
-      stats.relaunches++
-    }
+/** Watch mode: one supervisor session for the whole run; every action still goes through the host. */
+export function createWatcher(options: WatcherOptions) {
+  const state: State = {
+    queue: createEventQueue(),
+    stats: { events: 0, applied: 0, refused: 0, notes: 0, relaunches: 0, down: false },
+    ended: false,
+    serial: Promise.resolve(),
   }
-
+  const emit = emitter(options, state)
+  const answer = answerer(options, state, emit)
+  const tools = watchTools(options, state, answer)
   return {
     emit,
     start: () => {
-      session = sessions()
+      state.session = keepAlive(options, state, tools)
     },
     stallWatch: (step: string): StallWatch => ({
       onStall: () => emit({ event: 'stall', step }),
       bind: bound => {
-        handle = bound
+        state.handle = bound
       },
     }),
     /** A block listed in `on`: the watcher gets it as an event and answers through its tools. */
     supervise: async (event: SupervisorEvent): Promise<unknown> => {
-      if (stats.down || ended) return undefined
-      const allowed = BLOCK
+      if (state.stats.down || state.ended) return undefined
       const directive = new Promise<Directive | undefined>(resolve => {
-        block = { event, allowed, resolve: resolve as never }
+        state.block = { event, resolve }
       })
       emit({ event: event.event, step: event.run.step, diagnosis: event.diagnosis })
       const result = await Promise.race([directive, timeout(options.blockWaitMs).then(() => undefined)])
-      block = undefined
+      delete state.block
       return result
     },
     /** A directive sent without a block, applied now that the step has an outcome. */
     takeProactive: async (): Promise<unknown> => {
-      const directive = pending
-      pending = undefined
-      if (directive?.do === 'wait' && current)
-        await options.wait(String(directive['for']), current.step)
+      const directive = state.pending
+      delete state.pending
+      if (directive?.do === 'wait' && state.current)
+        await options.wait(String(directive['for']), state.current.step)
       return directive
     },
     finish: async (outcome: Record<string, unknown>) => {
-      ended = true
+      state.ended = true
       emit({ event: 'run-end', ...outcome })
-      queue.close()
-      if (session) await Promise.race([session, timeout(options.graceMs)])
+      state.queue.close()
+      if (state.session) await Promise.race([state.session, timeout(options.graceMs)])
       options.stop?.()
-      return { ...stats }
+      return { ...state.stats }
     },
   }
 }

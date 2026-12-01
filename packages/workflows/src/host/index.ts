@@ -1264,6 +1264,14 @@ function flyingSteps(host: WorkflowHost, run: ObservedRun, writer: Writer | unde
   }
 }
 
+function supervisionOf(host: WorkflowHost) {
+  return {
+    ...(host.supervise && { supervise: host.supervise }),
+    ...(host.emit && { emit: host.emit }),
+    ...(host.takeProactive && { takeProactive: host.takeProactive }),
+  }
+}
+
 /** The host loop over a started run: `next` → launch → `record`, until no step is running or ready. */
 export async function runSteps(
   host: WorkflowHost,
@@ -1273,9 +1281,7 @@ export async function runSteps(
   const run = observeRun({
     files: host.files,
     dir,
-    ...(host.supervise && { supervise: host.supervise }),
-    ...(host.emit && { emit: host.emit }),
-    ...(host.takeProactive && { takeProactive: host.takeProactive }),
+    ...supervisionOf(host),
   })
   const writer = telemetry && telemetryWriter(run, telemetry)
   if (writer === undefined) await reopenRun(run).catch(() => undefined)

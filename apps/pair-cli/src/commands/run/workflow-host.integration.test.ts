@@ -4831,7 +4831,7 @@ describe('#740 supervisor watch mode', () => {
 
   /** The supervisor: reads events until the run ends, answers `react`, writes a final note. */
   const supervisor =
-    (seen: string[], react: (event: { event: string }, call: Function) => Promise<void>) =>
+    (seen: string[], react: (event: { event: string }, call: (name: string, args?: Record<string, unknown>) => Promise<string>) => Promise<void>) =>
     async (input: SpawnIterationInput) => {
       const mcp = await connect(input)
       try {

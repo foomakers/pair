@@ -119,6 +119,36 @@ export interface SpawnIterationInput extends EngineArgsInput {
 type ProcessStop = { kind: 'idle' | 'timeout'; detail: string; timeoutSeconds: number }
 
 /**
+ * The idle timer. With a watcher the first timeout is a stall (#740 AC-3); only a second one with no
+ * directive, or the watcher's `kill`, stops the engine.
+ */
+function createIdleTimer(
+  seconds: number,
+  watch: StallWatch | undefined,
+  stops: { hard: () => void; killed: () => void },
+) {
+  let stalled = false
+  let timer: ReturnType<typeof setTimeout>
+  const arm = () => {
+    clearTimeout(timer)
+    timer = setTimeout(onIdle, seconds * 1000)
+  }
+  const onIdle = () => {
+    if (!watch || stalled) return stops.hard()
+    stalled = true
+    watch.onStall()
+    arm()
+  }
+  const rearm = () => {
+    stalled = false
+    arm()
+  }
+  arm()
+  watch?.bind({ kill: stops.killed, acknowledge: rearm })
+  return { rearm, clear: () => clearTimeout(timer) }
+}
+
+/**
  * The two bounds on one iteration (US-573 AC5): the idle timer, re-armed by every decoded event, and
  * the opt-in total cap. Whichever fires first stops the engine; the first reason is kept, naming the
  * last card/stage a run event reported.
@@ -138,46 +168,18 @@ export function createWatchdog(
     kill('SIGTERM')
   }
   const idleSeconds = input.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS
-  const hardStop = stop(
-    'idle',
-    idleSeconds,
-    () => `timed out (idle)${where}: no engine event for ${idleSeconds}s`,
-  )
-  // With a watcher the first idle timeout is a stall; only a second one, or `kill`, stops the engine.
-  let stalled = false
-  const onIdle = () => {
-    if (!input.watch || stalled) return hardStop()
-    stalled = true
-    input.watch.onStall()
-    idle = setTimeout(onIdle, idleSeconds * 1000)
-  }
-  let idle = setTimeout(onIdle, idleSeconds * 1000)
-  input.watch?.bind({
-    kill: stop('idle', idleSeconds, () => `stopped (idle)${where}: the supervisor killed it after a stall`),
-    acknowledge: () => {
-      stalled = false
-      clearTimeout(idle)
-      idle = setTimeout(onIdle, idleSeconds * 1000)
-    },
+  const idleStop = (detail: string) => stop('idle', idleSeconds, () => detail.replace('@', where))
+  const idle = createIdleTimer(idleSeconds, input.watch, {
+    hard: idleStop(`timed out (idle)@: no engine event for ${idleSeconds}s`),
+    killed: idleStop('stopped (idle)@: the supervisor killed it after a stall'),
   })
   const capSeconds = input.timeoutSeconds
   const cap =
     capSeconds === undefined
       ? undefined
-      : setTimeout(
-          stop(
-            'timeout',
-            capSeconds,
-            () => `stalled: no terminal event within ${capSeconds}s — the engine was stopped`,
-          ),
-          capSeconds * 1000,
-        )
+      : setTimeout(stop('timeout', capSeconds, () => `stalled: no terminal event within ${capSeconds}s — the engine was stopped`), capSeconds * 1000)
   return {
-    rearm: () => {
-      stalled = false
-      clearTimeout(idle)
-      idle = setTimeout(onIdle, idleSeconds * 1000)
-    },
+    rearm: idle.rearm,
     saw: (event: RunEvent) => {
       if (event.card !== undefined)
         where = ` at ${event.card}${event.stage ? `/${event.stage}` : ''}`
@@ -185,7 +187,7 @@ export function createWatchdog(
     stopped: () => stopped,
     grace,
     clear: () => {
-      clearTimeout(idle)
+      idle.clear()
       clearTimeout(cap)
     },
   }

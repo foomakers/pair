@@ -224,34 +224,28 @@ function callEndpoint(
   })
 }
 
-/** Run in the agent-launched process; stdout is reserved for MCP. */
-export async function runSupervisorBridge(path: string, capability: string, watch = false) {
-  const server = new Server(
-    { name: 'pair-supervisor', version: '1.0.0' },
-    { capabilities: { tools: {} } },
-  )
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [
-      ...(watch
-        ? [
-            {
-              name: 'next-event',
-              description: 'Wait for the next run event; costs no tokens while waiting',
-              inputSchema: { type: 'object' as const, properties: {}, additionalProperties: false },
-            },
-            {
-              name: 'note',
-              description: 'Append a note to supervisor.md in the run directory',
-              inputSchema: {
-                type: 'object' as const,
-                properties: { text: { type: 'string' } },
-                required: ['text'],
-                additionalProperties: false,
-              },
-            },
-          ]
-        : []),
-      ...Object.entries(fields).map(([name, keys]) => ({
+const WATCH_TOOLS = [
+  {
+    name: 'next-event',
+    description: 'Wait for the next run event; costs no tokens while waiting',
+    inputSchema: { type: 'object' as const, properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'note',
+    description: 'Append a note to supervisor.md in the run directory',
+    inputSchema: {
+      type: 'object' as const,
+      properties: { text: { type: 'string' } },
+      required: ['text'],
+      additionalProperties: false,
+    },
+  },
+]
+
+function listTools(watch: boolean) {
+  return [
+    ...(watch ? WATCH_TOOLS : []),
+    ...Object.entries(fields).map(([name, keys]) => ({
       name,
       description: `Request ${name}`,
       inputSchema: {
@@ -269,8 +263,16 @@ export async function runSupervisorBridge(path: string, capability: string, watc
         additionalProperties: false,
       },
     })),
-    ],
-  }))
+  ]
+}
+
+/** Run in the agent-launched process; stdout is reserved for MCP. */
+export async function runSupervisorBridge(path: string, capability: string, watch = false) {
+  const server = new Server(
+    { name: 'pair-supervisor', version: '1.0.0' },
+    { capabilities: { tools: {} } },
+  )
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listTools(watch) }))
   server.setRequestHandler(CallToolRequestSchema, async request => {
     const result = await callEndpoint(
       path,
