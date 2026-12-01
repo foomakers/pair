@@ -71,10 +71,13 @@ export interface RunDirectory {
   readonly supervise?: (event: SupervisorEvent) => Promise<unknown>
   /** Observes step lifecycle for a watching supervisor. */
   readonly emit?: (event: WatchEvent) => void
+  /** Watch mode: a directive the watcher sent without a block, applied at the next step outcome. */
+  readonly takeProactive?: () => Promise<unknown>
 }
 
 import type { WatchEvent } from './watch'
 export type { WatchEvent }
+export { createEventQueue } from './watch'
 
 export interface SupervisorEvent {
   readonly event: string
@@ -2421,6 +2424,8 @@ async function superviseOutcome(
   { result, trigger = result.status }: { result: StepResult; trigger?: string },
 ): Promise<unknown> {
   const workflow = frozenWorkflow(run)
+  const proactive = await run.takeProactive?.()
+  if (proactive !== undefined) return proactive
   if (!run.supervise || !workflow.supervisor?.on.includes(trigger)) return
   const path = join(run.dir, 'events.jsonl')
   const content = run.files.existsSync(path) ? run.files.readFileSync(path) : ''
@@ -2755,8 +2760,12 @@ async function superviseStep(
   { result, recovered }: { result: StepResult; recovered?: unknown },
 ) {
   if (recovered !== undefined) return recovered
+  const supervisor = frozenWorkflow(run).supervisor
+  // A watcher already got `stall` from the host when the idle timeout first fired.
   const trigger =
-    isWatchdogStall(state.steps[id], result) && frozenWorkflow(run).supervisor?.on.includes('stall')
+    isWatchdogStall(state.steps[id], result) &&
+    supervisor?.mode !== 'watch' &&
+    supervisor?.on.includes('stall')
       ? 'stall'
       : result.status
   return superviseOutcome(run, state, id, { result, trigger })

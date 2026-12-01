@@ -86,6 +86,8 @@ export type AgentLaunchResult = (
  */
 export interface WorkflowHost {
   readonly supervise?: RunDirectory['supervise']
+  readonly emit?: RunDirectory['emit']
+  readonly takeProactive?: RunDirectory['takeProactive']
   /** The host that executes steps, when the caller identifies it. */
   readonly id?: RunHost
   /** The disk, for the run directory. */
@@ -1272,6 +1274,8 @@ export async function runSteps(
     files: host.files,
     dir,
     ...(host.supervise && { supervise: host.supervise }),
+    ...(host.emit && { emit: host.emit }),
+    ...(host.takeProactive && { takeProactive: host.takeProactive }),
   })
   const writer = telemetry && telemetryWriter(run, telemetry)
   if (writer === undefined) await reopenRun(run).catch(() => undefined)
