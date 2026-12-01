@@ -156,28 +156,8 @@ function watchTools(options: WatcherOptions, state: State, answer: Handler) {
   })
 }
 
-/** Watch mode: one supervisor session for the whole run; every action still goes through the host. */
-export function createWatcher(options: WatcherOptions) {
-  const state: State = {
-    queue: createEventQueue(),
-    stats: { events: 0, applied: 0, refused: 0, notes: 0, relaunches: 0, down: false },
-    ended: false,
-    serial: Promise.resolve(),
-  }
-  const emit = emitter(options, state)
-  const answer = answerer(options, state, emit)
-  const tools = watchTools(options, state, answer)
+function blockHandlers(options: WatcherOptions, state: State, emit: ReturnType<typeof emitter>) {
   return {
-    emit,
-    start: () => {
-      state.session = keepAlive(options, state, tools)
-    },
-    stallWatch: (step: string): StallWatch => ({
-      onStall: () => emit({ event: 'stall', step }),
-      bind: bound => {
-        state.handle = bound
-      },
-    }),
     /** A block listed in `on`: the watcher gets it as an event and answers through its tools. */
     supervise: async (event: SupervisorEvent): Promise<unknown> => {
       if (state.stats.down || state.ended) return undefined
@@ -208,5 +188,31 @@ export function createWatcher(options: WatcherOptions) {
       options.stop?.()
       return { ...state.stats }
     },
+  }
+}
+
+/** Watch mode: one supervisor session for the whole run; every action still goes through the host. */
+export function createWatcher(options: WatcherOptions) {
+  const state: State = {
+    queue: createEventQueue(),
+    stats: { events: 0, applied: 0, refused: 0, notes: 0, relaunches: 0, down: false },
+    ended: false,
+    serial: Promise.resolve(),
+  }
+  const emit = emitter(options, state)
+  const answer = answerer(options, state, emit)
+  const tools = watchTools(options, state, answer)
+  return {
+    emit,
+    start: () => {
+      state.session = keepAlive(options, state, tools)
+    },
+    stallWatch: (step: string): StallWatch => ({
+      onStall: () => emit({ event: 'stall', step }),
+      bind: bound => {
+        state.handle = bound
+      },
+    }),
+    ...blockHandlers(options, state, emit),
   }
 }
