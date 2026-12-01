@@ -1572,7 +1572,7 @@ export async function next(
   const workflow = frozenWorkflow(run)
   const { steps } = workflow
   const { check, approval, inFlight: flying = [] } = launchControl(control)
-  const inFlight = new Set(flying)
+  const inFlight = new Set([...flying].map(id => topLevelId(id, steps)))
   if (approval !== undefined && stoppedApproval(workflow, state) !== approval)
     throw new Error('The workflow must be parked at the approval step shown in the session')
   const pending = steps.filter(one => !stepSettled(one, state.steps[one.id]?.state))
