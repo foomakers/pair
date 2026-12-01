@@ -37,7 +37,7 @@
       "testCategory": "package-build"
     },
     {
-      "path": "apps/pair-cli/src/commands/package/link-rewriter.integration.test.ts",
+      "path": "apps/pair-cli/src/commands/package/link-rewriter.test.ts",
       "hash": "140055e2a9537924ef833463cf926906b1f638eaff458a0f073d5a3a3c82b315",
       "dependencies": [
         {
@@ -47,7 +47,7 @@
         }
       ],
       "disposition": "type-contract",
-      "producer": "apps/pair-cli/src/commands/package/link-rewriter.integration.test.ts",
+      "producer": "apps/pair-cli/src/commands/package/link-rewriter.test.ts",
       "sourceSymbols": ["fs"],
       "observedOperations": ["readFile", "writeFile"],
       "operationConsumer": "The Node fs namespace supplies only Dirent assertions for the injected service; it performs no Node fs call.",
@@ -634,7 +634,7 @@
       "testCategory": "real-os-atomicity"
     },
     {
-      "path": "apps/pair-cli/src/registry/layout.integration.test.ts",
+      "path": "apps/pair-cli/src/registry/layout.test.ts",
       "hash": "43b7f8472d00bc8397ff1852e0be0c98730a7db10735caecc4d5a01f3c0c08cd",
       "dependencies": [
         {
@@ -644,7 +644,7 @@
         }
       ],
       "disposition": "type-contract",
-      "producer": "apps/pair-cli/src/registry/layout.integration.test.ts",
+      "producer": "apps/pair-cli/src/registry/layout.test.ts",
       "sourceSymbols": ["fs"],
       "observedOperations": [],
       "reason": "fs.Dirent is used only as a type for a service-provided readdir result; no Node filesystem operation runs.",
@@ -669,7 +669,7 @@
       "testCategory": "typecheck"
     },
     {
-      "path": "apps/pair-cli/src/registry/llms-generation.win32.integration.test.ts",
+      "path": "apps/pair-cli/src/registry/llms-generation.win32.test.ts",
       "hash": "33c077a5a689ca70f747a247eb88bd170b4b8ab57aba8a26be35393315f32f05",
       "dependencies": [
         {
@@ -679,7 +679,7 @@
         }
       ],
       "disposition": "type-contract",
-      "producer": "apps/pair-cli/src/registry/llms-generation.win32.integration.test.ts",
+      "producer": "apps/pair-cli/src/registry/llms-generation.win32.test.ts",
       "reason": "Node filesystem types only; no runtime filesystem access.",
       "decision": "Retain the type-only import as an exact-path exception; the service contract and in-memory double use Node Dirent or Stats shapes.",
       "testCategory": "typecheck"
