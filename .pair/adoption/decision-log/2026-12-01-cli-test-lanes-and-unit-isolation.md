@@ -33,13 +33,13 @@ Card 742: module tests of `apps/pair-cli` spawned real processes/Git and relied 
 
 | | Baseline (T-1) | Final |
 | --- | --- | --- |
-| Module lane wall | 33.7 s | 23.0 s |
+| Module lane wall | 33.7 s (single run) | 16.4 s (median of 3) |
 | Module files / cases | 170 / 2452 | 168 / 2531 |
 | Integration lane | 2 files / 3 cases | 20 files / 219 cases, 26.6 s |
 | E2E lane | 1 / 3 | 1 / 3, 1.3 s |
 | Exclusion manifest | 64 (planning) → 14 | removed |
 
-Slowest module files now: spawn-idle-guards 11.6 s (real engine stubs, allowlisted), workflow-host 9.2 s, workflow-refinement 7.3 s. Suite under the 60 s budget; per-test <100 ms not met for the allowlisted files. 
+Slowest module files now: spawn-idle-guards 11.6 s (real engine stubs, allowlisted), workflow-host 9.2 s, workflow-refinement 7.3 s. Suite under the 60 s budget; per-test <100 ms not met for the allowlisted files.
 
 Reproduce: `pnpm --filter @pair/pair-cli exec vitest run [--coverage --coverage.reporter=json-summary]`, lanes via `PAIR_TEST_LANE=integration|e2e`. Baseline = `6ac4770fb` (pre-#742), head = this PR; same host.
 
