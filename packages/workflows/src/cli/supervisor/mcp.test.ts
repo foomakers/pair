@@ -83,3 +83,58 @@ describe('#737 AC-3 supervisor directive tools', () => {
     await expect(handle('retry', { note: 'retry' })).rejects.toThrow('disk failure')
   })
 })
+
+describe('#740 T-2: watch tools next-event and note (AC-2, AC-6)', () => {
+  async function watching() {
+    const { createWatchHandler } = await import('./mcp')
+    const { createEventQueue } = await import('../../engine/watch')
+    const queue = createEventQueue()
+    const notes: string[] = []
+    const forwarded: unknown[] = []
+    const handle = createWatchHandler({
+      queue,
+      note: async text => {
+        notes.push(text)
+      },
+      directives: async (name, input) => {
+        forwarded.push([name, input])
+        return 'applied'
+      },
+    })
+    return { handle, queue, notes, forwarded }
+  }
+
+  it('answers next-event at the next event, as JSON', async () => {
+    const { handle, queue } = await watching()
+    const pending = handle('next-event', {})
+    queue.push({ event: 'step-start', step: 'build' })
+    expect(JSON.parse(await pending)).toEqual({ event: 'step-start', step: 'build' })
+  })
+
+  it('tells the supervisor the run has ended once the queue is closed and drained', async () => {
+    const { handle, queue } = await watching()
+    queue.close()
+    expect(await handle('next-event', {})).toBe('run-ended')
+  })
+
+  it('appends a note and acknowledges it', async () => {
+    const { handle, notes } = await watching()
+    expect(await handle('note', { text: 'build looks slow' })).toBe('noted')
+    expect(notes).toEqual(['build looks slow'])
+  })
+
+  it.each([{}, { text: '  ' }, { text: 1 }, { text: 'x', extra: 1 }])(
+    'refuses an invalid note %j',
+    async input => {
+      const { handle, notes } = await watching()
+      expect(await handle('note', input)).toBe('refused: invalid fields')
+      expect(notes).toEqual([])
+    },
+  )
+
+  it('forwards every other tool to the directive handler', async () => {
+    const { handle, forwarded } = await watching()
+    expect(await handle('kill', { note: 'stuck' })).toBe('applied')
+    expect(forwarded).toEqual([['kill', { note: 'stuck' }]])
+  })
+})
