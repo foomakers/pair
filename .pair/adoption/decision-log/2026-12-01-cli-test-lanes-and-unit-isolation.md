@@ -23,7 +23,7 @@ Card 742: module tests of `apps/pair-cli` spawned real processes/Git and relied 
 - **E2E lane** (`pnpm test:e2e`, `*.e2e.test.ts`): genuine cross-command handoffs only, one per entry point (unchanged).
 - **Smoke**: `scripts/smoke-tests/` via `pnpm smoke-tests`, separate from Vitest lanes.
 - **Gate ownership**: `pnpm quality-gate` discovers all three Vitest lanes; lanes are disjoint (`PAIR_TEST_LANE`).
-- Residual: files in `apps/pair-cli/unit-boundary-allowlist.json` still spawn processes in the module lane (workflow host/refinement/configuration/validate, spawn guards, card-board). Shrink-only; new entries are not allowed.
+- Residual (transitional, tracked by card #742 T-8; AC-3/AC-6 open until then): the guard stubs `child_process` only, so module-lane files using real temp dirs/disk are unguarded; files in `apps/pair-cli/unit-boundary-allowlist.json` still spawn processes in the module lane (workflow host/refinement/configuration/validate, spawn guards, card-board). Shrink-only; new entries are not allowed. T-8 extends the guard to filesystem/Git/service I/O and empties the allowlist.
 
 ## Amends
 
