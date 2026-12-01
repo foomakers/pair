@@ -1,20 +1,37 @@
-import {
-start,
-type RunStateFile,
-type RunTelemetry,
-type StepTelemetry
-} from '@pair/workflows'
+import { start, type RunStateFile, type RunTelemetry, type StepTelemetry } from '@pair/workflows'
 import { PassThrough } from 'node:stream'
-import { basename,join } from 'path'
-import { beforeEach,describe,expect,it,vi } from 'vitest'
+import { basename, join } from 'path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import deliveryDefinition from '../../../../../.pair/adoption/tech/workflows/delivery.yaml?raw'
 import { handleRunCommand } from './handler'
 import { parseRunCommand } from './parser'
 import { acquireRunLock } from './run-lock'
-import { buildEngineArgs,type SpawnIterationInput } from './spawn'
+import { buildEngineArgs, type SpawnIterationInput } from './spawn'
 import type { WorkflowHostDependencies } from './workflow-host'
 
-import { deps,fenced,fs,HEAD,hostProcess,IMPLEMENTED,installHostHarness,launched,lines,OK,project,QUICK,REGISTRY,release,REVIEWED,run,runDir,skillOf,states,success,write } from './workflow-host.harness'
+import {
+  deps,
+  fenced,
+  fs,
+  HEAD,
+  hostProcess,
+  IMPLEMENTED,
+  installHostHarness,
+  launched,
+  lines,
+  OK,
+  project,
+  QUICK,
+  REGISTRY,
+  release,
+  REVIEWED,
+  run,
+  runDir,
+  skillOf,
+  states,
+  success,
+  write,
+} from './workflow-host.harness'
 
 vi.mock('#config/kb-resolver', () => ({
   getKnowledgeHubDatasetPath: () => '/kb/dataset',
@@ -27,8 +44,6 @@ vi.mock('./main-checkout', async importOriginal => ({
 }))
 
 installHostHarness()
-
-
 
 it('reports a missing escalation comment to the console while the run stays parked (#728 AC-8)', async () => {
   write(

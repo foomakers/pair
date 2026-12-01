@@ -1,24 +1,41 @@
 import { fileSystemService as disk } from '@pair/content-ops'
-import {
-hashOf,
-start,
-type RunStateFile
-} from '@pair/workflows'
+import { hashOf, start, type RunStateFile } from '@pair/workflows'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { createServer,type AddressInfo,type Socket } from 'node:net'
+import { createServer, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { join } from 'path'
-import { describe,expect,it,vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import openCodeIntermediate from './__fixtures__/opencode-intermediate-steps.jsonl?raw'
 import openCodeSuccess from './__fixtures__/opencode-success.jsonl?raw'
 import piSuccess from './__fixtures__/pi-success.jsonl?raw'
 import { acquireRunLock } from './run-lock'
-import { buildEngineArgs,spawnIteration,type SpawnIterationInput } from './spawn'
+import { buildEngineArgs, spawnIteration, type SpawnIterationInput } from './spawn'
 import type { WorkflowHostDependencies } from './workflow-host'
 
-import { fenced,fs,HEAD,hostProcess,IMPLEMENTED,installHostHarness,launched,lines,OK,project,QUICK,REGISTRY,release,REVIEWED,run,runDir,skillOf,states,success,write } from './workflow-host.harness'
+import {
+  fenced,
+  fs,
+  HEAD,
+  hostProcess,
+  IMPLEMENTED,
+  installHostHarness,
+  launched,
+  lines,
+  OK,
+  project,
+  QUICK,
+  REGISTRY,
+  release,
+  REVIEWED,
+  run,
+  runDir,
+  skillOf,
+  states,
+  success,
+  write,
+} from './workflow-host.harness'
 
 vi.mock('#config/kb-resolver', () => ({
   getKnowledgeHubDatasetPath: () => '/kb/dataset',
@@ -31,8 +48,6 @@ vi.mock('./main-checkout', async importOriginal => ({
 }))
 
 installHostHarness()
-
-
 
 describe('#737 T-4 supervisor host recovery (AC-7)', () => {
   const setup = (enabled = true) => {

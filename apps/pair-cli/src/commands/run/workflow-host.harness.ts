@@ -1,6 +1,6 @@
 import { InMemoryFileSystemService } from '@pair/content-ops/test-utils/in-memory-fs'
 import { join } from 'path'
-import { afterEach,beforeEach,vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
 import quickDefinition from '../../../../../packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/quick.yaml?raw'
 import portableQuick from '../../../../../packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/quick.yaml?raw'
 import baseConfig from '../../../config.json'
@@ -78,7 +78,10 @@ export const states = (id?: string) =>
 /** The skill a prompt invokes: `/<skill>` on a slash engine, `Run the <skill> skill.` on an instruction one. */
 export const skillOf = (prompt: string) => /^(?:\/|Run the )(\S+)/.exec(prompt)?.[1] ?? ''
 
-export function deps(skills: Record<string, FakeSkill>, over: Partial<WorkflowHostDependencies> = {}) {
+export function deps(
+  skills: Record<string, FakeSkill>,
+  over: Partial<WorkflowHostDependencies> = {},
+) {
   const workflow: WorkflowHostDependencies = {
     runIteration: async input => {
       if (input.promptText.startsWith('Evaluate the workflow condition from the supplied data.')) {
@@ -140,39 +143,40 @@ export const run = (
   )
 
 export function installHostHarness() {
-beforeEach(() => {
-  fs = new InMemoryFileSystemService(
-    {
-      '/project/config.json': JSON.stringify(baseConfig),
-      '/kb/dataset/.pair/adoption/tech/workflows/quick.yaml': quickDefinition as string,
-      '/kb/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/quick.yaml':
-        portableQuick as string,
-    },
-    project,
-    project,
-  )
-  release.mockReset()
-  vi.mocked(acquireRunLock).mockReset().mockReturnValue({ kind: 'acquired', release })
-  lines.length = 0
-  launched.length = 0
-  hostProcess.mockReset().mockResolvedValue(success())
-  for (const skill of [
-    'pair-process-implement',
-    'pair-process-review',
-    'pair-process-fix',
-    'pair-capability-classify',
-    'my-skill',
-  ])
-    for (const directory of ['.claude/skills', '.agents/skills'])
-      write(`${directory}/${skill}/SKILL.md`, `---\nname: ${skill}\n---\n`)
-  write('.pair/adoption/tech/way-of-working.md', REGISTRY)
-  write('.pair/adoption/tech/workflows/quick.yaml', QUICK)
-  const keep = (...args: unknown[]) => void lines.push(args.join(' '))
-  vi.spyOn(console, 'log').mockImplementation(keep)
-  vi.spyOn(console, 'error').mockImplementation(keep)
-  vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
-})
+  beforeEach(() => {
+    fs = new InMemoryFileSystemService(
+      {
+        '/project/config.json': JSON.stringify(baseConfig),
+        '/kb/dataset/.pair/adoption/tech/workflows/quick.yaml': quickDefinition as string,
+        '/kb/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/quick.yaml':
+          portableQuick as string,
+      },
+      project,
+      project,
+    )
+    release.mockReset()
+    vi.mocked(acquireRunLock).mockReset().mockReturnValue({ kind: 'acquired', release })
+    lines.length = 0
+    launched.length = 0
+    hostProcess.mockReset().mockResolvedValue(success())
+    for (const skill of [
+      'pair-process-implement',
+      'pair-process-review',
+      'pair-process-fix',
+      'pair-capability-classify',
+      'my-skill',
+    ])
+      for (const directory of ['.claude/skills', '.agents/skills'])
+        write(`${directory}/${skill}/SKILL.md`, `---\nname: ${skill}\n---\n`)
+    write('.pair/adoption/tech/way-of-working.md', REGISTRY)
+    write('.pair/adoption/tech/workflows/quick.yaml', QUICK)
+    const keep = (...args: unknown[]) => void lines.push(args.join(' '))
+    vi.spyOn(console, 'log').mockImplementation(keep)
+    vi.spyOn(console, 'error').mockImplementation(keep)
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+  })
 
-afterEach(() => {
-  vi.restoreAllMocks()
-})}
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+}
