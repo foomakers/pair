@@ -1181,8 +1181,22 @@ steps:
           ? (sibling.promise as Promise<never>)
           : (fenced({ status: 'failed', summary: 'broke', reason: 'quality-gate' }) as never),
     })
+    const gate = deferred<void>()
+    let held = false
+    const files = host.files
     const withComment = {
       ...host,
+      files: {
+        ...files,
+        // hold the escalation's instanceId write: the sibling records inside that window
+        writeFile: async (path: string, content: string) => {
+          if (!held && content.includes('"instanceId"')) {
+            held = true
+            await gate.promise
+          }
+          return files.writeFile(path, content)
+        },
+      },
       commentOnCard: async ({ body }: { body: string }) => void comments.push(body),
     }
     await start(
@@ -1200,6 +1214,8 @@ steps:
     const outcome = runSteps(withComment, DIR)
     await settleTurns()
     sibling.resolve(REVIEWED)
+    await settleTurns()
+    gate.resolve()
     expect((await outcome).run).toBe('failed')
     expect(comments).toEqual(['Broke'])
     expect(statesOf(host)).toEqual({ implement: 'ok', 'review-a': 'failed', 'review-b': 'ok' })
