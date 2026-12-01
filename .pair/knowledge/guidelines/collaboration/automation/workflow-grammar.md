@@ -55,6 +55,7 @@ steps:
 | `retries` | Nonnegative integer. | No retries and existing failure routing. | Agent processes launched by `pair-cli run`, including loop children. | `retries: 2` |
 | `on-failed` | `stop` or `continue`. | `stop`. | Top-level executable steps. Shorthand for `escalate.failed`. Inside loops, use a child `escalate` rule. | `on-failed: continue` |
 | `on-resume` | `{ reason, step }` with a non-empty reason and earlier top-level step ID. | Absent. | Top-level executable steps. A stopped failure with that reason refreshes the linked PR head and replays from `step` on resume. | `on-resume: { reason: head-changed, step: review }` |
+| `needs` | List of earlier step IDs, unique. | Absent: the previous step in file order. `[]`: no dependency. | Top-level and included executable steps. A step is ready when every step it needs settles (`ok`, `skipped`, or `failed` with `on-failed: continue`). Steps that can run at once share the worktree only when both are read-only (`review`, `approval`). | `needs: [review-a, review-b]` 
 | `alias` | String declared under `aliases`. | Step or run configuration. | Steps that launch an agent. The alias supplies engine, model and effort defaults. | `alias: build` |
 | `state` | `Draft`, `Ready`, `In Progress`, `Review`, `Done` or `none`. | The kind's transition, when defined. | Executable steps. `none` disables the transition. `Ready` and `Done` take effect on success. | `state: none` |
 | `until` | String naming a child step. | Required for a loop. | Loops. The child must run, and `ok` ends the loop. | `until: review` |
@@ -471,6 +472,27 @@ steps:
   merge:
     kind: merge
     when: { output: gate.status, is: [ok] }
+```
+
+### Two reviewers on one head feed fix
+
+`review-a` and `review-b` have no `needs` between them, so the host runs both at once on the same head. `fix` waits for both and receives their findings; each finding id is prefixed with its step id.
+
+```yaml
+version: 1
+name: quick
+steps:
+  implement:
+    kind: implement
+  review-a:
+    kind: review
+    needs: [implement]
+  review-b:
+    kind: review
+    needs: [implement]
+  fix:
+    kind: fix
+    needs: [review-a, review-b]
 ```
 
 ## What a run leaves on disk

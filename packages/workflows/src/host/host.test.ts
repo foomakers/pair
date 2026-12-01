@@ -1100,3 +1100,74 @@ steps:
     },
   )
 })
+
+describe('runSteps: parallel steps (#705 AC-3, AC-4)', () => {
+  const FANOUT = `version: 1
+name: fan
+steps:
+  implement:
+    kind: implement
+  review-a:
+    kind: review
+    needs: [implement]
+  review-b:
+    kind: review
+    needs: [implement]
+`
+  const deferred = <T>() => {
+    let resolve!: (value: T) => void
+    const promise = new Promise<T>(done => (resolve = done))
+    return { promise, resolve }
+  }
+  const settleTurns = async () => {
+    for (let turn = 0; turn < 50; turn++) await new Promise(done => setImmediate(done))
+  }
+
+  it('launches both reviewers before either finishes, and ends done once both are recorded', async () => {
+    const first = deferred<string>()
+    const second = deferred<string>()
+    const reviews = [first.promise, second.promise]
+    const { host, launched } = fakeHost({
+      'pair-process-implement': () => IMPLEMENTED,
+      'pair-process-review': () => reviews.shift() as unknown as Promise<never>,
+    })
+    await start(
+      { files: host.files, dir: DIR },
+      { text: FANOUT, file: 'fan.yaml' },
+      { card: '627' },
+    )
+
+    const outcome = runSteps(host, DIR)
+    await settleTurns()
+    expect(launched.map(one => one.step)).toEqual(['implement', 'review-a', 'review-b'])
+
+    first.resolve(REVIEWED)
+    second.resolve(REVIEWED)
+    expect((await outcome).run).toBe('done')
+    expect(statesOf(host)).toEqual({ implement: 'ok', 'review-a': 'ok', 'review-b': 'ok' })
+  })
+
+  it('launches nothing new after a stop and records the sibling before the run ends failed', async () => {
+    const sibling = deferred<string>()
+    const reviews = [
+      fenced({ status: 'failed', summary: 'broke', reason: 'quality-gate' }),
+      sibling.promise,
+    ]
+    const { host, launched } = fakeHost({
+      'pair-process-implement': () => IMPLEMENTED,
+      'pair-process-review': () => reviews.shift() as unknown as Promise<never>,
+    })
+    await start(
+      { files: host.files, dir: DIR },
+      { text: FANOUT, file: 'fan.yaml' },
+      { card: '627' },
+    )
+
+    const outcome = runSteps(host, DIR)
+    await settleTurns()
+    expect(launched.map(one => one.step)).toEqual(['implement', 'review-a', 'review-b'])
+    sibling.resolve(REVIEWED)
+    expect((await outcome).run).toBe('failed')
+    expect(statesOf(host)).toEqual({ implement: 'ok', 'review-a': 'failed', 'review-b': 'ok' })
+  })
+})

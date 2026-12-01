@@ -22,6 +22,7 @@ import {
   type RunFiles,
   type RunHost,
   type RunState,
+  type SkippedStep,
   type StepLaunch,
   type StepExecutionIdentity,
   type Started,
@@ -429,7 +430,7 @@ async function recordWithCondition(
   },
 ) {
   try {
-    return await record(run, step.id, result, {
+    return await recordLocked(run, step.id, result, {
       ...options,
       evaluateUntil: context => evaluateLoopPrompt(host, step, context),
     })
@@ -451,7 +452,10 @@ async function recordWithCondition(
     const blocked = isCreditExhausted(error.diagnosis)
       ? faultResult(step.retries, { fault: error.diagnosis })
       : { status: 'blocked', reason: LOOP_CONDITION_FAULT, summary: error.diagnosis.detail }
-    return record(run, step.id, blocked, { ...options, attempt: retry?.attempt ?? step.attempt })
+    return recordLocked(run, step.id, blocked, {
+      ...options,
+      attempt: retry?.attempt ?? step.attempt,
+    })
   }
 }
 
@@ -516,10 +520,10 @@ async function execute(
       handoff: step.pendingSuccess.handoff,
     })
   if (step.interactive === true && host.parkInteractive !== undefined)
-    return record(run, step.id, host.parkInteractive)
+    return recordLocked(run, step.id, host.parkInteractive)
   const kind = kindByName[step.kind]
   const failure = stepInputFailure(step)
-  if (failure !== undefined) return record(run, step.id, failure)
+  if (failure !== undefined) return recordLocked(run, step.id, failure)
   if (kind.host === true) {
     exchange.sent = JSON.stringify(step.with)
     const result: StepResult =
@@ -533,7 +537,7 @@ async function execute(
     return recordResult(host, run, step, { result })
   }
   if (step.kind === 'refine-story' && step.with['mode'] !== 'autonomous')
-    return record(run, step.id, {
+    return recordLocked(run, step.id, {
       status: 'needs-decision',
       reason: 'interactive-refinement',
       summary:
@@ -551,7 +555,7 @@ async function executeAgent(
   const reply = await launchWithRetries(host, run, exchange, onRetry)
   const current = exchange.step
   if ('unsafe' in reply)
-    return record(run, current.id, {
+    return recordLocked(run, current.id, {
       status: 'failed',
       reason: 'unsafe-value',
       summary: reply.unsafe,
@@ -1023,48 +1027,75 @@ async function skipEmpty(host: WorkflowHost, run: RunDirectory, step?: StepLaunc
 const fanoutOrBlocked = (step: StepLaunch, canStart?: (step: StepLaunch) => boolean) =>
   canStart?.(step) === false || step.each !== undefined
 
+/** Runs one state-file transaction at a time per run: parallel steps share the run's `state.json`. */
+const transactions = new WeakMap<object, Promise<unknown>>()
+function serialized<T>(run: object, task: () => Promise<T>): Promise<T> {
+  const current = (transactions.get(run) ?? Promise.resolve()).then(task)
+  transactions.set(
+    run,
+    current.catch(() => undefined),
+  )
+  return current
+}
+
+const recordLocked = (...args: Parameters<typeof record>) =>
+  serialized(args[0], () => record(...args))
+
 /** The next step, reporting every step passed over because its `when` did not match. */
 export async function advanceStep(
   host: WorkflowHost,
   run: RunDirectory,
   canStart?: (step: StepLaunch) => boolean,
-  options: { approval?: string | undefined; preflight?: (step: StepLaunch) => Promise<void> } = {},
+  options: {
+    approval?: string | undefined
+    preflight?: (step: StepLaunch) => Promise<void>
+    /** Top-level steps this process has launched and not yet recorded. */
+    inFlight?: readonly string[]
+  } = {},
 ) {
-  const found = await next(run, host.card?.bind(host), [], {
-    async check(step) {
-      if (fanoutOrBlocked(step, canStart)) return undefined
-      await options.preflight?.(step)
-      const assignment = assignmentAtStart(step)
-      return assignment === undefined ? undefined : host.assignCard?.(assignment)
-    },
-    approval: options.approval,
-  })
+  const found = await serialized(run, () =>
+    next(run, host.card?.bind(host), [], {
+      check: step => gateStart(host, step, canStart, options.preflight),
+      approval: options.approval,
+      inFlight: options.inFlight,
+    }),
+  )
   for (const { id, kind } of found.skipped ?? [])
-    host.report?.({
-      step: id,
-      kind,
-      state: 'skipped',
-      summary: 'skipped: when did not match',
-    })
-  if (await skipEmpty(host, run, found.ready[0])) return advanceStep(host, run, canStart, options)
-  return reportHeldOrBlocked(host, found)
+    host.report?.({ step: id, kind, state: 'skipped', summary: 'skipped: when did not match' })
+  for (const step of found.ready)
+    if (await skipEmpty(host, run, step)) return advanceStep(host, run, canStart, options)
+  const { held, blocked } = found
+  const event =
+    held !== undefined ? heldEvent(held) : blocked !== undefined ? blockedEvent(blocked) : undefined
+  if (event !== undefined) host.report?.(event)
+  return { ...found, state: held !== undefined ? ('skipped' as const) : found.run, event }
 }
 
-function reportHeldOrBlocked(host: WorkflowHost, found: Awaited<ReturnType<typeof next>>) {
-  const { run: state, held, blocked } = found
-  if (held !== undefined) {
-    const event: StepEvent = {
-      step: held.id,
-      kind: held.kind,
-      state: 'skipped',
-      summary: held.summary,
-      reason: 'card-held',
-    }
-    host.report?.(event)
-    return { ...found, state: 'skipped' as const, event }
+/** Before a launch: the step may start, and the card's assignment is taken. A summary holds the step. */
+async function gateStart(
+  host: WorkflowHost,
+  step: StepLaunch,
+  canStart: ((step: StepLaunch) => boolean) | undefined,
+  preflight: ((step: StepLaunch) => Promise<void>) | undefined,
+): Promise<string | undefined> {
+  if (fanoutOrBlocked(step, canStart)) return undefined
+  await preflight?.(step)
+  const assignment = assignmentAtStart(step)
+  return assignment === undefined ? undefined : host.assignCard?.(assignment)
+}
+
+function heldEvent(held: SkippedStep & { readonly summary: string }): StepEvent {
+  return {
+    step: held.id,
+    kind: held.kind,
+    state: 'skipped',
+    summary: held.summary,
+    reason: 'card-held',
   }
-  if (blocked === undefined) return { ...found, state, event: undefined }
-  const event: StepEvent = {
+}
+
+function blockedEvent(blocked: SkippedStep & { readonly detail: string }): StepEvent {
+  return {
     step: blocked.id,
     kind: blocked.kind,
     state: 'failed',
@@ -1072,8 +1103,6 @@ function reportHeldOrBlocked(host: WorkflowHost, found: Awaited<ReturnType<typeo
     reason: 'card-status-unavailable',
     detail: blocked.detail,
   }
-  host.report?.(event)
-  return { ...found, state, event }
 }
 
 async function emitStep(host: WorkflowHost, event: StepEvent): Promise<void> {
@@ -1160,7 +1189,7 @@ export async function runStep(
   try {
     launch = await startStep(host, step)
   } catch (error) {
-    const result = await record(run, step.id, {
+    const result = await recordLocked(run, step.id, {
       status: 'blocked',
       reason: 'risk-floor-unavailable',
       summary: 'Could not read the PR risk floor.',
@@ -1196,7 +1225,33 @@ async function executeFanout(
     : { status: 'ok', summary: 'Cards completed' }
 }
 
-/** The host loop over a started run: `next` → launch → `record`, until the run is no longer running. */
+/** Steps launched and not yet recorded: each resolves to its event once its step is recorded. */
+function flyingSteps(host: WorkflowHost, run: ObservedRun, writer: Writer | undefined) {
+  const flying = new Map<string, Promise<{ id: string; event: StepEvent }>>()
+  const landed = async (): Promise<StepEvent> => {
+    const { id, event } = await Promise.race(flying.values())
+    flying.delete(id)
+    return event
+  }
+  return {
+    keys: () => [...flying.keys()],
+    size: () => flying.size,
+    start: (step: StepLaunch) =>
+      flying.set(
+        step.id,
+        runStep(host, run, step, writer).then(event => ({ id: step.id, event })),
+      ),
+    landed,
+    /** Let every flying step record; returns the last event recorded. */
+    async drain(last: StepEvent | undefined): Promise<StepEvent | undefined> {
+      let current = last
+      while (flying.size > 0) current = await landed()
+      return current
+    },
+  }
+}
+
+/** The host loop over a started run: `next` → launch → `record`, until no step is running or ready. */
 export async function runSteps(
   host: WorkflowHost,
   dir: string,
@@ -1210,13 +1265,22 @@ export async function runSteps(
   const writer = telemetry && telemetryWriter(run, telemetry)
   if (writer === undefined) await reopenRun(run).catch(() => undefined)
   else await writer.reconcile()
+  const flight = flyingSteps(host, run, writer)
   let last: StepEvent | undefined
   for (;;) {
-    const { ready, state, event } = await advanceStep(host, run)
+    const found = await advanceStep(host, run, undefined, { inFlight: flight.keys() })
     await flushOutcomes(host, run, writer)
-    const step = ready[0]
-    if (state !== 'running' || step === undefined) return ended(run, state, event ?? last, writer)
-    last = await runStep(host, run, step, writer)
-    if (last.state === 'skipped') return ended(run, 'skipped', last, writer)
+    found.ready.forEach(flight.start)
+    if (flight.size() === 0) return ended(run, found.state, found.event ?? last, writer)
+    if (found.ready.length === 0 && found.state !== 'running') {
+      // Nothing new may launch: let the flying steps record, then ask again.
+      last = await flight.drain(last)
+      continue
+    }
+    last = await flight.landed()
+    if (last.state === 'skipped') {
+      last = await flight.drain(last)
+      return ended(run, 'skipped', last, writer)
+    }
   }
 }
