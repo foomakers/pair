@@ -6,7 +6,7 @@
   "dispositionCounts": {
     "standalone-script": 31,
     "type-contract": 13,
-    "os-guarantee": 33,
+    "os-guarantee": 36,
     "in-flight-churn": 26,
     "repo-contract": 85,
     "boundary-adapter": 1
@@ -169,7 +169,7 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/card-lock.test.ts",
+      "path": "apps/pair-cli/src/commands/run/card-lock.integration.test.ts",
       "hash": "316ed9292e5c94c5c9a5cbb041fb305672865abb5bfe71c4e3a8a2b9a88910d0",
       "dependencies": [
         {
@@ -179,14 +179,14 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/card-lock.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/card-lock.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/card-read-pm-agnostic.test.ts",
-      "hash": "4aaba37a9cd25b2dec0bb41054349571148bd24b30d5be0a08457ad8bec468b8",
+      "path": "apps/pair-cli/src/commands/run/card-read-pm-agnostic.integration.test.ts",
+      "hash": "6538e1d2652e03331993bb752f036bd50a2d5f51a524e31a70bc9d671ab32942",
       "dependencies": [
         {
           "form": "import",
@@ -195,7 +195,7 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/card-read-pm-agnostic.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/card-read-pm-agnostic.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
@@ -265,7 +265,7 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/control-state-distribution.test.ts",
+      "path": "apps/pair-cli/src/commands/run/control-state-distribution.integration.test.ts",
       "hash": "c418a180a337e18a8e2f9462f0a66af5be8e36e96d95e1ea17dc71e090665f0d",
       "dependencies": [
         {
@@ -275,7 +275,7 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/control-state-distribution.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/control-state-distribution.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
@@ -401,7 +401,7 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/spawn-codex-home-relative.test.ts",
+      "path": "apps/pair-cli/src/commands/run/spawn-codex-home-relative.integration.test.ts",
       "hash": "08dcf90eb1b7a97ef8e97e845ed71f17b2a96294c3871f24114c17aa7378017b",
       "dependencies": [
         {
@@ -411,13 +411,13 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/spawn-codex-home-relative.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/spawn-codex-home-relative.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/spawn-idle-guards.test.ts",
+      "path": "apps/pair-cli/src/commands/run/spawn-idle-guards.integration.test.ts",
       "hash": "b375b38e40ae54ffd69d2c3b0a5490bf406933f197a5ca70bdbed90c33000de6",
       "dependencies": [
         {
@@ -427,7 +427,7 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/spawn-idle-guards.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/spawn-idle-guards.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
@@ -3618,6 +3618,54 @@
       "reason": "Proves OS permission bits, real process execution or installed-artifact layout; the double cannot.",
       "decision": "Exact-path exception; keep isolated temp dir with cleanup.",
       "testCategory": "real-os-integration"
+    },
+    {
+      "path": "apps/pair-cli/src/commands/run/host-pm-recovery.test.ts",
+      "hash": "a06a022dc518c2dfcdaa9f84f1a237a7f50f9024321da536c23483aaf560230d",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "apps/pair-cli/src/commands/run/host-pm-recovery.test.ts",
+      "reason": "Fakes the adapter temp-body fs calls in the module lane",
+      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
+      "testCategory": "root import guard"
+    },
+    {
+      "path": "apps/pair-cli/src/test-utils/unit-boundary-guard.test.ts",
+      "hash": "321d58b2798fe1eefca79e610f229375099d41780cd9641ebca67863ae78da02",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "apps/pair-cli/src/test-utils/unit-boundary-guard.test.ts",
+      "reason": "Proves the guard blocks real fs writes",
+      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
+      "testCategory": "root import guard"
+    },
+    {
+      "path": "apps/pair-cli/src/test-utils/unit-boundary-guard.ts",
+      "hash": "579b762b317c3cfcd0be48a1a46bd2ab53b50851602233c196c5d28dd1bf946e",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "apps/pair-cli/src/test-utils/unit-boundary-guard.ts",
+      "reason": "Patches the real fs entry points to forbid them in the module lane",
+      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
+      "testCategory": "root import guard"
     }
   ]
 }

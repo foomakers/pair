@@ -1,4 +1,5 @@
 import childProcess from 'node:child_process'
+import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -51,6 +52,10 @@ async function runAdapter(row: Case) {
       signal: null,
     }
   }) as unknown as typeof childProcess.spawnSync)
+  // azure-devops stages the request body in a temp dir for curl: fake that boundary too.
+  vi.spyOn(fs, 'mkdtempSync').mockReturnValue('/fake-tmp')
+  vi.spyOn(fs, 'writeFileSync').mockReturnValue(undefined)
+  vi.spyOn(fs, 'rmSync').mockReturnValue(undefined)
   syncBuiltinESMExports()
   vi.spyOn(process.stderr, 'write').mockReturnValue(true)
   try {
