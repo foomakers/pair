@@ -1,0 +1,101 @@
+# Regression test inventory
+
+Baseline `e2dac9e3`, reconciled with `origin/main` at `46082716c` (#742, #701 and #710 merged) · [#756](https://github.com/foomakers/pair/issues/756) · [case ledger](regression-cases.csv)
+
+Search the ledger by issue, owning package, observed behavior, or test name. Use the source line to find the case at the baseline. The condition and outcome describe what the witness checks. The evidence column records the earlier fault or the source of the regression classification when available.
+
+The audit compared the runner's file and test lists with tracked sources. It used test declarations and bodies, review witness markers, leading and assertion comments, fix history, imported fixtures, the [#613 disposition report](../../test-audit/report.md), the [#621 filesystem inventory](../engineering/direct-fs-inventory.json), and the runner manifests. The ledger includes boundary controls attached to regressions. A file or case added by a fix commit is a candidate where the exact failure history is unclear.
+
+One row can describe a parameterized declaration. `collected_title_matches` counts the collected names that matched its source title. A blank means no title match was measured. The trigger identifies the actual runner. The level describes the suite or special fixture boundary, so a file collected by Vitest can have an integration, conformance, or end-to-end level.
+
+## Discovery at the baseline
+
+| Runner and scope | Files | Collected cases |
+| --- | ---: | ---: |
+| Vitest · CLI | 270 | 3,947 |
+| Vitest · website | 13 | 182 |
+| Vitest · brand | 12 | 78 |
+| Vitest · content operations | 52 | 696 |
+| Vitest · dev tools | 52 | 966 |
+| Vitest · knowledge hub | 92 | 7,040 |
+| Vitest · workflows package | 47 | 708 |
+| Playwright component · website | 5 | 28 |
+| Playwright component · brand | 9 | 43 |
+| Playwright end to end · website | 2 | 41 |
+| Node · workflow contracts and shard planner | 58 | 3,149 |
+| Node · dev scripts | 7 | 195 |
+| Bash · packaged CLI smoke | 35 scenarios | 30 CI-safe and 5 local-only |
+
+Run `pnpm -C <package-path> exec vitest list --json=<file>` for case names or add `--filesOnly` for file reconciliation. Run Playwright with the package script's config and grep options plus `--list`. The workflow runner selects the installed `.claude/workflows/` tree and runs the board suite in disjoint name shards when its checked hash matches. Its dataset sources are mirrors of the same obligations. The Knowledge Hub Vitest configuration excludes that dataset workflow tree. Its two red snapshot wrapper tests explicitly invoke nested Node fixtures, which are listed separately as witnesses.
+
+The smoke runner enumerates `scripts/smoke-tests/scenarios/*.sh` locally and takes the CI names from [the smoke manifest](../../scripts/smoke-tests/lib/ci-tests.sh). All 35 files are executable and present, with one manifest disposition each. Packaging is a preflight for the ordinary scenarios. Review assertions within a scenario individually when several faults share a fixture.
+
+## Exceptions and open obligations
+
+- [#742](https://github.com/foomakers/pair/issues/742) is merged. The 64-entry exclusion manifest is removed, and the retained real-boundary cases run in `*.integration.test.ts` and `*.e2e.test.ts` (`pnpm --filter @pair/pair-cli test:integration` and `test:e2e`, part of `pnpm quality-gate` and the CI build job). See the [lane decision](../../.pair/adoption/decision-log/2026-12-01-cli-test-lanes-and-unit-isolation.md). The ledger keeps baseline paths. `final_path` and `final_status` record the outcome for each case: 1,335 unchanged, 125 moved (120 to an integration lane by #742, five replay moves) and 1,300 retired with their paths: 1,166 by #710's deletion of the old delivery cycle, 122 by #701, two by #742 T-6 (`host-recovery-cli.test.ts`, whose per-copy scripts #710 deleted; the module-lane `host-pm-recovery.test.ts` and its integration cases supersede the behavior) two by the replay move below and eight by the witness retirement (R1, f7966ab5f).
+- [#613's three U6 quarantine entries](test-policy.config.json) still match test declarations. Their shared fixture order failures remain open coverage obligations. The three cases stay visible in the ledger with their skip status.
+- Playwright's ordinary component scripts filter `@a11y-report`. The same configs with `--list --grep @a11y-report` collected 16 brand cases and two website cases. Their separate `a11y:report` package scripts produce report artifacts.
+- The CLI smoke suite has five local-only scenarios. The manifest records their network, credentials, and published-artifact prerequisites. The release workflow's default-source attempt in the npm smoke script is a warning-only observation.
+- The explicit Node commands `node --test qa/control-state-615.test.mjs` and `node --test scripts/smoke-tests/lib/run-card-omission.test.js` sit outside the configured workflow and dev-script paths. Both files still exist after #710. The `run-card-omission` probe fails two cases at the baseline and after rebase because its shared smoke scenario expects a legacy `Worktree root:` diagnostic. Its files are unchanged by #756, so the failure is a pre-existing gap and stays an open obligation for the #572 owner. #615's file is also unchanged.
+
+When fixing a defect, update the row that identifies its owner and witness. When moving or retiring a witness, record the successor assertion or deletion change, and keep a controlled failure and passing control in the change evidence.
+
+## Witness ownership
+
+| Fault | Owner and retained witness | Boundary |
+| --- | --- | --- |
+| #407 bounded flattening misplaces a nested entry | [Naming transforms](../../packages/content-ops/src/ops/naming-transforms.test.ts) checks bounded path construction through the exported transform. [Copy transforms](../../packages/content-ops/src/ops/copy/copy-directory-transforms.test.ts) checks rejection of an over-depth entry and the nested backlink in the copy operation. | Ordinary content-ops Vitest. The path, copy rejection and rewritten link are separate outcomes. |
+| #687 seal retry loses prior state or touches unrelated data | [Seal conformance](../../packages/knowledge-hub/src/conformance/red-snapshot-r5.test.ts) invokes the installed and dataset fixtures for retry, clean seal and dirty-directory refusal. | Knowledge Hub Vitest and the existing Git integration fixture. |
+| #687 cleanup commits production edits staged by the user | [Publication conformance](../../packages/knowledge-hub/src/conformance/red-snapshot-push-regression.test.ts) invokes the function and CLI witnesses for both representations. The [whole-index probe](../../packages/knowledge-hub/src/conformance/fixtures/red-snapshot-whole-index-probe.mjs) exercises four clean and four faulted staged-index cases in copies. | Existing Git boundary. The whole-index change made all four targeted cases fail. The fixed script passed all four. |
+| #550 packaged round-trip changes a link or a file | [Package round-trip scenario](../../scripts/smoke-tests/scenarios/package-roundtrip.sh) compares resolved link targets and installed files. The controlled package variants reach the same check through the [standalone replay](../../scripts/smoke-tests/regression/package-roundtrip.replay.sh). | Ordinary packaged CLI smoke and a standalone replay with a delegating CLI wrapper. |
+| #550 reinstalled CLAUDE.md differs from AGENTS.md | The same smoke scenario checks the reinstalled file pair before the tree comparison. | Packaged CLI smoke. This has a different assertion from the link and extra-file cases. |
+
+In the #550 replay, the clean case returned zero. A retargeted link to a different existing file, a changed line in the reinstalled CLAUDE.md, and a ZIP with an extra file each produced a nonzero scenario exit. The first and third variants regenerate the checksum so archive validation can reach the tree comparison. All three variants still have independent ledger entries.
+
+## Standalone replay placement
+
+Use `regression/<behavior>.replay.<ext>` beneath the owning package or runner directory. For example, the smoke runner owns `scripts/smoke-tests/regression/package-roundtrip.replay.sh`. The ordinary `package-roundtrip.sh` remains in `scenarios/`. The replay's scratch archive and fault-injecting CLI wrapper make it a separate invocation.
+
+| Previous entry point | Current entry point and surviving assertion |
+| --- | --- |
+| `witnesses/package-roundtrip-mutation.sh` | `regression/package-roundtrip.replay.sh`. The `link` and `extra-file` modes require the tree comparison failure plus the affected path. The `claude` mode requires the file-pair comparison failure. The `none` mode requires the clean tree result. |
+| `witnesses/package-roundtrip-claude.sh` | `regression/package-roundtrip.replay.sh claude`, which exercises the same CLAUDE.md comparison. |
+| `witnesses/package-roundtrip-control.sh` | `regression/package-roundtrip.replay.sh none` and `regression/package-roundtrip.replay.sh extra-file`, which exercise the same clean and extra-file checks. |
+
+Paths in the table are relative to `scripts/smoke-tests/`. The local smoke glob and the CI manifest each still select one `scenarios/package-roundtrip.sh`. The replay appears in neither discovery source. Its filename also falls outside default Vitest patterns and Node's workflow and dev-script selections. The older cycle and bundled control-state replays are reconciled in the ledger through `final_status`.
+
+Before and after placement, discovery found 35 ordinary smoke scenarios, with 30 in CI and five local-only. The 10 retained standalone scripts are outside those sets and the Vitest and Node gate selections. The moved replay passed all four modes with scenario exit 0 for `none` and exit 1 with the expected diagnostic for each injected fault. The smoke runner's `runner-outcomes.sh` control also passed. It invokes the actual CI entry point with a fixture manifest and checks the success row, the failed scenario row, and the failing process exit.
+
+## Run guide
+
+| Class | Local reproduction | PR and main CI | Release or manual runs | Incident replay and failure owner |
+| --- | --- | --- | --- | --- |
+| Vitest modules and conformance | `pnpm -C <package-path> exec vitest run <file> -t '<case>'`. Use the ordinary package script for the full package. | [CI build](../../.github/workflows/ci.yml) runs `pnpm test`. The increment and pre-push gates run affected packages. | [Release](../../.github/workflows/release.yml) runs `pnpm quality-gate` before packaging. | The package owner runs the same filtered witness. The PR author investigates a CI failure and the release operator stops on release failure. |
+| Workflow and developer script contracts | `pnpm workflows:test` or `pnpm dev-scripts:test`. For one workflow file, run `node --test <file>` from `.claude/workflows/`. For one dev script file, run from the root and supply its tracked path. | CI build runs both aggregate commands. | Both run through the release quality gate. | The script owner replays the named assertion or fixture. The PR author or release operator handles the red job. |
+| Browser component and end-to-end | Use `pnpm test` for component suites or `pnpm --filter @pair/website e2e`. For one case, use the Playwright config and grep options from the package script. | CI build runs package component suites through `pnpm test` and runs website E2E separately. | Release repeats both. The `a11y:report` commands are manual and generate their own reports. | The site or brand owner reproduces the same browser case. The PR author or release operator handles the red job. |
+| Packaged CLI smoke | `pnpm build`, then `pnpm smoke-tests --offline-only` for the offline-safe set. See the [manifest](../../scripts/smoke-tests/lib/ci-tests.sh) for local-only prerequisites. | CI's Linux and macOS smoke jobs use `run-all.sh --ci --cleanup`. The local-only cases require external systems or a published artifact. | Release's manual ZIP and npm TGZ smoke wrappers pass `--ci --offline-only` and propagate the suite exit. The npm default-source probe is warning-only. | The CLI owner reruns the named scenario with the matching artifact and source. The release operator investigates artifact failures. |
+| Dedicated replay | Run `pnpm build` then `pnpm regression:replay` (modes `none`, `link`, `extra-file`, `claude`, each self-checking exit and diagnostic) or one `bash scripts/smoke-tests/regression/package-roundtrip.replay.sh <mode>` for #550. For #687 run `node packages/knowledge-hub/src/conformance/fixtures/red-snapshot-whole-index-probe.mjs` from the repository root. | The ordinary witness runs in its owning gate. The final PR gate runs the #550 replay once through `pnpm regression:replay`, which `pnpm quality-gate` and the CI build job both invoke. The #687 probe is part of its owning Vitest conformance suite. | `pnpm quality-gate` runs it before release packaging. Also run explicitly when investigating a matching release issue. | The witness owner runs the clean control and each matching fault mode. Unexpected exit or diagnostic means the replay or underlying assertion needs investigation. |
+| Manual release validation | Follow the [critical path suite](../../qa/release-validation/README.md) using the release channel and artifact under investigation. | Manual cases need release artifacts, a deployment, or an interactive environment. | The release operator executes the applicable cases for the published channel. | The release operator records failures and involves the owner of the affected critical path. |
+
+There is no scheduled regression replay. Despite its filename, [test-audit-nightly.yml](../../.github/workflows/test-audit-nightly.yml) is dispatch-only and runs the test audit. Test pruning remains manual under [#627](https://github.com/foomakers/pair/issues/627). [Performance Test CI](../../.github/workflows/performance-test-ci.yml) runs update-link tests and CLI coverage on selected PR paths or manual dispatch. It supplements the ordinary CI build job.
+
+## Stage membership and timing (AC-6)
+
+`regression:replay` is referenced only by `quality-gate` and the CI build job. `gate:increment`, the pre-commit hook, `gate:push` and `gate:review` do not run it, so each discovers zero standalone replays (verified from `package.json`). Push and review keep their differential scopes. The final gate discovers the replay's four modes once.
+
+Measured on base `46082716c` (before) and head `af7f72710` (after), Node 24.15.0, pnpm 10.15.0, temporary worktrees. `regression:replay` is the only change to the `quality-gate` command between the two SHAs.
+
+| Measure | Warm | Cold |
+| --- | --- | --- |
+| `pnpm regression:replay` alone, median of 3 | 141.9 s | 113.2 s (build 18.5 s) |
+| `regression:replay` inside `quality-gate` | 313-322 s | n/a |
+| `pnpm quality-gate` before (n=1) | 729.8 s | 1300.6 s |
+| `pnpm quality-gate` after (n=1) | 1272.8 s | 1562.0 s |
+
+The per-stage replay median (3 runs) is the reliable delta. The earlier standalone figure (55.1 s median of 3) was taken on a quiet host; 141.9 s warm and 113.2 s cold were taken at load 10-40, so the spread is host contention, not a change in the replay. Quiet-host reference: 55.1 s. AC-6 waiver for 3x3 full-gate medians: recorded in story #756 Decisions. Full-gate cells are n=1, not 3: the host was shared (load 10-40 on 10 cores), a gate took 20-40 min, and several runs timed out in `turbo test` and `test:integration`. `dev-scripts:test` alone swung 505-762 s on unchanged code, so full-gate totals are noise, not a regression measure. `gate:increment`, pre-commit, `gate:push` and `gate:review` run zero replays, so their delta is zero.
+
+Replays in the final gate: `package-roundtrip.replay.sh` (4 modes) and `packaged-control-state-build-tree.replay.mjs` (#615, moved by 9c990ad3f).
+
+Retired (AC-4), not gated: the six `scripts/smoke-tests/witnesses/` scripts failed at HEAD (packaging fixture needs a removed `.claude/agents`; `run-card.sh` no longer has the 4b-3/4b-5 cases and rejects `--pr`/`--watch`). Successors: #615 resolver target order and bundle precedence → `apps/pair-cli/src/commands/run/control-state-distribution.integration.test.ts` (and the gated build-tree replay); #543 engine-missing refusal → `resolve-engine.test.ts`; #572/#576 `--watch` → removed by #701, rejected in `legacy-removal-701.test.ts`. Ledger rows read `retired`. No retained replay is left ungated.
+
+Controls: clean `none` mode exits 0, and the three fault modes each pass only on the expected failure and diagnostic. Forcing the expected exit to a wrong value turned `pnpm regression:replay` red (exit 1), and the unmodified script passes (exit 0).
