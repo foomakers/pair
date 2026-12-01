@@ -45,6 +45,9 @@ import {
   hasConfigurationTiers,
   hasLegacyRunTelemetry,
   kindByName,
+  kindOf,
+  projectKindFinder,
+  useProjectKinds,
   addressedSteps,
   assignmentFor,
   effectiveConfiguration,
@@ -134,9 +137,11 @@ import {
 } from './workflow-configuration'
 import { isSafePromptText } from './prompt-safety'
 import {
+  KINDS_DIR,
   WAY_OF_WORKING,
   checkWorkflow,
   locateWorkflow,
+  readKindFile,
   reportValidation,
   workflowSkillContext,
   type Located,
@@ -254,6 +259,8 @@ interface Resolved {
   readonly main: string
   readonly cwd: string
   readonly sources: Record<string, string>
+  /** The project kind files the workflow cites, frozen with the run. */
+  readonly kinds: Record<string, Located>
 }
 
 function reportConfigurationErrors(errors: readonly string[]): void {
@@ -346,6 +353,12 @@ function checkConfiguredSkills(fs: FileSystemService, at: Resolved, cwd: string)
   return errors.length === 0
 }
 
+/** A resumed run reads the project kinds it froze, never the project's files. */
+function useFrozenKinds(fs: Services['fs'], dir: string): void {
+  if (fs.existsSync(dir))
+    useProjectKinds(projectKindFinder(name => readKindFile(fs, dir, name), isSafePromptText).find)
+}
+
 function resumeWorkflow(
   fs: Services['fs'],
   request: RunWorkflowRequest,
@@ -365,6 +378,7 @@ function resumeWorkflow(
     if (fs.existsSync(file))
       sources[file] = createHash('sha256').update(fs.readFileSync(file)).digest('hex')
   }
+  useFrozenKinds(fs, join(runDir, 'kinds'))
   const { workflow, errors } = parseWorkflow(fs.readFileSync(frozen), source.file, true)
   return { ...(workflow !== undefined && { workflow }), errors, warnings: [] }
 }
@@ -394,11 +408,12 @@ export function resolveWorkflowDefinition(
     resolveEngine({ flag: config.engine, declared: declaredEngine(project) }),
     project,
   )
+  const kinds: Record<string, Located> = {}
   const checked: Validation =
     (config.dryRun || !resume
       ? undefined
       : resumeWorkflow(fs, request, source, { main, sources })) ??
-    checkWorkflow(fs, project, { cwd, main, sources, engine: engine.engine.id }, source)
+    checkWorkflow(fs, project, { cwd, main, sources, kinds, engine: engine.engine.id }, source)
   reportResolvedWorkflow(config, source.file, checked)
   if (checked.workflow === undefined) return undefined
   const workflow = checked.workflow
@@ -417,6 +432,7 @@ export function resolveWorkflowDefinition(
     main,
     cwd,
     sources,
+    kinds,
   }
 }
 
@@ -632,7 +648,7 @@ function watchAgent(
         meter({ read: tokens.freshIn, cached: tokens.cachedIn, written: tokens.out })
     },
     shouldFinalizeLastMessage: () =>
-      text === undefined || !checkAgentResult(text, kindByName[kind]).valid,
+      text === undefined || !checkAgentResult(text, kindOf(kind)).valid,
     finish(result: IterationResult, settings: StepSettings, elapsedMs: number): AgentLaunchResult {
       const final = result.lastMessage ?? text
       if (
@@ -2139,17 +2155,29 @@ function workflowReplay({ request, runDir, resolved }: Opened, fs: FileSystemSer
 function recordIncludeSources(
   fs: FileSystemService,
   runDir: string,
-  sources: Readonly<Record<string, string>>,
+  { sources, kinds }: Pick<Resolved, 'sources' | 'kinds'>,
   status: string,
 ): void {
   const sourcesFile = join(runDir, 'sources.json')
   if (status === 'started') {
     fs.writeFileSync(sourcesFile, JSON.stringify(sources, null, 2))
+    // The kind files a run cites are frozen with it: a resume reads these copies, never the project's.
+    for (const [name, kind] of Object.entries(kinds)) {
+      fs.mkdirSync(join(runDir, 'kinds'), { recursive: true })
+      fs.writeFileSync(join(runDir, 'kinds', `${name}.yaml`), kind.text)
+    }
   } else if (fs.existsSync(sourcesFile)) {
     const frozen = JSON.parse(fs.readFileSync(sourcesFile)) as Record<string, string>
-    if (JSON.stringify(frozen) !== JSON.stringify(sources)) {
+    const changed = Object.keys({ ...frozen, ...sources }).filter(
+      file => frozen[file] !== sources[file],
+    )
+    const kindFile = (file: string) => file.includes(`${KINDS_DIR}/`)
+    if (JSON.stringify(frozen) !== JSON.stringify(sources) && !changed.every(kindFile))
       console.log('  Warning: included workflow sources changed since this run started.')
-    }
+    if (changed.some(kindFile))
+      console.log(
+        '  Warning: project kind files changed since this run started; the frozen declarations are used.',
+      )
   }
 }
 
@@ -2208,7 +2236,7 @@ async function startOnConsole(
     ...startOptions(opened, replay),
     checkResume,
   })
-  recordIncludeSources(fs, runDir, resolved.sources, started.status)
+  recordIncludeSources(fs, runDir, resolved, started.status)
   started.warnings.forEach(warning => console.log(`  Warning: ${warning}`))
   if (started.telemetryWarning !== undefined) console.log(`  Warning: ${started.telemetryWarning}`)
   return started
@@ -2453,7 +2481,7 @@ function dryRunExecution(
   resolved: Resolved,
   step: ReturnType<typeof addressedSteps>[number],
 ): string {
-  const host = step.kind === 'loop' || kindByName[step.kind].host === true
+  const host = step.kind === 'loop' || kindOf(step.kind).host === true
   const settings = host
     ? undefined
     : stepSettings(resolved, resolved.configuration?.configuration, step)
@@ -2489,7 +2517,7 @@ function printWorkflowPreview(resolved: Resolved): number {
     console.log(`  Configuration: ${configuration.name} — ${source}`)
   }
   addressedSteps(resolved.workflow).forEach(step => {
-    const host = step.kind === 'loop' || kindByName[step.kind].host === true
+    const host = step.kind === 'loop' || kindOf(step.kind).host === true
     const skill = host
       ? undefined
       : stepSkill(resolved, resolved.configuration?.configuration, step)

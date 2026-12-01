@@ -1,10 +1,10 @@
 import { addressedSteps, errorAt, type Step, type Workflow, type WorkflowError } from '../grammar'
-import { kindByName } from '../kinds'
+import { kindOf } from '../kinds'
 
 function possibleStatuses(step: Step): ReadonlySet<string> {
   if (step.kind === 'loop') return new Set(['ok', 'exhausted'])
   // The host can record a failure independently of the kind's agent result contract.
-  const statuses = new Set(['ok', 'failed', ...Object.keys(kindByName[step.kind].returns)])
+  const statuses = new Set(['ok', 'failed', ...Object.keys(kindOf(step.kind).returns)])
   // The host can block on an unavailable gate or an agent's exhausted process retries.
   if (step.kind === 'gate' || step.retries !== undefined) statuses.add('blocked')
   return statuses
@@ -60,7 +60,7 @@ function ruleWarnings(
       : []),
   ])
   if (step.kind === 'loop') return warnings
-  for (const status of Object.keys(kindByName[step.kind].returns)) {
+  for (const status of Object.keys(kindOf(step.kind).returns)) {
     if (Object.hasOwn(policy, status)) continue
     if (status === 'failed' && step['on-failed'] !== undefined) continue
     warnings.push(

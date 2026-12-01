@@ -1,5 +1,5 @@
 import { errorAt, type Lines, type Step, type Workflow, type WorkflowError } from '../grammar'
-import { interactiveOf, kindByName } from '../kinds'
+import { interactiveOf, kindOf } from '../kinds'
 import type { Configuration, Entry } from './schema'
 import { isConfigurationPath } from './select'
 import { settingsFor } from './settings'
@@ -196,7 +196,7 @@ function hostSkillErrors(
 ): WorkflowError[] {
   return steps.flatMap(({ id, kind }) =>
     c.steps?.[id]?.skill !== undefined &&
-    (kind === 'loop' || (kind !== undefined && kindByName[kind].host === true))
+    (kind === 'loop' || (kind !== undefined && kindOf(kind).host === true))
       ? [at(['steps', id, 'skill'], 'skill is only allowed on an agent step', "remove 'skill'")]
       : [],
   )
