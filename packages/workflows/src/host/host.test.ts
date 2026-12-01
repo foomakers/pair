@@ -1171,6 +1171,40 @@ steps:
     expect(statesOf(host)).toEqual({ implement: 'ok', 'review-a': 'failed', 'review-b': 'ok' })
   })
 
+  it('keeps the sibling update when a parallel step escalates with a comment', async () => {
+    const sibling = deferred<string>()
+    const comments: string[] = []
+    const { host } = fakeHost({
+      'pair-process-implement': () => IMPLEMENTED,
+      'pair-process-review': step =>
+        step.id === 'review-b'
+          ? (sibling.promise as Promise<never>)
+          : (fenced({ status: 'failed', summary: 'broke', reason: 'quality-gate' }) as never),
+    })
+    const withComment = {
+      ...host,
+      commentOnCard: async ({ body }: { body: string }) => void comments.push(body),
+    }
+    await start(
+      { files: host.files, dir: DIR },
+      {
+        text: FANOUT.replace(
+          '  review-a:\n    kind: review',
+          '  review-a:\n    kind: review\n    escalate: { failed: { do: stop, comment: Broke } }',
+        ),
+        file: 'fan.yaml',
+      },
+      { card: '627' },
+    )
+
+    const outcome = runSteps(withComment, DIR)
+    await settleTurns()
+    sibling.resolve(REVIEWED)
+    expect((await outcome).run).toBe('failed')
+    expect(comments).toEqual(['Broke'])
+    expect(statesOf(host)).toEqual({ implement: 'ok', 'review-a': 'failed', 'review-b': 'ok' })
+  })
+
   it('keeps both updates when one sibling faults while the other records', async () => {
     const sibling = deferred<string>()
     let crashed = false
@@ -1185,7 +1219,13 @@ steps:
     })
     await start(
       { files: host.files, dir: DIR },
-      { text: FANOUT.replace('  review-a:\n    kind: review', '  review-a:\n    kind: review\n    retries: 1'), file: 'fan.yaml' },
+      {
+        text: FANOUT.replace(
+          '  review-a:\n    kind: review',
+          '  review-a:\n    kind: review\n    retries: 1',
+        ),
+        file: 'fan.yaml',
+      },
       { card: '627' },
     )
 
@@ -1200,7 +1240,11 @@ steps:
   })
 
   it.each([
-    ['parked', [fenced({ status: 'blocked', summary: 'wait', reason: 'needs-input' }), REVIEWED], 'parked'],
+    [
+      'parked',
+      [fenced({ status: 'blocked', summary: 'wait', reason: 'needs-input' }), REVIEWED],
+      'parked',
+    ],
     [
       'failed outranks parked',
       [
@@ -1253,7 +1297,10 @@ steps:
       .readFileSync(`${DIR}/telemetry.jsonl`)
       .trimEnd()
       .split('\n')
-      .map(line => JSON.parse(line) as { type: string; step: string; startedAt: string; durationMs: number })
+      .map(
+        line =>
+          JSON.parse(line) as { type: string; step: string; startedAt: string; durationMs: number },
+      )
       .filter(record => record.step === 'review-a' || record.step === 'review-b')
     const at = (r: NonNullable<typeof a>) => Date.parse(r.startedAt)
     expect(Math.max(at(a!), at(b!))).toBeLessThan(

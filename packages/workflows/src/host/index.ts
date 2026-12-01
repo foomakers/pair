@@ -946,7 +946,8 @@ async function commentOnEscalation(
       '{reason}',
       () => outcome.reason ?? 'no reason given',
     )
-    await host.commentOnCard({ ...(await escalationCommentTarget(run, outcome)), body })
+    const target = await serialized(run, () => escalationCommentTarget(run, outcome))
+    await host.commentOnCard({ ...target, body })
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     host.warn?.(`${outcome.id}: escalation comment was not written (${reason})`)
