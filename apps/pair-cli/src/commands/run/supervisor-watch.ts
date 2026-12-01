@@ -130,6 +130,7 @@ async function keepAlive(options: WatcherOptions, state: State, handle: Handler)
     } catch {
       // a crash is handled like an early exit: relaunch below
     }
+    state.queue.cancelWaiting()
     if (state.ended) return
     if (state.stats.relaunches >= options.maxRelaunches) {
       state.stats.down = true

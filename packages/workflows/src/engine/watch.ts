@@ -24,6 +24,10 @@ export function createEventQueue() {
       if (closed) return Promise.resolve(undefined)
       return new Promise(resolve => waiting.push(resolve))
     },
+    /** Release pending `next()` waiters of a session that ended, so the next push is not lost on them. */
+    cancelWaiting() {
+      for (const waiter of waiting.splice(0)) waiter(undefined)
+    },
     close() {
       closed = true
       for (const waiter of waiting.splice(0)) waiter(undefined)

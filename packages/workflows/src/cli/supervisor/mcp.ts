@@ -243,10 +243,12 @@ const WATCH_TOOLS = [
   },
 ]
 
-function listTools(watch: boolean) {
+export function listTools(watch: boolean) {
   return [
     ...(watch ? WATCH_TOOLS : []),
-    ...Object.entries(fields).map(([name, keys]) => ({
+    ...Object.entries(fields)
+      .filter(([name]) => !(watch && name === 'ask-human'))
+      .map(([name, keys]) => ({
       name,
       description: `Request ${name}`,
       inputSchema: {
