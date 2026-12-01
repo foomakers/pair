@@ -249,23 +249,23 @@ export function listTools(watch: boolean) {
     ...Object.entries(fields)
       .filter(([name]) => !(watch && name === 'ask-human'))
       .map(([name, keys]) => ({
-      name,
-      description: `Request ${name}`,
-      inputSchema: {
-        type: 'object' as const,
-        properties: Object.fromEntries(
-          keys.map(key => [
-            key,
-            key === 'options' ? { type: 'array', items: { type: 'string' } } : { type: 'string' },
-          ]),
-        ),
-        required: [
-          'note',
-          ...(name === 'wait' ? ['for'] : name === 'ask-human' ? ['question'] : []),
-        ],
-        additionalProperties: false,
-      },
-    })),
+        name,
+        description: `Request ${name}`,
+        inputSchema: {
+          type: 'object' as const,
+          properties: Object.fromEntries(
+            keys.map(key => [
+              key,
+              key === 'options' ? { type: 'array', items: { type: 'string' } } : { type: 'string' },
+            ]),
+          ),
+          required: [
+            'note',
+            ...(name === 'wait' ? ['for'] : name === 'ask-human' ? ['question'] : []),
+          ],
+          additionalProperties: false,
+        },
+      })),
   ]
 }
 
