@@ -91,6 +91,11 @@ export function resolveIdleTimeout(input: {
   return { seconds: DEFAULT_IDLE_TIMEOUT_SECONDS, source: 'default' }
 }
 
+export interface StallWatch {
+  readonly onStall: () => void
+  readonly bind: (handle: { kill: () => void; acknowledge: () => void }) => void
+}
+
 export interface SpawnIterationInput extends EngineArgsInput {
   /** Capture process facts for workflow attempt history. */
   readonly diagnoseProcess?: boolean
@@ -101,6 +106,8 @@ export interface SpawnIterationInput extends EngineArgsInput {
   readonly timeoutSeconds?: number | undefined
   /** The hang guard: seconds without an engine event before the engine is stopped (default 30 min). */
   readonly idleTimeoutSeconds?: number | undefined
+  /** #740 AC-3: a watching supervisor. The first idle timeout reports a stall; the kill waits. */
+  readonly watch?: StallWatch
   /** US-491: observes every decoded stream event (see `readIterationOutcome`). */
   readonly onEvent?: (payload: unknown) => void
   /** US-573: observes every run event (`PAIR_EVENT` line). */
@@ -116,8 +123,8 @@ type ProcessStop = { kind: 'idle' | 'timeout'; detail: string; timeoutSeconds: n
  * the opt-in total cap. Whichever fires first stops the engine; the first reason is kept, naming the
  * last card/stage a run event reported.
  */
-function createWatchdog(
-  input: Pick<SpawnIterationInput, 'idleTimeoutSeconds' | 'timeoutSeconds'>,
+export function createWatchdog(
+  input: Pick<SpawnIterationInput, 'idleTimeoutSeconds' | 'timeoutSeconds' | 'watch'>,
   kill: (signal: 'SIGTERM' | 'SIGKILL') => void,
 ) {
   let stopped: ProcessStop | undefined
@@ -131,12 +138,28 @@ function createWatchdog(
     kill('SIGTERM')
   }
   const idleSeconds = input.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS
-  const onIdle = stop(
+  const hardStop = stop(
     'idle',
     idleSeconds,
     () => `timed out (idle)${where}: no engine event for ${idleSeconds}s`,
   )
+  // With a watcher the first idle timeout is a stall; only a second one, or `kill`, stops the engine.
+  let stalled = false
+  const onIdle = () => {
+    if (!input.watch || stalled) return hardStop()
+    stalled = true
+    input.watch.onStall()
+    idle = setTimeout(onIdle, idleSeconds * 1000)
+  }
   let idle = setTimeout(onIdle, idleSeconds * 1000)
+  input.watch?.bind({
+    kill: stop('idle', idleSeconds, () => `stopped (idle)${where}: the supervisor killed it after a stall`),
+    acknowledge: () => {
+      stalled = false
+      clearTimeout(idle)
+      idle = setTimeout(onIdle, idleSeconds * 1000)
+    },
+  })
   const capSeconds = input.timeoutSeconds
   const cap =
     capSeconds === undefined
@@ -151,6 +174,7 @@ function createWatchdog(
         )
   return {
     rearm: () => {
+      stalled = false
       clearTimeout(idle)
       idle = setTimeout(onIdle, idleSeconds * 1000)
     },
