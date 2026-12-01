@@ -133,8 +133,9 @@ ${extra}  after:
 
 describe('project kind coherence (#717 AC-5, AC-7)', () => {
   it('validates a workflow citing a project kind and its declared output in when', () => {
-    expect(validate(WORKFLOW('security-scan'), 'scan.yaml', deps({ 'security-scan': KIND })).errors)
-      .toEqual([])
+    expect(
+      validate(WORKFLOW('security-scan'), 'scan.yaml', deps({ 'security-scan': KIND })).errors,
+    ).toEqual([])
   })
 
   it.each(['review', 'loop'])('refuses a cited %s shadowed by a project kind file', name => {

@@ -963,12 +963,15 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
     return error
   }
   const unknown = kindErrors(parsed.workflow, deps, kinds.errors())
-  const errors = unknown.length > 0 ? unknown.map(locate) : [
-    ...coherenceErrors(parsed.workflow, deps),
-    ...resumeRouteErrors(parsed.workflow),
-    ...supervisorErrors(parsed.workflow, deps),
-    ...needsErrors(parsed.workflow),
-  ].map(locate)
+  const errors =
+    unknown.length > 0
+      ? unknown.map(locate)
+      : [
+          ...coherenceErrors(parsed.workflow, deps),
+          ...resumeRouteErrors(parsed.workflow),
+          ...supervisorErrors(parsed.workflow, deps),
+           ...needsErrors(parsed.workflow),
+        ].map(locate)
   return errors.length > 0
     ? { errors, warnings: [] }
     : {

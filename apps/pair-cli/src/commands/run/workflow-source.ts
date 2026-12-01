@@ -87,7 +87,11 @@ export function availableWorkflowNames(fs: FileSystemService, main: string): str
 }
 
 /** The project kind file `<dir>/<name>.yaml`, when the name is a kind name and the file exists. */
-export function readKindFile(fs: FileSystemService, dir: string, name: string): Located | undefined {
+export function readKindFile(
+  fs: FileSystemService,
+  dir: string,
+  name: string,
+): Located | undefined {
   const file = join(dir, `${name}.yaml`)
   return KIND_NAME.test(name) && fs.existsSync(file) && fs.statSync(file).isFile()
     ? { file, text: fs.readFileSync(file) }

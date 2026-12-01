@@ -133,7 +133,9 @@ export function loadProjectKind(
   text: string,
   file: string,
   isSafeText: (value: string) => boolean = () => true,
-): { readonly kind: StepKind; readonly errors: readonly [] } | { readonly errors: WorkflowError[] } {
+):
+  | { readonly kind: StepKind; readonly errors: readonly [] }
+  | { readonly errors: WorkflowError[] } {
   const source = parseStrict(text, file)
   if (source.lines === undefined) return { errors: [...source.errors] }
   const { lines, value } = source as { lines: Lines; value: KindFile | null }
@@ -155,7 +157,8 @@ export function loadProjectKind(
       returns: {
         failed: escalations.failed ?? 'the step could not do its work',
         blocked: escalations.blocked ?? 'a required fact, permission or resource is unavailable',
-        'needs-decision': escalations['needs-decision'] ?? 'a decision for a person blocks the step',
+        'needs-decision':
+          escalations['needs-decision'] ?? 'a decision for a person blocks the step',
       },
       ...(found.description !== undefined && { description: found.description }),
     },

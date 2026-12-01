@@ -90,7 +90,10 @@ it('resumes with the frozen kind declaration and warns the file changed (#717 AC
     const first = run(dir, ['{"status":"failed","summary":"retry","reason":"retry"}'])
     expect(await first.exec()).toBe(1)
     vi.restoreAllMocks()
-    write('.pair/adoption/tech/kinds/scan.yaml', 'version: 1\nname: scan\nskill: my-skill\nbogus: 1\n')
+    write(
+      '.pair/adoption/tech/kinds/scan.yaml',
+      'version: 1\nname: scan\nskill: my-skill\nbogus: 1\n',
+    )
     const second = run(dir, ['{"status":"ok","summary":"s","severity":"low"}'])
     expect(await second.exec()).toBe(0)
     expect(second.lines.some(line => line.includes('project kind files changed'))).toBe(true)
