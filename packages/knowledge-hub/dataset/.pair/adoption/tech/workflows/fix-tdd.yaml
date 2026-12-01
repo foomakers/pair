@@ -1,0 +1,28 @@
+version: 1
+name: fix-tdd
+description: Fix review findings test-first. Prepare a failing test per behavioural finding, validate it fails at base, fix, then check the sealed tests were not edited.
+# Included by a fix step (`uses: fix-tdd`); optional, never selected by quick or a default.
+aliases:
+  build: { effort: medium }
+steps:
+  prepare:
+    kind: generic
+    skill: pair-workflow-fix-tdd-prepare
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    alias: build
+  validate:
+    kind: generic
+    skill: pair-workflow-fix-tdd-validate
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    alias: build
+  fix:
+    kind: fix
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    alias: build
+    gates: [target:increment]
+  seal:
+    kind: gate
+    with:
+      gates: [seal-check]
+outputs:
+  from: fix

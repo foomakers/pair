@@ -1,9 +1,9 @@
 ---
 title: Skills Catalog
-description: Complete catalog of all 50 pair skills organized by type, process, capability, workflow, and meta.
+description: Complete catalog of all 52 pair skills organized by type, process, capability, workflow, and meta.
 ---
 
-pair ships with 50 skills organized into four types: **process** (lifecycle orchestration), **capability** (atomic operations), **workflow** (delivery stages and in-session workflow runners), and **meta** (navigation). Each skill is a `SKILL.md` file invoked as a slash command by your AI coding assistant.
+pair ships with 52 skills organized into four types: **process** (lifecycle orchestration), **capability** (atomic operations), **workflow** (delivery stages and in-session workflow runners), and **meta** (navigation). Each skill is a `SKILL.md` file invoked as a slash command by your AI coding assistant.
 
 > **Last updated:** 2026-09-24. Source: `packages/knowledge-hub/dataset/.skills/`
 
@@ -146,6 +146,8 @@ Use `/pair-workflow-run` to run or resume a named YAML workflow from an interact
 | Skill | Command | Description |
 | ----- | ------- | ----------- |
 | **run** | `/pair-workflow-run` | Run a named YAML workflow on a card inside the current session, or resume a saved run by ID. |
+| **fix-tdd-prepare** | `/pair-workflow-fix-tdd-prepare` | Stage 1 of fix-tdd: writes one failing regression test per behavioural review finding, tests only, commits them, and records the seal (sha256 of each test file) at .pair/working/fix-tdd-seal.json. |
+| **fix-tdd-validate** | `/pair-workflow-fix-tdd-validate` | Stage 2 of fix-tdd: runs each test prepared for the review findings against the unfixed head and requires it to fail. |
 
 ## Skill Properties
 

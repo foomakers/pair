@@ -4,11 +4,11 @@
   "files": 191,
   "distinctContents": 261,
   "dispositionCounts": {
-    "standalone-script": 31,
+    "standalone-script": 32,
     "type-contract": 13,
     "os-guarantee": 36,
     "in-flight-churn": 26,
-    "repo-contract": 85,
+    "repo-contract": 86,
     "boundary-adapter": 1
   },
   "limits": [
@@ -3666,6 +3666,40 @@
       "reason": "Patches the real fs entry points to forbid them in the module lane",
       "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
       "testCategory": "root import guard"
+    },
+    {
+      "path": "packages/workflows/src/cli/workflow.ts",
+      "hash": "d2000a288184aba672686d81e868a5501c40e92f9fc2efb16fc92b8a75087501",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/workflows/src/cli/workflow.ts",
+      "observedOperations": ["existsSync", "readFileSync"],
+      "reason": "The standalone workflow CLI reads sealed test files from the worktree for the seal-check gate.",
+      "decision": "Keep native reads at the installed gate-command boundary.",
+      "testCategory": "real-process"
+    },
+    {
+      "path": "packages/workflows/test/fix-tdd.test.ts",
+      "hash": "922575279c0974555002594f0ff88f5fa9977db42fbabb348635003161bb0b31",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "repo-contract",
+      "producer": "packages/workflows/test/fix-tdd.test.ts",
+      "observedOperations": ["readFileSync"],
+      "reason": "Validates the actual shipped fix-tdd workflow file and its expansion.",
+      "decision": "Keep the repository file boundary in the workflow integration test.",
+      "testCategory": "repository-contract"
     }
   ]
 }

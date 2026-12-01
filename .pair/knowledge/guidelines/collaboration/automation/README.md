@@ -16,7 +16,7 @@ This framework covers:
 - Project management automation (sprint planning, progress reporting)
 - Notification and communication automation
 - Project automation declarations: publish hooks and supported harnesses (`tech/automation.md`, [automation-policy.md](automation-policy.md))
-- Workflows described in YAML: the grammar ([workflow-grammar.md](workflow-grammar.md)), the step kinds ([workflow-kinds.md](workflow-kinds.md)), configuration ([workflow-configuration.md](workflow-configuration.md)), the shipped `quick` workflow ([workflow-quick.md](workflow-quick.md)), refinement ([workflow-refinement.md](workflow-refinement.md)) and the telemetry of a run ([workflow-telemetry.md](workflow-telemetry.md))
+- Workflows described in YAML: the grammar ([workflow-grammar.md](workflow-grammar.md)), the step kinds ([workflow-kinds.md](workflow-kinds.md)), configuration ([workflow-configuration.md](workflow-configuration.md)), the shipped `quick` workflow ([workflow-quick.md](workflow-quick.md)), the optional `fix-tdd` include for a `fix` step (`uses: fix-tdd`: prepare and validate failing tests, fix, then check the sealed tests were not edited; not selected by any default), refinement ([workflow-refinement.md](workflow-refinement.md)) and the telemetry of a run ([workflow-telemetry.md](workflow-telemetry.md))
 
 ## Out of Scope
 
