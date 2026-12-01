@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { kinds, schemas } from '../describe'
@@ -13,6 +14,7 @@ import {
 } from './session'
 import { isSafeText, workflowDefinition, workflowList, type Project } from './session-project'
 import { validateWorkflow } from './workflow-diagnostics'
+import { checkSeal } from '../seal'
 
 const diagnostics = {
   list: { count: 0, flags: [] },
@@ -23,6 +25,7 @@ const diagnostics = {
 const commands = {
   schema: { count: 0, flags: [] },
   kinds: { count: 0, flags: [] },
+  'seal-check': { count: 1, flags: [] },
   ...diagnostics,
   start: { count: 1, flags: ['card', 'engine', 'config', 'host'] },
   resume: { count: 1, flags: ['engine', 'host'] },
@@ -149,10 +152,33 @@ function inspect(
   return validateWorkflow(project, target, values)
 }
 
+/** Gate of fix-tdd (#711): fails naming the sealed test file that changed. */
+function sealGate(cwd: string, sealPath: string) {
+  const sealFile = resolve(cwd, sealPath)
+  const verdict = checkSeal(
+    existsSync(sealFile) ? readFileSync(sealFile, 'utf8') : undefined,
+    file => {
+      const path = resolve(cwd, file)
+      return existsSync(path) ? readFileSync(path) : undefined
+    },
+  )
+  if (verdict.status === 'ok') return verdict
+  if (verdict.status === 'modified') throw new Error(`seal modified: ${verdict.file}`)
+  throw new Error(`${verdict.status}${'reason' in verdict ? `: ${verdict.reason}` : ''}`)
+}
+
+const standaloneCommands = {
+  schema: () => schemas(),
+  kinds: () => kinds(),
+  'seal-check': (target: string) => sealGate(process.cwd(), target),
+}
+type Standalone = keyof typeof standaloneCommands
+const isStandalone = (command: Command): command is Standalone =>
+  Object.hasOwn(standaloneCommands, command)
+
 async function main([name = '', ...args]: string[]) {
   const { command, positionals, values } = parseCommand(name, args)
-  if (command === 'schema') return schemas()
-  if (command === 'kinds') return kinds()
+  if (isStandalone(command)) return standaloneCommands[command](positionals[0] ?? '')
   const [target = ''] = positionals
   const cwd = process.cwd()
   const scriptDir = dirname(resolve(process.argv[1] ?? ''))

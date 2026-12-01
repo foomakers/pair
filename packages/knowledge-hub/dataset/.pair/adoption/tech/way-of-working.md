@@ -44,6 +44,7 @@ Custom gates run **after** the standard gates (Lint, Type Check, Test). Add rows
 | Order | Key        | Gate       | Command             | Scope Key  | Target | Required | Description |
 | ----- | ---------- | ---------- | ------------------- | ---------- | ---- | -------- | ----------- |
 | 1     | formatting | Formatting | `pnpm format:check` | formatting | increment, pr | Yes      | Blocking check. `No` (advisory) was coherent only while this row ran an auto-fixer: a check that neither fixes nor blocks leaves the violation in the push. Provide the script (or point the cell at your project's equivalent). |
+| 2     | seal-check | Seal check | `node .claude/skills/pair-capability-workflow/scripts/workflow.mjs seal-check .pair/working/fix-tdd-seal.json` | quality | seal | No       | Sealed fix-tdd tests unchanged; used by the shipped `fix-tdd` workflow. Adjust the script path to your install. |
 
 ## Merge Strategy
 

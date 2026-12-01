@@ -87,6 +87,16 @@ describe('the shipped quick workflow: what already holds (r0-2)', () => {
     })
   })
 
+  it('c5b seal-check is registered but not Required, so unfiltered verify-quality skips it (#711)', () => {
+    const row = read(DATASET, WAY_OF_WORKING)
+      .split('\n')
+      .find(l => l.includes('| seal-check '))
+    const cells = row?.split('|').map(c => c.trim())
+
+    expect(readGateRegistry(read(DATASET, WAY_OF_WORKING))).toHaveProperty('seal-check')
+    expect(cells?.[7]).toBe('No')
+  })
+
   it('c6 no shipped workflow carries a command: gate (ADR-036)', () => {
     const files = workflowFiles(DATASET).map(file => join(WORKFLOWS, file.name))
     const direct = files.filter(f => commandGates(parse(read(DATASET, f))))
@@ -183,7 +193,10 @@ describe('#728 AC 20: adopted workflows validate and quick keeps its gate sequen
 
   it.each(
     sources.flatMap(source =>
-      workflowFiles(source.root).map(file => ({ ...source, file: file.name })),
+      workflowFiles(source.root)
+        // include fragment (#711): pr/head/findings come from the including workflow
+        .filter(file => file.name !== 'fix-tdd.yaml')
+        .map(file => ({ ...source, file: file.name })),
     ),
   )('$name $file has no new validation warnings', ({ root, file }) => {
     const { errors, warnings } = validateAdopted(root, join(WORKFLOWS, file))
