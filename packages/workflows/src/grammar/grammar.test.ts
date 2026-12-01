@@ -504,3 +504,27 @@ describe('supervisor grammar (#737 AC-1)', () => {
     expect(errors).toEqual(expect.arrayContaining([expect.objectContaining({ key })]))
   })
 })
+
+describe('needs grammar (#705 AC-2, AC-7)', () => {
+  it.each([
+    ['a list of earlier step ids', '[a, b]', ['a', 'b']],
+    ['an empty list', '[]', []],
+  ])('accepts %s', (_name, value, expected) => {
+    const { workflow, errors } = parseWorkflow(
+      QUICK.replace('kind: review\n', `kind: review\n    needs: ${value}\n`),
+      'workflows/quick.yaml',
+    )
+    expect(errors).toEqual([])
+    expect(workflow?.steps.find(step => step.id === 'review')).toMatchObject({ needs: expected })
+  })
+
+  it('refuses a non-string entry', () => {
+    const { errors } = parseWorkflow(
+      QUICK.replace('kind: review\n', 'kind: review\n    needs: [1]\n'),
+      'workflows/quick.yaml',
+    )
+    expect(errors).toEqual([
+      expect.objectContaining({ key: expect.stringMatching(/^steps\.review\.needs/) }),
+    ])
+  })
+})
