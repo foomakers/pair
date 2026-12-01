@@ -92,8 +92,8 @@ Final-gate wall time (`pnpm quality-gate`), Node 24.15.0, pnpm 10.15.0, built tr
 
 "After" is derived: the replay is the only added step, run last in the gate. The other stages (`gate:increment`, pre-commit, `gate:push`, `gate:review`) run zero replays, so their delta is zero by construction.
 
-Replays in the final gate: `package-roundtrip.replay.sh` (4 modes) and `packaged-control-state-build-tree.replay.mjs` (#615, moved by this fix).
+Replays in the final gate: `package-roundtrip.replay.sh` (4 modes) and `packaged-control-state-build-tree.replay.mjs` (#615, moved by 9c990ad3f).
 
-Open obligations, not gated: six retained witnesses stay in `scripts/smoke-tests/witnesses/` and fail at HEAD, so wiring them would turn the gate red. #615 owner: `packaged-control-state-615.mjs`, `-precedence-615.mjs`, `-targets-615.mjs` (packaging fails on a missing `.claude/agents`). #543/#572 owner: `run-card-engine-missing.sh`, `run-card-engine-missing-control.sh`, `run-card-watch-default.sh` (the `run-card.sh` scenario now exits on "--pr was removed"). Each owner fixes and moves it to `regression/<behavior>.replay.<ext>`, or retires it with a successor assertion (AC-4). The ledger marks them `open obligation`.
+Retired (AC-4), not gated: the six `scripts/smoke-tests/witnesses/` scripts failed at HEAD (packaging fixture needs a removed `.claude/agents`; `run-card.sh` no longer has the 4b-3/4b-5 cases and rejects `--pr`/`--watch`). Successors: #615 resolver target order and bundle precedence → `apps/pair-cli/src/commands/run/control-state-distribution.integration.test.ts` (and the gated build-tree replay); #543 engine-missing refusal → `resolve-engine.test.ts`; #572/#576 `--watch` → removed by #701, rejected in `legacy-removal-701.test.ts`. Ledger rows read `retired`. No retained replay is left ungated.
 
 Controls: clean `none` mode exits 0, and the three fault modes each pass only on the expected failure and diagnostic. Forcing the expected exit to a wrong value turned `pnpm regression:replay` red (exit 1), and the unmodified script passes (exit 0).
