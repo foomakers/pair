@@ -12,7 +12,61 @@ The step kinds are in [workflow-kinds.md](workflow-kinds.md). The workflow that 
 2. else `.pair/adoption/tech/workflows/<name>.yaml` of the project;
 3. else the knowledge-base default of that name. Quick falls back to its [portable definition](workflow-examples/quick.yaml) when the project has no adopted copy.
 
-A project changes a shipped workflow by editing its copy under `.pair/adoption/tech/workflows/`.
+`--dry-run` prints the file it resolved.
+
+## Customize a workflow
+
+No extra syntax: a project adapts a shipped workflow with the three files it already has.
+
+| Change | How |
+| ------ | --- |
+| Override | Put `.pair/adoption/tech/workflows/<name>.yaml` with the shipped name. It replaces the knowledge-base default; `pair-cli run <name> --dry-run` names the file used. |
+| Extend | Write a workflow with a step that includes the shipped one (`uses: <name>`) and add steps before or after it. |
+| Remove | Copy the shipped workflow under its name and delete the step. |
+
+An overriding or extending file is validated like any workflow.
+
+## Project kinds
+
+A project declares an agent kind as `.pair/adoption/tech/kinds/<name>.yaml` and cites it with `kind: <name>`. Only cited kinds are loaded; without a `kinds/` directory there are only the shipped kinds.
+
+| Key | Required | Meaning |
+| --- | -------- | ------- |
+| `version` | yes | `1` |
+| `name` | yes | The file name without `.yaml`. Not a shipped kind name, not `loop`. |
+| `skill` | yes | The skill the step runs. |
+| `inputs` | no | JSON Schema of what the step receives: launch arguments or outputs of earlier steps. |
+| `outputs` | no | JSON Schema of the fields the step returns besides `status`, `summary`, `reason` and `handoff`. A missing or mistyped output is `failed`, reason `invalid-result`. |
+| `description` | no | One line. |
+| `with` | no | JSON Schema of the options under `with`. Without it the kind accepts none. |
+| `escalations` | no | Text for `failed`, `blocked` and `needs-decision`, shown in the launch message. |
+
+Schemas use the keywords of the package validator: `type`, `description`, `const`, `enum`, `anyOf`, `pattern`, `required`, `properties`, `additionalProperties`, `propertyNames`, `minProperties`, `minimum`, `maximum`, `items`. A project kind is an agent kind: no `host`, no code rule; use a `gate` step for a deterministic check. The validator refuses an unknown key, a `name` that differs from the file name, a missing `skill`, a keyword outside the subset and a reserved name, each with file, line, key and fix. A run freezes the cited kind files; a resume uses the frozen copies and warns when a file changed.
+
+```yaml
+# .pair/adoption/tech/kinds/security-scan.yaml
+version: 1
+name: security-scan
+skill: security-scan
+description: Scan the diff of a card.
+inputs:
+  required: [card]
+  properties: { card: { type: string } }
+outputs:
+  required: [severity]
+  properties: { severity: { enum: [low, high] } }
+escalations:
+  blocked: no scanner installed
+```
+
+```yaml
+# .pair/adoption/tech/workflows/scan.yaml
+version: 1
+name: scan
+steps:
+  scan: { kind: security-scan }
+  fix: { kind: generic, skill: security-fix, when: { output: scan.severity, is: [high] } }
+```
 
 ## The file
 
@@ -55,6 +109,7 @@ steps:
 | `retries` | Nonnegative integer. | No retries and existing failure routing. | Agent processes launched by `pair-cli run`, including loop children. | `retries: 2` |
 | `on-failed` | `stop` or `continue`. | `stop`. | Top-level executable steps. Shorthand for `escalate.failed`. Inside loops, use a child `escalate` rule. | `on-failed: continue` |
 | `on-resume` | `{ reason, step }` with a non-empty reason and earlier top-level step ID. | Absent. | Top-level executable steps. A stopped failure with that reason refreshes the linked PR head and replays from `step` on resume. | `on-resume: { reason: head-changed, step: review }` |
+| `needs` | List of earlier step IDs, unique. | Absent: the previous step in file order. `[]`: no dependency. | Top-level and included executable steps. A step is ready when every step it needs settles (`ok`, `skipped`, or `failed` with `on-failed: continue`). Steps that can run at once share the worktree only when both are read-only (`review`, `approval`). | `needs: [review-a, review-b]` |
 | `alias` | String declared under `aliases`. | Step or run configuration. | Steps that launch an agent. The alias supplies engine, model and effort defaults. | `alias: build` |
 | `state` | `Draft`, `Ready`, `In Progress`, `Review`, `Done` or `none`. | The kind's transition, when defined. | Executable steps. `none` disables the transition. `Ready` and `Done` take effect on success. | `state: none` |
 | `until` | String naming a child step. | Required for a loop. | Loops. The child must run, and `ok` ends the loop. | `until: review` |
@@ -277,6 +332,21 @@ The host supplies the event and durable history and validates directives. `retry
 
 Configure the supervisor engine, model, effort, `retries` and `max` in the configuration's `supervisor` entry. Retries default to 2 and max to 3. The default `supervisor` workflow provides a starting prompt; its interventions contribute to telemetry.
 
+## Watch supervisor
+
+`supervisor: { uses: supervisor, mode: watch, on: [blocked, failed] }` launches the supervisor once, when the run starts, and keeps it until the run ends. It reads the run through the MCP tool `next-event`, which waits at no token cost and answers at the next event: `step-start`, `step-end`, `stall`, `applied`, `refused`, `run-end`, and every block listed in `on` (no second supervisor is launched). Events queue in order; none is dropped.
+
+- `note` appends to `supervisor.md` in the run directory; the card gets no comment.
+- A directive sent while a step runs is proactive: the host validates it like an on-demand one, against the same `max` budget, and applies it at the step outcome; `kill` stops the step at once. Proactive directives are `retry`, `continue`, `wait`, `kill` and `park`; `ask-human` is not available in watch mode.
+- After the idle timeout with no engine event the host sends `stall` and does not kill the step. It kills on a `kill` directive, or after a second idle timeout with no directive.
+- On `run-end` the supervisor writes its final note and stops; the host prints a 3-line summary.
+- A crashed supervisor is relaunched with the history in `events.jsonl` (up to the configuration's `retries`) while the run goes on; a resumed run relaunches it the same way.
+- With telemetry on, the whole supervisor session, notes included, is one `supervisor` row summed into the run totals.
+
+Watch mode follows one step at a time: the parser refuses `mode: watch` when two top-level steps can run together (no `needs` chain between them). Chain them with `needs`, or use `mode: on-demand`.
+
+`mode: on-demand` keeps the per-event behaviour.
+
 ## Card assignment
 
 When implementing a card directly, omit `$assignee` to claim an unassigned card as the authenticated runner. Use `$assignee=<login>` to assign that user or `$assignee=@me` to assign yourself, even if someone else holds the card. Use `$assignee=none` to leave assignment unchanged.
@@ -315,12 +385,12 @@ See [workflow configuration](workflow-configuration.md) for configuration files 
 ## Rules
 
 - YAML 1.2, declarative only: an anchor, an alias, a tag or a duplicate key is an error.
-- An unknown version, top-level key, step key, kind or `with` key is an error.
+- An unknown version, top-level key, step key, kind or `with` key is an error. A kind is a shipped kind, `loop` or a [project kind](#project-kinds).
 - An empty `steps` is an error.
 - Every error names the file, the line, the key and the fix:
 
 ```text
-quick.yaml:10: steps.review.kind: unknown value "merge" — fix: use one of "implement", "review", "fix", "generic", "gate", "approval", "merge", "loop"
+quick.yaml:10: steps.review.kind: unknown kind 'deploy' — fix: use a shipped kind (implement, review, ...) or a project kind (none: add .pair/adoption/tech/kinds/<name>.yaml)
 ```
 
 Version 1 rejects `args`, `context`, `prompt` and `goto`. File order governs routing.
@@ -473,12 +543,34 @@ steps:
     when: { output: gate.status, is: [ok] }
 ```
 
+### Two reviewers on one head feed fix
+
+`review-a` and `review-b` have no `needs` between them, so the host runs both at once on the same head. `fix` waits for both and receives their findings; each finding id is prefixed with its step id.
+
+```yaml
+version: 1
+name: quick
+steps:
+  implement:
+    kind: implement
+  review-a:
+    kind: review
+    needs: [implement]
+  review-b:
+    kind: review
+    needs: [implement]
+  fix:
+    kind: fix
+    needs: [review-a, review-b]
+```
+
 ## What a run leaves on disk
 
 ```text
 .pair/working/runs/<run-id>/
   run.lock              one process per run
   workflow.yaml         the workflow, frozen when the run started
+  kinds/<name>.yaml     the project kinds it cites, frozen with it
   state.json            step state, outputs, session details, fallback and process faults
   steps/<step-id>/
     result.json         the validated result of the step

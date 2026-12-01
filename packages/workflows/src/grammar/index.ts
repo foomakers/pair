@@ -18,7 +18,9 @@ export const KIND_NAMES = [
   'classify',
   'brainstorm',
 ] as const
-export type KindName = (typeof KIND_NAMES)[number]
+/** A shipped kind name or, since ADR-032's amendment, the name of a project kind (`kinds/<name>.yaml`). */
+export type KindName = string
+export type ShippedKindName = (typeof KIND_NAMES)[number]
 
 const CONTEXT_MODES = ['fresh', 'handoff', 'resume'] as const
 export type ContextMode = (typeof CONTEXT_MODES)[number]
@@ -239,7 +241,12 @@ export const stepSchema: JsonSchema = {
   required: ['kind'],
   additionalProperties: false,
   properties: {
-    kind: { enum: [...KIND_NAMES, 'loop'], description: 'What the step does and what it returns.' },
+    kind: {
+      type: 'string',
+      pattern: STEP_ID,
+      description:
+        'What the step does and what it returns: a shipped kind, `loop`, or a project kind.',
+    },
     skill: {
       ...skillNameSchema,
       description: 'The skill that runs. Optional for a typed kind, required for `generic`.',
@@ -329,6 +336,12 @@ export const stepSchema: JsonSchema = {
         unchanged: { type: 'string', pattern: STEP_ID },
       },
     },
+    needs: {
+      type: 'array',
+      items: { type: 'string', pattern: STEP_ID },
+      description:
+        'The earlier steps this one waits for. Absent: the previous step in file order. `[]`: no dependency.',
+    },
     alias: { type: 'string', description: 'The alias, declared in `aliases`, the step runs with.' },
     state: {
       enum: [...CARD_STATES, 'none'],
@@ -383,7 +396,7 @@ export const workflowSchemaV1: JsonSchema = {
       additionalProperties: false,
       properties: {
         uses: { type: 'string' },
-        mode: { enum: ['on-demand'] },
+        mode: { enum: ['on-demand', 'watch'] },
         on: {
           type: 'array',
           items: { enum: ['blocked', 'needs-decision', 'failed', 'exhausted', 'stall'] },
@@ -407,6 +420,7 @@ export const expandedStepSchema: JsonSchema = {
     ...stepSchema.properties,
     'assign-source': text,
     'each-group': { type: 'string', pattern: expandedId },
+    needs: { type: 'array', items: { type: 'string', pattern: expandedId } },
     when: {
       ...whenSchema,
       properties: {
@@ -433,6 +447,27 @@ const expandedWorkflowSchema: JsonSchema = {
       additionalProperties: expandedStepSchema,
     },
   },
+}
+
+/** The top-level steps a step waits for: its `needs`, else the previous step in file order. */
+export function dependenciesOf(step: Step, steps: readonly Step[]): readonly string[] {
+  if (step.needs !== undefined) return step.needs
+  // Matched by id: callers may hold a step parsed from another copy of the same workflow.
+  const index = steps.findIndex(one => one.id === step.id)
+  return index > 0 ? [steps[index - 1]?.id ?? ''] : []
+}
+
+/** The top-level steps a step transitively waits for. */
+export function ancestorsOf(step: Step, steps: readonly Step[]): ReadonlySet<string> {
+  const seen = new Set<string>()
+  const pending = [...dependenciesOf(step, steps)]
+  for (let id = pending.shift(); id !== undefined; id = pending.shift()) {
+    if (seen.has(id)) continue
+    seen.add(id)
+    const one = steps.find(item => item.id === id)
+    if (one !== undefined) pending.push(...dependenciesOf(one, steps))
+  }
+  return seen
 }
 
 /** A refusal: where in which file, what is wrong, and what to write instead. */
@@ -481,6 +516,8 @@ export interface Step {
   readonly assign?: Assignment
   /** The original declaration of an assignment inherited through an include. */
   readonly 'assign-source'?: WorkflowAssignmentSource
+  /** The earlier steps this one waits for; absent: the previous step in file order. */
+  readonly needs?: readonly string[]
   readonly until?: string | LoopUntil
   readonly max?: number
   readonly 'on-max'?: 'escalate' | 'fail'
@@ -743,6 +780,29 @@ function promptLengthErrors(
   ]
 }
 
+/** The first two top-level steps neither of which waits for the other: they run concurrently (#705). */
+function unorderedPair(steps: readonly Step[]): readonly [string, string] | undefined {
+  for (const [i, a] of steps.entries())
+    for (const b of steps.slice(i + 1))
+      if (!ancestorsOf(a, steps).has(b.id) && !ancestorsOf(b, steps).has(a.id)) return [a.id, b.id]
+  return undefined
+}
+
+function watchConcurrencyErrors(
+  mode: string | undefined,
+  steps: readonly Step[],
+  source: Pick<Workflow, 'file' | 'lines'>,
+): WorkflowError[] {
+  const pair = mode === 'watch' ? unorderedPair(steps) : undefined
+  if (pair === undefined) return []
+  return [
+    errorAt(source, ['supervisor', 'mode'], {
+      problem: `mode watch supports one step at a time, but '${pair[0]}' and '${pair[1]}' can run together`,
+      fix: 'chain them with needs, or use mode on-demand',
+    }),
+  ]
+}
+
 /** Parses one workflow file: a typed `Workflow`, or every error found, each with file, line, key and fix. */
 export function parseWorkflow(text: string, file: string, expanded = false): ParsedWorkflow {
   const source = parseStrict(text, file)
@@ -784,9 +844,10 @@ export function parseWorkflow(text: string, file: string, expanded = false): Par
   const longPrompts = stepsWithPaths.flatMap(([path, step]) =>
     promptLengthErrors({ file, lines }, path, step.prompt),
   )
-  if (undeclared.length > 0 || longPrompts.length > 0)
-    return { errors: [...undeclared, ...longPrompts] }
-
   const steps = Object.entries(value.steps).map(parseStep)
+  const watch = watchConcurrencyErrors(value.supervisor?.mode, steps, { file, lines })
+  const late = [...undeclared, ...longPrompts, ...watch]
+  if (late.length > 0) return { errors: late }
+
   return { workflow: { ...value, steps, file, lines }, errors: [] }
 }

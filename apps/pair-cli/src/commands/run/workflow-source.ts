@@ -20,6 +20,8 @@ import { resolveEngine } from './resolve-engine'
 import { withRunAgentRunner } from './run-context'
 
 const WORKFLOWS_DIR = '.pair/adoption/tech/workflows'
+export const KINDS_DIR = '.pair/adoption/tech/kinds'
+const KIND_NAME = /^[a-z][a-z0-9-]*$/
 const PORTABLE_QUICK =
   '.pair/knowledge/guidelines/collaboration/automation/workflow-examples/quick.yaml'
 export const WAY_OF_WORKING = '.pair/adoption/tech/way-of-working.md'
@@ -84,6 +86,51 @@ export function availableWorkflowNames(fs: FileSystemService, main: string): str
   ].sort()
 }
 
+/** The project kind file `<dir>/<name>.yaml`, when the name is a kind name and the file exists. */
+export function readKindFile(
+  fs: FileSystemService,
+  dir: string,
+  name: string,
+): Located | undefined {
+  const file = join(dir, `${name}.yaml`)
+  return KIND_NAME.test(name) && fs.existsSync(file) && fs.statSync(file).isFile()
+    ? { file, text: fs.readFileSync(file) }
+    : undefined
+}
+
+function projectKindNames(fs: FileSystemService, main: string): string[] {
+  const dir = join(main, KINDS_DIR)
+  return fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter(entry => entry.isFile() && entry.name.endsWith('.yaml'))
+        .map(entry => entry.name.slice(0, -5))
+        .sort()
+    : []
+}
+
+/** The project kinds a workflow may cite; each one read is recorded for the run to freeze and watch. */
+function kindDependencies(
+  fs: FileSystemService,
+  main: string,
+  record: {
+    sources?: Record<string, string> | undefined
+    kinds?: Record<string, Located> | undefined
+  },
+) {
+  return {
+    projectKindNames: projectKindNames(fs, main),
+    projectKind: (name: string) => {
+      const kind = readKindFile(fs, join(main, KINDS_DIR), name)
+      if (kind === undefined) return undefined
+      if (record.sources !== undefined)
+        record.sources[kind.file] = createHash('sha256').update(kind.text).digest('hex')
+      if (record.kinds !== undefined) record.kinds[name] = kind
+      return kind
+    },
+  }
+}
+
 export function checkWorkflow(
   fs: FileSystemService,
   project: Config,
@@ -91,8 +138,16 @@ export function checkWorkflow(
     cwd,
     main,
     sources,
+    kinds,
     engine,
-  }: { cwd: string; main: string; sources?: Record<string, string>; engine?: EngineId },
+  }: {
+    cwd: string
+    main: string
+    sources?: Record<string, string>
+    /** Receives the project kind files the workflow cites. */
+    kinds?: Record<string, Located>
+    engine?: EngineId
+  },
   source: { text: string; file: string },
 ) {
   const registry = join(main, WAY_OF_WORKING)
@@ -109,6 +164,7 @@ export function checkWorkflow(
     isSafeText: isSafePromptText,
     canCommentOnCard: () => canCommentOnCard(() => workflowScripts(fs, project, cwd), cwd),
     availableWorkflows: availableWorkflowNames(fs, main),
+    ...kindDependencies(fs, main, { sources, kinds }),
     resolveWorkflow: name => {
       try {
         const included = locateWorkflow(fs, { cwd, main }, name)

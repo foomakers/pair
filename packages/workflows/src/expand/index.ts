@@ -6,7 +6,7 @@ import {
   type Workflow,
   type WorkflowError,
 } from '../grammar'
-import { kindByName } from '../kinds'
+import { findKind } from '../kinds'
 
 export interface WorkflowSource {
   readonly text: string
@@ -70,12 +70,23 @@ type ExpansionState = {
 
 type StepContext = { workflow: Workflow; step: Step; id: string }
 
+/** The first included step, when undeclared, waits for what its caller waits for. */
+const inheritedNeeds = (child: Step, caller: Step) =>
+  child.needs === undefined && caller.needs !== undefined ? { needs: caller.needs } : {}
+
+function firstChild(child: Step, step: Step, id: string) {
+  return {
+    ...(step.each === 'cards' && { each: 'cards' as const, 'each-group': id }),
+    ...inheritedNeeds(child, step),
+  }
+}
+
 function forwardOptions(context: StepContext, selected: Step, included: Workflow): Step[] {
   const { step, id } = context
   const assign = step.assign ?? included.assign
   return included.steps.map((child, index) => ({
     ...child,
-    ...(index === 0 && step.each === 'cards' && { each: 'cards' as const, 'each-group': id }),
+    ...(index === 0 && { ...firstChild(child, step, id) }),
     ...(child === selected && step.with && { with: { ...child.with, ...step.with } }),
     ...(index === included.steps.length - 1 &&
       step['on-failed'] && { 'on-failed': step['on-failed'] }),
@@ -91,8 +102,8 @@ function forwardOptions(context: StepContext, selected: Step, included: Workflow
 }
 
 function compatibleOutput(step: Step, selected: Step): boolean {
-  const callerKind = step.kind === 'loop' ? undefined : kindByName[step.kind]
-  const outputKind = selected && selected.kind !== 'loop' ? kindByName[selected.kind] : undefined
+  const callerKind = step.kind === 'loop' ? undefined : findKind(step.kind)
+  const outputKind = selected && selected.kind !== 'loop' ? findKind(selected.kind) : undefined
   const required = callerKind?.outputs.required ?? []
   const compatible =
     outputKind && required.every(field => (outputKind.outputs.required ?? []).includes(field))
@@ -156,11 +167,15 @@ function expandLoop(state: ExpansionState, context: StepContext, chain: readonly
   }
 }
 
+const prefixedNeeds = (step: Step, prefix: string) =>
+  step.needs === undefined ? {} : { needs: step.needs.map(need => `${prefix}${need}`) }
+
 function rebaseStep(step: Step, id: string): Step {
   const prefix = id.slice(0, id.length - step.id.length)
   const route = step['on-resume']
   return {
     ...step,
+    ...(prefix && prefixedNeeds(step, prefix)),
     ...(step.when?.output &&
       prefix && { when: { ...step.when, output: `${prefix}${step.when.output}` } }),
     ...(route && prefix && { 'on-resume': { ...route, step: `${prefix}${route.step}` } }),
@@ -266,6 +281,19 @@ function visit(
   }
 }
 
+/** The `needs` of an expanded top-level step, with each include name replaced by its steps. */
+const bindNeedsOf = (step: Step, steps: readonly Step[]): Step =>
+  step.needs === undefined
+    ? step
+    : { ...step, needs: step.needs.flatMap(need => includedIds(need, steps)) }
+
+/** A `needs` naming an include waits for every step the include expanded to. */
+function includedIds(need: string, steps: readonly Step[]): string[] {
+  if (steps.some(step => step.id === need)) return [need]
+  const expanded = steps.filter(step => step.id.startsWith(`${need}/`)).map(step => step.id)
+  return expanded.length > 0 ? expanded : [need]
+}
+
 /** Replace includes in source order, retaining the location of each resulting step. */
 export function expand(
   source: WorkflowSource,
@@ -282,6 +310,7 @@ export function expand(
     includes: [],
   }
   const workflow = visit(state, source, '', [source.file])
+  const expandedSteps = workflow?.steps ?? []
   const bind = (step: Step): Step => {
     const output = step.when?.output
     const dot = output?.lastIndexOf('.') ?? -1
@@ -296,7 +325,11 @@ export function expand(
   return {
     ...(workflow &&
       state.errors.length === 0 && {
-        workflow: { ...workflow, steps: workflow.steps.map(bind), aliases: state.aliases },
+        workflow: {
+          ...workflow,
+          steps: workflow.steps.map(bind).map(step => bindNeedsOf(step, expandedSteps)),
+          aliases: state.aliases,
+        },
       }),
     errors: state.errors,
     origins: state.origins,

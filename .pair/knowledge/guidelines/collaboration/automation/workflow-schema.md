@@ -130,7 +130,8 @@ These schemas come from the workflow validator.
           },
           "mode": {
             "enum": [
-              "on-demand"
+              "on-demand",
+              "watch"
             ]
           },
           "on": {
@@ -161,21 +162,9 @@ These schemas come from the workflow validator.
           "additionalProperties": false,
           "properties": {
             "kind": {
-              "enum": [
-                "implement",
-                "review",
-                "fix",
-                "generic",
-                "gate",
-                "approval",
-                "merge",
-                "refine-story",
-                "plan-tasks",
-                "classify",
-                "brainstorm",
-                "loop"
-              ],
-              "description": "What the step does and what it returns."
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "description": "What the step does and what it returns: a shipped kind, `loop`, or a project kind."
             },
             "skill": {
               "type": "string",
@@ -465,6 +454,14 @@ These schemas come from the workflow validator.
                   "pattern": "^[a-z][a-z0-9-]*$"
                 }
               }
+            },
+            "needs": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "description": "The earlier steps this one waits for. Absent: the previous step in file order. `[]`: no dependency."
             },
             "alias": {
               "type": "string",

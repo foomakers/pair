@@ -305,13 +305,13 @@ describe('parseWorkflow (AC-2)', () => {
       },
     ],
     [
-      'an unknown kind',
-      seeded('kind: review', 'kind: deploy'),
+      'a kind that is not a name',
+      seeded('kind: review', 'kind: Deploy!'),
       {
         line: 10,
         key: 'steps.review.kind',
-        problem: 'unknown value "deploy"',
-        fix: 'use one of "implement", "review", "fix", "generic", "gate", "approval", "merge", "refine-story", "plan-tasks", "classify", "brainstorm", "loop"',
+        problem: '"Deploy!" does not match ^[a-z][a-z0-9-]*$',
+        fix: 'write a value matching ^[a-z][a-z0-9-]*$',
       },
     ],
     [
@@ -464,9 +464,9 @@ describe('parseWorkflow (AC-2)', () => {
   })
 
   it('formats an error as file:line: key: problem — fix', () => {
-    const { errors } = parseWorkflow(seeded('kind: review', 'kind: deploy'), 'quick.yaml')
+    const { errors } = parseWorkflow(seeded('kind: review', 'kind: Deploy!'), 'quick.yaml')
     expect(errors.map(formatError)).toEqual([
-      'quick.yaml:10: steps.review.kind: unknown value "deploy" — fix: use one of "implement", "review", "fix", "generic", "gate", "approval", "merge", "refine-story", "plan-tasks", "classify", "brainstorm", "loop"',
+      'quick.yaml:10: steps.review.kind: "Deploy!" does not match ^[a-z][a-z0-9-]*$ — fix: write a value matching ^[a-z][a-z0-9-]*$',
     ])
   })
 })
@@ -482,6 +482,28 @@ describe('supervisor grammar (#737 AC-1)', () => {
     expect(result.workflow).toMatchObject({ supervisor: declaration })
   })
 
+  it('accepts a watch supervisor (#740 AC-1)', () => {
+    const result = parseWorkflow(
+      `${QUICK}\nsupervisor: { uses: supervisor, mode: watch, on: [blocked] }\n`,
+      'workflows/quick.yaml',
+    )
+    expect(result.errors).toEqual([])
+    expect(result.workflow?.supervisor?.mode).toBe('watch')
+  })
+
+  it('refuses a watch supervisor with concurrent steps (#740 F-6)', () => {
+    const { errors } = parseWorkflow(
+      `${QUICK.replace('kind: review\n', 'kind: review\n    needs: []\n')}supervisor: { uses: supervisor, mode: watch, on: [blocked] }\n`,
+      'workflows/quick.yaml',
+    )
+    expect(errors).toEqual([
+      expect.objectContaining({
+        key: 'supervisor.mode',
+        problem: expect.stringContaining("'implement' and 'review'"),
+      }),
+    ])
+  })
+
   it.each(['blocked', 'needs-decision', 'failed', 'exhausted', 'stall'])(
     'accepts trigger %s',
     trigger => {
@@ -495,12 +517,36 @@ describe('supervisor grammar (#737 AC-1)', () => {
 
   it.each([
     ['unknown trigger', 'mode: on-demand, on: [unknown]', expect.stringMatching(/^supervisor\.on/)],
-    ['unknown mode', 'mode: watch, on: [blocked]', 'supervisor.mode'],
+    ['unknown mode', 'mode: forever, on: [blocked]', 'supervisor.mode'],
   ])('rejects an %s', (_name, fields, key) => {
     const { errors } = parseWorkflow(
       `${QUICK}\nsupervisor: { uses: supervisor, ${fields} }\n`,
       'workflows/quick.yaml',
     )
     expect(errors).toEqual(expect.arrayContaining([expect.objectContaining({ key })]))
+  })
+})
+
+describe('needs grammar (#705 AC-2, AC-7)', () => {
+  it.each([
+    ['a list of earlier step ids', '[a, b]', ['a', 'b']],
+    ['an empty list', '[]', []],
+  ])('accepts %s', (_name, value, expected) => {
+    const { workflow, errors } = parseWorkflow(
+      QUICK.replace('kind: review\n', `kind: review\n    needs: ${value}\n`),
+      'workflows/quick.yaml',
+    )
+    expect(errors).toEqual([])
+    expect(workflow?.steps.find(step => step.id === 'review')).toMatchObject({ needs: expected })
+  })
+
+  it('refuses a non-string entry', () => {
+    const { errors } = parseWorkflow(
+      QUICK.replace('kind: review\n', 'kind: review\n    needs: [1]\n'),
+      'workflows/quick.yaml',
+    )
+    expect(errors).toEqual([
+      expect.objectContaining({ key: expect.stringMatching(/^steps\.review\.needs/) }),
+    ])
   })
 })

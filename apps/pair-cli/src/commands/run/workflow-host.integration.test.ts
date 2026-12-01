@@ -2393,3 +2393,187 @@ describe('delivery alignment host contract (#752)', () => {
     expect(calls.map(call => call.action)).not.toContain('merge')
   })
 })
+
+describe('#740 supervisor watch mode', () => {
+  const setup = (on = 'blocked') => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      `version: 1\nname: quick\nsupervisor: { uses: supervisor, mode: watch, on: [${on}] }\nsteps:\n  implement: { kind: implement, escalate: { blocked: stop } }\n`,
+    )
+    write(
+      '.pair/adoption/tech/workflows/supervisor.yaml',
+      'version: 1\nname: supervisor\nsteps:\n  watch: { kind: generic, skill: my-skill, prompt: watch }\n',
+    )
+  }
+  const blocked = fenced({ status: 'blocked', summary: 'dirty worktree', reason: 'dirty' })
+  const ok = { outcome: 'success', detail: 'terminal event: success' } as const
+  const result = (input: SpawnIterationInput, text: string) =>
+    input.onEvent?.({ type: 'result', subtype: 'success', result: text })
+
+  /** An MCP client over the real bridge, as the engine would run it. */
+  async function connect(input: SpawnIterationInput) {
+    const args = buildEngineArgs(input)
+    const config = JSON.parse(args[args.indexOf('--mcp-config') + 1]!)
+    const { command, args: bridgeArgs } = config.mcpServers['pair-supervisor']
+    const child = spawn(command, bridgeArgs, { stdio: ['pipe', 'pipe', 'pipe'] })
+    const lines = createInterface({ input: child.stdout })
+    const replies = lines[Symbol.asyncIterator]()
+    let id = 0
+    const request = async (method: string, params: unknown) => {
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params })}\n`)
+      return JSON.parse((await replies.next()).value as string)
+    }
+    await request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'test', version: '1' },
+    })
+    child.stdin.write(
+      `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`,
+    )
+    return {
+      tools: async () =>
+        (await request('tools/list', {})).result.tools.map((tool: { name: string }) => tool.name),
+      call: async (name: string, toolArgs: Record<string, unknown> = {}) =>
+        (await request('tools/call', { name, arguments: toolArgs })).result.content[0]
+          .text as string,
+      close: () => {
+        child.stdin.end()
+        lines.close()
+        child.kill()
+      },
+    }
+  }
+
+  /** The supervisor: reads events until the run ends, answers `react`, writes a final note. */
+  const supervisor =
+    (
+      seen: string[],
+      react: (
+        event: { event: string },
+        call: (name: string, args?: Record<string, unknown>) => Promise<string>,
+      ) => Promise<void>,
+    ) =>
+    async (input: SpawnIterationInput) => {
+      const mcp = await connect(input)
+      try {
+        for (;;) {
+          const text = await mcp.call('next-event')
+          if (text === 'run-ended') break
+          const event = JSON.parse(text) as { event: string }
+          seen.push(event.event)
+          await react(event, mcp.call)
+        }
+        await mcp.call('note', { text: 'final note' })
+      } finally {
+        mcp.close()
+      }
+      result(input, fenced({ status: 'ok', summary: 'watched' }))
+      return ok
+    }
+
+  it('launches the watcher once, delivers a listed block, applies its directive and ends it on run-end (AC-1, AC-5, AC-6, AC-7)', async () => {
+    setup()
+    const seen: string[] = []
+    const prompts: string[] = []
+    let steps = 0
+    const watch = supervisor(seen, async (event, call) => {
+      if (event.event === 'blocked')
+        await call('retry', { note: 'fixed', prompt: 'use repaired files' })
+    })
+    await run(
+      ['quick'],
+      {},
+      {},
+      {
+        runIteration: async input => {
+          if (input.promptText.includes('my-skill')) {
+            prompts.push(input.promptText)
+            return watch(input)
+          }
+          result(input, ++steps === 1 ? blocked : IMPLEMENTED)
+          return ok
+        },
+      },
+    )
+    expect(prompts).toHaveLength(1)
+    expect(states()['implement']).toBe('ok')
+    expect(seen).toEqual(
+      expect.arrayContaining(['step-start', 'blocked', 'applied', 'step-end', 'run-end']),
+    )
+    expect(fs.readFileSync(join(runDir(), 'supervisor.md'))).toContain('final note')
+    expect(lines.filter(line => line.includes('Supervisor:'))).toHaveLength(3)
+  })
+
+  it('exposes next-event and note only in watch mode (AC-2, AC-6)', async () => {
+    setup()
+    let tools: string[] = []
+    await run(
+      ['quick'],
+      {},
+      {},
+      {
+        runIteration: async input => {
+          if (input.promptText.includes('my-skill')) {
+            const mcp = await connect(input)
+            tools = await mcp.tools()
+            mcp.close()
+            result(input, fenced({ status: 'ok', summary: 'watched' }))
+            return ok
+          }
+          result(input, IMPLEMENTED)
+          return ok
+        },
+      },
+    )
+    expect(tools).toEqual(expect.arrayContaining(['next-event', 'note', 'retry', 'kill']))
+  })
+
+  it('reports a stall to the watcher and kills the step only on its kill directive (AC-3, AC-4)', async () => {
+    setup('failed')
+    const seen: string[] = []
+    const watch = supervisor(seen, async (event, call) => {
+      if (event.event === 'stall') await call('kill', { note: 'stuck for good' })
+    })
+    await run(
+      ['quick'],
+      {},
+      {},
+      {
+        runIteration: async input => {
+          if (input.promptText.includes('my-skill')) return watch(input)
+          await new Promise<void>(resolve => {
+            input.watch?.bind({ kill: resolve, acknowledge: () => undefined })
+            input.watch?.onStall()
+          })
+          return { outcome: 'failed', detail: 'stopped by the supervisor' }
+        },
+      },
+    )
+    expect(seen).toEqual(expect.arrayContaining(['stall', 'applied']))
+    expect(states()['implement']).toBe('failed')
+  })
+
+  it('counts the whole watch session once in the telemetry (AC-9)', async () => {
+    setup()
+    await run(
+      ['quick'],
+      {},
+      { telemetry: true },
+      {
+        runIteration: async input => {
+          if (input.promptText.includes('my-skill'))
+            return supervisor([], async () => undefined)(input)
+          result(input, IMPLEMENTED)
+          return ok
+        },
+      },
+    )
+    const rows = fs
+      .readFileSync(join(runDir(), 'telemetry.jsonl'))
+      .trim()
+      .split('\n')
+      .map(line => JSON.parse(line) as { type: string })
+    expect(rows.filter(row => row.type === 'supervisor')).toHaveLength(1)
+  })
+})

@@ -1,5 +1,5 @@
 import { describeType } from '../dispatch'
-import { KIND_NAMES } from '../grammar'
+import { KIND_NAMES, type ShippedKindName } from '../grammar'
 import type { JsonSchema } from '../schema'
 import { kindByName } from '.'
 import { COMMON_RESULT, type StepKind } from './kind'
@@ -20,7 +20,7 @@ function outputHeading(kind: StepKind): string {
   return `- **Outputs**, required when \`status\` is \`ok\`${kind.rule === undefined ? '' : ' or `failed`'}`
 }
 
-function section(name: (typeof KIND_NAMES)[number]): string[] {
+function section(name: ShippedKindName): string[] {
   const kind = kindByName[name]
   const returns = Object.entries(kind.returns)
   const skill =
@@ -61,6 +61,8 @@ export function renderKindReference(): string {
     'A step of a [workflow file](workflow-grammar.md) has a `kind`. The kind says which skill runs by default, what the step receives, which options it accepts under `with`, and what it must return.',
     '',
     'Agent steps can select an [installed skill](workflow-grammar.md#use-an-external-skill) with `skill` and pass it text arguments with `args`. The selected skill returns the result required by the step kind.',
+    '',
+    'The kinds below are the shipped ones. A project adds agent kinds as data files, described in [Project kinds](workflow-grammar.md#project-kinds).',
     '',
     '## The result every step returns',
     '',
