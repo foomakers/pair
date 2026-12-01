@@ -7,7 +7,7 @@
     "standalone-script": 31,
     "type-contract": 13,
     "os-guarantee": 33,
-    "in-flight-churn": 28,
+    "in-flight-churn": 26,
     "repo-contract": 85,
     "boundary-adapter": 1
   },
@@ -56,7 +56,7 @@
       "testCategory": "typecheck"
     },
     {
-      "path": "apps/pair-cli/src/commands/package/round-trip.test.ts",
+      "path": "apps/pair-cli/src/commands/package/round-trip.integration.test.ts",
       "hash": "75b4a4c059f2d99efdaa8739af6cf6c2889946c25a4deecc5107b2ef09e252f1",
       "dependencies": [
         {
@@ -66,7 +66,7 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/commands/package/round-trip.test.ts",
+      "producer": "apps/pair-cli/src/commands/package/round-trip.integration.test.ts",
       "sourceSymbols": [
         "copyFileSync",
         "existsSync",
@@ -281,39 +281,7 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/host-recovery-cli.test.ts",
-      "hash": "1910c2ce0f8eb1709283dff0c5d5d671326ca9fe0f8b2dc4edcb13579f3e1e40",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/host-recovery-cli.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/host-recovery.test.ts",
-      "hash": "d56058164904d2410fcbf27b9019a7e4f2e630cbc79572f5152edd838097718f",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 3
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/host-recovery.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/interrupt-group.test.ts",
+      "path": "apps/pair-cli/src/commands/run/interrupt-group.integration.test.ts",
       "hash": "111cf5eb0bbfa1717630f82cbec367e20399a7f73f6f170f69c519a285c416ab",
       "dependencies": [
         {
@@ -323,7 +291,7 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/interrupt-group.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/interrupt-group.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
@@ -417,7 +385,7 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/run-lock.test.ts",
+      "path": "apps/pair-cli/src/commands/run/run-lock.integration.test.ts",
       "hash": "905ccb612240739d82fd817a2ef98bde21589005c1c25ec7d7fe38c4735391f7",
       "dependencies": [
         {
@@ -427,7 +395,7 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/run-lock.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/run-lock.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
@@ -465,7 +433,7 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/spawn-reap.test.ts",
+      "path": "apps/pair-cli/src/commands/run/spawn-reap.integration.test.ts",
       "hash": "16f4b8fc04f0a304d41902f3eec79881bab671ee408c6583beb4e892460dd12d",
       "dependencies": [
         {
@@ -475,13 +443,13 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/spawn-reap.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/spawn-reap.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/spawn-transport.test.ts",
+      "path": "apps/pair-cli/src/commands/run/spawn-transport.integration.test.ts",
       "dependencies": [],
       "reason": "File is in the declared Scope Limit zone being rewritten by in-flight cards.",
       "decision": "Registered, not migrated here (issue #621 Scope Limit).",
@@ -490,7 +458,7 @@
       "hash": "e4fcca575d219fb923b1a4ec364305657f17243201cc070c2a1c494bc6a85251"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/spawn.test.ts",
+      "path": "apps/pair-cli/src/commands/run/spawn.integration.test.ts",
       "hash": "ea89fa74d951f4ad04709648786a6c32206b14c770d6eeedf0f7bcbdd496656f",
       "dependencies": [
         {
@@ -500,7 +468,7 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/spawn.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/spawn.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
@@ -538,7 +506,7 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/tokens/tokens.acceptance.test.ts",
+      "path": "apps/pair-cli/src/commands/tokens/tokens.acceptance.integration.test.ts",
       "hash": "a86740784029a335e25c3028da62972789c281224b366338bb3b2754f6c88a5b",
       "dependencies": [
         {
@@ -548,7 +516,7 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/commands/tokens/tokens.acceptance.test.ts",
+      "producer": "apps/pair-cli/src/commands/tokens/tokens.acceptance.integration.test.ts",
       "sourceSymbols": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
       "observedOperations": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
       "operationConsumer": "Runs the compiled tokens CLI as a child process over temporary corpus and baseline files.",
@@ -557,7 +525,7 @@
       "testCategory": "installed-cli-integration"
     },
     {
-      "path": "apps/pair-cli/src/commands/tokens/tokens.pipe.test.ts",
+      "path": "apps/pair-cli/src/commands/tokens/tokens.pipe.integration.test.ts",
       "hash": "35960543b8156a9a0700780744bb2758ee152a572830394a820f017319ccd07a",
       "dependencies": [
         {
@@ -567,7 +535,7 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/commands/tokens/tokens.pipe.test.ts",
+      "producer": "apps/pair-cli/src/commands/tokens/tokens.pipe.integration.test.ts",
       "sourceSymbols": [
         "closeSync",
         "mkdirSync",
@@ -624,7 +592,7 @@
       "testCategory": "real-git-process"
     },
     {
-      "path": "apps/pair-cli/src/registry/atomic-target-race.test.ts",
+      "path": "apps/pair-cli/src/registry/atomic-target-race.integration.test.ts",
       "hash": "dc1266ae3d1188257ec3623ac28cde9747fc3c8623c18962ac68bda9ca54d24f",
       "dependencies": [
         {
@@ -639,13 +607,13 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/registry/atomic-target-race.test.ts",
+      "producer": "apps/pair-cli/src/registry/atomic-target-race.integration.test.ts",
       "reason": "Real rename and symlink race fixture",
       "decision": "Keep isolated OS integration test",
       "testCategory": "real-os-atomicity"
     },
     {
-      "path": "apps/pair-cli/src/registry/atomic-target.test.ts",
+      "path": "apps/pair-cli/src/registry/atomic-target.integration.test.ts",
       "hash": "51bd4353c601d99323da167864502802bc024062e55371e00bd8655bfef781c2",
       "dependencies": [
         {
@@ -660,7 +628,7 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/registry/atomic-target.test.ts",
+      "producer": "apps/pair-cli/src/registry/atomic-target.integration.test.ts",
       "reason": "Real atomic target rename and symlink cases",
       "decision": "Keep narrow OS integration cases; ordinary cases already use the service double",
       "testCategory": "real-os-atomicity"
@@ -717,7 +685,7 @@
       "testCategory": "typecheck"
     },
     {
-      "path": "apps/pair-cli/src/registry/symlink-race.test.ts",
+      "path": "apps/pair-cli/src/registry/symlink-race.integration.test.ts",
       "hash": "5350f98baba37a4cc4f7e751228f9783c0092e260417fed689c63a41be0f89ed",
       "dependencies": [
         {
@@ -732,7 +700,7 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/registry/symlink-race.test.ts",
+      "producer": "apps/pair-cli/src/registry/symlink-race.integration.test.ts",
       "reason": "Real symlink replacement race fixture",
       "decision": "Keep isolated OS integration test",
       "testCategory": "real-os-containment"

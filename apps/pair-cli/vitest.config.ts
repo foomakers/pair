@@ -1,5 +1,4 @@
 import { configDefaults, defineConfig } from 'vitest/config'
-import temporarilyExcludedIntegrationTests from './temporarily-excluded-integration-tests.json'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { resolve } from 'path'
 
@@ -29,11 +28,7 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     include: suffix ? [`src/**/*${suffix}`] : ['src/**/*.{test,spec}.ts'],
-    // Temporary (#742 T-6): the exclusion manifest still gates the module lane only.
-    exclude: [
-      ...configDefaults.exclude,
-      ...(suffix ? [] : [...real, ...temporarilyExcludedIntegrationTests]),
-    ],
+    exclude: [...configDefaults.exclude, ...(suffix ? [] : real)],
     // Under the parallel quality gate (turbo x vitest) the default (cores - 1 forks) oversubscribes the CPU: real-CLI tests exceed their 60 s and workers hit the onTaskUpdate RPC timeout.
     maxWorkers: 4,
     setupFiles: ['./vitest.setup.ts'],

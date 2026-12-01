@@ -49,16 +49,16 @@ const EXCEPTION_PRODUCTION = new Set([
 const EXCEPTION_TESTS = new Set([
   'apps/pair-cli/src/commands/dispatcher.test.ts',
   'apps/pair-cli/src/commands/package/link-rewriter.test.ts',
-  'apps/pair-cli/src/commands/package/round-trip.test.ts',
-  'apps/pair-cli/src/commands/tokens/tokens.acceptance.test.ts',
-  'apps/pair-cli/src/commands/tokens/tokens.pipe.test.ts',
+  'apps/pair-cli/src/commands/package/round-trip.integration.test.ts',
+  'apps/pair-cli/src/commands/tokens/tokens.acceptance.integration.test.ts',
+  'apps/pair-cli/src/commands/tokens/tokens.pipe.integration.test.ts',
   'apps/pair-cli/src/commands/run/host-pm-recovery.integration.test.ts',
   'apps/pair-cli/src/kb-manager/git-clone.integration.test.ts',
-  'apps/pair-cli/src/registry/atomic-target-race.test.ts',
-  'apps/pair-cli/src/registry/atomic-target.test.ts',
+  'apps/pair-cli/src/registry/atomic-target-race.integration.test.ts',
+  'apps/pair-cli/src/registry/atomic-target.integration.test.ts',
   'apps/pair-cli/src/registry/layout.test.ts',
   'apps/pair-cli/src/registry/llms-generation.win32.test.ts',
-  'apps/pair-cli/src/registry/symlink-race.test.ts',
+  'apps/pair-cli/src/registry/symlink-race.integration.test.ts',
   'apps/pair-cli/src/test-utils/cli-entry.ts',
   'apps/website/lib/adoption-files-fences.test.ts',
   'apps/website/lib/ci-docs-staleness-env.test.ts',
@@ -318,7 +318,10 @@ describe('registry rows are reasoned exceptions, not relabeled deferrals', () =>
       reason: 'Real process and symlink semantics on disk.',
       observedOperations: ['writeFileSync'],
     }
-    const pinned: Row = { ...relabeled, path: 'apps/pair-cli/src/registry/atomic-target.test.ts' }
+    const pinned: Row = {
+      ...relabeled,
+      path: 'apps/pair-cli/src/registry/atomic-target.integration.test.ts',
+    }
     expect(ordinaryRows([relabeled, pinned], true)).toEqual([relabeled.path])
   })
 
