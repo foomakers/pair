@@ -119,7 +119,7 @@ Baseline `1b1c81288` (after #742, #756). Method: copy every `*.integration.test.
 | `workflow-host.integration` | 81 | retained | Codex/pi/OpenCode stream finalization (real `spawn`), F5 umask/modes (real `mkdtemp`, `chmod`), F18, #740 real bridge, sockets |
 | `spawn.integration` | 23 | retained | Real child process: exit/stdin/idle/stall/SIGTERM semantics, codex home |
 | `spawn-transport` (37), `spawn-idle-guards` (5), `spawn-reap` (3), `spawn-codex-home-relative` (5), `interrupt-group` (5), `workflow-process-ownership` (1) | 56 | retained, 0 pass guard | Process groups, pipes, reaping |
-| `workflow-configuration` (65), `workflow-refinement` (118), `host-pm-recovery` (16), `workflow-include*` (12), `workflow-gate-registry-cells` (4), `workflow-fanout-703`, `workflow-discovery-703`, `workflow-parallel-705`, `workflow-project-kinds` (7), `workflow-quick-shipped` (2), `workflow-review-blocking` (2), `skill-probe` (1) | 0 of ~230 pass guard | retained | Real on-disk project fixtures (`mkdtemp` in setup) or process wiring; lowering needs an in-memory fixture rewrite, which would change what each fixture proves. |
+| `workflow-configuration` (65), `workflow-refinement` (118), `host-pm-recovery` (16), `workflow-include*` (12), `workflow-gate-registry-cells` (4), `workflow-fanout-703` (3), `workflow-discovery-703` (1), `workflow-parallel-705` (1), `workflow-project-kinds` (7), `workflow-quick-shipped` (2), `workflow-review-blocking` (2), `skill-probe` (1) | 0 of 232 pass guard | retained | Real on-disk project fixtures (`mkdtemp` in setup) or process wiring; lowering needs an in-memory fixture rewrite, which would change what each fixture proves. |
 | `card-lock` (13), `run-lock` (7), `card-board` (3), `card-read-pm-agnostic` (5) | 28 | retained, 0 pass guard | Real lock files, PID liveness, board files |
 | `registry/atomic-target-race` (21), `symlink-race` (8) | 29 | retained, 0 pass guard | Real concurrent writers, symlink races |
 | `registry/atomic-target` | 26 (24 pass guard) | retained | Pass the guard but read the packaged tree; those reads are the boundary under test |
@@ -130,7 +130,9 @@ Baseline `1b1c81288` (after #742, #756). Method: copy every `*.integration.test.
 | `apps/website/e2e` (`docs` 33, `landing` 8) | 41 | out of scope for the unit guard: real browser against the built site | Rendering, routing, links; no lower-level owner |
 | `scripts/smoke-tests` (`scenarios`, `regression`, `run-all.sh`) | shell scenarios | out of scope: run the packed tarball in a clean dir (`gate:release`, `regression:replay`) | Packaging and install; the artifact is the boundary |
 
-Residual clusters are closed, not deferred: each is either guard-failing (real boundary is the fault) or reads the real tree/repo (the read is the fault). No duplicate-by-name case was looked for beyond the moved clusters; consolidation is a move down, not a removal. Case count unchanged: 201 = 120 + 81 for `workflow-host`; 36 = 13 + 23 for `spawn`.
+Residual clusters are closed, not deferred: each is either guard-failing (real boundary is the fault) or reads the real tree/repo (the read is the fault).
+
+Overlap match (AC-1, AC-3), measured on head: every retained case title (567 integration cases, 46 files) normalized (case, whitespace) and matched against the 2217 module-lane titles and the 3 `cli.e2e` titles. Exact title overlap: 0 for every retained cluster, against both lanes. Website e2e (41) and smoke scenarios run a browser / the packed tarball: a different artifact, no lower-level owner, so no overlap by construction. Repeated deterministic permutations inside the retained lane: none to remove. The only repeated titles are `atomic-target` `swaps a target in place...` (1 body under `describe.each(['darwin','linux'])`, one case per platform, already parameterized) and `returns 1 for invalid zip` (`kb-info` vs `kb-verify`, two different commands). Method limit: title match, not semantic match; a same-behavior case under a different title is not detected. No case removed: consolidation is a move down. Case count unchanged: 201 = 120 + 81 for `workflow-host`; 36 = 13 + 23 for `spawn`.
 
 ### Fault and control (AC-4)
 
@@ -151,14 +153,18 @@ Gates (AC-5): module files run in `pnpm --filter @pair/pair-cli test` (increment
 
 ### Counts and timing by test type (AC-6)
 
-Same host, node v24.15.0, `@pair/pair-cli`, after this PR, 3 runs each, `vitest run` wall clock, warm:
+Same host, node v24.15.0, `@pair/pair-cli`, `vitest run` wall clock (`Duration`), warm, 3 runs each. Before = baseline `1b1c81288` (fresh worktree, `pnpm install --offline`); after = this PR head. Case totals are collected cases (passed + failed).
 
-| Lane / gate | Cases before | Cases after | Runs (s) | Median |
-| --- | --- | --- | --- | --- |
-| module (`test`) | 2186 | 2217 | 12.5, 13.1, 12.3 | 12.5 s |
-| integration (`test:integration`) | 598 | 567 | 46.1, 43.6, 42.5 | 43.6 s |
-| e2e (`test:e2e`) | 3 | 3 | 1.7 (1 run) | 1.7 s |
-| `workflow-host` file alone, integration before / after | 201 | 81 | 16.9 (3 runs, earlier) -> 13.3 (1 run) | -3.6 s |
-| `workflow-host.test.ts` alone | 0 | 120 | 4.0 | 4.0 s |
+| Lane / gate | Cases before | Cases after | Delta cases | Runs before (s) | Runs after (s) | Median before | Median after | Delta |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| module (`test`) | 2064 | 2217 | +153 | 11.97, 10.93, 10.98 | 12.49, 12.35, 12.49 | 10.98 s | 12.49 s | +1.51 s (+13.8%) |
+| integration (`test:integration`) | 688 | 567 | -121 | 44.33, 41.13, 42.68 | 43.55, 44.05, 44.90 | 42.68 s | 44.05 s | +1.37 s (+3.2%) |
+| e2e (`test:e2e`) | 3 | 3 | 0 | 1.73, 1.57, 1.54 | 1.68, 1.93, 1.80 | 1.57 s | 1.80 s | +0.23 s (+14.6%) |
 
-Integration lane (by cases moved): 31 cases left it; the whole-lane "before" time was not re-measured (baseline checkout not rerun), only the file-level delta above is. Module lane gains ~4 s of fast-feedback time that previously ran only at the final gate. Not measured: `regression:replay`, smoke tests, website e2e, other turbo gates (unchanged by this PR, tests only), coverage delta (no coverage run), mutation (`mutation: not measured`).
+Reading:
+
+- Case deltas include the merges of `main` into the branch (#740 suite and kind message): the PR moves 133 cases (102 + 18 + 13), so module +153 = +133 moved +20 from main, integration -121 = -133 moved +12 from main (derived, not counted per file).
+- Baseline runs are not clean: 19 module and 74 integration cases fail in the fresh baseline worktree (workspace packages not built: `Unable to find @pair/knowledge-hub`, `/cache` EACCES). Failing cases end early, so baseline times are a lower bound; the head runs are all green. Timing deltas are therefore indicative, not a gain claim.
+- Net effect measured: no wall-clock gain on the integration lane (+3.2%, inside run-to-run spread 41-45 s). The 133 moved cases (about 3.9 s in the module lane) now run at every increment/push instead of only at the final gate; the module lane pays +1.5 s (+13.8%) for it, of which part is the +20 cases from main.
+- `workflow-host` file alone, integration: 201 -> 81 cases; 16.9 s (3 runs, earlier measure) -> 13.3 s (1 run). `workflow-host.test.ts` alone: 120 cases, 4.0 s.
+- Per gate: module runs in `pnpm --filter @pair/pair-cli test` (increment, pre-commit, push, final gate); integration and e2e only at the final gate (`quality-gate`). Not measured: `regression:replay`, smoke tests, website e2e, other turbo gates (tests only changed), coverage delta, mutation (`mutation: not measured`).

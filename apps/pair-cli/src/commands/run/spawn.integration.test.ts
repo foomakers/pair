@@ -2,9 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { writeFileSync, mkdtempSync, readFileSync, existsSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import {
-  spawnIteration,
-} from './spawn'
+import { spawnIteration } from './spawn'
 import { ENGINES } from './engines'
 import { withRunAgentRunner } from './run-context'
 
