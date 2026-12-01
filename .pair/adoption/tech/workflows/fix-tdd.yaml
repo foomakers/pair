@@ -23,6 +23,6 @@ steps:
   seal:
     kind: gate
     with:
-      gates: ['command:node .claude/skills/pair-capability-workflow/scripts/workflow.mjs seal-check .pair/working/fix-tdd-seal.json']
+      gates: [seal-check]
 outputs:
   from: fix

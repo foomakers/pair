@@ -48,8 +48,6 @@ const workflowFiles = (root: string) =>
   fs
     .readdirSync(join(root, WORKFLOWS))
     .filter(file => file.isFile() && file.name.endsWith('.yaml'))
-    // fix-tdd is an include fragment (`uses: fix-tdd`, #711): its inputs come from the including workflow, its seal gate is a command
-    .filter(file => file.name !== 'fix-tdd.yaml')
 
 const agentResult = (payload: StepResult) => `\`\`\`json\n${JSON.stringify(payload)}\n\`\`\``
 
@@ -187,7 +185,10 @@ describe('#728 AC 20: adopted workflows validate and quick keeps its gate sequen
 
   it.each(
     sources.flatMap(source =>
-      workflowFiles(source.root).map(file => ({ ...source, file: file.name })),
+      workflowFiles(source.root)
+        // include fragment (#711): pr/head/findings come from the including workflow
+        .filter(file => file.name !== 'fix-tdd.yaml')
+        .map(file => ({ ...source, file: file.name })),
     ),
   )('$name $file has no new validation warnings', ({ root, file }) => {
     const { errors, warnings } = validateAdopted(root, join(WORKFLOWS, file))
