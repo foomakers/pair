@@ -141,6 +141,8 @@ The "Merge" column only bites when `Review enforcement` is `enabled` (above). Di
 
 The temporary exclusion manifest is removed (#742 T-6). Retained real-boundary cases run in the `*.integration.test.ts` / `*.e2e.test.ts` lanes of the quality gate. See [decision record](../decision-log/2026-11-24-cli-integration-test-exception.md).
 
+**Test placement (#742):** module tests (`*.test.ts`, `pnpm test`) run with no real subprocess (guarded); real-boundary tests are `*.integration.test.ts` (`pnpm test:integration`); cross-command handoffs are `*.e2e.test.ts` (`pnpm test:e2e`); smoke stays in `scripts/smoke-tests/`. `pnpm quality-gate` owns all Vitest lanes. See [ADL](../decision-log/2026-12-01-cli-test-lanes-and-unit-isolation.md).
+
 ### Workflow classification
 
 Workflow `classify` steps classify cards or PR diffs; review classification never lowers an existing tier. `refine-story` and `review` classify by default and accept `with: { classify: false }`. A risk-label condition without an earlier potential classifier warns without blocking execution; existing labels can still match. See [decision record](../decision-log/2026-11-28-workflow-classification.md).
