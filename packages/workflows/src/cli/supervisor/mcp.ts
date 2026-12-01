@@ -135,7 +135,8 @@ export function createWatchHandler(options: {
     if (name === 'note') {
       const keys = typeof input === 'object' && input !== null ? Object.keys(input) : []
       const text = (input as { text?: unknown } | null)?.text
-      if (keys.length !== 1 || typeof text !== 'string' || !text.trim()) return 'refused: invalid fields'
+      if (keys.length !== 1 || typeof text !== 'string' || !text.trim())
+        return 'refused: invalid fields'
       await options.note(text)
       return 'noted'
     }

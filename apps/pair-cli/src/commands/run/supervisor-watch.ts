@@ -46,7 +46,14 @@ type Block = {
 
 interface State {
   readonly queue: ReturnType<typeof createEventQueue>
-  readonly stats: { events: number; applied: number; refused: number; notes: number; relaunches: number; down: boolean }
+  readonly stats: {
+    events: number
+    applied: number
+    refused: number
+    notes: number
+    relaunches: number
+    down: boolean
+  }
   current?: { step: string; kind: string }
   handle?: { kill: () => void; acknowledge: () => void }
   pending?: Directive
@@ -70,7 +77,8 @@ function emitter(options: WatcherOptions, state: State) {
 function applier(options: WatcherOptions, state: State, waiting: Block | undefined) {
   return async (directive: Directive) => {
     if (waiting) {
-      if (directive.do === 'wait') await options.wait(String(directive['for']), waiting.event.run.step)
+      if (directive.do === 'wait')
+        await options.wait(String(directive['for']), waiting.event.run.step)
       delete state.block
       waiting.resolve(directive)
       return
@@ -177,7 +185,10 @@ export function createWatcher(options: WatcherOptions) {
         state.block = { event, resolve }
       })
       emit({ event: event.event, step: event.run.step, diagnosis: event.diagnosis })
-      const result = await Promise.race([directive, timeout(options.blockWaitMs).then(() => undefined)])
+      const result = await Promise.race([
+        directive,
+        timeout(options.blockWaitMs).then(() => undefined),
+      ])
       delete state.block
       return result
     },

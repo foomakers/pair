@@ -913,12 +913,7 @@ async function questionHost(services: Services, opened: Opened): Promise<Questio
   }
 }
 
-async function applyWait(
-  services: Services,
-  opened: Opened,
-  step: string,
-  duration: string,
-) {
+async function applyWait(services: Services, opened: Opened, step: string, duration: string) {
   const multiplier = { s: 1000, m: 60_000, h: 3_600_000 }[duration.slice(-1)]!
   const clock = services.deps.workflow?.clock
   const path = join(opened.runDir, 'supervisor-wait.json')
@@ -1396,8 +1391,7 @@ async function watchSession(context: WatchContext) {
         isSafeText: isSafePromptText,
         parkInteractive: INTERACTIVE_PARK,
         ...supervisorHostSteps(run, { files, dir }),
-        launch: (step, message, meter) =>
-          launchWatching(context, input, step, { message, meter }),
+        launch: (step, message, meter) => launchWatching(context, input, step, { message, meter }),
       },
       dir,
     )

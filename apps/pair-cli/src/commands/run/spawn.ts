@@ -177,7 +177,14 @@ export function createWatchdog(
   const cap =
     capSeconds === undefined
       ? undefined
-      : setTimeout(stop('timeout', capSeconds, () => `stalled: no terminal event within ${capSeconds}s — the engine was stopped`), capSeconds * 1000)
+      : setTimeout(
+          stop(
+            'timeout',
+            capSeconds,
+            () => `stalled: no terminal event within ${capSeconds}s — the engine was stopped`,
+          ),
+          capSeconds * 1000,
+        )
   return {
     rearm: idle.rearm,
     saw: (event: RunEvent) => {

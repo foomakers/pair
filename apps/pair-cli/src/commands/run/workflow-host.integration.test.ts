@@ -4814,7 +4814,9 @@ describe('#740 supervisor watch mode', () => {
       capabilities: {},
       clientInfo: { name: 'test', version: '1' },
     })
-    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`)
+    child.stdin.write(
+      `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`,
+    )
     return {
       tools: async () =>
         (await request('tools/list', {})).result.tools.map((tool: { name: string }) => tool.name),
@@ -4831,7 +4833,13 @@ describe('#740 supervisor watch mode', () => {
 
   /** The supervisor: reads events until the run ends, answers `react`, writes a final note. */
   const supervisor =
-    (seen: string[], react: (event: { event: string }, call: (name: string, args?: Record<string, unknown>) => Promise<string>) => Promise<void>) =>
+    (
+      seen: string[],
+      react: (
+        event: { event: string },
+        call: (name: string, args?: Record<string, unknown>) => Promise<string>,
+      ) => Promise<void>,
+    ) =>
     async (input: SpawnIterationInput) => {
       const mcp = await connect(input)
       try {
@@ -4856,7 +4864,8 @@ describe('#740 supervisor watch mode', () => {
     const prompts: string[] = []
     let steps = 0
     const watch = supervisor(seen, async (event, call) => {
-      if (event.event === 'blocked') await call('retry', { note: 'fixed', prompt: 'use repaired files' })
+      if (event.event === 'blocked')
+        await call('retry', { note: 'fixed', prompt: 'use repaired files' })
     })
     await run(
       ['quick'],
@@ -4939,7 +4948,8 @@ describe('#740 supervisor watch mode', () => {
       { telemetry: true },
       {
         runIteration: async input => {
-          if (input.promptText.includes('my-skill')) return supervisor([], async () => undefined)(input)
+          if (input.promptText.includes('my-skill'))
+            return supervisor([], async () => undefined)(input)
           result(input, IMPLEMENTED)
           return ok
         },

@@ -105,13 +105,17 @@ describe('#740 T-4: proactive directives and watch-mode triggers (AC-4, AC-3)', 
   })
 
   it('lists a block in `on` to the watcher through supervise, as a block event', async () => {
-    const { run, launch, calls } = await open('watch', 'blocked', { takeProactive: async () => undefined })
+    const { run, launch, calls } = await open('watch', 'blocked', {
+      takeProactive: async () => undefined,
+    })
     await record(run, launch.id, blocked)
     expect(calls).toEqual(['blocked'])
   })
 
   it('does not report a watchdog stall a second time in watch mode: the host already emitted it', async () => {
-    const { run, launch, calls } = await open('watch', 'stall', { takeProactive: async () => undefined })
+    const { run, launch, calls } = await open('watch', 'stall', {
+      takeProactive: async () => undefined,
+    })
     await recordFault(run, launch, { kind: 'idle', detail: 'watchdog timeout' })
     await record(run, launch.id, blocked)
     expect(calls).toEqual([])
