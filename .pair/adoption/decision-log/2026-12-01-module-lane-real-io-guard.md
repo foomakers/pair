@@ -14,7 +14,7 @@ Non-architectural (testing)
 
 ## Context
 
-#742 T-8. The module-lane guard only blocked `child_process`; run-engine tests still created real temp dirs, and a spawner allowlist remained.
+Story 742, T-8. The module-lane guard only blocked `child_process`; run-engine tests still created real temp dirs, and a spawner allowlist remained.
 
 ## Decision
 
