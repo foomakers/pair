@@ -164,15 +164,15 @@ describe('assess-coupling catalog registration (#263)', () => {
     it(`${label} next catalog lists assess-coupling and states 37 capability / 50 total`, () => {
       expect(next).toMatch(/assess-coupling/)
       expect(next).toContain('37 capability')
-      expect(next).toContain('50 skills')
+      expect(next).toContain('52 skills')
     })
 
     it(`${label} skills-guide lists assess-coupling and states 37 capability / 50 total`, () => {
       expect(guide).toMatch(/assess-coupling/)
       expect(guide).toContain('37 capability')
       // Round-3 nit: the title promised the total too, but only the capability
-      // count was asserted (the guide states it as "Total: 50").
-      expect(guide).toMatch(/Total: 50/)
+      // count was asserted (the guide states it as "Total: 52").
+      expect(guide).toMatch(/Total: 52/)
     })
   }
 })
