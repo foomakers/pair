@@ -793,10 +793,6 @@ function supervisorErrors(workflow: Workflow, deps: ValidationDeps): WorkflowErr
     : []
 }
 
-/**
- * The one validator: form (the grammar) then coherence (skills, inputs, options, gate keys).
- * `pair run <workflow>` calls it before any launch, and `--dry-run` calls nothing else.
- */
 /** A step that changes the worktree: anything but a read-only review or approval, or a step with gates. */
 const writesWorktree = (step: Step): boolean =>
   (step.kind !== 'review' && step.kind !== 'approval') || step.gates !== undefined
@@ -885,6 +881,10 @@ function needsErrors(workflow: Workflow): WorkflowError[] {
   return [...needsRefErrors(workflow), ...concurrentErrors(workflow)]
 }
 
+/**
+ * The one validator: form (the grammar) then coherence (skills, inputs, options, gate keys).
+ * `pair run <workflow>` calls it before any launch, and `--dry-run` calls nothing else.
+ */
 export function validate(text: string, file: string, deps: ValidationDeps): Validation {
   const parsed = deps.resolveWorkflow
     ? expand(
