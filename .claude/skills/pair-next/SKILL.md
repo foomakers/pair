@@ -101,7 +101,7 @@ The catalog is **derived from the installed corpus**: every skill directory unde
 | `/pair-capability-design-manual-tests`   | Testing         | Generate manual test suite from project analysis                             |
 | `/pair-capability-execute-manual-tests`  | Testing         | Execute manual test suite + generate report                                  |
 
-### Workflow Skills (1)
+### Workflow Skills (3)
 
 Use the workflow skill to run or resume a named YAML workflow from an interactive session.
 
@@ -116,6 +116,8 @@ Invoke `/pair-workflow-run` directly to run a named YAML workflow in the session
 | `/review-phase` | 4 | Independent final verification: custody, evidence, tier passes, stable findings, idempotent publication |
 | `/contract-phase` | 0 | Ensure the template-derived machine contract (cache-by-hash via ensure-contract.mjs) |
 | `/cycle` | — | In-session coordinator: drives one card through the whole cycle (or fix & review on a PR) from a Claude Code / Codex session, one stage per subagent |
+| `/pair-workflow-fix-tdd-prepare` | fix-tdd 1 | One failing regression test per behavioural finding, tests only, sealed |
+| `/pair-workflow-fix-tdd-validate` | fix-tdd 2 | Each prepared test must fail on the unfixed head |
 | `/pair-workflow-run` | — | Run a named YAML workflow on a card or resume it by ID, with ordinary steps in subagents and interactive steps in the conversation |
 
 ### Navigator Skills (2)

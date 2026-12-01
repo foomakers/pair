@@ -18,7 +18,7 @@ Run `/next` at the start of every session. It reads project adoption files and P
 | **Capability** | 37 | Atomic units — perform a single focused operation |
 | **Workflow** | 3 | Run a named YAML workflow inside the current session |
 
-Process skills compose capability skills. Capability skills are independently invocable. Total: 50 (11 process + 37 capability + 3 workflow + 1 navigator).
+Process skills compose capability skills. Capability skills are independently invocable. Total: 52 (11 process + 37 capability + 3 workflow + 1 navigator).
 
 ## Full Catalog
 
@@ -149,10 +149,12 @@ Analyze + **report only** — never block, propose no adoption decision (verb: `
 
 ### Workflow Skills (3)
 
-Use the workflow skill to run or resume a named YAML workflow from an interactive session.
+Use the workflow skills to run or resume a named YAML workflow from an interactive session, and for the optional `fix-tdd` include of a `fix` step.
 
 | Skill | Stage | Description |
 |-------|-------|-------------|
+| `/pair-workflow-fix-tdd-prepare` | fix-tdd 1 preparation | One failing regression test per behavioural review finding, tests only, committed; records the sha256 seal at `.pair/working/fix-tdd-seal.json`; non-testable findings listed |
+| `/pair-workflow-fix-tdd-validate` | fix-tdd 2 validation | Each prepared test must fail on the unfixed head; a passing test fails the step with its id; tests green at base fail the step |
 | `/pair-workflow-run` | runner | Run a named YAML workflow on a card or resume it by ID, with interactive steps in the conversation |
 
 ## Directory Structure

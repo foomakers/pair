@@ -676,7 +676,7 @@ describe('brainstorm — catalog registration (#230)', () => {
     it(`${label} skills-guide lists brainstorm and states 11 process / 50 total`, () => {
       expect(guide).toContain(`\`${command}\``)
       expect(guide).toContain('11 process')
-      expect(guide).toMatch(/Total: 50/)
+      expect(guide).toMatch(/Total: 52/)
     })
 
     it(`${label} way-of-working states the 52-skill catalog`, () => {
