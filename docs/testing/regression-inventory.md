@@ -92,7 +92,7 @@ Measured on base `46082716c` (before) and head `af7f72710` (after), Node 24.15.0
 | `pnpm quality-gate` before (n=1) | 729.8 s | 1300.6 s |
 | `pnpm quality-gate` after (n=1) | 1272.8 s | 1562.0 s |
 
-The per-stage replay median (3 runs) is the reliable delta. The earlier standalone figure (55.1 s median of 3) was taken on a quiet host; 141.9 s warm and 113.2 s cold were taken at load 10-40, so the spread is host contention, not a change in the replay. Quiet-host reference: 55.1 s. AC-6 waiver for 3x3 full-gate medians: recorded in story #756 Decisions. Full-gate cells are n=1, not 3: the host was shared (load 10-40 on 10 cores), a gate took 20-40 min, and several runs timed out in `turbo test` and `test:integration`. `dev-scripts:test` alone swung 505-762 s on unchanged code, so full-gate totals are noise, not a regression measure. `gate:increment`, pre-commit, `gate:push` and `gate:review` run zero replays, so their delta is zero.
+The per-stage replay median (3 runs) is the reliable delta. The earlier standalone figure (55.1 s median of 3) was taken on a quiet host; 141.9 s warm and 113.2 s cold were taken at load 10-40, so the spread is host contention, not a change in the replay. Quiet-host reference: 55.1 s. AC-6 (#762) replaces the #756 waiver: matched base/final samples by test type and gate are in "AC-6 measurement by test type and gate (#762)" below. `gate:increment`, pre-commit, `gate:push` and `gate:review` run zero replays, so their delta is zero.
 
 Replays in the final gate: `package-roundtrip.replay.sh` (4 modes) and `packaged-control-state-build-tree.replay.mjs` (#615, moved by 9c990ad3f).
 
@@ -169,3 +169,53 @@ Reading:
 - `workflow-host` file alone, integration: 201 -> 81 cases; `workflow-host.test.ts` alone: 120 cases.
 - Remaining slow retained cases (integration, head, one run): `package/round-trip` "survives install -> package -> kb-verify -> install --source" 11.2 s; real-SIGTERM/SIGKILL idle-expiry cases at about 6.0 s each (`spawn-reap` x3, `spawn-idle-guards` AC3, `spawn.integration` x2) and `spawn-transport` "idle timeout reaps resistant leader and ready descendant" 5.4 s. They wait real time for process reaping; the process boundary is the behavior under test, so they stay. Slowest files by summed case time: `install/workflow-session` 38.6 s, `spawn.integration` 23.5 s, `spawn-reap` 18.1 s, `workflow-refinement` 16.0 s, `workflow-host.integration` 15.0 s.
 - Per gate: module runs in `pnpm --filter @pair/pair-cli test` (increment, pre-commit, push, final gate); integration and e2e only at the final gate (`quality-gate`). Not measured: `regression:replay`, smoke tests, website e2e, other turbo gates (tests only changed), coverage delta, mutation (`mutation: not measured`).
+
+### AC-6 measurement by test type and gate (#762)
+
+Base `1b1c81288` (after #742, #756) vs final `ca043a268` (origin/main, includes #789). Two clean detached worktrees, `pnpm install --frozen-lockfile`, `pnpm turbo run build --filter=@pair/pair-cli...` before sampling. Same host (10 cores), node v24.15.0, samples alternate base/final. **The host was shared and noisy** (load 1.3-6.3 before samples): raw samples and medians are reported, n=3 except `gate:pr`, `smoke-tests`, website e2e (n=1, minutes each). Times are wall clock of the whole command (includes pnpm/turbo/vitest startup); vitest-only `Duration` where captured is quoted below. Outliers kept in the samples, not dropped (unit base 206.3 s: a host stall, 8x the other two).
+
+#### By test type
+
+| Measure | Base samples (s) | Final samples (s) | Median base (s) | Median final (s) | Delta | Load (1 min) before each sample, base then final | Exit |
+|---|---|---|---|---|---|---|---|
+| `unit` | 23.1, 25.8, 206.3 | 34.7, 23.9, 25.0 | 25.8 | 25.0 | -0.9 s (-3.4%) | 3.49 5.92 6.19 3.88 5.38 3.86 | ok |
+| `integration` | 62.4, 54.4, 54.4 | 61.6, 53.3, 54.5 | 54.4 | 54.5 | +0.2 s (0.3%) | 3.93 4.28 4.79 3.46 4.35 4.81 | ok |
+| `e2e-cli` | 2.6, 2.5, 2.5 | 2.6, 2.5, 2.5 | 2.5 | 2.5 | -0.0 s (-0.2%) | 4.02 3.86 3.79 3.86 3.79 3.81 | ok |
+| `replay` | 99.9, 99.5, 103.8 | 100.6, 102.2, 103.0 | 99.9 | 102.2 | +2.3 s (2.3%) | 3.81 5.35 3.67 3.92 5.06 3.17 | ok |
+| `website-e2e` | 46.0 | 46.4 | 46.0 | 46.4 | +0.4 s (0.9%) | 2.60 3.73 | ok |
+| `smoke-tests` | 314.0 | 214.3 | 314.0 | 214.3 | -99.8 s (-31.8%) | 2.14 3.37 | ok |
+
+Commands: `pnpm --filter @pair/pair-cli test` (unit/module), `test:integration`, `test:e2e` (3 CLI cases), `pnpm regression:replay` (standalone NRT), `pnpm e2e` (website, 41 cases), `pnpm smoke-tests` (n=1, 1 sample each; scenarios on the packed tarball).
+
+Collected cases (all passed): unit 2064 -> 2217 (+153), integration 688 -> 567 (-121), e2e-cli 3 -> 3, website e2e 41 -> 41, replay 4 modes + 1 build-tree script -> same. Vitest-only `Duration` (3 samples each, from logs): unit 11.2-17.4 s, integration 40.9-46.4 s (base) vs 41.3-46.0 s (final), e2e-cli 1.6-1.7 s both; the rest of the wall time is pnpm/vitest startup, not tests.
+
+Reading: integration -121 cases moved down; wall median +0.2 s (+0.3%), within spread, no gain claimed. Unit +153 cases cost -0.9 s (-3.4%) on medians but the 3 samples overlap (23.1-34.7 s excluding the stall): no measurable cost. Replay +2.3 s (+2.3%), spread 3.9 s: unchanged, as expected (untouched). Website e2e and e2e-cli unchanged.
+
+#### By gate
+
+| Measure | Base samples (s) | Final samples (s) | Median base (s) | Median final (s) | Delta | Load (1 min) before each sample, base then final | Exit |
+|---|---|---|---|---|---|---|---|
+| `precommit-tscheck` | 33.4, 2.6, 2.4 | 33.0, 2.5, 2.4 | 2.6 | 2.5 | -0.1 s (-3.2%) | 3.65 4.27 5.04 3.27 5.04 5.92 | ok |
+| `precommit-docs` | 3.5, 2.3, 2.3 | 4.0, 2.3, 2.3 | 2.3 | 2.3 | +0.0 s (0.2%) | 5.92 5.48 5.21 5.53 5.48 5.21 | ok |
+| `gate:increment cold` | 182.5, 183.6, 188.8 | 46.0, 42.0, 45.1 | 183.6 | 45.1 | -138.5 s (-75.4%) | 5.19 2.97 4.66 3.40 5.21 4.29 | ok |
+| `gate:increment warm` | 203.1, 31.3, 208.1 | 210.2, 30.0, 27.4 | 203.1 | 30.0 | -173.1 s (-85.2%) | 3.73 1.47 1.99 1.73 1.33 1.72 | ok |
+| `gate:review/push cold` | 149.3, 146.0, 163.7 | 18.9, 19.0, 21.1 | 149.3 | 19.0 | -130.3 s (-87.3%) | 2.45 4.56 5.53 5.16 5.18 5.51 | ok |
+| `gate:review/push warm` | 151.0, 145.9, 144.1 | 18.5, 18.0, 18.0 | 145.9 | 18.0 | -127.9 s (-87.6%) | 4.82 4.72 4.42 5.46 5.13 6.33 | ok |
+| `gate:pr` | 870.2 | 878.9 | 870.2 | 878.9 | +8.7 s (1.0%) | 3.29 3.00 | ok |
+
+- Pre-commit hook commands timed directly (`pnpm ts:check`, `pnpm docs:staleness`; the hook runs each only when matching files are staged). `ts:check` first sample is a turbo cache miss (33 s), the rest hits; deltas are noise.
+- `gate:increment` (`turbo run test lint --filter=[HEAD~1]` + `prettier:check`), cold = `.turbo` and `node_modules/.cache/turbo` removed before each sample, warm = no clearing. `gate:review` and `gate:push` run the same body (`PAIR_PUSH_BASE=HEAD~1` set explicitly, `turbo run ts:check test:push lint`, `css:check`, plus `skills:conformance` and `docs:staleness` for review): sampled once as `gate:review/push`; the hook runs `gate:push`. Warm turbo does not cache `test:push`, so cold and warm barely differ there.
+- **The increment/review deltas (-75% to -88%) are a scope artifact, not a speedup.** `HEAD~1` of base is #756 (many packages changed, so many packages' tests run); `HEAD~1` of final is #789 (pair-cli plus mirrors only). Comparable changed-file scope is impossible with two different commits; read these rows as "cost of the last merged change", not as a regression/improvement. Warm increment samples 203.1 and 208.1 s (base) and 210.2 s (final, sample 1) are turbo cache misses in the first warm pass.
+- `gate:pr` (`pnpm quality-gate`, cold turbo cache, n=1 per side, load 3.0-3.3): 870.2 s base vs 878.9 s final, +8.7 s (+1.0%), both exit 0. Single sample on a shared host: the 1% delta is inside noise. It runs the standalone NRT once (`regression:replay`, ~100 s) per #756; earlier stages run it zero times.
+- `gate:release` (`smoke-tests` + website `e2e`): not run as a combined gate; its two parts were timed separately above (n=1): smoke 314.0 s vs 214.3 s (-31.8%, single samples; base ran under load 2.1, final 3.4, so the difference is not attributed to the change), website e2e 46.0 vs 46.4 s.
+- Test execution vs overhead: only vitest lanes expose `Duration` (above). Turbo gates (`gate:increment`, `gate:pr`) do not split build/lint/test in a stable way here; not separated. Coverage and mutation: not measured.
+
+#### Duplicates eliminated and cost
+
+- Duplicate high-level cases removed: **0**. Deterministic cases moved down: **115** (net integration to module move; case counts and test IDs unchanged, moves verbatim). The #762 tables above detail the 133 cases moved, incl. those merged from main.
+- Cost increases: the moved cases now run in the module lane at every increment/push/gate instead of only in the final gate (unit +153 cases incl. 20 from main). Measured cost: within noise on medians (above). Integration lane drops 121 cases with wall median unchanged (+0.3%), because the dominant cost is the retained real-process cases.
+- Remaining slowest cases/files (single run at final, from the #762 run above; not re-measured per sample):
+  - integration cases: `package/round-trip` "survives install -> package -> kb-verify -> install --source" 11.2 s; `spawn-reap` x3 about 6.0 s each; `spawn-idle-guards` AC3 about 6.0 s; `spawn.integration` idle-expiry x2 about 6.0 s; `spawn-transport` "idle timeout reaps resistant leader and ready descendant" 5.4 s. They wait real time for SIGTERM/SIGKILL reaping: the boundary is the fault.
+  - integration files: `install/workflow-session` 38.6 s, `spawn.integration` 23.5 s, `spawn-reap` 18.1 s, `workflow-refinement` 16.0 s, `workflow-host.integration` 15.0 s.
+  - unit lane: not profiled per file (whole lane 11-17 s of tests). e2e-cli: 3 cases, 0.1 s of tests. Replay: `package-roundtrip.replay.sh` x4 modes plus build-tree script (about 100 s wall, packs and installs the tarball). Website e2e: `docs.e2e.test.ts` "no circular prev/next footer links on any docs page" 6.5 s, "search: on a slow CPU the shortcut still opens the dialog" 4.2 s.
+- Prerequisite-resolved candidates keep their witnesses (see the #756 ledger rows and the `retired` successors listed above).
