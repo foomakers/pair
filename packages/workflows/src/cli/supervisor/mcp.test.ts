@@ -138,3 +138,18 @@ describe('#740 T-2: watch tools next-event and note (AC-2, AC-6)', () => {
     expect(forwarded).toEqual([['kill', { note: 'stuck' }]])
   })
 })
+
+describe('#740 F-3: watch tool list', () => {
+  it('does not advertise ask-human to a watching supervisor', async () => {
+    const { listTools } = await import('./mcp')
+    expect(listTools(true).map(tool => tool.name)).toEqual([
+      'next-event',
+      'note',
+      'retry',
+      'continue',
+      'wait',
+      'kill',
+      'park',
+    ])
+  })
+})

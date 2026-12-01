@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SupervisorEvent } from '@pair/workflows'
 import { createWatcher } from './supervisor-watch'
 
@@ -187,19 +187,48 @@ describe('#740 T-4: supervisor down (AC-8)', () => {
     const s = setup({ crashFirst: true })
     s.watcher.start()
     s.watcher.emit({ event: 'step-start', step: 'build' })
-    await new Promise(resolve => setTimeout(resolve, 5))
-    expect(s.sessions).toHaveLength(2)
+    await vi.waitFor(() => expect(s.sessions).toHaveLength(2))
     expect(s.sessions[1]!.history).toEqual(['saved-history'])
     const summary = await s.watcher.finish({ status: 'ok' })
     expect(summary.relaunches).toBe(1)
   })
 
   it('stops relaunching after the cap and no longer holds the run on a block', async () => {
-    const s = setup({ launch: () => Promise.reject(new Error('crashed')) })
+    const launch = vi.fn(() => Promise.reject(new Error('crashed')))
+    const s = setup({ launch })
     s.watcher.start()
-    await new Promise(resolve => setTimeout(resolve, 5))
+    await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(3))
     await expect(s.watcher.supervise(s.blockEvent())).resolves.toBeUndefined()
     const summary = await s.watcher.finish({ status: 'ok' })
     expect(summary).toMatchObject({ relaunches: 2, down: true })
+  })
+})
+
+describe('#740 F-1: event not lost after a relaunch (AC-8)', () => {
+  it('delivers the next event to the relaunched supervisor, not to the dead session waiter', async () => {
+    const sessions: Session[] = []
+    const crash: (() => void)[] = []
+    const watcher = createWatcher({
+      budget: () => 3,
+      stepKind: () => 'implement',
+      append: async () => {},
+      note: async () => {},
+      wait: async () => {},
+      history: () => [],
+      launch: session => {
+        sessions.push(session)
+        return new Promise<void>((_, reject) => crash.push(() => reject(new Error('crashed'))))
+      },
+      graceMs: 20,
+      blockWaitMs: 20,
+      maxRelaunches: 2,
+    })
+    watcher.start()
+    void sessions[0]!.handle('next-event', {})
+    crash[0]!()
+    await vi.waitFor(() => expect(sessions).toHaveLength(2))
+    const next = sessions[1]!.handle('next-event', {})
+    watcher.emit({ event: 'stall', step: 'build' })
+    expect(JSON.parse(await next)).toEqual({ event: 'stall', step: 'build' })
   })
 })
