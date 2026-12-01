@@ -337,7 +337,6 @@ describe('spawnIteration — engine env (US-573 AC7)', () => {
     )
     expect(result.outcome).toBe('success')
   })
-
 })
 
 describe('spawnIteration — the run max fix rounds reaches the claude live stages (r2-6, fix-max-wiring)', () => {
