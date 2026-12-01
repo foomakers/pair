@@ -305,13 +305,13 @@ describe('parseWorkflow (AC-2)', () => {
       },
     ],
     [
-      'an unknown kind',
-      seeded('kind: review', 'kind: deploy'),
+      'a kind that is not a name',
+      seeded('kind: review', 'kind: Deploy!'),
       {
         line: 10,
         key: 'steps.review.kind',
-        problem: 'unknown value "deploy"',
-        fix: 'use one of "implement", "review", "fix", "generic", "gate", "approval", "merge", "refine-story", "plan-tasks", "classify", "brainstorm", "loop"',
+        problem: '"Deploy!" does not match ^[a-z][a-z0-9-]*$',
+        fix: 'write a value matching ^[a-z][a-z0-9-]*$',
       },
     ],
     [
@@ -464,9 +464,9 @@ describe('parseWorkflow (AC-2)', () => {
   })
 
   it('formats an error as file:line: key: problem — fix', () => {
-    const { errors } = parseWorkflow(seeded('kind: review', 'kind: deploy'), 'quick.yaml')
+    const { errors } = parseWorkflow(seeded('kind: review', 'kind: Deploy!'), 'quick.yaml')
     expect(errors.map(formatError)).toEqual([
-      'quick.yaml:10: steps.review.kind: unknown value "deploy" — fix: use one of "implement", "review", "fix", "generic", "gate", "approval", "merge", "refine-story", "plan-tasks", "classify", "brainstorm", "loop"',
+      'quick.yaml:10: steps.review.kind: "Deploy!" does not match ^[a-z][a-z0-9-]*$ — fix: write a value matching ^[a-z][a-z0-9-]*$',
     ])
   })
 })

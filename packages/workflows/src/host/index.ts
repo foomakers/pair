@@ -46,7 +46,7 @@ import {
   type StepFaults,
 } from '../diagnosis'
 import type { CardFacts, Filter } from '../select'
-import { kindByName, settle, type StepResult, type StepStatus } from '../kinds'
+import { kindByName, kindOf, settle, type StepResult, type StepStatus } from '../kinds'
 import {
   closeRun,
   reopenRun,
@@ -396,7 +396,7 @@ async function recordResult(
   if (
     step.confirmState !== undefined &&
     host.confirmState &&
-    settle(kindByName[step.kind], result).status === 'ok'
+    settle(kindOf(step.kind), result).status === 'ok'
   ) {
     await serialized(run, () => stageSuccess(run, step.id, result, identity))
     try {
@@ -480,7 +480,7 @@ type StepExecutionResult =
 
 /** The input failure, if any, before a local or delegated launch. */
 export function stepInputFailure(step: StepLaunch): StepResult | undefined {
-  const missing = violations(kindByName[step.kind].inputs, step.inputs)
+  const missing = violations(kindOf(step.kind).inputs, step.inputs)
   if (missing.length === 0) return undefined
   return {
     status: 'failed',
@@ -521,7 +521,7 @@ async function execute(
     })
   if (step.interactive === true && host.parkInteractive !== undefined)
     return recordLocked(run, step.id, host.parkInteractive)
-  const kind = kindByName[step.kind]
+  const kind = kindOf(step.kind)
   const failure = stepInputFailure(step)
   if (failure !== undefined) return recordLocked(run, step.id, failure)
   if (kind.host === true) {
@@ -582,7 +582,7 @@ export function settleAgentStep(
   step: StepLaunch,
   { final, ...execution }: { final: string } & StepExecutionIdentity,
 ): Promise<StepExecutionResult> {
-  const { result } = checkAgentResult(final, kindByName[step.kind])
+  const { result } = checkAgentResult(final, kindOf(step.kind))
   return settleParsedResult(host, run, step, { final, execution, result })
 }
 
@@ -658,7 +658,7 @@ function replyOf(
 ): AgentReply {
   if ('fault' in launched) return launched
   const { final, process } = launched
-  const { valid, result } = checkAgentResult(final, kindByName[kind])
+  const { valid, result } = checkAgentResult(final, kindOf(kind))
   if (valid) return { result, final }
   return {
     fault: {
@@ -712,7 +712,7 @@ async function launchInContext(
     try {
       const launch = { ...step }
       if (sessionId !== undefined) delete launch.handoff
-      exchange.sent = buildMessage(launch, kindByName[step.kind], {
+      exchange.sent = buildMessage(launch, kindOf(step.kind), {
         ...host,
         style: host.styleOf?.(step.id) ?? host.style,
       })
@@ -794,7 +794,7 @@ function* recoverableFaults(run: RunDirectory, now: () => Date) {
         step: {
           id,
           kind,
-          uses: skill ?? kindByName[kind].defaultSkill ?? '',
+          uses: skill ?? kindOf(kind).defaultSkill ?? '',
           attempt,
           ...(round !== undefined && { round }),
         },

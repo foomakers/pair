@@ -2286,7 +2286,7 @@ describe('validation before any launch (AC-2, AC-3)', () => {
     [
       'an unknown kind',
       QUICK.replace('kind: review', 'kind: deploy'),
-      'quick.yaml:8: steps.review.kind: unknown value "deploy"',
+      "quick.yaml:8: steps.review.kind: unknown kind 'deploy'",
     ],
     [
       'an unknown gate key',

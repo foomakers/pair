@@ -1,4 +1,4 @@
-import type { KindName, Step } from '../grammar'
+import type { KindName, ShippedKindName, Step, WorkflowError } from '../grammar'
 import { violations } from '../schema'
 import { approval } from './approval'
 import { classify } from './classify'
@@ -9,9 +9,11 @@ import { generic } from './generic'
 import { implement } from './implement'
 import { agentResultSchema, COMMON_RESULT, type StepKind, type StepStatus } from './kind'
 import { merge } from './merge'
+import { loadProjectKind } from './project'
 import { refineStory, planTasks } from './refinement'
 import { review } from './review'
 
+export { loadProjectKind } from './project'
 export {
   agentResultSchema,
   COMMON_RESULT,
@@ -22,7 +24,7 @@ export {
 } from './kind'
 
 /** Every kind of grammar v1, by name. */
-export const kindByName: Readonly<Record<KindName, StepKind>> = {
+export const kindByName: Readonly<Record<ShippedKindName, StepKind>> = {
   implement,
   review,
   fix,
@@ -36,13 +38,63 @@ export const kindByName: Readonly<Record<KindName, StepKind>> = {
   brainstorm,
 }
 
+// ponytail: one process-wide finder (a run validates and runs one workflow); explicit threading if hosts ever run several.
+let projectKind: (name: string) => StepKind | undefined = () => undefined
+
+/** The finder of project kinds the next lookups use; `validate` sets it from the host's kind files. */
+export const useProjectKinds = (find: (name: string) => StepKind | undefined): void => {
+  projectKind = find
+}
+
+/** A project kind file as the host reads it: its text and path. */
+export interface KindFile {
+  readonly text: string
+  readonly file: string
+}
+
+/**
+ * A finder that loads a project kind on first use only — never one no workflow cites — and keeps the
+ * file's errors for the validator to report.
+ */
+export function projectKindFinder(
+  read: (name: string) => KindFile | undefined,
+  isSafeText?: (value: string) => boolean,
+) {
+  const loaded = new Map<string, StepKind | undefined>()
+  const errors = new Map<string, readonly WorkflowError[]>()
+  return {
+    find(name: string): StepKind | undefined {
+      if (loaded.has(name)) return loaded.get(name)
+      const file = read(name)
+      const result = file && loadProjectKind(file.text, file.file, isSafeText)
+      if (result && result.errors.length > 0) errors.set(name, result.errors)
+      const kind = result && 'kind' in result ? result.kind : undefined
+      loaded.set(name, kind)
+      return kind
+    },
+    /** The refusals of the kind files loaded so far, by kind name. */
+    errors: (): ReadonlyMap<string, readonly WorkflowError[]> => errors,
+  }
+}
+
+/** The kind named `name` when it is shipped or a project kind a file declares. */
+export const findKind = (name: KindName): StepKind | undefined =>
+  Object.hasOwn(kindByName, name) ? kindByName[name as ShippedKindName] : projectKind(name)
+
+/** The kind named `name`. Validation guarantees the name is known. */
+export function kindOf(name: KindName): StepKind {
+  const found = findKind(name)
+  if (found === undefined) throw new Error(`unknown kind '${name}'`)
+  return found
+}
+
 /** Explicit names are literal. Only a kind default follows the installation's naming convention. */
 export function skillForStep(
   step: Pick<Step, 'skill' | 'kind'>,
   installed: (name: string) => string | undefined,
   override?: string,
 ) {
-  const name = step.kind === 'loop' ? undefined : kindByName[step.kind].defaultSkill
+  const name = step.kind === 'loop' ? undefined : kindOf(step.kind).defaultSkill
   return override ?? step.skill ?? (name === undefined ? undefined : (installed(name) ?? name))
 }
 
@@ -53,7 +105,7 @@ export function interactiveOf({
 }: Pick<Step, 'interactive'> & { kind?: Step['kind'] }): boolean {
   return (
     kind !== 'loop' &&
-    (interactive ?? (kind === undefined ? false : kindByName[kind].defaultInteractive))
+    (interactive ?? (kind === undefined ? false : kindOf(kind).defaultInteractive))
   )
 }
 

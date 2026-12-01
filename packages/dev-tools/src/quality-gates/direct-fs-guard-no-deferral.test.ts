@@ -125,6 +125,7 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/workflows/src/cli/supervisor/bridge.test.ts', // #737 real socket permissions and cleanup
   'packages/workflows/src/cli/workflow.ts', // #711 seal-check reads sealed tests
   'packages/workflows/test/bundle.test.ts',
+  'packages/workflows/test/project-kind-example.test.ts', // #717 reads shipped grammar guideline
   'packages/workflows/test/delivery.test.ts',
   'packages/workflows/test/fix-tdd.test.ts',
   'packages/workflows/test/session-command.test.ts',

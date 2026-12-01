@@ -1,14 +1,14 @@
 {
   "base": "a453ad7f5996d73d87b8bd61c78b16dd43c26e2b",
-  "scanned": 1086,
-  "files": 191,
-  "distinctContents": 261,
+  "scanned": 1087,
+  "files": 192,
+  "distinctContents": 262,
   "dispositionCounts": {
     "standalone-script": 32,
     "type-contract": 13,
     "os-guarantee": 35,
     "in-flight-churn": 26,
-    "repo-contract": 86,
+    "repo-contract": 87,
     "boundary-adapter": 1
   },
   "limits": [
@@ -3281,6 +3281,23 @@
       "observedOperations": ["readFileSync"],
       "reason": "Validates the actual shipped workflow files and their expansion.",
       "decision": "Keep the repository file boundary in the workflow integration test.",
+      "testCategory": "repository-contract"
+    },
+    {
+      "path": "packages/workflows/test/project-kind-example.test.ts",
+      "hash": "461f83eb30e8fcc1aedc5df4c39bfb5f826e3360511b8017e118e6a15b3add81",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "repo-contract",
+      "producer": "packages/workflows/test/project-kind-example.test.ts",
+      "observedOperations": ["readFileSync"],
+      "reason": "Validates the YAML examples embedded in the shipped workflow-grammar guideline.",
+      "decision": "Keep the repository file boundary in the grammar reference example test.",
       "testCategory": "repository-contract"
     },
     {

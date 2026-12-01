@@ -12,7 +12,61 @@ The step kinds are in [workflow-kinds.md](workflow-kinds.md). The workflow that 
 2. else `.pair/adoption/tech/workflows/<name>.yaml` of the project;
 3. else the knowledge-base default of that name. Quick falls back to its [portable definition](workflow-examples/quick.yaml) when the project has no adopted copy.
 
-A project changes a shipped workflow by editing its copy under `.pair/adoption/tech/workflows/`.
+`--dry-run` prints the file it resolved.
+
+## Customize a workflow
+
+No extra syntax: a project adapts a shipped workflow with the three files it already has.
+
+| Change | How |
+| ------ | --- |
+| Override | Put `.pair/adoption/tech/workflows/<name>.yaml` with the shipped name. It replaces the knowledge-base default; `pair-cli run <name> --dry-run` names the file used. |
+| Extend | Write a workflow with a step that includes the shipped one (`uses: <name>`) and add steps before or after it. |
+| Remove | Copy the shipped workflow under its name and delete the step. |
+
+An overriding or extending file is validated like any workflow.
+
+## Project kinds
+
+A project declares an agent kind as `.pair/adoption/tech/kinds/<name>.yaml` and cites it with `kind: <name>`. Only cited kinds are loaded; without a `kinds/` directory there are only the shipped kinds.
+
+| Key | Required | Meaning |
+| --- | -------- | ------- |
+| `version` | yes | `1` |
+| `name` | yes | The file name without `.yaml`. Not a shipped kind name, not `loop`. |
+| `skill` | yes | The skill the step runs. |
+| `inputs` | no | JSON Schema of what the step receives: launch arguments or outputs of earlier steps. |
+| `outputs` | no | JSON Schema of the fields the step returns besides `status`, `summary`, `reason` and `handoff`. A missing or mistyped output is `failed`, reason `invalid-result`. |
+| `description` | no | One line. |
+| `with` | no | JSON Schema of the options under `with`. Without it the kind accepts none. |
+| `escalations` | no | Text for `failed`, `blocked` and `needs-decision`, shown in the launch message. |
+
+Schemas use the keywords of the package validator: `type`, `description`, `const`, `enum`, `anyOf`, `pattern`, `required`, `properties`, `additionalProperties`, `propertyNames`, `minProperties`, `minimum`, `maximum`, `items`. A project kind is an agent kind: no `host`, no code rule; use a `gate` step for a deterministic check. The validator refuses an unknown key, a `name` that differs from the file name, a missing `skill`, a keyword outside the subset and a reserved name, each with file, line, key and fix. A run freezes the cited kind files; a resume uses the frozen copies and warns when a file changed.
+
+```yaml
+# .pair/adoption/tech/kinds/security-scan.yaml
+version: 1
+name: security-scan
+skill: security-scan
+description: Scan the diff of a card.
+inputs:
+  required: [card]
+  properties: { card: { type: string } }
+outputs:
+  required: [severity]
+  properties: { severity: { enum: [low, high] } }
+escalations:
+  blocked: no scanner installed
+```
+
+```yaml
+# .pair/adoption/tech/workflows/scan.yaml
+version: 1
+name: scan
+steps:
+  scan: { kind: security-scan }
+  fix: { kind: generic, skill: security-fix, when: { output: scan.severity, is: [high] } }
+```
 
 ## The file
 
@@ -316,12 +370,12 @@ See [workflow configuration](workflow-configuration.md) for configuration files 
 ## Rules
 
 - YAML 1.2, declarative only: an anchor, an alias, a tag or a duplicate key is an error.
-- An unknown version, top-level key, step key, kind or `with` key is an error.
+- An unknown version, top-level key, step key, kind or `with` key is an error. A kind is a shipped kind, `loop` or a [project kind](#project-kinds).
 - An empty `steps` is an error.
 - Every error names the file, the line, the key and the fix:
 
 ```text
-quick.yaml:10: steps.review.kind: unknown value "merge" — fix: use one of "implement", "review", "fix", "generic", "gate", "approval", "merge", "loop"
+quick.yaml:10: steps.review.kind: unknown kind 'deploy' — fix: use a shipped kind (implement, review, ...) or a project kind (none: add .pair/adoption/tech/kinds/<name>.yaml)
 ```
 
 Version 1 rejects `args`, `context`, `prompt` and `goto`. File order governs routing.
@@ -501,6 +555,7 @@ steps:
 .pair/working/runs/<run-id>/
   run.lock              one process per run
   workflow.yaml         the workflow, frozen when the run started
+  kinds/<name>.yaml     the project kinds it cites, frozen with it
   state.json            step state, outputs, session details, fallback and process faults
   steps/<step-id>/
     result.json         the validated result of the step
