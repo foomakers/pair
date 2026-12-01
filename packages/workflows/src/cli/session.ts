@@ -42,7 +42,7 @@ import {
   type StepEvent,
   type WorkflowHost,
 } from '../host'
-import { skillForStep, kindByName } from '../kinds'
+import { skillForStep, kindByName, kindOf } from '../kinds'
 import { effectiveSelection, type CardFacts } from '../select'
 import { reopenRun, type Usage } from '../telemetry'
 import { prepareReplayHead } from '../worktree'
@@ -416,7 +416,7 @@ function sessionLaunch(
 }
 
 const sessionMessage = (launch: StepLaunch, engine: string, worktree: string | undefined) =>
-  buildMessage(launch, kindByName[launch.kind], {
+  buildMessage(launch, kindOf(launch.kind), {
     style: engine === 'claude' ? 'slash' : 'instruction',
     isSafeText,
     worktree,
@@ -520,7 +520,7 @@ const approvalPrompt = ({ step, question, pr, head }: SessionApproval) => ({
 const needsHost = (step: StepLaunch) =>
   step.each !== undefined ||
   step.exhaustedFault !== undefined ||
-  kindByName[step.kind].host === true ||
+  kindOf(step.kind).host === true ||
   step.pendingSuccess !== undefined ||
   stepInputFailure(step) !== undefined
 
