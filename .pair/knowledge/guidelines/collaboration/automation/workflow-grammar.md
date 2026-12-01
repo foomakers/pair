@@ -343,6 +343,8 @@ Configure the supervisor engine, model, effort, `retries` and `max` in the confi
 - A crashed supervisor is relaunched with the history in `events.jsonl` (up to the configuration's `retries`) while the run goes on; a resumed run relaunches it the same way.
 - With telemetry on, the whole supervisor session, notes included, is one `supervisor` row summed into the run totals.
 
+Watch mode follows one step at a time: the parser refuses `mode: watch` when two top-level steps can run together (no `needs` chain between them). Chain them with `needs`, or use `mode: on-demand`.
+
 `mode: on-demand` keeps the per-event behaviour.
 
 ## Card assignment

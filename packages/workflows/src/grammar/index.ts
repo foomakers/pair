@@ -780,6 +780,29 @@ function promptLengthErrors(
   ]
 }
 
+/** The first two top-level steps neither of which waits for the other: they run concurrently (#705). */
+function unorderedPair(steps: readonly Step[]): readonly [string, string] | undefined {
+  for (const [i, a] of steps.entries())
+    for (const b of steps.slice(i + 1))
+      if (!ancestorsOf(a, steps).has(b.id) && !ancestorsOf(b, steps).has(a.id)) return [a.id, b.id]
+  return undefined
+}
+
+function watchConcurrencyErrors(
+  mode: string | undefined,
+  steps: readonly Step[],
+  source: Pick<Workflow, 'file' | 'lines'>,
+): WorkflowError[] {
+  const pair = mode === 'watch' ? unorderedPair(steps) : undefined
+  if (pair === undefined) return []
+  return [
+    errorAt(source, ['supervisor', 'mode'], {
+      problem: `mode watch supports one step at a time, but '${pair[0]}' and '${pair[1]}' can run together`,
+      fix: 'chain them with needs, or use mode on-demand',
+    }),
+  ]
+}
+
 /** Parses one workflow file: a typed `Workflow`, or every error found, each with file, line, key and fix. */
 export function parseWorkflow(text: string, file: string, expanded = false): ParsedWorkflow {
   const source = parseStrict(text, file)
@@ -821,9 +844,10 @@ export function parseWorkflow(text: string, file: string, expanded = false): Par
   const longPrompts = stepsWithPaths.flatMap(([path, step]) =>
     promptLengthErrors({ file, lines }, path, step.prompt),
   )
-  if (undeclared.length > 0 || longPrompts.length > 0)
-    return { errors: [...undeclared, ...longPrompts] }
-
   const steps = Object.entries(value.steps).map(parseStep)
+  const watch = watchConcurrencyErrors(value.supervisor?.mode, steps, { file, lines })
+  const late = [...undeclared, ...longPrompts, ...watch]
+  if (late.length > 0) return { errors: late }
+
   return { workflow: { ...value, steps, file, lines }, errors: [] }
 }
