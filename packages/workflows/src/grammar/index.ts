@@ -396,7 +396,7 @@ export const workflowSchemaV1: JsonSchema = {
       additionalProperties: false,
       properties: {
         uses: { type: 'string' },
-        mode: { enum: ['on-demand'] },
+        mode: { enum: ['on-demand', 'watch'] },
         on: {
           type: 'array',
           items: { enum: ['blocked', 'needs-decision', 'failed', 'exhausted', 'stall'] },

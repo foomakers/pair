@@ -482,6 +482,15 @@ describe('supervisor grammar (#737 AC-1)', () => {
     expect(result.workflow).toMatchObject({ supervisor: declaration })
   })
 
+  it('accepts a watch supervisor (#740 AC-1)', () => {
+    const result = parseWorkflow(
+      `${QUICK}\nsupervisor: { uses: supervisor, mode: watch, on: [blocked] }\n`,
+      'workflows/quick.yaml',
+    )
+    expect(result.errors).toEqual([])
+    expect(result.workflow?.supervisor?.mode).toBe('watch')
+  })
+
   it.each(['blocked', 'needs-decision', 'failed', 'exhausted', 'stall'])(
     'accepts trigger %s',
     trigger => {
@@ -495,7 +504,7 @@ describe('supervisor grammar (#737 AC-1)', () => {
 
   it.each([
     ['unknown trigger', 'mode: on-demand, on: [unknown]', expect.stringMatching(/^supervisor\.on/)],
-    ['unknown mode', 'mode: watch, on: [blocked]', 'supervisor.mode'],
+    ['unknown mode', 'mode: forever, on: [blocked]', 'supervisor.mode'],
   ])('rejects an %s', (_name, fields, key) => {
     const { errors } = parseWorkflow(
       `${QUICK}\nsupervisor: { uses: supervisor, ${fields} }\n`,

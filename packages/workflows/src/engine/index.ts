@@ -69,7 +69,12 @@ export interface RunDirectory {
   readonly observeOutcome?: (outcome: EngineOutcome) => void
   readonly evaluateUntil?: UntilEvaluator
   readonly supervise?: (event: SupervisorEvent) => Promise<unknown>
+  /** Observes step lifecycle for a watching supervisor. */
+  readonly emit?: (event: WatchEvent) => void
 }
+
+import type { WatchEvent } from './watch'
+export type { WatchEvent }
 
 export interface SupervisorEvent {
   readonly event: string
@@ -1482,6 +1487,7 @@ async function reserveLaunch(
       },
     },
   })
+  run.emit?.({ event: 'step-start', step: id })
   return { ready: [launch], run: 'running' }
 }
 
@@ -2878,6 +2884,7 @@ export async function record(
     round,
     findingCounts,
   })
+  run.emit?.({ event: 'step-end', step: stepId, status: settled.status })
   if (!action) observeEscalation(run, { id: stepId, round }, step, settled)
   observeExhaustion(run, progress)
   return settled
