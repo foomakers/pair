@@ -39,7 +39,19 @@ Card 742: module tests of `apps/pair-cli` spawned real processes/Git and relied 
 | E2E lane | 1 / 3 | 1 / 3, 1.3 s |
 | Exclusion manifest | 64 (planning) → 14 | removed |
 
-Slowest module files now: spawn-idle-guards 11.6 s (real engine stubs, allowlisted), workflow-host 9.2 s, workflow-refinement 7.3 s. Suite under the 60 s budget; per-test <100 ms not met for the allowlisted files. Coverage delta and mutation: not measured.
+Slowest module files now: spawn-idle-guards 11.6 s (real engine stubs, allowlisted), workflow-host 9.2 s, workflow-refinement 7.3 s. Suite under the 60 s budget; per-test <100 ms not met for the allowlisted files. 
+
+Reproduce: `pnpm --filter @pair/pair-cli exec vitest run [--coverage --coverage.reporter=json-summary]`, lanes via `PAIR_TEST_LANE=integration|e2e`. Baseline = `6ac4770fb` (pre-#742), head = this PR; same host.
+
+| | Baseline | Head |
+| --- | --- | --- |
+| Module wall, 3 runs (this PR head) | 33.7 s (T-1, single run) | 15.8 / 16.4 / 16.9 s, median 16.4 s |
+| Module cases | 2452 (73 failing in detached baseline worktree: unbuilt artifacts/cache EACCES, environment only) | 2531 pass |
+| Coverage lines / functions / branches (module lane) | 89.02 / 90.82 / 89.54 | 91.18 / 92.57 / 89.58 |
+| Coverage lines (integration lane alone) | n/a | 43.2 |
+| Coverage lines (e2e lane alone) | n/a | 28.3 |
+
+Case reconciliation (module 2452 → 2531): +79 net after moving real-I/O cases to integration (219), deleting obsolete per-copy host-recovery cases, and consolidating run modules with outcome tables (T-3/T-4/T-5/T-6). Lane coverage is per-lane, not merged. Bottleneck tuning: the 3 slowest files above are the remaining outliers; all spawn or poll real processes and are tracked for T-8. Mutation: not measured.
 
 ## Alternatives Considered
 
