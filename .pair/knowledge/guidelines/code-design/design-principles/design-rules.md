@@ -47,6 +47,8 @@ export class LinkProcessor {
 }
 ```
 
+**Enforced by lint** (`typescript/no-extraneous-class`, see [#694 audit](../../../../../docs/engineering/lint-design-rules-694.md)).
+
 **Do**: use a module with named exports. TypeScript modules already are the namespace — no wrapper class needed.
 
 ```typescript
