@@ -45,9 +45,7 @@ const validateAdopted = (root: string, path: string) =>
 const errorsOf = (root: string) => validateAdopted(root, QUICK).errors
 
 const workflowFiles = (root: string) =>
-  fs
-    .readdirSync(join(root, WORKFLOWS))
-    .filter(file => file.isFile() && file.name.endsWith('.yaml'))
+  fs.readdirSync(join(root, WORKFLOWS)).filter(file => file.isFile() && file.name.endsWith('.yaml'))
 
 const agentResult = (payload: StepResult) => `\`\`\`json\n${JSON.stringify(payload)}\n\`\`\``
 
@@ -87,6 +85,16 @@ describe('the shipped quick workflow: what already holds (r0-2)', () => {
     expect(readGateRegistry(read(DATASET, WAY_OF_WORKING))).toMatchObject({
       formatting: 'pnpm format:check',
     })
+  })
+
+  it('c5b seal-check is registered but not Required, so unfiltered verify-quality skips it (#711)', () => {
+    const row = read(DATASET, WAY_OF_WORKING)
+      .split('\n')
+      .find(l => l.includes('| seal-check '))
+    const cells = row?.split('|').map(c => c.trim())
+
+    expect(readGateRegistry(read(DATASET, WAY_OF_WORKING))).toHaveProperty('seal-check')
+    expect(cells?.[7]).toBe('No')
   })
 
   it('c6 no shipped workflow carries a command: gate (ADR-036)', () => {
