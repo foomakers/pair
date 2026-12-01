@@ -161,21 +161,9 @@ These schemas come from the workflow validator.
           "additionalProperties": false,
           "properties": {
             "kind": {
-              "enum": [
-                "implement",
-                "review",
-                "fix",
-                "generic",
-                "gate",
-                "approval",
-                "merge",
-                "refine-story",
-                "plan-tasks",
-                "classify",
-                "brainstorm",
-                "loop"
-              ],
-              "description": "What the step does and what it returns."
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "description": "What the step does and what it returns: a shipped kind, `loop`, or a project kind."
             },
             "skill": {
               "type": "string",

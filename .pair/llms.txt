@@ -60,6 +60,7 @@
 - [ADR-037: Workflow escalation and status routing](.pair/adoption/tech/adr/adr-037-workflow-escalation.md)
 - [ADR-038: On-demand supervisor MCP protocol](.pair/adoption/tech/adr/adr-038-supervisor-mcp-protocol.md)
 - [ADR-039: Parallel workflow steps with `needs`](.pair/adoption/tech/adr/adr-039-parallel-workflow-steps-needs.md)
+- [ADR-040: Project kinds as adoption files](.pair/adoption/tech/adr/adr-040-project-kinds-as-adoption-files.md)
 - [Architecture](.pair/adoption/tech/architecture.md)
 - [Automation Policy — this project's delta](.pair/adoption/tech/automation.md)
 - [Bounded Context Catalog (Grouped)](.pair/adoption/tech/boundedcontext/README.md)

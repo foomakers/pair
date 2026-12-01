@@ -18,7 +18,16 @@ import type { Configuration } from '../configuration/schema'
 import { settingsFor } from '../configuration/settings'
 import { isSafeProse } from '../dispatch'
 import { expand, type WorkflowSource } from '../expand'
-import { fieldsOf, kindByName, skillForStep } from '../kinds'
+import {
+  fieldsOf,
+  findKind,
+  kindByName,
+  kindOf,
+  projectKindFinder,
+  skillForStep,
+  useProjectKinds,
+  type KindFile,
+} from '../kinds'
 import { textsOf, violations } from '../schema'
 import { contextWarnings, type ResumeFacts } from './context-warnings'
 import { escalationWarnings } from './escalation-warnings'
@@ -39,6 +48,10 @@ export interface ValidationDeps {
   readonly gateKeys: readonly string[]
   /** The targets of the Custom Gate Registry. */
   readonly gateTargets?: readonly string[]
+  /** The text and path of `.pair/adoption/tech/kinds/<name>.yaml`, when it exists. */
+  readonly projectKind?: (name: string) => KindFile | undefined
+  /** The names of the files in `.pair/adoption/tech/kinds/`. */
+  readonly projectKindNames?: readonly string[]
   /** The inputs the launch provides (`card`). */
   readonly launchInputs: readonly string[]
   /** The host's prompt-safety check: every text of the file that reaches an agent passes it. */
@@ -83,8 +96,8 @@ const unknownUses: Check = (workflow, step, deps, path) => {
 
 const skillErrors: Check = (workflow, step, deps, path) => {
   if (step.uses !== undefined) return unknownUses(workflow, step, deps, path)
-  if (step.kind === 'loop' || kindByName[step.kind].host === true) return []
-  const skill = step.skill ?? kindByName[step.kind].defaultSkill
+  if (step.kind === 'loop' || kindOf(step.kind).host === true) return []
+  const skill = step.skill ?? kindOf(step.kind).defaultSkill
   if (skill === undefined)
     return [
       errorAt(workflow, path, {
@@ -150,12 +163,12 @@ export function checkWorkflowSkills(
   { configuration, engine, skillExists, defaultSkill, isSafeText }: WorkflowSkillContext,
 ): WorkflowError[] {
   const check = (step: Step, path: readonly string[], id: string): WorkflowError[] => {
-    if (step.kind === 'loop' || kindByName[step.kind].host === true) return []
+    if (step.kind === 'loop' || kindOf(step.kind).host === true) return []
     const { engine: stepEngine, skill: override } = configuration
       ? settingsFor(configuration, { ...step, id }, workflow.aliases)
       : { engine, skill: undefined }
     const implicit = override === undefined && step.skill === undefined
-    const kindDefault = kindByName[step.kind].defaultSkill
+    const kindDefault = kindOf(step.kind).defaultSkill
     const installed = implicit && kindDefault !== undefined ? defaultSkill(kindDefault) : undefined
     const skill = skillForStep(step, () => installed, override)
     return skill === undefined
@@ -178,7 +191,7 @@ export function checkWorkflowSkills(
 const withErrors: Check = (workflow, step, _deps, path) => {
   const disallowedClassify =
     step.kind !== 'review' && step.kind !== 'refine-story' && step.with?.['classify'] !== undefined
-  const found = step.kind === 'loop' ? [] : violations(kindByName[step.kind].with, step.with ?? {})
+  const found = step.kind === 'loop' ? [] : violations(kindOf(step.kind).with, step.with ?? {})
   const errors = found
     .filter(one => !(disallowedClassify && one.path.length === 1 && one.path[0] === 'classify'))
     .map(one => errorAt(workflow, [...path, 'with', ...one.path], one))
@@ -193,7 +206,7 @@ const withErrors: Check = (workflow, step, _deps, path) => {
 }
 
 const reservedOutputs: Check = (workflow, step, _deps, path) =>
-  step.kind !== 'loop' && fieldsOf(kindByName[step.kind].outputs).includes('status')
+  step.kind !== 'loop' && fieldsOf(kindOf(step.kind).outputs).includes('status')
     ? [
         errorAt(workflow, path, {
           problem: `kind '${step.kind}' declares the reserved output 'status'`,
@@ -209,7 +222,7 @@ const gateErrors: Check = (workflow, step, deps, path) => {
   const [gates, at] =
     own !== undefined
       ? [own, [...path, 'gates']]
-      : kindByName[step.kind].with.properties?.['gates'] !== undefined && Array.isArray(inWith)
+      : kindOf(step.kind).with.properties?.['gates'] !== undefined && Array.isArray(inWith)
         ? [inWith, [...path, 'with', 'gates']]
         : [undefined, path]
   if (gates === undefined) return []
@@ -276,7 +289,7 @@ const failedEscalationErrors: Check = (workflow, step, _deps, path) => {
 const AGENT_ONLY = ['timeout-minutes', 'retries', 'context', 'prompt', 'prompt-at', 'args'] as const
 
 const hostOptionErrors: Check = (workflow, step, _deps, path) =>
-  step.kind !== 'loop' && kindByName[step.kind].host === true
+  step.kind !== 'loop' && kindOf(step.kind).host === true
     ? AGENT_ONLY.filter(key => step[key] !== undefined).map(key =>
         errorAt(workflow, [...path, key], {
           problem: `${key} is only allowed on an agent step`,
@@ -286,7 +299,7 @@ const hostOptionErrors: Check = (workflow, step, _deps, path) =>
     : []
 
 const promptErrors: Check = (workflow, step, deps, path) => {
-  if (step.kind === 'loop' || kindByName[step.kind].host === true) return []
+  if (step.kind === 'loop' || kindOf(step.kind).host === true) return []
   if (step.prompt === undefined)
     return step['prompt-at'] === undefined
       ? []
@@ -488,7 +501,7 @@ function outputErrors(
     return at(`'${id}' is not a step before this one`, 'name an earlier step')
   if (name === 'status') return []
   if (target.kind === 'loop') return at(`loop '${id}' has no output '${name}'`, 'use status')
-  const declared = fieldsOf(kindByName[target.kind].outputs)
+  const declared = fieldsOf(kindOf(target.kind).outputs)
   return declared.includes(name)
     ? []
     : at(`step '${id}' has no output '${name}'`, `use one of ${declared.join(', ')}`)
@@ -525,7 +538,7 @@ function plainStepErrors(
   earlier: ReadonlySet<string>,
 ): WorkflowError[] {
   const { workflow, deps, available, optional } = scope
-  const kind = kindByName[step.kind]
+  const kind = kindOf(step.kind)
   const misplaced = LOOP_ONLY.filter(key => step[key] !== undefined).map(key =>
     errorAt(workflow, [...path, key], {
       problem: `${key} is only allowed on a loop`,
@@ -631,7 +644,7 @@ function coherenceErrors(workflow: Workflow, deps: ValidationDeps): WorkflowErro
   return workflow.steps.flatMap(step => {
     const path = ['steps', step.id]
     const errors = [...eachErrors(workflow, step, path, cardsProduced), ...checkStep(step, path)]
-    if (step.kind !== 'loop' && fieldsOf(kindByName[step.kind].outputs).includes('cards'))
+    if (step.kind !== 'loop' && fieldsOf(kindOf(step.kind).outputs).includes('cards'))
       cardsProduced = true
     return errors
   })
@@ -781,6 +794,48 @@ function mergeWarnings(workflow: Workflow): WorkflowError[] {
   })
 }
 
+/** A cited shipped/loop kind whose name a project kind file also takes: the file would be silently ignored. */
+function shadowedKindError(
+  workflow: Workflow,
+  step: { id: string; kind: string },
+  deps: ValidationDeps,
+): WorkflowError | undefined {
+  if (!(step.kind === 'loop' || Object.hasOwn(kindByName, step.kind))) return undefined
+  if (!deps.projectKindNames?.includes(step.kind)) return undefined
+  return errorAt(workflow, [...step.id.split('/').flatMap(id => ['steps', id]), 'kind'], {
+    problem: `'${step.kind}' is the name of a shipped kind or of loop, and kinds/${step.kind}.yaml cannot redefine it`,
+    fix: `rename or remove kinds/${step.kind}.yaml`,
+  })
+}
+
+/** Steps citing a kind no shipped list or project file provides, or a project kind file that is refused. */
+function kindErrors(
+  workflow: Workflow,
+  deps: ValidationDeps,
+  refused: ReadonlyMap<string, readonly WorkflowError[]>,
+): WorkflowError[] {
+  const reported = new Set<string>()
+  return addressedSteps(workflow).flatMap(step => {
+    const shadowed = shadowedKindError(workflow, step, deps)
+    if (shadowed) return [shadowed]
+    if (step.kind === 'loop' || findKind(step.kind) !== undefined) return []
+    const reasons = refused.get(step.kind)
+    if (reasons) {
+      if (reported.has(step.kind)) return []
+      reported.add(step.kind)
+      return [...reasons]
+    }
+    const path = step.id.split('/').flatMap(id => ['steps', id])
+    const project = deps.projectKindNames ?? []
+    return [
+      errorAt(workflow, [...path, 'kind'], {
+        problem: `unknown kind '${step.kind}'`,
+        fix: `use a shipped kind (${Object.keys(kindByName).join(', ')}) or a project kind (${project.length > 0 ? project.join(', ') : 'none: add .pair/adoption/tech/kinds/<name>.yaml'})`,
+      }),
+    ]
+  })
+}
+
 function supervisorErrors(workflow: Workflow, deps: ValidationDeps): WorkflowError[] {
   const supervisor = workflow.supervisor
   return supervisor && deps.resolveWorkflow && !deps.resolveWorkflow(supervisor.uses)
@@ -881,11 +936,28 @@ function needsErrors(workflow: Workflow): WorkflowError[] {
   return [...needsRefErrors(workflow), ...concurrentErrors(workflow)]
 }
 
+/** Attaches the include origin of the nearest keyed ancestor to an error. */
+function originLocator(parsed: object) {
+  return (error: WorkflowError): WorkflowError => {
+    if (!('origins' in parsed)) return error
+    const origins = parsed.origins as Record<string, Partial<WorkflowError>>
+    const path = error.key.split('.')
+    while (path.length > 0) {
+      const origin = origins[path.join('.')]
+      if (origin) return { ...error, ...origin }
+      path.pop()
+    }
+    return error
+  }
+}
+
 /**
  * The one validator: form (the grammar) then coherence (skills, inputs, options, gate keys).
  * `pair run <workflow>` calls it before any launch, and `--dry-run` calls nothing else.
  */
 export function validate(text: string, file: string, deps: ValidationDeps): Validation {
+  const kinds = projectKindFinder(deps.projectKind ?? (() => undefined), deps.isSafeText)
+  useProjectKinds(kinds.find)
   const parsed = deps.resolveWorkflow
     ? expand(
         { text, file },
@@ -895,22 +967,17 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
     : parseWorkflow(text, file)
   if (parsed.workflow === undefined) return { errors: parsed.errors, warnings: [] }
   const workflow = parsed.workflow
-  const locate = (error: WorkflowError): WorkflowError => {
-    if (!('origins' in parsed)) return error
-    const path = error.key.split('.')
-    while (path.length > 0) {
-      const origin = parsed.origins[path.join('.')]
-      if (origin) return { ...error, ...origin }
-      path.pop()
-    }
-    return error
-  }
-  const errors = [
-    ...coherenceErrors(parsed.workflow, deps),
-    ...resumeRouteErrors(parsed.workflow),
-    ...supervisorErrors(parsed.workflow, deps),
-    ...needsErrors(parsed.workflow),
-  ].map(locate)
+  const locate = originLocator(parsed)
+  const unknown = kindErrors(parsed.workflow, deps, kinds.errors())
+  const errors =
+    unknown.length > 0
+      ? unknown.map(locate)
+      : [
+          ...coherenceErrors(parsed.workflow, deps),
+          ...resumeRouteErrors(parsed.workflow),
+          ...supervisorErrors(parsed.workflow, deps),
+          ...needsErrors(parsed.workflow),
+        ].map(locate)
   return errors.length > 0
     ? { errors, warnings: [] }
     : {

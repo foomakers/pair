@@ -6,7 +6,7 @@ import {
   type Workflow,
   type WorkflowError,
 } from '../grammar'
-import { kindByName } from '../kinds'
+import { findKind } from '../kinds'
 
 export interface WorkflowSource {
   readonly text: string
@@ -102,8 +102,8 @@ function forwardOptions(context: StepContext, selected: Step, included: Workflow
 }
 
 function compatibleOutput(step: Step, selected: Step): boolean {
-  const callerKind = step.kind === 'loop' ? undefined : kindByName[step.kind]
-  const outputKind = selected && selected.kind !== 'loop' ? kindByName[selected.kind] : undefined
+  const callerKind = step.kind === 'loop' ? undefined : findKind(step.kind)
+  const outputKind = selected && selected.kind !== 'loop' ? findKind(selected.kind) : undefined
   const required = callerKind?.outputs.required ?? []
   const compatible =
     outputKind && required.every(field => (outputKind.outputs.required ?? []).includes(field))

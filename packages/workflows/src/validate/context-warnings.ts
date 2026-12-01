@@ -6,7 +6,7 @@ import {
   type Workflow,
   type WorkflowError,
 } from '../grammar'
-import { kindByName } from '../kinds'
+import { kindOf } from '../kinds'
 
 export interface ResumeFacts {
   /** The effective engine for a runnable step, using its run-wide id. */
@@ -15,7 +15,7 @@ export interface ResumeFacts {
   readonly supports: (engine: string) => boolean | undefined
 }
 
-const isAgent = (step: Step) => step.kind !== 'loop' && kindByName[step.kind].host !== true
+const isAgent = (step: Step) => step.kind !== 'loop' && kindOf(step.kind).host !== true
 
 const advance = (step: Step, previous: readonly Step[], runs = step.when === undefined) =>
   runs ? [step] : [step, ...previous]

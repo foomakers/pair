@@ -36,9 +36,10 @@ import { parseFrozenConfiguration, type Configuration } from '../configuration'
 import {
   fieldsOf,
   interactiveOf,
-  kindByName,
+  kindOf,
   MAX_HANDOFF_WORDS,
   settle,
+  type StepKind,
   type StepResult,
   type StepStatus,
 } from '../kinds'
@@ -764,7 +765,7 @@ function pendingTransitionResult(
   if (cardStateOf(step)?.state !== 'Ready' || !legacyReadyFailure(saved)) return undefined
   const log = join(resultDir(run, step.id, undefined), 'output.log')
   if (!run.files.existsSync(log)) return undefined
-  const result = readResult(run.files.readFileSync(log), kindByName[step.kind])
+  const result = readResult(run.files.readFileSync(log), kindOf(step.kind))
   return result.status === 'ok' ? result : undefined
 }
 
@@ -1200,7 +1201,7 @@ const finalState = (state: RunStateFile, steps: readonly Step[]): 'failed' | 'do
 }
 
 const pick = (produced: Record<string, unknown>, kind: KindName): Record<string, unknown> => {
-  const declared = fieldsOf(kindByName[kind].inputs)
+  const declared = fieldsOf(kindOf(kind).inputs)
   return Object.fromEntries(
     Object.entries(produced).filter(([name, value]) =>
       declared.length > 0 ? declared.includes(name) : typeof value !== 'object',
@@ -1528,7 +1529,7 @@ async function nextInLoop(
   const launch: StepLaunch = {
     id,
     kind: child.kind,
-    uses: child.skill ?? kindByName[child.kind].defaultSkill ?? '',
+    uses: child.skill ?? kindOf(child.kind).defaultSkill ?? '',
     interactive: interactiveOf(child),
     with: child.with ?? {},
     ...gatesOf(child),
@@ -1911,14 +1912,14 @@ function linearPredecessor(
 }
 
 function linearContext(run: RunDirectory, step: Step, source: () => ContextSource | undefined) {
-  if (step.kind === 'loop' || (step.context ?? kindByName[step.kind].defaultContext) === 'fresh')
+  if (step.kind === 'loop' || (step.context ?? kindOf(step.kind).defaultContext) === 'fresh')
     return {}
   const predecessor = source()
   if (predecessor === undefined) return {}
   const previousAgent =
     step.context === 'resume' &&
     predecessor.kind !== 'loop' &&
-    kindByName[predecessor.kind].host !== true
+    kindOf(predecessor.kind).host !== true
       ? { previousAgent: executionOf(predecessor) }
       : {}
   const path = join(resultDir(run, predecessor.id, predecessor.round), 'handoff.md')
@@ -1952,7 +1953,7 @@ function plainLaunch(
   const attempt = launches(state, step.id)
   const replayAttempt = replayAttemptOf(state)
   const saved = state.steps[step.id]
-  const kind = kindByName[step.kind]
+  const kind = kindOf(step.kind)
   return {
     id: step.id,
     kind: step.kind,
@@ -2827,7 +2828,7 @@ function settledStepResult(
   step: Step,
   result: unknown,
   state: RunStateFile,
-  kind: (typeof kindByName)[KindName],
+  kind: StepKind,
 ): StepResult {
   const settled = settle(kind, result)
   return alignmentResult(step, reviewOrigins(step, boundedHandoff(settled), state), state)
@@ -2844,7 +2845,7 @@ export async function record(
   const previous = state.steps[stepId]
   checkAttempt(stepId, previous, options.attempt)
   const { step, outer, childId } = launchable(run, stepId)
-  const kind = kindByName[step.kind]
+  const kind = kindOf(step.kind)
   const settled = settledStepResult(step, result, state, kind)
   const round = childId === undefined ? undefined : loopRound(state, outer)
   await writeResult(run, resultDir(run, stepId, round), settled, options.output)
