@@ -332,6 +332,21 @@ The host supplies the event and durable history and validates directives. `retry
 
 Configure the supervisor engine, model, effort, `retries` and `max` in the configuration's `supervisor` entry. Retries default to 2 and max to 3. The default `supervisor` workflow provides a starting prompt; its interventions contribute to telemetry.
 
+## Watch supervisor
+
+`supervisor: { uses: supervisor, mode: watch, on: [blocked, failed] }` launches the supervisor once, when the run starts, and keeps it until the run ends. It reads the run through the MCP tool `next-event`, which waits at no token cost and answers at the next event: `step-start`, `step-end`, `stall`, `applied`, `refused`, `run-end`, and every block listed in `on` (no second supervisor is launched). Events queue in order; none is dropped.
+
+- `note` appends to `supervisor.md` in the run directory; the card gets no comment.
+- A directive sent while a step runs is proactive: the host validates it like an on-demand one, against the same `max` budget, and applies it at the step outcome; `kill` stops the step at once. Proactive directives are `retry`, `continue`, `wait`, `kill` and `park`; `ask-human` is not available in watch mode.
+- After the idle timeout with no engine event the host sends `stall` and does not kill the step. It kills on a `kill` directive, or after a second idle timeout with no directive.
+- On `run-end` the supervisor writes its final note and stops; the host prints a 3-line summary.
+- A crashed supervisor is relaunched with the history in `events.jsonl` (up to the configuration's `retries`) while the run goes on; a resumed run relaunches it the same way.
+- With telemetry on, the whole supervisor session, notes included, is one `supervisor` row summed into the run totals.
+
+Watch mode follows one step at a time: the parser refuses `mode: watch` when two top-level steps can run together (no `needs` chain between them). Chain them with `needs`, or use `mode: on-demand`.
+
+`mode: on-demand` keeps the per-event behaviour.
+
 ## Card assignment
 
 When implementing a card directly, omit `$assignee` to claim an unassigned card as the authenticated runner. Use `$assignee=<login>` to assign that user or `$assignee=@me` to assign yourself, even if someone else holds the card. Use `$assignee=none` to leave assignment unchanged.
