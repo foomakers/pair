@@ -99,3 +99,32 @@ Replays in the final gate: `package-roundtrip.replay.sh` (4 modes) and `packaged
 Retired (AC-4), not gated: the six `scripts/smoke-tests/witnesses/` scripts failed at HEAD (packaging fixture needs a removed `.claude/agents`; `run-card.sh` no longer has the 4b-3/4b-5 cases and rejects `--pr`/`--watch`). Successors: #615 resolver target order and bundle precedence → `apps/pair-cli/src/commands/run/control-state-distribution.integration.test.ts` (and the gated build-tree replay); #543 engine-missing refusal → `resolve-engine.test.ts`; #572/#576 `--watch` → removed by #701, rejected in `legacy-removal-701.test.ts`. Ledger rows read `retired`. No retained replay is left ungated.
 
 Controls: clean `none` mode exits 0, and the three fault modes each pass only on the expected failure and diagnostic. Forcing the expected exit to a wrong value turned `pnpm regression:replay` red (exit 1), and the unmodified script passes (exit 0).
+
+## Consolidation by lowest reliable level (#762)
+
+Baseline `1b1c81288` (after #742, #756). Method: copy each `*.integration.test.ts` of `@pair/pair-cli` to a module-lane name and run it under the unit boundary guard; a case that passes uses no real subprocess, fs write or network call.
+
+| Cluster | Cases | Disposition | Rationale |
+| --- | --- | --- | --- |
+| `workflow-host.integration.test.ts`, in-memory host cases (card state, held cards, autonomy, linear run, validation, skill options, headless steps, session continuation, resume, loops, run directory, refusals, resolution, quick, batch approvals, F17 telemetry recovery, #761 verbose) | 102 | moved to `workflow-host.test.ts` (module lane), shared harness in `workflow-host.harness.ts` | Fakes and in-memory fs only. Guard passes with zero real boundary calls. |
+| Same file: #737 supervisor recovery, Codex/pi/OpenCode stream finalization, F18/F19, telemetry legacy-run files, #752 delivery contract | 95 | retained in integration | Real `mkdtemp`, `spawn`/`spawnSync`, sockets or on-disk repository reads. The fake cannot show these faults. |
+| `workflow-configuration`, `workflow-refinement`, `host-pm-recovery`, `spawn*`, `registry/atomic-target*`, others | 0 moved | retained | Every case fails the guard (`mkdtemp` in setup or real process wiring). Lowering needs an in-memory fs rewrite of the fixtures. Open follow-up, not a duplicate of an existing lower case. |
+| `workflow-validate` (23/24), `control-state-distribution` (9/9), `atomic-target` (24/26) | 0 moved | retained | Pass the guard but read the real repository or packaged tree; those reads are the boundary under test. |
+
+No duplicate integration or e2e case was found that a lower-level owner already discriminates; consolidation is therefore a move down, not a removal. Case count is unchanged (197 = 102 + 95).
+
+Fault and control (AC-4): setting `autonomous: false` at `workflow-host.ts:536` fails both `always autonomous (AC-12)` cases in `workflow-host.test.ts`; restoring it passes all 102.
+
+Ledger: the two `workflow-host` rows now point to `workflow-host.test.ts`.
+
+Gates (AC-5): `workflow-host.test.ts` runs in the module lane (`pnpm --filter @pair/pair-cli test`, increment, pre-commit, push, final gate); the retained file runs in `test:integration` (final gate). Standalone replays are untouched and stay at the final PR gate only.
+
+Timing (AC-6), same host, node v24.15.0, 3 samples, `vitest run` wall clock, warm:
+
+| Condition | Samples (s) | Median |
+| --- | --- | --- |
+| Before: whole file in integration lane | 16.9, 17.3, 15.9 | 16.9 s |
+| After: integration lane (95 cases) | 14.9, 13.6, 13.6 | 13.6 s |
+| After: module lane (102 cases) | 4.0, 4.0, 3.9 | 4.0 s |
+
+Integration lane: -3.3 s (-19.5 %). Module lane: +4.0 s of fast-feedback time that previously ran only at the final gate. 102 deterministic cases moved down; 0 duplicates eliminated. Not measured: other gates and test types (single-file measurement), coverage delta, mutation (`mutation: not measured`).
