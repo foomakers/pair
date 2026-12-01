@@ -99,3 +99,73 @@ Replays in the final gate: `package-roundtrip.replay.sh` (4 modes) and `packaged
 Retired (AC-4), not gated: the six `scripts/smoke-tests/witnesses/` scripts failed at HEAD (packaging fixture needs a removed `.claude/agents`; `run-card.sh` no longer has the 4b-3/4b-5 cases and rejects `--pr`/`--watch`). Successors: #615 resolver target order and bundle precedence → `apps/pair-cli/src/commands/run/control-state-distribution.integration.test.ts` (and the gated build-tree replay); #543 engine-missing refusal → `resolve-engine.test.ts`; #572/#576 `--watch` → removed by #701, rejected in `legacy-removal-701.test.ts`. Ledger rows read `retired`. No retained replay is left ungated.
 
 Controls: clean `none` mode exits 0, and the three fault modes each pass only on the expected failure and diagnostic. Forcing the expected exit to a wrong value turned `pnpm regression:replay` red (exit 1), and the unmodified script passes (exit 0).
+
+## Consolidation by lowest reliable level (#762)
+
+Baseline `1b1c81288` (after #742, #756). Method: copy every `*.integration.test.ts` of `@pair/pair-cli` to a module-lane name and run it under the unit boundary guard; a case that passes uses no real subprocess, fs write or network call. Test ID = file + full case name, unchanged by a move (moves are verbatim; only the file and, for `#752`, the `delivery.yaml` read changed: `?raw` import instead of `disk.readFileSync`). Trigger of every row: `pnpm --filter @pair/pair-cli test` (module), `test:integration`, `test:e2e`, all in `quality-gate`.
+
+### Moved to the module lane (after = 133 cases in 2 files)
+
+| Cluster | Cases | From -> to | Behavior and failure mode | Why it is lower-level |
+| --- | --- | --- | --- | --- |
+| `workflow-host`: card state, held cards, autonomy, linear run, validation, skill options, headless steps, session continuation, resume, loops, run directory, refusals, resolution, quick, batch approvals, F17 telemetry recovery, #761 verbose | 102 | `workflow-host.integration` -> `workflow-host.test` | Host routing, state, exit codes; wrong transition or exit code | Fakes and in-memory fs only |
+| `workflow-host`: `#737` no-supervisor escalation, `#704 F19` opencode/claude effort, `telemetry, switched by flag` (9 cases incl. F3/F8), `#752` delivery contract (6) | 18 | same | Escalation kept; effort recorded only when the launcher can send it; telemetry written/absent per flag; alignment refs, SHAs, malformed envelopes stop before approval | In-memory fs, fake launcher; guard passes. `#752` reads the adopted `delivery.yaml`: the shipped file is the contract under test, now via `?raw` |
+| `spawn`: `buildEngineArgs` (4 + codex channel 1), engine env `pi/opencode/codex` (3), `resolveIdleTimeout` (5) | 13 | `spawn.integration` -> `spawn.test` (new) | argv shape, no shell string, no merge command, idle-timeout precedence | Pure functions and constants |
+
+### Retained, by file (guard probe: passes/total)
+
+| Cluster | Cases | Disposition | Failure mode only this level shows |
+| --- | --- | --- | --- |
+| `workflow-host.integration` | 81 | retained | Codex/pi/OpenCode stream finalization (real `spawn`), F5 umask/modes (real `mkdtemp`, `chmod`), F18, #740 real bridge, sockets |
+| `spawn.integration` | 23 | retained | Real child process: exit/stdin/idle/stall/SIGTERM semantics, codex home |
+| `spawn-transport` (37), `spawn-idle-guards` (5), `spawn-reap` (3), `spawn-codex-home-relative` (5), `interrupt-group` (5), `workflow-process-ownership` (1) | 56 | retained, 0 pass guard | Process groups, pipes, reaping |
+| `workflow-configuration` (65), `workflow-refinement` (118), `host-pm-recovery` (16), `workflow-include*` (12), `workflow-gate-registry-cells` (4), `workflow-fanout-703` (3), `workflow-discovery-703` (1), `workflow-parallel-705` (1), `workflow-project-kinds` (7), `workflow-quick-shipped` (2), `workflow-review-blocking` (2), `skill-probe` (1) | 0 of 232 pass guard | retained | Real on-disk project fixtures (`mkdtemp` in setup) or process wiring; lowering needs an in-memory fixture rewrite, which would change what each fixture proves. |
+| `card-lock` (13), `run-lock` (7), `card-board` (3), `card-read-pm-agnostic` (5) | 28 | retained, 0 pass guard | Real lock files, PID liveness, board files |
+| `registry/atomic-target-race` (21), `symlink-race` (8) | 29 | retained, 0 pass guard | Real concurrent writers, symlink races |
+| `registry/atomic-target` | 26 (24 pass guard) | retained | Pass the guard but read the packaged tree; those reads are the boundary under test |
+| `workflow-validate` | 24 (23 pass guard) | retained | Read the real repository workflows; the adopted files are the fault under test |
+| `control-state-distribution` | 9 (9 pass guard) | retained | Reads the packaged tree |
+| `install/workflow-session` (15), `kb-info` (10), `kb-verify` (4), `package/*` (8), `tokens/*` (18), `cli.epipe` (2), `kb-manager/git-clone` (2) | 59 | retained, 0 pass guard | Real fs, zip, pipes, git |
+| `cli.e2e` | 3 | retained (e2e lane) | Built CLI binary |
+| `apps/website/e2e` (`docs` 33, `landing` 8) | 41 | out of scope for the unit guard: real browser against the built site | Rendering, routing, links; no lower-level owner |
+| `scripts/smoke-tests` (`scenarios`, `regression`, `run-all.sh`) | shell scenarios | out of scope: run the packed tarball in a clean dir (`gate:release`, `regression:replay`) | Packaging and install; the artifact is the boundary |
+
+Residual clusters are closed, not deferred: each is either guard-failing (real boundary is the fault) or reads the real tree/repo (the read is the fault).
+
+Overlap match (AC-1, AC-3), measured on head: every retained case title (567 integration cases, 46 files) normalized (case, whitespace) and matched against the 2217 module-lane titles and the 3 `cli.e2e` titles. Exact title overlap: 0 for every retained cluster, against both lanes. Website e2e (41) and smoke scenarios run a browser / the packed tarball: a different artifact, no lower-level owner, so no overlap by construction. Repeated deterministic permutations inside the retained lane: none to remove. The only repeated titles are `atomic-target` `swaps a target in place...` (1 body under `describe.each(['darwin','linux'])`, one case per platform, already parameterized) and `returns 1 for invalid zip` (`kb-info` vs `kb-verify`, two different commands). Method limit: title match, not semantic match; a same-behavior case under a different title is not detected. No case removed: consolidation is a move down. Case count unchanged: 201 = 120 + 81 for `workflow-host`; 36 = 13 + 23 for `spawn`.
+
+### Fault and control (AC-4)
+
+Moves are verbatim, so the control is that the moved cases still discriminate and that the lane property holds:
+
+| Cluster | Fault injected | Result | Restored |
+| --- | --- | --- | --- |
+| Host in-memory (102) | `autonomous: false` at `workflow-host.ts:536` | both `always autonomous (AC-12)` cases fail | all pass |
+| Host telemetry, F19, F17 (18 + recovery) | `telemetryOf`: `=== true` -> `!== true` (`workflow-host.ts:1768`) | 19 failures: telemetry flag cases, both moved F19 cases, F17, #723 F6 | all pass |
+| `spawn` (13) | `DEFAULT_IDLE_TIMEOUT_SECONDS` 1800 -> 1801 | 1 failure (`the default is 30 minutes`) | all pass |
+| Lane property (every moved case) | real `fs.mkdtempSync` added to a moved case | module lane fails: `Module-lane test used a real boundary (fs.mkdtempSync)` | removed |
+
+Not injected per cluster for the remaining 100 or so host cases: verbatim move, same assertions, covered by the first row plus the lane control.
+
+Ledger: the `workflow-host` rows point to `workflow-host.test.ts`; `spawn` has a new module owner `spawn.test.ts`.
+
+Gates (AC-5): module files run in `pnpm --filter @pair/pair-cli test` (increment, pre-commit, push, final gate); retained files run in `test:integration` and `test:e2e` (final gate, `quality-gate`). `regression:replay`, smoke tests and website e2e are untouched and stay at the final/release gate.
+
+### Counts and timing by test type (AC-6)
+
+Same host, node v24.15.0, `@pair/pair-cli`, `vitest run` wall clock (`Duration`), 3 runs each, run back to back in one session. Before = baseline `1b1c81288` (fresh worktree, `pnpm install --offline`, `pnpm turbo run build --filter=@pair/pair-cli...`; all baseline runs green); after = this PR head, all green. Case totals are collected cases (all passed).
+
+| Lane / gate | Cases before | Cases after | Delta cases | Runs before (s) | Runs after (s) | Median before | Median after | Delta |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| module (`test`) | 2064 | 2217 | +153 | 14.51, 21.41, 21.11 | 27.53, 32.75, 21.17 | 21.11 s | 27.53 s | +6.42 s (+30.4%) |
+| integration (`test:integration`) | 688 | 567 | -121 | 66.43, 57.48, 80.30 | 65.15, 50.33, 62.83 | 66.43 s | 62.83 s | -3.60 s (-5.4%) |
+| e2e (`test:e2e`) | 3 | 3 | 0 | 5.24, 5.76, 3.60 | 2.33, 2.26, 2.42 | 5.24 s | 2.33 s | -2.91 s (noise: 3 cases, 0.1-0.3 s of test time) |
+
+Reading:
+
+- Case deltas include the merges of `main` into the branch (#740 suite and kind message): the PR moves 133 cases (102 + 18 + 13), so module +153 = +133 moved +20 from main, integration -121 = -133 moved +12 from main (derived, not counted per file).
+- Host was loaded during this session (earlier clean runs: module 11-12 s, integration 41-45 s), so absolute times are higher than before and run-to-run spread is wide (module 14.5-21.4 s before, 21.2-32.8 s after; integration 57-80 s before). Medians are matched and green on both sides; deltas stay within spread, no gain claimed.
+- Net effect: integration lane -5.4% (within spread); module lane +30% (the 133 moved cases plus 20 from main now run at every increment/push instead of only at the final gate, on a loaded host).
+- `workflow-host` file alone, integration: 201 -> 81 cases; `workflow-host.test.ts` alone: 120 cases.
+- Remaining slow retained cases (integration, head, one run): `package/round-trip` "survives install -> package -> kb-verify -> install --source" 11.2 s; real-SIGTERM/SIGKILL idle-expiry cases at about 6.0 s each (`spawn-reap` x3, `spawn-idle-guards` AC3, `spawn.integration` x2) and `spawn-transport` "idle timeout reaps resistant leader and ready descendant" 5.4 s. They wait real time for process reaping; the process boundary is the behavior under test, so they stay. Slowest files by summed case time: `install/workflow-session` 38.6 s, `spawn.integration` 23.5 s, `spawn-reap` 18.1 s, `workflow-refinement` 16.0 s, `workflow-host.integration` 15.0 s.
+- Per gate: module runs in `pnpm --filter @pair/pair-cli test` (increment, pre-commit, push, final gate); integration and e2e only at the final gate (`quality-gate`). Not measured: `regression:replay`, smoke tests, website e2e, other turbo gates (tests only changed), coverage delta, mutation (`mutation: not measured`).
