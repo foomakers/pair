@@ -83,6 +83,17 @@ There is no scheduled regression replay. Despite its filename, [test-audit-night
 
 `regression:replay` is referenced only by `quality-gate` and the CI build job. `gate:increment`, the pre-commit hook, `gate:push` and `gate:review` do not run it, so each discovers zero standalone replays (verified from `package.json`). Push and review keep their differential scopes. The final gate discovers the replay's four modes once.
 
-Replay cost, `1dd2851f3` plus the wiring change, Node 24.15.0, pnpm 10.15.0, built tree, no cache: 55.0, 55.6, 54.7 and 55.5 s (median 55.3 s, four serial runs). The replay is the only change to any stage; the other stages were not re-measured because their membership and commands are unchanged, so their delta is zero by construction. Before the change, the final gate ran zero replays (the replay ran only by hand). The measured gate overhead is therefore +55 s on `pnpm quality-gate` and the CI build job. A full cold/warm benchmark of every stage is not measured.
+Final-gate wall time (`pnpm quality-gate`), Node 24.15.0, pnpm 10.15.0, built tree, turbo cache warm (cold not measured):
+
+| Final gate | Before (no replay) | After (+ `regression:replay`) | Delta |
+| --- | --- | --- | --- |
+| `pnpm quality-gate` | 361.2 s (1 run) | 416.3 s (361.2 + 55.1) | +55.1 s, +15.3% |
+| `pnpm regression:replay` alone | n/a | 55.1, 55.1, 54.7 s (median 55.1 s, 3 runs) | n/a |
+
+"After" is derived: the replay is the only added step, run last in the gate. The other stages (`gate:increment`, pre-commit, `gate:push`, `gate:review`) run zero replays, so their delta is zero by construction.
+
+Replays in the final gate: `package-roundtrip.replay.sh` (4 modes) and `packaged-control-state-build-tree.replay.mjs` (#615, moved by this fix).
+
+Open obligations, not gated: six retained witnesses stay in `scripts/smoke-tests/witnesses/` and fail at HEAD, so wiring them would turn the gate red. #615 owner: `packaged-control-state-615.mjs`, `-precedence-615.mjs`, `-targets-615.mjs` (packaging fails on a missing `.claude/agents`). #543/#572 owner: `run-card-engine-missing.sh`, `run-card-engine-missing-control.sh`, `run-card-watch-default.sh` (the `run-card.sh` scenario now exits on "--pr was removed"). Each owner fixes and moves it to `regression/<behavior>.replay.<ext>`, or retires it with a successor assertion (AC-4). The ledger marks them `open obligation`.
 
 Controls: clean `none` mode exits 0, and the three fault modes each pass only on the expected failure and diagnostic. Forcing the expected exit to a wrong value turned `pnpm regression:replay` red (exit 1), and the unmodified script passes (exit 0).
