@@ -802,6 +802,17 @@ function kindErrors(
 ): WorkflowError[] {
   const reported = new Set<string>()
   return addressedSteps(workflow).flatMap(step => {
+    if (
+      (step.kind === 'loop' || Object.hasOwn(kindByName, step.kind)) &&
+      deps.projectKindNames?.includes(step.kind)
+    ) {
+      return [
+        errorAt(workflow, [...step.id.split('/').flatMap(id => ['steps', id]), 'kind'], {
+          problem: `'${step.kind}' is the name of a shipped kind or of loop, and kinds/${step.kind}.yaml cannot redefine it`,
+          fix: `rename or remove kinds/${step.kind}.yaml`,
+        }),
+      ]
+    }
     if (step.kind === 'loop' || findKind(step.kind) !== undefined) return []
     const reasons = refused.get(step.kind)
     if (reasons) {

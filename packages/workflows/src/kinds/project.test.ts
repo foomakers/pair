@@ -137,6 +137,21 @@ describe('project kind coherence (#717 AC-5, AC-7)', () => {
       .toEqual([])
   })
 
+  it.each(['review', 'loop'])('refuses a cited %s shadowed by a project kind file', name => {
+    const { errors } = validate(
+      WORKFLOW(name),
+      'scan.yaml',
+      deps({ [name]: KIND.replace('security-scan', name) }),
+    )
+    expect(errors).toContainEqual(
+      expect.objectContaining({
+        key: 'steps.scan.kind',
+        problem: expect.stringContaining(`kinds/${name}.yaml cannot redefine it`),
+        fix: `rename or remove kinds/${name}.yaml`,
+      }),
+    )
+  })
+
   it('refuses a `with` key the kind does not declare', () => {
     const { errors } = validate(
       WORKFLOW('security-scan', '    with: { speed: fast }\n'),
