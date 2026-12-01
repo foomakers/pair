@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # #550 r0-1 — package-roundtrip.sh must detect a corrupted round-trip (amended AC2).
-# Usage: package-roundtrip-mutation.sh link|claude|extra-file|none
+# Usage: package-roundtrip.replay.sh link|claude|extra-file|none
 #   link:       one link target in the packaged zip is retargeted to ANOTHER EXISTING file
 #               (kb-verify still passes) — scenario must FAIL (witness, RED at base)
 #   claude:     one existing line of the reinstalled CLAUDE.md is altered — scenario must FAIL (witness)
@@ -9,6 +9,12 @@
 # Hermetic: a wrapper CLI delegates to the repo build, mutating the zip / installed tree.
 set -u
 MODE="${1:-link}"
+case "$MODE" in
+  none) DIAGNOSTIC="Round-trip tree identical" ;;
+  link|extra-file) DIAGNOSTIC="installed tree from the package differs from the original install" ;;
+  claude) DIAGNOSTIC="reinstalled CLAUDE.md missing or differs from AGENTS.md" ;;
+  *) echo "Usage: $0 link|claude|extra-file|none" >&2; exit 2 ;;
+esac
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 FAKE="$(mktemp -d)"
 trap 'rm -rf "$FAKE"' EXIT
@@ -57,10 +63,15 @@ echo "$FAKE/pair" >"$FAKE/tmp/packaged-cli"
 TMP_DIR="$FAKE/tmp" REAL_CLI="$REPO_ROOT/apps/pair-cli/dist/cli.js" MODE="$MODE" TEST_BINARY="$FAKE/pair" REPO_ROOT="$REPO_ROOT" \
   bash "$REPO_ROOT/scripts/smoke-tests/scenarios/package-roundtrip.sh" >"$OUT" 2>&1
 RC=$?
-if [ "$MODE" = none ]; then
-  [ $RC -eq 0 ] || { echo "scenario failed on a clean round-trip"; tail -5 "$OUT"; exit 1; }
-  echo "ok: scenario passes (none)"
-else
-  [ $RC -ne 0 ] || { echo "scenario passed despite corruption ($MODE)"; exit 1; }
-  echo "ok: scenario fails on corruption ($MODE)"
+EXPECTED=1
+[ "$MODE" = none ] && EXPECTED=0
+if [ "$RC" -ne "$EXPECTED" ] || ! grep -Fq -- "$DIAGNOSTIC" "$OUT"; then
+  echo "Round-trip replay $MODE expected exit $EXPECTED and diagnostic: $DIAGNOSTIC" >&2
+  tail -20 "$OUT" >&2
+  exit 1
 fi
+case "$MODE" in
+  link) grep -Fq './.pair/knowledge/how-to/01-how-to-create-PRD.md' "$OUT" || exit 1 ;;
+  extra-file) grep -Fq './.pair/knowledge/EXTRA.md' "$OUT" || exit 1 ;;
+esac
+echo "ok: $MODE produced exit $RC and expected round-trip result"

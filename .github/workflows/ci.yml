@@ -191,6 +191,8 @@ jobs:
         run: pnpm test
       - name: Run pair-cli integration and e2e lanes
         run: pnpm --filter @pair/pair-cli test:integration && pnpm --filter @pair/pair-cli test:e2e
+      - name: Run standalone regression replays
+        run: pnpm regression:replay
       - name: Run coverage thresholds (brand, website)
         run: pnpm turbo test:coverage --filter=@pair/brand --filter=@pair/website
       # Dogfood of the story #282 coverage guardrail on pair's own CI (opt-in:
