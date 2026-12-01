@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // #601 AC1/AC4: GitHub adapter + upsertByMarker recovery, fake `gh` transport (spawnSync) and fake time.
-// Real-process runCli transport: host-recovery.integration.test.ts.
+// Real-process runCli transport: host-pm-recovery.integration.test.ts.
 const hostDir = resolve(
   __dirname,
   '../../../../../packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host',
