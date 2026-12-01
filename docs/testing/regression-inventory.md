@@ -153,18 +153,19 @@ Gates (AC-5): module files run in `pnpm --filter @pair/pair-cli test` (increment
 
 ### Counts and timing by test type (AC-6)
 
-Same host, node v24.15.0, `@pair/pair-cli`, `vitest run` wall clock (`Duration`), warm, 3 runs each. Before = baseline `1b1c81288` (fresh worktree, `pnpm install --offline`); after = this PR head. Case totals are collected cases (passed + failed).
+Same host, node v24.15.0, `@pair/pair-cli`, `vitest run` wall clock (`Duration`), 3 runs each, run back to back in one session. Before = baseline `1b1c81288` (fresh worktree, `pnpm install --offline`, `pnpm turbo run build --filter=@pair/pair-cli...`; all baseline runs green); after = this PR head, all green. Case totals are collected cases (all passed).
 
 | Lane / gate | Cases before | Cases after | Delta cases | Runs before (s) | Runs after (s) | Median before | Median after | Delta |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| module (`test`) | 2064 | 2217 | +153 | 11.97, 10.93, 10.98 | 12.49, 12.35, 12.49 | 10.98 s | 12.49 s | +1.51 s (+13.8%) |
-| integration (`test:integration`) | 688 | 567 | -121 | 44.33, 41.13, 42.68 | 43.55, 44.05, 44.90 | 42.68 s | 44.05 s | +1.37 s (+3.2%) |
-| e2e (`test:e2e`) | 3 | 3 | 0 | 1.73, 1.57, 1.54 | 1.68, 1.93, 1.80 | 1.57 s | 1.80 s | +0.23 s (+14.6%) |
+| module (`test`) | 2064 | 2217 | +153 | 14.51, 21.41, 21.11 | 27.53, 32.75, 21.17 | 21.11 s | 27.53 s | +6.42 s (+30.4%) |
+| integration (`test:integration`) | 688 | 567 | -121 | 66.43, 57.48, 80.30 | 65.15, 50.33, 62.83 | 66.43 s | 62.83 s | -3.60 s (-5.4%) |
+| e2e (`test:e2e`) | 3 | 3 | 0 | 5.24, 5.76, 3.60 | 2.33, 2.26, 2.42 | 5.24 s | 2.33 s | -2.91 s (noise: 3 cases, 0.1-0.3 s of test time) |
 
 Reading:
 
 - Case deltas include the merges of `main` into the branch (#740 suite and kind message): the PR moves 133 cases (102 + 18 + 13), so module +153 = +133 moved +20 from main, integration -121 = -133 moved +12 from main (derived, not counted per file).
-- Baseline runs are not clean: 19 module and 74 integration cases fail in the fresh baseline worktree (workspace packages not built: `Unable to find @pair/knowledge-hub`, `/cache` EACCES). Failing cases end early, so baseline times are a lower bound; the head runs are all green. Timing deltas are therefore indicative, not a gain claim.
-- Net effect measured: no wall-clock gain on the integration lane (+3.2%, inside run-to-run spread 41-45 s). The 133 moved cases (about 3.9 s in the module lane) now run at every increment/push instead of only at the final gate; the module lane pays +1.5 s (+13.8%) for it, of which part is the +20 cases from main.
-- `workflow-host` file alone, integration: 201 -> 81 cases; 16.9 s (3 runs, earlier measure) -> 13.3 s (1 run). `workflow-host.test.ts` alone: 120 cases, 4.0 s.
+- Host was loaded during this session (earlier clean runs: module 11-12 s, integration 41-45 s), so absolute times are higher than before and run-to-run spread is wide (module 14.5-21.4 s before, 21.2-32.8 s after; integration 57-80 s before). Medians are matched and green on both sides; deltas stay within spread, no gain claimed.
+- Net effect: integration lane -5.4% (within spread); module lane +30% (the 133 moved cases plus 20 from main now run at every increment/push instead of only at the final gate, on a loaded host).
+- `workflow-host` file alone, integration: 201 -> 81 cases; `workflow-host.test.ts` alone: 120 cases.
+- Remaining slow retained cases (integration, head, one run): `package/round-trip` "survives install -> package -> kb-verify -> install --source" 11.2 s; real-SIGTERM/SIGKILL idle-expiry cases at about 6.0 s each (`spawn-reap` x3, `spawn-idle-guards` AC3, `spawn.integration` x2) and `spawn-transport` "idle timeout reaps resistant leader and ready descendant" 5.4 s. They wait real time for process reaping; the process boundary is the behavior under test, so they stay. Slowest files by summed case time: `install/workflow-session` 38.6 s, `spawn.integration` 23.5 s, `spawn-reap` 18.1 s, `workflow-refinement` 16.0 s, `workflow-host.integration` 15.0 s.
 - Per gate: module runs in `pnpm --filter @pair/pair-cli test` (increment, pre-commit, push, final gate); integration and e2e only at the final gate (`quality-gate`). Not measured: `regression:replay`, smoke tests, website e2e, other turbo gates (tests only changed), coverage delta, mutation (`mutation: not measured`).
