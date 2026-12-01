@@ -848,6 +848,7 @@ function supervisorErrors(workflow: Workflow, deps: ValidationDeps): WorkflowErr
     : []
 }
 
+<<<<<<< HEAD
 /** A step that changes the worktree: anything but a read-only review or approval, or a step with gates. */
 const writesWorktree = (step: Step): boolean =>
   (step.kind !== 'review' && step.kind !== 'approval') || step.gates !== undefined
@@ -934,6 +935,21 @@ function concurrentErrors(workflow: Workflow): WorkflowError[] {
 
 function needsErrors(workflow: Workflow): WorkflowError[] {
   return [...needsRefErrors(workflow), ...concurrentErrors(workflow)]
+=======
+/** Attaches the include origin of the nearest keyed ancestor to an error. */
+function originLocator(parsed: object) {
+  return (error: WorkflowError): WorkflowError => {
+    if (!('origins' in parsed)) return error
+    const origins = parsed.origins as Record<string, Partial<WorkflowError>>
+    const path = error.key.split('.')
+    while (path.length > 0) {
+      const origin = origins[path.join('.')]
+      if (origin) return { ...error, ...origin }
+      path.pop()
+    }
+    return error
+  }
+>>>>>>> 52a05e0 ([#717] refactor: extract originLocator (lint max-lines after format, RV787-F4))
 }
 
 /**
@@ -952,16 +968,7 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
     : parseWorkflow(text, file)
   if (parsed.workflow === undefined) return { errors: parsed.errors, warnings: [] }
   const workflow = parsed.workflow
-  const locate = (error: WorkflowError): WorkflowError => {
-    if (!('origins' in parsed)) return error
-    const path = error.key.split('.')
-    while (path.length > 0) {
-      const origin = parsed.origins[path.join('.')]
-      if (origin) return { ...error, ...origin }
-      path.pop()
-    }
-    return error
-  }
+  const locate = originLocator(parsed)
   const unknown = kindErrors(parsed.workflow, deps, kinds.errors())
   const errors =
     unknown.length > 0
