@@ -18,7 +18,9 @@ export const KIND_NAMES = [
   'classify',
   'brainstorm',
 ] as const
-export type KindName = (typeof KIND_NAMES)[number]
+/** A shipped kind name or, since ADR-032's amendment, the name of a project kind (`kinds/<name>.yaml`). */
+export type KindName = string
+export type ShippedKindName = (typeof KIND_NAMES)[number]
 
 const CONTEXT_MODES = ['fresh', 'handoff', 'resume'] as const
 export type ContextMode = (typeof CONTEXT_MODES)[number]
@@ -239,7 +241,12 @@ export const stepSchema: JsonSchema = {
   required: ['kind'],
   additionalProperties: false,
   properties: {
-    kind: { enum: [...KIND_NAMES, 'loop'], description: 'What the step does and what it returns.' },
+    kind: {
+      type: 'string',
+      pattern: STEP_ID,
+      description:
+        'What the step does and what it returns: a shipped kind, `loop`, or a project kind.',
+    },
     skill: {
       ...skillNameSchema,
       description: 'The skill that runs. Optional for a typed kind, required for `generic`.',

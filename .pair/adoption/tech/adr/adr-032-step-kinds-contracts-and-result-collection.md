@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-25 — workflow escalation in [ADR-037](adr-037-workflow-escalation.md))
+Accepted (amended 2026-11-25 — workflow escalation in [ADR-037](adr-037-workflow-escalation.md); amended 2026-12-01 — kinds open to project data files in [ADR-040](adr-040-project-kinds-as-adoption-files.md))
 
 ## Date
 
