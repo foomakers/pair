@@ -216,7 +216,7 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'scripts/dev/rtk-session-path.mjs',
   'scripts/dev/rtk-session-path.test.mjs',
   'scripts/smoke-tests/witnesses/packaged-control-state-615.mjs',
-  'scripts/smoke-tests/witnesses/packaged-control-state-build-tree-615.mjs',
+  'scripts/smoke-tests/regression/packaged-control-state-build-tree.replay.mjs',
 ])
 // Former deferred-migration rows outside SCOPE: each spawns a real process (git/sh/bash/node script) or
 // runs a repo script over a real temp tree, so the only honest resolution is a real-boundary exception.
