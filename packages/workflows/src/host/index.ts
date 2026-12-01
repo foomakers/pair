@@ -381,7 +381,7 @@ async function recordResult(
   let final = result
   const identity = { host: host.id, ...execution }
   if (step.pendingSuccess !== undefined && !host.confirmState && result.status === 'ok')
-    return record(
+    return recordLocked(
       run,
       step.id,
       withHandoff(
@@ -398,7 +398,7 @@ async function recordResult(
     host.confirmState &&
     settle(kindByName[step.kind], result).status === 'ok'
   ) {
-    await stageSuccess(run, step.id, result, identity)
+    await serialized(run, () => stageSuccess(run, step.id, result, identity))
     try {
       await host.confirmState(step.confirmState)
     } catch (error) {
@@ -436,7 +436,7 @@ async function recordWithCondition(
     })
   } catch (error) {
     if (error instanceof ReviewRiskFault)
-      return record(
+      return recordLocked(
         run,
         step.id,
         {
@@ -448,7 +448,7 @@ async function recordWithCondition(
         { ...options, readPrRiskTier: undefined },
       )
     if (!(error instanceof LoopConditionFault)) throw error
-    const retry = await recordFault(run, step, error.diagnosis)
+    const retry = await serialized(run, () => recordFault(run, step, error.diagnosis))
     const blocked = isCreditExhausted(error.diagnosis)
       ? faultResult(step.retries, { fault: error.diagnosis })
       : { status: 'blocked', reason: LOOP_CONDITION_FAULT, summary: error.diagnosis.detail }
@@ -695,7 +695,7 @@ async function reportFallback(
   step: StepLaunch,
   reason: string,
 ) {
-  await recordContextFallback(run, step, reason)
+  await serialized(run, () => recordContextFallback(run, step, reason))
   host.reportContextFallback?.(step.id, reason)
 }
 
@@ -756,7 +756,7 @@ async function launchWithRetries(
     const reply = replyOf(launched, step.kind, Date.now() - start)
     if (!('fault' in reply)) return reply
     const origin = faultOrigin(exchange.origin, launched)
-    const next = await recordFault(run, step, reply.fault, origin)
+    const next = await serialized(run, () => recordFault(run, step, reply.fault, origin))
     exchange.diagnosis = reply.fault
     if (next === undefined) return reply
     await onRetry?.(faultResult(step.retries, reply))
@@ -1019,7 +1019,7 @@ async function ended(
 
 async function skipEmpty(host: WorkflowHost, run: RunDirectory, step?: StepLaunch) {
   if (step?.each === undefined || step.each.cards.length > 0) return false
-  await skipEmptyFanout(run, step)
+  await serialized(run, () => skipEmptyFanout(run, step))
   host.report?.({ step: step.id, kind: step.kind, state: 'skipped', summary: 'no cards produced' })
   return true
 }
@@ -1189,8 +1189,10 @@ export async function runStep(
 ): Promise<StepEvent> {
   if (step.each !== undefined) {
     const result = await executeFanout(host, run, step)
-    await recordFanout(run, step, result)
-    if (result.status === 'ok') await finishFanoutGroup(run, step)
+    await serialized(run, async () => {
+      await recordFanout(run, step, result)
+      if (result.status === 'ok') await finishFanoutGroup(run, step)
+    })
     return endStep(host, step, result)
   }
   let launch: StepLaunch
