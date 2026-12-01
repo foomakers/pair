@@ -40,3 +40,20 @@ Card 742: module tests of `apps/pair-cli` spawned real processes/Git and relied 
 | Exclusion manifest | 64 (planning) → 14 | removed |
 
 Slowest module files now: spawn-idle-guards 11.6 s (real engine stubs, allowlisted), workflow-host 9.2 s, workflow-refinement 7.3 s. Suite under the 60 s budget; per-test <100 ms not met for the allowlisted files. Coverage delta and mutation: not measured.
+
+## Alternatives Considered
+
+- **Keep the exclusion manifest**: hid real-boundary tests from the module lane without observing them anywhere; removed in T-6.
+- **Fold real-boundary tests into module files**: keeps the colocation rule, but mixes slow/real cases with fast ones and defeats per-lane gating.
+
+## Consequences
+
+- Module lane is faster and guarded against real subprocesses; real boundaries are observed only in `*.integration.test.ts` and `*.e2e.test.ts`.
+- Residual debt: 9 allowlisted spawning files; module-lane files still using real disk (`mkdtemp`) are not covered by the guard (it stubs `child_process` only). Follow-up needed for both.
+- New real-boundary tests go in the integration lane, not the module lane.
+
+## Adoption Impact
+
+- `adoption/tech/way-of-working.md`: lane placement line.
+- `.pair/knowledge/guidelines/code-design/code-organization/file-structure.md`: Co-location Rules cross-reference to this ADL.
+- `.pair/llms.txt`: regenerated.
