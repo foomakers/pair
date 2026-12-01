@@ -318,7 +318,10 @@ describe('registry rows are reasoned exceptions, not relabeled deferrals', () =>
       reason: 'Real process and symlink semantics on disk.',
       observedOperations: ['writeFileSync'],
     }
-    const pinned: Row = { ...relabeled, path: 'apps/pair-cli/src/registry/atomic-target.integration.test.ts' }
+    const pinned: Row = {
+      ...relabeled,
+      path: 'apps/pair-cli/src/registry/atomic-target.integration.test.ts',
+    }
     expect(ordinaryRows([relabeled, pinned], true)).toEqual([relabeled.path])
   })
 
