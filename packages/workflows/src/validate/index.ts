@@ -848,7 +848,6 @@ function supervisorErrors(workflow: Workflow, deps: ValidationDeps): WorkflowErr
     : []
 }
 
-<<<<<<< HEAD
 /** A step that changes the worktree: anything but a read-only review or approval, or a step with gates. */
 const writesWorktree = (step: Step): boolean =>
   (step.kind !== 'review' && step.kind !== 'approval') || step.gates !== undefined
@@ -935,7 +934,8 @@ function concurrentErrors(workflow: Workflow): WorkflowError[] {
 
 function needsErrors(workflow: Workflow): WorkflowError[] {
   return [...needsRefErrors(workflow), ...concurrentErrors(workflow)]
-=======
+}
+
 /** Attaches the include origin of the nearest keyed ancestor to an error. */
 function originLocator(parsed: object) {
   return (error: WorkflowError): WorkflowError => {
@@ -949,7 +949,6 @@ function originLocator(parsed: object) {
     }
     return error
   }
->>>>>>> 52a05e0 ([#717] refactor: extract originLocator (lint max-lines after format, RV787-F4))
 }
 
 /**
@@ -977,7 +976,7 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
           ...coherenceErrors(parsed.workflow, deps),
           ...resumeRouteErrors(parsed.workflow),
           ...supervisorErrors(parsed.workflow, deps),
-           ...needsErrors(parsed.workflow),
+          ...needsErrors(parsed.workflow),
         ].map(locate)
   return errors.length > 0
     ? { errors, warnings: [] }
