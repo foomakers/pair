@@ -74,13 +74,19 @@ type StepContext = { workflow: Workflow; step: Step; id: string }
 const inheritedNeeds = (child: Step, caller: Step) =>
   child.needs === undefined && caller.needs !== undefined ? { needs: caller.needs } : {}
 
+function firstChild(child: Step, step: Step, id: string) {
+  return {
+    ...(step.each === 'cards' && { each: 'cards' as const, 'each-group': id }),
+    ...inheritedNeeds(child, step),
+  }
+}
+
 function forwardOptions(context: StepContext, selected: Step, included: Workflow): Step[] {
   const { step, id } = context
   const assign = step.assign ?? included.assign
   return included.steps.map((child, index) => ({
     ...child,
-    ...(index === 0 && step.each === 'cards' && { each: 'cards' as const, 'each-group': id }),
-    ...(index === 0 && inheritedNeeds(child, step)),
+    ...(index === 0 && { ...firstChild(child, step, id) }),
     ...(child === selected && step.with && { with: { ...child.with, ...step.with } }),
     ...(index === included.steps.length - 1 &&
       step['on-failed'] && { 'on-failed': step['on-failed'] }),

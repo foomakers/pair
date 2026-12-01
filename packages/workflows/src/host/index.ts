@@ -1024,6 +1024,11 @@ async function skipEmpty(host: WorkflowHost, run: RunDirectory, step?: StepLaunc
   return true
 }
 
+async function skipEmptyAny(host: WorkflowHost, run: RunDirectory, ready: readonly StepLaunch[]) {
+  for (const step of ready) if (await skipEmpty(host, run, step)) return true
+  return false
+}
+
 const fanoutOrBlocked = (step: StepLaunch, canStart?: (step: StepLaunch) => boolean) =>
   canStart?.(step) === false || step.each !== undefined
 
@@ -1062,8 +1067,11 @@ export async function advanceStep(
   )
   for (const { id, kind } of found.skipped ?? [])
     host.report?.({ step: id, kind, state: 'skipped', summary: 'skipped: when did not match' })
-  for (const step of found.ready)
-    if (await skipEmpty(host, run, step)) return advanceStep(host, run, canStart, options)
+  if (await skipEmptyAny(host, run, found.ready)) return advanceStep(host, run, canStart, options)
+  return reportStop(host, found)
+}
+
+function reportStop(host: WorkflowHost, found: Awaited<ReturnType<typeof next>>) {
   const { held, blocked } = found
   const event =
     held !== undefined ? heldEvent(held) : blocked !== undefined ? blockedEvent(blocked) : undefined
