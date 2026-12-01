@@ -6,7 +6,7 @@
   "dispositionCounts": {
     "standalone-script": 31,
     "type-contract": 13,
-    "os-guarantee": 33,
+    "os-guarantee": 36,
     "in-flight-churn": 26,
     "repo-contract": 85,
     "boundary-adapter": 1
@@ -29,8 +29,15 @@
       ],
       "disposition": "standalone-script",
       "producer": "apps/pair-cli/scripts/postbuild.js",
-      "sourceSymbols": ["fs"],
-      "observedOperations": ["copyFileSync", "mkdirSync", "readFileSync", "writeFileSync"],
+      "sourceSymbols": [
+        "fs"
+      ],
+      "observedOperations": [
+        "copyFileSync",
+        "mkdirSync",
+        "readFileSync",
+        "writeFileSync"
+      ],
       "operationConsumer": "Runs at package build time before @pair/content-ops is built; it cannot import the service.",
       "reason": "Runs at package build time before @pair/content-ops is built; it cannot import the service.",
       "decision": "Exact-path exception.",
@@ -48,8 +55,13 @@
       ],
       "disposition": "type-contract",
       "producer": "apps/pair-cli/src/commands/package/link-rewriter.test.ts",
-      "sourceSymbols": ["fs"],
-      "observedOperations": ["readFile", "writeFile"],
+      "sourceSymbols": [
+        "fs"
+      ],
+      "observedOperations": [
+        "readFile",
+        "writeFile"
+      ],
       "operationConsumer": "The Node fs namespace supplies only Dirent assertions for the injected service; it performs no Node fs call.",
       "reason": "The Node fs namespace supplies only Dirent assertions for the injected service; it performs no Node fs call.",
       "decision": "Keep the type contract, make the import type-only during the CLI wave.",
@@ -169,7 +181,7 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/card-lock.test.ts",
+      "path": "apps/pair-cli/src/commands/run/card-lock.integration.test.ts",
       "hash": "316ed9292e5c94c5c9a5cbb041fb305672865abb5bfe71c4e3a8a2b9a88910d0",
       "dependencies": [
         {
@@ -179,14 +191,14 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/card-lock.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/card-lock.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/card-read-pm-agnostic.test.ts",
-      "hash": "4aaba37a9cd25b2dec0bb41054349571148bd24b30d5be0a08457ad8bec468b8",
+      "path": "apps/pair-cli/src/commands/run/card-read-pm-agnostic.integration.test.ts",
+      "hash": "6538e1d2652e03331993bb752f036bd50a2d5f51a524e31a70bc9d671ab32942",
       "dependencies": [
         {
           "form": "import",
@@ -195,7 +207,7 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/card-read-pm-agnostic.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/card-read-pm-agnostic.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
@@ -313,8 +325,16 @@
       ],
       "disposition": "os-guarantee",
       "producer": "apps/pair-cli/src/commands/run/main-checkout.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "realpathSync"],
-      "observedOperations": ["existsSync", "readFileSync", "realpathSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "realpathSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "realpathSync"
+      ],
       "operationConsumer": "Resolves the main checkout from a worktree and runs its setup command; git layout and process launch require the OS.",
       "reason": "Resolves the main checkout from a worktree and runs its setup command; git layout and process launch require the OS.",
       "decision": "Moved unchanged from the removed delivery-cycle run-context (#710).",
@@ -401,7 +421,7 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/spawn-codex-home-relative.test.ts",
+      "path": "apps/pair-cli/src/commands/run/spawn-codex-home-relative.integration.test.ts",
       "hash": "08dcf90eb1b7a97ef8e97e845ed71f17b2a96294c3871f24114c17aa7378017b",
       "dependencies": [
         {
@@ -411,13 +431,13 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/spawn-codex-home-relative.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/spawn-codex-home-relative.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/spawn-idle-guards.test.ts",
+      "path": "apps/pair-cli/src/commands/run/spawn-idle-guards.integration.test.ts",
       "hash": "b375b38e40ae54ffd69d2c3b0a5490bf406933f197a5ca70bdbed90c33000de6",
       "dependencies": [
         {
@@ -427,7 +447,7 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/spawn-idle-guards.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/spawn-idle-guards.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
@@ -517,8 +537,18 @@
       ],
       "disposition": "os-guarantee",
       "producer": "apps/pair-cli/src/commands/tokens/tokens.acceptance.integration.test.ts",
-      "sourceSymbols": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
-      "observedOperations": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
+      "sourceSymbols": [
+        "mkdirSync",
+        "mkdtempSync",
+        "rmSync",
+        "writeFileSync"
+      ],
+      "observedOperations": [
+        "mkdirSync",
+        "mkdtempSync",
+        "rmSync",
+        "writeFileSync"
+      ],
       "operationConsumer": "Runs the compiled tokens CLI as a child process over temporary corpus and baseline files.",
       "reason": "Runs the compiled tokens CLI as a child process over temporary corpus and baseline files.",
       "decision": "Retain real process and file interoperability in isolated temporary directories.",
@@ -645,7 +675,9 @@
       ],
       "disposition": "type-contract",
       "producer": "apps/pair-cli/src/registry/layout.test.ts",
-      "sourceSymbols": ["fs"],
+      "sourceSymbols": [
+        "fs"
+      ],
       "observedOperations": [],
       "reason": "fs.Dirent is used only as a type for a service-provided readdir result; no Node filesystem operation runs.",
       "decision": "Retain an exact-path type-only contract while removing the runtime import.",
@@ -717,8 +749,12 @@
       ],
       "disposition": "os-guarantee",
       "producer": "apps/pair-cli/src/test-utils/cli-entry.ts",
-      "sourceSymbols": ["existsSync"],
-      "observedOperations": ["existsSync"],
+      "sourceSymbols": [
+        "existsSync"
+      ],
+      "observedOperations": [
+        "existsSync"
+      ],
       "operationConsumer": "cli.epipe.test.ts and token acceptance/pipe tests select the built CLI or ts-node entry for a real child process",
       "reason": "The test helper checks whether the compiled process entry exists on disk.",
       "decision": "Retain real artifact detection for the subprocess tests as a narrow process-boundary exception.",
@@ -736,8 +772,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "apps/website/lib/adoption-files-fences.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
       "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
       "decision": "Exact-path exception; no migration.",
@@ -755,8 +795,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "apps/website/lib/ci-docs-staleness-env.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
       "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
       "decision": "Exact-path exception; no migration.",
@@ -774,8 +818,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "apps/website/lib/deploy-build-command.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
       "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
       "decision": "Exact-path exception; no migration.",
@@ -793,8 +841,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "apps/website/lib/docs-ia.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
       "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
       "decision": "Exact-path exception; no migration.",
@@ -817,8 +873,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "apps/website/lib/docs-staleness-check.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
       "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
       "decision": "Exact-path exception; no migration.",
@@ -836,8 +896,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "apps/website/lib/source.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
       "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
       "decision": "Exact-path exception; no migration.",
@@ -855,8 +919,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "apps/website/lib/turbo-source-order.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
       "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
       "decision": "Exact-path exception; no migration.",
@@ -874,8 +942,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "apps/website/lib/whats-new-guard.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync"],
-      "observedOperations": ["readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
       "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
       "decision": "Exact-path exception; no migration.",
@@ -893,7 +967,13 @@
       ],
       "disposition": "standalone-script",
       "producer": "apps/website/scripts/landing-video/github-scroll.mjs",
-      "sourceSymbols": ["readdirSync", "renameSync", "statSync", "unlinkSync", "writeFileSync"],
+      "sourceSymbols": [
+        "readdirSync",
+        "renameSync",
+        "statSync",
+        "unlinkSync",
+        "writeFileSync"
+      ],
       "observedOperations": [
         "readdirSync",
         "renameSync",
@@ -918,7 +998,13 @@
       ],
       "disposition": "standalone-script",
       "producer": "apps/website/scripts/landing-video/login-closing.mjs",
-      "sourceSymbols": ["readdirSync", "renameSync", "statSync", "unlinkSync", "writeFileSync"],
+      "sourceSymbols": [
+        "readdirSync",
+        "renameSync",
+        "statSync",
+        "unlinkSync",
+        "writeFileSync"
+      ],
       "observedOperations": [
         "readdirSync",
         "renameSync",
@@ -1183,8 +1269,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/dev-tools/src/quality-gates/ci-staleness-checkout-depth.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync"],
-      "observedOperations": ["readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1202,8 +1294,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/dev-tools/src/quality-gates/delivery-process-docs.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync"],
-      "observedOperations": ["readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1239,8 +1337,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/dev-tools/src/quality-gates/format-workflow-composition.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1258,8 +1362,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/dev-tools/src/quality-gates/pre-push-gate-composition.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1277,8 +1385,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/dev-tools/src/quality-gates/smoke-ci-platform.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1296,8 +1410,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/dev-tools/src/quality-gates/smoke-scenario-modes.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1315,8 +1433,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/dev-tools/src/release/deploy-website-workflow.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1334,8 +1456,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/dev-tools/src/release/release-concurrency.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1353,8 +1479,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/dev-tools/src/release/release-sandbox.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1372,8 +1502,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/dev-tools/src/release/release-workflows.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1391,8 +1527,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/dev-tools/src/test-audit/inventory.policy.controls.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1443,8 +1583,12 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/dataset/.skills/capability/align-pr/scripts/align.mjs",
-      "sourceSymbols": ["realpathSync"],
-      "observedOperations": ["realpathSync"],
+      "sourceSymbols": [
+        "realpathSync"
+      ],
+      "observedOperations": [
+        "realpathSync"
+      ],
       "operationConsumer": "Published alignment helper runs in installed projects without workspace packages; canonicalizes local Git remote paths.",
       "reason": "Published alignment helper runs in installed projects without workspace packages; canonicalizes local Git remote paths.",
       "decision": "Retain the exact-path boundary exception.",
@@ -1529,8 +1673,16 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-event.mjs",
-      "sourceSymbols": ["existsSync", "readFileSync", "realpathSync"],
-      "observedOperations": ["existsSync", "readFileSync", "realpathSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "realpathSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "realpathSync"
+      ],
       "operationConsumer": "Runs from the installed workflow skill via Node.",
       "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
       "decision": "Keep the exact path as an installed-script boundary.",
@@ -1548,8 +1700,16 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-transition.mjs",
-      "sourceSymbols": ["existsSync", "readFileSync", "realpathSync"],
-      "observedOperations": ["existsSync", "readFileSync", "realpathSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "realpathSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "realpathSync"
+      ],
       "operationConsumer": "Runs from the installed workflow skill via Node.",
       "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
       "decision": "Keep the exact path as an installed-script boundary.",
@@ -1567,8 +1727,12 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/card-facts.mjs",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "Runs from the installed workflow skill via Node.",
       "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
       "decision": "Keep the exact path as an installed-script boundary.",
@@ -1586,8 +1750,16 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/close-story.mjs",
-      "sourceSymbols": ["existsSync", "readFileSync", "rmSync"],
-      "observedOperations": ["existsSync", "readFileSync", "rmSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "rmSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "rmSync"
+      ],
       "operationConsumer": "Runs from the installed workflow skill via Node.",
       "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
       "decision": "Keep the exact path as an installed-script boundary.",
@@ -1605,8 +1777,14 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/adapter-kit.mjs",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "Runs from the installed workflow skill via Node.",
       "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
       "decision": "Keep the exact path as an installed-script boundary.",
@@ -1624,8 +1802,16 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/host/azure-devops.mjs",
-      "sourceSymbols": ["mkdtempSync", "rmSync", "writeFileSync"],
-      "observedOperations": ["mkdtempSync", "rmSync", "writeFileSync"],
+      "sourceSymbols": [
+        "mkdtempSync",
+        "rmSync",
+        "writeFileSync"
+      ],
+      "observedOperations": [
+        "mkdtempSync",
+        "rmSync",
+        "writeFileSync"
+      ],
       "operationConsumer": "Runs from the installed workflow skill via Node.",
       "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
       "decision": "Keep the exact path as an installed-script boundary.",
@@ -1713,8 +1899,14 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/pr-comment.mjs",
-      "sourceSymbols": ["readFileSync", "realpathSync"],
-      "observedOperations": ["readFileSync", "realpathSync"],
+      "sourceSymbols": [
+        "readFileSync",
+        "realpathSync"
+      ],
+      "observedOperations": [
+        "readFileSync",
+        "realpathSync"
+      ],
       "operationConsumer": "Runs from the installed workflow skill via Node.",
       "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
       "decision": "Keep the exact path as an installed-script boundary.",
@@ -1732,8 +1924,16 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/pr-state.mjs",
-      "sourceSymbols": ["realpathSync", "readFileSync", "existsSync"],
-      "observedOperations": ["realpathSync", "readFileSync", "existsSync"],
+      "sourceSymbols": [
+        "realpathSync",
+        "readFileSync",
+        "existsSync"
+      ],
+      "observedOperations": [
+        "realpathSync",
+        "readFileSync",
+        "existsSync"
+      ],
       "operationConsumer": "Runs from the installed workflow skill via Node.",
       "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
       "decision": "Keep the exact path as an installed-script boundary.",
@@ -1751,8 +1951,14 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/run-guard.mjs",
-      "sourceSymbols": ["readdirSync", "readFileSync"],
-      "observedOperations": ["readdirSync", "readFileSync"],
+      "sourceSymbols": [
+        "readdirSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readdirSync",
+        "readFileSync"
+      ],
       "operationConsumer": "Runs from the installed workflow skill via Node.",
       "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
       "decision": "Keep the exact path as an installed-script boundary.",
@@ -1770,8 +1976,18 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/worktree.mjs",
-      "sourceSymbols": ["existsSync", "mkdirSync", "readFileSync", "realpathSync"],
-      "observedOperations": ["existsSync", "mkdirSync", "readFileSync", "realpathSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "mkdirSync",
+        "readFileSync",
+        "realpathSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "mkdirSync",
+        "readFileSync",
+        "realpathSync"
+      ],
       "operationConsumer": "Runs from the installed workflow skill via Node.",
       "reason": "Standalone installed entry point or adapter. It ships without a workspace package dependency.",
       "decision": "Keep the exact path as an installed-script boundary.",
@@ -1856,8 +2072,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/adoption-informed-generation.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1875,8 +2099,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/adr-template.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1894,8 +2122,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/agent-harness-guides.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync"],
-      "observedOperations": ["readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1913,8 +2147,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/agents-md.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1932,8 +2170,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/analyze-test-skills-root-scripts.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1951,8 +2193,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/analyze-test-skills.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1970,8 +2216,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/approval-signal.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -1989,8 +2243,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/assess-cost.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2008,8 +2268,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/assess-coupling.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2027,8 +2293,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/assess-output-only.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2046,8 +2318,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/assess-security.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2065,8 +2341,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/automation-eligibility.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2084,8 +2368,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/autonomous-prepare-skills.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2103,8 +2391,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/bootstrap-classification-delta.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2122,8 +2414,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/bootstrap.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2141,8 +2439,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/brainstorm-phases.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2160,8 +2464,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/classify.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2179,8 +2487,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/code-host-routing.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2198,8 +2514,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/code-review-verdict-first.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2217,8 +2537,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/coverage-ratchet-adopter-path.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2236,8 +2560,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/coverage-ratchet-asset.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2255,8 +2583,18 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/dataset-adoption-no-leak.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync", "statSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync", "statSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync",
+        "statSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync",
+        "statSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2274,8 +2612,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/definition-of-ready-and-done.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2293,8 +2637,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/delivery-metrics.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2312,8 +2660,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/docs-page-coverage.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync"],
-      "observedOperations": ["readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2331,8 +2685,20 @@
       ],
       "disposition": "os-guarantee",
       "producer": "packages/knowledge-hub/src/conformance/git-alignment.test.ts",
-      "sourceSymbols": ["mkdirSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
-      "observedOperations": ["mkdirSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
+      "sourceSymbols": [
+        "mkdirSync",
+        "mkdtempSync",
+        "readFileSync",
+        "rmSync",
+        "writeFileSync"
+      ],
+      "observedOperations": [
+        "mkdirSync",
+        "mkdtempSync",
+        "readFileSync",
+        "rmSync",
+        "writeFileSync"
+      ],
       "operationConsumer": "Real Git subprocesses consume temporary repositories and their files to prove publication and rollback.",
       "reason": "Real Git subprocesses consume temporary repositories and their files to prove publication and rollback.",
       "decision": "Retain the exact-path boundary exception.",
@@ -2350,8 +2716,18 @@
       ],
       "disposition": "os-guarantee",
       "producer": "packages/knowledge-hub/src/conformance/github-base-update.test.ts",
-      "sourceSymbols": ["chmodSync", "mkdtempSync", "rmSync", "writeFileSync"],
-      "observedOperations": ["chmodSync", "mkdtempSync", "rmSync", "writeFileSync"],
+      "sourceSymbols": [
+        "chmodSync",
+        "mkdtempSync",
+        "rmSync",
+        "writeFileSync"
+      ],
+      "observedOperations": [
+        "chmodSync",
+        "mkdtempSync",
+        "rmSync",
+        "writeFileSync"
+      ],
       "operationConsumer": "The host adapter executes a temporary gh fixture with a real executable bit and filesystem state.",
       "reason": "The host adapter executes a temporary gh fixture with a real executable bit and filesystem state.",
       "decision": "Retain the exact-path boundary exception.",
@@ -2369,8 +2745,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/implement-compose-close.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2388,8 +2768,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/implementation-never-files-a-card.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2407,8 +2791,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/mirror-realign-asset.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2426,8 +2814,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/mirror-realignment.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2445,8 +2837,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/output-shapes.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2464,8 +2864,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/pair-assistant-config-guide.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2483,8 +2887,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/pair-assistant-install-footprint.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2502,8 +2910,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/pair-next-control-state.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2521,8 +2933,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/pair-next-scoping.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2540,8 +2956,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/pm-tool-adapter-contract.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2559,8 +2983,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/pr-state-flow.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2578,8 +3008,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/quality-model.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2597,8 +3033,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/record-decision.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2616,8 +3058,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/refine-story-draft-to-ready.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2635,8 +3081,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/review-identity.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2654,8 +3104,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/scoped-context-skills.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2673,8 +3131,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/secret-scanning.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2692,8 +3154,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/setup-pm.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync"],
-      "observedOperations": ["readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2711,8 +3179,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/skills-defects-b.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2730,8 +3202,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/step-catalogue.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2749,8 +3227,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/story-local-markers.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync", "statSync"],
-      "observedOperations": ["readFileSync", "readdirSync", "statSync"],
+      "sourceSymbols": [
+        "readFileSync",
+        "readdirSync",
+        "statSync"
+      ],
+      "observedOperations": [
+        "readFileSync",
+        "readdirSync",
+        "statSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2768,8 +3254,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/task-progress-feedback.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2787,8 +3279,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/template-resolution.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2806,8 +3302,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/template-shrink.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2825,8 +3325,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/to-issues-triage.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2844,8 +3348,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/verified-writes-contract.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2863,8 +3371,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/verify-quality.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2882,8 +3398,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/web-cloud-environment.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2901,8 +3423,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/workflow-authoring.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Assertions over real checked-in repository files and temp fixtures; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2920,8 +3446,14 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/workflows-test-cache-inputs-controls.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync"],
-      "observedOperations": ["readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2939,8 +3471,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/workflows-test-cache-inputs.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2958,8 +3494,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/working-area.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2982,8 +3522,18 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/tools/claude-plugin-manifest.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync", "statSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync", "statSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync",
+        "statSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync",
+        "statSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -3001,8 +3551,14 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/src/tools/coverage-baseline-ratchet.ts",
-      "sourceSymbols": ["readFileSync", "writeFileSync"],
-      "observedOperations": ["readFileSync", "writeFileSync"],
+      "sourceSymbols": [
+        "readFileSync",
+        "writeFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync",
+        "writeFileSync"
+      ],
       "operationConsumer": "Shipped node-builtins-only .cjs asset built from this file; it runs in adopter repos with no workspace package available.",
       "reason": "Shipped node-builtins-only .cjs asset built from this file; it runs in adopter repos with no workspace package available.",
       "decision": "Exact-path exception; node builtins only (build-ratchet-asset.ts).",
@@ -3020,8 +3576,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/tools/mirror-guard.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "statSync"],
-      "observedOperations": ["existsSync", "readFileSync", "statSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "statSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "statSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -3039,8 +3603,12 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/knowledge-hub/src/tools/mirror-realign.ts",
-      "sourceSymbols": ["existsSync"],
-      "observedOperations": ["existsSync"],
+      "sourceSymbols": [
+        "existsSync"
+      ],
+      "observedOperations": [
+        "existsSync"
+      ],
       "operationConsumer": "Shipped node-builtins-only .cjs asset built from this file; it runs in adopter repos with no workspace package available.",
       "reason": "Shipped node-builtins-only .cjs asset built from this file; it runs in adopter repos with no workspace package available.",
       "decision": "Exact-path exception; node builtins only (build-realign-asset.ts).",
@@ -3058,8 +3626,16 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/tools/skill-md-mirror.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "readdirSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -3077,8 +3653,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/tools/skills-guide-mirror.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -3096,7 +3676,10 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/workflows/scripts/bundle-workflow.mjs",
-      "observedOperations": ["mkdir", "writeFile"],
+      "observedOperations": [
+        "mkdir",
+        "writeFile"
+      ],
       "reason": "Build tooling emits the standalone artifact to the dataset or a caller-supplied file.",
       "decision": "Keep direct fs in the bundle generator.",
       "testCategory": "installed-script-smoke"
@@ -3137,7 +3720,9 @@
       ],
       "disposition": "os-guarantee",
       "producer": "packages/workflows/src/cli/lock-holder.ts",
-      "observedOperations": ["readFileSync"],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "reason": "Both hosts must read the actual holder note before reclaiming a card lock.",
       "decision": "Keep the per-card lock protocol in the shared host adapter.",
       "testCategory": "real lock integration"
@@ -3154,7 +3739,11 @@
       ],
       "disposition": "os-guarantee",
       "producer": "packages/workflows/src/cli/lock-support.ts",
-      "observedOperations": ["mkdirSync", "rmSync", "statSync"],
+      "observedOperations": [
+        "mkdirSync",
+        "rmSync",
+        "statSync"
+      ],
       "reason": "The shared reclaim guard relies on exclusive directory creation across processes.",
       "decision": "Keep the atomic guard in the host adapter.",
       "testCategory": "real lock integration"
@@ -3227,7 +3816,9 @@
       ],
       "disposition": "os-guarantee",
       "producer": "packages/workflows/src/cli/supervisor/bridge.test.ts",
-      "observedOperations": ["stat"],
+      "observedOperations": [
+        "stat"
+      ],
       "reason": "Checks actual Unix socket and directory permissions and removal across the real MCP process boundary.",
       "decision": "Keep real filesystem metadata checks for the IPC security contract.",
       "testCategory": "real-process"
@@ -3244,7 +3835,11 @@
       ],
       "disposition": "standalone-script",
       "producer": "packages/workflows/src/cli/supervisor/mcp.ts",
-      "observedOperations": ["chmod", "mkdtemp", "rm"],
+      "observedOperations": [
+        "chmod",
+        "mkdtemp",
+        "rm"
+      ],
       "reason": "The installed standalone workflow bundle creates and removes a private Unix socket directory and sets OS permissions.",
       "decision": "Keep native filesystem operations at the supervisor IPC boundary.",
       "testCategory": "real-process"
@@ -3261,7 +3856,11 @@
       ],
       "disposition": "os-guarantee",
       "producer": "packages/workflows/test/bundle.test.ts",
-      "observedOperations": ["mkdtempSync", "readFileSync", "rmSync"],
+      "observedOperations": [
+        "mkdtempSync",
+        "readFileSync",
+        "rmSync"
+      ],
       "reason": "Runs a real build to a temporary path, compares the shipped bytes and executes the output there.",
       "decision": "Keep the filesystem and process boundaries in the shipped-bundle check.",
       "testCategory": "real-process"
@@ -3278,7 +3877,9 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/workflows/test/delivery.test.ts",
-      "observedOperations": ["readFileSync"],
+      "observedOperations": [
+        "readFileSync"
+      ],
       "reason": "Validates the actual shipped workflow files and their expansion.",
       "decision": "Keep the repository file boundary in the workflow integration test.",
       "testCategory": "repository-contract"
@@ -3329,7 +3930,10 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/workflows/test/supervisor-dataset.test.ts",
-      "observedOperations": ["existsSync", "readFileSync"],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "reason": "Validates the actual shipped supervisor and delivery workflow files and their resolution.",
       "decision": "Keep the checked-in dataset as the test subject.",
       "testCategory": "repository-contract"
@@ -3411,8 +4015,20 @@
       ],
       "disposition": "os-guarantee",
       "producer": "scripts/dev/oxlint-policy.test.mjs",
-      "sourceSymbols": ["mkdirSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
-      "observedOperations": ["mkdirSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
+      "sourceSymbols": [
+        "mkdirSync",
+        "mkdtempSync",
+        "readFileSync",
+        "rmSync",
+        "writeFileSync"
+      ],
+      "observedOperations": [
+        "mkdirSync",
+        "mkdtempSync",
+        "readFileSync",
+        "rmSync",
+        "writeFileSync"
+      ],
       "operationConsumer": "The real Git and Oxlint subprocesses consume files in this temporary workspace.",
       "reason": "The fixture verifies process exit status, Git ignore discovery and exact file bytes on disk.",
       "decision": "Keep an exact-path OS integration fixture for #693.",
@@ -3430,8 +4046,14 @@
       ],
       "disposition": "standalone-script",
       "producer": "scripts/dev/rtk-review-hook.mjs",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync"
+      ],
       "operationConsumer": "standalone .mjs run directly by node (video capture / developer hook), no workspace package at runtime",
       "reason": "Runs outside the package graph; importing a service would add a build dependency.",
       "decision": "Exact-path exception.",
@@ -3449,8 +4071,18 @@
       ],
       "disposition": "os-guarantee",
       "producer": "scripts/dev/rtk-review-hook.test.mjs",
-      "sourceSymbols": ["chmodSync", "mkdirSync", "mkdtempSync", "writeFileSync"],
-      "observedOperations": ["chmodSync", "mkdirSync", "mkdtempSync", "writeFileSync"],
+      "sourceSymbols": [
+        "chmodSync",
+        "mkdirSync",
+        "mkdtempSync",
+        "writeFileSync"
+      ],
+      "observedOperations": [
+        "chmodSync",
+        "mkdirSync",
+        "mkdtempSync",
+        "writeFileSync"
+      ],
       "operationConsumer": "real subprocess/executable-bit (chmod) or packaged-artifact copy proof in temp dirs",
       "reason": "Proves OS permission bits, real process execution or installed-artifact layout; the double cannot.",
       "decision": "Exact-path exception; keep isolated temp dir with cleanup.",
@@ -3468,8 +4100,14 @@
       ],
       "disposition": "standalone-script",
       "producer": "scripts/dev/rtk-session-path.mjs",
-      "sourceSymbols": ["appendFileSync", "existsSync"],
-      "observedOperations": ["appendFileSync", "existsSync"],
+      "sourceSymbols": [
+        "appendFileSync",
+        "existsSync"
+      ],
+      "observedOperations": [
+        "appendFileSync",
+        "existsSync"
+      ],
       "operationConsumer": "standalone .mjs run directly by node (video capture / developer hook), no workspace package at runtime",
       "reason": "Runs outside the package graph; importing a service would add a build dependency.",
       "decision": "Exact-path exception.",
@@ -3522,8 +4160,18 @@
       ],
       "disposition": "os-guarantee",
       "producer": "scripts/dev/sealed-manifest-format.test.mjs",
-      "sourceSymbols": ["mkdirSync", "mkdtempSync", "readFileSync", "writeFileSync"],
-      "observedOperations": ["mkdirSync", "mkdtempSync", "readFileSync", "writeFileSync"],
+      "sourceSymbols": [
+        "mkdirSync",
+        "mkdtempSync",
+        "readFileSync",
+        "writeFileSync"
+      ],
+      "observedOperations": [
+        "mkdirSync",
+        "mkdtempSync",
+        "readFileSync",
+        "writeFileSync"
+      ],
       "operationConsumer": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
       "reason": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
       "decision": "Exact-path exception; out of the story migration scope.",
@@ -3541,8 +4189,12 @@
       ],
       "disposition": "repo-contract",
       "producer": "scripts/retired-workflows.test.mjs",
-      "sourceSymbols": ["existsSync"],
-      "observedOperations": ["existsSync"],
+      "sourceSymbols": [
+        "existsSync"
+      ],
+      "observedOperations": [
+        "existsSync"
+      ],
       "operationConsumer": "Checks the real installed and dataset layout.",
       "reason": "Validates retired files are absent from the checkout and the shipped dataset.",
       "decision": "Exact-path exception for a standalone repository contract.",
@@ -3560,8 +4212,14 @@
       ],
       "disposition": "os-guarantee",
       "producer": "scripts/smoke-tests/lib/run-card-omission.test.js",
-      "sourceSymbols": ["mkdtempSync", "rmSync"],
-      "observedOperations": ["mkdtempSync", "rmSync"],
+      "sourceSymbols": [
+        "mkdtempSync",
+        "rmSync"
+      ],
+      "observedOperations": [
+        "mkdtempSync",
+        "rmSync"
+      ],
       "operationConsumer": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
       "reason": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
       "decision": "Exact-path exception; out of the story migration scope.",
@@ -3612,12 +4270,72 @@
       ],
       "disposition": "os-guarantee",
       "producer": "scripts/smoke-tests/witnesses/packaged-control-state-build-tree-615.mjs",
-      "sourceSymbols": ["cpSync", "mkdirSync", "mkdtempSync", "readFileSync", "rmSync"],
-      "observedOperations": ["cpSync", "mkdirSync", "mkdtempSync", "readFileSync", "rmSync"],
+      "sourceSymbols": [
+        "cpSync",
+        "mkdirSync",
+        "mkdtempSync",
+        "readFileSync",
+        "rmSync"
+      ],
+      "observedOperations": [
+        "cpSync",
+        "mkdirSync",
+        "mkdtempSync",
+        "readFileSync",
+        "rmSync"
+      ],
       "operationConsumer": "real subprocess/executable-bit (chmod) or packaged-artifact copy proof in temp dirs",
       "reason": "Proves OS permission bits, real process execution or installed-artifact layout; the double cannot.",
       "decision": "Exact-path exception; keep isolated temp dir with cleanup.",
       "testCategory": "real-os-integration"
+    },
+    {
+      "path": "apps/pair-cli/src/commands/run/host-pm-recovery.test.ts",
+      "hash": "a06a022dc518c2dfcdaa9f84f1a237a7f50f9024321da536c23483aaf560230d",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "apps/pair-cli/src/commands/run/host-pm-recovery.test.ts",
+      "reason": "Fakes the adapter temp-body fs calls in the module lane",
+      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
+      "testCategory": "root import guard"
+    },
+    {
+      "path": "apps/pair-cli/src/test-utils/unit-boundary-guard.test.ts",
+      "hash": "321d58b2798fe1eefca79e610f229375099d41780cd9641ebca67863ae78da02",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "apps/pair-cli/src/test-utils/unit-boundary-guard.test.ts",
+      "reason": "Proves the guard blocks real fs writes",
+      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
+      "testCategory": "root import guard"
+    },
+    {
+      "path": "apps/pair-cli/src/test-utils/unit-boundary-guard.ts",
+      "hash": "579b762b317c3cfcd0be48a1a46bd2ab53b50851602233c196c5d28dd1bf946e",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "apps/pair-cli/src/test-utils/unit-boundary-guard.ts",
+      "reason": "Patches the real fs entry points to forbid them in the module lane",
+      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
+      "testCategory": "root import guard"
     }
   ]
 }

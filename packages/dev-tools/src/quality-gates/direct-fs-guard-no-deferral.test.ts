@@ -47,6 +47,13 @@ const EXCEPTION_PRODUCTION = new Set([
 // Reviewed, pinned set of in-scope TEST paths that may keep a registry row (real process/OS/repo-contract
 // boundaries, type-only fs). Every other in-scope test must use InMemoryFileSystemService and carry no row.
 const EXCEPTION_TESTS = new Set([
+  'apps/pair-cli/src/commands/run/host-pm-recovery.test.ts',
+  'apps/pair-cli/src/commands/run/card-lock.integration.test.ts',
+  'apps/pair-cli/src/commands/run/card-read-pm-agnostic.integration.test.ts',
+  'apps/pair-cli/src/commands/run/spawn-codex-home-relative.integration.test.ts',
+  'apps/pair-cli/src/commands/run/spawn-idle-guards.integration.test.ts',
+  'apps/pair-cli/src/test-utils/unit-boundary-guard.ts',
+  'apps/pair-cli/src/test-utils/unit-boundary-guard.test.ts',
   'apps/pair-cli/src/commands/dispatcher.test.ts',
   'apps/pair-cli/src/commands/package/link-rewriter.test.ts',
   'apps/pair-cli/src/commands/package/round-trip.integration.test.ts',
