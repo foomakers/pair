@@ -466,6 +466,14 @@ These schemas come from the workflow validator.
                 }
               }
             },
+            "needs": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "description": "The earlier steps this one waits for. Absent: the previous step in file order. `[]`: no dependency."
+            },
             "alias": {
               "type": "string",
               "description": "The alias, declared in `aliases`, the step runs with."

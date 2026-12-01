@@ -26,6 +26,8 @@ import {
   type KindName,
   type PromptPosition,
   type ResolvedAssignment,
+  ancestorsOf,
+  dependenciesOf,
   type Step,
   type When,
   type Workflow,
@@ -1069,17 +1071,82 @@ function mergeOutputs(
   return merged
 }
 
+interface OutputSource {
+  readonly id: string
+  readonly outputs: Readonly<Record<string, unknown>>
+  /** A replayed boundary: ordered after every earlier source. */
+  readonly ordered?: boolean
+}
+
+/**
+ * Outputs of several sources. A later source overrides an earlier one it is ordered after
+ * (`needs`). Same-named arrays from sources not ordered against each other are concatenated, each
+ * item's `id` prefixed by its source id.
+ */
+function mergeSources(
+  base: Readonly<Record<string, unknown>>,
+  sources: readonly OutputSource[],
+  orderedBefore: (earlier: string, later: OutputSource) => boolean,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...base }
+  const live: Record<string, { id: string; value: readonly unknown[] }[]> = {}
+  for (const source of sources) {
+    // A report belongs to the review that produced it.
+    if (typeof source.outputs['reviewedHead'] === 'string') delete merged['reportPath']
+    for (const [key, value] of Object.entries(source.outputs)) {
+      if (!Array.isArray(value)) {
+        merged[key] = value
+        delete live[key]
+        continue
+      }
+      const unordered = (live[key] ?? []).filter(entry => !orderedBefore(entry.id, source))
+      const group = [...unordered, { id: source.id, value }]
+      live[key] = group
+      merged[key] =
+        group.length === 1
+          ? value
+          : group.flatMap(entry =>
+              entry.value.map(item =>
+                typeof item === 'object' && item !== null && 'id' in item
+                  ? { ...item, id: `${entry.id}/${String(item.id)}` }
+                  : item,
+              ),
+            )
+    }
+  }
+  return merged
+}
+
 /** Earlier outputs, with fresh replay inputs at the boundary where they take effect. */
 function inputsBefore(
   step: Step,
   steps: readonly Step[],
   state: RunStateFile,
 ): Record<string, unknown> {
-  const earlier = steps.slice(0, steps.indexOf(step)).map(one => state.steps[one.id]?.outputs ?? {})
+  const ancestors = ancestorsOf(step, steps)
+  const sources: OutputSource[] = steps
+    .filter(one => ancestors.has(one.id))
+    .map(one => ({ id: one.id, outputs: state.steps[one.id]?.outputs ?? {} }))
   const replayAt = steps.findIndex(one => one.id === state.replay?.from)
-  if (state.replay !== undefined && replayAt >= 0 && replayAt <= earlier.length)
-    earlier.splice(replayAt, 0, state.replay.inputs)
-  return mergeOutputs({ card: state.card }, ...earlier)
+  const stepAt = steps.findIndex(one => one.id === step.id)
+  if (state.replay !== undefined && replayAt >= 0 && replayAt <= stepAt) {
+    const at = sources.findIndex(source => steps.findIndex(one => one.id === source.id) >= replayAt)
+    const position = at < 0 ? sources.length : at
+    sources.splice(position, 0, {
+      id: state.replay.from,
+      outputs: state.replay.inputs ?? {},
+      ordered: true,
+    })
+  }
+  const ancestorsOfSource = (id: string) => {
+    const one = steps.find(item => item.id === id)
+    return one === undefined ? new Set<string>() : ancestorsOf(one, steps)
+  }
+  return mergeSources(
+    { card: state.card },
+    sources,
+    (earlier, later) => later.ordered === true || ancestorsOfSource(later.id).has(earlier),
+  )
 }
 
 type Halt = 'failed' | 'parked'
@@ -1329,7 +1396,12 @@ const replayLaunch = (state: RunStateFile) => {
 
 type ReadCardFacts = (filter: Filter) => Promise<CardFacts>
 type LaunchCheck = (launch: StepLaunch) => Promise<string | undefined>
-type LaunchControl = { check?: LaunchCheck | undefined; approval?: string | undefined }
+type LaunchControl = {
+  check?: LaunchCheck | undefined
+  approval?: string | undefined
+  /** Steps this process launched and has not yet recorded: never returned again by `next`. */
+  inFlight?: Iterable<string> | undefined
+}
 type LaunchContext = LaunchControl & { state: RunStateFile }
 const launchControl = (value: LaunchCheck | LaunchControl | undefined): LaunchControl =>
   typeof value === 'function' ? { check: value } : (value ?? {})
@@ -1499,27 +1571,115 @@ export async function next(
   const state = await migrateStateStatuses(run, requireState(run))
   const workflow = frozenWorkflow(run)
   const { steps } = workflow
-  const { check, approval } = launchControl(control)
-  const step = steps.find(one => !stepSettled(one, state.steps[one.id]?.state))
+  const { check, approval, inFlight: flying = [] } = launchControl(control)
+  const inFlight = new Set([...flying].map(id => topLevelId(id, steps)))
   if (approval !== undefined && stoppedApproval(workflow, state) !== approval)
     throw new Error('The workflow must be parked at the approval step shown in the session')
-  if (step === undefined) return { ready: [], run: finalState(state, steps), ...seen(skipped) }
-  const halted = haltAt(state, step, approval)
-  if (halted !== undefined) return { ready: [], run: halted, ...seen(skipped) }
+  const pending = steps.filter(one => !stepSettled(one, state.steps[one.id]?.state))
+  const closed = closedRun({ state, steps, pending, inFlight, approval })
+  if (closed !== undefined) return { ...closed, ...seen(skipped) }
+  const step = pending.find(one => !inFlight.has(one.id) && dependenciesSettled(one, steps, state))
+  if (step === undefined) return { ready: [], run: 'running', ...seen(skipped) }
+  const context = { run, card, state, workflow, check, approval, inFlight, pending, skipped }
+  return launchStep(context, step)
+}
+
+interface StepContext {
+  readonly run: RunDirectory
+  readonly card: ReadCardFacts | undefined
+  readonly state: RunStateFile
+  readonly workflow: Workflow
+  readonly check: LaunchCheck | undefined
+  readonly approval: string | undefined
+  readonly inFlight: ReadonlySet<string>
+  readonly pending: readonly Step[]
+  readonly skipped: readonly SkippedStep[]
+}
+
+/** Launch the ready step, or pass it over or stop the run on what its `when` and returns say. */
+async function launchStep(context: StepContext, step: Step): ReturnType<typeof next> {
+  const { run, card, state, workflow, check, approval, inFlight, pending, skipped } = context
   const condition = await checkWhen(run, { state, workflow }, step, card)
   if (condition?.error !== undefined)
     return {
       ready: [],
       run: 'failed',
       blocked: { ...condition.step, detail: condition.error },
-      ...seen(skipped),
+      ...seen([...skipped]),
     }
-  if (condition !== undefined) return next(run, card, [...skipped, condition.step], check)
+  if (condition !== undefined)
+    return next(run, card, [...skipped, condition.step], { check, approval, inFlight })
   const exhausted = await stopExhaustedReturn(run, state, step)
-  if (exhausted !== undefined) return { ready: [], run: exhausted, ...seen(skipped) }
-  const context = { state, check, approval }
-  const launched = await launchNext(run, context, workflow, step)
-  return { ...launched, ...seen(skipped) }
+  if (exhausted !== undefined) return { ready: [], run: exhausted, ...seen([...skipped]) }
+  const launched = await launchNext(run, { state, check, approval }, workflow, step)
+  if (launched.ready.length === 0) return { ...launched, ...seen([...skipped]) }
+  const siblings = await withSiblings(run, card, launched, {
+    check,
+    approval,
+    state,
+    steps: workflow.steps,
+    pending,
+    inFlight,
+  })
+  return { ...siblings, ...seen([...skipped, ...(siblings.skipped ?? [])]) }
+}
+
+/** The run's outcome while no step may launch: finished, or stopped by a settled step. */
+function closedRun({
+  state,
+  steps,
+  pending,
+  inFlight,
+  approval,
+}: {
+  readonly state: RunStateFile
+  readonly steps: readonly Step[]
+  readonly pending: readonly Step[]
+  readonly inFlight: ReadonlySet<string>
+  readonly approval: string | undefined
+}): NextLaunch | undefined {
+  if (pending.length === 0) return { ready: [], run: finalState(state, steps) }
+  // Only a step whose needs have settled can stop the run: the steps behind it have not started.
+  const halted = haltedRun(
+    state,
+    pending.filter(one => dependenciesSettled(one, steps, state)),
+    approval,
+  )
+  if (halted === undefined) return undefined
+  return { ready: [], run: inFlight.size > 0 ? 'running' : halted }
+}
+
+interface SiblingContext {
+  readonly check: LaunchCheck | undefined
+  readonly approval: string | undefined
+  readonly state: RunStateFile
+  readonly steps: readonly Step[]
+  readonly pending: readonly Step[]
+  readonly inFlight: ReadonlySet<string>
+}
+
+/** Another step ready now launches with this one, on the same state: a launch settles nothing. */
+async function withSiblings(
+  run: RunDirectory,
+  card: ReadCardFacts | undefined,
+  launched: NextLaunch,
+  context: SiblingContext,
+): Promise<NextLaunch & { readonly skipped?: readonly SkippedStep[] }> {
+  const { check, approval, state, steps, pending, inFlight } = context
+  // A loop child launches under its loop: in-flight is tracked by top-level step.
+  const launching = [...inFlight, ...launched.ready.map(launch => topLevelId(launch.id, steps))]
+  const anotherReady = pending.some(
+    one => !launching.includes(one.id) && dependenciesSettled(one, steps, state),
+  )
+  if (!anotherReady) return launched
+  const siblings = await next(run, card, [], { check, approval, inFlight: launching })
+  return {
+    ...launched,
+    ready: [...launched.ready, ...siblings.ready],
+    run: siblings.ready.length > 0 ? 'running' : launched.run,
+    ...(siblings.skipped !== undefined && { skipped: siblings.skipped }),
+    ...(siblings.blocked !== undefined && { blocked: siblings.blocked }),
+  }
 }
 
 function launchNext(
@@ -1558,6 +1718,27 @@ async function stopExhaustedReturn(
     },
   })
   return outcome === 'blocked' ? 'parked' : 'failed'
+}
+
+/** The top-level step a launch belongs to: a loop child launches as `<loop>/<child>`. */
+const topLevelId = (id: string, steps: readonly Step[]): string =>
+  steps.find(step => step.kind === 'loop' && id.startsWith(`${step.id}/`))?.id ?? id
+
+const dependenciesSettled = (step: Step, steps: readonly Step[], state: RunStateFile): boolean =>
+  dependenciesOf(step, steps).every(id => {
+    const one = steps.find(item => item.id === id)
+    return one === undefined || stepSettled(one, state.steps[id]?.state)
+  })
+
+/** The halt of a run whose pending steps stopped: `failed` outranks `parked`. */
+function haltedRun(
+  state: RunStateFile,
+  pending: readonly Step[],
+  approval?: string,
+): Halt | undefined {
+  const halts = pending.map(one => haltAt(state, one, approval))
+  if (halts.includes('failed')) return 'failed'
+  return halts.includes('parked') ? 'parked' : undefined
 }
 
 const seen = (skipped: SkippedStep[]) => (skipped.length > 0 ? { skipped } : {})
