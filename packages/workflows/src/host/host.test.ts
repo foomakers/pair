@@ -1170,4 +1170,94 @@ steps:
     expect((await outcome).run).toBe('failed')
     expect(statesOf(host)).toEqual({ implement: 'ok', 'review-a': 'failed', 'review-b': 'ok' })
   })
+
+  it('keeps both updates when one sibling faults while the other records', async () => {
+    const sibling = deferred<string>()
+    let crashed = false
+    const { host } = fakeHost({
+      'pair-process-implement': () => IMPLEMENTED,
+      'pair-process-review': step => {
+        if (step.id === 'review-b') return sibling.promise as Promise<never>
+        if (crashed) return REVIEWED
+        crashed = true
+        return undefined
+      },
+    })
+    await start(
+      { files: host.files, dir: DIR },
+      { text: FANOUT.replace('  review-a:\n    kind: review', '  review-a:\n    kind: review\n    retries: 1'), file: 'fan.yaml' },
+      { card: '627' },
+    )
+
+    const outcome = runSteps(host, DIR)
+    sibling.resolve(REVIEWED)
+    expect((await outcome).run).toBe('done')
+    const state = JSON.parse(host.files.readFileSync(`${DIR}/state.json`)) as {
+      steps: Record<string, { state: string; executions?: number }>
+    }
+    expect(state.steps['review-a']).toMatchObject({ state: 'ok', executions: 2 })
+    expect(state.steps['review-b']?.state).toBe('ok')
+  })
+
+  it.each([
+    ['parked', [fenced({ status: 'blocked', summary: 'wait', reason: 'needs-input' }), REVIEWED], 'parked'],
+    [
+      'failed outranks parked',
+      [
+        fenced({ status: 'blocked', summary: 'wait', reason: 'needs-input' }),
+        fenced({ status: 'failed', summary: 'broke', reason: 'quality-gate' }),
+      ],
+      'failed',
+    ],
+  ])('ends %s once both siblings are recorded', async (_name, replies, run) => {
+    const queue = [...replies]
+    const { host } = fakeHost({
+      'pair-process-implement': () => IMPLEMENTED,
+      'pair-process-review': () => queue.shift() as string,
+    })
+    await start(
+      { files: host.files, dir: DIR },
+      { text: FANOUT, file: 'fan.yaml' },
+      { card: '627' },
+    )
+
+    expect((await runSteps(host, DIR)).run).toBe(run)
+    expect(statesOf(host)['review-b']).not.toBe('pending')
+  })
+
+  it('records overlapping step intervals in telemetry (AC-3)', async () => {
+    const first = deferred<string>()
+    const second = deferred<string>()
+    const reviews = [first.promise, second.promise]
+    const { host } = fakeHost({
+      'pair-process-implement': () => IMPLEMENTED,
+      'pair-process-review': () => reviews.shift() as unknown as Promise<never>,
+    })
+    await start(
+      { files: host.files, dir: DIR },
+      { text: FANOUT, file: 'fan.yaml' },
+      { card: '627' },
+    )
+    let tick = 0
+    const outcome = runSteps(host, DIR, {
+      host: 'pair-run',
+      settings: () => ({ engine: 'claude', model: 'm' }),
+      now: () => new Date(1_000 * tick++),
+    })
+    await settleTurns()
+    first.resolve(REVIEWED)
+    second.resolve(REVIEWED)
+    await outcome
+
+    const [a, b] = host.files
+      .readFileSync(`${DIR}/telemetry.jsonl`)
+      .trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line) as { type: string; step: string; startedAt: string; durationMs: number })
+      .filter(record => record.step === 'review-a' || record.step === 'review-b')
+    const at = (r: NonNullable<typeof a>) => Date.parse(r.startedAt)
+    expect(Math.max(at(a!), at(b!))).toBeLessThan(
+      Math.min(at(a!) + a!.durationMs, at(b!) + b!.durationMs),
+    )
+  })
 })
