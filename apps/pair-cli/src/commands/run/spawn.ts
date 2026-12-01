@@ -91,6 +91,11 @@ export function resolveIdleTimeout(input: {
   return { seconds: DEFAULT_IDLE_TIMEOUT_SECONDS, source: 'default' }
 }
 
+export interface StallWatch {
+  readonly onStall: () => void
+  readonly bind: (handle: { kill: () => void; acknowledge: () => void }) => void
+}
+
 export interface SpawnIterationInput extends EngineArgsInput {
   /** Capture process facts for workflow attempt history. */
   readonly diagnoseProcess?: boolean
@@ -101,6 +106,8 @@ export interface SpawnIterationInput extends EngineArgsInput {
   readonly timeoutSeconds?: number | undefined
   /** The hang guard: seconds without an engine event before the engine is stopped (default 30 min). */
   readonly idleTimeoutSeconds?: number | undefined
+  /** #740 AC-3: a watching supervisor. The first idle timeout reports a stall; the kill waits. */
+  readonly watch?: StallWatch
   /** US-491: observes every decoded stream event (see `readIterationOutcome`). */
   readonly onEvent?: (payload: unknown) => void
   /** US-573: observes every run event (`PAIR_EVENT` line). */
@@ -112,12 +119,42 @@ export interface SpawnIterationInput extends EngineArgsInput {
 type ProcessStop = { kind: 'idle' | 'timeout'; detail: string; timeoutSeconds: number }
 
 /**
+ * The idle timer. With a watcher the first timeout is a stall (#740 AC-3); only a second one with no
+ * directive, or the watcher's `kill`, stops the engine.
+ */
+function createIdleTimer(
+  seconds: number,
+  watch: StallWatch | undefined,
+  stops: { hard: () => void; killed: () => void },
+) {
+  let stalled = false
+  let timer: ReturnType<typeof setTimeout>
+  const arm = () => {
+    clearTimeout(timer)
+    timer = setTimeout(onIdle, seconds * 1000)
+  }
+  const onIdle = () => {
+    if (!watch || stalled) return stops.hard()
+    stalled = true
+    watch.onStall()
+    arm()
+  }
+  const rearm = () => {
+    stalled = false
+    arm()
+  }
+  arm()
+  watch?.bind({ kill: stops.killed, acknowledge: rearm })
+  return { rearm, clear: () => clearTimeout(timer) }
+}
+
+/**
  * The two bounds on one iteration (US-573 AC5): the idle timer, re-armed by every decoded event, and
  * the opt-in total cap. Whichever fires first stops the engine; the first reason is kept, naming the
  * last card/stage a run event reported.
  */
-function createWatchdog(
-  input: Pick<SpawnIterationInput, 'idleTimeoutSeconds' | 'timeoutSeconds'>,
+export function createWatchdog(
+  input: Pick<SpawnIterationInput, 'idleTimeoutSeconds' | 'timeoutSeconds' | 'watch'>,
   kill: (signal: 'SIGTERM' | 'SIGKILL') => void,
 ) {
   let stopped: ProcessStop | undefined
@@ -131,12 +168,11 @@ function createWatchdog(
     kill('SIGTERM')
   }
   const idleSeconds = input.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS
-  const onIdle = stop(
-    'idle',
-    idleSeconds,
-    () => `timed out (idle)${where}: no engine event for ${idleSeconds}s`,
-  )
-  let idle = setTimeout(onIdle, idleSeconds * 1000)
+  const idleStop = (detail: string) => stop('idle', idleSeconds, () => detail.replace('@', where))
+  const idle = createIdleTimer(idleSeconds, input.watch, {
+    hard: idleStop(`timed out (idle)@: no engine event for ${idleSeconds}s`),
+    killed: idleStop('stopped (idle)@: the supervisor killed it after a stall'),
+  })
   const capSeconds = input.timeoutSeconds
   const cap =
     capSeconds === undefined
@@ -150,10 +186,7 @@ function createWatchdog(
           capSeconds * 1000,
         )
   return {
-    rearm: () => {
-      clearTimeout(idle)
-      idle = setTimeout(onIdle, idleSeconds * 1000)
-    },
+    rearm: idle.rearm,
     saw: (event: RunEvent) => {
       if (event.card !== undefined)
         where = ` at ${event.card}${event.stage ? `/${event.stage}` : ''}`
@@ -161,7 +194,7 @@ function createWatchdog(
     stopped: () => stopped,
     grace,
     clear: () => {
-      clearTimeout(idle)
+      idle.clear()
       clearTimeout(cap)
     },
   }

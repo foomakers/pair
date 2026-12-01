@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import type { createEventQueue } from '../../engine/watch'
 
 const fields: Record<string, string[]> = {
   retry: ['prompt', 'note'],
@@ -120,6 +121,29 @@ export function createDirectiveHandler(options: HandlerOptions): Handler {
   }
 }
 
+/** Watch mode: `next-event` long-polls the queue, `note` goes to `supervisor.md`; the rest are directives. */
+export function createWatchHandler(options: {
+  queue: ReturnType<typeof createEventQueue>
+  note: (text: string) => Promise<void>
+  directives: Handler
+}): Handler {
+  return async (name, input) => {
+    if (name === 'next-event') {
+      const event = await options.queue.next()
+      return event ? JSON.stringify(event) : 'run-ended'
+    }
+    if (name === 'note') {
+      const keys = typeof input === 'object' && input !== null ? Object.keys(input) : []
+      const text = (input as { text?: unknown } | null)?.text
+      if (keys.length !== 1 || typeof text !== 'string' || !text.trim())
+        return 'refused: invalid fields'
+      await options.note(text)
+      return 'noted'
+    }
+    return options.directives(name, input)
+  }
+}
+
 /** Host-owned, per-intervention endpoint. The bridge holds no run state. */
 export async function createSupervisorEndpoint(handle: Handler) {
   const dir = await mkdtemp(join(tmpdir(), 'pair-supervisor-'))
@@ -201,32 +225,57 @@ function callEndpoint(
   })
 }
 
+const WATCH_TOOLS = [
+  {
+    name: 'next-event',
+    description: 'Wait for the next run event; costs no tokens while waiting',
+    inputSchema: { type: 'object' as const, properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'note',
+    description: 'Append a note to supervisor.md in the run directory',
+    inputSchema: {
+      type: 'object' as const,
+      properties: { text: { type: 'string' } },
+      required: ['text'],
+      additionalProperties: false,
+    },
+  },
+]
+
+export function listTools(watch: boolean) {
+  return [
+    ...(watch ? WATCH_TOOLS : []),
+    ...Object.entries(fields)
+      .filter(([name]) => !(watch && name === 'ask-human'))
+      .map(([name, keys]) => ({
+        name,
+        description: `Request ${name}`,
+        inputSchema: {
+          type: 'object' as const,
+          properties: Object.fromEntries(
+            keys.map(key => [
+              key,
+              key === 'options' ? { type: 'array', items: { type: 'string' } } : { type: 'string' },
+            ]),
+          ),
+          required: [
+            'note',
+            ...(name === 'wait' ? ['for'] : name === 'ask-human' ? ['question'] : []),
+          ],
+          additionalProperties: false,
+        },
+      })),
+  ]
+}
+
 /** Run in the agent-launched process; stdout is reserved for MCP. */
-export async function runSupervisorBridge(path: string, capability: string) {
+export async function runSupervisorBridge(path: string, capability: string, watch = false) {
   const server = new Server(
     { name: 'pair-supervisor', version: '1.0.0' },
     { capabilities: { tools: {} } },
   )
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: Object.entries(fields).map(([name, keys]) => ({
-      name,
-      description: `Request ${name}`,
-      inputSchema: {
-        type: 'object' as const,
-        properties: Object.fromEntries(
-          keys.map(key => [
-            key,
-            key === 'options' ? { type: 'array', items: { type: 'string' } } : { type: 'string' },
-          ]),
-        ),
-        required: [
-          'note',
-          ...(name === 'wait' ? ['for'] : name === 'ask-human' ? ['question'] : []),
-        ],
-        additionalProperties: false,
-      },
-    })),
-  }))
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listTools(watch) }))
   server.setRequestHandler(CallToolRequestSchema, async request => {
     const result = await callEndpoint(
       path,

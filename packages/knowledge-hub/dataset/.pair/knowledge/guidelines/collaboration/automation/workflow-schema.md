@@ -130,7 +130,8 @@ These schemas come from the workflow validator.
           },
           "mode": {
             "enum": [
-              "on-demand"
+              "on-demand",
+              "watch"
             ]
           },
           "on": {
