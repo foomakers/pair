@@ -265,7 +265,7 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/control-state-distribution.test.ts",
+      "path": "apps/pair-cli/src/commands/run/control-state-distribution.integration.test.ts",
       "hash": "c418a180a337e18a8e2f9462f0a66af5be8e36e96d95e1ea17dc71e090665f0d",
       "dependencies": [
         {
@@ -275,7 +275,7 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/control-state-distribution.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/control-state-distribution.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
