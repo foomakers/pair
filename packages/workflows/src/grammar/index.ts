@@ -329,6 +329,12 @@ export const stepSchema: JsonSchema = {
         unchanged: { type: 'string', pattern: STEP_ID },
       },
     },
+    needs: {
+      type: 'array',
+      items: { type: 'string', pattern: STEP_ID },
+      description:
+        'The earlier steps this one waits for. Absent: the previous step in file order. `[]`: no dependency.',
+    },
     alias: { type: 'string', description: 'The alias, declared in `aliases`, the step runs with.' },
     state: {
       enum: [...CARD_STATES, 'none'],
@@ -407,6 +413,7 @@ export const expandedStepSchema: JsonSchema = {
     ...stepSchema.properties,
     'assign-source': text,
     'each-group': { type: 'string', pattern: expandedId },
+    needs: { type: 'array', items: { type: 'string', pattern: expandedId } },
     when: {
       ...whenSchema,
       properties: {
@@ -433,6 +440,27 @@ const expandedWorkflowSchema: JsonSchema = {
       additionalProperties: expandedStepSchema,
     },
   },
+}
+
+/** The top-level steps a step waits for: its `needs`, else the previous step in file order. */
+export function dependenciesOf(step: Step, steps: readonly Step[]): readonly string[] {
+  if (step.needs !== undefined) return step.needs
+  // Matched by id: callers may hold a step parsed from another copy of the same workflow.
+  const index = steps.findIndex(one => one.id === step.id)
+  return index > 0 ? [steps[index - 1]?.id ?? ''] : []
+}
+
+/** The top-level steps a step transitively waits for. */
+export function ancestorsOf(step: Step, steps: readonly Step[]): ReadonlySet<string> {
+  const seen = new Set<string>()
+  const pending = [...dependenciesOf(step, steps)]
+  for (let id = pending.shift(); id !== undefined; id = pending.shift()) {
+    if (seen.has(id)) continue
+    seen.add(id)
+    const one = steps.find(item => item.id === id)
+    if (one !== undefined) pending.push(...dependenciesOf(one, steps))
+  }
+  return seen
 }
 
 /** A refusal: where in which file, what is wrong, and what to write instead. */
@@ -481,6 +509,8 @@ export interface Step {
   readonly assign?: Assignment
   /** The original declaration of an assignment inherited through an include. */
   readonly 'assign-source'?: WorkflowAssignmentSource
+  /** The earlier steps this one waits for; absent: the previous step in file order. */
+  readonly needs?: readonly string[]
   readonly until?: string | LoopUntil
   readonly max?: number
   readonly 'on-max'?: 'escalate' | 'fail'
