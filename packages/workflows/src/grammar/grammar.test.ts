@@ -491,6 +491,19 @@ describe('supervisor grammar (#737 AC-1)', () => {
     expect(result.workflow?.supervisor?.mode).toBe('watch')
   })
 
+  it('refuses a watch supervisor with concurrent steps (#740 F-6)', () => {
+    const { errors } = parseWorkflow(
+      `${QUICK.replace('kind: review\n', 'kind: review\n    needs: []\n')}supervisor: { uses: supervisor, mode: watch, on: [blocked] }\n`,
+      'workflows/quick.yaml',
+    )
+    expect(errors).toEqual([
+      expect.objectContaining({
+        key: 'supervisor.mode',
+        problem: expect.stringContaining("'implement' and 'review'"),
+      }),
+    ])
+  })
+
   it.each(['blocked', 'needs-decision', 'failed', 'exhausted', 'stall'])(
     'accepts trigger %s',
     trigger => {
