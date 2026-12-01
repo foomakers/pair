@@ -141,7 +141,7 @@ The "Merge" column only bites when `Review enforcement` is `enabled` (above). Di
 
 Keep a targeted regression in its owning module suite when the public interface exposes the fault. Name the condition and expected outcome, and record the issue with the case. Keep real-boundary witnesses in the integration suite that already supplies the boundary and trigger.
 
-Use `regression/<behavior>.replay.<ext>` relative to the owning package or runner directory when reproducing the fault needs separate fixtures, orchestration, or timing. Keep the replay outside ordinary discovery. The [inventory and run guide](../../../docs/testing/regression-inventory.md) records ownership, triggers, and disposition. See the [placement decision](../decision-log/2026-11-26-regression-replay-placement.md).
+Use `regression/<behavior>.replay.<ext>` relative to the owning package or runner directory when reproducing the fault needs separate fixtures, orchestration, or timing. Keep the replay outside ordinary discovery. The [inventory and run guide](../../../docs/testing/regression-inventory.md) records ownership, triggers, and disposition. See the [placement decision](../decision-log/2026-11-26-regression-replay-placement.md). Task checks, pre-commit, `gate:push` and `gate:review` discover no replay. The final `pnpm quality-gate` and the CI build job run all retained replays once through `pnpm regression:replay`.
 
 ### CLI integration test exception (closed)
 
