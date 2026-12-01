@@ -92,7 +92,7 @@ Measured on base `46082716c` (before) and head `af7f72710` (after), Node 24.15.0
 | `pnpm quality-gate` before (n=1) | 729.8 s | 1300.6 s |
 | `pnpm quality-gate` after (n=1) | 1272.8 s | 1562.0 s |
 
-The per-stage replay median (3 runs) is the reliable delta. Full-gate cells are n=1, not 3: the host was shared (load 10-40 on 10 cores), a gate took 20-40 min, and several runs timed out in `turbo test` and `test:integration`. `dev-scripts:test` alone swung 505-762 s on unchanged code, so full-gate totals are noise, not a regression measure. `gate:increment`, pre-commit, `gate:push` and `gate:review` run zero replays, so their delta is zero.
+The per-stage replay median (3 runs) is the reliable delta. The earlier standalone figure (55.1 s median of 3) was taken on a quiet host; 141.9 s warm and 113.2 s cold were taken at load 10-40, so the spread is host contention, not a change in the replay. Quiet-host reference: 55.1 s. AC-6 waiver for 3x3 full-gate medians: recorded in story #756 Decisions. Full-gate cells are n=1, not 3: the host was shared (load 10-40 on 10 cores), a gate took 20-40 min, and several runs timed out in `turbo test` and `test:integration`. `dev-scripts:test` alone swung 505-762 s on unchanged code, so full-gate totals are noise, not a regression measure. `gate:increment`, pre-commit, `gate:push` and `gate:review` run zero replays, so their delta is zero.
 
 Replays in the final gate: `package-roundtrip.replay.sh` (4 modes) and `packaged-control-state-build-tree.replay.mjs` (#615, moved by 9c990ad3f).
 
