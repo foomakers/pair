@@ -6,7 +6,7 @@
   "dispositionCounts": {
     "standalone-script": 32,
     "type-contract": 13,
-    "os-guarantee": 36,
+    "os-guarantee": 35,
     "in-flight-churn": 26,
     "repo-contract": 86,
     "boundary-adapter": 1
@@ -3568,40 +3568,7 @@
       "testCategory": "real-process"
     },
     {
-      "path": "scripts/smoke-tests/witnesses/packaged-control-state-615.mjs",
-      "hash": "5b16e9ca61ad72d5e721567cf983de32d3aacfd752f3b88c743586d860066bb7",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "scripts/smoke-tests/witnesses/packaged-control-state-615.mjs",
-      "sourceSymbols": [
-        "cpSync",
-        "mkdirSync",
-        "mkdtempSync",
-        "readFileSync",
-        "rmSync",
-        "writeFileSync"
-      ],
-      "observedOperations": [
-        "cpSync",
-        "mkdirSync",
-        "mkdtempSync",
-        "readFileSync",
-        "rmSync",
-        "writeFileSync"
-      ],
-      "operationConsumer": "real subprocess/executable-bit (chmod) or packaged-artifact copy proof in temp dirs",
-      "reason": "Proves OS permission bits, real process execution or installed-artifact layout; the double cannot.",
-      "decision": "Exact-path exception; keep isolated temp dir with cleanup.",
-      "testCategory": "real-os-integration"
-    },
-    {
-      "path": "scripts/smoke-tests/witnesses/packaged-control-state-build-tree-615.mjs",
+      "path": "scripts/smoke-tests/regression/packaged-control-state-build-tree.replay.mjs",
       "hash": "e1269c886c271ae51ad1556eb282003cd901febf68cf2593e7364c9d9c65106e",
       "dependencies": [
         {
@@ -3611,7 +3578,7 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "scripts/smoke-tests/witnesses/packaged-control-state-build-tree-615.mjs",
+      "producer": "scripts/smoke-tests/regression/packaged-control-state-build-tree.replay.mjs",
       "sourceSymbols": ["cpSync", "mkdirSync", "mkdtempSync", "readFileSync", "rmSync"],
       "observedOperations": ["cpSync", "mkdirSync", "mkdtempSync", "readFileSync", "rmSync"],
       "operationConsumer": "real subprocess/executable-bit (chmod) or packaged-artifact copy proof in temp dirs",
