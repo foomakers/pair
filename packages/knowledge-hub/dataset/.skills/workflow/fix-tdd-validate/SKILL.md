@@ -12,7 +12,7 @@ Standalone: reads `.pair/working/fix-tdd-seal.json` and the handoff from `prepar
 ## Steps
 
 1. **Read the seal.** Its keys are the test files to validate. An empty seal (`{}`) means no testable finding: return `ok` with the vacuous summary.
-2. **Confirm the base.** The head must be the unfixed head that `prepare` recorded. Changes to production code make the result meaningless: fail if the worktree differs from that head.
+2. **Confirm the head.** `HEAD` must equal the test commit `T` from the `prepare` handoff (`HEAD^` is its base `B`). With no test commit, `HEAD` must equal `B`. Fail if the head differs or the worktree has production changes: the result would be meaningless.
 3. **Run each test.** Run the test file that the seal lists, using the project's test command for that package.
 4. **Judge each test.** A test that fails for the behaviour its finding names is validated. A test that passes is a `failed` finding with its id. A failure for an unrelated reason (import error, syntax error) is also `failed` with the id.
 5. **Stop on green.** If every listed test passes, the step fails: nothing is broken at base, so no fix runs.
