@@ -107,11 +107,11 @@ Baseline `1b1c81288` (after #742, #756). Method: copy each `*.integration.test.t
 | Cluster | Cases | Disposition | Rationale |
 | --- | --- | --- | --- |
 | `workflow-host.integration.test.ts`, in-memory host cases (card state, held cards, autonomy, linear run, validation, skill options, headless steps, session continuation, resume, loops, run directory, refusals, resolution, quick, batch approvals, F17 telemetry recovery, #761 verbose) | 102 | moved to `workflow-host.test.ts` (module lane), shared harness in `workflow-host.harness.ts` | Fakes and in-memory fs only. Guard passes with zero real boundary calls. |
-| Same file: #737 supervisor recovery, Codex/pi/OpenCode stream finalization, F18/F19, telemetry legacy-run files, #752 delivery contract | 95 | retained in integration | Real `mkdtemp`, `spawn`/`spawnSync`, sockets or on-disk repository reads. The fake cannot show these faults. |
+| Same file: #737 supervisor recovery, Codex/pi/OpenCode stream finalization, F18/F19, telemetry legacy-run files, #752 delivery contract | 99 | retained in integration (95 + 4 #740 cases added on main) | Real `mkdtemp`, `spawn`/`spawnSync`, sockets or on-disk repository reads. The fake cannot show these faults. |
 | `workflow-configuration`, `workflow-refinement`, `host-pm-recovery`, `spawn*`, `registry/atomic-target*`, others | 0 moved | retained | Every case fails the guard (`mkdtemp` in setup or real process wiring). Lowering needs an in-memory fs rewrite of the fixtures. Open follow-up, not a duplicate of an existing lower case. |
 | `workflow-validate` (23/24), `control-state-distribution` (9/9), `atomic-target` (24/26) | 0 moved | retained | Pass the guard but read the real repository or packaged tree; those reads are the boundary under test. |
 
-No duplicate integration or e2e case was found that a lower-level owner already discriminates; consolidation is therefore a move down, not a removal. Case count is unchanged (197 = 102 + 95).
+No duplicate integration or e2e case was found that a lower-level owner already discriminates; consolidation is therefore a move down, not a removal. Case count is unchanged by the move (197 = 102 + 95; 201 after #740 added 4 real-bridge cases).
 
 Fault and control (AC-4): setting `autonomous: false` at `workflow-host.ts:536` fails both `always autonomous (AC-12)` cases in `workflow-host.test.ts`; restoring it passes all 102.
 
@@ -124,7 +124,7 @@ Timing (AC-6), same host, node v24.15.0, 3 samples, `vitest run` wall clock, war
 | Condition | Samples (s) | Median |
 | --- | --- | --- |
 | Before: whole file in integration lane | 16.9, 17.3, 15.9 | 16.9 s |
-| After: integration lane (95 cases) | 14.9, 13.6, 13.6 | 13.6 s |
+| After: integration lane (95 cases, before merging #740) | 14.9, 13.6, 13.6 | 13.6 s |
 | After: module lane (102 cases) | 4.0, 4.0, 3.9 | 4.0 s |
 
 Integration lane: -3.3 s (-19.5 %). Module lane: +4.0 s of fast-feedback time that previously ran only at the final gate. 102 deterministic cases moved down; 0 duplicates eliminated. Not measured: other gates and test types (single-file measurement), coverage delta, mutation (`mutation: not measured`).
