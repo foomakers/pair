@@ -644,7 +644,7 @@ function coherenceErrors(workflow: Workflow, deps: ValidationDeps): WorkflowErro
   return workflow.steps.flatMap(step => {
     const path = ['steps', step.id]
     const errors = [...eachErrors(workflow, step, path, cardsProduced), ...checkStep(step, path)]
-    if (step.kind !== 'loop' && fieldsOf(kindByName[step.kind].outputs).includes('cards'))
+    if (step.kind !== 'loop' && fieldsOf(kindOf(step.kind).outputs).includes('cards'))
       cardsProduced = true
     return errors
   })
