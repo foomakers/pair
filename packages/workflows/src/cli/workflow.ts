@@ -155,10 +155,13 @@ function inspect(
 /** Gate of fix-tdd (#711): fails naming the sealed test file that changed. */
 function sealGate(cwd: string, sealPath: string) {
   const sealFile = resolve(cwd, sealPath)
-  const verdict = checkSeal(existsSync(sealFile) ? readFileSync(sealFile, 'utf8') : undefined, file => {
-    const path = resolve(cwd, file)
-    return existsSync(path) ? readFileSync(path, 'utf8') : undefined
-  })
+  const verdict = checkSeal(
+    existsSync(sealFile) ? readFileSync(sealFile, 'utf8') : undefined,
+    file => {
+      const path = resolve(cwd, file)
+      return existsSync(path) ? readFileSync(path, 'utf8') : undefined
+    },
+  )
   if (verdict.status === 'ok') return verdict
   if (verdict.status === 'modified') throw new Error(`seal modified: ${verdict.file}`)
   throw new Error(`${verdict.status}${'reason' in verdict ? `: ${verdict.reason}` : ''}`)

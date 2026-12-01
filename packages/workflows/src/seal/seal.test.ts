@@ -4,8 +4,10 @@ import { checkSeal } from '.'
 const hash = (content: string) => createHash('sha256').update(content).digest('hex')
 const files: Record<string, string> = { 'a.test.ts': 'expect(1).toBe(2)\n', 'b.test.ts': 'x\n' }
 const seal = JSON.stringify(Object.fromEntries(Object.entries(files).map(([f, c]) => [f, hash(c)])))
-const read = (overrides: Record<string, string | undefined> = {}) => (file: string) =>
-  file in overrides ? overrides[file] : files[file]
+const read =
+  (overrides: Record<string, string | undefined> = {}) =>
+  (file: string) =>
+    file in overrides ? overrides[file] : files[file]
 
 describe('fix-tdd seal (#711 AC-4)', () => {
   it('passes when every sealed test file is byte-identical', () => {
