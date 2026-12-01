@@ -10,14 +10,12 @@ import { describe, expect, it, vi } from 'vitest'
 import openCodeIntermediate from './__fixtures__/opencode-intermediate-steps.jsonl?raw'
 import openCodeSuccess from './__fixtures__/opencode-success.jsonl?raw'
 import piSuccess from './__fixtures__/pi-success.jsonl?raw'
-import { acquireRunLock } from './run-lock'
 import { buildEngineArgs, spawnIteration, type SpawnIterationInput } from './spawn'
 import type { WorkflowHostDependencies } from './workflow-host'
 
 import {
   fenced,
   fs,
-  HEAD,
   hostProcess,
   IMPLEMENTED,
   installHostHarness,
@@ -27,11 +25,8 @@ import {
   project,
   QUICK,
   REGISTRY,
-  release,
-  REVIEWED,
   run,
   runDir,
-  skillOf,
   states,
   success,
   write,
@@ -314,13 +309,6 @@ steps:
     )
     expect(skills).toEqual(['inspect', 'fix', 'inspect', 'repair'])
     expect(states()['implement']).toBe('ok')
-  })
-
-  it('keeps the existing escalation when no supervisor is declared', async () => {
-    setup(false)
-    expect(await run(['quick'], { 'pair-process-implement': () => blocked })).toBe(0)
-    expect(launched).toHaveLength(1)
-    expect(states()['implement']).toBe('blocked')
   })
 
   it('#737 F-01: supervisor remote checks cannot reach the code host', async () => {
@@ -1918,9 +1906,7 @@ it.each(['saved origin', 'legacy origin', 'telemetry originally off', 'existing 
 )
 
 it.each([
-  ['opencode', undefined],
   ['pi', undefined],
-  ['claude', 'high'],
   ['codex', 'high'],
 ] as const)(
   '#704 F19: %s records only the effort its launcher can send',
@@ -2002,136 +1988,6 @@ it('#704 AC-4: quick retries a killed agent and records both diagnoses', async (
 })
 
 describe('telemetry, switched by flag (US-697 AC-5)', () => {
-  const telemetryFile = () => join(runDir(), 'telemetry.jsonl')
-
-  it('--telemetry records every step and the closing record in the run directory', async () => {
-    expect(await run(['quick'], OK, { telemetry: true })).toBe(0)
-    const records = fs
-      .readFileSync(telemetryFile())
-      .trimEnd()
-      .split('\n')
-      .map(line => JSON.parse(line) as unknown)
-    expect(records).toMatchObject([
-      { type: 'step', step: 'implement', host: 'pair-run', engine: 'claude', status: 'ok' },
-      { type: 'step', step: 'review', host: 'pair-run', engine: 'claude', status: 'ok' },
-      { type: 'run', run: 'quick-627', workflow: 'quick', card: '627', status: 'done', steps: 2 },
-    ])
-  })
-
-  it('records the usage the engine stream reports, as measured (AC-1, AC-3)', async () => {
-    // Claude's usage: fresh input is `input_tokens` plus the tokens written to the cache.
-    const usage = {
-      input_tokens: 100,
-      cache_creation_input_tokens: 20,
-      cache_read_input_tokens: 1000,
-      output_tokens: 10,
-    }
-    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
-      const result = skillOf(input.promptText) === 'pair-process-review' ? REVIEWED : IMPLEMENTED
-      input.onEvent?.({ type: 'result', subtype: 'success', result, usage })
-      return { outcome: 'success', detail: 'terminal event: success' }
-    }
-    expect(await run(['quick'], OK, { telemetry: true }, { runIteration })).toBe(0)
-    const [implement] = fs
-      .readFileSync(telemetryFile())
-      .trimEnd()
-      .split('\n')
-      .map(line => JSON.parse(line) as { tokens: unknown })
-    expect(implement?.tokens).toEqual({
-      read: { value: 120, source: 'measured' },
-      cached: { value: 1000, source: 'measured' },
-      written: { value: 10, source: 'measured' },
-    })
-  })
-
-  // The run is named after its directory, whatever the platform (darwin, linux) reports.
-  it.each(['darwin', 'linux'] as const)(
-    'names the run after its directory on platform %s',
-    async platform => {
-      const real = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor
-      Object.defineProperty(process, 'platform', { ...real, value: platform })
-      try {
-        expect(await run(['quick'], OK, { telemetry: true, runId: 'second' })).toBe(0)
-      } finally {
-        Object.defineProperty(process, 'platform', real)
-      }
-      const [first] = fs.readFileSync(join(runDir('second'), 'telemetry.jsonl')).split('\n')
-      expect(JSON.parse(first as string)).toMatchObject({ run: 'second', card: '627' })
-    },
-  )
-
-  it.each([
-    ['no flag', {}],
-    ['--no-telemetry', { telemetry: false }],
-  ])('writes no file with %s', async (_name, options) => {
-    expect(await run(['quick'], OK, options)).toBe(0)
-    expect(states()).toEqual({ implement: 'ok', review: 'ok' })
-    expect(fs.existsSync(telemetryFile())).toBe(false)
-  })
-
-  it('goes on when the file cannot be written, and says so once', async () => {
-    fs.mkdirSync(telemetryFile(), { recursive: true })
-    expect(await run(['quick'], OK, { telemetry: true })).toBe(0)
-    expect(states()).toEqual({ implement: 'ok', review: 'ok' })
-    expect(lines.filter(line => line.includes('telemetry was not written'))).toHaveLength(1)
-  })
-
-  it('#728 AC-3 F8: migrates a completed closed card only when its run lock is available', async () => {
-    const parked = () => fenced({ status: 'needs-decision', summary: 'waiting for a decision' })
-    await run(['quick'], { ...OK, 'pair-process-review': parked }, { telemetry: true })
-    await run(['quick'], OK, { telemetry: true })
-    const file = telemetryFile()
-    const current = fs.readFileSync(file)
-    const legacy = current.replace('"status":"needs-decision"', '"status":"needs-human"')
-    expect(legacy).not.toBe(current)
-    fs.writeFileSync(file, legacy)
-    const stateFile = join(runDir(), 'state.json')
-    const state = fs.readFileSync(stateFile)
-    const readCard = vi.fn(async () => 'closed' as const)
-    launched.length = 0
-
-    vi.mocked(acquireRunLock).mockReturnValueOnce({ kind: 'run-locked' })
-    expect(await run(['quick'], OK, {}, { readCard })).toBe(0)
-    expect(fs.readFileSync(file)).toBe(legacy)
-
-    release.mockClear()
-    vi.mocked(acquireRunLock).mockClear()
-    const rename = vi.spyOn(fs, 'rename')
-    expect(await run(['quick'], OK, {}, { readCard })).toBe(0)
-    expect(rename).toHaveBeenCalledExactlyOnceWith(`${file}.tmp`, file)
-    expect(vi.mocked(acquireRunLock)).toHaveBeenCalledExactlyOnceWith(runDir())
-    expect(vi.mocked(acquireRunLock)).toHaveBeenCalledBefore(rename)
-    expect(rename).toHaveBeenCalledBefore(release)
-    expect(fs.readFileSync(file)).toBe(current)
-    expect(fs.readFileSync(stateFile)).toBe(state)
-    expect(readCard).not.toHaveBeenCalled()
-    expect(launched).toHaveLength(0)
-  })
-
-  it('#728 AC-3 F3: resumes with unwritable legacy telemetry and warns once', async () => {
-    const parked = () => fenced({ status: 'needs-decision', summary: 'waiting for a decision' })
-    const options = { telemetry: true }
-    expect(await run(['quick'], { ...OK, 'pair-process-review': parked }, options)).toBe(0)
-    const file = telemetryFile()
-    const current = fs.readFileSync(file)
-    const legacy = current.replace('"status":"needs-decision"', '"status":"needs-human"')
-    fs.writeFileSync(file, legacy)
-    const writeFile = fs.writeFile.bind(fs)
-    const deny = vi.spyOn(fs, 'writeFile').mockImplementation(async (path, content) => {
-      if (path === `${file}.tmp`) throw new Error('EACCES: telemetry replacement')
-      await writeFile(path, content)
-    })
-
-    expect(await run(['quick'], OK, options)).toBe(0)
-    expect(states()).toEqual({ implement: 'ok', review: 'ok' })
-    expect(lines.filter(line => line.includes('EACCES: telemetry replacement'))).toHaveLength(1)
-    expect(fs.readFileSync(file)).toBe(legacy)
-
-    deny.mockRestore()
-    expect(await run(['quick'], OK, options, { readCard: async () => 'closed' })).toBe(0)
-    expect(fs.readFileSync(file)).toBe(current)
-  })
-
   it('#728 AC-3 F5: preserves state and telemetry modes under umask 077', async () => {
     const dir = disk.mkdtempSync(join(tmpdir(), 'pair-legacy-run-'))
     const text = `version: 1
@@ -2184,213 +2040,6 @@ steps:
       process.umask(previousUmask)
       disk.rmSync(dir, { recursive: true, force: true })
     }
-  })
-})
-
-// #752 AC2, AC3, AC5, AC7: exercise the shipped delivery through the CLI host.
-describe('delivery alignment host contract (#752)', () => {
-  const nextHead = 'b'.repeat(40)
-  const baseSha = 'c'.repeat(40)
-  const ref = 'refs/heads/feature/US-627-x'
-  const baseRef = 'refs/heads/main'
-
-  const setup = (envelope: Record<string, unknown>, publish = false, finalHead = nextHead) => {
-    const definition = disk.readFileSync(
-      join(process.cwd(), '../../.pair/adoption/tech/workflows/delivery.yaml'),
-    )
-    write('.pair/adoption/tech/workflows/delivery.yaml', definition)
-    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Host bridge')
-    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
-    write('.claude/skills/pair-capability-align-pr/SKILL.md', '# Align')
-    write(
-      '.pair/adoption/tech/way-of-working.md',
-      `### Custom Gate Registry
-
-| Order | Key | Gate | Command | Scope Key | Target | Required | Description |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | adopted | PR gate | \`check-pr\` | quality | pr | Yes | Project gate |
-`,
-    )
-    let head = HEAD
-    const calls: { action: string; data: Record<string, unknown> }[] = []
-    hostProcess.mockImplementation(async (bin, args) => {
-      if (bin === 'sh') return success()
-      if (bin === 'git') return success(args[0] === 'status' ? '' : head)
-      if (args[1] === 'workflow-cards')
-        return success(
-          JSON.stringify({
-            cards: [
-              {
-                id: '627',
-                title: 'Align a stale PR',
-                body: '',
-                labels: [],
-                boardState: 'Ready',
-                closed: false,
-              },
-            ],
-          }),
-        )
-
-      const [, action, , raw] = args
-      const data = JSON.parse(raw ?? '{}') as Record<string, unknown>
-      calls.push({ action: String(action), data })
-      const result: Record<string, unknown> = {
-        head,
-        ci: 'green',
-        'base-update': head === finalHead ? 'current' : 'required',
-        'approval-target': { pr: 12, head },
-        'approval-notice': {},
-        'approval-answers': data['flag']
-          ? [{ ...(data['flag'] as object), login: 'maintainer', channel: 'flag' }]
-          : [],
-        merge: { status: 'ok', summary: 'merged', merged: true, mergeCommit: head },
-        'pr-alignment': { pr: 12, ref, expectedHead: head, baseRef, baseSha, remote: 'origin' },
-      }
-      return success(JSON.stringify(result[String(action)] ?? {}))
-    })
-    const skills = {
-      ...OK,
-      'pair-process-review': () => REVIEWED.replaceAll(HEAD, head),
-      'pair-capability-align-pr': () => {
-        if (publish) head = nextHead
-        return fenced(envelope)
-      },
-    }
-    return {
-      calls,
-      skills,
-      setHead: (value: string) => {
-        head = value
-      },
-    }
-  }
-
-  it('passes authoritative refs and SHAs to alignment and revalidates the published head before merge', async () => {
-    const { skills, calls } = setup(
-      {
-        status: 'ok',
-        summary: 'published',
-        result: 'updated',
-        handoff: JSON.stringify({ status: 'updated', oldHead: HEAD, newHead: nextHead, baseSha }),
-      },
-      true,
-    )
-    expect(await run(['delivery'], skills), lines.join('\n')).toBe(0)
-    const align = launched.find(item => skillOf(item.promptText) === 'pair-capability-align-pr')!
-    const reviews = launched.filter(item => skillOf(item.promptText) === 'pair-process-review')
-    expect(reviews.map(item => item.promptText)).toEqual([
-      expect.stringContaining(HEAD),
-      expect.stringContaining(nextHead),
-    ])
-    expect(
-      calls.filter(call => call.action === 'ci').map(call => call.data['expectedHead']),
-    ).toEqual([HEAD, nextHead])
-    expect(await run(['delivery'], skills, { approve: '627' })).toBe(0)
-    expect(calls.find(call => call.action === 'merge')?.data).toMatchObject({
-      pr: 12,
-      head: nextHead,
-    })
-    for (const fact of [ref, HEAD, baseRef, baseSha]) expect(align.promptText).toContain(fact)
-  })
-
-  it('keeps fix and alignment allowances across head changes and resume', async () => {
-    const fixes = ['1', '2', 'd'].map(char => char.repeat(40))
-    const aligned = 'e'.repeat(40)
-    const final = 'f'.repeat(40)
-    const { calls, skills, setHead } = setup({}, false, final)
-    let current = HEAD
-    let reviews = 0
-    let alignments = 0
-    let fixCount = 0
-    const scripted = {
-      ...skills,
-      'pair-process-review': () => {
-        reviews++
-        if (reviews <= 3)
-          return fenced({
-            status: 'failed',
-            summary: 'Fix needed',
-            reason: 'blocking-findings',
-            verdict: 'changes-requested',
-            reportPath: '.pair/working/reviews/report.md',
-            reviewedHead: current,
-            findings: [
-              { id: 'F1', severity: 'Major', title: 'Regression', blocking: true, origin: 'new' },
-            ],
-          })
-        return REVIEWED.replaceAll(HEAD, current)
-      },
-      'pair-process-fix': () => {
-        current = fixes[fixCount++]!
-        setHead(current)
-        return fenced({ status: 'ok', summary: 'Fixed', head: current, resolutions: [] })
-      },
-      'pair-capability-align-pr': () => {
-        const oldHead = current
-        current = ++alignments === 1 ? aligned : final
-        setHead(current)
-        return fenced({
-          status: 'ok',
-          summary: 'Published',
-          result: 'updated',
-          handoff: JSON.stringify({ status: 'updated', oldHead, newHead: current, baseSha }),
-        })
-      },
-    }
-    expect(await run(['delivery'], scripted), lines.join('\n')).toBe(0)
-    expect(alignments).toBe(2)
-    expect(launched.filter(item => skillOf(item.promptText) === 'pair-process-fix')).toHaveLength(3)
-    expect(
-      launched
-        .filter(item => skillOf(item.promptText) === 'pair-process-review')
-        .map(item => item.promptText),
-    ).toEqual([HEAD, ...fixes, aligned, final].map(head => expect.stringContaining(head)))
-    expect(
-      calls.filter(call => call.action === 'ci').map(call => call.data['expectedHead']),
-    ).toEqual([fixes[2], aligned, final])
-    expect(await run(['delivery'], scripted, { approve: '627' })).toBe(0)
-    expect(calls.find(call => call.action === 'merge')?.data).toMatchObject({ pr: 12, head: final })
-    expect(alignments).toBe(2)
-  })
-
-  it.each([
-    ['malformed', { status: 'ok', summary: 'bad', result: 'updated', handoff: '{' }],
-    [
-      'contradictory status',
-      {
-        status: 'ok',
-        summary: 'bad',
-        result: 'updated',
-        handoff: JSON.stringify({ status: 'unchanged', oldHead: HEAD, newHead: nextHead, baseSha }),
-      },
-    ],
-    [
-      'missing base SHA',
-      {
-        status: 'ok',
-        summary: 'bad',
-        result: 'updated',
-        handoff: JSON.stringify({ status: 'updated', oldHead: HEAD, newHead: nextHead }),
-      },
-    ],
-    [
-      'wrong unchanged head',
-      {
-        status: 'ok',
-        summary: 'bad',
-        result: 'unchanged',
-        handoff: JSON.stringify({ status: 'unchanged', head: nextHead }),
-      },
-    ],
-  ])('stops before approval for %s alignment', async (_name, envelope) => {
-    const { skills, calls } = setup(envelope)
-    await run(['delivery'], skills)
-    expect(
-      JSON.parse(fs.readFileSync(join(runDir('delivery-627'), 'steps/align/result.json'))).reason,
-    ).toBe('invalid-result')
-    expect(calls.map(call => call.action)).not.toContain('approval-target')
-    expect(calls.map(call => call.action)).not.toContain('merge')
   })
 })
 
