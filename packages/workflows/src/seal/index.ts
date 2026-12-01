@@ -12,7 +12,7 @@ export type SealVerdict =
   | { status: 'seal-invalid'; reason: string }
   | { status: 'modified'; file: string }
 
-const sha256 = (content: string): string => createHash('sha256').update(content).digest('hex')
+const sha256 = (content: Uint8Array): string => createHash('sha256').update(content).digest('hex')
 
 function parseSeal(text: string): Seal | string {
   let parsed: unknown
@@ -34,7 +34,7 @@ function parseSeal(text: string): Seal | string {
  */
 export function checkSeal(
   sealText: string | undefined,
-  read: (file: string) => string | undefined,
+  read: (file: string) => Uint8Array | undefined,
 ): SealVerdict {
   if (sealText === undefined) return { status: 'seal-missing' }
   const seal = parseSeal(sealText)

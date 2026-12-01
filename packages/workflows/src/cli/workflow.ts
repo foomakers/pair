@@ -159,7 +159,7 @@ function sealGate(cwd: string, sealPath: string) {
     existsSync(sealFile) ? readFileSync(sealFile, 'utf8') : undefined,
     file => {
       const path = resolve(cwd, file)
-      return existsSync(path) ? readFileSync(path, 'utf8') : undefined
+      return existsSync(path) ? readFileSync(path) : undefined
     },
   )
   if (verdict.status === 'ok') return verdict
