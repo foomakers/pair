@@ -1031,6 +1031,8 @@ test('#694 DR-2 rejects static-only namespace classes and accepts module exports
   const cwd = workspace(t, 'apps/pair-cli/.oxlintrc.json')
   writeFileSync(join(cwd, 'bad.ts'), 'export class Paths {\n  static join(a: string, b: string) {\n    return a + b\n  }\n}\n')
   writeFileSync(join(cwd, 'good-module.ts'), 'export function join(a: string, b: string) {\n  return a + b\n}\n')
+  mkdirSync(join(cwd, 'dist'))
+  writeFileSync(join(cwd, 'dist/out-of-scope.ts'), 'export class Paths {\n  static join() {}\n}\n')
   writeFileSync(join(cwd, 'good-class.ts'), 'export class Counter {\n  count = 0\n  static create() {\n    return new Counter()\n  }\n}\n')
   const { diagnostics, status } = lint(cwd, '--workspace')
   assert.equal(status, 1)
