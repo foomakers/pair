@@ -420,7 +420,6 @@ describe('createPackageZip - error handling', () => {
   })
 })
 
-
 /**
  * US-396: a released KB has to carry its OWN registry declaration, or the prefix it
  * declares applies from a directory/git source but silently not from the release ZIP —

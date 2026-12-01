@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import {
-  fileSystemService,
-} from '@pair/content-ops'
+import { fileSystemService } from '@pair/content-ops'
 import { handleKbInfoCommand } from './handler'
 import { createPackageZip } from '../package/zip-creator'
 import type { ManifestMetadata } from '../package/metadata'
