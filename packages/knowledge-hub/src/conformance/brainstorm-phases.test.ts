@@ -683,8 +683,8 @@ describe('brainstorm — catalog registration (#230)', () => {
       expect(wow).toContain('52 skills')
     })
 
-    it(`${label} getting-started states 50 Agent Skills (11 process + 37 capability + 3 workflow + 1 navigator)`, () => {
-      expect(gettingStarted).toContain('50 Agent Skills')
+    it(`${label} getting-started states 52 Agent Skills (11 process + 37 capability + 3 workflow + 1 navigator)`, () => {
+      expect(gettingStarted).toContain('52 Agent Skills')
       expect(gettingStarted).toContain('(11 process + 37 capability + 3 workflow + 1 navigator)')
     })
   }

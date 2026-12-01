@@ -45,7 +45,11 @@ const validateAdopted = (root: string, path: string) =>
 const errorsOf = (root: string) => validateAdopted(root, QUICK).errors
 
 const workflowFiles = (root: string) =>
-  fs.readdirSync(join(root, WORKFLOWS)).filter(file => file.isFile() && file.name.endsWith('.yaml'))
+  fs
+    .readdirSync(join(root, WORKFLOWS))
+    .filter(file => file.isFile() && file.name.endsWith('.yaml'))
+    // fix-tdd is an include fragment (`uses: fix-tdd`, #711): its inputs come from the including workflow, its seal gate is a command
+    .filter(file => file.name !== 'fix-tdd.yaml')
 
 const agentResult = (payload: StepResult) => `\`\`\`json\n${JSON.stringify(payload)}\n\`\`\``
 
