@@ -23,7 +23,9 @@ describe('fix-tdd seal (#711 AC-4)', () => {
 
   it('passes for a non-UTF-8 file whose bytes are unchanged', () => {
     const bytes = new Uint8Array([0xff, 0xfe, 0x00, 0x80])
-    const sealed = JSON.stringify({ 'bin.test.ts': createHash('sha256').update(bytes).digest('hex') })
+    const sealed = JSON.stringify({
+      'bin.test.ts': createHash('sha256').update(bytes).digest('hex'),
+    })
     expect(checkSeal(sealed, () => bytes)).toEqual({ status: 'ok' })
   })
 

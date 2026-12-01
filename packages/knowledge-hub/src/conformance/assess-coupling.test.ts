@@ -164,7 +164,7 @@ describe('assess-coupling catalog registration (#263)', () => {
     it(`${label} next catalog lists assess-coupling and states 37 capability / 50 total`, () => {
       expect(next).toMatch(/assess-coupling/)
       expect(next).toContain('37 capability')
-      expect(next).toContain('50 skills')
+      expect(next).toContain('52 skills')
     })
 
     it(`${label} skills-guide lists assess-coupling and states 37 capability / 50 total`, () => {

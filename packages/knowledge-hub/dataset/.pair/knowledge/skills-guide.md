@@ -16,9 +16,9 @@ Run `/next` at the start of every session. It reads project adoption files and P
 |------|-------|---------|
 | **Process** | 11 | Lifecycle phases — orchestrate capability skills |
 | **Capability** | 37 | Atomic units — perform a single focused operation |
-| **Workflow** | 1 | Run a named YAML workflow inside the current session |
+| **Workflow** | 3 | Run a named YAML workflow inside the current session |
 
-Process skills compose capability skills. Capability skills are independently invocable. Total: 50 (11 process + 37 capability + 1 workflow + 1 navigator).
+Process skills compose capability skills. Capability skills are independently invocable. Total: 50 (11 process + 37 capability + 3 workflow + 1 navigator).
 
 ## Full Catalog
 
@@ -147,7 +147,7 @@ Analyze + **report only** — never block, propose no adoption decision (verb: `
 |-------|-------|
 | `/supervise` | Diagnose a blocked workflow and respond through supervisor MCP tools |
 
-### Workflow Skills (1)
+### Workflow Skills (3)
 
 Use the workflow skill to run or resume a named YAML workflow from an interactive session.
 

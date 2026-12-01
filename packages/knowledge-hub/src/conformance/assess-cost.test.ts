@@ -497,7 +497,7 @@ describe('assess-cost catalog registration (#226)', () => {
     it(`${label} next catalog lists assess-cost and states 37 capability / 50 total`, () => {
       expect(next).toMatch(/assess-cost/)
       expect(next).toContain('37 capability')
-      expect(next).toContain('50 skills')
+      expect(next).toContain('52 skills')
     })
 
     it(`${label} skills-guide lists assess-cost and states 37 capability / 50 total`, () => {
