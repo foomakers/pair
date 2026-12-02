@@ -46,7 +46,7 @@ const CP5 = join(ROOT, 'qa/release-validation/CP5-website-docs-completeness.md')
 const SUITE_README = join(ROOT, 'qa/release-validation/README.md')
 const DOCS_PAGE = join(ROOT, 'apps/website/content/docs/integrations/web-cloud-environments.mdx')
 const DOCS_META = join(ROOT, 'apps/website/content/docs/integrations/meta.json')
-const E2E = join(ROOT, 'apps/website/e2e/docs.e2e.test.ts')
+const E2E = join(ROOT, 'apps/website/app/docs/docs.e2e.test.ts')
 
 const DOCS_SLUG = 'web-cloud-environments'
 const DOCS_URL = `/docs/integrations/${DOCS_SLUG}`
@@ -578,7 +578,7 @@ describe("turbo.json keeps each package's #test / #test:coverage inputs in sync"
           // this package, so without this entry the guard replays a cached PASS over dead advice.
           '$TURBO_ROOT$/package.json',
           '$TURBO_ROOT$/apps/website/content/docs/**',
-          '$TURBO_ROOT$/apps/website/e2e/docs.e2e.test.ts',
+          '$TURBO_ROOT$/apps/website/app/docs/docs.e2e.test.ts',
           '$TURBO_ROOT$/qa/**',
           '$TURBO_ROOT$/.github/workflows/**',
           '$TURBO_ROOT$/scripts/**',

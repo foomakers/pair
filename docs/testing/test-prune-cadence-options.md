@@ -37,7 +37,7 @@ Caveats, kept with the numbers:
 
 - Load was not controlled. Other processes ran on the machine: load average was 11–12 during the `apps/website`, `packages/brand`, `packages/content-ops`, `packages/knowledge-hub` runs and the first `apps/pair-cli` run, and 2.7–4.4 for the rest.
 - `apps/pair-cli`: one test failed in runs 1 and 2 and passed in run 3 (`card-entry-r2.test.ts`, `R22-W1`).
-- `scripts`: two tests in `scripts/smoke-tests/lib/run-card-omission.test.js` failed in all three runs. Wall time of that suite includes those failures.
+- `scripts`: two tests in `scripts/smoke-tests/lib/contracts/run-card-omission.test.js` failed in all three runs. Wall time of that suite includes those failures.
 - `packages/knowledge-hub` skipped 2 tests and `packages/dev-tools` skipped 1.
 - Three runs per suite; a median of three is a sample, not a distribution.
 

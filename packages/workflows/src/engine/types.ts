@@ -1,0 +1,327 @@
+import { type FaultAttempt } from '../diagnosis'
+import {
+  type CardState,
+  type ContextMode,
+  type EscalationRule,
+  type KindName,
+  type PromptPosition,
+  type ResolvedAssignment,
+  type Step,
+  type Workflow,
+} from '../grammar'
+import { type StepResult, type StepStatus } from '../kinds'
+import { type CardFacts, type Filter } from '../select'
+import type { WatchEvent } from './watch'
+
+/**
+ * The disk, as the engine needs it: the run directory and nothing else. A structural subset of the
+ * host's file-system service, so the package imports no `fs` and a test passes an in-memory one.
+ */
+export interface RunFiles {
+  existsSync(path: string): boolean
+  readFileSync(path: string): string
+  writeFile(path: string, content: string): Promise<void>
+  mkdir(path: string, options?: { recursive?: boolean }): Promise<void>
+  rename(from: string, to: string): Promise<void>
+  statSync?(path: string): { mode: number }
+  chmod?(path: string, mode: number): Promise<void>
+  unlink?(path: string): Promise<void>
+}
+
+/** One run: `.pair/working/runs/<run-id>/` of the main checkout. */
+export interface RunDirectory {
+  readonly files: RunFiles
+  readonly dir: string
+  /** Observes explicit escalation and loop exhaustion after the engine saves the outcome. */
+  readonly observeOutcome?: (outcome: EngineOutcome) => void
+  readonly evaluateUntil?: UntilEvaluator
+  readonly supervise?: (event: SupervisorEvent) => Promise<unknown>
+  /** Observes step lifecycle for a watching supervisor. */
+  readonly emit?: (event: WatchEvent) => void
+  /** Watch mode: a directive the watcher sent without a block, applied at the next step outcome. */
+  readonly takeProactive?: () => Promise<unknown>
+}
+
+export interface SupervisorEvent {
+  readonly event: string
+  readonly run: {
+    readonly id: string
+    readonly workflow: string
+    readonly card: string
+    readonly step: string
+    readonly attempt: number
+    readonly round?: number
+  }
+  readonly diagnosis: StepResult
+  readonly answer?: string
+  readonly history: readonly unknown[]
+}
+
+export const STATE_SCHEMA_VERSION = 1
+export const STATE_FILE = 'state.json'
+export const FROZEN_WORKFLOW = 'workflow.yaml'
+/** The run's effective configuration, frozen at start (replaced only by `--reconfigure`). */
+export const FROZEN_CONFIGURATION = 'configuration.yaml'
+/** The run's telemetry, when it is on: written by `../telemetry`, archived with the run. */
+export const TELEMETRY_FILE = 'telemetry.jsonl'
+
+/** `skipped`: the step's `when` did not match when it was about to start; it produces no outputs. */
+export type StepState = 'pending' | 'running' | 'skipped' | 'exhausted' | StepStatus
+export type RunState = 'running' | 'done' | 'failed' | 'parked'
+export type RunHost = 'pair-run' | 'session' | 'claude-workflow'
+/** A held card ends the current invocation while the stored run remains resumable. */
+export type RunEndStatus = Exclude<RunState, 'running'> | 'skipped'
+
+export type EngineOutcome = {
+  readonly id: string
+  readonly summary: string
+} & (
+  | {
+      readonly status: Exclude<StepStatus, 'ok'>
+      readonly rule: EscalationRule
+      readonly round?: number
+      readonly reason?: string
+    }
+  | {
+      readonly status: 'exhausted'
+      readonly round: number
+      readonly rule?: EscalationRule
+      readonly reason: 'loop-max' | 'loop-condition'
+    }
+)
+
+export interface StepExecutionIdentity {
+  readonly host?: RunHost | undefined
+  readonly model?: string | undefined
+  readonly engine?: string | undefined
+  readonly sessionId?: string | undefined
+  /** In-session handles are usable only by the lease that recorded them. */
+  readonly sessionLeaseHash?: string | undefined
+}
+
+export const executionOf = ({
+  host,
+  model,
+  engine,
+  sessionId,
+  sessionLeaseHash,
+}: StepExecutionIdentity) => ({
+  ...(host !== undefined && { host }),
+  ...(model !== undefined && { model }),
+  ...(engine !== undefined && { engine }),
+  ...(sessionId !== undefined && { sessionId }),
+  ...(sessionLeaseHash !== undefined && { sessionLeaseHash }),
+})
+
+export interface StepRecord extends StepExecutionIdentity {
+  readonly state: StepState
+  readonly findingCounts?: FindingCounts
+  readonly interrupted?: true
+  readonly contextFallback?: string
+  readonly round?: number
+  /** How many times the step was launched in this run. */
+  readonly executions?: number
+  readonly attempts?: readonly FaultAttempt[]
+  /** Process retries still available for this running or interrupted execution. */
+  readonly remainingRetries?: number
+  readonly summary?: string
+  readonly reason?: string
+  readonly detail?: string
+  readonly outputs?: Readonly<Record<string, unknown>>
+  /** A confirmed result waiting for the host's Ready transition. */
+  readonly pendingSuccess?: StepResult
+  /** Selection status before a Ready transition whose staged result became stale. */
+  readonly retryBoardStatus?: string
+  readonly supervisorPrompt?: string
+}
+
+export interface FindingCounts {
+  readonly open: number
+  readonly blockingOpen?: number
+  readonly resolved: number
+  readonly new: number
+}
+
+/** `state.json`: the only source for `next`. */
+export interface RunStateFile {
+  readonly schemaVersion: typeof STATE_SCHEMA_VERSION
+  readonly workflow: { readonly name: string; readonly hash: string }
+  readonly card: string
+  readonly fanoutChild?: string
+  /** Labels used for configuration selection when this run started. */
+  readonly cardLabels?: readonly string[]
+  /** Allocated before the first escalation comment and preserved on resume. */
+  readonly instanceId?: string
+  /** Present when the run froze a configuration; `override` is the `--config-override` applied, as given. */
+  readonly configuration?: { readonly hash: string; readonly override?: unknown } | undefined
+  readonly steps: Readonly<Record<string, StepRecord>>
+  readonly findingCounts?: Readonly<Record<string, Readonly<Record<number, FindingCounts>>>>
+  readonly loops?: Readonly<Record<string, LoopRecord>>
+  readonly latest?: Readonly<Record<string, unknown>>
+  readonly replay?: StepReplay
+  readonly returns?: Readonly<Record<string, number>>
+  readonly unchangedReturns?: Readonly<Record<string, boolean>>
+  readonly prRisk?: { readonly pr: number; readonly head: string; readonly tier: string }
+}
+
+export function executionHistory(previous?: StepRecord) {
+  const { executions, attempts } = previous ?? {}
+  return {
+    ...(executions !== undefined && { executions }),
+    ...(attempts !== undefined && { attempts }),
+  }
+}
+
+export interface LoopRecord {
+  readonly round: number
+  readonly max: number
+  readonly exhausted?: boolean
+  readonly validationReturn?: boolean
+  readonly fixLaunches?: number
+  readonly grants?: readonly { readonly rounds: number; readonly by: string; readonly at: string }[]
+  readonly untilResult?: Readonly<Record<string, unknown>>
+  readonly untilHistory?: readonly LoopObservation[]
+  readonly untilHistoryOffset?: number
+  /** The last completed child survives resets of the current round's step records. */
+  readonly lastChild?: StepExecutionIdentity & { readonly id: string; readonly round: number }
+}
+
+/** A step ready to launch: the skill, its options and the inputs it receives. */
+export interface StepLaunch {
+  readonly id: string
+  readonly kind: KindName
+  /** Cards emitted by an earlier step when this step is a fan-out. */
+  readonly each?: { readonly cards: readonly string[]; readonly steps?: readonly string[] }
+  readonly uses: string
+  readonly args?: Readonly<Record<string, string>>
+  /** Resolved by `next`; a caller constructing a launch can omit it for an ordinary step. */
+  readonly interactive?: boolean
+  readonly context?: ContextMode
+  readonly prompt?: string
+  readonly promptAt?: PromptPosition
+  readonly handoff?: string
+  readonly previousAgent?: StepExecutionIdentity
+  readonly interrupted?: true
+  readonly with: Readonly<Record<string, unknown>>
+  readonly assignment?: ResolvedAssignment
+  /** Validation the host runs after the step ends `ok`. */
+  readonly gates?: readonly string[]
+  readonly inputs: Readonly<Record<string, unknown>>
+  readonly timeoutMinutes?: number
+  readonly retries?: number
+  readonly riskFloor?: string
+  /** The number of this execution of the step in the run: 1 the first time. */
+  readonly attempt: number
+  readonly round?: number
+  readonly startState?: CardState
+  readonly confirmState?: CardState
+  readonly pendingSuccess?: StepResult
+  readonly exhaustedFault?: FaultAttempt
+  readonly retryBoardStatus?: string
+
+  /** Distinguishes a replay from earlier executions that used the same inputs. */
+  readonly replayAttempt?: number
+}
+
+/** Who a run is: its id (the name of its directory), its workflow and its card. */
+export interface RunIdentity {
+  readonly run: string
+  readonly workflow: string
+  readonly card: string
+}
+
+/** Refresh inputs at a step boundary without rerunning the completed prefix. */
+export interface StepReplay {
+  readonly from: string
+  readonly inputs: Readonly<Record<string, unknown>>
+}
+
+export interface StartOptions {
+  readonly card: string
+  readonly cardLabels?: readonly string[]
+  /** Archive what the run directory holds and start over. */
+  readonly restart?: boolean
+  /** The clock, for the name of the archive. */
+  readonly now?: Date
+  /** The effective configuration (already validated) the run freezes; `override` is recorded in `state.json`. */
+  readonly configuration?: { readonly text: string; readonly override?: unknown }
+  /** Replace the frozen configuration with `configuration`; steps already `ok` stay `ok`. */
+  readonly reconfigure?: boolean
+  readonly moreRounds?: number
+  readonly requestedBy?: string
+  readonly replay?: StepReplay
+  /** Check the steps a resume would reopen before saving their new state. */
+  readonly checkResume?: (state: RunStateFile, workflow: Workflow) => void | Promise<void>
+}
+
+export interface Started {
+  /** `complete`: every step is already `ok`; nothing will run. */
+  readonly status: 'started' | 'resumed' | 'complete' | 'parked' | 'failed'
+  readonly warnings: readonly string[]
+  /** A telemetry replacement failed. A host can report it once for the whole launch. */
+  readonly telemetryWarning?: string
+}
+
+export type Halt = 'failed' | 'parked'
+
+export type ReadCardFacts = (filter: Filter) => Promise<CardFacts>
+export type LaunchCheck = (launch: StepLaunch) => Promise<string | undefined>
+export type LaunchControl = {
+  check?: LaunchCheck | undefined
+  approval?: string | undefined
+  /** Steps this process launched and has not yet recorded: never returned again by `next`. */
+  inFlight?: Iterable<string> | undefined
+}
+export type LaunchContext = LaunchControl & { state: RunStateFile }
+
+export interface NextLaunch {
+  readonly ready: readonly StepLaunch[]
+  readonly run: RunState
+  readonly held?: SkippedStep & { readonly summary: string }
+}
+
+/** A step the run passed over because its `when` did not match. */
+export interface SkippedStep {
+  readonly id: string
+  readonly kind: KindName
+}
+
+export type ContextSource = StepExecutionIdentity & Pick<Step, 'id' | 'kind'> & { round?: number }
+
+export interface Advance {
+  readonly state: RunStateFile
+  readonly outer: Step
+  readonly child: Step
+  readonly status: StepStatus
+  readonly outputs: Record<string, unknown>
+}
+export interface Progress {
+  steps: Record<string, StepRecord>
+  loops: RunStateFile['loops']
+  exhaustion?: Extract<EngineOutcome, { status: 'exhausted' }>
+}
+
+export interface LoopObservation {
+  readonly round: number
+  readonly status: StepStatus
+  readonly outputs: Readonly<Record<string, unknown>>
+}
+
+export interface LoopPromptContext {
+  readonly prompt: string
+  readonly current: LoopObservation
+  readonly history: readonly LoopObservation[]
+  readonly inputs: Readonly<Record<string, unknown>>
+}
+
+export type UntilEvaluator = (context: LoopPromptContext) => Promise<boolean>
+
+export type RecordOptions = StepExecutionIdentity & {
+  readonly output?: string | undefined
+  readonly prRiskTier?: string | undefined
+  readonly readPrRiskTier?: ((loopCompleted: boolean) => Promise<string | undefined>) | undefined
+  readonly invalidatePendingSuccess?: boolean | undefined
+  readonly evaluateUntil?: UntilEvaluator
+  readonly attempt?: number | undefined
+  readonly recoveredDirective?: unknown
+}

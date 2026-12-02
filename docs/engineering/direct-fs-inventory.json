@@ -1,14 +1,14 @@
 {
   "base": "a453ad7f5996d73d87b8bd61c78b16dd43c26e2b",
   "scanned": 1087,
-  "files": 192,
+  "files": 183,
   "distinctContents": 262,
   "dispositionCounts": {
     "standalone-script": 32,
     "type-contract": 13,
-    "os-guarantee": 35,
-    "in-flight-churn": 26,
-    "repo-contract": 87,
+    "os-guarantee": 32,
+    "in-flight-churn": 19,
+    "repo-contract": 86,
     "boundary-adapter": 1
   },
   "limits": [
@@ -37,27 +37,8 @@
       "testCategory": "package-build"
     },
     {
-      "path": "apps/pair-cli/src/commands/package/link-rewriter.test.ts",
-      "hash": "140055e2a9537924ef833463cf926906b1f638eaff458a0f073d5a3a3c82b315",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "type-contract",
-      "producer": "apps/pair-cli/src/commands/package/link-rewriter.test.ts",
-      "sourceSymbols": ["fs"],
-      "observedOperations": ["readFile", "writeFile"],
-      "operationConsumer": "The Node fs namespace supplies only Dirent assertions for the injected service; it performs no Node fs call.",
-      "reason": "The Node fs namespace supplies only Dirent assertions for the injected service; it performs no Node fs call.",
-      "decision": "Keep the type contract, make the import type-only during the CLI wave.",
-      "testCategory": "typecheck"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/package/round-trip.integration.test.ts",
-      "hash": "75b4a4c059f2d99efdaa8739af6cf6c2889946c25a4deecc5107b2ef09e252f1",
+      "path": "apps/pair-cli/src/commands/package/contracts/round-trip.integration.test.ts",
+      "hash": "faff8ca77bedf7eb80ff62da4af7692e673d382bf04e9c233e7ddaa17a5dd12a",
       "dependencies": [
         {
           "form": "import",
@@ -66,7 +47,7 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/commands/package/round-trip.integration.test.ts",
+      "producer": "apps/pair-cli/src/commands/package/contracts/round-trip.integration.test.ts",
       "sourceSymbols": [
         "copyFileSync",
         "existsSync",
@@ -87,6 +68,25 @@
       "reason": "Installs the shipped dataset, packages it, verifies it, and reinstalls it in real temporary projects.",
       "decision": "Keep the distribution and archive round-trip as an isolated real-OS integration test.",
       "testCategory": "distribution-integration"
+    },
+    {
+      "path": "apps/pair-cli/src/commands/package/link-rewriter.test.ts",
+      "hash": "140055e2a9537924ef833463cf926906b1f638eaff458a0f073d5a3a3c82b315",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "type-contract",
+      "producer": "apps/pair-cli/src/commands/package/link-rewriter.test.ts",
+      "sourceSymbols": ["fs"],
+      "observedOperations": ["readFile", "writeFile"],
+      "operationConsumer": "The Node fs namespace supplies only Dirent assertions for the injected service; it performs no Node fs call.",
+      "reason": "The Node fs namespace supplies only Dirent assertions for the injected service; it performs no Node fs call.",
+      "decision": "Keep the type contract, make the import type-only during the CLI wave.",
+      "testCategory": "typecheck"
     },
     {
       "path": "apps/pair-cli/src/commands/run/__fixtures__/cards-cross-completion.cjs",
@@ -185,22 +185,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/card-read-pm-agnostic.integration.test.ts",
-      "hash": "6538e1d2652e03331993bb752f036bd50a2d5f51a524e31a70bc9d671ab32942",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/card-read-pm-agnostic.integration.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
       "path": "apps/pair-cli/src/commands/run/card-readiness.ts",
       "hash": "03b7d4309b2f46ec9a84585b480e566fb24b9ccfc9a4495f8a44c078b42744a0",
       "dependencies": [
@@ -217,40 +201,8 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/codex-agent-message.test.ts",
-      "hash": "4654aac929b6024151997310a7fe0ac0d8fea9ef72d9072f277e763169419e2b",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/codex-agent-message.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/codex-live-reader.test.ts",
-      "hash": "91b4829b089c3cea4ceeb5c1edd1d1cc7719b4baa47c7738d5f70d1ff91d1ae0",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/codex-live-reader.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/control-state-authority.test.ts",
-      "hash": "acefdb4bf18026ef29a6939e30179b9f08a6d17a1ce8b9fae89429a4121560eb",
+      "path": "apps/pair-cli/src/commands/run/contracts/control-state-authority.test.ts",
+      "hash": "0fc2f38c114fdd3b587623fbb915e261dffd91cc626852b5e7ab94a11e220af0",
       "dependencies": [
         {
           "form": "import",
@@ -259,30 +211,78 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/control-state-authority.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/contracts/control-state-authority.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/control-state-distribution.integration.test.ts",
-      "hash": "c418a180a337e18a8e2f9462f0a66af5be8e36e96d95e1ea17dc71e090665f0d",
+      "path": "apps/pair-cli/src/commands/run/contracts/control-state-distribution.integration.test.ts",
+      "hash": "936b7947cc2f7ab8b08bee60cd685607ed6f8e339350e25a4822e495bbcdd097",
       "dependencies": [
         {
           "form": "import",
           "specifier": "fs",
-          "line": 1
+          "line": 9
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/control-state-distribution.integration.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/contracts/control-state-distribution.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/run/interrupt-group.integration.test.ts",
-      "hash": "111cf5eb0bbfa1717630f82cbec367e20399a7f73f6f170f69c519a285c416ab",
+      "path": "apps/pair-cli/src/commands/run/contracts/host-pm-recovery.integration.test.ts",
+      "hash": "dcc139cd84080264e4761b5fe427e6eca83bbba1089ab6cd74d31ed012a6e027",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 3
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "apps/pair-cli/src/commands/run/contracts/host-pm-recovery.integration.test.ts",
+      "reason": "Real process boundary: sh/curl executable fixture for host transport recovery",
+      "decision": "Keep isolated integration test; module twin uses a fake transport",
+      "testCategory": "real-process"
+    },
+    {
+      "path": "apps/pair-cli/src/commands/run/contracts/host-pm-recovery.test.ts",
+      "hash": "c07765340bec63324c769e0ec94bf591188ae9924e9f6faa8155f0e238e0e603",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "apps/pair-cli/src/commands/run/contracts/host-pm-recovery.test.ts",
+      "reason": "Fakes the adapter temp-body fs calls in the module lane",
+      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
+      "testCategory": "root import guard"
+    },
+    {
+      "path": "apps/pair-cli/src/commands/run/contracts/profile-caveat-docs.test.ts",
+      "hash": "0ab92b4d301648c9588d7a34f1d7d8e984b003b7c54ec972138cdd3e0ac3ee38",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "in-flight-churn",
+      "producer": "apps/pair-cli/src/commands/run/contracts/profile-caveat-docs.test.ts",
+      "reason": "in-flight-churn",
+      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
+      "testCategory": "root import guard"
+    },
+    {
+      "path": "apps/pair-cli/src/commands/run/contracts/run-docs-parity.test.ts",
+      "hash": "fec21a73d41c9a10552f36932e67bcaf4a417b35656e7d6000376e211352cc15",
       "dependencies": [
         {
           "form": "import",
@@ -291,7 +291,23 @@
         }
       ],
       "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/interrupt-group.integration.test.ts",
+      "producer": "apps/pair-cli/src/commands/run/contracts/run-docs-parity.test.ts",
+      "reason": "in-flight-churn",
+      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
+      "testCategory": "root import guard"
+    },
+    {
+      "path": "apps/pair-cli/src/commands/run/interrupt.integration.test.ts",
+      "hash": "3d27b068475b2f074cabd7cf12e309dd52fda18d1367ded671719e74a6810c38",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "in-flight-churn",
+      "producer": "apps/pair-cli/src/commands/run/interrupt.integration.test.ts",
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
@@ -319,54 +335,6 @@
       "reason": "Resolves the main checkout from a worktree and runs its setup command; git layout and process launch require the OS.",
       "decision": "Moved unchanged from the removed delivery-cycle run-context (#710).",
       "testCategory": "real-process"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/profile-caveat-docs.test.ts",
-      "hash": "9de5548b5ce75908ef9c103eeea29a5fd252199d7f42a972b189d7917b325aa8",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/profile-caveat-docs.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/run-docs-parity.test.ts",
-      "hash": "3f55f773a246b59c4d271838bea532cc961f8663572c2658b73adbad70e37290",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/run-docs-parity.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/run-events-claude-live.test.ts",
-      "hash": "f66f41c4f3dfe3d87ee456ed8ad7ecb806c34fa9f1a27767dcdf1d9190b78123",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/run-events-claude-live.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
     },
     {
       "path": "apps/pair-cli/src/commands/run/run-events.test.ts",
@@ -399,63 +367,6 @@
       "reason": "in-flight-churn",
       "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
       "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/spawn-codex-home-relative.integration.test.ts",
-      "hash": "08dcf90eb1b7a97ef8e97e845ed71f17b2a96294c3871f24114c17aa7378017b",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/spawn-codex-home-relative.integration.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/spawn-idle-guards.integration.test.ts",
-      "hash": "b375b38e40ae54ffd69d2c3b0a5490bf406933f197a5ca70bdbed90c33000de6",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/spawn-idle-guards.integration.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/spawn-reap.integration.test.ts",
-      "hash": "16f4b8fc04f0a304d41902f3eec79881bab671ee408c6583beb4e892460dd12d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "in-flight-churn",
-      "producer": "apps/pair-cli/src/commands/run/spawn-reap.integration.test.ts",
-      "reason": "in-flight-churn",
-      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/spawn-transport.integration.test.ts",
-      "dependencies": [],
-      "reason": "File is in the declared Scope Limit zone being rewritten by in-flight cards.",
-      "decision": "Registered, not migrated here (issue #621 Scope Limit).",
-      "testCategory": "root-guard",
-      "disposition": "in-flight-churn",
-      "hash": "e4fcca575d219fb923b1a4ec364305657f17243201cc070c2a1c494bc6a85251"
     },
     {
       "path": "apps/pair-cli/src/commands/run/spawn.integration.test.ts",
@@ -506,8 +417,24 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "apps/pair-cli/src/commands/tokens/tokens.acceptance.integration.test.ts",
-      "hash": "a86740784029a335e25c3028da62972789c281224b366338bb3b2754f6c88a5b",
+      "path": "apps/pair-cli/src/commands/run/workflow-selection.integration.test.ts",
+      "hash": "667b5d47855a2d58745bfe6ba75a2c4e387cb40bcf6aed246ca10f18bdaa755e",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "in-flight-churn",
+      "producer": "apps/pair-cli/src/commands/run/workflow-selection.integration.test.ts",
+      "reason": "in-flight-churn",
+      "decision": "Retain this exact path under the story Scope Limit while concurrent delivery-cycle changes land; the root guard must reject any new unlisted path and any stale entry.",
+      "testCategory": "root import guard"
+    },
+    {
+      "path": "apps/pair-cli/src/commands/tokens/tokens.integration.test.ts",
+      "hash": "743f80248c019d4a9140dc5bcacb2c0d3f088ed94bfb71a02f974b696bccc32b",
       "dependencies": [
         {
           "form": "import",
@@ -516,64 +443,13 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/commands/tokens/tokens.acceptance.integration.test.ts",
+      "producer": "apps/pair-cli/src/commands/tokens/tokens.integration.test.ts",
       "sourceSymbols": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
       "observedOperations": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
       "operationConsumer": "Runs the compiled tokens CLI as a child process over temporary corpus and baseline files.",
       "reason": "Runs the compiled tokens CLI as a child process over temporary corpus and baseline files.",
       "decision": "Retain real process and file interoperability in isolated temporary directories.",
       "testCategory": "installed-cli-integration"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/tokens/tokens.pipe.integration.test.ts",
-      "hash": "35960543b8156a9a0700780744bb2758ee152a572830394a820f017319ccd07a",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 3
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/commands/tokens/tokens.pipe.integration.test.ts",
-      "sourceSymbols": [
-        "closeSync",
-        "mkdirSync",
-        "mkdtempSync",
-        "openSync",
-        "readFileSync",
-        "rmSync",
-        "writeFileSync"
-      ],
-      "observedOperations": [
-        "closeSync",
-        "mkdirSync",
-        "mkdtempSync",
-        "openSync",
-        "readFileSync",
-        "rmSync",
-        "writeFileSync"
-      ],
-      "operationConsumer": "The test opens a real file descriptor and pipes child-process stdout into it; this is process and descriptor interoperability.",
-      "reason": "The test opens a real file descriptor and pipes child-process stdout into it; this is process and descriptor interoperability.",
-      "decision": "Keep an isolated temp-directory process witness with cleanup.",
-      "testCategory": "real-process"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/host-pm-recovery.integration.test.ts",
-      "hash": "c3e73fcf81c62f6e941c85d29eeac08e951fd141ab0a11113c4c1f7c6c9b1613",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 3
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/commands/run/host-pm-recovery.integration.test.ts",
-      "reason": "Real process boundary: sh/curl executable fixture for host transport recovery",
-      "decision": "Keep isolated integration test; module twin uses a fake transport",
-      "testCategory": "real-process"
     },
     {
       "path": "apps/pair-cli/src/kb-manager/git-clone.integration.test.ts",
@@ -590,27 +466,6 @@
       "reason": "Real git clone process and destination semantics",
       "decision": "Keep isolated local-git integration test",
       "testCategory": "real-git-process"
-    },
-    {
-      "path": "apps/pair-cli/src/registry/atomic-target-race.integration.test.ts",
-      "hash": "dc1266ae3d1188257ec3623ac28cde9747fc3c8623c18962ac68bda9ca54d24f",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        },
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 3
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/registry/atomic-target-race.integration.test.ts",
-      "reason": "Real rename and symlink race fixture",
-      "decision": "Keep isolated OS integration test",
-      "testCategory": "real-os-atomicity"
     },
     {
       "path": "apps/pair-cli/src/registry/atomic-target.integration.test.ts",
@@ -653,6 +508,22 @@
       "operationConsumer": "Dirent type assertions in layout tests"
     },
     {
+      "path": "apps/pair-cli/src/registry/llms-generation.test.ts",
+      "hash": "cf20444bf07fe943f4761b1a9c122985c3e12baac7ecbef58473306f776c067d",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "fs",
+          "line": 27
+        }
+      ],
+      "disposition": "type-contract",
+      "producer": "apps/pair-cli/src/registry/llms-generation.test.ts",
+      "reason": "Node filesystem types only; no runtime filesystem access.",
+      "decision": "Retain the type-only import as an exact-path exception; the service contract and in-memory double use Node Dirent or Stats shapes.",
+      "testCategory": "typecheck"
+    },
+    {
       "path": "apps/pair-cli/src/registry/llms-generation.ts",
       "hash": "342ab18fa781b6aacf54fa27d86f7de722327126beae9e1962494a894d226108",
       "dependencies": [
@@ -669,41 +540,20 @@
       "testCategory": "typecheck"
     },
     {
-      "path": "apps/pair-cli/src/registry/llms-generation.win32.test.ts",
-      "hash": "33c077a5a689ca70f747a247eb88bd170b4b8ab57aba8a26be35393315f32f05",
+      "path": "apps/pair-cli/src/registry/operations.integration.test.ts",
+      "hash": "47f63557eed7ba7f62a2c8d6147841133dc181943232e6d8c73736cf085a03e7",
       "dependencies": [
         {
           "form": "import",
           "specifier": "fs",
-          "line": 27
+          "line": 13
         }
       ],
       "disposition": "type-contract",
-      "producer": "apps/pair-cli/src/registry/llms-generation.win32.test.ts",
+      "producer": "apps/pair-cli/src/registry/operations.integration.test.ts",
       "reason": "Node filesystem types only; no runtime filesystem access.",
       "decision": "Retain the type-only import as an exact-path exception; the service contract and in-memory double use Node Dirent or Stats shapes.",
       "testCategory": "typecheck"
-    },
-    {
-      "path": "apps/pair-cli/src/registry/symlink-race.integration.test.ts",
-      "hash": "5350f98baba37a4cc4f7e751228f9783c0092e260417fed689c63a41be0f89ed",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        },
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 3
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/registry/symlink-race.integration.test.ts",
-      "reason": "Real symlink replacement race fixture",
-      "decision": "Keep isolated OS integration test",
-      "testCategory": "real-os-containment"
     },
     {
       "path": "apps/pair-cli/src/test-utils/cli-entry.ts",
@@ -725,8 +575,40 @@
       "testCategory": "real-process"
     },
     {
-      "path": "apps/website/lib/adoption-files-fences.test.ts",
-      "hash": "8834f0e170674797719b062d4319c9451acf5410ca29c09fedb3370c8cf281e6",
+      "path": "apps/pair-cli/src/test-utils/unit-boundary-guard.test.ts",
+      "hash": "321d58b2798fe1eefca79e610f229375099d41780cd9641ebca67863ae78da02",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "apps/pair-cli/src/test-utils/unit-boundary-guard.test.ts",
+      "reason": "Proves the guard blocks real fs writes",
+      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
+      "testCategory": "root import guard"
+    },
+    {
+      "path": "apps/pair-cli/src/test-utils/unit-boundary-guard.ts",
+      "hash": "579b762b317c3cfcd0be48a1a46bd2ab53b50851602233c196c5d28dd1bf946e",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "apps/pair-cli/src/test-utils/unit-boundary-guard.ts",
+      "reason": "Patches the real fs entry points to forbid them in the module lane",
+      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
+      "testCategory": "root import guard"
+    },
+    {
+      "path": "apps/website/lib/contracts/adoption-files-fences.test.ts",
+      "hash": "e393e01ef5f3e7b1e7876ac20fe51da11ea3f8126e8470ed6aa9df964bb8dbc1",
       "dependencies": [
         {
           "form": "import",
@@ -735,7 +617,7 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "apps/website/lib/adoption-files-fences.test.ts",
+      "producer": "apps/website/lib/contracts/adoption-files-fences.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
@@ -744,8 +626,8 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "apps/website/lib/ci-docs-staleness-env.test.ts",
-      "hash": "971f00c982c16afb52d120a15eb756d449e15c9029b6b30382942f1ba323e393",
+      "path": "apps/website/lib/contracts/ci-docs-staleness-env.test.ts",
+      "hash": "d03ff35b55259353c4bcf6f56dfb5ea7097661de7d166c37703815b50e32d3c6",
       "dependencies": [
         {
           "form": "import",
@@ -754,7 +636,7 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "apps/website/lib/ci-docs-staleness-env.test.ts",
+      "producer": "apps/website/lib/contracts/ci-docs-staleness-env.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
@@ -763,8 +645,8 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "apps/website/lib/deploy-build-command.test.ts",
-      "hash": "70084a099d2876af98cf851cabbde7c4259ec36a6642112867b035e27e284ba3",
+      "path": "apps/website/lib/contracts/deploy-build-command.test.ts",
+      "hash": "dd6e74dec079ffcbb2daf306d6b7f9a50f6a3405ac875aa66d936d87c2c0f7b1",
       "dependencies": [
         {
           "form": "import",
@@ -773,7 +655,7 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "apps/website/lib/deploy-build-command.test.ts",
+      "producer": "apps/website/lib/contracts/deploy-build-command.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
@@ -782,8 +664,8 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "apps/website/lib/docs-ia.test.ts",
-      "hash": "6ef83121811d665be16d8e78c36689e9765c64bf6ffae99822e98aee15477061",
+      "path": "apps/website/lib/contracts/docs-ia.test.ts",
+      "hash": "ee30e017d7e241ec409ae4719943a56ed183628f361a3374eca82ca171fa722e",
       "dependencies": [
         {
           "form": "import",
@@ -792,9 +674,47 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "apps/website/lib/docs-ia.test.ts",
+      "producer": "apps/website/lib/contracts/docs-ia.test.ts",
       "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
       "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
+      "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
+      "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
+      "decision": "Exact-path exception; no migration.",
+      "testCategory": "repo-file-contract"
+    },
+    {
+      "path": "apps/website/lib/contracts/turbo-source-order.test.ts",
+      "hash": "a18e637357f578edc88b44192daae9cccc6555ebbaa9afe45793e1b8425e0445",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "fs",
+          "line": 2
+        }
+      ],
+      "disposition": "repo-contract",
+      "producer": "apps/website/lib/contracts/turbo-source-order.test.ts",
+      "sourceSymbols": ["readFileSync"],
+      "observedOperations": ["readFileSync"],
+      "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
+      "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
+      "decision": "Exact-path exception; no migration.",
+      "testCategory": "repo-file-contract"
+    },
+    {
+      "path": "apps/website/lib/contracts/whats-new-guard.test.ts",
+      "hash": "54f64bf1fe4cbb1cba079c54e249e90dde2a9cb0dfa8cefc5ecfb859f0340bab",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "repo-contract",
+      "producer": "apps/website/lib/contracts/whats-new-guard.test.ts",
+      "sourceSymbols": ["readFileSync", "readdirSync"],
+      "observedOperations": ["readFileSync", "readdirSync"],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
       "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
       "decision": "Exact-path exception; no migration.",
@@ -838,44 +758,6 @@
       "producer": "apps/website/lib/source.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
-      "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
-      "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "apps/website/lib/turbo-source-order.test.ts",
-      "hash": "1f6165711dc08fbe02067b6a14e2c3645e8d4e5f4c7cff1b75abd4ec084371d5",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "apps/website/lib/turbo-source-order.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
-      "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "apps/website/lib/whats-new-guard.test.ts",
-      "hash": "09851073afffbc22002e63893f4db973e74cf1f6c20ab514d691858c709a1b1d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "apps/website/lib/whats-new-guard.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync"],
-      "observedOperations": ["readFileSync", "readdirSync"],
       "operationConsumer": "test reads checked-in repo files (docs, CI/turbo config) as the asserted subject",
       "reason": "The assertion is about the real checked-in files; an in-memory copy would only prove the seed.",
       "decision": "Exact-path exception; no migration.",
@@ -986,24 +868,6 @@
       "testCategory": "service-contract"
     },
     {
-      "path": "packages/content-ops/src/file-system/file-system-sync-parity.test.ts",
-      "hash": "71d871ea2fdbc9b7dc09f9a2ed538194f4f1f00d9c730569b7bf408fdcdf271b",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "type-contract",
-      "producer": "packages/content-ops/src/file-system/file-validations.ts",
-      "reason": "Type-only import of Dirent/Stats from fs; no runtime fs dependency.",
-      "decision": "Exact-path exception; types only.",
-      "testCategory": "type-only",
-      "operationConsumer": "Stats type for validateSourceExists",
-      "observedOperations": []
-    },
-    {
       "path": "packages/content-ops/src/file-system/file-validations.ts",
       "hash": "9ff5388cd3b176a838136f2c3789429adae47d0f11b783fe62e425aebfa03dd8",
       "dependencies": [
@@ -1053,22 +917,22 @@
       "testCategory": "real-process"
     },
     {
-      "path": "packages/content-ops/src/ops/copy/copy-symlink-containment.test.ts",
-      "hash": "085be4062c03fd80a2533b769d3d54a3fdfdb91b4cb71e4acb99fe8660c491e7",
+      "path": "packages/content-ops/src/ops/copy/copyPathOps.test.ts",
+      "hash": "45c51a576e5cce247450630218f42fab8c55fe6e00f030087a40100bed75628a",
       "dependencies": [
         {
           "form": "import",
           "specifier": "fs",
-          "line": 2
+          "line": 12
         },
         {
           "form": "import",
           "specifier": "fs",
-          "line": 3
+          "line": 12
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "packages/content-ops/src/ops/copy/copy-symlink-containment.test.ts",
+      "producer": "packages/content-ops/src/ops/copy/copyPathOps.test.ts",
       "reason": "Real symlink traversal and containment",
       "decision": "Keep isolated OS integration test",
       "testCategory": "real-os-containment"
@@ -1172,8 +1036,8 @@
       "testCategory": "typecheck"
     },
     {
-      "path": "packages/dev-tools/src/quality-gates/ci-staleness-checkout-depth.test.ts",
-      "hash": "cb6e9b7a77ef21f608e9f322bb2a58205cff8d2eb869ad9c5c33ada215d8b6c2",
+      "path": "packages/dev-tools/src/quality-gates/contracts/ci-staleness-checkout-depth.test.ts",
+      "hash": "e1aac0a39e74f4b7452bf190fb783616caa67de244b470a57327d157fc1fab0c",
       "dependencies": [
         {
           "form": "import",
@@ -1182,7 +1046,7 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "packages/dev-tools/src/quality-gates/ci-staleness-checkout-depth.test.ts",
+      "producer": "packages/dev-tools/src/quality-gates/contracts/ci-staleness-checkout-depth.test.ts",
       "sourceSymbols": ["readFileSync", "readdirSync"],
       "observedOperations": ["readFileSync", "readdirSync"],
       "operationConsumer": "see observedOperations",
@@ -1191,8 +1055,8 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/dev-tools/src/quality-gates/delivery-process-docs.test.ts",
-      "hash": "45f408dd607c978530a037d3c966efef630b8d1b44ced864a6c49f70cb750765",
+      "path": "packages/dev-tools/src/quality-gates/contracts/delivery-process-docs.test.ts",
+      "hash": "61d961f192c1468b92e23d03bf36ed6696a50b134ac270bdf7c6b11201a04a50",
       "dependencies": [
         {
           "form": "import",
@@ -1201,7 +1065,7 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "packages/dev-tools/src/quality-gates/delivery-process-docs.test.ts",
+      "producer": "packages/dev-tools/src/quality-gates/contracts/delivery-process-docs.test.ts",
       "sourceSymbols": ["readFileSync", "readdirSync"],
       "observedOperations": ["readFileSync", "readdirSync"],
       "operationConsumer": "see observedOperations",
@@ -1210,13 +1074,32 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/dev-tools/src/quality-gates/direct-fs-guard-run.test.ts",
+      "path": "packages/dev-tools/src/quality-gates/contracts/smoke-ci-platform.test.ts",
+      "hash": "1bae2d98a937621c5074981a6aaee2e2e1748f95d72272ff379e0fcb9478a362",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "fs",
+          "line": 2
+        }
+      ],
+      "disposition": "repo-contract",
+      "producer": "packages/dev-tools/src/quality-gates/contracts/smoke-ci-platform.test.ts",
+      "sourceSymbols": ["existsSync", "readFileSync"],
+      "observedOperations": ["existsSync", "readFileSync"],
+      "operationConsumer": "see observedOperations",
+      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
+      "decision": "Exact-path exception; no migration.",
+      "testCategory": "repo-file-contract"
+    },
+    {
+      "path": "packages/dev-tools/src/quality-gates/direct-fs-guard.test.ts",
       "dependencies": [],
       "disposition": "repo-contract",
       "reason": "Runs the root gate on temp git repos: needs real fs and git (readFileSync, symlinkSync) to exercise runGuard end to end.",
       "decision": "Keep real fs: the test verifies the gate entrypoint against real disk, in-memory doubles cannot.",
       "testCategory": "root-guard",
-      "hash": "e5e038030834f3325bd33c16a00436a1ed05ba380c370dd5423b23ad7b779234"
+      "hash": "0f1afdf58e0a84093a09ff9557ba5fc4df6b29476a11d336c1e356f939ae07f3"
     },
     {
       "path": "packages/dev-tools/src/quality-gates/direct-fs-guard.ts",
@@ -1266,25 +1149,6 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/dev-tools/src/quality-gates/smoke-ci-platform.test.ts",
-      "hash": "5945262f4ca39acb92755dc47c361f983b9ffc5480a2717b896b53ac859a69cd",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/dev-tools/src/quality-gates/smoke-ci-platform.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/dev-tools/src/quality-gates/smoke-scenario-modes.test.ts",
       "hash": "07e86a1dd3b5292eec99421c6358649aab61d3407122f5048325d91fb43a845c",
       "dependencies": [
@@ -1304,8 +1168,8 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/dev-tools/src/release/deploy-website-workflow.test.ts",
-      "hash": "e01a035f17e6d27b8743bc8278eeaf3ec14d1120295bc35f3ab4bb5c8da0e5d8",
+      "path": "packages/dev-tools/src/release/contracts/deploy-website-workflow.test.ts",
+      "hash": "fa31d2e677859fec6d789621040ae9ef3fc073090867c3d52f26b4cf180ffbee",
       "dependencies": [
         {
           "form": "import",
@@ -1314,7 +1178,7 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "packages/dev-tools/src/release/deploy-website-workflow.test.ts",
+      "producer": "packages/dev-tools/src/release/contracts/deploy-website-workflow.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",
@@ -1323,8 +1187,8 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/dev-tools/src/release/release-concurrency.test.ts",
-      "hash": "32438b368617172b29e4dac5ed5a2bb59d79c1f11ad8c8f64f177decf36f2073",
+      "path": "packages/dev-tools/src/release/contracts/release-concurrency.test.ts",
+      "hash": "f7d047666cd1b626ce13f78aa142b008c47d1affc1ba02cddde65afa6bba583a",
       "dependencies": [
         {
           "form": "import",
@@ -1333,7 +1197,7 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "packages/dev-tools/src/release/release-concurrency.test.ts",
+      "producer": "packages/dev-tools/src/release/contracts/release-concurrency.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",
@@ -1342,8 +1206,8 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/dev-tools/src/release/release-sandbox.test.ts",
-      "hash": "41470fbb4d5b5e8900d8282d27d777280b5c27b5c46bfd5f511de25e7a149b02",
+      "path": "packages/dev-tools/src/release/contracts/release-sandbox.test.ts",
+      "hash": "7ea0aa2756db95668f0edbf4128368c7d673d47af4079974acbd86e9f4d9b180",
       "dependencies": [
         {
           "form": "import",
@@ -1352,7 +1216,7 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "packages/dev-tools/src/release/release-sandbox.test.ts",
+      "producer": "packages/dev-tools/src/release/contracts/release-sandbox.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",
@@ -1361,8 +1225,8 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/dev-tools/src/release/release-workflows.test.ts",
-      "hash": "2e227ef202627193337dfcd72351fa67e10034c13265865a861190c3abce46f3",
+      "path": "packages/dev-tools/src/release/contracts/release-workflows.test.ts",
+      "hash": "ecd7a46d4b1ded7e15b9295e8f4b64e331aa4d5ccae5df1468bd7e065d8d6e0a",
       "dependencies": [
         {
           "form": "import",
@@ -1371,7 +1235,7 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "packages/dev-tools/src/release/release-workflows.test.ts",
+      "producer": "packages/dev-tools/src/release/contracts/release-workflows.test.ts",
       "sourceSymbols": ["existsSync", "readFileSync"],
       "observedOperations": ["existsSync", "readFileSync"],
       "operationConsumer": "see observedOperations",
@@ -1380,17 +1244,17 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/dev-tools/src/test-audit/inventory.policy.controls.test.ts",
-      "hash": "fbcd0fc7a10685b8d2374db82a3bc03ae1b50b12a79cb2523f7162f3f5749edc",
+      "path": "packages/dev-tools/src/test-audit/inventory.test.ts",
+      "hash": "4dd7978fddaf2301a3db815f8d23d354397ba07ba7ff2a922a5236f04e7ae1ed",
       "dependencies": [
         {
           "form": "import",
           "specifier": "fs",
-          "line": 1
+          "line": 15
         }
       ],
       "disposition": "repo-contract",
-      "producer": "packages/dev-tools/src/test-audit/inventory.policy.controls.test.ts",
+      "producer": "packages/dev-tools/src/test-audit/inventory.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",
@@ -3250,42 +3114,59 @@
       "testCategory": "real-process"
     },
     {
-      "path": "packages/workflows/test/bundle.test.ts",
-      "hash": "605da78a0809e244ff277bab071b8a0bad6297d6d0441bee3e8d02eba6d3eaf8",
+      "path": "packages/workflows/src/cli/workflow.ts",
+      "hash": "d2000a288184aba672686d81e868a5501c40e92f9fc2efb16fc92b8a75087501",
       "dependencies": [
         {
           "form": "import",
           "specifier": "node:fs",
-          "line": 2
+          "line": 1
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/workflows/src/cli/workflow.ts",
+      "observedOperations": ["existsSync", "readFileSync"],
+      "reason": "The standalone workflow CLI reads sealed test files from the worktree for the seal-check gate.",
+      "decision": "Keep native reads at the installed gate-command boundary.",
+      "testCategory": "real-process"
+    },
+    {
+      "path": "packages/workflows/test/contracts/bundle.test.ts",
+      "hash": "9de3d30499942995084225bf5d35902e5eaf74a6f53cf471b830e547448735d1",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 3
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "packages/workflows/test/bundle.test.ts",
+      "producer": "packages/workflows/test/contracts/bundle.test.ts",
       "observedOperations": ["mkdtempSync", "readFileSync", "rmSync"],
       "reason": "Runs a real build to a temporary path, compares the shipped bytes and executes the output there.",
       "decision": "Keep the filesystem and process boundaries in the shipped-bundle check.",
       "testCategory": "real-process"
     },
     {
-      "path": "packages/workflows/test/delivery.test.ts",
-      "hash": "4c3e01bbc13af154fea9a38e0dd29084c3a14fac42a77cb303031a5e41898f85",
+      "path": "packages/workflows/test/contracts/delivery.test.ts",
+      "hash": "b742b8839759d110bb79f12f7edcb8a9eca8961daf389915d70be94d1403951d",
       "dependencies": [
         {
           "form": "import",
           "specifier": "node:fs",
-          "line": 2
+          "line": 5
         }
       ],
       "disposition": "repo-contract",
-      "producer": "packages/workflows/test/delivery.test.ts",
+      "producer": "packages/workflows/test/contracts/delivery.test.ts",
       "observedOperations": ["readFileSync"],
       "reason": "Validates the actual shipped workflow files and their expansion.",
       "decision": "Keep the repository file boundary in the workflow integration test.",
       "testCategory": "repository-contract"
     },
     {
-      "path": "packages/workflows/test/project-kind-example.test.ts",
-      "hash": "461f83eb30e8fcc1aedc5df4c39bfb5f826e3360511b8017e118e6a15b3add81",
+      "path": "packages/workflows/test/contracts/fix-tdd.test.ts",
+      "hash": "3be4f531d3c1316e8fb2b34a5b7c2877bd4d2b7ea7f0cd04543b59af634e286b",
       "dependencies": [
         {
           "form": "import",
@@ -3294,29 +3175,46 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "packages/workflows/test/project-kind-example.test.ts",
+      "producer": "packages/workflows/test/contracts/fix-tdd.test.ts",
+      "observedOperations": ["readFileSync"],
+      "reason": "Validates the actual shipped fix-tdd workflow file and its expansion.",
+      "decision": "Keep the repository file boundary in the workflow integration test.",
+      "testCategory": "repository-contract"
+    },
+    {
+      "path": "packages/workflows/test/contracts/project-kind-example.test.ts",
+      "hash": "1012751d07b0472ca582e9360b2863420d8c60bd5b94fbe7bfbe5d647ce0b757",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "repo-contract",
+      "producer": "packages/workflows/test/contracts/project-kind-example.test.ts",
       "observedOperations": ["readFileSync"],
       "reason": "Validates the YAML examples embedded in the shipped workflow-grammar guideline.",
       "decision": "Keep the repository file boundary in the grammar reference example test.",
       "testCategory": "repository-contract"
     },
     {
-      "path": "packages/workflows/test/session-command.test.ts",
-      "hash": "f5ed17bdd8e93e7b77581640c5889782b9f33d13a3aa4828ddc17ca34bfcc58d",
+      "path": "packages/workflows/test/contracts/session-command.test.ts",
+      "hash": "8687c50027f0ab9b31921510b81ffacec2fdf738c97edaa19b1d19fc8e3f53fa",
       "dependencies": [
         {
           "form": "import",
           "specifier": "node:fs",
-          "line": 12
+          "line": 14
         },
         {
           "form": "import",
           "specifier": "node:fs/promises",
-          "line": 13
+          "line": 15
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "packages/workflows/test/session-command.test.ts",
+      "producer": "packages/workflows/test/contracts/session-command.test.ts",
       "observedOperations": [
         "cpSync",
         "existsSync",
@@ -3335,8 +3233,8 @@
       "testCategory": "real-process"
     },
     {
-      "path": "packages/workflows/test/supervisor-dataset.test.ts",
-      "hash": "e55723763ae19a770c1b823b938130a730293dfc8d13423e5218354960280e11",
+      "path": "packages/workflows/test/contracts/supervisor-dataset.test.ts",
+      "hash": "97617dcda02ffd1ba7dea1a93b651f3c9c2869a15e58db69f810a9580cdb4d06",
       "dependencies": [
         {
           "form": "import",
@@ -3345,15 +3243,15 @@
         }
       ],
       "disposition": "repo-contract",
-      "producer": "packages/workflows/test/supervisor-dataset.test.ts",
+      "producer": "packages/workflows/test/contracts/supervisor-dataset.test.ts",
       "observedOperations": ["existsSync", "readFileSync"],
       "reason": "Validates the actual shipped supervisor and delivery workflow files and their resolution.",
       "decision": "Keep the checked-in dataset as the test subject.",
       "testCategory": "repository-contract"
     },
     {
-      "path": "scripts/dev/domain-ratchet.test.mjs",
-      "hash": "e3616327665184d45a0b4e3bc46a394ce0035bd1a873a5c08488c72b05573463",
+      "path": "scripts/dev/contracts/domain-ratchet.test.mjs",
+      "hash": "e30a3eb365b705479783bb48e82517a8057d48266843373f5eb5f8de25fe44c3",
       "dependencies": [
         {
           "form": "import",
@@ -3362,14 +3260,14 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "scripts/dev/domain-ratchet.test.mjs",
+      "producer": "scripts/dev/contracts/domain-ratchet.test.mjs",
       "reason": "Real Git, Oxlint and TypeScript resolve and inspect paths in disposable tracked repositories.",
       "decision": "Keep the exact-path subprocess fixture for #750.",
       "testCategory": "real-process"
     },
     {
-      "path": "scripts/dev/domain-semantic.test.mjs",
-      "hash": "0c5529c73ef0f5ee9f20733fb1474a949e76697d51c62303acc60ff547b71dbb",
+      "path": "scripts/dev/contracts/domain-semantic.test.mjs",
+      "hash": "68a020df17ef8347377d51426c5ede36a03e89a81fe2e4825f38ebfb2a6812bd",
       "dependencies": [
         {
           "form": "import",
@@ -3378,14 +3276,14 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "scripts/dev/domain-semantic.test.mjs",
+      "producer": "scripts/dev/contracts/domain-semantic.test.mjs",
       "reason": "The real pnpm lint entry point and compiler resolve the temporary workspace and its linked dependencies from disk.",
       "decision": "Keep the exact-path package-lint fixture for #750.",
       "testCategory": "real-process"
     },
     {
-      "path": "scripts/dev/hook-git-env.test.mjs",
-      "hash": "03ba4fb25c7d6f36ff173c7330e9e2137821e48ca1f367e9626119ed8003a90b",
+      "path": "scripts/dev/contracts/hook-git-env.test.mjs",
+      "hash": "344f87e5e5019d5ef26fe04a9b925bed2754374c3958ac32971252ac01d6cd00",
       "dependencies": [
         {
           "form": "import",
@@ -3394,7 +3292,7 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "scripts/dev/hook-git-env.test.mjs",
+      "producer": "scripts/dev/contracts/hook-git-env.test.mjs",
       "sourceSymbols": [
         "chmodSync",
         "existsSync",
@@ -3417,8 +3315,8 @@
       "testCategory": "real-os-integration"
     },
     {
-      "path": "scripts/dev/oxlint-policy.test.mjs",
-      "hash": "a2ad59230bfd2633076390b12af854e1ff99780c6f06d825ce0ecc35eff1c756",
+      "path": "scripts/dev/contracts/oxlint-policy.test.mjs",
+      "hash": "65d257afc8a604552db7781a342a713f34c2db880b745c5a037c0f1fbe47cd5b",
       "dependencies": [
         {
           "form": "import",
@@ -3427,12 +3325,31 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "scripts/dev/oxlint-policy.test.mjs",
+      "producer": "scripts/dev/contracts/oxlint-policy.test.mjs",
       "sourceSymbols": ["mkdirSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
       "observedOperations": ["mkdirSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
       "operationConsumer": "The real Git and Oxlint subprocesses consume files in this temporary workspace.",
       "reason": "The fixture verifies process exit status, Git ignore discovery and exact file bytes on disk.",
       "decision": "Keep an exact-path OS integration fixture for #693.",
+      "testCategory": "real-process"
+    },
+    {
+      "path": "scripts/dev/contracts/sealed-manifest-format.test.mjs",
+      "hash": "4265c1f18d560b0cc7c8db77ed25b2fc9ea573c0630ea73e7b7b8400e12849ae",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 8
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "scripts/dev/contracts/sealed-manifest-format.test.mjs",
+      "sourceSymbols": ["mkdirSync", "mkdtempSync", "readFileSync", "writeFileSync"],
+      "observedOperations": ["mkdirSync", "mkdtempSync", "readFileSync", "writeFileSync"],
+      "operationConsumer": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
+      "reason": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
+      "decision": "Exact-path exception; out of the story migration scope.",
       "testCategory": "real-process"
     },
     {
@@ -3528,46 +3445,8 @@
       "testCategory": "real-os-integration"
     },
     {
-      "path": "scripts/dev/sealed-manifest-format.test.mjs",
-      "hash": "d0a751cf0bdc2b3e77c4b29feb977ad594125ab92493da3f1253aea20a4f6b4a",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 8
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "scripts/dev/sealed-manifest-format.test.mjs",
-      "sourceSymbols": ["mkdirSync", "mkdtempSync", "readFileSync", "writeFileSync"],
-      "observedOperations": ["mkdirSync", "mkdtempSync", "readFileSync", "writeFileSync"],
-      "operationConsumer": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
-      "reason": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
-      "decision": "Exact-path exception; out of the story migration scope.",
-      "testCategory": "real-process"
-    },
-    {
-      "path": "scripts/retired-workflows.test.mjs",
-      "hash": "9746763b6a68abd7f5a13a4ee622a2b0d038347354fbc88d0cff403aa038b283",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 3
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "scripts/retired-workflows.test.mjs",
-      "sourceSymbols": ["existsSync"],
-      "observedOperations": ["existsSync"],
-      "operationConsumer": "Checks the real installed and dataset layout.",
-      "reason": "Validates retired files are absent from the checkout and the shipped dataset.",
-      "decision": "Exact-path exception for a standalone repository contract.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "scripts/smoke-tests/lib/run-card-omission.test.js",
-      "hash": "fe47db7fb2542b7da28b15c76510122a26f4a2744f5c1955566aef63ed6ad3db",
+      "path": "scripts/smoke-tests/lib/contracts/run-card-omission.test.js",
+      "hash": "96828900c93ae624d2885003c93b2553b2eb227b53ddd51a1b5662b5ea9de802",
       "dependencies": [
         {
           "form": "require",
@@ -3576,7 +3455,7 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "scripts/smoke-tests/lib/run-card-omission.test.js",
+      "producer": "scripts/smoke-tests/lib/contracts/run-card-omission.test.js",
       "sourceSymbols": ["mkdtempSync", "rmSync"],
       "observedOperations": ["mkdtempSync", "rmSync"],
       "operationConsumer": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
@@ -3602,88 +3481,6 @@
       "reason": "Proves OS permission bits, real process execution or installed-artifact layout; the double cannot.",
       "decision": "Exact-path exception; keep isolated temp dir with cleanup.",
       "testCategory": "real-os-integration"
-    },
-    {
-      "path": "apps/pair-cli/src/commands/run/host-pm-recovery.test.ts",
-      "hash": "a06a022dc518c2dfcdaa9f84f1a237a7f50f9024321da536c23483aaf560230d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/commands/run/host-pm-recovery.test.ts",
-      "reason": "Fakes the adapter temp-body fs calls in the module lane",
-      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/test-utils/unit-boundary-guard.test.ts",
-      "hash": "321d58b2798fe1eefca79e610f229375099d41780cd9641ebca67863ae78da02",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/test-utils/unit-boundary-guard.test.ts",
-      "reason": "Proves the guard blocks real fs writes",
-      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "apps/pair-cli/src/test-utils/unit-boundary-guard.ts",
-      "hash": "579b762b317c3cfcd0be48a1a46bd2ab53b50851602233c196c5d28dd1bf946e",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 2
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "apps/pair-cli/src/test-utils/unit-boundary-guard.ts",
-      "reason": "Patches the real fs entry points to forbid them in the module lane",
-      "decision": "Retain: the module-lane guard (#742 T-8) must patch or fake the real node:fs boundary to forbid it.",
-      "testCategory": "root import guard"
-    },
-    {
-      "path": "packages/workflows/src/cli/workflow.ts",
-      "hash": "d2000a288184aba672686d81e868a5501c40e92f9fc2efb16fc92b8a75087501",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 1
-        }
-      ],
-      "disposition": "standalone-script",
-      "producer": "packages/workflows/src/cli/workflow.ts",
-      "observedOperations": ["existsSync", "readFileSync"],
-      "reason": "The standalone workflow CLI reads sealed test files from the worktree for the seal-check gate.",
-      "decision": "Keep native reads at the installed gate-command boundary.",
-      "testCategory": "real-process"
-    },
-    {
-      "path": "packages/workflows/test/fix-tdd.test.ts",
-      "hash": "922575279c0974555002594f0ff88f5fa9977db42fbabb348635003161bb0b31",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 1
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/workflows/test/fix-tdd.test.ts",
-      "observedOperations": ["readFileSync"],
-      "reason": "Validates the actual shipped fix-tdd workflow file and its expansion.",
-      "decision": "Keep the repository file boundary in the workflow integration test.",
-      "testCategory": "repository-contract"
     }
   ]
 }

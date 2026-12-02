@@ -1,0 +1,165 @@
+import { errorAt, escalationAction } from '../grammar'
+import { isSafeProse } from '../dispatch'
+import { fieldsOf, kindOf } from '../kinds'
+import { textsOf, violations } from '../schema'
+import { skillErrors } from './skills'
+import type { Check } from './types'
+
+export const withErrors: Check = (workflow, step, _deps, path) => {
+  const disallowedClassify =
+    step.kind !== 'review' && step.kind !== 'refine-story' && step.with?.['classify'] !== undefined
+  const found = step.kind === 'loop' ? [] : violations(kindOf(step.kind).with, step.with ?? {})
+  const errors = found
+    .filter(one => !(disallowedClassify && one.path.length === 1 && one.path[0] === 'classify'))
+    .map(one => errorAt(workflow, [...path, 'with', ...one.path], one))
+  if (disallowedClassify)
+    errors.push(
+      errorAt(workflow, [...path, 'with', 'classify'], {
+        problem: "'classify' is only allowed on review and refine-story steps",
+        fix: 'remove it or use a review or refine-story step',
+      }),
+    )
+  return errors
+}
+
+export const reservedOutputs: Check = (workflow, step, _deps, path) =>
+  step.kind !== 'loop' && fieldsOf(kindOf(step.kind).outputs).includes('status')
+    ? [
+        errorAt(workflow, path, {
+          problem: `kind '${step.kind}' declares the reserved output 'status'`,
+          fix: 'rename the kind output',
+        }),
+      ]
+    : []
+
+export const gateErrors: Check = (workflow, step, deps, path) => {
+  if (step.kind === 'loop') return []
+  const own = step.gates
+  const inWith = step.with?.['gates']
+  const [gates, at] =
+    own !== undefined
+      ? [own, [...path, 'gates']]
+      : kindOf(step.kind).with.properties?.['gates'] !== undefined && Array.isArray(inWith)
+        ? [inWith, [...path, 'with', 'gates']]
+        : [undefined, path]
+  if (gates === undefined) return []
+  const known = deps.gateKeys
+  const ok = (entry: string) =>
+    (entry.startsWith('command:') && entry.length > 8) ||
+    (entry.startsWith('target:') && (deps.gateTargets ?? []).includes(entry.slice(7)))
+  return gates.flatMap((key: unknown, index) =>
+    typeof key !== 'string' || known.includes(key) || ok(key)
+      ? []
+      : [
+          errorAt(workflow, [...at, index], {
+            problem: key.startsWith('target:')
+              ? `unknown gate target '${key.slice(7)}'`
+              : key === 'command:'
+                ? 'an empty gate command'
+                : `unknown gate key '${key}'`,
+            fix:
+              known.length > 0
+                ? `use one of ${known.join(', ')}`
+                : "give each gate a 'Key' in the Custom Gate Registry of way-of-working.md",
+          }),
+        ],
+  )
+}
+
+export const safetyErrors: Check = (workflow, step, deps, path) =>
+  [...textsOf(step.with ?? {}, [...path, 'with']), ...textsOf(step.args ?? {}, [...path, 'args'])]
+    .filter(([, text]) => !deps.isSafeText(text))
+    .map(([path, text]) =>
+      errorAt(workflow, path, {
+        problem: `${JSON.stringify(text)} is not safe to hand to an agent`,
+        fix: 'write short plain text: no backtick, no $(, no line break',
+      }),
+    )
+
+/** A `gate` runs something: `gates`, `checks` or both. */
+export const gateNeedsWork: Check = (workflow, step, _deps, path) =>
+  step.kind === 'gate' &&
+  step.gates === undefined &&
+  step.with?.['gates'] === undefined &&
+  step.with?.['checks'] === undefined
+    ? [
+        errorAt(workflow, path, {
+          problem: 'a gate has neither gates nor checks',
+          fix: "add 'with.gates' (registry keys) or 'with.checks'",
+        }),
+      ]
+    : []
+
+export const failedEscalationErrors: Check = (workflow, step, _deps, path) => {
+  const rule = escalationAction(step.escalate?.failed)
+  const shorthand = step['on-failed']
+  return rule !== undefined && shorthand !== undefined && rule !== shorthand
+    ? [
+        errorAt(workflow, [...path, 'escalate', 'failed'], {
+          problem: 'escalate.failed conflicts with on-failed',
+          fix: 'remove on-failed or make both actions agree',
+        }),
+      ]
+    : []
+}
+
+export const AGENT_ONLY = [
+  'timeout-minutes',
+  'retries',
+  'context',
+  'prompt',
+  'prompt-at',
+  'args',
+] as const
+
+export const hostOptionErrors: Check = (workflow, step, _deps, path) =>
+  step.kind !== 'loop' && kindOf(step.kind).host === true
+    ? AGENT_ONLY.filter(key => step[key] !== undefined).map(key =>
+        errorAt(workflow, [...path, key], {
+          problem: `${key} is only allowed on an agent step`,
+          fix: `remove '${key}'`,
+        }),
+      )
+    : []
+
+export const promptErrors: Check = (workflow, step, deps, path) => {
+  if (step.kind === 'loop' || kindOf(step.kind).host === true) return []
+  if (step.prompt === undefined)
+    return step['prompt-at'] === undefined
+      ? []
+      : [
+          errorAt(workflow, [...path, 'prompt-at'], {
+            problem: 'prompt-at requires a prompt',
+            fix: 'add a prompt or remove prompt-at',
+          }),
+        ]
+  return isSafeProse(step.prompt, deps.isSafeText)
+    ? []
+    : [
+        errorAt(workflow, [...path, 'prompt'], {
+          problem: 'prompt text is not safe to hand to an agent',
+          fix: 'write plain text without backticks, $( or control characters',
+        }),
+      ]
+}
+
+export const CHECKS: readonly Check[] = [
+  (workflow, step, _deps, path) =>
+    step.kind === 'brainstorm' && step.interactive === false
+      ? [
+          errorAt(workflow, [...path, 'interactive'], {
+            problem: 'brainstorm requires an interactive session',
+            fix: 'remove interactive: false or set it to true',
+          }),
+        ]
+      : [],
+  skillErrors,
+  withErrors,
+  reservedOutputs,
+  gateErrors,
+  gateNeedsWork,
+  hostOptionErrors,
+  promptErrors,
+  safetyErrors,
+  failedEscalationErrors,
+]
