@@ -1945,6 +1945,11 @@ steps:
   review:
     kind: review
 `
+  const parked = {
+    'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
+  }
+  const workflow = (status: string) =>
+    QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
   const REGISTRY = `### Custom Gate Registry
 
 | Order | Key | Gate | Command |
@@ -2115,9 +2120,6 @@ steps:
           prerequisites: id === '10' ? ['9'] : [],
         })),
       })
-      const parked = {
-        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-      }
       const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
       await handleRunCommand(command, fs, deps(parked, { readSelection }))
       resumed = true
@@ -2145,9 +2147,6 @@ steps:
           prerequisites: id === '10' ? ['9'] : [],
         })),
       })
-      const parked = {
-        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-      }
       const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
       await handleRunCommand(command, fs, deps(parked, { readSelection }))
       closed = true
@@ -2185,9 +2184,6 @@ steps:
         readDependencies: async ids =>
           ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
       })
-      const parked = {
-        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-      }
       const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
       await handleRunCommand(command, fs, deps(parked, { readSelection }))
       const runs = join(project, '.pair/working/runs')
@@ -2238,9 +2234,6 @@ steps:
           readMerged,
           readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
         })
-        const parked = {
-          'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-        }
         const command = parseRunCommand({ cwd: project, verbose: true, ...scope }, ['quick'])
         await handleRunCommand(command, fs, deps(parked, { readSelection }))
         expect(
@@ -2272,8 +2265,6 @@ steps:
         [false, true].map(restart => ({ scope, restart })),
       ),
     )('F-14 retains membership when selectors change: %o', async ({ scope, restart }) => {
-      const workflow = (status: string) =>
-        QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
       const tier = (status: string) =>
         `version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [${status}] } }\n`
       write(
@@ -2300,9 +2291,6 @@ steps:
         readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
         readMerged,
       })
-      const parked = {
-        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-      }
       await handleRunCommand(
         parseRunCommand({ cwd: project, verbose: true, ...scope }, ['quick']),
         fs,
@@ -2349,8 +2337,6 @@ steps:
     )(
       'F-14 retains membership after per-card reconfiguration: %o',
       async ({ scope, restart, inherited }) => {
-        const workflow = (status: string) =>
-          QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
         write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
         write(
           'pair.config.json',
@@ -2382,9 +2368,6 @@ steps:
           readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
           readMerged,
         })
-        const parked = {
-          'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-        }
         await handleRunCommand(
           parseRunCommand({ cwd: project, ...scope }, ['quick']),
           fs,
@@ -2431,8 +2414,6 @@ steps:
     )(
       'F-14 retains archived membership without original configuration: %o',
       async ({ scope, restart }) => {
-        const workflow = (status: string) =>
-          QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
         write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
         write(
           '.pair/adoption/tech/configurations/yellow.yaml',
@@ -2456,9 +2437,6 @@ steps:
           readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
           readMerged,
         })
-        const parked = {
-          'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-        }
         await handleRunCommand(
           parseRunCommand({ cwd: project, ...scope }, ['quick']),
           fs,
@@ -2498,8 +2476,6 @@ steps:
         [false, true].map(restart => ({ scope, restart })),
       ),
     )('F-29 ignores malformed archived state: %o', async ({ scope, restart }) => {
-      const workflow = (status: string) =>
-        QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
       write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
       write(
         '.pair/adoption/tech/configurations/yellow.yaml',
@@ -2523,9 +2499,6 @@ steps:
         readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
         readMerged,
       })
-      const parked = {
-        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-      }
       await handleRunCommand(
         parseRunCommand({ cwd: project, ...scope }, ['quick']),
         fs,
@@ -2570,8 +2543,6 @@ steps:
         [false, true].map(restart => ({ scope, restart })),
       ),
     )('F-14 recovers selector with corrupt archived state: %o', async ({ scope, restart }) => {
-      const workflow = (status: string) =>
-        QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
       write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
       write(
         '.pair/adoption/tech/configurations/yellow.yaml',
@@ -2595,9 +2566,6 @@ steps:
         readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
         readMerged,
       })
-      const parked = {
-        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-      }
       await handleRunCommand(
         parseRunCommand({ cwd: project, ...scope }, ['quick']),
         fs,
@@ -2637,8 +2605,6 @@ steps:
         [false, true].map(restart => ({ scope, restart })),
       ),
     )('F-29 ignores corrupt archived configuration: %o', async ({ scope, restart }) => {
-      const workflow = (status: string) =>
-        QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
       write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
       write(
         '.pair/adoption/tech/configurations/yellow.yaml',
@@ -2662,9 +2628,6 @@ steps:
         readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
         readMerged,
       })
-      const parked = {
-        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-      }
       await handleRunCommand(
         parseRunCommand({ cwd: project, ...scope }, ['quick']),
         fs,
@@ -2709,8 +2672,6 @@ steps:
         [false, true].map(restart => ({ scope, restart })),
       ),
     )('review probe F-29 skips unreadable archived workflow: %o', async ({ scope, restart }) => {
-      const workflow = (status: string) =>
-        QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
       write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
       write(
         '.pair/adoption/tech/configurations/yellow.yaml',
@@ -2734,9 +2695,6 @@ steps:
         readClosed: async ids => (closed ? ids.filter(id => id === '9') : []),
         readMerged,
       })
-      const parked = {
-        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-      }
       await handleRunCommand(
         parseRunCommand({ cwd: project, ...scope }, ['quick']),
         fs,
@@ -2795,8 +2753,6 @@ steps:
     )(
       'review probe F-29 skips unreadable archived workflow for a still-open card: %o',
       async ({ scope, restart }) => {
-        const workflow = (status: string) =>
-          QUICK.replace('name: quick', `name: quick\nselect: { filter: { status: [${status}] } }`)
         write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
         write(
           '.pair/adoption/tech/configurations/yellow.yaml',
@@ -2819,9 +2775,6 @@ steps:
           readClosed: async () => [],
           readMerged,
         })
-        const parked = {
-          'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-        }
         await handleRunCommand(
           parseRunCommand({ cwd: project, ...scope }, ['quick']),
           fs,
@@ -2895,9 +2848,6 @@ steps:
         readClosed: async ids => (fresh ? ids.filter(id => id === '9') : []),
         readMerged,
       })
-      const parked = {
-        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-      }
       await handleRunCommand(
         parseRunCommand({ cwd: project, filter: 'with space' }, ['quick']),
         fs,
@@ -2940,9 +2890,6 @@ steps:
         readDependencies: async ids =>
           ids.map(id => ({ id, prerequisites: id === '10' ? ['9'] : [] })),
       })
-      const parked = {
-        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-      }
       const command = parseRunCommand({ cwd: project, verbose: true, filter: 'auto' }, ['quick'])
       await handleRunCommand(command, fs, deps(parked, { readSelection }))
       closed = true
@@ -2967,9 +2914,6 @@ steps:
           prerequisites: id === '10' ? ['9'] : [],
         })),
       })
-      const parked = {
-        'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-      }
       const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
       await handleRunCommand(command, fs, deps(parked, { readSelection }))
       merged = true
@@ -3001,9 +2945,6 @@ steps:
             prerequisites: id === '10' ? ['9'] : [],
           })),
         })
-        const parked = {
-          'pair-process-implement': () => fenced({ status: 'blocked', summary: 'waiting' }),
-        }
         const command = parseRunCommand({ cwd: project, verbose: true, root: '1' }, ['quick'])
         await handleRunCommand(command, fs, deps(parked, { readSelection }))
         status = 'Review'
