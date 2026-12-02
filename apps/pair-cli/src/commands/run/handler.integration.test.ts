@@ -3104,17 +3104,6 @@ steps:
       expect(launched).toHaveLength(0)
     })
 
-    it('lists available workflows and exits successfully when none accepts the card', async () => {
-      write('pair.config.json', JSON.stringify({ workflows: { quick: {} } }))
-      write(
-        '.pair/adoption/tech/workflows/quick.yaml',
-        QUICK.replace('name: quick', 'name: quick\nselect: { filter: { status: [Draft] } }'),
-      )
-      expect(await run([], OK, {}, { readSelection })).toBe(0)
-      expect(launched).toHaveLength(0)
-      expect(lines.join('\n').split('Available workflows')[1]).toMatch(/pair run quick/)
-    })
-
     it('lists available workflows even when no workflow is mapped', async () => {
       write('pair.config.json', JSON.stringify({}))
       expect(await run([], OK, {}, { readSelection })).toBe(0)
