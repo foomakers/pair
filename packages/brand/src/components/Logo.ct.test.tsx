@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/experimental-ct-react'
+import { test, expect } from '../../playwright/a11y-fixture'
 import { PairLogo } from './Logo'
 
 test('favicon variant renders SVG', async ({ mount }) => {
@@ -19,4 +19,21 @@ test('full variant renders SVG', async ({ mount }) => {
 test('has pair-logo class', async ({ mount }) => {
   const component = await mount(<PairLogo />)
   await expect(component).toHaveClass(/pair-logo/)
+})
+
+test.describe('a11y', () => {
+  test('favicon variant a11y', async ({ mount, checkA11y }) => {
+    await mount(<PairLogo variant='favicon' />)
+    await checkA11y()
+  })
+
+  test('navbar variant a11y', async ({ mount, checkA11y }) => {
+    await mount(<PairLogo variant='navbar' />)
+    await checkA11y()
+  })
+
+  test('full variant a11y', async ({ mount, checkA11y }) => {
+    await mount(<PairLogo variant='full' />)
+    await checkA11y()
+  })
 })

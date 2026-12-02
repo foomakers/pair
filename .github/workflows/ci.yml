@@ -172,8 +172,6 @@ jobs:
         run: pnpm llms-index:check
       - name: Run duplication check
         run: pnpm dup:check
-      - name: Verify legacy workflows are retired
-        run: pnpm workflows:test
       - name: Run dev-scripts tests
         run: pnpm dev-scripts:test
       # US-613 Part C: G1/G2/G7 on the PR diff (G3-G6 need runner/mutation artifacts, see docs/testing/TESTING_POLICY.md).

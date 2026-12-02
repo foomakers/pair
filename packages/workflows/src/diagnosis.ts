@@ -1,4 +1,4 @@
-import type { RunHost } from './engine'
+import type { RunHost } from './engine/types'
 
 export interface ProcessDiagnostics {
   readonly exitCode: number | null

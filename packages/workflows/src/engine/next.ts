@@ -1,0 +1,309 @@
+import { type KindName, type Step, type When, type Workflow } from '../grammar'
+import { effectiveSelection, matches, type CardFacts } from '../select'
+import { exhaustedFault } from './fault'
+import { launchControl, nextInLoop, plainLaunch, reserveLaunch } from './launch'
+import { advanceLoop, observeExhaustion } from './loop'
+import { workflowInputs } from './outputs'
+import {
+  awaitingTransition,
+  dependenciesSettled,
+  finalState,
+  haltedRun,
+  loopChild,
+  seen,
+  stepSettled,
+  stoppedApproval,
+  topLevelId,
+} from './settle'
+import { frozenWorkflow, migrateStateStatuses, requireState, writeState } from './store'
+import { saveWithSupervisedExhaustion } from './supervise'
+import {
+  type LaunchCheck,
+  type LaunchControl,
+  type NextLaunch,
+  type Progress,
+  type ReadCardFacts,
+  type RunDirectory,
+  type RunStateFile,
+  type SkippedStep,
+  type StepRecord,
+  executionHistory,
+} from './types'
+
+/**
+ * The steps to launch now and the state of the run. Linear: at most one step is ready, and it is
+ * written `running` before it is returned, so an interrupted launch is visible on disk. A launch
+ * check that returns a reason leaves the step untouched and resumable.
+ */
+export async function next(
+  run: RunDirectory,
+  card?: ReadCardFacts,
+  skipped: SkippedStep[] = [],
+  control?: LaunchCheck | LaunchControl,
+): Promise<
+  NextLaunch & {
+    readonly skipped?: readonly SkippedStep[]
+    /** The condition needs an unavailable fact. The stored step remains unchanged. */
+    readonly blocked?: SkippedStep & { readonly detail: string }
+  }
+> {
+  const state = await migrateStateStatuses(run, requireState(run))
+  const workflow = frozenWorkflow(run)
+  const { steps } = workflow
+  const { check, approval, inFlight: flying = [] } = launchControl(control)
+  const inFlight = new Set([...flying].map(id => topLevelId(id, steps)))
+  if (approval !== undefined && stoppedApproval(workflow, state) !== approval)
+    throw new Error('The workflow must be parked at the approval step shown in the session')
+  const pending = steps.filter(one => !stepSettled(one, state.steps[one.id]?.state))
+  const closed = closedRun({ state, steps, pending, inFlight, approval })
+  if (closed !== undefined) return { ...closed, ...seen(skipped) }
+  const step = pending.find(one => !inFlight.has(one.id) && dependenciesSettled(one, steps, state))
+  if (step === undefined) return { ready: [], run: 'running', ...seen(skipped) }
+  const context = { run, card, state, workflow, check, approval, inFlight, pending, skipped }
+  return launchStep(context, step)
+}
+
+export interface StepContext {
+  readonly run: RunDirectory
+  readonly card: ReadCardFacts | undefined
+  readonly state: RunStateFile
+  readonly workflow: Workflow
+  readonly check: LaunchCheck | undefined
+  readonly approval: string | undefined
+  readonly inFlight: ReadonlySet<string>
+  readonly pending: readonly Step[]
+  readonly skipped: readonly SkippedStep[]
+}
+
+/** Launch the ready step, or pass it over or stop the run on what its `when` and returns say. */
+export async function launchStep(context: StepContext, step: Step): ReturnType<typeof next> {
+  const { run, card, state, workflow, check, approval, inFlight, pending, skipped } = context
+  const condition = await checkWhen(run, { state, workflow }, step, card)
+  if (condition?.error !== undefined)
+    return {
+      ready: [],
+      run: 'failed',
+      blocked: { ...condition.step, detail: condition.error },
+      ...seen([...skipped]),
+    }
+  if (condition !== undefined)
+    return next(run, card, [...skipped, condition.step], { check, approval, inFlight })
+  const exhausted = await stopExhaustedReturn(run, state, step)
+  if (exhausted !== undefined) return { ready: [], run: exhausted, ...seen([...skipped]) }
+  const launched = await launchNext(run, { state, check, approval }, workflow, step)
+  if (launched.ready.length === 0) return { ...launched, ...seen([...skipped]) }
+  const siblings = await withSiblings(run, card, launched, {
+    check,
+    approval,
+    state,
+    steps: workflow.steps,
+    pending,
+    inFlight,
+  })
+  return { ...siblings, ...seen([...skipped, ...(siblings.skipped ?? [])]) }
+}
+
+/** The run's outcome while no step may launch: finished, or stopped by a settled step. */
+export function closedRun({
+  state,
+  steps,
+  pending,
+  inFlight,
+  approval,
+}: {
+  readonly state: RunStateFile
+  readonly steps: readonly Step[]
+  readonly pending: readonly Step[]
+  readonly inFlight: ReadonlySet<string>
+  readonly approval: string | undefined
+}): NextLaunch | undefined {
+  if (pending.length === 0) return { ready: [], run: finalState(state, steps) }
+  // Only a step whose needs have settled can stop the run: the steps behind it have not started.
+  const halted = haltedRun(
+    state,
+    pending.filter(one => dependenciesSettled(one, steps, state)),
+    approval,
+  )
+  if (halted === undefined) return undefined
+  return { ready: [], run: inFlight.size > 0 ? 'running' : halted }
+}
+
+export interface SiblingContext {
+  readonly check: LaunchCheck | undefined
+  readonly approval: string | undefined
+  readonly state: RunStateFile
+  readonly steps: readonly Step[]
+  readonly pending: readonly Step[]
+  readonly inFlight: ReadonlySet<string>
+}
+
+/** Another step ready now launches with this one, on the same state: a launch settles nothing. */
+export async function withSiblings(
+  run: RunDirectory,
+  card: ReadCardFacts | undefined,
+  launched: NextLaunch,
+  context: SiblingContext,
+): Promise<NextLaunch & { readonly skipped?: readonly SkippedStep[] }> {
+  const { check, approval, state, steps, pending, inFlight } = context
+  // A loop child launches under its loop: in-flight is tracked by top-level step.
+  const launching = [...inFlight, ...launched.ready.map(launch => topLevelId(launch.id, steps))]
+  const anotherReady = pending.some(
+    one => !launching.includes(one.id) && dependenciesSettled(one, steps, state),
+  )
+  if (!anotherReady) return launched
+  const siblings = await next(run, card, [], { check, approval, inFlight: launching })
+  return {
+    ...launched,
+    ready: [...launched.ready, ...siblings.ready],
+    run: siblings.ready.length > 0 ? 'running' : launched.run,
+    ...(siblings.skipped !== undefined && { skipped: siblings.skipped }),
+    ...(siblings.blocked !== undefined && { blocked: siblings.blocked }),
+  }
+}
+
+export function launchNext(
+  run: RunDirectory,
+  context: Parameters<typeof nextInLoop>[1],
+  workflow: Workflow,
+  step: Step,
+) {
+  return step.kind === 'loop'
+    ? nextInLoop(run, context, workflow, step)
+    : reserveLaunch(run, context, plainLaunch(context.state, workflow, step, run))
+}
+
+export async function stopExhaustedReturn(
+  run: RunDirectory,
+  state: RunStateFile,
+  step: Step,
+): Promise<'failed' | 'parked' | undefined> {
+  const route = step.return
+  if (route === undefined) return undefined
+  const noProgress = state.unchangedReturns?.[step.id] === true
+  if (!noProgress && (state.returns?.[step.id] ?? 0) < route.max) return undefined
+  const outcome = route['on-max'] === 'fail' ? 'failed' : 'blocked'
+  const detail = noProgress
+    ? { reason: 'return-unchanged', summary: `return ${step.id} made no progress` }
+    : { reason: 'return-max', summary: `return ${step.id} reached ${route.max} attempts` }
+  await writeState(run, {
+    ...state,
+    steps: {
+      ...state.steps,
+      [step.id]: {
+        ...state.steps[step.id],
+        state: outcome,
+        ...detail,
+      },
+    },
+  })
+  return outcome === 'blocked' ? 'parked' : 'failed'
+}
+
+/** Missing ordinary outputs match, but status conditions require a recorded outcome. */
+export function outputMismatch(
+  output: string,
+  is: readonly unknown[] | undefined,
+  state: RunStateFile,
+): string | undefined {
+  const [stepId, name] = output.split('.') as [string, string]
+  const producer = state.steps[stepId]
+  const status = producer?.state
+  if (name === 'status' && [undefined, 'pending', 'running', 'skipped'].includes(status))
+    return `${output} has no outcome`
+  const value = name === 'status' ? status : producer?.outputs?.[name]
+  return value === undefined || is?.includes(value)
+    ? undefined
+    : `${output} is ${JSON.stringify(value)}`
+}
+
+/** The mismatch or unavailable fact preventing `when` from matching. */
+export async function whenFailure(
+  when: When | undefined,
+  state: RunStateFile,
+  card: ReadCardFacts | undefined,
+  tier: string | undefined,
+): Promise<{ reason: string; unavailable?: true } | undefined> {
+  if (when === undefined) return undefined
+  const { output, is, ...filter } = when
+  const outputReason = output === undefined ? undefined : outputMismatch(output, is, state)
+  if (Object.keys(filter).length > 0 && card !== undefined) {
+    const facts = await card(filter)
+    if (
+      facts.statusError !== undefined &&
+      effectiveSelection(undefined, undefined, filter).needsStatus(facts)
+    )
+      return outputReason === undefined
+        ? { reason: facts.statusError, unavailable: true }
+        : { reason: outputReason }
+    if (!matches(filter, withPrRisk(facts, tier)))
+      return { reason: `card does not match ${JSON.stringify(filter)}` }
+  }
+  return outputReason === undefined ? undefined : { reason: outputReason }
+}
+
+export function withPrRisk(facts: CardFacts, tier: string | undefined): CardFacts {
+  const family = facts.riskTagFamily === undefined ? 'risk' : facts.riskTagFamily
+  if (tier === undefined || family === null) return facts
+  const prefix = `${family}:`
+  return {
+    ...facts,
+    labels: [...facts.labels.filter(label => !label.startsWith(prefix)), prefix + tier],
+  }
+}
+
+export function riskTierFor(state: RunStateFile, workflow: Workflow, step: Step) {
+  const risk = state.prRisk
+  if (!risk) return undefined
+  const inputs = workflowInputs(state, workflow, step)
+  return risk.pr === inputs['pr'] && risk.head === inputs['head'] ? risk.tier : undefined
+}
+
+/** Persists a known mismatch. An unavailable fact leaves the step eligible for retry. */
+export async function checkWhen(
+  run: RunDirectory,
+  { state, workflow }: { state: RunStateFile; workflow: Workflow },
+  step: Step,
+  card: ReadCardFacts | undefined,
+): Promise<{ step: SkippedStep; error?: string } | undefined> {
+  const inLoop = step.kind === 'loop'
+  const child = inLoop ? loopChild(state, step).child : undefined
+  const target = child ?? step
+  const id = inLoop ? `${step.id}/${target.id}` : step.id
+  const saved = state.steps[id]
+  if (awaitingTransition(saved) || exhaustedFault(saved, target.retries)) return undefined
+  const failure = await whenFailure(target.when, state, card, riskTierFor(state, workflow, step))
+  if (failure === undefined) return undefined
+  const checked = { id, kind: target.kind as KindName }
+  if (failure.unavailable) return { step: checked, error: failure.reason }
+  const entry: StepRecord = {
+    state: 'skipped',
+    ...executionHistory(state.steps[id]),
+    summary: 'skipped: when did not match',
+    reason: failure.reason,
+  }
+  const recorded = { ...state.steps, [id]: entry }
+  const progress: Progress = inLoop
+    ? await advanceLoop(
+        { state, outer: step, child: target, status: 'ok', outputs: {} },
+        recorded,
+        run.evaluateUntil,
+      )
+    : { steps: recorded, loops: state.loops }
+  await saveCheckedProgress(run, state, progress)
+  return { step: checked }
+}
+
+export async function saveCheckedProgress(
+  run: RunDirectory,
+  state: RunStateFile,
+  progress: Progress,
+) {
+  await saveWithSupervisedExhaustion(run, state, progress, () =>
+    writeState(run, {
+      ...state,
+      steps: progress.steps,
+      ...(progress.loops !== undefined && { loops: progress.loops }),
+    }),
+  )
+  observeExhaustion(run, progress)
+}

@@ -8,6 +8,10 @@
   },
   "overrides": [
     {
+      "files": ["**/*.test.{js,mjs,cjs,ts,tsx}"],
+      "rules": { "pair-test/file-name": "error" }
+    },
+    {
       "files": ["**/*.{js,mjs,cjs,ts,tsx}"],
       "globals": {
         "__dirname": "readonly",
@@ -185,6 +189,10 @@
     {
       "name": "pair-domain",
       "specifier": "./domain-plugin.mjs"
+    },
+    {
+      "name": "pair-test",
+      "specifier": "./test-naming-plugin.mjs"
     }
   ]
 }

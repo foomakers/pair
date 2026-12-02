@@ -28,7 +28,7 @@ import { sectionBetween } from './test-utils'
 const ROOT = join(__dirname, '../../../..')
 const CP5 = join(ROOT, 'qa/release-validation/CP5-website-docs-completeness.md')
 const DOCS_CONTENT = join(ROOT, 'apps/website/content/docs')
-const E2E = join(ROOT, 'apps/website/e2e/docs.e2e.test.ts')
+const E2E = join(ROOT, 'apps/website/app/docs/docs.e2e.test.ts')
 
 const read = (p: string): string => readFileSync(p, 'utf-8')
 

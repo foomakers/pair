@@ -31,7 +31,7 @@ Tool startup succeeded for every trial (finding counts above are real diagnostic
 ## Rollout (AC-3, AC-4)
 
 - Rule: `typescript/no-extraneous-class: error` in `tools/oxlint-config/base.json` (applies to `**/*.{js,mjs,cjs,ts,tsx}` override, tests included). Out-of-scope files keep existing policy (fixture control: a static-only class under `dist/`, ignored, stays unreported).
-- Fixture: `scripts/dev/oxlint-policy.test.mjs` `#694 DR-2…` — bad `Paths` reported at `bad.ts:1`, module function and stateful class pass, ignored `dist/` class unreported.
+- Fixture: `scripts/dev/contracts/oxlint-policy.test.mjs` `#694 DR-2…` — bad `Paths` reported at `bad.ts:1`, module function and stateful class pass, ignored `dist/` class unreported.
 - Local/CI entry point: `pnpm exec turbo lint --force` → 7/7 tasks green, zero findings on real sources (clean control). Intended failure: fixture above exits 1.
 - Runtime (turbo lint --force, 3 runs): off 6.58/6.13/6.82 s; on 7.54/7.41/6.60 s — medians 6.58 → 7.41 s = +0.83 s (~13%). Only 3 samples on a shared host: indicative, not a precise cost. Accepted as small absolute (<1 s) for one rule; re-measure if gate time becomes a concern.
 - #750 control triage: R14 fixture (`domain-semantic.test.mjs`, subclass case) declared `class Base {}`, flagged by DR-2 in the fixture workspace (CI build red). Fixed in fixture (instance field `kind = 1`), not by exemption: policy stays uniform, #750 assertions unchanged. Other #750 fixtures: no extraneous classes.

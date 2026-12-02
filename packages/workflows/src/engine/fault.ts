@@ -1,0 +1,135 @@
+import { isCreditExhausted, type Diagnosis, type FaultAttempt, type StepFaults } from '../diagnosis'
+import { frozenWorkflow, requireState, writeState } from './store'
+import type { RunDirectory, RunStateFile, StepLaunch, StepRecord } from './types'
+
+export function legacyBudget(saved: StepRecord, retries: number | undefined): number | undefined {
+  if (saved.state !== 'running' || retries === undefined) return undefined
+  // Older states only recorded the fault attempts. Count the consecutive faults before
+  // the interrupted attempt in this round, up to the configured budget.
+  let remaining = retries
+  let expected = (saved.executions ?? 1) - 1
+  for (const fault of (saved.attempts ?? []).slice().reverse()) {
+    if (fault.attempt > expected) continue
+    if (remaining === 0 || fault.round !== saved.round || fault.attempt !== expected) break
+    remaining--
+    expected--
+  }
+  return remaining
+}
+
+/** A finalized attempt has a fault at its launch number. A reserved retry has the next number. */
+export function exhaustedFault(saved: StepRecord | undefined, retries: number | undefined) {
+  if (saved?.state !== 'running') return undefined
+  const fault = saved.attempts?.at(-1)
+  if (fault === undefined || fault.attempt !== saved.executions || fault.round !== saved.round)
+    return undefined
+  return (saved.remainingRetries ?? legacyBudget(saved, retries) ?? 0) === 0 ? fault : undefined
+}
+
+export const creditAwareBudget = (fault: Diagnosis, budget: number) =>
+  isCreditExhausted(fault) ? 0 : budget
+
+export function retryReturn(run: RunDirectory, state: RunStateFile, step: StepLaunch) {
+  const route = frozenWorkflow(run).steps.find(item => item.id === step.id)?.return
+  if (!route) return { limited: false, charge: {} }
+  return {
+    limited: (state.returns?.[step.id] ?? 0) >= route.max,
+    charge: chargeReturn(run, state, step.id),
+  }
+}
+
+export function retryFix(state: RunStateFile, step: StepLaunch) {
+  const parent = step.id.split('/')[0]
+  const loop = state.loops?.[parent ?? '']
+  if (step.kind !== 'fix' || !parent || !loop?.validationReturn)
+    return { limited: false, charge: {} }
+  return {
+    limited: (loop.fixLaunches ?? 0) >= loop.max - 1,
+    charge: chargeFix(state, step.kind, { id: parent }),
+  }
+}
+
+export function faultAttempts(
+  previous: StepRecord,
+  step: StepLaunch,
+  diagnosis: Diagnosis,
+  origin?: FaultAttempt['origin'],
+) {
+  return [
+    ...(previous.attempts ?? []),
+    {
+      ...diagnosis,
+      attempt: step.attempt,
+      origin,
+      ...(step.round !== undefined && { round: step.round }),
+    },
+  ]
+}
+
+export function retryBudget(
+  limited: boolean,
+  diagnosis: Diagnosis,
+  previous: StepRecord,
+  step: StepLaunch,
+) {
+  return limited ? 0 : creditAwareBudget(diagnosis, previous.remainingRetries ?? step.retries ?? 0)
+}
+
+/** Keep process faults before moving on to the next launch or settling the step. */
+export async function recordFault(
+  run: RunDirectory,
+  step: StepLaunch,
+  diagnosis: Diagnosis,
+  origin?: FaultAttempt['origin'],
+): Promise<StepLaunch | undefined> {
+  const state = requireState(run)
+  const previous = state.steps[step.id]
+  if (previous?.state !== 'running' || previous.executions !== step.attempt)
+    throw new Error(`cannot record a fault for inactive step ${step.id}`)
+  const attempt = step.attempt
+  const attempts = faultAttempts(previous, step, diagnosis, origin)
+  const route = retryReturn(run, state, step)
+  const fix = retryFix(state, step)
+  const remaining = retryBudget(route.limited || fix.limited, diagnosis, previous, step)
+  const executions = remaining > 0 ? attempt + 1 : attempt
+  const remainingRetries = Math.max(remaining - 1, 0)
+  await writeState(run, {
+    ...state,
+    ...(remaining > 0 ? { ...route.charge, ...fix.charge } : {}),
+    steps: { ...state.steps, [step.id]: { ...previous, executions, attempts, remainingRetries } },
+  })
+  return remaining > 0 ? { ...step, attempt: executions } : undefined
+}
+
+export function faultsOf(run: RunDirectory): StepFaults[] {
+  return Object.entries(requireState(run).steps).flatMap(([step, { attempts }]) =>
+    attempts === undefined ? [] : [{ step, attempts }],
+  )
+}
+
+export function chargeReturn(
+  run: RunDirectory,
+  state: RunStateFile,
+  id: string,
+  loop?: { id: string },
+) {
+  if (
+    loop !== undefined ||
+    frozenWorkflow(run).steps.find(step => step.id === id)?.return === undefined
+  )
+    return {}
+  return { returns: { ...state.returns, [id]: (state.returns?.[id] ?? 0) + 1 } }
+}
+
+export function chargeFix(state: RunStateFile, kind: string, loop?: { id: string }) {
+  if (loop === undefined || kind !== 'fix' || !state.loops?.[loop.id]?.validationReturn) return {}
+  return {
+    loops: {
+      ...state.loops,
+      [loop.id]: {
+        ...state.loops[loop.id]!,
+        fixLaunches: (state.loops[loop.id]?.fixLaunches ?? 0) + 1,
+      },
+    },
+  }
+}

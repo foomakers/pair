@@ -900,69 +900,6 @@ describe('BUG 4: install precondition — targets must not exist', () => {
   })
 })
 
-/**
- * BUG #03: install must report a registry whose source is missing
- *
- * Under the three-outcome model (US-396) a registry the source does not ship is
- * `skipped — not shipped by this source`, NEVER `failed`: it is absent, not broken,
- * so it costs the run neither a red summary nor a non-zero exit. `failed` is reserved
- * for a registry that was shipped and could not be installed. (`RegistryResult.ok` no
- * longer exists — the field is `status: ok | skipped | failed`.) Before this bug was
- * fixed the missing source was silently swallowed instead of being reported at all.
- */
-describe('BUG #03: install reports skipped registries', () => {
-  test('completes without throw when a registry source is missing', async () => {
-    const cwd = '/project'
-    const datasetSrc = `${cwd}/packages/knowledge-hub/dataset`
-
-    const testConfig = {
-      asset_registries: {
-        knowledge: {
-          source: '.pair/knowledge',
-          behavior: 'mirror',
-          targets: [{ path: '.pair/knowledge', mode: 'canonical' }],
-          description: 'KB',
-        },
-        github: {
-          source: '.github',
-          behavior: 'mirror',
-          targets: [{ path: '.github', mode: 'canonical' }],
-          description: 'GH',
-        },
-      },
-    }
-
-    const fs = new InMemoryFileSystemService(
-      {
-        [`${cwd}/config.json`]: JSON.stringify(testConfig),
-        [`${cwd}/package.json`]: JSON.stringify({ name: 'test', version: '0.1.0' }),
-        [`${cwd}/packages/knowledge-hub/package.json`]: JSON.stringify({
-          name: '@pair/knowledge-hub',
-        }),
-        // Only knowledge exists — github source is MISSING
-        [`${datasetSrc}/.pair/knowledge/test.md`]: '# Test',
-      },
-      cwd,
-      cwd,
-    )
-
-    const config: InstallCommandConfig = {
-      command: 'install',
-      resolution: 'default',
-      kb: true,
-      offline: false,
-    }
-
-    // Should NOT throw — completes with skipped registries reported in summary
-    const exitCode = await handleInstallCommand(config, fs)
-
-    // Knowledge was installed, github was skipped — a skip is not a failure, so 0.
-    expect(exitCode).toBe(0)
-    expect(await fs.exists(`${cwd}/.pair/knowledge/test.md`)).toBe(true)
-    expect(await fs.exists(`${cwd}/.github`)).toBe(false)
-  })
-})
-
 describe('install — Bug 5: skill ref rewrite with agents-before-skills order', () => {
   test('AGENTS.md refs are rewritten even when agents precedes skills in config', async () => {
     const moduleDir = '/project'

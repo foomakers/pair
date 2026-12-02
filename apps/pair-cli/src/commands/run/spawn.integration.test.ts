@@ -1,10 +1,27 @@
-import { describe, it, expect } from 'vitest'
-import { writeFileSync, mkdtempSync, readFileSync, existsSync } from 'fs'
-import { tmpdir } from 'os'
-import { join } from 'path'
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { writeFileSync, mkdtempSync, readFileSync, existsSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, relative, resolve } from 'node:path'
 import { spawnIteration } from './spawn'
 import { ENGINES } from './engines'
 import { withRunAgentRunner } from './run-context'
+import { spawnSync } from 'node:child_process'
+import { fileSystemService as disk } from '@pair/content-ops'
+
+const spawned = vi.hoisted(() => ({
+  child: undefined as import('node:child_process').ChildProcess | undefined,
+}))
+vi.mock('child_process', async importOriginal => {
+  const original = await importOriginal<typeof import('node:child_process')>()
+  return {
+    ...original,
+    spawn: (...args: Parameters<typeof original.spawn>) => {
+      const child = original.spawn(...args)
+      spawned.child = child
+      return child
+    },
+  }
+})
 
 describe('spawnIteration — a real child process emitting fixture JSONL', () => {
   /** A stub "engine": a node script that prints a recorded stream and exits. */
@@ -454,5 +471,622 @@ describe('US-623 AC8 — opt-in isolated codex home (PAIR_CODEX_HOME)', () => {
     } finally {
       delete process.env['PAIR_CODEX_HOME']
     }
+  })
+})
+
+describe('spawn-codex-home-relative.integration', () => {
+  /** US-623 r0-3: a relative PAIR_CODEX_HOME is resolved against the driver cwd before the check AND the child env. */
+  describe('US-623 r0-3 — relative PAIR_CODEX_HOME', () => {
+    afterEach(() => {
+      delete process.env['PAIR_CODEX_HOME']
+      if (driverHome === undefined) delete process.env['CODEX_HOME']
+      else process.env['CODEX_HOME'] = driverHome
+    })
+    const driverHome = process.env['CODEX_HOME']
+
+    const engineStub = () => {
+      const dir = mkdtempSync(join(tmpdir(), 'pair-run-'))
+      const file = join(dir, 'engine.js')
+      writeFileSync(
+        file,
+        `const o=m=>process.stdout.write(JSON.stringify(m)+'\\n');o({type:'item.completed',item:{type:'agent_message',text:'{"status":"ok","reason":"'+process.env.CODEX_HOME+'"}'}});o({type:'turn.completed',usage:{}});o({type:'result',subtype:'success',result:'{"status":"ok","reason":"'+process.env.CODEX_HOME+'"}'})`,
+      )
+      const worktree = join(dir, 'story-worktree')
+      mkdirSync(worktree)
+      return { file, worktree }
+    }
+    const run = (file: string, cwd: string, id: 'codex' | 'claude' = 'codex') =>
+      spawnIteration({
+        engine: { ...ENGINES[id], command: process.execPath, headlessArgs: [file] },
+        promptText: 'go',
+        cwd,
+        autonomyArgs: [],
+        timeoutSeconds: 30,
+      })
+    const home = (withAuth: boolean) => {
+      const dir = mkdtempSync(join(tmpdir(), 'codex-home-'))
+      if (withAuth) writeFileSync(join(dir, 'auth.json'), '{}')
+      return dir
+    }
+
+    it('witness: relative home (auth.json under the driver cwd), codex cwd elsewhere ⇒ child CODEX_HOME is the absolute resolve(home)', async () => {
+      const { file, worktree } = engineStub()
+      const rel = relative(process.cwd(), home(true))
+      process.env['PAIR_CODEX_HOME'] = rel
+      const result = await run(file, worktree)
+      expect(result.final?.reason).toBe(resolve(rel))
+    })
+
+    it('control: an absolute home reaches the child unchanged', async () => {
+      const { file, worktree } = engineStub()
+      const abs = home(true)
+      process.env['PAIR_CODEX_HOME'] = abs
+      expect((await run(file, worktree)).final?.reason).toBe(abs)
+    })
+
+    it('control: a relative home with no auth.json under the driver cwd is the clear auth.json error', async () => {
+      const { file, worktree } = engineStub()
+      process.env['PAIR_CODEX_HOME'] = relative(process.cwd(), home(false))
+      const result = await run(file, worktree)
+      expect(result.outcome).toBe('failed')
+      expect(result.detail).toMatch(/PAIR_CODEX_HOME.*auth\.json/)
+    })
+
+    it('control: PAIR_CODEX_HOME unset ⇒ child CODEX_HOME is the driver inherited one, never a resolved cwd', async () => {
+      const { file, worktree } = engineStub()
+      process.env['CODEX_HOME'] = '/driver/inherited-codex-home'
+      expect((await run(file, worktree)).final?.reason).toBe('/driver/inherited-codex-home')
+    })
+
+    it('control: a non-codex engine ignores a relative PAIR_CODEX_HOME without auth.json (no error, no override)', async () => {
+      const { file, worktree } = engineStub()
+      process.env['CODEX_HOME'] = '/driver/inherited-codex-home'
+      process.env['PAIR_CODEX_HOME'] = relative(process.cwd(), home(false))
+      const result = await run(file, worktree, 'claude')
+      expect(result.outcome).not.toBe('failed')
+      expect(result.final?.reason).toBe('/driver/inherited-codex-home')
+    })
+  })
+})
+
+describe('spawn-idle-guards.integration', () => {
+  // US-600 guard-strength (r0-2, r0-3, r0-4): production is correct; these fail on an injected regression.
+  const stub = (script: string) => {
+    const cwd = mkdtempSync(join(tmpdir(), 'pair-idle-guard-'))
+    const file = join(cwd, 'engine.js')
+    writeFileSync(file, script)
+    return { engine: { ...ENGINES.claude, command: process.execPath, headlessArgs: [file] }, cwd }
+  }
+  const run = ({ engine, cwd }: ReturnType<typeof stub>) =>
+    spawnIteration({ engine, cwd, promptText: 'go', autonomyArgs: [], idleTimeoutSeconds: 1 })
+
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const pids: number[] = []
+  // Safety net only: never part of an assertion path.
+  afterEach(() => {
+    for (const pid of pids.splice(0)) if (alive(pid)) process.kill(pid, 'SIGKILL')
+  })
+
+  describe('spawnIteration idle guards (US-600)', () => {
+    it('AC3: an engine ignoring SIGTERM is SIGKILLed — pid not alive once spawnIteration settles', async () => {
+      const s = stub(
+        `require('fs').writeFileSync('epid',String(process.pid));process.on('SIGTERM',()=>{});setInterval(()=>{},1000)`,
+      )
+      const result = await run(s)
+      const epid = Number(readFileSync(join(s.cwd, 'epid'), 'utf8'))
+      pids.push(epid)
+      expect(result).toMatchObject({ outcome: 'failed', cause: 'timed-out', stalled: true })
+      const until = Date.now() + 1000
+      while (alive(epid) && Date.now() < until) await new Promise(done => setTimeout(done, 25))
+      expect(alive(epid)).toBe(false)
+    }, 20000)
+
+    it.each([
+      ['stderr output only', `process.stderr.write('tick\\n')`],
+      ['malformed JSON lines', `process.stdout.write('{not json\\n')`],
+      ['partial lines without newline', `process.stdout.write('{"type":"system"')`],
+    ])(
+      'AC2: %s every 300ms does not reset the idle clock',
+      async (_label, emit) => {
+        const result = await run(stub(`setInterval(()=>{${emit}},300)`))
+        expect(result).toMatchObject({ outcome: 'failed', cause: 'timed-out', stalled: true })
+      },
+      20000,
+    )
+
+    it('AC5: a silent engine times out while a concurrent healthy engine still succeeds', async () => {
+      const healthy = stub(
+        `let n=0;const t=setInterval(()=>{process.stdout.write(JSON.stringify({type:'system',n:n++})+'\\n');if(n===8){clearInterval(t);process.stdout.write(JSON.stringify({type:'result',subtype:'success'})+'\\n')}},300)`,
+      )
+      const silent = stub(`setInterval(()=>{},1000)`)
+      const [ok, stalled] = await Promise.all([run(healthy), run(silent)])
+      expect(stalled).toMatchObject({ outcome: 'failed', cause: 'timed-out', stalled: true })
+      expect(ok.outcome).toBe('success')
+    }, 20000)
+  })
+})
+
+describe('spawn-reap.integration', () => {
+  // US-600 AC3 (r0-1): after idle expiry, work the engine owns (its descendants) is terminated.
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const deadWithin = async (pid: number, ms: number) => {
+    const until = Date.now() + ms
+    while (alive(pid) && Date.now() < until) await new Promise(done => setTimeout(done, 50))
+    return !alive(pid)
+  }
+
+  const pids: number[] = []
+  afterEach(() => {
+    for (const pid of pids.splice(0)) if (alive(pid)) process.kill(pid, 'SIGKILL')
+  })
+
+  // The engine exits on SIGTERM; the descendant inherits stdio and (per case) ignores SIGTERM.
+  const engineWithDescendant = (descendantTrapsSigterm: boolean) => {
+    const descendant = `require("fs").writeFileSync("dpid",String(process.pid));${
+      descendantTrapsSigterm ? 'process.on("SIGTERM",()=>{});' : ''
+    }setInterval(()=>{},1000)`
+    return `require('child_process').spawn(process.execPath,['-e',${JSON.stringify(descendant)}],{stdio:'inherit'});process.on('SIGTERM',()=>process.exit(0));setInterval(()=>{},1000)`
+  }
+
+  // The engine ignores SIGTERM (still alive at hardStop) and records its pid; the descendant inherits stdio.
+  const stubbornEngineWithDescendant = () => {
+    const descendant = `require("fs").writeFileSync("dpid",String(process.pid));setInterval(()=>{},1000)`
+    return `require("fs").writeFileSync("epid",String(process.pid));require('child_process').spawn(process.execPath,['-e',${JSON.stringify(descendant)}],{stdio:'inherit'});process.on('SIGTERM',()=>{});setInterval(()=>{},1000)`
+  }
+
+  describe('spawnIteration — owned work is gone once the idle timeout settles (US-600 AC3)', () => {
+    it.each([
+      ['a descendant with default SIGTERM handling', false],
+      ['a descendant ignoring SIGTERM', true],
+    ])(
+      '%s is not alive within 1s of settlement',
+      async (_label, traps) => {
+        const cwd = mkdtempSync(join(tmpdir(), 'pair-reap-'))
+        const file = join(cwd, 'engine.js')
+        writeFileSync(file, engineWithDescendant(traps))
+        const engine = { ...ENGINES.claude, command: process.execPath, headlessArgs: [file] }
+
+        const result = await spawnIteration({
+          engine,
+          cwd,
+          promptText: 'go',
+          autonomyArgs: [],
+          idleTimeoutSeconds: 1,
+        })
+
+        const dpid = join(cwd, 'dpid')
+        expect(existsSync(dpid)).toBe(true)
+        const pid = Number(readFileSync(dpid, 'utf8'))
+        pids.push(pid)
+        expect(result).toMatchObject({ outcome: 'failed', cause: 'timed-out', stalled: true })
+        expect(await deadWithin(pid, 1000)).toBe(true)
+      },
+      15000,
+    )
+
+    it('an engine ignoring SIGTERM and its descendant are both not alive within 1s of settlement', async () => {
+      const cwd = mkdtempSync(join(tmpdir(), 'pair-reap-'))
+      const file = join(cwd, 'engine.js')
+      writeFileSync(file, stubbornEngineWithDescendant())
+      const engine = { ...ENGINES.claude, command: process.execPath, headlessArgs: [file] }
+
+      const result = await spawnIteration({
+        engine,
+        cwd,
+        promptText: 'go',
+        autonomyArgs: [],
+        idleTimeoutSeconds: 1,
+      })
+
+      expect(existsSync(join(cwd, 'dpid'))).toBe(true)
+      const epid = Number(readFileSync(join(cwd, 'epid'), 'utf8'))
+      const dpid = Number(readFileSync(join(cwd, 'dpid'), 'utf8'))
+      pids.push(epid, dpid)
+      expect(result).toMatchObject({ outcome: 'failed', cause: 'timed-out', stalled: true })
+      expect(await deadWithin(epid, 1000)).toBe(true)
+      expect(await deadWithin(dpid, 1000)).toBe(true)
+    }, 20000)
+  })
+})
+
+describe('workflow-process-ownership.integration', () => {
+  function stopWorker(pidFile: string) {
+    if (!disk.existsSync(pidFile)) return
+    const pid = Number(disk.readFileSync(pidFile))
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+    }
+  }
+
+  it('#704 F3: a crashed workflow engine leaves no live worker when the attempt settles (AC-2)', async () => {
+    const cwd = disk.mkdtempSync(join(tmpdir(), 'pair-crash-reap-'))
+    const file = join(cwd, 'engine.js')
+    const descendant = `process.on('SIGTERM', () => {}); process.send(process.pid); setInterval(() => {}, 1000)`
+    disk.writeFileSync(
+      file,
+      `const child = require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(descendant)}], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+     child.once('message', pid => {
+       require('fs').writeFileSync('dpid', String(pid))
+       process.exit(1)
+     })`,
+    )
+    try {
+      const result = await spawnIteration({
+        engine: { ...ENGINES.claude, command: process.execPath, headlessArgs: [file] },
+        cwd,
+        promptText: 'go',
+        autonomyArgs: [],
+        diagnoseProcess: true,
+      })
+      const pid = Number(disk.readFileSync(join(cwd, 'dpid')))
+      expect(result).toMatchObject({ outcome: 'failed', process: { exitCode: 1 } })
+      // An orphan may remain as a zombie until the OS reaps it. It can no longer touch the worktree.
+      expect(
+        spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim(),
+      ).toMatch(/^(?:Z|$)/)
+    } finally {
+      stopWorker(join(cwd, 'dpid'))
+      disk.rmSync(cwd, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('spawn-transport.integration', () => {
+  const groups: number[] = []
+  afterEach(async () => {
+    const owned = groups.splice(0)
+    for (const pid of owned) {
+      try {
+        process.kill(-pid, 'SIGKILL')
+      } catch {
+        /* already reaped */
+      }
+    }
+    await Promise.all(
+      owned.map(async pid => {
+        const deadline = Date.now() + 300
+        while (alive(pid) && Date.now() < deadline) await new Promise(done => setTimeout(done, 10))
+      }),
+    )
+    vi.restoreAllMocks()
+  })
+
+  function alive(pid: number) {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  async function until(check: () => boolean) {
+    const deadline = Date.now() + 2000
+    while (!check()) {
+      if (Date.now() > deadline) throw new Error('stub readiness timed out')
+      await new Promise(done => setTimeout(done, 10))
+    }
+  }
+  async function bounded<T>(pending: Promise<T>): Promise<T> {
+    return Promise.race([
+      pending,
+      new Promise<T>((_, reject) =>
+        setTimeout(() => reject(new Error('iteration did not settle')), 8000),
+      ),
+    ])
+  }
+  function engine(script: string) {
+    const cwd = mkdtempSync(join(tmpdir(), 'pair-epipe-'))
+    const file = join(cwd, 'engine.cjs')
+    writeFileSync(file, script)
+    return { stub: { ...ENGINES.pi, command: process.execPath, headlessArgs: [file] }, cwd }
+  }
+  function err(code: string, message = code) {
+    return Object.assign(new Error(message), { code })
+  }
+  function start(
+    script = 'setTimeout(() => process.stdout.write(\'{"type":"agent_settled"}\\n\'), 30)',
+  ) {
+    const { stub, cwd } = engine(script)
+    const pending = spawnIteration({ engine: stub, cwd, promptText: 'go', autonomyArgs: [] })
+    const child = spawned.child!
+    if (child.pid) groups.push(child.pid)
+    return { pending, child, cwd }
+  }
+  function ownedStub(exitLeader: boolean) {
+    const descendant =
+      "require('fs').writeFileSync('descendant.pid',String(process.pid));process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"
+    return `const fs=require('fs');fs.writeFileSync('engine.pid',String(process.pid));require('child_process').spawn(process.execPath,['-e',${JSON.stringify(descendant)}],{stdio:'inherit'});process.on('SIGTERM',()=>{});const ready=setInterval(()=>{if(fs.existsSync('descendant.pid')){clearInterval(ready);${exitLeader ? 'process.exit(0)' : `process.stdout.write('{"type":"message_start","message":{"role":"assistant"}}\\n')`}}},5);setInterval(()=>{},1000)`
+  }
+  async function pids(cwd: string): Promise<[number, number]> {
+    await until(() => {
+      try {
+        return !!readFileSync(join(cwd, 'descendant.pid'), 'utf8')
+      } catch {
+        return false
+      }
+    })
+    return [
+      Number(readFileSync(join(cwd, 'engine.pid'), 'utf8')),
+      Number(readFileSync(join(cwd, 'descendant.pid'), 'utf8')),
+    ]
+  }
+
+  describe('spawnIteration transport ownership (US-594 AC-1, AC-4, AC-5)', () => {
+    it.each(['stdout', 'stderr'])(
+      '%s EPIPE reaps resistant leader and ready descendant',
+      async channel => {
+        const { stub, cwd } = engine(ownedStub(false))
+        let events = 0
+        const pending = spawnIteration({
+          engine: stub,
+          cwd,
+          promptText: 'go',
+          autonomyArgs: [],
+          idleTimeoutSeconds: 0.2,
+          onEvent: () => {
+            events++
+            spawned.child![channel as 'stdout' | 'stderr']!.emit('error', err('EPIPE'))
+          },
+        })
+        if (spawned.child?.pid) groups.push(spawned.child.pid)
+        const [leader, descendant] = await pids(cwd)
+        expect(await bounded(pending)).toMatchObject({
+          outcome: 'failed',
+          detail: expect.stringContaining('EPIPE'),
+        })
+        expect(events).toBe(1)
+        expect(alive(leader)).toBe(false)
+        expect(alive(descendant)).toBe(false)
+      },
+      10000,
+    )
+
+    it.each([
+      ['EPIPE', 'resolves'],
+      ['EPERM', 'rejects'],
+    ])(
+      'child %s reaps resistant leader and ready descendant',
+      async (code, mode) => {
+        const { stub, cwd } = engine(ownedStub(false))
+        const pending = spawnIteration({
+          engine: stub,
+          cwd,
+          promptText: 'go',
+          autonomyArgs: [],
+          idleTimeoutSeconds: 0.2,
+          onEvent: () => spawned.child!.emit('error', err(code)),
+        })
+        if (spawned.child?.pid) groups.push(spawned.child.pid)
+        const [leader, descendant] = await pids(cwd)
+        if (mode === 'rejects') await expect(bounded(pending)).rejects.toMatchObject({ code })
+        else expect(await bounded(pending)).toMatchObject({ outcome: 'failed' })
+        expect(alive(leader)).toBe(false)
+        expect(alive(descendant)).toBe(false)
+      },
+      10000,
+    )
+
+    it('stdout EPIPE reaps descendant after leader exits', async () => {
+      const { pending, child, cwd } = start(ownedStub(true))
+      const [leader, descendant] = await pids(cwd)
+      await until(() => child.exitCode !== null)
+      child.stdout!.emit('error', err('EPIPE'))
+      expect(await pending).toMatchObject({
+        outcome: 'failed',
+        detail: expect.stringContaining('EPIPE'),
+      })
+      expect(alive(leader)).toBe(false)
+      expect(alive(descendant)).toBe(false)
+    }, 10000)
+
+    it('stderr EPIPE reaps descendant after leader exits', async () => {
+      const { stub, cwd } = engine(ownedStub(true))
+      const pending = spawnIteration({
+        engine: stub,
+        cwd,
+        promptText: 'go',
+        autonomyArgs: [],
+        idleTimeoutSeconds: 0.2,
+      })
+      const child = spawned.child!
+      if (child.pid) groups.push(child.pid)
+      const [leader, descendant] = await pids(cwd)
+      await until(() => child.exitCode !== null)
+      child.stderr!.emit('error', err('EPIPE'))
+      expect(await bounded(pending)).toMatchObject({
+        outcome: 'failed',
+        detail: expect.stringContaining('EPIPE'),
+      })
+      expect(alive(leader)).toBe(false)
+      expect(alive(descendant)).toBe(false)
+    }, 10000)
+
+    it('idle timeout reaps resistant leader and ready descendant', async () => {
+      const { stub, cwd } = engine(ownedStub(false))
+      const pending = spawnIteration({
+        engine: stub,
+        cwd,
+        promptText: 'go',
+        autonomyArgs: [],
+        idleTimeoutSeconds: 0.3,
+      })
+      if (spawned.child?.pid) groups.push(spawned.child.pid)
+      const [leader, descendant] = await pids(cwd)
+      expect(await bounded(pending)).toMatchObject({
+        outcome: 'failed',
+        cause: 'timed-out',
+        stalled: true,
+      })
+      expect(alive(leader)).toBe(false)
+      expect(alive(descendant)).toBe(false)
+    }, 10000)
+
+    it('next dispatch starts after EPIPE-owned processes exit', async () => {
+      const { stub, cwd } = engine(ownedStub(false))
+      const first = spawnIteration({
+        engine: stub,
+        cwd,
+        promptText: 'go',
+        autonomyArgs: [],
+        idleTimeoutSeconds: 0.2,
+        onEvent: () => spawned.child!.stdout!.emit('error', err('EPIPE')),
+      })
+      if (spawned.child?.pid) groups.push(spawned.child.pid)
+      const [leader, descendant] = await pids(cwd)
+      expect((await first).outcome).toBe('failed')
+      const next = start('process.stdout.write(\'{"type":"agent_settled"}\\n\')')
+      expect(alive(leader)).toBe(false)
+      expect(alive(descendant)).toBe(false)
+      expect((await next.pending).outcome).toBe('success')
+    }, 5000)
+
+    it('healthy terminal succeeds', async () => {
+      expect(
+        (await start('process.stdout.write(\'{"type":"agent_settled"}\\n\')').pending).outcome,
+      ).toBe('success')
+    })
+    it('missing engine returns controlled failure', async () => {
+      const cwd = mkdtempSync(join(tmpdir(), 'pair-missing-engine-'))
+      const oldPath = process.env['PATH']
+      process.env['PATH'] = cwd
+      try {
+        expect(
+          await spawnIteration({ engine: ENGINES.pi, cwd, promptText: 'go', autonomyArgs: [] }),
+        ).toMatchObject({ outcome: 'failed', detail: expect.stringContaining('pi') })
+      } finally {
+        process.env['PATH'] = oldPath
+      }
+    })
+
+    it.each(['stdout', 'stderr'])('%s EPIPE alone returns controlled failure', async channel => {
+      const { pending, child } = start()
+      child[channel as 'stdout' | 'stderr']!.emit('error', err('EPIPE'))
+      await expect(pending).resolves.toMatchObject({ outcome: 'failed' })
+    })
+    it.each(['stdout', 'stderr'])('%s EIO alone rejects', async channel => {
+      const { pending, child } = start()
+      child[channel as 'stdout' | 'stderr']!.emit('error', err('EIO', 'disk fault'))
+      await expect(pending).rejects.toThrow('disk fault')
+    })
+    it('keeps an unrelated stderr error visible', async () => {
+      const { pending, child } = start()
+      child.stderr!.emit('error', err('EIO', 'disk fault'))
+      await expect(pending).rejects.toThrow('disk fault')
+    })
+    it.each(['stdout', 'stderr'])('%s EPIPE then EIO rejects with EIO', async channel => {
+      const { pending, child } = start()
+      child[channel as 'stdout' | 'stderr']!.emit('error', err('EPIPE'))
+      child[channel as 'stdout' | 'stderr']!.emit('error', err('EIO', 'disk fault'))
+      await expect(pending).rejects.toThrow('disk fault')
+    })
+    it.each(['stdout', 'stderr'])('%s EIO then EPIPE keeps EIO', async channel => {
+      const { pending, child } = start()
+      child[channel as 'stdout' | 'stderr']!.emit('error', err('EIO', 'disk fault'))
+      child[channel as 'stdout' | 'stderr']!.emit('error', err('EPIPE'))
+      await expect(pending).rejects.toThrow('disk fault')
+    })
+    it.each([
+      ['stdout', 'stderr'],
+      ['stderr', 'stdout'],
+    ] as const)('%s EPIPE then %s EIO reports EIO', async (epipeChannel, eioChannel) => {
+      const { pending, child } = start()
+      child[epipeChannel]!.emit('error', err('EPIPE'))
+      child[eioChannel]!.emit('error', err('EIO', 'disk fault'))
+      await expect(pending).rejects.toThrow('disk fault')
+    })
+    it.each([
+      ['stdout', 'stderr'],
+      ['stderr', 'stdout'],
+    ] as const)('%s EIO then %s EPIPE keeps EIO', async (eioChannel, epipeChannel) => {
+      const { pending, child } = start()
+      child[eioChannel]!.emit('error', err('EIO', 'disk fault'))
+      child[epipeChannel]!.emit('error', err('EPIPE'))
+      await expect(pending).rejects.toThrow('disk fault')
+    })
+    it('stderr ABORT_ERR is ignored', async () => {
+      const { pending, child } = start()
+      child.stderr!.emit('error', err('ABORT_ERR'))
+      await expect(pending).resolves.toMatchObject({ outcome: 'success' })
+    })
+    it('stdout ABORT_ERR after EPIPE is controlled cancellation', async () => {
+      const { pending, child } = start()
+      child.stderr!.emit('error', err('EPIPE'))
+      child.stdout!.emit('error', err('ABORT_ERR'))
+      await expect(pending).resolves.toMatchObject({ outcome: 'failed' })
+    })
+    it('child EPERM alone rejects', async () => {
+      const { pending, child } = start()
+      child.emit('error', err('EPERM', 'kill EPERM'))
+      await expect(pending).rejects.toThrow('kill EPERM')
+    })
+    it.each(['stdout', 'stderr'])('child then pipe %s EPIPE rejects with EPERM', async channel => {
+      const { pending, child } = start()
+      child.emit('error', err('EPERM', 'kill EPERM'))
+      child[channel as 'stdout' | 'stderr']!.emit('error', err('EPIPE'))
+      await expect(pending).rejects.toThrow('kill EPERM')
+    })
+    it.each(['stdout', 'stderr'])('pipe then child %s EPIPE rejects with EPERM', async channel => {
+      const { pending, child } = start()
+      child[channel as 'stdout' | 'stderr']!.emit('error', err('EPIPE'))
+      child.emit('error', err('EPERM', 'kill EPERM'))
+      await expect(pending).rejects.toThrow('kill EPERM')
+    })
+    it('child first error survives duplicate child and pipe notifications', async () => {
+      const { pending, child } = start()
+      child.emit('error', err('EPERM', 'first child fault'))
+      child.emit('error', err('EIO', 'second child fault'))
+      child.stdout!.emit('error', err('EPIPE'))
+      await expect(pending).rejects.toThrow('first child fault')
+    })
+    it('child EPIPE then EPERM reports EPERM', async () => {
+      const { pending, child } = start()
+      child.emit('error', err('EPIPE'))
+      child.emit('error', err('EPERM', 'late EPERM'))
+      await expect(pending).rejects.toThrow('late EPERM')
+    })
+    it('child EPIPE alone returns controlled failure', async () => {
+      const { pending, child } = start()
+      child.emit('error', err('EPIPE'))
+      await expect(pending).resolves.toMatchObject({
+        outcome: 'failed',
+        detail: expect.stringContaining('EPIPE'),
+      })
+    })
+    it('duplicate EPIPE across stdout and stderr stays controlled', async () => {
+      const { pending, child } = start()
+      child.stdout!.emit('error', err('EPIPE'))
+      child.stderr!.emit('error', err('EPIPE'))
+      await expect(pending).resolves.toMatchObject({ outcome: 'failed' })
+    })
+    it.each(['stdout', 'stderr', 'child'])(
+      'late %s EPIPE is contained while unrelated error is reported',
+      async channel => {
+        const { pending, child } = start('process.stdout.write(\'{"type":"agent_settled"}\\n\')')
+        expect((await pending).outcome).toBe('success')
+        const report = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        const target = channel === 'child' ? child : child[channel as 'stdout' | 'stderr']!
+        target.emit('error', err('EPIPE'))
+        target.emit('error', err('EIO', 'late EIO'))
+        expect(report).toHaveBeenCalledOnce()
+        expect(report.mock.calls[0]?.[0]).toMatchObject({ code: 'EIO', message: 'late EIO' })
+      },
+    )
   })
 })

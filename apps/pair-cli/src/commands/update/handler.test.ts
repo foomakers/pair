@@ -1568,31 +1568,21 @@ describe('update — linkStyle option', () => {
     )
   }
 
-  test('updates successfully with linkStyle: absolute', async () => {
-    const fs = seedFs()
-    const httpClient = new MockHttpClientService()
+  test.each(['absolute', 'auto'] as const)(
+    'updates successfully with linkStyle: %s',
+    async linkStyle => {
+      const fs = seedFs()
+      const httpClient = new MockHttpClientService()
 
-    await handleUpdateCommand(
-      { command: 'update', resolution: 'default', kb: true, offline: false },
-      fs,
-      { httpClient, linkStyle: 'absolute' },
-    )
+      await handleUpdateCommand(
+        { command: 'update', resolution: 'default', kb: true, offline: false },
+        fs,
+        { httpClient, linkStyle },
+      )
 
-    expect(await fs.readFile(`${cwd}/.pair/knowledge/guide.md`)).toBe('# New Guide')
-  })
-
-  test('updates successfully with linkStyle: auto', async () => {
-    const fs = seedFs()
-    const httpClient = new MockHttpClientService()
-
-    await handleUpdateCommand(
-      { command: 'update', resolution: 'default', kb: true, offline: false },
-      fs,
-      { httpClient, linkStyle: 'auto' },
-    )
-
-    expect(await fs.readFile(`${cwd}/.pair/knowledge/guide.md`)).toBe('# New Guide')
-  })
+      expect(await fs.readFile(`${cwd}/.pair/knowledge/guide.md`)).toBe('# New Guide')
+    },
+  )
 })
 
 /**

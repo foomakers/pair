@@ -19,7 +19,7 @@ const SCHEMA_PAGE =
 const TEST_TASKS = ['@pair/workflows#test', '@pair/workflows#test:coverage']
 const GUARD_TASKS = ['@pair/knowledge-hub#test', '@pair/knowledge-hub#test:coverage']
 
-/** The specifier grammar of `packages/workflows/src/boundary.test.ts` — pinned to it by c7. */
+/** The specifier grammar of `packages/workflows/test/contracts/boundary.test.ts` — pinned to it by c7. */
 const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)['"]([^'"]+)['"]/g
 
 /** The inputs "@pair/knowledge-hub#test" declares at 9fd100bc, as turbo resolves them. */
@@ -31,7 +31,7 @@ const GUARD_INPUTS = [
   '../../.pair/**',
   '../../apps/pair-cli/config.json',
   '../../apps/website/content/docs/**',
-  '../../apps/website/e2e/docs.e2e.test.ts',
+  '../../apps/website/app/docs/docs.e2e.test.ts',
   '../../package.json',
   '../../qa/**',
   '../../scripts/**',
@@ -85,13 +85,16 @@ function outsideReads(dir: string, source: string): string[] {
 
 /** Every out-of-package read of the @pair/workflows test sources, as `<test>: <target>`. */
 function outsideImports(): string[] {
-  const src = join(ROOT, PACKAGE_DIR, 'src')
   const found = new Set<string>()
-  for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
-    if (!file.endsWith('.test.ts')) continue
-    const dir = posix.join(PACKAGE_DIR, 'src', posix.dirname(file.split('\\').join('/')))
-    for (const target of outsideReads(dir, readFileSync(join(src, file), 'utf8')))
-      found.add(`${file.split('\\').join('/')}: ${target}`)
+  for (const root of ['src', 'test/contracts']) {
+    const base = join(ROOT, PACKAGE_DIR, root)
+    for (const file of readdirSync(base, { recursive: true, encoding: 'utf8' })) {
+      if (!file.endsWith('.test.ts')) continue
+      const name = file.split('\\').join('/')
+      const dir = posix.join(PACKAGE_DIR, root, posix.dirname(name))
+      for (const target of outsideReads(dir, readFileSync(join(base, file), 'utf8')))
+        found.add(name + ': ' + target)
+    }
   }
   return [...found].sort()
 }
@@ -128,8 +131,8 @@ describe('the @pair/workflows test tasks keep what they had (r0-5 controls)', ()
   it('r0-5-c4: the page is the only file outside the package a @pair/workflows test reads', () => {
     expect(outsideImports()).toEqual([
       // Rows of the table boundary.test.ts feeds its own predicate: strings, never imported.
-      'boundary.test.ts: apps/pair-cli/src/commands/run/engines',
-      'boundary.test.ts: knowledge-hub/dataset/x.md',
+      'boundary.test.ts: packages/apps/pair-cli/src/commands/run/engines',
+      'boundary.test.ts: packages/knowledge-hub/dataset/x.md',
       `describe/reference.test.ts: ${SCHEMA_PAGE}`,
       `kinds/reference.test.ts: ${PAGE}`,
       'pocock-example.test.ts: apps/website/content/docs/guides/matt-pocock-flow.mdx',
@@ -164,9 +167,9 @@ describe('the file dimension is enumerated with the boundary grammar (r0-5 contr
   })
 
   it('r0-5-c7: the grammar is the one boundary.test.ts declares', () => {
-    expect(readFileSync(join(ROOT, PACKAGE_DIR, 'src/boundary.test.ts'), 'utf8')).toContain(
-      `const SPECIFIER = ${String(SPECIFIER)}\n`,
-    )
+    expect(
+      readFileSync(join(ROOT, PACKAGE_DIR, 'test/contracts/boundary.test.ts'), 'utf8'),
+    ).toContain(`const SPECIFIER = ${String(SPECIFIER)}\n`)
   })
 })
 

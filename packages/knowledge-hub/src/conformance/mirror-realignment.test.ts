@@ -16,7 +16,7 @@ import { sectionBetween } from './test-utils'
 //
 // The behaviour of the command itself (regenerates, idempotent, fails loud, leaves
 // authored changes alone) is exercised against a real fixture repo by
-// `packages/dev-tools/src/quality-gates/regenerate-mirrors.test.ts`. What is guarded
+// `packages/dev-tools/src/quality-gates/contracts/regenerate-mirrors.test.ts`. What is guarded
 // HERE is the part that lives in prose and can only regress in prose: which phase the
 // step runs in, that the command is read from the adoption rather than named in the
 // skill, that a no-op stays silent, and that the commit is separate and stages only
@@ -125,7 +125,7 @@ describe('publish-pr realigns mirrors before its gate (#419)', () => {
     // — while the hand-edit is gone from disk and the branch still pushes the stale mirror,
     // turning `skills:conformance` red on the very PR this step exists to keep green.
     // MEASURED against the real script:
-    // packages/dev-tools/src/quality-gates/regenerate-mirrors.test.ts, 'overwrites a pre-dirty
+    // packages/dev-tools/src/quality-gates/contracts/regenerate-mirrors.test.ts, 'overwrites a pre-dirty
     // mirror while `git status --porcelain` stays byte-identical'.
     const p1 = phase1()
     expect(p1).toMatch(/content digest of every entry whose worktree file still exists/)
@@ -153,7 +153,7 @@ describe('publish-pr realigns mirrors before its gate (#419)', () => {
     // under it the run rewrote — identical before and after, unhashable, so the untracked subtree
     // keeps exactly the status-vs-content blindness the digest was added to close.
     // Executed end to end against the real script:
-    // packages/dev-tools/src/quality-gates/regenerate-mirrors.test.ts, 'the documented before/after
+    // packages/dev-tools/src/quality-gates/contracts/regenerate-mirrors.test.ts, 'the documented before/after
     // recipe survives every ordinary porcelain shape'.
     const p1 = phase1()
     expect(p1).toMatch(/`git status --porcelain -z --untracked-files=all`/)
@@ -200,7 +200,7 @@ describe('publish-pr realigns mirrors before its gate (#419)', () => {
     // a NEW generated file with a space appears only in the after snapshot and the agent
     // stages the literal quoted string — `git add '"con spazio.md"'` -> `fatal: pathspec ...
     // did not match any files`, mid-step. Executed against the real script:
-    // packages/dev-tools/src/quality-gates/regenerate-mirrors.test.ts, 'the snapshot recipe
+    // packages/dev-tools/src/quality-gates/contracts/regenerate-mirrors.test.ts, 'the snapshot recipe
     // sees a path with a space and a non-ASCII byte — the default parse does not'.
     const p1 = phase1()
     expect(p1).toMatch(/\*\*`-z`\*\*/)
@@ -245,7 +245,7 @@ describe('publish-pr realigns mirrors before its gate (#419)', () => {
     // ` D gone.md` DO commit by pathspec while unstaged (`git show --name-status` -> `M
     // tracked.md`, `D gone.md`), so a recipe without `git add` works on every drifted or
     // removed mirror and fails only on the first NEW one. Executed against the real script:
-    // packages/dev-tools/src/quality-gates/regenerate-mirrors.test.ts, 'stages a newly created
+    // packages/dev-tools/src/quality-gates/contracts/regenerate-mirrors.test.ts, 'stages a newly created
     // mirror before committing it — a pathspec alone cannot name it'.
     const p1 = phase1()
     expect(p1).toMatch(/`git add <paths>`, then `git commit -m/)

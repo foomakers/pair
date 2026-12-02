@@ -2,7 +2,7 @@
 
 Workflows described in YAML: a file of typed steps that `pair run <workflow>` executes in order. Used by [`@pair/pair-cli`](../../apps/pair-cli/README.md), which is its host.
 
-The package launches no process, uses no git and calls no PM tool: a host does. `src/boundary.test.ts` fails on an import that breaks this.
+The package launches no process, uses no git and calls no PM tool: a host does. `test/contracts/boundary.test.ts` fails on an import that breaks this.
 
 ## Modules
 
