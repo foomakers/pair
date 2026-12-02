@@ -1,0 +1,33 @@
+# Behavioral skill evals (#792). Real model, real cost: never part of quality-gate or PR checks.
+# On demand (workflow_dispatch), nightly, and on release. Budget capped per run.
+name: Skill evals
+
+on:
+  workflow_dispatch:
+    inputs:
+      skill:
+        description: 'Only this skill (e.g. classify); empty = all'
+        required: false
+  schedule:
+    - cron: '0 3 * * *'
+  release:
+    types: [published]
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.15.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: pnpm install --frozen-lockfile
+      - run: npm install -g @anthropic-ai/claude-code
+      - name: Run evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: pnpm evals --threshold 0.8 --max-cost-usd 10 ${{ inputs.skill && format('--skill {0}', inputs.skill) || '' }}

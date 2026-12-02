@@ -35,6 +35,7 @@
     "changelog-version": "pnpm --filter @pair/dev-tools changelog-version",
     "docs:staleness": "pnpm --filter @pair/website docs:staleness",
     "skills:conformance": "pnpm --filter @pair/knowledge-hub skills:conformance",
+    "evals": "pnpm --filter @pair/knowledge-hub evals",
     "mirrors:regenerate": "./scripts/regenerate-mirrors.sh",
     "dup:check": "jscpd apps packages",
     "test-audit:baseline": "pnpm --filter @pair/dev-tools test-audit:baseline",

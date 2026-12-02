@@ -1,14 +1,14 @@
 {
   "base": "a453ad7f5996d73d87b8bd61c78b16dd43c26e2b",
   "scanned": 1087,
-  "files": 192,
+  "files": 155,
   "distinctContents": 262,
   "dispositionCounts": {
     "standalone-script": 32,
     "type-contract": 13,
     "os-guarantee": 35,
     "in-flight-churn": 26,
-    "repo-contract": 87,
+    "repo-contract": 50,
     "boundary-adapter": 1
   },
   "limits": [
@@ -1845,82 +1845,6 @@
       "testCategory": "root import guard"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/adoption-informed-generation.test.ts",
-      "hash": "d81010a2ae9a54467ea5086148507e9fba87b88a231191c50bd7b190555ca9d1",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/adoption-informed-generation.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/adr-template.test.ts",
-      "hash": "4eb2a9347165ab3b03f3aad1cafeba2d4c86cce75778baa285cd57a0e5bd7469",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/adr-template.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/agent-harness-guides.test.ts",
-      "hash": "5a5b92b1f09ac7ce284e73e4d0982a2f927820aeeb60111dcedf883e816af26b",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/agent-harness-guides.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync"],
-      "observedOperations": ["readFileSync", "readdirSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/agents-md.test.ts",
-      "hash": "95a3329a07e2ba40dc61057f18bc10c8be03acfb4196189d690d4cfc3e5cd89b",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/agents-md.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/analyze-test-skills-root-scripts.test.ts",
       "hash": "e297bbb4d454fd6c12b93bd827a8f1fd7befa4cf2019c45c112447153cc11bae",
       "dependencies": [
@@ -1932,25 +1856,6 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/analyze-test-skills-root-scripts.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/analyze-test-skills.test.ts",
-      "hash": "991008b3b61cbec66516ea5f94532eb3dae8d1d9344c9831830ebe709450b4ae",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/analyze-test-skills.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",
@@ -1978,101 +1883,6 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/assess-cost.test.ts",
-      "hash": "fd87347c7e13160177b80029959e0f543d83bdd6fe81a725550704306b59e426",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/assess-cost.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/assess-coupling.test.ts",
-      "hash": "149b4cb11d6a9f9e7afb7cadcf9e985c1612d98a82041d0c786785c99532769a",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/assess-coupling.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/assess-output-only.test.ts",
-      "hash": "1618873d5d27e769316bbd2e279bcfc7bf0bea88de520fcd453b1caf843d854c",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/assess-output-only.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/assess-security.test.ts",
-      "hash": "da4aa5ba37d8439cbc9c89b2651e9dd3af2f55161f3d1c39fb930434380f9268",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/assess-security.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/automation-eligibility.test.ts",
-      "hash": "2cc2a66182497ebfb676260f888cbb9f1882332eed84ceb5303e6358f6bebf21",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/automation-eligibility.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/autonomous-prepare-skills.test.ts",
       "hash": "ba4a6fd904147902774c9dbf1c84699d11dbb20d60098daf340b0cbf411dd9a7",
       "dependencies": [
@@ -2084,25 +1894,6 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/autonomous-prepare-skills.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/bootstrap-classification-delta.test.ts",
-      "hash": "8fd3c27925a31fafaaf4f804d8a25b56bda9581465f10877c4be0834fef736bc",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/bootstrap-classification-delta.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",
@@ -2130,63 +1921,6 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/brainstorm-phases.test.ts",
-      "hash": "e62371ff3271eabeac13a787635d4ac5b759eef2dfcdea4cb4de0aced678b6f9",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/brainstorm-phases.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/classify.test.ts",
-      "hash": "8222ea5e0e6ae33ef765f7ccabd8d920ba5e6f22591f0af737c34176d8f97900",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/classify.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/code-host-routing.test.ts",
-      "hash": "5b483bb5294a4e75f53b7fbcf370dbd1668579b31d648e6e80f3d0cec5a1b2d1",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/code-host-routing.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/code-review-verdict-first.test.ts",
       "hash": "5b18b5666e379835d0556a24c419c5b8cf36affa1773510a00a018486bb8f3ef",
       "dependencies": [
@@ -2198,25 +1932,6 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/code-review-verdict-first.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/coverage-ratchet-adopter-path.test.ts",
-      "hash": "6750516ab4ec94b1a0299d68812ae324436dc7f3ab91f42cd095da7fa5134952",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 24
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/coverage-ratchet-adopter-path.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",
@@ -2257,44 +1972,6 @@
       "producer": "packages/knowledge-hub/src/conformance/dataset-adoption-no-leak.test.ts",
       "sourceSymbols": ["existsSync", "readFileSync", "readdirSync", "statSync"],
       "observedOperations": ["existsSync", "readFileSync", "readdirSync", "statSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/definition-of-ready-and-done.test.ts",
-      "hash": "9047c2cae8c1a11b5be38b196297becd5944a9397828569ece552deb56ae3380",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/definition-of-ready-and-done.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/delivery-metrics.test.ts",
-      "hash": "0c88dafcedf2c93cb17060b7a3f6f3291d0afb462f19fec11341ab45ae3f23ed",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/delivery-metrics.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2377,25 +2054,6 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/implementation-never-files-a-card.test.ts",
-      "hash": "f3d40bdc9d22a8b144cfd9f3d9a183764b345617807c7361a92a628bea596c28",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/implementation-never-files-a-card.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/mirror-realign-asset.test.ts",
       "hash": "7d28c11b442aebe60edc74f6c11c1e57028acadc19a67cc03bbdb8ee6c80c3cf",
       "dependencies": [
@@ -2434,234 +2092,6 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/output-shapes.test.ts",
-      "hash": "2a518cd380542cf84fade3e35db29fb5398555627f60a99df0bcfb3c34996c19",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 26
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/output-shapes.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/pair-assistant-config-guide.test.ts",
-      "hash": "44a45e7061dc5ea1e488e0208a26f0548ccff1732346879f6c062defcb156bbb",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/pair-assistant-config-guide.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/pair-assistant-install-footprint.test.ts",
-      "hash": "7a495560264b97841494ecfbb710fb2b0b187348713414e5fa6c694dfbb6ddb4",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/pair-assistant-install-footprint.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/pair-next-control-state.test.ts",
-      "hash": "d99324f3ad0e1198ff2b477021b64e7f426675b492e4ac144516c15296299739",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/pair-next-control-state.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/pair-next-scoping.test.ts",
-      "hash": "d29638fa925702b23641c16b0d8b023fa6f351c61f17b76e474fbb9a0f288a7b",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/pair-next-scoping.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/pm-tool-adapter-contract.test.ts",
-      "hash": "a4fb70be6f0bdec1634e481547ed885c3169cd6e0af3b115823fcf662c4dcccb",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/pm-tool-adapter-contract.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/pr-state-flow.test.ts",
-      "hash": "f56ab4d898188242d10682446965bfded8f55e219117cb7f2d50e54fb3637587",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/pr-state-flow.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/quality-model.test.ts",
-      "hash": "52e11159ce5fc183601be783195702744aed65cc1c1eee50b50a166fc4f52c8d",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/quality-model.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/record-decision.test.ts",
-      "hash": "29bcef1bd2ea15c541d0c3e5a989c178a5de33a3b2c1da2dff424ce6297b35c9",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/record-decision.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/refine-story-draft-to-ready.test.ts",
-      "hash": "c3c2780004a97c77e6f23494a174464be87f8737bc1e30f9d9bd6aca79739419",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/refine-story-draft-to-ready.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/review-identity.test.ts",
-      "hash": "80c62187fdc4ed81e2d2db6eaaa9be1cf124cfcf968ac3bf527cc2898ee724f6",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/review-identity.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/scoped-context-skills.test.ts",
-      "hash": "ba5d1384c51fe3df1cf0595320c4f585cd81e823a201462da9dbdc3f44143a20",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/scoped-context-skills.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/secret-scanning.test.ts",
       "hash": "31777cf8dfbbaf7d9237da08978ec33907c807f9e308427339c2bafd9384a058",
       "dependencies": [
@@ -2675,25 +2105,6 @@
       "producer": "packages/knowledge-hub/src/conformance/secret-scanning.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/setup-pm.test.ts",
-      "hash": "84848945d2263c90a8144ec13115625abce6ac68c1ecfc662fc9aa0934192d46",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 46
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/setup-pm.test.ts",
-      "sourceSymbols": ["readFileSync", "readdirSync"],
-      "observedOperations": ["readFileSync", "readdirSync"],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
@@ -2757,25 +2168,6 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/task-progress-feedback.test.ts",
-      "hash": "731e75dbad62640a6b60e8151440c4dd5a3e87c10aa5450ac7018646233ae806",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/task-progress-feedback.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync"],
-      "observedOperations": ["existsSync", "readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/template-resolution.test.ts",
       "hash": "91b4fd8af032439cd459a61bd929ef32eed2f65989212bcfdd6362afbd753c51",
       "dependencies": [
@@ -2814,63 +2206,6 @@
       "testCategory": "repo-file-contract"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/to-issues-triage.test.ts",
-      "hash": "106f239fb05a8caed0a36eb6030354bc95f11ec30ac2ed8b5a36e116037a455e",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/to-issues-triage.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/verified-writes-contract.test.ts",
-      "hash": "99109b69cc1551b58388d1f519ee4653b23d3b55f8d10e1f7826c31aa17dfa84",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/verified-writes-contract.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/verify-quality.test.ts",
-      "hash": "ba87c4a599443ae2e3f203697a9697fb78c6a9269438dec8e688f7d558d9e905",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/verify-quality.test.ts",
-      "sourceSymbols": ["existsSync", "readFileSync", "readdirSync"],
-      "observedOperations": ["existsSync", "readFileSync", "readdirSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/web-cloud-environment.test.ts",
       "hash": "7fbc2ef722582e56918e07403aef8cceaa66b1e8b6a064c8c56cd43ede4bd6ca",
       "dependencies": [
@@ -2886,25 +2221,6 @@
       "observedOperations": ["existsSync", "readFileSync"],
       "operationConsumer": "see observedOperations",
       "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/workflow-authoring.test.ts",
-      "hash": "3e3b5b6a215b6183be3cd4ec16fb032a8b7ad8cd58c572b19324b54a203ac774",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 1
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/workflow-authoring.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Assertions over real checked-in repository files and temp fixtures; an in-memory copy would only prove its own seed.",
       "decision": "Exact-path exception; no migration.",
       "testCategory": "repo-file-contract"
     },
@@ -2939,25 +2255,6 @@
       ],
       "disposition": "repo-contract",
       "producer": "packages/knowledge-hub/src/conformance/workflows-test-cache-inputs.test.ts",
-      "sourceSymbols": ["readFileSync"],
-      "observedOperations": ["readFileSync"],
-      "operationConsumer": "see observedOperations",
-      "reason": "Read-only assertions over real checked-in repository files; an in-memory copy would only prove its own seed.",
-      "decision": "Exact-path exception; no migration.",
-      "testCategory": "repo-file-contract"
-    },
-    {
-      "path": "packages/knowledge-hub/src/conformance/working-area.test.ts",
-      "hash": "7d6a7a6126668f23bb2f1768352ba20f4b375b765ca891834ac75211f30e6f3f",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "fs",
-          "line": 2
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "packages/knowledge-hub/src/conformance/working-area.test.ts",
       "sourceSymbols": ["readFileSync"],
       "observedOperations": ["readFileSync"],
       "operationConsumer": "see observedOperations",

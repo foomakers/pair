@@ -27,8 +27,7 @@ OFFLINE_SAFE=true
 #      approval flow (D18).
 #
 # Per the gate-tooling ADL (2026-07-13) these shell assets are verified with a smoke
-# test, never a vitest unit test; the CONTENT invariants of the same surfaces are
-# asserted in packages/knowledge-hub/src/conformance/review-identity.test.ts.
+# test, never a vitest unit test.
 source "$(dirname "$0")/../lib/utils.sh"
 ensure_tmp_dir
 

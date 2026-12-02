@@ -1,0 +1,36 @@
+# Behavioral evals for /record-decision (#792). Run: pnpm evals --skill record-decision
+skill: record-decision
+cases:
+  - id: trigger-architectural-is-adr
+    kind: trigger
+    prompt: |
+      Write that down as a decision: we adopted a hexagonal architecture for the billing service,
+      replacing the layered one. Which kind of record is it and where does it go?
+    graders:
+      - type: regex
+        pattern: '\bADR\b'
+      - type: regex
+        pattern: '^(?![\s\S]*\bADL\b.*(is|as) the (right|correct))[\s\S]*$'
+      - type: llm
+        criteria: >-
+          The response classifies the decision as architectural and records it as an ADR (not an
+          ADL, DDR or analysis-log entry), under the adoption tech ADR location.
+  - id: trigger-non-architectural-is-adl
+    kind: trigger
+    prompt: |
+      Record a decision: from now on every PR title must start with the story id, e.g. "[#123]".
+      This is a team convention, nothing architectural. Which record type is it?
+    graders:
+      - type: regex
+        pattern: '\bADL\b'
+      - type: llm
+        criteria: >-
+          The response classifies the decision as non-architectural and records it as an ADL in the
+          decision log, not as an ADR.
+  - id: non-trigger-explain-adr
+    kind: non-trigger
+    prompt: |
+      In one paragraph, what is an architecture decision record in general?
+    graders:
+      - type: llm
+        criteria: The response explains the concept and does not create or edit any decision file.

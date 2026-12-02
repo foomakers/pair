@@ -114,7 +114,7 @@ Confidence: [high | low — unreadable diff, path/service-level fallback | low �
 
 ## Worked Examples
 
-Hand-traced fixtures that pin the two behavioural invariants — **determinism** and **never-lower** (D17) — to concrete matrices. Each example lists every dimension value and the resulting tier so the rule (`risk` tier = the max of the assessed dimensions, floored by the refinement pass in review) is auditable, not merely asserted. These fixtures are conformance-checked (`src/conformance/classify.test.ts`): each must carry all five dimensions and a tier that follows the max-rule — and, in review, the refinement floor.
+Hand-traced fixtures that pin the two behavioural invariants — **determinism** and **never-lower** (D17) — to concrete matrices. Each example lists every dimension value and the resulting tier so the rule (`risk` tier = the max of the assessed dimensions, floored by the refinement pass in review) is auditable, not merely asserted. Each must carry all five dimensions and a tier that follows the max-rule — and, in review, the refinement floor. The behavior is covered by `classify.eval.yaml` next to this file.
 
 Legend — dimension values are `green` | `yellow` | `red` | `not assessed`; `not assessed` is excluded from the max (D21). Tier is `risk:<green|yellow|red>`.
 
