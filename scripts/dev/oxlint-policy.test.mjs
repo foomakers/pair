@@ -1026,3 +1026,18 @@ test('#693 native option validation leaves ignored sources and parent paths to P
   assert.equal(escaped.status, 2, escaped.stderr)
   assert.equal(readFileSync(join(outside, 'target.ts'), 'utf8'), 'export let value = 1\n')
 })
+
+test('#694 DR-2 rejects static-only namespace classes and accepts module exports and stateful classes', t => {
+  const cwd = workspace(t, 'apps/pair-cli/.oxlintrc.json')
+  writeFileSync(join(cwd, 'bad.ts'), 'export class Paths {\n  static join(a: string, b: string) {\n    return a + b\n  }\n}\n')
+  writeFileSync(join(cwd, 'good-module.ts'), 'export function join(a: string, b: string) {\n  return a + b\n}\n')
+  mkdirSync(join(cwd, 'dist'))
+  writeFileSync(join(cwd, 'dist/out-of-scope.ts'), 'export class Paths {\n  static join() {}\n}\n')
+  writeFileSync(join(cwd, 'good-class.ts'), 'export class Counter {\n  count = 0\n  static create() {\n    return new Counter()\n  }\n}\n')
+  const { diagnostics, status } = lint(cwd, '--workspace')
+  assert.equal(status, 1)
+  assert.deepEqual(
+    diagnostics.map(d => [d.filename, d.code, d.labels[0].span.line]),
+    [['bad.ts', 'typescript(no-extraneous-class)', 1]],
+  )
+})
