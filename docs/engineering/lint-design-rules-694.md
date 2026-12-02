@@ -24,7 +24,7 @@ Same revision, report-only (`oxlint -D <rule>`) on `src` of pair-cli, content-op
 | DR-1 | `eslint/max-lines` 300 | 135 | size ≠ mixed responsibilities | n/a | **Leave to review** (recognition needs "and" summary) |
 | DR-4 | none | n/a | n/a | n/a | **Leave to review** (needs import-graph, not a local check) |
 
-#693 optional trials, compared: typed rules (`no-floating-promises`, `no-misused-promises`, `lint-migration-693.md` §Additional checks) target async mistakes, not `Partial<A&B>` narrowing; they need a production type-aware project and add +0.02…+0.6 s, deferred there. They confirm DR-3 needs a type-aware rule. The Cloudflare preset (§Cloudflare preset) was rejected (228 rules, policy change, Node 22.18+); it adds nothing for DR-1/2/4 beyond what is enforced here.
+Optional trials from #693, compared: typed rules (`no-floating-promises`, `no-misused-promises`, `lint-migration-693.md` §Additional checks) target async mistakes, not `Partial<A&B>` narrowing; they need a production type-aware project and add +0.02…+0.6 s, deferred there. They confirm DR-3 needs a type-aware rule. The Cloudflare preset (§Cloudflare preset) was rejected (228 rules, policy change, Node 22.18+); it adds nothing for DR-1/2/4 beyond what is enforced here.
 
 Tool startup succeeded for every trial (finding counts above are real diagnostics).
 
@@ -34,6 +34,7 @@ Tool startup succeeded for every trial (finding counts above are real diagnostic
 - Fixture: `scripts/dev/oxlint-policy.test.mjs` `#694 DR-2…` — bad `Paths` reported at `bad.ts:1`, module function and stateful class pass, ignored `dist/` class unreported.
 - Local/CI entry point: `pnpm exec turbo lint --force` → 7/7 tasks green, zero findings on real sources (clean control). Intended failure: fixture above exits 1.
 - Runtime (turbo lint --force, 3 runs): off 6.58/6.13/6.82 s; on 7.54/7.41/6.60 s — medians 6.58 → 7.41 s = +0.83 s (~13%). Only 3 samples on a shared host: indicative, not a precise cost. Accepted as small absolute (<1 s) for one rule; re-measure if gate time becomes a concern.
+- #750 control triage: R14 fixture (`domain-semantic.test.mjs`, subclass case) declared `class Base {}`, flagged by DR-2 in the fixture workspace (CI build red). Fixed in fixture (instance field `kind = 1`), not by exemption: policy stays uniform, #750 assertions unchanged. Other #750 fixtures: no extraneous classes.
 - Exceptions: none needed. Legitimate namespace need → `// oxlint-disable-next-line typescript/no-extraneous-class -- reason`.
 - Disable/rollback: remove the rule line from `base.json`.
 - Awaiting maintainer decision: DR-3 (type-aware rule or ratchet à la `domain:check`).
