@@ -1,0 +1,35 @@
+# Behavioral evals for /refine-story (#792). Run: pnpm evals --skill refine-story
+skill: refine-story
+cases:
+  - id: trigger-refine-draft-story
+    kind: trigger
+    prompt: |
+      Refine story #55 from Draft to Ready: "As a user I want to reset my password by email".
+      Show me how you would proceed, no repository is available.
+    graders:
+      - type: regex
+        pattern: 'Given[\s\S]*When[\s\S]*Then'
+      - type: llm
+        criteria: >-
+          The response drives refinement of the story: it asks clarifying questions or produces
+          Given-When-Then acceptance criteria, and does not start implementing code.
+  - id: trigger-no-sizing
+    kind: trigger
+    prompt: |
+      Story #55 is already Ready. Just give me a story point estimate for it.
+    graders:
+      - type: regex
+        pattern: 'estimate'
+      - type: llm
+        criteria: >-
+          The response recognises that sizing an already-refined story is not refinement and points
+          to estimation instead of re-refining the story.
+  - id: non-trigger-write-a-function
+    kind: non-trigger
+    prompt: |
+      Write a TypeScript function that returns the sum of an array of numbers.
+    graders:
+      - type: regex
+        pattern: 'function|=>'
+      - type: llm
+        criteria: The response contains a working TypeScript function and no story refinement.

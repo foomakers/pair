@@ -12,9 +12,7 @@
 # and this scenario runs it against real git repositories with a stubbed code-host read.
 #
 # Per the gate-tooling ADL (2026-07-13) a shipped shell asset is verified by a smoke
-# test, never by a vitest unit test; the asset's CONTENT invariants (it is cited by the
-# skill, both KB trees carry the same bytes, the value set matches the report's arms)
-# are asserted in packages/knowledge-hub/src/conformance/verify-quality.test.ts.
+# test, never by a vitest unit test.
 source "$(dirname "$0")/../lib/utils.sh"
 ensure_tmp_dir
 

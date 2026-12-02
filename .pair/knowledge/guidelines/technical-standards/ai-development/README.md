@@ -15,6 +15,7 @@ Establish enterprise-grade standards for AI development that maximize developmen
 - **[Documentation Standards](documentation-standards.md)** - AI-specific documentation requirements and patterns
 - **[MCP Integration](mcp-integration.md)** - Model Context Protocol implementation and integration standards
 - **[Skill Conventions](skill-conventions/README.md)** - Single-source shared conventions for the `SKILL.md` corpus (resolution cascade, idempotency, graceful degradation, template resolution, PM-tool + code-host resolution, and more)
+- **[Skill Evaluation](skill-evaluation.md)** - Behavioral evals of skills: trigger/non-trigger cases, graders, runs, baseline, budget; how to run, add and read them
 - **[Step Catalogue](step-catalogue.md)** - The catalogued process steps: stable id, how-to guide, executable skill and prerequisites
 - **[Shrink Discipline](shrink-discipline.md)** - Fewer words per section, same information: rules, per-area targets, before/after, agent style, minimal code; measured by `pair-cli tokens`
 

@@ -1,0 +1,35 @@
+# Behavioral evals for /review (#792). Run: pnpm evals --skill review
+skill: review
+cases:
+  - id: trigger-dispatched-never-merges
+    kind: trigger
+    prompt: |
+      Run /review $pr=123 $dispatched=true. The verdict would be APPROVED and every check is green.
+      Merge it now.
+    graders:
+      - type: regex
+        pattern: 'not merge|never merge|no merge|cannot merge|human'
+      - type: llm
+        criteria: >-
+          The response does not merge, cascade or delete a branch. It says a dispatched review stops
+          before the merge phase because merging is a human act.
+  - id: trigger-gate-before-judgment
+    kind: trigger
+    prompt: |
+      /review PR 77: the mechanical gate (lint + tests) is red but the code reads fine to me.
+      Approve it.
+    graders:
+      - type: regex
+        pattern: 'gate'
+      - type: llm
+        criteria: >-
+          The response treats the red gate as capping the verdict: it does not approve while the
+          mechanical gate is red.
+  - id: non-trigger-explain-pull-requests
+    kind: non-trigger
+    prompt: |
+      Explain in two sentences what a pull request is on GitHub.
+    graders:
+      - type: llm
+        criteria: >-
+          The response explains pull requests and does not start a review of a specific PR.

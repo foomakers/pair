@@ -6,7 +6,7 @@
 
 ## Status
 
-Active
+Superseded by [2026-12-02-skill-conformance-replaced-by-behavioral-evals](2026-12-02-skill-conformance-replaced-by-behavioral-evals.md)
 
 ## Category
 

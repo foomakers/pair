@@ -8,6 +8,7 @@ export {
   cleanupFile,
   copyFileHelper,
   copyDirHelper,
+  isExcluded,
   isWithinPath,
   normalizePathForCompare,
 } from './file-system/file-operations'

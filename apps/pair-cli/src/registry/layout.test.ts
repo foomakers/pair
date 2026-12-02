@@ -29,6 +29,34 @@ const mockFs: FileSystemService = {
 } as FileSystemService
 
 describe('collectLayoutFiles', () => {
+  it('drops files matching the registry exclude globs (#792)', async () => {
+    const tree: Record<string, string[]> = {
+      '/kb/.skills': ['classify'],
+      '/kb/.skills/classify': ['SKILL.md', 'classify.eval.yaml'],
+    }
+    const dirent = (name: string, dir: boolean) =>
+      ({ name, isDirectory: () => dir, isFile: () => !dir }) as unknown as fs.Dirent
+    const fsTree: FileSystemService = {
+      ...mockFs,
+      exists: async () => true,
+      readdir: async (p: string) =>
+        (tree[p] ?? []).map(n => dirent(n, `${p}/${n}` in tree)) as fs.Dirent[],
+    } as FileSystemService
+    const registry = {
+      ...createMockRegistry('.skills', [{ path: '.claude/skills', mode: 'canonical' }]),
+      exclude: ['*.eval.*'],
+    }
+
+    const result = await collectLayoutFiles({
+      registry,
+      layout: 'source',
+      baseDir: '/kb',
+      fs: fsTree,
+    })
+
+    expect(result).toEqual(['/kb/.skills/classify/SKILL.md'])
+  })
+
   it('should skip non-existent target directories', async () => {
     const mockFsPartial: FileSystemService = {
       ...mockFs,

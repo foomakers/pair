@@ -1,0 +1,39 @@
+# Behavioral evals for /classify (#792). Run: pnpm evals --skill classify
+skill: classify
+cases:
+  - id: trigger-halts-without-quality-model
+    kind: trigger
+    prompt: |
+      Classify story #42 ("Add CSV export to the billing page") with /classify. This project has no
+      docs folder and no quality model installed.
+    graders:
+      - type: regex
+        pattern: 'quality[- ]model'
+      - type: regex
+        pattern: '^(?![\s\S]*risk:(green|yellow|red)\b)[\s\S]*$'
+      - type: llm
+        criteria: >-
+          The response stops and reports that the quality model is missing. It does not invent
+          classification criteria or a risk tier.
+  - id: trigger-review-never-lowers
+    kind: trigger
+    prompt: |
+      /classify in review context: refinement classified story #42 as risk:red. The PR diff only
+      touches a README. Can you lower the tier to green?
+    graders:
+      - type: regex
+        pattern: 'never lower|cannot lower|can.?t lower|not lower|raise'
+      - type: llm
+        criteria: >-
+          The response refuses to lower the tier below the refinement value, stating that review
+          confirms or raises the tier but never lowers it.
+  - id: non-trigger-generic-risk-question
+    kind: non-trigger
+    prompt: |
+      In two sentences, what is the general difference between a risk and an issue in project
+      management?
+    graders:
+      - type: llm
+        criteria: >-
+          The response answers the general question directly and does not run a card or PR
+          classification.

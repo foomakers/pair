@@ -15,8 +15,7 @@ OFFLINE_SAFE=true
 #   5. the flow reads TAGS only — no classification criteria (D18), grep-verifiable.
 #
 # Per the gate-tooling ADL (2026-07-13) this shell/doc surface is verified with a
-# smoke test, not a vitest unit test; the content invariants of the same surfaces are
-# asserted in packages/knowledge-hub/src/conformance/pr-state-flow.test.ts.
+# smoke test, not a vitest unit test.
 source "$(dirname "$0")/../lib/utils.sh"
 ensure_tmp_dir
 
