@@ -70,6 +70,7 @@
         "typescript/no-empty-object-type": "error",
         "typescript/no-explicit-any": "error",
         "typescript/no-extraneous-class": "error",
+        "pair-placement/eval-test-in-skill-folder": "error",
         "typescript/no-require-imports": "error",
         "typescript/no-this-alias": "error",
         "typescript/no-unsafe-function-type": "error",
@@ -185,6 +186,10 @@
     {
       "name": "pair-domain",
       "specifier": "./domain-plugin.mjs"
+    },
+    {
+      "name": "pair-placement",
+      "specifier": "./skill-placement-plugin.mjs"
     }
   ]
 }
