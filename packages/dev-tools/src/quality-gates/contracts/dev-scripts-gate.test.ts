@@ -23,9 +23,11 @@ const SCRIPTS: Record<string, string> = JSON.parse(
 const GUARD = "JSON.parse(stdin).agent_type !== 'pair-reviewer' || "
 const REVIEW_SUITE = 'rtk-review-hook.test.mjs'
 const SESSION_SUITE = 'rtk-session-path.test.mjs'
-const testFiles = readdirSync(DEV)
-  .filter(entry => entry.isFile() && entry.name.endsWith('.test.mjs'))
-  .map(entry => entry.name)
+const testsIn = (dir: string, prefix = ''): string[] =>
+  readdirSync(dir)
+    .filter(entry => entry.isFile() && entry.name.endsWith('.test.mjs'))
+    .map(entry => prefix + entry.name)
+const testFiles = [...testsIn(DEV), ...testsIn(join(DEV, 'contracts'), 'contracts/')]
 
 const insideDev = (p: string): boolean => p === DEV || p.startsWith(DEV + sep)
 // only a plain `&&` chain propagates a failure; a segment carrying `;`, `|` or `||` is opaque
@@ -87,7 +89,7 @@ const sandbox = (realSuite?: string, mutate?: (root: string) => void): string =>
   const root = mkdtempSync(join(tmpdir(), 'devgate-'))
   onTestFinished(() => rmSync(root, { recursive: true, force: true }))
   const dev = join(root, 'scripts/dev')
-  mkdirSync(dev, { recursive: true })
+  mkdirSync(join(dev, 'contracts'), { recursive: true })
   for (const file of testFiles) {
     if (file === realSuite) cpSync(join(DEV, file), join(dev, file))
     else {
@@ -187,10 +189,12 @@ describe('root gate runs the scripts/dev suites (r0-1)', () => {
       const root = sandbox()
       const r = await runGate(requireOne(invocations(), where), root)
       expect(r.status, r.stdout + r.stderr).toBe(0)
-      const ran = readdirSync(join(root, 'scripts/dev'))
-        .map(entry => entry.name)
-        .filter(name => name.endsWith('.ran'))
-        .map(name => name.slice(0, -'.ran'.length))
+      const ran = ['', 'contracts/'].flatMap(prefix =>
+        readdirSync(join(root, 'scripts/dev', prefix))
+          .map(entry => prefix + entry.name)
+          .filter(name => name.endsWith('.ran'))
+          .map(name => name.slice(0, -'.ran'.length)),
+      )
       expect(ran.sort()).toEqual([...testFiles].sort())
     },
     60_000,
