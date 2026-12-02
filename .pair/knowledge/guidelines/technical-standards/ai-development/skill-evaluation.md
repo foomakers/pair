@@ -46,7 +46,7 @@ A suite needs at least one trigger and one non-trigger case, and every case one 
 
 ## Cost and gate impact
 
-Evals cost money and run only on demand and in the nightly/release job; the cost per run is capped by `--max-cost-usd`. A measured single non-trigger case with baseline cost about $0.10 on the first run; the 15 cases of the first suite, 3 runs each with baseline, are budgeted at the CI ceiling of $10. Removing the prose-grep conformance files took 2015 cases out of the test gate (measured: user CPU of `src/conformance` 32.6 s → 24.7 s; wall 35.8 s → 33.2 s; the ~40 s of the story was the whole directory).
+Evals cost money and run only on demand and in the nightly/release job; the cost per run is capped by `--max-cost-usd`. Measured on the first suite (15 cases, 5 skills, `--runs 1`, with-skill and baseline arms, haiku judge): pass rate 80% (12/15), $2.92, 502 s, +0.24 score over the no-skill baseline. With the default 3 runs expect about three times that: budget under $10 and about 25 minutes. Removing the prose-grep conformance files took 2015 cases out of the test gate (measured: user CPU of `src/conformance` 32.6 s → 24.7 s; wall 35.8 s → 33.2 s; the ~40 s of the story was the whole directory).
 
 ## Sources
 

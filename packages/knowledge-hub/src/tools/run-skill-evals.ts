@@ -32,18 +32,11 @@ async function copySkill(fs: FileSystemService, src: string, dest: string): Prom
   }
 }
 
-async function main(args: string[]): Promise<number> {
+/** Validate every suite and lay it out under `out`; returns the number of cases. */
+async function layOut(args: string[], out: string): Promise<number> {
   const fs = fileSystemService
   const only = args.filter((_, i) => args[i - 1] === '--skill')
-  const threshold = Number(flag(args, '--threshold', '0.8'))
-  const out = flag(args, '--out', mkdtempSync(join(tmpdir(), 'pair-skill-evals-')))
-
-  const { placed, misplaced } = await collectEvalFiles(fs, SKILLS_ROOT)
-  if (misplaced.length) {
-    const list = misplaced.map(f => `  ${relative(SKILLS_ROOT, f)}`).join('\n')
-    console.error(`Evals outside a skill folder (ADR-041):\n${list}`)
-    return 1
-  }
+  const { placed } = await collectEvalFiles(fs, SKILLS_ROOT)
   await put(
     fs,
     join(out, '.claude-plugin', 'plugin.json'),
@@ -59,6 +52,19 @@ async function main(args: string[]): Promise<number> {
     await copySkill(fs, folder, join(out, 'skills', basename(folder)))
     cases += (await writeSuite(fs, suite, skillName, out)).length
   }
+  return cases
+}
+
+async function main(args: string[]): Promise<number> {
+  const threshold = Number(flag(args, '--threshold', '0.8'))
+  const out = flag(args, '--out', mkdtempSync(join(tmpdir(), 'pair-skill-evals-')))
+  const { misplaced } = await collectEvalFiles(fileSystemService, SKILLS_ROOT)
+  if (misplaced.length) {
+    const list = misplaced.map(f => `  ${relative(SKILLS_ROOT, f)}`).join('\n')
+    console.error(`Evals outside a skill folder (ADR-041):\n${list}`)
+    return 1
+  }
+  const cases = await layOut(args, out)
   console.log(`${cases} eval cases laid out in ${out}`)
   if (args.includes('--validate-only')) return 0
   if (!cases) return 1
@@ -74,9 +80,10 @@ async function main(args: string[]): Promise<number> {
   ]
   const run = spawnSync('claude', cli, { stdio: 'inherit' })
   if (run.status === 2) return 2
-  const s = summarize(JSON.parse(await fs.readFile(json)))
+  const s = summarize(JSON.parse(await fileSystemService.readFile(json)))
   const rate = `${(s.passRate * 100).toFixed(0)}% (${s.passed}/${s.cases})`
-  console.log(`pass rate ${rate} · cost $${s.costUsd.toFixed(2)} · ${s.durationSec.toFixed(0)}s · vs no-skill baseline ${s.meanDelta >= 0 ? '+' : ''}${s.meanDelta.toFixed(2)}`)
+  const delta = `${s.meanDelta >= 0 ? '+' : ''}${s.meanDelta.toFixed(2)}`
+  console.log(`pass rate ${rate} · cost $${s.costUsd.toFixed(2)} · ${s.durationSec.toFixed(0)}s · vs no-skill baseline ${delta}`)
   return s.passRate >= threshold && run.status === 0 ? 0 : 1
 }
 

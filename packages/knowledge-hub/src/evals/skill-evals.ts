@@ -82,31 +82,37 @@ function parseGrader(raw: unknown, where: string): Grader {
   }
 }
 
+function checkGraders(graders: Grader[], where: string): void {
+  const firstLlm = graders.findIndex(g => g.type === 'llm')
+  if (firstLlm >= 0 && graders.slice(firstLlm).some(g => g.type !== 'llm')) {
+    throw new Error(`${where}: deterministic graders must precede llm graders`)
+  }
+  if (!graders.some(g => g.type !== 'tool_used')) {
+    throw new Error(`${where}: needs at least one outcome grader (not only tool_used)`)
+  }
+}
+
+function parseCase(c: unknown, where: string): EvalCase {
+  if (!isRecord(c) || typeof c['id'] !== 'string' || typeof c['prompt'] !== 'string') {
+    throw new Error(`${where}: id and prompt are required`)
+  }
+  const kind = String(c['kind'])
+  if (!kinds.includes(kind)) throw new Error(`${where}: kind must be ${kinds.join(' | ')}`)
+  const runs = Number(c['runs'] ?? MIN_RUNS)
+  if (runs < MIN_RUNS) throw new Error(`${where}: runs must be >= ${MIN_RUNS} (non-determinism)`)
+  const raw: unknown[] = Array.isArray(c['graders']) ? c['graders'] : []
+  const graders = raw.map(g => parseGrader(g, where))
+  checkGraders(graders, where)
+  return { id: c['id'], kind: kind as EvalCase['kind'], prompt: c['prompt'], runs, graders }
+}
+
 /** Parse and validate one suite. Throws with the offending location on the first violation. */
 export function parseSuite(source: string, file: string): EvalSuite {
   const doc: unknown = parse(source)
   if (!isRecord(doc) || typeof doc['skill'] !== 'string' || !Array.isArray(doc['cases'])) {
     throw new Error(`${file}: expected { skill, cases[] }`)
   }
-  const cases = doc['cases'].map((c: unknown, i): EvalCase => {
-    const where = `${file} case #${i + 1}`
-    if (!isRecord(c) || typeof c['id'] !== 'string' || typeof c['prompt'] !== 'string') {
-      throw new Error(`${where}: id and prompt are required`)
-    }
-    const kind = String(c['kind'])
-    if (!kinds.includes(kind)) throw new Error(`${where}: kind must be ${kinds.join(' | ')}`)
-    const runs = Number(c['runs'] ?? MIN_RUNS)
-    if (runs < MIN_RUNS) throw new Error(`${where}: runs must be >= ${MIN_RUNS} (non-determinism)`)
-    const graders = (Array.isArray(c['graders']) ? c['graders'] : []).map(g => parseGrader(g, where))
-    const firstLlm = graders.findIndex(g => g.type === 'llm')
-    if (firstLlm >= 0 && graders.slice(firstLlm).some(g => g.type !== 'llm')) {
-      throw new Error(`${where}: deterministic graders must precede llm graders`)
-    }
-    if (!graders.some(g => g.type !== 'tool_used')) {
-      throw new Error(`${where}: needs at least one outcome grader (not only tool_used)`)
-    }
-    return { id: c['id'], kind: kind as EvalCase['kind'], prompt: c['prompt'], runs, graders }
-  })
+  const cases = doc['cases'].map((c: unknown, i) => parseCase(c, `${file} case #${i + 1}`))
   for (const k of ['trigger', 'non-trigger'] as const) {
     if (!cases.some(c => c.kind === k)) throw new Error(`${file}: needs at least one ${k} case`)
   }
