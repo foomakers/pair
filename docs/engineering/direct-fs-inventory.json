@@ -1,14 +1,14 @@
 {
   "base": "a453ad7f5996d73d87b8bd61c78b16dd43c26e2b",
   "scanned": 1087,
-  "files": 192,
+  "files": 191,
   "distinctContents": 262,
   "dispositionCounts": {
     "standalone-script": 32,
     "type-contract": 13,
     "os-guarantee": 35,
     "in-flight-churn": 26,
-    "repo-contract": 87,
+    "repo-contract": 86,
     "boundary-adapter": 1
   },
   "limits": [
@@ -3545,25 +3545,6 @@
       "reason": "Spawns a real process (git/sh/node) and runs a repo script over a real temp tree; the OS and process boundary are the subject.",
       "decision": "Exact-path exception; out of the story migration scope.",
       "testCategory": "real-process"
-    },
-    {
-      "path": "scripts/retired-workflows.test.mjs",
-      "hash": "9746763b6a68abd7f5a13a4ee622a2b0d038347354fbc88d0cff403aa038b283",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 3
-        }
-      ],
-      "disposition": "repo-contract",
-      "producer": "scripts/retired-workflows.test.mjs",
-      "sourceSymbols": ["existsSync"],
-      "observedOperations": ["existsSync"],
-      "operationConsumer": "Checks the real installed and dataset layout.",
-      "reason": "Validates retired files are absent from the checkout and the shipped dataset.",
-      "decision": "Exact-path exception for a standalone repository contract.",
-      "testCategory": "repo-file-contract"
     },
     {
       "path": "scripts/smoke-tests/lib/run-card-omission.test.js",

@@ -209,7 +209,6 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/knowledge-hub/src/conformance/workflows-test-cache-inputs-controls.test.ts',
   'packages/knowledge-hub/src/conformance/workflows-test-cache-inputs.test.ts',
   'packages/knowledge-hub/src/conformance/working-area.test.ts',
-  'scripts/retired-workflows.test.mjs',
   'scripts/dev/hook-git-env.test.mjs',
   'scripts/dev/oxlint-policy.test.mjs',
   'scripts/dev/domain-ratchet.test.mjs', // #750 real Git, Oxlint and TypeScript
