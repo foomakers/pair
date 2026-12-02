@@ -1,4 +1,5 @@
-import type { FileSystemService, TargetConfig } from '@pair/content-ops'
+import { relative } from 'node:path'
+import { isExcluded, type FileSystemService, type TargetConfig } from '@pair/content-ops'
 import type { RegistryConfig } from './resolver'
 
 /**
@@ -157,7 +158,16 @@ export async function collectLayoutFiles(options: CollectLayoutFilesOptions): Pr
     await collectFilesRecursive(dirPath, files, fs)
   }
 
-  return files
+  // Registry `exclude` (#792): packaged/validated files never include excluded entries.
+  return registry.exclude?.length
+    ? files.filter(
+        f =>
+          !isExcluded(
+            relative(layout === 'source' ? fs.resolve(baseDir, registry.source) : baseDir, f),
+            registry.exclude,
+          ),
+      )
+    : files
 }
 
 /**

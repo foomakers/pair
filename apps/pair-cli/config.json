@@ -40,6 +40,7 @@
       "flatten": true,
       "flattenDepth": 2,
       "prefix": "pair",
+      "exclude": ["*.eval.*"],
       "description": "Agent skills distributed to AI tool directories",
       "targets": [
         { "path": ".claude/skills/", "mode": "canonical" },

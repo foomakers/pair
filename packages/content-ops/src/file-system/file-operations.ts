@@ -79,6 +79,11 @@ export function isExcluded(filePath: string, exclude: string[] | undefined): boo
   if (!exclude || exclude.length === 0) return false
   const segments = filePath.replace(/\\/g, '/').replace(/^\/+/, '').split('/')
   return exclude.some(entry => {
+    // Glob entry (`*.eval.*`, #792): matches any single path segment, wherever it sits.
+    if (entry.includes('*') && !entry.includes('/')) {
+      const re = new RegExp(`^${entry.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`)
+      return segments.some(seg => re.test(seg))
+    }
     const entrySegments = entry.replace(/^\/+/, '').replace(/\/+$/, '').split('/')
     if (entrySegments.length > segments.length) return false
     return entrySegments.every((seg, i) => seg === segments[i])

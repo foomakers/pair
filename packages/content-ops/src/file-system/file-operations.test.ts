@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import {
   copyFileHelper,
   copyDirHelper,
+  isExcluded,
   isWithinPath,
   normalizePathForCompare,
 } from './file-operations'
@@ -172,5 +173,29 @@ describe('isWithinPath (shared primitive, D14)', () => {
   it('folds case per platform', () => {
     expect(isWithinPath('/t/.pair/Working', '/t/.pair/working', 'darwin')).toBe(true)
     expect(isWithinPath('/t/.pair/Working', '/t/.pair/working', 'linux')).toBe(false)
+  })
+})
+
+describe('isExcluded — glob entries (#792)', () => {
+  it.each([
+    ['skills/classify/classify.eval.yaml', true],
+    ['classify.eval.yaml', true],
+    ['skills/classify/SKILL.md', false],
+    ['skills/evaluation/SKILL.md', false],
+  ])('`*.eval.*` vs %s -> %s', (path, expected) => {
+    expect(isExcluded(path, ['*.eval.*'])).toBe(expected)
+  })
+
+  // platform-injected paths: darwin and linux (posix) vs win32 (backslash)
+  it.each([
+    ['darwin', 'skills/classify/classify.eval.yaml'],
+    ['linux', 'skills/classify/classify.eval.yaml'],
+    ['win32', 'skills\\classify\\classify.eval.yaml'],
+  ])('matches `*.eval.*` with %s separators', (_os, path) => {
+    expect(isExcluded(path, ['*.eval.*'])).toBe(true)
+  })
+
+  it('plain entries stay segment-wise', () => {
+    expect(isExcluded('process/setup-helper/SKILL.md', ['process/setup'])).toBe(false)
   })
 })

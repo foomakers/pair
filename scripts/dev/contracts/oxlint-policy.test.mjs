@@ -1041,3 +1041,33 @@ test('#694 DR-2 rejects static-only namespace classes and accepts module exports
     [['bad.ts', 'typescript(no-extraneous-class)', 1]],
   )
 })
+
+test('#792 evals and tests under .skills must live inside a skill folder; evals nowhere else', t => {
+  const cwd = workspace(t, 'packages/knowledge-hub/.oxlintrc.json')
+  const body = 'export const x = 1\n'
+  const files = {
+    'dataset/.skills/capability/classify/classify.eval.ts': 'ok',
+    'dataset/.skills/next/next.eval.ts': 'ok',
+    'dataset/.skills/capability/classify/scripts/run.test.ts': 'ok',
+    'dataset/.skills/capability/orphan.eval.ts': 'bad',
+    'dataset/.skills/root.test.ts': 'bad',
+    'src/elsewhere.eval.ts': 'bad',
+    'src/elsewhere.test.ts': 'ok',
+  }
+  for (const path of Object.keys(files)) {
+    mkdirSync(join(cwd, dirname(path)), { recursive: true })
+    writeFileSync(join(cwd, path), body)
+  }
+  const { diagnostics, status } = lint(cwd, '--workspace')
+  assert.equal(status, 1)
+  assert.deepEqual(
+    diagnostics
+      .filter(d => d.code.startsWith('pair-placement'))
+      .map(d => [d.filename, d.code])
+      .sort(),
+    Object.entries(files)
+      .filter(([, v]) => v === 'bad')
+      .map(([f]) => [f, 'pair-placement(eval-test-in-skill-folder)'])
+      .sort(),
+  )
+})
