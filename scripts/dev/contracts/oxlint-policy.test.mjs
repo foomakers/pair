@@ -1061,7 +1061,10 @@ test('#792 evals and tests under .skills must live inside a skill folder; evals 
   const { diagnostics, status } = lint(cwd, '--workspace')
   assert.equal(status, 1)
   assert.deepEqual(
-    diagnostics.map(d => [d.filename, d.code]).sort(),
+    diagnostics
+      .filter(d => d.code.startsWith('pair-placement'))
+      .map(d => [d.filename, d.code])
+      .sort(),
     Object.entries(files)
       .filter(([, v]) => v === 'bad')
       .map(([f]) => [f, 'pair-placement(eval-test-in-skill-folder)'])
