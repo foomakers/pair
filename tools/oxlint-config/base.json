@@ -69,6 +69,7 @@
         "eslint/valid-typeof": "error",
         "typescript/no-empty-object-type": "error",
         "typescript/no-explicit-any": "error",
+        "typescript/no-extraneous-class": "error",
         "typescript/no-require-imports": "error",
         "typescript/no-this-alias": "error",
         "typescript/no-unsafe-function-type": "error",

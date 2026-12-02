@@ -403,7 +403,7 @@ ${declaration}
 
 function constructorModel(parameters, before = '', subclass = false) {
   const declaration = subclass
-    ? 'class Base {}\nexport class Retry extends Base'
+    ? 'class Base { kind = 1 }\nexport class Retry extends Base'
     : 'export class Retry'
   const body = subclass ? '\n    super()\n  ' : ''
   return `${before}${declaration} {\n  constructor(${parameters}) {${body}}\n}\n`
