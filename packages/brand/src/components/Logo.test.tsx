@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render } from '@testing-library/react'
 import { PairLogo } from './Logo'
+import { axe } from 'vitest-axe'
 
 describe('PairLogo', () => {
   describe('variant rendering', () => {
@@ -80,6 +81,27 @@ describe('PairLogo', () => {
       expect(style?.textContent).toContain('prefers-reduced-motion')
       expect(style?.textContent).toContain('transform: none')
       expect(style?.textContent).toContain('transition: none')
+    })
+  })
+})
+
+describe('Logo.a11y', () => {
+  const AXE_OPTS = { rules: { 'color-contrast': { enabled: false } } }
+
+  describe('PairLogo a11y', () => {
+    it('favicon variant has no violations', async () => {
+      const { container } = render(<PairLogo variant='favicon' />)
+      expect(await axe(container, AXE_OPTS)).toHaveNoViolations()
+    })
+
+    it('navbar variant has no violations', async () => {
+      const { container } = render(<PairLogo variant='navbar' />)
+      expect(await axe(container, AXE_OPTS)).toHaveNoViolations()
+    })
+
+    it('full variant has no violations', async () => {
+      const { container } = render(<PairLogo variant='full' />)
+      expect(await axe(container, AXE_OPTS)).toHaveNoViolations()
     })
   })
 })

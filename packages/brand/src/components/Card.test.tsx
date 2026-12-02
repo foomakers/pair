@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render } from '@testing-library/react'
 import { Card } from './Card'
+import { axe } from 'vitest-axe'
 
 describe('Card', () => {
   it('renders children', () => {
@@ -45,5 +46,26 @@ describe('Card', () => {
     const card = container.firstChild as HTMLElement
     expect(card.className).not.toContain('card-glow')
     expect(card.className).not.toContain('gradient-border')
+  })
+})
+
+describe('Card.a11y', () => {
+  const AXE_OPTS = { rules: { 'color-contrast': { enabled: false } } }
+
+  describe('Card a11y', () => {
+    it('default variant has no violations', async () => {
+      const { container } = render(<Card>Content</Card>)
+      expect(await axe(container, AXE_OPTS)).toHaveNoViolations()
+    })
+
+    it('glow variant has no violations', async () => {
+      const { container } = render(<Card variant='glow'>Glow</Card>)
+      expect(await axe(container, AXE_OPTS)).toHaveNoViolations()
+    })
+
+    it('glass has no violations', async () => {
+      const { container } = render(<Card glass>Glass</Card>)
+      expect(await axe(container, AXE_OPTS)).toHaveNoViolations()
+    })
   })
 })

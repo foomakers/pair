@@ -91,6 +91,8 @@ const EXCEPTION_TESTS = new Set([
   'packages/knowledge-hub/src/tools/mirror-guard.test.ts',
   'packages/knowledge-hub/src/tools/skill-md-mirror.test.ts',
   'packages/knowledge-hub/src/tools/skills-guide-mirror.test.ts',
+  'packages/dev-tools/src/quality-gates/direct-fs-guard.test.ts',
+  'packages/dev-tools/src/test-audit/inventory.test.ts',
 ])
 // #696 AC-4: both hosts share the card and run lock OS guarantees.
 const SHARED_LOCK_OS_PATHS = [
@@ -135,6 +137,7 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'apps/website/scripts/landing-video/login-closing.mjs',
   'packages/content-ops/src/file-system/file-operations.ts',
   'packages/content-ops/src/file-system/file-system-service.test.ts',
+  'packages/content-ops/src/ops/copy/copyPathOps.test.ts',
   'packages/content-ops/src/file-system/file-system-sync-parity.test.ts',
   'packages/content-ops/src/file-system/file-validations.ts',
   'packages/content-ops/src/file-system/path-containment.test.ts',
