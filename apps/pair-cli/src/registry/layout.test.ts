@@ -47,7 +47,12 @@ describe('collectLayoutFiles', () => {
       exclude: ['*.eval.*'],
     }
 
-    const result = await collectLayoutFiles({ registry, layout: 'source', baseDir: '/kb', fs: fsTree })
+    const result = await collectLayoutFiles({
+      registry,
+      layout: 'source',
+      baseDir: '/kb',
+      fs: fsTree,
+    })
 
     expect(result).toEqual(['/kb/.skills/classify/SKILL.md'])
   })

@@ -71,11 +71,19 @@ async function main(args: string[]): Promise<number> {
 
   const json = join(out, 'result.json')
   const cli = [
-    'plugin', 'eval', out, '--trust-plugin', '--no-publish',
-    '--threshold', String(threshold),
-    '--judge-model', flag(args, '--judge-model', 'sonnet'),
-    '--max-cost-usd', flag(args, '--max-cost-usd', '5'),
-    '--json', json,
+    'plugin',
+    'eval',
+    out,
+    '--trust-plugin',
+    '--no-publish',
+    '--threshold',
+    String(threshold),
+    '--judge-model',
+    flag(args, '--judge-model', 'sonnet'),
+    '--max-cost-usd',
+    flag(args, '--max-cost-usd', '5'),
+    '--json',
+    json,
     ...(args.includes('--runs') ? ['--runs', flag(args, '--runs', '3')] : []),
   ]
   const run = spawnSync('claude', cli, { stdio: 'inherit' })
@@ -83,7 +91,9 @@ async function main(args: string[]): Promise<number> {
   const s = summarize(JSON.parse(await fileSystemService.readFile(json)))
   const rate = `${(s.passRate * 100).toFixed(0)}% (${s.passed}/${s.cases})`
   const delta = `${s.meanDelta >= 0 ? '+' : ''}${s.meanDelta.toFixed(2)}`
-  console.log(`pass rate ${rate} · cost $${s.costUsd.toFixed(2)} · ${s.durationSec.toFixed(0)}s · vs no-skill baseline ${delta}`)
+  console.log(
+    `pass rate ${rate} · cost $${s.costUsd.toFixed(2)} · ${s.durationSec.toFixed(0)}s · vs no-skill baseline ${delta}`,
+  )
   return s.passRate >= threshold && run.status === 0 ? 0 : 1
 }
 

@@ -1,0 +1,282 @@
+import { buildMessage, checkAgentResult } from '../dispatch'
+import {
+  recordContextFallback,
+  recordFault,
+  type RunDirectory,
+  type StepLaunch,
+  type StepExecutionIdentity,
+} from '../engine'
+import { type KindName } from '../grammar'
+import { violations } from '../schema'
+import { type FaultAttempt } from '../diagnosis'
+import { kindOf, type StepResult } from '../kinds'
+import { recordLocked, serialized } from './lock'
+import {
+  confirmed,
+  exhaustedReturnFault,
+  faultResult,
+  gated,
+  recordResult,
+  recordWithCondition,
+} from './record'
+import type {
+  AgentContext,
+  AgentLaunchResult,
+  AgentReply,
+  Exchange,
+  OnRetry,
+  StepExecutionResult,
+  WorkflowHost,
+} from './types'
+
+/** The input failure, if any, before a local or delegated launch. */
+export function stepInputFailure(step: StepLaunch): StepResult | undefined {
+  const missing = violations(kindOf(step.kind).inputs, step.inputs)
+  if (missing.length === 0) return undefined
+  return {
+    status: 'failed',
+    reason: 'invalid-input',
+    summary: `The ${step.kind} step is missing valid inputs`,
+    detail: missing.map(issue => issue.path.join('.') + ': ' + issue.problem).join('; '),
+  }
+}
+
+export function recordExhausted(
+  hostDriver: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+  fault: FaultAttempt,
+) {
+  const { host = 'pair-run', model } = fault.origin ?? {}
+  return recordWithCondition(hostDriver, run, step, {
+    result: exhaustedReturnFault(run, step, fault) ?? faultResult(step.retries, { fault }),
+    options: { host, model, attempt: step.attempt },
+  })
+}
+
+export async function execute(
+  host: WorkflowHost,
+  run: RunDirectory,
+  exchange: Exchange,
+  onRetry?: OnRetry,
+): Promise<StepExecutionResult> {
+  const { step } = exchange
+  if (step.exhaustedFault !== undefined) {
+    exchange.diagnosis = step.exhaustedFault
+    return recordExhausted(host, run, step, step.exhaustedFault)
+  }
+  if (step.pendingSuccess !== undefined)
+    return recordResult(host, run, step, {
+      ...(await confirmed(host, run, step, step.pendingSuccess)),
+      handoff: step.pendingSuccess.handoff,
+    })
+  if (step.interactive === true && host.parkInteractive !== undefined)
+    return recordLocked(run, step.id, host.parkInteractive)
+  const kind = kindOf(step.kind)
+  const failure = stepInputFailure(step)
+  if (failure !== undefined) return recordLocked(run, step.id, failure)
+  if (kind.host === true) {
+    exchange.sent = JSON.stringify(step.with)
+    const result: StepResult =
+      host.perform === undefined
+        ? {
+            status: 'failed',
+            reason: 'no-executor',
+            summary: `the host cannot run a ${step.kind} step`,
+          }
+        : await gated(host, step, (await host.perform(step)) as StepResult)
+    return recordResult(host, run, step, { result })
+  }
+  if (step.kind === 'refine-story' && step.with['mode'] !== 'autonomous')
+    return recordLocked(run, step.id, {
+      status: 'needs-decision',
+      reason: 'interactive-refinement',
+      summary:
+        'Run pair-process-refine-story in an interactive session or configure autonomous refinement.',
+    })
+  return executeAgent(host, run, exchange, onRetry)
+}
+
+export async function executeAgent(
+  host: WorkflowHost,
+  run: RunDirectory,
+  exchange: Exchange,
+  onRetry?: OnRetry,
+): Promise<StepExecutionResult> {
+  const reply = await launchWithRetries(host, run, exchange, onRetry)
+  const current = exchange.step
+  if ('unsafe' in reply)
+    return recordLocked(run, current.id, {
+      status: 'failed',
+      reason: 'unsafe-value',
+      summary: reply.unsafe,
+    })
+  const execution = { ...exchange.identity, model: exchange.model }
+  if ('fault' in reply)
+    return recordWithCondition(host, run, current, {
+      result:
+        exhaustedReturnFault(run, current, reply.fault) ?? faultResult(current.retries, reply),
+      options: {
+        output: reply.invalid?.final,
+        host: host.id,
+        ...execution,
+        attempt: current.attempt,
+      },
+    })
+  return settleParsedResult(host, run, current, { ...reply, execution })
+}
+
+/** Settle the final message after a host's agent or conversation completes. */
+export function settleAgentStep(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+  { final, ...execution }: { final: string } & StepExecutionIdentity,
+): Promise<StepExecutionResult> {
+  const { result } = checkAgentResult(final, kindOf(step.kind))
+  return settleParsedResult(host, run, step, { final, execution, result })
+}
+
+export async function settleParsedResult(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+  {
+    final,
+    execution,
+    result,
+  }: {
+    final: string
+    execution: StepExecutionIdentity
+    result: StepResult
+  },
+): Promise<StepExecutionResult> {
+  // Leave the step running on disk so the next invocation can retry it.
+  if (step.kind === 'implement' && result.status === 'failed' && result.reason === 'card-held')
+    return { ...result, status: 'skipped', reason: result.reason }
+  const checked = await gated(host, step, result)
+  return recordResult(host, run, step, {
+    ...(await confirmed(host, run, step, checked)),
+    output: final,
+    execution,
+    handoff: result.handoff,
+  })
+}
+
+export function replyOf(
+  launched: Exclude<AgentLaunchResult, { sessionMissing: true }>,
+  kind: KindName,
+  elapsedMs: number,
+): AgentReply {
+  if ('fault' in launched) return launched
+  const { final, process } = launched
+  const { valid, result } = checkAgentResult(final, kindOf(kind))
+  if (valid) return { result, final }
+  return {
+    fault: {
+      ...(process ?? { exitCode: null, signal: null, elapsedMs, stderrTail: [] }),
+      kind: 'invalid-result',
+      detail: result.detail ?? result.summary,
+    },
+    invalid: { result, final },
+  }
+}
+
+export function resumeContext(host: WorkflowHost, step: StepLaunch): AgentContext {
+  if (step.context !== 'resume') return {}
+  if (step.interrupted) return { fallback: 'the step was interrupted' }
+  const previous = step.previousAgent
+  if (previous === undefined) return { fallback: 'no preceding agent step' }
+  if (previous.host !== host.id) return { fallback: 'the preceding step used another host' }
+  const engine = host.resumeEngineOf?.(step.id)
+  if (engine === undefined) return { fallback: 'the selected engine cannot resume' }
+  if (previous.engine !== engine) return { fallback: 'the preceding step used a different engine' }
+  if (!previous.sessionId || !/^[a-z0-9][a-z0-9_-]*$/i.test(previous.sessionId))
+    return { fallback: 'the preceding step has no usable session ID' }
+  return { sessionId: previous.sessionId }
+}
+
+export async function reportFallback(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+  reason: string,
+) {
+  await serialized(run, () => recordContextFallback(run, step, reason))
+  host.reportContextFallback?.(step.id, reason)
+}
+
+export async function launchInContext(
+  host: WorkflowHost,
+  run: RunDirectory,
+  exchange: Exchange,
+  context: AgentContext,
+) {
+  const { step } = exchange
+  for (;;) {
+    delete exchange.usage
+    const { sessionId } = context
+    try {
+      const launch = { ...step }
+      if (sessionId !== undefined) delete launch.handoff
+      exchange.sent = buildMessage(launch, kindOf(step.kind), {
+        ...host,
+        style: host.styleOf?.(step.id) ?? host.style,
+      })
+    } catch (error) {
+      return { unsafe: (error as Error).message }
+    }
+    const launched = await host.launch(
+      step,
+      exchange.sent,
+      usage => {
+        exchange.usage = usage
+      },
+      sessionId,
+    )
+    if (!('sessionMissing' in launched)) return launched
+    if (sessionId === undefined)
+      throw new Error('the host reported a missing session on a fresh launch')
+    await reportFallback(host, run, step, 'the preceding session is unavailable')
+    delete context.sessionId
+  }
+}
+
+export async function launchWithRetries(
+  host: WorkflowHost,
+  run: RunDirectory,
+  exchange: Exchange,
+  onRetry: OnRetry | undefined,
+): Promise<AgentReply | { unsafe: string }> {
+  const context = resumeContext(host, exchange.step)
+  if (context.fallback !== undefined)
+    await reportFallback(host, run, exchange.step, context.fallback)
+  for (;;) {
+    delete exchange.diagnosis
+    const { step } = exchange
+    const start = Date.now()
+    const launched = await launchInContext(host, run, exchange, context)
+    if ('unsafe' in launched) return launched
+    exchange.model = launched.model
+    exchange.identity = { engine: launched.settings?.engine, sessionId: launched.sessionId }
+    exchange.final = 'final' in launched ? launched.final : ''
+    const reply = replyOf(launched, step.kind, Date.now() - start)
+    if (!('fault' in reply)) return reply
+    const origin = faultOrigin(exchange.origin, launched)
+    const next = await serialized(run, () => recordFault(run, step, reply.fault, origin))
+    exchange.diagnosis = reply.fault
+    if (next === undefined) return reply
+    await onRetry?.(faultResult(step.retries, reply))
+    exchange.step = next
+  }
+}
+
+export function faultOrigin(origin: Exchange['origin'], launched: AgentLaunchResult) {
+  return (
+    origin && {
+      ...(launched.settings ?? origin),
+      host: origin.host,
+      ...(launched.model !== undefined && { model: launched.model }),
+    }
+  )
+}

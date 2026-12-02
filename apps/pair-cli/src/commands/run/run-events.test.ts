@@ -3,7 +3,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { readIterationOutcome, toLines } from './stream-reader'
 import { ENGINES, type EngineId } from './engines'
-import { parseRunEvent, type RunEvent } from './run-events'
+import { parseRunEvent, type RunEvent, progressRunEvents } from './run-events'
 
 async function eventsOf(name: string, engine: EngineId) {
   const content = readFileSync(join(__dirname, '__fixtures__', name), 'utf-8')
@@ -62,5 +62,237 @@ describe('run events — one typed source per engine stream (US-573 AC1)', () =>
     const { events, result } = await eventsOf('claude-success.jsonl', 'claude')
     expect(events).toEqual([])
     expect(result.runEvents ?? 0).toBe(0)
+  })
+})
+
+describe('run-events-claude-live', () => {
+  const read = async (
+    content: string,
+    options?: { maxFixRounds?: number },
+  ): Promise<RunEvent[]> => {
+    const events: RunEvent[] = []
+    await readIterationOutcome(
+      toLines(
+        (async function* () {
+          yield content
+        })(),
+      ),
+      ENGINES.claude,
+      undefined,
+      e => events.push(e),
+      options,
+    )
+    return events
+  }
+
+  const fixture = () =>
+    readFileSync(join(__dirname, '__fixtures__', 'claude-live-workflow-progress.jsonl'), 'utf-8')
+
+  const withoutRepeats = (stages: string[]) => stages.filter((s, i) => s !== stages[i - 1])
+
+  const stagesOf = (events: RunEvent[], card: string) =>
+    withoutRepeats(events.filter(e => e.card === card && e.event === 'stage').map(e => e.stage!))
+
+  const endsOf = (events: RunEvent[], card: string) =>
+    events.filter(e => e.card === card && e.event === 'card-end').map(e => e.status)
+
+  const DONE = ['merged', 'completed']
+
+  const progressLine = (...labels: string[]) =>
+    JSON.stringify({
+      type: 'system',
+      subtype: 'task_progress',
+      workflow_progress: labels.map((label, i) => ({
+        type: 'workflow_agent',
+        index: i + 1,
+        label,
+        agentId: `a${i}`,
+      })),
+    })
+
+  const resultLine = (result: string, error = false) =>
+    JSON.stringify({
+      type: 'result',
+      subtype: error ? 'error_during_execution' : 'success',
+      is_error: error,
+      result,
+    })
+
+  const stream = (...lines: string[]) => `${lines.join('\n')}\n`
+
+  // r0-3 (recorded live, claude 2.x, 2026-10-23): a background Workflow's log() never reaches
+  // `claude -p` stream-json; its agents' labels do, live, in system/task_progress.workflow_progress.
+  describe('claude live stream (recorded fixture, r0-3)', () => {
+    it('r2-6-w2: with no run policy the max is unknown — stages are [implement, review, fix 1/?, merge]', async () => {
+      const events = await read(fixture())
+      expect(events.filter(e => e.card === '573')[0]?.event).toBe('card-start')
+      expect(stagesOf(events, '573')).toEqual(['implement', 'review', 'fix 1/?', 'merge'])
+    })
+
+    it('r2-6-w3: the run policy maxFixRounds 10 reaches the claude path — fix 1/10', async () => {
+      const events = await read(fixture(), { maxFixRounds: 10 })
+      expect(stagesOf(events, '573')).toEqual(['implement', 'review', 'fix 1/10', 'merge'])
+    })
+
+    it('r2-7-w1: a card opened from progress is closed at iteration end with the explicit unknown status', async () => {
+      const events = (await read(fixture())).filter(e => e.card === '573')
+      expect(events.at(-1)?.event).toBe('card-end')
+      expect(endsOf(events, '573')).toEqual(['unknown'])
+    })
+
+    it('r2-7-w2: a readable workflow result names the card status it returned', async () => {
+      const returned = JSON.stringify({
+        workflowVersion: '4.0.1',
+        batch: [{ id: '573', status: 'ready-for-merge' }],
+        note: '1/1 cards advanced (1 ready-for-merge)',
+      })
+      const events = await read(stream(progressLine('implement:#573'), resultLine(returned)))
+      expect(endsOf(events, '573')).toEqual(['ready-for-merge'])
+    })
+
+    // pair-loop.js (the default `pair run` skill) returns { iterations, log: [{ iteration, id, status }] }.
+    const loopReturn = JSON.stringify({
+      iterations: 1,
+      log: [{ iteration: 0, id: '573', status: 'ready-for-merge' }],
+    })
+
+    it('r2-7-w5: the pair-loop return log[].{id,status} names the card status', async () => {
+      const events = await read(stream(progressLine('implement:#573'), resultLine(loopReturn)))
+      expect(endsOf(events, '573')).toEqual(['ready-for-merge'])
+    })
+
+    it('r2-7-w6: a return JSON quoted inside prose reads like the bare JSON', async () => {
+      const prose = `Il workflow è terminato senza errori e il risultato è \`${loopReturn}\`.`
+      const events = await read(stream(progressLine('implement:#573'), resultLine(prose)))
+      expect(endsOf(events, '573')).toEqual(['ready-for-merge'])
+    })
+
+    it('r2-7-w3: an error terminal closes the progress-opened card with a non-done status', async () => {
+      const events = await read(stream(progressLine('implement:#573'), resultLine('boom', true)))
+      const ends = endsOf(events, '573')
+      expect(ends).toHaveLength(1)
+      expect(DONE).not.toContain(ends[0])
+    })
+
+    it('r2-7-w4: a stream cut before any terminal event still closes the card, never as done', async () => {
+      const events = await read(stream(progressLine('implement:#573')))
+      const ends = endsOf(events, '573')
+      expect(ends).toHaveLength(1)
+      expect(DONE).not.toContain(ends[0])
+    })
+
+    it('r2-7-c1: a card the workflow already ended is not closed a second time', async () => {
+      const end = 'PAIR_EVENT {"event":"card-end","card":"573","status":"merged"}'
+      const events = await read(stream(progressLine('implement:#573'), resultLine(end)))
+      expect(endsOf(events, '573')).toEqual(['merged'])
+    })
+
+    it('r2-7-i1: with two progress-opened cards, only the one the workflow did not end is closed', async () => {
+      const end = 'PAIR_EVENT {"event":"card-end","card":"573","status":"merged"}'
+      const events = await read(
+        stream(progressLine('implement:#573', 'implement:#574'), resultLine(end)),
+      )
+      expect(endsOf(events, '573')).toEqual(['merged'])
+      expect(endsOf(events, '574')).toEqual(['unknown'])
+    })
+  })
+})
+
+describe('run-events-progress-labels', () => {
+  // r3-g1: the claude path's progress labels (pair-implement-batch.js dispatch labels) must map the
+  // way the workflow's own stageLabel does on the PAIR_EVENT path.
+  const progress = (...labels: string[]) => ({
+    type: 'system',
+    subtype: 'task_progress',
+    workflow_progress: labels.map((label, i) => ({
+      type: 'workflow_agent',
+      index: i + 1,
+      label,
+      agentId: `a${i}`,
+    })),
+  })
+
+  const eventsOf = (...labels: string[]): RunEvent[] =>
+    progressRunEvents(progress(...labels), new Set())
+
+  const stageOf = (label: string): string | undefined =>
+    eventsOf(label).find(e => e.event === 'stage')?.stage
+
+  const FIX_1 = /^fix 1\/(\d+|\?)$/
+
+  const PREPARE_573: RunEvent[] = [
+    { event: 'card-start', card: '573' },
+    { event: 'stage', card: '573', stage: 'prepare' },
+  ]
+
+  describe('progressRunEvents label grammar (r3-g1)', () => {
+    it('r2-5-w1: prepare:phase #<id> opens card 573 at stage prepare, never a card named "phase"', () => {
+      expect(eventsOf('prepare:phase #573')).toEqual(PREPARE_573)
+    })
+
+    it('r2-5-i1: prepare:phase then implement:#573 reuse one card — [card-start, prepare, implement]', () => {
+      expect(eventsOf('prepare:phase #573', 'implement:#573')).toEqual([
+        ...PREPARE_573,
+        { event: 'stage', card: '573', stage: 'implement' },
+      ])
+    })
+
+    it.each([
+      'prepare:#573 r1-g1',
+      'validate:#573 r1-g1',
+      'green:#573 r1-g1',
+      'green:#573 r1-g1 attempt 2',
+      'prepare:#573 r1-g2 repair',
+      'prepare:#573 r1-g1-rev1 revision',
+    ])('r2-6-w1: round-1 label %s is fix 1/<max>', label => {
+      expect(stageOf(label)).toMatch(FIX_1)
+    })
+
+    it('r2-6-b1: round n is carried — r3 is fix 3/<max>', () => {
+      expect(stageOf('validate:#573 r3-g2')).toMatch(/^fix 3\/(\d+|\?)$/)
+    })
+
+    it('r2-6-b2: an unround (a0) contract stage is implement, as stageLabel round 0', () => {
+      expect(stageOf('prepare:#573 a0')).toBe('implement')
+      expect(stageOf('validate:#573 a0-rev1')).toBe('implement')
+    })
+
+    it.each([
+      ['implement:#573', 'implement'],
+      ['implement:#573 attempt 2', 'implement'],
+      ['verify:#573 r1', 'review'],
+      ['verify:#573 r0 reviewer 2', 'review'],
+      ['merge:#573', 'merge'],
+    ])('r2-6-c1: %s stays %s', (label, stage) => {
+      expect(stageOf(label)).toBe(stage)
+    })
+
+    it('r2-6-w4: a retry-suffixed round label maps like its unsuffixed form', () => {
+      expect(stageOf('green:#573 r1-g1 retry')).toMatch(FIX_1)
+    })
+
+    it.each([
+      ['implement:#573 retry', 'implement'],
+      ['verify:#573 r1 retry', 'review'],
+    ])('r2-6-c2: retry-suffixed %s stays %s', (label, stage) => {
+      expect(stageOf(label)).toBe(stage)
+    })
+
+    it('r2-5-w2: prepare:phase #573 retry maps like prepare:phase #573', () => {
+      expect(eventsOf('prepare:phase #573 retry')).toEqual(PREPARE_573)
+    })
+
+    it.each([
+      'tier:#573',
+      'decide:#573 implement',
+      'pr-lookup:#573',
+      'escalate:#573',
+      'pr-state:#573',
+      'cascade:#573',
+      'merge-check:#573',
+      'autonomy:resolve',
+    ])('r2-5-c1: relay label %s opens nothing', label => {
+      expect(eventsOf(label)).toEqual([])
+    })
   })
 })

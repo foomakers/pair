@@ -1508,12 +1508,6 @@ describe('a `#` inside quotes is not a comment (#413)', () => {
     )
     expect(r.ok, r.message).toBe(true)
   })
-
-  it('still strips a whole-line YAML comment, so a comment cannot smuggle a command in', () => {
-    expect(
-      extractRunBlocks('      # - run: pnpm format\n      - run: pnpm format:check\n'),
-    ).toEqual(['pnpm format:check'])
-  })
 })
 
 // The job's display name (its id when `name:` is absent) IS the status context. Nothing

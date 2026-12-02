@@ -28,10 +28,29 @@ describe('parseSuite (#792 AC-3: graders, trigger / non-trigger cases)', () => {
   })
 
   it.each([
-    ['missing non-trigger case', 'skill: s\ncases:\n  - {id: a, kind: trigger, prompt: p, graders: [{type: regex, pattern: x}]}', /non-trigger/],
-    ['single run', trig().replace('prompt: hello', 'prompt: hello\n    runs: 1'), /runs must be >= 3/],
-    ['only tool_used grader', 'skill: s\ncases:\n  - {id: a, kind: trigger, prompt: p, graders: [{type: tool_used, tool: Skill}]}', /outcome grader/],
-    ['llm before deterministic', trig().replace("{ type: regex, pattern: 'x' }", "{ type: llm, criteria: a }\n      - { type: regex, pattern: 'x' }"), /precede llm/],
+    [
+      'missing non-trigger case',
+      'skill: s\ncases:\n  - {id: a, kind: trigger, prompt: p, graders: [{type: regex, pattern: x}]}',
+      /non-trigger/,
+    ],
+    [
+      'single run',
+      trig().replace('prompt: hello', 'prompt: hello\n    runs: 1'),
+      /runs must be >= 3/,
+    ],
+    [
+      'only tool_used grader',
+      'skill: s\ncases:\n  - {id: a, kind: trigger, prompt: p, graders: [{type: tool_used, tool: Skill}]}',
+      /outcome grader/,
+    ],
+    [
+      'llm before deterministic',
+      trig().replace(
+        "{ type: regex, pattern: 'x' }",
+        "{ type: llm, criteria: a }\n      - { type: regex, pattern: 'x' }",
+      ),
+      /precede llm/,
+    ],
   ])('rejects %s', (_label, source, message) => {
     expect(() => parseSuite(source, 'f')).toThrow(message)
   })
@@ -78,6 +97,13 @@ describe('summarize', () => {
       durationSeconds: 90,
       aggregates: { casesTotal: 4, casesPassed: 3, meanDelta: 0.25 },
     })
-    expect(s).toEqual({ cases: 4, passed: 3, passRate: 0.75, costUsd: 1.5, durationSec: 90, meanDelta: 0.25 })
+    expect(s).toEqual({
+      cases: 4,
+      passed: 3,
+      passRate: 0.75,
+      costUsd: 1.5,
+      durationSec: 90,
+      meanDelta: 0.25,
+    })
   })
 })

@@ -54,7 +54,7 @@
         "$TURBO_ROOT$/apps/pair-cli/config.json",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/apps/website/content/docs/**",
-        "$TURBO_ROOT$/apps/website/e2e/docs.e2e.test.ts",
+        "$TURBO_ROOT$/apps/website/app/docs/docs.e2e.test.ts",
         "$TURBO_ROOT$/qa/**",
         "$TURBO_ROOT$/.github/workflows/**",
         "$TURBO_ROOT$/scripts/**",
@@ -121,7 +121,7 @@
         "$TURBO_ROOT$/apps/pair-cli/config.json",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/apps/website/content/docs/**",
-        "$TURBO_ROOT$/apps/website/e2e/docs.e2e.test.ts",
+        "$TURBO_ROOT$/apps/website/app/docs/docs.e2e.test.ts",
         "$TURBO_ROOT$/qa/**",
         "$TURBO_ROOT$/.github/workflows/**",
         "$TURBO_ROOT$/scripts/**",
@@ -132,7 +132,7 @@
         "$TURBO_ROOT$/packages/workflows/*.{json,cjs,ts,md}"
       ]
     },
-    // packages/dev-tools/src/quality-gates/run-format.test.ts exercises
+    // packages/dev-tools/src/quality-gates/contracts/run-format.test.ts exercises
     // scripts/format-lib/run-format.sh directly (execFileSync against the real script), which
     // lives OUTSIDE this package. MEASURED: `turbo run test --filter @pair/dev-tools --dry=json`
     // hashes 17 inputs, all under packages/dev-tools — scripts/format-lib/** is not among them,

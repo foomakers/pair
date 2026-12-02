@@ -197,7 +197,7 @@ pnpm ts:check
 pnpm build
 TURBO_CONCURRENCY=1 pnpm gate:increment
 pnpm gate:pr
-node --test scripts/dev/oxlint-policy.test.mjs
+node --test scripts/dev/contracts/oxlint-policy.test.mjs
 ```
 
 The Oxlint replay uses [#693](https://github.com/foomakers/pair/issues/693)

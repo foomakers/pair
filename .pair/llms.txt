@@ -251,6 +251,7 @@
 - [Decision: CLI test lanes and unit isolation](.pair/adoption/decision-log/2026-12-01-cli-test-lanes-and-unit-isolation.md)
 - [Decision: Module lane forbids real subprocess, fs writes and network](.pair/adoption/decision-log/2026-12-01-module-lane-real-io-guard.md)
 - [Decision: Skill conformance tests are replaced by behavioral evals](.pair/adoption/decision-log/2026-12-02-skill-conformance-replaced-by-behavioral-evals.md)
+- [Decision: Test file naming convention](.pair/adoption/decision-log/2026-12-02-test-file-naming-convention.md)
 
 ## How-To Guides
 

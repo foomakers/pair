@@ -1,0 +1,6 @@
+{
+  "plugins": [],
+  "categories": { "correctness": "off" },
+  "jsPlugins": [{ "name": "pair-test", "specifier": "./test-naming-plugin.mjs" }],
+  "rules": { "pair-test/file-name": "error" }
+}

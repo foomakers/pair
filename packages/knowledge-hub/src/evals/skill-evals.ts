@@ -162,7 +162,11 @@ export async function writeSuite(
     const frontmatter = `---\nname: ${slug}\ntags: [${suite.skill}, ${c.kind}]\nruns: ${c.runs}\nmax_turns: 10\nallowed_tools: [Read, Glob, Grep, Skill]\n---\n\n`
     await put(fs, join(dir, 'prompt.md'), `${frontmatter}${c.prompt.trim()}\n`)
     for (const [i, g] of graders.entries()) {
-      await put(fs, join(dir, 'graders', `${String(i + 1).padStart(2, '0')}-${g.type}.md`), graderFile(g))
+      await put(
+        fs,
+        join(dir, 'graders', `${String(i + 1).padStart(2, '0')}-${g.type}.md`),
+        graderFile(g),
+      )
     }
     written.push(slug)
   }
