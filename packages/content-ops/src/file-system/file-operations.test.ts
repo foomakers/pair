@@ -186,6 +186,15 @@ describe('isExcluded — glob entries (#792)', () => {
     expect(isExcluded(path, ['*.eval.*'])).toBe(expected)
   })
 
+  // platform-injected paths: darwin and linux (posix) vs win32 (backslash)
+  it.each([
+    ['darwin', 'skills/classify/classify.eval.yaml'],
+    ['linux', 'skills/classify/classify.eval.yaml'],
+    ['win32', 'skills\\classify\\classify.eval.yaml'],
+  ])('matches `*.eval.*` with %s separators', (_os, path) => {
+    expect(isExcluded(path, ['*.eval.*'])).toBe(true)
+  })
+
   it('plain entries stay segment-wise', () => {
     expect(isExcluded('process/setup-helper/SKILL.md', ['process/setup'])).toBe(false)
   })

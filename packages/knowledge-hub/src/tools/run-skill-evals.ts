@@ -9,7 +9,6 @@
  */
 import { fileSystemService, type FileSystemService } from '@pair/content-ops'
 import { spawnSync } from 'child_process'
-import { mkdtempSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, dirname, join, relative } from 'path'
 import { parse } from 'yaml'
@@ -57,7 +56,7 @@ async function layOut(args: string[], out: string): Promise<number> {
 
 async function main(args: string[]): Promise<number> {
   const threshold = Number(flag(args, '--threshold', '0.8'))
-  const out = flag(args, '--out', mkdtempSync(join(tmpdir(), 'pair-skill-evals-')))
+  const out = flag(args, '--out', join(tmpdir(), `pair-skill-evals-${process.pid}`))
   const { misplaced } = await collectEvalFiles(fileSystemService, SKILLS_ROOT)
   if (misplaced.length) {
     const list = misplaced.map(f => `  ${relative(SKILLS_ROOT, f)}`).join('\n')
