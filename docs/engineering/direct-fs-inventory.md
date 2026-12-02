@@ -123,5 +123,5 @@ longer import `fs` (the guard is import-based). Every other former `deferred-mig
   `packages/dev-tools/src/test-audit/inventory.policy.consumers.test.ts` (case w-r0-4e only),
   `apps/pair-cli/src/commands/kb-verify/handler.test.ts` (real zip archive parsed by AdmZip).
 - `repo-contract` (real checked-in files or the real git history are the subject):
-  `apps/website/lib/skills-catalog-merge-coherence.test.ts`,
+  `apps/website/lib/contracts/skills-catalog-merge-coherence.test.ts`,
   `packages/knowledge-hub/src/tools/{workflow-mirror,skills-conformance-check}.test.ts` (real-corpus cases only).

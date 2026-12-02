@@ -543,7 +543,7 @@ describe('timed onboarding scenario + docs (AC1, DoD)', () => {
     expect(meta).toContain('bootstrap-quick-mode')
   })
 
-  // landing.e2e.test.ts walks Quickstart's footer `next` link and asserts it
+  // page.e2e.test.ts (landing) walks Quickstart's footer `next` link and asserts it
   // lands on Bootstrap. Inserting a page BETWEEN them would still pass that
   // test (its locator resolves the sidebar link) while silently voiding the
   // prev/next guarantee it exists to check — so pin the order here, in the

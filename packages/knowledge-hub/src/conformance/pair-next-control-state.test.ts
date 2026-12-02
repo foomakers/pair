@@ -9,7 +9,7 @@ import { join } from 'path'
 // The "grep audit" of the story's QA checklist is this test: the skill is prose, so what can
 // regress is the prose. The executable fixture boards (mapped / minimal / unmapped / missing WoW /
 // conflict) run against the shared implementation in
-// `apps/pair-cli/src/commands/run/control-state-fixtures.test.ts`.
+// `apps/pair-cli/src/commands/run/contracts/control-state-fixtures.test.ts`.
 // Reads the dataset source of record and the installed root mirror.
 
 const SKILLS = join(__dirname, '../../dataset/.skills')

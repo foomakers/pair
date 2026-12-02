@@ -8,10 +8,11 @@ import {
   start,
   type RunDirectory,
 } from '.'
-import { buildMessage } from '../dispatch'
+import { buildMessage, checkAgentResult } from '../dispatch'
 import { kindByName, settle } from '../kinds'
 import { createMemoryFiles } from './memory-files'
 import { validate } from '../validate'
+import { runGate, type FactReader } from '../checks'
 
 const QUICK = `version: 1
 name: quick
@@ -1710,5 +1711,942 @@ steps:
       result: 'update-required',
     })
     expect(await next(run)).toMatchObject({ ready: [], run: 'failed' })
+  })
+})
+
+describe('index', () => {
+  describe('alignment-dispatch', () => {
+    // #752 AC3/AC4: the dispatched skill must return a routeable result; failures stop the run.
+    const source = {
+      file: 'alignment.yaml',
+      text: `version: 1
+name: alignment
+steps:
+  align: { kind: generic, skill: pair-capability-align-pr }
+  revalidate:
+    kind: generic
+    skill: check
+    when: { output: align.result, is: [updated] }
+`,
+    }
+
+    describe('alignment dispatch envelope (#752)', () => {
+      it.each([
+        ['updated', 'ok', ['revalidate']],
+        ['unchanged', 'ok', []],
+        ['conflict', 'failed', []],
+        ['error', 'failed', []],
+      ])('accepts and routes %s through the dispatched result', async (outcome, status, ready) => {
+        const run: RunDirectory = { files: createMemoryFiles(), dir: '/runs/752-dispatch' }
+        await start(run, source, { card: '752' })
+        const launch = (await next(run)).ready[0]!
+        const message = buildMessage(launch, kindByName.generic, {
+          style: 'instruction',
+          isSafeText: () => true,
+        })
+        expect(message).toContain('pair-capability-align-pr')
+        const final = `\`\`\`json\n${JSON.stringify({ status, summary: outcome, result: outcome })}\n\`\`\``
+        const checked = checkAgentResult(final, kindByName.generic)
+        expect(checked.valid).toBe(true)
+        await record(run, 'align', checked.result, final)
+        const after = await next(run)
+        expect(after.ready.map(step => step.id)).toEqual(ready)
+        if (status === 'failed') expect(after.run).not.toBe('running')
+        if (outcome === 'unchanged')
+          expect(after.skipped).toEqual([{ id: 'revalidate', kind: 'generic' }])
+      })
+    })
+  })
+
+  describe('base-update-route', () => {
+    const workflow = {
+      file: 'delivery.yaml',
+      text: `version: 1
+name: delivery
+steps:
+  gate: { kind: gate }
+  align:
+    kind: generic
+    skill: align
+    when: { output: gate.result, is: [update-required] }
+  approve: { kind: approval }
+`,
+    }
+    const facts = (over: Partial<FactReader> = {}): FactReader => ({
+      ci: async () => 'green',
+      head: async () => 'h1',
+      reviewedHead: async () => 'h1',
+      reviewApproved: async () => true,
+      openPrerequisites: async () => [],
+      baseUpdate: async () => 'current',
+      ...over,
+    })
+
+    async function route(over: Partial<FactReader>) {
+      const run: RunDirectory = { files: createMemoryFiles(), dir: '/runs/752' }
+      await start(run, workflow, { card: '752' })
+      await next(run)
+      const result = await runGate(
+        { checks: ['head-unchanged', 'ci-green', 'base-current'] },
+        { registry: {}, run: async () => ({ code: 0, output: '' }), facts: facts(over) },
+      )
+      await record(run, 'gate', result)
+      return { result, after: await next(run) }
+    }
+
+    describe('gate alignment route (#752 AC2)', () => {
+      it('routes a required update to alignment', async () => {
+        const { result, after } = await route({ baseUpdate: async () => 'required' })
+        expect(result).toMatchObject({ status: 'ok', result: 'update-required' })
+        expect(after.ready.map(step => step.id)).toEqual(['align'])
+      })
+
+      it('returns current explicitly', async () => {
+        const { result } = await route({ baseUpdate: async () => 'current' })
+        expect(result).toMatchObject({ status: 'ok', result: 'current' })
+      })
+
+      it('advances to approval when current', async () => {
+        const { after } = await route({ baseUpdate: async () => 'current' })
+        expect(after.skipped).toEqual([{ id: 'align', kind: 'generic' }])
+        expect(after.ready.map(step => step.id)).toEqual(['approve'])
+      })
+
+      it.each([
+        ['head moved', { head: async () => 'h2' }, 'failed', 'head-changed'],
+        ['CI failed', { ci: async () => 'red' as const }, 'failed', 'ci-red'],
+        [
+          'policy unreadable',
+          {
+            baseUpdate: async (): Promise<'required'> => {
+              throw new Error('unreadable')
+            },
+          },
+          'blocked',
+          'fact-unreadable',
+        ],
+      ])('%s stops before alignment', async (_label, over, status, reason) => {
+        const { result, after } = await route({ baseUpdate: async () => 'required', ...over })
+        expect(result).toMatchObject({ status, reason })
+        expect(after.ready).toEqual([])
+        expect(after.run).not.toBe('running')
+      })
+    })
+  })
+
+  describe('needs', () => {
+    const FAN = `version: 1
+name: fan
+steps:
+  implement:
+    kind: implement
+  review-a:
+    kind: review
+    needs: [implement]
+  review-b:
+    kind: review
+    needs: [implement]
+  fix:
+    kind: fix
+    needs: [review-a, review-b]
+`
+    const SOURCE = { text: FAN, file: 'workflows/fan.yaml' }
+    const DIR = '/main/.pair/working/runs/fan-705'
+    const HEAD = 'a'.repeat(40)
+    const IMPLEMENTED = {
+      status: 'ok',
+      summary: 'PR opened',
+      branch: 'feature/US-705-x',
+      pr: 12,
+      head: HEAD,
+    }
+    const reviewed = (finding: string) => ({
+      status: 'ok',
+      summary: 'reviewed',
+      verdict: 'approved',
+      reportPath: '.pair/working/reviews/report.md',
+      reviewedHead: HEAD,
+      findings: [{ id: finding, severity: 'Minor', title: 'note', blocking: false, origin: 'new' }],
+    })
+
+    async function open(): Promise<RunDirectory> {
+      const run = { files: createMemoryFiles(), dir: DIR }
+      await start(run, SOURCE, { card: '705' })
+      return run
+    }
+    const stateOf = (run: RunDirectory) =>
+      JSON.parse(run.files.readFileSync(`${DIR}/state.json`)) as {
+        steps: Record<string, { state: string }>
+      }
+    const idsOf = (launches: readonly { id: string }[]) => launches.map(launch => launch.id)
+
+    describe('#705 AC-2 next returns every ready step', () => {
+      it('returns both reviewers once implement settles, each written running', async () => {
+        const run = await open()
+        await next(run)
+        await record(run, 'implement', IMPLEMENTED)
+        const launched = await next(run)
+        expect(idsOf(launched.ready)).toEqual(['review-a', 'review-b'])
+        expect(stateOf(run).steps).toMatchObject({
+          'review-a': { state: 'running' },
+          'review-b': { state: 'running' },
+          fix: { state: 'pending' },
+        })
+      })
+
+      it('does not return a step already in flight in this process', async () => {
+        const run = await open()
+        await next(run)
+        await record(run, 'implement', IMPLEMENTED)
+        const launched = await next(run, undefined, [], { inFlight: new Set(['review-a']) })
+        expect(idsOf(launched.ready)).toEqual(['review-b'])
+      })
+
+      it('holds the join until every needed step settles', async () => {
+        const run = await open()
+        await next(run)
+        await record(run, 'implement', IMPLEMENTED)
+        await next(run)
+        await record(run, 'review-a', reviewed('a1'))
+        const waiting = await next(run, undefined, [], { inFlight: new Set(['review-b']) })
+        expect(waiting).toMatchObject({ ready: [], run: 'running' })
+        await record(run, 'review-b', reviewed('b1'))
+        expect(idsOf((await next(run)).ready)).toEqual(['fix'])
+      })
+    })
+
+    describe('#705 AC-4 a stop ends the run after siblings finish', () => {
+      it('launches nothing new and ends failed once the sibling is recorded', async () => {
+        const run = await open()
+        await next(run)
+        await record(run, 'implement', IMPLEMENTED)
+        await next(run)
+        await record(run, 'review-a', {
+          status: 'failed',
+          summary: 'broke',
+          reason: 'invalid-result',
+        })
+        expect(await next(run, undefined, [], { inFlight: new Set(['review-b']) })).toMatchObject({
+          ready: [],
+          run: 'running',
+        })
+        await record(run, 'review-b', reviewed('b1'))
+        expect(await next(run)).toMatchObject({ ready: [], run: 'failed' })
+      })
+    })
+
+    describe('#705 AC-5 a step receives the outputs of the steps it needs', () => {
+      it('concatenates findings of unordered reviewers, each id prefixed by its step', async () => {
+        const run = await open()
+        await next(run)
+        await record(run, 'implement', IMPLEMENTED)
+        await next(run)
+        await record(run, 'review-a', reviewed('x'))
+        await record(run, 'review-b', reviewed('x'))
+        const [fix] = (await next(run)).ready
+        expect(fix?.inputs['findings']).toEqual([
+          expect.objectContaining({ id: 'review-a/x' }),
+          expect.objectContaining({ id: 'review-b/x' }),
+        ])
+        expect(fix?.inputs).toMatchObject({ pr: 12, head: HEAD })
+      })
+    })
+
+    describe('#705 AC-6 an interrupted parallel step launches again', () => {
+      it('relaunches every step left running, and only those', async () => {
+        const run = await open()
+        await next(run)
+        await record(run, 'implement', IMPLEMENTED)
+        await next(run)
+        await record(run, 'review-a', reviewed('a1'))
+        expect(idsOf((await next(run)).ready)).toEqual(['review-b'])
+      })
+    })
+  })
+
+  describe('skill-args', () => {
+    // #674 AC-7: args are safe text, rejected before launch otherwise, and passed to the skill.
+    const deps = {
+      skillExists: () => true,
+      gateKeys: ['quality-gate'],
+      launchInputs: ['card'],
+      isSafeText: (text: string) => !text.includes('`') && !text.includes('\n'),
+    }
+    const workflow = (step: string, name = 'args') =>
+      `version: 1\nname: ${name}\nsteps:\n  work: { ${step} }\n`
+    const check = (step: string) => validate(workflow(step), 'args.yaml', deps)
+    const agent = 'kind: generic, skill: vendor:example'
+
+    describe('#674 AC-7 skill arguments', () => {
+      it('accepts text arguments independently of kind options', () => {
+        expect(check(`${agent}, args: { spec: docs/spec.md, mode: strict }`).errors).toEqual([])
+      })
+
+      it('accepts a step without arguments', () => {
+        expect(check(agent).errors).toEqual([])
+      })
+
+      it.each([
+        ['unsafe text', `${agent}, args: { mode: "a\`b" }`],
+        ['non-text value', `${agent}, args: { mode: 42 }`],
+        ['non-map', `${agent}, args: [strict]`],
+        ['host kind', 'kind: gate, with: { gates: [quality-gate] }, args: { mode: strict }'],
+      ])('rejects %s as an args error before launch', (_case, step) => {
+        const result = check(step)
+        expect(result.errors).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              key: expect.stringMatching(/args/),
+              problem: expect.not.stringMatching(/unknown|not allowed.*key/i),
+            }),
+          ]),
+        )
+        expect(result.workflow).toBeUndefined()
+      })
+
+      it('rejects args on a workflow include before launch', () => {
+        const include = 'kind: generic, uses: shared'
+        const includeDeps = {
+          ...deps,
+          skillExists: (name: string) => name === 'vendor:example',
+          resolveWorkflow: (name: string) =>
+            name === 'shared' ? { file: 'shared.yaml', text: workflow(agent, name) } : undefined,
+        }
+        expect(validate(workflow(include), 'args.yaml', includeDeps).errors).toEqual([])
+
+        const result = validate(
+          workflow(`${include}, args: { mode: strict }`),
+          'args.yaml',
+          includeDeps,
+        )
+        expect(result.errors).toMatchObject([
+          { key: 'steps.work.args', problem: expect.stringMatching(/include/i) },
+        ])
+        expect(result.workflow).toBeUndefined()
+      })
+
+      it('passes each pair through the engine and composes each invocation style', async () => {
+        const run = { files: createMemoryFiles(), dir: '/runs/args' }
+        const text = workflow(`${agent}, args: { spec: docs/spec.md, mode: strict }`)
+        expect(await start(run, { text, file: 'args.yaml' }, { card: '674' })).toMatchObject({
+          status: 'started',
+        })
+        const launch = (await next(run)).ready[0]!
+        expect(launch).toMatchObject({
+          uses: 'vendor:example',
+          args: { spec: 'docs/spec.md', mode: 'strict' },
+        })
+        const slash = buildMessage(launch, kindByName.generic, { style: 'slash', ...deps })
+        const instruction = buildMessage(launch, kindByName.generic, {
+          style: 'instruction',
+          ...deps,
+        })
+        expect(slash.split('\n')[0]).toBe('/vendor:example spec=docs/spec.md mode=strict')
+        expect(instruction.split('\n')[0]).toBe(
+          'Run the vendor:example skill. Arguments: spec=docs/spec.md mode=strict',
+        )
+      })
+
+      it.each(['slash', 'instruction'] as const)(
+        'preserves argument boundaries around embedded key=value text in the %s invocation',
+        style => {
+          const message = (args: Record<string, string>) =>
+            buildMessage(
+              {
+                id: 'work',
+                kind: 'generic',
+                uses: 'vendor:example',
+                with: {},
+                inputs: {},
+                attempt: 1,
+                args,
+              },
+              kindByName.generic,
+              { style, ...deps },
+            )
+          const firstValue = message({ query: 'compare mode=preview', mode: 'strict' })
+          const secondValue = message({ query: 'compare', mode: 'preview mode=strict' })
+
+          expect(firstValue).toContain('compare mode=preview')
+          expect(secondValue).toContain('preview mode=strict')
+          expect(firstValue).not.toBe(secondValue)
+        },
+      )
+    })
+  })
+
+  describe('supervisor', () => {
+    const dir = '/main/.pair/working/runs/quick-737'
+    const source = {
+      file: 'workflows/quick.yaml',
+      text: `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [blocked] }
+steps:
+  build:
+    kind: implement
+    escalate: { blocked: stop, failed: stop }
+`,
+    }
+    const blocked = { status: 'blocked', summary: 'dirty worktree', reason: 'dirty' }
+
+    describe('#737 T-2: supervisor before escalation and durable history', () => {
+      it('supervises a watchdog stall before falling back to the step escalation (F-737-02)', async () => {
+        const calls: string[] = []
+        const run = {
+          dir,
+          files: createMemoryFiles(),
+          supervise: async event => {
+            calls.push(event.event)
+          },
+          observeOutcome: () => calls.push('escalate'),
+        } satisfies RunDirectory
+        await start(
+          run,
+          { ...source, text: source.text.replace('[blocked]', '[stall]') },
+          { card: '737' },
+        )
+        const launch = (await next(run)).ready[0]!
+        await recordFault(run, launch, { kind: 'idle', detail: 'watchdog timeout' })
+        await record(run, launch.id, blocked)
+
+        expect(calls).toEqual(['stall', 'escalate'])
+      })
+
+      it('supervises loop exhaustion before falling back to the loop escalation (F-737-02)', async () => {
+        const calls: string[] = []
+        const run = {
+          dir,
+          files: createMemoryFiles(),
+          supervise: async event => {
+            calls.push(event.event)
+          },
+          observeOutcome: outcome => calls.push(outcome.status),
+        } satisfies RunDirectory
+        await start(
+          run,
+          {
+            file: source.file,
+            text: `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [exhausted] }
+steps:
+  rounds:
+    kind: loop
+    until: check
+    max: 1
+    escalate: { exhausted: stop }
+    steps:
+      check: { kind: implement }
+`,
+          },
+          { card: '737' },
+        )
+        const launch = (await next(run)).ready[0]!
+        await record(run, launch.id, { status: 'failed', summary: 'check failed' })
+
+        expect(calls).toEqual(['exhausted', 'exhausted'])
+      })
+
+      it('delivers a configured outcome before escalation, and logs the event and directive', async () => {
+        const calls: string[] = []
+        const events: unknown[] = []
+        const directive = { do: 'park', note: 'needs attention' }
+        const run = {
+          dir,
+          files: createMemoryFiles(),
+          supervise: async (event: unknown) => {
+            calls.push('supervise')
+            events.push(event)
+            return directive
+          },
+          observeOutcome: () => calls.push('escalate'),
+        } satisfies RunDirectory
+        await start(run, source, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+
+        expect(calls[0]).toBe('supervise')
+        expect(events).toHaveLength(1)
+        expect(events[0]).toMatchObject({
+          event: 'blocked',
+          run: { id: 'quick-737', workflow: 'quick', card: '737', step: 'build', attempt: 1 },
+          diagnosis: expect.anything(),
+          history: [],
+        })
+        const lines = run.files
+          .readFileSync(`${dir}/events.jsonl`)
+          .trim()
+          .split('\n')
+          .map(line => JSON.parse(line))
+        expect(lines).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ event: 'blocked' }),
+            expect.objectContaining(directive),
+          ]),
+        )
+      })
+
+      it('does not call the supervisor for a status outside on', async () => {
+        const supervise = vi.fn()
+        const run = { dir, files: createMemoryFiles(), supervise } satisfies RunDirectory
+        await start(run, source, { card: '737' })
+        await next(run)
+        await record(run, 'build', { status: 'failed', summary: 'failed' })
+        expect(supervise).not.toHaveBeenCalled()
+        expect((await next(run)).run).toBe('failed')
+      })
+
+      it('rebuilds history from events.jsonl when resuming', async () => {
+        const supervise = vi.fn().mockResolvedValue({ do: 'park', note: 'still blocked' })
+        const run = { dir, files: createMemoryFiles(), supervise } satisfies RunDirectory
+        await start(run, source, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+        const prior = run.files
+          .readFileSync(`${dir}/events.jsonl`)
+          .trim()
+          .split('\n')
+          .map(line => JSON.parse(line))
+        await start(run, source, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+        expect(supervise).toHaveBeenCalledTimes(2)
+        expect(supervise.mock.calls[1]?.[0]).toMatchObject({ history: prior, run: { attempt: 2 } })
+      })
+    })
+
+    describe('#737 T-2: intervention boundaries', () => {
+      it('keeps history valid when supervision returns no directive', async () => {
+        const supervise = vi
+          .fn()
+          .mockResolvedValueOnce(undefined)
+          .mockResolvedValueOnce({ do: 'park', note: 'stop' })
+        const run = { dir, files: createMemoryFiles(), supervise } satisfies RunDirectory
+        await start(run, source, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+        const history = run.files
+          .readFileSync(`${dir}/events.jsonl`)
+          .trim()
+          .split('\n')
+          .map(line => JSON.parse(line))
+        await start(run, source, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+        expect(supervise.mock.calls[1]?.[0].history).toEqual(history)
+      })
+
+      it('persists the event before invoking the supervisor', async () => {
+        const files = createMemoryFiles()
+        let persisted: unknown
+        const run: RunDirectory = {
+          dir,
+          files,
+          supervise: async () => {
+            persisted = JSON.parse(files.readFileSync(`${dir}/events.jsonl`).trim())
+            expect(persisted).toEqual(expect.objectContaining({ event: 'blocked' }))
+            expect(persisted).not.toHaveProperty('history')
+            return { do: 'retry', note: 'fixed' }
+          },
+        }
+        await start(run, source, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+        expect(persisted).toMatchObject({ event: 'blocked', diagnosis: blocked })
+      })
+
+      it('does not apply stop escalation while the supervisor is intervening', async () => {
+        const files = createMemoryFiles()
+        let during: string | undefined
+        const run: RunDirectory = {
+          dir,
+          files,
+          supervise: async () => {
+            during = (await next(run)).run
+            return { do: 'retry', note: 'fixed' }
+          },
+        }
+        await start(run, source, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+        expect(during).toBe('running')
+      })
+
+      it('preserves events appended during supervision in the resumed history', async () => {
+        const files = createMemoryFiles()
+        const path = `${dir}/events.jsonl`
+        const intervening = { do: 'wait', note: 'waiting for a repair' }
+        const supervise = vi
+          .fn()
+          .mockImplementationOnce(async () => {
+            await files.writeFile(
+              path,
+              `${files.readFileSync(path)}${JSON.stringify(intervening)}\n`,
+            )
+            return { do: 'retry', note: 'fixed' }
+          })
+          .mockResolvedValueOnce({ do: 'park', note: 'still blocked' })
+        const run = { dir, files, supervise } satisfies RunDirectory
+        await start(run, source, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+        await start(run, source, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+        expect(supervise.mock.calls[1]?.[0].history).toContainEqual(intervening)
+      })
+    })
+
+    describe('#737 T-2: apply supervisor directives before escalation', () => {
+      it('retries a blocked loop child in the same round (F-737-03)', async () => {
+        const run = {
+          dir,
+          files: createMemoryFiles(),
+          supervise: async () => ({ do: 'retry', note: 'fixed' }),
+        } satisfies RunDirectory
+        await start(
+          run,
+          {
+            file: source.file,
+            text: `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [blocked] }
+steps:
+  rounds:
+    kind: loop
+    until: work
+    max: 1
+    on-max: escalate
+    steps:
+      work: { kind: implement, escalate: { blocked: continue } }
+`,
+          },
+          { card: '737' },
+        )
+        const first = await next(run)
+        await record(run, first.ready[0]!.id, blocked)
+        const retry = await next(run)
+        expect(retry.ready[0]).toMatchObject({ id: first.ready[0]!.id, attempt: 2 })
+      })
+      it('continues to the next loop round after a blocked last child (F-737-13)', async () => {
+        const run = {
+          dir,
+          files: createMemoryFiles(),
+          supervise: async () => ({ do: 'continue', note: 'proceed' }),
+        } satisfies RunDirectory
+        await start(
+          run,
+          {
+            file: source.file,
+            text: `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [blocked] }
+steps:
+  rounds:
+    kind: loop
+    until: work
+    max: 2
+    on-max: escalate
+    steps:
+      work: { kind: implement, escalate: { blocked: stop } }
+`,
+          },
+          { card: '737' },
+        )
+        const first = await next(run)
+        await record(run, first.ready[0]!.id, blocked)
+        expect((await next(run)).ready[0]).toMatchObject({ id: first.ready[0]!.id })
+      })
+      it('continues to the next child in the same round (F-737-15)', async () => {
+        const run = {
+          dir,
+          files: createMemoryFiles(),
+          supervise: async () => ({ do: 'continue', note: 'proceed' }),
+        } satisfies RunDirectory
+        await start(
+          run,
+          {
+            file: source.file,
+            text: `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [failed] }
+steps:
+  rounds:
+    kind: loop
+    until: check
+    max: 2
+    on-max: escalate
+    steps:
+      prepare: { kind: implement }
+      check: { kind: implement }
+`,
+          },
+          { card: '737' },
+        )
+        const first = await next(run)
+        await record(run, first.ready[0]!.id, { status: 'failed', outputs: {} })
+        expect((await next(run)).ready[0]?.id).toBe('rounds/check')
+      })
+      const twoSteps = {
+        ...source,
+        text: `${source.text}  later: { kind: implement }\n`,
+      }
+
+      it('retries the blocked step instead of applying stop escalation', async () => {
+        const observeOutcome = vi.fn()
+        const run = {
+          dir,
+          files: createMemoryFiles(),
+          supervise: async () => ({ do: 'retry', note: 'fixed' }),
+          observeOutcome,
+        } satisfies RunDirectory
+        await start(run, twoSteps, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+
+        expect((await next(run)).ready[0]).toMatchObject({ id: 'build', attempt: 2 })
+        expect(observeOutcome).not.toHaveBeenCalled()
+      })
+
+      it('continues to the next step instead of applying stop escalation', async () => {
+        const observeOutcome = vi.fn()
+        const run = {
+          dir,
+          files: createMemoryFiles(),
+          supervise: async () => ({ do: 'continue', note: 'proceed' }),
+          observeOutcome,
+        } satisfies RunDirectory
+        await start(run, twoSteps, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+
+        expect((await next(run)).ready[0]?.id).toBe('later')
+        expect(observeOutcome).not.toHaveBeenCalled()
+      })
+
+      it.each(['review', 'gate', 'approval'])('refuses to skip a %s step', async kind => {
+        const protectedSource = {
+          ...source,
+          text:
+            source.text.replace(
+              'kind: implement',
+              `kind: ${kind}${kind === 'gate' ? '\n    with: { checks: [head-unchanged] }' : ''}`,
+            ) + '  later: { kind: implement }\n',
+        }
+        const observeOutcome = vi.fn()
+        const run = {
+          dir,
+          files: createMemoryFiles(),
+          supervise: async () => ({ do: 'continue', note: 'proceed' }),
+          observeOutcome,
+        } satisfies RunDirectory
+        await start(run, protectedSource, { card: '737' })
+        await next(run)
+        await record(run, 'build', blocked)
+        expect((await next(run)).ready.some(step => step.id === 'later')).toBe(false)
+        expect(observeOutcome).toHaveBeenCalled()
+      })
+    })
+  })
+
+  describe('when', () => {
+    const DIR = '/main/.pair/working/runs/quick-680'
+    const H = 'a'.repeat(40)
+    const IMPLEMENTED = { status: 'ok', summary: 'x', branch: 'b', pr: 1, head: H }
+    const REVIEWED = (verdict: string) => ({
+      status: 'ok',
+      summary: 'x',
+      verdict,
+      reportPath: '.pair/working/reviews/report.md',
+      reviewedHead: H,
+      findings: [],
+    })
+    const open = (): RunDirectory => ({ files: createMemoryFiles(), dir: DIR })
+    const states = (run: RunDirectory) =>
+      Object.fromEntries(
+        Object.entries(
+          JSON.parse(run.files.readFileSync(`${DIR}/state.json`)).steps as Record<
+            string,
+            { state: string }
+          >,
+        ).map(([id, s]) => [id, s.state]),
+      )
+    const labels =
+      (...l: string[]) =>
+      async () => ({ labels: l })
+
+    const FLAT = `version: 1
+name: quick
+steps:
+  implement: { kind: implement }
+  approve:
+    kind: approval
+    when: { has: [risk:red] }
+  review: { kind: review }
+`
+
+    describe('when on card facts (#680 AC-6)', () => {
+      it('skips the step when the card does not match at that moment, and goes on', async () => {
+        const run = open()
+        await start(run, { text: FLAT, file: 'workflows/quick.yaml' }, { card: '680' })
+        await next(run, labels())
+        await record(run, 'implement', IMPLEMENTED)
+        const after = await next(run, labels('risk:green'))
+        expect(after.skipped).toEqual([{ id: 'approve', kind: 'approval' }])
+        expect(after.ready.map(s => s.id)).toEqual(['review'])
+        expect(states(run).approve).toBe('skipped')
+      })
+      it('runs the step when the card matches', async () => {
+        const run = open()
+        await start(run, { text: FLAT, file: 'workflows/quick.yaml' }, { card: '680' })
+        await next(run, labels())
+        await record(run, 'implement', IMPLEMENTED)
+        const after = await next(run, labels('risk:red'))
+        expect(after.ready.map(s => s.id)).toEqual(['approve'])
+        expect(after.skipped).toBeUndefined()
+      })
+    })
+
+    const QUICK = `version: 1
+name: quick
+steps:
+  implement: { kind: implement }
+  review: { kind: review, on-failed: continue }
+  fix:
+    kind: fix
+    when: { output: review.verdict, is: [changes-requested] }
+`
+
+    describe('when on an output (#680 AC-9)', () => {
+      const afterReview = async (result: object) => {
+        const run = open()
+        await start(run, { text: QUICK, file: 'workflows/quick.yaml' }, { card: '680' })
+        await next(run)
+        await record(run, 'implement', IMPLEMENTED)
+        await next(run)
+        await record(run, 'review', result)
+        return { run, after: await next(run) }
+      }
+      it('skips the step when the output is not in the list', async () => {
+        const { run, after } = await afterReview(REVIEWED('approved'))
+        expect(after).toMatchObject({ run: 'done', skipped: [{ id: 'fix', kind: 'fix' }] })
+        expect(states(run).fix).toBe('skipped')
+      })
+      it('runs the step when the producer failed and returned no such output', async () => {
+        const { after } = await afterReview({
+          status: 'failed',
+          summary: 'crashed',
+          reason: 'crash',
+        })
+        expect(after.ready.map(s => s.id)).toEqual(['fix'])
+      })
+      it('runs the step when the output is in the list', async () => {
+        const { after } = await afterReview({
+          ...REVIEWED('changes-requested'),
+          status: 'failed',
+          reason: 'blocking',
+        })
+        expect(after.ready.map(s => s.id)).toEqual(['fix'])
+      })
+    })
+
+    describe('when on a step status (#728 AC-11, AC-12)', () => {
+      const workflow = (accepted: string, producer = 'on-failed: continue') => ({
+        file: 'workflows/quick.yaml',
+        text: `version: 1
+name: quick
+steps:
+  implement: { kind: implement, ${producer} }
+  implement-strong:
+    kind: implement
+    when: { output: implement.status, is: [${accepted}] }
+`,
+      })
+      const FAILED = { status: 'failed', summary: 'crashed', reason: 'crash' }
+      const afterImplement = async (result: object, accepted: string, policy?: string) => {
+        const run = open()
+        await start(run, workflow(accepted, policy), { card: '728' })
+        await next(run)
+        await record(run, 'implement', result)
+        return { run, after: await next(run) }
+      }
+
+      it.each([
+        ['on-failed: continue', FAILED],
+        ['escalate: { failed: continue }', FAILED],
+        ['escalate: { blocked: continue }', { ...FAILED, status: 'blocked' }],
+        ['escalate: { needs-decision: continue }', { ...FAILED, status: 'needs-decision' }],
+      ])(
+        'starts the retry after a matching continued outcome with %s (#728 AC-5)',
+        async (policy, result) => {
+          const { run, after } = await afterImplement(result, result.status, policy)
+          expect(after.ready.map(step => step.id)).toEqual(['implement-strong'])
+          expect(states(run).implement).toBe(result.status)
+        },
+      )
+
+      it.each([
+        ['ok', IMPLEMENTED, 'failed'],
+        ['failed', FAILED, 'ok'],
+      ])(
+        'skips when the producer is %s and the condition expects another status',
+        async (_, result, accepted) => {
+          const { after } = await afterImplement(result, accepted)
+          expect(after).toMatchObject({
+            run: 'done',
+            ready: [],
+            skipped: [{ id: 'implement-strong', kind: 'implement' }],
+          })
+        },
+      )
+
+      it('skips the consumer when the producer is skipped even if the condition lists skipped', async () => {
+        const run = open()
+        await start(run, workflow('failed, skipped', 'when: { has: [risk:red] }'), { card: '728' })
+        expect(await next(run, labels('risk:green'))).toMatchObject({
+          run: 'done',
+          ready: [],
+          skipped: [
+            { id: 'implement', kind: 'implement' },
+            { id: 'implement-strong', kind: 'implement' },
+          ],
+        })
+      })
+    })
+
+    const LOOP = `version: 1
+name: quick
+steps:
+  implement: { kind: implement }
+  rounds:
+    kind: loop
+    until: review
+    max: 2
+    on-max: fail
+    steps:
+      review: { kind: review }
+      fix:
+        kind: fix
+        when: { has: [risk:red] }
+`
+
+    describe('when inside a loop (#680 AC-6)', () => {
+      it('a skipped last child closes the round and the next round starts', async () => {
+        const run = open()
+        await start(run, { text: LOOP, file: 'workflows/quick.yaml' }, { card: '680' })
+        await next(run)
+        await record(run, 'implement', IMPLEMENTED)
+        await next(run)
+        await record(run, 'rounds/review', {
+          ...REVIEWED('changes-requested'),
+          status: 'failed',
+          reason: 'blocking',
+        })
+        const after = await next(run, labels())
+        expect(after.skipped).toEqual([{ id: 'rounds/fix', kind: 'fix' }])
+        expect(after.ready.map(s => s.id)).toEqual(['rounds/review'])
+      })
+    })
   })
 })

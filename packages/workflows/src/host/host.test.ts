@@ -1,6 +1,14 @@
-import { runSteps, settleAgentStep, type StepEvent, type WorkflowHost } from '.'
-import { next, start, type StepLaunch } from '../engine'
+import {
+  runSteps,
+  settleAgentStep,
+  type StepEvent,
+  type WorkflowHost,
+  type AgentLaunchResult,
+} from '.'
+import { next, start, type StepLaunch, type RunStateFile } from '../engine'
 import { createMemoryFiles } from '../engine/memory-files'
+import { cardStateOf } from '../grammar'
+import type { StepTelemetry } from '../telemetry'
 
 const QUICK = `version: 1
 name: quick
@@ -1322,5 +1330,1173 @@ steps:
     expect(Math.max(at(a!), at(b!))).toBeLessThan(
       Math.min(at(a!) + a!.durationMs, at(b!) + b!.durationMs),
     )
+  })
+})
+
+describe('index', () => {
+  describe('classify', () => {
+    const dir = '/runs/classify-713'
+    const head = 'a'.repeat(40)
+    const card = (labels: string[]) => ({ labels, boardStatus: 'Draft', body: '' })
+
+    // #713 AC-2: the host confirms exactly one risk label on the classification target.
+    describe('classification result confirmation', () => {
+      it.each(
+        (['card', 'pr'] as const).flatMap(target =>
+          (
+            [
+              ['matching', ['risk:yellow', 'other'], true],
+              ['absent', ['other'], false],
+              ['wrong', ['risk:red'], false],
+              ['multiple', ['risk:yellow', 'risk:red'], false],
+              ['unrecognized extra', ['risk:yellow', 'risk:unknown'], false],
+              ['duplicate', ['risk:yellow', 'risk:yellow'], false],
+            ] as const
+          ).map(([name, labels, valid]) => ({ target, name, labels, valid })),
+        ),
+      )('$name labels on $target target', async ({ target, labels, valid }) => {
+        const files = createMemoryFiles()
+        const launches: unknown[] = []
+        const workflow = `version: 1\nname: classify\nsteps:\n${target === 'pr' ? '  implement: { kind: implement, state: none }\n' : ''}  classify: { kind: classify }\n`
+        await start({ dir, files }, { text: workflow, file: 'classify.yaml' }, { card: '713' })
+        const host: WorkflowHost = {
+          files,
+          style: 'instruction',
+          isSafeText: () => true,
+          async launch(step) {
+            launches.push(step.inputs)
+            const output =
+              step.kind === 'implement'
+                ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+                : { status: 'ok', summary: 'Classified', tier: 'yellow' }
+            return { final: `\`\`\`json\n${JSON.stringify(output)}\n\`\`\`` }
+          },
+          async readResultFacts(step) {
+            if (step.kind === 'implement') return { head }
+            // The other target has the opposite result, so checking it cannot pass by accident.
+            return target === 'card'
+              ? { card: card([...labels]), pr: { labels: ['risk:red'] } }
+              : { card: card(['risk:red']), pr: { labels: [...labels] } }
+          },
+        }
+        const result = await runSteps(host, dir)
+        expect(launches.at(-1)).toMatchObject(
+          target === 'pr' ? { card: '713', pr: 42 } : { card: '713' },
+        )
+        expect(result.run).toBe(valid ? 'done' : 'failed')
+        if (!valid) expect(result.last?.reason).toBe('result-not-confirmed')
+      })
+
+      it.each(['missing reader', 'unavailable facts'] as const)(
+        'fails when %s',
+        async unavailable => {
+          const files = createMemoryFiles()
+          await start(
+            { dir, files },
+            {
+              file: 'classify.yaml',
+              text: 'version: 1\nname: classify\nsteps:\n  classify: { kind: classify }\n',
+            },
+            { card: '713' },
+          )
+          const host: WorkflowHost = {
+            files,
+            style: 'instruction',
+            isSafeText: () => true,
+            async launch() {
+              return {
+                final: '```json\n{"status":"ok","summary":"Classified","tier":"yellow"}\n```',
+              }
+            },
+            ...(unavailable === 'unavailable facts' && {
+              async readResultFacts() {
+                throw new Error('unavailable')
+              },
+            }),
+          }
+          const result = await runSteps(host, dir)
+          expect(result.run).toBe('failed')
+          expect(result.last?.reason).toBe('result-not-confirmed')
+        },
+      )
+    })
+
+    it('#713 F5 uses the confirmed PR tier for risk conditions', async () => {
+      const files = createMemoryFiles()
+      const text = `version: 1
+name: classify
+steps:
+  implement: { kind: implement, state: none }
+  classify: { kind: classify }
+  red-gate:
+    kind: gate
+    when: { has: [risk:red] }
+    with: { gates: [quality-gate] }
+`
+      await start({ dir, files }, { text, file: 'classify.yaml' }, { card: '713' })
+      const performed: string[] = []
+      const host: WorkflowHost = {
+        files,
+        style: 'instruction',
+        isSafeText: () => true,
+        card: async () => ({ labels: ['risk:yellow', 'release'] }),
+        async launch(step) {
+          const output =
+            step.kind === 'implement'
+              ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+              : { status: 'ok', summary: 'Classified', tier: 'red' }
+          return { final: ['```json', JSON.stringify(output), '```'].join('\n') }
+        },
+        async readResultFacts(step) {
+          return step.kind === 'implement' ? { head } : { pr: { labels: ['risk:red'] } }
+        },
+        async perform(step) {
+          performed.push(step.id)
+          return { status: 'ok', summary: 'Passed' }
+        },
+      }
+      expect((await runSteps(host, dir)).run).toBe('done')
+      expect(performed).toEqual(['red-gate'])
+    })
+
+    it('#713 F4 rejects a downgrade from the existing PR tier', async () => {
+      const files = createMemoryFiles()
+      const text = `version: 1
+name: classify
+steps:
+  implement: { kind: implement, state: none }
+  classify: { kind: classify }
+  red-gate:
+    kind: gate
+    when: { has: [risk:red] }
+    with: { gates: [quality-gate] }
+`
+      await start({ dir, files }, { text, file: 'classify.yaml' }, { card: '713' })
+      const performed: string[] = []
+      const host: WorkflowHost = {
+        files,
+        style: 'instruction',
+        isSafeText: () => true,
+        ...{ readPrRiskFloor: async () => 'red' },
+        async launch(step) {
+          const output =
+            step.kind === 'implement'
+              ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+              : { status: 'ok', summary: 'Classified', tier: 'yellow' }
+          return { final: ['```json', JSON.stringify(output), '```'].join('\n') }
+        },
+        async readResultFacts(step) {
+          return step.kind === 'implement' ? { head } : { pr: { labels: ['risk:yellow'] } }
+        },
+        async perform(step) {
+          performed.push(step.id)
+          return { status: 'ok', summary: 'Passed' }
+        },
+      }
+      const result = await runSteps(host, dir)
+      expect(result.run).toBe('failed')
+      expect(result.last?.reason).toBe('result-not-confirmed')
+      expect(performed).toEqual([])
+    })
+
+    it('#713 F9 rejects a matching label outside the risk model', async () => {
+      const files = createMemoryFiles()
+      await start(
+        { dir, files },
+        {
+          file: 'classify.yaml',
+          text: 'version: 1\nname: classify\nsteps:\n  classify: { kind: classify }\n',
+        },
+        { card: '713' },
+      )
+      const host: WorkflowHost = {
+        files,
+        style: 'instruction',
+        isSafeText: () => true,
+        async launch() {
+          return { final: '```json\n{"status":"ok","summary":"Classified","tier":"orange"}\n```' }
+        },
+        async readResultFacts() {
+          return { card: card(['risk:orange']) }
+        },
+      }
+      expect((await runSteps(host, dir)).run).toBe('failed')
+    })
+
+    it('#713 F10 blocks and retries an unavailable PR floor read', async () => {
+      const files = createMemoryFiles()
+      const text =
+        'version: 1\nname: classify\nsteps:\n  implement: { kind: implement, state: none }\n  classify: { kind: classify }\n'
+      await start({ dir, files }, { text, file: 'classify.yaml' }, { card: '713' })
+      let unavailable = true
+      const host: WorkflowHost = {
+        files,
+        style: 'instruction',
+        isSafeText: () => true,
+        async readPrRiskFloor() {
+          if (unavailable) throw new Error('offline')
+          return 'red'
+        },
+        async launch(step) {
+          return {
+            final:
+              '```json\n' +
+              JSON.stringify(
+                step.kind === 'implement'
+                  ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+                  : { status: 'ok', summary: 'Classified', tier: 'red' },
+              ) +
+              '\n```',
+          }
+        },
+        async readResultFacts(step) {
+          return step.kind === 'implement' ? { head } : { pr: { labels: ['risk:red'] } }
+        },
+      }
+      const first = await runSteps(host, dir)
+      expect(first.run).toBe('parked')
+      expect(first.last?.state).toBe('blocked')
+      unavailable = false
+      await start(
+        { dir, files },
+        { text, file: 'classify.yaml' },
+        { card: '713', replay: { from: 'classify' } },
+      )
+      expect((await runSteps(host, dir)).run).toBe('done')
+    })
+
+    it('#713 F5 uses the tier after a changes-requested review continues', async () => {
+      const files = createMemoryFiles()
+      const text = `version: 1
+name: classify
+steps:
+  implement: { kind: implement, state: none }
+  review: { kind: review, escalate: { failed: continue } }
+  red-gate: { kind: gate, when: { has: [risk:red] }, with: { gates: [quality-gate] } }
+`
+      await start({ dir, files }, { text, file: 'classify.yaml' }, { card: '713' })
+      const performed: string[] = []
+      const host: WorkflowHost = {
+        files,
+        style: 'instruction',
+        isSafeText: () => true,
+        card: async () => ({ labels: ['risk:yellow'] }),
+        readPrRiskFloor: async () => 'red',
+        async launch(step) {
+          const output =
+            step.kind === 'implement'
+              ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+              : {
+                  status: 'failed',
+                  summary: 'Reviewed',
+                  verdict: 'changes-requested',
+                  reportPath: 'review.md',
+                  reviewedHead: head,
+                  findings: [
+                    { id: 'F1', severity: 'Major', title: 'Bug', blocking: true, origin: 'new' },
+                  ],
+                }
+          return { final: ['```json', JSON.stringify(output), '```'].join('\n') }
+        },
+        async readResultFacts() {
+          return { head }
+        },
+        async perform(step) {
+          performed.push(step.id)
+          return { status: 'ok', summary: 'Passed' }
+        },
+      }
+      expect((await runSteps(host, dir)).run).toBe('done')
+      expect(performed).toEqual(['red-gate'])
+    })
+    it.each(['risk', 'exposure'])(
+      '#713 F5/F13 uses the reviewed tier for %s labels',
+      async family => {
+        const files = createMemoryFiles()
+        const text = `version: 1
+name: classify
+steps:
+  implement: { kind: implement, state: none }
+  review: { kind: review }
+  red-gate: { kind: gate, when: { has: [${family}:red] }, with: { gates: [quality-gate] } }
+`
+        await start({ dir, files }, { text, file: 'classify.yaml' }, { card: '713' })
+        const performed: string[] = []
+        const host: WorkflowHost = {
+          files,
+          style: 'instruction',
+          isSafeText: () => true,
+          card: async () => ({ labels: [`${family}:yellow`], riskTagFamily: family }),
+          riskTagFamily: () => family,
+          readPrRiskFloor: async () => 'red',
+          async launch(step) {
+            const output =
+              step.kind === 'implement'
+                ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+                : {
+                    status: 'ok',
+                    summary: 'Reviewed',
+                    verdict: 'approved',
+                    reportPath: 'review.md',
+                    reviewedHead: head,
+                    findings: [],
+                  }
+            return { final: ['```json', JSON.stringify(output), '```'].join('\n') }
+          },
+          async readResultFacts() {
+            return { head, riskTagFamily: family }
+          },
+          async perform(step) {
+            performed.push(step.id)
+            return { status: 'ok', summary: 'Passed' }
+          },
+        }
+        expect((await runSteps(host, dir)).run).toBe('done')
+        expect(performed).toEqual(['red-gate'])
+      },
+    )
+
+    it.each([
+      ['no label condition', ''],
+      [
+        'ordinary label after review',
+        '  release: { kind: gate, when: { has: [release] }, with: { gates: [quality-gate] } }\n',
+      ],
+      ['completed risk condition', ''],
+      ['unreachable fix after approval', ''],
+      ['declarative exit', ''],
+      ['prompt exit', ''],
+    ])('#713 F12 completes with %s when PR labels are unavailable', async (scenario, after) => {
+      const files = createMemoryFiles()
+      const text = ['unreachable fix after approval', 'declarative exit', 'prompt exit'].includes(
+        scenario,
+      )
+        ? `version: 1
+name: quick
+steps:
+  implement: { kind: implement, state: none }
+  review-rounds:
+    kind: loop
+    max: 2
+    until: ${scenario === 'declarative exit' ? '{ step: review, max: 2, on-max: fail, condition: [{ when: { output: verdict, equals: approved }, do: complete }] }' : scenario === 'prompt exit' ? '{ step: review, max: 2, on-max: fail, condition: [{ prompt: Is it approved?, do: complete }] }' : 'review'}
+    steps:
+      review: { kind: review }
+      fix: { kind: fix, when: { has: [risk:red] } }
+`
+        : `version: 1
+name: quick
+steps:
+  implement: { kind: implement, state: none }
+  ${scenario === 'completed risk condition' ? 'prior: { kind: gate, when: { has: [risk:yellow] }, with: { gates: [quality-gate] } }\n  ' : ''}review: { kind: review }
+${after}`
+      await start({ dir, files }, { text, file: 'quick.yaml' }, { card: '713' })
+      let cardReads = 0
+      let promptCalls = 0
+      const host: WorkflowHost = {
+        files,
+        style: 'instruction',
+        isSafeText: () => true,
+        card: async () => {
+          cardReads++
+          return { labels: ['risk:yellow', 'release'] }
+        },
+        perform: async () => ({ status: 'ok', summary: 'Passed' }),
+        async readPrRiskFloor() {
+          throw new Error('offline')
+        },
+        async launch(step) {
+          if (step.kind === 'generic') {
+            promptCalls++
+            return { final: '```json\n{"status":"ok","summary":"true"}\n```' }
+          }
+          const output =
+            step.kind === 'implement'
+              ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+              : {
+                  status: 'ok',
+                  summary: 'Reviewed',
+                  verdict: 'approved',
+                  reportPath: 'review.md',
+                  reviewedHead: head,
+                  findings: [],
+                }
+          return { final: ['```json', JSON.stringify(output), '```'].join('\n') }
+        },
+        async readResultFacts() {
+          return { head }
+        },
+      }
+      expect((await runSteps(host, dir)).run).toBe('done')
+      if (scenario === 'ordinary label after review') expect(cardReads).toBe(1)
+      if (scenario === 'prompt exit') expect(promptCalls).toBe(1)
+    })
+
+    it.each([
+      [
+        'unreachable risk',
+        {
+          childLabel: 'risk:red',
+          fallbackGuard: '',
+          online: false,
+          expected: 'done',
+          performed: ['fallback'],
+        },
+      ],
+      [
+        'ordinary guard',
+        {
+          childLabel: 'release',
+          fallbackGuard: '',
+          online: false,
+          expected: 'done',
+          performed: ['fallback'],
+        },
+      ],
+      [
+        'reachable risk',
+        {
+          childLabel: 'risk:red',
+          fallbackGuard: 'when: { has: [risk:red] },',
+          online: true,
+          expected: 'done',
+          performed: ['fallback'],
+        },
+      ],
+      [
+        'unavailable reachable risk',
+        {
+          childLabel: 'risk:red',
+          fallbackGuard: 'when: { has: [risk:red] },',
+          online: false,
+          expected: 'parked',
+          performed: [],
+        },
+      ],
+      [
+        'stopped loop with a later risk guard',
+        {
+          childLabel: 'risk:red',
+          fallbackGuard: 'when: { has: [risk:red] },',
+          online: false,
+          expected: 'parked',
+          performed: [],
+          stop: true,
+        },
+      ],
+    ])(
+      '#713 F12 escalation handles %s',
+      async (_, { childLabel, fallbackGuard, online, expected, performed, stop }) => {
+        const files = createMemoryFiles()
+        const text = `version: 1
+name: quick
+steps:
+  implement: { kind: implement, state: none }
+  rounds:
+    kind: loop
+    max: 2
+    until: { step: review, max: 2, on-max: fail, condition: [{ prompt: Escalate?, do: escalate }] }
+    escalate: { exhausted: ${stop ? 'stop' : 'continue'} }
+    steps:
+      review: { kind: review }
+      fix: { kind: fix, when: { has: [${childLabel}] } }
+  fallback: { kind: gate, ${fallbackGuard} with: { gates: [quality-gate] } }
+`
+        await start({ dir, files }, { text, file: 'quick.yaml' }, { card: '713' })
+        const actual: string[] = []
+        let riskReads = 0
+        const host: WorkflowHost = {
+          files,
+          style: 'instruction',
+          isSafeText: () => true,
+          card: async () => ({ labels: ['release'] }),
+          readPrRiskFloor: async () => {
+            riskReads++
+            if (!online) throw new Error('offline')
+            return 'red'
+          },
+          perform: async step => {
+            actual.push(step.id)
+            return { status: 'ok', summary: 'Passed' }
+          },
+          launch: async step => ({
+            final: `\`\`\`json\n${JSON.stringify(
+              step.kind === 'generic'
+                ? { status: 'ok', summary: 'true' }
+                : step.kind === 'implement'
+                  ? { status: 'ok', summary: 'Opened', branch: 'feature/US-713-test', pr: 42, head }
+                  : {
+                      status: 'ok',
+                      summary: 'Reviewed',
+                      verdict: 'approved',
+                      reportPath: 'review.md',
+                      reviewedHead: head,
+                      findings: [],
+                    },
+            )}\n\`\`\``,
+          }),
+          readResultFacts: async () => ({ head }),
+        }
+        expect((await runSteps(host, dir)).run).toBe(expected)
+        expect(actual).toEqual(performed)
+        if (stop) expect(riskReads).toBe(0)
+      },
+    )
+  })
+
+  describe('host-kinds', () => {
+    const TEXT = `version: 1
+name: quick
+steps:
+  gate: { kind: gate, with: { gates: [quality-gate] } }
+  approve:
+    kind: approval
+    when: { has: [risk:red] }
+  after: { kind: gate, with: { gates: [quality-gate] } }
+`
+    const DIR = '/main/.pair/working/runs/quick-680'
+
+    async function run(labels: string[], perform?: WorkflowHost['perform']) {
+      const files = createMemoryFiles()
+      await start({ files, dir: DIR }, { text: TEXT, file: 'quick.yaml' }, { card: '680' })
+      const events: StepEvent[] = []
+      const launched: StepLaunch[] = []
+      const host: WorkflowHost = {
+        files,
+        style: { skill: name => name } as never,
+        isSafeText: () => true,
+        launch: async () => {
+          throw new Error('no agent for a host kind')
+        },
+        card: async () => ({ labels }),
+        ...(perform && { perform }),
+        report: event => events.push(event),
+      }
+      const outcome = await runSteps(host, DIR)
+      return { outcome, events, launched }
+    }
+    const ids = (events: StepEvent[]) => events.map(e => `${e.step}:${e.state}`)
+
+    describe('host kinds (#680 AC-1, AC-3, AC-6)', () => {
+      it('runs gate steps through perform, no agent, and reports a skipped step', async () => {
+        const { outcome, events } = await run(['risk:green'], async () => ({
+          status: 'ok',
+          summary: 'passed',
+        }))
+        expect(outcome.run).toBe('done')
+        expect(ids(events)).toEqual([
+          'gate:running',
+          'gate:ok',
+          'approve:skipped',
+          'after:running',
+          'after:ok',
+        ])
+      })
+      it('parks the run on an approval that returns needs-decision', async () => {
+        const { outcome } = await run(['risk:red'], async step =>
+          step.kind === 'approval'
+            ? { status: 'needs-decision', reason: 'approval-pending', summary: 'waiting' }
+            : { status: 'ok', summary: 'passed' },
+        )
+        expect(outcome.run).toBe('parked')
+      })
+      it('fails a host kind when the host has no executor', async () => {
+        const { outcome, events } = await run(['risk:green'])
+        expect(outcome.run).toBe('failed')
+        expect(events.at(-1)).toMatchObject({ state: 'failed', reason: 'no-executor' })
+      })
+    })
+  })
+
+  describe('refinement', () => {
+    const dir = '/runs/refinement-12'
+    const source = (options: string) => ({
+      file: 'refinement.yaml',
+      text: `version: 1
+name: refinement
+steps:
+  refine: { kind: refine-story${options} }
+  tasks: { kind: plan-tasks }
+`,
+    })
+
+    describe('refinement kinds (#678 AC-1 and AC-9)', () => {
+      it.each([
+        ['', 'parked'],
+        [', with: { mode: autonomous }', 'done'],
+        [', with: { mode: autonomous }', 'parked', 'Which users should see this?'],
+      ] as const)('runs %s as %s', async (options, outcome, question?: string) => {
+        const files = createMemoryFiles()
+        const messages: string[] = []
+        await start({ dir, files }, source(options), { card: '12' })
+        const result = await runSteps(
+          {
+            files,
+            style: 'instruction',
+            isSafeText: () => true,
+            async launch(step, message) {
+              messages.push(message)
+              const output =
+                step.kind === 'refine-story'
+                  ? question === undefined
+                    ? {
+                        status: 'ok',
+                        summary: 'Refined',
+                        boardStatus: 'Draft',
+                        riskTag: 'risk:green',
+                        openQuestions: [],
+                      }
+                    : { status: 'needs-decision', summary: question }
+                  : { status: 'ok', summary: 'Planned', boardStatus: 'Draft', tasks: 2 }
+              return { final: '```json\n' + JSON.stringify(output) + '\n```' }
+            },
+          },
+          dir,
+        )
+        expect(result.run).toBe(outcome)
+        expect(messages).toHaveLength(options === '' ? 0 : question === undefined ? 2 : 1)
+        if (options !== '') expect(messages[0]).toContain('- mode: autonomous')
+        if (outcome === 'done') expect(messages[1]).toContain('boardStatus')
+        if (question !== undefined) expect(result.last?.summary).toBe(question)
+      })
+
+      // #713 AC-3/6: disabling classification must work on an unlabeled card.
+      it.each([
+        [', with: { mode: autonomous, classify: false }', undefined, [], 'done'],
+        [', with: { mode: autonomous, classify: false }', 'risk:green', [], 'done'],
+        [', with: { mode: autonomous }', 'risk:green', ['risk:green'], 'done'],
+        [', with: { mode: autonomous }', 'risk:green', [], 'failed'],
+        [', with: { mode: autonomous }', undefined, [], 'failed'],
+      ] as const)(
+        'confirms classification option %s with risk %s',
+        async (options, riskTag, labels, outcome) => {
+          const files = createMemoryFiles()
+          await start({ dir, files }, source(options), { card: '12' })
+          let boardStatus = 'Draft'
+          const result = await runSteps(
+            {
+              files,
+              style: 'instruction',
+              isSafeText: () => true,
+              async launch(step) {
+                const outputs =
+                  step.kind === 'refine-story'
+                    ? { openQuestions: [], ...(riskTag === undefined ? {} : { riskTag }) }
+                    : { tasks: 1 }
+                return {
+                  final:
+                    '```json\n' +
+                    JSON.stringify({ status: 'ok', summary: 'Prepared', boardStatus, ...outputs }) +
+                    '\n```',
+                }
+              },
+              async readResultFacts() {
+                return {
+                  card: {
+                    boardStatus,
+                    labels,
+                    body: '## Acceptance Criteria\n\n## Technical Analysis\n\n## Assumptions\n\n## Task Breakdown\n\n- [ ] **T-1**: Verify',
+                  },
+                }
+              },
+              async confirmState(target) {
+                boardStatus = target
+              },
+            },
+            dir,
+          )
+          expect(result.run).toBe(outcome)
+          if (outcome === 'done') expect(boardStatus).toBe('Ready')
+        },
+      )
+
+      it('sets Ready on successful refinement by default and respects overrides', () => {
+        expect(cardStateOf({ kind: 'refine-story' })).toEqual({ state: 'Ready', when: 'end' })
+        expect(cardStateOf({ kind: 'refine-story', state: 'Review' })).toEqual({
+          state: 'Review',
+          when: 'end',
+        })
+        expect(cardStateOf({ kind: 'refine-story', state: 'none' })).toBeUndefined()
+      })
+
+      it.each([true, false])(
+        'R744-17: resumes task planning with risk label present: %s',
+        async present => {
+          const files = createMemoryFiles()
+          const run = { dir, files }
+          const workflow = source(', state: none, with: { mode: autonomous }')
+          const steps: string[] = []
+          const riskTag = 'risk:green'
+          let labels = [riskTag]
+          let boardStatus = 'Draft'
+          let timedOut = true
+          const host: WorkflowHost = {
+            files,
+            style: 'instruction',
+            isSafeText: () => true,
+            async launch(step) {
+              steps.push(step.id)
+              if (step.kind === 'plan-tasks' && timedOut)
+                return {
+                  fault: {
+                    kind: 'timeout',
+                    detail: 'timeout',
+                    exitCode: null,
+                    signal: 'SIGTERM',
+                    elapsedMs: 60000,
+                    stderrTail: [],
+                  },
+                }
+              const outputs =
+                step.kind === 'refine-story' ? { riskTag, openQuestions: [] } : { tasks: 1 }
+              return {
+                final:
+                  '```json\n' +
+                  JSON.stringify({ status: 'ok', summary: 'Prepared', boardStatus, ...outputs }) +
+                  '\n```',
+              }
+            },
+            async readResultFacts() {
+              return {
+                card: {
+                  boardStatus,
+                  labels,
+                  body: '## Acceptance Criteria\n\n## Technical Analysis\n\n## Assumptions\n\n## Task Breakdown\n\n- [ ] **T-1**: Add a test',
+                },
+              }
+            },
+            async confirmState(target) {
+              boardStatus = target
+            },
+          }
+          await start(run, workflow, { card: '12' })
+          expect((await runSteps(host, dir)).last?.reason).toBe('no-result')
+          expect(boardStatus).toBe('Draft')
+
+          timedOut = false
+          if (!present) labels = []
+          await start(run, workflow, { card: '12' })
+          const result = await runSteps(host, dir)
+          expect(steps).toEqual(['refine', 'tasks', 'tasks'])
+          expect(result.run).toBe(present ? 'done' : 'failed')
+          expect(boardStatus).toBe(present ? 'Ready' : 'Draft')
+          if (!present) {
+            expect(result.last?.reason).toBe('result-not-confirmed')
+            expect(result.last?.detail).toContain('riskTag')
+          }
+        },
+      )
+    })
+  })
+
+  describe('retries', () => {
+    const result = (status: string, reason?: string): AgentLaunchResult => ({
+      final: `\`\`\`json\n${JSON.stringify({ status, summary: status, reason })}\n\`\`\``,
+    })
+    const ok = result('ok')
+    const crash: AgentLaunchResult = {
+      fault: {
+        kind: 'crash',
+        detail: 'agent exited',
+        exitCode: 1,
+        signal: null,
+        elapsedMs: 83,
+        stderrTail: ['before exit'],
+      },
+    }
+    const malformed = { final: 'no JSON' }
+
+    function startTest(steps: string, answers: readonly (AgentLaunchResult | Error)[]) {
+      const files = createMemoryFiles()
+      const rename = files.rename
+      const refused = new Map<string, { count: number; message: string }>()
+      let interruptedRetry: string | undefined
+      files.rename = async (from, to) => {
+        const failure = refused.get(to)
+        if (failure) {
+          if (--failure.count === 0) refused.delete(to)
+          throw new Error(failure.message)
+        }
+        await rename(from, to)
+        if (to === statePath && interruptedRetry !== undefined) {
+          const saved = state().steps[interruptedRetry]
+          if (saved?.executions === 2 && saved.attempts?.[0]?.attempt === 1) {
+            interruptedRetry = undefined
+            throw new Error('retry reservation interrupted')
+          }
+        }
+      }
+      const run = { dir: '/run', files }
+      const sent: { attempt: number; round?: number | undefined; message: string }[] = []
+      const host: WorkflowHost = {
+        files,
+        style: 'instruction',
+        isSafeText: () => true,
+        launch: async ({ attempt, round }, message) => {
+          const answer = answers[sent.length]
+          sent.push({ attempt, round, message })
+          if (!answer) throw new Error('unexpected launch')
+          if (answer instanceof Error) throw answer
+          return answer
+        },
+      }
+      const text = `version: 1\nname: quick\nsteps:\n${steps}\n`
+      const statePath = '/run/state.json'
+      const state = () => JSON.parse(files.readFileSync(statePath)) as RunStateFile
+      return {
+        sent,
+        state,
+        refuseNextTelemetryWrites: (count: number) => {
+          refused.set('/run/telemetry.jsonl', { count, message: 'write refused' })
+        },
+        interruptResultWrite: (id: string) => {
+          refused.set(`/run/steps/${id}/result.json`, {
+            count: 1,
+            message: 'result write interrupted',
+          })
+        },
+        interruptRetryReservation: (id: string) => {
+          interruptedRetry = id
+        },
+        useLegacyState: () =>
+          files.writeFile(
+            statePath,
+            JSON.stringify(state(), (key, value) =>
+              key === 'remainingRetries' ? undefined : value,
+            ),
+          ),
+        telemetry: () =>
+          files
+            .readFileSync('/run/telemetry.jsonl')
+            .trim()
+            .split('\n')
+            .map(line => JSON.parse(line) as StepTelemetry),
+        run: async (engine = 'fake') => {
+          await start(run, { text, file: 'quick.yaml' }, { card: '704' })
+          return runSteps(host, run.dir, { host: 'pair-run', settings: () => ({ engine }) })
+        },
+      }
+    }
+
+    const work = (options = '') => `  work: { kind: generic, skill: work${options} }`
+
+    describe('#704: process retries', () => {
+      it.each([1, 2])(
+        '#704 F18: settles a persisted exhausted attempt from its original execution after %i refused writes',
+        async count => {
+          const test = startTest(work(', retries: 0'), [crash])
+          test.interruptResultWrite('work')
+          await expect(test.run('first-engine')).rejects.toThrow('result write interrupted')
+          test.refuseNextTelemetryWrites(count)
+          expect((await test.run('later-engine')).run).toBe('parked')
+          expect(test.sent).toHaveLength(1)
+          expect(test.telemetry()[0]).toMatchObject({
+            engine: 'first-engine',
+            durationMs: 83,
+            tokens: { read: { value: null, source: 'unknown' } },
+            diagnosis: { kind: 'crash' },
+          })
+        },
+      )
+
+      it.each([crash, malformed])(
+        'relaunches with the identical message and next attempt (AC-2)',
+        async fault => {
+          const test = startTest(work(', retries: 1'), [fault, ok])
+          expect((await test.run()).run).toBe('done')
+          expect(test.sent.map(attempt => attempt.attempt)).toEqual([1, 2])
+          expect(test.sent[1]?.message).toBe(test.sent[0]?.message)
+        },
+      )
+
+      it.each([
+        [crash, 'parked', 'blocked', 'fault'],
+        [malformed, 'failed', 'failed', 'invalid-result'],
+      ] as const)(
+        'uses the last fault when retries are exhausted (AC-3)',
+        async (last, run, state, reason) => {
+          const test = startTest(work(', retries: 1'), [crash, last])
+          expect(await test.run()).toMatchObject({ run, last: { state, reason } })
+          expect(test.sent).toHaveLength(2)
+        },
+      )
+
+      it.each([
+        { path: 'work', steps: work(', retries: 0') },
+        {
+          path: 'loop/work/round-1',
+          steps: `  loop:\n    kind: loop\n    until: work\n    max: 1\n    on-max: fail\n    steps:\n    ${work(', retries: 0')}`,
+        },
+      ])('#704 F2: finalizes the recorded fault at $path on resume (AC-2, AC-3)', async row => {
+        const test = startTest(row.steps, [crash, ok])
+        test.interruptResultWrite(row.path)
+        await expect(test.run()).rejects.toThrow('result write interrupted')
+
+        expect(await test.run()).toMatchObject({ run: 'parked', last: { reason: 'fault' } })
+        expect(test.sent.map(attempt => attempt.attempt)).toEqual([1])
+        expect(test.telemetry().filter(entry => entry.diagnosis !== undefined)).toHaveLength(1)
+      })
+
+      it.each([
+        { id: 'work', round: undefined, steps: work(', retries: 1') },
+        {
+          id: 'loop/work',
+          round: 1,
+          steps: `  loop:\n    kind: loop\n    until: work\n    max: 1\n    on-max: fail\n    steps:\n    ${work(', retries: 1')}`,
+        },
+      ])('#704 F10: restores fault telemetry for $id after reservation (AC-4)', async row => {
+        const test = startTest(row.steps, [crash, ok])
+        test.interruptRetryReservation(row.id)
+        await expect(test.run()).rejects.toThrow('retry reservation interrupted')
+        const outcome = await test.run()
+        expect(outcome).toMatchObject({
+          run: 'done',
+          faults: [{ step: row.id, attempts: [{ attempt: 1, kind: 'crash' }] }],
+        })
+
+        const entries = test.telemetry().filter(entry => entry.type === 'step')
+        expect(entries).toEqual([
+          expect.objectContaining({
+            step: row.id,
+            host: 'pair-run',
+            engine: 'fake',
+            attempt: 1,
+            ...(row.round !== undefined && { round: row.round }),
+            reason: 'fault',
+            diagnosis: {
+              kind: 'crash',
+              detail: '[redacted]',
+              exitCode: 1,
+              signal: null,
+              elapsedMs: 83,
+              stderrTail: ['[redacted]'],
+            },
+          }),
+          expect.objectContaining({ step: row.id, status: 'ok' }),
+        ])
+
+        await test.run()
+        expect(test.telemetry().filter(entry => entry.diagnosis !== undefined)).toHaveLength(1)
+      })
+
+      it.each([
+        { retries: 1, legacy: false },
+        { retries: 2, legacy: false },
+        { retries: 1, legacy: true },
+      ])(
+        '#704 F2: resumes with the unspent part of a budget of $retries (AC-2, legacy=$legacy)',
+        async ({ retries, legacy }) => {
+          const test = startTest(work(`, retries: ${retries}`), [
+            crash,
+            new Error('interrupted'),
+            crash,
+            ok,
+          ])
+          await expect(test.run()).rejects.toThrow('interrupted')
+          expect(test.state().steps['work']).toMatchObject({ state: 'running', executions: 2 })
+          if (legacy) await test.useLegacyState()
+
+          expect(await test.run()).toMatchObject({ run: retries === 1 ? 'parked' : 'done' })
+          expect(test.sent.map(attempt => attempt.attempt)).toEqual(
+            retries === 1 ? [1, 2, 3] : [1, 2, 3, 4],
+          )
+          expect(new Set(test.sent.map(attempt => attempt.message)).size).toBe(1)
+        },
+      )
+
+      it('#752 F7: reports return exhaustion after a process fault (AC6)', async () => {
+        const steps = `  review: { kind: generic, skill: work }
+  align:
+    kind: generic
+    skill: work
+    retries: 1
+    return: { step: review, max: 1, on-max: fail }`
+        const test = startTest(steps, [ok, crash])
+        const outcome = await test.run()
+        expect(outcome).toMatchObject({ run: 'failed', last: { reason: 'return-max' } })
+        expect(test.sent).toHaveLength(2)
+        expect(outcome.faults).toMatchObject([{ step: 'align', attempts: [{ kind: 'crash' }] }])
+      })
+
+      it('#752 F7: reports exhausted alignment after a replay and prior fault', async () => {
+        const steps = `  review: { kind: generic, skill: work }
+  align:
+    kind: generic
+    skill: work
+    retries: 1
+    return: { step: review, max: 3, on-max: fail }`
+        const test = startTest(steps, [ok, crash, ok, ok, crash])
+        expect(await test.run()).toMatchObject({ run: 'failed', last: { reason: 'return-max' } })
+        expect(test.sent).toHaveLength(5)
+      })
+
+      it('routes the exhausted fault through blocked escalation (AC-3)', async () => {
+        const steps = `${work(', retries: 0, escalate: { blocked: continue }')}
+  fallback: { kind: generic, skill: work, when: { output: work.status, is: [blocked] } }`
+        const test = startTest(steps, [crash, ok])
+        expect(await test.run()).toMatchObject({ run: 'done', last: { step: 'fallback' } })
+      })
+
+      it('keeps legacy fault handling when retries is absent (AC-2)', async () => {
+        const test = startTest(work(), [crash])
+        expect(await test.run()).toMatchObject({ run: 'failed', last: { reason: 'no-result' } })
+        expect(test.sent).toHaveLength(1)
+      })
+
+      it.each(['failed', 'blocked', 'needs-decision'])(
+        'never retries a returned %s (AC-2)',
+        async status => {
+          const agent = '  work: { kind: implement, retries: 2 }'
+          const test = startTest(agent, [result(status, 'invalid-result')])
+          expect(await test.run()).toMatchObject({ last: { state: status } })
+          expect(test.sent).toHaveLength(1)
+        },
+      )
+
+      it('retries a loop child within its one allowed round (AC-5)', async () => {
+        const steps = `  loop:
+    kind: loop
+    until: work
+    max: 1
+    on-max: fail
+    steps:
+    ${work(', retries: 1')}`
+        const test = startTest(steps, [crash, ok])
+        expect((await test.run()).run).toBe('done')
+        expect(test.sent.map(attempt => attempt.round)).toEqual([1, 1])
+      })
+    })
+
+    it('#704 AC-4: records every fault even when a retry succeeds', async () => {
+      const test = startTest(work(', retries: 2'), [crash, crash, ok])
+      const outcome = await test.run()
+      const diagnosis = {
+        kind: 'crash',
+        detail: 'agent exited',
+        exitCode: 1,
+        signal: null,
+        elapsedMs: 83,
+        stderrTail: ['before exit'],
+      }
+      const attempts = [1, 2].map(attempt => ({
+        ...diagnosis,
+        attempt,
+        origin: { host: 'pair-run', engine: 'fake' },
+      }))
+      expect(test.state().steps['work']).toMatchObject({ state: 'ok', executions: 3, attempts })
+      const safeDiagnosis = { ...diagnosis, detail: '[redacted]', stderrTail: ['[redacted]'] }
+      expect(test.telemetry().filter(entry => entry.type === 'step')).toEqual([
+        expect.objectContaining({ attempt: 1, reason: 'fault', diagnosis: safeDiagnosis }),
+        expect.objectContaining({ attempt: 2, reason: 'fault', diagnosis: safeDiagnosis }),
+        expect.objectContaining({ attempt: 3, status: 'ok' }),
+      ])
+      expect(outcome.faults).toEqual([{ step: 'work', attempts }])
+    })
+  })
+
+  describe('step-gates', () => {
+    const TEXT = (gates: string) => `version: 1
+name: quick
+steps:
+  implement: { kind: implement${gates} }
+`
+    const DIR = '/main/.pair/working/runs/quick-729'
+    const OK = `\`\`\`json
+{ "status": "ok", "summary": "done", "branch": "feature/US-729-x", "pr": 1, "head": "${'a'.repeat(40)}" }
+\`\`\``
+    const FAILED = '```json\n{ "status": "failed", "summary": "no" }\n```'
+
+    it.each([{ unattempted: ['T-1', 'T-2'] }, { unattempted: undefined }])(
+      'records partial implementation without relaunching (%j)',
+      async ({ unattempted }) => {
+        const sent: string[] = []
+        const final =
+          '```json\n' +
+          JSON.stringify({
+            status: 'failed',
+            summary: 'partial',
+            reason: 'tasks-unattempted',
+            unattempted,
+          }) +
+          '\n```'
+        const { outcome } = await run('', final, undefined, sent)
+        expect(sent).toHaveLength(1)
+        expect(outcome).toMatchObject({ run: 'failed', last: { reason: 'tasks-unattempted' } })
+      },
+    )
+
+    async function run(
+      gates: string,
+      final: string,
+      runGates?: WorkflowHost['runGates'],
+      sent: string[] = [],
+    ) {
+      const files = createMemoryFiles()
+      await start({ files, dir: DIR }, { text: TEXT(gates), file: 'quick.yaml' }, { card: '729' })
+      const events: StepEvent[] = []
+      const host: WorkflowHost = {
+        files,
+        style: { skill: name => name } as never,
+        isSafeText: () => true,
+        launch: async (_step, message) => {
+          sent.push(message)
+          return { final }
+        },
+        ...(runGates && { runGates }),
+        report: event => events.push(event),
+      }
+      const outcome = await runSteps(host, DIR)
+      return { outcome, events }
+    }
+
+    describe('step gates: validation the host runs after an ok step (#729 AC-7)', () => {
+      it('runs the entries after an ok step, and the step stays ok when they pass', async () => {
+        const seen: (readonly string[])[] = []
+        const { outcome } = await run(", gates: ['target:pr']", OK, async entries => {
+          seen.push(entries)
+          return undefined
+        })
+        expect(outcome.run).toBe('done')
+        expect(seen).toEqual([['target:pr']])
+      })
+      it('fails the step with the gate result when an entry is red', async () => {
+        const { outcome, events } = await run(", gates: ['command:x']", OK, async () => ({
+          status: 'failed',
+          reason: 'gate-failed: command:x',
+          summary: 'gate command:x failed',
+        }))
+        expect(outcome.run).toBe('failed')
+        expect(events.at(-1)).toMatchObject({ state: 'failed', reason: 'gate-failed: command:x' })
+      })
+      it('runs no gate when the step itself failed or declares none', async () => {
+        let calls = 0
+        const spy = async () => {
+          calls += 1
+          return undefined
+        }
+        await run(", gates: ['target:pr']", FAILED, spy)
+        await run('', OK, spy)
+        expect(calls).toBe(0)
+      })
+      it('fails loudly when the host cannot run gates', async () => {
+        const { events } = await run(", gates: ['target:pr']", OK)
+        expect(events.at(-1)).toMatchObject({ state: 'failed', reason: 'no-executor' })
+      })
+    })
+
+    it('does not relaunch a skill when a declared post-step gate fails', async () => {
+      const sent: string[] = []
+      const { outcome } = await run(
+        ", gates: ['command:x']",
+        OK,
+        async () => ({
+          status: 'failed',
+          reason: 'gate-failed: command:x',
+          summary: 'red gate',
+        }),
+        sent,
+      )
+      expect(sent).toHaveLength(1)
+      expect(outcome).toMatchObject({ run: 'failed', last: { reason: 'gate-failed: command:x' } })
+    })
   })
 })

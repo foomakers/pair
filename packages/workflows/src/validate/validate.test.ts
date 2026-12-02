@@ -1,5 +1,6 @@
 import { validate, type ValidationDeps } from '.'
 import { kindByName } from '../kinds'
+import { expect, it, describe } from 'vitest'
 
 const deps: ValidationDeps = {
   skillExists: name =>
@@ -931,5 +932,873 @@ describe('#703 T-2: each cards', () => {
       withBrainstorm,
     )
     expect(errors).toContainEqual(expect.objectContaining({ key: 'steps.refine.each' }))
+  })
+})
+
+describe('index', () => {
+  describe('gate-entries', () => {
+    const deps: ValidationDeps = {
+      skillExists: () => true,
+      gateKeys: ['quality-gate'],
+      gateTargets: ['pr'],
+      launchInputs: ['card'],
+      isSafeText: () => true,
+    }
+    const problems = (gates: string) =>
+      validate(
+        `version: 1\nname: q\nsteps:\n  g: { kind: gate, with: { gates: [${gates}] } }\n`,
+        'q.yaml',
+        deps,
+      ).errors.map(e => e.problem)
+
+    describe('gate entries', () => {
+      it('accepts a key, a known target and a command', () => {
+        expect(problems("quality-gate, 'target:pr', 'command:pnpm lint'")).toEqual([])
+      })
+      it.each([
+        ["'target:nope'", "unknown gate target 'nope'"],
+        ["'command:'", 'an empty gate command'],
+      ])('refuses %s', (entry, problem) => {
+        expect(problems(entry)).toEqual([problem])
+      })
+    })
+
+    describe('gates as a step attribute (#729 AC-7)', () => {
+      const at = (step: string) =>
+        validate(`version: 1\nname: q\nsteps:\n  s: ${step}\n`, 'q.yaml', deps).errors.map(
+          e => `${e.key}: ${e.problem}`,
+        )
+      it('accepts entries on any kind, and a gate with only `gates`', () => {
+        expect(at("{ kind: implement, gates: ['target:pr', quality-gate, 'command:x'] }")).toEqual(
+          [],
+        )
+        expect(at("{ kind: gate, gates: ['target:pr'] }")).toEqual([])
+      })
+      it('refuses an unknown entry where it is written', () => {
+        expect(at("{ kind: implement, gates: ['target:nope'] }")).toEqual([
+          "steps.s.gates.0: unknown gate target 'nope'",
+        ])
+      })
+      it('no longer takes `with.gates` on implement and fix', () => {
+        expect(at('{ kind: implement, with: { gates: [quality-gate] } }')[0]).toContain(
+          "unknown key 'gates'",
+        )
+      })
+    })
+  })
+
+  describe('include-limits', () => {
+    const include = (name: string, target: string) => ({
+      file: `${name}.yaml`,
+      text: `version: 1\nname: ${name}\nsteps:\n  use: { kind: generic, uses: ${target} }\n`,
+    })
+
+    it('rejects a workflow and skill sharing an include name (AC-4)', () => {
+      const result = validate(
+        'version: 1\nname: root\nsteps:\n  use: { kind: generic, uses: shared }\n',
+        'root.yaml',
+        {
+          skillExists: name => name === 'shared' || name === 'worker',
+          gateKeys: [],
+          launchInputs: [],
+          isSafeText: () => true,
+          resolveWorkflow: name =>
+            name === 'shared'
+              ? {
+                  file: 'shared.yaml',
+                  text: 'version: 1\nname: shared\nsteps:\n  work: { kind: generic, skill: worker }\n',
+                }
+              : undefined,
+        },
+      )
+      expect(result.workflow).toBeUndefined()
+      expect(
+        result.errors.some(
+          error =>
+            /shared/.test(error.problem) &&
+            /rename|clash|conflict/i.test(`${error.problem} ${error.fix}`),
+        ),
+      ).toBe(true)
+    })
+
+    it.each([
+      { target: 'one', expectedFile: 'three.yaml', diagnostic: 'include depth exceeds 3' },
+      { target: 'missing', expectedFile: 'root.yaml', diagnostic: "unknown workflow 'missing'" },
+    ])('rejects the invalid include chain starting with $target (AC-4)', entry => {
+      const root = include('root', entry.target)
+      const sources = [
+        include('one', 'two'),
+        include('two', 'three'),
+        include('three', 'four'),
+        include('four', 'worker'),
+      ]
+      const result = validate(root.text, root.file, {
+        skillExists: name => name === 'worker',
+        gateKeys: [],
+        launchInputs: [],
+        isSafeText: () => true,
+        resolveWorkflow: name => sources.find(source => source.file === `${name}.yaml`),
+      })
+      expect(result.workflow).toBeUndefined()
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({
+          file: entry.expectedFile,
+          problem: expect.stringContaining(entry.diagnostic),
+        }),
+      )
+    })
+  })
+
+  describe('include-loader', () => {
+    it.each(['shared', 'outer'])(
+      'rebases return targets in included workflow %s (#752 AC1)',
+      name => {
+        const sources: Record<string, string> = {
+          outer: 'version: 1\nname: outer\nsteps:\n  nested: { kind: generic, uses: shared }\n',
+          shared: `version: 1
+name: shared
+steps:
+  validation: { kind: generic, skill: example }
+  checks: { kind: generic, skill: example }
+  align:
+    kind: generic
+    skill: example
+    return: { step: validation, unchanged: checks, max: 2, on-max: fail }
+`,
+        }
+        const result = validate(
+          `version: 1\nname: root\nsteps:\n  use: { kind: generic, uses: ${name} }\n`,
+          'root.yaml',
+          {
+            skillExists: skill => skill === 'example',
+            gateKeys: [],
+            launchInputs: [],
+            isSafeText: () => true,
+            resolveWorkflow: workflow =>
+              sources[workflow]
+                ? { file: `${workflow}.yaml`, text: sources[workflow]! }
+                : undefined,
+          },
+        )
+        const prefix = name === 'outer' ? 'use/nested' : 'use'
+        expect(result.errors).toEqual([])
+        expect(result.workflow?.steps.at(-1)?.return).toMatchObject({
+          step: `${prefix}/validation`,
+          unchanged: `${prefix}/checks`,
+        })
+      },
+    )
+
+    it('validates expanded steps in caller order (AC-1)', () => {
+      const source = `version: 1
+name: root
+steps:
+  before: { kind: generic, skill: example }
+  shared: { kind: generic, uses: shared }
+  after: { kind: generic, skill: example }
+`
+      const deps = {
+        skillExists: (name: string) => name === 'example',
+        gateKeys: [],
+        launchInputs: [],
+        isSafeText: () => true,
+        resolveWorkflow: (name: string) =>
+          name === 'shared'
+            ? {
+                file: 'shared.yaml',
+                text: 'version: 1\nname: shared\nsteps:\n  work: { kind: generic, skill: example }\n',
+              }
+            : undefined,
+      }
+      const result = validate(source, 'root.yaml', deps)
+      expect(result.errors).toEqual([])
+      expect(result.workflow?.steps.map(step => step.id)).toEqual([
+        'before',
+        'shared/work',
+        'after',
+      ])
+    })
+
+    it('rebases output references inside an include (INC-02, AC-1)', () => {
+      const result = validate(
+        'version: 1\nname: root\nsteps:\n  use: { kind: generic, uses: shared }\n',
+        'root.yaml',
+        {
+          skillExists: name => name !== 'shared',
+          gateKeys: [],
+          launchInputs: ['card'],
+          isSafeText: () => true,
+          resolveWorkflow: () => ({
+            file: 'shared.yaml',
+            text: `version: 1
+name: shared
+steps:
+  judge: { kind: implement }
+  work: { kind: generic, skill: example, when: { output: judge.pr, is: [yes] } }
+`,
+          }),
+        },
+      )
+      expect(result.errors).toEqual([])
+      expect(result.workflow?.steps[1]?.when?.output).toBe('use/judge.pr')
+    })
+
+    it('rejects conditions on include callers (INC-03, AC-1)', () => {
+      const result = validate(
+        'version: 1\nname: root\nsteps:\n  use: { kind: generic, uses: shared, when: { output: prior.pr, is: [yes] } }\n',
+        'root.yaml',
+        {
+          skillExists: name => name !== 'shared',
+          gateKeys: [],
+          launchInputs: ['card'],
+          isSafeText: () => true,
+          resolveWorkflow: () => ({
+            file: 'shared.yaml',
+            text: 'version: 1\nname: shared\nsteps:\n  work: { kind: generic, skill: example }\n',
+          }),
+        },
+      )
+      expect(
+        result.errors.some(
+          error => error.problem.includes('when') && error.problem.includes('include'),
+        ),
+      ).toBe(true)
+    })
+
+    it('rejects unknown workflow names on host steps (INC-04, AC-4)', () => {
+      const result = validate(
+        'version: 1\nname: root\nsteps:\n  gate: { kind: gate, uses: missing, with: { checks: [head-unchanged] } }\n',
+        'root.yaml',
+        {
+          skillExists: () => false,
+          gateKeys: [],
+          launchInputs: ['card'],
+          isSafeText: () => true,
+          resolveWorkflow: () => undefined,
+          availableWorkflows: ['shared'],
+        },
+      )
+      expect(
+        result.errors.some(
+          error => error.problem.includes('missing') && error.fix.includes('shared'),
+        ),
+      ).toBe(true)
+    })
+  })
+
+  describe('include-loop', () => {
+    const source = (name: string, steps: string) => ({
+      file: `${name}.yaml`,
+      text: `version: 1\nname: ${name}\nsteps:\n${steps}\n`,
+    })
+    const loop = (child: string) =>
+      `  rounds:\n    kind: loop\n    until: work\n    max: 2\n    on-max: fail\n    steps:\n      work: ${child}`
+    const leaf = '{ kind: generic, skill: ok }'
+    const include = '{ kind: generic, uses: shared }'
+
+    function check(root: ReturnType<typeof source>, shared: ReturnType<typeof source>) {
+      return validate(root.text, root.file, {
+        skillExists: name => name === 'ok' || name === 'pair-process-implement',
+        gateKeys: [],
+        launchInputs: ['card'],
+        isSafeText: () => true,
+        resolveWorkflow: name => (name === 'shared' ? shared : undefined),
+      })
+    }
+
+    describe('include and loop nesting (#699 AC-8)', () => {
+      it('expands an include inside a loop when it contains no loop', () => {
+        const result = check(source('root', loop(include)), source('shared', `  task: ${leaf}`))
+        expect(result.errors).toEqual([])
+        expect(result.workflow?.steps[0]?.steps?.map(step => step.id)).toEqual(['work/task'])
+      })
+
+      it('allows an include to introduce a loop outside a loop', () => {
+        const result = check(source('root', `  shared: ${include}`), source('shared', loop(leaf)))
+        expect(result.errors).toEqual([])
+        expect(result.workflow?.steps[0]?.kind).toBe('loop')
+      })
+
+      it('rejects a loop introduced inside a loop at the included source', () => {
+        const result = check(source('root', loop(include)), source('shared', loop(leaf)))
+        expect(result.errors).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              problem: 'nested loop is not allowed',
+              file: 'shared.yaml',
+              line: 4,
+            }),
+          ]),
+        )
+      })
+
+      it('locates errors in an included loop child at its source line', () => {
+        const shared = source('shared', loop('{ kind: generic, skill: missing }'))
+        const result = check(source('root', `  shared: ${include}`), shared)
+        expect(result.errors).toEqual(
+          expect.arrayContaining([expect.objectContaining({ file: 'shared.yaml', line: 10 })]),
+        )
+      })
+    })
+
+    it('expands nested multi-step includes in loop order and targets the final step (#699 AC-8)', () => {
+      const root = source('root', loop(include))
+      const shared = source('shared', `  first: ${leaf}\n  inner: { kind: generic, uses: nested }`)
+      const nested = source('nested', `  one: ${leaf}\n  two: ${leaf}`)
+      const result = validate(root.text, root.file, {
+        skillExists: name => name === 'ok',
+        gateKeys: [],
+        launchInputs: [],
+        isSafeText: () => true,
+        resolveWorkflow: name => ({ shared, nested })[name],
+      })
+      expect(result.errors).toEqual([])
+      expect(result.workflow?.steps[0]?.steps?.map(step => step.id)).toEqual([
+        'work/first',
+        'work/inner/one',
+        'work/inner/two',
+      ])
+      expect(result.workflow?.steps[0]?.until).toBe('work/inner/two')
+    })
+
+    it('keeps source locations distinct when loop and outer includes use the same child ID (#699 AC-8)', () => {
+      const root = source('root', `  work: { kind: generic, uses: outer }\n${loop(include)}`)
+      const outer = source('outer', '  task: { kind: generic, skill: missing-outer }')
+      const shared = source('shared', '  task: { kind: generic, skill: missing-inner }')
+      const result = validate(root.text, root.file, {
+        skillExists: () => false,
+        gateKeys: [],
+        launchInputs: [],
+        isSafeText: () => true,
+        resolveWorkflow: name => ({ outer, shared })[name],
+      })
+      expect(result.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            problem: "skill 'missing-outer' is not installed",
+            file: 'outer.yaml',
+            line: 4,
+          }),
+          expect.objectContaining({
+            problem: "skill 'missing-inner' is not installed",
+            file: 'shared.yaml',
+            line: 4,
+          }),
+        ]),
+      )
+    })
+
+    it('binds included loop children by full address without shadowing top-level callers (INC-02)', () => {
+      const root = source(
+        'root',
+        `  reuse: { kind: implement, uses: outer }
+  after: { kind: implement, when: { output: reuse.pr, is: [1] } }
+  rounds:
+    kind: loop
+    until: done
+    max: 2
+    on-max: fail
+    steps:
+      reuse: { kind: implement, uses: shared }
+      next: { kind: implement, when: { output: rounds/reuse.pr, is: [1] } }
+      done: { kind: implement }`,
+      )
+      const shared = source(
+        'shared',
+        `  build: { kind: implement }
+  check: { kind: implement, when: { output: build.pr, is: [1] } }
+  final: { kind: implement }`,
+      )
+      const outer = source('outer', '  different: { kind: implement }')
+      const result = validate(root.text, root.file, {
+        skillExists: name => name === 'pair-process-implement',
+        gateKeys: [],
+        launchInputs: ['card'],
+        isSafeText: () => true,
+        resolveWorkflow: name => ({ outer, shared })[name],
+      })
+      expect(result.errors).toEqual([])
+      expect(result.workflow!.steps[1]!.when!.output).toBe('reuse/different.pr')
+      expect(result.workflow!.steps[2]!.steps![1]!.when!.output).toBe('rounds/reuse/build.pr')
+      expect(result.workflow!.steps[2]!.steps![3]!.when!.output).toBe('rounds/reuse/final.pr')
+    })
+
+    it('validates a loop condition in an included workflow (INC-02)', () => {
+      const root = source('root', '  reuse: { kind: generic, uses: shared }')
+      const shared = source(
+        'shared',
+        `  rounds:
+    kind: loop
+    until: done
+    max: 2
+    on-max: fail
+    steps:
+      build: { kind: implement }
+      next: { kind: implement, when: { output: rounds/build.pr, is: [1] } }
+      done: { kind: implement }`,
+      )
+      const result = check(root, shared)
+      expect(result.errors).toEqual([])
+      expect(result.workflow?.steps[0]?.steps?.[1]?.when?.output).toBe('reuse/rounds/build.pr')
+    })
+  })
+
+  describe('include-origin', () => {
+    it('reports validation errors at the included source line (AC-1)', () => {
+      const result = validate(
+        'version: 1\nname: root\nsteps:\n  shared: { kind: generic, uses: shared }\n',
+        'root.yaml',
+        {
+          skillExists: () => false,
+          gateKeys: [],
+          launchInputs: [],
+          isSafeText: () => true,
+          resolveWorkflow: () => ({
+            file: 'shared.yaml',
+            text: 'version: 1\nname: shared\nsteps:\n  work:\n    kind: generic\n    skill: missing\n',
+          }),
+        },
+      )
+      expect(result.errors).toHaveLength(1)
+      expect(result.errors[0]).toMatchObject({ file: 'shared.yaml', line: 6 })
+    })
+  })
+
+  describe('needs', () => {
+    const deps: ValidationDeps = {
+      skillExists: () => true,
+      gateKeys: ['quality-gate'],
+      launchInputs: ['card'],
+      isSafeText: () => true,
+    }
+    const wf = (steps: string) => `version: 1\nname: fan\nsteps:\n${steps}`
+    const problems = (steps: string) =>
+      validate(wf(steps), 'fan.yaml', deps).errors.map(error => error.problem)
+
+    const IMPLEMENT = '  implement: { kind: implement }\n'
+    const TWO_REVIEWERS = `${IMPLEMENT}  review-a: { kind: review, needs: [implement] }
+  review-b: { kind: review, needs: [implement] }
+`
+
+    describe('#705 AC-7 refusals of needs', () => {
+      it('accepts two read-only reviewers that feed a join', () => {
+        expect(
+          validate(
+            wf(`${TWO_REVIEWERS}  fix: { kind: fix, needs: [review-a, review-b] }\n`),
+            'fan.yaml',
+            deps,
+          ).errors,
+        ).toEqual([])
+      })
+
+      it.each([
+        ['an unknown step', 'review: { kind: review, needs: [nope] }', "'nope'"],
+        [
+          'a later step',
+          'review: { kind: review, needs: [later] }\n  later: { kind: review }',
+          "'later'",
+        ],
+        ['itself', 'review: { kind: review, needs: [review] }', "'review'"],
+      ])('refuses needs naming %s', (_name, step, id) => {
+        expect(problems(`${IMPLEMENT}  ${step}\n`)).toEqual(
+          expect.arrayContaining([expect.stringContaining(id)]),
+        )
+      })
+
+      it('refuses needs inside a loop body', () => {
+        expect(
+          problems(
+            `${IMPLEMENT}  rounds:\n    kind: loop\n    until: fix\n    max: 2\n    on-max: escalate\n    steps:\n      fix: { kind: fix, needs: [implement] }\n`,
+          ),
+        ).toEqual(expect.arrayContaining([expect.stringMatching(/needs.*loop/)]))
+      })
+
+      it('refuses two unordered steps where either writes the worktree', () => {
+        expect(
+          problems(
+            `  implement-a: { kind: implement }\n  implement-b: { kind: implement, needs: [] }\n`,
+          ),
+        ).toEqual(
+          expect.arrayContaining([expect.stringMatching(/implement-a.*implement-b.*worktree/)]),
+        )
+      })
+
+      it('refuses an unordered gate next to a reviewer', () => {
+        expect(
+          problems(
+            `${IMPLEMENT}  review: { kind: review, needs: [implement] }\n  check: { kind: gate, needs: [implement], with: { gates: [quality-gate] } }\n`,
+          ),
+        ).toEqual(expect.arrayContaining([expect.stringMatching(/review.*check.*worktree/)]))
+      })
+
+      it('refuses two unordered reviewers that set different board states', () => {
+        expect(
+          problems(
+            `${IMPLEMENT}  review-a: { kind: review, needs: [implement], state: Ready }\n  review-b: { kind: review, needs: [implement], state: Done }\n`,
+          ),
+        ).toEqual(
+          expect.arrayContaining([expect.stringMatching(/review-a.*review-b.*board state/)]),
+        )
+      })
+
+      it('refuses when.output naming a step the step does not need', () => {
+        expect(
+          problems(
+            `${IMPLEMENT}  review-a: { kind: review, needs: [implement] }\n  fix: { kind: fix, needs: [implement], when: { output: review-a.verdict, is: [approved] } }\n`,
+          ),
+        ).toEqual(expect.arrayContaining([expect.stringMatching(/review-a.*not needed/)]))
+      })
+    })
+
+    describe('#705 AC-1 linear workflows are unchanged', () => {
+      it('accepts a workflow with no needs and reports no needs problem', () => {
+        expect(problems(`${TWO_REVIEWERS.replace(/, needs: \[implement\]/g, '')}`)).toEqual(
+          expect.not.arrayContaining([expect.stringMatching(/worktree/)]),
+        )
+      })
+    })
+  })
+
+  describe('when-gates', () => {
+    const deps: ValidationDeps = {
+      skillExists: name =>
+        ['pair-process-implement', 'pair-process-review', 'pair-process-fix'].includes(name),
+      gateKeys: ['quality-gate'],
+      launchInputs: ['card'],
+      isSafeText: () => true,
+    }
+    const wf = (steps: string) => `version: 1\nname: quick\nsteps:\n${steps}`
+    const check = (steps: string) => validate(wf(steps), 'quick.yaml', deps)
+    const problems = (steps: string) => check(steps).errors.map(e => e.problem)
+    const warned = (steps: string) => check(steps).warnings.map(e => e.problem)
+    const allStops = 'failed: stop, blocked: stop, needs-decision: stop'
+    const approval =
+      '  approve: { kind: approval, escalate: { failed: stop, needs-decision: stop } }\n'
+    const FULL = `  implement: { kind: implement, escalate: { ${allStops} } }
+  review: { kind: review, escalate: { ${allStops} } }
+  checks: { kind: gate, with: { checks: [head-unchanged] } }
+${approval}  merge: { kind: merge }
+`
+
+    describe('host kinds validate without a skill (#680 AC-1, AC-3, AC-5)', () => {
+      it('accepts the delivery shape with no errors and no warnings', () => {
+        expect(check(FULL)).toMatchObject({ errors: [], warnings: [] })
+      })
+      it('refuses a gate with neither gates nor checks', () => {
+        expect(problems('  g: { kind: gate }\n')).toEqual(['a gate has neither gates nor checks'])
+      })
+      it('refuses an unknown registry key and an unknown check', () => {
+        expect(problems('  g: { kind: gate, with: { gates: [nope] } }\n')).toEqual([
+          "unknown gate key 'nope'",
+        ])
+        expect(problems('  g: { kind: gate, with: { checks: [lucky] } }\n')[0]).toContain('lucky')
+      })
+    })
+
+    describe('merge warnings (#680 AC-7)', () => {
+      it('warns on each missing guard and never refuses', () => {
+        const result = check(
+          `  implement: { kind: implement, escalate: { ${allStops} } }\n  merge: { kind: merge }\n`,
+        )
+        expect(result.errors).toEqual([])
+        expect(result.workflow).toBeDefined()
+        expect(result.warnings.map(w => w.problem)).toEqual([
+          'merge has no approval step',
+          'merge has no review after the last code-changing step',
+          "merge has no gate with the 'head-unchanged' check",
+        ])
+      })
+      it.each([false, true])('checks a review loop followed by a fix (%s)', laterFix => {
+        const loop = `  rounds:
+    kind: loop
+    until: review
+    max: 3
+    on-max: escalate
+    steps:
+      review: { kind: review, escalate: { failed: continue } }
+      fix: { kind: fix }
+`
+        const steps = FULL.replace(
+          '  review: { kind: review, escalate: { ' + allStops + ' } }\n',
+          loop,
+        )
+        const candidate = laterFix
+          ? steps.replace('  checks:', '  last-fix: { kind: fix }\n  checks:')
+          : steps
+        expect(problems(candidate)).toEqual([])
+        expect(warned(candidate).filter(problem => problem.startsWith('merge has'))).toEqual(
+          laterFix ? ['merge has no review after the last code-changing step'] : [],
+        )
+      })
+      it('a review before the last fix does not count', () => {
+        expect(
+          warned(
+            FULL.replace('  checks', `  fix: { kind: fix, escalate: { ${allStops} } }\n  checks`),
+          ),
+        ).toEqual(['merge has no review after the last code-changing step'])
+      })
+    })
+
+    describe('when validation (#680 AC-6, AC-9)', () => {
+      const rounds = (child: string) => `  rounds:
+    kind: loop
+    until: review
+    max: 2
+    on-max: fail
+    steps:
+      review: { kind: review${child} }
+      fix: { kind: fix }
+`
+      it('refuses when on the until step of a loop', () => {
+        expect(
+          problems('  implement: { kind: implement }\n' + rounds(', when: { has: [a] }')),
+        ).toContain("when is not allowed on the until step 'review'")
+      })
+      it('refuses when on a loop', () => {
+        expect(
+          problems(
+            '  implement: { kind: implement }\n' +
+              rounds('').replace('kind: loop', 'kind: loop\n    when: { has: [a] }'),
+          ),
+        ).toEqual(['when is not allowed on a loop'])
+      })
+      it.each([
+        ['unknown step', 'ghost.verdict', "'ghost' is not a step before this one"],
+        ['later step', 'merge.merged', "'merge' is not a step before this one"],
+        ['unknown output', 'review.nothing', "step 'review' has no output 'nothing'"],
+        [
+          'unknown status producer (#728 AC-16)',
+          'ghost.status',
+          "'ghost' is not a step before this one",
+        ],
+        [
+          'later status producer (#728 AC-16)',
+          'merge.status',
+          "'merge' is not a step before this one",
+        ],
+      ])('refuses an output on %s', (_, output, problem) => {
+        const steps = `  implement: { kind: implement }
+  review: { kind: review }
+  fix: { kind: fix, when: { output: ${output}, is: [x] } }
+  merge: { kind: merge }
+`
+        expect(problems(steps)).toContain(problem)
+      })
+      it('accepts an output of an earlier step and a loop child address', () => {
+        expect(
+          problems(`  implement: { kind: implement }
+  review: { kind: review }
+  fix: { kind: fix, when: { output: review.verdict, is: [changes-requested] } }
+`),
+        ).toEqual([])
+      })
+      it('accepts the status of an earlier step (#728 AC-11)', () => {
+        expect(
+          problems(`  implement: { kind: implement, on-failed: continue }
+  retry: { kind: implement, when: { output: implement.status, is: [failed] } }
+`),
+        ).toEqual([])
+      })
+      it.each([
+        [
+          '      retry: { kind: implement, when: { output: rounds.status, is: [exhausted] } }\n',
+          ["'rounds' is not a step before this one"],
+        ],
+        ['  retry: { kind: implement, when: { output: rounds.status, is: [exhausted] } }\n', []],
+      ])(
+        'allows the loop status only after the loop (#728 AC-14, AC-16): %s',
+        (retry, expected) => {
+          expect(problems('  implement: { kind: implement }\n' + rounds('') + retry)).toEqual(
+            expected,
+          )
+        },
+      )
+      it('wants output and is together', () => {
+        expect(
+          problems(
+            '  implement: { kind: implement }\n  review: { kind: review, when: { output: implement.pr } }\n',
+          ),
+        ).toEqual(["'output' and 'is' go together"])
+      })
+      it('refuses a later step that needs an output only a skippable step produces', () => {
+        const steps = `  implement: { kind: implement, when: { has: [x] } }
+  review: { kind: review }
+`
+        expect(problems(steps)).toContain(
+          "input 'pr' is only produced by a step with 'when', which may be skipped",
+        )
+      })
+    })
+
+    describe('risk condition warnings (#713 AC-5)', () => {
+      const validateRisk = (steps: string) =>
+        validate(wf(steps), 'quick.yaml', {
+          ...deps,
+          skillExists: () => true,
+          launchInputs: ['card', 'pr', 'head'],
+        })
+      const condition = (operator: string, label = 'risk:red') =>
+        `  guarded: { kind: gate, with: { checks: [head-unchanged] }, when: { ${operator}: [${label}] } }\n`
+      const classifier = (kind: string, option = '') =>
+        `  classifier: { kind: ${kind}${option}, escalate: { ${allStops} } }\n`
+
+      it.each(['has', 'lacks'])(
+        'warns without an earlier classifier for %s, without blocking',
+        operator => {
+          const result = validateRisk(condition(operator))
+          expect(result.errors).toEqual([])
+          expect(result.workflow).toBeDefined()
+          expect(result.warnings).toContainEqual(
+            expect.objectContaining({
+              key: 'steps.guarded.when',
+              problem: expect.stringMatching(/risk|classif/i),
+            }),
+          )
+        },
+      )
+
+      it.each(['review', 'refine-story'])('warns when earlier %s disables classification', kind => {
+        const result = validateRisk(
+          classifier(kind, ', with: { classify: false }') + condition('has'),
+        )
+        expect(result.errors).toEqual([])
+        expect(result.warnings).toContainEqual(
+          expect.objectContaining({
+            key: 'steps.guarded.when',
+            problem: expect.stringMatching(/risk|classif/i),
+          }),
+        )
+      })
+
+      it('warns when a classifier only appears later', () => {
+        const result = validateRisk(condition('lacks') + classifier('classify'))
+        expect(result.errors).toEqual([])
+        expect(result.warnings).toContainEqual(
+          expect.objectContaining({
+            key: 'steps.guarded.when',
+            problem: expect.stringMatching(/risk|classif/i),
+          }),
+        )
+      })
+
+      it.each([
+        ['classify', ''],
+        ['review', ''],
+        ['review', ', with: { classify: true }'],
+        ['refine-story', ''],
+        ['refine-story', ', with: { classify: true }'],
+      ])('does not warn after %s %s', (kind, option) => {
+        const result = validateRisk(classifier(kind, option) + condition('has'))
+        expect(result.errors).toEqual([])
+        expect(result.warnings.filter(warning => warning.key === 'steps.guarded.when')).toEqual([])
+      })
+
+      it('does not warn for a non-risk label', () => {
+        const result = validateRisk(condition('has', 'cost:red'))
+        expect(result.errors).toEqual([])
+        expect(result.warnings.filter(warning => warning.key === 'steps.guarded.when')).toEqual([])
+      })
+    })
+
+    describe('escalation diagnostics (#728 AC-15)', () => {
+      const implement = (rules: string) => `  implement:
+    kind: implement
+    ${rules}
+`
+      const delivery = (status: string) => FULL.replace(`${status}: stop`, `${status}: continue`)
+
+      it('warns about the declared outcome left to its default', () => {
+        const result = check(implement('on-failed: stop\n    escalate: { needs-decision: stop }'))
+        expect(result.errors).toEqual([])
+        expect(result.warnings.map(({ problem }) => problem)).toEqual([
+          expect.stringMatching(/\bblocked\b/i),
+        ])
+      })
+
+      it.each(['', 'escalate: {}'])(
+        'warns for every defaulted return with policy %j (R747-05)',
+        rules => {
+          const result = check(implement(rules))
+          expect(result.errors).toEqual([])
+          expect(result.warnings.map(({ problem }) => problem)).toEqual(
+            ['failed', 'blocked', 'needs-decision'].map(
+              status => `'${status}' is unhandled and uses the default action`,
+            ),
+          )
+        },
+      )
+
+      it('only warns about defaulted returns the shorthand does not handle (R747-05)', () => {
+        expect(warned(implement('on-failed: stop'))).toEqual([
+          "'blocked' is unhandled and uses the default action",
+          "'needs-decision' is unhandled and uses the default action",
+        ])
+      })
+
+      it.each(['exhausted', 'skipped'])(
+        'warns when a condition reads impossible status %s',
+        status => {
+          const result = check(`  implement: { kind: implement, on-failed: continue }
+  retry: { kind: implement, when: { output: implement.status, is: [${status}] } }
+`)
+          expect(result.errors).toEqual([])
+          expect(result.warnings).toContainEqual(
+            expect.objectContaining({
+              file: 'quick.yaml',
+              line: 5,
+              problem: expect.stringContaining(status),
+            }),
+          )
+        },
+      )
+
+      it('accepts a condition reading the outcome of a continued failure', () => {
+        expect(
+          check(`  implement: { kind: implement, on-failed: continue, escalate: { blocked: stop, needs-decision: stop } }
+  retry: { kind: implement, escalate: { ${allStops} }, when: { output: implement.status, is: [failed] } }
+`),
+        ).toMatchObject({ errors: [], warnings: [] })
+      })
+
+      it('warns about an unreachable exhaustion rule on a non-loop step', () => {
+        const result = check(implement(`escalate: { ${allStops}, exhausted: continue }`))
+        expect(result.errors).toEqual([])
+        expect(result.warnings).toContainEqual(
+          expect.objectContaining({ key: 'steps.implement.escalate.exhausted' }),
+        )
+      })
+
+      it('warns when a rule asks for a comment without a comment host', () => {
+        const result = check(
+          implement(
+            'escalate: { failed: stop, blocked: stop, needs-decision: { do: stop, comment: Explain } }',
+          ),
+        )
+        expect(result.errors).toEqual([])
+        expect(result.warnings).toContainEqual(
+          expect.objectContaining({
+            problem: expect.stringMatching(/comment.*host|host.*comment/i),
+          }),
+        )
+      })
+
+      it.each([
+        ['blocked', ''],
+        ['needs-decision', '  late: { kind: approval }\n'],
+      ])(
+        'warns about bypassing %s before a merge without prior approval',
+        (status, lateApproval) => {
+          const result = check(delivery(status).replace(approval, '') + lateApproval)
+          expect(result.errors).toEqual([])
+          expect(result.warnings).toContainEqual(
+            expect.objectContaining({ problem: expect.stringContaining(status) }),
+          )
+        },
+      )
+
+      it('accepts a continued block when approval precedes merge', () => {
+        expect(check(delivery('blocked'))).toMatchObject({ errors: [], warnings: [] })
+      })
+    })
   })
 })
