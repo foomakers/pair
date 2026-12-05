@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
+import { sessionFiles } from '../../src/cli/session-files'
+import { start } from '../../src/engine'
+import { closeRun, reopenRun } from '../../src/telemetry'
 
 const capabilities = resolve(__dirname, '../../../knowledge-hub/dataset/.skills/capability')
 const analyzer = join(capabilities, 'analyze-workflow-runs/scripts/analyze.mjs')
@@ -11,6 +14,46 @@ const workflow = join(capabilities, 'workflow/scripts/workflow.mjs')
 
 const invoke = (file: string, ...args: string[]) =>
   JSON.parse(execFileSync(process.execPath, [file, ...args], { encoding: 'utf8' }))
+
+it('#797 AC4 / PR798-03: reports a retained closing as historical after a resume without telemetry', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pair-telemetry-reopen-'))
+  const run = {
+    dir: join(root, 'runs/quick-42'),
+    files: sessionFiles,
+    telemetryRoot: join(root, 'telemetry'),
+  }
+  const source = {
+    file: 'quick.yaml',
+    text: 'version: 1\nname: quick\nsteps:\n  draft:\n    kind: implement\n',
+  }
+  const analyze = () => invoke(analyzer, 'passes', '--working', root).runs
+  try {
+    await start(run, source, { card: '42' })
+    await reopenRun(run)
+    expect(analyze()).toEqual([])
+    await closeRun(run, 'parked')
+    const [file] = readdirSync(run.telemetryRoot)
+    const ledger = join(run.telemetryRoot, file!)
+    const parked = readFileSync(ledger, 'utf8')
+    expect(analyze()).toMatchObject([{ status: 'parked', closings: ['parked'] }])
+
+    expect(await start(run, source, { card: '42' })).toMatchObject({ status: 'resumed' })
+    await reopenRun(run)
+    expect(analyze()).toMatchObject([{ status: 'open', closings: ['parked'], executions: 0 }])
+    const reopened = readFileSync(ledger, 'utf8')
+    expect(reopened.startsWith(parked)).toBe(true)
+    await reopenRun(run)
+    expect(readFileSync(ledger, 'utf8')).toBe(reopened)
+
+    await closeRun(run, 'done')
+    rmSync(run.dir, { recursive: true })
+    expect(analyze()).toMatchObject([
+      { status: 'done', closings: ['parked', 'done'], executions: 0 },
+    ])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 it('#797 AC4: counts overlapping sources once and preserves restart and usage evidence after cleanup', () => {
   const root = mkdtempSync(join(tmpdir(), 'pair-telemetry-analysis-'))
