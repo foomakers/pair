@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { parseWorkflow, type Workflow } from '../grammar'
+import { historicalInstance, readLedger } from '../telemetry/history-format'
 import { configurationRecord, loopMax } from './configuration'
 import { resume, returnedLoop } from './resume'
-import { hashOf, readState, writeAtomic, writeState } from './store'
+import { hashOf, legacyLedgerPath, readState, writeAtomic, writeState } from './store'
 import {
   FROZEN_CONFIGURATION,
   FROZEN_WORKFLOW,
@@ -16,8 +17,30 @@ import {
   TELEMETRY_FILE,
 } from './types'
 
+function legacyArchiveState(run: RunDirectory): string | undefined {
+  try {
+    const ledger = legacyLedgerPath(run)
+    if (ledger === undefined) return undefined
+    const state = JSON.parse(run.files.readFileSync(join(run.dir, STATE_FILE))) as Record<
+      string,
+      unknown
+    > | null
+    if (state === null || typeof state !== 'object' || Array.isArray(state)) return undefined
+    if (state['instanceId'] !== undefined) return undefined
+    const { run: id, sha256 } = readLedger(Buffer.from(run.files.readFileSync(ledger)))
+    if (id !== basename(run.dir)) return undefined
+    return `${JSON.stringify({ ...state, instanceId: historicalInstance(id, 'current', sha256) }, null, 2)}\n`
+  } catch {
+    // Restart also archives unreadable state and telemetry as-is.
+    return undefined
+  }
+}
+
 export async function archive(run: RunDirectory, now: Date): Promise<void> {
   const target = join(run.dir, 'archive', now.toISOString().replace(/[:.]/g, '-'))
+  const state = legacyArchiveState(run)
+  if (state !== undefined)
+    await writeAtomic(run.files, join(run.dir, STATE_FILE), state, { preserveMode: true })
   await run.files.mkdir(target, { recursive: true })
   for (const name of [
     STATE_FILE,
@@ -84,7 +107,7 @@ export async function start(
   source: { readonly text: string; readonly file: string },
   options: StartOptions,
 ): Promise<Started> {
-  // A restart never reads the state it replaces: one this version cannot read is archived like any other.
+  // Restart bypasses resume validation, so unreadable state can still be archived.
   const existing = options.restart === true ? undefined : readState(run)
   if (existing !== undefined) return resume(run, existing, source, options)
   if (options.moreRounds !== undefined)
