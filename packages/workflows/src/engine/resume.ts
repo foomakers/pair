@@ -119,7 +119,7 @@ async function upgradeRun(run: RunDirectory, existing: RunStateFile) {
 }
 
 function writeResumedState(run: RunDirectory, state: RunStateFile) {
-  return writeState(run, run.telemetryRoot === undefined ? state : withRunInstance(state))
+  return writeState(run, run.telemetryRoot === undefined ? state : withRunInstance(state, run))
 }
 
 export function replayFrom(

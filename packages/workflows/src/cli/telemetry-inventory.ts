@@ -45,7 +45,7 @@ export type SourceReport = {
   bytes?: number
 }
 
-function readBounded(path: string, max: number): Buffer {
+export function readBounded(path: string, max: number): Buffer {
   const file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const stat = fstatSync(file)
@@ -114,6 +114,7 @@ function readEntry(entry: AdmZip.IZipEntry, limit: number): Buffer {
 }
 
 function* archive(path: string): Generator<Locator> {
+  const before = lstatSync(path)
   const zip = new AdmZip(readBounded(path, MAX_ZIP_BYTES))
   if (zip.getEntryCount() > MAX_ENTRIES) throw new Error('ZIP entry count exceeds limit')
   const entries = new Map<string, AdmZip.IZipEntry>()
@@ -129,7 +130,17 @@ function* archive(path: string): Generator<Locator> {
     yield {
       source: `${path}!/${name}`,
       path: name,
-      read: () => readEntry(entry, MAX_LEDGER_BYTES),
+      read: () => {
+        const after = lstatSync(path)
+        if (
+          after.dev !== before.dev ||
+          after.ino !== before.ino ||
+          after.mtimeMs !== before.mtimeMs ||
+          after.size !== before.size
+        )
+          throw new Error('ZIP changed during inventory')
+        return readEntry(entry, MAX_LEDGER_BYTES)
+      },
       readState: () => (state === undefined ? undefined : readEntry(state, MAX_STATE_BYTES)),
     }
   }
@@ -251,3 +262,5 @@ export function inventoryHistory(runs: string, sources: readonly string[]) {
   const instances = [...groups(candidates)].map(([key, group]) => reportGroup(key, group))
   return { instances, sources: [...instances.flatMap(instance => instance.sources), ...problems] }
 }
+
+export type HistoryInventory = ReturnType<typeof inventoryHistory>

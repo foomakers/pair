@@ -3,6 +3,7 @@ import { basename, join } from 'node:path'
 import { firstWordBeyond, parseWorkflow, type KindName, type Step, type Workflow } from '../grammar'
 import { MAX_HANDOFF_WORDS, type StepResult } from '../kinds'
 import { migrateTelemetryStatuses } from '../telemetry/legacy-status'
+import { historicalInstance } from '../telemetry/history-format'
 import {
   type EngineOutcome,
   FROZEN_WORKFLOW,
@@ -53,13 +54,28 @@ export async function ensureInstance(
   state: RunStateFile,
 ): Promise<RunStateFile> {
   if (state.instanceId !== undefined) return state
-  const identified = withRunInstance(state)
+  const identified = withRunInstance(state, run)
   await writeState(run, identified)
   return identified
 }
 
-export const withRunInstance = (state: RunStateFile): RunStateFile =>
-  state.instanceId === undefined ? { ...state, instanceId: randomUUID() } : state
+export function withRunInstance(state: RunStateFile, run: RunDirectory): RunStateFile {
+  if (state.instanceId !== undefined) return state
+  const path = join(run.dir, TELEMETRY_FILE)
+  try {
+    if (run.telemetryRoot !== undefined && run.files.existsSync(path)) {
+      const instanceId = historicalInstance(
+        basename(run.dir),
+        'current',
+        hashOf(run.files.readFileSync(path)),
+      )
+      return { ...state, instanceId }
+    }
+  } catch {
+    // Unreadable optional telemetry is reported by the writer when enabled.
+  }
+  return { ...state, instanceId: randomUUID() }
+}
 
 export function readState(run: RunDirectory): RunStateFile | undefined {
   const path = join(run.dir, STATE_FILE)

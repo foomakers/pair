@@ -1,8 +1,7 @@
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import {
   identityOf,
   ensureInstance,
-  hashOf,
   requireState,
   TELEMETRY_FILE,
   writeAtomic,
@@ -18,6 +17,7 @@ import type { EscalationAction, KindName } from '../grammar'
 import type { StepStatus } from '../kinds'
 import type { Diagnosis } from '../diagnosis'
 import { migrateTelemetryStatuses } from './legacy-status'
+import { lineageFile, readLedger, readLineage } from './history-format'
 
 export { TELEMETRY_FILE }
 
@@ -172,31 +172,32 @@ export async function adoptLegacyLedger(run: RunDirectory): Promise<void> {
   if (!run.files.existsSync(source)) return
   const path = fileOf(run)
   const raw = run.files.readFileSync(source)
-  const lines = raw.split('\n').filter(line => line.trim() !== '')
-  if (lines.length === 0 || !lines.every(isTelemetryLine))
-    throw new Error('unreadable legacy workflow ledger')
+  const { bytes, records, sha256 } = readLedger(Buffer.from(raw))
   const current = run.files.existsSync(path) ? run.files.readFileSync(path) : undefined
   if (current !== undefined && !current.startsWith(raw))
     throw new Error('legacy and retained workflow ledgers conflict')
   await run.files.mkdir(run.telemetryRoot, { recursive: true })
   if (current === undefined) await writeAtomic(run.files, path, raw)
-  const metadata = `${path}.legacy.json`
-  if (!run.files.existsSync(metadata))
-    await writeAtomic(
-      run.files,
-      metadata,
-      JSON.stringify({
-        path: source,
-        sha256: hashOf(raw),
-        records: lines.length,
-        bytes: Buffer.byteLength(raw),
-      }) + '\n',
-    )
+  await recordLegacyLineage(run, path, { source, bytes, records, sha256 })
 }
 
-const isTelemetryLine = (line: string) => {
-  const row = JSON.parse(line) as TelemetryRow | null
-  return row !== null && ['step', 'run', 'supervisor'].includes(row.type)
+async function recordLegacyLineage(
+  run: RunDirectory,
+  path: string,
+  evidence: ReturnType<typeof readLineage>['sources'][number],
+) {
+  const ledger = basename(path)
+  const metadata = lineageFile(dirname(path), ledger)
+  const sources = run.files.existsSync(metadata)
+    ? readLineage(run.files.readFileSync(metadata), ledger).sources
+    : []
+  if (sources.some(one => one.source === evidence.source && one.sha256 === evidence.sha256)) return
+  await run.files.mkdir(dirname(metadata), { recursive: true })
+  await writeAtomic(
+    run.files,
+    metadata,
+    JSON.stringify({ ledger, sources: [...sources, evidence] }) + '\n',
+  )
 }
 
 const rawRows = new WeakMap<TelemetryRow, string>()

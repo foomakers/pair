@@ -1,11 +1,48 @@
 import { createHash } from 'node:crypto'
+import { join } from 'node:path'
 
 export const MAX_LEDGER_BYTES = 16 * 1024 * 1024
 export const checksum = (data: Buffer | string) =>
   `sha256:${createHash('sha256').update(data).digest('hex')}`
 
 export const historicalInstance = (run: string, slot: string, sha256: string) =>
-  `legacy-${checksum(JSON.stringify([run, slot, sha256])).slice(7, 47)}`
+  `legacy-${checksum(JSON.stringify([run, slot, sha256])).slice(7, 39)}`
+
+export interface SourceEvidence {
+  source: string
+  sha256: string
+  bytes: number
+  records: number
+}
+
+export const lineageFile = (root: string, ledger: string) =>
+  join(root, 'lineage', `${checksum(ledger).slice(7)}.json`)
+
+export interface LedgerLineage {
+  ledger: string
+  sources: SourceEvidence[]
+}
+
+export function readLineage(text: string, ledger: string): LedgerLineage {
+  const parsed = JSON.parse(text) as Partial<LedgerLineage> | null
+  if (
+    parsed?.ledger !== ledger ||
+    !Array.isArray(parsed.sources) ||
+    !parsed.sources.every(validSource)
+  )
+    throw new Error('invalid retained ledger lineage')
+  return parsed as LedgerLineage
+}
+
+const validSource = (one: SourceEvidence | null) =>
+  one !== null &&
+  typeof one.source === 'string' &&
+  /^sha256:[a-f0-9]{64}$/.test(one.sha256) &&
+  Number.isSafeInteger(one.bytes) &&
+  one.bytes > 0 &&
+  one.bytes <= MAX_LEDGER_BYTES &&
+  Number.isSafeInteger(one.records) &&
+  one.records > 0
 
 export interface HistoricalRow {
   type: 'step' | 'run' | 'supervisor'

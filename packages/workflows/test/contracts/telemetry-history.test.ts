@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import AdmZip from 'adm-zip'
@@ -22,6 +30,13 @@ const row = {
   attempt: 1,
 }
 const ledger = `${JSON.stringify(row)}\n`
+
+const history = (root: string, mode: string, ...args: string[]) =>
+  JSON.parse(
+    execFileSync(process.execPath, [script, 'telemetry', mode, '--working', root, ...args], {
+      encoding: 'utf8',
+    }),
+  )
 
 it('#797 AC3: inventories a ZIP copy, distinct restart, live writer and unreadable ledger without writes', () => {
   const root = mkdtempSync(join(tmpdir(), 'pair-telemetry-history-'))
@@ -54,6 +69,37 @@ it('#797 AC3: inventories a ZIP copy, distinct restart, live writer and unreadab
       ]),
     })
     expect(existsSync(join(root, 'telemetry'))).toBe(false)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('#797 AC3 and AC6: publishes raw history, repairs missing lineage, and verifies bytes and counts', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pair-telemetry-import-'))
+  try {
+    const source = join(root, 'runs', run, 'telemetry.jsonl')
+    mkdirSync(dirname(source), { recursive: true })
+    const closing = { ...row, type: 'run', status: 'parked' }
+    const raw = ` ${ledger}\r\n${JSON.stringify(closing)}\r\n${JSON.stringify({ ...closing, status: 'done' })}`
+    writeFileSync(source, raw)
+    const retained = join(root, 'telemetry')
+    mkdirSync(retained)
+    writeFileSync(join(retained, 'records.jsonl'), 'existing standalone data')
+    expect(history(root, 'import')).toMatchObject({ imported: 1, verified: 1, skipped: 0 })
+    const file = readdirSync(retained).find(name => name.startsWith(`${run}--`))!
+    expect(readFileSync(join(retained, file), 'utf8')).toBe(raw)
+    expect(history(root, 'verify')).toMatchObject({
+      verified: 1,
+      sources: [{ status: 'verified', records: 3, bytes: Buffer.byteLength(raw) }],
+    })
+    rmSync(join(retained, 'lineage'), { recursive: true })
+    expect(history(root, 'verify')).toMatchObject({ verified: 0, skipped: 1 })
+    expect(history(root, 'import')).toMatchObject({ imported: 0, verified: 1, skipped: 0 })
+    expect(history(root, 'import')).toMatchObject({ imported: 0, verified: 1, skipped: 0 })
+    expect(readFileSync(join(retained, 'records.jsonl'), 'utf8')).toBe('existing standalone data')
+    writeFileSync(join(retained, file), 'different data')
+    expect(history(root, 'import')).toMatchObject({ imported: 0, verified: 0, skipped: 1 })
+    expect(readFileSync(join(retained, file), 'utf8')).toBe('different data')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

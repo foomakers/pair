@@ -3,12 +3,13 @@ import { parseArgs } from 'node:util'
 import { diagnosticMain } from '../worktree/session'
 import { loadSessionProjectConfig } from './session-files'
 import { inventoryHistory } from './telemetry-inventory'
+import { reconcileHistory } from './telemetry-import'
 import { resolveWorkingPathOverride } from './working-area'
 
 export function telemetryCommand([mode, ...args]: string[]) {
-  if (mode !== 'inventory')
+  if (mode !== 'inventory' && mode !== 'import' && mode !== 'verify')
     throw new Error(
-      'usage: workflow.mjs telemetry inventory [--working path] [--runs path] [--source directory-or-zip]',
+      'usage: workflow.mjs telemetry inventory|import|verify [--working path] [--runs path] [--source directory-or-zip]',
     )
   const { values } = parseArgs({
     args,
@@ -25,5 +26,6 @@ export function telemetryCommand([mode, ...args]: string[]) {
       : resolve(values.working)
   const runs = values.runs ?? join(working, 'runs')
   const result = inventoryHistory(runs, values.source ?? [])
+  if (mode !== 'inventory') return reconcileHistory(result, join(working, 'telemetry'), runs, mode)
   return { instances: result.instances.length, sources: result.sources }
 }
