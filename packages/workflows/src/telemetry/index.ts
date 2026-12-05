@@ -1,20 +1,25 @@
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import {
   identityOf,
+  legacyLedgerPath,
+  ensureInstance,
+  requireState,
   TELEMETRY_FILE,
   writeAtomic,
   type EngineOutcome,
   type RunDirectory,
+  type RunFiles,
   type RunHost,
   type RunIdentity,
   type RunEndStatus,
   type StepLaunch,
   type FindingCounts,
 } from '../engine'
-import type { EscalationAction, KindName } from '../grammar'
+import { TELEMETRY_DIRECTORY_PATTERN, type EscalationAction, type KindName } from '../grammar'
 import type { StepStatus } from '../kinds'
 import type { Diagnosis } from '../diagnosis'
 import { migrateTelemetryStatuses } from './legacy-status'
+import { lineageFile, readLedger, readLineage } from './history-format'
 
 export { TELEMETRY_FILE }
 
@@ -63,13 +68,15 @@ export const estimated = (sent: string, final: string): Tokens => ({
 
 export type TelemetryHost = RunHost
 
+type LedgerIdentity = Omit<RunIdentity, 'card'> & { card?: string; telemetryDirectory?: string }
+
 export interface EscalationTelemetry {
   readonly status: EngineOutcome['status']
   readonly do: EscalationAction
 }
 
 /** One step execution or loop exhaustion. A re-executed step has one record per execution. */
-export interface StepTelemetry extends RunIdentity {
+export interface StepTelemetry extends LedgerIdentity {
   readonly type: 'step'
   readonly schema: typeof TELEMETRY_SCHEMA
   readonly step: string
@@ -101,7 +108,7 @@ export interface TokenSum extends TokenEntry {
 }
 
 /** The closing record of a run. Its totals count step executions, excluding loop exhaustion records. */
-export interface RunTelemetry extends RunIdentity {
+export interface RunTelemetry extends LedgerIdentity {
   readonly type: 'run'
   readonly schema: typeof TELEMETRY_SCHEMA
   readonly status: RunEndStatus
@@ -112,7 +119,7 @@ export interface RunTelemetry extends RunIdentity {
   readonly steps: number
 }
 
-export interface SupervisorTelemetry extends RunIdentity {
+export interface SupervisorTelemetry extends LedgerIdentity {
   readonly type: 'supervisor'
   readonly schema: typeof TELEMETRY_SCHEMA
   readonly directive?: unknown
@@ -120,7 +127,16 @@ export interface SupervisorTelemetry extends RunIdentity {
   readonly tokens: Tokens
 }
 
-type TelemetryRow = StepTelemetry | SupervisorTelemetry | RunTelemetry
+interface ReopenTelemetry extends LedgerIdentity {
+  readonly type: 'reopen'
+  readonly schema: typeof TELEMETRY_SCHEMA
+  readonly durationMs: 0
+}
+
+type TelemetryRow = StepTelemetry | SupervisorTelemetry | RunTelemetry | ReopenTelemetry
+
+const isUsageRow = (row: TelemetryRow): row is StepTelemetry | SupervisorTelemetry =>
+  row.type === 'step' || row.type === 'supervisor'
 
 /** What a host knows about one step execution or loop exhaustion. */
 export interface StepExecution {
@@ -144,14 +160,110 @@ export interface StepExecution {
   readonly findingCounts?: FindingCounts | undefined
 }
 
-const fileOf = (run: RunDirectory): string => join(run.dir, TELEMETRY_FILE)
+export function retainedLedgerName(run: string, instance: string | undefined): string {
+  if (
+    !/^[\w][\w.-]*$/.test(run) ||
+    instance === undefined ||
+    !/^[\w][\w-]*$/.test(instance) ||
+    instance.includes('--')
+  ) {
+    throw new Error('invalid telemetry run or instance identifier')
+  }
+  return `${run}--${instance}.jsonl`
+}
+
+export const isTelemetryDirectory = (name: string) =>
+  new RegExp(TELEMETRY_DIRECTORY_PATTERN).test(name)
+
+export function retainedDirectory(files: RunFiles, root: string, name: string | undefined) {
+  if (name === undefined) return root
+  if (!isTelemetryDirectory(name)) throw new Error('invalid telemetryDirectory')
+  const path = join(root, name)
+  if (
+    files.realpathSync !== undefined &&
+    files.existsSync(path) &&
+    files.realpathSync(path) !== join(files.realpathSync(root), name)
+  )
+    throw new Error('telemetryDirectory must be a physical child of the telemetry root')
+  return path
+}
+
+function fileOf(run: RunDirectory) {
+  if (run.telemetryRoot === undefined) return join(run.dir, TELEMETRY_FILE)
+  const { telemetryDirectory, instanceId } = requireState(run)
+  return join(
+    retainedDirectory(run.files, run.telemetryRoot, telemetryDirectory),
+    retainedLedgerName(basename(run.dir), instanceId),
+  )
+}
+
+function ledgerIdentity(run: RunDirectory): LedgerIdentity {
+  const { telemetryDirectory } = requireState(run)
+  return { ...identityOf(run), ...(telemetryDirectory !== undefined && { telemetryDirectory }) }
+}
+
+/** Copy once under the owning run lock. The retained byte prefix is evidence for bulk import. */
+export async function adoptLegacyLedger(run: RunDirectory): Promise<void> {
+  if (run.telemetryRoot === undefined) return
+  await ensureInstance(run, requireState(run))
+  const source = legacyLedgerPath(run)
+  if (source === undefined) return
+  const path = fileOf(run)
+  const raw = run.files.readFileSync(source)
+  const { bytes, records, sha256 } = readLedger(Buffer.from(raw))
+  const current = run.files.existsSync(path) ? run.files.readFileSync(path) : undefined
+  if (current !== undefined && !current.startsWith(raw))
+    throw new Error('legacy and retained workflow ledgers conflict')
+  await run.files.mkdir(dirname(path), { recursive: true })
+  if (current === undefined) await writeAtomic(run.files, path, raw)
+  await recordLegacyLineage(run, path, { source, bytes, records, sha256 })
+}
+
+async function recordLegacyLineage(
+  run: RunDirectory,
+  path: string,
+  evidence: ReturnType<typeof readLineage>['sources'][number],
+) {
+  const ledger = basename(path)
+  const metadata = lineageFile(run.telemetryRoot ?? dirname(path), ledger)
+  const sources = run.files.existsSync(metadata)
+    ? readLineage(run.files.readFileSync(metadata), ledger).sources
+    : []
+  if (sources.some(one => one.source === evidence.source && one.sha256 === evidence.sha256)) return
+  await run.files.mkdir(dirname(metadata), { recursive: true })
+  await writeAtomic(
+    run.files,
+    metadata,
+    JSON.stringify({ ledger, sources: [...sources, evidence] }) + '\n',
+  )
+}
+
+const rawRows = new WeakMap<TelemetryRow, string>()
+
+function retainedRows(text: string): TelemetryRow[] {
+  const records = []
+  let bytes = ''
+  for (const chunk of text.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+    bytes += chunk
+    if (chunk.trim() === '') continue
+    const record = JSON.parse(chunk) as TelemetryRow
+    rawRows.set(record, bytes)
+    records.push(record)
+    bytes = ''
+  }
+  const last = records.at(-1)
+  if (last !== undefined && bytes !== '') rawRows.set(last, `${rawRows.get(last) ?? ''}${bytes}`)
+  return records
+}
 
 /** The step records of the run. A closing record is of a run that ended: it goes when the run moves again. */
 function recordsOf(run: RunDirectory): TelemetryRow[] {
   if (!run.files.existsSync(fileOf(run))) return []
-  return migrateTelemetryStatuses(run.files.readFileSync(fileOf(run)))
+  const text = run.files.readFileSync(fileOf(run))
+  if (run.telemetryRoot !== undefined) return retainedRows(text)
+  return migrateTelemetryStatuses(text)
     .split('\n')
-    .filter(line => line !== '')
+    .filter(line => line.trim() !== '')
     .map(line => JSON.parse(line) as TelemetryRow)
     .filter(record => record.type !== 'run' || record.status === 'parked')
 }
@@ -201,15 +313,60 @@ function telemetryLine(record: TelemetryRow): string {
   })
 }
 
-const write = (run: RunDirectory, records: readonly TelemetryRow[]) =>
-  writeAtomic(
-    run.files,
-    fileOf(run),
-    records.map(record => `${telemetryLine(record)}\n`).join(''),
+async function write(run: RunDirectory, records: readonly TelemetryRow[]) {
+  const file = fileOf(run)
+  if (run.telemetryRoot !== undefined) await run.files.mkdir(dirname(file), { recursive: true })
+  await writeRows(run.files, file, records)
+}
+
+function writeRows(files: RunFiles, file: string, records: readonly TelemetryRow[]) {
+  return writeAtomic(
+    files,
+    file,
+    records
+      .map(record => {
+        const raw = rawRows.get(record) ?? telemetryLine(record)
+        return raw.endsWith('\n') ? raw : `${raw}\n`
+      })
+      .join(''),
     {
       preserveMode: true,
     },
   )
+}
+
+export async function recordStandaloneAttempt(
+  files: RunFiles,
+  file: string,
+  identity: Omit<LedgerIdentity, 'card'>,
+  attempt: { number: number; startedAt: Date; status: StepExecution['status']; engine: string },
+) {
+  const records = files.existsSync(file) ? retainedRows(files.readFileSync(file)) : []
+  const steps = records.filter((row): row is StepTelemetry => row.type === 'step')
+  if (steps.some(step => step.attempt === attempt.number)) return
+  const step = stepRecord(identity, {
+    step: {
+      id: 'brainstorm',
+      kind: 'brainstorm',
+      uses: 'pair-process-brainstorm',
+      attempt: attempt.number,
+    },
+    startedAt: attempt.startedAt,
+    durationMs: Math.max(0, Date.now() - attempt.startedAt.getTime()),
+    status: attempt.status,
+    host: 'session',
+    settings: { engine: attempt.engine },
+    tokens: { read: UNKNOWN, cached: UNKNOWN, written: UNKNOWN },
+  })
+  const ending =
+    attempt.status === 'ok' ? 'done' : attempt.status === 'failed' ? 'failed' : 'parked'
+  await files.mkdir(dirname(file), { recursive: true })
+  await writeRows(files, file, [
+    ...records,
+    step,
+    closingRecord(identity, [...steps, step], ending),
+  ])
+}
 
 export async function recordSupervisor(
   run: RunDirectory,
@@ -228,20 +385,20 @@ export async function recordSupervisor(
     {
       type: 'supervisor',
       schema: TELEMETRY_SCHEMA,
-      ...identityOf(run),
+      ...ledgerIdentity(run),
       ...execution,
       directive: safe,
     },
   ])
 }
 
-function stepRecord(run: RunDirectory, execution: StepExecution): StepTelemetry {
+function stepRecord(identity: LedgerIdentity, execution: StepExecution): StepTelemetry {
   const { step, settings, tokens, reason, escalate, diagnosis, findingCounts } = execution
   const isEstimate = Object.values(tokens).some(entry => entry.source === 'estimated')
   return {
     type: 'step',
     schema: TELEMETRY_SCHEMA,
-    ...identityOf(run),
+    ...identity,
     step: step.id,
     kind: step.kind,
     uses: step.uses,
@@ -270,7 +427,7 @@ const attemptKey = (id: string, attempt: number, round?: number) =>
 export async function recordStep(run: RunDirectory, execution: StepExecution): Promise<void> {
   const records = recordsOf(run)
   const steps = records.filter((row): row is StepTelemetry => row.type === 'step')
-  const record = stepRecord(run, execution)
+  const record = stepRecord(ledgerIdentity(run), execution)
   if (record.diagnosis !== undefined) {
     const key = attemptKey(record.step, record.attempt, record.round)
     const existing = steps.find(
@@ -278,7 +435,11 @@ export async function recordStep(run: RunDirectory, execution: StepExecution): P
     )
     if (existing !== undefined) {
       const { escalate } = record
-      if (escalate !== undefined && existing.escalate === undefined)
+      if (
+        escalate !== undefined &&
+        existing.escalate === undefined &&
+        run.telemetryRoot === undefined
+      )
         await write(
           run,
           records.map(row => (row === existing ? { ...row, escalate } : row)),
@@ -319,32 +480,26 @@ export async function recordMissingFaultSteps(
   )
   if (missing.length === 0 && terminal === undefined) return
   const retained = recordsOf(run)
-  if (terminal === 'parked' && missing.length === 0 && retained.at(-1)?.type === 'run') return
+  const last = retained.at(-1)
+  if (missing.length === 0 && last?.type === 'run' && last.status === terminal) return
   const repaired = [
     ...retained,
-    ...missing.map(fault => stepRecord(run, recoveredExecution(fault))),
+    ...missing.map(fault => stepRecord(ledgerIdentity(run), recoveredExecution(fault))),
   ]
   await write(
     run,
     terminal === undefined
       ? repaired
-      : [
-          ...repaired,
-          closingRecord(
-            run,
-            repaired.filter(
-              (row): row is StepTelemetry | SupervisorTelemetry => row.type !== 'run',
-            ),
-            terminal,
-          ),
-        ],
+      : [...repaired, closingRecord(ledgerIdentity(run), repaired.filter(isUsageRow), terminal)],
   )
 }
 
 function sumOf(name: TokenName, steps: readonly (StepTelemetry | SupervisorTelemetry)[]): TokenSum {
-  const known = steps.map(step => step.tokens[name]).filter(entry => entry.value !== null)
+  const known = steps
+    .map(step => step.tokens?.[name] ?? UNKNOWN)
+    .filter(entry => entry.value !== null)
   const unknown = steps
-    .filter(step => step.tokens[name].value === null)
+    .filter(step => (step.tokens?.[name] ?? UNKNOWN).value === null)
     .map(step => (step.type === 'step' ? `${step.step}#${String(step.attempt)}` : 'supervisor'))
   const listed = unknown.length > 0 ? { unknown } : {}
   if (known.length === 0) return { ...UNKNOWN, ...listed }
@@ -361,16 +516,12 @@ export async function closeRun(run: RunDirectory, status: RunTelemetry['status']
   if (status === 'parked' && records.at(-1)?.type === 'run') return
   await write(run, [
     ...records,
-    closingRecord(
-      run,
-      records.filter((row): row is StepTelemetry | SupervisorTelemetry => row.type !== 'run'),
-      status,
-    ),
+    closingRecord(ledgerIdentity(run), records.filter(isUsageRow), status),
   ])
 }
 
 function closingRecord(
-  run: RunDirectory,
+  identity: LedgerIdentity,
   steps: readonly (StepTelemetry | SupervisorTelemetry)[],
   status: RunTelemetry['status'],
 ): RunTelemetry {
@@ -378,7 +529,7 @@ function closingRecord(
   return {
     type: 'run',
     schema: TELEMETRY_SCHEMA,
-    ...identityOf(run),
+    ...identity,
     status,
     durationMs: executions.reduce((sum, step) => sum + step.durationMs, 0),
     tokens: {
@@ -391,15 +542,22 @@ function closingRecord(
 }
 
 /**
- * A launch that writes no telemetry resumes a run an earlier launch closed: its closing record is
- * dropped, so the file never says `failed` (or `done`) for a run that went on without it.
+ * An unmetered resume can supersede an earlier closing without creating a ledger.
  */
 export async function reopenRun(run: RunDirectory): Promise<void> {
-  if (run.files.existsSync(fileOf(run)))
+  if (!run.files.existsSync(fileOf(run))) return
+  const records = recordsOf(run)
+  if (run.telemetryRoot === undefined) {
     await write(
       run,
-      recordsOf(run).map(record =>
-        record.type === 'run' ? { ...record, historical: true } : record,
-      ),
+      records.map(record => (record.type === 'run' ? { ...record, historical: true } : record)),
     )
+    return
+  }
+  const last = records.filter(row => row.type !== 'supervisor').at(-1)
+  if (last?.type !== 'run' || last.historical) return
+  await write(run, [
+    ...records,
+    { type: 'reopen', schema: TELEMETRY_SCHEMA, ...ledgerIdentity(run), durationMs: 0 },
+  ])
 }

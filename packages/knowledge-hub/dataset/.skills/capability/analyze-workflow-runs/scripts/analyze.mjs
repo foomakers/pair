@@ -1,149 +1,88 @@
 #!/usr/bin/env node
 // analyze.mjs — the numbers of pair-capability-analyze-workflow-runs (#697). Same files, same numbers.
-// Usage: node analyze.mjs <cost|time|passes|compare|trend> [--runs <dir>] [--run <id>] [--card <id>]
+// Usage: node analyze.mjs <cost|time|passes|compare|trend> [--working <dir>] [--runs <dir>] [--run <id>] [--card <id>]
 //          [--workflow <name>] [--prices <file.json>] [--by card|workflow]
-// Reads `<runs>/*/telemetry.jsonl` (default `.pair/working/runs`), migrating legacy step statuses. JSON on stdout.
+// Reads retained and legacy workflow instances via the bundled workflow runtime. JSON on stdout.
 // Exit: 0 answered · 2 usage or unreadable input (the cause on stderr, no numbers).
 // Rules: every number carries its `source` (measured | estimated | unknown); a sum with an estimated
 // entry is an estimate; unknown entries are listed, never counted as zero; values of different
 // sources are never compared; cost is never invented — no price row, "not calculated".
 // Prices: `{ "<model>": { "read": n, "cached": n, "written": n } }`, per million tokens, kept by hand.
-// Dependency-free.
-import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { hostname } from 'node:os'
-import { dirname, join } from 'node:path'
+
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const QUESTIONS = ['cost', 'time', 'passes', 'compare', 'trend', 'convergence']
 const TOKENS = ['read', 'cached', 'written']
 const NOT_CALCULATED = 'not calculated'
-/** The record format this script reads (ADR-033). */
-const SCHEMAS = [1, 2]
+const unknown = { value: null, source: 'unknown' }
+const isReconstructed = row => row.reconstructed === true || typeof row.reconstructed === 'string' && row.reconstructed.trim() !== ''
 
-function deadLocalOwner(note) {
-  try {
-    const { pid, host } = JSON.parse(note)
-    if (!Number.isInteger(pid) || pid <= 0 || host !== hostname()) return false
-    process.kill(pid, 0)
-    return false
-  } catch (error) {
-    return error.code === 'ESRCH'
+function token(raw) {
+  return (raw?.source === 'measured' || raw?.source === 'estimated') &&
+    Number.isFinite(raw.value) && raw.value >= 0 ? raw : unknown
+}
+
+function stepOf(row) {
+  return {
+    ...row,
+    status: row.status === 'needs-human' ? 'needs-decision' : row.status,
+    ...(isReconstructed(row) && { reconstructed: true }),
+    tokens: Object.fromEntries(TOKENS.map(name => [name, token(row.tokens?.[name])])),
   }
 }
 
-/** Coordinate with pair run's run-lock.ts before removing a dead owner's lock. */
-function reclaimLock(lock, create) {
-  const seen = readFileSync(lock, 'utf8')
-  if (!deadLocalOwner(seen)) return
-  const guard = `${lock}.reclaim`
-  try {
-    mkdirSync(guard)
-  } catch (error) {
-    if (error.code !== 'EEXIST' || Date.now() - statSync(guard).mtimeMs < 60_000) throw error
-    rmSync(guard, { recursive: true, force: true })
-    mkdirSync(guard)
+function readHistory(options) {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const runtime = ['workflow', 'pair-capability-workflow']
+    .map(skill => resolve(here, '..', '..', skill, 'scripts', 'workflow.mjs'))
+    .find(existsSync)
+  if (runtime === undefined) throw new Error('the installed workflow runtime is missing')
+  const args = ['telemetry', 'read']
+  for (const key of ['working', 'runs', 'run']) {
+    if (options[key] !== undefined) args.push(`--${key}`, options[key])
   }
-  try {
-    if (readFileSync(lock, 'utf8') !== seen) return
-    unlinkSync(lock)
-    create()
-  } finally {
-    rmSync(guard, { recursive: true, force: true })
-  }
+  return JSON.parse(execFileSync(process.execPath, [runtime, ...args], {
+    encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, timeout: 60_000,
+  }))
 }
 
-/** Use the same lock as pair run so migration cannot replace a writer's newer telemetry. */
-function persistMigration(file, original, migrated) {
-  const lock = join(dirname(file), 'run.lock')
-  let ownerFd
-  const create = () => { ownerFd = openSync(lock, 'wx') }
-  try {
-    try {
-      create()
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error
-      reclaimLock(lock, create)
+function summarize({ instance, rows }) {
+  const steps = rows.filter(row => row.type === 'step').map(stepOf)
+  const { run, workflow, card, telemetryDirectory } = steps[0] ?? rows[0]
+  const last = rows.findLast(row => row.type !== 'supervisor')
+  const status = last?.type === 'run' && !last.historical ? last.status : 'open'
+  let segment = []
+  const parks = []
+  const closings = []
+  for (const row of rows) {
+    if (row.type === 'step') segment.push(stepOf(row))
+    if (row.type !== 'run') continue
+    closings.push(row.status)
+    if (row.status === 'parked') {
+      const cause = segment.findLast(step => ['blocked', 'needs-decision', 'exhausted'].includes(step.status) && step.escalate?.do !== 'continue')
+      if (cause) parks.push({ step: cause.step, reason: cause.reason })
     }
-    if (ownerFd === undefined) return
-    writeFileSync(ownerFd, JSON.stringify({ pid: process.pid, host: hostname(), startedAt: new Date().toISOString() }))
-    if (readFileSync(file, 'utf8') !== original) return
-    const temp = `${file}.${randomUUID()}.tmp`
-    try {
-      const mode = statSync(file).mode & 0o777
-      writeFileSync(temp, migrated, { flag: 'wx', mode })
-      chmodSync(temp, mode)
-      renameSync(temp, file)
-    } finally {
-      rmSync(temp, { force: true })
-    }
-  } catch (error) {
-    if (ownerFd !== undefined || error.code !== 'EEXIST') console.error(`analyze: could not migrate ${file}: ${error.message}`)
-  } finally {
-    if (ownerFd !== undefined) {
-      try {
-        closeSync(ownerFd)
-      } finally {
-        rmSync(lock, { force: true })
-      }
-    }
+    segment = []
   }
+  return { run, instance, workflow, card, telemetryDirectory, status, steps, parks, closings, reconstructed: rows.some(isReconstructed) }
 }
 
-function parse(file) {
-  const original = readFileSync(file, 'utf8')
-  const records = []
-  const migrated = original.split('\n').map((line, index) => {
-    if (line === '') return line
-    let record
-    try {
-      record = JSON.parse(line)
-    } catch (error) {
-      throw new Error(`${file}:${index + 1}: ${error.message}`)
-    }
-    if (!SCHEMAS.includes(record.schema)) throw new Error(`${file}:${index + 1}: schema ${record.schema} is not read by this script (reads ${SCHEMAS.join(', ')})`)
-    records.push(record)
-    if (record.type !== 'step' || record.status !== 'needs-human') return line
-    record.status = 'needs-decision'
-    return JSON.stringify(record) + (line.endsWith('\r') ? '\r' : '')
-  }).join('\n')
-  if (migrated !== original) persistMigration(file, original, migrated)
-  return records
-}
-
-/** The runs under `dir` that hold step records, in name order: identity, outcome (`open` when not closed) and steps. */
-export function readRuns(dir, only = {}) {
-  return readdirSync(dir, { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && existsSync(join(dir, entry.name, 'telemetry.jsonl')))
-    .map(entry => entry.name)
-    // A run is named by its directory: `--run` leaves the others unread, so one that cannot be read does not stop it.
-    .filter(name => only.run === undefined || name === only.run)
-    .sort()
-    .flatMap(name => {
-      const records = parse(join(dir, name, 'telemetry.jsonl'))
-      const steps = records.filter(record => record.type === 'step')
-      if (steps.length === 0) return []
-      const { run, workflow, card } = steps[0]
-      const last = records.at(-1)
-      const status = last?.type === 'run' && !last.historical ? last.status : 'open'
-      let segment = []
-      const parks = []
-      for (const record of records) {
-        if (record.type === 'step') segment.push(record)
-        if (record.type === 'run') {
-          if (record.status === 'parked') {
-            const cause = segment.findLast(step => ['blocked', 'needs-decision', 'exhausted'].includes(step.status) && step.escalate?.do !== 'continue')
-            if (cause) parks.push({ step: cause.step, reason: cause.reason })
-          }
-          segment = []
-        }
-      }
-      return [{ run, workflow, card, status, steps, parks }]
-    })
+function selected(instances, only) {
+  return instances.map(summarize)
     .filter(one => ['run', 'card', 'workflow'].every(key => only[key] === undefined || one[key] === only[key]))
 }
 
-const clocked = value => ({ value, source: 'measured' })
+/** Read an explicit legacy run tree without modifying it. */
+export function readRuns(dir, only = {}) {
+  const result = readHistory({ runs: dir, run: only.run })
+  if (result.issues.length) throw new Error(result.issues.join('\n'))
+  return selected(result.instances, only)
+}
+
+const clocked = (value, reconstructed) => ({ value, source: reconstructed ? 'estimated' : 'measured' })
 const at = step => `${step.step}#${step.attempt}`
 const total = values => values.reduce((sum, value) => sum + value, 0)
 
@@ -158,7 +97,7 @@ function sumOf(name, steps) {
 }
 
 const tokensOf = steps => Object.fromEntries(TOKENS.map(name => [name, sumOf(name, steps)]))
-const durationOf = steps => clocked(total(steps.map(step => step.durationMs)))
+const durationOf = steps => clocked(total(steps.map(step => step.durationMs)), steps.some(step => step.reconstructed))
 
 /** Price units (tokens × price per million) of a step: undefined without a price row, with a row missing the price of a known entry, or without any known entry. */
 function unitsOf(step, prices) {
@@ -174,6 +113,7 @@ function unitsOf(step, prices) {
 
 /** A cost with its origin, or "not calculated" as soon as one step has no price. */
 function costOf(steps, prices) {
+  if (steps.length === 0) return NOT_CALCULATED
   const priced = steps.map(step => unitsOf(step, prices))
   if (priced.some(one => one === undefined)) return NOT_CALCULATED
   // A token entry that is unknown is left out of the cost, never counted as zero: the cost says which steps.
@@ -185,7 +125,7 @@ function costOf(steps, prices) {
   }
 }
 
-const identityOf = ({ run, workflow, card, status }) => ({ run, workflow, card, status })
+const identityOf = ({ run, instance, workflow, card, telemetryDirectory, status, reconstructed, closings }) => ({ run, instance, workflow, card, telemetryDirectory, status, reconstructed, closings })
 
 const cost = (runs, { prices }) => ({
   runs: runs.map(one => ({
@@ -197,6 +137,7 @@ const cost = (runs, { prices }) => ({
       engine: step.engine,
       ...(step.model !== undefined && { model: step.model }),
       tokens: step.tokens,
+      ...(step.reconstructed && { reconstructed: true }),
       ...(step.estimate !== undefined && { estimate: step.estimate }),
       cost: costOf([step], prices),
     })),
@@ -213,21 +154,21 @@ function groupBy(steps, key) {
 
 const time = runs => ({
   runs: runs.map(one => {
-    const slowest = one.steps.reduce((slow, step) => (step.durationMs > slow.durationMs ? step : slow))
+    const slowest = one.steps.reduce((slow, step) => (!slow || step.durationMs > slow.durationMs ? step : slow), undefined)
     return {
       ...identityOf(one),
       steps: one.steps.map(step => ({
         step: step.step,
         attempt: step.attempt,
         kind: step.kind,
-        durationMs: clocked(step.durationMs),
+        durationMs: clocked(step.durationMs, step.reconstructed),
       })),
       kinds: groupBy(one.steps, 'kind').map(([kind, steps]) => ({
         kind,
         executions: steps.length,
         durationMs: durationOf(steps),
       })),
-      slowest: { step: slowest.step, attempt: slowest.attempt, durationMs: clocked(slowest.durationMs) },
+      ...(slowest && { slowest: { step: slowest.step, attempt: slowest.attempt, durationMs: clocked(slowest.durationMs, slowest.reconstructed) } }),
       durationMs: durationOf(one.steps),
     }
   }),
@@ -251,12 +192,12 @@ const configurationOf = steps =>
 
 /** The lowest and the highest of one figure across runs — refused when the figures differ in origin or hold unknown entries. */
 function compared(rows, pick) {
-  const figures = rows.map(row => ({ run: row.run, ...pick(row) }))
+  const figures = rows.map(row => ({ run: row.run, instance: row.instance, ...pick(row) }))
   const sources = [...new Set(figures.map(one => (one.unknown === undefined ? one.source : 'unknown')))].sort()
   if (sources.length > 1 || sources[0] === 'unknown') return { refused: sources.join(' against ') }
   const ordered = [...figures].sort((a, b) => a.value - b.value)
   const [lowest, highest] = [ordered[0], ordered.at(-1)]
-  return { source: sources[0], lowest: lowest.run, highest: highest.run, difference: highest.value - lowest.value }
+  return { source: sources[0], lowest: lowest.run, highest: highest.run, lowestInstance: lowest.instance, highestInstance: highest.instance, difference: highest.value - lowest.value }
 }
 
 function compare(runs, { prices, by = 'card' }) {
@@ -269,7 +210,7 @@ function compare(runs, { prices, by = 'card' }) {
     tokens: tokensOf(one.steps),
     cost: costOf(one.steps, prices),
   }))
-  const groups = groupBy(rows, by)
+  const groups = groupBy(rows.filter(row => row[by] !== undefined), by)
   return {
     by,
     groups: groups
@@ -330,7 +271,7 @@ const trend = runs => ({
 })
 
 const convergence = runs => {
-  const cards = runs.flatMap(({ run, card, workflow, steps }) => {
+  const cards = runs.flatMap(({ run, instance, card, workflow, steps }) => {
     const reviews = steps.filter(step => step.kind === 'review' && step.findingCounts)
     if (!reviews.length) return []
     const rounds = reviews.map((step, index) => ({ round: step.round ?? index + 1, ...step.findingCounts }))
@@ -343,7 +284,7 @@ const convergence = runs => {
       return { review, previous, reset, fixed: !reset && between.some(step => step.kind === 'fix') }
     })
     return [{
-      run, card, workflow, rounds,
+      run, instance, card, workflow, rounds,
       loopRounds: reviews.filter(step => step.round != null).length,
       growth: pairs.some(({ review, previous, reset }) => !reset && (review.findingCounts.blockingOpen ?? review.findingCounts.open) > (previous.findingCounts.blockingOpen ?? previous.findingCounts.open)),
       newAfterFix: total(pairs.filter(pair => pair.fixed).map(pair => pair.review.findingCounts.new)),
@@ -377,16 +318,20 @@ function main(argv) {
   const by = arg('--by')
   if (!QUESTIONS.includes(question) || (by !== undefined && by !== 'card' && by !== 'workflow')) {
     console.error(
-      `usage: analyze.mjs <${QUESTIONS.filter(one => one !== 'convergence').join('|')}> (also: convergence) [--runs <dir>] [--run <id>] [--card <id>] [--workflow <name>] [--prices <file.json>] [--by card|workflow]`,
+      `usage: analyze.mjs <${QUESTIONS.filter(one => one !== 'convergence').join('|')}> (also: convergence) [--working <dir>] [--runs <dir>] [--run <id>] [--card <id>] [--workflow <name>] [--prices <file.json>] [--by card|workflow]`,
     )
     return 2
   }
   try {
     const only = { run: arg('--run'), card: arg('--card'), workflow: arg('--workflow') }
-    const runs = readRuns(arg('--runs') ?? '.pair/working/runs', only)
+    const result = readHistory({ working: arg('--working'), runs: arg('--runs'), run: only.run })
+    if (arg('--runs') !== undefined && result.issues.length) throw new Error(result.issues.join('\n'))
+    const runs = selected(result.instances, only)
     const file = arg('--prices')
     const prices = file === undefined ? undefined : JSON.parse(readFileSync(file, 'utf8'))
-    console.log(JSON.stringify(answer(question, runs, { prices, ...(by !== undefined && { by }) }), null, 2))
+    const report = answer(question, runs, { prices, ...(by !== undefined && { by }) })
+    if (result.issues.length) report.notes.push(...result.issues)
+    console.log(JSON.stringify(report, null, 2))
     return 0
   } catch (error) {
     console.error(`analyze: ${error.message}`)

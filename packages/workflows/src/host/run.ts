@@ -116,6 +116,7 @@ export async function runSteps(
   const run = observeRun({
     files: host.files,
     dir,
+    ...(host.telemetryRoot !== undefined && { telemetryRoot: host.telemetryRoot }),
     ...supervisionOf(host),
   })
   const writer = telemetry && telemetryWriter(run, telemetry)

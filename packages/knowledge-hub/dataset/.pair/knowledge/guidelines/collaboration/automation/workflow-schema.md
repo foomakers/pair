@@ -76,6 +76,11 @@ These schemas come from the workflow validator.
       "description": {
         "type": "string"
       },
+      "telemetryDirectory": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$(?![\\s\\S])",
+        "description": "Optional directory name below the working telemetry area."
+      },
       "outputs": {
         "type": "object",
         "required": [

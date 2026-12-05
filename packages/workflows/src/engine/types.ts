@@ -20,10 +20,12 @@ import type { WatchEvent } from './watch'
 export interface RunFiles {
   existsSync(path: string): boolean
   readFileSync(path: string): string
+  readdirSync?(path: string): readonly { name: string; isFile(): boolean }[]
   writeFile(path: string, content: string): Promise<void>
   mkdir(path: string, options?: { recursive?: boolean }): Promise<void>
   rename(from: string, to: string): Promise<void>
   statSync?(path: string): { mode: number }
+  realpathSync?(path: string): string
   chmod?(path: string, mode: number): Promise<void>
   unlink?(path: string): Promise<void>
 }
@@ -32,6 +34,8 @@ export interface RunFiles {
 export interface RunDirectory {
   readonly files: RunFiles
   readonly dir: string
+  /** Standalone ledger directory resolved by the host. */
+  readonly telemetryRoot?: string
   /** Observes explicit escalation and loop exhaustion after the engine saves the outcome. */
   readonly observeOutcome?: (outcome: EngineOutcome) => void
   readonly evaluateUntil?: UntilEvaluator
@@ -152,6 +156,7 @@ export interface RunStateFile {
   readonly cardLabels?: readonly string[]
   /** Allocated before the first escalation comment and preserved on resume. */
   readonly instanceId?: string
+  readonly telemetryDirectory?: string
   /** Present when the run froze a configuration; `override` is the `--config-override` applied, as given. */
   readonly configuration?: { readonly hash: string; readonly override?: unknown } | undefined
   readonly steps: Readonly<Record<string, StepRecord>>

@@ -6,7 +6,7 @@ import type { EngineSkillFiles } from './engine-skill-probe'
 
 export const readText = (file: string): string => readFileSync(file, 'utf8')
 
-export const sessionFiles: RunFiles & EngineSkillFiles = {
+export const sessionFiles = {
   existsSync,
   readFileSync: readText,
   readFileBytesSync: path => readFileSync(path),
@@ -20,7 +20,7 @@ export const sessionFiles: RunFiles & EngineSkillFiles = {
   rename,
   unlink,
   writeFile,
-}
+} satisfies RunFiles & EngineSkillFiles
 
 export function isFile(file: string): boolean {
   try {

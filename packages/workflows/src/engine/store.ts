@@ -3,6 +3,7 @@ import { basename, join } from 'node:path'
 import { firstWordBeyond, parseWorkflow, type KindName, type Step, type Workflow } from '../grammar'
 import { MAX_HANDOFF_WORDS, type StepResult } from '../kinds'
 import { migrateTelemetryStatuses } from '../telemetry/legacy-status'
+import { historicalInstance, isLegacyLedgerName } from '../telemetry/history-format'
 import {
   type EngineOutcome,
   FROZEN_WORKFLOW,
@@ -47,6 +48,45 @@ export const writeState = (run: RunDirectory, state: RunStateFile): Promise<void
   writeAtomic(run.files, join(run.dir, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`, {
     preserveMode: true,
   })
+
+export async function ensureInstance(
+  run: RunDirectory,
+  state: RunStateFile,
+): Promise<RunStateFile> {
+  if (state.instanceId !== undefined) return state
+  const identified = withRunInstance(state, run)
+  await writeState(run, identified)
+  return identified
+}
+
+export function withRunInstance(state: RunStateFile, run: RunDirectory): RunStateFile {
+  if (state.instanceId !== undefined) return state
+  try {
+    const path = run.telemetryRoot === undefined ? undefined : legacyLedgerPath(run)
+    if (path !== undefined) {
+      const instanceId = historicalInstance(
+        basename(run.dir),
+        'current',
+        hashOf(run.files.readFileSync(path)),
+      )
+      return { ...state, instanceId }
+    }
+  } catch {
+    // Unreadable optional telemetry is reported by the writer when enabled.
+  }
+  return { ...state, instanceId: randomUUID() }
+}
+
+export function legacyLedgerPath(run: RunDirectory) {
+  const canonical = join(run.dir, TELEMETRY_FILE)
+  if (run.files.existsSync(canonical)) return canonical
+  const candidates =
+    run.files
+      .readdirSync?.(run.dir)
+      .filter(entry => entry.isFile() && isLegacyLedgerName(entry.name)) ?? []
+  if (candidates.length > 1) throw new Error('multiple legacy ledgers for one active run')
+  return candidates[0] === undefined ? undefined : join(run.dir, candidates[0].name)
+}
 
 export function readState(run: RunDirectory): RunStateFile | undefined {
   const path = join(run.dir, STATE_FILE)
@@ -132,11 +172,9 @@ export async function escalationCommentTarget(
   run: RunDirectory,
   { id, round, status }: EngineOutcome,
 ): Promise<{ card: string; marker: string }> {
-  const state = requireState(run)
-  const instanceId = state.instanceId ?? randomUUID()
-  if (state.instanceId === undefined) await writeState(run, { ...state, instanceId })
+  const { card, instanceId } = await ensureInstance(run, requireState(run))
   const key = hashOf(JSON.stringify([instanceId, id, round, status]))
-  return { card: state.card, marker: `<!-- pair:workflow-escalation ${key} -->` }
+  return { card, marker: `<!-- pair:workflow-escalation ${key} -->` }
 }
 
 /** The frozen copy, parsed. It was valid when `start` froze it. */

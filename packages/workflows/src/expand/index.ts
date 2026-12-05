@@ -26,9 +26,19 @@ export function expandedWorkflowSource(workflow: Workflow, source: WorkflowSourc
         { ...step, ...(children && { steps: entries(children) }) },
       ]),
     )
-  const { version, name, description, aliases, select, assign, steps } = workflow
+  const { version, name, description, aliases, select, assign, telemetryDirectory, steps } =
+    workflow
   const text = JSON.stringify(
-    { version, name, description, aliases, select, assign, steps: entries(steps) },
+    {
+      version,
+      name,
+      description,
+      aliases,
+      select,
+      assign,
+      telemetryDirectory,
+      steps: entries(steps),
+    },
     null,
     2,
   )

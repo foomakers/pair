@@ -27,6 +27,7 @@ import {
   REGISTRY,
   run,
   runDir,
+  runLedger,
   states,
   success,
   write,
@@ -957,7 +958,7 @@ steps:
     )
     expect(states()['implement']).toBe('ok')
     const records = fs
-      .readFileSync(join(runDir(), 'telemetry.jsonl'))
+      .readFileSync(runLedger())
       .trim()
       .split('\n')
       .map(line => JSON.parse(line))
@@ -1015,7 +1016,7 @@ steps:
     expect(supervisorCalls).toBe(2)
     expect(states()['implement']).toBe('ok')
     const records = fs
-      .readFileSync(join(runDir(), 'telemetry.jsonl'))
+      .readFileSync(runLedger())
       .trim()
       .split('\n')
       .map(line => JSON.parse(line))
@@ -1070,7 +1071,7 @@ steps:
       },
     )
     expect(states()['implement']).toBe('ok')
-    const text = fs.readFileSync(join(runDir(), 'telemetry.jsonl'))
+    const text = fs.readFileSync(runLedger())
     const records = text
       .trim()
       .split('\n')
@@ -1857,7 +1858,7 @@ it('#704 F8: telemetry keeps the watchdog limit and redacts stderr (AC-4)', asyn
   expect(
     await run(['quick'], OK, { telemetry: true, iterationTimeout: '1' }, { runIteration }),
   ).toBe(0)
-  const [step] = fs.readFileSync(join(runDir(), 'telemetry.jsonl')).trim().split('\n')
+  const [step] = fs.readFileSync(runLedger()).trim().split('\n')
   expect(JSON.parse(step!)).toMatchObject({
     step: 'implement',
     attempt: 1,
@@ -1877,9 +1878,9 @@ it.each(['saved origin', 'legacy origin', 'telemetry originally off', 'existing 
       'version: 1\nname: quick\nsteps:\n  draft: { kind: generic, skill: pair-process-implement, retries: 0, escalate: { blocked: continue } }\n',
     )
     const skills = { 'pair-process-implement': () => undefined }
-    const ledger = join(runDir(), 'telemetry.jsonl')
+    const ledger = () => runLedger()
     const path = join(runDir(), 'state.json')
-    const read = () => JSON.parse(fs.readFileSync(ledger).split('\n')[0]!)
+    const read = () => JSON.parse(fs.readFileSync(ledger()).split('\n')[0]!)
     expect(
       await run(['quick'], skills, {
         telemetry: variant !== 'telemetry originally off',
@@ -1888,7 +1889,7 @@ it.each(['saved origin', 'legacy origin', 'telemetry originally off', 'existing 
     ).toBe(0)
     if (variant !== 'telemetry originally off') {
       expect(read()).not.toHaveProperty('model')
-      if (variant !== 'existing row') await fs.unlink(ledger)
+      if (variant !== 'existing row') await fs.unlink(ledger())
     }
     if (variant === 'legacy origin') {
       const state = JSON.parse(fs.readFileSync(path))
@@ -1921,9 +1922,9 @@ it.each([
     )
     const options = { telemetry: true, config: 'quick', approveProjectTrust: true }
     const skills = { 'pair-process-implement': () => undefined }
-    const ledger = join(runDir(), 'telemetry.jsonl')
-    const read = () => JSON.parse(fs.readFileSync(ledger).split('\n')[0]!)
     expect(await run(['quick'], skills, options)).toBe(0)
+    const ledger = runLedger()
+    const read = () => JSON.parse(fs.readFileSync(ledger).split('\n')[0]!)
     const live = read()
     await fs.unlink(ledger)
     const launches = launched.length
@@ -1970,7 +1971,7 @@ it('#704 AC-4: quick retries a killed agent and records both diagnoses', async (
       { attempt: 2, ...diagnosis },
     ],
   })
-  const telemetry = fs.readFileSync(join(runDir(), 'telemetry.jsonl')).trim().split('\n')
+  const telemetry = fs.readFileSync(runLedger()).trim().split('\n')
   const safeDiagnosis = { ...diagnosis, stderrTail: Array.from({ length: 20 }, () => '[redacted]') }
   expect(telemetry.slice(0, 2).map(line => JSON.parse(line))).toEqual([
     expect.objectContaining({ step: 'implement', attempt: 1, diagnosis: safeDiagnosis }),
@@ -1988,6 +1989,22 @@ it('#704 AC-4: quick retries a killed agent and records both diagnoses', async (
 })
 
 describe('telemetry, switched by flag (US-697 AC-5)', () => {
+  it('#797 AC1–AC2: retains CLI ledgers in the configured working area after restart and cleanup', async () => {
+    write('pair.config.json', JSON.stringify({ working_path: 'scratch' }))
+    const root = join(project, 'scratch/telemetry')
+    expect(await run(['quick'], OK, { telemetry: false })).toBe(0)
+    expect(fs.existsSync(root)).toBe(false)
+    expect(await run(['quick'], OK, { telemetry: true, restart: true })).toBe(0)
+    const [first] = fs.readdirSync(root).map(entry => entry.name)
+    expect(first).toMatch(/^quick-627--.+\.jsonl$/)
+    expect(await run(['quick'], OK, { telemetry: true, restart: true })).toBe(0)
+    expect(fs.readdirSync(root)).toHaveLength(2)
+    fs.rmSync(runDir(), { recursive: true, force: true })
+    expect(
+      JSON.parse(fs.readFileSync(join(root, first!)).trimEnd().split('\n').at(-1)!).status,
+    ).toBe('done')
+  })
+
   it('#728 AC-3 F5: preserves state and telemetry modes under umask 077', async () => {
     const dir = disk.mkdtempSync(join(tmpdir(), 'pair-legacy-run-'))
     const text = `version: 1
@@ -2219,7 +2236,7 @@ describe('#740 supervisor watch mode', () => {
       },
     )
     const rows = fs
-      .readFileSync(join(runDir(), 'telemetry.jsonl'))
+      .readFileSync(runLedger())
       .trim()
       .split('\n')
       .map(line => JSON.parse(line) as { type: string })
