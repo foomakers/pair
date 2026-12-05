@@ -1,15 +1,17 @@
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { diagnosticMain } from '../worktree/session'
 import { loadSessionProjectConfig } from './session-files'
 import { inventoryHistory } from './telemetry-inventory'
 import { reconcileHistory } from './telemetry-import'
-import { resolveWorkingPathOverride } from './working-area'
+import { readHistory } from './telemetry-read'
+import { DEFAULT_WORKING_PATH, resolveWorkingPathOverride } from './working-area'
 
 export function telemetryCommand([mode, ...args]: string[]) {
-  if (mode !== 'inventory' && mode !== 'import' && mode !== 'verify')
+  if (mode !== 'inventory' && mode !== 'import' && mode !== 'verify' && mode !== 'read')
     throw new Error(
-      'usage: workflow.mjs telemetry inventory|import|verify [--working path] [--runs path] [--source directory-or-zip]',
+      'usage: workflow.mjs telemetry inventory|import|verify|read [--working path] [--runs path] [--source directory-or-zip]',
     )
   const { values } = parseArgs({
     args,
@@ -17,15 +19,29 @@ export function telemetryCommand([mode, ...args]: string[]) {
       working: { type: 'string' },
       runs: { type: 'string' },
       source: { type: 'string', multiple: true },
+      run: { type: 'string' },
     },
   })
+  const { runs, retained, sources } = historyPaths(values)
+  const result = inventoryHistory(runs, sources)
+  if (mode === 'read')
+    return readHistory(result, values.runs === undefined ? retained : undefined, values.run)
+  if (mode !== 'inventory') return reconcileHistory(result, retained, runs, mode)
+  return { instances: result.instances.length, sources: result.sources }
+}
+
+function historyPaths(values: { working?: string; runs?: string; source?: string[] }) {
   const main = diagnosticMain(process.cwd())
   const working =
     values.working === undefined
       ? resolve(main, resolveWorkingPathOverride(loadSessionProjectConfig(main)))
       : resolve(values.working)
   const runs = values.runs ?? join(working, 'runs')
-  const result = inventoryHistory(runs, values.source ?? [])
-  if (mode !== 'inventory') return reconcileHistory(result, join(working, 'telemetry'), runs, mode)
-  return { instances: result.instances.length, sources: result.sources }
+  if (values.runs !== undefined && !existsSync(runs))
+    throw new Error(`runs directory not found: ${runs}`)
+  const defaultRuns = join(main, DEFAULT_WORKING_PATH, 'runs')
+  const sources = [...(values.source ?? [])]
+  if (values.working === undefined && values.runs === undefined && existsSync(defaultRuns))
+    sources.push(defaultRuns)
+  return { runs, retained: join(working, 'telemetry'), sources }
 }
