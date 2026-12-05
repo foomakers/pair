@@ -43,7 +43,7 @@ From the main checkout:
 node <this skill dir>/scripts/analyze.mjs <question> [--working <dir>] [--runs <dir>] [--run <id>] [--card <id>] [--workflow <name>] [--prices <file.json>] [--by card|workflow]
 ```
 
-`--runs <dir>` restricts analysis to a legacy runs directory. `--working <dir>` reads both stores within another working area. On exit 2, report the cause printed on stderr. If a valid selection has no telemetry, report the empty result and how to enable recording.
+`--runs <dir>` restricts analysis to a legacy runs directory. `--working <dir>` reads both stores within another working area. The reader discovers retained ledgers in the flat directory and its configured children. Use `--workflow brainstorm` for free themes and `--card <id>` for card-associated history. On exit 2, report the cause printed on stderr. If a valid selection has no telemetry, report the empty result and how to enable recording.
 
 ### Step 2: Present the numbers with their origin
 

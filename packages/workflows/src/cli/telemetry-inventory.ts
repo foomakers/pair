@@ -11,9 +11,13 @@ import {
 import { basename, join, resolve, sep } from 'node:path'
 import AdmZip from 'adm-zip'
 import { retainedLedgerName } from '../telemetry'
-import { historicalInstance, MAX_LEDGER_BYTES, readLedger } from '../telemetry/history-format'
+import {
+  historicalInstance,
+  isLegacyLedgerName,
+  MAX_LEDGER_BYTES,
+  readLedger,
+} from '../telemetry/history-format'
 
-const LEDGER = 'telemetry.jsonl'
 const STATE = 'state.json'
 const MAX_ZIP_BYTES = 300 * 1024 * 1024
 const MAX_ENTRIES = 30_000
@@ -74,7 +78,7 @@ function* tree(dir: string, depth = 0, budget = { seen: 0 }): Generator<Locator>
     if (++budget.seen > MAX_ENTRIES) throw new Error('directory entry count exceeds limit')
     const path = join(dir, entry.name)
     if (entry.isDirectory()) yield* tree(path, depth + 1, budget)
-    else if (entry.name === LEDGER) {
+    else if (isLegacyLedgerName(entry.name)) {
       const state = join(dir, STATE)
       yield {
         source: path,
@@ -120,13 +124,13 @@ function* archive(path: string): Generator<Locator> {
   const entries = new Map<string, AdmZip.IZipEntry>()
   for (const entry of zip.getEntries()) {
     const name = entry.rawEntryName.toString('utf8')
-    if (![LEDGER, STATE].includes(basename(name))) continue
+    if (basename(name) !== STATE && !isLegacyLedgerName(basename(name))) continue
     if (!safeZipName(name) || entries.has(name)) throw new Error('invalid or duplicate ZIP path')
     entries.set(name, entry)
   }
   for (const [name, entry] of entries) {
-    if (basename(name) !== LEDGER) continue
-    const state = entries.get(`${name.slice(0, -LEDGER.length)}${STATE}`)
+    if (!isLegacyLedgerName(basename(name))) continue
+    const state = entries.get(`${name.slice(0, name.lastIndexOf('/') + 1)}${STATE}`)
     yield {
       source: `${path}!/${name}`,
       path: name,

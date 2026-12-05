@@ -18,6 +18,7 @@ const QUESTIONS = ['cost', 'time', 'passes', 'compare', 'trend', 'convergence']
 const TOKENS = ['read', 'cached', 'written']
 const NOT_CALCULATED = 'not calculated'
 const unknown = { value: null, source: 'unknown' }
+const isReconstructed = row => row.reconstructed === true || typeof row.reconstructed === 'string' && row.reconstructed.trim() !== ''
 
 function token(raw) {
   return (raw?.source === 'measured' || raw?.source === 'estimated') &&
@@ -28,6 +29,7 @@ function stepOf(row) {
   return {
     ...row,
     status: row.status === 'needs-human' ? 'needs-decision' : row.status,
+    ...(isReconstructed(row) && { reconstructed: true }),
     tokens: Object.fromEntries(TOKENS.map(name => [name, token(row.tokens?.[name])])),
   }
 }
@@ -49,7 +51,7 @@ function readHistory(options) {
 
 function summarize({ instance, rows }) {
   const steps = rows.filter(row => row.type === 'step').map(stepOf)
-  const { run, workflow, card } = steps[0] ?? rows[0]
+  const { run, workflow, card, telemetryDirectory } = steps[0] ?? rows[0]
   const last = rows.findLast(row => row.type !== 'supervisor')
   const status = last?.type === 'run' && !last.historical ? last.status : 'open'
   let segment = []
@@ -65,7 +67,7 @@ function summarize({ instance, rows }) {
     }
     segment = []
   }
-  return { run, instance, workflow, card, status, steps, parks, closings, reconstructed: rows.some(row => row.reconstructed === true) }
+  return { run, instance, workflow, card, telemetryDirectory, status, steps, parks, closings, reconstructed: rows.some(isReconstructed) }
 }
 
 function selected(instances, only) {
@@ -123,7 +125,7 @@ function costOf(steps, prices) {
   }
 }
 
-const identityOf = ({ run, instance, workflow, card, status, reconstructed, closings }) => ({ run, instance, workflow, card, status, reconstructed, closings })
+const identityOf = ({ run, instance, workflow, card, telemetryDirectory, status, reconstructed, closings }) => ({ run, instance, workflow, card, telemetryDirectory, status, reconstructed, closings })
 
 const cost = (runs, { prices }) => ({
   runs: runs.map(one => ({
@@ -208,7 +210,7 @@ function compare(runs, { prices, by = 'card' }) {
     tokens: tokensOf(one.steps),
     cost: costOf(one.steps, prices),
   }))
-  const groups = groupBy(rows, by)
+  const groups = groupBy(rows.filter(row => row[by] !== undefined), by)
   return {
     by,
     groups: groups

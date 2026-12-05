@@ -25,7 +25,7 @@ Both subdirectories are created **on demand** by the skill that first needs them
 
 ## Workflow telemetry and parking
 
-Enabled workflow instances retain their ledgers in `<working_path>/telemetry/`. Source lineage sits beside the ledgers under `telemetry/lineage/`. The retained store shares the working area with standalone telemetry and survives execution cleanup.
+Enabled workflow instances retain their ledgers in `<working_path>/telemetry/` or in a single workflow-configured child directory. Source lineage sits under `telemetry/lineage/`. Free-theme brainstorming uses `telemetry/brainstorming/` and keeps its Markdown handoff in its existing location. The retained store shares the working area with standalone telemetry and survives execution cleanup.
 
 Keep the full working-area backup outside the source tree. Put verified closed-card execution archives in `<working_path>/.parking/` and keep open-card execution directories available for resume. Follow the [workflow migration and parking procedure](automation/workflow-telemetry.md#migrate-and-verify-history).
 

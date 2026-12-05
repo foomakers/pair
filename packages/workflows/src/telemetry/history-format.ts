@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 
 export const MAX_LEDGER_BYTES = 16 * 1024 * 1024
+export const isLegacyLedgerName = (name: string) => /^telemetry[\w.-]*\.jsonl$/.test(name)
 export const checksum = (data: Buffer | string) =>
   `sha256:${createHash('sha256').update(data).digest('hex')}`
 
@@ -49,23 +50,25 @@ export interface HistoricalRow {
   schema: 1 | 2
   run: string
   workflow: string
-  card: string
+  card?: string
+  telemetryDirectory?: string
   status?: string
   durationMs: number
   step?: string
-  reconstructed?: boolean
+  reconstructed?: boolean | string
 }
 
-function readRow(line: string, index: number): HistoricalRow {
+function readRow(line: string, index: number, cardless: boolean): HistoricalRow {
   const row = JSON.parse(line) as Partial<HistoricalRow> | null
-  if (row === null || !hasRowIdentity(row) || !hasRowOutcome(row))
+  if (row === null || !hasRowIdentity(row, cardless) || !hasRowOutcome(row))
     throw new Error(`invalid telemetry record at line ${index + 1}`)
   return row as HistoricalRow
 }
 
-const hasRowIdentity = (row: Partial<HistoricalRow>) =>
+const hasRowIdentity = (row: Partial<HistoricalRow>, cardless: boolean) =>
   (row.schema === 1 || row.schema === 2) &&
-  [row.run, row.workflow, row.card].every(value => typeof value === 'string' && value !== '')
+  [row.run, row.workflow].every(value => typeof value === 'string' && value !== '') &&
+  ((cardless && row.card === undefined) || (typeof row.card === 'string' && row.card.trim() !== ''))
 
 const hasRowOutcome = (row: Partial<HistoricalRow>) =>
   typeof row.durationMs === 'number' &&
@@ -75,10 +78,12 @@ const hasRowOutcome = (row: Partial<HistoricalRow>) =>
   (row.type !== 'step' || typeof row.step === 'string') &&
   (row.type === 'supervisor' || typeof row.status === 'string')
 
-export function readLedger(data: Buffer) {
+export function readLedger(data: Buffer, cardless = false) {
   if (data.length === 0 || data.length > MAX_LEDGER_BYTES) throw new Error('invalid ledger size')
   const lines = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data).split('\n')
-  const rows = lines.flatMap((line, index) => (line.trim() === '' ? [] : [readRow(line, index)]))
+  const rows = lines.flatMap((line, index) =>
+    line.trim() === '' ? [] : [readRow(line, index, cardless)],
+  )
   const first = rows[0]
   if (first === undefined || rows.some(row => row.run !== first.run || row.card !== first.card))
     throw new Error('ledger has missing or inconsistent run identity')

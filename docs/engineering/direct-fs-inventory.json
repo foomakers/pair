@@ -2412,7 +2412,7 @@
     },
     {
       "path": "packages/workflows/src/cli/telemetry-import.ts",
-      "hash": "66a38af89ebe60e780fedc57b30bfe1eb1007533a4134a9a6963eb59097df7e6",
+      "hash": "dd1b136c0aea3e9fbb2bbe2a403bcbe0260fef41206db343221bfa75d42ccce9",
       "dependencies": [
         {
           "form": "import",
@@ -2436,7 +2436,7 @@
     },
     {
       "path": "packages/workflows/src/cli/telemetry-inventory.ts",
-      "hash": "444e8acf9f107d4a2b3bfa738edc31ce541481d7a6ca41c1e57db35c894f34f3",
+      "hash": "e0de7ba3eb987ed7c9cec3f4856c4d85c55a8c38790e041dd86fa92289943b35",
       "dependencies": [
         {
           "form": "import",
@@ -2597,24 +2597,24 @@
     },
     {
       "path": "packages/workflows/test/contracts/telemetry-analysis.test.ts",
-      "hash": "4531de66656ea27503ea46038142d89a196a2e3bdce7dc6a62aff2103f4a3ae9",
+      "hash": "24a69d6c95f9d58dde80149581c4128d9dc7f7dac4bd04b9b2286de39a92ab03",
       "dependencies": [
         {
           "form": "import",
           "specifier": "node:fs",
-          "line": 2
+          "line": 3
         }
       ],
       "disposition": "os-guarantee",
       "producer": "packages/workflows/test/contracts/telemetry-analysis.test.ts",
-      "observedOperations": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
+      "observedOperations": ["mkdirSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
       "reason": "Runs the shipped analyzer against real fixture files before and after execution cleanup.",
       "decision": "Preserve real filesystem and process boundaries for analysis parity.",
       "testCategory": "real-process"
     },
     {
       "path": "packages/workflows/test/contracts/telemetry-history.test.ts",
-      "hash": "9dc1331fd09195089fd29bae113095cb90ec3acd31f2a6408ae2191c855108d9",
+      "hash": "f1f6364fac3d1d0a0d5e3b166f4457d132814dd7346379c500110df7f1f04155",
       "dependencies": [
         {
           "form": "import",

@@ -40,11 +40,13 @@ export function initialState(
   telemetryRoot?: string,
 ): RunStateFile {
   const { configuration } = options
+  const { telemetryDirectory } = workflow
   return {
     schemaVersion: STATE_SCHEMA_VERSION,
     workflow: { name: workflow.name, hash: hashOf(text) },
     card: options.card,
     ...(telemetryRoot !== undefined && { instanceId: randomUUID() }),
+    ...(telemetryDirectory !== undefined && { telemetryDirectory }),
     ...(options.cardLabels !== undefined && { cardLabels: options.cardLabels }),
     ...(configuration !== undefined && { configuration: configurationRecord(configuration) }),
     steps: Object.fromEntries(

@@ -28,9 +28,9 @@ function publish(file: string, contents: string | Buffer, replace = false) {
   }
 }
 
-export function readEvidence(path: string) {
+export function readEvidence(path: string, root = dirname(path)) {
   const ledger = basename(path)
-  const metadata = lineageFile(dirname(path), ledger)
+  const metadata = lineageFile(root, ledger)
   return existsSync(metadata)
     ? readLineage(readBounded(metadata, MAX_LEDGER_BYTES).toString('utf8'), ledger).sources
     : []

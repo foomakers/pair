@@ -16,6 +16,7 @@ export {
   hasLegacyRunTelemetry,
   hashOf,
   identityOf,
+  legacyLedgerPath,
   migrateRunTelemetry,
   requireState,
   writeAtomic,

@@ -14,6 +14,10 @@ Each enabled run instance writes JSON lines to `<working_path>/telemetry/<run-id
 
 Resume keeps the persisted instance ID and writes to the same ledger. Restart creates a new instance and keeps the previous ledger available. The session host restarts through `workflow.mjs start <workflow> --card <id> --engine <engine> --restart` after releasing the prior lease with `stop`.
 
+Workflows may set `telemetryDirectory` to one safe directory name. The host freezes that value on start and writes under `telemetry/<telemetryDirectory>/` on the first enabled record. Rows include the configured value. Standard card runs and the shipped `discovery` workflow use the flat layout by default.
+
+The standalone brainstorming skill can enable recording for a free theme. Its runtime stores `brainstorm-<theme-slug>--<instance-id>.jsonl` under `telemetry/brainstorming/`. These entries identify `brainstorm` as the workflow and omit card attribution. The existing Markdown handoff remains in its regular location.
+
 ### One record per execution of a step
 
 A step that runs again (a resume after a failure) has one record per execution. A card held before the step starts produces no step record or attempt increment.
@@ -75,7 +79,7 @@ No cost in currency is stored in a record.
 
 ## Reading the runs
 
-The skill `/pair-capability-analyze-workflow-runs` reports cost, time, passes, comparisons and trends. It reads retained ledgers and available legacy history together. Use `--runs <dir>` to restrict analysis to a legacy tree or `--working <dir>` to analyze a different working area. Legacy statuses and missing token measurements are normalized in memory. Reports identify restarts and reconstructed history separately.
+The skill `/pair-capability-analyze-workflow-runs` reports cost, time, passes, comparisons and trends. It reads flat and configured retained ledgers alongside available legacy history. Use `--card <id>` for card-associated history or `--workflow brainstorm` for free-theme brainstorming. Use `--runs <dir>` to restrict analysis to a legacy tree or `--working <dir>` to analyze a different working area. Legacy statuses and missing token measurements are normalized in memory. Reports identify restarts and reconstructed history separately.
 
 Cost needs a price table, kept by hand: per million tokens, per model.
 

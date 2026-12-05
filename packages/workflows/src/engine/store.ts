@@ -3,7 +3,7 @@ import { basename, join } from 'node:path'
 import { firstWordBeyond, parseWorkflow, type KindName, type Step, type Workflow } from '../grammar'
 import { MAX_HANDOFF_WORDS, type StepResult } from '../kinds'
 import { migrateTelemetryStatuses } from '../telemetry/legacy-status'
-import { historicalInstance } from '../telemetry/history-format'
+import { historicalInstance, isLegacyLedgerName } from '../telemetry/history-format'
 import {
   type EngineOutcome,
   FROZEN_WORKFLOW,
@@ -61,9 +61,9 @@ export async function ensureInstance(
 
 export function withRunInstance(state: RunStateFile, run: RunDirectory): RunStateFile {
   if (state.instanceId !== undefined) return state
-  const path = join(run.dir, TELEMETRY_FILE)
   try {
-    if (run.telemetryRoot !== undefined && run.files.existsSync(path)) {
+    const path = run.telemetryRoot === undefined ? undefined : legacyLedgerPath(run)
+    if (path !== undefined) {
       const instanceId = historicalInstance(
         basename(run.dir),
         'current',
@@ -75,6 +75,17 @@ export function withRunInstance(state: RunStateFile, run: RunDirectory): RunStat
     // Unreadable optional telemetry is reported by the writer when enabled.
   }
   return { ...state, instanceId: randomUUID() }
+}
+
+export function legacyLedgerPath(run: RunDirectory) {
+  const canonical = join(run.dir, TELEMETRY_FILE)
+  if (run.files.existsSync(canonical)) return canonical
+  const candidates =
+    run.files
+      .readdirSync?.(run.dir)
+      .filter(entry => entry.isFile() && isLegacyLedgerName(entry.name)) ?? []
+  if (candidates.length > 1) throw new Error('multiple legacy ledgers for one active run')
+  return candidates[0] === undefined ? undefined : join(run.dir, candidates[0].name)
 }
 
 export function readState(run: RunDirectory): RunStateFile | undefined {

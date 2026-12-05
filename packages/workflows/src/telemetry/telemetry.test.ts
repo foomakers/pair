@@ -1,4 +1,5 @@
 import {
+  adoptLegacyLedger,
   closeRun,
   estimated,
   measured,
@@ -53,6 +54,66 @@ const REVIEW: StepExecution = {
   tokens: measured({ read: 20, cached: 200, written: 2 }),
 }
 const IDENTITY = { run: 'quick-627', workflow: 'quick', card: '627' }
+
+it('#797 AC2–AC3: resumes a legacy run with a single suffixed telemetry ledger', async () => {
+  const legacy = await open()
+  await recordStep(legacy, IMPLEMENT)
+  const original = legacy.files.readFileSync(FILE)
+  await legacy.files.rename(FILE, `${DIR}/telemetry.reconstructed.jsonl`)
+  const files = {
+    ...legacy.files,
+    readdirSync: () => [{ name: 'telemetry.reconstructed.jsonl', isFile: () => true }],
+  }
+  const run = { files, dir: DIR, telemetryRoot: '/custom/telemetry' }
+  await start(run, SOURCE, { card: '627' })
+  await adoptLegacyLedger(run)
+  await recordStep(run, REVIEW)
+  const path = `/custom/telemetry/quick-627--${String(requireState(run).instanceId)}.jsonl`
+  const retained = run.files.readFileSync(path)
+  expect(retained.startsWith(original)).toBe(true)
+  expect(retained.trimEnd().split('\n')).toHaveLength(2)
+})
+
+it('#797 AC8: persists a configured directory across resume and chooses the new/default path on restart', async () => {
+  const run = { files: createMemoryFiles(), dir: DIR, telemetryRoot: '/custom/telemetry' }
+  const grouped = {
+    ...SOURCE,
+    text: QUICK.replace('name: quick', 'name: quick\ntelemetryDirectory: group'),
+  }
+  await start(run, grouped, { card: '627' })
+  expect(run.files.existsSync('/custom/telemetry/group')).toBe(false)
+  const path = `/custom/telemetry/group/quick-627--${String(requireState(run).instanceId)}.jsonl`
+  await recordStep(run, IMPLEMENT)
+  await start(run, SOURCE, { card: '627' })
+  await closeRun(run, 'parked')
+  expect(
+    run.files
+      .readFileSync(path)
+      .trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line).telemetryDirectory),
+  ).toEqual(['group', 'group'])
+  await start(run, SOURCE, { card: '627', restart: true })
+  await recordStep(run, IMPLEMENT)
+  const flat = `/custom/telemetry/quick-627--${String(requireState(run).instanceId)}.jsonl`
+  expect(JSON.parse(run.files.readFileSync(flat))).not.toHaveProperty('telemetryDirectory')
+})
+
+it.each(['..', 'nested/child', 'nested\\child', '/absolute', '', 'newline\n'])(
+  '#797 AC8: rejects an invalid telemetryDirectory %j',
+  async directory => {
+    const invalid = {
+      ...SOURCE,
+      text: QUICK.replace(
+        'name: quick',
+        `name: quick\ntelemetryDirectory: ${JSON.stringify(directory)}`,
+      ),
+    }
+    await expect(
+      start({ files: createMemoryFiles(), dir: DIR }, invalid, { card: '627' }),
+    ).rejects.toThrow('workflow-invalid')
+  },
+)
 
 it('#797 AC1–AC2: retains every closing across resume and separates restarts', async () => {
   const run = { files: createMemoryFiles(), dir: DIR, telemetryRoot: '/custom/telemetry' }

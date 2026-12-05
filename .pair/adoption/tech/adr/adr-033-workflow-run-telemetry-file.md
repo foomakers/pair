@@ -34,8 +34,10 @@ Accepted. Amended on 2026-12-05 for [#797](https://github.com/foomakers/pair/iss
 
 - The CLI and session host supply the `telemetry/` directory within the resolved `working_path` through the filesystem port. Execution files stay in the run directory.
 - A persisted instance ID identifies a run from start through resume. Restart allocates a fresh ID even when it reuses the run ID. Telemetry-enabled hosts write `<run-id>--<instance-id>.jsonl`. Each ledger preserves step, supervisor and closing rows across resumes.
+- An optional workflow `telemetryDirectory` names one physical child of the resolved telemetry area. The engine freezes the choice for the run and each row carries it. Standalone free-theme brainstorming uses `brainstorming` and records its workflow and normalized run ID without a card. Rooted discovery uses the flat default.
 - An enabled legacy resume adopts its existing ledger under the owning run lock. Historical inventory uses persisted IDs and archive locations to establish lineage, then compares byte checksums to confirm copies. Ambiguous or live sources are reported for follow-up.
 - Import keeps source bytes in the retained ledger and stores source paths, SHA-256 checksums, byte lengths and record counts in `telemetry/lineage/`. Verification compares the recorded source prefix, including after a later append. Existing standalone telemetry keeps its format and storage.
+- Legacy `telemetry*.jsonl` files need proven run and card lineage. The importer reports missing identity and uses the flat retained path for historical data. Ledger fields describe existing evidence and do not determine where import writes.
 - Analysis reads each proven instance once and normalizes legacy statuses and missing token fields in memory. An operator can park verified closed-run execution files after backing up the full working area and checking report parity.
 
 ## Consequences

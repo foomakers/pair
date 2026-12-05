@@ -47,7 +47,7 @@ it('#797 AC3: inventories a ZIP copy, distinct restart, live writer and unreadab
       writeFileSync(path, value)
     }
     write(`runs/${run}/telemetry.jsonl`, ledger)
-    write(`runs/${run}/archive/first/telemetry.jsonl`, ledger)
+    write(`runs/${run}/archive/first/telemetry.reconstructed.jsonl`, ledger)
     write(`runs/${run}/run.lock`, '{}')
     write('runs/broken/telemetry.jsonl', 'not json\n')
     const zip = new AdmZip()
