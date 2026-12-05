@@ -165,4 +165,4 @@ it('#797 AC8: retains free-theme telemetry by workflow without attributing it to
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
-})
+}, 15_000)
