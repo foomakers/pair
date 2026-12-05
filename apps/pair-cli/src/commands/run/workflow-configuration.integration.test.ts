@@ -1080,7 +1080,12 @@ describe('frozen copy and resume (AC-7)', () => {
 })
 
 describe('the key telemetry and its flag (AC-9)', () => {
-  const telemetry = () => fs.existsSync(join(runDir(), 'telemetry.jsonl'))
+  const telemetry = () => {
+    const { instanceId } = JSON.parse(fs.readFileSync(join(runDir(), 'state.json')))
+    return fs.existsSync(
+      join(project, '.pair/working/telemetry', `quick-627--${String(instanceId)}.jsonl`),
+    )
+  }
   it.each([
     ['on by the key', 'telemetry: true\n', {}, true],
     ['off by the key', 'telemetry: false\n', {}, false],

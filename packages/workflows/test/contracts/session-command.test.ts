@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -1077,8 +1078,8 @@ it.each([
         expect.objectContaining({ type: 'run', status, steps: 1, durationMs: 12 }),
       ])
       expect(rows[0]).not.toHaveProperty('effort')
-      if (log !== undefined) expect(readRun('telemetry.jsonl')).toBe(log)
-      log = readRun('telemetry.jsonl')
+      if (log !== undefined) expect(readRetainedLedger()).toBe(log)
+      log = readRetainedLedger()
       await stopSession(main, run, opened.lease)
     }
   },
@@ -1131,8 +1132,16 @@ function startTelemetrySession(enabled: boolean) {
   return lease
 }
 
+const readRetainedLedger = () => {
+  const { instanceId } = JSON.parse(readRun('state.json')) as { instanceId: string }
+  return readFileSync(
+    join(main, '.pair/working/telemetry', `${runId}--${instanceId}.jsonl`),
+    'utf8',
+  )
+}
+
 const readTelemetry = () =>
-  readRun('telemetry.jsonl')
+  readRetainedLedger()
     .trimEnd()
     .split('\n')
     .map(line => JSON.parse(line) as unknown)
@@ -1281,7 +1290,40 @@ it('#696 AC-10: leaves telemetry unwritten when frozen configuration disables it
     JSON.parse(successful(['record', runId, 'draft', ...lease, '--result', '-'], fenced(drafted))),
   ).toMatchObject(drafted)
   expect(advance(lease)).toMatchObject({ run: 'done', ready: [] })
-  expect(existsSync(join(runDir, 'telemetry.jsonl'))).toBe(false)
+  expect(existsSync(join(main, '.pair/working/telemetry'))).toBe(false)
+})
+
+it('#797 AC1–AC2: retains session records across resume and restart in a custom working area', () => {
+  write('pair.config.json', JSON.stringify({ worktreeRoot: 'worktrees', working_path: 'scratch' }))
+  const telemetry = join(main, 'scratch/telemetry')
+  const lease = startTelemetrySession(true)
+  expect(advance(lease)).toMatchObject({ ready: [{ id: 'draft' }] })
+  successful(['record', runId, 'draft', ...lease, '--result', '-'], fenced(drafted))
+  successful(['stop', runId, ...lease])
+  const [first] = readdirSync(telemetry)
+  const resumed = JSON.parse(successful(['resume', runId, '--engine', 'codex'])) as {
+    lease: string
+  }
+  successful(['stop', runId, '--lease', resumed.lease])
+  expect(readdirSync(telemetry)).toEqual([first])
+  write(configFile, `${configurationDefaults}telemetry: true\n`)
+  const restart = openSession([
+    'start',
+    'quick',
+    '--card',
+    card,
+    '--engine',
+    'codex',
+    '--config',
+    'mine',
+    '--restart',
+  ])
+  expect(advance(restart)).toMatchObject({ ready: [{ id: 'draft' }] })
+  successful(['record', runId, 'draft', ...restart, '--result', '-'], fenced(drafted))
+  expect(advance(restart)).toMatchObject({ run: 'done' })
+  expect(readdirSync(telemetry)).toHaveLength(2)
+  rmSync(runDir, { recursive: true })
+  expect(readFileSync(join(telemetry, first!), 'utf8')).toContain('"step":"draft"')
 })
 
 it('R754-08 / AC-7 and AC-9: reports the gate start before it finishes in the worktree', async () => {

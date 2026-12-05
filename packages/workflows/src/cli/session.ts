@@ -83,8 +83,15 @@ import {
 export function sessionRun(main: string, runId: string): RunDirectory {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(runId) || runId.includes('..'))
     throw new Error(`run-id-invalid: ${runId}`)
-  return { dir: join(main, '.pair/working/runs', runId), files: sessionFiles }
+  return {
+    dir: join(main, '.pair/working/runs', runId),
+    files: sessionFiles,
+    telemetryRoot: join(sessionWorkingArea(main), 'telemetry'),
+  }
 }
+
+const sessionWorkingArea = (main: string) =>
+  resolve(main, resolveWorkingPathOverride(loadSessionProjectConfig(main)))
 
 type Wrapper = { host?: 'claude-workflow' | undefined }
 type StartInput = Wrapper & {
@@ -92,6 +99,7 @@ type StartInput = Wrapper & {
   card: string
   engine: string
   config?: string | undefined
+  restart?: boolean | undefined
 }
 type OpenInput = (Wrapper & { runId: string; engine: string }) | StartInput
 type Definition = ReturnType<typeof workflowDefinition>
@@ -106,7 +114,7 @@ function startCoordinates(project: Project, input: StartInput) {
     throw new Error(`card-invalid: ${card}`)
   const runId = `${workflowName(input.workflow)}-${card}`
   const run = sessionRun(project.main, runId)
-  if (run.files.existsSync(join(run.dir, STATE_FILE))) return { runId }
+  if (!input.restart && run.files.existsSync(join(run.dir, STATE_FILE))) return { runId }
   const definition = workflowDefinition(project, input.workflow, input.engine)
   return { runId: `${definition.workflow.name}-${card}`, definition }
 }
@@ -222,6 +230,7 @@ async function startFresh(
   })
   const started = await start(run, definition.source, {
     card,
+    ...(input.restart && { restart: true }),
     ...(selected !== undefined && {
       configuration: { text: configurationText(selected.configuration) },
       cardLabels: selected.cardLabels,
@@ -324,8 +333,7 @@ function withCardSessionLease<T>(
   input: { engine: string; card?: string; host?: 'claude-workflow' } | { token: string },
   command: Parameters<typeof withSessionLease<T>>[2],
 ): Promise<T> {
-  const config = loadSessionProjectConfig(main)
-  const workingArea = resolve(main, resolveWorkingPathOverride(config))
+  const workingArea = sessionWorkingArea(main)
   return withSessionLease(run.dir, input, async lease => {
     const card = ('card' in input && input.card) || requireState(run).card
     const outcome = acquireCardLock({
@@ -365,7 +373,7 @@ export async function openSession(project: Project, input: OpenInput) {
     },
     async lease => {
       const opened =
-        'card' in input && definition !== undefined && !hasState()
+        'card' in input && definition !== undefined && (input.restart || !hasState())
           ? await startFresh(project, run, input, definition)
           : await resumeSaved(project, run, input, definition)
       const workflow = frozenWorkflow(run)

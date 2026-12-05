@@ -27,6 +27,7 @@ import {
   REVIEWED,
   run,
   runDir,
+  runLedger,
   skillOf,
   states,
   success,
@@ -351,7 +352,7 @@ ${assign === undefined ? '' : `assign: ${assign}\n`}steps:
         const board = withBoard(async () => {})
         const telemetry = () =>
           fs
-            .readFileSync(join(runDir(), 'telemetry.jsonl'))
+            .readFileSync(runLedger())
             .trimEnd()
             .split('\n')
             .map(line => JSON.parse(line) as RunTelemetry | StepTelemetry)
@@ -767,7 +768,7 @@ it.each(['complete', 'parked', 'failed'])(
     write('.pair/adoption/tech/workflows/quick.yaml', `version: 1\nname: quick\nsteps:\n${steps}\n`)
     const options = { telemetry: true, verbose: true }
     await run(['quick'], { 'pair-process-implement': () => undefined }, options)
-    const ledger = join(runDir(), 'telemetry.jsonl')
+    const ledger = runLedger()
     expect(fs.readFileSync(ledger)).toContain('"diagnosis"')
     await fs.unlink(ledger)
     lines.length = 0
@@ -803,7 +804,7 @@ it('#704 F17: rechecks a completed run under lock before repairing its final tel
   const options = { telemetry: true }
   const skills = { 'pair-process-implement': () => undefined }
   await run(['quick'], skills, options)
-  const ledger = join(runDir(), 'telemetry.jsonl')
+  const ledger = runLedger()
   await fs.unlink(ledger)
   vi.mocked(acquireRunLock).mockImplementationOnce(() => {
     const path = join(runDir(), 'state.json')
@@ -819,7 +820,7 @@ it('#704 F17: rechecks a completed run under lock before repairing its final tel
 it('#704 F17: an overlapping restart can archive state before the telemetry lock is acquired', async () => {
   const options = { telemetry: true }
   await run(['quick'], OK, options)
-  const ledger = join(runDir(), 'telemetry.jsonl')
+  const ledger = runLedger()
   const state = join(runDir(), 'state.json')
   const exists = fs.existsSync.bind(fs)
   let locked = false
@@ -842,7 +843,7 @@ it('#704 F17: a refused backfill preserves the delivery outcome without an incom
   const options = { telemetry: true }
   const skills = { 'pair-process-implement': () => undefined }
   await run(['quick'], skills, options)
-  const ledger = join(runDir(), 'telemetry.jsonl')
+  const ledger = runLedger()
   await fs.unlink(ledger)
   const rename = fs.rename.bind(fs)
   let failed = false
@@ -2264,7 +2265,7 @@ steps:
       expect(states('closure-627')).toMatchObject({ late: 'skipped', merge: 'ok' })
       expect(actions.filter(action => action === 'merge')).toHaveLength(1)
       expect(lines.join('\n')).not.toContain('Process fault — implement attempt 1 (crash)')
-      expect(fs.readFileSync(join(dir, 'telemetry.jsonl'))).toContain('"diagnosis"')
+      expect(fs.readFileSync(runLedger('closure-627'))).toContain('"diagnosis"')
     } else {
       await expect(resumed).rejects.toThrow('card-closed')
       expect(actions).not.toContain('merge')
@@ -2302,9 +2303,9 @@ it.each([
     )
     const options = { telemetry: true, config: 'quick', approveProjectTrust: true }
     const skills = { 'pair-process-implement': () => undefined }
-    const ledger = join(runDir(), 'telemetry.jsonl')
-    const read = () => JSON.parse(fs.readFileSync(ledger).split('\n')[0]!)
     expect(await run(['quick'], skills, options)).toBe(0)
+    const ledger = runLedger()
+    const read = () => JSON.parse(fs.readFileSync(ledger).split('\n')[0]!)
     const live = read()
     await fs.unlink(ledger)
     const launches = launched.length
@@ -2315,9 +2316,9 @@ it.each([
 )
 
 describe('telemetry, switched by flag (US-697 AC-5)', () => {
-  const telemetryFile = () => join(runDir(), 'telemetry.jsonl')
+  const telemetryFile = () => runLedger()
 
-  it('--telemetry records every step and the closing record in the run directory', async () => {
+  it('--telemetry records every step and the closing record in the retained directory', async () => {
     expect(await run(['quick'], OK, { telemetry: true })).toBe(0)
     const records = fs
       .readFileSync(telemetryFile())
@@ -2368,7 +2369,7 @@ describe('telemetry, switched by flag (US-697 AC-5)', () => {
       } finally {
         Object.defineProperty(process, 'platform', real)
       }
-      const [first] = fs.readFileSync(join(runDir('second'), 'telemetry.jsonl')).split('\n')
+      const [first] = fs.readFileSync(runLedger('second')).split('\n')
       expect(JSON.parse(first as string)).toMatchObject({ run: 'second', card: '627' })
     },
   )
@@ -2383,13 +2384,17 @@ describe('telemetry, switched by flag (US-697 AC-5)', () => {
   })
 
   it('goes on when the file cannot be written, and says so once', async () => {
-    fs.mkdirSync(telemetryFile(), { recursive: true })
+    const writeFile = fs.writeFile.bind(fs)
+    vi.spyOn(fs, 'writeFile').mockImplementation(async (path, content) => {
+      if (path.endsWith('.jsonl.tmp')) throw new Error('telemetry write refused')
+      await writeFile(path, content)
+    })
     expect(await run(['quick'], OK, { telemetry: true })).toBe(0)
     expect(states()).toEqual({ implement: 'ok', review: 'ok' })
     expect(lines.filter(line => line.includes('telemetry was not written'))).toHaveLength(1)
   })
 
-  it('#728 AC-3 F8: migrates a completed closed card only when its run lock is available', async () => {
+  it('#797 AC2: adopts a legacy ledger only when its run lock is available', async () => {
     const parked = () => fenced({ status: 'needs-decision', summary: 'waiting for a decision' })
     await run(['quick'], { ...OK, 'pair-process-review': parked }, { telemetry: true })
     await run(['quick'], OK, { telemetry: true })
@@ -2397,25 +2402,28 @@ describe('telemetry, switched by flag (US-697 AC-5)', () => {
     const current = fs.readFileSync(file)
     const legacy = current.replace('"status":"needs-decision"', '"status":"needs-human"')
     expect(legacy).not.toBe(current)
-    fs.writeFileSync(file, legacy)
+    const source = join(runDir(), 'telemetry.jsonl')
+    fs.writeFileSync(source, legacy)
+    await fs.unlink(file)
     const stateFile = join(runDir(), 'state.json')
     const state = fs.readFileSync(stateFile)
     const readCard = vi.fn(async () => 'closed' as const)
     launched.length = 0
 
     vi.mocked(acquireRunLock).mockReturnValueOnce({ kind: 'run-locked' })
-    expect(await run(['quick'], OK, {}, { readCard })).toBe(0)
-    expect(fs.readFileSync(file)).toBe(legacy)
+    expect(await run(['quick'], OK, { telemetry: true }, { readCard })).toBe(0)
+    expect(fs.existsSync(file)).toBe(false)
 
     release.mockClear()
     vi.mocked(acquireRunLock).mockClear()
     const rename = vi.spyOn(fs, 'rename')
-    expect(await run(['quick'], OK, {}, { readCard })).toBe(0)
-    expect(rename).toHaveBeenCalledExactlyOnceWith(`${file}.tmp`, file)
+    expect(await run(['quick'], OK, { telemetry: true }, { readCard })).toBe(0)
+    expect(rename).toHaveBeenCalledWith(`${file}.tmp`, file)
     expect(vi.mocked(acquireRunLock)).toHaveBeenCalledExactlyOnceWith(runDir())
     expect(vi.mocked(acquireRunLock)).toHaveBeenCalledBefore(rename)
     expect(rename).toHaveBeenCalledBefore(release)
-    expect(fs.readFileSync(file)).toBe(current)
+    expect(fs.readFileSync(file)).toBe(legacy)
+    expect(fs.readFileSync(source)).toBe(legacy)
     expect(fs.readFileSync(stateFile)).toBe(state)
     expect(readCard).not.toHaveBeenCalled()
     expect(launched).toHaveLength(0)
@@ -2428,7 +2436,9 @@ describe('telemetry, switched by flag (US-697 AC-5)', () => {
     const file = telemetryFile()
     const current = fs.readFileSync(file)
     const legacy = current.replace('"status":"needs-decision"', '"status":"needs-human"')
-    fs.writeFileSync(file, legacy)
+    const source = join(runDir(), 'telemetry.jsonl')
+    fs.writeFileSync(source, legacy)
+    await fs.unlink(file)
     const writeFile = fs.writeFile.bind(fs)
     const deny = vi.spyOn(fs, 'writeFile').mockImplementation(async (path, content) => {
       if (path === `${file}.tmp`) throw new Error('EACCES: telemetry replacement')
@@ -2438,11 +2448,12 @@ describe('telemetry, switched by flag (US-697 AC-5)', () => {
     expect(await run(['quick'], OK, options)).toBe(0)
     expect(states()).toEqual({ implement: 'ok', review: 'ok' })
     expect(lines.filter(line => line.includes('EACCES: telemetry replacement'))).toHaveLength(1)
-    expect(fs.readFileSync(file)).toBe(legacy)
+    expect(fs.existsSync(file)).toBe(false)
+    expect(fs.readFileSync(source)).toBe(legacy)
 
     deny.mockRestore()
     expect(await run(['quick'], OK, options, { readCard: async () => 'closed' })).toBe(0)
-    expect(fs.readFileSync(file)).toBe(current)
+    expect(fs.readFileSync(file)).toBe(legacy)
   })
 })
 

@@ -14,6 +14,7 @@ import { addressedSteps, escalationAction } from '../grammar'
 import { type FaultAttempt } from '../diagnosis'
 import { kindOf } from '../kinds'
 import {
+  adoptLegacyLedger,
   closeRun,
   reopenRun,
   estimated,
@@ -117,7 +118,14 @@ export function closeWithFaults(run: RunDirectory, status: RunEndStatus, now: ()
  * the run goes on without it.
  */
 export function telemetryWriter(run: ObservedRun, telemetry: TelemetryOptions) {
-  const safe = telemetryGuard(telemetry)
+  const guard = telemetryGuard(telemetry)
+  const safe = (write: () => Promise<void>) =>
+    guard(() =>
+      serialized(run, async () => {
+        await adoptLegacyLedger(run)
+        await write()
+      }),
+    )
   const now = telemetry.now ?? (() => new Date())
   const step = (execution: Omit<StepExecution, 'host' | 'settings'>, model?: string) =>
     safe(() =>
@@ -145,7 +153,10 @@ export function telemetryWriter(run: ObservedRun, telemetry: TelemetryOptions) {
       exchange: TimedExchange,
       endedAt = now(),
     ) => step(telemetryExecution(run, launch, result, { ...exchange, endedAt }), exchange.model),
-    reopen: () => safe(() => reopenRun(run)),
+    reopen: () =>
+      safe(async () => {
+        if (run.telemetryRoot === undefined) await reopenRun(run)
+      }),
     close: (status: RunOutcome['run']) => safe(() => closeWithFaults(run, status, now)),
   }
 }
