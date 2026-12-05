@@ -48,6 +48,16 @@ export const writeState = (run: RunDirectory, state: RunStateFile): Promise<void
     preserveMode: true,
   })
 
+export async function ensureInstance(
+  run: RunDirectory,
+  state: RunStateFile,
+): Promise<RunStateFile> {
+  if (state.instanceId !== undefined) return state
+  const identified = { ...state, instanceId: randomUUID() }
+  await writeState(run, identified)
+  return identified
+}
+
 export function readState(run: RunDirectory): RunStateFile | undefined {
   const path = join(run.dir, STATE_FILE)
   if (!run.files.existsSync(path)) return undefined
@@ -132,11 +142,9 @@ export async function escalationCommentTarget(
   run: RunDirectory,
   { id, round, status }: EngineOutcome,
 ): Promise<{ card: string; marker: string }> {
-  const state = requireState(run)
-  const instanceId = state.instanceId ?? randomUUID()
-  if (state.instanceId === undefined) await writeState(run, { ...state, instanceId })
+  const { card, instanceId } = await ensureInstance(run, requireState(run))
   const key = hashOf(JSON.stringify([instanceId, id, round, status]))
-  return { card: state.card, marker: `<!-- pair:workflow-escalation ${key} -->` }
+  return { card, marker: `<!-- pair:workflow-escalation ${key} -->` }
 }
 
 /** The frozen copy, parsed. It was valid when `start` froze it. */

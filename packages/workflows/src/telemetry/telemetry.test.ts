@@ -8,7 +8,8 @@ import {
   type StepExecution,
   type Tokens,
 } from '.'
-import { start, type RunDirectory } from '../engine'
+import { requireState, start, type RunDirectory } from '../engine'
+import { writeState } from '../engine/store'
 import { createMemoryFiles } from '../engine/memory-files'
 
 const QUICK = `version: 1
@@ -52,6 +53,42 @@ const REVIEW: StepExecution = {
   tokens: measured({ read: 20, cached: 200, written: 2 }),
 }
 const IDENTITY = { run: 'quick-627', workflow: 'quick', card: '627' }
+
+it('#797 AC1–AC2: retains every closing across resume and separates restarts', async () => {
+  const run = { files: createMemoryFiles(), dir: DIR, telemetryRoot: '/custom/telemetry' }
+  await start(run, SOURCE, { card: '627' })
+  const first = requireState(run).instanceId
+  expect(first).toMatch(/^[a-f0-9-]{36}$/)
+  const ledger = `${run.telemetryRoot}/quick-627--${String(first)}.jsonl`
+  expect(run.files.existsSync(ledger)).toBe(false)
+  await recordStep(run, IMPLEMENT)
+  await closeRun(run, 'failed')
+  await start(run, SOURCE, { card: '627' })
+  expect(requireState(run).instanceId).toBe(first)
+  await recordStep(run, REVIEW)
+  await closeRun(run, 'done')
+  const lines = run.files.readFileSync(ledger).trimEnd().split('\n')
+  expect(lines.map(line => JSON.parse(line).status)).toEqual(['ok', 'failed', 'ok', 'done'])
+  await start(run, SOURCE, { card: '627', restart: true })
+  const second = requireState(run).instanceId
+  expect(second).not.toBe(first)
+  await closeRun(run, 'done')
+  expect(run.files.existsSync(`${run.telemetryRoot}/quick-627--${String(second)}.jsonl`)).toBe(true)
+  expect(run.files.readFileSync(ledger).trimEnd().split('\n')).toEqual(lines)
+  expect(run.files.existsSync(FILE)).toBe(false)
+})
+
+it('#797 AC2: upgrades old state once before retained writes', async () => {
+  const run = { ...(await open()), telemetryRoot: '/custom/telemetry' }
+  const { instanceId, ...legacy } = requireState(run)
+  await writeState(run, legacy)
+  await start(run, SOURCE, { card: '627' })
+  const upgraded = requireState(run).instanceId
+  expect(upgraded).toMatch(/^[a-f0-9-]{36}$/)
+  expect(upgraded).not.toBe(instanceId)
+  await start(run, SOURCE, { card: '627' })
+  expect(requireState(run).instanceId).toBe(upgraded)
+})
 
 describe('step record (US-697 AC-1, AC-3)', () => {
   it('appends one record with identity, kind, host, engine, model, times, tokens with their source, outcome and attempt', async () => {

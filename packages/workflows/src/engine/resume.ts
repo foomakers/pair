@@ -16,7 +16,13 @@ import {
   stepSettled,
 } from './settle'
 import { parkedLoop, pendingTransitionResult, runIsDone, settledStatus } from './status'
-import { frozenWorkflow, migrateRunTelemetry, migrateStateStatuses, writeState } from './store'
+import {
+  ensureInstance,
+  frozenWorkflow,
+  migrateRunTelemetry,
+  migrateStateStatuses,
+  writeState,
+} from './store'
 import {
   type RunDirectory,
   type RunStateFile,
@@ -82,9 +88,8 @@ export async function resume(
   options: StartOptions,
 ): Promise<Started> {
   const warnings = workflowWarnings(run, existing, source, options.card)
-  const saved = await migrateStateStatuses(run, existing)
-  const telemetryWarning = await migrateRunTelemetry(run)
-  const diagnostics = { warnings, ...(telemetryWarning !== undefined && { telemetryWarning }) }
+  const { saved, telemetryWarning } = await upgradeRun(run, existing)
+  const diagnostics = { warnings, ...telemetryWarning }
   let state = saved
   const workflow = frozenWorkflow(run)
   const { configuration } = options
@@ -104,6 +109,13 @@ export async function resume(
   }
   if (state !== saved) await writeState(run, state)
   return { status: settled, ...diagnostics }
+}
+
+async function upgradeRun(run: RunDirectory, existing: RunStateFile) {
+  const saved = await migrateStateStatuses(run, existing)
+  if (run.telemetryRoot !== undefined) return { saved: await ensureInstance(run, saved) }
+  const warning = await migrateRunTelemetry(run)
+  return { saved, telemetryWarning: warning === undefined ? {} : { telemetryWarning: warning } }
 }
 
 export function replayFrom(

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { parseWorkflow, type Workflow } from '../grammar'
 import { configurationRecord, loopMax } from './configuration'
@@ -36,12 +37,14 @@ export function initialState(
   workflow: Workflow,
   text: string,
   options: StartOptions,
+  telemetryRoot?: string,
 ): RunStateFile {
   const { configuration } = options
   return {
     schemaVersion: STATE_SCHEMA_VERSION,
     workflow: { name: workflow.name, hash: hashOf(text) },
     card: options.card,
+    ...(telemetryRoot !== undefined && { instanceId: randomUUID() }),
     ...(options.cardLabels !== undefined && { cardLabels: options.cardLabels }),
     ...(configuration !== undefined && { configuration: configurationRecord(configuration) }),
     steps: Object.fromEntries(
@@ -93,6 +96,6 @@ export async function start(
   const { configuration } = options
   if (configuration !== undefined)
     await writeAtomic(run.files, join(run.dir, FROZEN_CONFIGURATION), configuration.text)
-  await writeState(run, initialState(workflow, source.text, options))
+  await writeState(run, initialState(workflow, source.text, options, run.telemetryRoot))
   return { status: 'started', warnings: [] }
 }

@@ -1,6 +1,7 @@
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   identityOf,
+  requireState,
   TELEMETRY_FILE,
   writeAtomic,
   type EngineOutcome,
@@ -144,16 +145,42 @@ export interface StepExecution {
   readonly findingCounts?: FindingCounts | undefined
 }
 
-const fileOf = (run: RunDirectory): string => join(run.dir, TELEMETRY_FILE)
+export function retainedLedgerName(run: string, instance: string | undefined): string {
+  if (
+    !/^[\w][\w.-]*$/.test(run) ||
+    run.includes('--') ||
+    instance === undefined ||
+    !/^[\w][\w-]*$/.test(instance) ||
+    instance.includes('--')
+  ) {
+    throw new Error('invalid telemetry run or instance identifier')
+  }
+  return `${run}--${instance}.jsonl`
+}
+
+const fileOf = (run: RunDirectory): string =>
+  run.telemetryRoot === undefined
+    ? join(run.dir, TELEMETRY_FILE)
+    : join(run.telemetryRoot, retainedLedgerName(basename(run.dir), requireState(run).instanceId))
+
+const rawRows = new WeakMap<TelemetryRow, string>()
 
 /** The step records of the run. A closing record is of a run that ended: it goes when the run moves again. */
 function recordsOf(run: RunDirectory): TelemetryRow[] {
   if (!run.files.existsSync(fileOf(run))) return []
-  return migrateTelemetryStatuses(run.files.readFileSync(fileOf(run)))
+  const text = run.files.readFileSync(fileOf(run))
+  return (run.telemetryRoot === undefined ? migrateTelemetryStatuses(text) : text)
     .split('\n')
-    .filter(line => line !== '')
-    .map(line => JSON.parse(line) as TelemetryRow)
-    .filter(record => record.type !== 'run' || record.status === 'parked')
+    .filter(line => line.trim() !== '')
+    .map(line => {
+      const record = JSON.parse(line) as TelemetryRow
+      if (run.telemetryRoot !== undefined) rawRows.set(record, line)
+      return record
+    })
+    .filter(
+      record =>
+        run.telemetryRoot !== undefined || record.type !== 'run' || record.status === 'parked',
+    )
 }
 
 const stepsOf = (run: RunDirectory): StepTelemetry[] =>
@@ -201,15 +228,18 @@ function telemetryLine(record: TelemetryRow): string {
   })
 }
 
-const write = (run: RunDirectory, records: readonly TelemetryRow[]) =>
-  writeAtomic(
+async function write(run: RunDirectory, records: readonly TelemetryRow[]) {
+  const file = fileOf(run)
+  if (run.telemetryRoot !== undefined) await run.files.mkdir(run.telemetryRoot, { recursive: true })
+  await writeAtomic(
     run.files,
-    fileOf(run),
-    records.map(record => `${telemetryLine(record)}\n`).join(''),
+    file,
+    records.map(record => `${rawRows.get(record) ?? telemetryLine(record)}\n`).join(''),
     {
       preserveMode: true,
     },
   )
+}
 
 export async function recordSupervisor(
   run: RunDirectory,
@@ -319,7 +349,8 @@ export async function recordMissingFaultSteps(
   )
   if (missing.length === 0 && terminal === undefined) return
   const retained = recordsOf(run)
-  if (terminal === 'parked' && missing.length === 0 && retained.at(-1)?.type === 'run') return
+  const last = retained.at(-1)
+  if (missing.length === 0 && last?.type === 'run' && last.status === terminal) return
   const repaired = [
     ...retained,
     ...missing.map(fault => stepRecord(run, recoveredExecution(fault))),
@@ -342,9 +373,11 @@ export async function recordMissingFaultSteps(
 }
 
 function sumOf(name: TokenName, steps: readonly (StepTelemetry | SupervisorTelemetry)[]): TokenSum {
-  const known = steps.map(step => step.tokens[name]).filter(entry => entry.value !== null)
+  const known = steps
+    .map(step => step.tokens?.[name] ?? UNKNOWN)
+    .filter(entry => entry.value !== null)
   const unknown = steps
-    .filter(step => step.tokens[name].value === null)
+    .filter(step => (step.tokens?.[name] ?? UNKNOWN).value === null)
     .map(step => (step.type === 'step' ? `${step.step}#${String(step.attempt)}` : 'supervisor'))
   const listed = unknown.length > 0 ? { unknown } : {}
   if (known.length === 0) return { ...UNKNOWN, ...listed }
@@ -395,7 +428,7 @@ function closingRecord(
  * dropped, so the file never says `failed` (or `done`) for a run that went on without it.
  */
 export async function reopenRun(run: RunDirectory): Promise<void> {
-  if (run.files.existsSync(fileOf(run)))
+  if (run.telemetryRoot === undefined && run.files.existsSync(fileOf(run)))
     await write(
       run,
       recordsOf(run).map(record =>
