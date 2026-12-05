@@ -153,7 +153,10 @@ export function telemetryWriter(run: ObservedRun, telemetry: TelemetryOptions) {
       exchange: TimedExchange,
       endedAt = now(),
     ) => step(telemetryExecution(run, launch, result, { ...exchange, endedAt }), exchange.model),
-    reopen: () => safe(() => reopenRun(run)),
+    reopen: () =>
+      safe(async () => {
+        if (run.telemetryRoot === undefined) await reopenRun(run)
+      }),
     close: (status: RunOutcome['run']) => safe(() => closeWithFaults(run, status, now)),
   }
 }

@@ -127,7 +127,16 @@ export interface SupervisorTelemetry extends LedgerIdentity {
   readonly tokens: Tokens
 }
 
-type TelemetryRow = StepTelemetry | SupervisorTelemetry | RunTelemetry
+interface ReopenTelemetry extends LedgerIdentity {
+  readonly type: 'reopen'
+  readonly schema: typeof TELEMETRY_SCHEMA
+  readonly durationMs: 0
+}
+
+type TelemetryRow = StepTelemetry | SupervisorTelemetry | RunTelemetry | ReopenTelemetry
+
+const isUsageRow = (row: TelemetryRow): row is StepTelemetry | SupervisorTelemetry =>
+  row.type === 'step' || row.type === 'supervisor'
 
 /** What a host knows about one step execution or loop exhaustion. */
 export interface StepExecution {
@@ -481,16 +490,7 @@ export async function recordMissingFaultSteps(
     run,
     terminal === undefined
       ? repaired
-      : [
-          ...repaired,
-          closingRecord(
-            ledgerIdentity(run),
-            repaired.filter(
-              (row): row is StepTelemetry | SupervisorTelemetry => row.type !== 'run',
-            ),
-            terminal,
-          ),
-        ],
+      : [...repaired, closingRecord(ledgerIdentity(run), repaired.filter(isUsageRow), terminal)],
   )
 }
 
@@ -516,11 +516,7 @@ export async function closeRun(run: RunDirectory, status: RunTelemetry['status']
   if (status === 'parked' && records.at(-1)?.type === 'run') return
   await write(run, [
     ...records,
-    closingRecord(
-      ledgerIdentity(run),
-      records.filter((row): row is StepTelemetry | SupervisorTelemetry => row.type !== 'run'),
-      status,
-    ),
+    closingRecord(ledgerIdentity(run), records.filter(isUsageRow), status),
   ])
 }
 
@@ -546,15 +542,22 @@ function closingRecord(
 }
 
 /**
- * A launch that writes no telemetry resumes a run an earlier launch closed: its closing record is
- * dropped, so the file never says `failed` (or `done`) for a run that went on without it.
+ * An unmetered resume can supersede an earlier closing without creating a ledger.
  */
 export async function reopenRun(run: RunDirectory): Promise<void> {
-  if (run.telemetryRoot === undefined && run.files.existsSync(fileOf(run)))
+  if (!run.files.existsSync(fileOf(run))) return
+  const records = recordsOf(run)
+  if (run.telemetryRoot === undefined) {
     await write(
       run,
-      recordsOf(run).map(record =>
-        record.type === 'run' ? { ...record, historical: true } : record,
-      ),
+      records.map(record => (record.type === 'run' ? { ...record, historical: true } : record)),
     )
+    return
+  }
+  const last = records.filter(row => row.type !== 'supervisor').at(-1)
+  if (last?.type !== 'run' || last.historical) return
+  await write(run, [
+    ...records,
+    { type: 'reopen', schema: TELEMETRY_SCHEMA, ...ledgerIdentity(run), durationMs: 0 },
+  ])
 }

@@ -46,7 +46,7 @@ const validSource = (one: SourceEvidence | null) =>
   one.records > 0
 
 export interface HistoricalRow {
-  type: 'step' | 'run' | 'supervisor'
+  type: 'step' | 'run' | 'supervisor' | 'reopen'
   schema: 1 | 2
   run: string
   workflow: string
@@ -74,9 +74,9 @@ const hasRowOutcome = (row: Partial<HistoricalRow>) =>
   typeof row.durationMs === 'number' &&
   Number.isFinite(row.durationMs) &&
   row.durationMs >= 0 &&
-  ['step', 'run', 'supervisor'].includes(row.type ?? '') &&
+  ['step', 'run', 'supervisor', 'reopen'].includes(row.type ?? '') &&
   (row.type !== 'step' || typeof row.step === 'string') &&
-  (row.type === 'supervisor' || typeof row.status === 'string')
+  (row.type === 'supervisor' || row.type === 'reopen' || typeof row.status === 'string')
 
 export function readLedger(data: Buffer, cardless = false) {
   if (data.length === 0 || data.length > MAX_LEDGER_BYTES) throw new Error('invalid ledger size')

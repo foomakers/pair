@@ -44,6 +44,8 @@ An exhausted loop adds a `step` record with `kind: loop`, `engine: pair`, `statu
 
 The host writes a closing record on `done`, `failed`, `parked` or `skipped`. A held card closes the invocation as `skipped` and can resume after release. An enabled resume retains previous endings and records the next one. Supervisor rows preserve time and usage for interventions.
 
+A telemetry-disabled resume appends a `reopen` row when an existing retained ledger ends in a closing. The analyzer then reports the run as open and preserves its closing history. Reopen rows carry the run identity and add no time or token usage.
+
 | Field                     | Content                                                   |
 | ------------------------- | --------------------------------------------------------- |
 | `type`                    | `run`                                                     |
