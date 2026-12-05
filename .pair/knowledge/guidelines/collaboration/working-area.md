@@ -23,6 +23,12 @@ This is distinct from the other two `.pair/` areas:
 
 Both subdirectories are created **on demand** by the skill that first needs them — a checkpoint capability creates `checkpoints/` the first time it writes state, a reporting capability creates `reports/<category>/` the first time it writes a report. `pair-cli install` does not scaffold this structure.
 
+## Workflow telemetry and parking
+
+Enabled workflow instances retain their ledgers in `<working_path>/telemetry/`. Source lineage sits beside the ledgers under `telemetry/lineage/`. The retained store shares the working area with standalone telemetry and survives execution cleanup.
+
+Keep the full working-area backup outside the source tree. Put verified closed-card execution archives in `<working_path>/.parking/` and keep open-card execution directories available for resume. Follow the [workflow migration and parking procedure](automation/workflow-telemetry.md#migrate-and-verify-history).
+
 ## Report Panels — Period Key and Idempotent Update
 
 A **panel** is a *recurring, period-scoped* report (cost monitoring, delivery/AI metrics, any periodic aggregate), as opposed to a **one-shot audit**, which is keyed by its run date (e.g. `reports/security/<YYYY-MM-DD>-audit.md`). Every panel writer follows the same convention, so periodic reporting stays one pattern instead of one per skill:

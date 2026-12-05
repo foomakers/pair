@@ -6,7 +6,7 @@
   "dispositionCounts": {
     "standalone-script": 32,
     "type-contract": 13,
-    "os-guarantee": 32,
+    "os-guarantee": 36,
     "in-flight-churn": 19,
     "repo-contract": 49,
     "boundary-adapter": 1
@@ -2411,6 +2411,55 @@
       "testCategory": "real-process"
     },
     {
+      "path": "packages/workflows/src/cli/telemetry-import.ts",
+      "hash": "66a38af89ebe60e780fedc57b30bfe1eb1007533a4134a9a6963eb59097df7e6",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/workflows/src/cli/telemetry-import.ts",
+      "observedOperations": [
+        "existsSync",
+        "linkSync",
+        "mkdirSync",
+        "renameSync",
+        "rmSync",
+        "writeFileSync"
+      ],
+      "reason": "Publishes complete files with exclusive native hard links and writes lineage by atomic rename.",
+      "decision": "Use native publication semantics in the telemetry host adapter.",
+      "testCategory": "real-filesystem"
+    },
+    {
+      "path": "packages/workflows/src/cli/telemetry-inventory.ts",
+      "hash": "444e8acf9f107d4a2b3bfa738edc31ce541481d7a6ca41c1e57db35c894f34f3",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 10
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/workflows/src/cli/telemetry-inventory.ts",
+      "observedOperations": [
+        "closeSync",
+        "existsSync",
+        "fstatSync",
+        "lstatSync",
+        "openSync",
+        "readdirSync",
+        "readSync"
+      ],
+      "reason": "Opens descriptors without following links and bounds reads from the opened file before ZIP processing.",
+      "decision": "Keep bounded descriptor reads at the installed telemetry host boundary.",
+      "testCategory": "real-filesystem"
+    },
+    {
       "path": "packages/workflows/src/cli/workflow.ts",
       "hash": "d2000a288184aba672686d81e868a5501c40e92f9fc2efb16fc92b8a75087501",
       "dependencies": [
@@ -2545,6 +2594,48 @@
       "reason": "Validates the actual shipped supervisor and delivery workflow files and their resolution.",
       "decision": "Keep the checked-in dataset as the test subject.",
       "testCategory": "repository-contract"
+    },
+    {
+      "path": "packages/workflows/test/contracts/telemetry-analysis.test.ts",
+      "hash": "4531de66656ea27503ea46038142d89a196a2e3bdce7dc6a62aff2103f4a3ae9",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/workflows/test/contracts/telemetry-analysis.test.ts",
+      "observedOperations": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
+      "reason": "Runs the shipped analyzer against real fixture files before and after execution cleanup.",
+      "decision": "Preserve real filesystem and process boundaries for analysis parity.",
+      "testCategory": "real-process"
+    },
+    {
+      "path": "packages/workflows/test/contracts/telemetry-history.test.ts",
+      "hash": "9dc1331fd09195089fd29bae113095cb90ec3acd31f2a6408ae2191c855108d9",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 10
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/workflows/test/contracts/telemetry-history.test.ts",
+      "observedOperations": [
+        "existsSync",
+        "mkdirSync",
+        "mkdtempSync",
+        "readFileSync",
+        "readdirSync",
+        "rmSync",
+        "writeFileSync"
+      ],
+      "reason": "Runs the shipped telemetry commands against a real ZIP and retained files with interrupted lineage.",
+      "decision": "Preserve real filesystem and process boundaries for migration reconciliation.",
+      "testCategory": "real-process"
     },
     {
       "path": "scripts/dev/contracts/domain-ratchet.test.mjs",

@@ -1,8 +1,7 @@
-import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { diagnosticMain } from '../worktree/session'
-import { loadSessionProjectConfig } from './session-files'
+import { loadSessionProjectConfig, sessionFiles } from './session-files'
 import { inventoryHistory } from './telemetry-inventory'
 import { reconcileHistory } from './telemetry-import'
 import { readHistory } from './telemetry-read'
@@ -37,11 +36,15 @@ function historyPaths(values: { working?: string; runs?: string; source?: string
       ? resolve(main, resolveWorkingPathOverride(loadSessionProjectConfig(main)))
       : resolve(values.working)
   const runs = values.runs ?? join(working, 'runs')
-  if (values.runs !== undefined && !existsSync(runs))
+  if (values.runs !== undefined && !sessionFiles.existsSync(runs))
     throw new Error(`runs directory not found: ${runs}`)
   const defaultRuns = join(main, DEFAULT_WORKING_PATH, 'runs')
   const sources = [...(values.source ?? [])]
-  if (values.working === undefined && values.runs === undefined && existsSync(defaultRuns))
+  if (
+    values.working === undefined &&
+    values.runs === undefined &&
+    sessionFiles.existsSync(defaultRuns)
+  )
     sources.push(defaultRuns)
   return { runs, retained: join(working, 'telemetry'), sources }
 }

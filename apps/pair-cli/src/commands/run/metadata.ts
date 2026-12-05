@@ -103,7 +103,7 @@ export const runCommandMetadata = {
     {
       flags: '--telemetry',
       description:
-        'Record local per-stage and per-card telemetry; overrides ## Telemetry adoption setting. With a workflow name: record per-step telemetry.jsonl in the run directory (off without it)',
+        'Record local telemetry. Workflow runs retain one JSONL ledger per instance under the working area’s telemetry directory. Overrides the configured telemetry setting.',
     },
     {
       flags: '--no-telemetry',

@@ -1,8 +1,8 @@
-import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_LEDGER_BYTES, readLedger, type HistoricalRow } from '../telemetry/history-format'
 import { readEvidence, verifiesSource } from './telemetry-import'
 import { readBounded, type HistoryInventory } from './telemetry-inventory'
+import { sessionFiles } from './session-files'
 
 type History = { instance: string; rows: HistoricalRow[]; bytes: Buffer }
 
@@ -23,8 +23,8 @@ function readRetained(path: string, named: { run: string; instance: string }): H
 
 function retainedHistories(root: string | undefined, only: string | undefined, issues: string[]) {
   const results = new Map<string, History>()
-  if (root === undefined || !existsSync(root)) return results
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
+  if (root === undefined || !sessionFiles.existsSync(root)) return results
+  for (const entry of sessionFiles.readdirSync(root)) {
     if (!entry.name.endsWith('.jsonl')) continue
     const named = identity(entry.name)
     if (named === undefined || (only !== undefined && named.run !== only)) continue

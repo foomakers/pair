@@ -124,6 +124,8 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   ...SHARED_LOCK_OS_PATHS,
   'packages/workflows/scripts/bundle-workflow.mjs',
   'packages/workflows/src/cli/session-files.ts',
+  'packages/workflows/src/cli/telemetry-import.ts', // #797 atomic publication of retained evidence
+  'packages/workflows/src/cli/telemetry-inventory.ts', // #797 bounded, no-follow reads of operator sources
   'packages/workflows/src/cli/supervisor/mcp.ts', // #737 standalone IPC socket permissions and cleanup
   'packages/workflows/src/cli/supervisor/bridge.test.ts', // #737 real socket permissions and cleanup
   'packages/workflows/src/cli/workflow.ts', // #711 seal-check reads sealed tests
@@ -133,6 +135,8 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/workflows/test/contracts/fix-tdd.test.ts',
   'packages/workflows/test/contracts/session-command.test.ts',
   'packages/workflows/test/contracts/supervisor-dataset.test.ts', // #737 shipped workflow dataset
+  'packages/workflows/test/contracts/telemetry-analysis.test.ts', // #797 actual analyzer and filesystem cleanup
+  'packages/workflows/test/contracts/telemetry-history.test.ts', // #797 actual ZIP and retry-safe publication
   'apps/website/scripts/landing-video/github-scroll.mjs',
   'apps/website/scripts/landing-video/login-closing.mjs',
   'packages/content-ops/src/file-system/file-operations.ts',

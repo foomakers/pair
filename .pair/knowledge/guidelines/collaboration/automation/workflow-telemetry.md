@@ -10,7 +10,9 @@ The key `telemetry` of the run's [configuration](workflow-configuration.md) swit
 
 ## The file
 
-One file per run, in the run directory: `.pair/working/runs/<run-id>/telemetry.jsonl`. One JSON record per line. `--restart` archives it with the rest of the run.
+Each enabled run instance writes JSON lines to `<working_path>/telemetry/<run-id>--<instance-id>.jsonl`. The default working area is `.pair/working`. State, frozen configuration, locks, results and logs stay in the run directory.
+
+Resume keeps the persisted instance ID and writes to the same ledger. Restart creates a new instance and keeps the previous ledger available. The session host restarts through `workflow.mjs start <workflow> --card <id> --engine <engine> --restart` after releasing the prior lease with `stop`.
 
 ### One record per execution of a step
 
@@ -34,9 +36,9 @@ A step that runs again (a resume after a failure) has one record per execution. 
 
 An exhausted loop adds a `step` record with `kind: loop`, `engine: pair`, `status: exhausted` and the round that reached the limit. It records zero tokens and duration, and contributes no execution to the run totals. Fired rules and engine exhaustion are additive to schema `2`.
 
-### One closing record per run
+### One closing record per ending
 
-Written when the run ends (`done`, `failed`, `parked` or `skipped`), as the last line. A held card closes the current invocation as `skipped` and can resume after release. A run that is resumed loses the closing record and gets a new one when it ends again. A run resumed without telemetry loses it and gets none.
+The host writes a closing record on `done`, `failed`, `parked` or `skipped`. A held card closes the invocation as `skipped` and can resume after release. An enabled resume retains previous endings and records the next one. Supervisor rows preserve time and usage for interventions.
 
 | Field                     | Content                                                   |
 | ------------------------- | --------------------------------------------------------- |
@@ -73,7 +75,7 @@ No cost in currency is stored in a record.
 
 ## Reading the runs
 
-The skill `/pair-capability-analyze-workflow-runs` answers what a card or a run cost, where the time goes, how many passes each step took, how two configurations compare and the trend over a set of runs. Analysis is read-only after the first read migrates legacy step statuses from `needs-human` to `needs-decision`. A script inside the skill computes every number, so the same files give the same numbers; each number is shown with its origin, and measured values are never compared with estimated ones.
+The skill `/pair-capability-analyze-workflow-runs` reports cost, time, passes, comparisons and trends. It reads retained ledgers and available legacy history together. Use `--runs <dir>` to restrict analysis to a legacy tree or `--working <dir>` to analyze a different working area. Legacy statuses and missing token measurements are normalized in memory. Reports identify restarts and reconstructed history separately.
 
 Cost needs a price table, kept by hand: per million tokens, per model.
 
@@ -82,3 +84,25 @@ Cost needs a price table, kept by hand: per million tokens, per model.
 ```
 
 Prices are never invented or downloaded. Without a row for the model, tokens are reported and cost reads "not calculated".
+
+## Migrate and verify history
+
+1. Resolve the project's `working_path`. Create a backup of the entire directory outside it. Include hidden paths such as `.parking/`. Restore into a temporary directory, compare it with the source, and record the backup checksum before importing. If any execution file changes during the comparison, take a fresh backup in a quiet interval.
+2. From the main checkout, set `runtime` to the installed workflow capability's `scripts/workflow.mjs`. Set `working` to the working area and `archive` to a ZIP of historical runs from the same project. Repeat `--source` for more directories or ZIPs. Use `--runs` if the legacy execution tree is elsewhere.
+
+   ```bash
+   node "$runtime" telemetry inventory --working "$working" --source "$archive"
+   node "$runtime" telemetry import --working "$working" --source "$archive"
+   node "$runtime" telemetry import --working "$working" --source "$archive"
+   node "$runtime" telemetry verify --working "$working" --source "$archive"
+   ```
+
+3. Keep the four reports. Inventory is the dry run. The second import should show `imported: 0`. Verify that `skipped` is zero for the sources to be parked. Review every live, unreadable, conflicting or mismatched entry and keep its execution tree accessible until it verifies. Verification reconciles the source checksum, byte length, record count and lineage against the retained file.
+4. Compare existing `records.jsonl`, `session.jsonl` and other standalone telemetry with the restored backup. Run the analyzer and save a report for the planned closed-card selection. Keep the verified backup and source ledgers available through validation.
+
+## Park closed-card execution files
+
+1. Confirm the card is closed and the run has no active lock. Collect its execution directories from the main checkout. Leave open-card directories accessible for resume.
+2. Create `<working_path>/.parking/<archive>.zip` with paths relative to the execution root. Test the ZIP, extract it into a temporary directory and compare each selected tree. Record the archive checksum and its path mapping. The project's default `.pair/working/.parking/` is Git-ignored.
+3. Remove only the verified execution trees. Read the analyzer report again with the same options and compare it with the earlier report. Resume an open fixture to confirm its state is still accessible.
+4. To recover, extract into a temporary directory, validate the archive checksum and move the execution tree back to its original path when that path is free. Preserve the retained telemetry and its lineage directory.
