@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { parseWorkflow, type Workflow } from '../grammar'
-import { historicalInstance, readLedger } from '../telemetry/history-format'
+import { historicalInstance, isLegacyLedgerName, readLedger } from '../telemetry/history-format'
 import { configurationRecord, loopMax } from './configuration'
 import { resume, returnedLoop } from './resume'
 import { hashOf, legacyLedgerPath, readState, writeAtomic, writeState } from './store'
@@ -42,12 +42,19 @@ export async function archive(run: RunDirectory, now: Date): Promise<void> {
   if (state !== undefined)
     await writeAtomic(run.files, join(run.dir, STATE_FILE), state, { preserveMode: true })
   await run.files.mkdir(target, { recursive: true })
+  const variants = run.files
+    .readdirSync?.(run.dir)
+    .filter(
+      entry => entry.isFile() && entry.name !== TELEMETRY_FILE && isLegacyLedgerName(entry.name),
+    )
+    .map(entry => entry.name)
   for (const name of [
     STATE_FILE,
     FROZEN_WORKFLOW,
     FROZEN_CONFIGURATION,
     'configuration-history',
     TELEMETRY_FILE,
+    ...(variants ?? []),
     'steps',
   ]) {
     const from = join(run.dir, name)

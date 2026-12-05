@@ -102,7 +102,9 @@ it('#797 AC2–AC4 / PR798-02: restarts without adopting the prior reconstructed
       ]),
     )
     const [archived] = readdirSync(join(execution.dir, 'archive'))
-    expect(readFileSync(join(execution.dir, 'archive', archived!, reconstructed), 'utf8')).toBe(ledger)
+    expect(readFileSync(join(execution.dir, 'archive', archived!, reconstructed), 'utf8')).toBe(
+      ledger,
+    )
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
