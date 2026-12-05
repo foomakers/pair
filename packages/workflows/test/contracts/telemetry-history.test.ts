@@ -14,6 +14,7 @@ import AdmZip from 'adm-zip'
 import { expect, it } from 'vitest'
 import { sessionFiles } from '../../src/cli/session-files'
 import { start } from '../../src/engine'
+import { adoptLegacyLedger, closeRun, measured, recordStep } from '../../src/telemetry'
 
 const script = resolve(
   __dirname,
@@ -62,6 +63,46 @@ it('#797 AC3–AC4 / PR798-01: re-imports a restarted legacy run under its origi
       sources: [{ ledger: first.sources[0].ledger, records: 1 }],
     })
     expect(history(root, 'read').instances).toHaveLength(1)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('#797 AC2–AC4 / PR798-02: restarts without adopting the prior reconstructed ledger', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pair-telemetry-reconstructed-'))
+  const execution = { dir: join(root, 'runs', run), files: sessionFiles }
+  const retained = { ...execution, telemetryRoot: join(root, 'telemetry') }
+  try {
+    await start(execution, workflow, { card: '42' })
+    writeFileSync(join(execution.dir, 'telemetry.jsonl'), ledger)
+    const reconstructed = 'telemetry.reconstructed.jsonl'
+    writeFileSync(join(execution.dir, reconstructed), ledger)
+
+    await start(retained, workflow, { card: '42', restart: true })
+    await adoptLegacyLedger(retained)
+    await recordStep(retained, {
+      step: { id: 'draft', kind: 'implement', uses: 'pair-process-implement', attempt: 1 },
+      host: 'session',
+      settings: { engine: 'codex' },
+      startedAt: new Date(0),
+      durationMs: 10,
+      tokens: measured({ read: 1, cached: 0, written: 1 }),
+      status: 'ok',
+    })
+    await closeRun(retained, 'done')
+
+    expect(history(root, 'read').instances).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          rows: [
+            expect.objectContaining({ type: 'step', durationMs: 10 }),
+            expect.objectContaining({ type: 'run', durationMs: 10, steps: 1 }),
+          ],
+        }),
+      ]),
+    )
+    const [archived] = readdirSync(join(execution.dir, 'archive'))
+    expect(readFileSync(join(execution.dir, 'archive', archived!, reconstructed), 'utf8')).toBe(ledger)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
