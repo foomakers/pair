@@ -21,6 +21,7 @@ import { stripVTControlCharacters } from 'util'
 import type { FileSystemService } from '@pair/content-ops'
 import {
   ENGINE_CREDITS_EXHAUSTED,
+  adoptLegacyLedger,
   skillForStep,
   cardStateOf,
   cardStateToConfirm,
@@ -43,7 +44,6 @@ import {
   formatError,
   interactiveOf,
   hasConfigurationTiers,
-  hasLegacyRunTelemetry,
   kindByName,
   kindOf,
   projectKindFinder,
@@ -51,7 +51,6 @@ import {
   addressedSteps,
   assignmentFor,
   effectiveConfiguration,
-  migrateRunTelemetry,
   parseWorkflow,
   pendingMergeClosure,
   record,
@@ -461,6 +460,13 @@ const workflowRunDir = (resolved: Resolved, request: RunWorkflowRequest) =>
     '.pair/working/runs',
     request.runId ?? `${resolved.workflow.name}-${request.card}`,
   )
+
+const workflowTelemetryRoot = (fs: FileSystemService, resolved: Resolved) =>
+  join(projectWorkingArea(fs, resolved.cwd, resolved.main, resolved.project), 'telemetry')
+
+function workflowRunFiles(fs: FileSystemService, dir: string, resolved: Resolved): RunDirectory {
+  return { files: fs, dir, telemetryRoot: workflowTelemetryRoot(fs, resolved) }
+}
 
 export function frozenTierLabels(
   resolved: Resolved,
@@ -1130,16 +1136,15 @@ async function supervisorTelemetry(
   if (!telemetryOf(run.config, opened)) return
   const unknown = { value: null, source: 'unknown' as const }
   try {
-    await recordSupervisor(
-      { files: run.services.fs, dir: opened.runDir },
-      {
-        directive: state.directive(),
-        durationMs: Math.round(performance.now() - observation.started),
-        tokens: observation.usage
-          ? measured(observation.usage)
-          : { read: unknown, cached: unknown, written: unknown },
-      },
-    )
+    const execution = workflowRunFiles(run.services.fs, opened.runDir, opened.resolved)
+    await adoptLegacyLedger(execution)
+    await recordSupervisor(execution, {
+      directive: state.directive(),
+      durationMs: Math.round(performance.now() - observation.started),
+      tokens: observation.usage
+        ? measured(observation.usage)
+        : { read: unknown, cached: unknown, written: unknown },
+    })
   } catch {
     console.log('  Warning: supervisor telemetry could not be recorded')
   }
@@ -2207,6 +2212,7 @@ function consoleHost(
   return {
     id: 'pair-run',
     files: services.fs,
+    telemetryRoot: workflowTelemetryRoot(services.fs, resolved),
     style: resolved.engine.engine.skillInvocationStyle,
     isSafeText: isSafePromptText,
     parkInteractive: INTERACTIVE_PARK,
@@ -2404,7 +2410,7 @@ async function finishClosure(
     host: 'pair-run',
   })
   await restoreStoppedFaults(
-    { files: fs, dir: runDir },
+    workflowRunFiles(fs, runDir, resolved),
     result.status === 'ok' ? 'complete' : 'failed',
     config,
     resolved,
@@ -2420,7 +2426,7 @@ async function startOnConsole(
   checkResume: NonNullable<StartOptions['checkResume']>,
 ) {
   const { resolved, runDir } = opened
-  const started = await start({ files: fs, dir: runDir }, resolved.source, {
+  const started = await start(workflowRunFiles(fs, runDir, resolved), resolved.source, {
     ...startOptions(opened, replay),
     checkResume,
   })
@@ -2495,7 +2501,12 @@ async function drive(
   prepareSettings(config, opened, services, effective)
   const stopped = reportStopped(opened, started.status, fs, config.verbose === true)
   if (stopped !== undefined) {
-    await restoreStoppedFaults({ files: fs, dir: runDir }, started.status, config, resolved)
+    await restoreStoppedFaults(
+      workflowRunFiles(fs, runDir, resolved),
+      started.status,
+      config,
+      resolved,
+    )
     return stopped
   }
   const worktree = prepared ?? (await workflowWorktree(opened, services))
@@ -2840,7 +2851,7 @@ function restoreStoppedFaults(
 
 /** Completed runs keep their outcome if optional telemetry needs a later retry. */
 export async function migrateCompletedRunTelemetry(
-  run: RunDirectory,
+  run: { files: FileSystemService; dir: string },
   config: RunCommandConfig,
   resolved: Resolved,
   card: string,
@@ -2850,10 +2861,8 @@ export async function migrateCompletedRunTelemetry(
     if (lock.kind !== 'acquired') return
     try {
       if (!completedRun(run, { card, workflow: resolved.workflow.name })) return
-      if (!hasLegacyRunTelemetry(run) && faultsOf(run).length === 0) return
-      const warning = await migrateRunTelemetry(run)
-      if (warning !== undefined) console.log(`  Warning: ${warning}`)
-      await restoreStoppedFaults(run, 'complete', config, resolved)
+      const execution = workflowRunFiles(run.files, run.dir, resolved)
+      await restoreStoppedFaults(execution, 'complete', config, resolved)
     } finally {
       lock.release()
     }
@@ -2959,7 +2968,7 @@ async function grantToWatchingBatch(
     throw new Error('run-locked: retry the round grant once the checkpoint is parked')
   try {
     await start(
-      { files: fs, dir: runDir },
+      workflowRunFiles(fs, runDir, resolved),
       resolved.source,
       startOptions({ resolved, request, runDir, title: '' }),
     )

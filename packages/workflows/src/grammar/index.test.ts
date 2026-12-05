@@ -291,7 +291,7 @@ describe('parseWorkflow (AC-2)', () => {
         line: 3,
         key: 'descripton',
         problem: "unknown key 'descripton'",
-        fix: 'use one of version, name, select, description, outputs, aliases, assign, supervisor, steps',
+        fix: 'use one of version, name, select, description, telemetryDirectory, outputs, aliases, assign, supervisor, steps',
       },
     ],
     [

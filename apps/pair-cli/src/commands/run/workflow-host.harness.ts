@@ -64,6 +64,12 @@ export const write = (path: string, content: string) => {
   fs.writeFileSync(join(project, path), content)
 }
 export const runDir = (id = 'quick-627') => join(project, '.pair/working/runs', id)
+export const runLedger = (id = 'quick-627') => {
+  const { instanceId } = JSON.parse(fs.readFileSync(join(runDir(id), 'state.json'))) as {
+    instanceId: string
+  }
+  return join(project, '.pair/working/telemetry', `${id}--${instanceId}.jsonl`)
+}
 export const states = (id?: string) =>
   Object.fromEntries(
     Object.entries(

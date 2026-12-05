@@ -7,7 +7,7 @@ author: Foomakers
 
 # /pair-capability-analyze-workflow-runs — Cost, Time and Passes of Workflow Runs
 
-**Read-only after migration.** The script reads `telemetry.jsonl` under `.pair/working/runs/`. On first read it rewrites legacy step statuses from `needs-human` to `needs-decision`. If the run is locked or the file cannot be replaced, the answer uses the updated status and the next read can retry the rewrite. On request, the skill writes one report under `.pair/working/reports/workflow-runs/`. A run records telemetry only when it is switched on (`pair-cli run <workflow> --card <id> --telemetry`).
+**Read-only analysis.** The script reads the retained ledgers under the resolved working area's `telemetry/` directory alongside legacy ledgers. It counts proven instances once across copies and treats restarts as distinct. Reports identify reconstructed history and normalize legacy statuses in memory. On request, the skill writes one report under the working area's `reports/workflow-runs/`. A run records telemetry when enabled through configuration or `pair-cli run <workflow> --card <id> --telemetry`.
 
 **The script computes, the agent comments.** Every number in the answer comes from `scripts/analyze.mjs`: same files, same numbers. The agent never computes, sums, prices or compares a number itself.
 
@@ -40,10 +40,10 @@ author: Foomakers
 From the main checkout:
 
 ```bash
-node <this skill dir>/scripts/analyze.mjs <question> [--run <id>] [--card <id>] [--workflow <name>] [--prices <file.json>] [--by card|workflow]
+node <this skill dir>/scripts/analyze.mjs <question> [--working <dir>] [--runs <dir>] [--run <id>] [--card <id>] [--workflow <name>] [--prices <file.json>] [--by card|workflow]
 ```
 
-`--runs <dir>` reads another runs directory. Exit 2: report the cause printed on stderr and stop; there are no numbers to show. An empty `runs` list: say that no selected run holds telemetry and how to switch it on; stop.
+`--runs <dir>` restricts analysis to a legacy runs directory. `--working <dir>` reads both stores within another working area. The reader discovers retained ledgers in the flat directory and its configured children. Use `--workflow brainstorm` for free themes and `--card <id>` for card-associated history. On exit 2, report the cause printed on stderr. If a valid selection has no telemetry, report the empty result and how to enable recording.
 
 ### Step 2: Present the numbers with their origin
 
@@ -52,6 +52,7 @@ Each number carries a `source`, and the answer shows it:
 - `measured`: read from the engine's own usage, or from the host's clock.
 - `estimated`: a quarter of the characters of the text exchanged with the step. A lower bound: it does not see file reads, tool calls or reasoning. Always named as an estimate.
 - `unknown`: not known, shown as unknown and never as zero. A sum lists the executions it leaves out (`unknown: ["step#attempt"]`).
+- Reconstructed history carries `reconstructed: true`. Reconstructed durations are estimates and missing token evidence remains unknown.
 
 A sum with an estimated entry is an estimate, and is presented as one. A cost is an estimate when any of its tokens is.
 

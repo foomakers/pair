@@ -19,6 +19,8 @@ Discovery is also the **only** new process skill (D24): every phase delegates to
 
 In a `discovery` workflow, `card` is `$root` and must be an initiative or epic (the host confirms `cards` beneath it): any other root → **HALT before the interview**, `failed`. Return `cards` = the id of every issue phase 3 wrote (never the root or EXTEND targets).
 
+For standalone free-theme discovery, `$telemetry: true` enables the installed workflow runtime's `telemetry brainstorm` entry point. After resolving the theme, call `node <installed workflow skill>/scripts/workflow.mjs telemetry brainstorm start --theme <theme> --telemetry`. Supply the theme as one argument. Use `--restart` only for an explicitly fresh telemetry instance. When this invocation stops, call the same entry point with `record --theme <theme> --telemetry --status <ok|failed|blocked|needs-decision>`. Use `needs-decision` when the interview pauses for a response. The runtime keeps recording state separate from the existing `brainstorm-<theme-slug>.md` handoff. A telemetry error is reported and discovery proceeds. Rooted `discovery` uses its workflow host's telemetry settings.
+
 ## Composed Skills
 
 | Skill             | Type       | Required                                                                                                                                                          |
@@ -38,6 +40,7 @@ In a `discovery` workflow, `card` is `$root` and must be an initiative or epic (
 | --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `$root`         | No       | Existing issue the discovery hangs from (e.g. `#205`). Its type and tags deduce level + orientation, and phase 3 integrates the tree under it (a story root: under its parent epic). A root whose type label is absent or unrecognized resolves on the matrix's **fallback row**. Omitted → free-theme discovery, level asked first. |
 | `$theme`        | No       | Free theme text to explore. **Precedence with `$root`**: given together, `$theme` **narrows the topic inside `$root`** — it becomes the interview's `$topic` (winning over the root's subject), while the root still deduces level, orientation, and the phase-3 writer; it never re-parents the tree. Given alone, it is the whole topic. If both are omitted, phase 1's opening questions ask for the level and then the theme (items 3 and 4). |
+| `$telemetry`    | No       | `true` records standalone free-theme telemetry. Disabled by default. |
 | `$level`        | No       | `broad` (feature/initiative) or `punctual` (single story) — overrides the deduced level.                                                           |
 | `$orientation`  | No       | `functional` or `technical` — overrides the deduced orientation.                                                                                   |
 

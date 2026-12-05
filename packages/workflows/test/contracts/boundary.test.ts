@@ -35,8 +35,9 @@ function forbiddenImports(path: string, source: string): string[] {
   if (['cli/card-lock.ts', 'cli/lock-holder.ts', 'cli/run-lock.ts'].includes(path))
     allowed.add('node:os')
   if (path === 'cli/session-files.ts') allowed.add('node:fs/promises')
-  if (path === 'cli/workflow.ts') allowed.add('node:util')
-  if (path === 'cli/engine-skill-probe.ts') allowed.add('adm-zip')
+  if (['cli/workflow.ts', 'cli/telemetry-command.ts'].includes(path)) allowed.add('node:util')
+  if (['cli/engine-skill-probe.ts', 'cli/telemetry-inventory.ts'].includes(path))
+    allowed.add('adm-zip')
   if (path === 'cli/opencode-skill-paths.ts') allowed.add('jsonc-parser')
   if (path.startsWith('worktree/')) allowed.add('node:child_process')
   return [...source.matchAll(SPECIFIER)]

@@ -1,4 +1,5 @@
 import {
+  adoptLegacyLedger,
   closeRun,
   estimated,
   measured,
@@ -8,7 +9,8 @@ import {
   type StepExecution,
   type Tokens,
 } from '.'
-import { start, type RunDirectory } from '../engine'
+import { requireState, start, type RunDirectory } from '../engine'
+import { writeState } from '../engine/store'
 import { createMemoryFiles } from '../engine/memory-files'
 
 const QUICK = `version: 1
@@ -52,6 +54,102 @@ const REVIEW: StepExecution = {
   tokens: measured({ read: 20, cached: 200, written: 2 }),
 }
 const IDENTITY = { run: 'quick-627', workflow: 'quick', card: '627' }
+
+it('#797 AC2–AC3: resumes a legacy run with a single suffixed telemetry ledger', async () => {
+  const legacy = await open()
+  await recordStep(legacy, IMPLEMENT)
+  const original = legacy.files.readFileSync(FILE)
+  await legacy.files.rename(FILE, `${DIR}/telemetry.reconstructed.jsonl`)
+  const files = {
+    ...legacy.files,
+    readdirSync: () => [{ name: 'telemetry.reconstructed.jsonl', isFile: () => true }],
+  }
+  const run = { files, dir: DIR, telemetryRoot: '/custom/telemetry' }
+  await start(run, SOURCE, { card: '627' })
+  await adoptLegacyLedger(run)
+  await recordStep(run, REVIEW)
+  const path = `/custom/telemetry/quick-627--${String(requireState(run).instanceId)}.jsonl`
+  const retained = run.files.readFileSync(path)
+  expect(retained.startsWith(original)).toBe(true)
+  expect(retained.trimEnd().split('\n')).toHaveLength(2)
+})
+
+it('#797 AC8: persists a configured directory across resume and chooses the new/default path on restart', async () => {
+  const run = { files: createMemoryFiles(), dir: DIR, telemetryRoot: '/custom/telemetry' }
+  const grouped = {
+    ...SOURCE,
+    text: QUICK.replace('name: quick', 'name: quick\ntelemetryDirectory: group'),
+  }
+  await start(run, grouped, { card: '627' })
+  expect(run.files.existsSync('/custom/telemetry/group')).toBe(false)
+  const path = `/custom/telemetry/group/quick-627--${String(requireState(run).instanceId)}.jsonl`
+  await recordStep(run, IMPLEMENT)
+  await start(run, SOURCE, { card: '627' })
+  await closeRun(run, 'parked')
+  expect(
+    run.files
+      .readFileSync(path)
+      .trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line).telemetryDirectory),
+  ).toEqual(['group', 'group'])
+  await start(run, SOURCE, { card: '627', restart: true })
+  await recordStep(run, IMPLEMENT)
+  const flat = `/custom/telemetry/quick-627--${String(requireState(run).instanceId)}.jsonl`
+  expect(JSON.parse(run.files.readFileSync(flat))).not.toHaveProperty('telemetryDirectory')
+})
+
+it.each(['..', 'nested/child', 'nested\\child', '/absolute', '', 'newline\n'])(
+  '#797 AC8: rejects an invalid telemetryDirectory %j',
+  async directory => {
+    const invalid = {
+      ...SOURCE,
+      text: QUICK.replace(
+        'name: quick',
+        `name: quick\ntelemetryDirectory: ${JSON.stringify(directory)}`,
+      ),
+    }
+    await expect(
+      start({ files: createMemoryFiles(), dir: DIR }, invalid, { card: '627' }),
+    ).rejects.toThrow('workflow-invalid')
+  },
+)
+
+it('#797 AC1–AC2: retains every closing across resume and separates restarts', async () => {
+  const run = { files: createMemoryFiles(), dir: DIR, telemetryRoot: '/custom/telemetry' }
+  await start(run, SOURCE, { card: '627' })
+  const first = requireState(run).instanceId
+  expect(first).toMatch(/^[a-f0-9-]{36}$/)
+  const ledger = `${run.telemetryRoot}/quick-627--${String(first)}.jsonl`
+  expect(run.files.existsSync(ledger)).toBe(false)
+  await recordStep(run, IMPLEMENT)
+  await closeRun(run, 'failed')
+  await start(run, SOURCE, { card: '627' })
+  expect(requireState(run).instanceId).toBe(first)
+  await recordStep(run, REVIEW)
+  await closeRun(run, 'done')
+  const lines = run.files.readFileSync(ledger).trimEnd().split('\n')
+  expect(lines.map(line => JSON.parse(line).status)).toEqual(['ok', 'failed', 'ok', 'done'])
+  await start(run, SOURCE, { card: '627', restart: true })
+  const second = requireState(run).instanceId
+  expect(second).not.toBe(first)
+  await closeRun(run, 'done')
+  expect(run.files.existsSync(`${run.telemetryRoot}/quick-627--${String(second)}.jsonl`)).toBe(true)
+  expect(run.files.readFileSync(ledger).trimEnd().split('\n')).toEqual(lines)
+  expect(run.files.existsSync(FILE)).toBe(false)
+})
+
+it('#797 AC2: upgrades old state once before retained writes', async () => {
+  const run = { ...(await open()), telemetryRoot: '/custom/telemetry' }
+  const { instanceId, ...legacy } = requireState(run)
+  await writeState(run, legacy)
+  await start(run, SOURCE, { card: '627' })
+  const upgraded = requireState(run).instanceId
+  expect(upgraded).toMatch(/^[a-f0-9-]{36}$/)
+  expect(upgraded).not.toBe(instanceId)
+  await start(run, SOURCE, { card: '627' })
+  expect(requireState(run).instanceId).toBe(upgraded)
+})
 
 describe('step record (US-697 AC-1, AC-3)', () => {
   it('appends one record with identity, kind, host, engine, model, times, tokens with their source, outcome and attempt', async () => {

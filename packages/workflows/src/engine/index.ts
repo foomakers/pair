@@ -9,12 +9,14 @@ export { checkpointCanResume, explicitEscalation, stepSettled, stoppedApproval }
 export { start } from './start'
 export { completedRun, pendingBoardStatus, priorRefinement, stoppedLoop } from './status'
 export {
+  ensureInstance,
   escalationCommentTarget,
   findingCountsOf,
   frozenWorkflow,
   hasLegacyRunTelemetry,
   hashOf,
   identityOf,
+  legacyLedgerPath,
   migrateRunTelemetry,
   requireState,
   writeAtomic,

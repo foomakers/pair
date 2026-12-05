@@ -368,6 +368,8 @@ export const stepSchema: JsonSchema = {
 const WORKFLOW_OUTPUT_PROPERTIES = { from: { type: 'string', pattern: STEP_ID } } as const
 
 /** Grammar v1 as JSON Schema. Execution order is the order of `steps` in the file. */
+export const TELEMETRY_DIRECTORY_PATTERN = '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$(?![\\s\\S])'
+
 export const workflowSchemaV1: JsonSchema = {
   type: 'object',
   required: ['version', 'name', 'steps'],
@@ -377,6 +379,11 @@ export const workflowSchemaV1: JsonSchema = {
     name: { type: 'string', description: 'Equals the file name without its extension.' },
     select: selectSchema,
     description: { type: 'string' },
+    telemetryDirectory: {
+      type: 'string',
+      pattern: TELEMETRY_DIRECTORY_PATTERN,
+      description: 'Optional directory name below the working telemetry area.',
+    },
     outputs: {
       type: 'object',
       required: Object.keys(WORKFLOW_OUTPUT_PROPERTIES),
@@ -553,6 +560,7 @@ export interface Workflow {
   readonly name: string
   readonly select?: CardSelection
   readonly description?: string
+  readonly telemetryDirectory?: string
   readonly outputs?: { readonly from: string }
   /** The declared aliases, each with its defaults. */
   readonly aliases?: Readonly<Record<string, Entry>>

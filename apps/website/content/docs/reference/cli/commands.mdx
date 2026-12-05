@@ -838,13 +838,12 @@ With no workflow name, `pair-cli run --card 627` uses the configured default wor
   `workflow.yaml` (a copy frozen at the start), `state.json`, and per step `result.json` and
   `output.log`. `<run-id>` defaults to `<workflow>-<card>`; `--run-id` overrides it. A second
   process on the same run exits at once on the lock.
-- **Telemetry, when switched on.** `--telemetry` adds `telemetry.jsonl` to the run directory: one
-  record per execution of a step (duration, tokens, outcome, attempt), a zero-token exhaustion
-  record for a loop at its limit and one closing record with the execution totals. Explicit
-  escalation records include the rule that fired. Every token count carries its origin: `measured` from the engine's usage, `estimated`
-  from the exchanged text, or `unknown`. It is off by default, and a record that cannot be written
-  never fails a step. The format is in `workflow-telemetry.md`, beside the grammar; the skill
-  `/pair-capability-analyze-workflow-runs` reads the runs.
+- **Telemetry, when switched on.** `--telemetry` records workflow executions and endings in
+  `<working_path>/telemetry/<run-id>--<instance-id>.jsonl`. Resume keeps the same ledger and
+  restart opens a new one. Earlier ledgers remain available after execution cleanup. Every token
+  count carries its origin, which is `measured` from engine usage, `estimated` from exchanged
+  text, or `unknown`. Recording defaults to off and write failures leave the workflow running.
+  The `/pair-capability-analyze-workflow-runs` skill reads retained and historical ledgers.
 
 | Outcome                         | What the command does                                                             |
 | ------------------------------- | --------------------------------------------------------------------------------- |
