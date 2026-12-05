@@ -14,6 +14,7 @@ import {
 } from './session'
 import { isSafeText, workflowDefinition, workflowList, type Project } from './session-project'
 import { validateWorkflow } from './workflow-diagnostics'
+import { telemetryCommand } from './telemetry-command'
 import { checkSeal } from '../seal'
 
 const diagnostics = {
@@ -181,6 +182,7 @@ const isStandalone = (command: Command): command is Standalone =>
   Object.hasOwn(standaloneCommands, command)
 
 async function main([name = '', ...args]: string[]) {
+  if (name === 'telemetry') return telemetryCommand(args)
   const { command, positionals, values } = parseCommand(name, args)
   if (isStandalone(command)) return standaloneCommands[command](positionals[0] ?? '')
   const [target = ''] = positionals
