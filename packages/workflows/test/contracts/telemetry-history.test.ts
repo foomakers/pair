@@ -12,6 +12,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import AdmZip from 'adm-zip'
 import { expect, it } from 'vitest'
+import { sessionFiles } from '../../src/cli/session-files'
+import { start } from '../../src/engine'
 
 const script = resolve(
   __dirname,
@@ -30,6 +32,10 @@ const row = {
   attempt: 1,
 }
 const ledger = `${JSON.stringify(row)}\n`
+const workflow = {
+  file: 'quick.yaml',
+  text: 'version: 1\nname: quick\nsteps:\n  draft:\n    kind: implement\n',
+}
 
 const history = (root: string, mode: string, ...args: string[]) =>
   JSON.parse(
@@ -37,6 +43,29 @@ const history = (root: string, mode: string, ...args: string[]) =>
       encoding: 'utf8',
     }),
   )
+
+it('#797 AC3–AC4 / PR798-01: re-imports a restarted legacy run under its original instance', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pair-telemetry-restart-'))
+  const execution = { dir: join(root, 'runs', run), files: sessionFiles }
+  const retained = { ...execution, telemetryRoot: join(root, 'telemetry') }
+  try {
+    await start(execution, workflow, { card: '42' })
+    writeFileSync(join(execution.dir, 'telemetry.jsonl'), ledger)
+    const first = history(root, 'import')
+    expect(first).toMatchObject({ imported: 1, verified: 1 })
+
+    await start(retained, workflow, { card: '42', restart: true })
+
+    expect(history(root, 'import')).toMatchObject({
+      imported: 0,
+      verified: 1,
+      sources: [{ ledger: first.sources[0].ledger, records: 1 }],
+    })
+    expect(history(root, 'read').instances).toHaveLength(1)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 it('#797 AC3: inventories a ZIP copy, distinct restart, live writer and unreadable ledger without writes', () => {
   const root = mkdtempSync(join(tmpdir(), 'pair-telemetry-history-'))
