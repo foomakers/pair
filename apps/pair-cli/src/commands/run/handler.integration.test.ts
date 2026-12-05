@@ -3412,14 +3412,11 @@ steps:
         join(project, 'worktrees', '10'),
         join(project, 'worktrees', '10'),
       ])
-      if (legacy)
-        expect(fs.readFileSync(telemetry)).toBe(
-          `${JSON.stringify({ ...historical, status: 'needs-decision' })}\n`,
-        )
+      if (legacy) expect(fs.readFileSync(telemetry)).toBe(`${JSON.stringify(historical)}\n`)
     }
   })
 
-  it('#728 AC-3 F4: retries completed-run migration after a failed lock write', async () => {
+  it('#797 AC1: preserves legacy bytes across failed and successful disabled opens', async () => {
     expect(await run(['quick'])).toBe(0)
     const telemetry = join(runDir(), 'telemetry.jsonl')
     const lock = join(runDir(), 'run.lock')
@@ -3452,7 +3449,7 @@ steps:
     expect(invoke(true)).toContain('EFBIG')
     expect(fs.readFileSync(telemetry)).toBe(legacy)
     invoke(false)
-    expect(fs.readFileSync(telemetry)).toBe(legacy.replace('needs-human', 'needs-decision'))
+    expect(fs.readFileSync(telemetry)).toBe(legacy)
     expect(fs.existsSync(lock)).toBe(false)
   }, 15_000)
 

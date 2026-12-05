@@ -9,6 +9,7 @@ export { checkpointCanResume, explicitEscalation, stepSettled, stoppedApproval }
 export { start } from './start'
 export { completedRun, pendingBoardStatus, priorRefinement, stoppedLoop } from './status'
 export {
+  ensureInstance,
   escalationCommentTarget,
   findingCountsOf,
   frozenWorkflow,

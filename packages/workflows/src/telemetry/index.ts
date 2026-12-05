@@ -1,6 +1,8 @@
 import { basename, join } from 'node:path'
 import {
   identityOf,
+  ensureInstance,
+  hashOf,
   requireState,
   TELEMETRY_FILE,
   writeAtomic,
@@ -148,7 +150,6 @@ export interface StepExecution {
 export function retainedLedgerName(run: string, instance: string | undefined): string {
   if (
     !/^[\w][\w.-]*$/.test(run) ||
-    run.includes('--') ||
     instance === undefined ||
     !/^[\w][\w-]*$/.test(instance) ||
     instance.includes('--')
@@ -163,24 +164,69 @@ const fileOf = (run: RunDirectory): string =>
     ? join(run.dir, TELEMETRY_FILE)
     : join(run.telemetryRoot, retainedLedgerName(basename(run.dir), requireState(run).instanceId))
 
+/** Copy once under the owning run lock. The retained byte prefix is evidence for bulk import. */
+export async function adoptLegacyLedger(run: RunDirectory): Promise<void> {
+  if (run.telemetryRoot === undefined) return
+  await ensureInstance(run, requireState(run))
+  const source = join(run.dir, TELEMETRY_FILE)
+  if (!run.files.existsSync(source)) return
+  const path = fileOf(run)
+  const raw = run.files.readFileSync(source)
+  const lines = raw.split('\n').filter(line => line.trim() !== '')
+  if (lines.length === 0 || !lines.every(isTelemetryLine))
+    throw new Error('unreadable legacy workflow ledger')
+  const current = run.files.existsSync(path) ? run.files.readFileSync(path) : undefined
+  if (current !== undefined && !current.startsWith(raw))
+    throw new Error('legacy and retained workflow ledgers conflict')
+  await run.files.mkdir(run.telemetryRoot, { recursive: true })
+  if (current === undefined) await writeAtomic(run.files, path, raw)
+  const metadata = `${path}.legacy.json`
+  if (!run.files.existsSync(metadata))
+    await writeAtomic(
+      run.files,
+      metadata,
+      JSON.stringify({
+        path: source,
+        sha256: hashOf(raw),
+        records: lines.length,
+        bytes: Buffer.byteLength(raw),
+      }) + '\n',
+    )
+}
+
+const isTelemetryLine = (line: string) => {
+  const row = JSON.parse(line) as TelemetryRow | null
+  return row !== null && ['step', 'run', 'supervisor'].includes(row.type)
+}
+
 const rawRows = new WeakMap<TelemetryRow, string>()
+
+function retainedRows(text: string): TelemetryRow[] {
+  const records = []
+  let bytes = ''
+  for (const chunk of text.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+    bytes += chunk
+    if (chunk.trim() === '') continue
+    const record = JSON.parse(chunk) as TelemetryRow
+    rawRows.set(record, bytes)
+    records.push(record)
+    bytes = ''
+  }
+  const last = records.at(-1)
+  if (last !== undefined && bytes !== '') rawRows.set(last, `${rawRows.get(last) ?? ''}${bytes}`)
+  return records
+}
 
 /** The step records of the run. A closing record is of a run that ended: it goes when the run moves again. */
 function recordsOf(run: RunDirectory): TelemetryRow[] {
   if (!run.files.existsSync(fileOf(run))) return []
   const text = run.files.readFileSync(fileOf(run))
-  return (run.telemetryRoot === undefined ? migrateTelemetryStatuses(text) : text)
+  if (run.telemetryRoot !== undefined) return retainedRows(text)
+  return migrateTelemetryStatuses(text)
     .split('\n')
     .filter(line => line.trim() !== '')
-    .map(line => {
-      const record = JSON.parse(line) as TelemetryRow
-      if (run.telemetryRoot !== undefined) rawRows.set(record, line)
-      return record
-    })
-    .filter(
-      record =>
-        run.telemetryRoot !== undefined || record.type !== 'run' || record.status === 'parked',
-    )
+    .map(line => JSON.parse(line) as TelemetryRow)
+    .filter(record => record.type !== 'run' || record.status === 'parked')
 }
 
 const stepsOf = (run: RunDirectory): StepTelemetry[] =>
@@ -234,7 +280,12 @@ async function write(run: RunDirectory, records: readonly TelemetryRow[]) {
   await writeAtomic(
     run.files,
     file,
-    records.map(record => `${rawRows.get(record) ?? telemetryLine(record)}\n`).join(''),
+    records
+      .map(record => {
+        const raw = rawRows.get(record) ?? telemetryLine(record)
+        return raw.endsWith('\n') ? raw : `${raw}\n`
+      })
+      .join(''),
     {
       preserveMode: true,
     },
@@ -308,7 +359,11 @@ export async function recordStep(run: RunDirectory, execution: StepExecution): P
     )
     if (existing !== undefined) {
       const { escalate } = record
-      if (escalate !== undefined && existing.escalate === undefined)
+      if (
+        escalate !== undefined &&
+        existing.escalate === undefined &&
+        run.telemetryRoot === undefined
+      )
         await write(
           run,
           records.map(row => (row === existing ? { ...row, escalate } : row)),

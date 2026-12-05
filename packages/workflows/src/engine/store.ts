@@ -53,10 +53,13 @@ export async function ensureInstance(
   state: RunStateFile,
 ): Promise<RunStateFile> {
   if (state.instanceId !== undefined) return state
-  const identified = { ...state, instanceId: randomUUID() }
+  const identified = withRunInstance(state)
   await writeState(run, identified)
   return identified
 }
+
+export const withRunInstance = (state: RunStateFile): RunStateFile =>
+  state.instanceId === undefined ? { ...state, instanceId: randomUUID() } : state
 
 export function readState(run: RunDirectory): RunStateFile | undefined {
   const path = join(run.dir, STATE_FILE)

@@ -17,10 +17,10 @@ import {
 } from './settle'
 import { parkedLoop, pendingTransitionResult, runIsDone, settledStatus } from './status'
 import {
-  ensureInstance,
   frozenWorkflow,
   migrateRunTelemetry,
   migrateStateStatuses,
+  withRunInstance,
   writeState,
 } from './store'
 import {
@@ -104,7 +104,7 @@ export async function resume(
   if (settled === undefined) {
     const reopened = { ...state, steps: reopenedSteps(run, state, workflow) }
     await options.checkResume?.(reopened, workflow)
-    await writeState(run, reopened)
+    await writeResumedState(run, reopened)
     return { status: 'resumed', ...diagnostics }
   }
   if (state !== saved) await writeState(run, state)
@@ -113,9 +113,13 @@ export async function resume(
 
 async function upgradeRun(run: RunDirectory, existing: RunStateFile) {
   const saved = await migrateStateStatuses(run, existing)
-  if (run.telemetryRoot !== undefined) return { saved: await ensureInstance(run, saved) }
+  if (run.telemetryRoot !== undefined) return { saved }
   const warning = await migrateRunTelemetry(run)
   return { saved, telemetryWarning: warning === undefined ? {} : { telemetryWarning: warning } }
+}
+
+function writeResumedState(run: RunDirectory, state: RunStateFile) {
+  return writeState(run, run.telemetryRoot === undefined ? state : withRunInstance(state))
 }
 
 export function replayFrom(

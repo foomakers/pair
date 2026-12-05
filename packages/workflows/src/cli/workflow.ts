@@ -27,7 +27,7 @@ const commands = {
   kinds: { count: 0, flags: [] },
   'seal-check': { count: 1, flags: [] },
   ...diagnostics,
-  start: { count: 1, flags: ['card', 'engine', 'config', 'host'] },
+  start: { count: 1, flags: ['card', 'engine', 'config', 'host', 'restart'] },
   resume: { count: 1, flags: ['engine', 'host'] },
   next: { count: 1, flags: ['lease', 'answer', 'fallback-handoff'] },
   record: { count: 2, flags: ['lease', 'result', 'model', 'attempt', 'usage', 'session-id'] },
@@ -43,6 +43,7 @@ const options = {
   lease: { type: 'string' },
   answer: { type: 'string' },
   'fallback-handoff': { type: 'boolean' },
+  restart: { type: 'boolean' },
   result: { type: 'string' },
   model: { type: 'string' },
   attempt: { type: 'string' },
@@ -50,8 +51,11 @@ const options = {
   'session-id': { type: 'string' },
 } as const
 
-type Options = Partial<Record<Exclude<keyof typeof options, 'fallback-handoff'>, string>> & {
+type Options = Partial<
+  Record<Exclude<keyof typeof options, 'fallback-handoff' | 'restart'>, string>
+> & {
   'fallback-handoff'?: boolean
+  restart?: boolean
 }
 
 type Command = keyof typeof commands
@@ -191,6 +195,7 @@ async function main([name = '', ...args]: string[]) {
       card: required('card', values.card),
       engine: required('engine', values.engine),
       config: values.config,
+      restart: values.restart,
       host: hostOf(values.host),
     })
   if (command === 'resume')

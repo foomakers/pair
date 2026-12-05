@@ -52,6 +52,7 @@ export interface WorkflowHost {
   readonly id?: RunHost
   /** The disk, for the run directory. */
   readonly files: RunFiles
+  readonly telemetryRoot?: string
   /** How the host's engine is told to run a skill. */
   readonly style: InvocationStyle
   /** A step whose engine is not the host's own: how that engine is told to run a skill. */
