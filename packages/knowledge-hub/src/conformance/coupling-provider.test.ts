@@ -247,6 +247,19 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
   )
 
   it.each([
+    ['single backticks', '- The renderer and parser both use `<details>`.'],
+    ['longer delimiters', '- The renderer quotes `` `<details>` ``.'],
+  ])('PR814-02: preserves details markers in code spans with %s', async (_label, findings) => {
+    const { renderCouplingAssessment } = await import(providerModule)
+    const section = renderCouplingAssessment(
+      { entryPoint: invocationEntryPoint, source: 'invocation' },
+      { verdict, findings },
+    )
+
+    expect(section).toContain(findings)
+  })
+
+  it.each([
     ['missing verdict', { findings }, /verdict/i],
     ['verdict without a reason', { verdict: 'Significant', findings }, /verdict/i],
     ['multiline verdict', { verdict: `${verdict}\nAnother verdict line.`, findings }, /verdict/i],
@@ -257,6 +270,11 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
     ],
     ['missing findings', { verdict: 'Balanced — The boundary is stable.' }, /findings/i],
     ['empty significant findings', { verdict, findings: '' }, /findings/i],
+    [
+      'PR814-02: an actual details wrapper after a code span',
+      { verdict, findings: '`<details>` <DETAILS open>Nested evidence.</details>' },
+      /findings/i,
+    ],
   ])('rejects %s with a provider diagnostic', async (_label, assessment, reason) => {
     const { renderCouplingAssessment } = await import(providerModule)
 
