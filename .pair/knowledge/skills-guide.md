@@ -248,9 +248,9 @@ onAbsent: render Architecture (Coupling) as not assessed and continue
 
 The verdict uses `balanced`, `tolerable`, `significant` or `critical`. The findings block can be empty of findings for a balanced result. Each finding cites the touched relationship and its integration strength, socio-technical distance and volatility. Both bindings are output-only in diff scope. [Built-in composition interface](../../.claude/skills/pair-capability-assess-coupling/SKILL.md#composition-interface)
 
-**Default and project selection**
+**Current default and planned project selection**
 
-With no selection for `review.assess-coupling`, review invokes the built-in with `$scope: diff` and the current PR diff. For a project with an installed local adapter, the adoption entry selects its skill ID.
+Review currently invokes the built-in with `$scope: diff` and the current PR diff. The YAML below illustrates how the planned project selection will bind `review.assess-coupling` to an installed adapter. [Provider selection rollout #800](https://github.com/foomakers/pair/issues/800)
 
 ```yaml
 providers:
@@ -272,7 +272,7 @@ outputs:
 failure: stop
 ```
 
-The adapter passes the supplied diff as its installed analyzer's change set, restricts analysis to touched integrations and makes the evidence at both ends available. It maps the analyzer's highest severity and reason to `verdict` and renders its assessed relationships as the `findings` details block. It checks the severity and the three dimensions against the slot's output requirements and surfaces analyzer errors as failures. For this PR, both paths return the same two outputs.
+The adapter passes the supplied diff as its installed analyzer's change set, restricts analysis to touched integrations and makes the evidence at both ends available. It maps the analyzer's highest severity and reason to `verdict` and renders its assessed relationships as the `findings` details block. It checks the severity and the three dimensions against the slot's output requirements and surfaces analyzer errors as failures. In this example, the built-in and the planned adapter binding produce the same two outputs.
 
 **Architecture (Coupling)**
 
@@ -287,7 +287,7 @@ Critical — Billing now duplicates Checkout's volatile discount rule across tea
 
 [Step 5.1](../../.claude/skills/pair-process-review/SKILL.md#step-51-compile-review-report) embeds the verdict and details in the review body. If the review-time matrix is active, review raises Coupling balance to red for this unbalanced, volatile relationship and raises the overall tier if necessary. A lower result leaves the matrix floor in place. Review updates the PR description and reprojects the risk tag where configured. Review applies the gates and decides the merge recommendation in [Step 5.2](../../.claude/skills/pair-process-review/SKILL.md#step-52-make-review-decision). The assessment supplies evidence under the output-only rule.
 
-| Case | Outcome |
+| Case | Contract outcome |
 | --- | --- |
 | Default selected, built-in absent | Step 2.6 renders **Architecture (Coupling) — not assessed** and continues to Step 2.7. |
 | Installed `local-coupling-adapter` declares only `contractVersions: [2]` | Identity matches but version 1 is unsupported. Reject before invocation. Install or adapt a version-1 provider, or remove the selection to request the default. |
