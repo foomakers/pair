@@ -139,18 +139,25 @@ test('AC 1 composes one diagram in a new PR body', () => {
 test('AC 2 skips an identical GitHub refresh', () => {
   const composed = publish({ pr: undefined, body }).body
   setPull(composed)
-  expect(publish()).toMatchObject({ status: 'unchanged' })
+  const result = publish()
+  expect(result).toMatchObject({ status: 'unchanged' })
+  expect(result).not.toHaveProperty('edit')
   expect(pull()).toMatchObject({ writes: 0, body: composed })
 })
 
-test('PR810-01 refuses a GitHub refresh without a host write precondition', () => {
+test('PR810-01 and AC 2 propose only the missing recap on GitHub', () => {
   setPull(body)
-  expect(publish()).toMatchObject({
-    status: 'invalid',
+  const result = publish({ body: 'Stale template' })
+  expect(result).toMatchObject({
+    status: 'proposed',
     base,
     head,
-    reason: expect.stringMatching(/GitHub.*precondition/),
+    edit: { action: 'insert', start: body.length, end: body.length },
   })
+  expect(result).not.toHaveProperty('body')
+  expect(result.edit.markdown.startsWith(start + '\n')).toBe(true)
+  expect(result.edit.markdown).toContain(head + '/flow.js#L1')
+  expect(result.edit.markdown.endsWith(end)).toBe(true)
   expect(pull()).toMatchObject({ writes: 0, body })
 })
 
@@ -169,27 +176,33 @@ test.each(['head', 'base'])(
     const revisions = { base, head, [moved]: sha }
     const suffix = '\n\n## Classification\nReviewed locally  \n'
     const current = body + old + suffix
-    const proposed = publish({ pr: undefined, body: current }, revisions)
-    expect(proposed.status).toBe('replaced')
-    expect(proposed.body).toBe(
-      body + publish({ pr: undefined, body: '' }, revisions).body + suffix,
-    )
     setPull(current, revisions)
-    expect(publish({}, revisions)).toMatchObject({ status: 'invalid', ...revisions })
+    const result = publish({}, revisions)
+    expect(result).toMatchObject({
+      status: 'proposed',
+      ...revisions,
+      edit: { action: 'replace', start: body.length, end: body.length + old.length },
+    })
+    expect(result).not.toHaveProperty('body')
+    expect(result.edit.markdown.startsWith(start + '\n')).toBe(true)
+    expect(result.edit.markdown).toContain(`Base \`${revisions.base}\` · Head \`${revisions.head}\``)
+    expect(result.edit.markdown.endsWith(end)).toBe(true)
     expect(pull()).toMatchObject({ writes: 0, body: current })
   },
 )
 
-test('AC 3 plans removal of only the previous recap for a prose-only comparison', () => {
+test('PR810-01 and AC 3 propose removal of only the previous recap for a prose-only diff', () => {
   const old = publish({ pr: undefined, body: '' }).body
   const current = body + old + '\nOutside'
   const revisions = { base: head, head: proseHead }
-  expect(publish({ pr: undefined, body: current, recap: null }, revisions)).toMatchObject({
-    status: 'removed',
-    body: body + '\nOutside',
-  })
   setPull(current, revisions)
-  expect(publish({ recap: null }, revisions)).toMatchObject({ status: 'invalid', ...revisions })
+  const result = publish({ recap: null }, revisions)
+  expect(result).toMatchObject({
+    status: 'proposed',
+    ...revisions,
+    edit: { action: 'remove', start: body.length, end: body.length + old.length, markdown: '' },
+  })
+  expect(result).not.toHaveProperty('body')
   expect(pull()).toMatchObject({ writes: 0, body: current })
 })
 
@@ -216,6 +229,8 @@ test.each([
   ['fenced', ['```md', start, end, '```'].join('\n')],
 ])('AC 5 leaves %s markers byte-for-byte intact', (_case, markers) => {
   setPull(body + markers)
-  expect(publish()).toMatchObject({ status: 'ambiguous', base, head })
+  const result = publish()
+  expect(result).toMatchObject({ status: 'ambiguous', base, head })
+  expect(result).not.toHaveProperty('edit')
   expect(pull()).toMatchObject({ writes: 0, body: body + markers })
 })
