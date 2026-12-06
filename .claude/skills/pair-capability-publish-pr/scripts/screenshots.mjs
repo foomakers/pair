@@ -4,7 +4,7 @@ import { crc32, inflateSync } from 'node:zlib'
 
 const todo = 'TODO: attach before/after'
 const endMarker = '<!-- pair:screenshots:end -->'
-const markedEnd = /^<!-- pair:screenshots:end -->[ \t]*(?:\r?\n(?:\r?\n)?|$)/m
+const boundary = /^(?:(<!-- pair:screenshots:end -->)[ \t]*(?:\r?\n(?:\r?\n)?|$)| {0,3}(?:(`{3,}|~{3,})([^\r\n]*)|(#{1,2})[ \t]+([^\r\n]*)))/gm
 const maxImageBytes = 16 * 1024 * 1024
 const maxRasterBytes = 64 * 1024 * 1024
 const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex')
@@ -71,16 +71,18 @@ function decodesPng(image) {
   return true
 }
 
-function headings(body) {
+function markdownBoundaries(body) {
   const found = []
   let fence
-  for (const match of body.matchAll(/^ {0,3}(?:(`{3,}|~{3,})([^\r\n]*)|(#{1,2})[ \t]+([^\r\n]*))/gm)) {
-    const [, marker, suffix, level, title] = match
+  for (const match of body.matchAll(boundary)) {
+    const [line, end, marker, suffix, level, title] = match
     if (marker) {
       if (!fence) fence = marker
       else if (marker[0] === fence[0] && marker.length >= fence.length && !suffix.trim()) fence = undefined
     } else if (!fence) {
-      found.push({ index: match.index, title: level === '##' ? title.replace(/[ \t]+#+[ \t]*$/, '').trim() : '' })
+      found.push(end
+        ? { index: match.index, end: match.index + line.length }
+        : { index: match.index, title: level === '##' ? title.replace(/[ \t]+#+[ \t]*$/, '').trim() : '' })
     }
   }
   return found
@@ -114,7 +116,7 @@ function legacyLength(block) {
 }
 
 function withScreenshots(body, section) {
-  const blocks = headings(body)
+  const blocks = markdownBoundaries(body)
   let cursor = 0
   let updated = ''
   let found = false
@@ -123,10 +125,8 @@ function withScreenshots(body, section) {
     updated += body.slice(cursor, block.index)
     if (!found) updated += section
     found = true
-    const limit = blocks[index + 1]?.index ?? body.length
-    const markdown = body.slice(block.index, limit)
-    const end = markedEnd.exec(markdown)
-    cursor = block.index + (end ? end.index + end[0].length : legacyLength(markdown))
+    const next = blocks[index + 1]
+    cursor = next?.end ?? block.index + legacyLength(body.slice(block.index, next?.index))
   }
   if (found) return updated + body.slice(cursor)
   if (!section) return body
