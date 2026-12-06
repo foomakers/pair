@@ -38,7 +38,7 @@ Report `invalid` or `ambiguous` with the base, head and reason. These results pr
 Run the publisher integration suite from the pair repository.
 
 ```sh
-pnpm --filter @pair/knowledge-hub exec vitest run dataset/.skills/capability/publish-pr/scripts/flow-recap.eval.test.mjs
+pnpm --filter @pair/knowledge-hub exec vitest run dataset/.skills/capability/publish-pr/flow-recap.eval.test.mjs
 ```
 
 Replay the [PR #772 comparison](https://github.com/foomakers/pair/compare/2d9130b4eee95076652329b1ea0f1af250eb73d4...02023f22a326ca8e06d7beb5a6fea6c1c1902e48) for discovery's park and resume behavior, root validation and refinement per eligible Draft story. In the delivery PR, expand **View changed flow**, follow each pinned link, and confirm a scoped refresh preserves an edit outside the markers.
