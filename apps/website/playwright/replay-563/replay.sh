@@ -16,8 +16,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if ! git cat-file -e "$base^{commit}" || ! git cat-file -e "$head^{commit}"; then
-  git fetch --no-tags --no-write-fetch-head https://github.com/foomakers/pair.git refs/pull/563/head
+if ! git cat-file -e "$base^{commit}" 2>/dev/null || ! git cat-file -e "$head^{commit}" 2>/dev/null; then
+  if ! git fetch --no-tags --no-write-fetch-head https://github.com/foomakers/pair.git refs/pull/563/head; then
+    printf 'Could not fetch #563. Attempting both checkouts using local objects.\n' >&2
+  fi
 fi
 
 capture() {
