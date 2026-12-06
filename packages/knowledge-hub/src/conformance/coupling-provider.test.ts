@@ -249,7 +249,10 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
   it.each([
     ['single backticks', '- The renderer and parser both use `<details>`.'],
     ['longer delimiters', '- The renderer quotes `` `<details>` ``.'],
-  ])('PR814-02: preserves details markers in code spans with %s', async (_label, findings) => {
+    ['escaped punctuation before a span', '- The renderer quotes \\``<details>`.'],
+    ['backtick fences', '```markdown\n<details>\n\nExample\n\n</details>\n```'],
+    ['tilde fences', '~~~~markdown\n<details>\n~~~\n</details>\n~~~~~'],
+  ])('PR814-02: preserves details markers in Markdown code with %s', async (_label, findings) => {
     const { renderCouplingAssessment } = await import(providerModule)
     const section = renderCouplingAssessment(
       { entryPoint: invocationEntryPoint, source: 'invocation' },
@@ -273,6 +276,19 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
     [
       'PR814-02: an actual details wrapper after a code span',
       { verdict, findings: '`<details>` <DETAILS open>Nested evidence.</details>' },
+      /findings/i,
+    ],
+    [
+      'PR814-02: an actual details wrapper after a code fence',
+      {
+        verdict,
+        findings: '```markdown\n<details>\n\n</details>\n```\n\n<details>Evidence</details>',
+      },
+      /findings/i,
+    ],
+    [
+      'PR814-02: an actual details wrapper beside unmatched backticks',
+      { verdict, findings: 'Unmatched ``<details>Evidence</details>`.' },
       /findings/i,
     ],
   ])('rejects %s with a provider diagnostic', async (_label, assessment, reason) => {
