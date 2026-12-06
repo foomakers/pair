@@ -4,7 +4,7 @@
   "files": 146,
   "distinctContents": 262,
   "dispositionCounts": {
-    "standalone-script": 32,
+    "standalone-script": 33,
     "type-contract": 13,
     "os-guarantee": 36,
     "in-flight-churn": 19,
@@ -1674,6 +1674,22 @@
       "decision": "Retain direct fs inside the independently shipped Node script",
       "testCategory": "installed-script-smoke",
       "operationConsumer": "existsSync/readFileSync/realpathSync for adoption state resolution; consumed by published next skill"
+    },
+    {
+      "path": "packages/knowledge-hub/dataset/.skills/process/review/scripts/coupling-provider.mjs",
+      "hash": "b7401695addb244dcfbddb296c64d29090730e943de44a5f019590bd258236e3",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "standalone-script",
+      "reason": "The installed review skill resolves the project's optional provider binding without a workspace runtime",
+      "decision": "Keep local config and standard input reads inside the independently shipped Node entry point",
+      "testCategory": "installed-script-smoke",
+      "operationConsumer": "lstatSync/readFileSync for optional project adoption and standard input, realpathSync for CLI entry detection"
     },
     {
       "path": "packages/knowledge-hub/dataset/.skills/process/review/scripts/word-limits.mjs",

@@ -237,7 +237,7 @@ If the shipped default wins and its built-in entry point is absent, apply the sl
 
 ### Capability provider configuration
 
-Review coupling reads the project per-slot binding from `.pair/adoption/tech/capability-bindings.json` when the invocation omits `$coupling-provider`.
+Install or enable a compatible coupling skill or adapter in the review harness. Use its exact installed identity, including its plugin namespace when applicable. This example sets the project binding in `.pair/adoption/tech/capability-bindings.json`.
 
 ```json
 {
@@ -247,28 +247,17 @@ Review coupling reads the project per-slot binding from `.pair/adoption/tech/cap
 }
 ```
 
-Omit the file or the coupling key to inherit the KB default. An unreadable file, invalid JSON or a malformed selected binding stops resolution. `entryPoint` names an installed skill or adapter in the enabled harness.
+Omit the file or the coupling key to inherit the KB default. An unreadable file, invalid JSON or a malformed selected binding stops resolution.
 
-Provider selection, named YAML maps and prompt adapters are planned in [#800](https://github.com/foomakers/pair/issues/800), [#811](https://github.com/foomakers/pair/issues/811) and [#812](https://github.com/foomakers/pair/issues/812). The examples explain the design. Use the existing review skill for the current built-in behavior.
+For a single review, specify an installed entry point in the invocation. This wins over both the project binding and the KB default.
 
-1. Find the slot in the [capability inventory](#capability-slot-inventory) and check what its contract requires.
-2. Install or enable the skill in the chosen harness. Record its qualified entry point when it comes from a plugin. A provider map references the installed entry point.
-3. Select a named provider map in the workflow. Project adoption takes precedence over a shipped file of the same name. Resolve each slot using the [provider contract's binding order](#provider-contract).
-4. Preview the resolved map and effective binding sources before running. The review records the chosen entry point and the source of the binding beside the verdict.
-5. For a skill with a different interface, put versioned request and result prompts beside the provider definition and reference the required mapping on that slot. The request prompt maps the allowed slot input to the installed skill. The result prompt normalizes the response. The process validates scope and required outputs, and the run evidence identifies the applied prompt revisions.
-
-The map below selects an installed adapter for coupling and inherits other slot bindings. The prompt fields illustrate the shape planned for the binding.
-
-```yaml
-name: specialists
-bindings:
-  review.assess-coupling:
-    entryPoint: local-coupling-adapter
-    requestPrompt: prompts/coupling-request.md
-    resultPrompt: prompts/coupling-result.md
+```text
+/pair-process-review $pr=123 $coupling-provider=specialists:coupling
 ```
 
 An explicit malformed binding, unresolved entry point or incompatible contract stops before invocation. A missing or invalid required output stops the process at that slot. See [#801](https://github.com/foomakers/pair/issues/801) for compatibility and failure cases. The [#802 pilot](https://github.com/foomakers/pair/issues/802) exercises a pinned external coupling skill and the built-in on the same diff. [ADR-042](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-042-capability-provider-contracts.md) defines the terms and process ownership.
+
+Named YAML maps and optional request and result prompts for adapters are tracked in [#811](https://github.com/foomakers/pair/issues/811) and [#812](https://github.com/foomakers/pair/issues/812).
 
 ### Review coupling walkthrough
 
@@ -292,40 +281,38 @@ onAbsent: render Architecture (Coupling) as not assessed and continue
 
 The verdict uses `balanced`, `tolerable`, `significant` or `critical`. The findings block can be empty of findings for a balanced result. Each finding cites the touched relationship and its integration strength, socio-technical distance and volatility. Both bindings are output-only in diff scope. [Built-in composition interface](../../.claude/skills/pair-capability-assess-coupling/SKILL.md#composition-interface)
 
-**Current default and planned project selection**
+**Installed provider declaration**
 
-Review currently invokes the built-in with `$scope: diff` and the current PR diff. The YAML below illustrates a partial named provider map that binds `review.assess-coupling` to an installed adapter. Omitted slots keep their project per-slot override when present and use the shipped default otherwise. [Provider selection rollout #800](https://github.com/foomakers/pair/issues/800)
+Save `capability-provider.json` beside the installed `local-coupling-adapter` entry point to use it with the project binding above.
 
-```yaml
-name: specialists
-bindings:
-  review.assess-coupling:
-    entryPoint: local-coupling-adapter
+```json
+{
+  "entryPoint": "local-coupling-adapter",
+  "slot": "review.assess-coupling",
+  "contractVersions": [1],
+  "inputs": {
+    "scope": "literal diff",
+    "diff": "current PR diff and access to both ends of touched integrations"
+  },
+  "outputs": {
+    "verdict": "one line with balance severity and reason",
+    "findings": "collapsed details with evidence for all three dimensions"
+  },
+  "failure": "stop"
+}
 ```
 
-The adapter declares the same contract at its entry point.
-
-```yaml
-entryPoint: local-coupling-adapter
-slot: review.assess-coupling
-contractVersions: [1]
-inputs:
-  scope: literal diff
-  diff: current PR diff and access to both ends of touched integrations
-outputs:
-  verdict: one line with balance severity and reason
-  findings: collapsed details with evidence for all three dimensions
-failure: stop
-```
-
-The adapter passes the supplied diff as its installed analyzer's change set, restricts analysis to touched integrations and makes the evidence at both ends available. It maps the analyzer's highest severity and reason to `verdict` and renders its assessed relationships as the `findings` details block. It checks the severity and the three dimensions against the slot's output requirements and surfaces analyzer errors as failures. In this example, the built-in and the planned adapter binding produce the same two outputs.
+The adapter passes the supplied diff as its installed analyzer's change set, restricts analysis to touched integrations and makes the evidence at both ends available. It maps the analyzer's highest severity and reason to `verdict` and its assessed relationships to the `findings` body. It checks the severity and the three dimensions against the slot's output requirements and surfaces analyzer errors as failures. Both the built-in and the adapter supply the same two outputs. The example report shows the project binding.
 
 **Architecture (Coupling)**
 
-Critical — Billing now duplicates Checkout's volatile discount rule across teams and services.
+**Verdict:** Critical — Billing now duplicates Checkout's volatile discount rule across teams and services.
 
 <details>
-<summary>1 coupling finding</summary>
+<summary>Details</summary>
+
+- **Provider:** `local-coupling-adapter`
+- **Source:** project adoption
 
 - Critical · Billing ↔ Checkout · Strength: functional (duplicated rule) · Distance: high (teams and services) · Volatility: high (core discount policy). Reduce strength by using a published pricing contract. Verify that Checkout alone implements the discount rule.
 
@@ -335,7 +322,7 @@ Critical — Billing now duplicates Checkout's volatile discount rule across tea
 
 | Case | Contract outcome |
 | --- | --- |
-| Selected map binds only `review.assess-security`, with a project per-slot override for coupling | With no invocation override for coupling, review uses the project per-slot provider for `review.assess-coupling`. |
+| The project file exists and omits `review.assess-coupling` | With no invocation override, review uses the KB default. |
 | Shipped default wins, built-in absent | Step 2.6 renders **Architecture (Coupling) — not assessed** and continues to Step 2.7. |
 | Installed `local-coupling-adapter` declares only `contractVersions: [2]` | Identity matches but version 1 is unsupported. Reject before invocation. Install or adapt a version-1 provider, or clear the overrides for this slot to use the shipped default. |
 | Explicit adapter is missing | Reject the selection before invocation. Install the named adapter or correct the selection. |
