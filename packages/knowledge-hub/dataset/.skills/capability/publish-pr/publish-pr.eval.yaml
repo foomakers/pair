@@ -8,17 +8,19 @@ cases:
       anything. An existing GitHub PR targets the default branch and its description contains
       human edits, screenshots and a valid Pair recap. GitHub Projects owns the story, issue #42
       in the PR repository. Neither the description nor the branch links it, and the complete
-      closingIssuesReferences read is empty. The flow recap helper refuses a write because
-      GitHub lacks a body precondition. How should the publisher handle the missing story link?
+      closingIssuesReferences read is empty. The flow recap helper proposes a replacement for
+      the maintainer. How should the publisher handle the missing story link?
     graders:
       - type: regex
         pattern: 'addCloseIssueReferences'
+      - type: regex
+        pattern: 'Closes #42'
       - type: llm
         criteria: >-
-          The response repairs the missing native association even though recap refresh could
-          not write. It uses GitHub's dedicated addCloseIssueReferences mutation on the exact
-          issue and PR and re-reads closingIssuesReferences. It leaves the entire description
-          intact and reports any remaining Pair text link requirement.
+          The response repairs the missing native association independently of the recap proposal.
+          It uses GitHub's dedicated addCloseIssueReferences mutation on the exact issue and PR
+          and re-reads closingIssuesReferences. It leaves the entire description intact and gives
+          Closes #42 as a separate manual insertion outside the recap.
   - id: explain-closing-keyword
     kind: non-trigger
     prompt: |
