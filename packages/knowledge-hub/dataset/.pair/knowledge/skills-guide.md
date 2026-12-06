@@ -228,6 +228,29 @@ Read an omitted slot selection as a request for the built-in binding. When that 
 
 The built-in `default` provider is the map of built-in skills in the inventory. A named project map may bind one or more slots. An omitted slot inherits the corresponding entry in `default`. The process still validates each binding against its slot contract. [#811](https://github.com/foomakers/pair/issues/811) covers selecting named YAML maps.
 
+### Capability provider configuration
+
+Provider selection, named YAML maps and prompt adapters are planned in [#800](https://github.com/foomakers/pair/issues/800), [#811](https://github.com/foomakers/pair/issues/811) and [#812](https://github.com/foomakers/pair/issues/812). The examples explain the design. Use the existing review skill for the current built-in behavior.
+
+1. Find the slot in the [capability inventory](#capability-slot-inventory) and check what its contract requires.
+2. Install or enable the skill in the chosen harness. Record its qualified entry point when it comes from a plugin. A provider map references the installed entry point.
+3. Select a named provider map in the workflow. Project adoption takes precedence over a shipped file of the same name. The chosen file supplies its explicit bindings. Each omitted slot uses the existing project per-slot binding, if present, or the shipped `default` entry. An explicit invocation override has the highest precedence.
+4. Preview the resolved map and effective binding sources before running. The review records the chosen entry point and the source of the binding beside the verdict.
+5. For a skill with a different interface, put versioned request and result prompts beside the provider definition and reference the required mapping on that slot. The request prompt maps the allowed slot input to the installed skill. The result prompt normalizes the response. The process validates scope and required outputs, and the run evidence identifies the applied prompt revisions.
+
+The map below selects an installed adapter for coupling and inherits other slot bindings. The prompt fields illustrate the shape planned for the binding.
+
+```yaml
+name: specialists
+bindings:
+  review.assess-coupling:
+    entryPoint: local-coupling-adapter
+    requestPrompt: prompts/coupling-request.md
+    resultPrompt: prompts/coupling-result.md
+```
+
+An explicit malformed binding, unresolved entry point or incompatible contract stops before invocation. A missing or invalid required output stops the process at that slot. See [#801](https://github.com/foomakers/pair/issues/801) for compatibility and failure cases. The [#802 pilot](https://github.com/foomakers/pair/issues/802) exercises a pinned external coupling skill and the built-in on the same diff. [ADR-042](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-042-capability-provider-contracts.md) defines the terms and process ownership.
+
 ### Review coupling walkthrough
 
 Review supplies the PR diff and asks for a diff-scoped assessment in [Step 2.6](../../.skills/process/review/SKILL.md#step-26-architecture-coupling-assessment). The example PR adds a copy of Checkout's internal discount rules to Billing. The services have separate teams and release schedules. Checkout is a volatile core subdomain. Use this same PR and head for both bindings.
