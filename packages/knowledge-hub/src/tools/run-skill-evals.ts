@@ -44,7 +44,16 @@ async function copySkill(fs: FileSystemService, src: string, dest: string): Prom
 function changedSkillFiles(base: string): string[] {
   const paths = execFileSync(
     'git',
-    ['diff', '--name-only', '-z', '--end-of-options', base + '...HEAD', '--', SKILLS_PATH],
+    [
+      'diff',
+      '--name-only',
+      '--no-renames',
+      '-z',
+      '--end-of-options',
+      base + '...HEAD',
+      '--',
+      SKILLS_PATH,
+    ],
     { cwd: REPO_ROOT, encoding: 'utf8' },
   )
   return paths
