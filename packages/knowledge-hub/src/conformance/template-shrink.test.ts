@@ -183,7 +183,7 @@ describe('template samples — within limits and accepted by their reader format
   })
 
   it('user-story: the recap fragment targets the Planned Flow heading on GitHub (#806 AC-2, F1)', () => {
-    const target = /^<a name="planned-flow"><\/a>\n\n## Planned Flow$/m
+    const target = /^<a id="planned-flow"><\/a>\n\n## Planned Flow$/m
     for (const [, root] of ROOTS) expect(tpl(root, 'user-story')).toMatch(target)
     expect(sample('user-story')).toMatch(target)
   })

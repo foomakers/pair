@@ -49,6 +49,8 @@
 
 - **Invalid Input**: unknown area exits 1
 
+<a id="planned-flow"></a>
+
 ## Planned Flow
 
 <details>

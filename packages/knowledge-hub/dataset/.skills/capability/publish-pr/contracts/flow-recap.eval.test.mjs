@@ -70,7 +70,7 @@ const end = '<!-- pair:flow-recap:end -->'
 const ghBin = join(cwd, '.git/fake-gh.mjs')
 const fixture = join(cwd, '.git/pull.json')
 const body = 'Closes #805\r\n\r\nHuman note  \r\n\r\n## Screenshots\r\nEarlier capture\r\n\r\n'
-const planUrl = 'https://github.com/acme/demo/issues/805#planned-flow'
+const planUrl = 'https://www.github.com/acme/demo/issues/805#user-content-planned-flow'
 const linkTargets = markdown =>
   [...markdown.matchAll(/\]\(<?([^\s)>]+)>?\)/g)].map(([, url]) => url)
 

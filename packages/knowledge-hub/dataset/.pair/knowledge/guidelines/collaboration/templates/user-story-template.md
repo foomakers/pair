@@ -152,6 +152,8 @@
 - **Boundary Conditions**: [limits and constraints]
 - **Exceptional Scenarios**: [unusual but valid use cases]
 
+<a id="planned-flow"></a>
+
 ## Planned Flow
 
 > Conditional. Include this section when an acceptance criterion has a decision that changes its outcome. Omit the section when all criteria are linear. Replace the example with the criterion identifier, decision and expected outcomes.

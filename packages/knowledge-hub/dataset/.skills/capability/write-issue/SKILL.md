@@ -72,7 +72,7 @@ Create or update issues in the adopted PM tool. Template-driven: reads the type-
 2. **Act**: Fill the template sections with `$content` data:
    - Match `$content` fields to template sections.
    - Preserve template structure and section ordering.
-   - On a story update, read the current body before rendering. Carry its `## Planned Flow` forward verbatim unless the update explicitly revises the plan. Render a supplied plan after Acceptance Criteria and before Test plan.
+   - On a story update, read the current body before rendering. Carry its `## Planned Flow` forward verbatim unless the update explicitly revises the plan. Render a supplied plan after Acceptance Criteria and before Test plan. On GitHub, include the template's `<a id="planned-flow"></a>` on its own line before the heading, with a blank line on either side. Preserve the anchor on updates and add it if an existing plan lacks it.
    - Omit optional sections that have no content (do not leave empty placeholders).
    - Write to the [skeletal model](../../../.pair/knowledge/guidelines/technical-standards/ai-development/shrink-discipline.md#skeletal-output-model) within the template's `word-limits`; before Step 7 run `node <this skill dir>/scripts/word-limits.mjs check --template <resolved template> --body <body.md>` ([script](scripts/word-limits.mjs)) — exit 1 ⇒ shorten the listed sections, re-run.
 3. **Verify**: Issue body is formatted following the template structure.
