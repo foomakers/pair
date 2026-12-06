@@ -155,6 +155,36 @@ describe('workflow-session.integration', () => {
       : handleUpdateCommand({ command, ...source }, fs, { ...options, autoRollback: false })
   }
 
+  it('PR814-01: validates the built-in coupling provider under its installed prefix', async () => {
+    const root = fileSystemService.mkdtempSync(join(tmpdir(), 'pair-coupling-provider-'))
+    roots.push(root)
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const prefix = 'house-rules'
+    const entryPoint = `${prefix}-capability-assess-coupling`
+    const config = installConfig(root, registry(prefix, defaultTarget))
+    expect(await install(root, config, 'install', DATASET)).toBe(0)
+
+    const skills = join(root, defaultTarget)
+    const declaration = JSON.parse(
+      fileSystemService.readFileSync(join(skills, entryPoint, 'capability-provider.json')),
+    )
+    const script = join(skills, `${prefix}-process-review/scripts/coupling-provider.mjs`)
+    const binding = { entryPoint, source: 'invocation' }
+    const result = spawnSync(process.execPath, [script, 'validate'], {
+      cwd: root,
+      encoding: 'utf8',
+      input: JSON.stringify({
+        projectRoot: root,
+        binding,
+        installed: [{ entryPoint, declaration }],
+      }),
+      timeout: 5_000,
+    })
+
+    expect(result.status, result.stderr).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual(binding)
+  })
+
   async function installFixture(
     root: string,
     config: string | undefined,
