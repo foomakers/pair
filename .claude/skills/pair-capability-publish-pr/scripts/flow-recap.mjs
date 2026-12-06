@@ -1,6 +1,4 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync, realpathSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 const SHA = /^[0-9a-f]{40}$/
 const LABEL = String.raw`[\p{L}\p{N} .,?!:()'/_+–-]{1,120}`
@@ -125,9 +123,4 @@ export function verifyRecap({ base, head, source, recap }) {
   } catch (error) {
     return { status: 'invalid', ...comparison, reason: error.message }
   }
-}
-
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
-  const request = JSON.parse(readFileSync(0, 'utf8'))
-  console.log(JSON.stringify(verifyRecap(request)))
 }
