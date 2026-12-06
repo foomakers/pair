@@ -45,6 +45,7 @@
 - Skills are distributed to 6 AI tool directories via flatten/prefix naming transforms and multi-target distribution.
 - Canonical target (`.claude/skills/`) receives physical copies; secondary targets receive symlinks.
 - Windows environments fall back to copy mode (symlinks rejected at validation time). See [ADR-005](adr/adr-005-skills-infrastructure.md).
+- Process capability bindings use versioned slot and provider declarations. The process owns scope and gates. See [ADR-042](adr/adr-042-capability-provider-contracts.md).
 
 ## Unattended Dispatch
 

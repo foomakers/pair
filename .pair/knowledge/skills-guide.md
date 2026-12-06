@@ -204,6 +204,28 @@ Each skill directory contains a `SKILL.md` file with YAML frontmatter (`name` + 
 
 ## Composition Pattern
 
+### Provider contract
+
+Use the [inventory](#capability-slot-inventory) to find the call and its built-in provider. The slot owner declares the contract. Each candidate skill or installed local adapter declares the contract it implements. The declarations below describe the composition convention for maintainers.
+
+| Field | Slot declaration | Provider declaration |
+| --- | --- | --- |
+| Identity | `slot` is the process-qualified ID from the inventory. `defaultProvider` identifies the built-in skill. | `slot` matches the slot ID. `provider` identifies the installed skill or adapter entry point. |
+| Version | `contractVersion` is the exact version the caller expects. | `contractVersions` lists the exact versions supported. A skill's release version is separate. |
+| Inputs | `inputs` lists the names and shapes guaranteed by the caller for this slot. | `inputs` lists the names and shapes the provider requires at its boundary. |
+| Outputs | `outputs` lists the names and shapes required on every successful return. | `outputs` lists the names and shapes the provider guarantees. |
+| Failure | `failure: stop` requires the caller to stop on provider failure or invalid output. `onAbsent` describes the existing caller behavior when its built-in is absent. | `failure: stop` commits the provider to report inability to fulfill the contract as a failure. A local adapter propagates failures and validates the data it maps. |
+
+Use the installed entry-point identity resolved by the harness. Pair's built-in IDs in the inventory are canonical dataset names, such as `assess-coupling`. Pair's distribution maps them to installed names, such as `pair-capability-assess-coupling`. Resolve that known mapping when comparing the default declaration with the installed provider.
+
+Compare declarations before invoking a candidate:
+
+1. Resolve the specified provider to a unique installed entry point and verify that it declares the exact slot and requested provider identity.
+2. Confirm that the provider supports the slot's `contractVersion`. Compare the port names and shapes for that version. Each required provider input must be available from the caller. Each required slot output must be guaranteed by the provider. The caller needs evidence for every required field, including constraints such as scope, provenance and write behavior.
+3. Confirm that the provider follows the declared failure semantics. A local adapter may translate inputs and normalize outputs at its own boundary. Evaluate its declaration and its mapping together.
+
+Read an omitted slot selection as a request for the built-in binding. When that built-in is absent, apply the slot's documented absence behavior. Reject an unknown slot, missing installed entry point, ambiguous declaration or incompatible explicit selection before invocation. Report the slot, provider, mismatch and remedy. After invocation, a provider failure or missing or invalid required output stops advancement through the slot. Apply these rules equally to the built-in and an explicit provider once invoked.
+
 ### Capability slot inventory
 
 A slot identifies a capability call by its owning process and purpose. The tables record the built-in provider and the caller's current behavior. **Required when installed** means the caller normally invokes the provider and has an explicit absence branch. **Required** reflects the caller's composition contract. The absence column records the actual fallback, including cases where a required call can be completed manually. Repeated calls to one slot share a row when they serve the same purpose.
