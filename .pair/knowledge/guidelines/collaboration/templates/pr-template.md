@@ -334,3 +334,7 @@ Type emphasis: Feature → user impact + technical decisions; Bug Fix → proble
 - [ ] CI/CD pipeline passing
 - [ ] No merge conflicts with target branch
 - [ ] PR size appropriate for effective review
+
+## Flow recap
+
+> Conditional — the publisher includes one verified recap for a changed decision, transition, or handoff. The Pair-owned marker pair encloses this heading, a summary, one expandable Mermaid diagram, the base and head SHAs, and revision-pinned evidence for every branch. Omit this placeholder from the composed body. On refresh, edit only the marked section in the live description.
