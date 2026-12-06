@@ -70,6 +70,24 @@ export default defineAdapter({
       if (!SLUG_RE.test(out)) throw new HostError('invalid-input', { message: 'github: repo unresolved — no --repo given and `gh repo view` could not resolve one; nothing was written (pass --repo owner/name)' })
       return out
     }
+    const pullEndpoint = (repo, pr) => {
+      if (!Number.isSafeInteger(pr) || pr < 1) throw new Error('Expected a positive PR number')
+      return `${apiRepo(resolveRepo(repo))}/pulls/${pr}`
+    }
+    const readTargetSha = (root, branch) => {
+      const base = parseJson(gh(['api', `${root}/branches/${branch}`]), { command: 'gh api branch' })
+      if (!SHA_RE.test(base?.commit?.sha)) throw new Error('target branch unreadable')
+      return base.commit.sha
+    }
+    const readPrBody = ({ pr, repo }) => {
+      const slug = resolveRepo(repo)
+      const row = parseJson(gh(['api', pullEndpoint(slug, pr)]), { command: 'gh api pull' })
+      if (!SHA_RE.test(row?.head?.sha) || (row.body !== null && typeof row.body !== 'string')
+        || typeof row.base?.ref !== 'string' || !row.base.ref
+        || typeof row.base.repo?.html_url !== 'string') throw new Error('PR body or comparison unreadable')
+      const base = readTargetSha(apiRepo(slug), encodeURIComponent(row.base.ref))
+      return { body: row.body ?? '', base, head: row.head.sha, source: `${row.base.repo.html_url}/blob` }
+    }
     const adoption = () => transport.wayOfWorking ?? adoptionText(process.cwd())
     const storyLabel = () => transport.storyLabel ?? /`story-label`\s*:\s*`([^`]+)`/.exec(adoption())?.[1] ?? null
     // The adopted board, never guessed from prose: `pm-project` (full title or number) among the owner's
@@ -462,6 +480,7 @@ export default defineAdapter({
         if (!SHA_RE.test(row?.head?.sha) || !row?.user?.login || !row?.head?.ref) throw new Error('PR identity unreadable')
         return { pr: row.number, head: row.head.sha, author: row.user.login, branch: row.head.ref, base: row.base?.ref, baseSha: row.base?.sha, headRepository: row.head?.repo?.full_name, baseRepository: row.base?.repo?.full_name, merged: row.merged === true, mergeCommit: row.merge_commit_sha, draft: row.draft === true }
       },
+      readPrBody,
       workflowRepositoryMatches({ url, repository }) {
         const match = /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(url)
         return match?.[1].toLowerCase() === repository.toLowerCase()
@@ -474,11 +493,7 @@ export default defineAdapter({
         if (row.head.sha !== expectedHead) return { headChanged: true }
         if (!SHA_RE.test(row?.base?.sha) || typeof row?.base?.ref !== 'string' || !row.base.ref) throw new Error('PR base unreadable')
         const branch = encodeURIComponent(row.base.ref)
-        const readBase = () => {
-          const base = parseJson(gh(['api', `${root}/branches/${branch}`]), { command: 'gh api branch' })
-          if (!SHA_RE.test(base?.commit?.sha)) throw new Error('target branch unreadable')
-          return base.commit.sha
-        }
+        const readBase = () => readTargetSha(root, branch)
         const baseSha = readBase()
         const rules = listPages(`${root}/rules/branches/${branch}`)
         const checks = rules.filter(rule => rule?.type === 'required_status_checks')

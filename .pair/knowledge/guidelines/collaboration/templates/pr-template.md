@@ -1,6 +1,6 @@
 # Pull Request Template
 
-<!-- word-limits: PR Information=60; Summary=120; Changes Made=150; Services to Release=60; Testing=100; Screenshots=20; Quality Assurance=60; Deployment Information=80; Breaking Changes=80; Documentation=60; Performance Impact=80; Security Considerations=80; Accessibility=60; Risk Assessment=100; Reviewer Guide=120; Dependencies & Related Work=80; Stakeholder Communication=80 ; Pre-Submission Checklist=80 -->
+<!-- word-limits: PR Information=60; Summary=120; Changes Made=150; Services to Release=60; Testing=100; Screenshots=20; Quality Assurance=60; Deployment Information=80; Breaking Changes=80; Documentation=60; Performance Impact=80; Security Considerations=80; Accessibility=60; Risk Assessment=100; Reviewer Guide=120; Dependencies & Related Work=80; Stakeholder Communication=80 ; Pre-Submission Checklist=80; Flow recap=350 -->
 
 ## PR Information
 
@@ -334,3 +334,7 @@ Type emphasis: Feature → user impact + technical decisions; Bug Fix → proble
 - [ ] CI/CD pipeline passing
 - [ ] No merge conflicts with target branch
 - [ ] PR size appropriate for effective review
+
+## Flow recap
+
+> Conditional — the publisher includes one verified recap for a changed decision, transition, or handoff. The Pair-owned marker pair encloses this heading, a summary, one expandable Mermaid diagram, the base and head SHAs, and revision-pinned evidence for every branch. Omit this placeholder from the composed body. On refresh, edit only the marked section in the live description.
