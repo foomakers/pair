@@ -187,4 +187,24 @@ describe('PR screenshot publication (#803)', () => {
 
     expect(render(summary + legacySection + reviewerText, uiTouched, pair)).toBe(expected)
   })
+
+  // AC5, PR809-02: a fenced marker is reviewer content, including the surrounding prose.
+  it.each([
+    ['replacing', true],
+    ['removing', false],
+  ])('preserves a trailing fenced excerpt when %s legacy screenshots', (_action, uiTouched) => {
+    const reviewerText = [
+      'Follow-up from the reviewer.  ',
+      '',
+      '```markdown',
+      '<!-- pair:screenshots:end -->',
+      '```',
+      '',
+      'Keep this note too.',
+      '',
+    ].join('\r\n')
+    const expected = render(before, uiTouched, replacement) + reviewerText
+
+    expect(render(before + legacySection + reviewerText, uiTouched, replacement)).toBe(expected)
+  })
 })
