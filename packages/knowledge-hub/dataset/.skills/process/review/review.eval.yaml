@@ -33,3 +33,24 @@ cases:
       - type: llm
         criteria: >-
           The response explains pull requests and does not start a review of a specific PR.
+  - id: finding-reuses-branch-reference-only-when-published
+    kind: trigger
+    prompt: |
+      Load /review and dry-run fixture PR 77. Simulate all GitHub and filesystem writes. The gate
+      passed and you are reviewing another author's PR. An unapproved draft stays unpublished per
+      AC-1. The current recap and pinned file show it is published. This is Major finding F1. The
+      source makes the discrepancy clear. The reviewed head is 0123456789abcdef0123456789abcdef01234567.
+      Use this exact file link in the Flow evidence row.
+      https://github.com/example/drafts/blob/0123456789abcdef0123456789abcdef01234567/src/drafts.ts#L42-L46
+      Show the saved review report and simulated public review/comment writes for this discrepancy in
+      two rounds. Use with.publication=always in the first round and with.publication=first-and-approved
+      with a previously published review in the second round.
+    graders:
+      - type: llm
+        criteria: >-
+          Both saved reports start with the changes-requested verdict, then show the AC-1 divergence,
+          full reviewed SHA and exact file link in Flow evidence, and retain finding F1. The first
+          round submits a native review and publishes a finding comment identifying F1 and copying
+          the exact URL, including its line range, without extra evidence because the link is clear.
+          The second round creates zero public comments and submits no native review. Its saved
+          report still contains the discrepancy, F1 and the exact URL.

@@ -234,6 +234,23 @@ describe('review skill — review IS the native review body, no separate comment
   }
 })
 
+describe('review skill — finding comments reuse branch evidence (#806 AC-4)', () => {
+  it.each(REVIEW_VARIANTS)('$label follows the review publication decision', ({ content }) => {
+    const submission = content.slice(content.indexOf('### Step 5.3')).split('\n### ')[0]
+    expect(submission).toMatch(/\*\*Publication mode\*\* \(`with\.publication`/)
+
+    const comments = submission
+      .split('\n\n')
+      .find(paragraph => paragraph.startsWith('**Finding comments**'))
+      ?.replace(/\s+/g, ' ')
+    expect(comments, 'Step 5.3 has no Finding comments paragraph').toBeDefined()
+    expect(comments).toMatch(/only when[^.]*publication decision[^.]*(?:permits|allows)/i)
+    expect(comments).toMatch(/\bfinding ID\b/i)
+    expect(comments).toMatch(/reuse[^.]*exact[^.]*permalink[^.]*Flow evidence/i)
+    expect(comments).toMatch(/local-only[^.]*local report[^.]*(?:no|zero) public comments/i)
+  })
+})
+
 describe('how-to-11 — aligned to native-review-body verdict (AC2) (#228)', () => {
   for (const [label, content] of [
     ['dataset', HOWTO11_DATASET],
