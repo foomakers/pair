@@ -56,6 +56,44 @@ try {
         env: { ...options.env, EVAL_SKILL: 'classify' },
       })
       assert.match(validation, /^\s*[1-9]\d* eval cases laid out in /m)
+
+      // #804 AC-4: moving a file to a skill without a suite still affects its source suite.
+      const skills = 'packages/knowledge-hub/dataset/.skills/process'
+      execFileSync(
+        'git',
+        ['mv', '--', `${skills}/review/scripts/word-limits.mjs`, `${skills}/fix/word-limits.mjs`],
+        options,
+      )
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'core.hooksPath=/dev/null',
+          '-c',
+          'user.name=Pair Regression',
+          '-c',
+          'user.email=pair-regression@example.invalid',
+          'commit',
+          '--quiet',
+          '-m',
+          'Move review helper to fix skill',
+        ],
+        options,
+      )
+      const changed = execFileSync(
+        'pnpm',
+        [
+          'evals',
+          '--validate-only',
+          '--changed',
+          '--base',
+          'HEAD^',
+          '--out',
+          join(scratch, 'changed'),
+        ],
+        options,
+      )
+      assert.match(changed, /^Selected suite: review$/m)
     }
   } finally {
     git(['worktree', 'remove', '--force', checkout])
