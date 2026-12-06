@@ -167,6 +167,16 @@ export function validateCouplingProvider(binding, installed, projectRoot) {
   return binding
 }
 
+function containsDetailsTag(markdown) {
+  // Skip escaped punctuation and code spans closed by backticks of the same length.
+  const tokens =
+    /\\[\\`<]|(?<!`)(`+)(?!`)(?:(?!\r?\n[ \t]*\r?\n)[\s\S])*?(?<!`)\1(?!`)|(?<tag><\/?details(?=[\s/>])[^>]*>)/gi
+  for (const { groups } of markdown.matchAll(tokens)) {
+    if (groups.tag) return true
+  }
+  return false
+}
+
 export function renderCouplingAssessment(binding, assessment) {
   assertSelectedBinding(binding)
   const { entryPoint, source } = binding
@@ -187,7 +197,7 @@ export function renderCouplingAssessment(binding, assessment) {
   if (
     typeof findings !== 'string' ||
     (!findings.trim() && match[1].toLowerCase() !== 'balanced') ||
-    /<\/?details\b/i.test(findings)
+    containsDetailsTag(findings)
   ) {
     throw selectionError(
       'invalid findings',
