@@ -1677,7 +1677,7 @@
     },
     {
       "path": "packages/knowledge-hub/dataset/.skills/process/review/scripts/coupling-provider.mjs",
-      "hash": "fa80a11d12c1e746fd0d4bd99322950afb37d3352aa2dd039a8897fda9b94bf8",
+      "hash": "ea5d10b5b00d794e4ab7d6b2b0b65462b0e8f0022ec4a00a023d9abf015fc7e0",
       "dependencies": [
         {
           "form": "import",

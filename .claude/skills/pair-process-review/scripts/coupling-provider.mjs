@@ -167,14 +167,33 @@ export function validateCouplingProvider(binding, installed, projectRoot) {
   return binding
 }
 
-function containsDetailsTag(markdown) {
-  // Skip escaped punctuation and code spans closed by backticks of the same length.
+function containsDetailsOutsideSpans(markdown) {
+  // Consume unmatched backtick runs whole. An escaped backtick ends before the next run.
   const tokens =
-    /\\[\\`<]|(?<!`)(`+)(?!`)(?:(?!\r?\n[ \t]*\r?\n)[\s\S])*?(?<!`)\1(?!`)|(?<tag><\/?details(?=[\s/>])[^>]*>)/gi
+    /\\[\\`<]|(`+)(?!`)(?:(?:(?!\r?\n[ \t]*\r?\n)[\s\S])*?(?<!`)\1(?!`))?|(?<tag><\/?details(?=[\s/>])[^>]*>)/gi
   for (const { groups } of markdown.matchAll(tokens)) {
     if (groups.tag) return true
   }
   return false
+}
+
+function containsDetailsTag(markdown) {
+  let fence
+  let start = 0
+  for (const match of markdown.matchAll(/^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/gm)) {
+    const [line, marker, info] = match
+    if (fence) {
+      if (marker[0] === fence[0] && marker.length >= fence.length && /^[ \t]*$/.test(info)) {
+        fence = undefined
+        start = match.index + line.length
+      }
+    } else if (marker[0] === '~' || !info.includes('`')) {
+      if (containsDetailsOutsideSpans(markdown.slice(start, match.index))) return true
+      fence = marker
+      start = match.index
+    }
+  }
+  return containsDetailsOutsideSpans(markdown.slice(start))
 }
 
 export function renderCouplingAssessment(binding, assessment) {
