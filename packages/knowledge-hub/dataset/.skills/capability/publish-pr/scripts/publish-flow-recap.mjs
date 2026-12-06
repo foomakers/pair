@@ -72,35 +72,43 @@ function render({ summary, diagram, base, head, mergeBase, edges, links }) {
 function planPatch(body, input) {
   const { base, head } = input
   const comparison = { base, head }
+  const propose = (action, start, end, markdown) => ({
+    status: 'proposed',
+    ...comparison,
+    edit: { action, start, end, markdown },
+  })
+  const unchanged = { status: 'unchanged', ...comparison }
   let span
   try {
     span = markerSpan(body)
   } catch (error) {
-    return { status: 'ambiguous', ...comparison, reason: error.message, body }
+    return { status: 'ambiguous', ...comparison, reason: error.message }
   }
   const verified = verifyRecap(input)
-  if (verified.status === 'invalid') return { ...verified, body }
+  if (verified.status === 'invalid') return verified
   if (verified.status === 'unchanged') {
-    return span
-      ? { status: 'removed', ...comparison, body: body.slice(0, span[0]) + body.slice(span[1]) }
-      : { status: 'unchanged', ...comparison, body }
+    return span ? propose('remove', ...span, '') : unchanged
   }
   const section = render(verified)
   if (!span) {
-    if (openFence(body)) return { status: 'inserted', ...comparison, body: section + '\n\n' + body }
+    if (openFence(body)) return propose('insert', 0, 0, section + '\n\n')
     const separator = !body || /\n\r?\n$/.test(body) ? '' : body.endsWith('\n') ? '\n' : '\n\n'
-    return { status: 'inserted', ...comparison, body: body + separator + section }
+    return propose('insert', body.length, body.length, separator + section)
   }
-  const next = body.slice(0, span[0]) + section + body.slice(span[1])
-  return { status: next === body ? 'unchanged' : 'replaced', ...comparison, body: next }
+  return body.slice(...span) === section ? unchanged : propose('replace', ...span, section)
 }
 
 async function publish(input) {
   const { pr, repo, base, head } = input
   try {
     if (pr === undefined) {
-      if (typeof input.body !== 'string') throw new Error('Expected the composed PR body')
-      return planPatch(input.body, input)
+      const { body } = input
+      if (typeof body !== 'string') throw new Error('Expected the composed PR body')
+      const { edit, ...result } = planPatch(body, input)
+      if (!edit) return { ...result, body }
+      const { action, start, end, markdown } = edit
+      const status = { insert: 'inserted', replace: 'replaced', remove: 'removed' }[action]
+      return { ...result, status, body: body.slice(0, start) + markdown + body.slice(end) }
     }
     const skill = basename(dirname(dirname(fileURLToPath(import.meta.url))))
     const workflow = skill === 'publish-pr' ? 'workflow' : skill.replace(/publish-pr$/, 'workflow')
@@ -115,11 +123,7 @@ async function publish(input) {
         reason: `PR comparison moved since ${base}...${head}`,
       }
     }
-    const { body, ...result } = planPatch(live.body, { ...input, source: live.source })
-    if (body === live.body) return result
-    // The host must enforce the expected body and comparison in the write itself.
-    const written = code.writePrBody({ pr, repo, expected: live, body })
-    return written.confirmed ? result : { status: 'invalid', base, head, reason: written.reason }
+    return planPatch(live.body, { ...input, source: live.source })
   } catch (error) {
     return { status: 'invalid', base, head, reason: error.message }
   }
