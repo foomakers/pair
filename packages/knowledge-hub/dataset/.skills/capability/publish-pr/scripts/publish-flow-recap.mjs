@@ -117,6 +117,7 @@ async function publish(input) {
     }
     const { body, ...result } = planPatch(live.body, { ...input, source: live.source })
     if (body === live.body) return result
+    // The host must enforce the expected body and comparison in the write itself.
     const written = code.writePrBody({ pr, repo, expected: live, body })
     return written.confirmed ? result : { status: 'invalid', base, head, reason: written.reason }
   } catch (error) {

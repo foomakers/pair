@@ -136,14 +136,11 @@ test('AC 1 composes one diagram in a new PR body', () => {
   expect(pull().writes).toBe(0)
 })
 
-test('AC 2 adopts the live body, then skips an identical refresh', () => {
-  setPull(body)
-  expect(publish()).toMatchObject({ status: 'inserted' })
-  const inserted = pull()
-  expect(inserted.body).toContain(body + start)
-  expect(inserted.writes).toBe(1)
+test('AC 2 skips an identical GitHub refresh', () => {
+  const composed = publish({ pr: undefined, body }).body
+  setPull(composed)
   expect(publish()).toMatchObject({ status: 'unchanged' })
-  expect(pull()).toEqual(inserted)
+  expect(pull()).toMatchObject({ writes: 0, body: composed })
 })
 
 test('PR810-01 refuses a GitHub refresh without a host write precondition', () => {
@@ -158,7 +155,7 @@ test('PR810-01 refuses a GitHub refresh without a host write precondition', () =
 })
 
 test.each(['head', 'base'])(
-  'AC 2 refreshes on a %s-only change and preserves both sides',
+  'AC 2 preserves both sides of the proposed refresh after a %s-only change',
   moved => {
     const old = publish({ pr: undefined, body: '' }).body
     const sha = git(
@@ -171,23 +168,29 @@ test.each(['head', 'base'])(
     )
     const revisions = { base, head, [moved]: sha }
     const suffix = '\n\n## Classification\nReviewed locally  \n'
-    setPull(body + old + suffix, revisions)
-    expect(publish({}, revisions)).toMatchObject({ status: 'replaced', ...revisions })
-    const refreshed = pull()
-    expect(refreshed.body).toBe(
+    const current = body + old + suffix
+    const proposed = publish({ pr: undefined, body: current }, revisions)
+    expect(proposed.status).toBe('replaced')
+    expect(proposed.body).toBe(
       body + publish({ pr: undefined, body: '' }, revisions).body + suffix,
     )
-    expect(refreshed.writes).toBe(1)
+    setPull(current, revisions)
+    expect(publish({}, revisions)).toMatchObject({ status: 'invalid', ...revisions })
+    expect(pull()).toMatchObject({ writes: 0, body: current })
   },
 )
 
-test('AC 3 removes a previous recap for a prose-only comparison', () => {
+test('AC 3 plans removal of only the previous recap for a prose-only comparison', () => {
   const old = publish({ pr: undefined, body: '' }).body
-  setPull(body + old + '\nOutside', { base: head, head: proseHead })
-  expect(publish({ recap: null }, { base: head, head: proseHead })).toMatchObject({
+  const current = body + old + '\nOutside'
+  const revisions = { base: head, head: proseHead }
+  expect(publish({ pr: undefined, body: current, recap: null }, revisions)).toMatchObject({
     status: 'removed',
+    body: body + '\nOutside',
   })
-  expect(pull().body).toBe(body + '\nOutside')
+  setPull(current, revisions)
+  expect(publish({ recap: null }, revisions)).toMatchObject({ status: 'invalid', ...revisions })
+  expect(pull()).toMatchObject({ writes: 0, body: current })
 })
 
 test('AC 4 leaves old evidence pinned after invalid or stale submissions', () => {

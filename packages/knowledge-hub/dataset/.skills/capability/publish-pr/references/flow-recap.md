@@ -29,7 +29,7 @@ Supply one `{ "side": "head", "path": "src/flow.js", "start": 10, "end": 13 }` c
 
 ## Publication and refresh
 
-On create, use the body returned by the helper. On refresh, it reads the live comparison and description through the adopted code-host adapter. GitHub supports both operations. The exact marker lines `<!-- pair:flow-recap:start -->` and `<!-- pair:flow-recap:end -->` delimit the owned bytes. Any surrounding Markdown, including story links, classification and screenshots, stays byte-for-byte intact. Identical refreshes perform zero body writes. An unchanged flow removes the existing marked section.
+On create, use the body returned by the helper. On refresh, it reads the live comparison and description through the adopted code-host adapter. The exact marker lines `<!-- pair:flow-recap:start -->` and `<!-- pair:flow-recap:end -->` delimit the owned bytes. Identical refreshes perform zero body writes. Adding, replacing or removing a section requires the host to check the expected description and revision pair atomically with the write. GitHub supports creation and read-only refresh checks. Changes on an existing GitHub PR return `invalid` with a diagnostic about the missing write precondition.
 
 Report `invalid` or `ambiguous` with the base, head and reason. These results preserve the live body, including earlier evidence labeled with its original SHAs. Re-read and derive fresh evidence when the comparison moves. If the code-host adapter lacks body support, surface the adapter diagnostic.
 
@@ -41,4 +41,4 @@ Run the publisher integration suite from the pair repository.
 pnpm --filter @pair/knowledge-hub exec vitest run dataset/.skills/capability/publish-pr/contracts/flow-recap.eval.test.mjs
 ```
 
-Replay the [PR #772 comparison](https://github.com/foomakers/pair/compare/2d9130b4eee95076652329b1ea0f1af250eb73d4...02023f22a326ca8e06d7beb5a6fea6c1c1902e48) for discovery's park and resume behavior, root validation and refinement per eligible Draft story. In the delivery PR, expand **View changed flow**, follow each pinned link, and confirm a scoped refresh preserves an edit outside the markers.
+Replay the [PR #772 comparison](https://github.com/foomakers/pair/compare/2d9130b4eee95076652329b1ea0f1af250eb73d4...02023f22a326ca8e06d7beb5a6fea6c1c1902e48) for discovery's park and resume behavior, root validation and refinement per eligible Draft story. In the delivery PR, expand **View changed flow** and follow each pinned link. Where the host supports guarded refresh, confirm it preserves an edit outside the markers. On GitHub, confirm the refresh reports the limitation and leaves the description intact.
