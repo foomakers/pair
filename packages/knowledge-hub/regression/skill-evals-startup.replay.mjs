@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileSystemService as fs } from '@pair/content-ops/file-system'
@@ -56,6 +56,14 @@ try {
         env: { ...options.env, EVAL_SKILL: 'classify' },
       })
       assert.match(validation, /^\s*[1-9]\d* eval cases laid out in /m)
+
+      // #804 AC-3: a mistyped manual filter must fail validation.
+      const unknownSkill = spawnSync('bash', ['-eo', 'pipefail', '-c', run], {
+        ...options,
+        env: { ...options.env, EVAL_SKILL: 'clasify' },
+      })
+      assert.equal(unknownSkill.status, 1, unknownSkill.stdout + unknownSkill.stderr)
+      assert.match(unknownSkill.stderr, /No eval suites match/)
 
       // #804 AC-4: moving a file to a skill without a suite still affects its source suite.
       const skills = 'packages/knowledge-hub/dataset/.skills/process'
