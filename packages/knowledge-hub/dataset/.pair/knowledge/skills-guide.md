@@ -218,15 +218,22 @@ Use the [inventory](#capability-slot-inventory) to find the call and its built-i
 
 Use the installed entry-point identity resolved by the harness. Pair's built-in IDs in the inventory are canonical dataset names, such as `assess-coupling`. Pair's distribution maps them to installed names, such as `pair-capability-assess-coupling`. Resolve that known mapping when comparing the default declaration with the installed provider.
 
+Resolve each slot using the first binding declared for it in this order.
+
+1. Explicit invocation override.
+2. Explicit entry in the selected named map.
+3. Project per-slot override.
+4. Shipped `default` entry from the [capability inventory](#capability-slot-inventory).
+
+A map contributes a binding only for slots it explicitly lists. Without a selected map, skip that step. [#811](https://github.com/foomakers/pair/issues/811) covers selecting named YAML maps.
+
 Compare declarations before invoking a candidate:
 
 1. Resolve the specified provider to a unique installed entry point and verify that it declares the exact slot and requested entry-point identity.
 2. Confirm that the provider supports the slot's `contractVersion`. Compare the port names and shapes for that version. Each required entry-point input must be available from the caller. Each required slot output must be guaranteed by the provider. The caller needs evidence for every required field, including constraints such as scope, provenance and write behavior.
 3. Confirm that the provider follows the declared failure semantics. A local adapter may translate inputs and normalize outputs at its own boundary. Evaluate its declaration and its mapping together.
 
-Read an omitted slot selection as a request for the built-in binding. When that built-in is absent, apply the slot's documented absence behavior. Reject an unknown slot, missing installed entry point, ambiguous declaration or incompatible explicit selection before invocation. Report the slot, provider, mismatch and remedy. After invocation, a provider failure or missing or invalid required output stops advancement through the slot. Apply these rules equally to the built-in and an explicit provider once invoked.
-
-The built-in `default` provider is the map of built-in skills in the inventory. A named project map may bind one or more slots. An omitted slot inherits the corresponding entry in `default`. The process still validates each binding against its slot contract. [#811](https://github.com/foomakers/pair/issues/811) covers selecting named YAML maps.
+If the shipped default wins and its built-in entry point is absent, apply the slot's documented absence behavior. Reject an unknown slot, missing installed entry point, ambiguous declaration or incompatible explicit selection before invocation. Report the slot, provider, mismatch and remedy. After invocation, a provider failure or missing or invalid required output stops advancement through the slot. Apply these rules equally to the built-in and an explicit provider once invoked.
 
 ### Capability provider configuration
 
@@ -234,7 +241,7 @@ Provider selection, named YAML maps and prompt adapters are planned in [#800](ht
 
 1. Find the slot in the [capability inventory](#capability-slot-inventory) and check what its contract requires.
 2. Install or enable the skill in the chosen harness. Record its qualified entry point when it comes from a plugin. A provider map references the installed entry point.
-3. Select a named provider map in the workflow. Project adoption takes precedence over a shipped file of the same name. The chosen file supplies its explicit bindings. Each omitted slot uses the existing project per-slot binding, if present, or the shipped `default` entry. An explicit invocation override has the highest precedence.
+3. Select a named provider map in the workflow. Project adoption takes precedence over a shipped file of the same name. Resolve each slot using the [provider contract's binding order](#provider-contract).
 4. Preview the resolved map and effective binding sources before running. The review records the chosen entry point and the source of the binding beside the verdict.
 5. For a skill with a different interface, put versioned request and result prompts beside the provider definition and reference the required mapping on that slot. The request prompt maps the allowed slot input to the installed skill. The result prompt normalizes the response. The process validates scope and required outputs, and the run evidence identifies the applied prompt revisions.
 
@@ -275,7 +282,7 @@ The verdict uses `balanced`, `tolerable`, `significant` or `critical`. The findi
 
 **Current default and planned project selection**
 
-Review currently invokes the built-in with `$scope: diff` and the current PR diff. The YAML below illustrates a partial named provider map that binds `review.assess-coupling` to an installed adapter. Other slots inherit their default binding. [Provider selection rollout #800](https://github.com/foomakers/pair/issues/800)
+Review currently invokes the built-in with `$scope: diff` and the current PR diff. The YAML below illustrates a partial named provider map that binds `review.assess-coupling` to an installed adapter. Omitted slots keep their project per-slot override when present and use the shipped default otherwise. [Provider selection rollout #800](https://github.com/foomakers/pair/issues/800)
 
 ```yaml
 name: specialists
@@ -316,8 +323,9 @@ Critical — Billing now duplicates Checkout's volatile discount rule across tea
 
 | Case | Contract outcome |
 | --- | --- |
-| Default selected, built-in absent | Step 2.6 renders **Architecture (Coupling) — not assessed** and continues to Step 2.7. |
-| Installed `local-coupling-adapter` declares only `contractVersions: [2]` | Identity matches but version 1 is unsupported. Reject before invocation. Install or adapt a version-1 provider, or remove the selection to request the default. |
+| Selected map binds only `review.assess-security`, with a project per-slot override for coupling | With no invocation override for coupling, review uses the project per-slot provider for `review.assess-coupling`. |
+| Shipped default wins, built-in absent | Step 2.6 renders **Architecture (Coupling) — not assessed** and continues to Step 2.7. |
+| Installed `local-coupling-adapter` declares only `contractVersions: [2]` | Identity matches but version 1 is unsupported. Reject before invocation. Install or adapt a version-1 provider, or clear the overrides for this slot to use the shipped default. |
 | Explicit adapter is missing | Reject the selection before invocation. Install the named adapter or correct the selection. |
 | Provider fails or reports only a verdict with no findings output | Stop at the slot and report the failure or missing field. Repair the provider or adapter and rerun against the same PR head. |
 
