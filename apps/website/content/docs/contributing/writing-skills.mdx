@@ -111,11 +111,7 @@ Process skills orchestrate capability skills through a **compose** relationship:
 └── composes /pair-capability-verify-adoption (optional)
 ```
 
-Key composition rules:
-
-- **Required compositions**: The skill halts if the composed skill is not installed.
-- **Optional compositions**: The skill warns and continues if the composed skill is not installed (graceful degradation).
-- **Arguments**: Composed skills receive arguments (e.g., `$scope`, `$type`) from the parent skill.
+Use the [provider contract](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#provider-contract) to declare a call's inputs, outputs, compatibility and absence behavior. The parent skill supplies arguments such as `$scope` and `$type`.
 
 ## Algorithm conventions
 
