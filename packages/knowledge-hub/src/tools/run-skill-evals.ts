@@ -77,7 +77,6 @@ async function layOut(args: string[], out: string, files: readonly string[]): Pr
 }
 
 async function main(args: string[]): Promise<number> {
-  const threshold = Number(flag(args, '--threshold', '0.8'))
   const out = flag(args, '--out', join(tmpdir(), `pair-skill-evals-${process.pid}`))
   const { placed, misplaced } = await collectEvalFiles(fileSystemService, SKILLS_ROOT)
   if (misplaced.length) {
@@ -97,7 +96,11 @@ async function main(args: string[]): Promise<number> {
   console.log(`${cases} eval cases laid out in ${out}`)
   if (args.includes('--validate-only')) return 0
   if (!cases) return 1
+  return runEvaluations(args, out)
+}
 
+async function runEvaluations(args: string[], out: string): Promise<number> {
+  const threshold = Number(flag(args, '--threshold', '0.8'))
   const json = join(out, 'result.json')
   const cli = [
     'plugin',
@@ -116,6 +119,7 @@ async function main(args: string[]): Promise<number> {
     ...(args.includes('--runs') ? ['--runs', flag(args, '--runs', '3')] : []),
   ]
   const run = spawnSync('claude', cli, { stdio: 'inherit' })
+  if (run.error) throw run.error
   if (run.status === 2) return 2
   const s = summarize(JSON.parse(await fileSystemService.readFile(json)))
   const rate = `${(s.passRate * 100).toFixed(0)}% (${s.passed}/${s.cases})`
