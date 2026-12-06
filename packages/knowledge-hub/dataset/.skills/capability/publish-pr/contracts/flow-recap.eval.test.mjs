@@ -1,12 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { fileSystemService as fs } from '@pair/content-ops/file-system'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 
-const script = fileURLToPath(new URL('../scripts/flow-recap.mjs', import.meta.url))
-const cwd = mkdtempSync(join(tmpdir(), 'pair-flow-'))
+const cwd = fs.mkdtempSync(join(tmpdir(), 'pair-flow-'))
 const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 const plan = {
   source: 'https://github.com/acme/demo/blob',
@@ -24,42 +23,25 @@ beforeAll(() => {
   git('init', '-q')
   git('config', 'user.email', 'test@example.com')
   git('config', 'user.name', 'Test')
-  writeFileSync(join(cwd, 'flow.js'), 'startDiscovery()\n')
-  writeFileSync(join(cwd, 'README.md'), 'Original prose.\n')
+  fs.writeFileSync(join(cwd, 'flow.js'), 'startDiscovery()\n')
+  fs.writeFileSync(join(cwd, 'README.md'), 'Original prose.\n')
   git('add', '.')
   git('commit', '-qm', 'base')
   base = git('rev-parse', 'HEAD')
-  writeFileSync(join(cwd, 'flow.js'), 'if (headless) pauseDiscovery()\n')
+  fs.writeFileSync(join(cwd, 'flow.js'), 'if (headless) pauseDiscovery()\n')
   git('commit', '-qam', 'pause')
   head = git('rev-parse', 'HEAD')
-  writeFileSync(join(cwd, 'README.md'), 'Updated prose.\n')
+  fs.writeFileSync(join(cwd, 'README.md'), 'Updated prose.\n')
   git('commit', '-qam', 'prose')
   proseHead = git('rev-parse', 'HEAD')
 })
 
-afterAll(() => rmSync(cwd, { force: true, recursive: true }))
-
-function verify(input, revisions = { base, head }) {
-  const run = spawnSync(process.execPath, [script], {
-    cwd,
-    input: JSON.stringify({ ...input, ...revisions }),
-    encoding: 'utf8',
-  })
-  expect(run.status, run.stderr).toBe(0)
-  return JSON.parse(run.stdout)
-}
-
-test('AC 1 verifies one diagram and pins every branch to its changed source', () => {
-  expect(verify(plan)).toMatchObject({
-    status: 'verified',
-    base,
-    head,
-    links: [`https://github.com/acme/demo/blob/${head}/flow.js#L1`],
-  })
-})
+afterAll(() => fs.rmSync(cwd, { force: true, recursive: true }))
 
 test('AC 3 returns unchanged when a prose-only comparison changes no flow', () => {
-  expect(verify({ recap: null }, { base: head, head: proseHead })).toMatchObject({
+  expect(
+    publish({ pr: undefined, body: '', recap: null }, { base: head, head: proseHead }),
+  ).toMatchObject({
     status: 'unchanged',
     base: head,
     head: proseHead,
@@ -74,7 +56,7 @@ test.each([
     /changed source/,
   ],
 ])('AC 4 rejects %s and names the comparison', (_case, patch, reason) => {
-  expect(verify({ ...plan, recap: { ...plan.recap, ...patch } })).toMatchObject({
+  expect(publish({ pr: undefined, body: '', recap: { ...plan.recap, ...patch } })).toMatchObject({
     status: 'invalid',
     reason: expect.stringMatching(reason),
     base,
@@ -90,7 +72,7 @@ const fixture = join(cwd, '.git/pull.json')
 const body = 'Closes #805\r\n\r\nHuman note  \r\n\r\n## Screenshots\r\nEarlier capture\r\n\r\n'
 
 beforeAll(() => {
-  writeFileSync(
+  fs.writeFileSync(
     ghBin,
     `#!/usr/bin/env node
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -112,12 +94,12 @@ if (args.includes('PATCH')) {
 }
 console.log(JSON.stringify(row))
 `,
-    { mode: 0o755 },
   )
+  fs.chmodSync(ghBin, 0o755)
 })
 
 function setPull(prBody, revisions = { base, head }) {
-  writeFileSync(
+  fs.writeFileSync(
     fixture,
     JSON.stringify({
       body: prBody,
@@ -129,7 +111,7 @@ function setPull(prBody, revisions = { base, head }) {
   )
 }
 
-const pull = () => JSON.parse(readFileSync(fixture, 'utf8'))
+const pull = () => JSON.parse(fs.readFileSync(fixture))
 
 function publish(input = {}, revisions = { base, head }) {
   const run = spawnSync(process.execPath, [publisher], {

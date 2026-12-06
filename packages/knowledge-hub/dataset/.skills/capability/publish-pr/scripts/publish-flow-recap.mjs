@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
+import { text } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
 import { verifyRecap } from './flow-recap.mjs'
 
@@ -124,4 +124,4 @@ async function publish(input) {
   }
 }
 
-console.log(JSON.stringify(await publish(JSON.parse(readFileSync(0, 'utf8')))))
+console.log(JSON.stringify(await publish(JSON.parse(await text(process.stdin)))))
