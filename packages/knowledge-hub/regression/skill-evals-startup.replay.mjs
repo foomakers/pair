@@ -21,7 +21,9 @@ try {
     )
     const workflow = parse(fs.readFileSync(join(checkout, '.github/workflows/skill-evals.yml')))
     const { steps } = workflow.jobs.evals
-    const evaluator = steps.findIndex(step => step.name === 'Run evals')
+    const evaluator = steps.findIndex(step =>
+      ['Run evals', 'Validate eval suites'].includes(step.name),
+    )
     assert.ok(evaluator >= 0, 'Skill evals job must invoke the evaluator')
 
     const preparation = steps
@@ -45,6 +47,16 @@ try {
       options,
     )
     assert.match(output, /^\s*[1-9]\d* eval cases laid out in /m)
+    if (steps[evaluator].name === 'Validate eval suites') {
+      const run = steps[evaluator].run
+      const evalCalls = run.split('\n').filter(line => line.includes('pnpm evals'))
+      assert.ok(evalCalls.length > 0 && evalCalls.every(line => line.includes('--validate-only')))
+      const validation = execFileSync('bash', ['-eo', 'pipefail', '-c', run], {
+        ...options,
+        env: { ...options.env, EVAL_SKILL: 'classify' },
+      })
+      assert.match(validation, /^\s*[1-9]\d* eval cases laid out in /m)
+    }
   } finally {
     git(['worktree', 'remove', '--force', checkout])
   }

@@ -4,17 +4,27 @@
  *
  *   pnpm evals [--skill <name>...] [--threshold 0.8] [--judge-model sonnet]
  *              [--max-cost-usd 5] [--runs <n>] [--out <dir>] [--validate-only]
+ *              [--changed [--base origin/main]]
  *
  * Exit: 0 pass-rate meets the threshold; 1 below it or invalid suites; 2 budget hit.
  */
 import { fileSystemService, type FileSystemService } from '@pair/content-ops'
-import { spawnSync } from 'child_process'
+import { execFileSync, spawnSync } from 'child_process'
 import { tmpdir } from 'os'
-import { basename, dirname, join, relative } from 'path'
+import { basename, dirname, join, relative, resolve } from 'path'
 import { parse } from 'yaml'
-import { collectEvalFiles, parseSuite, put, summarize, writeSuite } from '../evals/skill-evals'
+import {
+  collectEvalFiles,
+  evalsForChangedSkills,
+  parseSuite,
+  put,
+  summarize,
+  writeSuite,
+} from '../evals/skill-evals'
 
-const SKILLS_ROOT = join(__dirname, '..', '..', 'dataset', '.skills')
+const REPO_ROOT = resolve(__dirname, '../../../..')
+const SKILLS_PATH = 'packages/knowledge-hub/dataset/.skills'
+const SKILLS_ROOT = join(REPO_ROOT, SKILLS_PATH)
 
 function flag(args: string[], name: string, fallback: string): string {
   const i = args.indexOf(name)
@@ -31,20 +41,32 @@ async function copySkill(fs: FileSystemService, src: string, dest: string): Prom
   }
 }
 
-/** Validate every suite and lay it out under `out`; returns the number of cases. */
-async function layOut(args: string[], out: string): Promise<number> {
+function changedSkillFiles(base: string): string[] {
+  const paths = execFileSync(
+    'git',
+    ['diff', '--name-only', '-z', '--end-of-options', base + '...HEAD', '--', SKILLS_PATH],
+    { cwd: REPO_ROOT, encoding: 'utf8' },
+  )
+  return paths
+    .split('\0')
+    .filter(Boolean)
+    .map(file => join(REPO_ROOT, file))
+}
+
+/** Validate and lay out the selected suites under `out`. */
+async function layOut(args: string[], out: string, files: readonly string[]): Promise<number> {
   const fs = fileSystemService
   const only = args.filter((_, i) => args[i - 1] === '--skill')
-  const { placed } = await collectEvalFiles(fs, SKILLS_ROOT)
   await put(
     fs,
     join(out, '.claude-plugin', 'plugin.json'),
     JSON.stringify({ name: 'pair-skill-evals', version: '0.0.0', description: 'Pair skill evals' }),
   )
   let cases = 0
-  for (const file of placed) {
+  for (const file of files) {
     const suite = parseSuite(await fs.readFile(file), relative(SKILLS_ROOT, file))
     if (only.length && !only.includes(suite.skill)) continue
+    if (args.includes('--changed')) console.log('Selected suite: ' + suite.skill)
     const folder = dirname(file)
     const head = /^---\n([\s\S]*?)\n---/.exec(await fs.readFile(join(folder, 'SKILL.md')))
     const skillName = String((parse(head?.[1] ?? '') as { name?: string }).name ?? suite.skill)
@@ -57,13 +79,21 @@ async function layOut(args: string[], out: string): Promise<number> {
 async function main(args: string[]): Promise<number> {
   const threshold = Number(flag(args, '--threshold', '0.8'))
   const out = flag(args, '--out', join(tmpdir(), `pair-skill-evals-${process.pid}`))
-  const { misplaced } = await collectEvalFiles(fileSystemService, SKILLS_ROOT)
+  const { placed, misplaced } = await collectEvalFiles(fileSystemService, SKILLS_ROOT)
   if (misplaced.length) {
     const list = misplaced.map(f => `  ${relative(SKILLS_ROOT, f)}`).join('\n')
     console.error(`Evals outside a skill folder (ADR-041):\n${list}`)
     return 1
   }
-  const cases = await layOut(args, out)
+  const changedOnly = args.includes('--changed')
+  const files = changedOnly
+    ? evalsForChangedSkills(placed, changedSkillFiles(flag(args, '--base', 'origin/main')))
+    : placed
+  const cases = await layOut(args, out, files)
+  if (changedOnly && !cases) {
+    console.log('No eval suites for changed skills')
+    return 0
+  }
   console.log(`${cases} eval cases laid out in ${out}`)
   if (args.includes('--validate-only')) return 0
   if (!cases) return 1

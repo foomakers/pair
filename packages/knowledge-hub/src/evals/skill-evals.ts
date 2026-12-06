@@ -4,7 +4,7 @@
  * (`evals/<case>/prompt.md` + `graders/*.md`). It never runs a model itself.
  */
 import { parse } from 'yaml'
-import { basename, dirname, join } from 'path'
+import { basename, dirname, join, sep } from 'path'
 import type { FileSystemService } from '@pair/content-ops'
 
 export type Grader =
@@ -53,6 +53,16 @@ export async function collectEvalFiles(
   }
   await walk(skillsRoot, 0)
   return { placed: placed.sort(), misplaced: misplaced.sort() }
+}
+
+export function evalsForChangedSkills(
+  evalFiles: readonly string[],
+  changedFiles: readonly string[],
+): string[] {
+  return evalFiles.filter(file => {
+    const skillFolder = dirname(file) + sep
+    return changedFiles.some(changed => changed.startsWith(skillFolder))
+  })
 }
 
 function parseGrader(raw: unknown, where: string): Grader {

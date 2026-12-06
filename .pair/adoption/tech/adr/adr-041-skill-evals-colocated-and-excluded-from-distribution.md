@@ -36,7 +36,7 @@ Choose option 1.
 - **Placement.** Evals (`<skill>.eval.yaml`) and tests that stay live in the skill's own folder (`.skills/next/` or `.skills/<group>/<name>/`). The oxlint rule `pair-placement/eval-test-in-skill-folder` fails a JS/TS eval or a test under `.skills/` outside a skill folder. YAML evals (`*.eval.yaml`, all shipped ones) are checked by the runner, which refuses misplaced or invalid suites; `pnpm evals --validate-only` (no model, seconds) runs in `quality-gate`.
 - **Exclusion.** The `skills` registry in `apps/pair-cli/config.json` declares `"exclude": ["*.eval.*"]`. `isExcluded` accepts a glob segment; `collectLayoutFiles` applies the registry `exclude`, so `pair package`, `kb-validate`, installs and the installed mirrors never carry evals. Mirrors, checksums and `llms-index` are computed from what is copied, so they follow.
 - **Configurable.** The pattern is the `exclude` array of the registry: change it in the config, no code.
-- **Runner.** `claude plugin eval` over a plugin directory the harness lays out (`pnpm evals`). Never in `quality-gate`; on demand and in the nightly/release workflow, with a hard `--max-cost-usd` and a cheap judge model.
+- **Runner.** `claude plugin eval` over a plugin directory the harness lays out (`pnpm evals`). Run real-model evals on demand or through the local PR gate for changed canonical skill folders (`pnpm evals --changed`). The gate uses the existing local Claude login and a hard `--max-cost-usd`. Nightly, release and manual GitHub Actions runs validate suite definitions without a model credential. `quality-gate` continues to run validation only.
 
 ## Consequences
 
@@ -46,5 +46,5 @@ Choose option 1.
 
 ### Trade-offs and Limitations
 
-- Evals need a model credential and cost money; results are statistical (3 runs per case, threshold below 1.0).
+- Real-model evals need an authenticated local Claude session and have a capped cost; results are statistical (3 runs per case, threshold below 1.0).
 - The lint rule only sees JS/TS files; YAML evals are guarded by the runner in `quality-gate` via `--validate-only`.
