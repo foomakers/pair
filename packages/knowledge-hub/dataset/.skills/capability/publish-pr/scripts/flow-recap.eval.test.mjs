@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +18,7 @@ const plan = {
 }
 let base
 let head
+let proseHead
 
 beforeAll(() => {
   git('init', '-q')
@@ -31,6 +32,9 @@ beforeAll(() => {
   writeFileSync(join(cwd, 'flow.js'), 'if (headless) pauseDiscovery()\n')
   git('commit', '-qam', 'pause')
   head = git('rev-parse', 'HEAD')
+  writeFileSync(join(cwd, 'README.md'), 'Updated prose.\n')
+  git('commit', '-qam', 'prose')
+  proseHead = git('rev-parse', 'HEAD')
 })
 
 afterAll(() => rmSync(cwd, { force: true, recursive: true }))
@@ -55,9 +59,6 @@ test('AC 1 verifies one diagram and pins every branch to its changed source', ()
 })
 
 test('AC 3 returns unchanged when a prose-only comparison changes no flow', () => {
-  writeFileSync(join(cwd, 'README.md'), 'Updated prose.\n')
-  git('commit', '-qam', 'prose')
-  const proseHead = git('rev-parse', 'HEAD')
   expect(verify({ recap: null }, { base: head, head: proseHead })).toMatchObject({
     status: 'unchanged',
     base: head,
@@ -79,4 +80,146 @@ test.each([
     base,
     head,
   })
+})
+
+const publisher = fileURLToPath(new URL('./publish-flow-recap.mjs', import.meta.url))
+const start = '<!-- pair:flow-recap:start -->'
+const end = '<!-- pair:flow-recap:end -->'
+const ghBin = join(cwd, '.git/fake-gh.mjs')
+const fixture = join(cwd, '.git/pull.json')
+const body = 'Closes #805\r\n\r\nHuman note  \r\n\r\n## Screenshots\r\nEarlier capture\r\n\r\n'
+
+beforeAll(() => {
+  writeFileSync(
+    ghBin,
+    `#!/usr/bin/env node
+import { readFileSync, writeFileSync } from 'node:fs'
+const file = process.env.PAIR_RECAP_FIXTURE
+const row = JSON.parse(readFileSync(file, 'utf8'))
+const args = process.argv.slice(2)
+if (args[0] !== 'api') process.exit(2)
+if (args[1] === 'repos/acme/demo/branches/main') {
+  console.log(JSON.stringify({ commit: { sha: row.target } }))
+  process.exit(0)
+}
+if (!args.includes('repos/acme/demo/pulls/42')) process.exit(2)
+if (args.includes('PATCH')) {
+  const update = JSON.parse(readFileSync(0, 'utf8'))
+  if (Object.keys(update).join() !== 'body') process.exit(3)
+  row.body = update.body
+  row.writes++
+  writeFileSync(file, JSON.stringify(row))
+}
+console.log(JSON.stringify(row))
+`,
+    { mode: 0o755 },
+  )
+})
+
+function setPull(prBody, revisions = { base, head }) {
+  writeFileSync(
+    fixture,
+    JSON.stringify({
+      body: prBody,
+      writes: 0,
+      target: revisions.base,
+      base: { sha: base, ref: 'main', repo: { html_url: 'https://github.com/acme/demo' } },
+      head: { sha: revisions.head },
+    }),
+  )
+}
+
+const pull = () => JSON.parse(readFileSync(fixture, 'utf8'))
+
+function publish(input = {}, revisions = { base, head }) {
+  const run = spawnSync(process.execPath, [publisher], {
+    cwd,
+    input: JSON.stringify({ ...plan, repo: 'acme/demo', pr: 42, ...revisions, ...input }),
+    encoding: 'utf8',
+    env: { ...process.env, PAIR_GH_BIN: ghBin, PAIR_RECAP_FIXTURE: fixture },
+  })
+  expect(run.status, run.stderr).toBe(0)
+  return JSON.parse(run.stdout)
+}
+
+test('AC 1 composes one diagram in a new PR body', () => {
+  setPull(body)
+  const result = publish({ pr: undefined, body })
+  expect(result).toMatchObject({ status: 'inserted', base, head })
+  expect(result.body).toContain(body + start)
+  expect(result.body).toContain('<details>')
+  expect(result.body).toContain('```mermaid')
+  expect(result.body).toContain(head + '/flow.js#L1')
+  expect(result.body).toContain(end)
+  expect(pull().writes).toBe(0)
+})
+
+test('AC 2 adopts the live body, then skips an identical refresh', () => {
+  setPull(body)
+  expect(publish()).toMatchObject({ status: 'inserted' })
+  const inserted = pull()
+  expect(inserted.body).toContain(body + start)
+  expect(inserted.writes).toBe(1)
+  expect(publish()).toMatchObject({ status: 'unchanged' })
+  expect(pull()).toEqual(inserted)
+})
+
+test.each(['head', 'base'])(
+  'AC 2 refreshes on a %s-only change and preserves both sides',
+  moved => {
+    const old = publish({ pr: undefined, body: '' }).body
+    const sha = git(
+      'commit-tree',
+      `${moved === 'head' ? head : base}^{tree}`,
+      '-p',
+      moved === 'head' ? head : base,
+      '-m',
+      'Commit without a tree change',
+    )
+    const revisions = { base, head, [moved]: sha }
+    const suffix = '\n\n## Classification\nReviewed locally  \n'
+    setPull(body + old + suffix, revisions)
+    expect(publish({}, revisions)).toMatchObject({ status: 'replaced', ...revisions })
+    const refreshed = pull()
+    expect(refreshed.body).toBe(
+      body + publish({ pr: undefined, body: '' }, revisions).body + suffix,
+    )
+    expect(refreshed.writes).toBe(1)
+  },
+)
+
+test('AC 3 removes a previous recap for a prose-only comparison', () => {
+  const old = publish({ pr: undefined, body: '' }).body
+  setPull(body + old + '\nOutside', { base: head, head: proseHead })
+  expect(publish({ recap: null }, { base: head, head: proseHead })).toMatchObject({
+    status: 'removed',
+  })
+  expect(pull().body).toBe(body + '\nOutside')
+})
+
+test('AC 4 leaves old evidence pinned after invalid or stale submissions', () => {
+  const old = publish({ pr: undefined, body: '' }).body
+  const next = proseHead
+  setPull(body + old, { base, head: next })
+  expect(publish()).toMatchObject({
+    status: 'invalid',
+    base,
+    head: next,
+    reason: expect.stringMatching(/moved/),
+  })
+  expect(publish({ recap: { ...plan.recap, diagram: 'bad' } }, { base, head: next })).toMatchObject(
+    { status: 'invalid', base, head: next, reason: expect.stringMatching(/Mermaid/) },
+  )
+  expect(pull()).toMatchObject({ writes: 0, body: body + old })
+})
+
+test.each([
+  ['incomplete', start],
+  ['reversed', end + '\n' + start],
+  ['duplicate', [start, end, start, end].join('\n')],
+  ['fenced', ['```md', start, end, '```'].join('\n')],
+])('AC 5 leaves %s markers byte-for-byte intact', (_case, markers) => {
+  setPull(body + markers)
+  expect(publish()).toMatchObject({ status: 'ambiguous', base, head })
+  expect(pull()).toMatchObject({ writes: 0, body: body + markers })
 })
