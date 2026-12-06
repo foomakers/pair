@@ -481,17 +481,8 @@ export default defineAdapter({
         return { pr: row.number, head: row.head.sha, author: row.user.login, branch: row.head.ref, base: row.base?.ref, baseSha: row.base?.sha, headRepository: row.head?.repo?.full_name, baseRepository: row.base?.repo?.full_name, merged: row.merged === true, mergeCommit: row.merge_commit_sha, draft: row.draft === true }
       },
       readPrBody,
-      writePrBody({ pr, repo, expected, body }) {
-        const current = readPrBody({ pr, repo })
-        if (current.body !== expected.body || current.base !== expected.base || current.head !== expected.head) {
-          return { confirmed: false, reason: 'PR body or comparison moved during refresh' }
-        }
-        gh(['api', '-X', 'PATCH', pullEndpoint(repo, pr), '--input', '-'], { input: JSON.stringify({ body }) })
-        const written = readPrBody({ pr, repo })
-        if (written.body !== body || written.base !== expected.base || written.head !== expected.head) {
-          return { confirmed: false, reason: 'PR body or comparison changed before read-back' }
-        }
-        return { confirmed: true }
+      writePrBody() {
+        return { confirmed: false, reason: 'GitHub lacks a write precondition for the PR body and comparison' }
       },
       workflowRepositoryMatches({ url, repository }) {
         const match = /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(url)
