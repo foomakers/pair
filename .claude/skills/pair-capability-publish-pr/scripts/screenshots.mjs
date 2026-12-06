@@ -1,8 +1,75 @@
 #!/usr/bin/env node
 
+import { crc32, inflateSync } from 'node:zlib'
+
 const todo = 'TODO: attach before/after'
 const endMarker = '<!-- pair:screenshots:end -->'
 const markedEnd = /^<!-- pair:screenshots:end -->[ \t]*(?:\r?\n(?:\r?\n)?|$)/m
+const maxImageBytes = 16 * 1024 * 1024
+const maxRasterBytes = 64 * 1024 * 1024
+const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex')
+const pngChannels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }
+const pngDepths = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] }
+// Each Adam7 pass specifies its starting column and row, then the two strides.
+const adam7 = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]
+
+function decodesPng(image) {
+  if (!image.subarray(0, 8).equals(pngSignature) || image.length < 33) return false
+  if (image.readUInt32BE(8) !== 13 || image.toString('latin1', 12, 16) !== 'IHDR') return false
+  const width = image.readUInt32BE(16)
+  const height = image.readUInt32BE(20)
+  const [depth, color, compression, filter, interlace] = image.subarray(24, 29)
+  if (!width || !height || width * height > maxRasterBytes || !pngDepths[color]?.includes(depth)) return false
+  if (compression !== 0 || filter !== 0 || interlace > 1) return false
+
+  const data = []
+  let hasPalette = false
+  let previous
+  for (let offset = 8; offset + 12 <= image.length;) {
+    const length = image.readUInt32BE(offset)
+    const end = offset + 8 + length
+    if (end + 4 > image.length || crc32(image.subarray(offset + 4, end)) !== image.readUInt32BE(end)) return false
+    const type = image.toString('latin1', offset + 4, offset + 8)
+    if (type === 'PLTE') {
+      if (hasPalette || data.length || color === 0 || color === 4 || !length || length % 3 || length > 768) return false
+      if (color === 3 && length / 3 > 2 ** depth) return false
+      hasPalette = true
+    } else if (type === 'IDAT') {
+      if ((color === 3 && !hasPalette) || (data.length && previous !== 'IDAT')) return false
+      data.push(image.subarray(offset + 8, end))
+    } else if (type === 'IEND') {
+      if (length || !data.length || end + 4 !== image.length) return false
+    } else if (offset !== 8 && !/^[a-z][A-Za-z]{3}$/.test(type)) {
+      return false
+    }
+    offset = end + 4
+    previous = type
+  }
+  if (previous !== 'IEND') return false
+
+  const passes = (interlace ? adam7 : [[0, 0, 1, 1]])
+    .filter(([x, y]) => x < width && y < height)
+    .map(([x, y, dx, dy]) => ({
+      stride: 1 + Math.ceil(Math.ceil((width - x) / dx) * depth * pngChannels[color] / 8),
+      rows: Math.ceil((height - y) / dy),
+    }))
+  const size = passes.reduce((total, { stride, rows }) => total + stride * rows, 0)
+  if (size > maxRasterBytes) return false
+  let raster
+  try {
+    raster = inflateSync(Buffer.concat(data), { maxOutputLength: size })
+  } catch {
+    return false
+  }
+  if (raster.length !== size) return false
+  let byte = 0
+  for (const { stride, rows } of passes) {
+    for (let row = 0; row < rows; row++, byte += stride) {
+      if (raster[byte] > 4) return false
+    }
+  }
+  return true
+}
 
 function headings(body) {
   const found = []
@@ -63,9 +130,18 @@ async function checkCapture(capture) {
     const reader = response.body?.getReader()
     try {
       if (!response.ok) return { error: `HTTP ${response.status}` }
-      const type = response.headers.get('content-type')?.toLowerCase()
-      if (!reader || !type?.startsWith('image/') || (await reader.read()).done) {
-        return { error: 'response has no image' }
+      const type = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+      if (!reader || !type?.startsWith('image/')) return { error: 'response has no image' }
+      if (type !== 'image/png') return { error: 'expected a PNG capture' }
+      const chunks = []
+      let size = 0
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+        size += chunk.value.byteLength
+        if (size > maxImageBytes) return { error: 'image exceeds 16 MiB' }
+        chunks.push(chunk.value)
+      }
+      if (!decodesPng(Buffer.concat(chunks, size))) {
+        return { error: 'image could not be decoded' }
       }
     } finally {
       await reader?.cancel()
