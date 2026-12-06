@@ -37,9 +37,9 @@
    **When** I run `pair-cli tokens`
    **Then** I see words and tokens per area
 
-2. **Given** an unknown `--area`
+2. **Given** an explicit `--area`
    **When** I run the command
-   **Then** it exits 1 and lists the valid areas
+   **Then** it counts a known area or exits 1 and lists valid areas for an unknown area
 
 ### Business Rules
 
@@ -48,6 +48,19 @@
 ### Edge Cases and Error Handling
 
 - **Invalid Input**: unknown area exits 1
+
+## Planned Flow
+
+<details>
+<summary>Planned · AC-2</summary>
+
+```mermaid
+flowchart TD
+  A{"Known area?"} -->|Yes| B["Count selected area"]
+  A -->|No| C["Exit 1 and list valid areas"]
+```
+
+</details>
 
 ## Test plan
 

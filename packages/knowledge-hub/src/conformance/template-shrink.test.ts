@@ -42,6 +42,7 @@ const sectionsOf = (t: string) => {
 /** Sections a sample may omit: the template marks them "Conditional". */
 const OPTIONAL: Partial<Record<Name, string[]>> = {
   pr: ['Services to Release', 'Screenshots', 'Flow recap'],
+  'user-story': ['Planned Flow'],
 }
 
 describe.each(ROOTS)('template word limits — %s', (_label, root) => {
@@ -166,6 +167,18 @@ describe('template samples — within limits and accepted by their reader format
       /^(\d+)\.[ \t]+\*\*Given\*\*[ \t]+(.*)\n[ \t]+\*\*When\*\*[ \t]+(.*)\n[ \t]+\*\*Then\*\*[ \t]+(.*)$/gm
     expect([...s.matchAll(gwt)].length).toBe(2)
     expect(s).toMatch(/\*\*Design\*\*: (not required|required — reference: .+)/)
+  })
+
+  it('user-story: the refined template budgets an optional Planned Flow for branching criteria (#806 AC-1)', () => {
+    const template = t('user-story')
+    const plan = sectionsOf(template).get('Planned Flow')
+    expect(plan).toMatch(/Conditional/i)
+    expect(limitsOf(template).get('Planned Flow')).toBeGreaterThan(0)
+    const fixture = sectionsOf(sample('user-story')).get('Planned Flow')
+    expect(fixture).toMatch(/<summary>Planned · AC-2<\/summary>/)
+    expect(fixture).toContain('{"Known area?"} -->|Yes| B["Count selected area"]')
+    expect(fixture).toContain('-->|No| C["Exit 1 and list valid areas"]')
+    expect(fixture).not.toContain('AC-1')
   })
 
   it('task: story-body checklist rows the task locator reads, plus AC coverage', () => {

@@ -1,6 +1,6 @@
 # User Story Template
 
-<!-- word-limits: Initial Breakdown Template=600; Refined User Story Template=1600; Story Statement=40; Epic Context=40; User Value=60; Rough Sizing=40; Initial Scope=90; Definition of Done Expectations=70; Dependencies=30; Notes=40; Classification=80; Acceptance Criteria=250; Test plan=120; Definition of Done Checklist=120; Story Sizing and Sprint Readiness=100; Dependencies and Coordination=70; Validation and Testing Strategy=60; Notes and Additional Context=60; Technical Analysis=140 -->
+<!-- word-limits: Initial Breakdown Template=600; Refined User Story Template=1600; Story Statement=40; Epic Context=40; User Value=60; Rough Sizing=40; Initial Scope=90; Definition of Done Expectations=70; Dependencies=30; Notes=40; Classification=80; Acceptance Criteria=250; Planned Flow=120; Test plan=120; Definition of Done Checklist=120; Story Sizing and Sprint Readiness=100; Dependencies and Coordination=70; Validation and Testing Strategy=60; Notes and Additional Context=60; Technical Analysis=140 -->
 
 ## 📋 Table of Contents
 
@@ -85,7 +85,7 @@
 
 > **Definition of Ready**: each of the 6 canonical DoR criteria maps to one section below — see [definition-of-ready-and-done.md](../project-management-tool/definition-of-ready-and-done.md) for the mapping table and the fallback when a board has no Ready state.
 
-```markdown
+````markdown
 ## Story Statement
 
 **As a** [specific user persona from PRD]
@@ -151,6 +151,21 @@
 - **System Errors**: [conditions and user feedback]
 - **Boundary Conditions**: [limits and constraints]
 - **Exceptional Scenarios**: [unusual but valid use cases]
+
+## Planned Flow
+
+> Conditional. Include this section when an acceptance criterion has a decision that changes its outcome. Omit the section when all criteria are linear. Replace the example with the criterion identifier, decision and expected outcomes.
+
+<details>
+<summary>Planned · [AC identifier]</summary>
+
+```mermaid
+flowchart TD
+  A{"[Decision?]"} -->|Yes| B["[Expected outcome]"]
+  A -->|No| C["[Expected outcome]"]
+```
+
+</details>
 
 ## Test plan
 
@@ -305,4 +320,4 @@ Outside test scope: [what must not be tested and why]
 **Refinement Completed By**: [Team member names and roles]
 **Refinement Date**: [Date of refinement completion]
 **Review and Approval**: [Product owner approval confirmation]
-```
+````
