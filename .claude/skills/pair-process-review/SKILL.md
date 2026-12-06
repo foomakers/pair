@@ -193,6 +193,8 @@ Ask: _"Proceed with review?"_ — **only in an interactive run**. A **dispatched
 
 ### Step 2.6: Architecture (Coupling) Assessment
 
+The [provider contract](../../../.pair/knowledge/skills-guide.md#provider-contract) includes the declaration and walkthrough for this slot.
+
 1. **Check**: Is `/pair-capability-assess-coupling` installed?
 2. **Skip**: If not installed → the **Architecture (Coupling)** section reads **not assessed** explicitly; move to Step 2.7.
 3. **Act**: Compose `/pair-capability-assess-coupling` with `$scope: diff`. It returns a 1-line balance verdict on the integrations the diff touches (integration strength, socio-technical distance, volatility) + collapsed findings (D22).
