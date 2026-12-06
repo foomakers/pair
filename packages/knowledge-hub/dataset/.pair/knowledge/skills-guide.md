@@ -206,25 +206,27 @@ Each skill directory contains a `SKILL.md` file with YAML frontmatter (`name` + 
 
 ### Provider contract
 
-Use the [inventory](#capability-slot-inventory) to find the call and its built-in provider. The slot owner declares the contract. Each candidate skill or installed local adapter declares the contract it implements. The declarations below describe the composition convention for maintainers.
+Use the [inventory](#capability-slot-inventory) to find the call and its built-in entry point. The slot owner declares the contract. A capability provider maps slots to installed entry points. Each candidate skill or adapter declares the contract it implements. The declarations below describe the composition convention for maintainers.
 
-| Field | Slot declaration | Provider declaration |
+| Field | Slot declaration | Entry-point declaration |
 | --- | --- | --- |
-| Identity | `slot` is the process-qualified ID from the inventory. `defaultProvider` identifies the built-in skill. | `slot` matches the slot ID. `provider` identifies the installed skill or adapter entry point. |
+| Identity | `slot` is the process-qualified ID from the inventory. `defaultEntryPoint` identifies the built-in skill. | `slot` matches the slot ID. `entryPoint` identifies the installed skill or adapter. |
 | Version | `contractVersion` is the exact version the caller expects. | `contractVersions` lists the exact versions supported. A skill's release version is separate. |
-| Inputs | `inputs` lists the names and shapes guaranteed by the caller for this slot. | `inputs` lists the names and shapes the provider requires at its boundary. |
-| Outputs | `outputs` lists the names and shapes required on every successful return. | `outputs` lists the names and shapes the provider guarantees. |
-| Failure | `failure: stop` requires the caller to stop on provider failure or invalid output. `onAbsent` describes the existing caller behavior when its built-in is absent. | `failure: stop` commits the provider to report inability to fulfill the contract as a failure. A local adapter propagates failures and validates the data it maps. |
+| Inputs | `inputs` lists the names and shapes guaranteed by the caller for this slot. | `inputs` lists the names and shapes the entry point requires at its boundary. |
+| Outputs | `outputs` lists the names and shapes required on every successful return. | `outputs` lists the names and shapes the entry point guarantees. |
+| Failure | `failure: stop` requires the caller to stop on provider failure or invalid output. `onAbsent` describes the existing caller behavior when its built-in is absent. | `failure: stop` requires the entry point to report inability to fulfill the contract as a failure. A local adapter propagates failures and validates the data it maps. |
 
 Use the installed entry-point identity resolved by the harness. Pair's built-in IDs in the inventory are canonical dataset names, such as `assess-coupling`. Pair's distribution maps them to installed names, such as `pair-capability-assess-coupling`. Resolve that known mapping when comparing the default declaration with the installed provider.
 
 Compare declarations before invoking a candidate:
 
-1. Resolve the specified provider to a unique installed entry point and verify that it declares the exact slot and requested provider identity.
-2. Confirm that the provider supports the slot's `contractVersion`. Compare the port names and shapes for that version. Each required provider input must be available from the caller. Each required slot output must be guaranteed by the provider. The caller needs evidence for every required field, including constraints such as scope, provenance and write behavior.
+1. Resolve the specified provider to a unique installed entry point and verify that it declares the exact slot and requested entry-point identity.
+2. Confirm that the provider supports the slot's `contractVersion`. Compare the port names and shapes for that version. Each required entry-point input must be available from the caller. Each required slot output must be guaranteed by the provider. The caller needs evidence for every required field, including constraints such as scope, provenance and write behavior.
 3. Confirm that the provider follows the declared failure semantics. A local adapter may translate inputs and normalize outputs at its own boundary. Evaluate its declaration and its mapping together.
 
 Read an omitted slot selection as a request for the built-in binding. When that built-in is absent, apply the slot's documented absence behavior. Reject an unknown slot, missing installed entry point, ambiguous declaration or incompatible explicit selection before invocation. Report the slot, provider, mismatch and remedy. After invocation, a provider failure or missing or invalid required output stops advancement through the slot. Apply these rules equally to the built-in and an explicit provider once invoked.
+
+The built-in `default` provider is the map of built-in skills in the inventory. A named project map may bind one or more slots. An omitted slot inherits the corresponding entry in `default`. The process still validates each binding against its slot contract. [#811](https://github.com/foomakers/pair/issues/811) covers selecting named YAML maps.
 
 ### Review coupling walkthrough
 
@@ -234,7 +236,7 @@ Review supplies the PR diff and asks for a diff-scoped assessment in [Step 2.6](
 
 ```yaml
 slot: review.assess-coupling
-defaultProvider: assess-coupling
+defaultEntryPoint: assess-coupling
 contractVersion: 1
 inputs:
   scope: literal diff
@@ -250,17 +252,19 @@ The verdict uses `balanced`, `tolerable`, `significant` or `critical`. The findi
 
 **Current default and planned project selection**
 
-Review currently invokes the built-in with `$scope: diff` and the current PR diff. The YAML below illustrates how the planned project selection will bind `review.assess-coupling` to an installed adapter. [Provider selection rollout #800](https://github.com/foomakers/pair/issues/800)
+Review currently invokes the built-in with `$scope: diff` and the current PR diff. The YAML below illustrates a partial named provider map that binds `review.assess-coupling` to an installed adapter. Other slots inherit their default binding. [Provider selection rollout #800](https://github.com/foomakers/pair/issues/800)
 
 ```yaml
-providers:
-  review.assess-coupling: local-coupling-adapter
+name: specialists
+bindings:
+  review.assess-coupling:
+    entryPoint: local-coupling-adapter
 ```
 
 The adapter declares the same contract at its entry point.
 
 ```yaml
-provider: local-coupling-adapter
+entryPoint: local-coupling-adapter
 slot: review.assess-coupling
 contractVersions: [1]
 inputs:

@@ -10,7 +10,14 @@ Accepted
 
 ## Context
 
-[#799](https://github.com/foomakers/pair/issues/799) defines what an installed provider must supply to a process before the project selects it. [ADR-012](adr-012-map-subdomains-contexts-process-to-capability.md) established caller-owned composition scope. The current composition tables identify built-in skills, while the actual call sites define input, output and absence behavior. A replacement needs the same behavioral contract.
+[#799](https://github.com/foomakers/pair/issues/799) defines what an installed skill or adapter must supply to a process when a provider binds it to a slot. [ADR-012](adr-012-map-subdomains-contexts-process-to-capability.md) established caller-owned composition scope. The current composition tables identify built-in skills, while the actual call sites define input, output and absence behavior. A replacement needs the same behavioral contract.
+
+## Terms
+
+- **Capability slot** is a named call in a Pair process, such as `review.assess-coupling`.
+- **Capability contract** is the versioned interface owned by the process for one slot. It specifies scope, inputs, required outputs and failure behavior.
+- **Capability provider** is a named map from slots to installed skill or adapter entry points. The built-in `default` provider maps slots to the current Pair skills. A project can choose a provider with bindings for some slots and inherit the default entries for the rest. Provider selection applies to capability calls.
+- **Adapter** is an optional binding implementation that translates a slot's inputs and a skill's results across their interfaces. Its binding must still satisfy the slot contract. An adapter may use versioned prompts for mapping. Pair validates required results against the contract.
 
 ## Options Considered
 
@@ -18,13 +25,13 @@ Accepted
 
 This keeps selection small. A name match leaves version, scope, required artifacts and failure behavior unchecked.
 
-### Option 2: Compare versioned slot and provider declarations
+### Option 2: Bind slots through a named capability provider
 
-The caller's declaration states the compatibility requirements. The installed skill or adapter declares the supported contract and provides evidence of its mapping. The process can reject incompatible choices before invocation. Authors maintain the contract with the call site.
+The caller declares the compatibility requirements. The provider selects an installed skill or adapter. That entry point declares the supported contract and provides evidence of its mapping. The process can reject incompatible choices before invocation. Authors maintain the contract with the call site.
 
 ## Decision
 
-Adopt option 2. The [Provider contract](../../../knowledge/skills-guide.md#provider-contract) owns the declaration format and compatibility rules, following [ADR-010](adr-010-skill-authoring-effectiveness-standard.md). Omitted selection uses the built-in and the caller's documented absence handling. An invalid explicit selection stops before invocation. Execution failure or invalid required output stops the process at the slot.
+Adopt option 2. The [Provider contract](../../../knowledge/skills-guide.md#provider-contract) owns the declaration format and compatibility rules, following [ADR-010](adr-010-skill-authoring-effectiveness-standard.md). An omitted provider selection or slot binding uses the built-in map and the caller's documented absence handling. An invalid explicit selection stops before invocation. Execution failure or invalid required output stops the process at the slot.
 
 Extend ADR-012's composition boundary with explicit provider binding. The process owns scope, sequencing, approvals, classification policy and completion gates. An installed adapter can translate inputs and outputs. A review assessment remains output-only in diff scope under [ADR-009](adr-009-assess-output-only.md).
 
@@ -32,7 +39,7 @@ Extend ADR-012's composition boundary with explicit provider binding. The proces
 
 - A maintainer can check a replacement against a named slot and exact contract version.
 - Contract changes require coordinated updates to the declaration and any affected providers.
-- [#800](https://github.com/foomakers/pair/issues/800) and [#801](https://github.com/foomakers/pair/issues/801) consume the convention for runtime selection and failure verification. [#802](https://github.com/foomakers/pair/issues/802) owns the installed-provider pilot.
+- [#800](https://github.com/foomakers/pair/issues/800) and [#801](https://github.com/foomakers/pair/issues/801) consume the convention for runtime selection and failure verification. [#802](https://github.com/foomakers/pair/issues/802) owns the installed-provider pilot. [#811](https://github.com/foomakers/pair/issues/811) adds named YAML maps using the workflow resolution convention. [#812](https://github.com/foomakers/pair/issues/812) adds optional prompt-based adapters per binding.
 
 ## Adoption Impact
 
