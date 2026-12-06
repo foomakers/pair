@@ -281,7 +281,7 @@ Critical — Billing now duplicates Checkout's volatile discount rule across tea
 <details>
 <summary>1 coupling finding</summary>
 
-- Critical · Billing ↔ Checkout · Strength: intrusive (duplicated rule) · Distance: high (teams and services) · Volatility: high (core discount policy). Reduce strength by using a published pricing contract. Verify the contract and check that Billing cannot access internal policy.
+- Critical · Billing ↔ Checkout · Strength: functional (duplicated rule) · Distance: high (teams and services) · Volatility: high (core discount policy). Reduce strength by using a published pricing contract. Verify that Checkout alone implements the discount rule.
 
 </details>
 
