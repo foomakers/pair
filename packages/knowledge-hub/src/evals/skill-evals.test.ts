@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { InMemoryFileSystemService } from '@pair/content-ops'
-import { collectEvalFiles, parseSuite, summarize, writeSuite } from './skill-evals'
+import {
+  collectEvalFiles,
+  evalsForChangedSkills,
+  parseSuite,
+  summarize,
+  writeSuite,
+} from './skill-evals'
 
 const trig = (extra = '') => `
 skill: classify
@@ -87,6 +93,31 @@ describe('collectEvalFiles (ADR-041 placement)', () => {
 
     expect(placed).toEqual(['/s/capability/classify/classify.eval.yaml', '/s/next/next.eval.yaml'])
     expect(misplaced).toEqual(['/s/capability/stray.eval.yaml', '/s/root.eval.yaml'])
+  })
+
+  it('selects only suites whose canonical skill folders changed (#804)', () => {
+    const classify = '/s/capability/classify/classify.eval.yaml'
+    const next = '/s/next/next.eval.yaml'
+    const review = '/s/process/review/review.eval.yaml'
+    expect(
+      evalsForChangedSkills(
+        [classify, next, review],
+        [
+          '/s/capability/classify/scripts/new.mjs',
+          '/s/next/SKILL.md',
+          '/s/process/reviewer/SKILL.md',
+        ],
+      ),
+    ).toEqual([classify, next])
+  })
+
+  it('selects no suites for changes outside their skill folders (#804)', () => {
+    expect(
+      evalsForChangedSkills(
+        ['/s/next/next.eval.yaml'],
+        ['/project/.claude/skills/pair-next/SKILL.md'],
+      ),
+    ).toEqual([])
   })
 })
 
