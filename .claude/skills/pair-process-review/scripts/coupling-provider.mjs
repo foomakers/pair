@@ -178,19 +178,48 @@ function containsDetailsOutsideSpans(markdown) {
 }
 
 function containsDetailsTag(markdown) {
+  const listIndents = [0]
   let fence
   let start = 0
-  for (const match of markdown.matchAll(/^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/gm)) {
-    const [line, marker, info] = match
+  for (const { 0: line, index } of markdown.matchAll(/^[^\r\n]+/gm)) {
+    if (!line.trim()) continue
+    const leading = /^[ \t]*/.exec(line)[0]
+    let indent = 0
+    for (const char of leading) indent += char === '\t' ? 4 - (indent % 4) : 1
+    if (fence && indent < fence.indent) {
+      // Leaving a list item also ends its fence.
+      fence = undefined
+      start = index
+    }
+    while (indent < listIndents.at(-1)) listIndents.pop()
+    let contentIndent = listIndents.at(-1)
+    if (indent > contentIndent + 3) continue
+
+    let content = line.slice(leading.length)
+    if (!fence) {
+      const item = /^(?:[-+*]|\d{1,9}[.)]) {1,4}(?=\S)/.exec(content)
+      if (item) {
+        contentIndent = indent + item[0].length
+        listIndents.push(contentIndent)
+        content = content.slice(item[0].length)
+      }
+    }
+    const delimiter = /^(`{3,}|~{3,})([^\r\n]*)$/.exec(content)
+    if (!delimiter) continue
+    const [, marker, info] = delimiter
     if (fence) {
-      if (marker[0] === fence[0] && marker.length >= fence.length && /^[ \t]*$/.test(info)) {
+      if (
+        marker[0] === fence.marker[0] &&
+        marker.length >= fence.marker.length &&
+        /^[ \t]*$/.test(info)
+      ) {
         fence = undefined
-        start = match.index + line.length
+        start = index + line.length
       }
     } else if (marker[0] === '~' || !info.includes('`')) {
-      if (containsDetailsOutsideSpans(markdown.slice(start, match.index))) return true
-      fence = marker
-      start = match.index
+      if (containsDetailsOutsideSpans(markdown.slice(start, index))) return true
+      fence = { marker, indent: contentIndent }
+      start = index
     }
   }
   return containsDetailsOutsideSpans(markdown.slice(start))
