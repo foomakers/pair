@@ -24,7 +24,8 @@ const heading = /^## Screenshots[ \t]*$/gm
 const before = '## Summary\r\n\r\nReviewer: café.  \r\n\r\n'
 const after = '## Quality Assurance\r\n\r\n- [x] Reviewed\t\r\n\r\n'
 const draft = before + after
-const legacy = `${before}## Screenshots\n\n| Before | After |\n| --- | --- |\n| Previous base | Previous head |\n\n${after}`
+const legacySection = '## Screenshots\n\n| Before | After |\n| --- | --- |\n| Previous base | Previous head |\n\n'
+const legacy = before + legacySection + after
 
 type Capture = { sha: string; url: string } | { sha: string; error: string }
 type Evidence = { base: Capture; head: Capture; replay: string }
@@ -171,5 +172,17 @@ describe('PR screenshot publication (#803)', () => {
     expect(updated).not.toContain(head.sha)
     expect(updated.slice(0, before.length)).toBe(before)
     expect(updated.slice(-after.length)).toBe(after)
+  })
+
+  // AC5, PR809-02: terminal legacy screenshots do not own the following Markdown.
+  it.each([
+    ['replacing', true],
+    ['removing', false],
+  ])('preserves a trailing reviewer reference when %s legacy screenshots', (_action, uiTouched) => {
+    const summary = before + '[Review notes][review]\r\n\r\n'
+    const reviewerText = '[review]: https://example.test/notes\r\n\r\nFollow-up from the reviewer.  \r\n'
+    const expected = render(summary, uiTouched, pair) + reviewerText
+
+    expect(render(summary + legacySection + reviewerText, uiTouched, pair)).toBe(expected)
   })
 })
