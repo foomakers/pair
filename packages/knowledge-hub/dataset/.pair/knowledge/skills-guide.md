@@ -226,6 +226,74 @@ Compare declarations before invoking a candidate:
 
 Read an omitted slot selection as a request for the built-in binding. When that built-in is absent, apply the slot's documented absence behavior. Reject an unknown slot, missing installed entry point, ambiguous declaration or incompatible explicit selection before invocation. Report the slot, provider, mismatch and remedy. After invocation, a provider failure or missing or invalid required output stops advancement through the slot. Apply these rules equally to the built-in and an explicit provider once invoked.
 
+### Review coupling walkthrough
+
+Review supplies the PR diff and asks for a diff-scoped assessment in [Step 2.6](../../.skills/process/review/SKILL.md#step-26-architecture-coupling-assessment). The example PR adds a copy of Checkout's internal discount rules to Billing. The services have separate teams and release schedules. Checkout is a volatile core subdomain. Use this same PR and head for both bindings.
+
+**Slot declaration**
+
+```yaml
+slot: review.assess-coupling
+defaultProvider: assess-coupling
+contractVersion: 1
+inputs:
+  scope: literal diff
+  diff: current PR diff and access to both ends of touched integrations
+outputs:
+  verdict: one line with balance severity and reason
+  findings: collapsed details with evidence for all three dimensions
+failure: stop
+onAbsent: render Architecture (Coupling) as not assessed and continue
+```
+
+The verdict uses `balanced`, `tolerable`, `significant` or `critical`. The findings block can be empty of findings for a balanced result. Each finding cites the touched relationship and its integration strength, socio-technical distance and volatility. Both bindings are output-only in diff scope. [Built-in composition interface](../../.skills/capability/assess-coupling/SKILL.md#composition-interface)
+
+**Default and project selection**
+
+With no selection for `review.assess-coupling`, review invokes the built-in with `$scope: diff` and the current PR diff. For a project with an installed local adapter, the adoption entry selects its skill ID.
+
+```yaml
+providers:
+  review.assess-coupling: local-coupling-adapter
+```
+
+The adapter declares the same contract at its entry point.
+
+```yaml
+provider: local-coupling-adapter
+slot: review.assess-coupling
+contractVersions: [1]
+inputs:
+  scope: literal diff
+  diff: current PR diff and access to both ends of touched integrations
+outputs:
+  verdict: one line with balance severity and reason
+  findings: collapsed details with evidence for all three dimensions
+failure: stop
+```
+
+The adapter passes the supplied diff as its installed analyzer's change set, restricts analysis to touched integrations and makes the evidence at both ends available. It maps the analyzer's highest severity and reason to `verdict` and renders its assessed relationships as the `findings` details block. It checks the severity and the three dimensions against the slot's output requirements and surfaces analyzer errors as failures. For this PR, both paths return the same two outputs.
+
+**Architecture (Coupling)**
+
+Critical — Billing now duplicates Checkout's volatile discount rule across teams and services.
+
+<details>
+<summary>1 coupling finding</summary>
+
+- Critical · Billing ↔ Checkout · Strength: intrusive (duplicated rule) · Distance: high (teams and services) · Volatility: high (core discount policy). Reduce strength by using a published pricing contract. Verify the contract and check that Billing cannot access internal policy.
+
+</details>
+
+[Step 5.1](../../.skills/process/review/SKILL.md#step-51-compile-review-report) embeds the verdict and details in the review body. If the review-time matrix is active, review raises Coupling balance to red for this unbalanced, volatile relationship and raises the overall tier if necessary. A lower result leaves the matrix floor in place. Review updates the PR description and reprojects the risk tag where configured. Review applies the gates and decides the merge recommendation in [Step 5.2](../../.skills/process/review/SKILL.md#step-52-make-review-decision). The assessment supplies evidence under the output-only rule.
+
+| Case | Outcome |
+| --- | --- |
+| Default selected, built-in absent | Step 2.6 renders **Architecture (Coupling) — not assessed** and continues to Step 2.7. |
+| Installed `local-coupling-adapter` declares only `contractVersions: [2]` | Identity matches but version 1 is unsupported. Reject before invocation. Install or adapt a version-1 provider, or remove the selection to request the default. |
+| Explicit adapter is missing | Reject the selection before invocation. Install the named adapter or correct the selection. |
+| Provider fails or reports only a verdict with no findings output | Stop at the slot and report the failure or missing field. Repair the provider or adapter and rerun against the same PR head. |
+
 ### Capability slot inventory
 
 A slot identifies a capability call by its owning process and purpose. The tables record the built-in provider and the caller's current behavior. **Required when installed** means the caller normally invokes the provider and has an explicit absence branch. **Required** reflects the caller's composition contract. The absence column records the actual fallback, including cases where a required call can be completed manually. Repeated calls to one slot share a row when they serve the same purpose.
