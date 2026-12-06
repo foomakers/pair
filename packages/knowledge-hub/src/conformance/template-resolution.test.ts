@@ -186,8 +186,8 @@ describe('PR title publication precedence', () => {
     'including an adoption template found by file existence without a `## Templates` entry'
   const MISMATCH = 'report a title mismatch as a publication failure, never success'
   const RETAINED = [
-    'update its title and body and tags in place',
-    'never open a second PR',
+    'update metadata in place as applicable',
+    'it never opens a second PR for the same story',
     'the PR is created with **no classification tags**',
     '`Refs:` (PR Information)',
     'its assignee **conditionally**',

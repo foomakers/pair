@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 
-const script = fileURLToPath(new URL('./flow-recap.mjs', import.meta.url))
+const script = fileURLToPath(new URL('./scripts/flow-recap.mjs', import.meta.url))
 const cwd = mkdtempSync(join(tmpdir(), 'pair-flow-'))
 const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 const plan = {
@@ -82,7 +82,7 @@ test.each([
   })
 })
 
-const publisher = fileURLToPath(new URL('./publish-flow-recap.mjs', import.meta.url))
+const publisher = fileURLToPath(new URL('./scripts/publish-flow-recap.mjs', import.meta.url))
 const start = '<!-- pair:flow-recap:start -->'
 const end = '<!-- pair:flow-recap:end -->'
 const ghBin = join(cwd, '.git/fake-gh.mjs')
