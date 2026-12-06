@@ -16,6 +16,8 @@ const replacement = {
 const baseMissing = { sha: base.sha, error: 'build failed' }
 const headMissing = { sha: head.sha, error: 'capture timed out' }
 const broken = { sha: head.sha, url: `${imageHost}/gone.png` }
+const truncated = { sha: head.sha, url: `${imageHost}/truncated.png` }
+const corrupt = { sha: head.sha, url: `${imageHost}/corrupt.png` }
 const todo = 'TODO: attach before/after'
 const heading = /^## Screenshots[ \t]*$/gm
 
@@ -35,6 +37,8 @@ const imageResponses = `
     [replacement.base.url]: 200,
     [replacement.head.url]: 200,
     [broken.url]: 404,
+    [truncated.url]: 200,
+    [corrupt.url]: 200,
   })}
   globalThis.fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input)
@@ -42,8 +46,13 @@ const imageResponses = `
     if (!status) throw new Error('Unexpected image request: ' + url)
     const options = { status, headers: { 'content-type': status === 200 ? 'image/png' : 'text/plain' } }
     const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR0sAAAAASUVORK5CYII=', 'base64')
-    return new Response(method === 'HEAD' ? null : status === 200 ? png : 'Not Found', options)
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQMgkDAAD4AJ3MaiF4AAAAAElFTkSuQmCC', 'base64')
+    const image = url === ${JSON.stringify(truncated.url)}
+      ? png.subarray(0, 41)
+      : url === ${JSON.stringify(corrupt.url)}
+        ? Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAB0lEQVRjb3JydXB0YuONAwAAAABJRU5ErkJggg==', 'base64')
+        : png
+    return new Response(method === 'HEAD' ? null : status === 200 ? image : 'Not Found', options)
   }
 `
 
@@ -117,13 +126,18 @@ describe('PR screenshot publication (#803)', () => {
     }
   })
 
-  it('reports the broken head image and renders only the base image', () => {
-    const body = render(draft, true, { ...pair, head: broken })
+  // AC4, PR809-01: an image response with truncated or corrupt pixels is unusable.
+  it.each([
+    ['missing', broken, 'HTTP 404'],
+    ['truncated', truncated, 'image could not be decoded'],
+    ['corrupt', corrupt, 'image could not be decoded'],
+  ])('reports a %s head image and renders only the base image', (_name, capture, reason) => {
+    const body = render(draft, true, { ...pair, head: capture })
     const [beforeCell, afterCell] = tableCells(body)
 
     expect(body).toContain(todo)
     expectImage(beforeCell, base)
-    expect(afterCell).toContain('404')
+    expect(afterCell).toContain(`Head unavailable (${reason})`)
     expect(afterCell).not.toContain('![')
   })
 
