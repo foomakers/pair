@@ -239,9 +239,18 @@ gh issue view <issue-number> --json comments --jq '.comments[].body'
 
 ### Native story link recipe for `/publish-pr`
 
-Use this recipe only when the resolved PM item is a GitHub issue. Resolve its **owner, repository, and number** from the item URL, and the PR repository and default branch from the code host. Put one plain closing line in the PR description's conditional native-link slot: `Closes #<number>` for the same repository, or `Closes <owner>/<repo>#<number>` for a different repository. Never link the parent or another issue. GitHub [interprets these keywords only for a PR targeting the repository's default branch](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue); on a non-default base, omit the keyword and report `not-linked — non-default base; link manually when eligible`. A text mention alone is not a native link.
+Use this recipe only when the resolved PM item is a GitHub issue. Resolve its **owner, repository, and number** from the item URL, and the PR repository and default branch from the code host. On create, put one plain closing line in the PR description's conditional native-link slot. Use `Closes #<number>` for the same repository or `Closes <owner>/<repo>#<number>` for a different repository. GitHub [interprets closing keywords for PRs targeting the default branch](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue). For a non-default base, report `not-linked — non-default base; link manually when eligible`.
 
-On create and update, preserve unrelated PR body content and keep exactly one link line for the resolved story; check existing lines before adding one. Read the PR's `closingIssuesReferences` through `gh api graphql` (query `repository(owner: $owner, name: $repo) { pullRequest(number: $pr) { closingIssuesReferences(first: 100) { nodes { number repository { nameWithOwner } } pageInfo { hasNextPage endCursor } } } }`). Page until exhausted. Report `native-linked` only if a node's exact repository and issue number match the resolved item. An empty, inaccessible or incomplete read is `not-linked` or `fallback` with the reason and a manual-link remedy; a successful body write is not proof. An already linked PR needs no second keyword. Closing on merge does not replace the adopted explicit story closure and board cascade.
+Read the PR's `closingIssuesReferences` through `gh api graphql` (query `repository(owner: $owner, name: $repo) { pullRequest(number: $pr) { closingIssuesReferences(first: 100) { nodes { number repository { nameWithOwner } } pageInfo { hasNextPage endCursor } } } }`). Page until exhausted. Report `native-linked` only if a node's exact repository and issue number match the resolved item. An inaccessible or incomplete read is `fallback` with the reason and manual-link remedy. Closing on merge does not replace the adopted explicit story closure and board cascade.
+
+On republish, if the complete read confirms the association is missing on a PR targeting the default branch, get the exact story issue and PR node IDs with `gh issue view` and `gh pr view` using each object's repository and `--json id`. Apply [`addCloseIssueReferences`](https://docs.github.com/en/graphql/reference/issues#addcloseissuereferences) using those IDs, then re-read the exact association. If it is still missing, report `not-linked` with the reason and manual-link remedy.
+
+```sh
+gh api graphql -f query='mutation($issue:ID!,$pr:ID!){addCloseIssueReferences(input:{issueId:$issue,pullRequestIds:[$pr]}){issue{id}}}' \
+  -f issue="$issue_node_id" -f pr="$pr_node_id"
+```
+
+The mutation leaves the description intact. Pair's workflow may still need a text link for lookup. If the required `Closes` or split-tool `Refs:` line is missing, report the exact line for manual insertion. GitHub's PR description update API lacks a write precondition.
 
 ### PR Review States
 
