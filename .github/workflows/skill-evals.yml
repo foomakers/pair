@@ -26,6 +26,7 @@ jobs:
         with:
           node-version: '20'
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @pair/content-ops build
       - run: npm install -g @anthropic-ai/claude-code
       - name: Run evals
         env:
