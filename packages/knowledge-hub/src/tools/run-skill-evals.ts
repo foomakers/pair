@@ -102,6 +102,10 @@ async function main(args: string[]): Promise<number> {
     console.log('No eval suites for changed skills')
     return 0
   }
+  if (!cases && args.includes('--skill')) {
+    console.error('No eval suites match the requested --skill filter')
+    return 1
+  }
   console.log(`${cases} eval cases laid out in ${out}`)
   if (args.includes('--validate-only')) return 0
   if (!cases) return 1
