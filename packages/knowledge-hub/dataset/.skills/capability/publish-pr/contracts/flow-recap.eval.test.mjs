@@ -146,6 +146,17 @@ test('AC 2 adopts the live body, then skips an identical refresh', () => {
   expect(pull()).toEqual(inserted)
 })
 
+test('PR810-01 refuses a GitHub refresh without a host write precondition', () => {
+  setPull(body)
+  expect(publish()).toMatchObject({
+    status: 'invalid',
+    base,
+    head,
+    reason: expect.stringMatching(/GitHub.*precondition/),
+  })
+  expect(pull()).toMatchObject({ writes: 0, body })
+})
+
 test.each(['head', 'base'])(
   'AC 2 refreshes on a %s-only change and preserves both sides',
   moved => {
