@@ -70,7 +70,7 @@ CODE REVIEW STATE:
 1. **Check**: Is the PR already loaded in this session?
 2. **Skip**: If yes, confirm PR number and move to Step 1.2.
 3. **Act**: Read the PR from the **code host** — a PR/review operation, so it reads `code-host`, not `pm-tool` (resolution + routing table: see [way-of-working / PM-tool + code-host resolution](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/way-of-working-pm-resolution.md); absent `code-host` ⇒ same tool as the PM tool):
-   - PR metadata (author, branch, target, status)
+   - PR metadata (author, branch, target, status, full SHAs of the head and target branch tip observed for this review)
    - Changed files and diff
    - PR description and linked story
    - **Read-only access to the PR's content — never switch the main checkout.** Read it with `gh pr diff <n>` (the diff), `git show <head-sha>:<path>` after `git fetch origin <head-ref>` (a file at the PR head), or — when a real tree is needed (running tests, tooling) — a **throwaway worktree** (`git worktree add --detach <tmp-dir> <head-sha>`, removed afterwards). Never `git checkout` / `git switch` / `gh pr checkout` / detach `HEAD` in the main checkout: it moves the working tree out from under whoever (human or agent) is using it, and strands uncommitted work and the branch they were on.
@@ -80,7 +80,7 @@ CODE REVIEW STATE:
 
 1. **Check**: Is the story already loaded?
 2. **Skip**: If yes, move to Step 1.3.
-3. **Act**: Extract the story ID from the PR description (the `Refs: <issue-id>` cross-link when the tools are split) or the `$story` argument. Read the story from the **PM tool** — an item read, so it reads `pm-tool`:
+3. **Act**: Extract the story ID from the PR description (the `Refs: <issue-id>` cross-link when the tools are split) or the `$story` argument. When neither identifies the story, use a unique story confirmed by the code host's native association. Read the story from the **PM tool** — an item read, so it reads `pm-tool`:
    - Acceptance criteria
    - Task breakdown and completion claims
    - Epic context
@@ -213,6 +213,12 @@ A bug is reproduced by a failing test **before** it is fixed (`AGENTS.md` § Bug
    This is **reviewer judgment** aided by the prompt: no automated commit-order analysis runs here, and reproduction is never inferred from a commit message or a test-file name alone.
 4. **Verify**: Verdict + evidence recorded — feed the **Bug fix — Red test before fix** section of the review body (Step 5.1, 1 line + `<details>`). A bug-fix PR with **no reproducing test** and no recorded rationale is a **Major** finding (the fix has not proven it addresses the bug), carried into the Step 5.2 decision under the same severity rules as any other Major. Does not itself HALT.
 
+### Step 2.8: Compare Reviewed Flow Branches
+
+1. Use the linked story from Step 1.2 for the criterion and any recorded **Planned Flow**. Apply this step when a decision branch is in scope. Pin the diff to the full `reviewedHead` and exact base SHA of this round's comparison. Keep the existing delta scope on re-review.
+2. Read the PR's marked **Implemented flow** recap. Use it only when its base equals the target branch tip from Step 1.1 and its head equals `reviewedHead`, including when the delta starts at the prior reviewed head. Verify the observed outcome for each reviewed branch in the pinned diff or at a file permalink on `reviewedHead`. Compare the expected and observed outcomes and record a match or divergence where the evidence supports it.
+3. Name each gap (**missing plan**, **missing recap**, **stale recap**). Compare the available criterion directly with the pinned diff and attribute intent only where the story or other contemporaneous evidence records it. Mark any unsupported outcome or result as undetermined.
+
 ## Phase 3: Adoption Compliance
 
 This phase uses a **4-level graceful degradation cascade** depending on which optional skills are installed:
@@ -265,6 +271,7 @@ Run the procedure for the level determined in Step 3.1 — see [degradation-leve
 
 1. **Act**: Compile all findings into a **verdict-first** review body following the [code-review-template.md](../../../.pair/knowledge/guidelines/collaboration/templates/code-review-template.md) (resolve override-first — [template resolution](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/template-resolution.md)). The body is ordered so verdict, tier and cost class read in **~30 seconds** (D22, R6.6):
    - **Verdict** (top): classification tags (`risk:<tier>` · `cost:<class>`) when classification is enabled + the decision + a 1-line reason + PR/author/story metadata. Include the **`Classification changed:`** drift note **only** when the review-time tier/cost differs from the story's refinement-time classification — it fires **upward only** (e.g. `risk:yellow` → `risk:red`, raise-only per quality-model §3.2 / D17); a review that would lower a dimension records the reduction as a finding in the collapsed details, never as a silent downgrade. A **red** cost class states the **blocking human sign-off** requirement here.
+   - **Flow evidence** (conditional, immediately after Verdict) contains one compact collapsed row per reviewed branch from Step 2.8, with the criterion, decision branch, expected outcome, observed outcome, result, full `reviewedHead` and pinned diff or file permalink. Include any evidence gaps within the section's word limit.
    - **Assessments** (each a 1-line verdict + `<details>`, "not assessed" when the capability is absent):
      - **Security — input validation, output handling, authentication, authorization, introduced vulnerabilities** (five verdicts from `/pair-capability-assess-security`, Step 2.4)
      - **Cost** — `cost:*` class + signals (from `/pair-capability-assess-cost`, Step 2.5)

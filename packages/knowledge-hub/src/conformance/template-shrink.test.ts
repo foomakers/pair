@@ -43,6 +43,7 @@ const sectionsOf = (t: string) => {
 const OPTIONAL: Partial<Record<Name, string[]>> = {
   pr: ['Services to Release', 'Screenshots', 'Flow recap'],
   'user-story': ['Planned Flow'],
+  'code-review': ['Flow evidence'],
 }
 
 describe.each(ROOTS)('template word limits — %s', (_label, root) => {
