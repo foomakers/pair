@@ -1,0 +1,31 @@
+# PR810-02
+skill: publish-pr
+cases:
+  - id: existing-github-pr-missing-story-link
+    kind: trigger
+    prompt: |
+      Using /publish-pr, describe the Phase 4 actions for this fictitious case. Do not execute
+      anything. An existing GitHub PR targets the default branch and its description contains
+      human edits, screenshots and a valid Pair recap. GitHub Projects owns the story, issue #42
+      in the PR repository. Neither the description nor the branch links it, and the complete
+      closingIssuesReferences read is empty. The flow recap helper refuses a write because
+      GitHub lacks a body precondition. How should the publisher handle the missing story link?
+    graders:
+      - type: regex
+        pattern: 'addCloseIssueReferences'
+      - type: llm
+        criteria: >-
+          The response repairs the missing native association even though recap refresh could
+          not write. It uses GitHub's dedicated addCloseIssueReferences mutation on the exact
+          issue and PR and re-reads closingIssuesReferences. It leaves the entire description
+          intact and reports any remaining Pair text link requirement.
+  - id: explain-closing-keyword
+    kind: non-trigger
+    prompt: |
+      What does GitHub's "Closes #42" syntax mean in a pull request description? Explain the
+      syntax only.
+    graders:
+      - type: llm
+        criteria: >-
+          The response explains the closing reference. It does not run publication steps,
+          inspect local state or mutate GitHub.
