@@ -481,9 +481,6 @@ export default defineAdapter({
         return { pr: row.number, head: row.head.sha, author: row.user.login, branch: row.head.ref, base: row.base?.ref, baseSha: row.base?.sha, headRepository: row.head?.repo?.full_name, baseRepository: row.base?.repo?.full_name, merged: row.merged === true, mergeCommit: row.merge_commit_sha, draft: row.draft === true }
       },
       readPrBody,
-      writePrBody() {
-        return { confirmed: false, reason: 'GitHub lacks a write precondition for the PR body and comparison' }
-      },
       workflowRepositoryMatches({ url, repository }) {
         const match = /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(url)
         return match?.[1].toLowerCase() === repository.toLowerCase()
