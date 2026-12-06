@@ -86,6 +86,33 @@ function headings(body) {
   return found
 }
 
+function legacyLength(block) {
+  const lines = block.match(/[^\n]*\n|[^\n]+$/g) ?? []
+  let index = 1
+  const take = pattern => {
+    if (lines[index] === undefined || !pattern.test(lines[index].trimEnd())) return false
+    index++
+    return true
+  }
+  const blank = /^$/
+  take(blank)
+  if (take(/^> Conditional — include ONLY when the diff touches UI \(/)) take(blank)
+  if (
+    /^\|[ \t]*Before[ \t]*\|[ \t]*After[ \t]*\|$/.test(lines[index]?.trimEnd()) &&
+    /^\|[ \t]*:?-{3,}:?[ \t]*\|[ \t]*:?-{3,}:?[ \t]*\|$/.test(lines[index + 1]?.trimEnd())
+  ) {
+    index += 2
+    take(/^\|(?:\\.|[^|\\])*\|(?:\\.|[^|\\])*\|$/)
+    take(blank)
+  }
+  if (lines[index]?.trimEnd() === todo) {
+    index++
+    take(blank)
+  }
+  if (take(/^Replay: (`+)(?!`).*?\1$/)) take(blank)
+  return lines.slice(0, index).join('').length
+}
+
 function withScreenshots(body, section) {
   const blocks = headings(body)
   let cursor = 0
@@ -97,8 +124,9 @@ function withScreenshots(body, section) {
     if (!found) updated += section
     found = true
     const limit = blocks[index + 1]?.index ?? body.length
-    const end = markedEnd.exec(body.slice(block.index, limit))
-    cursor = end ? block.index + end.index + end[0].length : limit
+    const markdown = body.slice(block.index, limit)
+    const end = markedEnd.exec(markdown)
+    cursor = block.index + (end ? end.index + end[0].length : legacyLength(markdown))
   }
   if (found) return updated + body.slice(cursor)
   if (!section) return body
