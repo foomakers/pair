@@ -216,7 +216,7 @@ Use the [inventory](#capability-slot-inventory) to find the call and its built-i
 | Outputs | `outputs` lists the names and shapes required on every successful return. | `outputs` lists the names and shapes the entry point guarantees. |
 | Failure | `failure: stop` requires the caller to stop on provider failure or invalid output. `onAbsent` describes the existing caller behavior when its built-in is absent. | `failure: stop` requires the entry point to report inability to fulfill the contract as a failure. A local adapter propagates failures and validates the data it maps. |
 
-Use the installed entry-point identity resolved by the harness. Pair's built-in IDs in the inventory are canonical dataset names, such as `assess-coupling`. Pair's distribution maps them to installed names, such as `pair-capability-assess-coupling`. Resolve that known mapping when comparing the default declaration with the installed provider.
+Use the installed entry-point identity resolved by the enabled harness. Pair's built-in IDs in the inventory are canonical dataset names, such as `assess-coupling`. Pair's distribution maps them to installed names, such as `pair-capability-assess-coupling`. Apply that mapping to the harness-confirmed Pair entry, including a qualified marketplace alias if the harness exposes one for the same entry. Keep other plugins' qualified identities intact, even when their skill names match. For review coupling, provide the versioned declaration in `capability-provider.json` beside the installed entry point.
 
 Resolve each slot using the first binding declared for it in this order.
 
@@ -236,6 +236,18 @@ Compare declarations before invoking a candidate:
 If the shipped default wins and its built-in entry point is absent, apply the slot's documented absence behavior. Reject an unknown slot, missing installed entry point, ambiguous declaration or incompatible explicit selection before invocation. Report the slot, provider, mismatch and remedy. After invocation, a provider failure or missing or invalid required output stops advancement through the slot. Apply these rules equally to the built-in and an explicit provider once invoked.
 
 ### Capability provider configuration
+
+Review coupling reads the project per-slot binding from `.pair/adoption/tech/capability-bindings.json` when the invocation omits `$coupling-provider`.
+
+```json
+{
+  "bindings": {
+    "review.assess-coupling": { "entryPoint": "local-coupling-adapter" }
+  }
+}
+```
+
+Omit the file or the coupling key to inherit the KB default. An unreadable file, invalid JSON or a malformed selected binding stops resolution. `entryPoint` names an installed skill or adapter in the enabled harness.
 
 Provider selection, named YAML maps and prompt adapters are planned in [#800](https://github.com/foomakers/pair/issues/800), [#811](https://github.com/foomakers/pair/issues/811) and [#812](https://github.com/foomakers/pair/issues/812). The examples explain the design. Use the existing review skill for the current built-in behavior.
 
@@ -266,7 +278,7 @@ Review supplies the PR diff and asks for a diff-scoped assessment in [Step 2.6](
 
 ```yaml
 slot: review.assess-coupling
-defaultEntryPoint: assess-coupling
+defaultEntryPoint: pair-capability-assess-coupling
 contractVersion: 1
 inputs:
   scope: literal diff
