@@ -132,12 +132,20 @@ describe('workflow-quick-shipped-controls', () => {
       {
         name: 'repository',
         root: REPO,
-        commands: ['pnpm gate:increment', 'pnpm gate:increment', 'pnpm gate:pr'],
+        commands: {
+          implement: ['pnpm gate:increment'],
+          fix: ['pnpm gate:increment'],
+          gate: ['pnpm gate:pr', 'pnpm evals --changed --max-cost-usd 10'],
+        },
       },
       {
         name: 'dataset',
         root: DATASET,
-        commands: ['pnpm format:check', 'pnpm format:check', 'pnpm format:check'],
+        commands: {
+          implement: ['pnpm format:check'],
+          fix: ['pnpm format:check'],
+          gate: ['pnpm format:check'],
+        },
       },
     ]
     const policies = [
@@ -370,9 +378,10 @@ describe('workflow-quick-shipped-controls', () => {
             step === 'fix' && ended === 'interrupted' ? [] : [[firstFinding]],
           )
           expect(invoked).toEqual([
-            commands[0],
-            ...(step === 'gate' ? [commands[1]] : []),
-            ...(step === 'gate' && (saved === 'ok' || saved === 'failed') ? [commands[2]] : []),
+            ...commands.implement,
+            ...(step === 'gate' ? commands.fix : []),
+            ...(step === 'gate' && saved === 'ok' ? commands.gate : []),
+            ...(step === 'gate' && saved === 'failed' ? commands.gate.slice(0, 1) : []),
           ])
           return first
         }
@@ -415,8 +424,8 @@ describe('workflow-quick-shipped-controls', () => {
         expect(launched).toEqual(retrySteps)
         expect(fixFindings).toEqual(retrySteps.includes('fix') ? [[fixFinding]] : [])
         const gateCommands = new Map([
-          ['fix', commands[1]],
-          ['gate', commands[2]],
+          ['fix', commands.fix],
+          ['gate', commands.gate],
         ])
         expect(invoked).toEqual(retrySteps.flatMap(id => gateCommands.get(id) ?? []))
         const expectedReview = refreshesReview ? followUp : requested

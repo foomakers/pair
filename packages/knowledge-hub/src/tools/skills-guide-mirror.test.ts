@@ -58,14 +58,9 @@ describe('buildSkillLinkPathMap', () => {
 })
 
 /**
- * These 5 anchors pin the exact paragraphs that have twice drifted between
- * the canonical dataset file and the root mirror (flagged in PR #319's
- * review, fixed again in PR #336's description item 3 — see that PR body's
- * "genuine content drift" list). Each is unaffected by the two documented
- * mechanical-transform exceptions (see `skills-guide-mirror.ts` module
- * docs), so applying the real skill-name-prefix + SKILL.md-link transform to
- * the dataset's version of the line must exactly reproduce the root
- * mirror's version — any future drift on these lines fails this test.
+ * Pin scoped call rows and migration text that have diverged between the
+ * canonical guide and the installed copy. Applying the real skill-reference
+ * and link transforms must reproduce each installed line.
  *
  * Kept alongside the whole-file test below (not replaced by it): on
  * failure, a per-anchor mismatch pinpoints the exact paragraph and expected
@@ -73,9 +68,9 @@ describe('buildSkillLinkPathMap', () => {
  */
 const CRITICAL_SECTION_ANCHORS = [
   'How-to guides 04 and 05',
-  'Functional/domain analysis',
-  'Technical analysis',
-  'is a real composition, verified against',
+  '`refine-story.map-subdomains`',
+  '`refine-story.map-contexts`',
+  '`review.classify`',
   'No standalone process step or how-to remains for domain mapping',
 ] as const
 

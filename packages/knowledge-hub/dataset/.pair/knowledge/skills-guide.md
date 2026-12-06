@@ -204,17 +204,222 @@ Each skill directory contains a `SKILL.md` file with YAML frontmatter (`name` + 
 
 ## Composition Pattern
 
-Process skills compose capability skills with optional graceful degradation:
+### Provider contract
 
-```text
-/pair-process-implement
-├── /pair-capability-verify-quality       (required)
-├── /pair-capability-record-decision      (required)
-├── /pair-capability-assess-stack          (optional — warns if missing)
-└── /pair-capability-verify-adoption       (optional — warns if missing)
+Use the [inventory](#capability-slot-inventory) to find the call and its built-in entry point. The slot owner declares the contract. A capability provider maps slots to installed entry points. Each candidate skill or adapter declares the contract it implements. The declarations below describe the composition convention for maintainers.
+
+| Field | Slot declaration | Entry-point declaration |
+| --- | --- | --- |
+| Identity | `slot` is the process-qualified ID from the inventory. `defaultEntryPoint` identifies the built-in skill. | `slot` matches the slot ID. `entryPoint` identifies the installed skill or adapter. |
+| Version | `contractVersion` is the exact version the caller expects. | `contractVersions` lists the exact versions supported. A skill's release version is separate. |
+| Inputs | `inputs` lists the names and shapes guaranteed by the caller for this slot. | `inputs` lists the names and shapes the entry point requires at its boundary. |
+| Outputs | `outputs` lists the names and shapes required on every successful return. | `outputs` lists the names and shapes the entry point guarantees. |
+| Failure | `failure: stop` requires the caller to stop on provider failure or invalid output. `onAbsent` describes the existing caller behavior when its built-in is absent. | `failure: stop` requires the entry point to report inability to fulfill the contract as a failure. A local adapter propagates failures and validates the data it maps. |
+
+Use the installed entry-point identity resolved by the harness. Pair's built-in IDs in the inventory are canonical dataset names, such as `assess-coupling`. Pair's distribution maps them to installed names, such as `pair-capability-assess-coupling`. Resolve that known mapping when comparing the default declaration with the installed provider.
+
+Resolve each slot using the first binding declared for it in this order.
+
+1. Explicit invocation override.
+2. Explicit entry in the selected named map.
+3. Project per-slot override.
+4. Shipped `default` entry from the [capability inventory](#capability-slot-inventory).
+
+A map contributes a binding only for slots it explicitly lists. Without a selected map, skip that step. [#811](https://github.com/foomakers/pair/issues/811) covers selecting named YAML maps.
+
+Compare declarations before invoking a candidate:
+
+1. Resolve the specified provider to a unique installed entry point and verify that it declares the exact slot and requested entry-point identity.
+2. Confirm that the provider supports the slot's `contractVersion`. Compare the port names and shapes for that version. Each required entry-point input must be available from the caller. Each required slot output must be guaranteed by the provider. The caller needs evidence for every required field, including constraints such as scope, provenance and write behavior.
+3. Confirm that the provider follows the declared failure semantics. A local adapter may translate inputs and normalize outputs at its own boundary. Evaluate its declaration and its mapping together.
+
+If the shipped default wins and its built-in entry point is absent, apply the slot's documented absence behavior. Reject an unknown slot, missing installed entry point, ambiguous declaration or incompatible explicit selection before invocation. Report the slot, provider, mismatch and remedy. After invocation, a provider failure or missing or invalid required output stops advancement through the slot. Apply these rules equally to the built-in and an explicit provider once invoked.
+
+### Capability provider configuration
+
+Provider selection, named YAML maps and prompt adapters are planned in [#800](https://github.com/foomakers/pair/issues/800), [#811](https://github.com/foomakers/pair/issues/811) and [#812](https://github.com/foomakers/pair/issues/812). The examples explain the design. Use the existing review skill for the current built-in behavior.
+
+1. Find the slot in the [capability inventory](#capability-slot-inventory) and check what its contract requires.
+2. Install or enable the skill in the chosen harness. Record its qualified entry point when it comes from a plugin. A provider map references the installed entry point.
+3. Select a named provider map in the workflow. Project adoption takes precedence over a shipped file of the same name. Resolve each slot using the [provider contract's binding order](#provider-contract).
+4. Preview the resolved map and effective binding sources before running. The review records the chosen entry point and the source of the binding beside the verdict.
+5. For a skill with a different interface, put versioned request and result prompts beside the provider definition and reference the required mapping on that slot. The request prompt maps the allowed slot input to the installed skill. The result prompt normalizes the response. The process validates scope and required outputs, and the run evidence identifies the applied prompt revisions.
+
+The map below selects an installed adapter for coupling and inherits other slot bindings. The prompt fields illustrate the shape planned for the binding.
+
+```yaml
+name: specialists
+bindings:
+  review.assess-coupling:
+    entryPoint: local-coupling-adapter
+    requestPrompt: prompts/coupling-request.md
+    resultPrompt: prompts/coupling-result.md
 ```
 
-Optional skills degrade gracefully: if not installed, the process skill warns and continues without blocking.
+An explicit malformed binding, unresolved entry point or incompatible contract stops before invocation. A missing or invalid required output stops the process at that slot. See [#801](https://github.com/foomakers/pair/issues/801) for compatibility and failure cases. The [#802 pilot](https://github.com/foomakers/pair/issues/802) exercises a pinned external coupling skill and the built-in on the same diff. [ADR-042](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-042-capability-provider-contracts.md) defines the terms and process ownership.
+
+### Review coupling walkthrough
+
+Review supplies the PR diff and asks for a diff-scoped assessment in [Step 2.6](../../.skills/process/review/SKILL.md#step-26-architecture-coupling-assessment). The example PR adds a copy of Checkout's internal discount rules to Billing. The services have separate teams and release schedules. Checkout is a volatile core subdomain. Use this same PR and head for both bindings.
+
+**Slot declaration**
+
+```yaml
+slot: review.assess-coupling
+defaultEntryPoint: assess-coupling
+contractVersion: 1
+inputs:
+  scope: literal diff
+  diff: current PR diff and access to both ends of touched integrations
+outputs:
+  verdict: one line with balance severity and reason
+  findings: collapsed details with evidence for all three dimensions
+failure: stop
+onAbsent: render Architecture (Coupling) as not assessed and continue
+```
+
+The verdict uses `balanced`, `tolerable`, `significant` or `critical`. The findings block can be empty of findings for a balanced result. Each finding cites the touched relationship and its integration strength, socio-technical distance and volatility. Both bindings are output-only in diff scope. [Built-in composition interface](../../.skills/capability/assess-coupling/SKILL.md#composition-interface)
+
+**Current default and planned project selection**
+
+Review currently invokes the built-in with `$scope: diff` and the current PR diff. The YAML below illustrates a partial named provider map that binds `review.assess-coupling` to an installed adapter. Omitted slots keep their project per-slot override when present and use the shipped default otherwise. [Provider selection rollout #800](https://github.com/foomakers/pair/issues/800)
+
+```yaml
+name: specialists
+bindings:
+  review.assess-coupling:
+    entryPoint: local-coupling-adapter
+```
+
+The adapter declares the same contract at its entry point.
+
+```yaml
+entryPoint: local-coupling-adapter
+slot: review.assess-coupling
+contractVersions: [1]
+inputs:
+  scope: literal diff
+  diff: current PR diff and access to both ends of touched integrations
+outputs:
+  verdict: one line with balance severity and reason
+  findings: collapsed details with evidence for all three dimensions
+failure: stop
+```
+
+The adapter passes the supplied diff as its installed analyzer's change set, restricts analysis to touched integrations and makes the evidence at both ends available. It maps the analyzer's highest severity and reason to `verdict` and renders its assessed relationships as the `findings` details block. It checks the severity and the three dimensions against the slot's output requirements and surfaces analyzer errors as failures. In this example, the built-in and the planned adapter binding produce the same two outputs.
+
+**Architecture (Coupling)**
+
+Critical — Billing now duplicates Checkout's volatile discount rule across teams and services.
+
+<details>
+<summary>1 coupling finding</summary>
+
+- Critical · Billing ↔ Checkout · Strength: functional (duplicated rule) · Distance: high (teams and services) · Volatility: high (core discount policy). Reduce strength by using a published pricing contract. Verify that Checkout alone implements the discount rule.
+
+</details>
+
+[Step 5.1](../../.skills/process/review/SKILL.md#step-51-compile-review-report) embeds the verdict and details in the review body. If the review-time matrix is active, review raises Coupling balance to red for this unbalanced, volatile relationship and raises the overall tier if necessary. A lower result leaves the matrix floor in place. Review updates the PR description and reprojects the risk tag where configured. Review applies the gates and decides the merge recommendation in [Step 5.2](../../.skills/process/review/SKILL.md#step-52-make-review-decision). The assessment supplies evidence under the output-only rule.
+
+| Case | Contract outcome |
+| --- | --- |
+| Selected map binds only `review.assess-security`, with a project per-slot override for coupling | With no invocation override for coupling, review uses the project per-slot provider for `review.assess-coupling`. |
+| Shipped default wins, built-in absent | Step 2.6 renders **Architecture (Coupling) — not assessed** and continues to Step 2.7. |
+| Installed `local-coupling-adapter` declares only `contractVersions: [2]` | Identity matches but version 1 is unsupported. Reject before invocation. Install or adapt a version-1 provider, or clear the overrides for this slot to use the shipped default. |
+| Explicit adapter is missing | Reject the selection before invocation. Install the named adapter or correct the selection. |
+| Provider fails or reports only a verdict with no findings output | Stop at the slot and report the failure or missing field. Repair the provider or adapter and rerun against the same PR head. |
+
+### Capability slot inventory
+
+A slot identifies a capability call by its owning process and purpose. The tables record the built-in provider and the caller's current behavior. **Required when installed** means the caller normally invokes the provider and has an explicit absence branch. **Required** reflects the caller's composition contract. The absence column records the actual fallback, including cases where a required call can be completed manually. Repeated calls to one slot share a row when they serve the same purpose.
+
+#### Bootstrap
+
+| Slot | Call site and condition | Built-in provider | Use | If absent | Consumer |
+| --- | --- | --- | --- | --- | --- |
+| `bootstrap.record-decision` | [1.2](../../.skills/process/bootstrap/SKILL.md#step-12-categorize-project), [2.2](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional), [2.3](../../.skills/process/bootstrap/SKILL.md#step-23-gather-information-per-section), [3.2](../../.skills/process/bootstrap/SKILL.md#step-32-quality-gate-setup) · confirmed categorization, adopted technical choices, assessment proposals and gate decisions | `record-decision` | Required | Warn and record the decisions and adoption manually | Adoption files and ADR/ADL records used by standards and finalization |
+| `bootstrap.assess-architecture` | [2.2](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional) · architecture unresolved | `assess-architecture` | Optional | Guided manual assessment or quick defaults | Architecture proposal for decision recording, stack and infrastructure |
+| `bootstrap.assess-stack` | [2.2](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional) · stack unresolved | `assess-stack` | Optional | Guided manual assessment or quick defaults | Core stack proposal for decision recording, testing and AI assessment |
+| `bootstrap.assess-testing` | [2.2](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional) · testing strategy unresolved | `assess-testing` | Optional | Guided manual assessment or quick defaults | Testing section of the stack proposal for decision recording |
+| `bootstrap.assess-ai` | [2.2](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional) · AI tooling unresolved | `assess-ai` | Optional | Guided manual assessment or quick defaults | AI section of the stack proposal for decision recording |
+| `bootstrap.assess-infrastructure` | [2.2](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional) · infrastructure unresolved | `assess-infrastructure` | Optional | Guided manual assessment or quick defaults | Infrastructure proposal for decision recording and observability |
+| `bootstrap.assess-observability` | [2.2](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional) · observability unresolved | `assess-observability` | Optional | Guided manual assessment or quick defaults | Observability section of the infrastructure proposal for decision recording |
+| `bootstrap.assess-methodology` | [2.2](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional) · methodology unresolved | `assess-methodology` | Optional | Guided manual assessment or quick defaults | Methodology section of way of working for decision recording |
+| `bootstrap.assess-pm` | [2.2](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional) · PM choice unresolved | `assess-pm` | Optional | Guided manual assessment or quick defaults | PM proposal for setup via delegated `setup-pm` or recording via `record-decision` |
+| `bootstrap.map-subdomains` | [3.5.1](../../.skills/process/bootstrap/SKILL.md#step-351-subdomain-placement) · catalog unpopulated, scope `all` | `map-subdomains` | Optional | Note skip and proceed to context mapping | Subdomain catalog for context mapping and final summary |
+| `bootstrap.map-contexts` | [3.5.2](../../.skills/process/bootstrap/SKILL.md#step-352-bounded-context-placement) · catalog unpopulated, scope `all` after technical adoption | `map-contexts` | Optional | Note skip and proceed to classification setup | Context catalog and map for final summary and technical adoption |
+| `bootstrap.setup-pm` | [4.2](../../.skills/process/bootstrap/SKILL.md#step-42-pm-tool-configuration) · PM tool unconfigured | `setup-pm` | Required | Warn and skip PM configuration | PM adoption and final summary |
+| `bootstrap.setup-harness` | [4.2b](../../.skills/process/bootstrap/SKILL.md#step-42b-agent-harness-configuration-optional) · offered in guided mode and accepted | `setup-harness` | Optional | Warn and keep the current harness | Harness setup result in final summary |
+
+Partial assessment installs run the available providers and warn for each skipped one. The manual path still needs a decision when the cascade supplies no safe default. [Assessment orchestration](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional)
+
+#### Brainstorm
+
+| Slot | Call site and condition | Built-in provider | Use | If absent | Consumer |
+| --- | --- | --- | --- | --- | --- |
+| `brainstorm.grill` | [Phase 1](../../.skills/process/brainstorm/SKILL.md#phase-1-interview--raw-requirements-blob) · interview with resolved theme and context | `grill` | Required when installed | Warn and run the interview inline | Requirements blob for placement, then tree triage |
+| `brainstorm.map-subdomains` | [Phase 2](../../.skills/process/brainstorm/SKILL.md#phase-2-domain-integration) · broad/functional; also broad/technical alongside context mapping | `map-subdomains` | Optional | Warn and skip domain placement | Subdomain placement for triage and epic writer's scoped map reuse |
+| `brainstorm.map-contexts` | [Phase 2](../../.skills/process/brainstorm/SKILL.md#phase-2-domain-integration) · all punctual discoveries (functional or technical), including story roots, untyped roots and free themes. Broad technical discoveries call it after subdomain mapping. [Orientation matrix](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.skills/process/brainstorm/parametrization.md#orientation-matrix) | `map-contexts` | Optional | Warn and skip context mapping | Context placement and relationship verdict for triage |
+| `brainstorm.record-decision` | [Phase 2](../../.skills/process/brainstorm/SKILL.md#phase-2-domain-integration) · developer approves a domain rule change requiring a DDR | `record-decision` | Optional | Warn and record the conflict in the tree rationale | DDR and rationale for the draft tree |
+
+#### Planning
+
+| Slot | Call site and condition | Built-in provider | Use | If absent | Consumer |
+| --- | --- | --- | --- | --- | --- |
+| `plan-initiatives.write-issue` | [4](../../.skills/process/plan-initiatives/SKILL.md#step-4-initiative-creation) · approved initiatives | `write-issue` | Required | Present initiative documents for manual filing | Initiative IDs for dependency mapping and roadmap |
+| `plan-epics.map-subdomains` | [3.5](../../.skills/process/plan-epics/SKILL.md#step-35-domain-mapping-scoped) · approved breakdown with capability areas still to place | `map-subdomains` | Optional | Note skip and proceed to issue writes | Scoped domain placement for epic planning |
+| `plan-epics.write-issue` | [4](../../.skills/process/plan-epics/SKILL.md#step-4-epic-creation) · confirmed create/update proposals | `write-issue` | Required | Present epic documents for manual filing | Epic IDs and initiative links for completion |
+| `plan-stories.write-issue` | [4](../../.skills/process/plan-stories/SKILL.md#step-4-story-definition--invest-validation) · confirmed create/update proposals after INVEST | `write-issue` | Required | Present story documents for manual filing | Draft story IDs and epic links for coverage validation |
+| `plan-tasks.map-contexts` | [2.5](../../.skills/process/plan-tasks/SKILL.md#step-25-context-mapping-scoped) · story-touched contexts and services | `map-contexts` | Optional | Note skip and continue task breakdown | Context map for task identification |
+| `plan-tasks.write-issue` | [6](../../.skills/process/plan-tasks/SKILL.md#step-6-pm-tool-update), [7](../../.skills/process/plan-tasks/SKILL.md#step-7-already-complete-update-optional-path) · new breakdown or approved inline task update | `write-issue` | Required | Present the assembled body for manual update | Story task checklist, dependencies and AC coverage for implementation |
+
+#### Refine story
+
+| Slot | Call site and condition | Built-in provider | Use | If absent | Consumer |
+| --- | --- | --- | --- | --- | --- |
+| `refine-story.grill` | [Phase 0](../../.skills/process/refine-story/SKILL.md#phase-0-shared-understanding-sync-grill--blocking) · alignment required and autonomous prepare exception inactive | `grill` | Required when installed | Warn and use the explicit approvals in Steps 2–4 | Confirmed alignment synthesis for refined story sections |
+| `refine-story.map-subdomains` | [2](../../.skills/process/refine-story/SKILL.md#step-2-requirements-analysis) · story capability area | `map-subdomains` | Optional | Warn and skip domain placement | Functional analysis and classification's Business impact dimension |
+| `refine-story.map-contexts` | [3](../../.skills/process/refine-story/SKILL.md#step-3-technical-analysis) · story-touched contexts or services | `map-contexts` | Optional | Warn and skip context mapping, coupling reads “not assessed” | Technical analysis and classification's Coupling balance dimension |
+| `refine-story.classify` | [3b](../../.skills/process/refine-story/SKILL.md#step-3b-classification-shift-left-matrix) · classification enabled, context `refinement` | `classify` | Optional | Warn, leave matrix empty and continue to sprint readiness | Story Classification and the refinement tier used by review |
+| `refine-story.write-issue` | [5](../../.skills/process/refine-story/SKILL.md#step-5-documentation-and-pm-tool-update), [6](../../.skills/process/refine-story/SKILL.md#step-6-already-ready-update-optional-path) · new refinement or approved already-Ready update | `write-issue` | Required | Present refined content for manual update | Story body and conditional Ready transition for task planning |
+
+#### Implement
+
+| Slot | Call site and condition | Built-in provider | Use | If absent | Consumer |
+| --- | --- | --- | --- | --- | --- |
+| `implement.checkpoint` | [0.0](../../.skills/process/implement/SKILL.md#step-00-resume-probe-checkpoint--never-skip), [2.3](../../.skills/process/implement/SKILL.md#step-23-execute-implementation), [2.8](../../.skills/process/implement/SKILL.md#step-28-task-completion), [3.2](../../.skills/process/implement/SKILL.md#step-32-write-the-checkpoint-handoff-artifact) · resume, TDD phase boundary, task close and PR handoff | `checkpoint` | Required | Git/PM resume and inline publish handoff. TDD phase changes require verified handoff evidence | Next task or TDD worker and the publisher |
+| `implement.assess-stack` | [2.4](../../.skills/process/implement/SKILL.md#step-24-check-for-new-dependencies), [2.6](../../.skills/process/implement/SKILL.md#step-26-verify-adoption-compliance) · new dependency or stack non-conformity | `assess-stack` | Optional | Warn and ask for manual verification | Dependency decision and adoption compliance |
+| `implement.record-decision` | [2.5](../../.skills/process/implement/SKILL.md#step-25-check-for-decisions), [2.6](../../.skills/process/implement/SKILL.md#step-26-verify-adoption-compliance) · new decision or unresolved architectural gap | `record-decision` | Required | No automatic record. Required adoption evidence must be supplied before verification passes | ADR/ADL and compliance evidence |
+| `implement.verify-adoption` | [2.6](../../.skills/process/implement/SKILL.md#step-26-verify-adoption-compliance) · before task completion | `verify-adoption` | Optional | Warn, request manual verification and continue | Non-conformities for resolution before commit |
+| `implement.verify-quality` | [2.7](../../.skills/process/implement/SKILL.md#step-27-verify-quality) · task gate unless delegated to caller | `verify-quality` | Required | Unspecified for provider absence. Missing gate command falls back to individual checks | Task completion gated on scoped results |
+| `implement.tick-task` | [2.8](../../.skills/process/implement/SKILL.md#step-28-task-completion), [3.1](../../.skills/process/implement/SKILL.md#step-31-final-commit-if-commit-per-story) · completed task, including interrupted story-commit catch-up | `write-issue` | Optional | Warn or queue tick failure and continue | Story checkbox and progress batch |
+| `implement.comment-progress` | [3.1b](../../.skills/process/implement/SKILL.md#step-31b-flush-the-task-progress-comment) · nonempty unflushed progress batch, including halt | `write-issue` | Optional | Report outcomes in process output and continue | Story progress comment or local report |
+| `implement.publish-pr` | [3.3](../../.skills/process/implement/SKILL.md#step-33-publish-the-pr-via-a-handoff-only-subagent) · closing handoff or retry | `publish-pr` | Required | Halt before publication | Verified PR and head for review or the workflow host |
+
+#### Review
+
+| Slot | Call site and condition | Built-in provider | Use | If absent | Consumer |
+| --- | --- | --- | --- | --- | --- |
+| `review.classify` | [1.5](../../.skills/process/review/SKILL.md#step-15-classification-risk-matrix-from-the-diff) · classification enabled and current head unclassified, context `review` | `classify` | Required when installed | Warn and continue without a review-time matrix | PR description, projected tags where configured, tier-aware checks and review verdict |
+| `review.verify-quality` | [2.1](../../.skills/process/review/SKILL.md#step-21-quality-gates) · current head without cached passing checks | `verify-quality` | Required | Unspecified. Review needs authoritative gate results for approval | Gate evidence for the verdict cap and PR-state synthesis |
+| `review.record-decision` | [2.3](../../.skills/process/review/SKILL.md#step-23-architecture--adr-compliance), [3.2](../../.skills/process/review/SKILL.md#step-32-run-adoption-check) · missing ADR or approved stack proposal | `record-decision` | Required | No automatic record. Missing ADR still halts review until recorded | ADR or adoption entry for compliance and verdict |
+| `review.assess-security` | [2.4](../../.skills/process/review/SKILL.md#step-24-security-assessment) · current diff, mode `review` | `assess-security` | Required when installed | Keep the five sections as “not assessed” and manually read the diff | Security sections, raise-only Security relevance and review decision |
+| `review.assess-cost` | [2.5](../../.skills/process/review/SKILL.md#step-25-cost-assessment) · current diff | `assess-cost` | Required when installed | Keep Cost as “not assessed” | Cost section and human sign-off requirement for red cost |
+| `review.assess-coupling` | [2.6](../../.skills/process/review/SKILL.md#step-26-architecture-coupling-assessment) · current diff, scope `diff` | `assess-coupling` | Required when installed | Keep Architecture (Coupling) as “not assessed” and continue to Step 2.7 | Review body and raise-only Coupling balance when classification is enabled |
+| `review.verify-adoption` | [3.2](../../.skills/process/review/SKILL.md#step-32-run-adoption-check) · adoption levels 1 or 2 | `verify-adoption` | Optional | Inline dependency scan at level 3, or report manual compliance at level 4 | Adoption findings for the review report and decision |
+| `review.assess-stack` | [3.2](../../.skills/process/review/SKILL.md#step-32-run-adoption-check) · unlisted dependencies at adoption levels 1 or 3 | `assess-stack` | Optional | Flag unlisted dependencies for manual resolution where checked. With both providers absent, level 4 skips automated compliance | Stack proposal for approval and recording, or a review finding |
+| `review.verify-done` | [4.1](../../.skills/process/review/SKILL.md#step-41-definition-of-done) · uncached DoD for the current commit | `verify-done` | Required | Unspecified | DoD failures and missing-ADR halts for review |
+| `review.analyze-debt` | [4.2](../../.skills/process/review/SKILL.md#step-42-tech-debt-assessment) · uncached debt report | `analyze-debt` | Required when installed | Skip and note in report | Tech Debt section and severity-based findings |
+| `review.execute-manual-tests` | [Phase 6](../../.skills/process/review/SKILL.md#phase-6-merge--close-approved-only-optional) · after a standalone merge if a suite exists, priority `P0` | `execute-manual-tests` | Optional | Log skip and complete merge flow | Post-merge validation report |
+
+[Fix](../../.skills/process/fix/SKILL.md#algorithm) and [specify PRD](../../.skills/process/specify-prd/SKILL.md#phase-0-detect-existing-prd-idempotency-gate) have no direct capability calls. Fix applies the supplied findings scope and gate list. Specify PRD owns its interview, drafting and acceptance flow.
+
+#### Process ownership
+
+- The process supplies each call's scope and orders calls around prerequisites and outputs. Bootstrap alone uses `all` for domain mapping. Brainstorm and planning scope placement to their approved discovery or breakdown. Refinement scopes placement to the story, and review scopes assessments to the PR diff. Without domain catalogs, the mapping capabilities can use system areas.
+- Bootstrap owns its required PRD and adoption decisions, gate configuration and final consistency check. Planning owns candidate selection, approval, validation and completion. Brainstorm owns its three-phase order and triage, and chooses the process writer (`plan-epics` or `plan-stories`) for the resolved parent.
+- Refinement controls alignment, approvals and Ready. The shared quality model defines classification criteria. Refinement commissions the initial matrix. Review applies the refinement floor and reconciles assessment signals raise-only.
+- Implementation owns task order, test evidence, commit policy and the choice to enter publication. Publication remains gated by the publisher. Review owns gate authority, its verdict and merge recommendation. Humans or explicitly adopted workflow steps supply approvals and merge authority.
 
 ## Authoring Standard
 
@@ -232,30 +437,7 @@ Every skill is held to an effectiveness standard, not just structural conformanc
 
 ## Callers Matrix (Scoped Capabilities)
 
-`/map-subdomains` and `/map-contexts` are capabilities, not process steps: every caller invokes them with `$scope` set to the items it just touched. `/bootstrap` is the only caller allowed a full-catalog `$scope: all` run.
-
-| Capability | Caller | Phase | `$scope` set to |
-|------------|--------|-------|-----------------|
-| `/map-subdomains` | `/refine-story` (planned — #242) | Functional/domain analysis | The story's capability area |
-| `/map-subdomains` | `/plan-initiatives` | Initiative creation | The initiative's capability area |
-| `/map-subdomains` | `/plan-epics` | Epic breakdown | The epic's capability area |
-| `/map-subdomains` | `/brainstorm` | Broad/functional discovery (phase 2) | The capability areas discovered |
-| `/map-subdomains` | `/bootstrap` | Project setup | `all` (full catalog — bootstrap only) |
-| `/map-contexts` | `/refine-story` (planned — #242) | Technical analysis | The story's touched contexts/services |
-| `/map-contexts` | `/plan-tasks` | Task breakdown | The task's touched contexts/services |
-| `/map-contexts` | `/brainstorm` | Punctual/technical discovery (phase 2) | The contexts discovered |
-| `/map-contexts` | `/bootstrap` | Project setup | `all` (full catalog — bootstrap only) |
-
-Every row above except the two `(planned — #242)` entries is a real composition, verified against each caller's `SKILL.md` — not an aspirational claim. No caller performs a full re-mapping outside `/bootstrap`. When no `subdomain/`/`boundedcontext/` artifacts exist yet, both capabilities fall back to "system areas" (services/modules) instead of requiring the DDD prerequisites — no HALT, no error.
-
-`/classify` is likewise a capability invoked by callers, keyed by `$context` (not `$scope`):
-
-| Capability | Caller | Phase | `$context` |
-|------------|--------|-------|------------|
-| `/classify` | `/refine-story` | Shift-left classification (Step 3b) | `refinement` (story context) |
-| `/classify` | `/review` | PR validation (Step 1.5) | `review` (diff; confirm-or-raise, never lower) |
-
-Both rows are real compositions verified against each caller's `SKILL.md`. `/classify` owns no criteria — it applies the [quality model](guidelines/quality-assurance/quality-model.md); the review pass is a floor over the refinement tier (D17).
+See the [capability slot inventory](#capability-slot-inventory) for the call sites, scope and consumers of domain mapping and classification.
 
 ## Migration Notes
 

@@ -1,5 +1,5 @@
-# Behavioral skill evals (#792). Real model, real cost: never part of quality-gate or PR checks.
-# On demand (workflow_dispatch), nightly, and on release. Budget capped per run.
+# Validate skill eval suites on demand, nightly, and on release.
+# Model runs use the local gate for changed skills.
 name: Skill evals
 
 on:
@@ -26,8 +26,13 @@ jobs:
         with:
           node-version: '20'
       - run: pnpm install --frozen-lockfile
-      - run: npm install -g @anthropic-ai/claude-code
-      - name: Run evals
+      - run: pnpm --filter @pair/content-ops build
+      - name: Validate eval suites
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: pnpm evals --threshold 0.8 --max-cost-usd 10 ${{ inputs.skill && format('--skill {0}', inputs.skill) || '' }}
+          EVAL_SKILL: ${{ inputs.skill }}
+        run: |
+          if [ -n "$EVAL_SKILL" ]; then
+            pnpm evals --validate-only --skill "$EVAL_SKILL"
+          else
+            pnpm evals --validate-only
+          fi
