@@ -67,10 +67,31 @@ export function selectCouplingBinding({ invocation, adoption } = {}) {
   return { entryPoint: defaultEntryPoint, source: sources.default }
 }
 
-function incompatibleDeclaration(declaration, entryPoint) {
+function isInstalledBuiltInAlias(projectRoot, entryPoint) {
+  if (typeof projectRoot !== 'string' || !projectRoot.trim() || projectRoot.includes('\0')) {
+    return false
+  }
+  try {
+    const manifest = JSON.parse(
+      readFileSync(join(projectRoot, '.pair/.skill-name-map.json'), 'utf8'),
+    )
+    return manifest?.version === 1 && manifest.skills?.['assess-coupling'] === entryPoint
+  } catch {
+    return false
+  }
+}
+
+function incompatibleDeclaration(declaration, entryPoint, projectRoot) {
   if (!isRecord(declaration)) return 'missing or malformed capability-provider.json declaration'
-  if (declaration.entryPoint !== entryPoint)
+  if (
+    declaration.entryPoint !== entryPoint &&
+    !(
+      declaration.entryPoint === defaultEntryPoint &&
+      isInstalledBuiltInAlias(projectRoot, entryPoint)
+    )
+  ) {
     return 'declared entry point differs from installed identity'
+  }
   if (declaration.slot !== slot) return 'declared slot differs from the review slot'
   const { contractVersions, inputs, outputs, failure } = declaration
   if (
@@ -109,7 +130,7 @@ function assertSelectedBinding(binding) {
   }
 }
 
-export function validateCouplingProvider(binding, installed) {
+export function validateCouplingProvider(binding, installed, projectRoot) {
   assertSelectedBinding(binding)
   const { entryPoint, source } = binding
   if (!Array.isArray(installed)) {
@@ -135,7 +156,7 @@ export function validateCouplingProvider(binding, installed) {
       entryPoint,
     )
   }
-  const problem = incompatibleDeclaration(matches[0].declaration, entryPoint)
+  const problem = incompatibleDeclaration(matches[0].declaration, entryPoint, projectRoot)
   if (problem) {
     throw selectionError(
       problem,
@@ -223,8 +244,8 @@ function main(action) {
     return renderCouplingAssessment(binding, assessment)
   }
   if (action === 'validate') {
-    const { binding, installed } = readRequest()
-    return validateCouplingProvider(binding, installed)
+    const { projectRoot, binding, installed } = readRequest()
+    return validateCouplingProvider(binding, installed, projectRoot)
   }
   if (action === 'select') {
     const { projectRoot, invocation } = readRequest()

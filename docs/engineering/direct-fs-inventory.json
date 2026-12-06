@@ -1677,7 +1677,7 @@
     },
     {
       "path": "packages/knowledge-hub/dataset/.skills/process/review/scripts/coupling-provider.mjs",
-      "hash": "b7401695addb244dcfbddb296c64d29090730e943de44a5f019590bd258236e3",
+      "hash": "23f93c278b90e0a4555d45d7e72320610d658dd6a5cb3d1b1b210f31e550babc",
       "dependencies": [
         {
           "form": "import",
@@ -1689,7 +1689,7 @@
       "reason": "The installed review skill resolves the project's optional provider binding without a workspace runtime",
       "decision": "Keep local config and standard input reads inside the independently shipped Node entry point",
       "testCategory": "installed-script-smoke",
-      "operationConsumer": "lstatSync/readFileSync for optional project adoption and standard input, realpathSync for CLI entry detection"
+      "operationConsumer": "lstatSync/readFileSync for project adoption, the installer name map and standard input, realpathSync for CLI entry detection"
     },
     {
       "path": "packages/knowledge-hub/dataset/.skills/process/review/scripts/word-limits.mjs",
