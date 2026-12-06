@@ -41,7 +41,7 @@ const sectionsOf = (t: string) => {
 }
 /** Sections a sample may omit: the template marks them "Conditional". */
 const OPTIONAL: Partial<Record<Name, string[]>> = {
-  pr: ['Services to Release', 'Screenshots'],
+  pr: ['Services to Release', 'Screenshots', 'Flow recap'],
 }
 
 describe.each(ROOTS)('template word limits — %s', (_label, root) => {
