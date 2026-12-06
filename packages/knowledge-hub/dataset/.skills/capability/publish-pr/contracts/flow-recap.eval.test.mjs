@@ -267,3 +267,34 @@ test.each([
   expect(result).not.toHaveProperty('edit')
   expect(pull()).toMatchObject({ writes: 0, body: body + markers })
 })
+
+test('#806 AC-2 and AC-3 preserve both reviewed source links across a divergent refresh', () => {
+  const first = publish({ pr: undefined, body, planUrl }).body
+  const firstLink = `${plan.source}/${head}/flow.js#L1`
+  expect(linkTargets(first)).toContain(firstLink)
+
+  fs.writeFileSync(join(cwd, 'flow.js'), 'if (headless) startDiscovery()\n')
+  git('commit', '-qam', 'start even without an interactive session')
+  const secondHead = git('rev-parse', 'HEAD')
+  setPull(first, { base, head: secondHead })
+  const recap = {
+    ...plan.recap,
+    summary: 'Start discovery when no interactive session is available.',
+    diagram: 'flowchart TD\n  A["Discovery"] -->|Headless| B["Start"]',
+  }
+  const { status, edit } = publish({ planUrl, recap }, { base, head: secondHead })
+  expect(status).toBe('proposed')
+  const refreshed = first.slice(0, edit.start) + edit.markdown + first.slice(edit.end)
+  const secondLink = `${plan.source}/${secondHead}/flow.js#L1`
+  expect(linkTargets(refreshed)).toContain(secondLink)
+  expect(linkTargets(refreshed)).toContain(planUrl)
+  expect(refreshed).toContain(body + start)
+  expect(pull()).toMatchObject({ writes: 0, body: first })
+
+  const follow = link => {
+    const [sha, file] = link.slice(plan.source.length + 1).split('#')[0].split('/')
+    return git('show', `${sha}:${file}`)
+  }
+  expect(follow(firstLink)).toBe('if (headless) pauseDiscovery()')
+  expect(follow(secondLink)).toBe('if (headless) startDiscovery()')
+})
