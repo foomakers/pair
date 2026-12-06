@@ -214,6 +214,18 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
   const verdict = 'Significant — Billing duplicates the checkout rule.'
   const findings =
     '- Significant: Billing imports Checkout’s retry policy (functional strength, high distance, high volatility).'
+  const numberedFinding = [
+    '1. **Evidence from the review template**',
+    '',
+    '    ```markdown',
+    '    <details>',
+    '    <summary>Evidence</summary>',
+    '',
+    '    Evidence from the shared template.',
+    '',
+    '    </details>',
+    '    ```',
+  ].join('\n')
 
   it.each([
     ['invocation', invocationEntryPoint, verdict, findings],
@@ -252,6 +264,7 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
     ['escaped punctuation before a span', '- The renderer quotes \\``<details>`.'],
     ['backtick fences', '```markdown\n<details>\n\nExample\n\n</details>\n```'],
     ['tilde fences', '~~~~markdown\n<details>\n~~~\n</details>\n~~~~~'],
+    ['a fence in a numbered finding', numberedFinding],
   ])('PR814-02: preserves details markers in Markdown code with %s', async (_label, findings) => {
     const { renderCouplingAssessment } = await import(providerModule)
     const section = renderCouplingAssessment(
@@ -284,6 +297,11 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
         verdict,
         findings: '```markdown\n<details>\n\n</details>\n```\n\n<details>Evidence</details>',
       },
+      /findings/i,
+    ],
+    [
+      'PR814-02: an actual details wrapper after a fence in a numbered finding',
+      { verdict, findings: `${numberedFinding}\n\n<details>Evidence</details>` },
       /findings/i,
     ],
     [
