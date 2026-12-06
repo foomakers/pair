@@ -95,7 +95,7 @@ function incompatibleDeclaration(declaration, entryPoint) {
   return null
 }
 
-export function validateCouplingProvider(binding, installed) {
+function assertSelectedBinding(binding) {
   if (
     !isEntryPoint(binding?.entryPoint) ||
     !Object.values(sources).includes(binding.source) ||
@@ -107,6 +107,10 @@ export function validateCouplingProvider(binding, installed) {
       binding?.entryPoint,
     )
   }
+}
+
+export function validateCouplingProvider(binding, installed) {
+  assertSelectedBinding(binding)
   const { entryPoint, source } = binding
   if (!Array.isArray(installed)) {
     throw selectionError(
@@ -142,6 +146,51 @@ export function validateCouplingProvider(binding, installed) {
   return binding
 }
 
+export function renderCouplingAssessment(binding, assessment) {
+  assertSelectedBinding(binding)
+  const { entryPoint, source } = binding
+  const verdict = assessment?.verdict
+  const match =
+    typeof verdict === 'string' &&
+    !/[\r\n\u2028\u2029]/.test(verdict) &&
+    /^(balanced|tolerable|significant|critical) — \S.*$/i.exec(verdict.trim())
+  if (!match) {
+    throw selectionError(
+      'invalid verdict',
+      'Return one line with a balance severity and reason',
+      entryPoint,
+    )
+  }
+
+  const findings = assessment?.findings
+  if (
+    typeof findings !== 'string' ||
+    (!findings.trim() && match[1].toLowerCase() !== 'balanced') ||
+    /<\/?details\b/i.test(findings)
+  ) {
+    throw selectionError(
+      'invalid findings',
+      'Return findings as a Markdown body without a details wrapper, empty only for a balanced result',
+      entryPoint,
+    )
+  }
+
+  return [
+    '### Architecture (Coupling)',
+    '',
+    `**Verdict:** ${verdict.trim()}`,
+    '',
+    '<details>',
+    '<summary>Details</summary>',
+    '',
+    `- **Provider:** \`${entryPoint}\``,
+    `- **Source:** ${source}`,
+    ...(findings.trim() ? ['', findings] : []),
+    '',
+    '</details>',
+  ].join('\n')
+}
+
 function readAdoption(projectRoot) {
   const path = join(projectRoot, adoptionPath)
   let contents
@@ -169,6 +218,10 @@ function readRequest() {
 }
 
 function main(action) {
+  if (action === 'render') {
+    const { binding, assessment } = readRequest()
+    return renderCouplingAssessment(binding, assessment)
+  }
   if (action === 'validate') {
     const { binding, installed } = readRequest()
     return validateCouplingProvider(binding, installed)
@@ -183,7 +236,7 @@ function main(action) {
       adoption: invocation === undefined ? readAdoption(projectRoot) : undefined,
     })
   }
-  throw selectionError('unknown action', 'Use select or validate with JSON on stdin')
+  throw selectionError('unknown action', 'Use select, validate or render with JSON on stdin')
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {

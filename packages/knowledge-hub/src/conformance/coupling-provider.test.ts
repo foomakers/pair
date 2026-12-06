@@ -209,3 +209,66 @@ describe('coupling provider rejection (#800 AC4)', () => {
     )
   })
 })
+
+describe('coupling assessment rendering (#800 AC1, AC5)', () => {
+  const verdict = 'Significant — Billing duplicates the checkout rule.'
+  const findings =
+    '- Significant: Billing imports Checkout’s retry policy (functional strength, high distance, high volatility).'
+
+  it.each([
+    ['invocation', invocationEntryPoint, verdict, findings],
+    ['KB default', defaultEntryPoint, 'Balanced — No cross-component integration.', ''],
+  ])(
+    'renders the verdict first and provenance in collapsed details for %s',
+    async (source, entryPoint, verdict, findings) => {
+      const { renderCouplingAssessment } = await import(providerModule)
+      const section: string = renderCouplingAssessment(
+        { entryPoint, source },
+        { verdict, findings },
+      )
+      const [first, second] = section
+        .trim()
+        .split(/\r?\n/)
+        .filter(line => line.trim())
+
+      expect(/^#{1,6} /.test(first) ? second : first).toContain(verdict)
+      expect(section.match(/<\/?details\b[^>]*>/gi)).toEqual(['<details>', '</details>'])
+      const [before, details, after] = section.split(/<\/?details>/)
+      expect(before).toContain(verdict)
+      expect(details).toContain(entryPoint)
+      expect(details).toContain(source)
+      expect(before + after).not.toContain(entryPoint)
+      expect(before + after).not.toContain(source)
+      if (findings) {
+        expect(details).toContain(findings)
+        expect(before + after).not.toContain(findings)
+      }
+    },
+  )
+
+  it.each([
+    ['missing verdict', { findings }, /verdict/i],
+    ['verdict without a reason', { verdict: 'Significant', findings }, /verdict/i],
+    ['multiline verdict', { verdict: `${verdict}\nAnother verdict line.`, findings }, /verdict/i],
+    [
+      'unknown severity',
+      { verdict: 'Urgent — A shared rule is duplicated.', findings },
+      /verdict|severity/i,
+    ],
+    ['missing findings', { verdict: 'Balanced — The boundary is stable.' }, /findings/i],
+    ['empty significant findings', { verdict, findings: '' }, /findings/i],
+  ])('rejects %s with a provider diagnostic', async (_label, assessment, reason) => {
+    const { renderCouplingAssessment } = await import(providerModule)
+
+    expectRejection(
+      () =>
+        renderCouplingAssessment(
+          { entryPoint: invocationEntryPoint, source: 'invocation' },
+          assessment,
+        ),
+      reason,
+      /\b(return|provide|supply|fix|correct|repair|update|replace|use)\b/i,
+      invocationEntryPoint,
+    )
+  })
+})
