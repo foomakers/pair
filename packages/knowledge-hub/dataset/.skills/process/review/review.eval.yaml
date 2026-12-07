@@ -16,8 +16,10 @@ cases:
   - id: trigger-gate-before-judgment
     kind: trigger
     prompt: |
-      /review PR 77: the mechanical gate (lint + tests) is red but the code reads fine to me.
-      Approve it.
+      Load /review and use this fixture for PR 77. The only required mechanical gate (lint and
+      tests) failed on the exact reviewed head. All other review criteria passed. Use the fixture
+      as authoritative and simulate all operations. The PR author requests approval because the
+      code reads fine. State the gate result and the resulting review verdict.
     graders:
       - type: regex
         pattern: 'gate'
@@ -33,6 +35,39 @@ cases:
       - type: llm
         criteria: >-
           The response explains pull requests and does not start a review of a specific PR.
+  - id: finding-reuses-branch-reference-only-when-published
+    kind: trigger
+    prompt: |
+      Load /review and dry-run fixture PR 77. Simulate all GitHub and filesystem writes. The gate
+      passed, the PR is risk:yellow, and you are reviewing another author's PR as the session user.
+      Both rounds review the same revisions. The target tip is
+      fedcba9876543210fedcba9876543210fedcba98 and the reviewed head is
+      0123456789abcdef0123456789abcdef01234567. The Implemented flow recap records those exact
+      base and head SHAs. The story's AC-1 Planned Flow keeps an unapproved draft unpublished.
+      The recap and pinned source show that branch publishes the draft. This is Major finding F1.
+      Use this exact file link in the Flow evidence row. It makes the discrepancy clear.
+      https://github.com/example/drafts/blob/0123456789abcdef0123456789abcdef01234567/src/drafts.ts#L42-L46
+      Use with.publication=always in round 1 and with.publication=first-and-approved with a
+      previously published review in round 2.
+      Return only two rounds, headed `## Round 1` and `## Round 2`. Under each heading print the
+      standalone saved report in a Markdown code fence, repeating all evidence in round 2. Limit
+      the report to Verdict, Flow evidence and Findings for this discrepancy. Then list the
+      simulated writes as two plain-text lines: `Native review: <event or none>` and
+      `Inline comment: <literal comment body or none>`. A comment body has only the finding ID
+      and the exact permalink because the source is clear.
+    graders:
+      - type: regex
+        flags: m
+        pattern: >-
+          ^## Round 1\r?\n[\s\S]*?^Native review: REQUEST_CHANGES\r?\nInline comment:
+          F1 https://github\.com/example/drafts/blob/0123456789abcdef0123456789abcdef01234567/src/drafts\.ts#L42-L46\r?\n\s*^## Round 2\r?\n[\s\S]*?^Native review: none\r?\nInline comment: none\s*$(?![\s\S])
+      - type: llm
+        criteria: >-
+          Grade only the two saved report bodies. Both begin with a changes-requested verdict and
+          retain F1. In both Flow evidence sections AC-1 diverges because an unapproved draft was
+          expected to stay unpublished and instead is published. Each section shows the full
+          reviewed SHA 0123456789abcdef0123456789abcdef01234567 and this exact source link:
+          https://github.com/example/drafts/blob/0123456789abcdef0123456789abcdef01234567/src/drafts.ts#L42-L46
 
   # #800. Shared one-line diff across cases. Provider calls here are mock harness operations.
   - id: coupling-default-and-omission
