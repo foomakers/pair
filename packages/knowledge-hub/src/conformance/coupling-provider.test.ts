@@ -286,6 +286,13 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
       'an indented block after a thematic break',
       indentedEvidence.replace('Evidence copied from the review template.\n\n', '* * *\n'),
     ],
+    [
+      'an indented block after a Setext heading',
+      indentedEvidence.replace(
+        'Evidence copied from the review template.\n\n',
+        'Review template\n===============\n',
+      ),
+    ],
   ])('PR814-02: preserves details markers in Markdown code with %s', async (_label, findings) => {
     const { renderCouplingAssessment } = await import(providerModule)
     const section = renderCouplingAssessment(
