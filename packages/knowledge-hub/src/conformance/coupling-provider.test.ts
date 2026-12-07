@@ -275,6 +275,17 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
     ['a fence in a numbered finding', numberedFinding],
     ['a fence after a tab-separated marker', numberedFinding.replace('1. ', '1.\t')],
     ['an indented Markdown block', indentedEvidence],
+    [
+      'an indented block after a heading',
+      indentedEvidence.replace(
+        'Evidence copied from the review template.\n\n',
+        '#### Review template\n',
+      ),
+    ],
+    [
+      'an indented block after a thematic break',
+      indentedEvidence.replace('Evidence copied from the review template.\n\n', '* * *\n'),
+    ],
   ])('PR814-02: preserves details markers in Markdown code with %s', async (_label, findings) => {
     const { renderCouplingAssessment } = await import(providerModule)
     const section = renderCouplingAssessment(
