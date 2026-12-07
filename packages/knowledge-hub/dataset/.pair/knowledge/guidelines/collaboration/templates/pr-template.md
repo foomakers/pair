@@ -337,4 +337,4 @@ Type emphasis: Feature → user impact + technical decisions; Bug Fix → proble
 
 ## Flow recap
 
-> Conditional — the publisher includes one verified recap for a changed decision, transition, or handoff. The Pair-owned marker pair encloses this heading, a summary, one expandable Mermaid diagram, the base and head SHAs, and revision-pinned evidence for every branch. Omit this placeholder from the composed body. On refresh, edit only the marked section in the live description.
+> Conditional — the publisher includes one verified recap for a changed decision, transition, or handoff. The Pair-owned markers enclose this heading, a summary, a link to the story's recorded plan when available, and one collapsed **Implemented flow** diagram with the base and head SHAs and revision-pinned evidence for each branch. Omit this placeholder from the composed body. On refresh, edit only the marked section in the live description.

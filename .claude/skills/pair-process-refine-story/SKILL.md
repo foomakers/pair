@@ -178,7 +178,8 @@ Opt-in. With a `## Package-Local Adoption` router in central adoption, load glob
 ### Step 5: Documentation and PM Tool Update
 
 1. **Act**: Assemble the complete refined story body using the [user-story-template.md](../../../.pair/knowledge/guidelines/collaboration/templates/user-story-template.md) (resolve override-first — [template resolution](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/template-resolution.md)) Refined template:
-   - **Functional sections first**: Story Statement → Epic Context → Classification (the Step 3b matrix) → Acceptance Criteria → Definition of Done → Story Sizing → Dependencies → Validation → Notes.
+   - **Functional sections first**: Story Statement → Epic Context → Classification (the Step 3b matrix) → Acceptance Criteria → Planned Flow (when applicable) → Test plan → Definition of Done → Story Sizing → Dependencies → Validation → Notes.
+   - **Planned Flow**: When an approved criterion has a decision that changes its outcome, record it in `## Planned Flow`. Use a collapsed Mermaid diagram with a `Planned` summary naming the criterion identifier. Label the decision and each branch's expected outcome. Keep linear criteria in prose and omit the section when every criterion is linear.
    - **Technical sections last**: Technical Analysis → (Task Breakdown added later by `/pair-process-plan-tasks`).
    - **Skeletal**: every section written to the [skeletal model](../../../.pair/knowledge/guidelines/technical-standards/ai-development/shrink-discipline.md#skeletal-output-model) within the template's `word-limits`; `/pair-capability-write-issue` runs the over-limit check before publishing.
    - **Under `$prepare: hold-never|hold-when`**: the body also carries `## Assumptions` (phase 0 exception) and a Notes line `Prepared autonomously under prepare: <value> (<source>) — ADR-028`.
@@ -202,7 +203,7 @@ Reached only when Step 1 detects all sections are present. Under `$approval: aut
    > 4. All sections
 
 2. **Act**: For selected sections, re-execute the corresponding step (2, 3, or 4). Step 1b already ran on this invocation (it has no skip condition), so the in-scope records — including any recorded **since** the last refinement — are available to the re-authored section, with its citations and `Revisits <id>` flags shown in that step's own confirmation prompt. <!-- approval-round: kind=confirm; auto=accept -->
-3. **Act**: Compose `/pair-capability-write-issue` with `$type: story`, `$id: [story-id]`, and updated `$content`.
+3. **Act**: When approved changes to the criteria affect the branching decisions, criterion references or expected outcomes, apply Step 5's Planned Flow rule. Compose `/pair-capability-write-issue` with `$type: story`, `$id: [story-id]`, and updated `$content`, carrying forward the existing plan verbatim on unrelated edits.
 4. **Verify**: Story updated.
 
 ## Output Format

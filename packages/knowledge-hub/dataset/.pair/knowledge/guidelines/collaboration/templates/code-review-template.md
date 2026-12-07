@@ -1,6 +1,6 @@
 # Code Review Template
 
-<!-- word-limits: Verdict=120; Assessments=450; Details=450 -->
+<!-- word-limits: Verdict=120; Flow evidence=150; Assessments=450; Details=450 -->
 
 > **Verdict-first (D22, R6.6).** This is the **native GitHub review body** submitted with the review action (Approve / Request Changes / Comment) — **not a separate PR comment** (decision Q5). An independent reviewer agent, or a self-authored PR where GitHub blocks self-approval, delivers this **same body** via a PR comment instead (`.claude/agents/pair-reviewer.md`, review Step 5.3); only the delivery event differs. The top (classification tags, tier, cost class, 1-line verdict) reads in **~30 seconds**; every assessment is a 1-line verdict with the breakdown collapsed in `<details>`, so the 30-second reading budget needs no `<details>` opened.
 >
@@ -34,6 +34,21 @@
 | Coupling balance            | [color] | `/assess-coupling`         | [not assessed until #263] |
 
 Tier = max(assessed). Cost = highest detected signal. Review value is a **floor** (D17): confirm or raise, never lower.
+
+</details>
+
+## Flow evidence
+
+<!-- Conditional. Include one compact row per reviewed branch. Keep the table and gaps collapsed. -->
+
+<details>
+<summary>Reviewed branches</summary>
+
+| Criterion | Decision branch | Expected outcome | Observed outcome | Result | Reviewed SHA | Source |
+| --------- | --------------- | ---------------- | ---------------- | ------ | ------------ | ------ |
+| [criterion] | [branch] | [expected] | [observed] | [match / divergence / undetermined] | [full reviewed SHA] | [pinned diff or file permalink] |
+
+<!-- Name each gap (missing plan, missing recap, stale recap). Compare the available criterion with the pinned diff and attribute only recorded intent. -->
 
 </details>
 

@@ -72,6 +72,7 @@ Create or update issues in the adopted PM tool. Template-driven: reads the type-
 2. **Act**: Fill the template sections with `$content` data:
    - Match `$content` fields to template sections.
    - Preserve template structure and section ordering.
+   - On a story update, read the current body before rendering. Carry its `## Planned Flow` forward verbatim unless the update explicitly revises the plan. Render a supplied plan after Acceptance Criteria and before Test plan. On GitHub, include the template's `<a id="planned-flow"></a>` on its own line before the heading, with a blank line on either side. Preserve the anchor on updates and add it if an existing plan lacks it.
    - Omit optional sections that have no content (do not leave empty placeholders).
    - Write to the [skeletal model](../../../.pair/knowledge/guidelines/technical-standards/ai-development/shrink-discipline.md#skeletal-output-model) within the template's `word-limits`; before Step 7 run `node <this skill dir>/scripts/word-limits.mjs check --template <resolved template> --body <body.md>` ([script](./scripts/word-limits.mjs)) — exit 1 ⇒ shorten the listed sections, re-run.
 3. **Verify**: Issue body is formatted following the template structure.
@@ -151,7 +152,7 @@ The board is read **filtered by assignee**, so an item with no assignee is invis
    - Preserve existing labels and hierarchy links unless explicitly changed.
    - Apply the assignee only when the caller explicitly passed `$assignee`; otherwise omit the field and leave the existing assignee untouched, including when unassigned. For filesystem updates, preserve the existing assignee header in the rendered body when `$assignee` is omitted; omit the header if the item had none. Never clear one as a side effect. Whether the adapter adds or replaces assignees is the adapter's concern; follow its guide.
    - **Step 7b runs on every update too**, **not only when `$status` was provided**: an item that already exists may still never have been added to the tracked view (it was filed before the board, or an earlier add exited 0 having done nothing), so membership is established and confirmed there on this path as well. The board field itself — when Step 6 resolved a state — is written in **Step 7b** (membership → confirm → state), never here: this step writes the item, not the board.
-4. **Verify**: The item was created or updated **and re-read**: the read shows the body, the labels and the assignee now in effect. Report the labels the read observed on the `Labels` output row — a label the tracker dropped or refused is a **finding**, never an assumed success. Step 7b runs next and owns the board — membership on **every** write-mode write, the state field only when Step 6 resolved one.
+4. **Verify**: The item was created or updated **and re-read**: the read shows the body, the labels and the assignee now in effect. On story writes, verify the read-back `## Planned Flow` matches the section rendered in Step 4, including omission. Report the labels the read observed on the `Labels` output row — a label the tracker dropped or refused is a **finding**, never an assumed success. Step 7b runs next and owns the board — membership on **every** write-mode write, the state field only when Step 6 resolved one.
 
 ### Step 7b: Board Membership, then the Board State (write mode)
 

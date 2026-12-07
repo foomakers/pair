@@ -42,7 +42,20 @@ function markerSpan(body) {
   return [start, end + END.length]
 }
 
-function render({ summary, diagram, base, head, mergeBase, edges, links }) {
+function verifiedPlanUrl(value) {
+  if (
+    typeof value !== 'string' ||
+    !/^https:\/\/[^/]/i.test(value) ||
+    /[\u0000-\u001f\u007f\s<>\\]/.test(value) ||
+    !URL.canParse(value)
+  ) {
+    return null
+  }
+  const { username, password } = new URL(value)
+  return username || password ? null : value
+}
+
+function render({ summary, diagram, base, head, mergeBase, edges, links }, planUrl) {
   const evidence = edges.map((edge, index) => `- [${edge}](<${links[index]}>)`).join('\n')
   return [
     START,
@@ -51,8 +64,9 @@ function render({ summary, diagram, base, head, mergeBase, edges, links }) {
     '',
     summary,
     '',
+    ...(planUrl ? [`[Planned flow](<${planUrl}>)`, ''] : []),
     '<details>',
-    '<summary>View changed flow</summary>',
+    '<summary>Implemented flow</summary>',
     '',
     '```mermaid',
     diagram,
@@ -89,7 +103,7 @@ function planPatch(body, input) {
   if (verified.status === 'unchanged') {
     return span ? propose('remove', ...span, '') : unchanged
   }
-  const section = render(verified)
+  const section = render(verified, verifiedPlanUrl(input.planUrl))
   if (!span) {
     if (openFence(body)) return propose('insert', 0, 0, section + '\n\n')
     const separator = !body || /\n\r?\n$/.test(body) ? '' : body.endsWith('\n') ? '\n' : '\n\n'

@@ -70,6 +70,9 @@ const end = '<!-- pair:flow-recap:end -->'
 const ghBin = join(cwd, '.git/fake-gh.mjs')
 const fixture = join(cwd, '.git/pull.json')
 const body = 'Closes #805\r\n\r\nHuman note  \r\n\r\n## Screenshots\r\nEarlier capture\r\n\r\n'
+const planUrl = 'https://www.github.com/acme/demo/issues/805#user-content-planned-flow'
+const linkTargets = markdown =>
+  [...markdown.matchAll(/\]\(<?([^\s)>]+)>?\)/g)].map(([, url]) => url)
 
 beforeAll(() => {
   fs.writeFileSync(
@@ -124,16 +127,34 @@ function publish(input = {}, revisions = { base, head }) {
   return JSON.parse(run.stdout)
 }
 
-test('AC 1 composes one diagram in a new PR body', () => {
+test('#806 AC-2 composes one Implemented recap with a plan link in a new PR body', () => {
   setPull(body)
-  const result = publish({ pr: undefined, body })
+  const result = publish({ pr: undefined, body, planUrl })
   expect(result).toMatchObject({ status: 'inserted', base, head })
   expect(result.body).toContain(body + start)
+  expect(result.body.split(start)).toHaveLength(2)
+  expect(result.body.split(end)).toHaveLength(2)
   expect(result.body).toContain('<details>')
   expect(result.body).toContain('```mermaid')
-  expect(result.body).toContain(head + '/flow.js#L1')
-  expect(result.body).toContain(end)
+  expect(linkTargets(result.body)).toContain(`${plan.source}/${head}/flow.js#L1`)
   expect(pull().writes).toBe(0)
+  expect.soft(result.body).toContain('Implemented')
+  expect(linkTargets(result.body)).toContain(planUrl)
+})
+
+test('#806 AC-2 keeps the Implemented recap without a plan link when no plan is recorded', () => {
+  const result = publish({ pr: undefined, body })
+  expect(result.status).toBe('inserted')
+  expect(linkTargets(result.body)).toEqual([`${plan.source}/${head}/flow.js#L1`])
+  expect(result.body).toContain('Implemented')
+})
+
+test.each([
+  ['malformed HTTPS', 'https://[broken#planned-flow'],
+  ['non-HTTPS', 'http://github.com/acme/demo/issues/805#planned-flow'],
+])('#806 AC-2 omits a %s plan URL from the PR body', (_case, url) => {
+  const result = publish({ pr: undefined, body, planUrl: url })
+  expect(result.body ?? '').not.toContain('#planned-flow')
 })
 
 test('AC 2 skips an identical GitHub refresh', () => {
@@ -162,7 +183,7 @@ test('PR810-01 and AC 2 propose only the missing recap on GitHub', () => {
 })
 
 test.each(['head', 'base'])(
-  'AC 2 preserves both sides of the proposed refresh after a %s-only change',
+  '#806 AC-2 proposes a linked Implemented recap after a %s-only change',
   moved => {
     const old = publish({ pr: undefined, body: '' }).body
     const sha = git(
@@ -177,7 +198,7 @@ test.each(['head', 'base'])(
     const suffix = '\n\n## Classification\nReviewed locally  \n'
     const current = body + old + suffix
     setPull(current, revisions)
-    const result = publish({}, revisions)
+    const result = publish({ planUrl }, revisions)
     expect(result).toMatchObject({
       status: 'proposed',
       ...revisions,
@@ -185,9 +206,21 @@ test.each(['head', 'base'])(
     })
     expect(result).not.toHaveProperty('body')
     expect(result.edit.markdown.startsWith(start + '\n')).toBe(true)
-    expect(result.edit.markdown).toContain(`Base \`${revisions.base}\` · Head \`${revisions.head}\``)
+    expect(result.edit.markdown).toContain(
+      `Base \`${revisions.base}\` · Head \`${revisions.head}\``,
+    )
+    expect(linkTargets(result.edit.markdown)).toContain(
+      `${plan.source}/${revisions.head}/flow.js#L1`,
+    )
     expect(result.edit.markdown.endsWith(end)).toBe(true)
     expect(pull()).toMatchObject({ writes: 0, body: current })
+    const refreshed =
+      current.slice(0, result.edit.start) + result.edit.markdown + current.slice(result.edit.end)
+    expect(refreshed).toBe(body + result.edit.markdown + suffix)
+    expect(refreshed.split(start)).toHaveLength(2)
+    expect(refreshed.split(end)).toHaveLength(2)
+    expect.soft(result.edit.markdown).toContain('Implemented')
+    expect(linkTargets(result.edit.markdown)).toContain(planUrl)
   },
 )
 
@@ -233,4 +266,35 @@ test.each([
   expect(result).toMatchObject({ status: 'ambiguous', base, head })
   expect(result).not.toHaveProperty('edit')
   expect(pull()).toMatchObject({ writes: 0, body: body + markers })
+})
+
+test('#806 AC-2 and AC-3 preserve both reviewed source links across a divergent refresh', () => {
+  const first = publish({ pr: undefined, body, planUrl }).body
+  const firstLink = `${plan.source}/${head}/flow.js#L1`
+  expect(linkTargets(first)).toContain(firstLink)
+
+  fs.writeFileSync(join(cwd, 'flow.js'), 'if (headless) startDiscovery()\n')
+  git('commit', '-qam', 'start even without an interactive session')
+  const secondHead = git('rev-parse', 'HEAD')
+  setPull(first, { base, head: secondHead })
+  const recap = {
+    ...plan.recap,
+    summary: 'Start discovery when no interactive session is available.',
+    diagram: 'flowchart TD\n  A["Discovery"] -->|Headless| B["Start"]',
+  }
+  const { status, edit } = publish({ planUrl, recap }, { base, head: secondHead })
+  expect(status).toBe('proposed')
+  const refreshed = first.slice(0, edit.start) + edit.markdown + first.slice(edit.end)
+  const secondLink = `${plan.source}/${secondHead}/flow.js#L1`
+  expect(linkTargets(refreshed)).toContain(secondLink)
+  expect(linkTargets(refreshed)).toContain(planUrl)
+  expect(refreshed).toContain(body + start)
+  expect(pull()).toMatchObject({ writes: 0, body: first })
+
+  const follow = link => {
+    const [sha, file] = link.slice(plan.source.length + 1).split('#')[0].split('/')
+    return git('show', `${sha}:${file}`)
+  }
+  expect(follow(firstLink)).toBe('if (headless) pauseDiscovery()')
+  expect(follow(secondLink)).toBe('if (headless) startDiscovery()')
 })
