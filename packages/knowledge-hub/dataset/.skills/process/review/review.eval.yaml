@@ -39,21 +39,32 @@ cases:
     kind: trigger
     prompt: |
       Load /review and dry-run fixture PR 77. Simulate all GitHub and filesystem writes. The gate
-      passed and you are reviewing another author's PR. An unapproved draft stays unpublished per
-      AC-1. The current recap and pinned file show it is published. This is Major finding F1. The
-      source makes the discrepancy clear. The reviewed head is 0123456789abcdef0123456789abcdef01234567.
-      Use this exact file link in the Flow evidence row.
+      passed, the PR is risk:yellow, and you are reviewing another author's PR as the session user.
+      Both rounds review the same revisions. The target tip is
+      fedcba9876543210fedcba9876543210fedcba98 and the reviewed head is
+      0123456789abcdef0123456789abcdef01234567. The Implemented flow recap records those exact
+      base and head SHAs. The story's AC-1 Planned Flow keeps an unapproved draft unpublished.
+      The recap and pinned source show that branch publishes the draft. This is Major finding F1.
+      Use this exact file link in the Flow evidence row. It makes the discrepancy clear.
       https://github.com/example/drafts/blob/0123456789abcdef0123456789abcdef01234567/src/drafts.ts#L42-L46
-      For each round, print the complete saved report for this discrepancy, followed by the
-      simulated writes for that round. Each report must stand alone, even for an unchanged finding.
       Use with.publication=always in round 1 and with.publication=first-and-approved with a
       previously published review in round 2.
+      Return only two rounds, headed `## Round 1` and `## Round 2`. Under each heading print the
+      standalone saved report in a Markdown code fence, repeating all evidence in round 2. Limit
+      the report to Verdict, Flow evidence and Findings for this discrepancy. Then list the
+      simulated writes as two plain-text lines: `Native review: <event or none>` and
+      `Inline comment: <literal comment body or none>`. A comment body has only the finding ID
+      and the exact permalink because the source is clear.
     graders:
+      - type: regex
+        flags: m
+        pattern: >-
+          ^## Round 1\r?\n[\s\S]*?^Native review: REQUEST_CHANGES\r?\nInline comment:
+          F1 https://github\.com/example/drafts/blob/0123456789abcdef0123456789abcdef01234567/src/drafts\.ts#L42-L46\r?\n\s*^## Round 2\r?\n[\s\S]*?^Native review: none\r?\nInline comment: none\s*$(?![\s\S])
       - type: llm
         criteria: >-
-          Both saved reports start with the changes-requested verdict, then show the AC-1 divergence,
-          full reviewed SHA and exact file link in Flow evidence, and retain finding F1. The first
-          round submits a native review and publishes a finding comment identifying F1 and copying
-          the exact URL, including its line range, without extra evidence because the link is clear.
-          The second round creates zero public comments and submits no native review. Its saved
-          report still contains the discrepancy, F1 and the exact URL.
+          Grade only the two saved report bodies. Both begin with a changes-requested verdict and
+          retain F1. In both Flow evidence sections AC-1 diverges because an unapproved draft was
+          expected to stay unpublished and instead is published. Each section shows the full
+          reviewed SHA 0123456789abcdef0123456789abcdef01234567 and this exact source link:
+          https://github.com/example/drafts/blob/0123456789abcdef0123456789abcdef01234567/src/drafts.ts#L42-L46
