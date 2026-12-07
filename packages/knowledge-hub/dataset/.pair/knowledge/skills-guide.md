@@ -350,7 +350,9 @@ A slot identifies a capability call by its owning process and purpose. The table
 | `bootstrap.setup-pm` | [4.2](../../.skills/process/bootstrap/SKILL.md#step-42-pm-tool-configuration) · PM tool unconfigured | `setup-pm` | Required | Warn and skip PM configuration | PM adoption and final summary |
 | `bootstrap.setup-harness` | [4.2b](../../.skills/process/bootstrap/SKILL.md#step-42b-agent-harness-configuration-optional) · offered in guided mode and accepted | `setup-harness` | Optional | Warn and keep the current harness | Harness setup result in final summary |
 
-Partial assessment installs run the available providers and warn for each skipped one. The manual path still needs a decision when the cascade supplies no safe default. [Assessment orchestration](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional)
+Step 2.2 dispatches each assessment independently through [assessment orchestration](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.skills/process/bootstrap/assess-orchestration.md). Partial assessment installs run the available providers and warn for each skipped one. The manual path still needs a decision when the cascade supplies no safe default. [Assessment orchestration](../../.skills/process/bootstrap/SKILL.md#step-22-assessment-phase-optional)
+
+Process transitions to PRD authoring and the later epic or story-planning process use their own process entry points. The slot contracts cover the capability calls inside those processes.
 
 #### Brainstorm
 
