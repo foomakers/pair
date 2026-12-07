@@ -153,6 +153,7 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/content-ops/src/test-utils/in-memory-fs/in-memory-fs-read.ts',
   'packages/content-ops/src/test-utils/in-memory-fs/in-memory-fs-state.ts',
   'packages/content-ops/src/test-utils/in-memory-fs/in-memory-fs.ts',
+  'packages/knowledge-hub/dataset/.pair/knowledge/assets/capability-provider.mjs', // #801 installed provider CLI
   'packages/knowledge-hub/dataset/.pair/knowledge/assets/coverage-ratchet.cjs',
   'packages/knowledge-hub/dataset/.pair/knowledge/assets/mirror-realign.cjs',
   'packages/knowledge-hub/dataset/.skills/capability/analyze-workflow-runs/scripts/analyze.mjs',
