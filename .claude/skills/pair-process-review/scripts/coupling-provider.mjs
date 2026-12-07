@@ -197,9 +197,10 @@ function containsDetailsTag(markdown) {
 
     let content = line.slice(leading.length)
     if (!fence) {
-      const item = /^(?:[-+*]|\d{1,9}[.)]) {1,4}(?=\S)/.exec(content)
+      const item = /^([-+*]|\d{1,9}[.)])([ \t]{1,4})(?=\S)/.exec(content)
       if (item) {
-        contentIndent = indent + item[0].length
+        contentIndent = indent + item[1].length
+        for (const char of item[2]) contentIndent += char === '\t' ? 4 - (contentIndent % 4) : 1
         listIndents.push(contentIndent)
         content = content.slice(item[0].length)
       }
