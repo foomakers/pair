@@ -180,9 +180,14 @@ function containsDetailsOutsideSpans(markdown) {
 function containsDetailsTag(markdown) {
   const listIndents = [0]
   let fence
+  let indentedCode = false
+  let previousLineEnd = 0
   let start = 0
   for (const { 0: line, index } of markdown.matchAll(/^[^\r\n]+/gm)) {
     if (!line.trim()) continue
+    const startsBlock =
+      previousLineEnd === 0 || /\r?\n[ \t]*\r?\n/.test(markdown.slice(previousLineEnd, index))
+    previousLineEnd = index + line.length
     const leading = /^[ \t]*/.exec(line)[0]
     let indent = 0
     for (const char of leading) indent += char === '\t' ? 4 - (indent % 4) : 1
@@ -193,7 +198,16 @@ function containsDetailsTag(markdown) {
     }
     while (indent < listIndents.at(-1)) listIndents.pop()
     let contentIndent = listIndents.at(-1)
-    if (indent > contentIndent + 3) continue
+    if (indent > contentIndent + 3) {
+      // Indented code can continue across blank lines but cannot interrupt a paragraph.
+      if (!fence && (indentedCode || startsBlock)) {
+        if (!indentedCode && containsDetailsOutsideSpans(markdown.slice(start, index))) return true
+        indentedCode = true
+        start = previousLineEnd
+      }
+      continue
+    }
+    indentedCode = false
 
     let content = line.slice(leading.length)
     if (!fence) {
