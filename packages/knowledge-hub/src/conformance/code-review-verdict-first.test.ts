@@ -93,6 +93,55 @@ describe('code-review-template — verdict-first reading budget (AC3, D22) (#228
   }
 })
 
+describe('code-review-template — reviewed flow evidence (#806 AC-3, AC-5)', () => {
+  it.each(TEMPLATE_VARIANTS)(
+    '%s places an optional, pinned comparison after the Verdict',
+    (_label, content) => {
+      const [, first, , second, evidence] = content.split(/^## (.+)$/m)
+      expect(first).toBe('Verdict')
+      expect(second).toBe('Flow evidence')
+      expect(evidence).toMatch(/\b(?:conditional|optional)\b/i)
+
+      const limits = content.match(/<!-- word-limits: (.*?) -->/s)?.[1]
+      expect(Number(limits?.match(/\bFlow evidence=(\d+)\b/)?.[1])).toBeGreaterThan(0)
+
+      const rows = evidence!.replace(/<!--[\s\S]*?-->/g, '').match(/^\|.*\|[ \t]*$/gm) ?? []
+      expect(rows).toHaveLength(3)
+      const [header, , comparison] = rows
+      for (const field of [
+        /criterion/i,
+        /decision|branch/i,
+        /expected/i,
+        /observed/i,
+        /result/i,
+        /sha|reviewedHead/i,
+        /source|diff|file|link/i,
+      ])
+        expect(header).toMatch(field)
+      expect(comparison).toMatch(/\bmatch\b/i)
+      expect(comparison).toMatch(/\bdivergence\b/i)
+      expect(comparison).toMatch(
+        /\b(?:full|40[- ](?:character|hex))\b[^|]*\b(?:sha|reviewedHead)\b/i,
+      )
+      expect(comparison).toMatch(/\b(?:pinned|permalink)\b/i)
+
+      expect(evidence).toMatch(
+        /\b(?:missing|absent)\b[^.,;\n]*\bplan\b|\bplan\b[^.,;\n]*\b(?:missing|absent)\b/i,
+      )
+      expect(evidence).toMatch(
+        /\b(?:missing|absent)\b[^.,;\n]*\brecap\b|\brecap\b[^.,;\n]*\b(?:missing|absent)\b/i,
+      )
+      expect(evidence).toMatch(/\bstale\b[^.,;\n]*\brecap\b|\brecap\b[^.,;\n]*\bstale\b/i)
+      expect(evidence).toMatch(
+        /\bcompare\b[^.]*\bcriterion\b[^.]*\b(?:pinned diff|diff permalink)\b/i,
+      )
+      expect(evidence).toMatch(
+        /\bintent\b[^.\n]*\b(?:recorded|documented)\b|\b(?:recorded|documented)\b[^.\n]*\bintent\b/i,
+      )
+    },
+  )
+})
+
 describe('code-review-template — seven verdict-first assessment sections (AC1) (#228)', () => {
   for (const [label, content] of TEMPLATE_VARIANTS) {
     for (const section of REQUIRED_SECTIONS) {
@@ -183,6 +232,23 @@ describe('review skill — review IS the native review body, no separate comment
       )
     })
   }
+})
+
+describe('review skill — finding comments reuse branch evidence (#806 AC-4)', () => {
+  it.each(REVIEW_VARIANTS)('$label follows the review publication decision', ({ content }) => {
+    const submission = content.slice(content.indexOf('### Step 5.3')).split('\n### ')[0]
+    expect(submission).toMatch(/\*\*Publication mode\*\* \(`with\.publication`/)
+
+    const comments = submission
+      .split('\n\n')
+      .find(paragraph => paragraph.startsWith('**Finding comments**'))
+      ?.replace(/\s+/g, ' ')
+    expect(comments, 'Step 5.3 has no Finding comments paragraph').toBeDefined()
+    expect(comments).toMatch(/only when[^.]*publication decision[^.]*(?:permits|allows)/i)
+    expect(comments).toMatch(/\bfinding ID\b/i)
+    expect(comments).toMatch(/reuse[^.]*exact[^.]*permalink[^.]*Flow evidence/i)
+    expect(comments).toMatch(/local-only[^.]*local report[^.]*(?:no|zero) public comments/i)
+  })
 })
 
 describe('how-to-11 — aligned to native-review-body verdict (AC2) (#228)', () => {
