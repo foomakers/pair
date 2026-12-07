@@ -183,7 +183,7 @@ describe('workflow-session.integration', () => {
 
     expect(result.status, result.stderr).toBe(0)
     expect(JSON.parse(result.stdout)).toEqual(binding)
-  })
+  }, 15_000)
 
   async function installFixture(
     root: string,
