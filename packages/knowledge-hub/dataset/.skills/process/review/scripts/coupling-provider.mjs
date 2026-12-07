@@ -182,13 +182,16 @@ function containsDetailsTag(markdown) {
   let fence
   let indentedCode = false
   let afterBlock = true
+  let paragraph = false
   let previousLineEnd = 0
   let start = 0
   for (const { 0: line, index } of markdown.matchAll(/^[^\r\n]+/gm)) {
     if (!line.trim()) continue
     const startsBlock =
       afterBlock || /\r?\n[ \t]*\r?\n/.test(markdown.slice(previousLineEnd, index))
+    const continuesParagraph = paragraph && !startsBlock
     afterBlock = false
+    paragraph = false
     previousLineEnd = index + line.length
     const leading = /^[ \t]*/.exec(line)[0]
     let indent = 0
@@ -227,7 +230,9 @@ function containsDetailsTag(markdown) {
     }
     const delimiter = /^(`{3,}|~{3,})([^\r\n]*)$/.exec(content)
     if (!delimiter) {
-      afterBlock = !fence && /^#{1,6}(?:[ \t]|$)/.test(content)
+      const setext = continuesParagraph && /^(?:=+|-+)[ \t]*$/.test(content)
+      afterBlock = !fence && (setext || /^#{1,6}(?:[ \t]|$)/.test(content))
+      paragraph = !fence && !afterBlock
       continue
     }
     const [, marker, info] = delimiter
