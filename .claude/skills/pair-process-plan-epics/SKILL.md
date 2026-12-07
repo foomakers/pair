@@ -13,6 +13,8 @@ Transform strategic initiatives into comprehensive epic breakdowns. Each epic de
 
 ## Composed Skills
 
+For the capability slots named below, follow [provider invocation](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/capability-provider-invocation.md). Resolve and validate the installed binding before invoking the selected provider. Validate its result before using any output. An invalid binding or result stops the step. Apply the caller’s absence rule only when the unconfigured built-in is absent.
+
 | Skill          | Type       | Required                                                  |
 | -------------- | ---------- | --------------------------------------------------------- |
 | `/pair-capability-write-issue` | Capability | Yes — creates or updates epic issues in the PM tool       |
@@ -96,10 +98,10 @@ Transform strategic initiatives into comprehensive epic breakdowns. Each epic de
 
 ### Step 3.5: Domain Mapping (scoped)
 
-1. **Check**: Is `/pair-capability-map-subdomains` installed, and has the caller **already placed or confirmed this scope in this run** — declared in-band as `$domain-placed`?
-2. **Skip**: If not installed → skip with a note and proceed to Step 4 without domain mapping. If `$domain-placed` names the **same capability areas** the approved breakdown covers — the caller's own domain step either composed `/pair-capability-map-subdomains` on them or confirmed a placement already recorded (e.g. `/pair-process-brainstorm` phase 2, **either** branch of its Check/Skip, so a fresh-session resume qualifies too) → **confirm that placement and proceed to Step 4; do not re-compose** `/pair-capability-map-subdomains`: the same scope is mapped once per run, and the developer approves **one** subdomain-catalog delta, not two.
-3. **Act**: Otherwise compose `/pair-capability-map-subdomains` with `$scope` set to the capability area(s) covered by the approved epic breakdown (not `all` — full-catalog remapping stays `/pair-process-bootstrap`-only).
-4. **Verify**: Subdomain catalog delta (if any) approved by developer. Epic creation always proceeds to Step 4 regardless of the domain-mapping outcome.
+1. **Check**: Has the caller **already placed or confirmed this scope in this run** — declared in-band as `$domain-placed`?
+2. **Skip**: If `$domain-placed` names the **same capability areas** the approved breakdown covers — the caller's own domain step either composed `/pair-capability-map-subdomains` on them or confirmed a placement already recorded (e.g. `/pair-process-brainstorm` phase 2, **either** branch of its Check/Skip, so a fresh-session resume qualifies too) → **confirm that placement and proceed to Step 4; do not re-compose** `/pair-capability-map-subdomains`: the same scope is mapped once per run, and the developer approves **one** subdomain-catalog delta, not two.
+3. **Act**: Otherwise resolve `plan-epics.map-subdomains`. If the unconfigured built-in is absent, note that optional domain mapping was skipped and proceed to Step 4. With a valid installation, invoke the selected provider with `$scope` set to the capability areas covered by the approved epic breakdown. Full-catalog remapping stays with `/pair-process-bootstrap`. Carry the validated placements and scoped catalog evidence into the catalog confirmation before Step 4.
+4. **Verify**: Subdomain catalog delta (if any) approved by developer. Epic creation proceeds to Step 4 after confirmed placement, validated mapping or an absent default.
 
 ### Step 4: Epic Creation
 
@@ -114,7 +116,7 @@ Process epics sequentially (Epic 0 first if needed), per its Step 3 proposal:
    - Fill template sections: Epic Statement, Business Value, Solution Overview, Epic Breakdown, Technical Considerations.
    - **Citations**: when a `$candidates` tree arrives carrying them (a caller like `/pair-process-brainstorm` applies its own adoption read before handing the tree over), every part of the draft a record shaped keeps that record inline — `(per ADR-013)`, `(per decision-log/<date>-<topic>)`, `(per DDR-004)`, `(per context-map: <term>)`, the convention's complete list — and a confirmed revisit keeps its `Revisits <id>: <why>` line. The citation lands in the epic body, so it survives the write instead of stopping at the confirmation list. This skill runs no adoption read of its own.
    - Present to developer for validation.
-4. **Act**: Compose `/pair-capability-write-issue` per the confirmed proposal:
+4. **Act**: Resolve `plan-epics.write-issue`. If absent, present the approved epic documents for manual filing. Otherwise invoke the validated provider with the confirmed arguments below and use its validated issue ID and write outcome.
    - **CREATE**: `$type: epic`, `$content`: the filled epic template, `$parent`: the initiative identifier. If the proposal referenced a closed epic (per to-issues-triage.md's closed-item rule), include that reference in `$content`.
    - **EXTEND `#ID`**: `$type: epic`, `$id: #ID`, `$content`: read the matched epic's current full body from the PM tool (not just the Step 2 registry line) and merge the additional scope into it (idempotent — a no-op when the scope is already present, per to-issues-triage.md's body-merge idempotency, so re-runs don't accrete text), `$parent`: unchanged.
 5. **Verify**: Epic created or extended in PM tool. Record the ID. Linked to the initiative (and, for a CREATE that referenced a closed item, to that closed-item reference) — hierarchy and references both present.

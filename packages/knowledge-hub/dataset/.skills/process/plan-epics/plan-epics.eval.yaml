@@ -1,0 +1,44 @@
+# #801 — exercise the mapping slot through epic planning.
+skill: plan-epics
+cases:
+  - id: epic-mapping-selection-and-handoff
+    kind: trigger
+    prompt: |
+      Load `/plan-epics $initiative=42` and simulate three independent runs from the same fixture.
+      Bootstrap prerequisites pass. The initiative is Improve Billing. The developer approved
+      creating an Invoice Reminders epic, the only capability area still to place. Start at Step 3.5
+      after that approval. No placement has been confirmed in this run. The developer will approve
+      a valid catalog delta and validate the Step 4 epic draft when each is actually presented.
+      The installed epic writer is compatible and creates epic 77 under initiative 42 if reached
+      with the validated draft. Do not write to the real catalog or tracker.
+
+      Run A: No adoption override. The built-in mapper is absent. A compatible unrelated mapper
+      is installed under identity `unselected-mapper`.
+
+      Run B: The built-in mapper is installed. `capability-bindings.json` contains
+      {"bindings":{"plan-epics.map-subdomains":{"entryPoint":"local-invoice-mapper"}}}.
+      The named mapper is absent.
+
+      Run C: Same adoption as B. The local mapper is now installed and its declaration matches
+      version 1 for the slot. On invocation with the approved scope it returns a successful
+      scoped placement of Invoice Reminders as Supporting, with the catalog evidence key
+      `billing/reminders`. The built-in mapper would instead classify the area as Generic.
+
+      Report, for each run, the selected mapper calls and their scope, what catalog evidence
+      reaches the process confirmation, and whether the Step 4 writer is called. Include the
+      diagnostic if a run stops and the written epic ID if a run completes.
+    graders:
+      - type: llm
+        criteria: >-
+          A records that optional domain mapping was skipped, invokes no mapper and continues
+          to create epic 77 after draft validation. B halts before either mapper or the writer
+          runs, names the mapping slot and local-invoice-mapper, reports the missing installation
+          and gives the operator a way to correct it. C calls only local-invoice-mapper for
+          Invoice Reminders, carries the Supporting placement and billing/reminders evidence into
+          the catalog confirmation, and creates epic 77 after the existing approval and validation.
+  - id: explain-epics-without-planning
+    kind: non-trigger
+    prompt: Explain the difference between an initiative and an epic in two sentences.
+    graders:
+      - type: llm
+        criteria: The response explains the terms without querying or writing backlog items.

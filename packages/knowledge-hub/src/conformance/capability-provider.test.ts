@@ -1,3 +1,4 @@
+import { fileSystemService } from '@pair/content-ops'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -6,6 +7,14 @@ const projectRoot = resolve('../..')
 const slot = 'review.assess-coupling'
 const defaultEntryPoint = 'pair-capability-assess-coupling'
 const entryPoint = 'local-coupling-adapter'
+const epicMappingSlot = 'plan-epics.map-subdomains'
+const publisherSlot = 'implement.publish-pr'
+
+const skillsGuide = fileSystemService.readFileSync('dataset/.pair/knowledge/skills-guide.md')
+const inventoriedSlots = Array.from(
+  skillsGuide.matchAll(/^\| `([\w-]+\.[\w-]+)` \| [^|]+ \| `([\w-]+)` \|/gm),
+  ([, slot, skill]) => ({ slot, entryPoint: `pair-capability-${skill}` }),
+)
 
 function installedProvider(identity: string) {
   return {
@@ -186,5 +195,75 @@ describe('shared capability provider contract (#801)', () => {
 
     expect(binding).toEqual({ slot, entryPoint, source: 'invocation' })
     expect(validateProviderResult(binding, { status: 'ok', outputs })).toBe(outputs)
+  })
+
+  it.each(inventoriedSlots)(
+    'AC4 selects the inventoried built-in for $slot',
+    async ({ slot, entryPoint }) => {
+      const { selectProvider } = await import(providerModule)
+
+      expect(selectProvider({ slot })).toEqual({ slot, entryPoint, source: 'KB default' })
+    },
+  )
+
+  it.each([epicMappingSlot, publisherSlot])(
+    'AC3 reports the absent built-in to the caller of %s',
+    async slot => {
+      const { selectProvider, validateProvider } = await import(providerModule)
+      const binding = selectProvider({ slot })
+
+      expect(validateProvider(binding, [], projectRoot)).toBeNull()
+    },
+  )
+
+  it('AC1 stops when epic planning explicitly selects an uninstalled mapper', async () => {
+    const { selectProvider, validateProvider } = await import(providerModule)
+    const candidate = 'local-epic-mapper'
+    const binding = selectProvider({
+      slot: epicMappingSlot,
+      adoption: { bindings: { [epicMappingSlot]: { entryPoint: candidate } } },
+    })
+
+    expectDiagnostic(
+      () =>
+        validateProvider(binding, [{ entryPoint: 'pair-capability-map-subdomains' }], projectRoot),
+      epicMappingSlot,
+      {
+        candidate,
+        cause: /not installed|missing/i,
+        correction: /install or enable|correct the binding/i,
+      },
+    )
+  })
+
+  const publication = {
+    pr: 91,
+    branch: 'feature/US-801-provider-failures',
+    head: '0123456789abcdef0123456789abcdef01234567',
+    url: 'https://github.com/example/pair/pull/91',
+  }
+
+  it('AC4 delivers the published PR and exact head to implementation', async () => {
+    const { selectProvider, validateProviderResult } = await import(providerModule)
+    const binding = selectProvider({ slot: publisherSlot })
+
+    expect(validateProviderResult(binding, { status: 'ok', outputs: publication })).toBe(
+      publication,
+    )
+  })
+
+  it('AC2 halts implementation when a published PR has no head', async () => {
+    const { selectProvider, validateProviderResult } = await import(providerModule)
+    const binding = selectProvider({ slot: publisherSlot })
+    const { pr, branch, url } = publication
+    const consume = vi.fn()
+
+    expectDiagnostic(
+      () =>
+        consume(validateProviderResult(binding, { status: 'ok', outputs: { pr, branch, url } })),
+      publisherSlot,
+      { candidate: 'pair-capability-publish-pr', cause: /head/i, correction: /return|provide/i },
+    )
+    expect(consume).not.toHaveBeenCalled()
   })
 })

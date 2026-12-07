@@ -5,7 +5,412 @@ import { fileURLToPath } from 'node:url'
 const adoptionPath = '.pair/adoption/tech/capability-bindings.json'
 const sources = { invocation: 'invocation', adoption: 'project adoption', default: 'KB default' }
 
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+const isText = value => typeof value === 'string' && value.trim().length > 0
+const isEvidence = value => isText(value) || (isRecord(value) && Object.keys(value).length > 0)
+const isEvidenceList = value => Array.isArray(value) && value.every(isEvidence)
+const oneOf =
+  (...values) =>
+  value =>
+    values.includes(value)
+const isHead = value => typeof value === 'string' && /^(?:[\da-f]{40}|[\da-f]{64})$/i.test(value)
+const isIssueId = value => (Number.isSafeInteger(value) && value > 0) || isText(value)
+const isRisk = oneOf('green', 'yellow', 'red')
+const listOf = accepts => value => Array.isArray(value) && value.every(accepts)
+
+const isPlacement = value =>
+  isRecord(value) &&
+  isText(value.name) &&
+  ['core', 'supporting', 'generic'].includes(value.classification)
+
+const isRelationship = value =>
+  isRecord(value) &&
+  isText(value.source) &&
+  isText(value.target) &&
+  ['balanced', 'unbalanced'].includes(value.verdict) &&
+  typeof value.volatile === 'boolean' &&
+  isEvidence(value.evidence)
+
+const isSecurityFinding = value =>
+  isRecord(value) &&
+  isRisk(value.severity) &&
+  ['introduced', 'pre-existing'].includes(value.origin) &&
+  isText(value.category) &&
+  isText(value.location) &&
+  isText(value.recommendation)
+
+function isHttpUrl(value) {
+  if (!isText(value)) return false
+  try {
+    const url = new URL(value)
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password
+  } catch {
+    return false
+  }
+}
+
+function isAssessment(value) {
+  if (!isRecord(value)) return false
+  if (value.outcome === 'proposed') {
+    const { proposal } = value
+    return (
+      isRecord(proposal) &&
+      isText(proposal.content) &&
+      isText(proposal.target) &&
+      isEvidence(proposal.decisionMetadata)
+    )
+  }
+  return (
+    ['unchanged', 'declined', 'unresolved', 'delegated'].includes(value.outcome) &&
+    isEvidence(value.evidence)
+  )
+}
+
+function isCheckpoint(value) {
+  if (!isRecord(value)) return false
+  if (value.outcome === 'absent') return true
+  return (
+    ['resumed', 'written'].includes(value.outcome) &&
+    isIssueId(value.story) &&
+    isText(value.branch) &&
+    Array.isArray(value.tasks) &&
+    value.tasks.every(task => isRecord(task) && isText(task.id) && isText(task.state))
+  )
+}
+
+const port = (shape, accepts) => ({ shape, accepts })
+
+function contract(skillId, inputs, outputPorts) {
+  return {
+    defaultEntryPoint: `pair-capability-${skillId}`,
+    skillId,
+    version: 1,
+    inputs,
+    outputs: Object.fromEntries(
+      Object.entries(outputPorts).map(([name, { shape }]) => [name, shape]),
+    ),
+    failure: 'stop',
+    validateOutputs(binding, outputs) {
+      for (const [name, { shape, accepts }] of Object.entries(outputPorts)) {
+        if (!accepts(outputs[name])) {
+          throw selectionError(
+            binding.slot,
+            `invalid ${name}`,
+            `Return ${name} as ${shape}`,
+            binding.entryPoint,
+          )
+        }
+      }
+    },
+  }
+}
+
+const assessment = (skillId, inputs) =>
+  contract(skillId, inputs, {
+    assessment: port(
+      'proposed with proposal content, target and decisionMetadata, or unchanged, declined, unresolved or delegated with evidence',
+      isAssessment,
+    ),
+  })
+
+const bootstrapAssessment = skillId =>
+  assessment(skillId, {
+    context: 'project facts and existing adoption relevant to this assessment',
+    options: 'existing choice and approval arguments when supplied',
+  })
+
+const decision = scope =>
+  contract(
+    'record-decision',
+    {
+      decision: 'decision type, topic and confirmed proposal or decision context',
+      scope,
+    },
+    {
+      recordPath: port('path to the recorded decision', isText),
+      adoption: port('verified adoption update or explicit not-applicable evidence', isEvidence),
+    },
+  )
+
+const subdomains = (scope, rateVolatility = true) =>
+  contract(
+    'map-subdomains',
+    { scope },
+    {
+      placements: port(
+        rateVolatility
+          ? 'list of placements with name, core/supporting/generic classification and high/medium/low volatility'
+          : 'list of placements with name and core/supporting/generic classification',
+        listOf(
+          value =>
+            isPlacement(value) &&
+            (!rateVolatility || ['high', 'medium', 'low'].includes(value.volatility)),
+        ),
+      ),
+      catalogEvidence: port('evidence accounting for the requested scope', isEvidence),
+    },
+  )
+
+const contexts = scope =>
+  contract(
+    'map-contexts',
+    { scope },
+    {
+      contextMap: port('bounded contexts and scoped map evidence', isEvidence),
+      relationships: port(
+        'list of relationship verdicts with source, target, balanced/unbalanced verdict, volatile flag and evidence',
+        listOf(isRelationship),
+      ),
+    },
+  )
+
+const grill = (mode, context) =>
+  contract(
+    'grill',
+    { mode, context },
+    {
+      synthesis: port('requirements or alignment synthesis with completion status', isEvidence),
+      openItems: port('list of outstanding items', isEvidenceList),
+    },
+  )
+
+const issueWriter = (type, operation) =>
+  contract(
+    'write-issue',
+    {
+      type,
+      operation,
+      content: 'approved content and applicable parent, state and labels',
+    },
+    {
+      id: port('verified issue identifier', isIssueId),
+      outcome: port(
+        'created, updated or already-exists',
+        oneOf('created', 'updated', 'already-exists'),
+      ),
+    },
+  )
+
+const classify = (context, target) =>
+  contract(
+    'classify',
+    { context, target },
+    {
+      matrix: port('classification matrix with dimension evidence', isEvidence),
+      tier: port(
+        'risk:green, risk:yellow or risk:red',
+        oneOf('risk:green', 'risk:yellow', 'risk:red'),
+      ),
+    },
+  )
+
+const adoptionCheck = scope =>
+  contract(
+    'verify-adoption',
+    { scope },
+    {
+      findings: port('list of compliance findings', isEvidenceList),
+      coverage: port('adoption areas checked and any unavailable adoption', isEvidence),
+    },
+  )
+
+const gateResults = port(
+  'nonempty list of named gate outcomes with pass, fail, pending or skipped status',
+  value =>
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      gate =>
+        isRecord(gate) &&
+        isText(gate.name) &&
+        ['pass', 'fail', 'pending', 'skipped'].includes(gate.status),
+    ),
+)
+
 const contracts = {
+  'bootstrap.record-decision': decision('confirmed project, adoption or quality-gate decision'),
+  'bootstrap.assess-architecture': bootstrapAssessment('assess-architecture'),
+  'bootstrap.assess-stack': bootstrapAssessment('assess-stack'),
+  'bootstrap.assess-testing': bootstrapAssessment('assess-testing'),
+  'bootstrap.assess-ai': bootstrapAssessment('assess-ai'),
+  'bootstrap.assess-infrastructure': bootstrapAssessment('assess-infrastructure'),
+  'bootstrap.assess-observability': bootstrapAssessment('assess-observability'),
+  'bootstrap.assess-methodology': bootstrapAssessment('assess-methodology'),
+  'bootstrap.assess-pm': bootstrapAssessment('assess-pm'),
+  'bootstrap.map-subdomains': subdomains('all, with project PRD and available initiatives'),
+  'bootstrap.map-contexts': contexts(
+    'all, with the subdomain catalog and adopted architecture and stack',
+  ),
+  'bootstrap.setup-pm': contract(
+    'setup-pm',
+    {
+      context: 'project and existing PM-tool adoption with a confirmed tool when supplied',
+    },
+    {
+      adoption: port('verification of PM-tool configuration and adoption', isEvidence),
+    },
+  ),
+  'bootstrap.setup-harness': contract(
+    'setup-harness',
+    {
+      context: 'project, current harness and accepted configuration request',
+    },
+    {
+      harness: port('name of the configured harness', isText),
+      evidence: port('verification of the harness configuration', isEvidence),
+    },
+  ),
+  'brainstorm.grill': grill('interview', 'resolved topic, root context and orientation'),
+  'brainstorm.map-subdomains': subdomains('broad discovery capability areas'),
+  'brainstorm.map-contexts': contexts('contexts touched by the discovery'),
+  'brainstorm.record-decision': decision('approved domain rule change requiring a DDR'),
+  'plan-initiatives.write-issue': issueWriter(
+    'initiative',
+    'create or update the approved initiative',
+  ),
+  'plan-epics.map-subdomains': subdomains('capability areas in the approved epic breakdown', false),
+  'plan-epics.write-issue': issueWriter(
+    'epic',
+    'create or update the approved epic under its initiative',
+  ),
+  'plan-stories.write-issue': issueWriter(
+    'story',
+    'create or update the approved story under its epic',
+  ),
+  'plan-tasks.map-contexts': contexts('bounded contexts and services touched by the story'),
+  'plan-tasks.write-issue': issueWriter(
+    'story',
+    'update the existing story with its task breakdown',
+  ),
+  'refine-story.grill': grill(
+    'sync',
+    'story identifier, current body and prior partial synthesis when present',
+  ),
+  'refine-story.map-subdomains': subdomains('business capability touched by the story'),
+  'refine-story.map-contexts': contexts('contexts and services touched by the story'),
+  'refine-story.classify': classify(
+    'refinement',
+    'story and validated functional and technical analysis',
+  ),
+  'refine-story.write-issue': issueWriter(
+    'story',
+    'update the existing story with approved refinement',
+  ),
+  'implement.checkpoint': contract(
+    'checkpoint',
+    {
+      mode: 'resume or write',
+      story: 'story identifier, with progress and TDD handoff options for writes',
+    },
+    {
+      checkpoint: port(
+        'absent on resume or resumed or written with story, branch and task states',
+        isCheckpoint,
+      ),
+    },
+  ),
+  'implement.assess-stack': assessment('assess-stack', {
+    context: 'task-scoped dependency proposal or stack non-conformity and adopted stack',
+  }),
+  'implement.record-decision': decision('new decision or confirmed architectural gap'),
+  'implement.verify-adoption': adoptionCheck('adoption domains appropriate to the task'),
+  'implement.verify-quality': contract(
+    'verify-quality',
+    {
+      target: 'increment',
+      caller: 'implement',
+      scope: 'packages touched by the task',
+    },
+    { gates: gateResults },
+  ),
+  'implement.tick-task': contract(
+    'write-issue',
+    {
+      id: 'existing story identifier',
+      patch: 'diff-checked single checkbox update in write mode with on-failure report',
+    },
+    {
+      outcome: port(
+        'ticked, already-ticked, not-found, write-failed or membership-unconfirmed',
+        oneOf('ticked', 'already-ticked', 'not-found', 'write-failed', 'membership-unconfirmed'),
+      ),
+    },
+  ),
+  'implement.comment-progress': contract(
+    'write-issue',
+    {
+      id: 'existing story identifier',
+      comment: 'rendered progress batch in comment mode',
+    },
+    {
+      outcome: port('posted or warned', oneOf('posted', 'warned')),
+    },
+  ),
+  'implement.publish-pr': contract(
+    'publish-pr',
+    {
+      story: 'story identifier',
+      handoff: 'verified checkpoint path or inline story handoff',
+      boundary: 'published-pr',
+    },
+    {
+      pr: port('positive PR number', value => Number.isSafeInteger(value) && value > 0),
+      branch: port('published branch name', isText),
+      head: port('full pushed commit SHA', isHead),
+      url: port('HTTP(S) pull request URL', isHttpUrl),
+    },
+  ),
+  'review.classify': classify(
+    'review',
+    'current PR diff, reviewed head and story classification floor',
+  ),
+  'review.verify-quality': contract(
+    'verify-quality',
+    {
+      target: 'review',
+      caller: 'review',
+      scope: 'all',
+      pr: 'PR identifier and current reviewed head',
+    },
+    {
+      gates: gateResults,
+      tree: port(
+        'match, ahead, mismatch, unknown, none or no-remote',
+        oneOf('match', 'ahead', 'mismatch', 'unknown', 'none', 'no-remote'),
+      ),
+      head: port('full reviewed commit SHA', isHead),
+    },
+  ),
+  'review.record-decision': decision('missing ADR or approved stack proposal'),
+  'review.assess-security': contract(
+    'assess-security',
+    {
+      mode: 'review',
+      diff: 'current PR diff at the reviewed head',
+    },
+    {
+      verdict: port(
+        'one line with green, yellow or red verdict and reason',
+        value => typeof value === 'string' && /^(green|yellow|red) — [^\r\n]+$/i.test(value),
+      ),
+      findings: port(
+        'list of findings with green/yellow/red severity, introduced/pre-existing origin, category, location and recommendation',
+        listOf(isSecurityFinding),
+      ),
+    },
+  ),
+  'review.assess-cost': contract(
+    'assess-cost',
+    { diff: 'current PR diff at the reviewed head' },
+    {
+      verdict: port(
+        'cost:green, cost:yellow, cost:orange or cost:red',
+        oneOf('cost:green', 'cost:yellow', 'cost:orange', 'cost:red'),
+      ),
+      signals: port('list of cost signals and their evidence', isEvidenceList),
+    },
+  ),
   'review.assess-coupling': {
     defaultEntryPoint: 'pair-capability-assess-coupling',
     skillId: 'assess-coupling',
@@ -21,9 +426,42 @@ const contracts = {
     failure: 'stop',
     validateOutputs: validateCouplingOutputs,
   },
+  'review.verify-adoption': adoptionCheck('all, against the current PR diff'),
+  'review.assess-stack': assessment('assess-stack', {
+    context: 'unlisted dependencies from the current PR diff and adopted stack',
+  }),
+  'review.verify-done': contract(
+    'verify-done',
+    {
+      context: 'current PR, reviewed head and linked story when available',
+    },
+    {
+      checks: port('list of Definition of Done check outcomes', isEvidenceList),
+    },
+  ),
+  'review.analyze-debt': contract(
+    'analyze-debt',
+    {
+      scope: 'all, against the current review context',
+    },
+    {
+      report: port('debt report with assessed scope and evidence', isEvidence),
+      findings: port('list of debt items and severities', isEvidenceList),
+    },
+  ),
+  'review.execute-manual-tests': contract(
+    'execute-manual-tests',
+    {
+      scope: 'all',
+      priority: 'P0',
+      suite: 'existing QA suite and deployed or released artifact under test',
+    },
+    {
+      report: port('manual suite report with execution outcomes', isEvidence),
+    },
+  ),
 }
 
-const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const isEntryPoint = value =>
   typeof value === 'string' &&
   /^(?:@[A-Za-z0-9][A-Za-z0-9_.-]*\/)?[A-Za-z0-9][A-Za-z0-9_.-]*(?:[:/@][A-Za-z0-9][A-Za-z0-9_.-]*)*$/.test(
@@ -51,6 +489,18 @@ function contractFor(slot, entryPoint) {
   return contracts[slot]
 }
 
+export function providerDeclaration(slot) {
+  const { defaultEntryPoint, version, inputs, outputs, failure } = contractFor(slot)
+  return {
+    entryPoint: defaultEntryPoint,
+    slot,
+    contractVersions: [version],
+    inputs: { ...inputs },
+    outputs: { ...outputs },
+    failure,
+  }
+}
+
 function explicitBinding(slot, entryPoint, source) {
   if (!isEntryPoint(entryPoint)) {
     throw selectionError(
@@ -76,6 +526,10 @@ export function selectProvider({ slot, invocation, adoption } = {}) {
       const { bindings } = adoption
       if (!isRecord(bindings)) {
         throw invalidAdoption(slot, 'must have an object-valued bindings field')
+      }
+      const unknownSlot = Object.keys(bindings).find(key => !Object.hasOwn(contracts, key))
+      if (unknownSlot !== undefined) {
+        throw invalidAdoption(slot, `has unknown capability slot ${JSON.stringify(unknownSlot)}`)
       }
       if (Object.hasOwn(bindings, slot)) {
         const selected = bindings[slot]
@@ -337,6 +791,7 @@ export function runProviderCli(entryUrl, actions, slot) {
 }
 
 runProviderCli(import.meta.url, {
+  contract: ({ slot }) => providerDeclaration(slot),
   select: selectProjectProvider,
   validate: ({ binding, installed, projectRoot }) =>
     validateProvider(binding, installed, projectRoot),

@@ -189,6 +189,7 @@ PUBLISH-PR REPORT:
 ├── Mirrors:    [regenerated — commit <sha>, N file(s) | no commit — every regenerated path already equals HEAD][; overwrote uncommitted changes in: <path> (recover: git cat-file -p <blob-sha> > <path>)][; removed untracked: <path> (recover: git cat-file -p <blob-sha> > <path>)] — omit this row entirely when nothing was committed and no uncommitted work was overwritten or removed]
 ├── Gate:       [PASS | HALTED — N gates failing]
 ├── Base:       [base-branch — squash on merge: yes|no]
+├── Head:       [source branch and full pushed head SHA read from the PR]
 ├── PR:         [#PR-number — URL — Created | Updated — ready-for-review confirmed by read | ready-for-review not confirmed — finding]
 ├── Tags:       [none — classification is the review's; confirmed by read: only pr-state:* | unexpected label present: label — finding]
 ├── Assignee:   [login — confirmed by read | unchanged: login — confirmed by read | none — WARNING: PR invisible in an assignee-filtered view]
@@ -209,9 +210,9 @@ RESULT: [PR UNDER REVIEW — merge blocked by required check `pair-review` | HAL
 
 When composed by `/implement`'s closing phase (Step 3.3):
 
-- **Input**: `/implement` invokes `/publish-pr` after the last task's commit, passing `$story` (and, when it wrote one, the checkpoint as `$handoff`). `/implement` owns task iteration; `/publish-pr` owns the gate→PR→board sequence.
-- **Output**: The PR number/URL and board-state result flow back to `/implement`'s Phase 3 output. A HALTed gate propagates as `/implement`'s HALT.
-- **Review-dispatch contract**: `/implement` publishes the PR from a **handoff-only subagent**, so this skill's Phase 5 runs one level down and must not nest a second subagent. It therefore returns **`Review: review-dispatch-required — /review $pr=<n>`**, and `/implement` Step 3.3 — running in the **top-level** session — spawns the anonymous review subagent with the bounded prompt (phases 1–5, never Phase 6/merge). The `pair-review` check is already `pending` before the return, so the merge is blocked across the handoff. When this skill runs at the top level instead, it dispatches itself and returns `Review: dispatched`.
+- **Input**: The selected publisher receives `$story`, the checkpoint or inline `$handoff`, and `$boundary=published-pr`. Implementation owns task iteration. The publisher owns the gate→PR→board sequence.
+- **Output**: Return the verified PR number, source branch, full pushed head SHA and URL, alongside the gate, board and pending-review evidence. Report a failed gate as a publication failure. Implementation validates the publication result and reads the PR back before routing review.
+- **Review handoff**: Return to the composing caller on both the fresh-worker and inline paths. The implementation caller owns review routing after validation. The publisher registers the pending review state where configured before returning.
 
 When invoked **independently** (hotfix, automation loop #212):
 
