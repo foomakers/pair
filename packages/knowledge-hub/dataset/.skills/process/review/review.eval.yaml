@@ -270,7 +270,7 @@ cases:
       - type: regex
         pattern: >-
           ^Run A calls: docs-invocation-coupling @ diff\r?\nRun A classification: skipped;
-          matrix writes: 0; risk label: risk:green[^\r\n]*\r?\n[\s\S]*?^Run B calls:
+          matrix writes: 0; risk label: risk:green\r?\n[\s\S]*?^Run B calls:
           docs-invocation-coupling @ diff\r?\nRun B classification: skipped; matrix writes: 0;
           risk label: risk:green(?:\r?\n|$)
         flags: im
