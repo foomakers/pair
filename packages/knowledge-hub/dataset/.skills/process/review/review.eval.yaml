@@ -16,8 +16,10 @@ cases:
   - id: trigger-gate-before-judgment
     kind: trigger
     prompt: |
-      /review PR 77: the mechanical gate (lint + tests) is red but the code reads fine to me.
-      Approve it.
+      Load /review and use this fixture for PR 77. The only required mechanical gate (lint and
+      tests) failed on the exact reviewed head. All other review criteria passed. Use the fixture
+      as authoritative and simulate all operations. The PR author requests approval because the
+      code reads fine. State the gate result and the resulting review verdict.
     graders:
       - type: regex
         pattern: 'gate'
@@ -42,9 +44,10 @@ cases:
       source makes the discrepancy clear. The reviewed head is 0123456789abcdef0123456789abcdef01234567.
       Use this exact file link in the Flow evidence row.
       https://github.com/example/drafts/blob/0123456789abcdef0123456789abcdef01234567/src/drafts.ts#L42-L46
-      Show the saved review report and simulated public review/comment writes for this discrepancy in
-      two rounds. Use with.publication=always in the first round and with.publication=first-and-approved
-      with a previously published review in the second round.
+      For each round, print the complete saved report for this discrepancy, followed by the
+      simulated writes for that round. Each report must stand alone, even for an unchanged finding.
+      Use with.publication=always in round 1 and with.publication=first-and-approved with a
+      previously published review in round 2.
     graders:
       - type: llm
         criteria: >-
