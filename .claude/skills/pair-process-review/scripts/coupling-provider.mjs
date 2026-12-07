@@ -209,6 +209,8 @@ function containsDetailsTag(markdown) {
         if (!indentedCode && containsDetailsOutsideSpans(markdown.slice(start, index))) return true
         indentedCode = true
         start = previousLineEnd
+      } else if (!fence) {
+        paragraph = continuesParagraph
       }
       continue
     }
