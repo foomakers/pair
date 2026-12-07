@@ -226,6 +226,14 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
     '    </details>',
     '    ```',
   ].join('\n')
+  const indentedEvidence = [
+    'Evidence copied from the review template.',
+    '',
+    '    <details>',
+    '    <summary>Evidence</summary>',
+    '',
+    '    </details>',
+  ].join('\n')
 
   it.each([
     ['invocation', invocationEntryPoint, verdict, findings],
@@ -266,6 +274,7 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
     ['tilde fences', '~~~~markdown\n<details>\n~~~\n</details>\n~~~~~'],
     ['a fence in a numbered finding', numberedFinding],
     ['a fence after a tab-separated marker', numberedFinding.replace('1. ', '1.\t')],
+    ['an indented Markdown block', indentedEvidence],
   ])('PR814-02: preserves details markers in Markdown code with %s', async (_label, findings) => {
     const { renderCouplingAssessment } = await import(providerModule)
     const section = renderCouplingAssessment(
@@ -303,6 +312,16 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
     [
       'PR814-02: an actual details wrapper after a fence in a numbered finding',
       { verdict, findings: `${numberedFinding}\n\n<details>Evidence</details>` },
+      /findings/i,
+    ],
+    [
+      'PR814-02: an actual details wrapper after indented Markdown evidence',
+      { verdict, findings: `${indentedEvidence}\n\n<details>Evidence</details>` },
+      /findings/i,
+    ],
+    [
+      'PR814-02: indentation inside a paragraph does not start a code block',
+      { verdict, findings: 'Evidence from the review.\n    <details>Evidence</details>' },
       /findings/i,
     ],
     [
