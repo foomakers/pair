@@ -181,12 +181,14 @@ function containsDetailsTag(markdown) {
   const listIndents = [0]
   let fence
   let indentedCode = false
+  let afterBlock = true
   let previousLineEnd = 0
   let start = 0
   for (const { 0: line, index } of markdown.matchAll(/^[^\r\n]+/gm)) {
     if (!line.trim()) continue
     const startsBlock =
-      previousLineEnd === 0 || /\r?\n[ \t]*\r?\n/.test(markdown.slice(previousLineEnd, index))
+      afterBlock || /\r?\n[ \t]*\r?\n/.test(markdown.slice(previousLineEnd, index))
+    afterBlock = false
     previousLineEnd = index + line.length
     const leading = /^[ \t]*/.exec(line)[0]
     let indent = 0
@@ -210,6 +212,10 @@ function containsDetailsTag(markdown) {
     indentedCode = false
 
     let content = line.slice(leading.length)
+    if (!fence && /^([*_-])(?:[ \t]*\1){2,}[ \t]*$/.test(content)) {
+      afterBlock = true
+      continue
+    }
     if (!fence) {
       const item = /^([-+*]|\d{1,9}[.)])([ \t]{1,4})(?=\S)/.exec(content)
       if (item) {
@@ -220,7 +226,10 @@ function containsDetailsTag(markdown) {
       }
     }
     const delimiter = /^(`{3,}|~{3,})([^\r\n]*)$/.exec(content)
-    if (!delimiter) continue
+    if (!delimiter) {
+      afterBlock = !fence && /^#{1,6}(?:[ \t]|$)/.test(content)
+      continue
+    }
     const [, marker, info] = delimiter
     if (fence) {
       if (
@@ -229,6 +238,7 @@ function containsDetailsTag(markdown) {
         /^[ \t]*$/.test(info)
       ) {
         fence = undefined
+        afterBlock = true
         start = index + line.length
       }
     } else if (marker[0] === '~' || !info.includes('`')) {
