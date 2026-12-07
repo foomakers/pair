@@ -265,6 +265,7 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
     ['backtick fences', '```markdown\n<details>\n\nExample\n\n</details>\n```'],
     ['tilde fences', '~~~~markdown\n<details>\n~~~\n</details>\n~~~~~'],
     ['a fence in a numbered finding', numberedFinding],
+    ['a fence after a tab-separated marker', numberedFinding.replace('1. ', '1.\t')],
   ])('PR814-02: preserves details markers in Markdown code with %s', async (_label, findings) => {
     const { renderCouplingAssessment } = await import(providerModule)
     const section = renderCouplingAssessment(
