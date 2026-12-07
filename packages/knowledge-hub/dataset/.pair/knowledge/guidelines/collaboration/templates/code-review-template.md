@@ -4,7 +4,7 @@
 
 > **Verdict-first (D22, R6.6).** This is the **native GitHub review body** submitted with the review action (Approve / Request Changes / Comment) — **not a separate PR comment** (decision Q5). An independent reviewer agent, or a self-authored PR where GitHub blocks self-approval, delivers this **same body** via a PR comment instead (`.claude/agents/pair-reviewer.md`, review Step 5.3); only the delivery event differs. The top (classification tags, tier, cost class, 1-line verdict) reads in **~30 seconds**; every assessment is a 1-line verdict with the breakdown collapsed in `<details>`, so the 30-second reading budget needs no `<details>` opened.
 >
-> **Not assessed is explicit.** When the backing capability is missing or failed (`/assess-security`, `/assess-cost`, `/assess-coupling`), the section verdict reads **not assessed** — never silently omitted.
+> **Not assessed is explicit.** When `/assess-security` or `/assess-cost` is missing or failed, or the KB default coupling provider is absent, the section verdict reads **not assessed**.
 
 ## Verdict
 
@@ -15,7 +15,7 @@
 <!-- Open-findings count: the one number a merger needs above the fold (PR #388: ticked, past-tense items under "Remaining Minor" read as pending work). State it explicitly; title a section by what its items ARE (`Minor — closed`). The `- [ ]` boxes in the first-review comment are the findings AS RAISED, ticked off in the remediation report, not in place: an unticked box upstream is history, not an open item. Say so when the count is zero. -->
 > **Open findings: <N>.** <When 0: every finding is resolved; nothing on this PR is waiting on anyone.>
 
-<!-- Unassessed-chip fallback: the chip is NEVER dropped — the verdict line always carries both `risk:` and `cost:` and stays scannable. `cost:n/a` renders when `/assess-cost` is absent (single-source dimension). `risk:n/a` renders ONLY when `/classify` is entirely absent (no matrix, skill Step 1.5); a single unassessed dimension (Security relevance, or Coupling until #263) is EXCLUDED from `max(assessed)` (§3.1 / D21), not propagated, so the risk chip still shows the max of the others. `n/a` is a rendering placeholder, never a tag value (no `cost:not assessed` / `risk:not assessed` tag is emitted). -->
+<!-- Unassessed-chip fallback: the chip is NEVER dropped — the verdict line always carries both `risk:` and `cost:` and stays scannable. `cost:n/a` renders when `/assess-cost` is absent (single-source dimension). `risk:n/a` renders ONLY when `/classify` is entirely absent (no matrix, skill Step 1.5); a single unassessed dimension (Security relevance or Coupling balance) is EXCLUDED from `max(assessed)` (§3.1 / D21), not propagated, so the risk chip still shows the max of the others. `n/a` is a rendering placeholder, never a tag value (no `cost:not assessed` / `risk:not assessed` tag is emitted). -->
 
 <!-- Classification-changed drift note: include ONLY when the review-time tier/cost differs from the refinement-time classification. Raise-only (quality-model §3.2 / D17): never a silent downgrade. Omit when unchanged. -->
 > **Classification changed:** `risk:<from>` → `risk:<to>` — [one-line reason]
@@ -31,7 +31,7 @@
 | Change/diff risk            | [color] | [diff footprint]           | [note]            |
 | Business impact             | [color] | [subdomain class \| Overrides: business-impact.trivial-diff] | [note]            |
 | Security relevance          | [color] | `/assess-security`         | [raise-only, D17] |
-| Coupling balance            | [color] | `/assess-coupling`         | [not assessed until #263] |
+| Coupling balance            | [color or not assessed] | [review coupling verdict] | [raise-only, D17] |
 
 Tier = max(assessed). Cost = highest detected signal. Review value is a **floor** (D17): confirm or raise, never lower.
 
@@ -132,12 +132,17 @@ From `/assess-cost` on the diff. A **red** cost class surfaces a **blocking huma
 
 ### Architecture (Coupling)
 
-**Verdict:** [green | yellow | red | not assessed] — [one-line balance verdict]
+**Verdict:** [balanced | tolerable | significant | critical] — [one-line reason]
+
+<!-- If the KB default provider is absent, use “**Verdict:** not assessed” and omit Details. -->
 
 <details>
 <summary>Details</summary>
 
-- Integration strength / socio-technical distance / volatility on the touched integrations; from `/assess-coupling` (`$scope: diff`). Capability absent (until #263) → not assessed.
+- **Provider:** `[winning installed entry-point identity]`
+- **Source:** [invocation | project adoption | KB default]
+
+[Findings on the touched integrations with strength, socio-technical distance and volatility evidence. Empty for a balanced result with no findings.]
 
 </details>
 

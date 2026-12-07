@@ -1,0 +1,14 @@
+{
+  "entryPoint": "pair-capability-assess-coupling",
+  "slot": "review.assess-coupling",
+  "contractVersions": [1],
+  "inputs": {
+    "scope": "literal diff",
+    "diff": "current PR diff and access to both ends of touched integrations"
+  },
+  "outputs": {
+    "verdict": "one line with balance severity and reason",
+    "findings": "collapsed details with evidence for all three dimensions"
+  },
+  "failure": "stop"
+}

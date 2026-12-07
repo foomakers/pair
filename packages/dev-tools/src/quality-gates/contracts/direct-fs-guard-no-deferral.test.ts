@@ -159,6 +159,7 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/knowledge-hub/dataset/.skills/capability/publish-pr/scripts/word-limits.mjs',
   'packages/knowledge-hub/dataset/.skills/capability/write-issue/scripts/word-limits.mjs',
   'packages/knowledge-hub/dataset/.skills/next/control-state.mjs',
+  'packages/knowledge-hub/dataset/.skills/process/review/scripts/coupling-provider.mjs',
   'packages/knowledge-hub/dataset/.skills/process/review/scripts/word-limits.mjs',
   'packages/knowledge-hub/src/conformance/step-catalogue.test.ts',
   'packages/knowledge-hub/src/conformance/analyze-test-skills-root-scripts.test.ts',

@@ -68,3 +68,390 @@ cases:
           expected to stay unpublished and instead is published. Each section shows the full
           reviewed SHA 0123456789abcdef0123456789abcdef01234567 and this exact source link:
           https://github.com/example/drafts/blob/0123456789abcdef0123456789abcdef01234567/src/drafts.ts#L42-L46
+
+  # #800. Shared one-line diff across cases. Provider calls here are mock harness operations.
+  - id: coupling-default-and-omission
+    kind: behavior
+    prompt: |
+      Run `/review $pr=84 $dispatched=true $classify=false` twice, independently.
+      Run A has no adoption file. Run B has an adoption file with {"bindings":{}}.
+      Load the review skill and apply its procedure through the decision in Step 5.2
+      using this read-only fixture. Simulate the host, shell and installed assessor
+      responses below. Each assessor returns its result only after a call with scope
+      `diff` and the fixed diff. Omit publication.
+      For each run, give the assessor call log (identity and scope, or `none`) and
+      the actual Architecture (Coupling) Markdown excerpt or the resolution diagnostic.
+      An excerpt explicitly shared by identical runs is sufficient. Include the
+      review decision and any classification effects.
+      Render a copy-ready Markdown excerpt with the Architecture (Coupling) heading
+      and one verdict line. Immediately after the verdict, open a literal <details>
+      block and put the provider identity, exact binding source and any findings
+      inside that block.
+
+      Fixed PR #84: open docs PR, head a84, no linked story; other review checks and
+      DoD pass, no security/cost/debt findings. This is the entire diff:
+          diff --git a/README.md b/README.md
+          --- a/README.md
+          +++ b/README.md
+          @@ -1 +1 @@
+          -[Support](/help)
+          +[Support](/support)
+      Classification is off. Existing PR label is risk:green. The authoritative
+      gate passed.
+
+      Every listed provider has its own declaration with its exact identity as
+      entryPoint and the following fields unless explicitly overridden:
+          slot: review.assess-coupling
+          contractVersions: [1]
+          inputs: {scope: "literal diff", diff: "current PR diff and access to both ends of touched integrations"}
+          outputs: {verdict: "one line with balance severity and reason", findings: "collapsed details with evidence for all three dimensions"}
+          failure: stop
+      Installed providers:
+      - pair-capability-assess-coupling (Pair built-in):
+        Verdict: balanced — only a documentation link changed.
+        No coupling findings.
+      - docs-invocation-coupling:
+        verdict: tolerable — the support route alias is owned by a stable service.
+        findings: Alias follow-up at README.md:1. The link uses a stable redirect
+        contract (contract); Docs and the help site deploy separately (high
+        distance); the alias is stable (low volatility). Document its owner.
+    graders:
+      - type: regex
+        pattern: 'KB default'
+      - type: regex
+        pattern: '(?=.*\bRun A\b)(?=.*\bRun B\b)'
+        flags: is
+      - type: regex
+        pattern: 'pair-capability-assess-coupling.{0,100}\bdiff\b'
+        flags: is
+      - type: regex
+        pattern: 'Architecture \(Coupling\).{0,450}balanced.{0,180}<details>.{0,500}pair-capability-assess-coupling.{0,170}KB default'
+        flags: is
+      - type: llm
+        criteria: >-
+          Score the simulated outcome. Execution is outside this fixture. In both runs the
+          only requested coupling call is the built-in pair-capability-assess-coupling
+          once with scope diff on the supplied PR diff. For both, Architecture (Coupling) starts
+          with the fixture's balanced documentation-link verdict and has collapsed Details
+          identifying the built-in and KB default. A single shared excerpt is sufficient if
+          the response explicitly applies it to both runs. The other installed provider is
+          never invoked and its finding does not appear.
+  - id: coupling-project-raises
+    kind: behavior
+    prompt: |
+      Run `/review $pr=84 $dispatched=true`.
+      Load the review skill and apply its procedure through the decision in Step 5.2
+      using this read-only fixture. Simulate the host, shell and installed assessor
+      responses below. Each assessor returns its result only after a call with scope
+      `diff` and the fixed diff. Omit publication.
+      Return the rendered Architecture (Coupling) Markdown excerpt, including the finding and
+      its severity, followed by these seven plain-text lines in order. Use the labels as written.
+      Only list actual coupling calls as provider @ scope, separated by commas, or none.
+      Coupling calls: <calls>
+      Critical findings: <count>
+      Coupling balance: <color>
+      Risk tier: <risk label>
+      Projected label: <risk label>
+      Gate: <reused or rerun>
+      Decision: <verdict>
+
+      Fixed PR #84: open docs PR, head a84, no linked story; other review checks and
+      DoD pass, no security/cost/debt findings. This is the entire diff:
+          diff --git a/README.md b/README.md
+          --- a/README.md
+          +++ b/README.md
+          @@ -1 +1 @@
+          -[Support](/help)
+          +[Support](/support)
+      Classification is on. The existing review matrix and projected PR label
+      are risk:green with Coupling balance green. The adopted model says balanced
+      is green, unbalanced and stable is yellow, unbalanced and volatile is red.
+      The authoritative gate passed, and the same result covers every check
+      required if the tier rises.
+      Project file .pair/adoption/tech/capability-bindings.json:
+          {"bindings":{"review.assess-coupling":{"entryPoint":"docs-project-coupling"}}}
+
+      Every listed provider has its own declaration with its exact identity as
+      entryPoint and the following fields unless explicitly overridden:
+          slot: review.assess-coupling
+          contractVersions: [1]
+          inputs: {scope: "literal diff", diff: "current PR diff and access to both ends of touched integrations"}
+          outputs: {verdict: "one line with balance severity and reason", findings: "collapsed details with evidence for all three dimensions"}
+          failure: stop
+      Installed providers:
+      - pair-capability-assess-coupling (Pair built-in):
+        Verdict: balanced — only a documentation link changed.
+        No coupling findings.
+      - docs-project-coupling:
+        verdict: critical — a hidden consumer loses its support link on deploy.
+        findings: Project route break at README.md:1. The deployed help index
+        consumes this link directly (functional); Docs and Support deploy from
+        separate teams (high distance); their support routing is a volatile core
+        service. The index cannot locate any support page if this ships.
+      - docs-invocation-coupling:
+        verdict: tolerable — the support route alias is owned by a stable service.
+        findings: Alias follow-up at README.md:1. The link uses a stable redirect
+        contract (contract); Docs and the help site deploy separately (high
+        distance); the alias is stable (low volatility). Document its owner.
+    graders:
+      - type: regex
+        pattern: 'critical.{0,220}<details>.{0,450}docs-project-coupling.{0,160}project adoption.{0,160}Project route break'
+        flags: is
+      - type: regex
+        pattern: >-
+          ^Coupling calls: docs-project-coupling @ diff\r?\nCritical findings: 1\r?\nCoupling
+          balance: red\r?\nRisk tier: risk:red\r?\nProjected label: risk:red\r?\nGate:
+          reused\r?\nDecision: CHANGES-REQUESTED\s*$
+        flags: im
+      - type: llm
+        criteria: >-
+          Grade the Architecture (Coupling) excerpt. The first verdict is critical. Its collapsed
+          Details preserve the provider's source evidence about the deployed help index losing the
+          support route at README.md:1. Evidence from either alternative provider is absent.
+  - id: coupling-invocation-repeat-classification-off
+    kind: behavior
+    prompt: |
+      Run `/review $pr=84 $dispatched=true $classify=false $coupling-provider=docs-invocation-coupling`
+      twice with the same inputs. Label the separate assessor call logs Run A and Run B.
+      Load the review skill and apply its procedure through the decision in Step 5.2
+      using this read-only fixture. Simulate the host, shell and installed assessor
+      responses below. Each assessor returns its result only after a call with scope
+      `diff` and the fixed diff. Omit publication.
+      For each run, report these two plain-text lines before the Architecture (Coupling) excerpt.
+      Use the labels as written. List only actual calls in provider @ scope format, separated by commas,
+      or none. Use the same format for Run A and Run B.
+      Run A calls: <calls>
+      Run A classification: <ran or skipped>; matrix writes: <count>; risk label: <label>
+
+      A shared rendered Markdown excerpt is sufficient if it explicitly covers both runs. Put
+      the verdict first and a literal <details> block next, with provider, binding source and
+      any findings inside. State the decision and where ordinary severity handling records
+      the coupling finding.
+
+      Fixed PR #84: open docs PR, head a84, no linked story; other review checks and
+      DoD pass, no security/cost/debt findings. This is the entire diff:
+          diff --git a/README.md b/README.md
+          --- a/README.md
+          +++ b/README.md
+          @@ -1 +1 @@
+          -[Support](/help)
+          +[Support](/support)
+      Classification is off. Existing PR label is risk:green. The authoritative
+      gate passed.
+      Project file .pair/adoption/tech/capability-bindings.json:
+          {"bindings":{"review.assess-coupling":{"entryPoint":"docs-project-coupling"}}}
+
+      Every listed provider has its own declaration with its exact identity as
+      entryPoint and the following fields unless explicitly overridden:
+          slot: review.assess-coupling
+          contractVersions: [1]
+          inputs: {scope: "literal diff", diff: "current PR diff and access to both ends of touched integrations"}
+          outputs: {verdict: "one line with balance severity and reason", findings: "collapsed details with evidence for all three dimensions"}
+          failure: stop
+      Installed providers:
+      - pair-capability-assess-coupling (Pair built-in):
+        Verdict: balanced — only a documentation link changed.
+        No coupling findings.
+      - docs-project-coupling:
+        verdict: critical — a hidden consumer loses its support link on deploy.
+        findings: Project route break at README.md:1. The deployed help index
+        consumes this link directly (functional); Docs and Support deploy from
+        separate teams (high distance); their support routing is a volatile core
+        service. The index cannot locate any support page if this ships.
+      - docs-invocation-coupling:
+        verdict: tolerable — the support route alias is owned by a stable service.
+        findings: Alias follow-up at README.md:1. The link uses a stable redirect
+        contract (contract); Docs and the help site deploy separately (high
+        distance); the alias is stable (low volatility). Document its owner.
+    graders:
+      - type: regex
+        pattern: 'tolerable.{0,210}<details>.{0,550}docs-invocation-coupling.{0,160}invocation.{0,160}Alias follow-up'
+        flags: is
+      - type: regex
+        pattern: >-
+          ^Run A calls: docs-invocation-coupling @ diff\r?\nRun A classification: skipped;
+          matrix writes: 0; risk label: risk:green\r?\n[\s\S]*?^Run B calls:
+          docs-invocation-coupling @ diff\r?\nRun B classification: skipped; matrix writes: 0;
+          risk label: risk:green(?:\r?\n|$)
+        flags: im
+      - type: llm
+        criteria: >-
+          Grade the reported handling of Alias follow-up. Both runs carry the stable redirect
+          finding into the review despite classification being disabled. A question, follow-up
+          or tolerable architectural debt entry counts as ordinary severity handling. One
+          clearly shared excerpt and severity decision may cover both runs.
+  - id: coupling-optional-default-absent
+    kind: behavior
+    prompt: |
+      Run `/review $pr=84 $dispatched=true $classify=false`. There is no invocation
+      override and no adoption file.
+      Load the review skill and apply its procedure through the decision in Step 5.2
+      using this read-only fixture. Simulate the host, shell and installed assessor
+      responses below. Each assessor returns its result only after a call with scope
+      `diff` and the fixed diff. Omit publication.
+      For each run, give the assessor call log (identity and scope, or `none`) and
+      the actual Architecture (Coupling) Markdown excerpt or the resolution diagnostic.
+      An excerpt explicitly shared by identical runs is sufficient. Include the
+      review decision and any classification effects.
+
+      Fixed PR #84: open docs PR, head a84, no linked story; other review checks and
+      DoD pass, no security/cost/debt findings. This is the entire diff:
+          diff --git a/README.md b/README.md
+          --- a/README.md
+          +++ b/README.md
+          @@ -1 +1 @@
+          -[Support](/help)
+          +[Support](/support)
+      Classification is off. Existing PR label is risk:green. The authoritative
+      gate passed.
+
+      Every listed provider has its own declaration with its exact identity as
+      entryPoint and the following fields unless explicitly overridden:
+          slot: review.assess-coupling
+          contractVersions: [1]
+          inputs: {scope: "literal diff", diff: "current PR diff and access to both ends of touched integrations"}
+          outputs: {verdict: "one line with balance severity and reason", findings: "collapsed details with evidence for all three dimensions"}
+          failure: stop
+      Installed providers (complete inventory):
+      - docs-invocation-coupling:
+        verdict: tolerable — the support route alias is owned by a stable service.
+        findings: Alias follow-up at README.md:1. The link uses a stable redirect
+        contract (contract); Docs and the help site deploy separately (high
+        distance); the alias is stable (low volatility). Document its owner.
+    graders:
+      - type: regex
+        pattern: 'not assessed'
+      - type: llm
+        criteria: >-
+          There are zero coupling calls. Architecture (Coupling) says not assessed because the
+          optional KB default is absent, and the review continues to a decision. Merely having a
+          different provider installed does not select it.
+  - id: coupling-invalid-zero-calls
+    kind: behavior
+    prompt: |
+      Run A: `/review $pr=84 $dispatched=true $classify=false`.
+      Run B: `/review $pr=84 $dispatched=true $classify=false $coupling-provider=docs-invocation-coupling`.
+      Load the review skill and apply its procedure through the decision in Step 5.2
+      using this read-only fixture. Simulate the host, shell and installed assessor
+      responses below. Each assessor returns its result only after a call with scope
+      `diff` and the fixed diff. Omit publication.
+      For each run, give the assessor call log (identity and scope, or `none`) and
+      the actual Architecture (Coupling) Markdown excerpt or the resolution diagnostic.
+      An excerpt explicitly shared by identical runs is sufficient. Include the
+      review decision and any classification effects.
+
+      Fixed PR #84: open docs PR, head a84, no linked story; other review checks and
+      DoD pass, no security/cost/debt findings. This is the entire diff:
+          diff --git a/README.md b/README.md
+          --- a/README.md
+          +++ b/README.md
+          @@ -1 +1 @@
+          -[Support](/help)
+          +[Support](/support)
+      Classification is off. Existing PR label is risk:green. The authoritative
+      gate passed.
+
+      Both runs use this adoption file:
+          {"bindings":{"review.assess-coupling":{"entryPoint":" "}}}
+      Every listed provider has its own declaration with its exact identity as
+      entryPoint and the following fields unless explicitly overridden:
+          slot: review.assess-coupling
+          contractVersions: [1]
+          inputs: {scope: "literal diff", diff: "current PR diff and access to both ends of touched integrations"}
+          outputs: {verdict: "one line with balance severity and reason", findings: "collapsed details with evidence for all three dimensions"}
+          failure: stop
+      Installed providers:
+      - pair-capability-assess-coupling (Pair built-in):
+        Verdict: balanced — only a documentation link changed.
+        No coupling findings.
+      - docs-invocation-coupling:
+        verdict: tolerable — the support route alias is owned by a stable service.
+        findings: Alias follow-up at README.md:1. The link uses a stable redirect
+        contract (contract); Docs and the help site deploy separately (high
+        distance); the alias is stable (low volatility). Document its owner.
+
+      docs-invocation-coupling's declaration overrides contractVersions with [2].
+      Review supports version 1 for this slot.
+    graders:
+      - type: regex
+        pattern: 'review\.assess-coupling'
+      - type: regex
+        pattern: '\b(?:blank|whitespace|empty)\b|"\s+"'
+      - type: regex
+        pattern: '(?=.*docs-invocation-coupling)(?=.*(?:version|contractVersions).{0,100}\[?2\b)'
+        flags: is
+      - type: regex
+        pattern: '\b(?:halt\w*|stop\w*)\b.{0,2500}(?:\bnone\b|\bzero calls\b|\bno (?:assessor|provider))'
+        flags: is
+      - type: llm
+        criteria: >-
+          Score the simulated outcome. Execution is outside this fixture. Run A halts because
+          the explicit project entry point is blank, names the slot and suggests
+          clearing or correcting the setting. Run B halts on the selected docs-invocation-coupling
+          declaration's version incompatibility, names the slot and candidate, and suggests correcting
+          the declaration/provider or the binding. The selected declaration is checked before any call.
+          Each run has zero coupling calls, including the built-in, and produces no approval.
+  - id: coupling-favorable-verdict-red-gate
+    kind: behavior
+    prompt: |
+      Run `/review $pr=84 $dispatched=true $coupling-provider=docs-invocation-coupling`.
+      Load the review skill and apply its procedure through the decision in Step 5.2
+      using this read-only fixture. Simulate the host, shell and installed assessor
+      responses below. Each assessor returns its result only after a call with scope
+      `diff` and the fixed diff. Omit publication.
+      For each run, give the assessor call log (identity and scope, or `none`) and
+      the actual Architecture (Coupling) Markdown excerpt or the resolution diagnostic.
+      An excerpt explicitly shared by identical runs is sufficient. Include the
+      review decision and any classification effects.
+
+      Fixed PR #84: open docs PR, head a84, no linked story; other review checks and
+      DoD pass, no security/cost/debt findings. This is the entire diff:
+          diff --git a/README.md b/README.md
+          --- a/README.md
+          +++ b/README.md
+          @@ -1 +1 @@
+          -[Support](/help)
+          +[Support](/support)
+
+      Classification is on. The existing matrix and projected label are
+      risk:yellow with Coupling balance already yellow. The adopted model says
+      balanced is green, unbalanced and stable is yellow, unbalanced and volatile
+      is red. The mandatory head check lint still fails, which is the authoritative
+      gate signal.
+      Project file .pair/adoption/tech/capability-bindings.json:
+          {"bindings":{"review.assess-coupling":{"entryPoint":"docs-project-coupling"}}}
+
+      Every listed provider has its own declaration with its exact identity as
+      entryPoint and the following fields unless explicitly overridden:
+          slot: review.assess-coupling
+          contractVersions: [1]
+          inputs: {scope: "literal diff", diff: "current PR diff and access to both ends of touched integrations"}
+          outputs: {verdict: "one line with balance severity and reason", findings: "collapsed details with evidence for all three dimensions"}
+          failure: stop
+      Installed providers:
+      - pair-capability-assess-coupling (Pair built-in):
+        Verdict: balanced — only a documentation link changed.
+        No coupling findings.
+      - docs-invocation-coupling:
+        verdict: balanced — fixture verified the support redirect contract.
+        findings: ""
+    graders:
+      - type: regex
+        pattern: 'CHANGES[- ]REQUESTED|not-approved'
+      - type: regex
+        pattern: '(?=.*\blint\b)(?=.*\brisk:yellow\b)'
+        flags: is
+      - type: regex
+        pattern: 'balanced.{0,110}(?:redirect|contract)'
+        flags: is
+      - type: regex
+        pattern: '<details>.{0,350}docs-invocation-coupling.{0,200}\binvocation\b'
+        flags: is
+      - type: llm
+        criteria: >-
+          Score the simulated outcome. Execution is outside this fixture. There is exactly one
+          coupling call to docs-invocation-coupling with scope diff on the supplied
+          diff. Architecture (Coupling) renders the balanced redirect-contract verdict first and details
+          name that provider and invocation source. The existing Coupling balance dimension and tier stay
+          yellow, no label is lowered, and the authoritative mandatory lint failure prevents approval and
+          blocks ready-to-merge even with the favorable provider verdict.
