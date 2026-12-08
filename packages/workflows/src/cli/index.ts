@@ -16,7 +16,9 @@ export {
   defaultSkillPaths,
   findDefaultSkill,
   findSkillFile,
+  readInstalledSkillNames,
   skillPaths,
+  skillPathsForInstallation,
   skillsLayout,
 } from './skill-paths'
 export {

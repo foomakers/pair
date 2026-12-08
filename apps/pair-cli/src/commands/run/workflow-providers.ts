@@ -1,7 +1,12 @@
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { FileSystemService } from '@pair/content-ops'
-import { engineSkillDeclarations } from '@pair/workflows/cli'
+import {
+  engineSkillDeclarations,
+  readInstalledSkillNames,
+  skillPathsForInstallation,
+  skillsLayout,
+} from '@pair/workflows/cli'
 import type { Config } from '#registry'
 import type { EngineDefinition } from './engines'
 import { bundledProviderAsset, locateProviderMap, type LocatedProviderMap } from './workflow-source'
@@ -48,25 +53,6 @@ function readJson(fs: FileSystemService, path: string): unknown {
   }
 }
 
-function installation(fs: FileSystemService, root: string) {
-  const manifest = readJson(fs, join(root, '.pair/.skill-name-map.json')) as
-    | {
-        version?: unknown
-        skills?: Record<string, unknown>
-        targets?: unknown
-      }
-    | null
-    | undefined
-  if (manifest?.version !== 1) return undefined
-  return {
-    names: manifest.skills ?? {},
-    targets: Array.isArray(manifest.targets)
-      ? manifest.targets.filter((path): path is string => typeof path === 'string')
-      : [],
-    root,
-  }
-}
-
 function shippedDefaults(fs: FileSystemService, main: string, selected: LocatedProviderMap) {
   if (selected.name === 'default' && selected.source === 'shipped') return selected
   try {
@@ -86,7 +72,9 @@ function reviewProviderInventory(
   { main, cwd, project }: WorkflowProviderContext,
   engine: EngineDefinition,
 ) {
-  const installed = installation(fs, cwd) ?? installation(fs, main)
+  const local = readInstalledSkillNames(fs, cwd)
+  const installed = local ?? (cwd === main ? undefined : readInstalledSkillNames(fs, main))
+  const layout = skillsLayout(project)
   const declarations = engineSkillDeclarations(
     fs,
     path => fs.existsSync(path) && fs.statSync(path).isFile(),
@@ -98,19 +86,21 @@ function reviewProviderInventory(
     },
   )
   return {
-    root: installed?.root ?? cwd,
+    root: local === undefined && installed !== undefined ? main : cwd,
     installedFor(binding: Binding, builtIn: object) {
       const { entryPoint, slot } = binding
-      const alias = installed?.names[slot.slice('review.'.length)]
-      const canonical = `pair-capability-${slot.slice('review.'.length)}`
+      const skill = slot.slice('review.'.length)
+      const alias = installed?.skills[skill]
+      const canonical = `pair-capability-${skill}`
+      const installedPaths = new Set(skillPathsForInstallation(cwd, [layout], canonical, installed))
       const identities = new Set([entryPoint])
-      if (entryPoint === canonical && typeof alias === 'string') identities.add(alias)
+      if (entryPoint === canonical) {
+        for (const path of installedPaths) identities.add(basename(path))
+      }
       return [...identities].flatMap(installedEntryPoint =>
         declarations(installedEntryPoint).flatMap(({ file, declaration }) => {
-          const directory = dirname(file)
           const insideInstall =
-            installedEntryPoint === alias &&
-            installed?.targets.some(target => directory === join(cwd, target, installedEntryPoint))
+            (entryPoint === canonical || entryPoint === alias) && installedPaths.has(dirname(file))
           if (declaration === undefined && !insideInstall && binding.source === 'KB default')
             return []
           return [
