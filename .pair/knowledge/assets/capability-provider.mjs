@@ -384,12 +384,55 @@ const contracts = {
       story: 'story identifier',
       handoff: 'verified checkpoint path or inline story handoff',
       boundary: 'published-pr',
+      gates: 'publication gate mode; none only when the caller owns the gates',
     },
     {
       pr: port('positive PR number', value => Number.isSafeInteger(value) && value > 0),
       branch: port('published branch name', isText),
       head: port('full pushed commit SHA', isHead),
       url: port('HTTP(S) pull request URL', isHttpUrl),
+      gate: port(
+        'object with pass or delegated status, full commit head and evidence text',
+        value =>
+          isRecord(value) &&
+          ['pass', 'delegated'].includes(value.status) &&
+          isHead(value.head) &&
+          isText(value.evidence),
+      ),
+      board: port(
+        'object with confirmed, not-applicable or not-updated status and evidence text',
+        value =>
+          isRecord(value) &&
+          ['confirmed', 'not-applicable', 'not-updated'].includes(value.status) &&
+          isText(value.evidence),
+      ),
+      review: port(
+        'object with pending, advisory, not-published or submitted status, dispatch signal and evidence text',
+        value =>
+          isRecord(value) &&
+          ['pending', 'advisory', 'not-published', 'submitted'].includes(value.status) &&
+          value.dispatch ===
+            (value.status === 'submitted' ? 'already-submitted' : 'review-dispatch-required') &&
+          isText(value.evidence),
+      ),
+    },
+    ({ slot, entryPoint }, { gate, head }, context) => {
+      if (gate.head.toLowerCase() !== head.toLowerCase()) {
+        throw selectionError(
+          slot,
+          'gate evidence names a different head',
+          'Return gate evidence for the published head',
+          entryPoint,
+        )
+      }
+      if (gate.status === 'delegated' && context?.gates !== 'none') {
+        throw selectionError(
+          slot,
+          'publication gate was delegated without caller authorization',
+          'Run the required publication gates and return the evidence',
+          entryPoint,
+        )
+      }
     },
   ),
   'review.classify': classify(

@@ -210,8 +210,11 @@ RESULT: [PR UNDER REVIEW — merge blocked by required check `pair-review` | HAL
 
 When composed by `/implement`'s closing phase (Step 3.3):
 
-- **Input**: The selected publisher receives `$story`, the checkpoint or inline `$handoff`, and `$boundary=published-pr`. Implementation owns task iteration. The publisher owns the gate→PR→board sequence.
-- **Output**: Return the verified PR number, source branch, full pushed head SHA and URL, alongside the gate, board and pending-review evidence. Report a failed gate as a publication failure. Implementation validates the publication result and reads the PR back before routing review.
+- **Input**: The selected publisher receives `$story`, the checkpoint or inline `$handoff`, `$boundary=published-pr`, and `$gates=none` if explicitly delegated to the caller. Implementation owns task iteration. The publisher owns the gate→PR→board sequence.
+- **Output**: Return the verified `pr`, `branch`, `head` and `url` with these outcomes. Implementation validates the publication result and reads the PR back before routing review.
+  - `gate: { status, head, evidence }` uses `pass` with the required gate results on the published head, or `delegated` with the caller-owned gate mode and published head when explicitly requested. Return a publication failure for a failed required gate.
+  - `board: { status, evidence }` uses `confirmed` with the read-back, `not-applicable` with the absent Review mapping, or `not-updated` with the documented reason.
+  - `review: { status, dispatch, evidence }` uses `pending`, `advisory` or `not-published` with `review-dispatch-required` and the read-back or documented degradation. Use `submitted` with `already-submitted` when a review was confirmed on this head.
 - **Review handoff**: Return to the composing caller on both the fresh-worker and inline paths. The implementation caller owns review routing after validation. The publisher registers the pending review state where configured before returning.
 
 When invoked **independently** (hotfix, automation loop #212):
