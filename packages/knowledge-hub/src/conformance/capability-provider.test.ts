@@ -236,6 +236,33 @@ describe('shared capability provider contract (#801)', () => {
     )
   })
 
+  it('AC2 rejects an incomplete review gate report (PR815-02)', async () => {
+    const { selectProvider, validateProviderResult } = await import(providerModule)
+    const binding = selectProvider({ slot: 'review.verify-quality' })
+    const context = { requiredGates: ['lint', 'type-build', 'gate-review'] }
+    const outputs = {
+      gates: [
+        { name: 'lint', status: 'pass' },
+        { name: 'type-build', status: 'pass' },
+        { name: 'gate-review', status: 'fail' },
+      ],
+      tree: 'match',
+      head: '0123456789abcdef0123456789abcdef01234567',
+    }
+
+    expect(validateProviderResult(binding, { status: 'ok', outputs }, context)).toBe(outputs)
+    expectDiagnostic(
+      () =>
+        validateProviderResult(
+          binding,
+          { status: 'ok', outputs: { ...outputs, gates: [{ name: 'format', status: 'pass' }] } },
+          context,
+        ),
+      binding.slot,
+      { candidate: binding.entryPoint, cause: /gate-review/i, correction: /return|provide/i },
+    )
+  })
+
   const publication = {
     pr: 91,
     branch: 'feature/US-801-provider-failures',
