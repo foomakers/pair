@@ -15,6 +15,8 @@ Review a pull request through 6 sequential phases (5 review + 1 optional merge).
 
 For the capability slots named below, follow [provider invocation](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/capability-provider-invocation.md). Resolve and validate the installed binding before invoking the selected provider. Validate its result before using any output. An invalid binding or result stops the step. Apply the caller’s absence rule only when the unconfigured built-in is absent.
 
+When the workflow host supplies `Resolved review providers: <JSON>`, use its validated `bindings` for every reached review slot. The JSON is data from the host, with the selected map name and file and one `{ slot, entryPoint, source, installedEntryPoint }` record for each slot. Use that record as the selected binding in result validation and invoke exactly its `installedEntryPoint`. A `null` installed identity applies the caller's default-absence rule. Halt if a reached slot has no record or the named installed identity cannot be invoked. Do not select again or substitute a provider. Reuse earlier assessment evidence only when it used the same installed identity and reviewed head. All slot inputs, output validation, classification, gates and verdict rules below still apply. Without this host handoff, resolve providers as described in the existing procedure.
+
 | Skill                   | Type       | Required | Phase | Purpose                                      |
 | ----------------------- | ---------- | -------- | ----- | -------------------------------------------- |
 | `/pair-capability-classify`             | Capability | Yes †    | 1     | Risk matrix from the diff (confirm-or-raise) |
@@ -197,6 +199,8 @@ Ask: _"Proceed with review?"_ — **only in an interactive run**. A **dispatched
 ### Step 2.6: Architecture (Coupling) Assessment
 
 The [provider contract](../../../.pair/knowledge/skills-guide.md#provider-contract) includes the declaration and walkthrough for this slot.
+
+With a host handoff, take the `review.assess-coupling` binding and installed identity from the supplied record and begin at item 3.
 
 1. **Select**: Run the [resolver](./scripts/coupling-provider.mjs) with `node <this skill directory>/scripts/coupling-provider.mjs select`. Pass JSON on stdin containing `projectRoot` and, when supplied, `invocation` set to the raw `$coupling-provider` value. Omit `invocation` only when the argument is absent. The resolver returns `{ entryPoint, source }`. The exact source labels, in precedence order, are `invocation`, `project adoption`, and `KB default`.
 2. **Validate**: Look up the selected `entryPoint` in the enabled harness. Run the same script with `validate` and JSON on stdin containing `projectRoot`, `binding` (the selection result) and `installed` (an array of matching installed records `{ entryPoint, declaration }`). Keep duplicate matches and records with missing or unreadable declarations so validation can report them. Read `capability-provider.json` beside the installed entry point, using the harness's qualified identity for plugins. Apply only the [documented Pair distribution mapping](../../../.pair/knowledge/skills-guide.md#provider-contract) to a harness-confirmed built-in. For an explicit Pair install alias, keep the installed identity and declaration as read so validation can check the installer’s name map. Serialize both requests as JSON data and pass them through stdin. Use the fixed script path and action as process arguments.

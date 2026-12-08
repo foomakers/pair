@@ -53,6 +53,24 @@ export interface LocatedProviderMap {
   readonly bindings: Readonly<Record<string, { readonly entryPoint: string }>>
 }
 
+export function bundledProviderAsset(fs: FileSystemService, name: string): string | undefined {
+  return ['../../assets/capability-providers', 'assets/capability-providers']
+    .map(directory => resolve(__dirname, directory, name))
+    .find(file => isFile(fs, file))
+}
+
+function shippedProviderMap(fs: FileSystemService, name: string, relative: string) {
+  let shipped: string | undefined
+  try {
+    shipped = join(getKnowledgeHubDatasetPath(fs), relative)
+  } catch {
+    // The packaged dataset may be unavailable in this installation.
+  }
+  return shipped !== undefined && isFile(fs, shipped)
+    ? shipped
+    : bundledProviderAsset(fs, `${name}.yaml`)
+}
+
 const providerMapSchema: JsonSchema = {
   type: 'object',
   required: ['bindings'],
@@ -123,14 +141,8 @@ export function locateProviderMap(
   if (!shippedOnly && isFile(fs, adopted))
     return readProviderMap(fs, { name, file: adopted, source: 'project' })
 
-  let shipped: string | undefined
-  try {
-    shipped = join(getKnowledgeHubDatasetPath(fs), relative)
-  } catch {
-    // The packaged dataset may be unavailable in this installation.
-  }
-  if (shipped !== undefined && isFile(fs, shipped))
-    return readProviderMap(fs, { name, file: shipped, source: 'shipped' })
+  const shipped = shippedProviderMap(fs, name, relative)
+  if (shipped !== undefined) return readProviderMap(fs, { name, file: shipped, source: 'shipped' })
 
   const fix = shippedOnly
     ? `Restore ${relative} in the packaged knowledge hub dataset.`
