@@ -267,6 +267,11 @@ else
   log_fail "published-pr handoff must carry review-dispatch-required and bound the caller's review"
   FAILED=1
 fi
+# #801 AC2/AC4 (PR815-05): a publisher's submitted claim needs host evidence.
+if ! section_between "$IMPLEMENT" '### Step 3.3:' '## Phase 4:' | grep -q 'submitted_review_jq_filter'; then
+  log_fail "standalone implementation must verify a submitted review on the published head"
+  FAILED=1
+fi
 audit "review defines the non-interactive (dispatched) contract" "$REVIEW" \
   'dispatched' 'non-interactive'
 for pat in '1 working day' '2 working days' 'extended checklist'; do
@@ -312,8 +317,21 @@ if command -v jq >/dev/null 2>&1; then
   # on the same head commit is all that is left — and it must not count.
   check "filter rejects a Bot approval on the head" 0 \
     "$(count_approvals "$HEAD" sergiou87)"
+
+  if SUBMITTED_FILTER="$(submitted_review_jq_filter)"; then
+    COMMENTED_REVIEW="$(jq -c '[.[0] | .state = "COMMENTED"]' "$FIXTURE")"
+    check "submitted comment on the published head confirms review" 4796154484 \
+      "$(HEAD_SHA="$HEAD" jq -r "$SUBMITTED_FILTER" <<< "$COMMENTED_REVIEW")"
+    check "submitted comment on the previous head leaves review due" '' \
+      "$(HEAD_SHA=1111111111111111111111111111111111111111 jq -r "$SUBMITTED_FILTER" <<< "$COMMENTED_REVIEW")"
+    check "pending review on the published head leaves review due" '' \
+      "$(jq -c '[.[0] | .state = "PENDING" | del(.submitted_at)]' "$FIXTURE" | HEAD_SHA="$HEAD" jq -r "$SUBMITTED_FILTER")"
+  else
+    log_fail "submitted review filter is missing"
+    FAILED=1
+  fi
 else
-  log_warn "approval-filter assertions skipped — jq not installed (fixture shape still asserted)"
+  log_warn "review-filter assertions skipped — jq not installed (fixture shape still asserted)"
 fi
 
 # --- LIVE host probes: WARN-ONLY by construction -------------------------------
