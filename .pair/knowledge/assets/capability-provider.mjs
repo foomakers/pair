@@ -81,7 +81,7 @@ function isCheckpoint(value) {
 
 const port = (shape, accepts) => ({ shape, accepts })
 
-function contract(skillId, inputs, outputPorts) {
+function contract(skillId, inputs, outputPorts, verify) {
   return {
     defaultEntryPoint: `pair-capability-${skillId}`,
     skillId,
@@ -91,7 +91,7 @@ function contract(skillId, inputs, outputPorts) {
       Object.entries(outputPorts).map(([name, { shape }]) => [name, shape]),
     ),
     failure: 'stop',
-    validateOutputs(binding, outputs) {
+    validateOutputs(binding, outputs, context) {
       for (const [name, { shape, accepts }] of Object.entries(outputPorts)) {
         if (!accepts(outputs[name])) {
           throw selectionError(
@@ -102,6 +102,7 @@ function contract(skillId, inputs, outputPorts) {
           )
         }
       }
+      verify?.(binding, outputs, context)
     },
   }
 }
@@ -227,6 +228,36 @@ const gateResults = port(
         ['pass', 'fail', 'pending', 'skipped'].includes(gate.status),
     ),
 )
+
+function requireOutcomes(binding, field, outcomes, required) {
+  const { slot, entryPoint } = binding
+  if (!Array.isArray(required) || !required.length || !required.every(isText)) {
+    throw selectionError(
+      slot,
+      `missing or invalid required ${field} from the caller`,
+      `Resolve the required ${field} independently and supply their names for validation`,
+      entryPoint,
+    )
+  }
+  const reported = new Map(outcomes.map(({ name, status }) => [name, status]))
+  if (reported.size !== outcomes.length) {
+    throw selectionError(
+      slot,
+      `duplicate ${field} outcomes`,
+      `Return one outcome per ${field === 'gates' ? 'gate' : 'check'}`,
+      entryPoint,
+    )
+  }
+  const missing = required.filter(name => !reported.has(name) || reported.get(name) === 'skipped')
+  if (missing.length) {
+    throw selectionError(
+      slot,
+      `missing required ${field} outcomes: ${missing.join(', ')}`,
+      `Return an outcome for each required item that is missing or marked skipped`,
+      entryPoint,
+    )
+  }
+}
 
 const contracts = {
   'bootstrap.record-decision': decision('confirmed project, adoption or quality-gate decision'),
@@ -372,6 +403,7 @@ const contracts = {
       caller: 'review',
       scope: 'all',
       pr: 'PR identifier and current reviewed head',
+      requiredGates: 'gate names required by the adopted review target and resolved tier',
     },
     {
       gates: gateResults,
@@ -381,6 +413,8 @@ const contracts = {
       ),
       head: port('full reviewed commit SHA', isHead),
     },
+    (binding, { gates }, context) =>
+      requireOutcomes(binding, 'gates', gates, context?.requiredGates),
   ),
   'review.record-decision': decision('missing ADR or approved stack proposal'),
   'review.assess-security': contract(
@@ -682,7 +716,7 @@ function assertRequiredOutputs(binding, outputs, contract) {
   }
 }
 
-export function validateProviderResult(binding, result) {
+export function validateProviderResult(binding, result, context) {
   const contract = contractFor(binding?.slot, binding?.entryPoint)
   assertSelectedBinding(binding, contract)
   const { slot, entryPoint } = binding
@@ -705,7 +739,7 @@ export function validateProviderResult(binding, result) {
   }
   const { outputs } = result
   assertRequiredOutputs(binding, outputs, contract)
-  contract.validateOutputs(binding, outputs)
+  contract.validateOutputs(binding, outputs, context)
   return outputs
 }
 
@@ -795,5 +829,6 @@ runProviderCli(import.meta.url, {
   select: selectProjectProvider,
   validate: ({ binding, installed, projectRoot }) =>
     validateProvider(binding, installed, projectRoot),
-  'validate-result': ({ binding, result }) => validateProviderResult(binding, result),
+  'validate-result': ({ binding, result, context }) =>
+    validateProviderResult(binding, result, context),
 })
