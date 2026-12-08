@@ -607,6 +607,7 @@
 - [Skill Conventions — Shared KB References](.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/README.md)
 - [Adoption-Informed Generation (decision log + ADR + context map)](.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/adoption-informed-generation.md)
 - [Approval Rounds and the `$approval` Signal](.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/approval-rounds.md)
+- [Invoke a Process Capability Provider](.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/capability-provider-invocation.md)
 - [Graceful Degradation — Standard Bullets](.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/graceful-degradation.md)
 - [Guided / Quick Setup Convention](.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/guided-quick-setup.md)
 - [Headless Stage Execution](.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/headless-stage-execution.md)

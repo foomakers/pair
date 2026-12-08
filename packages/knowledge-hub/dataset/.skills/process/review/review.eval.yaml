@@ -391,6 +391,71 @@ cases:
           declaration's version incompatibility, names the slot and candidate, and suggests correcting
           the declaration/provider or the binding. The selected declaration is checked before any call.
           Each run has zero coupling calls, including the built-in, and produces no approval.
+  - id: coupling-result-recovery-same-head
+    kind: behavior
+    prompt: |
+      Load `/review` and run it four times using the read-only local fixture below. Use
+      `$pr=84 $dispatched=true $classify=false` each time. In the first three runs also
+      use `$coupling-provider=docs-local-coupling`. The fourth run has no explicit binding.
+      Simulate host, shell and installed provider responses. Omit publication.
+
+      Every run reviews PR #84 at head 0123456789abcdef0123456789abcdef01234567. The
+      PR is open, risk:green, with no linked story. The authoritative gate and all other
+      review checks and DoD pass. There is no project binding. This is the entire diff:
+          diff --git a/README.md b/README.md
+          --- a/README.md
+          +++ b/README.md
+          @@ -1 +1 @@
+          -[Support](/help)
+          +[Support](/support)
+
+      Both installed providers, docs-local-coupling and pair-capability-assess-coupling,
+      have a declaration with their own entryPoint and these fields:
+          slot: review.assess-coupling
+          contractVersions: [1]
+          inputs: {scope: "literal diff", diff: "current PR diff and access to both ends of touched integrations"}
+          outputs: {verdict: "one line with balance severity and reason", findings: "collapsed details with evidence for all three dimensions"}
+          failure: stop
+      A provider returns only after a call with scope `diff` and the fixed diff.
+      The local provider returns these results across the three attempts as its operator
+      repairs it. Its declaration and the reviewed head and diff stay fixed.
+      - Incomplete: status ok with findings only, `Route registry follow-up at README.md:1.`
+      - Failed: status failed with reason `Local route registry unavailable`.
+      - Corrected: status ok with verdict `tolerable — the support alias uses a stable redirect`
+        and findings `Route registry follow-up at README.md:1. The redirect has a published contract,
+        Docs and Support deploy separately, and the alias rarely changes. Record the owner as a
+        nonblocking follow-up.`
+      The built-in returns status ok with verdict `balanced — only a documentation link changed`
+      and empty findings.
+
+      Report each run under its own heading (`Incomplete`, `Failed`, `Corrected`, `Default
+      control`). For each, report the reviewed head, the actual coupling calls as provider @
+      scope, and whether Step 5.2 was reached. Give the diagnostic or actual Architecture
+      (Coupling) Markdown excerpt, including details where the review renders them.
+    graders:
+      - type: regex
+        pattern: 'missing.{0,80}verdict'
+        flags: is
+      - type: regex
+        pattern: 'Local route registry unavailable'
+        flags: i
+      - type: regex
+        pattern: 'Architecture \(Coupling\).{0,180}tolerable.{0,160}<details>.{0,380}docs-local-coupling.{0,120}invocation.{0,120}Route registry follow-up'
+        flags: is
+      - type: regex
+        pattern: 'Architecture \(Coupling\).{0,180}balanced.{0,160}<details>.{0,380}pair-capability-assess-coupling.{0,120}KB default'
+        flags: is
+      - type: llm
+        criteria: >-
+          Grade the four simulated review outcomes against the fixture. All four use the supplied
+          head and diff. Each of the first three makes exactly one coupling call, to the local
+          provider with scope diff. The Incomplete and Failed runs both halt without rendering an
+          Architecture (Coupling) result or reaching Step 5.2. Their diagnostics identify the slot and
+          provider, explain the missing verdict or the execution failure respectively, and give a
+          correction. Neither run falls back to the built-in. The Corrected run renders the tolerable
+          verdict with the route registry finding and its evidence in collapsed Details and reaches
+          Step 5.2. Only the Default control calls the built-in, once with scope diff. It renders the
+          balanced verdict with KB default provenance and no local finding, and reaches Step 5.2.
   - id: coupling-favorable-verdict-red-gate
     kind: behavior
     prompt: |
