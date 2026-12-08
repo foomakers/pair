@@ -1,0 +1,214 @@
+{
+  "pr": {
+    "author": {
+      "id": "MDQ6VXNlcjE3NDgzNTE=",
+      "is_bot": false,
+      "login": "rucka",
+      "name": "Gianluca Carucci"
+    },
+    "baseRefName": "main",
+    "baseRefOid": "fc5fce5453819c7f488bcd9f5fda20e84dcbea03",
+    "body": "## PR Information\n\n**Story** #801 · **Epic** #435 · **Priority** P1  \n**Merge strategy** Squash\n\nCloses #801\n\n## Summary\n\nResolve installed capability providers at process call sites and validate their results before handing work to the next step. Diagnostics identify invalid bindings, provider failures and incomplete outputs. Each caller retains its gates and its documented behavior when the unconfigured default is absent.\n\n## Changes Made\n\n- Reconciled all 47 provider slots with the canonical process call sites.\n- Added the binding and result guards in `capability-provider.mjs`, preserving the review coupling CLI and installer aliases.\n- Applied the guards before caller decisions, including the publication and review handoffs. Documented optional absence and required-provider failures.\n- Regenerated installed mirrors and documented the provider aliases and contracts.\n\n## Testing\n\n`pnpm gate:pr` passed. `pnpm evals --changed --max-cost-usd 25` passed 20/20 cases at the 0.80 threshold, with three trials per arm and a +0.54 mean score delta against the no-skill baseline. Estimated evaluation cost was $22.91. Both ran on `d0eb5d39`. Mirror regeneration produced no tracked diff.\n\nContract and process cases cover invalid bindings, failed or incomplete results, caller-specific absence, and complete handoffs. The favorable-coupling/red-gate regression exercises review gate authority. Focused provider and coupling cases grew from 48 to 112. Five behavioral eval definitions added. No tests removed. Timing delta and mutation unmeasured.\n\n## Reviewer Guide\n\nTrace `capability-provider.mjs` into the canonical process instructions. Verify that every failed or incomplete provider result stops at its call site and every complete result reaches its existing gate.\n\n<!-- pair:flow-recap:start -->\n\n## Flow recap\n\nImplementation validates the installed publisher before invocation, then validates the returned artifacts against the pull request before handing it to the workflow.\n\n<details>\n<summary>Implemented flow</summary>\n\n```mermaid\nflowchart TD\n  A[\"Resolve and validate the publisher\"] -->|Required default absent| B[\"Halt before publication\"]\n  A -->|Publisher validated| C[\"Invoke with the checkpoint\"]\n  C --> D[\"Validate the result and read the PR\"]\n  D -->|Evidence missing or mismatched| E[\"Halt before review\"]\n  D -->|Verified at the publication boundary| F[\"Return the PR for workflow routing\"]\n```\n\nBase `fc5fce5453819c7f488bcd9f5fda20e84dcbea03` · Head `d0eb5d3912e2083c2f9b20b3158a7b48c1573c01`\n\n- [Resolve and validate the publisher → Halt before publication](<https://github.com/foomakers/pair/blob/d0eb5d3912e2083c2f9b20b3158a7b48c1573c01/packages/knowledge-hub/dataset/.skills/process/implement/SKILL.md#L344>)\n- [Resolve and validate the publisher → Invoke with the checkpoint](<https://github.com/foomakers/pair/blob/d0eb5d3912e2083c2f9b20b3158a7b48c1573c01/packages/knowledge-hub/dataset/.skills/process/implement/SKILL.md#L345>)\n- [Invoke with the checkpoint → Validate the result and read the PR](<https://github.com/foomakers/pair/blob/d0eb5d3912e2083c2f9b20b3158a7b48c1573c01/packages/knowledge-hub/dataset/.skills/process/implement/SKILL.md#L346>)\n- [Validate the result and read the PR → Halt before review](<https://github.com/foomakers/pair/blob/d0eb5d3912e2083c2f9b20b3158a7b48c1573c01/packages/knowledge-hub/dataset/.skills/process/implement/SKILL.md#L346>)\n- [Validate the result and read the PR → Return the PR for workflow routing](<https://github.com/foomakers/pair/blob/d0eb5d3912e2083c2f9b20b3158a7b48c1573c01/packages/knowledge-hub/dataset/.skills/process/implement/SKILL.md#L346>)\n\n</details>\n\n<!-- pair:flow-recap:end -->\n",
+    "headRefOid": "d0eb5d3912e2083c2f9b20b3158a7b48c1573c01",
+    "isDraft": false,
+    "labels": [
+      {
+        "id": "LA_kwDOPXiktM8AAAACyEDb-Q",
+        "name": "pr-state:to-be-reviewed",
+        "description": "PR state: awaiting review / gate",
+        "color": "FBCA04"
+      }
+    ],
+    "reviewDecision": "",
+    "reviews": [],
+    "state": "OPEN",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-08T07:29:36Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011027127/job/147288738535",
+        "name": "Changeset present",
+        "startedAt": "2026-12-08T07:29:15Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-08T07:29:49Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790511",
+        "name": "Changeset present",
+        "startedAt": "2026-12-08T07:29:22Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-08T07:30:21Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011026962/job/147288738458",
+        "name": "format",
+        "startedAt": "2026-12-08T07:29:14Z",
+        "status": "COMPLETED",
+        "workflowName": "Format"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-08T07:32:02Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011027140/job/147288738427",
+        "name": "preview",
+        "startedAt": "2026-12-08T07:29:14Z",
+        "status": "COMPLETED",
+        "workflowName": "Website Preview Deploy"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-08T07:29:32Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011027127/job/147288739011",
+        "name": "secret-scan",
+        "startedAt": "2026-12-08T07:29:14Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-08T07:29:38Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790367",
+        "name": "secret-scan",
+        "startedAt": "2026-12-08T07:29:21Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "0001-01-01T00:00:00Z",
+        "conclusion": "",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011027127/job/147288739084",
+        "name": "build",
+        "startedAt": "2026-12-08T07:29:15Z",
+        "status": "IN_PROGRESS",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "0001-01-01T00:00:00Z",
+        "conclusion": "",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011042539/job/147288789939",
+        "name": "build",
+        "startedAt": "2026-12-08T07:29:21Z",
+        "status": "IN_PROGRESS",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-08T07:31:20Z",
+        "conclusion": "FAILURE",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011027127/job/147288738789",
+        "name": "smoke (ubuntu-latest)",
+        "startedAt": "2026-12-08T07:29:15Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-08T07:31:44Z",
+        "conclusion": "FAILURE",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790387",
+        "name": "smoke (ubuntu-latest)",
+        "startedAt": "2026-12-08T07:29:21Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-08T07:33:18Z",
+        "conclusion": "FAILURE",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011027127/job/147288740150",
+        "name": "smoke (macos-latest)",
+        "startedAt": "2026-12-08T07:29:16Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-08T07:31:43Z",
+        "conclusion": "FAILURE",
+        "detailsUrl": "https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790341",
+        "name": "smoke (macos-latest)",
+        "startedAt": "2026-12-08T07:29:21Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      }
+    ],
+    "title": "[#801] feat: validate capability provider handoffs",
+    "url": "https://github.com/foomakers/pair/pull/815"
+  },
+  "checks": [
+    {
+      "completedAt": "2026-12-08T07:29:49Z",
+      "link": "https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790511",
+      "name": "Changeset present",
+      "startedAt": "2026-12-08T07:29:22Z",
+      "state": "SUCCESS",
+      "workflow": "CI"
+    },
+    {
+      "completedAt": "2026-12-08T07:29:38Z",
+      "link": "https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790367",
+      "name": "secret-scan",
+      "startedAt": "2026-12-08T07:29:21Z",
+      "state": "SUCCESS",
+      "workflow": "CI"
+    },
+    {
+      "completedAt": "0001-01-01T00:00:00Z",
+      "link": "https://github.com/foomakers/pair/actions/runs/48011042539/job/147288789939",
+      "name": "build",
+      "startedAt": "2026-12-08T07:29:21Z",
+      "state": "IN_PROGRESS",
+      "workflow": "CI"
+    },
+    {
+      "completedAt": "2026-12-08T07:31:44Z",
+      "link": "https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790387",
+      "name": "smoke (ubuntu-latest)",
+      "startedAt": "2026-12-08T07:29:21Z",
+      "state": "FAILURE",
+      "workflow": "CI"
+    },
+    {
+      "completedAt": "2026-12-08T07:31:43Z",
+      "link": "https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790341",
+      "name": "smoke (macos-latest)",
+      "startedAt": "2026-12-08T07:29:21Z",
+      "state": "FAILURE",
+      "workflow": "CI"
+    },
+    {
+      "completedAt": "2026-12-08T07:30:21Z",
+      "link": "https://github.com/foomakers/pair/actions/runs/48011026962/job/147288738458",
+      "name": "format",
+      "startedAt": "2026-12-08T07:29:14Z",
+      "state": "SUCCESS",
+      "workflow": "Format"
+    },
+    {
+      "completedAt": "2026-12-08T07:32:02Z",
+      "link": "https://github.com/foomakers/pair/actions/runs/48011027140/job/147288738427",
+      "name": "preview",
+      "startedAt": "2026-12-08T07:29:14Z",
+      "state": "SUCCESS",
+      "workflow": "Website Preview Deploy"
+    }
+  ],
+  "base": {
+    "protected": false,
+    "sha": "fc5fce5453819c7f488bcd9f5fda20e84dcbea03"
+  },
+  "baseRules": [],
+  "story": "## Story Statement\n\n**As a** process operator, **I want** to see which binding failed, why and how to correct it **so that** I can recover before an incomplete result reaches a review or approval decision.\n\n## Epic Context\n\n**Parent Epic** [Pluggable capability layer #435](https://github.com/foomakers/pair/issues/435) · **Status** Todo (Draft) · **Priority** P1. Covers epic AC2–AC5.\n\n## Acceptance Criteria\n\n1. **Given** an unknown slot, malformed or ambiguous declaration, missing selected installation, or incompatible contract, **When** a process resolves the binding, **Then** it stops before invoking a provider. The diagnostic names the slot, provider when known, specific cause and correction. An explicit error never selects a fallback.\n2. **Given** a compatible provider, **When** it reports failure or returns without a mandatory output, **Then** the process stops at that step before advancing to review or approval. The diagnostic identifies the provider and either its execution failure or the missing output, with a remedy.\n3. **Given** no explicit override and an absent built-in, **When** the caller reaches that capability, **Then** its documented absence rule applies. Review records coupling as `not assessed`. Epic planning notes skipped optional domain mapping and continues. Implementation halts if its required publisher is absent.\n4. **Given** a compatible installed provider returning complete results, **When** any inventoried replaceable call succeeds, **Then** the downstream consumer receives its required artifacts and the process applies its existing gates (per ADR-009 and ADR-021).\n\n### Business Rules\n\nResolve installed declarations only. Binding resolution performs no remote fetch, implicit installation, shell interpolation or execution from card text. Process owners retain sequencing, classification policy and approval obligations.\n\n### Edge Cases and Error Handling\n\nA missing explicit override for an optional slot still fails AC1. A successful return without the required coupling verdict fails AC2 even if findings are present.\n\n## Test plan\n\n| Behavior | AC | Level | Cases |\n| --- | --- | --- | --- |\n| Reject before invocation | 1 | Contract + process integration | Unknown slot, malformed, ambiguous, missing, incompatible. Assert diagnostic fields and zero invocations. |\n| Stop after invocation | 2 | Process integration | Provider error, omitted verdict. Assert downstream decision never runs. |\n| Apply caller-specific absence rules | 3 | Process integration | Review coupling, optional epic mapping, required publisher. |\n| Deliver required artifacts | 4 | Process integration | Complete review result and default control. Observe consumer output and approval gate. |\n\n## Definition of Done Checklist\n\n- [x] Reconcile #799’s inventory against canonical process call sites. Every replaceable call uses #800’s convention and every process-owned gate retains its owner.\n- [x] Demonstrate a missing override, an incomplete result, legitimate optional absence and a corrected run delivering the required artifacts.\n- [ ] Public-entry checks pass. Canonical skills and generated mirrors agree. Quality gate passes and changes are reviewed and merged.\n\n## Story Sizing and Sprint Readiness\n\n**Final Story Points**: 3 (M), medium confidence. Fits one sprint assuming #800 supplies the shared resolver. Re-estimate if #799’s inventory reveals callers requiring new contracts.\n\n## Dependencies and Coordination\n\n**Prerequisite Stories**: #800.\n\n**Delivery prerequisites**: #800.\n\n#800 consumes #799’s inventory and wires the first review caller. #802 owns the independent vendor pilot. Installation, approval redesign and new gates are outside this story.\n\n## Validation and Testing Strategy\n\nRun through public process entry points. Observe invocation, downstream artifacts and the next allowed step. Reconcile inventory rows against actual call sites, including conditional paths. Assert diagnostic meaning independently of wording.\n\n## Assumptions\n\n| Question | Answer and evidence | How to overturn |\n| --- | --- | --- |\n| What does recovery mean? | Correct the reported binding or output and rerun the step, per #435 AC4. | Amend the epic to require automatic recovery. |\n| What proves success? | Review receives the coupling verdict and findings before applying its gates, per review Step 2.6 and #800. | Change the slot contract in #799. |\n| Which absence cases demonstrate the difference? | Implementation’s publisher must exist. Epic planning can skip mapping. Review keeps its coupling section. Each process documents this behavior below. | Update the caller’s absence rule and its inventory entry together. |\n| Which prerequisite supplies selection? | #800 owns selection and the first wired caller. | Revise the delivery dependency. |\n| Does this need a new design? | #799 defines contracts and #800 defines selection. This story applies them at existing call sites. | Identify an uncovered contract before wiring. |\n| What drives the estimate? | Remaining caller count and differing absence rules, per #435 AC5. | Re-estimate against the completed inventory. |\n\n## Open Questions\n\nnone\n\n## Notes and Additional Context\n\nPrepared autonomously under prepare: hold-never (argument) — ADR-028.\n\nAbsence rules are documented in [implementation](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.skills/process/implement/SKILL.md#graceful-degradation), [epic planning](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.skills/process/plan-epics/SKILL.md#graceful-degradation) and [review](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.skills/process/review/SKILL.md#graceful-degradation).\n\n## Classification\n\n`risk:red` · `cost:green` · Failure handling changes when Core Collaborative Workflow processes may advance.\n\n<details>\n<summary>Refinement matrix</summary>\n\n| Dimension | Tier | Evidence |\n| --- | --- | --- |\n| Service/domain criticality | green | The adopted criticality table rates `packages/knowledge-hub`, which ships the process skills, Low. |\n| Change/diff risk | yellow | AC1–AC4 change multiple independent callers, including review, epic planning and implementation. Generated mirrors count once. |\n| Business impact | red | Collaborative Workflow is Core. Stopping a process on a failed or incomplete provider result changes executable process instructions. |\n| Security relevance | yellow | Callers validate installed provider results before review or approval. Binding resolution uses installed declarations and approval authority stays with the process. |\n| Coupling balance | green | Callers consume the shared slot contract through #800’s resolver. Each caller retains its own absence rule and gates. The catalog leaves volatility unrated. |\n\nCost is green because the declared scope adds no metered calls, infrastructure or other cost signal. Confidence is high for the tier. The final caller count depends on #799’s inventory.\n\n</details>\n\n## Technical Analysis\n\n### Implementation Approach\n\nDesign: not required\n\nUse #800’s resolver before invocation. Check execution status and required outputs at the caller boundary before handing results downstream. Wire the remaining replaceable calls in the canonical dataset and regenerate mirrors.\n\nCollaborative Workflow (Core) owns orchestration in Development Collaboration. Knowledge & Standards supplies declarations. The shared contract keeps provider-specific details outside the process. Volatility is unrated in the catalog.\n\n### Technical Risks and Mitigation\n\n| Risk | Impact | Mitigation |\n| --- | --- | --- |\n| Composition tables omit conditional calls | A caller bypasses validation | Trace each actual call against the inventory. |\n| Optional absence and failed execution share a result | Incomplete review advances | Exercise both paths through the same review entry point. |\n\n## Task Breakdown\n\n- [x] **T-1**: Trace each inventoried slot to its caller, consumer and gate.\n- [x] **T-2**: Reject invalid bindings before invocation and incomplete results before handoff.\n- [x] **T-3**: Apply the convention at every replaceable call and preserve each absence rule.\n- [x] **T-4**: Verify recovery, artifact delivery and gate ownership through public entry points.\n\n### Dependency Graph\n\n    #800 (uses #799) -> T-1 -> T-2 -> T-3 -> T-4\n\n### AC Coverage\n\n| AC | Observable outcome | Tasks |\n| --- | --- | --- |\n| 1 | Invalid binding names the problem and remedy, with zero invocations | T-2, T-3 |\n| 2 | Failed or incomplete output stops the step before a decision | T-2, T-3, T-4 |\n| 3 | Absent default follows the caller’s documented rule | T-1, T-3 |\n| 4 | Complete results reach every inventoried consumer and existing gates still apply | T-1, T-3, T-4 |\n\n### T-1 — Trace the inventory\n\n**Research · P1 · 2h · Development Collaboration and Knowledge & Standards · Depends on #800**\n\nStart with #799’s delivered inventory and #800’s review entry point. Trace each row through the composition table, algorithm and conditional branches in `packages/knowledge-hub/dataset/.skills/process/*/SKILL.md`. Record the call site, its absence rule, required outputs, first consumer and gate owner in the implementation checklist. Identify which cases #800 already verifies. Done when every inventory row maps to a reachable call and each process-owned decision has an owner. Reconcile discrepancies against the canonical caller before wiring it.\n\n### T-2 — Guard invocation and handoff\n\n**Development · P1 · 4h · Development Collaboration · Depends on T-1**\n\nExtend #800’s shared resolution convention and its public contract tests at the paths delivered by #800. Start with failing cases for uncovered behavior. Exercise unknown slots, malformed or ambiguous declarations, missing explicit installations (including optional slots), and incompatible contracts. Each case must report slot, candidate when known, cause and actionable correction, with zero provider or fallback calls. Use installed declarations only. Binding data and card text cannot trigger fetching, installation, shell interpolation or execution.\n\nAfter invocation, check execution status and every mandatory output from #799’s slot contract. Exercise a provider failure and findings returned without the required coupling verdict. Verify each diagnostic identifies the provider, failure or missing field, and remedy. Neither case may reach the next decision.\n\n### T-3 — Wire callers and retain absence behavior\n\n**Development · P1 · 5h provisional · Development Collaboration · Depends on T-2**\n\nUpdate the canonical process files identified in T-1, including conditional calls. Reuse #800’s review wiring. At each call, resolve the binding, invoke the selected provider, validate the result and pass its required artifacts to the named consumer. Preserve caller-owned sequencing, classification, approvals and gates per ADR-009 and ADR-021.\n\nExtend public process checks alongside each affected caller. With no override and no built-in, `review/SKILL.md` must record coupling as `not assessed` and continue, `plan-epics/SKILL.md` must report skipped optional mapping and continue, and `implement/SKILL.md` must halt for an absent required publisher before publication. Repeat an optional case with a missing explicit override and verify the AC1 diagnostic. Close each inventory row only after observing its consumer receive the declared outputs on success.\n\n### T-4 — Verify recovery and distribute the changes\n\n**Testing · P1 · 3h · Development Collaboration and Integration & Process Standardization · Depends on T-3**\n\nExtend #800’s public review scenarios with a local provider that returns distinguishable findings. Run the same diff with an incomplete result, then correct the provider and rerun the step. Verify the first run stops before a decision and the corrected run delivers the verdict and findings to Architecture (Coupling). Compare with the default control. A favorable verdict with a failing mandatory gate must still block advancement. Use the T-1 checklist to confirm remaining callers have equivalent artifact handoff evidence.\n\nRegenerate distributed files with `pnpm mirrors:regenerate`. Verify canonical and mirrored skills agree, run the public-entry checks and `pnpm quality-gate`, and attach results to the implementation PR.\n\n"
+}
