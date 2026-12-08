@@ -248,12 +248,14 @@ describe('#811 T-4 distributed review workflows (AC-1, AC-4, AC-5)', () => {
       write(configPath, fs.readFileSync(join(__dirname, '../../../../..', configPath)))
 
       const status = await run([workflow], OK, { ...options, config: 'claude-high', dryRun: true })
-      expect(status, lines.join('\n')).toBe(0)
+      const preview = lines.join('\n')
+      expect(status, preview).toBe(0)
       for (const step of ['implement', 'review']) {
-        expect(lines.find(line => line.trimStart().startsWith(`${step}: engine=`))).toContain(
-          'effort=high (alias)',
+        expect(preview).toMatch(
+          new RegExp(`${step}: ${step} .*engine=claude model=claude-opus-5-5 effort=high`),
         )
       }
+      expect(preview).toContain(`Provider map: ${mapName}`)
     },
   )
 
