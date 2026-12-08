@@ -263,6 +263,34 @@ describe('shared capability provider contract (#801)', () => {
     )
   })
 
+  it.each([
+    { condition: 'empty', checks: [] },
+    { condition: 'partial', checks: [{ name: 'testing', status: 'pass' }] },
+    { condition: 'unjustifiably skipped', checks: [{ name: 'architecture', status: 'skipped' }] },
+  ])('AC2 rejects $condition DoD outcomes (PR815-03)', async ({ checks }) => {
+    const { selectProvider, validateProviderResult } = await import(providerModule)
+    const binding = selectProvider({ slot: 'review.verify-done' })
+    const context = { requiredChecks: ['testing', 'architecture'] }
+    const outputs = {
+      checks: [
+        { name: 'testing', status: 'pass' },
+        { name: 'architecture', status: 'halt', reason: 'Missing ADR' },
+        { name: 'manual-testing', status: 'skipped', reason: 'No suite' },
+      ],
+    }
+
+    expect(validateProviderResult(binding, { status: 'ok', outputs }, context)).toBe(outputs)
+    expectDiagnostic(
+      () => validateProviderResult(binding, { status: 'ok', outputs: { checks } }, context),
+      binding.slot,
+      {
+        candidate: binding.entryPoint,
+        cause: /checks|architecture/i,
+        correction: /return|provide/i,
+      },
+    )
+  })
+
   const publication = {
     pr: 91,
     branch: 'feature/US-801-provider-failures',
