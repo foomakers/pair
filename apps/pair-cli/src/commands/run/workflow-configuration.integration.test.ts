@@ -270,6 +270,48 @@ describe('#811 T-4 distributed review workflows (AC-1, AC-4, AC-5)', () => {
       await verifyReview(workflow, join(project, mapPath), alternateCoupling, 'edited')
   })
 
+  it.each(['names-only', 'absent'])(
+    'previews both shipped workflows when the skill manifest is %s (PR817-02)',
+    async manifest => {
+      const manifestPath = '.pair/.skill-name-map.json'
+      if (manifest === 'names-only') {
+        write(
+          manifestPath,
+          JSON.stringify({
+            version: 1,
+            skills: { 'assess-coupling': builtInCoupling, 'assess-cost': cost },
+          }),
+        )
+      } else {
+        fs.rmSync(join(project, manifestPath))
+      }
+
+      for (const workflow of workflows) {
+        lines.length = 0
+        const status = await run([workflow], OK, { ...options, dryRun: true })
+        const preview = lines.join('\n')
+        expect(status, preview).toBe(0)
+        expect(preview).toContain(`review.assess-cost: ${cost} (selected map)`)
+        expect(preview).toContain(`review.assess-coupling: ${builtInCoupling} (selected map)`)
+      }
+    },
+  )
+
+  it('requires a declaration for an external skill in the configured layout (PR817-02)', async () => {
+    fs.rmSync(join(project, '.pair/.skill-name-map.json'))
+    fs.rmSync(join(project, `.claude/skills/${alternateCoupling}/capability-provider.json`))
+    write(
+      mapPath,
+      `version: 1\nbindings:\n  review.assess-coupling: { entryPoint: ${alternateCoupling} }\n`,
+    )
+
+    expect(await run([workflows[0]!], OK, { ...options, dryRun: true })).toBe(1)
+    expect(lines.join('\n')).toMatch(
+      /review\.assess-coupling.*missing or malformed capability-provider\.json/,
+    )
+    expect(launched).toHaveLength(0)
+  })
+
   it('rejects an unavailable provider in the shared map before launching an agent', async () => {
     const missing = 'unavailable-review-coupling'
     write(
