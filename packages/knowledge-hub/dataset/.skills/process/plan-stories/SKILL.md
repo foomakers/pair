@@ -13,6 +13,8 @@ Transform epics into user stories through vertical slicing, INVEST validation, a
 
 ## Composed Skills
 
+For the capability slots named below, follow [provider invocation](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/capability-provider-invocation.md). Resolve and validate the installed binding before invoking the selected provider. Validate its result before using any output. An invalid binding or result stops the step. Apply the caller’s absence rule only when the unconfigured built-in is absent.
+
 | Skill          | Type       | Required                                                  |
 | -------------- | ---------- | --------------------------------------------------------- |
 | `/write-issue` | Capability | Yes — creates or updates story issues in the PM tool      |
@@ -123,7 +125,7 @@ For each approved story, per its Step 3 proposal:
    - **E**stimable: scope clear enough for rough sizing.
    - **S**mall: fits within single sprint.
    - **T**estable: outcome can be verified.
-5. **Act**: Compose `/write-issue` per the confirmed proposal:
+5. **Act**: Resolve `plan-stories.write-issue`. If absent, present the approved story documents for manual filing. Otherwise invoke the validated provider with the confirmed arguments below and use its validated issue ID and write outcome.
    - **CREATE**: `$type: story`, `$content`: the story definition, `$parent`: the epic identifier. If the proposal referenced a closed story (per to-issues-triage.md's closed-item rule), include that reference in `$content`.
    - **EXTEND `#ID`**: `$type: story`, `$id: #ID`, `$content`: read the matched story's current full body from the PM tool (not just the Step 2 registry line) and merge the additional scope into it (idempotent — a no-op when the scope is already present, per to-issues-triage.md's body-merge idempotency, so re-runs don't accrete text), `$parent`: unchanged. Re-validate INVEST for the merged scope — extending must not break Independent/Small.
 6. **Verify**: Story created or extended in PM tool. Record the ID. Linked to the epic (and, for a CREATE that referenced a closed item, to that closed-item reference) — hierarchy and references both present.

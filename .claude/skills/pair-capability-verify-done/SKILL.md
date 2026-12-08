@@ -130,7 +130,7 @@ RESULT: [ALL CRITERIA MET | N criteria failing | HALT — reason]
 When composed by `/pair-process-review`:
 
 - **Input**: /pair-process-review invokes `/pair-capability-verify-done` during the completeness phase (Phase 4).
-- **Output**: Returns the DoD report. /pair-process-review incorporates findings into the review output.
+- **Output**: Returns the DoD report with a named outcome for each criterion, including required adopted criteria and the reason for any skip. /pair-process-review incorporates findings into the review output.
   - HALT conditions (missing ADR) propagate to /pair-process-review.
   - FAIL criteria become review findings.
   - SKIPPED criteria are noted but do not block.

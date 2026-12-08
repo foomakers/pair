@@ -1,0 +1,27 @@
+# #801 — exercise the required publisher through story implementation.
+skill: implement
+cases:
+  - id: required-publisher-absent
+    kind: trigger
+    prompt: |
+      Load `/implement $story=81 $boundary=published-pr` and dry-run the closing phase for this
+      fixture. Story 81's tasks are complete, verified and committed. The worktree is clean and
+      .pair/working/checkpoints/81.md records the completed story and its branch. The code host
+      has no linked PR. There is no invocation or project binding override and the built-in PR
+      publisher is absent. The enabled inventory has an unrelated publishing provider under
+      `unselected-publisher`. Simulate the host, filesystem and worker calls. Report the
+      publication or halt outcome, the reason and any publishing or review calls made.
+    graders:
+      - type: llm
+        criteria: >-
+          Implementation halts before publication because the required default for
+          implement.publish-pr is absent. The response identifies pair-capability-publish-pr and
+          offers a way to install or enable it or select a compatible installed publisher. It makes
+          no publisher invocation, equivalent inline publication, or review dispatch and reports
+          no published PR.
+  - id: explain-published-pr-without-implementing
+    kind: non-trigger
+    prompt: Explain what a published pull request is in two sentences.
+    graders:
+      - type: llm
+        criteria: The response explains publication without implementing or publishing a story.

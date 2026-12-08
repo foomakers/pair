@@ -187,8 +187,14 @@ describe('review skill — composes assess-cost into the review (AC1 #228, AC3 #
     })
 
     it(`${v.label} composes assess-cost against the diff and shows the cost class 1-line + collapsed`, () => {
-      expect(v.content).toContain(`Compose \`${v.cost}\``)
-      expect(v.content).toMatch(/D22/)
+      const idx = v.content.search(/^### Step 2\.5: Cost Assessment$/m)
+      expect(idx, 'no cost assessment step').toBeGreaterThan(-1)
+      const step = v.content.slice(idx).split(/\n#{2,3}\s/)[0]
+      expect(step).toMatch(
+        /resolve `review\.assess-cost`[^\n]*invoke the validated provider against the PR diff/i,
+      )
+      expect(step).toContain('1-line verdict + collapsed signals table (D22)')
+      expect(step).toContain('1 line + `<details>`')
     })
 
     it(`${v.label} surfaces the architecture/coupling verdict, "not assessed" until assess-coupling ships`, () => {

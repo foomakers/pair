@@ -216,7 +216,7 @@ Use the [inventory](#capability-slot-inventory) to find the call and its built-i
 | Outputs | `outputs` lists the names and shapes required on every successful return. | `outputs` lists the names and shapes the entry point guarantees. |
 | Failure | `failure: stop` requires the caller to stop on provider failure or invalid output. `onAbsent` describes the existing caller behavior when its built-in is absent. | `failure: stop` requires the entry point to report inability to fulfill the contract as a failure. A local adapter propagates failures and validates the data it maps. |
 
-Use the installed entry-point identity resolved by the enabled harness. Pair's built-in IDs in the inventory are canonical dataset names, such as `assess-coupling`. Pair's distribution maps them to installed names, such as `pair-capability-assess-coupling`. Apply that mapping to the harness-confirmed Pair entry, including a qualified marketplace alias if the harness exposes one for the same entry. Keep other plugins' qualified identities intact, even when their skill names match. For review coupling, provide the versioned declaration in `capability-provider.json` beside the installed entry point.
+Use the installed entry-point identity resolved by the enabled harness. Pair's built-in IDs in the inventory are canonical dataset names, such as `assess-coupling`. Pair's distribution maps them to installed names, such as `pair-capability-assess-coupling`. Apply that mapping to the harness-confirmed Pair entry, including a qualified marketplace alias if the harness exposes one for the same entry. Keep other plugins' qualified identities intact, even when their skill names match. Each external provider supplies the versioned declaration in `capability-provider.json` beside its installed entry point. The [invocation procedure](guidelines/technical-standards/ai-development/skill-conventions/capability-provider-invocation.md) describes how to validate the binding and retrieve the shipped v1 port declaration for a slot.
 
 Resolve each slot using the first binding declared for it in this order.
 
@@ -237,7 +237,7 @@ If the shipped default wins and its built-in entry point is absent, apply the sl
 
 ### Capability provider configuration
 
-Install or enable a compatible coupling skill or adapter in the review harness. Use its exact installed identity, including its plugin namespace when applicable. This example sets the project binding in `.pair/adoption/tech/capability-bindings.json`.
+Install or enable a compatible skill or adapter in the process harness. Any [inventoried slot](#capability-slot-inventory) can be configured independently. Use its exact installed identity, including its plugin namespace when applicable. This example sets the project binding in `.pair/adoption/tech/capability-bindings.json`.
 
 ```json
 {
@@ -247,7 +247,7 @@ Install or enable a compatible coupling skill or adapter in the review harness. 
 }
 ```
 
-Omit the file or the coupling key to inherit the KB default. An unreadable file, invalid JSON or a malformed selected binding stops resolution.
+Omit the file or a slot key to inherit the KB default for that slot. An unreadable file, invalid JSON, unknown slot key or malformed selected binding stops resolution.
 
 For a single review, specify an installed entry point in the invocation. This wins over both the project binding and the KB default.
 
@@ -350,7 +350,9 @@ A slot identifies a capability call by its owning process and purpose. The table
 | `bootstrap.setup-pm` | [4.2](../../.claude/skills/pair-process-bootstrap/SKILL.md#step-42-pm-tool-configuration) · PM tool unconfigured | `setup-pm` | Required | Warn and skip PM configuration | PM adoption and final summary |
 | `bootstrap.setup-harness` | [4.2b](../../.claude/skills/pair-process-bootstrap/SKILL.md#step-42b-agent-harness-configuration-optional) · offered in guided mode and accepted | `setup-harness` | Optional | Warn and keep the current harness | Harness setup result in final summary |
 
-Partial assessment installs run the available providers and warn for each skipped one. The manual path still needs a decision when the cascade supplies no safe default. [Assessment orchestration](../../.claude/skills/pair-process-bootstrap/SKILL.md#step-22-assessment-phase-optional)
+Step 2.2 dispatches each assessment independently through [assessment orchestration](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.skills/process/bootstrap/assess-orchestration.md). Partial assessment installs run the available providers and warn for each skipped one. The manual path still needs a decision when the cascade supplies no safe default. [Assessment orchestration](../../.claude/skills/pair-process-bootstrap/SKILL.md#step-22-assessment-phase-optional)
+
+Process transitions to PRD authoring and the later epic or story-planning process use their own process entry points. The slot contracts cover the capability calls inside those processes.
 
 #### Brainstorm
 

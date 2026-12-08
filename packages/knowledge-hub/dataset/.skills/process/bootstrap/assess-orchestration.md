@@ -1,19 +1,19 @@
 # Phase 2, Step 2.2: Assess-\* Orchestration — Detail
 
-Disclosed from [SKILL.md](SKILL.md) Step 2.2 — only reached when at least one `assess-*` skill is installed.
+Disclosed from [SKILL.md](SKILL.md) Step 2.2 — reached for the unresolved assessment domains. Resolve each named slot using [provider invocation](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/capability-provider-invocation.md).
 
 **Recommended sequence** (respects adoption file dependencies):
 
-1. `/assess-architecture` → proposes `architecture.md` content (needed by stack and infrastructure)
-2. `/assess-stack` → proposes core sections of `tech-stack.md` (needed by testing and AI)
-3. `/assess-testing` → proposes testing section of `tech-stack.md`
-4. `/assess-ai` → proposes AI section of `tech-stack.md`
-5. `/assess-infrastructure` → proposes `infrastructure.md` content (needed by observability)
-6. `/assess-observability` → proposes observability section of `infrastructure.md`
-7. `/assess-methodology` → proposes methodology section of `way-of-working.md`
-8. `/assess-pm` → proposes PM section of `way-of-working.md` (delegates to `/setup-pm` when installed)
+1. `bootstrap.assess-architecture` → proposes `architecture.md` content (needed by stack and infrastructure)
+2. `bootstrap.assess-stack` → proposes core sections of `tech-stack.md` (needed by testing and AI)
+3. `bootstrap.assess-testing` → proposes testing section of `tech-stack.md`
+4. `bootstrap.assess-ai` → proposes AI section of `tech-stack.md`
+5. `bootstrap.assess-infrastructure` → proposes `infrastructure.md` content (needed by observability)
+6. `bootstrap.assess-observability` → proposes observability section of `infrastructure.md`
+7. `bootstrap.assess-methodology` → proposes methodology section of `way-of-working.md`
+8. `bootstrap.assess-pm` → proposes PM section of `way-of-working.md` (delegates to `/setup-pm` when installed)
 
-After each assessment (or after collecting the batch), compose `/record-decision(content, target, decision-metadata)` to persist the proposal and record the ADR/ADL. `/assess-pm` persists via `/setup-pm` when that skill is installed; otherwise `/bootstrap` persists its proposal via `/record-decision` like the others.
+After accepting a validated proposal, resolve `bootstrap.record-decision` for the supplied content, target and decision metadata. Confirm the returned decision and adoption evidence before use. If the default writer is absent, record manually. The built-in PM assessment can report delegated setup. Verify the PM adoption in that case and avoid a duplicate write.
 
 **Section ownership** (each assess-\* proposal owns its section; `/record-decision` preserves the rest on write):
 
@@ -31,6 +31,6 @@ After each assessment (or after collecting the batch), compose `/record-decision
 
 **Parallel safety**: Because assess-\* skills only produce proposals (no writes), they can run in parallel freely. The actual writes happen serially through `/record-decision` (the sole writer), which preserves sections it does not own. The recommended sequence orders the proposals by adoption-file dependency.
 
-**Partial installation**: If only some assess-\* skills are installed, compose those and skip the rest with a warning. Each assess-\* skill is independent — partial installation is supported.
+**Partial installation**: Invoke each validated provider and use the manual assessment for each absent default. Stop on an invalid binding, failed invocation or invalid output. Each assess-\* skill is independent — partial installation is supported.
 
 **In quick mode every invocation above also carries `$approval: auto`** — the family's non-interactive signal ([approval rounds](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/approval-rounds.md)), stated once in SKILL.md Step 2.2 and repeated here because this file is what an executor reads while sequencing the calls. Guided passes nothing, and every round runs as written.

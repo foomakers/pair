@@ -245,6 +245,12 @@ human_approval_jq_filter() {
   printf '%s' '.[] | select(.state=="APPROVED" and .commit_id==env.HEAD_SHA and .user.type=="User" and .user.login!=env.PR_AUTHOR and .user.login!=env.REVIEW_IDENTITY_LOGIN) | .id'
 }
 
+# GitHub review IDs for submitted, active reviews on the verified HEAD_SHA.
+# Read all pages of the PR reviews endpoint before using this as dispatch evidence.
+submitted_review_jq_filter() {
+  printf '%s' '.[] | select(.commit_id==env.HEAD_SHA and (.state=="APPROVED" or .state=="CHANGES_REQUESTED" or .state=="COMMENTED") and (.submitted_at // "")!="") | .id'
+}
+
 # --- The solo-maintainer approval token (#398) --------------------------------
 #
 # THE ALTERNATIVE satisfaction path for D10, never a replacement for the one above.

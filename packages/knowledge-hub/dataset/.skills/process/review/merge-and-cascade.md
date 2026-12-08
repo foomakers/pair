@@ -77,9 +77,9 @@ The state write goes **directly to the board field** — never through the item 
 
 ### Step 6.6: Post-Merge Manual Test Validation (Optional)
 
-1. **Check**: Is `/execute-manual-tests` installed? Does the project have a manual test suite (`qa/` directory)?
-2. **Skip**: If skill not installed or no test suite found → skip. Log: "Manual test validation skipped — no suite or skill not installed."
-3. **Act**: Compose `/execute-manual-tests` with `$scope = all`, `$priority = P0` (blockers only for fast validation).
+1. **Check**: Does the project have a manual test suite (`qa/` directory)?
+2. **Skip**: If there is no suite, log the skip. Otherwise resolve `review.execute-manual-tests` using [provider invocation](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/capability-provider-invocation.md). If its default is absent, log that manual validation was skipped.
+3. **Act**: Invoke the validated provider with `$scope = all`, `$priority = P0` (blockers only for fast validation). Validate its suite report before applying the existing checks.
 4. **Verify**: If PASS → note in review output. If FAIL → do NOT revert the merge. Instead:
    - Create a GitHub issue for each Critical/Major failure.
    - Append manual test results as addendum to the review report (PR comment).

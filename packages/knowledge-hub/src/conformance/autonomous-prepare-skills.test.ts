@@ -100,7 +100,9 @@ describe('refine-story — $approval + $prepare (ADR-028)', () => {
         expect(g.marker?.auto).toBe('halt')
         expect(g.text).toMatch(/HALT/)
       }
-      expect(p0).toMatch(/Compose `\/(?:pair-capability-)?grill` with `\$mode: sync`/)
+      expect(p0).toMatch(
+        /resolve `refine-story\.grill`[^\n]*\n[^\n]*invoke the validated provider with `\$mode: sync`/i,
+      )
       expect(p0).toMatch(
         /`\$prepare` (?:is )?(?:absent|omitted)[^\n]*`hold-always`|`hold-always`[^\n]*(?:absent|omitted)/i,
       )

@@ -15,6 +15,8 @@ For an unattended workflow, use its `card` as `$story` and set `$approval` to `a
 
 ## Composed Skills
 
+For the capability slots named below, follow [provider invocation](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/capability-provider-invocation.md). Resolve and validate the installed binding before invoking the selected provider. Validate its result before using any output. An invalid binding or result stops the step. Apply the caller’s absence rule only when the unconfigured built-in is absent.
+
 | Skill          | Type       | Required                                                   |
 | -------------- | ---------- | ---------------------------------------------------------- |
 | `/write-issue` | Capability | Yes — updates the story issue body with the Task Breakdown section |
@@ -73,9 +75,9 @@ Step 0's selection question is asked only when `$story` is absent; an autonomous
 
 ### Step 2.5: Context Mapping (scoped)
 
-1. **Check**: Is `/map-contexts` installed?
-2. **Skip**: If not installed → skip with a note and proceed to Step 3 without context mapping.
-3. **Act**: Compose `/map-contexts` with `$scope` set to the bounded contexts/services touched by this story (from Step 2's mapping) — not `all` — full-catalog remapping stays `/bootstrap`-only.
+1. **Check**: Resolve `plan-tasks.map-contexts`.
+2. **Skip**: If the default is absent → skip with a note and proceed to Step 3 without context mapping.
+3. **Act**: Invoke the validated provider with `$scope` set to the bounded contexts/services touched by this story (from Step 2's mapping) — not `all` — full-catalog remapping stays `/bootstrap`-only.
 4. **Verify**: Bounded context catalog delta (if any) approved by developer. Task breakdown always proceeds to Step 3 regardless of the context-mapping outcome. <!-- approval-round: kind=confirm; auto=accept -->
 
    Under `$approval: auto` the delta is passed through to `/map-contexts` with `$approval: auto` and reported.
@@ -129,7 +131,7 @@ For each task (skipping tasks that already exist in the story body):
 
 ### Step 6: PM Tool Update
 
-1. **Act**: Compose `/write-issue` with `$type: story`, `$id: [story-id]`, and `$content` = the story's current full body with the Task Breakdown section merged in (`/write-issue` overwrites the body as-is, it does not append). Tasks are always documented inline in the story body.
+1. **Act**: Resolve `plan-tasks.write-issue`. If absent, present the assembled body for manual update. Otherwise invoke the validated provider and use its verified issue ID and write outcome. Pass `$type: story`, `$id: [story-id]`, and `$content` = the story's current full body with the Task Breakdown section merged in (`/write-issue` overwrites the body as-is, it does not append). Tasks are always documented inline in the story body.
 2. **Verify**: Story body updated with Task Breakdown section.
 
 ### Step 7: Already-Complete Update (optional path)
@@ -145,7 +147,7 @@ Reached only when Step 1 detects all tasks are present with full AC coverage. Un
    > 4. Full re-breakdown
 
 2. **Act**: For selected option, re-execute the corresponding steps.
-3. **Act**: Compose `/write-issue` with `$type: story`, `$id: [story-id]`, and updated content.
+3. **Act**: Resolve `plan-tasks.write-issue`. If absent, present the assembled body for manual update. Otherwise invoke the validated provider and use its verified issue ID and write outcome. Pass `$type: story`, `$id: [story-id]`, and updated content.
 4. **Verify**: Story updated.
 
 ## Output Format

@@ -13,6 +13,8 @@ Transform Product Requirements Documents into strategic initiatives through PRD 
 
 ## Composed Skills
 
+For the capability slots named below, follow [provider invocation](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/capability-provider-invocation.md). Resolve and validate the installed binding before invoking the selected provider. Validate its result before using any output. An invalid binding or result stops the step. Apply the caller’s absence rule only when the unconfigured built-in is absent.
+
 | Skill          | Type       | Required                                                        |
 | -------------- | ---------- | --------------------------------------------------------------- |
 | `/write-issue` | Capability | Yes — creates or updates initiative issues in the PM tool       |
@@ -96,7 +98,7 @@ Process initiatives by priority (P0 → P1 → P2). For each initiative:
    - Fill template sections with PRD-derived content.
    - Include business rationale, scope, success metrics, risk assessment, timeline.
    - Present to developer for validation.
-4. **Act**: Compose `/write-issue` with:
+4. **Act**: Resolve `plan-initiatives.write-issue`. If absent, present the approved initiative documents for manual filing. Otherwise invoke the validated provider with the confirmed arguments below and use its validated issue ID and write outcome.
    - `$type: initiative`
    - `$content`: the filled initiative template
 5. **Verify**: Initiative created in PM tool. Record the ID.

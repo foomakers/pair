@@ -13,6 +13,8 @@ Orchestrate the complete project setup sequence. Transforms a PRD into a fully c
 
 ## Composed Skills
 
+For the capability slots named below, follow [provider invocation](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/capability-provider-invocation.md). Resolve and validate the installed binding before invoking the selected provider. Validate its result before using any output. An invalid binding or result stops the step. Apply the caller’s absence rule only when the unconfigured built-in is absent.
+
 | Skill                   | Type       | Required                                                                      |
 | ----------------------- | ---------- | ----------------------------------------------------------------------------- |
 | `/pair-process-specify-prd`          | Process    | Yes — invoked if PRD is missing or template                                   |
@@ -96,7 +98,7 @@ One entry point, two resolution depths. Quick mode is **additive**: a second res
    >
    > Does this categorization match your project?
 
-3. **Act**: On confirmation, compose `/pair-capability-record-decision`:
+3. **Act**: On confirmation, resolve `bootstrap.record-decision` and invoke the validated provider with the arguments below. If the default is absent, record the decision manually.
    - `$type`: `non-architectural`
    - `$topic`: `project-categorization`
    - `$summary`: "Project categorized as Type [X] — [category name]"
@@ -121,9 +123,9 @@ One entry point, two resolution depths. Quick mode is **additive**: a second res
 
 ### Step 2.2: Assessment Phase (Optional)
 
-1. **Check**: Are assess-\* skills installed? Scan installed skills directory for `assess-*` skills.
-2. **Act** (installed): Compose assess-\* skills in recommended sequence — see [assess-orchestration.md](./assess-orchestration.md) for the sequence, each skill's owned adoption-file section, and the parallel-safety/partial-installation rules. Each skill checks its own adoption file first — already-decided domains are skipped automatically (resolution cascade). **assess-\* skills are output-only**: each returns a proposal `{ content, target, decision-metadata }` and writes nothing. For each accepted proposal, `/pair-process-bootstrap` composes `/pair-capability-record-decision(content, target, decision-metadata)` — the **sole adoption writer** — to persist it. Never let an assess-\* skill write adoption directly.
-3. **Act** (not installed): Warn and proceed with manual assessment:
+1. **Check**: Use the scope and sequence in [assess-orchestration.md](./assess-orchestration.md). Skip already adopted domains under the resolution cascade. Resolve each remaining assessment slot independently.
+2. **Act**: Invoke its validated provider with the existing assessment options. Assessments return proposals or documented no-change outcomes. Validate each result before using it. For each accepted proposal, resolve `bootstrap.record-decision` and invoke the validated provider with the content, target and decision metadata. If the default decision writer is absent, record the adoption and decision manually. Keep assessment output and authorized persistence separate.
+3. **Act** (unconfigured default absent): Warn and use manual assessment for that domain:
 
    > assess-\* skills are not yet installed. Proceeding with manual assessment.
    > For each technical area, I'll reference the guidelines and ask you to make decisions directly.
@@ -155,7 +157,7 @@ For each missing adoption file, work through the relevant checklist section. Ref
 
 - Ask 3-4 focused questions per section
 - Wait for developer responses before proceeding
-- Record each significant decision via `/pair-capability-record-decision` (`non-architectural` → ADL, `architectural` → ADR)
+- Resolve `bootstrap.record-decision` and use the validated provider to record each significant decision, or use manual recording if its default is absent (`non-architectural` → ADL, `architectural` → ADR)
 
 **Quick mode**: no section questions — each section is resolved through the cascade (project state first, KB anchor only where the repository is silent — see [quick-mode-defaults.md](./quick-mode-defaults.md) § `Cascade tiers, as bootstrap fills them`), the named anchor being [Bootstrap Checklist](../../../.pair/knowledge/assets/bootstrap-checklist.md) § `Quick-Mode Per-Project-Type Defaults` (plus § `Decision Framework` for the core architectural pattern), with the same `/pair-capability-record-decision` calls. The § `Context-Specific Examples` are worked examples of already-decided projects — **never** a default source. The **testing** and **AI** sub-sections of `tech-stack.md` (separate assess-\* invocations — see [assess-orchestration.md](./assess-orchestration.md)) have their own rows in the same table; the test runner and the assistant follow from the resolved stack and project state, the strategy values from the table. Exception: an undetectable tech stack (empty repo, nothing to read from project state) is still asked; the table has no stack row by design ([quick-mode-defaults.md](./quick-mode-defaults.md)).
 
@@ -211,7 +213,7 @@ For each missing adoption file (in order: architecture → tech-stack → infras
    - Add entry to the Custom Gate Registry in `way-of-working.md` with: Order, Key (unique, kebab-case), Gate name, Command, Scope Key, Target, Required flag, Description
    - Create placeholder script entries (in `package.json` scripts or technology-specific equivalent) so the gate infrastructure is executable from day one
 
-6. **Act**: Record quality gate decisions via `/pair-capability-record-decision`:
+6. **Act**: Resolve `bootstrap.record-decision` and use the validated provider to record the quality gate decisions. If its default is absent, record them manually. Use:
    - `$type`: `non-architectural`
    - `$topic`: `quality-gate-setup`
 
@@ -225,17 +227,17 @@ Runs after architecture and tech-stack are adopted (Step 3.1) — both are prere
 
 ### Step 3.5.1: Subdomain Placement
 
-1. **Check**: Is `/pair-capability-map-subdomains` installed? Does [`adoption/product/subdomain/`](../../../.pair/adoption/product/subdomain) already contain populated entries?
-2. **Skip**: If not installed → skip with a note and proceed to Step 3.5.2 without subdomain placement. If already populated → proceed to Step 3.5.2.
-3. **Act**: Compose `/pair-capability-map-subdomains` with `$scope: all` — the only caller allowed a full-catalog run. Uses PRD (always present at this point); falls back to "system areas" if no initiatives exist yet.
-4. **Verify**: Subdomain catalog created/updated, or fallback noted. Proceed regardless of outcome.
+1. **Check**: Does [`adoption/product/subdomain/`](../../../.pair/adoption/product/subdomain) already contain populated entries?
+2. **Skip**: If already populated, proceed to Step 3.5.2. Otherwise resolve `bootstrap.map-subdomains`. If its default is absent, skip with a note and proceed to Step 3.5.2.
+3. **Act**: Invoke the validated provider with `$scope: all` — the only caller allowed a full-catalog run. Uses PRD (always present at this point); falls back to "system areas" if no initiatives exist yet.
+4. **Verify**: Confirm the validated placements and catalog evidence, or note default absence. Then proceed to Step 3.5.2.
 
 ### Step 3.5.2: Bounded Context Placement
 
-1. **Check**: Is `/pair-capability-map-contexts` installed? Does [`adoption/tech/boundedcontext/`](../../../.pair/adoption/tech/boundedcontext) already contain populated entries?
-2. **Skip**: If not installed → skip with a note and proceed to **Phase 3.6** without context mapping. If already populated → proceed to **Phase 3.6**.
-3. **Act**: Compose `/pair-capability-map-contexts` with `$scope: all` — the only caller allowed a full-catalog run. Uses the subdomain catalog (Step 3.5.1) plus architecture.md and tech-stack.md (Step 3.1).
-4. **Verify**: Bounded context catalog created/updated, or fallback noted. Domain modeling never blocks bootstrap completion — proceed to **Phase 3.6** regardless of outcome. **No exit path of this phase routes past Phase 3.6** — not the not-installed warning, not the already-populated skip, not this normal completion: Phase 3.6 proposes its rows from what was just mapped, so jumping over it would strand the phase that consumes this one's output.
+1. **Check**: Does [`adoption/tech/boundedcontext/`](../../../.pair/adoption/tech/boundedcontext) already contain populated entries?
+2. **Skip**: If already populated, proceed to **Phase 3.6**. Otherwise resolve `bootstrap.map-contexts`. If its default is absent, skip with a note and proceed to **Phase 3.6**.
+3. **Act**: Invoke the validated provider with `$scope: all` — the only caller allowed a full-catalog run. Uses the subdomain catalog (Step 3.5.1) plus architecture.md and tech-stack.md (Step 3.1).
+4. **Verify**: Confirm the validated context map and relationship verdicts, or note default absence. Proceed to **Phase 3.6** after successful mapping or a documented skip. **No exit path of this phase routes past Phase 3.6** — not the not-installed warning, not the already-populated skip, not this normal completion: Phase 3.6 proposes its rows from what was just mapped, so jumping over it would strand the phase that consumes this one's output.
 
 **Quick mode**: compose both `map-*` skills with **`$approval: auto`** — the same one signal Step 2.2 passes the assess-\* family ([approval rounds](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/approval-rounds.md)). Each proposed delta is then accepted as-is and reported, and the catalogs appear once in the Step 4.3 summary; every entry stays an ordinary adoption file the developer can edit afterwards. **One gate survives, by the signal's own definition rather than by an exception here**: `/pair-capability-map-contexts` HALTs on an unbalanced + volatile relationship offered with neither mitigation nor acceptance — a judgement gate, which `auto` never resolves, because writing a domain model that records a coupling risk nobody judged is worse than asking. That single gate is the one place Phase 3.5 can still stop for a human in quick mode.
 
@@ -342,22 +344,22 @@ Runs **before either step's presence check**, and gates the whole phase on both 
 
 1. **Check**: Is PM tool already configured in way-of-working.md?
 2. **Skip**: If configured, confirm and move to Step 4.3.
-3. **Act**: Compose `/pair-capability-setup-pm`. The skill handles tool selection, configuration, and ADL recording.
+3. **Act**: Resolve `bootstrap.setup-pm`. If its default is absent, warn and skip PM configuration. Otherwise invoke the validated provider for tool selection, configuration and ADL recording, then confirm the adoption evidence.
 4. **Verify**: PM tool configured and recorded.
 
 **Quick mode**: the PM tool has no safe KB default — it is **still asked** here unless project state already names one. If it can neither be resolved nor asked (no TTY) → **HALT**, naming the input to pass explicitly ([quick-mode-defaults.md](./quick-mode-defaults.md)).
 
 ### Step 4.2b: Agent Harness Configuration (Optional)
 
-1. **Check**: Is `/pair-capability-setup-harness` installed?
-2. **Skip**: If not installed, warn: "`/pair-capability-setup-harness` not installed — skipping agent harness configuration. The project runs on whichever harness is already in use." Move to Step 4.3.
+1. **Check**: Is this a guided run with a TTY?
+2. **Skip**: Otherwise, keep the current harness and move to Step 4.3.
 3. **Act**: Offer, as a **skippable** step — unlike Step 4.2's PM tool configuration, this one has a safe default (stay on the harness already in use):
 
    > **Configure an agent harness for this project?** Most projects need nothing here — the harness you are already using works with no declaration. Configure one now only if this project should declare which harnesses it *supports* (`tech/automation.md`), or if you want to set up a second harness (e.g. pi or opencode) for cost or automation reasons.
    >
    > (yes, configure one / no, skip — safe to run `/pair-capability-setup-harness` later)
 
-4. **Act** (developer accepts): Compose `/pair-capability-setup-harness`, letting it ask `$harness` since bootstrap does not pre-select one.
+4. **Act** (developer accepts): Resolve `bootstrap.setup-harness`. If its default is absent, warn and keep the current harness. Otherwise invoke the validated provider, letting it ask `$harness`, and confirm the configuration evidence.
 5. **Act** (developer declines, or no TTY in quick mode): Skip with no adoption change — `tech/automation.md`'s absence is the zero-configuration path, not an incomplete bootstrap.
 6. **Verify**: Either a harness was configured (and any adoption change is included in Step 4.3's summary) or the step was explicitly skipped — never silently omitted without being offered.
 
