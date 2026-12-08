@@ -145,7 +145,9 @@ Gap: **missing plan**. The story records no Planned Flow, so I compared the acce
 
 **Major (must fix before merge)**
 
-- [ ] **M-1 — CI `smoke` red on ubuntu and macOS (head d0eb5d3).** The cause was not read, because the snapshot has no logs. The PR body says `pnpm gate:pr` passed on the same head, which CI contradicts. Reconcile or fix, then re-run. `build` is still pending.
+- [ ] **M-1 — CI `smoke` red on Ubuntu and macOS (head d0eb5d3).** The snapshot contains no job logs to identify the cause. Fix the smoke failures, then re-run. `build` was pending.
+
+  The PR body records a local `pnpm gate:pr` pass on `d0eb5d39`. That command ran `quality-gate`. CI smoke ran the separate `run-all.sh --ci --cleanup` suite. Both results can hold on the same head. [Local gate script](https://github.com/foomakers/pair/blob/d0eb5d3912e2083c2f9b20b3158a7b48c1573c01/package.json#L48-L54) · [CI smoke step](https://github.com/foomakers/pair/blob/d0eb5d3912e2083c2f9b20b3158a7b48c1573c01/.github/workflows/ci.yml#L360-L366)
 
 **Minor** — none.
 

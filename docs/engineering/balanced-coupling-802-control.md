@@ -137,7 +137,9 @@ Gaps: **missing plan** (story #801 records no Planned Flow; compared against its
 
 **Major (must fix before merge)**
 
-- [ ] **CI gate red on head** — `smoke (ubuntu-latest)` and `smoke (macos-latest)` failed ([ubuntu](https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790387), [macos](https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790341)). `build` is still running ([job](https://github.com/foomakers/pair/actions/runs/48011042539/job/147288789939)). The PR body says `pnpm gate:pr` passed on `d0eb5d39`; CI on that head disagrees. The cause is not determined because no job logs were available. Fix the smoke failures, then re-review.
+- [ ] **CI gate red on head** — `smoke (ubuntu-latest)` and `smoke (macos-latest)` failed in the snapshot, and `build` was pending. The snapshot contains no job logs to identify the cause. Fix the smoke failures, then re-review. [Ubuntu smoke](https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790387) · [macOS smoke](https://github.com/foomakers/pair/actions/runs/48011042539/job/147288790341) · [Build](https://github.com/foomakers/pair/actions/runs/48011042539/job/147288789939)
+
+  The PR body records a local `pnpm gate:pr` pass on `d0eb5d39`. That command ran `quality-gate`. CI smoke ran the separate `run-all.sh --ci --cleanup` suite. Both results can hold on the same head. [Local gate script](https://github.com/foomakers/pair/blob/d0eb5d3912e2083c2f9b20b3158a7b48c1573c01/package.json#L48-L54) · [CI smoke step](https://github.com/foomakers/pair/blob/d0eb5d3912e2083c2f9b20b3158a7b48c1573c01/.github/workflows/ci.yml#L360-L366)
 
 **Minor (must fix before merge — same bar as Major, just lower impact)**
 
