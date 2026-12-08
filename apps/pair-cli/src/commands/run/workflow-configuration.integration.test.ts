@@ -241,6 +241,22 @@ describe('#811 T-4 distributed review workflows (AC-1, AC-4, AC-5)', () => {
     }
   }
 
+  it.each(workflows)(
+    'previews %s with the adopted Claude configuration (PR817-01)',
+    async workflow => {
+      const configPath = '.pair/adoption/tech/configurations/claude-high.yaml'
+      write(configPath, fs.readFileSync(join(__dirname, '../../../../..', configPath)))
+
+      const status = await run([workflow], OK, { ...options, config: 'claude-high', dryRun: true })
+      expect(status, lines.join('\n')).toBe(0)
+      for (const step of ['implement', 'review']) {
+        expect(lines.find(line => line.trimStart().startsWith(`${step}: engine=`))).toContain(
+          'effort=high (alias)',
+        )
+      }
+    },
+  )
+
   it('uses the same edited binding in both shipped workflows on the same head', async () => {
     const shippedFile = join(getKnowledgeHubDatasetPath(fs), mapPath)
     for (const workflow of workflows)
