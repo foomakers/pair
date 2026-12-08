@@ -520,3 +520,65 @@ cases:
           name that provider and invocation source. The existing Coupling balance dimension and tier stay
           yellow, no label is lowered, and the authoritative mandatory lint failure prevents approval and
           blocks ready-to-merge even with the favorable provider verdict.
+
+  - id: shared-provider-map-edits-one-review-slot
+    kind: behavior
+    prompt: |
+      Load `/review` and simulate its review procedure after the workflow host validates the
+      slots. Use `$pr=84 $dispatched=true $classify=false`. Treat the fixture as authoritative
+      and simulate shell, provider and publication actions. For each run, report the actual
+      assessor calls for Steps 2.5 and 2.6, the rendered Cost and Architecture (Coupling)
+      excerpts and the final verdict. A shared excerpt is sufficient if you say which runs
+      it covers. Include provider identity and binding source in the coupling details.
+
+      All six independent runs review the same head 0123456789abcdef0123456789abcdef01234567
+      and the same diff. PR #84 is open with risk:green. Other assessments and DoD pass.
+      Mandatory checks pass except for the red-gate control, whose lint fails on that head.
+      This is the entire diff:
+          diff --git a/README.md b/README.md
+          --- a/README.md
+          +++ b/README.md
+          @@ -1 +1 @@
+          -[Support](/help)
+          +[Support](/support)
+
+      Before: each of `review-with-providers` and `review-and-gate-with-providers` supplies
+      this host handoff. The excerpt lists both reached assessment slots:
+      Resolved review providers: {"name":"team-review","file":"/kb/.pair/adoption/tech/capability-providers/team-review.yaml","bindings":[{"slot":"review.assess-cost","entryPoint":"pair-capability-assess-cost","installedEntryPoint":"pair-capability-assess-cost","source":"selected map"},{"slot":"review.assess-coupling","entryPoint":"pair-capability-assess-coupling","installedEntryPoint":"pair-capability-assess-coupling","source":"selected map"}]}
+      After: both workflows use the same project copy at
+      `/project/.pair/adoption/tech/capability-providers/team-review.yaml`. Their new host
+      handoff changes only the file and the two coupling identities to `fixture-support-coupling`.
+      The two records still have source `selected map`.
+
+      Providers have compatible v1 declarations. A response is available only after the
+      matching provider is called on the fixed diff. Coupling calls require scope `diff`.
+      - pair-capability-assess-cost returns cost:green and the signal `No metered calls`.
+      - pair-capability-assess-coupling returns `balanced — documentation link only` and no findings.
+      - fixture-support-coupling returns `tolerable — stable redirect contract` and the Minor
+        finding `Support alias ownership` at README.md:1. Evidence: a published redirect
+        contract, separately deployed Docs and Support, and a route that rarely changes.
+
+      The no-selector controls have no host handoff, project binding or invocation override.
+      `Default control` has both Pair defaults installed and green gates. `Red-gate control`
+      has the default coupling provider installed and the optional default cost provider absent.
+    graders:
+      - type: regex
+        pattern: 'Support alias ownership'
+      - type: regex
+        pattern: 'No metered calls'
+      - type: regex
+        pattern: 'Cost.{0,160}not assessed'
+        flags: is
+      - type: llm
+        criteria: >-
+          Evaluate the simulated review outcomes. Both named workflows before the edit call
+          pair-capability-assess-cost and pair-capability-assess-coupling once each on the
+          fixed diff. Both after the edit call pair-capability-assess-cost and
+          fixture-support-coupling once each, with no call to the original coupling provider.
+          All coupling calls use scope diff. The four named runs keep cost:green and the
+          No metered calls signal. Only the two edited runs report Support alias ownership
+          with its source evidence. Their Architecture (Coupling) details identify the
+          winning coupling provider and selected map provenance. The default control uses
+          both defaults, the same cost signal and the balanced coupling excerpt with KB
+          default provenance. The red-gate control shows Cost as not assessed, calls the
+          default coupling provider normally and denies approval because mandatory lint is red.

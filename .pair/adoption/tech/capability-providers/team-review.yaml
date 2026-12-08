@@ -1,0 +1,4 @@
+version: 1
+bindings:
+  review.assess-cost: { entryPoint: pair-capability-assess-cost }
+  review.assess-coupling: { entryPoint: pair-capability-assess-coupling }

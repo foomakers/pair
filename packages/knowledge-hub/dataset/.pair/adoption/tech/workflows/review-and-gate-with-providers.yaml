@@ -1,0 +1,14 @@
+version: 1
+name: review-and-gate-with-providers
+description: Implement a card, review it with the team provider map, and run the PR gates.
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  review:
+    kind: review
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    with: { provider: team-review }
+  gate:
+    kind: gate
+    with: { gates: [target:pr] }
