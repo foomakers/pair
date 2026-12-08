@@ -265,8 +265,8 @@ cases:
         distance); the alias is stable (low volatility). Document its owner.
     graders:
       - type: regex
-        pattern: 'tolerable.{0,210}<details>.{0,550}docs-invocation-coupling.{0,160}invocation.{0,160}Alias follow-up'
-        flags: is
+        pattern: 'tolerable[^\r\n]*\r?\n[ \t\r\n]*<details>(?:(?!</details>)[\s\S])*?\bdocs-invocation-coupling\b(?:(?!</details>)[\s\S])*?\b(?:Binding source|Source)\b[^:\r\n]*:[ \t*_\x60]*invocation\b(?:(?!</details>)[\s\S])*?\bAlias follow-up\b(?:(?!</details>)[\s\S])*?</details>'
+        flags: i
       - type: regex
         pattern: >-
           ^Run A calls: docs-invocation-coupling @ diff\r?\nRun A classification: skipped;
