@@ -296,14 +296,72 @@ describe('shared capability provider contract (#801)', () => {
     branch: 'feature/US-801-provider-failures',
     head: '0123456789abcdef0123456789abcdef01234567',
     url: 'https://github.com/example/pair/pull/91',
+    gate: {
+      status: 'pass',
+      head: '0123456789abcdef0123456789abcdef01234567',
+      evidence: 'All required publication gates passed on this head.',
+    },
+    board: { status: 'confirmed', evidence: 'Story 801 read back in Review.' },
+    review: {
+      status: 'pending',
+      dispatch: 'review-dispatch-required',
+      evidence: 'Pending pair-review status read back on the PR head.',
+    },
   }
 
-  it('AC4 delivers the published PR and exact head to implementation', async () => {
+  it('AC4 delivers the PR and its gate, board and review evidence (PR815-04)', async () => {
     const { selectProvider, validateProviderResult } = await import(providerModule)
     const binding = selectProvider({ slot: publisherSlot })
 
     expect(validateProviderResult(binding, { status: 'ok', outputs: publication })).toBe(
       publication,
+    )
+  })
+
+  it.each(['gate', 'board', 'review'])(
+    'AC2 halts publication handoff without %s evidence (PR815-04)',
+    async field => {
+      const { selectProvider, validateProviderResult } = await import(providerModule)
+      const binding = selectProvider({ slot: publisherSlot })
+      const outputs = Object.fromEntries(
+        Object.entries(publication).filter(([name]) => name !== field),
+      )
+
+      expectDiagnostic(
+        () => validateProviderResult(binding, { status: 'ok', outputs }),
+        binding.slot,
+        { candidate: binding.entryPoint, cause: new RegExp(field), correction: /return|provide/i },
+      )
+    },
+  )
+
+  it('AC2 halts publication handoff for gate evidence from another head (PR815-04)', async () => {
+    const { selectProvider, validateProviderResult } = await import(providerModule)
+    const binding = selectProvider({ slot: publisherSlot })
+    const outputs = { ...publication, gate: { ...publication.gate, head: 'f'.repeat(40) } }
+
+    expectDiagnostic(
+      () => validateProviderResult(binding, { status: 'ok', outputs }),
+      binding.slot,
+      { candidate: binding.entryPoint, cause: /gate.*head/i, correction: /return|provide|run/i },
+    )
+  })
+
+  it('AC4 accepts delegated gates only under explicit caller mode (PR815-04)', async () => {
+    const { selectProvider, validateProviderResult } = await import(providerModule)
+    const binding = selectProvider({ slot: publisherSlot })
+    const outputs = {
+      ...publication,
+      gate: { ...publication.gate, status: 'delegated', evidence: 'Caller owns the gate.' },
+    }
+
+    expect(validateProviderResult(binding, { status: 'ok', outputs }, { gates: 'none' })).toBe(
+      outputs,
+    )
+    expectDiagnostic(
+      () => validateProviderResult(binding, { status: 'ok', outputs }),
+      binding.slot,
+      { candidate: binding.entryPoint, cause: /gate.*delegat/i, correction: /return|provide|run/i },
     )
   })
 
