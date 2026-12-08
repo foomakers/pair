@@ -2,10 +2,15 @@ import { createHash } from 'crypto'
 import { join, resolve } from 'path'
 import type { FileSystemService } from '@pair/content-ops'
 import {
+  errorAt,
   formatError,
+  parseStrict,
   readGateRegistry,
   readGateTargets,
+  STEP_ID,
   validate,
+  violations,
+  type JsonSchema,
   type Validation,
   type WorkflowSkillContext,
 } from '@pair/workflows'
@@ -20,6 +25,7 @@ import { resolveEngine } from './resolve-engine'
 import { withRunAgentRunner } from './run-context'
 
 const WORKFLOWS_DIR = '.pair/adoption/tech/workflows'
+const PROVIDERS_DIR = '.pair/adoption/tech/capability-providers'
 export const KINDS_DIR = '.pair/adoption/tech/kinds'
 const KIND_NAME = /^[a-z][a-z0-9-]*$/
 const PORTABLE_QUICK =
@@ -34,6 +40,102 @@ function configuredSkillProbe(fs: FileSystemService, project: Config, cwd: strin
 export interface Located {
   readonly file: string
   readonly text: string
+}
+
+function isFile(fs: FileSystemService, path: string): boolean {
+  return fs.existsSync(path) && fs.statSync(path).isFile()
+}
+
+export interface LocatedProviderMap {
+  readonly name: string
+  readonly file: string
+  readonly source: 'project' | 'shipped'
+  readonly bindings: Readonly<Record<string, { readonly entryPoint: string }>>
+}
+
+const providerMapSchema: JsonSchema = {
+  type: 'object',
+  required: ['bindings'],
+  additionalProperties: false,
+  properties: {
+    version: { const: 1 },
+    bindings: {
+      type: 'object',
+      additionalProperties: {
+        type: 'object',
+        required: ['entryPoint'],
+        additionalProperties: false,
+        properties: { entryPoint: { type: 'string', pattern: '\\S' } },
+      },
+    },
+  },
+}
+
+function readProviderMap(
+  fs: FileSystemService,
+  located: Omit<LocatedProviderMap, 'bindings'>,
+): LocatedProviderMap {
+  const { name, file } = located
+  let text: string
+  try {
+    text = fs.readFileSync(file)
+  } catch (cause) {
+    throw new Error(
+      `unreadable-provider-map '${name}' at ${JSON.stringify(file)}. Restore read access or select another map.`,
+      { cause },
+    )
+  }
+  const parsed = parseStrict(text, file)
+  const syntaxLines = parsed.lines === undefined ? text.split(/\r?\n/) : []
+  const errors =
+    parsed.lines === undefined
+      ? parsed.errors.map(error => {
+          const line = syntaxLines[error.line - 1]?.trim()
+          return error.problem === 'Map keys must be unique' && line
+            ? { ...error, problem: `${error.problem} near ${JSON.stringify(line)}` }
+            : error
+        })
+      : violations(providerMapSchema, parsed.value).map(found =>
+          errorAt({ file, lines: parsed.lines }, found.path, found),
+        )
+  if (errors.length > 0)
+    throw new Error(
+      `invalid-provider-map '${name}': ${errors.map(formatError).join('\n')}. Correct the selected provider map.`,
+    )
+  const { bindings } = parsed.value as Pick<LocatedProviderMap, 'bindings'>
+  return { ...located, bindings }
+}
+
+/** Load the winning file in full. Omitted slots are resolved separately by the caller. */
+export function locateProviderMap(
+  fs: FileSystemService,
+  main: string,
+  name: string,
+  { shippedOnly = false } = {},
+): LocatedProviderMap {
+  if (!new RegExp(STEP_ID).test(name))
+    throw new Error(
+      `invalid-provider-name ${JSON.stringify(name)}. Select a name matching ${STEP_ID}.`,
+    )
+
+  const relative = join(PROVIDERS_DIR, `${name}.yaml`)
+  const adopted = join(main, relative)
+  if (!shippedOnly && isFile(fs, adopted))
+    return readProviderMap(fs, { name, file: adopted, source: 'project' })
+
+  let shipped: string | undefined
+  try {
+    shipped = join(getKnowledgeHubDatasetPath(fs), relative)
+  } catch {
+    // The packaged dataset may be unavailable in this installation.
+  }
+  if (shipped !== undefined && isFile(fs, shipped))
+    return readProviderMap(fs, { name, file: shipped, source: 'shipped' })
+
+  const fix = shippedOnly
+    ? `Restore ${relative} in the packaged knowledge hub dataset.`
+    : `Add ${adopted} or select an existing provider map.`
+  throw new Error(`provider-map-not-found '${name}'. ${fix}`)
 }
 
 /** A path if the argument is an existing file; else the adoption workflow; else the knowledge-base default. */
@@ -52,7 +154,7 @@ export function locateWorkflow(
   } catch {
     // no knowledge base beside this CLI: the two project locations are the only candidates
   }
-  const file = candidates.find(path => fs.existsSync(path) && fs.statSync(path).isFile())
+  const file = candidates.find(path => isFile(fs, path))
   if (file === undefined)
     throw new Error(
       `workflow-not-found: '${name}' is neither a workflow file nor a workflow name — ` +
@@ -93,7 +195,7 @@ export function readKindFile(
   name: string,
 ): Located | undefined {
   const file = join(dir, `${name}.yaml`)
-  return KIND_NAME.test(name) && fs.existsSync(file) && fs.statSync(file).isFile()
+  return KIND_NAME.test(name) && isFile(fs, file)
     ? { file, text: fs.readFileSync(file) }
     : undefined
 }
