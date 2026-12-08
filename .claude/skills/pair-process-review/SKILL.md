@@ -258,10 +258,10 @@ Run the [adoption compliance procedure](./degradation-levels.md) using the valid
 
 ### Step 4.1: Definition of Done
 
-1. **Check**: Has `/pair-capability-verify-done` already run in this session?
-2. **Skip**: If already run on current commit — reuse results, move to Step 4.2.
-3. **Act**: Resolve `review.verify-done`. If its required default is absent, halt and request it or a compatible installed provider before review advances. Otherwise invoke the validated provider with `$scope = all` and `$story` (if available).
-4. **Verify**: Record DoD results. Failing criteria become review findings. HALT conditions (missing ADR) propagate.
+1. **Check**: Resolve `requiredChecks` independently from the canonical DoD, its extended checklist fallback and project adoption using verify-done's applicability rules. Assign stable criterion names, such as `testing` and `architecture`, and give each required adopted criterion its own name. Exclude criteria whose documented skip condition this review confirms.
+2. **Skip**: Reuse results only when current for this commit and PR activity and validated against the applicable criteria in item 4.
+3. **Act**: Resolve `review.verify-done`. If its required default is absent, halt and request it or a compatible installed provider before review advances. Otherwise invoke the validated provider with `$scope = all` and `$story` (if available). Supply `requiredChecks` to an external provider.
+4. **Verify**: Normalize reported DoD outcomes to named checks and supply `context: { requiredChecks }` to `validate-result`. Require an outcome for each applicable criterion. Preserve documented skips with their reasons. Halt on unresolved coverage or an invalid result. Record validated results. Failing criteria become review findings. HALT conditions (missing ADR) propagate.
 
 ### Step 4.2: Tech Debt Assessment
 

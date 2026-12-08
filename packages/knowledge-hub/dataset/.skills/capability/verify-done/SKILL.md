@@ -130,7 +130,7 @@ RESULT: [ALL CRITERIA MET | N criteria failing | HALT — reason]
 When composed by `/review`:
 
 - **Input**: /review invokes `/verify-done` during the completeness phase (Phase 4).
-- **Output**: Returns the DoD report. /review incorporates findings into the review output.
+- **Output**: Returns the DoD report with a named outcome for each criterion, including required adopted criteria and the reason for any skip. /review incorporates findings into the review output.
   - HALT conditions (missing ADR) propagate to /review.
   - FAIL criteria become review findings.
   - SKIPPED criteria are noted but do not block.

@@ -468,10 +468,22 @@ const contracts = {
     'verify-done',
     {
       context: 'current PR, reviewed head and linked story when available',
+      requiredChecks: 'applicable Definition of Done criterion names resolved by review',
     },
     {
-      checks: port('list of Definition of Done check outcomes', isEvidenceList),
+      checks: port(
+        'list of DoD outcomes with name and pass, fail, halt or skipped status; skipped requires a reason',
+        listOf(
+          check =>
+            isRecord(check) &&
+            isText(check.name) &&
+            (['pass', 'fail', 'halt'].includes(check.status) ||
+              (check.status === 'skipped' && isText(check.reason))),
+        ),
+      ),
     },
+    (binding, { checks }, context) =>
+      requireOutcomes(binding, 'checks', checks, context?.requiredChecks),
   ),
   'review.analyze-debt': contract(
     'analyze-debt',
