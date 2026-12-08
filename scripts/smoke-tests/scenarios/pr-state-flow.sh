@@ -259,8 +259,14 @@ fi
 # must never merge; pr-states must not restate quality-model thresholds. ---
 audit "publish-pr hands the dispatch to the caller instead of nesting" "$PUBLISH_PR" \
   'review-dispatch-required' 'NEVER run Phase 6'
-audit "implement dispatches the review from the top-level session" "$IMPLEMENT" \
-  'review-dispatch-required' 'NEVER merge'
+if section_between "$IMPLEMENT" '### Step 3.3:' '## Phase 4:' | grep -q 'review-dispatch-required' &&
+   section_between "$IMPLEMENT" '### Step 3.3:' '## Phase 4:' | grep -q 'NEVER merge' &&
+   grep -F '$boundary=published-pr` (top-level or nested)' "$PUBLISH_PR" | grep -q 'review-dispatch-required'; then
+  log_succ "publisher returns the dispatch signal to the top-level implementation session"
+else
+  log_fail "published-pr handoff must carry review-dispatch-required and bound the caller's review"
+  FAILED=1
+fi
 audit "review defines the non-interactive (dispatched) contract" "$REVIEW" \
   'dispatched' 'non-interactive'
 for pat in '1 working day' '2 working days' 'extended checklist'; do
