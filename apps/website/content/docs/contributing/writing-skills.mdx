@@ -113,7 +113,7 @@ Process skills orchestrate capability skills through a **compose** relationship:
 
 Use the [provider contract](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#provider-contract) to declare a call's inputs, outputs, compatibility and absence behavior. The parent skill supplies arguments such as `$scope` and `$type`.
 
-See [Capability provider configuration](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#capability-provider-configuration) for review coupling overrides, installed provider declarations and binding precedence.
+See [Capability provider configuration](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#capability-provider-configuration) for review coupling overrides, installed provider declarations and binding precedence. A workflow selects a reusable map with `with.provider`. Each binding can declare `requestPrompt` and `resultPrompt` to translate the request and result for an installed skill. Pair validates the result against the slot contract.
 
 ## Algorithm conventions
 
