@@ -50,7 +50,7 @@ export function findSkillFile(
 type Layout = ReturnType<typeof skillsLayout>
 type Files = Pick<RunFiles, 'existsSync' | 'readFileSync'>
 
-function installedNames(fs: Files, root: string) {
+export function readInstalledSkillNames(fs: Files, root: string) {
   const file = join(root, '.pair', '.skill-name-map.json')
   if (!fs.existsSync(file)) return undefined
   try {
@@ -80,7 +80,15 @@ export function defaultSkillPaths(
   layouts: readonly [Layout, ...Layout[]],
   name: string,
 ): string[] {
-  const manifest = installedNames(fs, root)
+  return skillPathsForInstallation(root, layouts, name, readInstalledSkillNames(fs, root))
+}
+
+export function skillPathsForInstallation(
+  root: string,
+  layouts: readonly [Layout, ...Layout[]],
+  name: string,
+  manifest: ReturnType<typeof readInstalledSkillNames>,
+): string[] {
   const short = name.replace(/^pair-(?:(?:process|capability|workflow)-)?/, '')
   const installed = manifest?.skills[short]
   if (typeof installed === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(installed)) {

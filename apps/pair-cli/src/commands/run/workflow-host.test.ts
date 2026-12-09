@@ -3,6 +3,7 @@ import { PassThrough } from 'node:stream'
 import { basename, join } from 'path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import deliveryDefinition from '../../../../../.pair/adoption/tech/workflows/delivery.yaml?raw'
+import defaultProviders from '../../../../../packages/knowledge-hub/dataset/.pair/adoption/tech/capability-providers/default.yaml?raw'
 import { handleRunCommand } from './handler'
 import { parseRunCommand } from './parser'
 import { acquireRunLock } from './run-lock'
@@ -698,6 +699,164 @@ describe('validation before any launch (AC-2, AC-3)', () => {
       lines.some(line => line.includes('quick.yaml:1: version: unknown value 2 — fix: use 1')),
     ).toBe(true)
   })
+})
+
+describe('#811 T-3 named review providers', () => {
+  const providerDirectory = '.pair/adoption/tech/capability-providers'
+  const mapName = 'team-review'
+  const mapPath = `${providerDirectory}/${mapName}.yaml`
+  const file = join(project, mapPath)
+  const options = { engine: 'claude' }
+  const diff = 'current PR diff at the reviewed head'
+  const cost = {
+    slot: 'review.assess-cost',
+    entryPoint: 'fixture-cost',
+    inputs: { diff },
+    outputs: {
+      verdict: 'cost:green, cost:yellow, cost:orange or cost:red',
+      signals: 'list of cost signals and their evidence',
+    },
+  }
+  const security = {
+    slot: 'review.assess-security',
+    entryPoint: 'fixture-security',
+    inputs: { mode: 'review', diff },
+    outputs: {
+      verdict: 'one line with green, yellow or red verdict and reason',
+      findings:
+        'list of findings with green/yellow/red severity, introduced/pre-existing origin, category, location and recommendation',
+    },
+  }
+  const definition = `version: 1
+name: quick
+steps:
+  implement: { kind: implement }
+  review: { kind: review, with: { provider: ${mapName} } }
+  gate: { kind: gate, gates: [quality-gate] }
+`
+
+  function writeMap(costEntryPoint = cost.entryPoint) {
+    write(
+      mapPath,
+      `version: 1\nbindings:\n  ${security.slot}: { entryPoint: ${security.entryPoint} }\n  ${cost.slot}: { entryPoint: ${costEntryPoint} }\n`,
+    )
+  }
+
+  beforeEach(() => {
+    const defaults = join('/kb/dataset', providerDirectory, 'default.yaml')
+    fs.mkdirSync(join(defaults, '..'), { recursive: true })
+    fs.writeFileSync(defaults, defaultProviders)
+    write('.pair/adoption/tech/workflows/quick.yaml', definition)
+    writeMap()
+    for (const provider of [security, cost]) {
+      const directory = `.claude/skills/${provider.entryPoint}`
+      write(`${directory}/SKILL.md`, `---\nname: ${provider.entryPoint}\n---\n`)
+      write(
+        `${directory}/capability-provider.json`,
+        JSON.stringify({ ...provider, contractVersions: [1], failure: 'stop' }),
+      )
+    }
+  })
+
+  function resolvedProviders(prompt: string) {
+    const payload = /^Resolved review providers: (.+)$/m.exec(prompt)?.[1]
+    return payload === undefined
+      ? { bindings: [] }
+      : (JSON.parse(payload) as {
+          name: string
+          file: string
+          bindings: { slot: string; installedEntryPoint: string | null; source: string }[]
+        })
+  }
+
+  const skills = {
+    ...OK,
+    'pair-process-review': ({ promptText }: SpawnIterationInput) =>
+      fenced({
+        status: 'ok',
+        summary: 'approved',
+        verdict: 'approved',
+        reviewedHead: HEAD,
+        reportPath: '.pair/working/reviews/12/report.md',
+        findings: resolvedProviders(promptText)
+          .bindings.filter(binding => binding.source === 'selected map')
+          .map(({ installedEntryPoint, slot }) => ({
+            id: slot,
+            title: `${installedEntryPoint} passed`,
+            severity: 'Minor',
+            origin: 'new',
+            blocking: false,
+          })),
+      }),
+  }
+
+  it('previews the selected map and effective bindings without launching any agent', async () => {
+    expect(await run(['quick'], skills, { ...options, dryRun: true }), lines.join('\n')).toBe(0)
+    expect(launched).toEqual([])
+    expect(fs.existsSync(runDir())).toBe(false)
+    const preview = lines.join('\n')
+    expect(preview).toContain(`Provider map: ${mapName} — ${file}`)
+    for (const { slot, entryPoint } of [security, cost])
+      expect(preview).toContain(`${slot}: ${entryPoint} (selected map)`)
+    expect(preview).toMatch(/review\.analyze-debt: .*absent.*\(KB default\)/)
+  })
+
+  it.each([true, false])(
+    'uses the selected bindings on the PR head when the host gate passes=%s',
+    async gatePasses => {
+      hostProcess.mockImplementation(async bin =>
+        bin === 'sh' && !gatePasses ? { ...success(), status: 1 } : success(),
+      )
+
+      expect(await run(['quick'], skills, options), lines.join('\n')).toBe(gatePasses ? 0 : 1)
+
+      const review = launched.find(item => skillOf(item.promptText) === 'pair-process-review')
+      expect(review?.promptText).toContain('- pr: 12')
+      expect(review?.promptText).toContain(`- head: ${HEAD}`)
+      expect(states()).toEqual({
+        implement: 'ok',
+        review: 'ok',
+        gate: gatePasses ? 'ok' : 'failed',
+      })
+      expect(hostProcess).toHaveBeenCalledWith('sh', ['-c', 'true'], review?.cwd, expect.anything())
+      const result = JSON.parse(fs.readFileSync(join(runDir(), 'steps/review/result.json')))
+      expect(result).toMatchObject({ verdict: 'approved', reviewedHead: HEAD })
+      expect(result.findings).toEqual(
+        expect.arrayContaining(
+          [security, cost].map(({ slot, entryPoint }) =>
+            expect.objectContaining({ id: slot, title: `${entryPoint} passed`, blocking: false }),
+          ),
+        ),
+      )
+      expect(resolvedProviders(review!.promptText)).toMatchObject({
+        name: mapName,
+        file,
+        bindings: expect.arrayContaining(
+          [security, cost].map(({ slot, entryPoint }) => ({
+            slot,
+            entryPoint,
+            installedEntryPoint: entryPoint,
+            source: 'selected map',
+          })),
+        ),
+      })
+    },
+  )
+
+  it.each([true, false])(
+    'refuses an unavailable selected binding before launch (dry-run=%s)',
+    async dryRun => {
+      writeMap('missing-cost')
+
+      expect(await run(['quick'], skills, { ...options, dryRun }), lines.join('\n')).toBe(1)
+      expect(launched).toEqual([])
+      const diagnostic = lines.join('\n')
+      expect(diagnostic).toContain(mapName)
+      expect(diagnostic).toContain(cost.slot)
+      expect(diagnostic).toContain('missing-cost')
+      expect(diagnostic).toMatch(/install or enable it, or correct the binding/i)
+    },
+  )
 })
 
 it.each([

@@ -1,6 +1,7 @@
 import { fileSystemService } from '@pair/content-ops'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { parse } from 'yaml'
 
 const providerModule = resolve('dataset/.pair/knowledge/assets/capability-provider.mjs')
 const projectRoot = resolve('../..')
@@ -46,7 +47,12 @@ const outputs = {
 function expectDiagnostic(
   action: () => void,
   requestedSlot: string,
-  { cause, correction, candidate }: { cause: RegExp; correction: RegExp; candidate?: string },
+  {
+    cause,
+    correction,
+    candidate,
+    mapName,
+  }: { cause: RegExp; correction: RegExp; candidate?: string; mapName?: string },
 ) {
   let error: unknown
   try {
@@ -58,6 +64,7 @@ function expectDiagnostic(
   const { message } = error as Error
   expect(message).toContain(requestedSlot)
   if (candidate) expect(message).toContain(candidate)
+  if (mapName) expect(message).toContain(mapName)
   expect(message).toMatch(cause)
   expect(message).toMatch(correction)
 }
@@ -378,5 +385,210 @@ describe('shared capability provider contract (#801)', () => {
       { candidate: 'pair-capability-publish-pr', cause: /head/i, correction: /return|provide/i },
     )
     expect(consume).not.toHaveBeenCalled()
+  })
+})
+
+describe('named review provider bindings (#811 T-2)', () => {
+  const providerDirectory = '.pair/adoption/tech/capability-providers'
+  const defaultFile = resolve('dataset', providerDirectory, 'default.yaml')
+  const { bindings: defaultBindings } = parse(fileSystemService.readFileSync(defaultFile)) as {
+    bindings: Record<string, { entryPoint: string }>
+  }
+  const defaults = {
+    name: 'default',
+    file: defaultFile,
+    source: 'shipped' as const,
+    bindings: defaultBindings,
+  }
+  const mapName = 'team-review'
+  const mapFile = resolve(projectRoot, providerDirectory, `${mapName}.yaml`)
+  const mapEntryPoint = 'map-coupling-adapter'
+  const adoptionEntryPoint = 'adoption-coupling-adapter'
+  const invocationEntryPoint = 'invocation-coupling-adapter'
+  const installedInvocation = 'installed-invocation-adapter'
+  const adoption = { bindings: { [slot]: { entryPoint: adoptionEntryPoint } } }
+  const choose = (bindings: Record<string, { entryPoint: string }>) => ({
+    name: mapName,
+    file: mapFile,
+    source: 'project' as const,
+    bindings,
+  })
+  const mapBindings = { [slot]: { entryPoint: mapEntryPoint } }
+  const installed = [
+    builtIn,
+    installedProvider(mapEntryPoint),
+    installedProvider(adoptionEntryPoint),
+    { ...installedProvider(invocationEntryPoint), installedEntryPoint: installedInvocation },
+  ]
+  const installedFor = (binding: { entryPoint: string }) =>
+    installed.filter(candidate => candidate.entryPoint === binding.entryPoint)
+
+  it.each([
+    {
+      source: 'invocation',
+      layers: {
+        selected: choose(mapBindings),
+        adoption,
+        invocation: { [slot]: invocationEntryPoint },
+      },
+      entryPoint: invocationEntryPoint,
+      installedEntryPoint: installedInvocation,
+    },
+    {
+      source: 'selected map',
+      layers: { selected: choose(mapBindings), adoption },
+      entryPoint: mapEntryPoint,
+      installedEntryPoint: mapEntryPoint,
+    },
+    {
+      source: 'project adoption',
+      layers: { selected: choose({}), adoption },
+      entryPoint: adoptionEntryPoint,
+      installedEntryPoint: adoptionEntryPoint,
+    },
+    {
+      source: 'KB default',
+      layers: { selected: choose({}) },
+      entryPoint: defaultEntryPoint,
+      installedEntryPoint: defaultEntryPoint,
+    },
+  ])(
+    'AC3 uses $source when it is the highest binding tier',
+    async ({ layers, source, entryPoint, installedEntryPoint }) => {
+      const { resolveReviewProviders } = await import(providerModule)
+      const result = resolveReviewProviders({ defaults, ...layers }, installedFor, projectRoot)
+
+      expect(result).toMatchObject({ name: mapName, file: mapFile })
+      expect(result.bindings).toHaveLength(Object.keys(defaultBindings).length)
+      expect(result.bindings).toContainEqual({ slot, entryPoint, source, installedEntryPoint })
+    },
+  )
+
+  it.each([
+    { adoption, entryPoint: adoptionEntryPoint, source: 'project adoption' },
+    { adoption: undefined, entryPoint: defaultEntryPoint, source: 'KB default' },
+  ])(
+    'AC2 a project map omits the shadowed entry and inherits $source',
+    async ({ adoption, entryPoint, source }) => {
+      const { resolveReviewProviders } = await import(providerModule)
+      const classify = 'review.classify'
+      const projectMap = choose({ [classify]: { entryPoint: 'local-classify' } })
+      const shippedMap = {
+        ...choose(mapBindings),
+        source: 'shipped' as const,
+        file: resolve('dataset', providerDirectory, `${mapName}.yaml`),
+      }
+      const inventory = (binding: { slot: string; entryPoint: string }, declaration: object) =>
+        binding.slot === classify && binding.entryPoint === 'local-classify'
+          ? [
+              {
+                entryPoint: binding.entryPoint,
+                declaration: { ...declaration, entryPoint: binding.entryPoint },
+              },
+            ]
+          : installedFor(binding)
+
+      const shipped = resolveReviewProviders(
+        { selected: shippedMap, defaults, adoption },
+        inventory,
+        projectRoot,
+      )
+      const project = resolveReviewProviders(
+        { selected: projectMap, defaults, adoption },
+        inventory,
+        projectRoot,
+      )
+
+      expect(shipped).toMatchObject({ name: mapName, file: shippedMap.file })
+      expect(shipped.bindings).toContainEqual({
+        slot,
+        entryPoint: mapEntryPoint,
+        source: 'selected map',
+        installedEntryPoint: mapEntryPoint,
+      })
+      expect(project).toMatchObject({ name: mapName, file: mapFile })
+      expect(project.bindings).toContainEqual({
+        slot,
+        entryPoint,
+        source,
+        installedEntryPoint: entryPoint,
+      })
+    },
+  )
+
+  it.each([
+    {
+      condition: 'a malformed winning entry point',
+      binding: 'invalid provider identity',
+      cause: /invalid entry point|malformed/i,
+      correction: /specify|clear|correct|fix/i,
+    },
+    {
+      condition: 'an unknown slot',
+      requestedSlot: 'review.nonexistent-capability',
+      cause: /unknown|unsupported/i,
+      correction: /use|choose|select|correct/i,
+    },
+    {
+      condition: 'a missing explicit installation',
+      cause: /not installed|missing/i,
+      correction: /install|enable|correct/i,
+    },
+    {
+      condition: 'an incompatible contract',
+      inventory: [{ ...selected, declaration: { ...selected.declaration, contractVersions: [2] } }],
+      cause: /version/i,
+      correction: /install|adapt|correct/i,
+    },
+    {
+      condition: 'an ambiguous installed provider',
+      inventory: [selected, installedProvider(entryPoint)],
+      cause: /ambiguous|duplicate/i,
+      correction: /disable|choose|correct/i,
+    },
+  ])(
+    'AC5 halts before dispatch for $condition after a valid slot',
+    async ({ requestedSlot = slot, binding = entryPoint, inventory = [], cause, correction }) => {
+      const { resolveReviewProviders } = await import(providerModule)
+      const firstSlot = 'review.classify'
+      const firstEntryPoint = 'pair-capability-classify'
+      const selectedMap = choose({
+        [firstSlot]: { entryPoint: firstEntryPoint },
+        [requestedSlot]: { entryPoint: binding },
+      })
+      const available = (candidate: { slot: string }, declaration: object) =>
+        candidate.slot === firstSlot ? [{ entryPoint: firstEntryPoint, declaration }] : inventory
+      const dispatch = vi.fn()
+
+      expectDiagnostic(
+        () => {
+          const { bindings } = resolveReviewProviders(
+            { selected: selectedMap, defaults, adoption },
+            available,
+            projectRoot,
+          )
+          bindings.forEach(dispatch)
+        },
+        requestedSlot,
+        { mapName, candidate: requestedSlot === slot ? binding : undefined, cause, correction },
+      )
+      expect(dispatch).not.toHaveBeenCalled()
+    },
+  )
+
+  it('AC5 preserves optional absence for an omitted built-in', async () => {
+    const { resolveReviewProviders } = await import(providerModule)
+    const { bindings } = resolveReviewProviders(
+      { selected: choose({}), defaults },
+      () => [],
+      projectRoot,
+    )
+
+    expect(bindings).toContainEqual({
+      slot,
+      entryPoint: defaultEntryPoint,
+      source: 'KB default',
+      installedEntryPoint: null,
+    })
   })
 })

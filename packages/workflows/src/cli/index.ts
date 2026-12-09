@@ -16,7 +16,9 @@ export {
   defaultSkillPaths,
   findDefaultSkill,
   findSkillFile,
+  readInstalledSkillNames,
   skillPaths,
+  skillPathsForInstallation,
   skillsLayout,
 } from './skill-paths'
 export {
@@ -29,6 +31,6 @@ export {
 } from './project-config'
 export { DEFAULT_WORKING_PATH, resolveWorkingPathOverride } from './working-area'
 
-export { engineSkillProbe } from './engine-skill-probe'
+export { engineSkillDeclarations, engineSkillProbe } from './engine-skill-probe'
 
 export * from './alignment'

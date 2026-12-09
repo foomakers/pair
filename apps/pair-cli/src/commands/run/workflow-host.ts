@@ -186,6 +186,7 @@ import { mainCheckoutOrCwd, runSetupCommand } from './main-checkout'
 import { supervisorGateProcess } from './supervisor-gate-process'
 import { runHostProcess } from './host-process'
 import { workflowMerge } from './workflow-merge'
+import { resolveWorkflowReviewProviders, type ReviewProviders } from './workflow-providers'
 
 /**
  * `pair run <workflow> --card <id>` — the host of `@pair/workflows` (US-652).
@@ -266,6 +267,7 @@ interface Resolved {
   readonly sources: Record<string, string>
   /** The project kind files the workflow cites, frozen with the run. */
   readonly kinds: Record<string, Located>
+  readonly reviewProviders?: ReadonlyMap<string, ReviewProviders>
 }
 
 function reportConfigurationErrors(errors: readonly string[]): void {
@@ -324,14 +326,55 @@ export function configureWorkflowRun(
     reportConfigurationErrors([supervisorError])
     return undefined
   }
-  const resolved = {
+  const planned = {
     ...at,
     ...(outcome.plan && { configuration: outcome.plan }),
   }
-  if (config.dryRun && !checkConfiguredSkills(services.fs, resolved, resolved.cwd)) return undefined
+  const resolved = config.dryRun ? resolvePreviewBindings(planned, services.fs) : planned
+  if (resolved === undefined) return undefined
   if ((config.verbose || config.dryRun) && outcome.plan === undefined)
     console.log(`  ${describeEngineResolution(at.engine)}`)
   return resolved
+}
+
+function resolvePreviewBindings(resolved: Resolved, fs: FileSystemService): Resolved | undefined {
+  const reviewProviders = resolveReviewBindings(
+    resolved,
+    fs,
+    resolved.cwd,
+    resolved.configuration?.configuration,
+  )
+  if (reviewProviders === undefined || !checkConfiguredSkills(fs, resolved, resolved.cwd))
+    return undefined
+  return { ...resolved, reviewProviders }
+}
+
+const selectsReviewProvider = (step: Step): step is Step & { with: { provider: string } } =>
+  step.kind === 'review' && typeof step.with?.['provider'] === 'string'
+
+function resolveReviewBindings(
+  resolved: Resolved,
+  fs: FileSystemService,
+  cwd: string,
+  effective: Configuration | undefined,
+) {
+  const reviewProviders = new Map<string, ReviewProviders>()
+  for (const step of addressedSteps(resolved.workflow).filter(selectsReviewProvider)) {
+    const { engine } = stepSettings(resolved, effective, step)
+    try {
+      reviewProviders.set(
+        step.id,
+        resolveWorkflowReviewProviders(fs, { ...resolved, cwd }, engineOf(resolved, engine), {
+          name: step.with.provider,
+          couplingProvider: step.args?.['coupling-provider'],
+        }),
+      )
+    } catch (error) {
+      reportConfigurationErrors([`${step.id}: ${(error as Error).message}`])
+      return undefined
+    }
+  }
+  return reviewProviders
 }
 
 function needsExecutionSkillCheck(opened: Opened, fs: FileSystemService): boolean {
@@ -763,6 +806,9 @@ function launcher(run: Launch) {
       }
       message += `\n\nAuthoritative alignment inputs: ${JSON.stringify({ ...facts, worktree: run.worktree })}`
     }
+    const providers = resolved.reviewProviders?.get(step.id)
+    if (providers !== undefined)
+      message += `\n\nResolved review providers: ${JSON.stringify(providers)}`
     const outcome = await launch(step, message, meter, resumeSessionId)
     return verifyAlignment(run, step, facts, outcome)
   }
@@ -2461,6 +2507,14 @@ async function prepareWorkflowStart(
   if (replay !== undefined) await prepareReplayHead(await prepare(), replay.inputs.head)
   else await prepareReviewResume(opened, fs, prepare)
   if (precheck && !checkConfiguredSkills(fs, resolved, await prepare())) return undefined
+  let reviewProviders: ReadonlyMap<string, ReviewProviders> | undefined
+  if (addressedSteps(resolved.workflow).some(selectsReviewProvider)) {
+    const effective = precheck
+      ? resolved.configuration?.configuration
+      : effectiveConfiguration({ files: fs, dir: runDir })
+    reviewProviders = resolveReviewBindings(resolved, fs, await prepare(), effective)
+    if (reviewProviders === undefined) return undefined
+  }
 
   const refused = new Error('workflow-skill-validation')
   const started = await startOnConsole(opened, fs, replay, async (reopened, workflow) => {
@@ -2480,7 +2534,7 @@ async function prepareWorkflowStart(
     if (error !== refused) throw error
     return undefined
   })
-  return started === undefined ? undefined : { prepared, started }
+  return started === undefined ? undefined : { prepared, started, reviewProviders }
 }
 
 /** The run itself, under the lock: start or resume, the worktree, then the steps. */
@@ -2496,7 +2550,7 @@ async function drive(
   const replay = await workflowReplay(opened, fs)
   const preparation = await prepareWorkflowStart(opened, services, replay)
   if (preparation === undefined) return 1
-  const { prepared, started } = preparation
+  const { prepared, started, reviewProviders } = preparation
   const effective = effectiveConfiguration({ files: fs, dir: runDir })
   prepareSettings(config, opened, services, effective)
   const stopped = reportStopped(opened, started.status, fs, config.verbose === true)
@@ -2510,8 +2564,10 @@ async function drive(
     return stopped
   }
   const worktree = prepared ?? (await workflowWorktree(opened, services))
+  const resolvedWithProviders =
+    reviewProviders === undefined ? resolved : { ...resolved, reviewProviders }
   const execution = {
-    ...resolved,
+    ...resolvedWithProviders,
     defaultSkill: workflowDefaultSkill(fs, resolved.project, worktree),
   }
   logWorktree(config, worktree)
@@ -2525,7 +2581,7 @@ async function drive(
       telemetryWarned: started.telemetryWarning !== undefined,
       ...(flagStep === undefined ? {} : { flagStep }),
     },
-    resolved,
+    resolved: resolvedWithProviders,
   })
 }
 
@@ -2727,6 +2783,15 @@ type WorkflowRunRequest = RunWorkflowRequest & {
   readonly routedCard?: WorkflowCard
 }
 
+function printReviewProviders(providers: ReviewProviders | undefined): void {
+  if (providers === undefined) return
+  console.log(`    Provider map: ${providers.name} — ${providers.file}`)
+  for (const binding of providers.bindings) {
+    const installed = binding.installedEntryPoint ?? `${binding.entryPoint} (absent)`
+    console.log(`      ${binding.slot}: ${installed} (${binding.source})`)
+  }
+}
+
 function printWorkflowPreview(resolved: Resolved): number {
   printResumeWarnings(resolved, resolved.configuration?.configuration)
   if (resolved.cardLabels !== undefined && resolved.configuration !== undefined) {
@@ -2747,6 +2812,7 @@ function printWorkflowPreview(resolved: Resolved): number {
     console.log(
       `  ${step.id}: ${step.kind}${skill ? ` skill=${skill}` : ''}${dryRunExecution(resolved, step)}${assignment}${dryRunExhaustion(step)}${step.when ? ` when=${JSON.stringify(step.when)}` : ''}${approvalQuestion(step)}`,
     )
+    printReviewProviders(resolved.reviewProviders?.get(step.id))
   })
   console.log('  Dry run: the workflow is valid; nothing was launched.')
   return 0

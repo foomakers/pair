@@ -1,0 +1,16 @@
+version: 1
+name: review-with-providers
+description: Implement a card and review it with the team provider map.
+aliases:
+  build: {}
+  judge: {}
+steps:
+  implement:
+    kind: implement
+    alias: build
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  review:
+    kind: review
+    alias: judge
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    with: { provider: team-review }

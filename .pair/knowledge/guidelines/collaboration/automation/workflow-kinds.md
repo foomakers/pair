@@ -65,6 +65,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `classify`: `boolean` — Run embedded classification. Default: true.
   - `publication`: `"always" | "first-and-approved" | "never"` — Publish every review, the first and approved reviews, or none. Default: always.
   - `blocking`: `"Critical" | "Major" | "Minor"` — The lowest severity that makes a finding blocking. Default: the review template's blocking floor.
+  - `provider`: `string matching ^[a-z][a-z0-9-]*$` — Select a named capability provider map for review.
 - **Non-ok returns**
   - `failed`: A finding is blocking, the verdict is changes-requested, or a required review check fails.
   - `blocked`: The pull request head moved during review or required review evidence is unavailable.

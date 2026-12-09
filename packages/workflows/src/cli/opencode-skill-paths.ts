@@ -110,7 +110,7 @@ function canDescend(entry: SkillDirectoryEntry): boolean {
 function discover(
   fs: SkillFiles,
   directory: string,
-  names: Set<string>,
+  files: Map<string, string[]>,
   visited: Set<string>,
 ): void {
   let entries: readonly SkillDirectoryEntry[]
@@ -126,24 +126,24 @@ function discover(
     const file = join(directory, entry.name)
     if (entry.name === 'SKILL.md' && !entry.isDirectory()) {
       const name = skillName(fs, file)
-      if (name !== undefined) names.add(name)
+      if (name !== undefined) files.set(name, [...(files.get(name) ?? []), file])
     } else if (canDescend(entry)) {
-      discover(fs, file, names, visited)
+      discover(fs, file, files, visited)
     }
   }
 }
 
 /** Read OpenCode's registered names from local skill sources. */
-export function openCodeSkills(fs: SkillFiles, root: string, home: string | undefined) {
-  const names = new Set<string>()
+export function openCodeSkillFiles(fs: SkillFiles, root: string, home: string | undefined) {
+  const files = new Map<string, string[]>()
   const visited = new Set<string>()
   for (const directory of openCodeSkillDirectories(root, home))
-    discover(fs, directory, names, visited)
+    discover(fs, directory, files, visited)
   for (const path of configuredPaths(fs, root, home)) {
     const directory = path.startsWith('~/')
       ? home && resolve(home, path.slice(2))
       : resolve(root, path)
-    if (directory) discover(fs, directory, names, visited)
+    if (directory) discover(fs, directory, files, visited)
   }
-  return names
+  return files
 }

@@ -5,6 +5,7 @@ import { join } from 'path'
 import { fileSystemService as fs } from '@pair/content-ops'
 import { runCli } from '../../cli'
 import { commandRegistry } from '..'
+import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
 import { handleRunCommand } from './handler'
 import { parseRunCommand } from './parser'
 import { isSafePromptText } from './prompt-safety'
@@ -154,6 +155,185 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   fs.rmSync(project, { recursive: true, force: true })
+})
+
+describe('#811 T-4 distributed review workflows (AC-1, AC-4, AC-5)', () => {
+  const workflows = ['review-with-providers', 'review-and-gate-with-providers']
+  const mapName = 'team-review'
+  const mapPath = `.pair/adoption/tech/capability-providers/${mapName}.yaml`
+  const builtInCoupling = 'pair-capability-assess-coupling'
+  const alternateCoupling = 'fixture-support-coupling'
+  const cost = 'pair-capability-assess-cost'
+  const options = { engine: 'claude' }
+
+  beforeEach(() => {
+    write(
+      '.pair/adoption/tech/way-of-working.md',
+      `### Custom Gate Registry
+
+| Order | Key | Gate | Command | Target |
+| --- | --- | --- | --- | --- |
+| 1 | quality-gate | Quality Gate | \`true\` | |
+| 2 | pr-gate | PR Gate | \`true\` | pr |
+`,
+    )
+    write(
+      '.pair/.skill-name-map.json',
+      JSON.stringify({
+        version: 1,
+        targets: ['.claude/skills'],
+        skills: { 'assess-coupling': builtInCoupling, 'assess-cost': cost },
+      }),
+    )
+    for (const entryPoint of [builtInCoupling, alternateCoupling, cost])
+      write(`.claude/skills/${entryPoint}/SKILL.md`, `# ${entryPoint}\n`)
+    write(
+      `.claude/skills/${alternateCoupling}/capability-provider.json`,
+      JSON.stringify({
+        entryPoint: alternateCoupling,
+        slot: 'review.assess-coupling',
+        contractVersions: [1],
+        inputs: {
+          scope: 'literal diff',
+          diff: 'current PR diff and access to both ends of touched integrations',
+        },
+        outputs: {
+          verdict: 'one line with balance severity and reason',
+          findings: 'collapsed details with evidence for all three dimensions',
+        },
+        failure: 'stop',
+      }),
+    )
+  })
+
+  async function verifyReview(workflow: string, file: string, coupling: string, revision: string) {
+    const runId = `${workflow}-${revision}`
+    const expected = [
+      { slot: 'review.assess-cost', installedEntryPoint: cost, source: 'selected map' },
+      { slot: 'review.assess-coupling', installedEntryPoint: coupling, source: 'selected map' },
+    ]
+    lines.length = 0
+    launched.length = 0
+    const previewStatus = await run([workflow], OK, { ...options, dryRun: true })
+    const preview = lines.join('\n')
+    expect(previewStatus, preview).toBe(0)
+    expect(preview).toContain(`Provider map: ${mapName} — ${file}`)
+    for (const { slot, installedEntryPoint, source } of expected)
+      expect(preview).toContain(`${slot}: ${installedEntryPoint} (${source})`)
+    expect(launched).toHaveLength(0)
+
+    const status = await run([workflow], OK, { ...options, runId })
+    expect(status, lines.join('\n')).toBe(0)
+    const reviews = launched.filter(call => skillOf(call.promptText) === 'pair-process-review')
+    expect(reviews).toHaveLength(1)
+    const prompt = reviews[0]!.promptText
+    expect(prompt).toContain(`- head: ${HEAD}`)
+    const payload = /^Resolved review providers: (.+)$/m.exec(prompt)
+    expect(payload).not.toBeNull()
+    expect(JSON.parse(payload![1]!)).toMatchObject({
+      name: mapName,
+      file,
+      bindings: expect.arrayContaining(expected.map(binding => expect.objectContaining(binding))),
+    })
+    if (workflow === 'review-and-gate-with-providers') {
+      const state = JSON.parse(fs.readFileSync(join(runDir(runId), 'state.json')))
+      expect(state.steps.gate).toMatchObject({ state: 'ok' })
+    }
+  }
+
+  it.each(workflows)(
+    'previews %s with the adopted Claude configuration (PR817-01)',
+    async workflow => {
+      const configPath = '.pair/adoption/tech/configurations/claude-high.yaml'
+      write(configPath, fs.readFileSync(join(__dirname, '../../../../..', configPath)))
+
+      const status = await run([workflow], OK, { ...options, config: 'claude-high', dryRun: true })
+      const preview = lines.join('\n')
+      expect(status, preview).toBe(0)
+      for (const step of ['implement', 'review']) {
+        expect(preview).toMatch(
+          new RegExp(`${step}: ${step} .*engine=claude model=claude-opus-5-5 effort=high`),
+        )
+      }
+      expect(preview).toContain(`Provider map: ${mapName}`)
+    },
+  )
+
+  it('uses the same edited binding in both shipped workflows on the same head', async () => {
+    const shippedFile = join(getKnowledgeHubDatasetPath(fs), mapPath)
+    for (const workflow of workflows)
+      await verifyReview(workflow, shippedFile, builtInCoupling, 'shipped')
+
+    const shippedMap = fs.readFileSync(shippedFile)
+    write(mapPath, shippedMap.replace(builtInCoupling, alternateCoupling))
+    for (const workflow of workflows)
+      await verifyReview(workflow, join(project, mapPath), alternateCoupling, 'edited')
+  })
+
+  it.each(['names-only', 'absent'])(
+    'previews both shipped workflows when the skill manifest is %s (PR817-02)',
+    async manifest => {
+      const manifestPath = '.pair/.skill-name-map.json'
+      if (manifest === 'names-only') {
+        write(
+          manifestPath,
+          JSON.stringify({
+            version: 1,
+            skills: { 'assess-coupling': builtInCoupling, 'assess-cost': cost },
+          }),
+        )
+      } else {
+        fs.rmSync(join(project, manifestPath))
+      }
+
+      for (const workflow of workflows) {
+        lines.length = 0
+        const status = await run([workflow], OK, { ...options, dryRun: true })
+        const preview = lines.join('\n')
+        expect(status, preview).toBe(0)
+        expect(preview).toContain(`review.assess-cost: ${cost} (selected map)`)
+        expect(preview).toContain(`review.assess-coupling: ${builtInCoupling} (selected map)`)
+      }
+    },
+  )
+
+  it('requires a declaration for an external skill in the configured layout (PR817-02)', async () => {
+    fs.rmSync(join(project, '.pair/.skill-name-map.json'))
+    fs.rmSync(join(project, `.claude/skills/${alternateCoupling}/capability-provider.json`))
+    write(
+      mapPath,
+      `version: 1\nbindings:\n  review.assess-coupling: { entryPoint: ${alternateCoupling} }\n`,
+    )
+
+    expect(await run([workflows[0]!], OK, { ...options, dryRun: true })).toBe(1)
+    expect(lines.join('\n')).toMatch(
+      /review\.assess-coupling.*missing or malformed capability-provider\.json/,
+    )
+    expect(launched).toHaveLength(0)
+  })
+
+  it('rejects an unavailable provider in the shared map before launching an agent', async () => {
+    const missing = 'unavailable-review-coupling'
+    write(
+      mapPath,
+      `version: 1\nbindings:\n  review.assess-cost: { entryPoint: ${cost} }\n  review.assess-coupling: { entryPoint: ${missing} }\n`,
+    )
+
+    expect(await run(['review-and-gate-with-providers'], OK, options)).toBe(1)
+    expect(launched).toHaveLength(0)
+    const diagnostic = lines.join('\n')
+    expect(diagnostic).toContain(mapName)
+    expect(diagnostic).toContain('review.assess-coupling')
+    expect(diagnostic).toContain(missing)
+    expect(diagnostic).toMatch(/install or enable it, or correct the binding/i)
+  })
+
+  it('keeps the existing review invocation when no map is selected', async () => {
+    expect(await run(['quick'], OK, options), lines.join('\n')).toBe(0)
+    const reviews = launched.filter(call => skillOf(call.promptText) === 'pair-process-review')
+    expect(reviews).toHaveLength(1)
+    expect(reviews[0]!.promptText).not.toContain('Resolved review providers:')
+  })
 })
 
 const CONFIG = `version: 1
