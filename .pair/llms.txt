@@ -69,6 +69,8 @@
 - [Development Collaboration Context](.pair/adoption/tech/boundedcontext/development-collaboration.md)
 - [Integration & Process Standardization Context](.pair/adoption/tech/boundedcontext/integration-process-standardization.md)
 - [Knowledge & Standards Context](.pair/adoption/tech/boundedcontext/knowledge-standards.md)
+- [Map the reviewed diff to the specialist request](.pair/adoption/tech/capability-providers/coupling/request-v1.md)
+- [Map the specialist report to the coupling contract](.pair/adoption/tech/capability-providers/coupling/result-v1.md)
 - [`tech/coverage-baseline.md` — pair coverage guardrail config](.pair/adoption/tech/coverage-baseline.md)
 - [Infrastructure](.pair/adoption/tech/infrastructure.md)
 - [`tech/risk-matrix.md`](.pair/adoption/tech/risk-matrix.md)
