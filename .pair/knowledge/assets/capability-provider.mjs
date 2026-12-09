@@ -957,6 +957,129 @@ export function validateProvider(binding, installed, projectRoot) {
   return matchingProvider(binding, installed, projectRoot) === null ? null : binding
 }
 
+function stageError(binding, stage, problem, correction) {
+  return selectionError(binding.slot, `${stage} stage: ${problem}`, correction, binding.entryPoint)
+}
+
+function projectPorts(values, ports) {
+  return Object.fromEntries(
+    Object.keys(ports)
+      .filter(name => Object.hasOwn(values, name))
+      .map(name => [name, values[name]]),
+  )
+}
+
+function invocationInputs(binding, inputs) {
+  const contract = contractFor(binding?.slot, binding?.entryPoint)
+  assertSelectedBinding(binding, contract)
+  if (!isEntryPoint(binding.installedEntryPoint)) {
+    throw stageError(binding, 'request', 'missing installed entry point', 'Run binding preflight')
+  }
+  if (!isRecord(inputs)) {
+    throw stageError(
+      binding,
+      'request',
+      'invalid slot inputs',
+      'Supply the slot inputs as an object',
+    )
+  }
+  const scoped = projectPorts(inputs, contract.inputs)
+  if (
+    binding.slot === 'review.assess-coupling' &&
+    (scoped.scope !== 'diff' || typeof scoped.diff !== 'string')
+  ) {
+    throw stageError(
+      binding,
+      'request',
+      'invalid coupling scope',
+      'Use scope "diff" and supply the reviewed PR diff',
+    )
+  }
+  return scoped
+}
+
+function specialistAction(binding, inputs, scope) {
+  return { stage: 'specialist', entryPoint: binding.installedEntryPoint, inputs, scope }
+}
+
+export function startInvocation({ binding, inputs }) {
+  const scoped = invocationInputs(binding, inputs)
+  const request = binding.prompts?.request
+  if (request) return { stage: 'request', prompt: request.text, inputs: scoped }
+  return specialistAction(binding, scoped, scoped.scope)
+}
+
+function mapRequest(binding, scoped, mapping) {
+  const { inputs: nativeInputs } = binding.native
+  const hasScope = Object.hasOwn(contracts[binding.slot].inputs, 'scope')
+  const unexpected = Object.keys(mapping).find(name => !Object.hasOwn(nativeInputs, name))
+  if (unexpected !== undefined) {
+    throw stageError(
+      binding,
+      'request',
+      `unknown native input ${JSON.stringify(unexpected)}`,
+      'Map only the declared native inputs',
+    )
+  }
+  return Object.fromEntries(
+    Object.keys(nativeInputs).map(name => {
+      const source = Object.hasOwn(mapping, name) ? mapping[name] : undefined
+      if (
+        typeof source !== 'string' ||
+        !Object.hasOwn(scoped, source) ||
+        (hasScope && name === 'scope' && source !== 'scope')
+      ) {
+        const label = typeof source === 'string' ? JSON.stringify(source) : 'missing source'
+        throw stageError(
+          binding,
+          'request',
+          `invalid mapping for ${JSON.stringify(name)} (${label})`,
+          'Use an available slot input and preserve the caller scope',
+        )
+      }
+      return [name, scoped[source]]
+    }),
+  )
+}
+
+function successfulStageOutputs(binding, stage, result) {
+  if (result?.status === 'failed') {
+    const reason = isText(result.reason) ? result.reason.trim() : 'no execution reason was supplied'
+    throw stageError(binding, stage, reason, 'Fix the stage failure and rerun the step')
+  }
+  if (result?.status !== 'ok' || !isRecord(result.outputs)) {
+    throw stageError(
+      binding,
+      stage,
+      'invalid stage result',
+      'Return an ok result with outputs or a failed result with a reason',
+    )
+  }
+  return result.outputs
+}
+
+export function advanceInvocation({ binding, inputs, stage, result }) {
+  const scoped = invocationInputs(binding, inputs)
+  if (
+    stage !== 'specialist' &&
+    !(['request', 'result'].includes(stage) && binding.prompts?.[stage])
+  ) {
+    throw stageError(binding, 'invocation', 'unexpected stage', 'Advance only the current action')
+  }
+  const outputs = successfulStageOutputs(binding, stage, result)
+  if (stage === 'request') {
+    return specialistAction(binding, mapRequest(binding, scoped, outputs), scoped.scope)
+  }
+  if (stage === 'specialist' && binding.prompts?.result) {
+    return {
+      stage: 'result',
+      prompt: binding.prompts.result.text,
+      outputs: projectPorts(outputs, binding.native.outputs),
+    }
+  }
+  return { stage: 'complete', outputs }
+}
+
 function assertRequiredOutputs(binding, outputs, contract) {
   const { slot, entryPoint } = binding
   if (!isRecord(outputs)) {
@@ -1094,4 +1217,6 @@ runProviderCli(import.meta.url, {
     validateProvider(binding, installed, projectRoot),
   'validate-result': ({ binding, result, context }) =>
     validateProviderResult(binding, result, context),
+  'start-invocation': startInvocation,
+  'advance-invocation': advanceInvocation,
 })
