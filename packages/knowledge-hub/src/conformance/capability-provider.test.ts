@@ -591,4 +591,76 @@ describe('named review provider bindings (#811 T-2)', () => {
       installedEntryPoint: null,
     })
   })
+
+  describe('#812 T-1 prompt preflight (AC2, AC4)', () => {
+    const fixture = resolve('src/conformance/__fixtures__/provider-prompts')
+    const requestPrompt = 'request-v1.md'
+    const resultPrompt = 'result-v1.md'
+    const specialist = {
+      ...selected,
+      declaration: {
+        ...selected.declaration,
+        inputs: { change: 'native change report' },
+        outputs: { report: 'native assessment' },
+      },
+    }
+    const map = (
+      source: 'project' | 'shipped',
+      prompts: { requestPrompt?: string; resultPrompt?: string },
+    ) => ({
+      name: mapName,
+      file: resolve(fixture, `${mapName}.yaml`),
+      source,
+      bindings: { [slot]: { entryPoint, ...prompts } },
+    })
+
+    it.each(['project', 'shipped'] as const)('pins both prompts from the %s map', async source => {
+      const { resolveReviewProviders } = await import(providerModule)
+      const { bindings } = resolveReviewProviders(
+        { selected: map(source, { requestPrompt, resultPrompt }), defaults },
+        () => [specialist],
+        projectRoot,
+      )
+
+      expect(bindings.find((binding: { slot: string }) => binding.slot === slot)).toMatchObject({
+        entryPoint,
+        prompts: {
+          request: {
+            path: requestPrompt,
+            text: 'Map the approved diff to the specialist request.\n',
+            revision: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+          },
+          result: {
+            path: resultPrompt,
+            text: 'Map the specialist report to the slot result.\n',
+            revision: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+          },
+        },
+      })
+    })
+
+    it.each([
+      { prompts: { requestPrompt, resultPrompt: 'missing-v1.md' }, cause: /result.*missing/i },
+      { prompts: { requestPrompt: '../escaped-v1.md', resultPrompt }, cause: /request.*outside/i },
+      { prompts: { requestPrompt }, cause: /output.*verdict/i },
+      { prompts: { resultPrompt }, cause: /input.*scope/i },
+    ])('stops before dispatch for $prompts', async ({ prompts, cause }) => {
+      const { resolveReviewProviders } = await import(providerModule)
+      const dispatch = vi.fn()
+
+      expectDiagnostic(
+        () => {
+          const { bindings } = resolveReviewProviders(
+            { selected: map('project', prompts), defaults },
+            () => [specialist],
+            projectRoot,
+          )
+          bindings.forEach(dispatch)
+        },
+        slot,
+        { mapName, candidate: entryPoint, cause, correction: /restore|adapt|correct|fix/i },
+      )
+      expect(dispatch).not.toHaveBeenCalled()
+    })
+  })
 })
