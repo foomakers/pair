@@ -1,12 +1,12 @@
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import AdmZip from 'adm-zip'
 import { parse as parseYaml } from 'yaml'
 import type { RunFiles } from '../engine'
 import { claudeSessionLaunch } from '../worktree/claude-session-launch'
 import { inventoryRequest } from '../worktree/inventory-process'
 import { isPlainObject } from './project-config'
-import { findSkillFile, skillsLayout } from './skill-paths'
-import { openCodeSkills, type SkillFiles } from './opencode-skill-paths'
+import { skillPaths, skillsLayout } from './skill-paths'
+import { openCodeSkillFiles, type SkillFiles } from './opencode-skill-paths'
 
 export type EngineSkillFiles = SkillFiles & { readFileBytesSync(path: string): Buffer }
 type ClaudeSkillFiles = Pick<SkillFiles, 'readFileSync'> & {
@@ -14,6 +14,39 @@ type ClaudeSkillFiles = Pick<SkillFiles, 'readFileSync'> & {
   skillDirectories(path: string): readonly string[]
 }
 const claudeManifest = '.claude-plugin/plugin.json'
+
+interface SkillMatch {
+  readonly file: string
+  readonly read: (path: string) => string
+  readonly exists: (path: string) => boolean
+}
+
+const skillMatches = (
+  fs: Pick<SkillFiles, 'readFileSync'>,
+  check: (path: string) => boolean,
+  paths: readonly string[],
+): SkillMatch[] =>
+  paths.filter(check).map(file => ({ file, read: path => fs.readFileSync(path), exists: check }))
+
+const localMatches = (
+  fs: Pick<SkillFiles, 'readFileSync'>,
+  check: (path: string) => boolean,
+  name: string,
+  {
+    root,
+    targets,
+    prefix,
+  }: { root: string; targets: readonly string[]; prefix?: string | undefined },
+) =>
+  skillMatches(
+    fs,
+    check,
+    skillPaths(root, targets, prefix, name).map(dir => join(dir, 'SKILL.md')),
+  )
+
+const distinctMatches = (matches: SkillMatch[]): SkillMatch[] => [
+  ...new Map(matches.map(match => [match.file, match])).values(),
+]
 
 function claudeManifestSkillPaths(fs: Pick<RunFiles, 'readFileSync'>, root: string): string[] {
   const skills = readJson(fs, join(root, claudeManifest))['skills']
@@ -26,19 +59,22 @@ function claudeManifestSkillPaths(fs: Pick<RunFiles, 'readFileSync'>, root: stri
   )
 }
 
-function hasClaudePluginSkill(fs: ClaudeSkillFiles, root: string, name: string): boolean {
-  const hasChildSkill = (directory: string) =>
-    fs.check(join(directory, name, 'SKILL.md')) || claudeSkillNames(fs, directory).includes(name)
-  return (
-    hasChildSkill(join(root, 'skills')) ||
-    claudeManifestSkillPaths(fs, root).some(path => {
-      const directory = resolve(root, path)
-      const file = join(directory, 'SKILL.md')
-      return fs.check(file)
-        ? (claudeSkillName(fs, file) ?? basename(directory)) === name
-        : hasChildSkill(directory)
-    })
-  )
+function claudePluginMatches(fs: ClaudeSkillFiles, root: string, name: string): SkillMatch[] {
+  const childSkills = (directory: string) => claudeNamedSkillFiles(fs, directory, name)
+  return skillMatches(fs, fs.check, [
+    ...new Set([
+      ...childSkills(join(root, 'skills')),
+      ...claudeManifestSkillPaths(fs, root).flatMap(path => {
+        const directory = resolve(root, path)
+        const file = join(directory, 'SKILL.md')
+        return fs.check(file)
+          ? (claudeSkillName(fs, file) ?? basename(directory)) === name
+            ? [file]
+            : []
+          : childSkills(directory)
+      }),
+    ]),
+  ])
 }
 
 function resolveClaudePath(root: string | undefined, path: string): string | undefined {
@@ -60,7 +96,8 @@ function claudeOptions(args: readonly string[]): readonly string[] {
 
 function claudePluginSource(fs: ClaudeSkillFiles, root: string, fallbackName = basename(root)) {
   const name = readJson(fs, join(root, claudeManifest))['name'] ?? fallbackName
-  return (plugin: string, skill: string) => plugin === name && hasClaudePluginSkill(fs, root, skill)
+  return (plugin: string, skill: string) =>
+    plugin === name ? claudePluginMatches(fs, root, skill) : []
 }
 
 function claudeZipSource(fs: EngineSkillFiles, archive: string) {
@@ -164,15 +201,17 @@ function claudeSkillName(fs: Pick<SkillFiles, 'readFileSync'>, file: string): st
   }
 }
 
-function claudeSkillNames(fs: ClaudeSkillFiles, directory: string): string[] {
+function claudeNamedSkillFiles(fs: ClaudeSkillFiles, directory: string, name: string): string[] {
+  const direct = join(directory, name, 'SKILL.md')
   try {
     return fs.skillDirectories(directory).flatMap(child => {
-      if (child.startsWith('.')) return []
-      const name = claudeSkillName(fs, join(directory, child, 'SKILL.md'))
-      return name === undefined ? [] : [name]
+      const file = join(directory, child, 'SKILL.md')
+      return !child.startsWith('.') && (file === direct || claudeSkillName(fs, file) === name)
+        ? [file]
+        : []
     })
   } catch {
-    return []
+    return fs.check(direct) ? [direct] : []
   }
 }
 
@@ -185,7 +224,7 @@ function claudePluginSkill(
     override,
   }: { configDir: string; root: string; sources: readonly string[]; override: string | undefined },
   { plugin, skill }: { plugin: string; skill: string },
-): boolean {
+): SkillMatch[] {
   const settings = [
     ['user', join(configDir, 'settings.json')],
     ['project', join(root, '.claude/settings.json')],
@@ -203,17 +242,15 @@ function claudePluginSkill(
   const installed = readJson(fs, join(configDir, 'plugins/installed_plugins.json'))['plugins'] as
     | Record<string, { installPath?: string; scope?: string; projectPath?: string }[]>
     | undefined
-  return Object.entries(enabled).some(([id, active]) => {
-    if (active !== true || id.split('@')[0] !== plugin) return false
+  return Object.entries(enabled).flatMap(([id, active]) => {
+    if (active !== true || id.split('@')[0] !== plugin) return []
     const entries = installed?.[id]
-    return (
-      Array.isArray(entries) &&
-      entries.some(
-        entry =>
-          ((entry.scope !== 'project' && entry.scope !== 'local') || entry.projectPath === root) &&
-          typeof entry.installPath === 'string' &&
-          hasClaudePluginSkill(fs, entry.installPath, skill),
-      )
+    if (!Array.isArray(entries)) return []
+    return entries.flatMap(entry =>
+      ((entry.scope !== 'project' && entry.scope !== 'local') || entry.projectPath === root) &&
+      typeof entry.installPath === 'string'
+        ? claudePluginMatches(fs, entry.installPath, skill)
+        : [],
     )
   })
 }
@@ -243,15 +280,16 @@ function claudePluginProbe(
     sources ??= claudePluginDirs(launchDir, args).flatMap(path =>
       claudeRunnerSources(fs, skills, path),
     )
-    return (
-      sources.some(source => source(plugin, skill)) ||
-      (configDir !== undefined &&
-        claudePluginSkill(
-          skills,
-          { root, configDir, sources: settings, override },
-          { plugin, skill },
-        ))
-    )
+    return distinctMatches([
+      ...sources.flatMap(source => source(plugin, skill)),
+      ...(configDir === undefined
+        ? []
+        : claudePluginSkill(
+            skills,
+            { root, configDir, sources: settings, override },
+            { plugin, skill },
+          )),
+    ])
   }
 }
 
@@ -302,7 +340,7 @@ function claudeSkills(
   options: ClaudeSkillOptions,
 ) {
   const launch = claudeLaunchOptions(fs, options)
-  if (launch === undefined) return () => false
+  if (launch === undefined) return () => []
   const { args, mode, launchDir, configDir, settings } = launch
   const { root, prefix } = options
   const projectSkills = settings.includes('project')
@@ -318,21 +356,19 @@ function claudeSkills(
   })
   const directories = projectDirs.map(dir => join(dir, '.claude/skills'))
   if (userDir !== undefined) directories.push(join(userDir, 'skills'))
-  let declaredNames: Set<string> | undefined
   return (name: string) => {
     const match = /^([\w-]+):([\w-]+)$/.exec(name)
     if (match) return pluginSkill(match[1]!, match[2]!)
-    return (
-      projectDirs.some(
-        dir =>
-          findSkillFile(check, dir, { targets: ['.claude/skills'], prefix }, name) !== undefined,
-      ) ||
-      (userDir !== undefined &&
-        findSkillFile(check, userDir, { targets: ['skills'] }, name) !== undefined) ||
-      (declaredNames ??= new Set(directories.flatMap(dir => claudeSkillNames(skills, dir)))).has(
-        name,
-      )
-    )
+    return distinctMatches([
+      ...projectDirs.flatMap(root =>
+        localMatches(fs, check, name, { root, targets: ['.claude/skills'], prefix }),
+      ),
+      ...skillMatches(
+        fs,
+        check,
+        directories.flatMap(dir => claudeNamedSkillFiles(skills, dir, name)),
+      ),
+    ])
   }
 }
 
@@ -366,28 +402,27 @@ function piPackageSkill(
   check: (path: string) => boolean,
   { root, home }: { root: string; home: string | undefined },
   name: string,
-): boolean {
+): SkillMatch[] {
   const settings = [
     join(root, '.pi/settings.json'),
     ...(home ? [join(home, '.pi/agent/settings.json')] : []),
   ]
-  return settings.some(file => {
+  return settings.flatMap(file => {
     const packages = readJson(fs, file)['packages']
-    if (!Array.isArray(packages)) return false
-    return packages.some((entry: unknown) => {
+    if (!Array.isArray(packages)) return []
+    return packages.flatMap((entry: unknown) => {
       const source =
         typeof entry === 'string' ? entry : (entry as Record<string, unknown> | null)?.['source']
       const selector =
         typeof entry === 'object' && entry !== null
           ? (entry as Record<string, unknown>)['skills']
           : undefined
-      if (Array.isArray(selector) && selector.length === 0) return false
-      if (typeof source !== 'string') return false
+      if (Array.isArray(selector) && selector.length === 0) return []
+      if (typeof source !== 'string') return []
       const directory = piPackageDirectory(resolve(file, '..'), source)
-      return (
-        directory !== undefined &&
-        findSkillFile(check, directory, { targets: ['skills'] }, name) !== undefined
-      )
+      return directory === undefined
+        ? []
+        : localMatches(fs, check, name, { root: directory, targets: ['skills'] })
     })
   })
 }
@@ -438,16 +473,15 @@ function codexPluginSkill(
   check: (path: string) => boolean,
   { root, home }: { root: string; home: string },
   name: string,
-): boolean {
+): SkillMatch[] {
   const match = /^([\w-]+):([\w-]+)$/.exec(name)
-  if (!match) return false
+  if (!match) return []
   const marketplace = readJson(fs, join(root, '.agents/plugins/marketplace.json'))
-  if (typeof marketplace['name'] !== 'string' || !Array.isArray(marketplace['plugins']))
-    return false
+  if (typeof marketplace['name'] !== 'string' || !Array.isArray(marketplace['plugins'])) return []
   const plugin = marketplace['plugins'].find(
     (item: Record<string, unknown>) => item['name'] === match[1],
   )
-  if (!plugin || plugin['source']?.['source'] !== 'local') return false
+  if (!plugin || plugin['source']?.['source'] !== 'local') return []
   const id = `${match[1]}@${marketplace['name']}`
   const enabled = codexPluginEnabled(
     fs,
@@ -456,7 +490,7 @@ function codexPluginSkill(
   )
   const version = codexCacheVersion(fs, root, plugin['source']?.['path'])
   const cache = join(home, '.codex/plugins/cache', marketplace['name'], match[1]!, version)
-  return enabled && findSkillFile(check, cache, { targets: ['skills'] }, match[2]!) !== undefined
+  return enabled ? localMatches(fs, check, match[2]!, { root: cache, targets: ['skills'] }) : []
 }
 
 function packageSkill(
@@ -464,17 +498,19 @@ function packageSkill(
   check: (path: string) => boolean,
   context: { root: string; home: string | undefined; engine: string },
   name: string,
-): boolean {
+): SkillMatch[] {
   const { root, home, engine } = context
   if (engine === 'pi') return piPackageSkill(fs, check, { root, home }, name)
-  if (!home) return false
+  if (!home) return []
   if (engine === 'codex') return codexPluginSkill(fs, check, { root, home }, name)
-  return false
+  return []
 }
 
 type SkillRunner = { command: string; runnerArgs?: readonly string[] | undefined }
 
-function codexSkills(root: string, runner: SkillRunner): Set<string> | undefined {
+type NativeSkill = { name: string; path?: string | undefined }
+
+function codexSkills(root: string, runner: SkillRunner): NativeSkill[] | undefined {
   const reply = inventoryRequest(
     root,
     runner.command,
@@ -488,21 +524,24 @@ function codexSkills(root: string, runner: SkillRunner): Set<string> | undefined
   const result = isPlainObject(reply) ? reply['result'] : undefined
   const data = isPlainObject(result) ? result['data'] : undefined
   if (!Array.isArray(data)) return undefined
-  return new Set(
-    data.flatMap(entry => {
-      const skills = isPlainObject(entry) ? entry['skills'] : undefined
-      return Array.isArray(skills)
-        ? skills.flatMap(skill =>
-            isPlainObject(skill) && skill['enabled'] === true && typeof skill['name'] === 'string'
-              ? [skill['name']]
-              : [],
-          )
-        : []
-    }),
-  )
+  return data.flatMap(entry => {
+    const skills = isPlainObject(entry) ? entry['skills'] : undefined
+    return Array.isArray(skills)
+      ? skills.flatMap(skill =>
+          isPlainObject(skill) && skill['enabled'] === true && typeof skill['name'] === 'string'
+            ? [
+                {
+                  name: skill['name'],
+                  path: typeof skill['path'] === 'string' ? skill['path'] : undefined,
+                },
+              ]
+            : [],
+        )
+      : []
+  })
 }
 
-function piSkills(root: string, runner: SkillRunner): Set<string> | undefined {
+function piSkills(root: string, runner: SkillRunner): NativeSkill[] | undefined {
   const reply = inventoryRequest(
     root,
     runner.command,
@@ -514,13 +553,18 @@ function piSkills(root: string, runner: SkillRunner): Set<string> | undefined {
   const data = reply['data']
   const commands = isPlainObject(data) ? data['commands'] : undefined
   if (!Array.isArray(commands)) return undefined
-  return new Set(
-    commands.flatMap(command => {
-      if (!isPlainObject(command) || command['source'] !== 'skill') return []
-      const name = command['name']
-      return typeof name === 'string' && name.startsWith('skill:') ? [name.slice(6)] : []
-    }),
-  )
+  return commands.flatMap(command => {
+    if (!isPlainObject(command) || command['source'] !== 'skill') return []
+    const name = command['name']
+    return typeof name === 'string' && name.startsWith('skill:')
+      ? [
+          {
+            name: name.slice(6),
+            path: typeof command['path'] === 'string' ? command['path'] : undefined,
+          },
+        ]
+      : []
+  })
 }
 
 function cachedNativeSkill(
@@ -529,10 +573,10 @@ function cachedNativeSkill(
   runner: SkillRunner = { command: engine },
 ) {
   const list = engine === 'codex' ? codexSkills : engine === 'pi' ? piSkills : undefined
-  let inventory: Set<string> | undefined | null = null
+  let inventory: NativeSkill[] | undefined | null = null
   return (name: string) => {
     if (inventory === null) inventory = list?.(root, runner)
-    return inventory?.has(name)
+    return inventory?.filter(skill => skill.name === name)
   }
 }
 
@@ -555,17 +599,17 @@ type EngineSkillOptions = {
   activeClaudeSession?: boolean
 }
 
-export function engineSkillProbe(
+function engineSkills(
   fs: EngineSkillFiles,
   check: (path: string) => boolean,
   projectRoot: string,
   { config, exact = true, engine, runner, activeClaudeSession = false }: EngineSkillOptions,
-): (name: string) => boolean {
+) {
   const layout = skillsLayout(config)
   const prefix = exact ? undefined : layout.prefix
   if (engine === undefined)
-    return name =>
-      findSkillFile(check, projectRoot, { targets: layout.targets, prefix }, name) !== undefined
+    return (name: string) =>
+      localMatches(fs, check, name, { root: projectRoot, targets: layout.targets, prefix })
   const home = process.env['HOME']
   if (engine === 'claude')
     return claudeSkills(fs, check, {
@@ -576,21 +620,85 @@ export function engineSkillProbe(
       activeSession: activeClaudeSession,
     })
   if (engine === 'opencode') {
-    let names: Set<string> | undefined
-    return name => (names ??= openCodeSkills(fs, projectRoot, home)).has(name)
+    let files: Map<string, string[]> | undefined
+    return (name: string) =>
+      skillMatches(fs, check, (files ??= openCodeSkillFiles(fs, projectRoot, home)).get(name) ?? [])
   }
+  return nativeEngineSkillMatches(fs, check, projectRoot, { engine, home, prefix, runner })
+}
+
+function nativeEngineSkillMatches(
+  fs: EngineSkillFiles,
+  check: (path: string) => boolean,
+  projectRoot: string,
+  {
+    engine,
+    home,
+    prefix,
+    runner,
+  }: {
+    engine: string
+    home: string | undefined
+    prefix: string | undefined
+    runner: SkillRunner | undefined
+  },
+) {
   const directories = skillDirectories.get(engine)
-  if (!directories) return () => false
+  if (!directories) return () => []
   const [project, global] = directories
   const nativeSkill = cachedNativeSkill(projectRoot, engine, runner)
-  return name => {
+  return (name: string) => {
     // A successful native inventory includes selectors and disabled skills that paths cannot infer.
     const native = nativeSkill(name)
-    if (native !== undefined) return native
-    return Boolean(
-      findSkillFile(check, projectRoot, { targets: project, prefix }, name) ||
-        (home && findSkillFile(check, home, { targets: global }, name)) ||
-        packageSkill(fs, check, { root: projectRoot, home, engine }, name),
-    )
+    if (native?.length === 0) return []
+    const nativeFiles = native?.flatMap(skill => (skill.path === undefined ? [] : [skill.path]))
+    if (nativeFiles?.length) {
+      // The inventory is authoritative even when a listed skill's files cannot be read.
+      return nativeFiles.map<SkillMatch>(file => ({
+        file,
+        read: path => fs.readFileSync(path),
+        exists: check,
+      }))
+    }
+    const matches = distinctMatches([
+      ...localMatches(fs, check, name, { root: projectRoot, targets: project, prefix }),
+      ...(home ? localMatches(fs, check, name, { root: home, targets: global }) : []),
+      ...packageSkill(fs, check, { root: projectRoot, home, engine }, name),
+    ])
+    // Keep an inventory match with no known file so provider validation reports the missing declaration.
+    return matches.length || native === undefined
+      ? matches
+      : native.map(() => ({ file: '', read: () => '', exists: () => false }))
   }
+}
+
+export function engineSkillProbe(
+  fs: EngineSkillFiles,
+  check: (path: string) => boolean,
+  root: string,
+  options: EngineSkillOptions,
+): (name: string) => boolean {
+  const skills = engineSkills(fs, check, root, options)
+  return name => skills(name).length > 0
+}
+
+/** Read neighboring declarations from each enabled match, including entries without a declaration. */
+export function engineSkillDeclarations(
+  fs: EngineSkillFiles,
+  check: (path: string) => boolean,
+  root: string,
+  options: EngineSkillOptions,
+) {
+  const skills = engineSkills(fs, check, root, options)
+  return (name: string) =>
+    skills(name).map(({ file, read, exists }) => {
+      const path = join(dirname(file), 'capability-provider.json')
+      let declaration: unknown
+      try {
+        if (file && exists(path)) declaration = JSON.parse(read(path)) as unknown
+      } catch {
+        declaration = null
+      }
+      return { file, declaration }
+    })
 }

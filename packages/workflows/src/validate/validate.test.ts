@@ -127,7 +127,7 @@ describe('validate (AC-3, AC-5)', () => {
         line: 10,
         key: 'steps.review.with.floor',
         problem: "unknown key 'floor'",
-        fix: 'use one of classify, publication, blocking',
+        fix: 'use one of classify, publication, blocking, provider',
       },
     ],
     [
@@ -176,6 +176,35 @@ describe('validate (AC-3, AC-5)', () => {
       "input 'card' is neither a launch argument nor an output of an earlier step",
       "input 'card' is neither a launch argument nor an output of an earlier step",
     ])
+  })
+})
+
+describe('review provider selector (#811 T-1, AC-2 and AC-5)', () => {
+  it.each([
+    { option: '', provider: undefined },
+    { option: '\n    with: { provider: team-review }', provider: 'team-review' },
+  ])('accepts a review with provider $provider', ({ option, provider }) => {
+    const { workflow, errors } = check(`${QUICK.trimEnd()}${option}\n`)
+
+    expect(errors).toEqual([])
+    expect(workflow!.steps.find(step => step.id === 'review')?.with?.['provider']).toBe(provider)
+  })
+
+  it.each([
+    ['../team-review', 'does not match'],
+    ['42', 'expected string'],
+  ])('rejects the invalid provider selector %s', (value, problem) => {
+    const { workflow, errors } = check(`${QUICK.trimEnd()}\n    with: { provider: ${value} }\n`)
+
+    expect(workflow).toBeUndefined()
+    expect(errors).toContainEqual(
+      expect.objectContaining({
+        file: 'quick.yaml',
+        key: 'steps.review.with.provider',
+        problem: expect.stringContaining(problem),
+        fix: expect.stringMatching(/^write a value/),
+      }),
+    )
   })
 })
 

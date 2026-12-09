@@ -1,3 +1,4 @@
+import { STEP_ID } from '../grammar'
 import type { StepKind } from './kind'
 
 /** The severities of the review template, most severe first. */
@@ -60,6 +61,11 @@ export const review: StepKind = {
         enum: SEVERITIES,
         description:
           "The lowest severity that makes a finding blocking. Default: the review template's blocking floor.",
+      },
+      provider: {
+        type: 'string',
+        pattern: STEP_ID,
+        description: 'Select a named capability provider map for review.',
       },
     },
   },

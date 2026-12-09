@@ -26,6 +26,49 @@ No extra syntax: a project adapts a shipped workflow with the three files it alr
 
 An overriding or extending file is validated like any workflow.
 
+## Share review providers across workflows
+
+Set `with.provider` on a review step to select a version 1 map by name.
+The shipped workflows `review-with-providers` and `review-and-gate-with-providers`
+both select `team-review`. The second also runs the PR gates after review.
+
+```yaml
+steps:
+  review:
+    kind: review
+    with: { provider: team-review }
+```
+
+Pair looks up `.pair/adoption/tech/capability-providers/<name>.yaml` in the project
+first and uses the shipped map of that name when the project file is absent.
+To change the coupling assessor in both examples, add this file as
+`.pair/adoption/tech/capability-providers/team-review.yaml` and set the coupling
+entry point to the installed skill or adapter that implements that slot.
+
+```yaml
+version: 1
+bindings:
+  review.assess-cost: { entryPoint: pair-capability-assess-cost }
+  review.assess-coupling: { entryPoint: pair-capability-assess-coupling }
+```
+
+For each slot, an explicit invocation override wins, followed by an explicit
+entry in the selected map, the project's per-slot adoption in
+`.pair/adoption/tech/capability-bindings.json`, and the shipped `default` map.
+A partial map supplies only its listed entries. An omitted slot uses project
+per-slot adoption when set and otherwise inherits from the shipped `default`
+map, even when a shipped map has the same name as the project map.
+Leaving `with.provider` unset keeps the existing review resolution.
+
+Run `pair-cli run review-with-providers --dry-run` to see the selected map,
+its file, and each slot's installed entry point and winning source.
+Pair stops before launch on an invalid selection. For a missing map, add the
+named file or select an existing map. Correct invalid YAML, duplicate entries,
+or unknown slots in the selected file. For an unavailable or incompatible
+binding, install or enable a compatible provider or correct its entry point.
+Preview again after editing. Review continues to enforce each slot's contract
+and its mandatory quality gates.
+
 ## Project kinds
 
 A project declares an agent kind as `.pair/adoption/tech/kinds/<name>.yaml` and cites it with `kind: <name>`. Only cited kinds are loaded; without a `kinds/` directory there are only the shipped kinds.

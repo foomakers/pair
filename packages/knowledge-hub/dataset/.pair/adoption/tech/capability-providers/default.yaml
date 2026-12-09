@@ -1,0 +1,13 @@
+version: 1
+bindings:
+  review.classify: { entryPoint: pair-capability-classify }
+  review.verify-quality: { entryPoint: pair-capability-verify-quality }
+  review.record-decision: { entryPoint: pair-capability-record-decision }
+  review.assess-security: { entryPoint: pair-capability-assess-security }
+  review.assess-cost: { entryPoint: pair-capability-assess-cost }
+  review.assess-coupling: { entryPoint: pair-capability-assess-coupling }
+  review.verify-adoption: { entryPoint: pair-capability-verify-adoption }
+  review.assess-stack: { entryPoint: pair-capability-assess-stack }
+  review.verify-done: { entryPoint: pair-capability-verify-done }
+  review.analyze-debt: { entryPoint: pair-capability-analyze-debt }
+  review.execute-manual-tests: { entryPoint: pair-capability-execute-manual-tests }

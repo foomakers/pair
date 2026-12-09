@@ -3,7 +3,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const adoptionPath = '.pair/adoption/tech/capability-bindings.json'
-const sources = { invocation: 'invocation', adoption: 'project adoption', default: 'KB default' }
+const sources = {
+  invocation: 'invocation',
+  selected: 'selected map',
+  adoption: 'project adoption',
+  default: 'KB default',
+}
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
@@ -633,6 +638,93 @@ export function selectProvider({ slot, invocation, adoption } = {}) {
   return { slot, entryPoint: defaultEntryPoint, source: sources.default }
 }
 
+const reviewSlots = Object.keys(contracts).filter(slot => slot.startsWith('review.'))
+const isShippedDefault = map => map?.name === 'default' && map.source === 'shipped'
+
+function assertReviewMap(map) {
+  if (!isRecord(map?.bindings)) {
+    throw new Error(
+      `Invalid bindings in ${JSON.stringify(map?.file)}. Supply a review bindings object.`,
+    )
+  }
+  for (const slot of Object.keys(map.bindings)) {
+    if (!reviewSlots.includes(slot)) {
+      throw selectionError(
+        slot,
+        `unknown review capability slot in ${JSON.stringify(map.file)}`,
+        'Use a slot from the review inventory',
+      )
+    }
+  }
+}
+
+function assertReviewDefaults(defaults) {
+  if (!isShippedDefault(defaults)) {
+    throw new Error(
+      'Missing shipped default map. Restore the packaged capability-providers/default.yaml.',
+    )
+  }
+  assertReviewMap(defaults)
+  for (const slot of reviewSlots) {
+    const binding = defaults.bindings[slot]
+    const entryPoint = binding?.entryPoint
+    const { defaultEntryPoint } = contracts[slot]
+    if (
+      !Object.hasOwn(defaults.bindings, slot) ||
+      !isRecord(binding) ||
+      entryPoint !== defaultEntryPoint
+    ) {
+      throw selectionError(
+        slot,
+        `invalid shipped default in ${JSON.stringify(defaults.file)}`,
+        `Restore the built-in entry point ${defaultEntryPoint}`,
+        entryPoint,
+      )
+    }
+  }
+}
+
+export function resolveReviewProviders(
+  { selected, defaults, adoption, invocation },
+  installedFor,
+  projectRoot,
+) {
+  const { name, file } = selected
+  try {
+    assertReviewDefaults(defaults)
+    const usesShippedDefault = isShippedDefault(selected)
+    if (usesShippedDefault && selected !== defaults) assertReviewDefaults(selected)
+    if (!usesShippedDefault) assertReviewMap(selected)
+    const explicit = usesShippedDefault ? {} : selected.bindings
+    const bindings = reviewSlots.map(slot => {
+      const override = invocation?.[slot]
+      const binding =
+        override === undefined && Object.hasOwn(explicit, slot)
+          ? explicitBinding(slot, explicit[slot]?.entryPoint, sources.selected)
+          : selectProvider({ slot, invocation: override, adoption })
+      const installed = installedFor(binding, providerDeclaration(slot))
+      const match = matchingProvider(binding, installed, projectRoot)
+      const installedEntryPoint =
+        match === null ? null : (match.installedEntryPoint ?? binding.entryPoint)
+      if (installedEntryPoint !== null && !isEntryPoint(installedEntryPoint)) {
+        throw selectionError(
+          slot,
+          'invalid installed entry point',
+          'Correct the enabled harness inventory',
+          installedEntryPoint,
+        )
+      }
+      return { ...binding, installedEntryPoint }
+    })
+    return { name, file, bindings }
+  } catch (cause) {
+    throw new Error(
+      `Provider map ${JSON.stringify(name)} at ${JSON.stringify(file)}: ${cause.message}`,
+      { cause },
+    )
+  }
+}
+
 function isInstalledBuiltInAlias(projectRoot, skillId, entryPoint) {
   if (typeof projectRoot !== 'string' || !projectRoot.trim() || projectRoot.includes('\0')) {
     return false
@@ -696,6 +788,7 @@ function assertSelectedBinding(binding, contract) {
   if (
     !isEntryPoint(binding?.entryPoint) ||
     !Object.values(sources).includes(binding.source) ||
+    (binding.source === sources.selected && !reviewSlots.includes(binding.slot)) ||
     (binding.source === sources.default && binding.entryPoint !== contract.defaultEntryPoint)
   ) {
     throw selectionError(
@@ -707,7 +800,7 @@ function assertSelectedBinding(binding, contract) {
   }
 }
 
-export function validateProvider(binding, installed, projectRoot) {
+function matchingProvider(binding, installed, projectRoot) {
   const contract = contractFor(binding?.slot, binding?.entryPoint)
   assertSelectedBinding(binding, contract)
   const { slot, entryPoint, source } = binding
@@ -746,7 +839,11 @@ export function validateProvider(binding, installed, projectRoot) {
       entryPoint,
     )
   }
-  return binding
+  return matches[0]
+}
+
+export function validateProvider(binding, installed, projectRoot) {
+  return matchingProvider(binding, installed, projectRoot) === null ? null : binding
 }
 
 function assertRequiredOutputs(binding, outputs, contract) {

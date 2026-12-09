@@ -46,4 +46,14 @@ const stateTarget = path.join(rootDir, 'dist/assets/control-state.mjs')
 fs.mkdirSync(path.dirname(stateTarget), { recursive: true })
 fs.copyFileSync(stateSource, stateTarget)
 
+const providerSource = path.join(rootDir, '../../packages/knowledge-hub/dataset/.pair')
+const providerTarget = path.join(rootDir, 'dist/assets/capability-providers')
+fs.cpSync(path.join(providerSource, 'adoption/tech/capability-providers'), providerTarget, {
+  recursive: true,
+})
+fs.copyFileSync(
+  path.join(providerSource, 'knowledge/assets/capability-provider.mjs'),
+  path.join(providerTarget, 'capability-provider.mjs'),
+)
+
 console.log('✅ Post-build: package.json copied to dist/ with rewritten imports')

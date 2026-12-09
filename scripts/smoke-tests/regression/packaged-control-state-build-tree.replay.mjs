@@ -14,20 +14,32 @@ try {
     join(root, 'apps/pair-cli/scripts/postbuild.js'),
     join(packageRoot, 'scripts/postbuild.js'),
   )
-  const source = 'packages/knowledge-hub/dataset/.skills/next/control-state.mjs'
-  const installed = join(work, source)
-  mkdirSync(resolve(installed, '..'), { recursive: true })
-  cpSync(join(root, source), installed)
+  const dataset = 'packages/knowledge-hub/dataset'
+  const maps = '.pair/adoption/tech/capability-providers'
+  const assets = {
+    'control-state.mjs': '.skills/next/control-state.mjs',
+    'capability-providers/capability-provider.mjs': '.pair/knowledge/assets/capability-provider.mjs',
+    'capability-providers/default.yaml': `${maps}/default.yaml`,
+    'capability-providers/team-review.yaml': `${maps}/team-review.yaml`,
+  }
+  for (const source of Object.values(assets)) {
+    const installed = join(work, dataset, source)
+    mkdirSync(resolve(installed, '..'), { recursive: true })
+    cpSync(join(root, dataset, source), installed)
+  }
   const result = spawnSync(process.execPath, [join(packageRoot, 'scripts/postbuild.js')], {
     encoding: 'utf8',
     timeout: 30_000,
   })
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
-  assert.deepEqual(
-    readFileSync(join(packageRoot, 'dist/assets/control-state.mjs')),
-    readFileSync(installed),
-  )
-  console.log('pass: postbuild copied authoritative resolver into built CLI')
+  for (const [asset, source] of Object.entries(assets)) {
+    assert.deepEqual(
+      readFileSync(join(packageRoot, 'dist/assets', asset)),
+      readFileSync(join(root, dataset, source)),
+      asset,
+    )
+  }
+  console.log('pass: postbuild copied authoritative resolvers and provider maps into built CLI')
 } finally {
   rmSync(work, { recursive: true, force: true })
 }
