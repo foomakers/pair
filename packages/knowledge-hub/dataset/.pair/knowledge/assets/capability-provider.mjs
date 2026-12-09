@@ -507,7 +507,12 @@ const contracts = {
       findings: 'collapsed details with evidence for all three dimensions',
     },
     failure: 'stop',
-    validateOutputs: validateCouplingOutputs,
+    validateOutputs(binding, outputs, context) {
+      validateCouplingOutputs(binding, outputs)
+      if (binding.prompts?.request || binding.prompts?.result) {
+        validateMappedCouplingFindings(binding, outputs.findings, context?.coupling)
+      }
+    },
   },
   'review.verify-adoption': adoptionCheck('all, against the current PR diff'),
   'review.assess-stack': assessment('assess-stack', {
@@ -1058,7 +1063,7 @@ function successfulStageOutputs(binding, stage, result) {
   return result.outputs
 }
 
-export function advanceInvocation({ binding, inputs, stage, result }) {
+export function advanceInvocation({ binding, inputs, stage, result, context }) {
   const scoped = invocationInputs(binding, inputs)
   if (
     stage !== 'specialist' &&
@@ -1070,14 +1075,49 @@ export function advanceInvocation({ binding, inputs, stage, result }) {
   if (stage === 'request') {
     return specialistAction(binding, mapRequest(binding, scoped, outputs), scoped.scope)
   }
-  if (stage === 'specialist' && binding.prompts?.result) {
-    return {
-      stage: 'result',
-      prompt: binding.prompts.result.text,
-      outputs: projectPorts(outputs, binding.native.outputs),
+  try {
+    if (stage === 'specialist' && binding.prompts?.result) {
+      assertRequiredOutputs(binding, outputs, binding.native)
+      return {
+        stage: 'result',
+        prompt: binding.prompts.result.text,
+        outputs: projectPorts(outputs, binding.native.outputs),
+      }
     }
+    validateProviderResult(binding, result, context)
+  } catch (cause) {
+    throw new Error(`${stage} stage: ${cause.message}`, { cause })
   }
-  return { stage: 'complete', outputs }
+  return completeInvocation(binding, stage, outputs, context)
+}
+
+function completeInvocation(binding, stage, outputs, context) {
+  const contract = contractFor(binding.slot, binding.entryPoint)
+  const { name, source, file } = context?.providerMap ?? {}
+  if (!isText(name) || !['project', 'shipped'].includes(source) || !isText(file)) {
+    throw stageError(
+      binding,
+      stage,
+      'missing or invalid provider map evidence',
+      'Supply the selected provider map name, source and file from preflight',
+    )
+  }
+  const prompts = Object.fromEntries(
+    Object.entries(binding.prompts ?? {})
+      .filter(([name]) => name === 'request' || name === 'result')
+      .map(([name, { path, revision }]) => [name, { path, revision }]),
+  )
+  return {
+    stage: 'complete',
+    outputs: projectPorts(outputs, contract.outputs),
+    evidence: {
+      slot: binding.slot,
+      contractVersion: contract.version,
+      providerMap: { name, source, file },
+      installedSkill: binding.installedEntryPoint,
+      prompts,
+    },
+  }
 }
 
 function assertRequiredOutputs(binding, outputs, contract) {
@@ -1091,7 +1131,7 @@ function assertRequiredOutputs(binding, outputs, contract) {
     )
   }
   for (const name of Object.keys(contract.outputs)) {
-    if (!Object.hasOwn(outputs, name)) {
+    if (!Object.hasOwn(outputs, name) || outputs[name] === undefined) {
       throw selectionError(
         slot,
         `missing ${name}`,
@@ -1127,6 +1167,42 @@ export function validateProviderResult(binding, result, context) {
   assertRequiredOutputs(binding, outputs, contract)
   contract.validateOutputs(binding, outputs, context)
   return outputs
+}
+
+const couplingFinding =
+  /^- \*\*(?:critical|significant|tolerable)\*\* `([^`\r\n\u2028\u2029]+)` ↔ `([^`\r\n\u2028\u2029]+)` · strength (?:intrusive|functional|model|contract) · distance (?:low|moderate|high) · volatility (?:low|medium|high)(?: \(estimated\))? — \S.*$/i
+
+function validateMappedCouplingFindings({ slot, entryPoint }, findings, coupling) {
+  const integrations = Array.isArray(coupling?.integrations) ? coupling.integrations : []
+  const changedPaths = new Set(Array.isArray(coupling?.changedPaths) ? coupling.changedPaths : [])
+  for (const line of findings
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)) {
+    const match = couplingFinding.exec(line)
+    if (!match) {
+      throw selectionError(
+        slot,
+        'invalid findings',
+        'Return one Markdown line per finding with severity, both paths, strength, distance, volatility and a reason',
+        entryPoint,
+      )
+    }
+    const [, source, target] = match
+    const knownIntegration = integrations.some(
+      item =>
+        (item?.source === source && item.target === target) ||
+        (item?.source === target && item.target === source),
+    )
+    if (!knownIntegration || !(changedPaths.has(source) || changedPaths.has(target))) {
+      throw selectionError(
+        slot,
+        `finding ${JSON.stringify(source)} ↔ ${JSON.stringify(target)} is outside the reviewed diff scope`,
+        'Return findings only for reviewed integrations with a changed endpoint',
+        entryPoint,
+      )
+    }
+  }
 }
 
 function validateCouplingOutputs({ slot, entryPoint }, { verdict, findings }) {

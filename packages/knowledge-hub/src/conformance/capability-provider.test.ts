@@ -76,10 +76,10 @@ describe('#812 T-2 staged capability invocation (AC1, AC3, AC4)', () => {
   const slotOutputs = { verdict: 'Balanced — no coupling findings.', findings: '' }
   const nativeOutputs = { report: { status: 'balanced', reason: 'no coupling findings' } }
   const stages = ['request', 'specialist', 'result'] as const
-  const prompt = (stage: string) => ({
+  const prompt = (stage: 'request' | 'result') => ({
     path: `${stage}-v1.md`,
     text: `Run the ${stage} mapping.`,
-    revision: `sha256:${'a'.repeat(64)}`,
+    revision: `sha256:${(stage === 'request' ? 'a' : 'b').repeat(64)}`,
   })
 
   function invocation(request: boolean, result: boolean) {
@@ -240,6 +240,178 @@ describe('#812 T-2 staged capability invocation (AC1, AC3, AC4)', () => {
         }),
       slot,
       { candidate: entryPoint, cause: /request.*cardBody/i, correction: /fix|correct|use/i },
+    )
+  })
+
+  describe('#812 T-3 validated handoff (AC2, AC3, AC4, AC5)', () => {
+    const sourcePath = 'src/billing.ts'
+    const targetPath = 'src/checkout.ts'
+    const finding = (source = sourcePath, target = targetPath) =>
+      `- **Significant** \`${source}\` ↔ \`${target}\` · strength functional · distance high · volatility high — Billing duplicates a volatile Checkout rule.`
+    const assessment = { verdict: 'Significant — Billing duplicates a rule.', findings: finding() }
+
+    function scoped(changedPath: string, request: boolean, result: boolean) {
+      const run = invocation(request, result)
+      return {
+        ...run,
+        binding:
+          request || result
+            ? run.binding
+            : {
+                ...run.binding,
+                source: 'KB default',
+                entryPoint: defaultEntryPoint,
+                installedEntryPoint: defaultEntryPoint,
+              },
+        inputs: {
+          ...run.inputs,
+          diff: `diff --git a/${changedPath} b/${changedPath}\n+export const price = 3`,
+        },
+        context: {
+          ...run.context,
+          coupling: {
+            integrations: [{ source: sourcePath, target: targetPath }],
+            changedPaths: [changedPath],
+          },
+        },
+      }
+    }
+
+    it.each([
+      { path: sourcePath, reversed: false, request: true },
+      { path: targetPath, reversed: false, request: true },
+      { path: sourcePath, reversed: true, request: false },
+    ])(
+      'accepts a touched integration ($path, reversed $reversed)',
+      async ({ path, reversed, request }) => {
+        const { advanceInvocation } = await import(providerModule)
+        const run = scoped(path, request, true)
+        const outputs = reversed
+          ? { ...assessment, findings: finding(targetPath, sourcePath) }
+          : assessment
+        const complete = advanceInvocation({
+          ...run,
+          stage: 'result',
+          result: { status: 'ok', outputs: reversed ? { ...outputs, gate: 'approved' } : outputs },
+        })
+
+        expect(complete.stage).toBe('complete')
+        expect(complete.outputs).toEqual(outputs)
+        expect(complete.evidence).toMatchObject({
+          slot,
+          contractVersion: 1,
+          providerMap: run.context.providerMap,
+          installedSkill: installedEntryPoint,
+        })
+        expect(complete.evidence.prompts).toEqual({
+          ...(request && {
+            request: { path: 'request-v1.md', revision: prompt('request').revision },
+          }),
+          result: { path: 'result-v1.md', revision: prompt('result').revision },
+        })
+      },
+    )
+
+    it('records the used request revision when the native result completes', async () => {
+      const { advanceInvocation } = await import(providerModule)
+      const run = scoped(sourcePath, true, false)
+      const revised = { ...prompt('request'), revision: `sha256:${'c'.repeat(64)}` }
+      const result = { status: 'ok', outputs: assessment }
+      const original = advanceInvocation({ ...run, stage: 'specialist', result })
+      const current = advanceInvocation({
+        ...run,
+        binding: { ...run.binding, prompts: { request: revised } },
+        stage: 'specialist',
+        result,
+      })
+
+      expect(original.evidence?.prompts).toEqual({
+        request: { path: revised.path, revision: prompt('request').revision },
+      })
+      expect(current.evidence?.prompts).toEqual({
+        request: { path: revised.path, revision: revised.revision },
+      })
+    })
+
+    it('preserves the built-in provider’s native Markdown', async () => {
+      const { advanceInvocation } = await import(providerModule)
+      const run = scoped(sourcePath, false, false)
+      const result = { status: 'ok', outputs }
+      expect(advanceInvocation({ ...run, stage: 'specialist', result })).toMatchObject({
+        stage: 'complete',
+        outputs,
+      })
+    })
+
+    it.each([
+      {
+        label: 'missing normalized verdict',
+        outputs: { findings: '' },
+        path: sourcePath,
+        stage: 'result',
+        resultPrompt: true,
+        cause: /result.*missing verdict/i,
+      },
+      {
+        label: 'missing native verdict',
+        outputs: { findings: '' },
+        path: sourcePath,
+        stage: 'specialist',
+        resultPrompt: false,
+        cause: /specialist.*missing verdict/i,
+      },
+      {
+        label: 'missing built-in verdict',
+        outputs: { findings: '' },
+        path: sourcePath,
+        stage: 'specialist',
+        requestPrompt: false,
+        resultPrompt: false,
+        cause: /specialist.*missing verdict/i,
+      },
+      {
+        label: 'missing native port before result mapping',
+        outputs: { unrelated: 'data' },
+        path: sourcePath,
+        stage: 'specialist',
+        resultPrompt: true,
+        cause: /specialist.*missing.*report/i,
+      },
+      {
+        label: 'finding without volatility',
+        outputs: { ...assessment, findings: assessment.findings.replace(' · volatility high', '') },
+        path: sourcePath,
+        stage: 'result',
+        resultPrompt: true,
+        cause: /result.*invalid findings/i,
+      },
+      {
+        label: 'unrelated relationship with a changed endpoint',
+        outputs: { ...assessment, findings: finding(sourcePath, 'src/unrelated.ts') },
+        path: sourcePath,
+        stage: 'result',
+        resultPrompt: true,
+        cause: /result.*(?:outside.*scope|unrelated)/i,
+      },
+      {
+        label: 'known relationship with no changed endpoint',
+        outputs: assessment,
+        path: 'src/other.ts',
+        stage: 'result',
+        resultPrompt: true,
+        cause: /result.*(?:outside.*scope|unrelated)/i,
+      },
+    ])(
+      'stops handoff with $label',
+      async ({ outputs, path, stage, requestPrompt = true, resultPrompt, cause }) => {
+        const { advanceInvocation } = await import(providerModule)
+        const run = scoped(path, requestPrompt, resultPrompt)
+        expectDiagnostic(
+          () => advanceInvocation({ ...run, stage, result: { status: 'ok', outputs } }),
+          slot,
+          { candidate: run.binding.entryPoint, cause, correction: /return|fix|correct/i },
+        )
+      },
     )
   })
 })
