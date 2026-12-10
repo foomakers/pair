@@ -10,14 +10,13 @@ Active
 
 ## Category
 
-Process Change
+Process Decision
 
 ## Context
 
 The board had four Status columns (`Todo`, `Refined`, `In Progress`, `Done`). The built-in
 "item closed → Done" automation filed every closed item under `Done`, including items closed
-as **not planned**: 37 such items (e.g. the frozen Knowledge Service initiative #64 and its
-epics #66/#67/#68) read as delivered, inflating rollups — exactly the misreading
+as **not planned**: 37 such items read as delivered, inflating rollups — exactly the misreading
 [canonical-states.md § Closure Without Completion](../../knowledge/guidelines/collaboration/project-management-tool/canonical-states.md#closure-without-completion)
 forbids.
 

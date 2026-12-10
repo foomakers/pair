@@ -6,7 +6,7 @@
 
 ## Status
 
-Amended by [2026-11-25 preserve assignment on card update](2026-11-25-preserve-assignment-on-card-update.md).
+Active (amended 2026-11-25 — assignment preserved on update, by [2026-11-25 preserve assignment on card update](2026-11-25-preserve-assignment-on-card-update.md))
 
 ## Category
 
@@ -14,7 +14,7 @@ Process Decision
 
 ## Context
 
-`/pair-capability-write-issue` applied `default-assignee` on create, so every filed card carried the maintainer before anyone worked on it. The assignee-filtered board then showed filed work, not work in progress.
+`/pair-capability-write-issue` applied `default-assignee` on create, so every filed card carried the maintainer. The assignee-filtered board then showed filed work, not work in progress.
 
 ## Decision
 
@@ -27,7 +27,7 @@ A create never applies `default-assignee`; an explicit `$assignee` still does. A
 
 ## Consequences
 
-Filed cards are unassigned and no warning is raised on create. Assigning at start is #723.
+Filed cards are unassigned and no warning is raised on create.
 
 ## Adoption Impact
 

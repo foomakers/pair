@@ -10,7 +10,7 @@ Active
 
 ## Category
 
-Process
+Process Decision
 
 ## Context
 
@@ -24,4 +24,4 @@ Story #591. A sealed contract can assert a wrong oracle. The 2026-09-18 decision
 
 ## Consequences
 
-`approve-correction` records `owner-approvals.json` in the run directory; the 2026-09-18 invariants are unchanged.
+`approve-correction` records `owner-approvals.json` in the run dir; 2026-09-18 invariants unchanged.
