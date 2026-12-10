@@ -6,7 +6,7 @@
 
 ## Status
 
-Active (supersedes the "every outcome ends the card's drive / never retried" rule of #524 BR-4 and the `already driven` exclusion of #522)
+Active
 
 ## Category
 

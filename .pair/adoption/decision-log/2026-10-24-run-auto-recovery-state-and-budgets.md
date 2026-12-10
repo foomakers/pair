@@ -10,7 +10,7 @@ Active
 
 ## Category
 
-Process Change
+Process Decision
 
 ## Context
 
@@ -27,7 +27,7 @@ Process Change
 
 ## Alternatives Considered
 
-- **A `recovery` handoff kind**: the handoff grammar (`NAME_RE`, `REQUIRED_BY_SKILL`, the transition table) is keyed by agent stages; a driver-written record would have needed a step of its own in `deriveNextStep`. Rejected for a side file.
+- **A `recovery` handoff kind**: the handoff grammar (`NAME_RE`, `REQUIRED_BY_SKILL`, the transition table) is keyed by agent stages; a driver-written record would have needed a step of its own in `deriveNextStep`.
 - **Stamping heads at `publish`**: the stage agents would have had to pass the base head; the first `resolve` that sees the failure already has both heads.
 - **Renaming the `maxFixRounds` reason to `needs-human`**: churns every consumer of `escalate` for a label change.
 - **More gate re-runs per merge stage**: the observed flake needs one; a second red is a real failure for the fix stage.

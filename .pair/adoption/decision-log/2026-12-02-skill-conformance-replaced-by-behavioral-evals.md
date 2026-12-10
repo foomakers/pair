@@ -6,7 +6,7 @@
 
 ## Status
 
-Active. Supersedes [2026-07-18-conformance-test-per-file-not-per-story](2026-07-18-conformance-test-per-file-not-per-story.md).
+Active
 
 ## Category
 
@@ -14,7 +14,7 @@ Non-architectural (testing)
 
 ## Context
 
-Story #792. `packages/knowledge-hub/src/conformance/` held 63 test files (2562 cases). 40 of them only read `SKILL.md` or guideline markdown and asserted phrases with `toContain` / `toMatch`: they fail on rewording and pass on a skill that behaves wrongly. The other 23 spawn processes, import shipped assets, realign mirrors or scan secrets; they stay.
+Supersedes [2026-07-18-conformance-test-per-file-not-per-story](2026-07-18-conformance-test-per-file-not-per-story.md). Story #792. `packages/knowledge-hub/src/conformance/` held 63 test files (2562 cases). 40 of them only read `SKILL.md` or guideline markdown and asserted phrases with `toContain` / `toMatch`: they fail on rewording and pass on a skill that behaves wrongly. The other 23 spawn processes, import shipped assets, realign mirrors or scan secrets; they stay.
 
 ## Decision
 

@@ -44,9 +44,7 @@ Adopt Option 3. The KB guideline `packages/knowledge-hub/dataset/.pair/knowledge
 ### Benefits
 
 - Single source of truth for state semantics — no skill re-describes what "Ready" means.
-- Zero-configuration default for projects using pair's own names; existing boards with different vocabularies (including pair's own) add a small table instead of renaming columns.
 - `/pair-capability-write-issue` and `/pair-next` no longer contain hardcoded board-state literals — grep-verifiable.
-- Minimal boards (no dedicated Ready column) are explicitly supported via the readiness fallback rather than being an unsupported edge case.
 
 ### Trade-offs and Limitations
 

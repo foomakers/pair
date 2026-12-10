@@ -6,7 +6,7 @@
 
 ## Status
 
-Active — chosen by the maintainer on #627 ([decision](https://github.com/foomakers/pair/issues/627#issuecomment-7039595471), 2026-11-20).
+Active
 
 ## Category
 

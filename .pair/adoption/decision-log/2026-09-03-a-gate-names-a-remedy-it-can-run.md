@@ -14,51 +14,28 @@ Tooling Preference
 
 ## Context
 
-`pnpm llms-index:check` (#416) closed every drift report with **"Regenerate with
-`pair update` and commit the result."** No `pair` executable exists for that message's
-audience:
+`pnpm llms-index:check` (#416) closed every drift report with "Regenerate with
+`pair update` and commit the result." No `pair` executable exists for the audience
+(this repository's contributors; `@pair/dev-tools` is `private: true`): `which pair` finds
+nothing, `apps/pair-cli/package.json` declares `bin: { "pair-cli": ... }`, and no root
+script is named `pair`. AC-5 of the story ("the failure message alone is enough to fix the
+problem") was unmet: the contributor types the sentence and gets `command not found`.
 
-- `which pair` → not found.
-- No `pair` entry in any workspace `node_modules/.bin`; `apps/pair-cli/package.json`
-  declares `bin: { "pair-cli": "dist/cli.js" }`, and `README.md` invokes the CLI as
-  `npx @foomakers/pair-cli install`.
-- No root `package.json` script named `pair`.
+Resolving it to `pair-cli update` is worse: with no `--source` it parses as
+`resolution: 'default', offline: false` (`apps/pair-cli/src/commands/update/parser.ts`) and
+installs the **published** knowledge base over `.pair/knowledge/**`, reverting the very
+guideline whose addition reddened the gate.
 
-The audience is exactly this repository's contributors — `@pair/dev-tools` is
-`private: true` and the gate ships in no dataset — so there is no second reading under
-which the string resolves.
-
-**Concrete failure.** A contributor adds `.pair/knowledge/guidelines/x.md`,
-`pnpm quality-gate` goes red printing that sentence, they type it, and the shell answers
-`command not found`. AC-5 of the story ("the failure message alone is enough to fix the
-problem") is unmet at the last paragraph, which is the one a contributor scanning for
-the fix acts on.
-
-**Resolving it to the nearest real binary is worse than the error.** `pair-cli update`
-with no `--source` parses as `resolution: 'default', offline: false`
-(`apps/pair-cli/src/commands/update/parser.ts`) and installs the **published** knowledge
-base over `.pair/knowledge/**` — reverting the very guideline whose addition reddened
-the gate. The PR's own probe table never ran the printed string; it ran
-`pair-cli update --offline --source <dataset>`, a different command.
-
-The same mistake is already on record: ADL
+The same mistake is on record: ADL
 [2026-07-31-pre-push-gate-is-check-only.md](./2026-07-31-pre-push-gate-is-check-only.md),
-"Resolved Decision (2026-08-05)" — *"The remedy was naming the wrong command …
-`pair update` … resolves and installs the published KB; what a mirror divergence needs is
-regeneration from the local dataset"*. Its part 2 is "the gate names that command in its
-remedy, in all three places, replacing `pair update`". Printing `pair update` in a fourth
-place, plus in `DEVELOPMENT.md` and its docs-site twin, re-opened a decision that was
-already taken.
+"Resolved Decision (2026-08-05)": the remedy named the wrong command (`pair update`
+installs the published KB); a mirror divergence needs regeneration from the local dataset.
 
-**Why not simply reuse #419's command.** Story #419 owns that dedicated command
-(`pnpm mirrors:regenerate`, `scripts/regenerate-mirrors.sh`), and it is an **unmerged
-in-flight branch** — a gate cannot print a command that is not in the tree. It is also
-oversized for this failure: by #419's own description it wraps
-`pair-cli update --source <dataset> --offline`, which rewrites `.pair/knowledge/**`,
-`.claude/**`, `AGENTS.md`/`CLAUDE.md` and `.github/**`, **deletes** target-only files
-under a `mirror`-behaviour registry (an untracked `.pair/knowledge/wip-draft.md` does not
-survive the run), and requires a built CLI. Handing that blast radius to someone whose
-only problem is a stale 562-line index is not a remedy, it is a trap.
+Story #419's `pnpm mirrors:regenerate` (`scripts/regenerate-mirrors.sh`) is an unmerged
+branch, so a gate cannot print it. It also wraps `pair-cli update --source <dataset> --offline`,
+which rewrites `.pair/knowledge/**`, `.claude/**`, `AGENTS.md`/`CLAUDE.md` and `.github/**`,
+**deletes** target-only files under a `mirror`-behaviour registry, and requires a built
+CLI: a trap for someone whose only problem is a stale 562-line index.
 
 ## Decision
 
@@ -109,27 +86,18 @@ one.
 
 ## Alternatives Considered
 
-- **Point the remedy at `pair-cli update --offline --source packages/knowledge-hub/dataset`
-  (the reviewer's literal recommendation, wrapped in a root script).** Rejected on blast
-  radius, not on shape: by #419's own measurement that command deletes untracked
-  target-only files under the `mirror` registries and rewrites four trees. Telling a
-  contributor to run it because an index line is stale makes the advice unsafe to obey
-  blindly, which is the property the whole finding is about. It also needs a built CLI
-  (`turbo run build --filter=@pair/pair-cli...`), reintroducing the build dependency `-T`
-  was chosen to remove.
-- **Wait for #419 and print `pnpm mirrors:regenerate`.** Rejected: it is unmerged, so the
-  gate would ship naming a command not in the tree — the same defect in a new spelling.
-- **Keep a CLI-shaped string but spell it `pair-cli update`.** Rejected: `pair-cli` is not
-  on `PATH` either (it is a published `bin`, not a workspace one), and without `--source`
-  the command installs the published KB over the local one.
-- **Drop the command from the message and describe the fix in prose.** Rejected: the
-  reason the command is named at all is that a report without one teaches contributors to
-  hand-edit the artifact, which is how it went stale twice.
-- **Let the remedy regenerate unconditionally and rely on the printed caution.** Rejected:
-  the caution is a paragraph above the imperative, and the failure mode this whole gate
-  was shaped around is a contributor acting on the LAST paragraph. A command that
-  cheerfully commits the deletion of a section on a sparse checkout is the caution's own
-  damage, delivered by the fix.
+- **`pair-cli update --offline --source packages/knowledge-hub/dataset` in a root script.**
+  Rejected: blast radius (#419's measurement: deletes untracked target-only files, rewrites
+  four trees) and needs a built CLI, reintroducing the build dependency `-T` removes.
+- **Wait for #419 and print `pnpm mirrors:regenerate`.** Rejected: unmerged, so the gate
+  would name a command not in the tree.
+- **Spell it `pair-cli update`.** Rejected: not on `PATH` (published `bin`), and without
+  `--source` it installs the published KB over the local one.
+- **Describe the fix in prose.** Rejected: a report without a command teaches
+  hand-editing the artifact, which is how it went stale twice.
+- **Regenerate unconditionally, rely on the printed caution.** Rejected: contributors act
+  on the LAST paragraph; committing a sparse checkout's section deletion is the caution's
+  own damage, delivered by the fix.
 
 ## Consequences
 

@@ -10,11 +10,11 @@ Active
 
 ## Category
 
-Process
+Process Decision
 
 ## Context
 
-Story #647 (slice 3 of #641). Decision stops (review and green-fix escalations, external findings, `unprovable`, `split-required`, contradiction budgets, custody breaches, a spent `maxFixRounds`) were recovered by hand: a `supersede` chain, a hand-written `custody-overrides.json`, a forced head move, or a card edit plus a new run. #642 spent 8 h 12 on two policy stops and 7 h 54 on a finding that contradicted a rule approved minutes earlier; #626 spent 36.7 h on an external finding. `apply-scope-decisions` and `approve-correction` let the caller name whose comments count (`--maintainer`).
+Story #647 (slice 3 of #641). Decision stops (review and green-fix escalations, external findings, `unprovable`, `split-required`, contradiction budgets, custody breaches, a spent `maxFixRounds`) were recovered by hand: a `supersede` chain, a hand-written `custody-overrides.json`, a forced head move, or a card edit plus a new run. #642 spent 8 h 12 on two policy stops and 7 h 54 on a finding that contradicted a rule approved minutes earlier. `apply-scope-decisions` and `approve-correction` let the caller name whose comments count (`--maintainer`).
 
 ## Decision
 

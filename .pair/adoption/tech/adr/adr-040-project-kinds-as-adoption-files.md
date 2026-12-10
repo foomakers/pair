@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Amends [ADR-032](adr-032-step-kinds-contracts-and-result-collection.md).
+Accepted
 
 ## Date
 
@@ -10,7 +10,7 @@ Accepted. Amends [ADR-032](adr-032-step-kinds-contracts-and-result-collection.md
 
 ## Context
 
-ADR-032 made a kind data (`StepKind`: skill, inputs, outputs, `with`, `returns`) but kept the list closed: a project that needs a kind of its own, such as a security scan with a typed `severity`, cannot declare it without changing the package. Story #717 (maintainer request of 2026-11-21) opens the list to project files.
+Amends [ADR-032](adr-032-step-kinds-contracts-and-result-collection.md), which made a kind data (`StepKind`: skill, inputs, outputs, `with`, `returns`) but kept the list closed: a project that needs a kind of its own, such as a security scan with a typed `severity`, cannot declare it without changing the package. Story #717 (maintainer request of 2026-11-21) opens the list to project files.
 
 ## Options Considered
 

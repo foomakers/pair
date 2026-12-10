@@ -10,21 +10,16 @@ Active
 
 ## Category
 
-Tooling Adoption
+Tooling Preference
 
 ## Context
 
 `pair-cli scaffold-kb` (#279) generates two YAML documents whose values include a
 maintainer-supplied KB name: `.github/workflows/release.yml` and the seed skill's
-`SKILL.md` frontmatter. Round 1 of review fixed the quoting in the workflow (and the
-shell quoting in `scripts/release.sh`) but **missed the third sink** — the seed skill's
-`description` / `author` — and the whole test suite stayed green, because every test
-asserted with `toContain` / `toMatch`.
-
-That is the structural problem: `author: Acme: Core KB` string-matches perfectly and is
-invalid YAML. A generator whose output is consumed by a parser cannot be guarded by
-substring assertions; the only assertion that catches the class of bug is "a real parser
-accepts this document and the value round-trips".
+`SKILL.md` frontmatter. A quoting bug in the seed skill's `description` / `author` kept
+the whole suite green, because every test asserted with `toContain` / `toMatch`:
+`author: Acme: Core KB` string-matches perfectly and is invalid YAML. Output consumed by a parser cannot be guarded by substring assertions; only
+"a real parser accepts this document and the value round-trips" catches the class.
 
 No YAML parser was a declared dependency of any workspace (`yaml@2.8.2` existed only as
 a transitive dep of Vite, therefore not resolvable under pnpm's strict layout).

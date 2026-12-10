@@ -18,10 +18,8 @@ Extract duplicated TypeScript compiler options into a shared configuration packa
 ## Rationale
 
 - **Duplication eliminated**: Before migration, 3 workspaces (pair-cli, knowledge-hub, content-ops) each duplicated ~25 lines of identical strict compiler options
-- **DRY principle**: A single source of truth for TypeScript settings reduces maintenance burden
 - **Consistency**: All Node.js packages use identical type checking rules
 - **Future-proof**: New packages (e.g., `@pair/brand`) extend appropriate preset with zero boilerplate
-- **Tool pattern alignment**: Follows established pattern of shared build tool packages in the monorepo
 
 ## Consequences
 
@@ -61,6 +59,4 @@ Extract duplicated TypeScript compiler options into a shared configuration packa
 ## References
 
 - Story: #120 (Brand Identity)
-- Task: T-1 (shared build infrastructure)
-- Task: T-2 (workspace migration)
 - Commit: `[#120] feat: create shared tsconfig + ESLint React overlay`

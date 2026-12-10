@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes the per-artifact layout of [2026-07-18-conformance-test-per-file-not-per-story](../../decision-log/2026-07-18-conformance-test-per-file-not-per-story.md).
+Accepted
 
 ## Date
 
@@ -10,7 +10,7 @@ Accepted. Supersedes the per-artifact layout of [2026-07-18-conformance-test-per
 
 ## Context
 
-`packages/knowledge-hub/src/conformance/` held tests that read skill and guideline markdown and asserted phrases. They failed on rewording and passed on a skill that behaved wrongly (story #792). Behavior is verified by running the skill with a model, so those checks are replaced by evals. Evals and the tests that remain need a home, and users must not receive them.
+Supersedes the per-artifact layout of [2026-07-18-conformance-test-per-file-not-per-story](../../decision-log/2026-07-18-conformance-test-per-file-not-per-story.md). `packages/knowledge-hub/src/conformance/` held tests that read skill and guideline markdown and asserted phrases. They failed on rewording and passed on a skill that behaved wrongly (story #792). Behavior is verified by running the skill with a model, so those checks are replaced by evals. Evals and the tests that remain need a home, and users must not receive them.
 
 ## Options Considered
 

@@ -6,7 +6,7 @@
 
 ## Status
 
-Active — amends [2026-11-23 assign on start](2026-11-23-assign-on-start.md).
+Active
 
 ## Category
 
@@ -14,7 +14,7 @@ Process Decision
 
 ## Context
 
-The previous decision left `default-assignee` active on item updates. Refining an unassigned card therefore assigned it before development began, contradicting the purpose of assignment on start.
+Amends [2026-11-23 assign on start](2026-11-23-assign-on-start.md). The previous decision left `default-assignee` active on item updates. Refining an unassigned card therefore assigned it before development began, contradicting the purpose of assignment on start.
 
 ## Decision
 

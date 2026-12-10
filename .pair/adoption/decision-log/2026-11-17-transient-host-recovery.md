@@ -10,11 +10,11 @@ Active
 
 ## Category
 
-Process
+Process Decision
 
 ## Context
 
-Story #601: a short host outage could end an unattended `pair run` after a stage had already written work.
+Story #601: a short host outage could end an unattended `pair run` after a stage wrote work.
 
 ## Decision
 

@@ -16,7 +16,7 @@ Convention Adoption
 
 Vercel builds the docs site by running `apps/website/vercel.json`'s `buildCommand` literally. It was `pnpm --filter @pair/website build` — the package script, called directly. Every other build in the repository (`pnpm build`, CI, the pre-push hook) goes through turbo, whose `build` task declares `dependsOn: ["^build"]`, so a workspace dependency's `dist/` exists before `next build` reads it. The direct command skips that edge.
 
-Measured on PR #471: the moment `apps/website/lib` imported `@pair/content-ops`, every turbo-routed gate stayed green while the Vercel preview failed with `Type error: Cannot find module '@pair/content-ops/markdown/commonmark-blocks'` — `packages/content-ops/dist/` did not exist on the deploy. Two independent reviews found it as a Critical. Today the site's five workspace dependencies (`@pair/brand` and four config packages) declare no `build` script, so the direct command works by coincidence; `packages/content-ops` has a real build and is one import away.
+On PR #471, once `apps/website/lib` imported `@pair/content-ops`, turbo-routed gates stayed green while the Vercel preview failed with `Cannot find module '@pair/content-ops/markdown/commonmark-blocks'`: `packages/content-ops/dist/` did not exist on the deploy. Today the site's five workspace dependencies (`@pair/brand` and four config packages) declare no `build` script, so the direct command works by coincidence; `packages/content-ops` has a real build and is one import away.
 
 ## Decision
 
@@ -31,9 +31,8 @@ Measured on PR #471: the moment `apps/website/lib` imported `@pair/content-ops`,
 
 ## Consequences
 
-- Vercel's build now schedules the site's `^build` tasks first; today they are no-ops (no `build` script), so build time is unchanged (`1 successful, 1 total`, measured).
+- Vercel's build now schedules the site's `^build` tasks first; today they are no-ops (no `build` script), so build time is unchanged.
 - A future `apps/website` import of a built workspace package works on the deploy without anyone remembering `vercel.json`.
-- Cold-install proof at `2fb1d809` (the G0 commit): fresh worktree, `pnpm install --frozen-lockfile`, no `dist/` anywhere, literal `buildCommand` → exit 0, `Compiled successfully`.
 
 ## Adoption Impact
 

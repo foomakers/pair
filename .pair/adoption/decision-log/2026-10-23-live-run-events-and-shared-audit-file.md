@@ -10,7 +10,7 @@ Active
 
 ## Category
 
-Process Change
+Process Decision
 
 ## Context
 
@@ -27,7 +27,7 @@ Process Change
 ## Alternatives Considered
 
 - **A second audit file for the driver**: no mixed shapes, but two places to `tail -f` and a resume read that would have to merge them.
-- **Converting the dispatch `key=value` lines to JSON**: one shape, but it rewrites a trail format host adapters already parse (`DISPATCH-RECORD:`). Out of scope here.
+- **Converting the dispatch `key=value` lines to JSON**: one shape, but it rewrites a trail format host adapters already parse (`DISPATCH-RECORD:`).
 - **Per-engine event extraction fields in `EngineDefinition`**: deferred until a live engine stream shows the generic walk is not enough.
 - **Fail-closed on an unwritable live audit**: consistent with M5, but it would stop a run whose workflow still audits through its relay.
 

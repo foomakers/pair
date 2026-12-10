@@ -14,12 +14,11 @@ Process Decision
 
 ## Context
 
-PR #474 / story #217 ran on `89793d27`, which already required a convergence sweep. In round 4,
-the fixer added a CLI installation step and retained a runner invocation, but tested a stub named
-`pair` rather than the installed package's declared `pair-cli` bin. Round 5 therefore found the
-new functional defect. The generic sweep named distributed representations but did not require an
-end-to-end proof across installation, published identity, and invocation. Re-review also rescanned
-the whole accumulated PR, so each fix expanded the next review surface.
+PR #474 / story #217: a fix added a CLI installation step and kept a runner invocation, but
+tested a stub named `pair` rather than the installed package's declared `pair-cli` bin. The
+convergence sweep named distributed representations but did not require an end-to-end proof across
+installation, published identity, and invocation. Re-review also rescanned the whole accumulated
+PR, so each fix expanded the next review surface.
 
 ## Decision
 

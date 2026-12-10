@@ -18,7 +18,7 @@ Process Decision
 atomic `mkdir .lock`, released in `finally`. The delivery workflow's supervisor kills an agent after
 180 s without progress — `finally` never runs then — and the lock carried no owner, no time and no
 staleness rule, so every later `publish` answered `{ published: false, reason: 'locked' }` after the
-wait, forever (T-9 fourth round, t9d-7). No skill documented a recovery.
+wait, forever (t9d-7). No skill documented a recovery.
 
 ## Decision
 

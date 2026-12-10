@@ -14,16 +14,14 @@ Process Decision
 
 ## Context
 
-Canary v9 (PR #481, run `canary-479-481-v9`): the maintainer had answered the scope packet of a
-previous cycle with `action: ignore` for `sc-1`. The next cycle, in a fresh run directory, found
-the same proposal again, re-authored its text, computed the baseline hash over `id + proposal`
-(`scopeBaselineHashOf`) and refused the standing decision as `stale-baseline`. The cycle then
-declared `awaiting-scope-decision` and posted the same question a second time. Nothing in the
-engine ever called `apply-scope-decisions` on its own: the Workflow sandbox cannot run it, and
-the reviewer was not told to.
+Canary v9 (PR #481): the maintainer had answered a scope packet with `action: ignore` for `sc-1`.
+The next cycle re-authored the proposal text, computed the baseline hash over `id + proposal`
+(`scopeBaselineHashOf`), refused the standing decision as `stale-baseline` and posted the same
+question again. Nothing in the engine called `apply-scope-decisions` on its own: the Workflow
+sandbox cannot run it, and the reviewer was not told to.
 
-Two defects with one root: the decision's identity was the wording, and the decision's storage
-(the PR) was never consulted by the cycle that needed it.
+Two defects, one root: the decision's identity was the wording, and the PR storing it was never
+consulted.
 
 ## Decision
 
@@ -49,8 +47,8 @@ Two defects with one root: the decision's identity was the wording, and the deci
 - **Have the coordinator call `apply-scope-decisions`**: impossible — the Workflow sandbox has no
   shell; the reviewer already runs `cycle-state.mjs` and is the step that declares the status.
 - **Keep the hash over the text and make reviewers copy the previous cycle's wording**: rejected —
-  it asks an independent reviewer to reproduce another reviewer's prose byte for byte to keep a
-  decision alive, which is the kind of author context the review stage is built not to carry.
+  it asks an independent reviewer to reproduce another reviewer's prose byte for byte, author context
+  the review stage is built not to carry.
 
 ## Consequences
 

@@ -11,7 +11,7 @@ Accepted
 ## Context
 
 - Story #251 (epic #204) asks for a `process-profile` section in `way-of-working.md` with "a per-step whitelist of enabled how-to/skills", so a team adopting a subset of the process is never offered a step it does not run.
-- That phrasing hides a modelling question, because a process step has **two representations** and pair ships both: a numbered **how-to guide** (`knowledge/how-to/`) — the manual path `AGENTS.md` sends a project with no skills installed down — and an **executable skill**. Whitelisting "how-to or skills" is choosing between the recipe and the stove.
+- A process step has **two representations**, both shipped: a numbered **how-to guide** (`knowledge/how-to/`, the manual path `AGENTS.md` sends a project with no skills installed down) and an **executable skill**. Whitelisting "how-to or skills" is choosing between the recipe and the stove.
 - **The two sets do not coincide** (measured on the corpus at implementation time, 2026-08-28):
 
   | Representation                       | Count | The asymmetry                                                                 |
@@ -19,9 +19,9 @@ Accepted
   | how-to guides                        | 9     | `brainstorm` has none (ADL 2026-07-28)                                        |
   | `process/*` skills                   | 10    | `define-subdomains` / `define-bounded-contexts` are **capabilities** (ADR-012) |
 
-  Guides `04`/`05` were retired when ADR-012 turned DDD mapping from process skills into capabilities, so those two steps today have an executable form and **no** guide, while `brainstorm` has a skill and **no** guide.
+  Guides `04`/`05` were retired when ADR-012 turned DDD mapping into capabilities: those two steps have an executable and **no** guide, as does `brainstorm`.
 - The flagship case for the whole feature — the `poc` profile that never proposes DDD mapping (epic #204's own acceptance) — lives **exactly** in the asymmetric part. Keying the whitelist on process skills makes it inexpressible; keying it on how-to guides leaves `brainstorm` ungovernable.
-- A second question rides along: the corpus already has three lists that can drift (the skills tree, the how-to directory, and now a configuration surface). A third list nobody compares to the first two is a defect generator, not a feature.
+- The corpus already has three lists that can drift (skills tree, how-to directory, now a configuration surface); a third list nobody compares to the first two is a defect generator.
 
 ## Options Considered
 
@@ -29,19 +29,19 @@ Accepted
 
 - **Description**: `whitelist: [refine-story, implement, review]` naming `process/*` skills.
 - **Pros**: One obvious list; nothing new to author.
-- **Cons**: Fails the feature's headline case — the DDD-mapping steps are capabilities, and putting `map-subdomains` in a list of "process skills" makes the boundary "which capabilities are steps?" implicit and unanswerable. Also leaves a skill-less project (the manual how-to path) entirely ungoverned, which contradicts the story's AC8.
+- **Cons**: Fails the headline case — DDD-mapping steps are capabilities, so the boundary "which capabilities are steps?" stays implicit and unanswerable. Leaves a skill-less project (manual how-to path) ungoverned, contradicting AC8.
 
 ### Option 2: Whitelist how-to guide filenames
 
 - **Description**: `whitelist: [08-how-to-refine-a-user-story.md, …]`.
 - **Pros**: Governs the manual path natively; the files already exist.
-- **Cons**: `brainstorm` has no guide, so discovery could never be disabled; DDD mapping has no guide either, so the headline case fails again. Also couples configuration to filenames that carry a numbering the project renumbers.
+- **Cons**: `brainstorm` has no guide, so discovery could never be disabled; DDD mapping has none either (headline case fails again). Couples configuration to filenames carrying a numbering the project renumbers.
 
 ### Option 3: A step catalogue, with both representations attached (chosen)
 
 - **Description**: A KB file gives every step a **stable id** and attaches its representations as **nullable** fields — `how-to` and `executable`, either of which may be `—`. The profile whitelists step ids. Prerequisites are declared per step as an **any-of** list.
 - **Pros**: The three asymmetries become **rows**, not conditionals in `/pair-next` and in twelve skills. Both execution paths (skills, manual how-to) are governed by one configuration. The catalogue is also the **boundary**: a capability absent from it (`/pair-capability-estimate`, `/pair-capability-classify`, `/pair-capability-verify-quality`) is provably not a step, so "is this governed?" has a lookup answer instead of a judgement.
-- **Cons**: A third list to keep in step with the corpus — mitigated, not accepted: `skills:conformance` binds it **bidirectionally** (every how-to guide and every `process/*` skill must appear in a row; every row's representations must resolve) and each executable declares its own step id inline (`<!-- process-step: id=… -->`), so a skill and the catalogue cannot disagree about which step the skill is.
+- **Cons**: A third list to keep in step with the corpus — mitigated: `skills:conformance` binds it **bidirectionally** (every how-to guide and every `process/*` skill must appear in a row; every row's representations must resolve) and each executable declares its own step id inline (`<!-- process-step: id=… -->`), so a skill and the catalogue cannot disagree about which step the skill is.
 
 ## Decision
 
@@ -50,7 +50,7 @@ Accepted
 Three consequences are part of the decision, not incidental:
 
 1. **The asymmetries are declared data.** `define-subdomains` / `define-bounded-contexts` (executable = capability, no guide) and `brainstorm` (skill, no guide) are catalogue rows. A step whose only representation is absent is declared unreachable rather than proposed.
-2. **Prerequisites are an any-of**, satisfied when the list is empty or **at least one** member is enabled. This is the corpus's real shape, not a generalisation: `brainstorm` and the strategic chain are alternative producers of the same input, so `plan-stories` requires `plan-epics` **or** `brainstorm`. An all-of would make the shipped `poc` profile — which drops strategic planning and keeps discovery — permanently self-inconsistent, and the inconsistency report would fire on the KB's own profile.
+2. **Prerequisites are an any-of**, satisfied when the list is empty or **at least one** member is enabled. This is the corpus's real shape: `brainstorm` and the strategic chain are alternative producers of the same input, so `plan-stories` requires `plan-epics` **or** `brainstorm`. An all-of would make the shipped `poc` profile — which drops strategic planning and keeps discovery — permanently self-inconsistent, and the inconsistency report would fire on the KB's own profile.
 3. **The catalogue is the scope boundary.** A capability that is not a step is outside the profile entirely; a whitelist naming an id the catalogue does not have HALTs.
 
 The profile itself lives **only** in `way-of-working.md` (D19); the KB owns the schema, the built-in profiles and the catalogue. An absent section means `default` — the full process, byte for byte (D21).

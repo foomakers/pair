@@ -4,8 +4,6 @@
 **Date:** 2026-07-12
 **Context:** Story #313 (Skill corpus effectiveness) — Task T2
 
-> Numbering note: `adr-010` is a valid, collision-free number — `adr-009` and `adr-011` through `adr-013` all exist on main.
-
 ## Decision
 
 Adopt a nine-principle **effectiveness standard** as the authoring bar for every Pair skill — new and existing — and as the review checklist for every skill edit:
@@ -35,7 +33,7 @@ The previous authoring guideline was **conformance-only**: it prescribed structu
 - A substantial minority of Verify beats are trivially satisfiable ("internally consistent", "guidelines loaded").
 - A meaning-preserving slimming pass yielded only −1.8%, confirming the gains are structural, not verbosity.
 
-A standard fixes the root cause: without an effectiveness bar, every future skill reproduces these gaps and the corpus needs periodic slimming passes instead of staying lean by discipline.
+A standard fixes the root cause: without an effectiveness bar every future skill reproduces these gaps.
 
 **Alternatives considered:**
 
@@ -49,7 +47,6 @@ A standard fixes the root cause: without an effectiveness bar, every future skil
 
 - New skills must meet the standard immediately; the review checklist makes it enforceable in PR review.
 - Existing corpus is refactored to the standard via #313 T3–T6 (descriptions, dedup, disclosure, criteria/steering), gated by the T7 eval.
-- Shared conventions converge on single sources of truth — one-place edits instead of 10–34-file sweeps.
 - Description rewrites become evidence-based (before/after trigger eval) instead of taste-based.
 
 **Negative:**
@@ -62,7 +59,7 @@ A standard fixes the root cause: without an effectiveness bar, every future skil
 
 - `apps/website/content/docs/contributing/writing-skills.mdx` — extended with the effectiveness standard + review checklist.
 - `packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md` and root mirror `.pair/knowledge/skills-guide.md` — new "Authoring Standard" section.
-- Applies to all future skill PRs; #313 T3–T6 apply it to the existing 35 skills.
+- Applies to all future skill PRs and, via #313 T3–T6, to the existing 35 skills.
 
 ## References
 

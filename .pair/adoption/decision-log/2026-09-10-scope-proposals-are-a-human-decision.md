@@ -28,9 +28,8 @@ the 2026-08-12 decision did not need to distinguish:
   it belongs there** — the same failure mode that decision closed for filed cards (work the human
   never asked for, now shipped instead of merely backlogged), moved one step earlier.
 
-Canary evidence (`.pair/working/canary/us-479/runs-archive/canary-479-v3/482/`) shows reviewers
-proposing new checks/behaviour beyond the approved AC inside otherwise-clean remediation rounds;
-nothing in the engine stopped that proposal from being treated as an ordinary defect and fixed.
+Canary evidence (`.pair/working/canary/us-479/runs-archive/canary-479-v3/482/`): reviewers
+proposed new behaviour beyond the approved AC, and nothing stopped it being fixed as a defect.
 
 ## Decision
 
@@ -55,18 +54,15 @@ in the same PR without waiting on a human gate. Only genuinely new scope waits.
 
 ## Alternatives Considered
 
-- **Extend the 2026-08-12 default to cover scope proposals too**: rejected — that decision exists
-  precisely to stop debt from leaking into a separate, unprioritized backlog; applying its
-  "extend and fix" default to a proposal nobody has approved would ship unrequested behaviour
-  instead, which is a different and worse failure than the one it was written to close.
-- **Let the reviewer decide case by case whether a finding is scope or a defect**: rejected for the
-  same reason ADL 2026-08-12 rejected it for cards — given a legitimate-looking escape hatch
-  ("this is really new scope, so I can skip the fix"), an agent under pressure to converge takes
-  it. The classification test in #479 S2 (cite the accepted obligation violated, or it is scope) is
-  mechanical, not a judgment call left to the same agent proposing the change.
-- **Auto-create the card and let the maintainer close it later if unwanted**: rejected — same
-  reasoning as the 2026-08-12 decision's rejected "keep filing cards" alternative: it fixes
-  visibility, not the authority question of who decides new work happens.
+- **Extend the 2026-08-12 default to cover scope proposals too**: rejected — that decision
+  stops debt leaking into a separate backlog; "extend and fix" on an unapproved proposal would
+  ship unrequested behaviour, a worse failure.
+- **Let the reviewer decide case by case whether a finding is scope or a defect**: rejected as ADL 2026-08-12
+  rejected it for cards — an agent under pressure to converge takes the escape hatch ("this is
+  really new scope"). The #479 S2 test (cite the accepted obligation violated, or it is scope)
+  is mechanical.
+- **Auto-create the card and let the maintainer close it later if unwanted**: rejected — as
+  2026-08-12's "keep filing cards": it fixes visibility, not who decides new work happens.
 
 ## Consequences
 

@@ -12,7 +12,6 @@ Accepted
 
 - Story #672 (epic #641). A workflow run (`pair run <workflow>`, ADR-031) launched every step on one engine and its default model.
 - The delivery cycle has its own system: JSON profiles, `workflowProfiles`, `## Model Policy` and model classes (ADR-030). Two systems side by side confuse; #700 deletes the old one.
-- The story named "ADR-033", which #697 took for the telemetry file (ADR-033). This is the next free number.
 
 ## Options Considered
 

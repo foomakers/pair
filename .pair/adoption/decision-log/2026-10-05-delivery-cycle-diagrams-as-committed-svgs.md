@@ -19,7 +19,7 @@ Story #493 AC9 needs diagrams that render both in the KB markdown and on the doc
 ## Decision
 
 - Diagrams are SVG files, committed once: KB copy under `.pair/knowledge/guidelines/collaboration/automation/diagrams/` (dataset + mirror), site copy under `apps/website/public/diagrams/`. Both pages reference the same files.
-- This PR is 493-A (AC1–AC9, AC11, AC8). AC10, AC12 and AC13 (article set, Workflows section, team scenarios) are deferred to 493-B, per the story's own split recommendation: an article is written only once the story it documents is merged.
+- AC10, AC12, AC13 (article set, Workflows section, team scenarios) deferred to 493-B: an article is written only once the story it documents is merged.
 
 ## Alternatives Considered
 

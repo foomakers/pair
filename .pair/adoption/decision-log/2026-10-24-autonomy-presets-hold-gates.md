@@ -6,7 +6,7 @@
 
 ## Status
 
-Accepted
+Active
 
 ## Category
 

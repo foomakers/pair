@@ -15,12 +15,7 @@ Process Decision
 ## Context
 
 AC-32 lets a maintainer restore a group's files to an earlier state and rebuild from there instead
-of patching a base that a guard has just proven wrong. Four independent reviews of the surrounding
-work found the same defect class every time — a rule closed for the shape its author imagined and
-open for the neighbouring shape from the same producer — and the reconstruction's own machinery
-accounted for most of it.
-
-Two causes, both now addressed here rather than patched again.
+of patching a base that a guard has just proven wrong. Two causes.
 
 **A parser stood between the maintainer and the head.** `rollbackTo` accepted a round name (`a0`,
 `r2`, `r1-g1`) and resolved it against persisted history. That resolution matched a non-revision
@@ -76,19 +71,14 @@ it fixed findings of the target round without adding regressions" is not a condi
 it is the same read. When the last one closes the view is empty, and an empty view emits no
 directive.
 
-**Amended 2026-09-12, twice (DR4-01, then withdrawn by ADR-024 (u)).** This section originally
-claimed the empty view was also what stopped a directive from re-firing, "with no separate
-mechanism". That was wrong: the emptiness test was evaluated inside `if (activeRisks.length)`, where
-the view's own `regressions` IS that set, so it could never be true. Three further mechanisms were
-then built to replace it — keyed on the batch, on the echo plus any later fix, on two attempt
-counters — and an independent review found a blocking defect in each. The rule is gone: the workflow
-no longer infers that the decision was carried out, the directive stands while the maintainer's
-policy names the head, and they clear it. See ADR-024 (u) for why the shape kept failing.
+**Amended 2026-09-12 (DR4-01, withdrawn by ADR-024 (u)).** The empty view does not stop a directive
+from re-firing; no mechanism does. The workflow no longer infers that the decision was carried out:
+the directive stands while the maintainer's policy names the head, and they clear it. See ADR-024
+(u).
 
-What this ADL established and what still stands: the notes are a DERIVED VIEW over the handoffs,
-computed like `activeRegressionRisks`, carrying the obligations still open, the regressions still
-live and the `worked` claims a review verified were right. Nobody writes them to a second place and
-nobody deletes them. They never governed spending — that was the error corrected here.
+The notes are a DERIVED VIEW over the handoffs, computed like `activeRegressionRisks`, carrying the
+obligations still open, the regressions still live and the `worked` claims a review verified were
+right. Nobody writes them to a second place and nobody deletes them. They never governed spending.
 
 ## Consequences
 

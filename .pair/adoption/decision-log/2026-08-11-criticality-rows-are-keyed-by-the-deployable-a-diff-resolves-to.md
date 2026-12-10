@@ -14,9 +14,9 @@ Convention Adoption
 
 ## Context
 
-Quality-model §3.1 keys the Service/domain criticality dimension by "service/domain", and §6 penalises a miss hard: a service **not listed** in an existing table resolves to conservative **High**, while no table at all resolves to Medium. So the key is the whole contract — and until now only the *read* side had an implicit answer to "which key is queried?", never written down. The write side had none at all: `risk-matrix-example.md` shows service names (`payments`, `marketing-site`) without saying what makes a name the right one.
+Quality-model §3.1 keys the Service/domain criticality dimension by "service/domain", and §6 penalises a miss hard: a service **not listed** in an existing table resolves to conservative **High**, while no table at all resolves to Medium. So the key is the whole contract — yet the *read* side had only an implicit answer to "which key is queried?", and the write side none: `risk-matrix-example.md` shows service names (`payments`, `marketing-site`) without saying what makes a name the right one.
 
-Story #351 gives the two delta sections a guided authoring path (bootstrap Phase 3.6) whose candidate rows come from the domain model Phase 3.5 just mapped. That made the gap load-bearing: bounded contexts and subdomains name **business** boundaries, and in this very repository they are `development-collaboration` / `knowledge-standards` / `integration-process-standardization`, while a diff resolves to `apps/website` / `packages/knowledge-hub` / `packages/pair-cli`. A table authored from the catalogs alone would leave every queried key unlisted — every PR red on that dimension, i.e. a project accepting the offer ends up strictly worse off than one declining it.
+Story #351 gives the two delta sections a guided authoring path (bootstrap Phase 3.6) whose candidate rows come from the domain model Phase 3.5 just mapped. Bounded contexts and subdomains name **business** boundaries — in this repository `development-collaboration` / `knowledge-standards` / `integration-process-standardization` — while a diff resolves to `apps/website` / `packages/knowledge-hub` / `packages/pair-cli`. A table authored from the catalogs alone would leave every queried key unlisted: every PR red on that dimension, a project accepting the offer strictly worse off than one declining it.
 
 ## Decision
 
@@ -30,9 +30,9 @@ Asserted in `packages/knowledge-hub/src/conformance/bootstrap-classification-del
 
 ## Alternatives Considered
 
-- **Leave the key implicit and key rows by bounded context** (the round-1 wording): Rejected — it is the failure case above. Nothing resolves those names, so the rows are never read and the deployables they meant to cover stay unlisted ⇒ conservative High.
+- **Leave the key implicit and key rows by bounded context**: Rejected — the failure case above: nothing resolves those names, so the deployables they meant to cover stay unlisted ⇒ conservative High.
 - **Let the read side accept either namespace** (try the deployable, then the context/subdomain): Rejected. It turns a miss into a fuzzy match, and §6's conservative-High rule only works with an exact, single key space; two namespaces also make "not listed" undecidable.
-- **Say nothing in §6 and fix only bootstrap's wording**: Rejected. The next writer of that file (hand-authoring, or a future skill) would face the same unanchored question, and the example asset would still not say what makes a name correct.
+- **Say nothing in §6 and fix only bootstrap's wording**: Rejected. The next writer of that file (hand-authoring, or a future skill) would face the same unanchored question.
 
 ## Consequences
 

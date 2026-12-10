@@ -1,7 +1,7 @@
 # Decision: auto-advance executes the merge on re-verified signals (loop closes the loop)
 
 **Date:** 2026-09-16
-**Status:** Adopted
+**Status:** Active
 **Category:** Adoption Delta
 
 ## Context

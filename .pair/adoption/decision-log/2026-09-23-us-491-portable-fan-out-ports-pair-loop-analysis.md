@@ -14,9 +14,9 @@ Architecture Pattern Adoption
 
 ## Context
 
-Story #491 adds a portable fan-out to `pair-cli run`: a dependency- and mutex-safe batch of cards, each run as its own `pair-cli run --card` process (#487). Its technical spike (T-1) had to decide how `pair-cli` reuses `pair-loop`'s analysis, and the story names the split (491-A/491-B) as the fallback if the extraction proves invasive.
+Story #491 adds a portable fan-out to `pair-cli run`: a dependency- and mutex-safe batch of cards, each run as its own `pair-cli run --card` process (#487). Decision: how `pair-cli` reuses `pair-loop`'s analysis.
 
-Facts that decided it:
+Facts:
 
 - `.claude/workflows/pair-loop.js` is a Workflow script. Its pure helpers sit above top-level orchestration statements (`validateArgs(args)`, `agent()`, `workflow()`), so importing it as a module executes the orchestration; an installed CLI also does not ship `.claude/workflows`.
 - The repo already solves the same problem for `tech/automation.md`'s grammar: `tier-parity.test.ts` evaluates tier 1's own helper half (everything above the `// ORCHESTRATION` marker) and runs it against the TS port over one corpus (ADR-021 tier 2).
@@ -28,7 +28,7 @@ Facts that decided it:
 1. **Port, parity-tested — no split.** `root-plan.ts` ports `resolveCards`, `dependencyFilter`, `computeMutexBatch` (no overrides: this mode takes none) and `resolveMaxParallelism`; `root-plan.test.ts` evaluates tier 1's source over a shared corpus, so a divergence fails on whichever side moves first. `## Max Parallelism` per-tier overrides are now exposed by `readAutomationPolicy` (`maxParallelismOverrides`) and applied exactly as tier 1 does.
 2. **Over-cap cards are queued, not excluded.** Tier 1 defers an over-cap card to a later iteration; the pool starts it when a slot frees, so `--parallel 1` runs the plan sequentially. Mutex-conflicting and dependency-blocked cards stay excluded with tier 1's own reason.
 3. **Selection is one fresh engine process running `pair-next --root`** (plus `--filter <## Eligibility>` when declared, as tier 1 does), asked the same data questions tier 1's Select phase asks, answering on one `PAIR-ROOT-CANDIDATES: {json}` line (line-anchored, most recent wins — the `CONTINUE-TOKEN:` idiom). The payload is untrusted: ids must pass `isSafeId` (argv + lock path), labels must be forwardable as `--card-tags`.
-4. **Mutex resources are locked through `card-lock`'s own acquirer**, keyed `mutex-<sha256[0..16]>`, all-or-nothing, held by the parent for the life of the card's process. The card's own lock stays the child's (`run --card`), so the parent never takes it. Within one batch the plan already keeps conflicting cards apart; the lock carries the guarantee across concurrent `--parallel` runs.
+4. **Mutex resources are locked through `card-lock`'s own acquirer**, keyed `mutex-<sha256[0..16]>`, all-or-nothing, held by the parent for the life of the card's process. The card's own lock stays the child's (`run --card`), so the parent never takes it. The lock guarantees exclusion across concurrent `--parallel` runs.
 5. **Children are self-invocations** (`process.execPath` + `execArgv` + `argv[1]`), forwarded only the card, its observed labels and the operator's own opt-ins; tracked through `interrupt.ts` so a signal reaches them.
 
 ## Alternatives Considered

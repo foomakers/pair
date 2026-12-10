@@ -1,14 +1,14 @@
 # Decision: publish-pr hooks are configurable via adoption, not hardcoded
 
 **Date:** 2026-09-15
-**Status:** Adopted
+**Status:** Active
 **Category:** Adoption Delta
 
 ## Context
 
-The `publish-pr` skill (and its implementation in `pair-capability-publish-pr`) currently contains hardcoded logic to run `pnpm mirrors:regenerate` before the quality gate. This mirrors the pair knowledge base (KB) to its generated mirrors (`.claude/skills/**`, `.claude/workflows/**`, `.pair/knowledge/**`, etc.) before the quality gate runs.
+The `publish-pr` skill (and its implementation in `pair-capability-publish-pr`) hardcoded `pnpm mirrors:regenerate` before the quality gate, mirroring the pair knowledge base (KB) to its generated mirrors (`.claude/skills/**`, `.claude/workflows/**`, `.pair/knowledge/**`, etc.).
 
-This logic is specific to the **pair repository** (dogfooding its own KB). For any other adopter of pair, this behavior is:
+This is specific to the **pair repository** (dogfooding its own KB). For any other adopter it is:
 
 - Irrelevant (they may not use the same KB structure)
 - Potentially harmful (runs a command that may not exist or do something unexpected)
@@ -31,27 +31,12 @@ Optional commands that `publish-pr` executes at defined points. Each hook is a s
 - `post-publish` — runs after quality gate passes, before review dispatch. Failure does not block (logs only).
 ```
 
-### Pair's configuration in `tech/automation.md`:
-
-```markdown
-## Publish-PR Hooks
-
-- `pre-publish`: `pnpm mirrors:regenerate`
-```
-
 ### Implementation changes:
 
 1. **`publish-pr` skill** — reads `## Publish-PR Hooks` from `tech/automation.md` (if present), executes hooks in order, fails on non-zero for `pre-publish`
 2. **Remove hardcoded `mirrors:regenerate`** from `publish-pr` skill/implementation
-3. **Pair's `tech/automation.md`** declares the hook:
-
-```markdown
-## Publish-PR Hooks
-
-- `pre-publish`: `pnpm mirrors:regenerate`
-```
-
-1. **Documentation** — update `publish-pr` skill doc, `github-automation.md`, `DEVELOPMENT.md`
+3. **Pair's `tech/automation.md`** declares `## Publish-PR Hooks` with `- \`pre-publish\`: \`pnpm mirrors:regenerate\``
+4. **Documentation** — update `publish-pr` skill doc, `github-automation.md`, `DEVELOPMENT.md`
 
 ## Consequences
 
@@ -59,7 +44,6 @@ Optional commands that `publish-pr` executes at defined points. Each hook is a s
 
 - **`publish-pr` becomes generic** — no pair-specific logic, reusable by any adopter
 - **Adopters configure their own hooks** — CI triggers, notifications, custom validations, their own mirroring, etc.
-- **Pair's mirroring stays exactly the same** — just declared in adoption instead of hardcoded
 - **Future hooks** — `post-publish`, `pre-merge`, etc. can be added without code changes
 - **Separation of concerns** — `publish-pr` = "publish PR", hooks = "side effects"
 
@@ -69,4 +53,4 @@ Optional commands that `publish-pr` executes at defined points. Each hook is a s
 
 ### Risks
 
-- **None** — behavior is identical for pair, just moved to adoption
+- **None** — behavior identical for pair, just moved to adoption
