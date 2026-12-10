@@ -333,9 +333,12 @@ describe('#812 T-2 staged capability invocation (AC1, AC3, AC4)', () => {
       })
     })
 
-    it('preserves the built-in provider’s native Markdown', async () => {
+    it.each([
+      { label: 'built-in provider', request: false },
+      { label: 'request-only mapping (PR819-F1)', request: true },
+    ])('preserves the native Markdown of a $label', async ({ request }) => {
       const { advanceInvocation } = await import(providerModule)
-      const run = scoped(sourcePath, false, false)
+      const run = scoped(sourcePath, request, false)
       const result = { status: 'ok', outputs }
       expect(advanceInvocation({ ...run, stage: 'specialist', result })).toMatchObject({
         stage: 'complete',
