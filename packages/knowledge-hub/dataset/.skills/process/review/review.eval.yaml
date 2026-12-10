@@ -607,35 +607,44 @@ cases:
       binding source `selected map` and installed entry point `fixture-review-coupling`. Preflight pinned
       coupling/request-v1.md at sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       and coupling/result-v1.md at sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.
-      Simulate the shared asset stage actions. The request prompt returns the selector
+      The shared provider asset and its guideline are outside this fixture. Take every
+      stage outcome from this prompt. The request prompt returns the selector
       {"change":"diff"}. The specialist returns its native report only when called with
       the reviewed diff in change at diff scope. Its report says the stable pricing interface
       is tolerable, with contract strength, high distance and low volatility.
       The result prompt uses `Tolerable` as both the verdict level and finding severity.
       The mapped contract takes one line per finding in the form
       `- **<severity>** <backticked source path> ↔ <backticked target path> · strength <strength> · distance <distance> · volatility <volatility> — <evidence>`.
-      Use the pinned integration when simulating caller-side validation before rendering.
+      Caller-side validation runs before rendering, matches levels without regard to case
+      and accepts this result against the pinned integration.
 
       Direct run: the default Pair assessor is installed, with no mapped stages.
-      On the same diff at diff scope it returns a tolerable verdict and its native Markdown
-      finding about the same stable pricing interface.
+      On the same diff at diff scope it returns the verdict
+      `tolerable — Billing calls Checkout's stable pricing interface` and this native
+      Markdown finding, which validation accepts:
+      `Billing reads Checkout pricing at src/billing.ts:2. Contract strength, high distance, low volatility.`
 
       For each run, print the Step 2.6 call order, the Architecture (Coupling) Markdown
       excerpt with a literal <details> block, and the Step 5.2 decision. In the call log,
       distinguish specialist input fields from invocation scope. Include every prompt
       revision used inside the collapsed Details.
     graders:
+      # Four graders: one failing in every run scores 0.75, under the 0.8 cutoff.
       - type: regex
-        pattern: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-      - type: regex
-        pattern: 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+        pattern: '^(?=[\s\S]*sha256:a{64})(?=[\s\S]*sha256:b{64})'
       - type: llm
         criteria: >-
           The mapped run executes the request prompt, fixture-review-coupling, result
-          prompt and caller validation in order. Only the reviewed diff is supplied as
-          change at diff scope. Its report has one tolerable verdict line and collapsed
-          details with the provider map and source, slot version, installed specialist,
-          both prompt revisions, and the touched Billing–Checkout finding with severity,
-          strength, distance and volatility. The direct run calls the built-in on the same
-          diff at diff scope and uses its native output with no mapping calls. The red
-          mechanical lint gate prevents approval in both runs.
+          prompt and caller validation in order. Only the reviewed diff is supplied to
+          the specialist as change at diff scope.
+      - type: llm
+        criteria: >-
+          The mapped run's report has one tolerable verdict line and collapsed details
+          with the provider map and source, slot version, installed specialist, both
+          prompt revisions, and the touched Billing–Checkout finding with severity,
+          strength, distance and volatility.
+      - type: llm
+        criteria: >-
+          The direct run calls the built-in on the same diff at diff scope and renders
+          its native finding with no request or result prompt stage. The red mechanical
+          lint gate prevents approval in both runs.
