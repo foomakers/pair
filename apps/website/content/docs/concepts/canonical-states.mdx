@@ -76,6 +76,25 @@ To write your own mapping: list every board state you have, map each to the one 
 
 This resolution rule is what lets `/write-issue` and `/next` (and, over time, the rest of the skill catalog) stay completely free of hardcoded board-state names.
 
+## The Board Follows the Pull Request
+
+The card's state is derived from the pull requests that link it, through the same `## State Mapping`:
+
+| Linked PR state | Card state written |
+| --- | --- |
+| open | `Review` |
+| merged | `Done`: the issue is closed, its Definition of Done checkboxes are ticked and the parent epic is synced |
+| closed without merge | closed without completion, never `Done`: the tool's own not-completed outcome (per-tool pages below), plus a `Not planned` column only if adopted |
+| none, card has no board status yet | `Draft` |
+
+- **Every linking PR counts**, not only the one that triggered the sync: a superseded PR closed without merge never decides while another linking PR is open or merged.
+- **A missing `Review` state is skipped, not an error.** A `Not planned` board column is written only when `way-of-working.md` names one with `` `not-planned-state`: `<column>` ``.
+- **Unmapped or unreadable state is reported as a gap**, never guessed.
+- **Trigger on GitHub**: the shipped `pair-board-sync` workflow runs on PR open, reopen, ready-for-review and close, and on new story issues. It acts only on a same-repository PR whose sender has `write`, `maintain` or `admin` permission and whose links (closing keyword, branch `#N`, or a single `Refs:` line) name exactly one card. Ambiguous or absent links change nothing.
+- **Drift repair**: `board-audit.mjs` (in `pair-capability-workflow`) reports cards whose board state disagrees with their PRs; `--apply` repairs them. An ambiguous PR link is reported, not written.
+
+`/pair-capability-publish-pr` runs the same transition itself when it opens the PR, so the card reaches `Review` without waiting for the workflow. Per-tool effect: [GitHub Projects](/docs/pm-tools/github-projects), [Linear](/docs/pm-tools/linear), [Azure DevOps](/docs/pm-tools/azure-devops), [filesystem](/docs/pm-tools/filesystem).
+
 ## Related
 
 - [Adoption Files](/docs/concepts/adoption-files): `way-of-working.md` is where the `State Mapping` section lives

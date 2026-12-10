@@ -97,6 +97,16 @@ Reviewer count, SLA, checklist depth, and the 🔴 explicit-approval rule come f
 - **Review subagent crashes**: the pending check keeps the merge blocked, and the PR gets a comment with the re-run command.
 - **Host without a required-check API**: documented **degraded mode**: the state is still computed and labeled, but enforcement is advisory until the branch protection is applied manually. `setup-gates` reports the gap instead of pretending the flow is enforced.
 
+## What the PR carries for the reviewer
+
+`/pair-capability-publish-pr` composes the body from the PR template. Besides the summary, three optional parts help the reviewer, each present only when it applies:
+
+- **Planned flow link.** When the story records a `## Planned Flow` (a collapsed diagram of a decision that changes an acceptance criterion's outcome, see [Refinement](/docs/tutorials/refinement#4-check-the-planned-flow)), the PR links to it. On GitHub the link targets the section anchor. If the plan or link is unavailable, the link is omitted. The recorded plan is never rewritten when the implementation diverges.
+- **Flow recap.** For one changed decision, transition or handoff, the PR can hold a marked **Flow recap** section: a collapsed **Implemented flow** diagram with the base and head SHAs and a revision-pinned citation for every arrow. Edges the changed source does not support are dropped. The publisher never edits the body itself: on create it renders the section, on refresh it shows you the proposed edit, and you apply it. A stale recap is called out when removal is proposed, and an older recap keeps its original SHAs.
+- **UI screenshots.** When the diff touches UI, the `Screenshots` section is rendered with before and after images labeled with their capture SHAs. A side that cannot be fetched keeps a `TODO: attach before/after` marker with the reason. Non-UI changes get no `Screenshots` section. A republish only previews the change; an identical section is left alone.
+
+`/pair-process-review` reads the story's planned flow against the PR's recap in a dedicated step. The recap counts only when its base is the target-branch tip and its head is the reviewed head. Each branch is checked against the diff pinned to that head, and a match or divergence is recorded where the evidence supports it. A missing plan, missing recap or stale recap is named as a gap, and an unsupported outcome stays undetermined.
+
 ## Related
 
 - [The risk-driven thread](/docs/process-lifecycle#the-risk-driven-thread): what the PR states mean for the developer, phase by phase
