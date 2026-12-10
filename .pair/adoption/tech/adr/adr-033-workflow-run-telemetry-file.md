@@ -54,5 +54,5 @@ Accepted (amended 2026-12-05 — retained telemetry ledger, [#797](https://githu
 
 ## Adoption Impact
 
-- [Workflow telemetry](../../knowledge/guidelines/collaboration/automation/workflow-telemetry.md) documents the records, migration and parking procedure.
+- [Workflow telemetry](../../../knowledge/guidelines/collaboration/automation/workflow-telemetry.md) documents the records, migration and parking procedure.
 - ADR-029 is not superseded; #700 supersedes it when the delivery cycle is deleted.

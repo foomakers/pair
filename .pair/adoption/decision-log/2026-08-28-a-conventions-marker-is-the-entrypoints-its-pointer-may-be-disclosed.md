@@ -14,7 +14,7 @@ Convention Adoption
 
 ## Context
 
-Story #251 adds a corpus-wide obligation: each of the twelve skills representing a [catalogued process step](../../knowledge/guidelines/technical-standards/ai-development/step-catalogue.md) declares its step id inline and points at the [process-profile gate](../../knowledge/guidelines/technical-standards/ai-development/skill-conventions/process-profile-gate.md). Both halves are checked by `skills:conformance`.
+Story #251 adds a corpus-wide obligation: each of the twelve skills representing a [catalogued process step](../../knowledge/guidelines/technical-standards/ai-development/step-catalogue.md) declares its step id inline and points at the process-profile gate (`process-profile-gate.md`, removed in #710). Both halves are checked by `skills:conformance`.
 
 `/pair-process-brainstorm` carries a **fixed progressive-disclosure byte budget** on its entrypoint (28 KiB, measured on the installed mirror — `brainstorm-phases.test.ts`), with ~194 B of headroom; the pointer's relative path alone is ~117 B. A corpus-wide obligation collided with a per-skill budget whose own instruction is *"raise the budget only together with another disclosure split"*: it bounds **the file an assistant loads**, so that new material gets disclosed rather than accumulated.
 
