@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted
+Active
+
+## Category
+
+Convention Adoption
 
 ## Date
 
@@ -10,10 +14,10 @@ Accepted
 
 ## Context
 
-- Concerns the bounded-context grouping in `adoption/tech/boundedcontext/`. The former **Knowledge Base Management** context declared `Subdomains Covered: RAG Infrastructure, UI Management (for KB)` — neither is a registered subdomain (the catalog has exactly five: Collaborative Workflow, Code & Documentation Generation, Adoption & Guidelines, How-To Knowledge, Integration & Process Standardization), and "RAG Infrastructure" does not exist anywhere in Pair. Its real content is purely technical: KB dataset, content distribution (flatten/prefix/symlink), and the local KB cache.
-- **Hard to reverse**: re-splitting the merged context later means re-establishing separate boundaries, data ownership, and ubiquitous-language tables for KB distribution versus integration.
-- **Surprising without context**: a newcomer seeing KB packaging/distribution under "Integration & Process Standardization" would not infer it was a deliberate merge of a former standalone context.
-- **Real trade-off**: the rejected alternative kept Knowledge Base Management as a distinct Infrastructure context with an explicit "no business subdomain" note. Rejected because the two overlap heavily (Integration already owned the "Bridge pattern to the canonical .pair/ KB" and "UI management" wording) and a two-person team benefits from fewer contexts (the catalog's stated grouping philosophy).
+- Bounded-context grouping in `adoption/tech/boundedcontext/`. Former **Knowledge Base Management** context declared `Subdomains Covered: RAG Infrastructure, UI Management (for KB)`: neither is registered (the catalog has five: Collaborative Workflow, Code & Documentation Generation, Adoption & Guidelines, How-To Knowledge, Integration & Process Standardization); "RAG Infrastructure" exists nowhere in Pair. Real content is technical: KB dataset, content distribution (flatten/prefix/symlink), local KB cache.
+- **Hard to reverse**: re-splitting means re-establishing boundaries, data ownership, ubiquitous-language tables.
+- **Surprising without context**: KB distribution under "Integration & Process Standardization" is a deliberate merge.
+- **Rejected alternative**: keep Knowledge Base Management as a distinct Infrastructure context with a "no business subdomain" note. Heavy overlap (Integration already owned the "Bridge pattern to the canonical .pair/ KB" and "UI management" wording); a two-person team benefits from fewer contexts.
 
 ## Decision
 
@@ -28,13 +32,12 @@ The invented subdomains "RAG Infrastructure" and "UI Management (for KB)" are re
 
 ### Benefits
 
-- Every bounded context now maps only to registered subdomains — no invented terms; classification/`Type` is consistent (Core/Supporting, mirroring the subdomain catalog) across all three contexts.
-- Removes the KB-distribution vs integration overlap that previously spanned two contexts.
-- README and context files are internally consistent (no dangling `integration-infrastructure.md` link, no phantom subdomains, populated entries).
+- Every context maps only to registered subdomains; `Type` is Core/Supporting across all three contexts, mirroring the catalog.
+- KB-distribution vs integration overlap removed; README and context files consistent.
 
 ### Trade-offs and Limitations
 
-- The merged context is broad: it mixes external-tool integration, process standardization, and KB distribution. If KB distribution grows into its own concern (e.g., the Knowledge Service backend — #64/#66/#67/#68), it may warrant re-splitting into a dedicated context; this DDR would then be superseded.
+- The merged context is broad (external-tool integration, process standardization, KB distribution). If KB distribution grows into its own concern (e.g. Knowledge Service backend, #64/#66/#67/#68), re-split and supersede this DDR.
 
 ## Context Map Impact
 

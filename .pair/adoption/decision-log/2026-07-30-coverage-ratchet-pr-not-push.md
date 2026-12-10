@@ -2,11 +2,11 @@
 
 ## Date
 
-2026-07-30 (amended 2026-08-24)
+2026-07-30 (amended 2026-08-25)
 
 ## Status
 
-Active (amended 2026-08-24 by [ADR-022](../tech/adr/adr-022-coverage-ratchet-exposed-through-the-cli.md), then 2026-08-25 by [ADR-023](../tech/adr/adr-023-coverage-ratchet-ships-as-a-generated-kb-asset.md) — the ratchet is back in `packages/knowledge-hub/src/tools/coverage-baseline-ratchet.ts` and ships as the GENERATED KB asset `.pair/knowledge/assets/coverage-ratchet.cjs`, invoked by `node`; every decision below about WHAT it does — PR-not-push, the credential model, loop termination, monotonicity — is unchanged)
+Active (amended 2026-08-25 — the ratchet ships as the GENERATED KB asset `.pair/knowledge/assets/coverage-ratchet.cjs`, invoked by `node`, built from `packages/knowledge-hub/src/tools/coverage-baseline-ratchet.ts`, by [ADR-022](../tech/adr/adr-022-coverage-ratchet-exposed-through-the-cli.md) then [ADR-023](../tech/adr/adr-023-coverage-ratchet-ships-as-a-generated-kb-asset.md); every decision below about WHAT it does — PR-not-push, the credential model, loop termination, monotonicity — is unchanged)
 
 ## Category
 
@@ -19,7 +19,7 @@ Story #282 shipped the coverage guardrail with an explicitly **advisory** persis
 1. **Does a pull-request run write back, or only the post-merge run on the base branch?**
 2. **With what credential?**
 
-Both must be decided against the **post-#234 regime**, not against today's unprotected `main`. Story #234 (PR #390, parked open) makes `pair-review` and `pair-explicit-approval` **required status checks** on `main` and sets **`enforce_admins: true`** (ADR-018, which lands with that story — not linked here because this decision precedes its merge). Under that regime:
+Both must be decided against the **post-#234 regime**, not against today's unprotected `main`. Story #234 (PR #390, parked open) makes `pair-review` and `pair-explicit-approval` **required status checks** on `main` and sets **`enforce_admins: true`** (ADR-018). Under that regime:
 
 - **A direct push to `main` is structurally impossible for CI.** Required status checks are evaluated on pushes to a protected branch, not only on merges; `enforce_admins: true` removes the admin escape hatch. A commit pushed by a workflow will never carry a `pair-explicit-approval` context — that context is produced by a *human* approving a PR (adr-018 pins it to `pull_request.head.sha`). So the "simplest" option in the story body — defer to the post-merge run and push — is not merely awkward after #390, it is **rejected by the host**.
 - **Writing to the PR branch mutates `head.sha`**, which is exactly the commit both required contexts are pinned to. A raise would therefore invalidate a human approval that had already been given, forcing a re-approval on every coverage improvement — the automation would consume the very control #234 introduces.
@@ -46,7 +46,7 @@ Both must be decided against the **post-#234 regime**, not against today's unpro
 **Loop termination (AC4) is a predicate plus a fixpoint, not a `[skip ci]`.**
 
 - The skip predicate refuses a run whose head commit message carries the marker `[coverage-baseline-ratchet]` (skip code `automated-commit`). The marker is placed in the **PR title** as well as the commit subject, so it survives a squash merge (whose subject defaults to the PR title); the ratchet **branch name** is accepted as a second marker so a plain merge commit (`Merge pull request #N from chore/coverage-baseline-ratchet`) is also caught.
-- Independently, the ratchet is a **fixpoint**: the value it writes is `floor(measured) - 1pp`, so re-running on the same coverage proposes the value already committed and produces no raise. Termination therefore does not depend on the marker surviving — that is belt, this is braces. `[skip ci]` was rejected as the mechanism: it suppresses the whole pipeline, including the very gates the ratchet PR must satisfy under #234.
+- Independently, the ratchet is a **fixpoint**: the value it writes is `floor(measured) - 1pp`, so re-running on the same coverage proposes the value already committed and produces no raise. Termination therefore does not depend on the marker surviving — that is belt, this is braces.
 
 **Ratchet semantics.** Monotonic — the writer only ever raises a `baseline.<type>` value in place, never lowers or reorders, and never rewrites the surrounding markdown. The margin (`floor(measured) - 1`) is not a new convention: it is the one `tech/coverage-baseline.md` already documents and reproduces exactly (85.04 → 84, 20.16 → 19). Concurrency: the config is re-read from disk immediately before the write and each proposal re-checked for a strict raise, so a higher value written by another run is never clobbered.
 
@@ -54,17 +54,17 @@ Both must be decided against the **post-#234 regime**, not against today's unpro
 
 ## Alternatives Considered
 
-- **Post-merge direct push to the base branch (the story body's "simplest, protection-compatible" option)**: Rejected. It is *not* protection-compatible after #234 — required status checks apply to direct pushes and `enforce_admins: true` leaves no bypass; the pushed commit can never carry `pair-explicit-approval`. Making it work requires a bypass allowance for the ratchet identity, i.e. a permanent write path into `main` that skips review — precisely the hole #234 closes.
-- **Write to the PR branch during the PR run**: Rejected on three counts: no write access on fork PRs; mutating `head.sha` invalidates the `pair-review`/`pair-explicit-approval` contexts pinned to it, so every coverage improvement would silently revoke a human approval; and two concurrent PRs both raising the same key conflict in the config file.
-- **Ratchet PR opened with the default `GITHUB_TOKEN`**: Rejected. Events from `GITHUB_TOKEN` do not trigger workflows, so the PR would never obtain the required `CI`/`pair-review` contexts and would be un-mergeable — an automation that reliably produces a stuck PR.
-- **`[skip ci]` in the automated commit as the loop guard**: Rejected. It skips the whole pipeline, so the ratchet PR would never get the checks #234 requires; and it guards the wrong thing (the coverage job is what must be skipped, not the build).
+- **Post-merge direct push to the base branch (the story body's "simplest, protection-compatible" option)**: Rejected: not protection-compatible after #234 (see Context). Making it work requires a bypass allowance for the ratchet identity, i.e. a permanent write path into `main` that skips review — precisely the hole #234 closes.
+- **Write to the PR branch during the PR run**: Rejected: no write access on fork PRs; `head.sha` mutation revokes human approval (see Context); and two concurrent PRs raising the same key conflict in the config file.
+- **Ratchet PR opened with the default `GITHUB_TOKEN`**: Rejected: the PR would never obtain the required contexts and would be un-mergeable (see Context).
+- **`[skip ci]` in the automated commit as the loop guard**: Rejected: it skips the whole pipeline, so the ratchet PR would never get the checks #234 requires, and it guards the wrong thing (the coverage job is what must be skipped).
 - **Keep #282's advisory model and do nothing** (`disabled` forever): Rejected as the *shipped capability* — it is, however, exactly what the default and pair's own current flag state give, so nothing regresses for adopters who never opt in.
 - **Persist the baseline from inside `coverage-gate.sh`**: Rejected, unchanged from #282. The gate decides pass/fail and must stay a pure reader; persistence is a separable side effect that is allowed to fail alone (and per the gate-tooling ADL its logic belongs in a tested module, not in the shell asset).
 
 ## Consequences
 
 - `coverage-gate.sh` is untouched in behaviour: it still never persists. Only its PERSISTENCE comment is updated to point at the new, decided model instead of "tracked separately".
-- The ratchet logic lives in a unit-tested, white-box module per [2026-07-13-gate-tooling-code-in-tested-modules.md](./2026-07-13-gate-tooling-code-in-tested-modules.md); the CI step is a thin entrypoint, and the CLI is verified end-to-end by the `coverage-gate.sh` smoke scenario (dry-run), never by a unit test. **Amended 2026-08-24** ([ADR-022](../tech/adr/adr-022-coverage-ratchet-exposed-through-the-cli.md)) and again **2026-08-25** ([ADR-023](../tech/adr/adr-023-coverage-ratchet-ships-as-a-generated-kb-asset.md)): the module stayed at `packages/knowledge-hub/src/tools/coverage-baseline-ratchet.ts`; ADR-022 briefly moved it behind a CLI command, which ADR-023 reversed — it now ships as the GENERATED KB asset `.pair/knowledge/assets/coverage-ratchet.cjs` (build output of this very module, drift-guarded), which pair's own CI step and an adopter's generated step both invoke with plain `node`. The module/entrypoint split this bullet asserts is unchanged; what changed is that the entrypoint is now reachable by anyone who installed the CLI. The git/gh command sequence is data (a plan the module returns), so its non-negotiable properties — one push, to the ratchet ref only, leaseable, no `git add -A`, no branch switch, always restored — are asserted by tests rather than reviewed by eye in YAML.
+- The ratchet logic lives in a unit-tested, white-box module per [2026-07-13-gate-tooling-code-in-tested-modules.md](./2026-07-13-gate-tooling-code-in-tested-modules.md); the CI step is a thin entrypoint, and the CLI is verified end-to-end by the `coverage-gate.sh` smoke scenario (dry-run), never by a unit test. It ships as the GENERATED KB asset `.pair/knowledge/assets/coverage-ratchet.cjs` (build output of this module, drift-guarded; see [ADR-023](../tech/adr/adr-023-coverage-ratchet-ships-as-a-generated-kb-asset.md)), invoked with plain `node` by pair's own CI step and by an adopter's generated step. The git/gh command sequence is data (a plan the module returns), so its non-negotiable properties — one push, to the ratchet ref only, leaseable, no `git add -A`, no branch switch, always restored — are asserted by tests rather than reviewed by eye in YAML.
 - Adopters who enable the flag must provision `COVERAGE_RATCHET_TOKEN`; without it the step warns on every base-branch push. Documented on the adoption line and in the KB guideline, not only in the workflow YAML.
 - A merged ratchet PR produces a base-branch push whose subject carries the marker, so the next run skips — and even without the marker the fixpoint yields no raise. Both are demonstrated in the smoke scenario.
 - One extra open PR may exist at a time (`chore/coverage-baseline-ratchet` is create-or-update, never a second PR per raise).
