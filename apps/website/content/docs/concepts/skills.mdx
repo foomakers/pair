@@ -38,6 +38,7 @@ Process skills guide the AI through lifecycle phases. They follow a defined sequ
 | `/plan-tasks` | Create implementation tasks |
 | `/implement` | Implement a story task-by-task |
 | `/review` | Perform structured code review |
+| `/fix` | Fix the findings of a pull request review |
 
 ### Capability Skills
 
@@ -82,6 +83,10 @@ And `/review` composes:
 Across families: process skills compose capability skills; workflow steps run process skills; `/pair-assistant` delegates to the project's skills.
 
 This composition means complex processes are built from simple, tested parts. Each capability skill works the same whether invoked directly or composed by a process skill.
+
+## Capability Providers
+
+At each reached **slot** (for example `review.assess-coupling`) a process skill invokes a provider: by default the built-in capability skill, or any installed skill or adapter you bind to that slot. The choice, in order: an invocation argument, a named provider map, `.pair/adoption/tech/capability-bindings.json`, the built-in. pair validates the installed provider before the call and its result after it, and a provider result only informs the process: approvals and gates stay with the process. Configure it in [Customize the Knowledge Base](/docs/guides/customize-for-your-team); keys in [Adoption settings](/docs/reference/adoption-settings#capability-providers).
 
 ## The `/next` Entry Point
 
