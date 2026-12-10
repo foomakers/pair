@@ -1,6 +1,6 @@
 ---
 name: classify
-description: "Builds the classification matrix by applying the quality model (KB default + `tech/risk-matrix.md` adoption delta) — from the story context in refinement, from the code/diff in review (confirm-or-raise, never lower). Emits chromatic tags only when the adoption declares the matrix→tag projection. Composed by /refine-story (refinement context) and /review (review context); invoke directly to classify a card or PR on demand."
+description: "Builds the classification matrix from the quality model (KB default + `tech/risk-matrix.md` adoption delta): from the story in refinement, from the code/diff in review (confirm-or-raise, never lower). Emits chromatic tags only when the adoption declares the matrix→tag projection. Composed by /refine-story and /review; invoke directly to classify a card or PR on demand."
 version: 0.2.1
 author: Foomakers
 ---

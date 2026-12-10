@@ -11,7 +11,7 @@ pair ships with 52 skills organized into four types: **process** (lifecycle orch
 
 | Skill | Command | Description |
 | ----- | ------- | ----------- |
-| **next** | `/pair-next` | Determines the most relevant next action for your project by reading adoption files and PM tool state. |
+| **next** | `/pair-next` | Recommends the next skill to run by reading adoption files and PM tool state. |
 
 ## Process Skills
 
@@ -23,11 +23,11 @@ Process skills orchestrate multi-step workflows by composing capability skills.
 | **specify-prd** | `/pair-process-specify-prd` | Creates or updates a Product Requirements Document through structured template analysis and iterative review, drafting a new PRD, or filling in a missing/outdated section. |, |
 | **bootstrap** | `/pair-process-bootstrap` | Orchestrates full project setup, PRD verification, project categorization, checklist, standards, quality gates, PM tool, for a brand-new project, end to end. | `/pair-process-specify-prd`, `/pair-capability-setup-pm`, `/pair-capability-record-decision`, assess-* (optional) |
 | **plan-initiatives** | `/pair-process-plan-initiatives` | Turns a PRD into prioritized (P0/P1/P2) strategic initiatives through structured analysis and validation. | `/pair-capability-write-issue` |
-| **plan-epics** | `/pair-process-plan-epics` | Breaks a strategic initiative into epics, each delivering end-to-end value in 2-4 sprints, through structured analysis and validation. | `/pair-capability-write-issue` |
+| **plan-epics** | `/pair-process-plan-epics` | Breaks a strategic initiative into epics, each delivering end-to-end value in 2-4 sprints. | `/pair-capability-write-issue` |
 | **plan-stories** | `/pair-process-plan-stories` | Slices an epic into user stories via vertical slicing and INVEST validation, each sized for one sprint. | `/pair-capability-write-issue` |
-| **refine-story** | `/pair-process-refine-story` | Refines a user story from Draft to Ready, the single Draft→Ready path (D24): phase 0 grill(sync), Given-When-Then acceptance criteria, map-subdomains/map-contexts scoped analysis, classify matrix, sprint readiness. | `/pair-capability-grill`, `/pair-capability-write-issue`; `/pair-capability-map-subdomains`, `/pair-capability-map-contexts`, `/pair-capability-classify` (optional) |
+| **refine-story** | `/pair-process-refine-story` | Refines a user story from Draft to Ready, the single Draft→Ready path (D24): grill(sync), Given-When-Then acceptance criteria, scoped map-subdomains/map-contexts, classify matrix, sprint readiness. | `/pair-capability-grill`, `/pair-capability-write-issue`; `/pair-capability-map-subdomains`, `/pair-capability-map-contexts`, `/pair-capability-classify` (optional) |
 | **plan-tasks** | `/pair-process-plan-tasks` | Breaks a refined user story into implementation tasks, checklist, dependency graph, AC-coverage table, added to the story body; no separate task issues are created. | `/pair-capability-write-issue` |
-| **implement** | `/pair-process-implement` | Implements a refined user story task-by-task, via a 5-step cycle per task (context, branch, implementation, quality, commit). | `/pair-capability-verify-quality`, `/pair-capability-record-decision`, `/pair-capability-checkpoint`, `/pair-capability-publish-pr` |
+| **implement** | `/pair-process-implement` | Implements a refined user story task-by-task (context, branch, implementation, quality, commit per task). | `/pair-capability-verify-quality`, `/pair-capability-record-decision`, `/pair-capability-checkpoint`, `/pair-capability-publish-pr` |
 | **review** | `/pair-process-review` | Reviews a pull request through 6 sequential phases (5 review + optional merge with parent cascade), validation, technical review, adoption compliance, completeness, decision, to decide whether it merges. | `/pair-capability-classify`, `/pair-capability-verify-quality`, `/pair-capability-verify-done`, `/pair-capability-record-decision`, `/pair-capability-analyze-debt`, `/pair-capability-assess-security` (required); `/pair-capability-verify-adoption`, `/pair-capability-assess-stack`, `/pair-capability-execute-manual-tests` (optional) |
 | **fix** | `/pair-process-fix` | Fixes the findings of a pull request review: for each finding in scope, a failing regression test first when it is a bug, then the minimal fix, committed per the commit template; then the named gates, then the push. |
 
@@ -72,7 +72,7 @@ The only writes any of them perform are **operational reports** under `.pair/wor
 
 | Skill | Command | Description |
 | ----- | ------- | ----------- |
-| **classify** | `/pair-capability-classify` | Builds the classification matrix by applying the quality model (KB default + `tech/risk-matrix.md` adoption delta), from the story context in refinement, from the code/diff in review (confirm-or-raise, never lower). |
+| **classify** | `/pair-capability-classify` | Builds the classification matrix from the quality model (KB default + `tech/risk-matrix.md` adoption delta): from the story in refinement, from the code/diff in review (confirm-or-raise, never lower). |
 
 ### Analysis Capabilities
 
@@ -115,7 +115,7 @@ All `analyze-*` skills **analyze and report**: they propose no adoption decision
 
 | Skill | Command | Description |
 | ----- | ------- | ----------- |
-| **record-decision** | `/pair-capability-record-decision` | Records a decision, ADR (architectural), ADL (non-architectural), DDR (domain, 3-criteria gate), or an analysis-log entry ($type: analysis, written as Category: Analysis, decision-log/), and is the sole generic writer of adoption files, including the context map's decision-backed sections. |
+| **record-decision** | `/pair-capability-record-decision` | Records a decision, ADR (architectural), ADL (non-architectural), DDR (domain, 3-criteria gate) or analysis-log entry ($type: analysis), and is the sole generic writer of adoption files, including the context map's decision-backed sections (inline glossary/entity/rule upkeep stays with `/pair-process-brainstorm` and `/pair-process-refine-story`). |
 | **write-issue** | `/pair-capability-write-issue` | Creates or updates an issue in the adopted PM tool from a type-specific template (bug, story, epic, etc.), including topical labels (e.g. tech-debt) for deliberate promotion; `$mode: comment` posts a comment on an existing item without touching its body (the non-destructive cross-link path). |
 | **estimate** | `/pair-capability-estimate` | Estimates story points for a refined user story using the project's adopted estimation methodology; confirms rather than re-estimating if already sized. |
 
@@ -137,7 +137,7 @@ All `analyze-*` skills **analyze and report**: they propose no adoption decision
 | ----- | ------- | ----------- |
 | **checkpoint** | `/pair-capability-checkpoint` | Writes and resumes a self-contained progress checkpoint (story, branch, tasks done, decisions, remaining todos) so work survives a context reset. |
 | **align-pr** | `/pair-capability-align-pr` | Align a clean PR worktree with its observed base using a lease-protected publication. |
-| **publish-pr** | `/pair-capability-publish-pr` | Publishes a completed story branch as a pull request: realigns the generated mirrors from the local dataset (committing them separately when they drifted), runs the quality gate, creates or updates ONE PR from the pr-template (conditional sections filled only when pertinent), copies the story's classification tags, marks it ready-for-review, updates the board state, then enters the PR state flow, registers the required `pair-review` check as pending (merge blocked from t0) and dispatches the review to a clean-context subagent. |
+| **publish-pr** | `/pair-capability-publish-pr` | Publishes a completed story branch as ONE pull request: realigns mirrors (separate commit when drifted), runs the quality gate, creates or updates the PR from the pr-template, copies the story's classification tags, marks it ready-for-review, updates the board, registers the required `pair-review` check as pending (merge blocked from t0) and dispatches review to a clean-context subagent. |
 
 ## Workflow Skills
 
