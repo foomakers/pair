@@ -14,36 +14,28 @@ Process Decision
 
 ## Context
 
-PR #442 (story #225) went through 11 independent-review rounds before converging. Rounds 1-2 found
-and fixed genuine functional defects (a broken e2e selector, a BSD/GNU `xargs` exit-code bug, a
-missing `gh`-vs-MCP auth check, a wrong Playwright mitigation). Rounds 3-10 found **0 further
-Critical/Major** but kept producing Minor findings — and every one of them was fixed, per an
-explicit instruction to resolve all Major and Minor findings before merge. The loop did not
-converge because each round's fix (a new test helper, a new assertion, a corrected PR-description
-number) became new surface for the next round's "be maximally adversarial" instruction: a string-
-boundary helper inside a test file could always be hardened against one more hypothetical future
-edit (a JSON block reorder, a `describe()` wrapper that does not exist, a key colliding with a
-comment) that nobody had a reason to make. Round 11, capped to genuine-defect-only, returned 0
-findings — the same code, reviewed with a plausibility filter, converged immediately.
+PR #442 (story #225) took 11 independent-review rounds to converge. Rounds 1-2 fixed genuine
+functional defects; rounds 3-10 found **0 further Critical/Major** but kept producing Minor
+findings, each fixed under an ad hoc instruction to resolve all Minors before merge. Each fix (a
+test helper, an assertion) became new surface for the next "be maximally adversarial" round,
+hardened against hypothetical edits nobody had a reason to make. Round 11, capped to
+genuine-defect-only, returned 0 findings on the same code.
 
-Separately, `.pair/knowledge/how-to/11-how-to-code-review.md`'s existing `TECH DEBT` verdict
-("Only minor issues, tracked as debt → Approve PR, create debt items") was the project's actual
-default before this incident — Minor was optional ("consider" in `code-review-template.md`). That
-default was overridden ad hoc mid-session by an explicit instruction to fix Minors too, without
-changing what counted as Minor — which is what let the loop run 8 extra rounds on synthetic
-robustness gaps instead of converging after round 2.
+The project default until then was the `TECH DEBT` verdict of
+`.pair/knowledge/how-to/11-how-to-code-review.md` ("Only minor issues, tracked as debt → Approve
+PR, create debt items"), Minor being optional ("consider" in `code-review-template.md`). It was
+overridden mid-session without changing what counted as Minor.
 
 ## Decision
 
-Two changes, together:
+Two changes, shipped together — mandatory Minor (1) without a tighter Minor bar (2) reproduces
+the loop:
 
 1. **Minor findings block merge, same as Major — the `TECH DEBT` verdict is retired.**
    `code-review-template.md`'s verdict line drops `TECH-DEBT`; `11-how-to-code-review.md`'s
-   Review Decisions table drops the `TECH DEBT` row. `APPROVED` now requires 0 open Critical,
-   Major, **or** Minor findings. This matches what most contributors actually do in practice
-   (nobody wants a "minor issue, tracked as debt" quietly living in the codebase) and removes
-   the two-tier ambiguity that made "is this Minor-optional or Minor-mandatory" a per-reviewer
-   judgment call.
+   Review Decisions table drops the `TECH DEBT` row. A `pair-reviewer` `APPROVED` requires 0 open
+   Critical, Major, **or** Minor findings: no PR merges with a known, filed, unaddressed Minor, and
+   "Minor-optional or Minor-mandatory" is no longer a per-reviewer judgment call.
 
 2. **Severity is capped by how a finding is reached, not by what it would do.** Two tests, applied
    at find-time (by the reviewer, before filing), not at merge-time (by relaxing what already got
@@ -58,36 +50,24 @@ Two changes, together:
      scope a *test's own* assertion is Minor only if a realistic edit to the file it reads would
      hit it; otherwise it is a Question.
 
-Making Minor mandatory (change 1) without also tightening what qualifies as Minor (change 2) would
-have reproduced exactly the loop this ADL closes. Both changes ship together.
-
 ## Alternatives Considered
 
-- **Keep `TECH DEBT` as the default, only escalate to mandatory-Minor by explicit instruction per
-  review**: rejected — this is the status quo that caused the incident. A per-session override
-  with no accompanying severity-tightening is what let round 3-10 happen.
-- **Cap total review rounds at a fixed number (e.g. 3) regardless of findings**: rejected as the
-  primary fix — it would have stopped the loop but at the cost of potentially missing a late-round
-  genuine defect (round 8's `run-format.sh` `mktemp` fix, e.g., was a real, if narrow,
-  exit-code-contract bug). Classifying correctly at find-time preserves the ability to keep
-  reviewing without the reviewer being incentivized to invent findings to justify another round.
-- **Leave Minor optional (`consider`) and just tighten the realistic-trigger test**: considered,
-  but the user's stated preference (resolve Minors always) is also good engineering practice on its
-  own terms — a "tracked as debt" Minor is debt nobody circles back to in practice. Combined with
-  the tightened bar, mandatory-Minor no longer implies unbounded review rounds.
+- **Keep `TECH DEBT` as the default, escalate to mandatory-Minor by explicit instruction per
+  review**: rejected — the status quo that caused the incident: a per-session override with no
+  severity-tightening.
+- **Cap total review rounds at a fixed number (e.g. 3)**: rejected as the primary fix — it stops
+  the loop but can miss a late-round genuine defect (round 8's `run-format.sh` `mktemp`
+  exit-code-contract bug). Classifying at find-time keeps reviewing possible without incentivizing
+  invented findings.
+- **Leave Minor optional (`consider`) and only tighten the realistic-trigger test**: rejected — a
+  "tracked as debt" Minor is debt nobody circles back to; with the tightened bar, mandatory-Minor
+  no longer implies unbounded rounds.
 
 ## Consequences
 
-- A `pair-reviewer` verdict of `APPROVED` now means 0 open findings at any of Critical/Major/Minor
-  — no PR merges with a known, filed, unaddressed Minor.
-- Reviewers must apply the two classification tests *before* filing, which asks more discipline of
-  the reviewing step but should reduce total review rounds, not increase them: fewer contrived
-  scenarios get filed as blocking findings in the first place.
-- Existing PRs or historical reviews that used the `TECH DEBT` verdict are not retroactively
-  reopened by this decision — it governs review conduct going forward.
-- `code-review-verdict-first.test.ts` (or any conformance test asserting the template's verdict
-  enum) needs to stop asserting `TECH-DEBT` as a valid verdict value — checked as part of this
-  ADL's Adoption Impact.
+- Reviewers apply the two classification tests *before* filing: more discipline in the reviewing
+  step, fewer total rounds — fewer contrived scenarios get filed as blocking findings.
+- Not retroactive: PRs and historical reviews that used the `TECH DEBT` verdict are not reopened.
 
 ## Adoption Impact
 
@@ -96,6 +76,6 @@ have reproduced exactly the loop this ADL closes. Both changes ship together.
   classification tests as an inline comment.
 - `.pair/knowledge/how-to/11-how-to-code-review.md` — Review Decisions table drops the `TECH DEBT`
   row and adds a "Convergence" subsection stating both changes.
-- `packages/knowledge-hub/src/conformance/code-review-verdict-first.test.ts` — if this file asserts
-  `TECH-DEBT` as a recognized verdict token, update the accepted-verdict set to
-  `APPROVED | CHANGES-REQUESTED` only.
+- `packages/knowledge-hub/src/conformance/code-review-verdict-first.test.ts` (and any conformance
+  test asserting the template's verdict enum) — the accepted-verdict set is
+  `APPROVED | CHANGES-REQUESTED` only; `TECH-DEBT` is no longer a recognized verdict token.

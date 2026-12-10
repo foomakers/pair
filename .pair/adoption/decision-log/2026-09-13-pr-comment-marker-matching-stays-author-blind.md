@@ -16,14 +16,13 @@ Process Decision
 
 `pr-comment.mjs` (shipped in `review-phase` and `green-fix`) makes publication idempotent by reading
 the PR's comments back and matching the ONE whose body contains the hidden marker verbatim
-(`findByMarker`, no author predicate). An independent pass over review 5190603055 (q-7) named the
+(`findByMarker`, no author predicate). Review 5190603055 (q-7) named the
 residual risk: **any** PR commenter can put the marker in a body — deliberately, or by quoting a
 review comment in a reply. Two carriers then wedge publication (`marker-ambiguous`, exit 1); one
-carrier makes the engine `PATCH` a stranger's comment. Run-scoped markers (canary v9) fixed
-cross-cycle overwrites, not planting.
+carrier makes the engine `PATCH` a stranger's comment. Run-scoped markers fix cross-cycle
+overwrites, not planting.
 
-The preferred fix is an author predicate: match only comments written by the engine's own identity.
-It cannot be resolved from what the engine has:
+The preferred fix, an author predicate on the engine's own identity, cannot be resolved:
 
 - `GET /user` — 403 for a GitHub App installation token (`GITHUB_TOKEN` in Actions), and refused
   outright by the agent proxy in the canary sandbox where the cycle actually runs.
@@ -32,11 +31,10 @@ It cannot be resolved from what the engine has:
 - The PR's own author is NOT the engine: PR #480 is authored by `rucka`, its engine comments by
   `claude[bot]`.
 
-Worse, the publishing identity legitimately **varies per environment**: PR #480 carries
-marker-bearing pair comments authored by both `rucka` (human-driven loop) and `claude[bot]` (canary).
-An own-author predicate would have made the engine blind to its own earlier publication and post a
-duplicate — which is the very defect the marker exists to prevent, and it would then produce the
-`marker-ambiguous` wedge by itself.
+The publishing identity also **varies per environment**: PR #480 carries marker-bearing pair
+comments by both `rucka` (human-driven loop) and `claude[bot]` (canary). An own-author predicate
+would blind the engine to its own earlier publication, post a duplicate and wedge on
+`marker-ambiguous`.
 
 ## Decision
 
@@ -60,23 +58,21 @@ comment body.
 
 - **`gh api user` with a marker-only fallback**: rejected — it resolves in a local human session and
   not in CI or the canary, so the predicate would apply in one environment and not the other. A
-  comment created under one identity and updated from the other would be ignored, duplicated, and the
-  next cycle in the first environment would then find two carriers and wedge. A fix that manufactures
-  the failure it prevents is not a fix.
+  comment created under one identity and updated from the other would be ignored and duplicated,
+  then wedge the next cycle.
 - **Fail closed when no identity resolves** (refuse to edit an unattributable carrier): rejected —
   that is every publication in the environment the cycle actually runs in; idempotent re-publication
-  (synthesis over first review, a retried lost response) would stop working.
+  would stop working.
 - **An adoption-declared publishing identity now**: deferred, not rejected — it is the exit path
-  below. Declaring it before any environment can honour it would ship a key nobody sets, and the
-  same blindness with more code.
+  below. Declaring it before any environment can honour it would ship a key nobody sets.
 - **Requiring the marker on line 1** (narrowing accidental quoting): rejected here as a partial
   measure that changes matching semantics without closing deliberate planting; it belongs to the
   exit path's design, not beside it.
 
 ## Consequences
 
-- The engine keeps one publication identity: the marker. Behaviour is unchanged; what changes is that
-  the risk is written down, visible in the script a reader opens, and asserted by a test.
+- The engine keeps one publication identity: the marker. Behaviour is unchanged; the risk is written
+  down, visible in the script and asserted by a test.
 - The test is a characterization test: when the exit path is taken it MUST fail and be rewritten into
   the discriminating form (a planted marker is ignored and does not block publication; an own-author
   duplicate still refuses).

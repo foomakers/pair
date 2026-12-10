@@ -10,11 +10,11 @@ Active
 
 ## Category
 
-Process
+Process Decision
 
 ## Context
 
-Story #691 (sub-issue of #605). On #621 / PR #690, reviews r3-r6 were rejected for custody only: a valid override was dropped once a reset set its block aside, a manual `.github/workflows` fix above a doc seal was the unwaivable `doc-code-change`, superseded-epoch handoffs were archived by hand while the driver looped on `stale-write` / `contract-attempt-overwritten`, two drivers could run one card, and `unprovable` rested on a local pass while CI failed.
+Story #691 (sub-issue of #605). Custody failures on #621: a valid override was dropped once a reset set its block aside, a manual `.github/workflows` fix above a doc seal was the unwaivable `doc-code-change`, superseded-epoch handoffs were archived by hand while the driver looped on `stale-write` / `contract-attempt-overwritten`, two drivers could run one card, and `unprovable` rested on a local pass while CI failed.
 
 ## Decision
 

@@ -23,18 +23,13 @@ convention (`AC-1: text`, `- **AC-1**: text`), story #479's checkbox convention
 delivery template's numbered `**Given** / **When** / **Then**` blocks. It is deliberately not a
 universal Markdown parser.
 
-That leaves a third outcome the implementation had to name: a card in which the parser recognizes
-**no** obligation at all (`dialect: 'unknown'`). Until now it was treated as an empty card — the
-approved AC was appended under a `## Scope extension (US-479 S5)` heading — with one guard: if the
-requested id happened to appear somewhere in the body, the operation was refused as
-`ac-id-unresolvable`. That guard depends on a **textual coincidence**. A card whose acceptance
-criteria are written as a table, a definition list, a numbered prose list, or in any other shape the
-parser does not read, and whose obligations are not labelled with the requested id token, was
-indistinguishable from a card with no acceptance criteria at all.
-
-The failure this permits is the same one Finding 6 was opened for: a second, potentially
-contradictory definition of an obligation the card already carries, written under an
-authoritative-looking heading, and reported as a successful `extended`.
+A third outcome needs a name: a card in which the parser recognizes **no** obligation
+(`dialect: 'unknown'`). It was treated as an empty card (the approved AC appended under a
+`## Scope extension (US-479 S5)` heading), refused as `ac-id-unresolvable` only if the requested
+id happened to appear in the body, a **textual coincidence**. A card with acceptance criteria in a
+table, definition list, numbered prose or any other unread shape, not labelled with the id token,
+was indistinguishable from a card with none. This permits what Finding 6 was opened for: a second,
+potentially contradictory definition of an existing obligation, reported as a successful `extended`.
 
 ## Decision
 
@@ -56,16 +51,13 @@ shape that card already uses.
 ## Alternatives Considered
 
 - **Keep the id-mention heuristic** (refuse only when the requested id appears unresolved in the
-  body): rejected — it makes a safety property depend on whether the human happened to spell the
-  same id in the card, which is exactly the coincidence Finding 6's remediation was told not to
-  rely on ("un mancato match NON dimostra che l'AC sia nuovo").
+  body): rejected — a safety property would depend on whether the human spelled the
+  same id in the card ("un mancato match NON dimostra che l'AC sia nuovo").
 - **Widen the parser until any card is readable** (a general Markdown/AC extractor): rejected —
-  explicitly out of scope for this remediation, and it converts a refusal that costs one retry into
-  an open-ended guessing surface, where a wrong guess writes a contradictory obligation onto a real
-  card.
-- **Append but flag the result for human review**: rejected — the write has already happened by the
-  time anyone reads the flag, and a contradictory AC pair on a live card is precisely the state the
-  fix exists to prevent.
+  out of scope; it turns a one-retry refusal into a guessing surface where a wrong guess writes a
+  contradictory obligation onto a real card.
+- **Append but flag the result for human review**: rejected — the write has happened by the
+  time the flag is read; a contradictory AC pair on a live card is the state to prevent.
 
 ## Consequences
 
@@ -75,11 +67,9 @@ shape that card already uses.
 - A card with **no acceptance criteria at all** can no longer be extended by this action. This is
   accepted: the two cases are not distinguishable from the body alone, and the safe reading is the
   refusal.
-- Coverage of the previously-accepted case is preserved as a **negative** test (`original card body
-  for #42` + `AC-99` ⇒ refused, nothing written). The positive DT-16 test that used that body now
-  seeds a card with an existing AC in a supported dialect; every assertion it made — real write,
-  real readback, prior AC untouched, `scopeEpoch` bumped exactly once, targeted remediation round,
-  idempotent replay — is unchanged.
+- The previously-accepted case is now a **negative** test (`original card body for #42` + `AC-99`
+  ⇒ refused, nothing written); the positive DT-16 test seeds a card with an existing AC in a
+  supported dialect, assertions unchanged.
 - Nothing else in the resolution contract moves: supported dialects, exact full-token id matching
   (`AC-1` vs `AC-10`), duplicate-id ambiguity within and across dialects, the Given/When/Then shape
   requirement and the semantic readback all behave as before.

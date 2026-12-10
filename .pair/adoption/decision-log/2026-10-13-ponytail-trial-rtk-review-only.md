@@ -6,7 +6,7 @@
 
 ## Status
 
-Active (ponytail adopted 2026-10-14, was trial; rtk scoped to review)
+Active
 
 ## Category
 
@@ -31,7 +31,7 @@ rtk cut command output ~70% but saved nothing overall (context dominated by cach
 - **Scope**: `agent_type` is set in hook input for subagents and `claude --agent`. `pair-cli` run stages carry no `agent_type`, so they are NOT covered; implementation and main sessions are never rewritten.
 - **caveman**: not installed and not measured. Maintainer exception to AC6 (2026-10-13): its technique (terse output) is the same as the guideline's default agent style, so it is covered by the shrink-discipline guideline.
 
-Review A/B (T-12; Opus reviewer, 3 runs/arm, 2 seeded defects S1/S2):
+Review A/B (Opus reviewer, 3 runs/arm, 2 seeded defects S1/S2):
 
 | Arm | S1 found | S2 found | Cost/run |
 | --- | --- | --- | --- |

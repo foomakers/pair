@@ -6,7 +6,7 @@
 
 ## Status
 
-Active — supersedes [2026-08-20 a changeset is added when a release is scheduled](2026-08-20-a-changeset-is-added-when-a-release-is-scheduled.md) and [2026-08-20 a user-facing CLI fix carries its changeset](2026-08-20-a-user-facing-cli-fix-carries-its-changeset.md)
+Active
 
 ## Category
 
@@ -14,7 +14,7 @@ Convention Adoption
 
 ## Context
 
-Both 2026-08-20 ADLs exist because a push-triggered `version.yml` opened a release PR for any file under `.changeset/`. Story #366 makes release dispatch-only, which removes that cause.
+Supersedes [2026-08-20 a changeset is added when a release is scheduled](2026-08-20-a-changeset-is-added-when-a-release-is-scheduled.md) and [2026-08-20 a user-facing CLI fix carries its changeset](2026-08-20-a-user-facing-cli-fix-carries-its-changeset.md), which exist because a push-triggered `version.yml` opened a release PR for any file under `.changeset/`. Story #366 makes release dispatch-only, which removes that cause.
 
 ## Decision
 

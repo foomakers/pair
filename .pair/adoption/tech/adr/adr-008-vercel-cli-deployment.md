@@ -45,10 +45,8 @@ Deploy `apps/website/` to Vercel Hobby plan using the Vercel CLI from GitHub Act
 
 **Selected Approach (Vercel CLI via GH Actions, release-gated):**
 
-- ✅ Free — Hobby plan, no paid features
 - ✅ Best Next.js runtime — Vercel is the native platform for Next.js/Fumadocs
 - ✅ Release-gated — docs always match the released product version
-- ✅ Preview deploys — reviewers can check doc changes before merge
 - ✅ Well-documented pattern — widely used by OSS projects with private org repos
 - ✅ Minimal new infra — 1 new workflow file + 1 job added to existing release.yml
 

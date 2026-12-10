@@ -45,7 +45,7 @@ The generator emits a plan (`{ path, content, kind }[]` plus the paths the selec
 
 - Re-running a generator is safe and boring: unchanged output is a no-op, authored content survives, generated files refresh only deliberately.
 - Any future scaffolding command (project, marketplace repo, service template) reuses these two kinds and the same plan/apply split instead of inventing its own overwrite rules; a reviewer can reject a generator that writes files without an ownership kind.
-- A generator with host/variant-specific outputs also declares the paths the selected variant does **not** manage: they are neither deleted nor written, only named in the report (`ScaffoldPlan.unmanaged` → `ApplyResult.unmanaged` → one report line each, in `apps/pair-cli/src/commands/scaffold-kb/`). Silently leaving them unmentioned is as much a defect as deleting them.
+- A generator with variant-specific outputs declares the paths the selected variant does **not** manage (`ScaffoldPlan.unmanaged` → `ApplyResult.unmanaged` → one report line each, in `apps/pair-cli/src/commands/scaffold-kb/`); silently omitting them is as much a defect as deleting them.
 - The report must name every skipped file and why, otherwise the "kept your version" decision is invisible.
 - `--force` remains the single explicit escape hatch, and it still cannot touch `seed` content.
 
