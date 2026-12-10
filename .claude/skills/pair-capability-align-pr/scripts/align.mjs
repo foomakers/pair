@@ -8,10 +8,10 @@ function align(request) {
   const validRef = value => /^refs\/heads\/[\w./-]+$/.test(value) && !value.includes('..') && !value.includes('//') && !value.endsWith('.') && value.split('/').every(part => !part.startsWith('.') && !part.endsWith('.lock'))
   const validRemote = !remote.startsWith('-') && !/[\s\x00-\x1f\x7f]/.test(remote) && !remote.includes('::') && (!remote.includes('://') || /^(https?|ssh|git):\/\//.test(remote))
   if (!validRef(ref) || !validRef(baseRef) || !/^[a-f0-9]{40,64}$/.test(expectedHead) || !/^[a-f0-9]{40,64}$/.test(baseSha) || !validRemote) throw Error('Invalid ref, remote or SHA')
-  const run = (...args) => spawnSync('git', args, { cwd: worktree, encoding: 'utf8' })
+  const run = (...args) => spawnSync('git', args, { cwd: worktree, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 })
   const git = (...args) => {
     const result = run(...args)
-    if (result.status !== 0) throw Error(result.stderr?.trim() || `git ${args[0]} failed`)
+    if (result.status !== 0) throw Error(result.stderr?.trim() || result.error?.message || `git ${args[0]} failed`)
     return result.stdout.trim()
   }
   const repository = url => {
@@ -41,7 +41,7 @@ function align(request) {
   if (ancestor.status !== 1) throw Error(ancestor.stderr?.trim() || 'Cannot check base ancestry')
   const paths = (...args) => {
     const result = run(...args)
-    if (result.status !== 0) throw Error(result.stderr?.trim() || `git ${args[0]} failed`)
+    if (result.status !== 0) throw Error(result.stderr?.trim() || result.error?.message || `git ${args[0]} failed`)
     return result.stdout.split('\0').filter(Boolean)
   }
   const ignored = paths('ls-files', '--others', '--ignored', '--exclude-standard', '-z')
