@@ -26,11 +26,9 @@ unrunnable as specified from this environment:
   ADR-024's Amendment 2026-09-11 (i), F4 already states the harder half plainly: with transcripts
   alone this engine measures cost, not duration — "AC-14 cannot be argued from a span".
 
-Meanwhile the engine's improvement is no longer in question: a full cycle now reaches `done` with an
-APPROVED review, and a later cycle does it without a human in the loop. The maintainer took the
-decision in a chat conversation, which is exactly the defect finding **t9d-25** names — no
-requirement living only in a comment — and the story card's T-8 line has no source to cite. This
-entry is that source.
+A full cycle now reaches `done` with an APPROVED review, and a later one without a human in the
+loop. The maintainer took the decision in chat, the defect finding **t9d-25** names (no requirement
+living only in a comment); this entry is the citable source for the card's T-8 line.
 
 ## Decision
 
@@ -61,7 +59,7 @@ entry is that source.
 - **Leave T-8 open and block #479**: rejected — the measurement is not a prerequisite of the
   delivered behaviour, and an indefinitely open acceptance gate hides the real state instead of
   stating it.
-- **Leave the decision in the chat conversation**: rejected — t9d-25 is exactly that.
+- **Leave the decision in chat**: rejected — t9d-25.
 
 ## Consequences
 
@@ -70,8 +68,8 @@ entry is that source.
 - **DT-36** (fixed six-scenario paired pilot) and the matched-cost half of **AC-14** (equal-quality
   measured efficiency) stay unevidenced by decision. No metric in #480's summary may be read as a
   paired result.
-- T-9 (independent final review) inherits a T-8 that is reduced, not skipped: it verifies this
-  record and the two canary runs, not a paired dataset.
+- T-9 (independent final review) inherits a reduced T-8: it verifies this record and the two canary
+  runs, not a paired dataset.
 - No engine, script or guideline behaviour changes with this decision.
 
 ## References

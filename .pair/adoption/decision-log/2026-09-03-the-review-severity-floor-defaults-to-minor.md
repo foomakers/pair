@@ -2,7 +2,7 @@
 
 - **Status**: Active
 - **Date**: 2026-09-03
-- **Category**: Process
+- **Category**: Process Decision
 - **Deciders**: maintainer
 
 ## Context
@@ -14,15 +14,11 @@ with `disposition: 'Below severity floor'`. The parameter was optional and **def
 no floor**, i.e. every finding the reviewer returned — Questions included — entered the set
 the fixer must resolve.
 
-Measured on PR #477 (story #413), three times in one cycle:
+Measured on PR #477 (story #413): twice an APPROVED review with 0 actionable findings
+and 2-3 Questions led the fixer to implement the Questions, and each re-review returned new
+Minor findings inside the added code; a third round was reverted wholesale.
 
-| head | review verdict | what the next round did | re-review |
-| --- | --- | --- | --- |
-| `b518ba6b` | APPROVED, 0 actionable, 2 Questions | implemented both Questions | 3 new Minor, all inside the added code |
-| `88f852ab` | APPROVED, 0 actionable, 3 Questions | implemented them | 2 new Minor, again inside the added code |
-| `0f804485` | CHANGES-REQUESTED | reverted wholesale to `88f852ab` | — |
-
-The pattern is not a fixer defect. The review template defines Questions as questions **for
+The review template defines Questions as questions **for
 the human** — items the reviewer explicitly marks "No change requested". Feeding them to an
 agent whose instruction is "resolve EVERY finding, including minor/nit, do not defer any"
 contradicts what they are, and each answer enlarges the diff, creating fresh surface for the
