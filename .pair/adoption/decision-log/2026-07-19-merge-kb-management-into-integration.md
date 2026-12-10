@@ -2,11 +2,7 @@
 
 ## Status
 
-Active
-
-## Category
-
-Convention Adoption
+Accepted
 
 ## Date
 
