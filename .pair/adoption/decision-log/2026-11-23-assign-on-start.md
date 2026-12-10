@@ -18,7 +18,7 @@ Process Decision
 
 ## Decision
 
-A create never applies `default-assignee`; an explicit `$assignee` still does. A card is assigned when development is taken in charge (#723). `default-assignee` stays: it still assigns on item update and on pull requests (`/pair-capability-publish-pr`), and it is the maintainer identity that `cycle-state.mjs` reads for decision comments.
+A create never applies `default-assignee`; an explicit `$assignee` still does. A card is assigned when development is taken in charge (#723). `default-assignee` stays: it still assigns on pull requests (`/pair-capability-publish-pr`), and it is the maintainer identity that `cycle-state.mjs` reads for decision comments.
 
 ## Alternatives Considered
 
