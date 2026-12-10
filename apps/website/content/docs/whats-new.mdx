@@ -1,9 +1,45 @@
 ---
-title: What's new in v0.5
-description: What v0.5 (v0.5.2 and v0.5.2) changes for you and your team compared with v0.4.3, most important first.
+title: What's new
+description: What v0.6 (unreleased) and v0.5 change for you and your team, most important first.
 ---
 
-Most important first. Each item says what it changes for you; the link opens the page that explains it. Coming from v0.4? Run the [v0.4 to v0.5 migration](/docs/migrations/v0.4-to-v0.5) after upgrading.
+Most important first. Each item says what it changes for you; the link opens the page that explains it. Coming from v0.5? Run the [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6) after upgrading. Coming from v0.4? Run the [v0.4 to v0.5 migration](/docs/migrations/v0.4-to-v0.5) first.
+
+## v0.6 (unreleased)
+
+Changes since v0.5.2.
+
+1. **Every run is a YAML workflow you can read and edit.** `pair-cli run <workflow> --card <id>` runs a workflow file one step at a time in the card's worktree; leave the name out when `defaultWorkflow` is set in `pair.config.json`. [Create a workflow](/docs/guides/create-workflow)
+
+2. **The old delivery cycle is gone.** `pair-cli run --card <id>` without a workflow, `workflowProfiles` and the flags `--preset`, `--until`, `--prepare`, `--merge`, `--rounds`, `--pr`, `--card-tags`, `--profile` and `--workflow-config` are removed; passing one prints what replaces it. Use a named workflow and a configuration selected with `--config`. [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6)
+
+3. **Nine workflows ship ready to run.** `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` and two provider-map examples land in `.pair/adoption/tech/workflows/`; override, extend or remove any of them. [Shipped workflows](/docs/process-lifecycle/shipped-workflows)
+
+4. **Loops, checks, approval and merge are steps.** A `loop` repeats review and fix up to `max` rounds (`--more-rounds` grants more to a parked loop); `gate`, `approval` and `merge` run without an agent and stay pinned to the verified pull request head; a stale pull request is realigned before merge. [Shipped workflows](/docs/process-lifecycle/shipped-workflows)
+
+5. **Each step says how it ended and what happens next.** Steps end `ok`, `failed`, `blocked` or `needs-decision`; `when` routes on an earlier step and `escalate` decides `continue` or `stop`, optionally commenting on the card. `pair-cli workflow validate` checks a file without running it. [Create a workflow](/docs/guides/create-workflow)
+
+6. **Reuse and extend workflows.** `uses` expands a reusable workflow, custom step kinds live in `.pair/adoption/tech/kinds/<name>.yaml`, and a step can run any repository, user or plugin skill. `/pair-capability-workflow` writes a workflow from a description. [Create a workflow](/docs/guides/create-workflow)
+
+7. **Steps run in parallel, time out and retry.** Steps with no `needs` between them run at once, never two that write the worktree; `timeout-minutes` and `retries` on an agent step retry process faults in the same worktree. [Create a workflow](/docs/guides/create-workflow)
+
+8. **Run a workflow inside your coding session.** `/pair-workflow-run` runs interactive steps in the conversation and the others in subagents; resume the same run in the session or the terminal. [Run a workflow in session](/docs/guides/run-workflow-in-session)
+
+9. **Spend the right model on each step, by risk.** A configuration file sets engine, model and effort per step. A run takes `--config`, else a `tiers` entry matching a card label such as `risk:red`, else `workflows.<workflow>.configuration`, then `workflows.default.configuration` in `pair.config.json`. [Configuration](/docs/reference/configuration)
+
+10. **Cards are claimed when work starts.** Implementation assigns an unassigned card to whoever runs it, bots included, and skips cards someone else holds; a workflow or configuration can set `assign` per step. [Shipped workflows](/docs/process-lifecycle/shipped-workflows)
+
+11. **Telemetry per step, kept after cleanup.** `--telemetry` records one JSONL ledger per run instance under the working area's telemetry directory; it survives cleanup and a resume appends to it. `--no-telemetry` turns it off for a run. `/pair-capability-analyze-workflow-runs` reads the ledgers; the v0.5 delivery report (bug time, pull request lead time, adoption) is removed. [Measure delivery](/docs/guides/delivery-metrics)
+
+12. **A supervisor for stuck runs.** `/pair-capability-supervise` diagnoses a blocked run on demand; `supervisor: { mode: watch }` keeps one supervisor on the whole run. [Shipped workflows](/docs/process-lifecycle/shipped-workflows)
+
+13. **Choose who provides a capability.** Bind an installed provider, for example a coupling assessor, per project or per review invocation, or share a named provider map across workflows; pair validates each result before the next step uses it. [Adoption settings](/docs/reference/adoption-settings)
+
+14. **Pull requests explain themselves.** A PR that changes a decision, transition or handoff gets a flow recap linked to pinned source; UI changes get before-and-after screenshots with a replay command; planned decisions link to the recap and the review findings. [PR state flow](/docs/concepts/pr-state-flow)
+
+## v0.5
+
+What v0.5 (v0.5.1 and v0.5.2) changes compared with v0.4.3.
 
 1. **Hand a card to pair, get back a reviewed pull request.** pair implements the card, has an independent reviewer check the work, fixes what the review finds and stops when the pull request is approved. You review a finished PR instead of driving every step. [Delivery workflow](/docs/process-lifecycle/delivery-workflow)
 
@@ -16,15 +52,15 @@ Most important first. Each item says what it changes for you; the link opens the
 
 3. **Deliver a backlog root.** Run `pair-cli run delivery --root <epic> --parallel 3`; the summary identifies approvals and waiting dependents. [Automated development](/docs/tutorials/automated-development)
 
-4. **pair gets itself out of trouble instead of stopping.** A red CI run goes back to the fix step with the failing checks, a branch behind its base is synced, a worktree left messy by an interrupted run is cleaned up or resumed, and a fix that needs a file outside its plan widens the plan instead of stopping. When it really cannot continue, the card says why. [Delivery workflow](/docs/process-lifecycle/delivery-workflow)
+4. **pair gets itself out of trouble instead of stopping.** A pull request behind its base is realigned and checked again, and an interrupted run resumes from its saved state. When it really cannot continue, the step ends `blocked` or `needs-decision` and the run stops. [Delivery workflow](/docs/process-lifecycle/delivery-workflow)
 
 5. **Install and configure pair by asking.** With the optional Claude Code plugin, `/pair-assistant` installs pair, updates it and changes its settings for you, and shows every change before writing it. [Install via the marketplace](/docs/guides/install-via-marketplace)
 
 6. **Use the AI tool your team already has.** Besides Claude Code, pair runs with Codex, pi and opencode, and its skills work in Cursor, GitHub Copilot and Windsurf. [Integrations](/docs/integrations)
 
-7. **Spend the right model on each step.** Delivering a card is a sequence of steps: implement, review, fix. You can pick the AI engine, model and effort for each one with `--config`, for example a cheaper model to implement and a stronger one to review. [Workflow configurations](/docs/reference/configuration#workflow-configurations-workflows)
+7. **Spend the right model on each step.** Delivering a card is a sequence of steps: implement, review, fix. You can pick the AI engine, model and effort for each one with `--config`, for example a cheaper model to implement and a stronger one to review. [Configuration](/docs/reference/configuration)
 
-8. **Plug your own checks into PR publication.** Run your own scripts before or after a pull request is published, for example to notify a channel or run a custom check. [Adoption settings](/docs/reference/adoption-settings#techautomationmd)
+8. **Plug your own checks into PR publication.** Run your own scripts before or after a pull request is published, for example to notify a channel or run a custom check. [Adoption settings](/docs/reference/adoption-settings)
 
 9. **Review effort matches the risk of the change.** Each card gets a risk level (green, yellow or red) based on what it touches. Low-risk changes get lighter checks and review; high-risk ones get more, plus a human approval. [Classify stories and use risk tags](/docs/guides/classify-risk)
 
@@ -42,10 +78,8 @@ Most important first. Each item says what it changes for you; the link opens the
 
 16. **Share one set of standards across all your repositories.** Publish your organization's Knowledge Base once and install it everywhere; pair tells you when a repository is behind and how to update it. [Use an external Knowledge Base](/docs/guides/external-kb)
 
-17. **See how your delivery is going.** A report for a period you choose: how long bugs take to fix, how long pull requests take to merge, and how much of the process the team actually follows. Bring it to the retrospective and pick one thing to improve. [Measure delivery](/docs/guides/delivery-metrics)
+17. **Start with fewer questions.** The quick bootstrap sets up a project with sensible defaults and asks only what it cannot guess; the guided one still walks you through everything. [Bootstrap quick mode](/docs/getting-started/bootstrap-quick-mode)
 
-18. **Start with fewer questions.** The quick bootstrap sets up a project with sensible defaults and asks only what it cannot guess; the guided one still walks you through everything. [Bootstrap quick mode](/docs/getting-started/bootstrap-quick-mode)
+18. **Add pair to an existing repository without losing your files.** Installing keeps your own `AGENTS.md` and `CLAUDE.md` if you ask it to, and updates back up files before replacing them. [Adopt pair in an existing repo](/docs/guides/adopt-existing-repo)
 
-19. **Add pair to an existing repository without losing your files.** Installing keeps your own `AGENTS.md` and `CLAUDE.md` if you ask it to, and updates back up files before replacing them. [Adopt pair in an existing repo](/docs/guides/adopt-existing-repo)
-
-Next: [v0.4 to v0.5 migration](/docs/migrations/v0.4-to-v0.5).
+Next: [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6).

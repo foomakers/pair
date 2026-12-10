@@ -16,7 +16,9 @@ pair/
 │   └── website/               # Docs site (@pair/website)
 ├── packages/
 │   ├── knowledge-hub/         # KB dataset (@pair/knowledge-hub)
+│   ├── workflows/             # YAML workflow engine (@pair/workflows)
 │   ├── content-ops/           # File ops + link processing (@pair/content-ops)
+│   ├── dev-tools/             # Repo quality gates + release tooling (@pair/dev-tools)
 │   └── brand/                 # Brand assets + components (@pair/brand)
 ├── tools/
 │   ├── oxlint-config/         # Shared Oxlint config
@@ -33,17 +35,19 @@ pair/
 
 | Package | Scope | Description |
 |---------|-------|-------------|
-| `@pair/pair-cli` | `apps/pair-cli` | CLI tool for KB installation, update, packaging, and validation. Entry point for developers using pair. |
+| `@pair/pair-cli` | `apps/pair-cli` | CLI tool for KB installation, update, packaging, and validation, and the host that runs YAML workflows (`pair-cli run <workflow>`). Entry point for developers using pair. |
 | `@pair/website` | `apps/website` | Documentation site built with Fumadocs (Next.js 15) + Orama search. Hosted on Vercel. |
 | `@pair/knowledge-hub` | `packages/knowledge-hub` | The Knowledge Base dataset, guidelines, how-tos, templates, and skills. Distributed as a GitHub release artifact. |
-| `@pair/content-ops` | `packages/content-ops` | File operations and markdown link processing library. Used by the CLI for KB manipulation. |
+| `@pair/workflows` | `packages/workflows` | YAML workflow grammar, validator, step kinds and engine. Launches nothing itself; `pair-cli run` is the host. |
+| `@pair/content-ops` | `packages/content-ops` | File operations (`FileSystemService`) and markdown link processing library. Used by the CLI for KB manipulation. |
+| `@pair/dev-tools` | `packages/dev-tools` | Repo quality gates (code hygiene, direct-fs guard, gate composition, llms index) and release tooling. Not published. |
 | `@pair/brand` | `packages/brand` | Brand identity, design tokens, React components, and Tailwind preset. |
 
 ### Shared tooling
 
 The `tools/` directory contains workspace-internal configuration packages:
 
-- **oxlint-config**: Shared Oxlint rules for all packages.
+- **oxlint-config**: Shared Oxlint rules for all packages, plus the `pair-domain`, skill-placement and test-naming plugins and the `domain:check` / `test-names:check` ratchets.
 - **prettier-config**: Shared Prettier formatting.
 - **markdownlint-config**: Shared markdown linting for KB content.
 - **ts-config**: Shared TypeScript presets (base, library, app).
@@ -88,7 +92,7 @@ For the full `.pair/` structure and file descriptions, see the [KB Structure Ref
 
 - Tasks are defined in `turbo.json` with dependency relationships.
 - Build results are cached, unchanged packages skip rebuilding.
-- `pnpm quality-gate` runs the full validation pipeline (type check → test → lint → format → markdown lint).
+- `pnpm quality-gate` runs the full validation pipeline: type check, tests, lint, then check-only guards (formatting, design, docs, skills). The full list is in [Development Setup](/docs/contributing/development-setup#quality-gate).
 
 Key Turbo tasks: `build`, `test`, `lint`, `ts:check`, `dev`.
 

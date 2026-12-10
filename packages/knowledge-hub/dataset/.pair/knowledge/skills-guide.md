@@ -225,7 +225,7 @@ Resolve each slot using the first binding declared for it in this order.
 3. Project per-slot override.
 4. Shipped `default` entry from the [capability inventory](#capability-slot-inventory).
 
-A map contributes a binding only for slots it explicitly lists. Without a selected map, skip that step. [#811](https://github.com/foomakers/pair/issues/811) covers selecting named YAML maps.
+A map contributes a binding only for slots it explicitly lists. Without a selected map, skip that step. Select a named YAML map under `.pair/adoption/tech/capability-providers/` with `with.provider` on a workflow step ([#811](https://github.com/foomakers/pair/issues/811)).
 
 Compare declarations before invoking a candidate:
 
@@ -257,7 +257,7 @@ For a single review, specify an installed entry point in the invocation. This wi
 
 An explicit malformed binding, unresolved entry point or incompatible contract stops before invocation. A missing or invalid required output stops the process at that slot. See [#801](https://github.com/foomakers/pair/issues/801) for compatibility and failure cases. The [#802 pilot](https://github.com/foomakers/pair/issues/802) exercises a pinned external coupling skill and the built-in on the same diff. [ADR-042](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-042-capability-provider-contracts.md) defines the terms and process ownership.
 
-Named YAML maps and optional request and result prompts for adapters are tracked in [#811](https://github.com/foomakers/pair/issues/811) and [#812](https://github.com/foomakers/pair/issues/812).
+Optional request and result prompts for adapters are tracked in [#812](https://github.com/foomakers/pair/issues/812).
 
 ### Review coupling walkthrough
 
