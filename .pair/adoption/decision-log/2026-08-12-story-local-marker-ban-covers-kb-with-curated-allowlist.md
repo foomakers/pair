@@ -14,7 +14,7 @@ Convention Adoption
 
 ## Context
 
-Story #382's absorbed #430 scope bans story-local acceptance-criterion markers (`(ACn)` in any spelling) from shipped files: outside its story the number has no referent, and it goes stale on re-refinement. The first corpus-wide guard (`packages/knowledge-hub/src/conformance/story-local-markers.test.ts`) scanned only the two SKILL corpora (`dataset/.skills` + `.claude/skills`). PR #420's round-7 review showed the extension AC reads "the KB corpus and the shipped skills": genuine story citations remained in shipped KB guidelines (`pr-states.md` citing #234's criteria, `quality-model.md`, `tier-aware-pipeline.md`, `coverage-config-example.md`) and a KB file reintroducing a marker passed the suite. Blindly extending the scan is impossible: the KB legitimately contains `ACn` tokens (template placeholder rows, worked example story bodies, one referent-carrying citation).
+Story #382's absorbed #430 scope bans story-local acceptance-criterion markers (`(ACn)` in any spelling) from shipped files: outside its story the number has no referent, and it goes stale on re-refinement. The corpus-wide guard (`packages/knowledge-hub/src/conformance/story-local-markers.test.ts`) first scanned only the two SKILL corpora (`dataset/.skills` + `.claude/skills`), while the ban reads "the KB corpus and the shipped skills": story citations remained in shipped KB guidelines and a KB file reintroducing a marker passed the suite. Blindly extending the scan is impossible: the KB legitimately contains `ACn` tokens (template placeholder rows, worked example story bodies, one referent-carrying citation).
 
 ## Decision
 
@@ -28,15 +28,15 @@ Story #382's absorbed #430 scope bans story-local acceptance-criterion markers (
 
 ## Alternatives Considered
 
-- **File-level allowlist for `code-review-template.md` instead of the `#<story>/ACn` pattern**: rejected — a file-level exemption would also admit a future BARE citation added to that file; the pattern admits only the shape that carries its referent.
+- **File-level allowlist for `code-review-template.md` instead of the `#<story>/ACn` pattern**: rejected — it would also admit a future BARE citation added to that file; the pattern admits only the shape that carries its referent.
 - **Line-pinned allowlist (file:line)**: rejected — every guideline edit above a pinned line would shift it and break the guard on legitimate changes; per-file + staleness check is the stable granularity.
-- **An extension allowlist (`.md` + `.sh`) for the walker**: rejected — the first walker's `.md`-only filter is what let `coverage-gate.sh` ship citations under a green suite; an extension list moves the same blind spot to the next asset type added. The walker takes every file and skips only non-text content, so scope never lags the corpus.
+- **An extension allowlist (`.md` + `.sh`) for the walker**: rejected — an `.md`-only filter is what let `coverage-gate.sh` ship citations under a green suite; an extension list moves the same blind spot to the next asset type added.
 - **Documenting the ban only in the guard's docstring**: rejected — a test file is not authoring guidance; the next skill/KB author reads skill-conventions, not `src/conformance/`, and would learn the rule only from CI failure.
 
 ## Consequences
 
 - Reintroducing a story citation in any shipped file of the four corpora — including a non-markdown asset script — fails `story-local-markers.test.ts`, named with file and line.
-- The genuine citations were stripped in place (both trees): `pr-states.md` (the #234 criterion cites become the guarantees they stood for, e.g. "silently voids the 🔴 human-approval guarantee"), `quality-model.md`, `tier-aware-pipeline.md` (five, incl. the `(AC6)` on the deploy step), `coverage-config-example.md`, and `assets/coverage-gate.sh` (three citations the first `.md`-only walker could not see).
+- The genuine citations were stripped in place (both trees): `pr-states.md` (the #234 criterion cites become the guarantees they stood for, e.g. "silently voids the 🔴 human-approval guarantee"), `quality-model.md`, `tier-aware-pipeline.md` (five, incl. the `(AC6)` on the deploy step), `coverage-config-example.md`, and `assets/coverage-gate.sh` (three).
 - Adding a NEW legitimate placeholder/example file requires a deliberate allowlist edit in the guard — a review-visible act, not a silent pass.
 
 ## Adoption Impact
