@@ -10,7 +10,7 @@ Accepted
 
 ## Context
 
-Epic #641 describes a process as a YAML file of typed steps instead of fixing it in code. Story #652 delivers the first slice: a linear workflow run with `pair-cli run <workflow> --card <id>`. Today the delivery cycle lives in `apps/pair-cli` and in the cycle scripts: process rules, process launch, git and PM access share modules, so a second host (an in-session skill, a batch) would have to copy the rules.
+Epic #641: a process is a YAML file of typed steps, not code. Story #652: a linear workflow run with `pair-cli run <workflow> --card <id>`. The delivery cycle lives in `apps/pair-cli` and in the cycle scripts: process rules, process launch, git and PM access share modules, so a second host (an in-session skill, a batch) would have to copy the rules.
 
 ## Options Considered
 
@@ -31,7 +31,7 @@ Epic #641 describes a process as a YAML file of typed steps instead of fixing it
 Choose option 2.
 
 - **Boundary.** `apps/pair-cli` depends on `@pair/workflows`, never the reverse. The package launches no process, uses no git and calls no PM tool. `src/boundary.test.ts` holds an allow-list of imports (`yaml`, `node:crypto`, `node:path`, the package's own modules) and fails on anything else.
-- **Disk as a port.** The package imports no `fs`. The engine takes a `RunFiles` port, a structural subset of the host's `FileSystemService`, and touches only the run directory through it. This keeps the direct-fs inventory (US-621) unchanged and lets tests run on an in-memory double. It departs from the design's `next(runDir)` signature in one point: the functions take `{ files, dir }`.
+- **Disk as a port.** The package imports no `fs`. The engine takes a `RunFiles` port, a structural subset of the host's `FileSystemService`, and touches only the run directory through it. This keeps the direct-fs inventory (US-621) unchanged and lets tests run on an in-memory double. The functions take `{ files, dir }`.
 - **One interpreter, `next` / `record`.** `start` freezes the workflow and writes `state.json`; `next` returns the step to launch and marks it `running`; `record` validates and stores a result. `state.json` is the only source for `next` and is written through a temp file then a rename. The host loop is `next` → launch → `record` until the run is `done`, `failed` or `parked`; the package ships that loop (`runSteps`) over the `WorkflowHost` interface.
 - **One validator.** `validate(text, file, deps)` checks form and coherence. `pair-cli run <workflow>` calls it before any launch and for `--dry-run`; later hosts call the same function. There is no `pair workflow` command.
 - **Host of this story.** `apps/pair-cli/src/commands/run/workflow-host.ts`, selected only by a workflow name as positional argument. It reuses the engine map, the agent launch, the stream reader, the timeouts, the run lock, the interrupt handling, the console renderer, the prompt-safety check and the cycle's worktree mechanism. `pair-cli run --card <id>` with no workflow name is the old cycle, unchanged.
@@ -47,7 +47,7 @@ Choose option 2.
 
 ### Shared host adapters (2026-11-25)
 
-The interpreter boundary applies to the `@pair/workflows` root entry and its core modules. Separate host entry points share worktree preparation through the existing Git bridge and lock the run directory through the existing PID-based lock. The import guard enforces the direction from host adapters to interpreter. Step state can record the host and the model used for execution independently of telemetry. [Technical design and acceptance criteria for #696](https://github.com/foomakers/pair/issues/696#issuecomment-7039644396).
+The interpreter boundary applies to the `@pair/workflows` root entry and its core modules. Separate host entry points share worktree preparation through the existing Git bridge and lock the run directory through the existing PID-based lock. The import guard enforces the direction from host adapters to interpreter. Step state can record the host and the model used for execution independently of telemetry (#696).
 
 Both hosts resolve implicit step skills through the installer's recorded names and targets in `.pair/.skill-name-map.json`. A one-off installer configuration can change either value. Older manifests supply names only. Both hosts look up those names in the configured targets. A project using an older single-use install override can declare that target in `pair.config.json` or rerun the update with its install configuration. Installations without a manifest use the configured layout. Explicit workflow skill names use the project registry literally.
 
@@ -75,7 +75,7 @@ The host adapter also reuses the workspace's `adm-zip` dependency to inspect loc
 
 ## Supersedes later
 
-- ADR-021 (fan-out, three realizations) and the cycle's own state scripts, when the old path is deleted in #700. Nothing is superseded by this story.
+- ADR-021 (fan-out, three realizations) and the cycle's own state scripts, when the old path is deleted in #700.
 
 ## Adoption Impact
 

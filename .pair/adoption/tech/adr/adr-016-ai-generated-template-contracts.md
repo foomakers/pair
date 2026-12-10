@@ -13,7 +13,6 @@ Accepted (amended 2026-08-13 — the execution layer this ADR scopes itself to n
 - The agent execution layer's orchestrator (`.claude/workflows/pair-implement-batch.js`, ADL 2026-07-11-agent-execution-layer) consumes machine return-value schemas (review verdicts, severities, finding fields) that must mirror the KB markdown templates (`code-review-template.md`, `pr-template.md`, ...). Hand-rolled schemas drifted from the templates (verdict vocabulary 2-vs-4, severity sets); the interim fix loosened the schemas to free strings.
 - The team authors only human-friendly markdown — no JSON authoring should be required to keep the machine contract in sync.
 - Constraint: the Workflow sandbox has **no filesystem access** — the orchestrator script cannot read or hash a template at runtime; any file work must happen inside a spawned agent.
-- Emerged from the 2026-07-11 orchestrator dogfood (story #292, epic #206).
 
 ## Options Considered
 
@@ -43,14 +42,13 @@ Option 3. Additional calls within it:
 - **Control flow stays value-agnostic**: the orchestrator converges on `actionable.length === 0` + `nonActionable`, never on specific verdict/severity strings. Enum-locking lives only in the generated schema (safe, because it regenerates with the template); the fallback skeleton stays loose.
 - **Orchestration-only fields** (`needsHumanDecision`, `nonActionable`) have no template counterpart and are preserved byte-identical from the skeleton — the generator only tightens template-mirroring fields.
 - **Reviewer prompt vocabulary** (severities, verdict options) is threaded from the generated contract, with the current KB wording as fallback.
-- **Amended by #219** — **anything a consumer must KNOW about the vocabulary is a stated contract term, never a property of how the JSON happens to be written.** `vocabulary.severities` is a SET, not a ranking: its order is whatever the generator extracted from an arbitrary template (a template documenting its levels ascending, or an alphabetical extraction, is as legitimate as pair's descending one). Relative severity is therefore carried by an explicit `severityRanks` map (one unique integer per severity, higher = more severe), required and validated by `ensure-contract.mjs`, asked for by name in the generator prompt, and read by the consumer instead of any positional inference. Measured cost of the alternative, twice in one review: a merge-blocking floor inverted, and a `Blocker` "auth bypass" converged `ready-for-merge` as "below the floor" — silently, and frozen in the hash-cache until the template changed. Corollary: when the term is absent or ambiguous the consumer REFUSES the decision that depends on it (a `severityFloor` throws, naming the contract) rather than guessing.
+- **Contract terms (amended by #219)** — **anything a consumer must KNOW about the vocabulary is a stated contract term, never a property of how the JSON happens to be written.** `vocabulary.severities` is a SET, not a ranking: its order is whatever the generator extracted from an arbitrary template (a template documenting its levels ascending, or an alphabetical extraction, is as legitimate as pair's descending one). Relative severity is therefore carried by an explicit `severityRanks` map (one unique integer per severity, higher = more severe), required and validated by `ensure-contract.mjs`, asked for by name in the generator prompt, and read by the consumer instead of any positional inference. Inferring rank from order inverted a merge-blocking floor and was frozen in the hash cache until the template changed. Corollary: when the term is absent or ambiguous the consumer REFUSES the decision that depends on it (a `severityFloor` throws, naming the contract) rather than guessing.
 
 ## Consequences
 
 ### Benefits
 
 - Editing a KB template can no longer drift the workflow: the hash mismatch forces regeneration, and the vocabulary the agents see always comes from the template.
-- The team keeps authoring only markdown; no JSON maintenance, no parser maintenance.
 - Pattern reusable for any template a workflow consumes; adding one = one entry in `CONTRACT_SPECS` (documented in `pair-implement-batch.js` for `pr-template.md`).
 - The run degrades gracefully (loose fallback + reported `fallback-loose` status) instead of failing.
 
@@ -63,10 +61,8 @@ Option 3. Additional calls within it:
 ## Adoption Impact
 
 - No adoption file changes: the execution layer is opt-in, lives under `.claude/`, and is not part of the shipped dataset/KB.
-  **Amended by #219** (`decision-log/2026-08-13-the-agent-execution-layer-ships.md`): the layer — the workflows AND the agent
-  definitions they dispatch to, this generator included — now ships in the dataset and installs into every adopter's `.claude/`.
-  The paths in this record were renamed by that story: `contracts/` → `pair-contracts/`, `implement-batch.js` →
-  `pair-implement-batch.js`, `contract-generator.md` → `pair-contract-generator.md`; the citations above are updated in place.
+  **Amended by #219** (`decision-log/2026-08-13-the-agent-execution-layer-ships.md`): the layer (workflows and the agent
+  definitions they dispatch to, this generator included) now ships in the dataset and installs into every adopter's `.claude/`.
 - New components: `.claude/agents/pair-contract-generator.md`, `.claude/workflows/pair-contracts/ensure-contract.mjs` (+ tests), phase 0 in `.claude/workflows/pair-implement-batch.js`.
 
 ## Related Changes

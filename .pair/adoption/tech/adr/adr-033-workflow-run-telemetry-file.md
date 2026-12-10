@@ -2,11 +2,11 @@
 
 ## Status
 
-Accepted. Amended on 2026-12-05 for [#797](https://github.com/foomakers/pair/issues/797).
+Accepted (amended 2026-12-05 — retained telemetry ledger, [#797](https://github.com/foomakers/pair/issues/797))
 
 ## Date
 
-2026-11-21
+2026-11-21 (amended 2026-12-05)
 
 ## Context
 
@@ -21,10 +21,10 @@ Accepted. Amended on 2026-12-05 for [#797](https://github.com/foomakers/pair/iss
 2. One `telemetry.jsonl` per run, in the run directory, with its own versioned shape — chosen.
 3. Both: per-run file and a copy in the shared file — two writers to keep equal.
 
-## Initial decision
+## Decision
 
 - A workflow run with telemetry on writes `telemetry.jsonl` in its run directory. Two record types: `step` (one per execution of a step) and `run` (one closing record, the last line).
-- Every record carries a schema number. The initial schema was `1`. Incompatible changes raise the number. The analysis script refuses schema numbers it cannot read. [ADR-037](adr-037-workflow-escalation.md) records the later additive fields in schema `2`.
+- Every record carries a schema number; incompatible changes raise it. The analysis script refuses schema numbers it cannot read. [ADR-037](adr-037-workflow-escalation.md) records the later additive fields in schema `2`.
 - The format is independent of ADR-029: no shared keys are required, no record is written to `.pair/working/telemetry/records.jsonl`. ADR-029 stays in force for the delivery cycle only, until #700 removes it.
 - A card's history across runs is a read concern: the analysis script (`pair-capability-analyze-workflow-runs`) reads the run directories it is given. A restarted run starts an empty file; the archived run keeps its own.
 - Tokens hold `read`, `cached`, `written`, each with `source` `measured`, `estimated` or `unknown`. Sums never count `unknown` as zero.

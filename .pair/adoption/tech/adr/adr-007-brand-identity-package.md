@@ -37,9 +37,6 @@ Implement the pair brand identity as an importable monorepo package (`@pair/bran
 
 **Selected Approach (Monorepo Package):**
 
-- ✅ Importable by all monorepo apps (website, future docs, future dashboards)
-- ✅ Type-safe design tokens (TypeScript constants exported)
-- ✅ Single source of truth for brand
 - ✅ Zero publishing overhead — consumed via workspace protocol
 - ✅ Co-located with consumers — refactor brand and website in parallel
 
@@ -87,6 +84,5 @@ Implement the pair brand identity as an importable monorepo package (`@pair/bran
 ## References
 
 - Story: #120 (Brand Identity)
-- Tasks: T-3 (package scaffold), T-4 (tokens), T-5 (Logo), T-6 (UI primitives), T-7 (OG image), T-8 (BRAND.md)
 - Dependent stories: S2 #121 (website scaffold), S3 #122 (landing page)
 - Brand Guide PDFs: attached to #120

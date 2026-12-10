@@ -30,8 +30,7 @@ Accepted
   internally for a pull request. This reproducible verification (both the leak-found and
   allowlisted-pass cases, with real exit codes) lives in
   `packages/knowledge-hub/dataset/.pair/knowledge/guidelines/quality-assurance/security/secret-scanning.md`
-  (§ Verification) — the original draft of that section used the un-scoped invocation and its second
-  assertion ("no leaks found · exit: 0") did not actually hold; it was corrected as part of this story.
+  (§ Verification).
 
 ## Options Considered
 
@@ -83,16 +82,11 @@ skill re-implements the other's surface.
 
 ### Benefits
 
-- R6.5's "no LLM involved" guarantee is structurally true, not just claimed in prose — the scanner
-  runs deterministically and the required-check mechanism blocks the build on any nonzero exit, with
-  no model in that path.
 - No duplicated secret-detection logic between a skill and a CI tool — one mechanism, one place
   (`secret-scanning.md`) documenting it.
 - The allowlist mechanism (`.gitleaks.toml`) is the single, auditable place false positives get
   resolved — reviewed like any other PR change, never a silent per-run flag that could mask a real
   leak.
-- Consistent with the existing D24 anti-complexity precedent (ADR-012): a mechanical check does not
-  become a skill/process step just because a nearby skill exists that could plausibly absorb it.
 
 ### Trade-offs and Limitations
 
@@ -104,35 +98,8 @@ skill re-implements the other's surface.
 - The protection is opt-in per project: a project that never runs `/pair-capability-setup-gates` (or
   wires the job manually) has no secret-scanning gate at all — `assess-security`'s audit mode can only
   report this gap, not close it.
-- **Update (2026-07-18): this repository's own CI (`.github/workflows/ci.yml`) is now wired to the
-  `secret-scan` job — running the gitleaks BINARY directly, not `gitleaks-action@v2`.** The first
-  attempt used the Action and failed on every run in ~5s: `gitleaks-action@v2` requires a
-  `GITLEAKS_LICENSE` for **org-owned** repos (`foomakers` is an org), so it errored
-  ("License key is required") before scanning anything — a red-but-meaningless job. Corrected to invoke
-  the MIT-licensed `gitleaks` binary in a `run:` step (pinned 8.30.1), which has no org-license gate.
-  The KB template (`secret-scanning.md`) documents both forms — Option A (Action + `GITLEAKS_LICENSE`,
-  matching `github-actions-implementation.md`) and Option B (binary, no license) — so adopters on orgs
-  aren't handed a job that fails before scanning. The worked example
-  (`AWS_SECRET_ACCESS_KEY=AKIAABCDEFGHIJKLMNOP`) is a secret-shaped string a full-history scan flags —
-  resolved with a root `.gitleaks.toml` allowlisting the exact literal string (plus two unrelated
-  pre-existing placeholder tokens found during the same pass in
-  `observability/structured-logging/sensitive-data-protection.md`: `usr_abc123def456`,
-  `sess_xyz789uvw012`) via precise regexes, not a broad pattern or a path-level exemption — a
-  genuinely different secret in the same files still trips the scan (verified: changing one character
-  of the allowlisted string is caught). Full-history scan verified clean
-  (`gitleaks detect --source . --config .gitleaks.toml`, 283 commits, 0 leaks); the binary CI job is
-  verified green in a live CI run before this claim.
-- **The `secret-scanning.md` Verification section remains a documented, manually-reproduced check, not
-  a committed automated fixture test** (raised in PR #341 review) — this is unaffected by the CI wiring
-  above, which runs the real scanner against the real repo, not a fixture harness. An automated fixture
-  version would still need to scaffold a throwaway git repo, shell out to the `gitleaks` binary, and
-  assert on its exit code — exactly the kind of script/CLI end-to-end behavior
-  [2026-07-13-gate-tooling-code-in-tested-modules.md](../../decision-log/2026-07-13-gate-tooling-code-in-tested-modules.md)
-  routes to a smoke test rather than a vitest unit test. The claim is still falsifiable: the exact
-  commands are in the guideline, reproducible with any gitleaks 8.x install, and were independently
-  re-run (not just read) during this story and its review, and again during this update. If a project
-  wants this gated for real, the natural home is that project's own `scripts/smoke-tests/` — tracked as
-  a candidate follow-up, not a gap in this story's DoD.
+- **This repository's own CI (`.github/workflows/ci.yml`, wired 2026-07-18) runs the `secret-scan` job with the gitleaks BINARY (pinned 8.30.1), not `gitleaks-action@v2`**: the Action requires a `GITLEAKS_LICENSE` for org-owned repos (`foomakers` is an org) and errors before scanning. The KB template (`secret-scanning.md`) documents both forms (Option A Action + `GITLEAKS_LICENSE`, matching `github-actions-implementation.md`; Option B binary, no license). The repo's root `.gitleaks.toml` allowlists exact literals via precise regexes (the worked example `AWS_SECRET_ACCESS_KEY=AKIAABCDEFGHIJKLMNOP`, `usr_abc123def456`, `sess_xyz789uvw012` in `observability/structured-logging/sensitive-data-protection.md`), never a broad pattern or path exemption, so a different secret in the same files still trips the scan.
+- **The `secret-scanning.md` Verification section is a documented, manually-reproduced check, not an automated fixture test.** An automated version would scaffold a throwaway git repo and assert on the `gitleaks` exit code, the kind of script/CLI end-to-end behavior [2026-07-13-gate-tooling-code-in-tested-modules.md](../../decision-log/2026-07-13-gate-tooling-code-in-tested-modules.md) routes to a smoke test. The claim stays falsifiable (exact commands in the guideline, reproducible with any gitleaks 8.x). If a project wants it gated, the home is its own `scripts/smoke-tests/`; tracked as a candidate follow-up.
 
 ## Adoption Impact
 
@@ -143,8 +110,7 @@ skill re-implements the other's surface.
   `secret-scanning.md`), Step 3 (proposes the required CI gate), Step 4 (writes the job +
   `.gitleaks.toml`), Notes (documents the D24 boundary).
 - `.claude/skills/pair-process-review/SKILL.md` + dataset mirror — new Step 2.4 composing
-  `assess-security` with `$mode: review`; unrelated to this ADR's own boundary but the caller that
-  makes `assess-security`'s judgment-call findings visible per PR.
+  `assess-security` with `$mode: review`; the caller that makes `assess-security`'s findings visible per PR.
 - `packages/knowledge-hub/dataset/.pair/knowledge/guidelines/quality-assurance/security/secret-scanning.md`
   (new) — the CI job template, allowlist mechanism, fail-closed requirement, and the corrected,
   reproducible verification this ADR's Context section cites.
