@@ -5,9 +5,9 @@ description: Start or resume a YAML workflow from a coding session.
 
 ## Steps
 
-In a coding session with subagents, open a workflow on a card with `/pair-workflow-run quick --card 627`. Add `--config <name-or-file>` to select a configuration for a fresh run. The skill shows the workflow, card, configuration, step list, and run ID before execution.
+In a coding session with subagents, open a workflow on a card with `/pair-workflow-run quick --card 627`. Add `--config <name-or-file>` to select a configuration for a fresh run. The skill shows the workflow, card, configuration, step list, and run ID before execution. For an epic, `/pair-workflow-run delivery --root <epic>` runs `pair-cli run delivery --root <epic>`, which owns selection, scheduling and approvals ([Deliver multiple cards](/docs/guides/deliver-many-cards)).
 
-An ordinary step runs in its own subagent in the card worktree. A step with `interactive: true` runs in the current conversation and can ask for input. Pair executes gates and merge steps through the configured host. When an approval step parks, check its question, PR, and head before replying `approve` or `reject:<note>`. Pair checks the authenticated code-host identity and binds the answer to that PR head.
+An ordinary step runs in its own subagent in the card worktree. A step with `interactive: true` runs in the current conversation and can ask for input; so do `brainstorm` steps and `refine-story` steps without `mode: autonomous`. Pair executes gates and merge steps through the configured host. When an approval step parks, check its question, PR, and head before replying `approve` or `reject:<note>`. Pair checks the authenticated code-host identity and binds the answer to that PR head.
 
 ### Resume a run
 
@@ -19,7 +19,7 @@ The session reports a warning when a step declares `timeout-minutes` or `retries
 
 ### Run in Claude's Workflow tool
 
-In Claude Code, the Workflow tool runs any workflow with the generic script `pair-workflow-run` (args: `{"workflow": "<name>", "cards": ["627"], "parallel": 2}`). A small Bash relay agent runs the shared workflow script for `start`, `next`, `record` and `stop`; one agent per ready step is labelled `#<card> <step-id>`. Omitted `parallel` reads `## Max Parallelism` from the `policyText` you pass (the verbatim adoption file), else 1. Interactive steps, pending approvals and steps for another engine park the card and print the `pair-cli run` or session command to resume. The run resumes from the same state as `pair-cli run` and the session skill, and each executed step records host `claude-workflow`.
+In Claude Code, the Workflow tool runs any workflow with the generic script `pair-workflow-run` (args: `{"workflow": "<name>", "cards": ["627"], "parallel": 2}`, optional `"config": "<name>"`). A small Bash relay agent runs the shared workflow script for `start`, `next`, `record` and `stop`; one agent per ready step is labelled `#<card> <step-id>`. Omitted `parallel` reads `## Max Parallelism` from the `policyText` you pass (the verbatim adoption file), else 1. Interactive steps, pending approvals and steps for another engine park the card and print the `pair-cli run` or session command to resume. The run resumes from the same state as `pair-cli run` and the session skill, and each executed step records host `claude-workflow`.
 
 ## Verify
 

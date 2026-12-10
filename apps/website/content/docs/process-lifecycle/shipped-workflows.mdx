@@ -1,23 +1,48 @@
 ---
 title: Delivery and full workflows
-description: Run the shipped delivery and full workflows on a card.
+description: Run the shipped delivery and full workflows on a card, and see every workflow pair ships.
 ---
 
-`delivery` takes a Ready card through implementation, review and one-pass fixes, checks, approval and merge:
+`delivery` takes a Ready card through implementation, review and fixes, checks, approval and merge:
 
 ```bash
 pair-cli run delivery --card 123 --telemetry
 ```
 
-The review loop allows three rounds. A blocking review triggers a fix; a clean review advances to the checks. The checks include the PR gate, CI and the reviewed head. Approval precedes merge. A failure or a decision that needs a person stops the run; resume it after resolving the cause.
+| Step | What it does |
+| --- | --- |
+| `implement` | `/pair-process-implement` opens the PR; the PR gates (`target:pr`) run after it. |
+| `rounds` | A loop of `review`, then `fix`, until a review returns `ok`, at most three rounds. A review that requests changes continues to the fix. At the limit the run parks; `--more-rounds <n>` grants more rounds. |
+| `checks` | A host gate: the PR gates, `ci-green` (required CI on the PR head), `head-unchanged` (the head is the reviewed head) and `base-current` (whether repository policy requires updating the base). |
+| `align` | Runs only when the base must be updated. `/pair-capability-align-pr` updates the PR branch; a new head goes back to `rounds`, an unchanged one back to `checks`. After three returns the run fails. |
+| `approve` | Parks with the question `Merge this PR?` and posts the PR number and head on the card. |
+| `merge` | Squash-merges only when the reviewed, gated and approved heads equal the PR head, then closes the card (Done). |
 
-`full` expands the shipped `refinement` and `delivery` workflows into one run for a Draft card:
+Answer a parked approval with `pair-cli run delivery --card 123 --approve 123` or `--card 123 --reject "<reason>"`, with a native PR review on that head, or with a card comment `/approve #<pr> <sha>`. A failure or a decision that needs a person stops the run; resume it after resolving the cause.
+
+`full` includes the shipped `refinement` and `delivery` workflows (`uses:`) into one run for a Draft card:
 
 ```bash
 pair-cli run full --card 123 --telemetry
 ```
 
 The refinement may park for a product decision. Delivery starts after refinement completes. Run `pair-cli run --help` for selection and resume options.
+
+## Every shipped workflow
+
+A project file with the same name under `.pair/adoption/tech/workflows/` replaces the shipped one.
+
+| Workflow | Selects by default | Steps |
+| --- | --- | --- |
+| `quick` | the cards you name | implement, review, fix only when the review requests changes, PR gate |
+| `delivery` | Ready cards, by priority then number | as above |
+| `full` | Draft cards | `refinement`, then `delivery` |
+| `refinement` | Draft cards, by priority then number | refine, classify, task breakdown ([Analysis and refinement workflow](/docs/process-lifecycle/refinement-workflow)) |
+| `discovery` | the root card you name (`--card`) | brainstorm on the root (interactive), then `refinement` on each Draft story it produced |
+| `fix-tdd` | included by a fix step (`uses: fix-tdd`) | write a failing test per behavioural finding, check it fails before the fix, fix, then a `seal-check` gate fails if a sealed test changed |
+| `review-with-providers` | the cards you name | implement, review with the `team-review` provider map |
+| `review-and-gate-with-providers` | the cards you name | the same, then the PR gates |
+| `supervisor` | named by a workflow's `supervisor.uses` | diagnoses an interrupted run through host-validated directives |
 
 ## Review and fix an existing PR
 
@@ -32,11 +57,12 @@ aliases:
 steps:
   implement:
     kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
   rounds:
     kind: loop
     until: review
     max: 3
-    on-max: escalate
+    escalate: { exhausted: stop }
     steps:
       review:
         kind: review
@@ -46,4 +72,26 @@ steps:
         escalate: { failed: stop, blocked: stop, needs-decision: stop }
 ```
 
-**Next:** [Workflow configuration](/docs/reference/configuration) for the grammar and available kinds.
+## Building blocks
+
+A workflow is a YAML file of typed steps; `pair-cli workflow validate <name-or-file>` checks it without launching anything.
+
+| Key | Effect |
+| --- | --- |
+| `kind` | `implement`, `review`, `fix`, `generic`, `gate`, `approval`, `merge`, `refine-story`, `plan-tasks`, `classify`, `brainstorm`, `loop`, or a project kind from `.pair/adoption/tech/kinds/<name>.yaml`. `gate`, `approval` and `merge` run in the host, with no agent. |
+| `skill`, `args` | The skill the step runs, including a repository, user or plugin skill, and its text arguments. Required for `generic`. |
+| `uses` | Includes another workflow in place of the step, up to three levels deep. |
+| `when` | Runs the step only when the card matches (`has`, `lacks`, `status`, `assignee`) or an earlier output matches (`output: review.verdict`, `is: [changes-requested]`); otherwise the step is `skipped`. |
+| `needs` | The earlier steps this one waits for (default: the previous step). Steps with no `needs` between them run at once; only `review` and `approval` steps without `gates` may overlap. |
+| `gates` | Registry keys, `target:<name>` or `command:<shell line>` the host runs after the step ends `ok`; a red one fails the step. |
+| `escalate`, `on-failed` | `stop` or `continue` per outcome (`failed`, `blocked`, `needs-decision`, and `exhausted` for a loop); the long form `{ do, comment }` also comments on the card. |
+| `context` | What an agent step starts from: `fresh` (structured inputs only, the default for review), `handoff` (adds the previous step's handoff note, the default for other agent kinds) or `resume` (continues the previous agent session when the engine can; otherwise falls back to `handoff`). |
+| `prompt`, `prompt-at` | Literal instructions for an agent step, up to 300 words, placed `before`, `with` or `after` (default) the skill invocation. |
+| `timeout-minutes`, `retries` | Agent process time cap, and extra attempts after a process fault (timeout, crash, missing or invalid result). Enforced by `pair-cli run` only. |
+| `interactive` | Runs the step in the session conversation; a headless run parks there. |
+| `each: cards` | Runs the step once per card an earlier step produced. |
+| `supervisor` | Top level: `{ uses: supervisor, mode: on-demand or watch, on: [...] }` runs a supervisor workflow on `blocked`, `needs-decision`, `failed`, `exhausted` or `stall` before escalation (`on-demand`), or for the whole run (`watch`). The supervisor can retry, wait, park, kill or ask a human; it can never approve, merge or skip review, gates or approval. |
+
+The full grammar and the step kinds are in the knowledge base: `.pair/knowledge/guidelines/collaboration/automation/workflow-grammar.md` and `workflow-kinds.md`.
+
+**Next:** [Create a workflow](/docs/guides/create-workflow), then [Workflow configurations](/docs/reference/configuration#named-yaml-workflow-configurations) for engines, models and effort per step.
