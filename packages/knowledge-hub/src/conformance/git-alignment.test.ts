@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -423,5 +431,30 @@ exec '${realGit}' "$@"
     const f = fixture()
     expect(align(f, { remote: f.remote }).status).toBe('updated')
     expect(remoteHead(f)).toBe(git(f.work, 'rev-parse', 'HEAD'))
+  })
+})
+
+// #629: spawnSync kills a git child whose output passes its maxBuffer (1 MiB by default).
+describe('git spawn limits (#629)', () => {
+  it('aligns a worktree whose ignored-file listing exceeds 1 MiB', () => {
+    const f = fixture()
+    appendFileSync(join(f.work, '.git/info/exclude'), 'ignored/\n')
+    const dir = join(f.work, 'ignored', ...Array.from({ length: 3 }, () => 'd'.repeat(200)))
+    mkdirSync(dir, { recursive: true })
+    // 1400 paths of about 810 bytes each: a listing of about 1.13 MiB.
+    for (let i = 0; i < 1400; i++) writeFileSync(join(dir, String(i).padStart(200, '0')), '')
+    const result = align(f)
+    expect(result.status, result.reason).toBe('updated')
+    expect(remoteHead(f)).toBe(result.newHead)
+  })
+
+  it('names the spawn error when git cannot run', () => {
+    const f = fixture()
+    const bin = join(f.work, '..', 'bin')
+    mkdirSync(bin)
+    symlinkSync(process.execPath, join(bin, 'node'))
+    const result = align(f, { remote: f.remote }, { PATH: bin })
+    expect(result.status).toBe('error')
+    expect(result.reason).toContain('ENOENT')
   })
 })
