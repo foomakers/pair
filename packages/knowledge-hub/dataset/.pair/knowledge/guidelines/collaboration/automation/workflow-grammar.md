@@ -77,6 +77,16 @@ Preflight reads and pins the configured prompts before review starts. An
 omitted stage leaves that boundary in the provider's native shape, which
 preflight checks against the slot contract.
 
+A `resultPrompt` on `review.assess-coupling` must return one finding per line
+in the form below. Review rejects any other line, and any finding whose
+integration has no changed endpoint in the reviewed diff. Without a
+`resultPrompt`, findings stay native Markdown, checked against the slot
+contract only.
+
+```text
+- **<critical|significant|tolerable>** `<path>` ↔ `<path>` · strength <intrusive|functional|model|contract> · distance <low|moderate|high> · volatility <low|medium|high>[ (estimated)] — <reason>
+```
+
 The [mapped coupling example](../../../../adoption/tech/capability-providers/mapped-coupling.yaml)
 selects `fixture-review-coupling` and uses these declarations.
 

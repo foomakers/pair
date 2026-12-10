@@ -509,7 +509,7 @@ const contracts = {
     failure: 'stop',
     validateOutputs(binding, outputs, context) {
       validateCouplingOutputs(binding, outputs)
-      if (binding.prompts?.request || binding.prompts?.result) {
+      if (binding.prompts?.result) {
         validateMappedCouplingFindings(binding, outputs.findings, context?.coupling)
       }
     },
