@@ -1,13 +1,15 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { fileSystemService } from '@pair/content-ops'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 
 const adoption = join(__dirname, '../../../../.pair/adoption')
-const read = (file: string) => readFileSync(join(adoption, file), 'utf8')
+const read = (file: string) => fileSystemService.readFileSync(join(adoption, file))
 const definitions = (dir: string) =>
-  readdirSync(join(adoption, dir)).filter(
-    file => file.endsWith('.md') && file !== 'README.md' && !file.endsWith('.context.md'),
-  )
+  fileSystemService
+    .readdirSync(join(adoption, dir))
+    .filter(entry => entry.isFile())
+    .map(entry => entry.name)
+    .filter(file => file.endsWith('.md') && file !== 'README.md' && !file.endsWith('.context.md'))
 function section(doc: string, heading: string) {
   const match = doc.split(`## ${heading}\n`)[1]
   if (!match) throw new Error(`Missing section: ${heading}`)
