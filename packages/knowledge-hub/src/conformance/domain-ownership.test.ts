@@ -86,9 +86,10 @@ function checkMappedOwners(map: string) {
     for (const row of rows) {
       const cells = row.split('|')
       const term = cells[1]!.trim()
+      const subdomain = cells[cells.length - 2]!.trim()
+      if (term === 'Decision record') expect(subdomain, term).toBe('Adoption & Guidelines')
       const owner = terms.find(entry => entry.term === term && !entry.borrowed)
       if (!owner) continue
-      const subdomain = cells[cells.length - 2]!.trim()
       expect(coverage.find(entry => entry.title === subdomain)?.name, term).toBe(owner.name)
     }
   }
