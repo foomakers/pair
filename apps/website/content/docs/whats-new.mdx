@@ -11,7 +11,7 @@ Changes since v0.5.2.
 
 1. **Every run is a YAML workflow you can read and edit.** `pair-cli run <workflow> --card <id>` runs a workflow file one step at a time in the card's worktree; leave the name out when `defaultWorkflow` is set in `pair.config.json`. [Create a workflow](/docs/guides/create-workflow)
 
-2. **The old delivery cycle is gone.** `pair-cli run --card <id>` without a workflow, `workflowProfiles` and the flags `--preset`, `--until`, `--prepare`, `--merge`, `--rounds`, `--pr`, `--card-tags`, `--profile` and `--workflow-config` are removed; passing one prints what replaces it. Use a named workflow and a configuration selected with `--config`. [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6)
+2. **The old delivery cycle is gone.** `pair-cli run --card <id>` starts or resumes the configured default workflow or, if no default is set, a matching mapped workflow. The CLI ignores the legacy `workflowProfiles` key. The flags `--preset`, `--until`, `--prepare`, `--merge`, `--rounds`, `--pr`, `--card-tags`, `--profile` and `--workflow-config` are removed; passing one prints what replaces it. Use a named workflow and a configuration selected with `--config`. [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6)
 
 3. **Nine workflows ship ready to run.** `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` and two provider-map examples land in `.pair/adoption/tech/workflows/`; override, extend or remove any of them. [Shipped workflows](/docs/process-lifecycle/shipped-workflows)
 
