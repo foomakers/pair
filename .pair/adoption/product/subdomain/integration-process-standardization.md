@@ -3,12 +3,12 @@
 > Classification: **Supporting**
 
 **Business Purpose:**
-Connect with external tools (e.g., code assistants, project management platforms) and standardize team processes for consistent operations.
+Connect with external tools (e.g., code assistants, project management platforms) and standardize the interfaces through which Pair installs, serves and exchanges content.
 
 **Key Capabilities:**
 
 - Integrate with third-party tools and platforms
-- Define and enforce process standards
+- Package and distribute authored workflows and KB content
 - Support interoperability and data exchange
 
 **Strategic Importance:**
@@ -18,7 +18,7 @@ Facilitates smooth operations and scalability, but is not the main source of com
 Medium complexity; involves technical integration and process management.
 
 **Data Ownership:**
-Integration configurations, process standards, interoperability logs.
+Integration configurations, release artifacts, cache metadata and interoperability logs.
 
 **Dependencies:**
 

@@ -6,18 +6,21 @@ Dispatcher + index + core for this project's domain model. The unit is the **sub
 
 This is Pair's own map — the framework dogfooding the mechanism it ships. Its ubiquitous language is **derived from Pair's domain sources**: the [PRD](PRD.md) and the [subdomain catalog](subdomain/README.md) (business purpose, capabilities, data ownership). It is grown **lazily**, one term at a time as sessions touch it — not front-loaded as an exhaustive checklist. The way-of-working *mechanics* (states, checkpoints, phases, risk tiers) are the implementation vocabulary of the **Collaborative Workflow** subdomain and live in its own context file, not here.
 
+Attribution follows the changed responsibility. The [ownership decision](../decision-log/2026-12-11-domain-ownership.md) covers generation, orchestration, standards and distribution.
+
 ## Subdomain Index
 
-| Subdomain | Classification | Own Context | Volatility |
-| --- | --- | --- | --- |
-| [Collaborative Workflow](subdomain/collaborative-workflow.md) | Core | [Yes](subdomain/collaborative-workflow.context.md) | |
-| [Code & Documentation Generation](subdomain/code-documentation-generation.md) | Core | No | |
-| [Adoption & Guidelines](subdomain/adoption-guidelines.md) | Supporting | No | |
-| [How-To Knowledge](subdomain/how-to-knowledge.md) | Supporting | No | |
-| [Integration & Process Standardization](subdomain/integration-process-standardization.md) | Supporting | No | |
-| [Development Tooling Standards](subdomain/development-tooling-standards.md) | Generic | No | Low |
+| Subdomain | Classification | Own Context | Volatility | Owning bounded context |
+| --- | --- | --- | --- | --- |
+| [Collaborative Workflow](subdomain/collaborative-workflow.md) | Core | [Yes](subdomain/collaborative-workflow.context.md) | | [Development Collaboration](../tech/boundedcontext/development-collaboration.md) |
+| [Code & Documentation Generation](subdomain/code-documentation-generation.md) | Core | No | | [Development Collaboration](../tech/boundedcontext/development-collaboration.md) |
+| [Adoption & Guidelines](subdomain/adoption-guidelines.md) | Supporting | No | | [Knowledge & Standards](../tech/boundedcontext/knowledge-standards.md) |
+| [How-To Knowledge](subdomain/how-to-knowledge.md) | Supporting | No | | [Knowledge & Standards](../tech/boundedcontext/knowledge-standards.md) |
+| [Integration & Process Standardization](subdomain/integration-process-standardization.md) | Supporting | No | | [Integration & Process Standardization](../tech/boundedcontext/integration-process-standardization.md) |
+| [Development Tooling Standards](subdomain/development-tooling-standards.md) | Generic | No | Low | [Knowledge & Standards](../tech/boundedcontext/knowledge-standards.md) |
 
 - **Classification** and **Volatility** mirror the subdomain catalog (`subdomain/<slug>.md`) — one column each here, never invented in the map. Volatility is empty for entries whose catalog file carries no rating yet; Development Tooling Standards is the first to carry one (Low, per its Generic classification default).
+- **Owning bounded context** identifies the semantic owner. The [bounded context catalog](../tech/boundedcontext/README.md) describes the responsibilities and vocabulary of each owner.
 - **Own Context** is "Yes" for Collaborative Workflow: its glossary and entities (the way-of-working mechanics) outgrew the shared file and split to the co-located [`collaborative-workflow.context.md`](subdomain/collaborative-workflow.context.md) (see the [Subdomain Context Template](../../knowledge/guidelines/collaboration/templates/subdomain-context-template.md)).
 
 ## Glossary
@@ -42,6 +45,8 @@ Domain entities and aggregates, one row per entity. Same rule as Glossary — en
 
 | Entity | Description | Subdomain |
 | --- | --- | --- |
+| Decision record | Durable ADR (architecture), ADL (project practice) or DDR (domain rule), referenced by the workflows that validate a proposed change. | Adoption & Guidelines |
+| Context map | Current domain vocabulary, ownership and invariants, maintained when discovery or refinement changes the model. | Adoption & Guidelines |
 | Guideline document | A single KB entry: a decision point with its options and rationale, the unit adoptions link to. Data owner: the KB. | Adoption & Guidelines |
 | Adoption file | The persisted record of an adopted practice/tool/process — the project's delta over KB defaults. Data owner: adoption records, validation logs. | Adoption & Guidelines |
 | Integration connector | A configured link to a code assistant or PM tool; standardizes how external processes exchange data/commands with Pair. | Integration & Process Standardization |

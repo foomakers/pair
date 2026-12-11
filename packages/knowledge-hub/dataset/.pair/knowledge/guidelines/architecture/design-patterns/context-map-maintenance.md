@@ -52,7 +52,7 @@ The map starts as a single file. Splitting is **lazy and human-approved — neve
 
 Any skill that touches domain scope (brainstorm's domain step, refine-story's requirements analysis) should, when it reaches that step:
 
-1. **Load**: read `context-map.md` if present. For any subdomain the current work touches whose index row shows an own Context File, also read that `subdomain/<slug>.context.md`.
+1. **Load**: read `context-map.md` if present. For any subdomain the current work touches whose index row shows an own Context File, also read that `subdomain/<slug>.context.md`. Where the map names an owning bounded context, check its coverage and data ownership against the responsibility being changed. A consumer that reads a term cites its owner. Flag a disagreement between the index and the definition during refinement.
 2. **Check**: compare the proposed feature, term, or rule against the loaded Glossary, Entities, and Common Rules and Invariants (root map plus any loaded subdomain file).
 3. **Flag on conflict**: if the proposal contradicts a registered rule or redefines a term, stop and surface it explicitly — cite the conflicting rule (and the DDR that formalizes it, when one exists) — and ask the human to resolve before proceeding. Do not silently override a registered rule.
 4. **Update inline**: once a new or sharpened term, entity, or rule is approved, write it back to the map (or the owning subdomain's context file) using the [Inline-Maintenance Method](#inline-maintenance-method) above. This is a normal step inside the calling skill, not a separate invocation.

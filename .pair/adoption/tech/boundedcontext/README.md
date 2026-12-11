@@ -18,15 +18,15 @@ With only one team of two people, managing many separate bounded contexts would 
 ### 2. Knowledge & Standards Context
 
 - **Type:** Supporting
-- **Subdomains:** Adoption & Guidelines, How-To Knowledge
-- **Description:** Manages adoption of practices, tools, and processes; defines operational and technical guidelines; captures and applies operational instructions and best practices.
+- **Subdomains:** Adoption & Guidelines, How-To Knowledge, Development Tooling Standards
+- **Description:** Manages adoption of practices, tools, and processes; defines operational and technical guidelines; authors operational instructions and maintains shared tooling configurations and brand standards.
 - [See details](./knowledge-standards.md)
 
 ### 3. Integration & Process Standardization Context
 
 - **Type:** Supporting
 - **Subdomains:** Integration & Process Standardization
-- **Description:** Manages integration logic and process standardization (APIs, external/internal tool connections, automation standards), and packages/distributes the knowledge base (dataset, content distribution, cache) that the knowledge subdomains produce. Absorbs the former Knowledge Base Management context (see DDR `decision-log/2026-07-19-merge-kb-management-into-integration.md`).
+- **Description:** Provides adapters, harness provisioning and release automation, and packages/distributes the knowledge base (dataset, content distribution, cache) that the knowledge subdomains produce. Absorbs the former Knowledge Base Management context (see DDR `decision-log/2026-07-19-merge-kb-management-into-integration.md`).
 - [See details](./integration-process-standardization.md)
 
 ---

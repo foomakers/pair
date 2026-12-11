@@ -1,4 +1,4 @@
-# How To Knowledge (Supporting Subdomain)
+# How-To Knowledge (Supporting Subdomain)
 
 > Classification: **Supporting**
 
