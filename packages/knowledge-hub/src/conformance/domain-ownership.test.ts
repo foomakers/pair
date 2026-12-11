@@ -96,7 +96,10 @@ function checkMappedOwners(map: string) {
 }
 
 function namesBorrowedOwner(definition: string | undefined, owner: string) {
-  return definition?.includes(owner) ?? false
+  const declaration = definition
+    ?.replaceAll('**', '')
+    .match(/\b(?:owned by|borrowed from)\s+([^.,;(]+)/i)
+  return declaration?.[1]?.trim() === owner
 }
 
 // #510 AC3/AC4: vocabulary loans and mapped terms must agree with the sole owner.
