@@ -917,7 +917,7 @@ the round unless it has reached `max`. At the limit it evaluates the observed
 child first, then applies `on-max` before launching any remaining children.
 
 In delivery, the first review provides the baseline. Each following review
-verifies the preceding fix. A maximum of nine reviews allows up to eight fixes.
+verifies the preceding fix. The default loop allows three reviews and up to two fixes before exhaustion.
 Existing run checkpoints retain their frozen workflow.
 
 
