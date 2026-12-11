@@ -111,10 +111,13 @@ it('resolves consumed and mapped terms to their sole owning vocabulary', () => {
 })
 
 // PR824-02: changing only an entity’s subdomain must expose the conflicting owner.
-it('rejects a decision record mapped to the generation subdomain', () => {
-  const map = read('product/context-map.md').replace(
-    /^(\| Decision record \|.*\|) [^|]+\|$/m,
-    '$1 Code & Documentation Generation |',
-  )
-  expect(() => checkMappedOwners(map)).toThrow(/Decision record/)
-})
+it.each(['Code & Documentation Generation', 'Development Tooling Standards'])(
+  'rejects a decision record mapped to %s',
+  subdomain => {
+    const map = read('product/context-map.md').replace(
+      /^(\| Decision record \|.*\|) [^|]+\|$/m,
+      `$1 ${subdomain} |`,
+    )
+    expect(() => checkMappedOwners(map)).toThrow(/Decision record/)
+  },
+)
