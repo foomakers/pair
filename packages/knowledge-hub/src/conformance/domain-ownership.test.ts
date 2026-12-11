@@ -95,6 +95,10 @@ function checkMappedOwners(map: string) {
   }
 }
 
+function namesBorrowedOwner(definition: string | undefined, owner: string) {
+  return definition?.includes(owner) ?? false
+}
+
 // #510 AC3/AC4: vocabulary loans and mapped terms must agree with the sole owner.
 it('resolves consumed and mapped terms to their sole owning vocabulary', () => {
   for (const entry of terms) {
@@ -105,10 +109,17 @@ it('resolves consumed and mapped terms to their sole owning vocabulary', () => {
     ).toHaveLength(1)
     if (entry.borrowed) {
       expect(entry.name).not.toBe(owners[0]!.name)
-      expect(entry.definition, entry.term).toContain(owners[0]!.name)
+      expect(namesBorrowedOwner(entry.definition, owners[0]!.name), entry.term).toBe(true)
     }
   }
   checkMappedOwners(read('product/context-map.md'))
+})
+
+// #510 AC3, PR824-05: consulting the owner's catalog does not declare it as the lender.
+it('rejects a loan from the wrong context even when its definition mentions the owner', () => {
+  const definition =
+    'Borrowed from Integration & Process Standardization. During validation, this context consults the decision catalog maintained by Knowledge & Standards.'
+  expect(namesBorrowedOwner(definition, 'Knowledge & Standards')).toBe(false)
 })
 
 // PR824-02: changing only an entity’s subdomain must expose the conflicting owner.
