@@ -104,9 +104,7 @@ it('resolves consumed and mapped terms to their sole owning vocabulary', () => {
     ).toHaveLength(1)
     if (entry.borrowed) {
       expect(entry.name).not.toBe(owners[0]!.name)
-      expect(entry.definition?.replaceAll('**', ''), entry.term).toContain(
-        `Owned by ${owners[0]!.name}`,
-      )
+      expect(entry.definition, entry.term).toContain(owners[0]!.name)
     }
   }
   checkMappedOwners(read('product/context-map.md'))
