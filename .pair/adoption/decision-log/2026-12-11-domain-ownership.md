@@ -35,6 +35,10 @@ A redesign around CLI, dataset and website would give each deployable a short ow
 
 The distribution decision of [July 19](2026-07-19-merge-kb-management-into-integration.md) continues to own packaging. This decision supersedes its description of Generation as an author of KB knowledge. It extends the [July 25 borrowed-term and dissemination decision](2026-07-25-ul-borrowed-terms-and-docs-site-dissemination-ownership.md) to the remaining disputes. Existing context names and links carry forward.
 
+## Vocabulary migration
+
+The former workflow entity “Decision log” resolves to [Run history](../product/subdomain/collaborative-workflow.context.md#entities) for step outcomes and [Decision record](../product/context-map.md#entities) for durable project decisions. “Workflow profile” and “Model class” describe the earlier delivery cycle. Current runs select a configuration and a concrete model under [ADR-034](../tech/adr/adr-034-workflow-configuration-files.md). For “Cycle hook” and `failed-hook`, see the [original executor decision](2026-09-29-cycle-hooks-one-executor-two-coordinators.md) and its [step-based successor](../tech/adr/adr-036-no-hidden-rules-approvals-and-gates-are-steps.md).
+
 ## Context Map Impact
 
 The map indexes the owner beside the classification. The context files own their terminology and coverage. The scoped workflow glossary distinguishes run history from accepted project decisions. Release and gate tooling retain their package mapping under [ADR-014](../tech/adr/adr-014-tool-package-boundary-by-bounded-context.md). Scoped mapping still follows [ADR-012](../tech/adr/adr-012-map-subdomains-contexts-process-to-capability.md).

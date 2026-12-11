@@ -20,11 +20,11 @@ This context orchestrates the collaboration between developers and AI assistants
 ## Integration Patterns
 
 - Consumes standards and best practices from the Knowledge & Standards Context.
-- Publishes workflow and code generation events to Integration & Process Standardization Context for packaging and distribution.
+- Supplies skill and workflow definitions to Integration & Process Standardization for distribution. A workflow host uses that context’s adapters to interact with external systems.
 
 ## Data Ownership
 
-- Owns workflow definitions, code artifacts, and documentation entities.
+- Collaborative Workflow owns workflow YAML, coordinator state, engine selection and the stage-dispatch contract between interpreter and host. Code & Documentation Generation owns how validated inputs become deliverables and how a session revises them.
 
 ## Team Alignment
 
@@ -35,6 +35,10 @@ This context orchestrates the collaboration between developers and AI assistants
 | Term | Definition |
 | ---- | ---------- |
 | Workflow | Process steps composed by a logic the project can describe: a versioned YAML file of steps, run on a card. Full definition and related terms (step, kind, configuration, run, host) in [collaborative-workflow.context.md](../../product/subdomain/collaborative-workflow.context.md) (#641) |
+| Engine | The agent process selected for a workflow step. The host launches it through the configured harness interface. |
+| Generated artifact | Code or documentation produced from validated requirements and project context. |
+| Agent harness *(consumed)* | Owned by Integration & Process Standardization. The CLI or TUI that runs an AI coding session. |
+| Decision record *(consumed)* | Owned by Knowledge & Standards. A durable project decision consulted during validation. |
 | Skill | An atomic, invocable unit of operational knowledge that an AI assistant executes |
 | Adoption *(consumed)* | A project's committed choice of a practice, tool, or process, recorded as a delta over KB defaults. **Owned by Knowledge & Standards** (subdomain Adoption & Guidelines); workflows and skills here *read* adoptions, they do not define or own them. |
 
