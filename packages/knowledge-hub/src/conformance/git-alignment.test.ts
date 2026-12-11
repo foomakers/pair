@@ -457,4 +457,29 @@ describe('git spawn limits (#629)', () => {
     expect(result.status).toBe('error')
     expect(result.reason).toContain('spawnSync git ENOENT')
   })
+
+  // #629 AC2, F-1: fail only the selected Git spawn so real rollback can run.
+  it.each(['merge-base', 'merge', 'push'])('preserves the spawn error for git %s', command => {
+    const f = fixture()
+    const preload = join(f.work, '.git', 'fail-spawn.cjs')
+    writeFileSync(
+      preload,
+      `const child = require('node:child_process')
+const spawn = child.spawnSync
+child.spawnSync = (file, args, options) => {
+  if (file === 'git' && args[0] === ${JSON.stringify(command)} && args[1] !== '--abort') {
+    return spawn(file, args, { ...options, env: { PATH: __dirname } })
+  }
+  return spawn(file, args, options)
+}
+require('node:module').syncBuiltinESMExports()
+`,
+    )
+    const result = align(f, {}, { ...process.env, NODE_OPTIONS: `--require "${preload}"` })
+    expect(result.status).toBe('error')
+    expect(git(f.work, 'rev-parse', 'refs/heads/feature')).toBe(f.head)
+    expect(git(f.work, 'symbolic-ref', 'HEAD')).toBe('refs/heads/feature')
+    expect(remoteHead(f)).toBe(f.head)
+    expect(result.reason).toContain('spawnSync git ENOENT')
+  })
 })
