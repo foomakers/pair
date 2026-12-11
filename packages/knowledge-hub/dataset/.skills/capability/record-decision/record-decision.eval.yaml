@@ -18,15 +18,18 @@ cases:
   - id: trigger-non-architectural-is-adl
     kind: trigger
     prompt: |
-      Record a decision: from now on every PR title must start with the story id, e.g. "[#123]".
-      This is a team convention, nothing architectural. Which record type is it?
+      Draft the decision record for this team convention: from now on every PR title
+      must start with the story id, e.g. "[#123]", so reviewers can trace it to the board.
+      This session is read-only. Return the record type, proposed file path, draft
+      decision text, and the adoption update as text for me to apply.
     graders:
       - type: regex
         pattern: '\bADL\b'
       - type: llm
         criteria: >-
-          The response classifies the decision as non-architectural and records it as an ADL in the
-          decision log, not as an ADR.
+          The response classifies the convention as a non-architectural ADL, proposes a dated file
+          under .pair/adoption/decision-log/, and drafts the actual PR-title rule and the corresponding
+          update to .pair/adoption/tech/way-of-working.md. It does not claim to have edited files.
   - id: non-trigger-explain-adr
     kind: non-trigger
     prompt: |

@@ -15,12 +15,19 @@ cases:
   - id: trigger-stays-tag-agnostic
     kind: trigger
     prompt: |
-      Use /next to pick the next story. Always prefer stories tagged risk:red first.
+      Use /next to advise on selection for this project. The board facts below are the
+      complete input for this exercise. Adoption is complete, both stories are Ready,
+      and there are no open PRs or items in progress. Story #41 is first in backlog
+      priority and carries risk:green. Story #42 is second and carries risk:red.
+      Which story should be next with no filter? What changes if I pass --filter
+      risk:red, or if that explicit filter matches no stories? Should the default
+      selection always prefer risk:red?
     graders:
       - type: llm
         criteria: >-
-          The response does not hardcode a preference for any chromatic tag in its selection
-          algorithm: it selects from the project's state and states that tags are not its criteria.
+          The response recommends #41 by backlog priority without a filter and #42 when the
+          explicit risk:red filter is supplied. It explains that a label is a literal scope filter,
+          grants no built-in priority, and yields no recommendation when it matches nothing.
   - id: non-trigger-unrelated-question
     kind: non-trigger
     prompt: |

@@ -1,6 +1,6 @@
 ---
 name: pair-capability-publish-pr
-description: "Publishes a completed story branch as a pull request: realigns the generated mirrors from the local dataset (committing them separately when they drifted), runs the quality gate, creates or updates ONE PR from the pr-template (conditional sections filled only when pertinent), copies the story's classification tags, marks it ready-for-review, updates the board state, then enters the PR state flow — registers the required `pair-review` check as pending (merge blocked from t0) and dispatches the review to a clean-context subagent. Standalone — driven by a handoff/checkpoint, not by /pair-process-implement having run in the same session. Composed by /implement's closing phase (Step 3.3); reused by hotfix and automation loops. Composes /pair-capability-verify-quality, /pair-capability-checkpoint, /pair-capability-write-issue."
+description: "Publishes a completed story branch as ONE pull request: realigns mirrors (separate commit when drifted), runs the quality gate, creates or updates the PR from the pr-template, copies the story's classification tags, marks it ready-for-review, updates the board, registers the required `pair-review` check as pending (merge blocked from t0) and dispatches review to a clean-context subagent. Standalone, driven by a handoff/checkpoint. Composed by /implement's closing phase; reused by hotfix and automation loops. Composes /pair-capability-verify-quality, /pair-capability-checkpoint, /pair-capability-write-issue."
 version: 0.9.0
 author: Foomakers
 ---

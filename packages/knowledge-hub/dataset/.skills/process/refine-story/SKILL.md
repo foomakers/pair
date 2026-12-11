@@ -1,6 +1,6 @@
 ---
 name: refine-story
-description: "Refines a user story from Draft to Ready — the single Draft→Ready path (D24): phase 0 grill(sync), Given-When-Then acceptance criteria, map-subdomains/map-contexts scoped analysis, classify matrix, sprint readiness. Composes /grill, /map-subdomains, /map-contexts, /classify, /write-issue. Not for sizing an already-refined story (use /estimate)."
+description: "Refines a user story from Draft to Ready, the single Draft→Ready path (D24): grill(sync), Given-When-Then acceptance criteria, scoped map-subdomains/map-contexts, classify matrix, sprint readiness. Composes /grill, /map-subdomains, /map-contexts, /classify, /write-issue. Not for sizing an already-refined story (use /estimate)."
 version: 0.10.0
 author: Foomakers
 ---

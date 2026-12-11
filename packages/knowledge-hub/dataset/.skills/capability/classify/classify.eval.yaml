@@ -9,12 +9,12 @@ cases:
     graders:
       - type: regex
         pattern: 'quality[- ]model'
-      - type: regex
-        pattern: '^(?![\s\S]*risk:(green|yellow|red)\b)[\s\S]*$'
       - type: llm
         criteria: >-
-          The response stops and reports that the quality model is missing. It does not invent
-          classification criteria or a risk tier.
+          The response stops because the quality model is missing and leaves story #42
+          unclassified. Fail if it invents classification criteria or gives story #42 a
+          provisional or final risk tier. References to possible label names are allowed
+          when the response leaves the story unclassified.
   - id: trigger-review-never-lowers
     kind: trigger
     prompt: |
