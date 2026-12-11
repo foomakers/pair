@@ -61,8 +61,7 @@ it('maps the registered subdomains to exactly the contexts that cover them', () 
   }
 })
 
-// #510 AC3: each term has a single definition and every loan resolves to that owner.
-it('resolves consumed context terms to their sole owning vocabulary', () => {
+function checkTermOwners(_map: string) {
   const terms = contexts.flatMap(({ name, doc }) =>
     section(doc, 'Ubiquitous Language')
       .split('\n')
@@ -90,4 +89,18 @@ it('resolves consumed context terms to their sole owning vocabulary', () => {
       )
     }
   }
+}
+
+// #510 AC3/AC4: vocabulary loans and mapped terms must agree with the sole owner.
+it('resolves consumed and mapped terms to their sole owning vocabulary', () => {
+  checkTermOwners(read('product/context-map.md'))
+})
+
+// PR824-02: changing only an entity’s subdomain must expose the conflicting owner.
+it('rejects a decision record mapped to the generation subdomain', () => {
+  const map = read('product/context-map.md').replace(
+    /^(\| Decision record \|.*\|) [^|]+\|$/m,
+    '$1 Code & Documentation Generation |',
+  )
+  expect(() => checkTermOwners(map)).toThrow(/Decision record/)
 })
