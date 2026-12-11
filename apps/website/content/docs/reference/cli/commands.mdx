@@ -804,7 +804,7 @@ The execution engines are `pi`, `opencode`, `claude`, and `codex`. The `[workflo
 Run the shipped [refinement workflow](/docs/process-lifecycle/refinement-workflow) on an epic with `pair-cli run refinement --root 641 --parallel 3`. Pass a comma-separated list to `--card`, or use `--filter` to select open cards by label. `--status` and `--assignee` narrow that selection. Set `parallel` in the workflow configuration to change its default of one. `--parallel` overrides that value.
 
 A workflow is a YAML file of typed steps. A workflow name as the positional argument runs it on
-one card, one step at a time, in file order. The grammar and the step kinds are in the knowledge
+one card. Steps wait for their dependencies. Independent review or approval steps can run concurrently. The grammar and the step kinds are in the knowledge
 base: `.pair/knowledge/guidelines/collaboration/automation/workflow-grammar.md` and
 `workflow-kinds.md`.
 
