@@ -20,6 +20,13 @@ const contexts = definitions('tech/boundedcontext').map(file => {
   return { file, doc, name: doc.split('\n')[0]!.replace(/^# | Context$/g, '') }
 })
 
+const coverage = contexts.flatMap(({ doc, file, name }) =>
+  section(doc, 'Subdomains Covered')
+    .split('\n')
+    .filter(line => line.startsWith('- '))
+    .map(line => ({ title: line.slice(2), owner: file, name })),
+)
+
 // #510 AC2/AC4: every registered subdomain has one owner and its map link resolves to it.
 it('maps the registered subdomains to exactly the contexts that cover them', () => {
   const expected = definitions('product/subdomain').map(file => {
@@ -28,12 +35,6 @@ it('maps the registered subdomains to exactly the contexts that cover them', () 
       .replace(/^# /, '')
     return { file, title }
   })
-  const coverage = contexts.flatMap(({ doc, file }) =>
-    section(doc, 'Subdomains Covered')
-      .split('\n')
-      .filter(line => line.startsWith('- '))
-      .map(line => ({ title: line.slice(2), owner: file })),
-  )
   const map = read('product/context-map.md')
   const subdomainIndex = read('product/subdomain/README.md')
   const contextIndex = read('tech/boundedcontext/README.md').split(/^### /m)
@@ -61,21 +62,40 @@ it('maps the registered subdomains to exactly the contexts that cover them', () 
   }
 })
 
-function checkTermOwners(_map: string) {
-  const terms = contexts.flatMap(({ name, doc }) =>
-    section(doc, 'Ubiquitous Language')
+const terms = contexts.flatMap(({ name, doc }) =>
+  section(doc, 'Ubiquitous Language')
+    .split('\n')
+    .filter(line => line.startsWith('| ') && !/^\| (Term \||-)/.test(line))
+    .map(line => {
+      const [, label, definition] = line.split('|').map(cell => cell.trim())
+      return {
+        name,
+        term: label!.replace(/\s*\*\(consumed\)\*$/, ''),
+        borrowed: label!.includes('*(consumed)*'),
+        definition,
+      }
+    }),
+)
+
+function checkMappedOwners(map: string) {
+  for (const heading of ['Glossary', 'Entities']) {
+    const rows = section(map, heading)
       .split('\n')
-      .filter(line => line.startsWith('| ') && !/^\| (Term \||-)/.test(line))
-      .map(line => {
-        const [, label, definition] = line.split('|').map(cell => cell.trim())
-        return {
-          name,
-          term: label!.replace(/\s*\*\(consumed\)\*$/, ''),
-          borrowed: label!.includes('*(consumed)*'),
-          definition,
-        }
-      }),
-  )
+      .filter(line => line.startsWith('|'))
+      .slice(2)
+    for (const row of rows) {
+      const cells = row.split('|')
+      const term = cells[1]!.trim()
+      const owner = terms.find(entry => entry.term === term && !entry.borrowed)
+      if (!owner) continue
+      const subdomain = cells[cells.length - 2]!.trim()
+      expect(coverage.find(entry => entry.title === subdomain)?.name, term).toBe(owner.name)
+    }
+  }
+}
+
+// #510 AC3/AC4: vocabulary loans and mapped terms must agree with the sole owner.
+it('resolves consumed and mapped terms to their sole owning vocabulary', () => {
   for (const entry of terms) {
     const owners = terms.filter(other => other.term === entry.term && !other.borrowed)
     expect(
@@ -89,11 +109,7 @@ function checkTermOwners(_map: string) {
       )
     }
   }
-}
-
-// #510 AC3/AC4: vocabulary loans and mapped terms must agree with the sole owner.
-it('resolves consumed and mapped terms to their sole owning vocabulary', () => {
-  checkTermOwners(read('product/context-map.md'))
+  checkMappedOwners(read('product/context-map.md'))
 })
 
 // PR824-02: changing only an entity’s subdomain must expose the conflicting owner.
@@ -102,5 +118,5 @@ it('rejects a decision record mapped to the generation subdomain', () => {
     /^(\| Decision record \|.*\|) [^|]+\|$/m,
     '$1 Code & Documentation Generation |',
   )
-  expect(() => checkTermOwners(map)).toThrow(/Decision record/)
+  expect(() => checkMappedOwners(map)).toThrow(/Decision record/)
 })
