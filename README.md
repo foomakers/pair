@@ -31,16 +31,14 @@ This installs the pair Knowledge Base into your project. Your AI assistant reads
 
 The plugin ships **one** skill: an assistant that installs `pair-cli` and runs it — so your project ends up with exactly the tree the command above produces — and then keeps helping you drive the CLI and answer questions from your own knowledge base. See [Install Channels](https://pair.foomakers.com/docs/integrations/claude-code#install-channels).
 
-For a delivery card, `pair-cli run --card <id>` starts or resumes its cycle. Process faults use a recorded recovery budget and resume token; a sealed branch sync merges the base and verifies custody. See the [delivery-cycle guide](https://pair.foomakers.com/docs/process-lifecycle/delivery-cycle).
+Run a named YAML workflow on a card with `pair-cli run <workflow> --card <id>`, for example `pair-cli run delivery --card 42`; the same command resumes an interrupted run. pair installs `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` and two provider-map examples under `.pair/adoption/tech/workflows/`: edit them or add your own. See [shipped workflows](apps/website/content/docs/process-lifecycle/shipped-workflows.mdx) and [create a workflow](apps/website/content/docs/guides/create-workflow.mdx).
 
-Set `workflowProfiles` in `pair.config.json` to choose each stage's engine and model. `run.defaults` and `run.agents.<engine>` supply general and per-agent fallbacks, including literal runner command and args. See [configuration](https://pair.foomakers.com/docs/reference/configuration#workflow-profiles-workflowprofiles).
-
-Choose default profiles per execution engine with `"default": {"codex":"codex-medium","claude":"claude-medium"}` inside `workflowProfiles`; explicit profile flags take precedence.
+A configuration sets each step's engine, model and effort. The run takes `--config <name|file>`, else a `tiers` entry matching a card label (for example `risk:red`), else `workflows.<workflow>.configuration`, then `workflows.default.configuration` in `pair.config.json`, else the engine default. `run.defaults` and `run.agents.<engine>` supply general and per-agent fallbacks, including literal runner command and args. See [configuration](https://pair.foomakers.com/docs/reference/configuration).
 
 ## What You Get
 
 - **Knowledge Base** — guidelines, how-to guides, and templates for every SDLC phase
-- **Agent Skills** — 41 idempotent workflows following the [agentskills.io](https://agentskills.io) open standard
+- **Agent Skills** — 52 idempotent skills following the [agentskills.io](https://agentskills.io) open standard
 - **Adoption Files** — project-specific decisions (architecture, tech stack, way of working)
 - **AI-friendly index** — `.pair/llms.txt` for machine-readable KB discovery ([llmstxt.org](https://llmstxt.org))
 
@@ -53,10 +51,10 @@ Resources managed by pair in this repo:
 | Directory | What it contains |
 |-----------|-----------------|
 | `.pair/knowledge/` | 9 how-to guides, 9 guideline areas (code design, testing, security, collaboration, ...), templates for commits, PRs, stories, ADRs |
-| `.pair/adoption/tech/` | Architecture, tech stack, infrastructure, way of working, 15 ADRs |
+| `.pair/adoption/tech/` | Architecture, tech stack, infrastructure, way of working, 44 ADRs |
 | `.pair/adoption/product/` | PRD, subdomain model |
 | `.pair/adoption/decision-log/` | Non-architectural decision records |
-| `.claude/skills/` | 41 Agent Skills — process workflows (implement, review, refine) and capabilities (quality gates, estimation, manual testing, debt assessment) |
+| `.claude/skills/` | 52 Agent Skills — process skills (implement, review, refine) and capabilities (quality gates, estimation, manual testing, debt assessment) |
 | `AGENTS.md` | Universal agent entry point linking to `.pair/` |
 
 ## Documentation

@@ -4,7 +4,7 @@ Nothing is enforced out of sight: every approval, gate, escalation and merge is 
 
 ## Becomes a step or a key
 
-| Today in code | Becomes |
+| Old delivery cycle | Becomes |
 | --- | --- |
 | Policy `merge: hold-always` (default) | `approval` before `merge`, no `when` |
 | `merge: hold-when; has: risk:red` | `approval` with `when: { has: [risk:red] }` |
@@ -17,7 +17,7 @@ Nothing is enforced out of sight: every approval, gate, escalation and merge is 
 | `pair-review` check green | `gate` with `checks: [review-approved]` |
 | Prerequisite guard before implement | `gate` with `checks: [prerequisites-done]` |
 | Explicit approval on `risk:red` | `approval` with `when`, authorized by the platform |
-| Escalation (label and comment) | a run parked by `approval`, by `on-max: escalate` or by a step's `needs-human` |
+| Escalation (label and comment) | a run parked by `approval`, by `on-max: escalate` or by a step ending `blocked` or `needs-decision` |
 | Pre / post stage hooks | `gate` steps at the matching point; their commands get a registry key |
 | Post-merge closure and cascade | inside `merge` |
 | Manual tests after merge | a `generic` step after `merge` |
@@ -25,7 +25,7 @@ Nothing is enforced out of sight: every approval, gate, escalation and merge is 
 
 ## Deleted, no replacement
 
-| Today | Why |
+| Old delivery cycle | Why |
 | --- | --- |
 | Presets `full`, `escalate-red`, `supervised`, `custom` and the prompt that writes them | they are different workflows |
 | `## Auto-Advance` and its translation | legacy path |
@@ -39,4 +39,4 @@ Nothing is enforced out of sight: every approval, gate, escalation and merge is 
 
 Typed answers that choose a path, merge order of stacked PRs, re-opening of finished steps when the head moves, several reviewers on one head.
 
-The autonomy code and its sections stay until #700 deletes them with the cycle that uses them.
+The autonomy code, its adoption sections and the delivery cycle were deleted in #710.

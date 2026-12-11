@@ -11,9 +11,10 @@ A single agent that writes the code, judges it and merges it grades its own work
 
 ## Steps, not a fixed cycle
 
-- **Steps**: the shipped `delivery` workflow implements the card, runs a review loop (a blocking review triggers a fix, up to three rounds), then the checks, approval and merge. See [Delivery and full workflows](/docs/process-lifecycle/shipped-workflows).
+- **Steps**: the shipped `delivery` workflow implements the card, runs a review loop (a blocking review triggers a fix, up to three rounds), then the checks, approval and merge. When repository policy requires a current base, it updates the PR branch and reviews the new head again before approval. See [Delivery and full workflows](/docs/process-lifecycle/shipped-workflows).
 - **Your own shape**: copy a shipped workflow, drop or reorder steps, and select it by name. See [Create a workflow](/docs/guides/create-workflow).
-- **Resume**: a failure or a decision that needs a person stops the run; resume it after resolving the cause.
+- **Resume**: a failure or a decision that needs a person stops the run; resume it after resolving the cause. The run directory `.pair/working/runs/<run-id>/` keeps the frozen workflow and the state of each step, so the session and `pair-cli run` resume the same run.
+- **Supervisor**: a workflow can declare a `supervisor` that diagnoses a blocked or failed step and retries, waits or asks a human before the run escalates. See [Building blocks](/docs/process-lifecycle/shipped-workflows#building-blocks).
 
 ## Per mode
 

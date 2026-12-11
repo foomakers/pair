@@ -5,12 +5,38 @@ description: Run a delivery workflow over an epic.
 
 ## Steps
 
-Run `pair-cli run delivery --root <epic> --parallel 3` from the project checkout, or ask your assistant to run `/pair-workflow-run delivery --root <epic>`.
+Run `pair-cli run delivery --root <epic> --parallel 3` from the project checkout, or ask your assistant to run `/pair-workflow-run delivery --root <epic>`; the skill runs that same `pair-cli` command and reports its result.
+
+To name the cards instead, pass a list and a configuration:
+
+```sh
+pair-cli run delivery --card 101,102,103 --parallel 3 --config codex-medium --autonomous
+```
+
+If 102 depends on 101, the batch queues 102 when 101 closes and the other
+prerequisites are satisfied. The parallel limit caps active work. A parked or
+waiting card leaves a slot available for another eligible card. The batch
+checks outstanding external prerequisites at its checkpoint interval
+(`PAIR_CHECKPOINT_POLL_SECONDS`, default 30) and refreshes dependency facts when
+it detects a closure.
+
+If a review loop parks at its limit, grant one round in another terminal:
+
+```sh
+pair-cli run delivery --card 101 --run-id delivery-101 --more-rounds 1
+```
+
+The active batch sees the checkpoint change and resumes card 101. Use
+`--verbose` to see the resolved settings and detailed diagnostics.
 
 ## Verify
 
-The workflow selects eligible cards and runs independent cards in parallel. A dependent card waits until its prerequisites merge. If a prerequisite needs approval, the summary names it and explains how to resume.
+The workflow selects eligible cards and runs independent cards in parallel. A dependent card waits until its prerequisites merge. If a prerequisite needs approval, the summary names it and explains how to resume. Repeat the same command without `--restart` to resume parked and waiting cards.
 
 Add `--filter <label>` to restrict the selection to cards with that label.
 
 Without `--card`, `--root`, or `--filter`, the CLI previews the selection and asks for confirmation. Without a terminal, it prints the selection and launches nothing.
+
+See the [CLI reference](/docs/reference/cli/commands#run) for paused or interrupted runs and the
+[configuration reference](/docs/reference/configuration#named-yaml-workflow-configurations)
+for a complete configuration example.

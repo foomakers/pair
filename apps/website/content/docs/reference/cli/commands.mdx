@@ -792,7 +792,6 @@ Run a YAML workflow on selected cards:
 ```bash
 pair-cli run delivery --card 217
 pair-cli run delivery --root 641 --parallel 3
-pair-cli run --skill pair-next
 ```
 
 A root selects cards through the workflow's selector. Independent cards run in parallel; prerequisites must merge before their dependents start. Approval parks a card and the summary identifies waiting dependents and how to resume. Without a selection, the CLI previews cards and asks for confirmation; without a terminal it launches nothing. `defaultWorkflow` in `pair.config.json` selects the workflow when its name is omitted. Run `pair-cli run --help` for the installed options.
@@ -805,7 +804,7 @@ The execution engines are `pi`, `opencode`, `claude`, and `codex`. The `[workflo
 Run the shipped [refinement workflow](/docs/process-lifecycle/refinement-workflow) on an epic with `pair-cli run refinement --root 641 --parallel 3`. Pass a comma-separated list to `--card`, or use `--filter` to select open cards by label. `--status` and `--assignee` narrow that selection. Set `parallel` in the workflow configuration to change its default of one. `--parallel` overrides that value.
 
 A workflow is a YAML file of typed steps. A workflow name as the positional argument runs it on
-one card, one step at a time, in file order. The grammar and the step kinds are in the knowledge
+one card. Steps wait for their dependencies. Independent review or approval steps can run concurrently. The grammar and the step kinds are in the knowledge
 base: `.pair/knowledge/guidelines/collaboration/automation/workflow-grammar.md` and
 `workflow-kinds.md`.
 
@@ -813,7 +812,9 @@ base: `.pair/knowledge/guidelines/collaboration/automation/workflow-grammar.md` 
 pair-cli run quick --card 627
 ```
 
-With no workflow name, `pair-cli run --card 627` uses the configured default workflow.
+With no workflow name, `pair-cli run --card 627` runs `defaultWorkflow` from `pair.config.json`.
+Without it, the card runs the first workflow named under `workflows` (other than `default`) whose
+selection accepts it. If neither applies, the command lists the available workflows and runs nothing.
 
 - **Which file.** The command uses an existing path first, then
   `.pair/adoption/tech/workflows/<name>.yaml`, then the knowledge-base default. Quick falls back
@@ -822,7 +823,7 @@ With no workflow name, `pair-cli run --card 627` uses the configured default wor
   skills, inputs, options, gate keys) are checked before anything is launched. An error names the
   file, the line and the fix, and the command exits `1`. `--dry-run` validates, prints the steps
   and launches nothing. Use `pair-cli workflow validate <name-or-file>` to check the definition alone.
-- **Agent steps** each run in the card worktree (`../pair-worktrees/<card>`). The step alias and
+- **Agent steps** each run in the card worktree (`../pair-worktrees/<main-checkout-name>/<card>` by default; [`worktreeRoot`](/docs/reference/configuration#workflow-configurations-workflows) moves it). The step alias and
   workflow configuration can select its engine, model and effort. The CLI prints the resolved
   settings and the selected configuration. See [workflow configurations](/docs/reference/configuration#workflow-configurations-workflows)
   for label-based selection. The `gate`, `approval` and `merge` kinds run directly in the host.
@@ -838,8 +839,11 @@ With no workflow name, `pair-cli run --card 627` uses the configured default wor
   `workflow.yaml` (a copy frozen at the start), `state.json`, and per step `result.json` and
   `output.log`. `<run-id>` defaults to `<workflow>-<card>`; `--run-id` overrides it. A second
   process on the same run exits at once on the lock.
-- **Telemetry, when switched on.** `--telemetry` records workflow executions and endings in
-  `<working_path>/telemetry/<run-id>--<instance-id>.jsonl`. Resume keeps the same ledger and
+- **Telemetry, when switched on.** `--telemetry`, or `telemetry: true` in the run's
+  [configuration](/docs/reference/configuration#named-yaml-workflow-configurations), records one
+  record per step execution and one per ending in
+  `<working_path>/telemetry/<run-id>--<instance-id>.jsonl` (under a subdirectory when the workflow
+  sets `telemetryDirectory`). `--no-telemetry` overrides the configuration. Resume keeps the same ledger and
   restart opens a new one. Earlier ledgers remain available after execution cleanup. Every token
   count carries its origin, which is `measured` from engine usage, `estimated` from exchanged
   text, or `unknown`. Recording defaults to off and write failures leave the workflow running.
@@ -864,6 +868,23 @@ With a workflow name the command takes `--card`, `--engine`, `--config`, `--conf
 `--cwd`, `--autonomous`, `--approve-project-trust`, `--telemetry` / `--no-telemetry`, the timeouts
 and the output flags. Use `--config` for a workflow configuration and `--root`, `--filter` or
 `--parallel` for workflow batch selection as described above.
+
+- **`--config <name|file>`** selects the [configuration](/docs/reference/configuration#named-yaml-workflow-configurations)
+  (engine, model and effort per step). A value with a `/` or a `.yaml`/`.yml` suffix is a file path.
+  Otherwise the CLI reads `.pair/adoption/tech/configurations/<name>.yaml`, then the knowledge-base
+  file of the same name. Without the flag the choice comes from [`pair.config.json` `workflows`](/docs/reference/configuration#workflow-configurations-workflows);
+  with no choice, every step runs on the resolved engine and its default model.
+- **`--config-override <json>`** deep-merges a JSON object over the selected configuration. The
+  result is validated like a file and recorded in the run.
+- **`--reconfigure`**, with `--config` and/or `--config-override`, replaces the run's frozen
+  `configuration.yaml`; steps already `ok` do not run again.
+- **`--engine <id>`** picks the engine's entry of a configuration map. A configuration whose
+  `defaults.engine` differs from `--engine` is refused before launch.
+- **`--approve <card>`** approves the parked workflow of that card (it must equal `--card`);
+  **`--reject <reason>`** rejects it. Neither combines with `--restart` or `--dry-run`.
+
+The configuration flags, `--restart`, `--more-rounds`, `--approve` and `--reject` need a workflow
+name; without one the command exits with an error.
 
 ### Loop exit conditions
 
@@ -896,7 +917,7 @@ the round unless it has reached `max`. At the limit it evaluates the observed
 child first, then applies `on-max` before launching any remaining children.
 
 In delivery, the first review provides the baseline. Each following review
-verifies the preceding fix. A maximum of nine reviews allows up to eight fixes.
+verifies the preceding fix. The default loop allows three reviews and up to two fixes before exhaustion.
 Existing run checkpoints retain their frozen workflow.
 
 
@@ -914,7 +935,14 @@ These options were removed. Passing one exits with `<flag> was removed. <replace
 | `--card-tags`, `--eligibility-filter`, `--approve-ineligible` | Use live card labels and select cards with `--filter` or the workflow configuration. |
 | `--run-snapshot` | Resume the saved workflow with `--run-id`. |
 
-Run a standalone skill with `--skill` or pass a literal instruction with `--prompt`. Set `--iteration-timeout` for total execution time or `--idle-timeout` for time without an engine event. Use `--quiet`, `--verbose`, `--json` or `--no-color` to configure output.
+`--skill <name>` and `--prompt <text>` are still listed by `--help`, but the command no longer runs a
+standalone skill or prompt: with a workflow name or `--card` they are refused, and on their own the
+command exits with `Select a YAML workflow with pair run <workflow> --card <id>, or configure defaultWorkflow.`
+Run the skill in your assistant instead.
+
+For workflow runs, `--cwd <dir>` sets the working directory. Use `--approve-project-trust` to authorize execution when the engine does not trust the project. Set `--iteration-timeout <seconds>` to limit each engine invocation or `--idle-timeout <seconds>` to stop it after that long without an event.
+
+Use `--json` to stream run events as newline-delimited JSON (NDJSON) on stdout, with human-readable text on stderr. For terminal output, `--quiet` prints plain progress, `--verbose` includes driver details, and `--no-color` disables ANSI colors.
 
 ## Global Options
 

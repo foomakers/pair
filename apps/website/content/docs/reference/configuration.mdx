@@ -20,7 +20,7 @@ aliases:
   build: { model: gpt-6.1-terra, effort: medium }
   judge: { model: gpt-6.2-sol, effort: high }
 steps:
-  review-rounds: { max: 6 }
+  rounds: { max: 6 }
 parallel: 3
 ```
 
@@ -30,6 +30,27 @@ step IDs, with `loop-id/child-id` for a child step. On the loop itself,
 `max` overrides the round limit. `--parallel <n>` overrides `parallel` for
 the invocation. An existing run keeps its frozen configuration until resumed
 with `--reconfigure` and an explicit configuration or override.
+
+| Key | Effect |
+| --- | ------ |
+| `version`, `name`, `defaults` | Required. `name` equals the file name; `defaults` needs `engine` and may set `model` and `effort`. |
+| `aliases.<alias>`, `steps.<id>` | `engine`, `model`, `effort`. `steps.<id>` also takes `skill` (a different skill name for that step), `assign`, and `max` on a loop. |
+| `assign` | Overrides the workflow's card assignment: `me`, a login, `none` or `unassign`. |
+| `select` | Card selection (`filter` with `has`, `lacks`, `status`, `assignee`; `order`) applied with the workflow's own. |
+| `parallel` | Maximum concurrent cards in a batch (positive integer). |
+| `telemetry` | `true` records [run telemetry](/docs/reference/cli/commands#run); `--telemetry` / `--no-telemetry` override it. |
+| `supervisor` | Engine, model and effort of the watching supervisor, with `retries` and `max`. |
+
+Unknown keys are errors. Each step field resolves from `steps.<id>`, then the configuration
+alias, then the workflow's default for the alias, then `defaults`; when none sets `model`, the
+[engine block](#execution-engine-engine) supplies it. The run prints every value with its source.
+A name resolves to the project file first, then the knowledge-base file of the same name; the
+project file replaces it entirely. The knowledge base ships `claude`, `claude-cheap`,
+`claude-medium`, `claude-high`, `claude-full` and the same five for `codex`. A configuration
+whose `defaults.engine` differs from `--engine` is refused before launch.
+`--config-override '<json>'` is deep-merged over the selection and validated like a file; with
+no configuration selected it must carry `defaults.engine`, unless it only sets `assign`.
+The run freezes the result in `.pair/working/runs/<run-id>/configuration.yaml`.
 
 See the [run command reference](/docs/reference/cli/commands) for conditional
 loop syntax, checkpoint recovery and batch output.
@@ -329,16 +350,27 @@ A top-level `engine` field, a sibling of `asset_registries`, names the agent pro
 }
 ```
 
-`id` names the engine: `pi`, `opencode`, `claude` or `codex`. Two optional maps, keyed by engine
-id, sit beside it:
+`id` names the engine: `pi`, `opencode`, `claude` or `codex`. Optional fields sit beside it:
 
-- **`bin`**: where THIS machine keeps an engine's executable, when PATH cannot find it
-  (`{"bin": {"pi": "/opt/pi/bin/pi"}}`). Consulted first when the engine is resolved.
+- **`bin`**: map keyed by engine id, where THIS machine keeps an engine's executable, when PATH
+  cannot find it (`{"bin": {"pi": "/opt/pi/bin/pi"}}`). Consulted first when the engine is resolved.
 - **`idleTimeout`**: seconds without an engine event before `pair-cli run` stops an iteration
-  (positive integer, default `1800`). Below `--idle-timeout`
-  `idle-timeout:` in precedence.
-- **`model`**: the model an engine drives, run-wide (`{"model": {"codex": "gpt-5.5"}}`). Per-step
-  selection is the [workflow configuration](#workflow-configurations-workflows)'s.
+  (positive integer, default `1800`). `--idle-timeout` wins over it.
+- **`model`**: map keyed by engine id, the model an engine drives when the
+  [workflow configuration](#named-yaml-workflow-configurations) sets none
+  (`{"model": {"codex": "gpt-5.5"}}`).
+
+A top-level `run` block layers defaults over `engine`. `run.defaults` takes `engine`, `model` and
+`idleTimeout`. `run.agents.<engine-id>` takes `command` and `args` (a runner launched literally
+before the engine's own arguments; `command` replaces `bin`), `model` and `idleTimeout`. Any other key is
+a validation error.
+
+```json
+{ "run": { "defaults": { "engine": "codex" }, "agents": { "pi": { "command": "npx", "args": ["pi"] } } } }
+```
+
+For an engine, `run.agents.<id>` wins over `run.defaults`, which wins over `engine`. A flag wins
+over all three.
 
 ```json
 { "engine": { "id": "codex", "bin": { "codex": "/usr/local/bin/codex" }, "model": { "codex": "gpt-5.5" } } }
@@ -353,6 +385,7 @@ The block is **optional and delta-only**. Precedence, strongest first:
 | Level | Wins over | Notes |
 | ----- | --------- | ----- |
 | `--engine <id>` | everything | Per-invocation choice |
+| `run.defaults.engine` in `pair.config.json` | `engine.id` | Committed project preference |
 | `engine.id` in `pair.config.json` | the schema default | Committed project preference |
 | Schema default (`claude`) | n/a | A repository with **no** `pair.config.json` runs from this |
 
@@ -387,9 +420,15 @@ For YAML workflows, `pair.config.json` selects a configuration by card label. Pu
 
 `--config` takes precedence. Otherwise the first matching label in file order wins. A card with no match uses `workflows.<workflow>.configuration`, then `workflows.default.configuration`. If label lookup fails, the run warns and uses the same fallback. A selected engine map missing the run's engine fails with `configuration-not-found`. Invalid tier keys and unresolved configuration names fail validation before launch.
 
-Run `pair-cli run delivery --card <id> --engine codex --dry-run` to see the selection. A red card using the shipped defaults prints `pair.config.json workflows.default.tiers.risk:red` as the source. A resumed run keeps the labels recorded at its start.
+A workflow with its own entry reads only that entry's `tiers`, never `workflows.default.tiers`. The installed defaults name `delivery`, `full`, `quick` and `refinement` without `tiers`, so their default tiers apply only to other workflows. Add `tiers` to a named entry to tier it. The shipped maps name only `claude` and `codex`; for `pi` or `opencode`, add an entry or pass `--config`.
+
+Run `pair-cli run <workflow> --card <id> --engine codex --dry-run` to see the selection. A red card on a workflow without its own entry prints `pair.config.json workflows.default.tiers.risk:red` as the source. A resumed run keeps the labels recorded at its start.
 
 It selects a whole configuration for the card. The selected file supplies per-step model and effort through aliases and step settings.
+
+`defaultWorkflow` names the workflow `pair-cli run --card <id>` runs when no workflow name is given (see [run](/docs/reference/cli/commands#run)).
+
+`worktreeRoot` sets where card worktrees are created: an absolute path, or a path relative to the main checkout with at most one leading `..`. The default is `../pair-worktrees/<main-checkout-name>`, so each card runs in `../pair-worktrees/<main-checkout-name>/<card>` and two repositories never share a worktree directory. If a run cannot find the main checkout from a linked worktree, set it once with `git config pair.mainCheckout <absolute-path>`.
 
 ## Validation
 
