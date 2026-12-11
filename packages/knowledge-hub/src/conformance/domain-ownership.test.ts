@@ -98,6 +98,7 @@ function checkMappedOwners(map: string) {
 function namesBorrowedOwner(definition: string | undefined, owner: string) {
   const declaration = definition
     ?.replaceAll('**', '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .match(/\b(?:owned by|borrowed from)\s+([^.,;(]+)/i)
   return declaration?.[1]?.trim() === owner
 }
