@@ -271,6 +271,9 @@ describe('#812 T-2 staged capability invocation (AC1, AC3, AC4)', () => {
           ...run.context,
           coupling: {
             integrations: [{ source: sourcePath, target: targetPath }],
+            nativeFindings: [
+              { markdown: outputs.findings, source: sourcePath, target: targetPath },
+            ],
             changedPaths: [changedPath],
           },
         },
@@ -316,7 +319,7 @@ describe('#812 T-2 staged capability invocation (AC1, AC3, AC4)', () => {
       const { advanceInvocation } = await import(providerModule)
       const run = scoped(sourcePath, true, false)
       const revised = { ...prompt('request'), revision: `sha256:${'c'.repeat(64)}` }
-      const result = { status: 'ok', outputs: assessment }
+      const result = { status: 'ok', outputs }
       const original = advanceInvocation({ ...run, stage: 'specialist', result })
       const current = advanceInvocation({
         ...run,
@@ -347,6 +350,22 @@ describe('#812 T-2 staged capability invocation (AC1, AC3, AC4)', () => {
     })
 
     it.each([
+      {
+        label: 'native Markdown with an unverified second finding (PR819-F6)',
+        outputs: { ...outputs, findings: outputs.findings + '\n- An unrelated integration.' },
+        path: sourcePath,
+        stage: 'specialist',
+        resultPrompt: false,
+        cause: /specialist.*(?:scope|unverified)/i,
+      },
+      {
+        label: 'verified native Markdown with no changed endpoint (PR819-F6)',
+        outputs,
+        path: 'src/other.ts',
+        stage: 'specialist',
+        resultPrompt: false,
+        cause: /specialist.*outside.*scope/i,
+      },
       {
         label: 'missing normalized verdict',
         outputs: { findings: '' },

@@ -511,6 +511,8 @@ const contracts = {
       validateCouplingOutputs(binding, outputs)
       if (binding.prompts?.result) {
         validateMappedCouplingFindings(binding, outputs.findings, context?.coupling)
+      } else if (binding.prompts?.request && outputs.findings.trim()) {
+        validateNativeCouplingFindings(binding, outputs.findings, context?.coupling)
       }
     },
   },
@@ -1172,9 +1174,47 @@ export function validateProviderResult(binding, result, context) {
 const couplingFinding =
   /^- \*\*(?:critical|significant|tolerable)\*\* `([^`\r\n\u2028\u2029]+)` ↔ `([^`\r\n\u2028\u2029]+)` · strength (?:intrusive|functional|model|contract) · distance (?:low|moderate|high) · volatility (?:low|medium|high)(?: \(estimated\))? — \S.*$/i
 
-function validateMappedCouplingFindings({ slot, entryPoint }, findings, coupling) {
+function validateNativeCouplingFindings(binding, findings, coupling) {
+  const traces = coupling?.nativeFindings
+  if (
+    !Array.isArray(traces) ||
+    !traces.every(
+      trace => isText(trace?.markdown) && isText(trace.source) && isText(trace.target),
+    ) ||
+    traces.map(trace => trace.markdown).join('\n') !== findings
+  ) {
+    throw selectionError(
+      binding.slot,
+      'unverified native findings in the reviewed diff scope',
+      'Return a caller-verified integration trace for each native Markdown finding',
+      binding.entryPoint,
+    )
+  }
+  for (const { source, target } of traces) {
+    validateCouplingIntegration(binding, source, target, coupling)
+  }
+}
+
+function validateCouplingIntegration({ slot, entryPoint }, source, target, coupling) {
   const integrations = Array.isArray(coupling?.integrations) ? coupling.integrations : []
   const changedPaths = new Set(Array.isArray(coupling?.changedPaths) ? coupling.changedPaths : [])
+  const knownIntegration = integrations.some(
+    item =>
+      (item?.source === source && item.target === target) ||
+      (item?.source === target && item.target === source),
+  )
+  if (!knownIntegration || !(changedPaths.has(source) || changedPaths.has(target))) {
+    throw selectionError(
+      slot,
+      `finding ${JSON.stringify(source)} ↔ ${JSON.stringify(target)} is outside the reviewed diff scope`,
+      'Return findings only for reviewed integrations with a changed endpoint',
+      entryPoint,
+    )
+  }
+}
+
+function validateMappedCouplingFindings(binding, findings, coupling) {
+  const { slot, entryPoint } = binding
   for (const line of findings
     .split(/\r?\n/)
     .map(line => line.trim())
@@ -1189,19 +1229,7 @@ function validateMappedCouplingFindings({ slot, entryPoint }, findings, coupling
       )
     }
     const [, source, target] = match
-    const knownIntegration = integrations.some(
-      item =>
-        (item?.source === source && item.target === target) ||
-        (item?.source === target && item.target === source),
-    )
-    if (!knownIntegration || !(changedPaths.has(source) || changedPaths.has(target))) {
-      throw selectionError(
-        slot,
-        `finding ${JSON.stringify(source)} ↔ ${JSON.stringify(target)} is outside the reviewed diff scope`,
-        'Return findings only for reviewed integrations with a changed endpoint',
-        entryPoint,
-      )
-    }
+    validateCouplingIntegration(binding, source, target, coupling)
   }
 }
 
