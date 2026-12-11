@@ -34,6 +34,12 @@ Two sections on the card record what the interview could not settle:
 
 When `pair-cli run refinement` refines alone, these sections are your review surface.
 
+## 4. Check the Planned Flow
+
+When an approved acceptance criterion has a decision that changes its outcome, refinement records a `## Planned Flow` section on the card: a collapsed diagram whose summary names the criterion, with the decision and the expected outcome of each branch. Criteria without a decision stay in prose, and the section is omitted when every criterion is linear.
+
+Check that each branch states the outcome you expect. On later edits the card keeps the plan verbatim unless you revise the criteria it depends on. Delivery links the plan from the pull request, and review compares it with the implemented flow ([what the PR carries](/docs/concepts/pr-state-flow#what-the-pr-carries-for-the-reviewer)).
+
 ## What you have
 
 A Ready story. Next: [Automated development](/docs/tutorials/automated-development), or `/pair-process-implement` by hand ([Execution](/docs/process-lifecycle/phases/execution)).

@@ -19,12 +19,14 @@ description: Make Codex, pi or opencode read pair and run it headless, and decla
    - In your assistant: `/pair-capability-setup-harness` writes `## Harness` in `tech/automation.md`.
    - With `/pair-assistant` (optional, Claude Code): "switch the harness to pi".
 4. **Try it headless (optional)**
-   - With pair-cli: `pair-cli run --card <id> --engine <pi|opencode|codex|claude> --dry-run`.
+   - With pair-cli: `pair-cli run <workflow> --card <id> --engine <pi|opencode|codex|claude> --dry-run`.
+   - The installed `pair.config.json` maps workflows only to `claude` and `codex` configurations. For pi or opencode, add a configuration with that `defaults.engine` under `.pair/adoption/tech/configurations/` and pass it with `--config <name>`, or map it in [`workflows`](/docs/reference/configuration#workflow-configurations-workflows).
+   - To make it the project default, set `run.defaults.engine` or `engine.id` in `pair.config.json` ([Execution engine](/docs/reference/configuration#execution-engine-engine)).
 
 ## Verify
 
 - The harness lists the pair skills and reads `AGENTS.md`.
-- `pair-cli run --dry-run` names the engine you declared.
+- `pair-cli run <workflow> --card <id> --dry-run` names the engine and the configuration you chose.
 
 ## Related
 

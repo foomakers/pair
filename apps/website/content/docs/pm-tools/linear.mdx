@@ -64,7 +64,7 @@ Configure the MCP server with your Linear API key following your AI tool's MCP s
 
 ## Unattended loop (`pair-cli run`)
 
-The delivery cycle and the unattended loop talk to Linear through the `linear` PM adapter (`scripts/host/linear.mjs`): Linear's GraphQL API, called with `curl`. Branches, PRs, checks and merge go to the declared `code-host`.
+The [delivery workflow](/docs/process-lifecycle/delivery-workflow) and the unattended loop talk to Linear through the `linear` PM adapter (`scripts/host/linear.mjs`): Linear's GraphQL API, called with `curl`. Branches, PRs, checks and merge go to the declared `code-host`.
 
 - **Token**: export `LINEAR_API_KEY` (a personal API key) in the shell that runs `pair-cli run`. The key needs the **Read** and **Write** scopes; a team-restricted key is enough. **Create issues** + **Create comments** alone are not: label adds and comment updates fail with `Invalid scope: write required`. It is expanded by the spawned shell into the request header: never read by pair, never an argv element, never printed or written to a handoff. Missing ⇒ the run HALTs `host-unconfigured` naming `LINEAR_API_KEY`.
 - **Card ids**: `ENG-123` or its `https://linear.app/<workspace>/issue/ENG-123/…` URL (`pair-cli run --card ENG-123`). Anything else is `invalid-input`.
@@ -73,6 +73,8 @@ The delivery cycle and the unattended loop talk to Linear through the `linear` P
 - **Close**: at merge the issue moves to the state mapped to `Done`; its parent follows only when every sub-issue is completed.
 - **Rate limit**: one bounded retry, then the call fails `linear-rate-limited`.
 - **Cross-link**: `Refs: ENG-123` in the PR body; the PR URL is commented on the issue.
+- **Native link (optional)**: only when your Linear/GitHub integration is already configured for the PR repository, `/pair-capability-publish-pr` adds a Linear magic-words line (`Fixes ENG-123`) and confirms the exact PR URL on the Linear issue. Without the integration, or when it cannot be confirmed, the text cross-link stays and the report says `fallback`.
+- **Assignment**: card assignment on start (`assign-card`) is implemented for GitHub only. On Linear it returns a warning and the run continues; assign the issue yourself.
 
 ## Mapping Model
 

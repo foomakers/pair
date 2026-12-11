@@ -21,13 +21,17 @@ description: Enable CI gates, tiered pre-merge checks and the coverage guardrail
    - In your assistant: set the coverage guardrail to `enabled`.
 4. **Add custom gates (optional)**
    - In your assistant: add rows to the Custom Gate Registry in `way-of-working.md`.
+5. **Find slow or redundant tests (optional)**
+   - In your assistant: `/pair-capability-analyze-test-speed $module=<package>` or `/pair-capability-analyze-test-prune $module=<package>`. Each writes one report under `.pair/working/reports/`, changes no code or test, and opens a card only after an explicit yes. Both run the project's `test-audit:*` scripts, which you provide.
 
 ## Verify
 
 - A test PR shows the tier checks and the required `pair-review` check.
 - Lowering coverage fails the guardrail.
+- After an analysis run, `git status` shows no code or test change.
 
 ## Related
 
 - [Quality gates configuration](/docs/reference/quality-gates-configuration)
 - [Tag-driven gates](/docs/concepts/tag-driven-gates)
+- [Test-quality guidance](/docs/reference/quality-gates-configuration#test-quality-guidance-no-gate-no-flag)

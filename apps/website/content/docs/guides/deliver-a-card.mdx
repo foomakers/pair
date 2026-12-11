@@ -17,12 +17,14 @@ description: Take one Ready card to a review-approved PR, in your session or fro
    - With pair-cli: `pair-cli run delivery --card <id>` on any engine, from a shell, cron or CI.
 2. **Let the steps run**
    - The workflow implements the card, reviews the PR and fixes blocking findings (up to three rounds), then runs the checks, approval and merge ([Delivery and full workflows](/docs/process-lifecycle/shipped-workflows)).
-3. **Pick up the result**
-   - A failure or a decision that needs a person stops the run with the reason; resolve it and launch the same command again to resume. Add `--telemetry` to record per-step cost.
+3. **Approve the merge**
+   - The approval step parks with the PR number and head. In your assistant, reply `approve` or `reject:<note>`. With pair-cli: `pair-cli run delivery --card <id> --approve <id>` or `--card <id> --reject "<reason>"`.
+4. **Pick up the result**
+   - A failure or a decision that needs a person stops the run with the reason; resolve it and launch the same command again to resume. A review loop parked at its limit resumes with `--more-rounds <n>`. Add `--telemetry` to record per-step cost.
 
 ## Verify
 
-- One PR exists for the card and the `pair-review` check is green on its head.
+- One PR exists for the card and the `pair-review` check is green on its head; after approval the PR is merged and the card is Done.
 - The run directory under `.pair/working/runs/` holds the state of each step.
 
 ## Related

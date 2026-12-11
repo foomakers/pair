@@ -39,6 +39,18 @@ These are not opt-in knobs. The first two are **truly always-on**: they run rega
 
 Secret scanning is a separate deterministic CI layer, distinct from `assess-security` (which is judgment-based classification). See [Tag-Driven Quality Gates](/docs/concepts/tag-driven-gates) for how the always-on jobs sit alongside the tier matrix, and [Quality Model](/docs/reference/quality-model) for the classification pillars that feed the `risk:*` tag.
 
+## Test-quality guidance (no gate, no flag)
+
+The KB ships guidance that shapes how tests are written and trimmed. It enforces nothing: your adoption files (`.pair/adoption/tech/`) override its thresholds, budgets and tools.
+
+| What | Where | Effect |
+| --- | --- | --- |
+| `## Testing` rules | the installed `AGENTS.md` | tests verify specified behavior; coverage is never a goal; unit budget 100 ms per test, 60 s per suite |
+| Behavior-first tests guideline | `.pair/knowledge/guidelines/testing/test-strategy/behavior-first-tests.md` | how to choose, write, audit and clean tests (classes U1 to U8) |
+| `## Test plan` in the user story template | `user-story-template.md` | behavior, acceptance criterion, level and equivalence classes, written before implementation when the story touches production code |
+| Fast tests guideline | `.pair/knowledge/guidelines/testing/test-strategy/fast-tests.md` | measure, rank and cut test and pre-push time |
+| `/pair-capability-analyze-test-speed`, `/pair-capability-analyze-test-prune` | [Skills catalog](/docs/reference/skills-catalog#analysis-capabilities) | on-demand, report-only analyses; they call `pnpm test-audit:*` scripts that your project must provide |
+
 ## Keeping this catalog current
 
 This page is the **unifying index** of opt-in quality configuration. When a new opt-in knob ships, adding its row here (with the full uniform schema and a link to its owning page) is part of that feature's Definition of Done, so the catalog never silently drifts out of date.

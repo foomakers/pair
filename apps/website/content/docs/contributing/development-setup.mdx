@@ -9,7 +9,7 @@ Step-by-step instructions to get the pair monorepo running locally.
 
 | Tool | Version | Install |
 |------|---------|---------|
-| **Node.js** | 18+ (LTS recommended) | [nodejs.org](https://nodejs.org) |
+| **Node.js** | 20.19+ (LTS recommended) | [nodejs.org](https://nodejs.org) |
 | **pnpm** | 10.15.0+ | `npm install -g pnpm@10.15.0` |
 | **Git** | 2.x+ | [git-scm.com](https://git-scm.com) |
 
@@ -65,6 +65,7 @@ pnpm smoke-tests
 - **In-memory test doubles** over mocks (e.g., `InMemoryFileSystemService` instead of mocking `fs`).
 - **1:1 mapping** between source modules and test files.
 - **TDD discipline**: RED (failing test) → GREEN (minimal implementation) → REFACTOR.
+- **Filesystem through `FileSystemService`**: production code reads and writes through `FileSystemService` (`@pair/content-ops`), so tests swap in the in-memory double. A direct `fs` import needs a reasoned row in `docs/engineering/direct-fs-inventory.json`; `pnpm direct-fs:check` fails on an unlisted, stale or unresolved entry.
 
 ## Quality gate
 
@@ -74,9 +75,9 @@ Before committing, always run:
 pnpm quality-gate
 ```
 
-This runs (in order): `ts:check`, `test`, `lint`, `format:check` (prettier + markdownlint, **check mode**), `gate:composition`, `hygiene:check`, `docs:staleness`, `skills:conformance`, `dup:check`.
+This runs (in order): `ts:check`, `test`, `lint`, the pair-cli integration and e2e lanes, `regression:replay`, `domain:check`, `test-names:check`, `format:check` (prettier + markdownlint, **check mode**), `dev-scripts:test`, `gate:composition`, `hygiene:check`, `direct-fs:check`, `smoke-modes:check`, `css:check`, `docs:staleness`, `evals --validate-only`, `skills:conformance`, `llms-index:check`, `dup:check`.
 
-The gate never formats. It is the pre-push hook, where the commits already exist: a write-mode formatter would rewrite the working tree without touching what is being pushed, so it only pollutes the next diff. On a `format:check` failure, run `pnpm format` and commit the result.
+The gate never formats. It runs once before the PR (`pnpm gate:pr`) and in CI, where the commits already exist: a write-mode formatter would rewrite the working tree without touching what is being checked, so it only pollutes the next diff. On a `format:check` failure, run `pnpm format` and commit the result.
 
 Exit **2** instead of 1 means a formatter wrapper itself failed (a broken install, not drift), read its output rather than running `pnpm format`.
 
@@ -86,20 +87,31 @@ Exit **2** instead of 1 means a formatter wrapper itself failed (a broken instal
 
 See ADL [the pre-push gate is check-only](https://github.com/foomakers/pair/blob/main/.pair/adoption/decision-log/2026-07-31-pre-push-gate-is-check-only.md).
 
+### Design and skill guards
+
+- **Domain design (Oxlint)**: `typescript/no-extraneous-class` fails a class with only static members, repo-wide. The `pair-domain` plugin (`tools/oxlint-config/domain-plugin.mjs`) forbids optional properties, `null`/`undefined` in property types and type assertions on domain types; `@pair/content-ops` enables it with `lint --pair-domain`. `pnpm domain:check` is a ratchet over `tools/oxlint-config/domain-baseline.json`: a new finding fails, a fixed one must be retired from the baseline, and neither the baseline nor the legacy TypeScript suppression list may grow.
+- **Skill evals**: behavior is checked by running a skill with a model, not by asserting phrases ([ADR-041](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-041-skill-evals-colocated-and-excluded-from-distribution.md)). Each suite is `<skill>.eval.yaml` in the skill's folder under `packages/knowledge-hub/dataset/.skills/` and never ships. `pnpm evals` runs them with a real model; `--changed` limits to changed skills, `--max-cost-usd` caps spend; `--validate-only` checks suite definitions without a model and is what the quality gate runs.
+- **Skill conformance**: `pnpm skills:conformance` is a static check of the skill corpus: frontmatter portability, name and description size, relative links, `SKILL.md` depth and the skill counts stated in the KB.
+
 ### Gate registry
 
-| Order | Gate | Command | Required |
-|-------|------|---------|----------|
-| 1 | Quality Gate | `pnpm quality-gate` | Yes |
-| 2 | Smoke Tests | `pnpm smoke-tests` | Yes |
-| 3 | E2E Tests | `pnpm --filter @pair/website e2e` | Yes |
+From `.pair/adoption/tech/way-of-working.md`:
+
+| Order | Gate | Command | Target | Required |
+|-------|------|---------|--------|----------|
+| 1 | Increment gate | `pnpm gate:increment` | increment | Yes |
+| 2 | PR gate | `pnpm gate:pr` (the full `quality-gate`) | pr | Yes |
+| 3 | Review gate | `pnpm gate:review` | review | Yes |
+| 4 | Release gate | `pnpm gate:release` (smoke tests + Playwright E2E) | release | Yes |
+| 5 | Seal check | `workflow.mjs seal-check` (shipped `fix-tdd` workflow) | seal | No |
+| 6 | Local skill evals | `pnpm evals --changed --max-cost-usd 10` | pr | Yes |
 
 ## Git hooks (Husky)
 
 Husky is configured to run checks automatically:
 
-- **Pre-commit**: Type checking (`pnpm ts:check`).
-- **Pre-push**: The full quality gate (`pnpm quality-gate`), formatting included in **check** mode.
+- **Pre-commit**: differential. `pnpm ts:check` when staged files include code or JSON; `pnpm docs:staleness` when they include markdown, `.claude/` or `packages/knowledge-hub/`.
+- **Pre-push**: `pnpm gate:push`: `ts:check`, tests and lint of the packages changed since the upstream (or `origin/main`), plus `css:check`. The full `quality-gate` runs before the PR and in CI.
 
 ### Troubleshooting hooks
 
@@ -107,9 +119,9 @@ Husky is configured to run checks automatically:
 |---------|----------|
 | Hooks not running | Run `pnpm install` after cloning. Verify `.husky/` exists. |
 | Permission errors | `chmod +x .husky/*` |
-| Pre-commit fails | Run the hook command manually (`pnpm ts:check`) to debug. |
-| Pre-push fails on formatting | Run `pnpm format`, commit the result, push again: the gate never formats for you. |
-| Pre-push fails on a mirror guard | Run `pnpm mirrors:regenerate` and commit the regenerated files, never hand-edit a mirror. |
+| Pre-commit fails | Run the hook command manually (`pnpm ts:check` or `pnpm docs:staleness`) to debug. |
+| `quality-gate` fails on formatting | Run `pnpm format`, commit the result, run it again: the gate never formats for you. |
+| A mirror guard fails | Run `pnpm mirrors:regenerate` and commit the regenerated files, never hand-edit a mirror. |
 
 ## Common commands
 
@@ -127,6 +139,9 @@ pnpm ts:check             # Type-check all TypeScript
 pnpm prettier:check       # Check formatting (prettier only)
 pnpm prettier:fix         # Auto-format code (prettier only)
 pnpm mdlint:check         # Check markdown only (markdownlint)
+pnpm domain:check         # Domain design ratchet (Oxlint pair-domain rules vs baseline)
+pnpm direct-fs:check      # Direct fs imports vs docs/engineering/direct-fs-inventory.json
+pnpm evals                # Run skill evals with a real model (--validate-only: no model)
 pnpm clean                # Clean build artifacts and caches
 ```
 

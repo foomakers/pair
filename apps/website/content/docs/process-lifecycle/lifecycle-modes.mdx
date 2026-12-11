@@ -30,7 +30,7 @@ Pick per project, or per card.
 **pair automates the work on a single card, from start to finish; you trigger it and review the result.** A hand-picked batch is the same thing on several cards you name.
 
 - **Refinement**: `pair-cli run refinement --card <id>`, or several ids (`--card 12,15,9`). Unresolved product questions park the affected card.
-- **Delivery**: `/pair-workflow-run delivery --card <id>` in your assistant, or `pair-cli run delivery --card <id>` from a shell. The workflow implements, reviews and fixes, then stops at an [escalation](/docs/concepts/glossary#escalation) or when it finishes.
+- **Delivery**: `/pair-workflow-run delivery --card <id>` in your assistant, or `pair-cli run delivery --card <id>` from a shell. The workflow implements, reviews and fixes, runs the checks, parks for your approval before the merge, and otherwise stops at an [escalation](/docs/concepts/glossary#escalation) or when it finishes.
 
 Use it when the project is set up, the backlog is known, and you want independent verification without running each stage by hand. Recipe: [Deliver a card](/docs/guides/deliver-a-card).
 
@@ -39,7 +39,7 @@ Use it when the project is set up, the backlog is known, and you want independen
 **pair applies a workflow to every card your selection picks, inside the steps you declare.**
 
 - **Selection**: `--root <epic>`, `--card <ids>` or `--filter <label>`, with `--parallel` to run independent cards together.
-- **Steps**: the workflow decides how far a card goes (`refinement` stops at Ready, `delivery` goes through review and merge); an escalation hands a card back to a human.
+- **Steps**: the workflow decides how far a card goes (`refinement` stops at Ready, `delivery` goes through review, approval and merge); an escalation or an approval step hands a card back to a human.
 - **Preview**: without `--card`, `--root` or `--filter` the CLI shows the selection and asks for confirmation.
 
 Use it when classification and gates are trusted and the backlog is mostly low-risk. Read [what it does and does not protect you from](/docs/tutorials/automated-development#safety-what-this-does-and-does-not-protect-you-from) before the first unattended run. Walkthrough: [Automated development](/docs/tutorials/automated-development).
@@ -63,8 +63,8 @@ The harness and engine layer is explained in [Harnesses and engines](/docs/integ
 | Assisted | Refinement | you, per skill | `/pair-process-brainstorm`, `-plan-stories`, `-refine-story`, `-plan-tasks` | after each skill | none |
 | Assisted | Delivery | you, per skill | `/pair-process-implement`, `/pair-process-review` | after each skill | none |
 | Supervised | Refinement | you, per card | `pair-cli run refinement --card` | Ready, or a grill question | workflow file |
-| Supervised | Delivery | you, per card | `pair-cli run delivery --card`, `/pair-workflow-run` | escalation, or done | workflow file |
-| Autonomous | Refinement, Delivery | the selection | `pair-cli run <workflow> --root --parallel` | escalation | workflow file, `--config` |
+| Supervised | Delivery | you, per card | `pair-cli run delivery --card`, `/pair-workflow-run` | escalation, approval, or done | workflow file |
+| Autonomous | Refinement, Delivery | the selection | `pair-cli run <workflow> --root --parallel` | escalation, approval | workflow file, `--config` |
 
 ## Which to use
 

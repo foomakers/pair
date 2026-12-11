@@ -103,6 +103,8 @@ If you would rather not add a state, take route (b) and map `Review` to an exist
 | Merge PR | `--transition-work-items` moves PBI → Done-mapped state |
 | All stories in feature done | Parent feature moved to Done |
 
+**Assignment and link.** Card assignment on start (`assign-card`) is implemented for GitHub only: on Azure Boards it returns a warning and the run continues, so assign the work item yourself. Azure Repos pull requests have no assignee field; the assignee lives on the linked work item. The native link is the `--work-items` link above, and `/pair-capability-publish-pr` confirms it by comparing work-item ids. With a GitHub code host, an already configured Azure Boards/GitHub integration links a PR whose description holds `AB#<work-item-id>`; pair reports `native-linked` only when the work item's Development links show the PR, else it keeps `Refs:` and reports `fallback`.
+
 ### Priority and Fields
 
 | Azure Boards Feature | pair Usage |
