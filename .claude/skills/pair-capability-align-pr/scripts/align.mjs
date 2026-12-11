@@ -19,6 +19,7 @@ function align(request) {
     return match ? `github:${match[1].toLowerCase()}` : /^(?:[\w+.-]+:\/\/|[^/]+:)/.test(url) ? url : realpathSync(resolve(worktree, url))
   }
   const configured = run('remote', 'get-url', '--all', remote)
+  if (configured.error) throw configured.error
   const fetchUrls = configured.status === 0 ? configured.stdout.trim().split('\n') : [remote]
   const pushUrls = configured.status === 0 ? git('remote', 'get-url', '--push', '--all', remote).split('\n') : [remote]
   if (fetchUrls.length !== 1 || pushUrls.length !== 1 || repository(fetchUrls[0]) !== repository(pushUrls[0])) throw Error('Remote push URL does not match fetch URL')
