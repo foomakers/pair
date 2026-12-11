@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted, with clause 2 partially superseded.
+
+The [ownership revision](2026-12-11-domain-ownership.md) extends the borrowed-term convention and supersedes clause 2’s unmapped classification. The site’s pipeline, routing and staleness gate now belong to the Integration & Process Standardization subdomain (Supporting).
 
 ## Date
 
@@ -22,7 +24,7 @@ Two boundary-documentation defects in `adoption/tech/boundedcontext/` surfaced i
 ## Decision
 
 1. **Borrowed-term convention.** A term a context consumes but does not own is marked *(consumed)* in its UL table and names its owning context, reusing the owner's definition in substance. A term is *owned* in exactly one bounded context; an unmarked duplicate across two UL tables is a boundary defect, not a synonym. Applied: `development-collaboration.md` now lists `Adoption *(consumed)* — owned by Knowledge & Standards (Adoption & Guidelines)`.
-2. **The docs site is a dissemination channel, and "splits by concern" extends to it.** `apps/website/**` is owned by **Integration & Process Standardization** as a distribution channel (build/deploy pipeline, routing/IA, the `docs-staleness` gate) and maps to no business subdomain. The facts it renders — catalog rows, skill/capability counts, guideline prose — are *authored-by* the content contexts (Knowledge & Standards for guidelines/how-to, Development Collaboration for skills/workflows) and only *disseminated-by* Integration.
+2. **The docs site is a dissemination channel, and "splits by concern" extends to it.** `apps/website/**` is owned by **Integration & Process Standardization** as a distribution channel (build/deploy pipeline, routing/IA, the `docs-staleness` gate) and, under the original decision, mapped to no business subdomain (superseded as noted above). The facts it renders — catalog rows, skill/capability counts, guideline prose — are *authored-by* the content contexts (Knowledge & Standards for guidelines/how-to, Development Collaboration for skills/workflows) and only *disseminated-by* Integration.
 3. **Load-bearing corollary.** Those facts MUST be derived from the dataset, never hand-copied into `.mdx`. The derivation checks in `apps/website/lib/docs-staleness-check.ts` are the contract test of that derivation; hand-maintained duplication of dataset facts in the site is a CRITICAL coupling defect. Makes PR #381's rebalance (Check 2c — catalog row *content* single-sourced from dataset SKILL.md frontmatter) the enforced norm.
 
 ## Consequences

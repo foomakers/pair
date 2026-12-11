@@ -18,11 +18,11 @@ Directly impacts delivery quality and developer satisfaction; essential for redu
 Medium to high complexity due to the need for context awareness and integration with guidelines.
 
 **Data Ownership:**
-Source code, documentation artifacts, revision history.
+Generation inputs, generated deliverables and their revision history within an implementation session. The subject of a generated file determines who owns its content after delivery.
 
 **Dependencies:**
 
-- Depends on: Collaborative Workflow, Adoption & Guidelines, How To Knowledge
+- Depends on: Collaborative Workflow, Adoption & Guidelines, How-To Knowledge
 - Provides to: All downstream development and delivery processes
 
 **Team Recommendations:**

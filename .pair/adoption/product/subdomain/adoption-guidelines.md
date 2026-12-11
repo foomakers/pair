@@ -18,12 +18,12 @@ Enables operational efficiency and standardization, supporting core subdomains.
 Medium complexity; requires ongoing updates and team alignment.
 
 **Data Ownership:**
-Adoption records, guidelines documents, validation logs.
+Guideline documents, adoption files, domain catalogs and accepted ADR, ADL and DDR records. Collaborative Workflow reads them during decision validation.
 
 **Dependencies:**
 
 - Depends on: Collaborative Workflow
-- Provides to: How To Knowledge, Code & Documentation Generation
+- Provides to: How-To Knowledge, Code & Documentation Generation
 
 **Team Recommendations:**
 Process owners, technical leads, and team facilitators.

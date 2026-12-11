@@ -11,9 +11,9 @@ This folder contains the strategic subdomain definitions for the "pair" product.
 
 ### Supporting Subdomains
 
-- [How To Knowledge](./how-to-knowledge.md): Captures and applies operational instructions and best practices derived from team experience.
+- [How-To Knowledge](./how-to-knowledge.md): Captures and applies operational instructions and best practices derived from team experience.
 - [Adoption & Guidelines](./adoption-guidelines.md): Manages the adoption of practices, tools, and processes, and defines operational and technical guidelines for the team.
-- [Integration & Process Standardization](./integration-process-standardization.md): Connects with external tools and standardizes team processes for consistent operations.
+- [Integration & Process Standardization](./integration-process-standardization.md): Connects external tools and delivers authored content through installation and publishing channels.
 
 ### Generic Subdomains
 
@@ -25,12 +25,12 @@ This folder contains the strategic subdomain definitions for the "pair" product.
 | ------------------------------------- | ------------------------------------- | ------------------------- | ---------------------------------- | ------------------ |
 | Collaborative Workflow                | Adoption & Guidelines                 | Operational dependency    | Practices and tools flow           | High               |
 | Collaborative Workflow                | Integration & Process Standardization | Bidirectional integration | Data and command exchange          | Medium             |
-| Collaborative Workflow                | How To Knowledge                      | Resource consumption      | Use of operational instructions    | High               |
+| Collaborative Workflow                | How-To Knowledge                      | Resource consumption      | Use of operational instructions    | High               |
 | Code & Documentation Generation       | Adoption & Guidelines                 | Technical dependency      | Application of standards           | High               |
-| Code & Documentation Generation       | How To Knowledge                      | Resource consumption      | Use of best practices              | High               |
-| Adoption & Guidelines                 | How To Knowledge                      | Resource consumption      | Application of procedures          | Medium             |
-| Integration & Process Standardization | All subdomains                        | Shared service            | Process standards and integrations | Low/Transversal    |
-| How To Knowledge                      | All subdomains                        | Shared resource           | Operational instructions           | Low/Transversal    |
+| Code & Documentation Generation       | How-To Knowledge                      | Resource consumption      | Use of best practices              | High               |
+| Adoption & Guidelines                 | How-To Knowledge                      | Resource consumption      | Application of procedures          | Medium             |
+| Integration & Process Standardization | All subdomains                        | Shared service            | Release artifacts and connectors | Low/Transversal    |
+| How-To Knowledge                      | All subdomains                        | Shared resource           | Operational instructions           | Low/Transversal    |
 | Development Tooling Standards         | All subdomains                        | Shared service            | Lint/format/TypeScript config, brand assets | Low/Transversal |
 
 ---

@@ -18,11 +18,11 @@ This subdomain is central to the product’s value proposition, driving alignmen
 High business and technical complexity due to integration needs and real-time collaboration requirements.
 
 **Data Ownership:**
-Workflow states, decision logs, collaboration artifacts.
+Workflow definitions, dispatch decisions, run history, checkpoints and collaboration artifacts. The durable decision records a run consults belong to Adoption & Guidelines.
 
 **Dependencies:**
 
-- Depends on: Adoption & Guidelines, Integration & Process Standardization, How To Knowledge
+- Depends on: Adoption & Guidelines, Integration & Process Standardization, How-To Knowledge
 - Provides to: Code & Documentation Generation
 
 **Team Recommendations:**
