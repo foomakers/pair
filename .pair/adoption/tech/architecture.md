@@ -49,7 +49,7 @@
 
 ## Unattended Dispatch
 
-- **Workflow dispatch uses the configured default.** `pair.config.json` sets `defaultWorkflow` to `delivery`; `pair run delivery --root N --parallel P` selects and runs cards in the root scope. Workflow configuration and selection are documented in [The Delivery Cycle](../../knowledge/guidelines/collaboration/automation/delivery-cycle.md).
+- **Workflow dispatch uses the configured default.** `pair.config.json` sets `defaultWorkflow` to `delivery`; `pair run delivery --root N --parallel P` selects and runs cards in the root scope. The [workflow configuration guide](../../knowledge/guidelines/collaboration/automation/workflow-configuration.md#which-configuration-runs) gives the selection order. The [workflow grammar](../../knowledge/guidelines/collaboration/automation/workflow-grammar.md) defines the steps in the [delivery workflow](workflows/delivery.yaml).
 - **The routing core is host-agnostic and credential-free.** It lives in the `pair-cli run` entry point (ADR-021 tier 2) as a pure function over the card, the labels a trigger observed, and the policy; the labels are an INPUT (`--card`/`--card-tags`) supplied by a thin per-host trigger adapter, never fetched by the driver. Adding a code host is a new adapter, never a change to the core.
 - **Historical (retired by #701):** The former dispatch entry points below are superseded by `pair run delivery --root N --parallel P`.
 
