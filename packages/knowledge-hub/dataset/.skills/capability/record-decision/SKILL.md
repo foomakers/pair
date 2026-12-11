@@ -1,6 +1,6 @@
 ---
 name: record-decision
-description: "Records a decision — ADR (architectural), ADL (non-architectural), DDR (domain, 3-criteria gate), or an analysis-log entry ($type: analysis, written as Category: Analysis, decision-log/) — and is the sole generic writer of adoption files, including the context map's decision-backed sections. Inline glossary/entity/rule maintenance in the context map stays with /brainstorm and /refine-story, per the context-map-maintenance guideline — the documented exception. Invoke directly to record or backfill a decision already made ('write that down as an ADR'). Composed by /implement and /review."
+description: "Records a decision — ADR (architectural), ADL (non-architectural), DDR (domain, 3-criteria gate) or analysis-log entry ($type: analysis) — and is the sole generic writer of adoption files, including the context map's decision-backed sections (inline glossary/entity/rule upkeep stays with /brainstorm and /refine-story). Invoke directly to record or backfill a decision already made ('write that down as an ADR'). Composed by /implement and /review."
 version: 0.5.0
 author: Foomakers
 ---

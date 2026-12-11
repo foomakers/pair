@@ -1,6 +1,6 @@
 ---
 name: plan-epics
-description: "Breaks a strategic initiative into epics — each delivering end-to-end value in 2-4 sprints — through structured analysis and validation. Composes /write-issue. Not for filing a single epic issue from text you already wrote (that's /write-issue directly)."
+description: "Breaks a strategic initiative into epics, each delivering end-to-end value in 2-4 sprints. Composes /write-issue. Not for filing a single epic issue from text you already wrote (use /write-issue directly)."
 version: 0.7.0
 author: Foomakers
 ---
