@@ -33,7 +33,7 @@ A change to the authoring or generation mechanism belongs to its producer. A cha
 
 A redesign around CLI, dataset and website would give each deployable a short ownership label. It would split one stage-selection change across contexts and assign the very same guideline a second owner when rendered. A separate tooling context would also introduce another boundary for low-volatility settings maintained by the same team as the standards. The revision gives shared tooling a home in Knowledge & Standards. The trade-off is that reviewers must read what changed inside a shared package.
 
-The distribution decision of [July 19](2026-07-19-merge-kb-management-into-integration.md) continues to own packaging. This decision supersedes its description of Generation as an author of KB knowledge. It extends the [July 25 borrowed-term and dissemination decision](2026-07-25-ul-borrowed-terms-and-docs-site-dissemination-ownership.md) to the remaining disputes. Existing context names and links carry forward.
+The distribution decision of [July 19](2026-07-19-merge-kb-management-into-integration.md) continues to own packaging. This decision supersedes its description of Generation as an author of KB knowledge. It supersedes the unmapped classification in clause 2 of the [July 25 decision](2026-07-25-ul-borrowed-terms-and-docs-site-dissemination-ownership.md). The site’s pipeline, routing and staleness gate belong to Integration & Process Standardization (Supporting). The borrowed-term and content derivation rules still apply. Existing context names and links carry forward.
 
 ## Vocabulary migration
 
