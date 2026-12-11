@@ -38,7 +38,7 @@ This context orchestrates the collaboration between developers and AI assistants
 | Engine | The agent process selected for a workflow step. The host launches it through the configured harness interface. |
 | Generated artifact | Code or documentation produced from validated requirements and project context. |
 | Agent harness *(consumed)* | Owned by Integration & Process Standardization. The CLI or TUI that runs an AI coding session. |
-| Decision record *(consumed)* | Owned by Knowledge & Standards. A durable project decision consulted during validation. |
+| Decision record *(consumed)* | Borrowed from Knowledge & Standards. A durable project decision consulted during validation. |
 | Skill | An atomic, invocable unit of operational knowledge that an AI assistant executes |
 | Adoption *(consumed)* | A project's committed choice of a practice, tool, or process, recorded as a delta over KB defaults. **Owned by Knowledge & Standards** (subdomain Adoption & Guidelines); workflows and skills here *read* adoptions, they do not define or own them. |
 
