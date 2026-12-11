@@ -938,7 +938,11 @@ These options were removed. Passing one exits with `<flag> was removed. <replace
 `--skill <name>` and `--prompt <text>` are still listed by `--help`, but the command no longer runs a
 standalone skill or prompt: with a workflow name or `--card` they are refused, and on their own the
 command exits with `Select a YAML workflow with pair run <workflow> --card <id>, or configure defaultWorkflow.`
-Run the skill in your assistant instead. Set `--iteration-timeout` for total execution time or `--idle-timeout` for time without an engine event. Use `--quiet`, `--verbose`, `--json` or `--no-color` to configure output.
+Run the skill in your assistant instead.
+
+For workflow runs, `--cwd <dir>` sets the working directory. Use `--approve-project-trust` to authorize execution when the engine does not trust the project. Set `--iteration-timeout <seconds>` to limit each engine invocation or `--idle-timeout <seconds>` to stop it after that long without an event.
+
+Use `--json` to stream run events as newline-delimited JSON (NDJSON) on stdout, with human-readable text on stderr. For terminal output, `--quiet` prints plain progress, `--verbose` includes driver details, and `--no-color` disables ANSI colors.
 
 ## Global Options
 
