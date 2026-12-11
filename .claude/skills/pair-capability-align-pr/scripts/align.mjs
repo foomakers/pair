@@ -9,9 +9,10 @@ function align(request) {
   const validRemote = !remote.startsWith('-') && !/[\s\x00-\x1f\x7f]/.test(remote) && !remote.includes('::') && (!remote.includes('://') || /^(https?|ssh|git):\/\//.test(remote))
   if (!validRef(ref) || !validRef(baseRef) || !/^[a-f0-9]{40,64}$/.test(expectedHead) || !/^[a-f0-9]{40,64}$/.test(baseSha) || !validRemote) throw Error('Invalid ref, remote or SHA')
   const run = (...args) => spawnSync('git', args, { cwd: worktree, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 })
+  const failureReason = (result, fallback) => result.error?.message || result.stderr?.trim() || fallback
   const git = (...args) => {
     const result = run(...args)
-    if (result.status !== 0) throw Error(result.stderr?.trim() || result.error?.message || `git ${args[0]} failed`)
+    if (result.status !== 0) throw Error(failureReason(result, `git ${args[0]} failed`))
     return result.stdout.trim()
   }
   const repository = url => {
@@ -39,10 +40,10 @@ function align(request) {
   if (git('rev-parse', 'FETCH_HEAD') !== baseSha) throw Error('Fetched base changed')
   const ancestor = run('merge-base', '--is-ancestor', baseSha, expectedHead)
   if (ancestor.status === 0) return { status: 'unchanged', head: expectedHead }
-  if (ancestor.status !== 1) throw Error(ancestor.stderr?.trim() || 'Cannot check base ancestry')
+  if (ancestor.status !== 1) throw Error(failureReason(ancestor, 'Cannot check base ancestry'))
   const paths = (...args) => {
     const result = run(...args)
-    if (result.status !== 0) throw Error(result.stderr?.trim() || result.error?.message || `git ${args[0]} failed`)
+    if (result.status !== 0) throw Error(failureReason(result, `git ${args[0]} failed`))
     return result.stdout.split('\0').filter(Boolean)
   }
   const ignored = paths('ls-files', '--others', '--ignored', '--exclude-standard', '-z')
@@ -50,32 +51,34 @@ function align(request) {
   if (ignored.some(local => incoming.some(path => local === path || local.startsWith(`${path}/`) || path.startsWith(`${local}/`)))) throw Error('Incoming changes overlap ignored local files')
   const merge = run('merge', '--no-edit', '--no-overwrite-ignore', baseSha)
   if (merge.status !== 0) {
+    const reason = failureReason(merge, 'Merge failed')
     const paths = git('diff', '--name-only', '--diff-filter=U', '-z').split('\0').filter(Boolean)
     const abort = run('merge', '--abort')
-    if (abort.status !== 0 || git('rev-parse', 'HEAD') !== expectedHead || git('status', '--porcelain', '--untracked-files=all')) throw Error('Merge failed and worktree was not restored')
-    if (paths.length) return { status: 'conflict', paths }
-    throw Error(merge.stderr?.trim() || 'Merge failed')
+    if (abort.status !== 0 || git('rev-parse', 'HEAD') !== expectedHead || git('status', '--porcelain', '--untracked-files=all')) {
+      throw Error([reason, 'Merge failed and worktree was not restored', failureReason(abort, '')].filter(Boolean).join('. '))
+    }
+    if (paths.length && !merge.error) return { status: 'conflict', paths }
+    throw Error(reason)
   }
   const newHead = git('rev-parse', 'HEAD')
   const push = run('push', `--force-with-lease=${ref}:${expectedHead}`, '--', destination, `${newHead}:${ref}`)
   if (push.status !== 0) {
+    const reason = failureReason(push, 'Push failed')
+    let rollbackReason
     // Do not discard work introduced by hooks or another process.
     if (git('rev-parse', 'HEAD') === newHead && !git('status', '--porcelain', '--untracked-files=all')) {
       // Checkout refuses ignored or untracked files that would be overwritten, including
       // files created after the cleanliness check. Move the branch only after it succeeds.
-      const checkout = run('checkout', '--detach', '--no-overwrite-ignore', expectedHead)
-      if (checkout.status === 0) {
-        const update = run('update-ref', ref, expectedHead, newHead)
-        if (update.status === 0) {
-          const attach = run('symbolic-ref', 'HEAD', ref)
-          if (attach.status === 0) throw Error(push.stderr?.trim() || 'Push failed')
-        }
-      }
+      let rollback = run('checkout', '--detach', '--no-overwrite-ignore', expectedHead)
+      if (rollback.status === 0) rollback = run('update-ref', ref, expectedHead, newHead)
+      if (rollback.status === 0) rollback = run('symbolic-ref', 'HEAD', ref)
+      if (rollback.status === 0) throw Error(reason)
+      rollbackReason = failureReason(rollback, '')
     }
     const head = git('rev-parse', 'HEAD')
     const branch = git('rev-parse', ref)
     const attached = git('rev-parse', '--abbrev-ref', 'HEAD') !== 'HEAD'
-    throw Error(`Push failed; rollback incomplete. Recovery required: HEAD ${head} is ${attached ? 'attached' : 'detached'}; ${ref} is ${branch}. Preserve local work and inspect the branch before reattaching or retrying.`)
+    throw Error([reason, rollbackReason, `Rollback incomplete. Recovery required: HEAD ${head} is ${attached ? 'attached' : 'detached'}; ${ref} is ${branch}. Preserve local work and inspect the branch before reattaching or retrying.`].filter(Boolean).join('. '))
   }
   return { status: 'updated', oldHead: expectedHead, newHead, baseSha }
 }
