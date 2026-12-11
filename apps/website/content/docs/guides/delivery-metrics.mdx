@@ -20,6 +20,10 @@ description: Record workflow run telemetry and read cost, time and passes per ca
 4. **Use it in the retro**
    - Pick one step or configuration to change; re-run and compare.
 
+## Keep telemetry from older runs
+
+Before cleaning up legacy run directories, back up the working area and check the restored copy. Run `telemetry inventory` to preview the ledgers, then `telemetry import` twice. The second import should report `imported: 0`. Run `telemetry verify` and keep any skipped or unverified source directories. Follow the [migration and verification recipe](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/collaboration/automation/workflow-telemetry.md#migrate-and-verify-history) for the commands and backup checks.
+
 ## Verify
 
 - A `.jsonl` ledger exists under `<working_path>/telemetry/` for the run.

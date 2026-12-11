@@ -23,6 +23,6 @@ In Claude Code, the Workflow tool runs any workflow with the generic script `pai
 
 ## Verify
 
-The skill reports each step's start and outcome, then the final state and how to resume a parked or failed run. Inspect `.pair/working/runs/<run-id>/state.json` and the step results in that directory for details. When the frozen configuration enables telemetry, `telemetry.jsonl` records measured usage when the host supplies it and estimates usage from the exchanged text otherwise.
+The skill reports each step's start and outcome, then the final state and how to resume a parked or failed run. Inspect `.pair/working/runs/<run-id>/state.json` and the step results in that directory for details. When the frozen configuration enables telemetry, `<working_path>/telemetry/<run-id>--<instance-id>.jsonl` records measured usage when the host supplies it and estimates usage from the exchanged text otherwise.
 
 [Create a workflow](/docs/guides/create-workflow) · [Skills catalog](/docs/reference/skills-catalog) · [CLI commands](/docs/reference/cli/commands)
