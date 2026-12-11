@@ -80,12 +80,15 @@ This resolution rule is what lets `/write-issue` and `/next` (and, over time, th
 
 The card's state is derived from the pull requests that link it, through the same `## State Mapping`:
 
-| Linked PR state | Card state written |
-| --- | --- |
-| open | `Review` |
-| merged | `Done`: the issue is closed, its Definition of Done checkboxes are ticked and the parent epic is synced |
-| closed without merge | closed without completion, never `Done`: the tool's own not-completed outcome (per-tool pages below), plus a `Not planned` column only if adopted |
-| none, card has no board status yet | `Draft` |
+| Linked PR state | Issue state | Board sync outcome |
+| --- | --- | --- |
+| merged | open or closed | `Done`. Close as completed, tick Definition of Done checkboxes and sync the parent epic. |
+| open | open | `Review` |
+| closed without merge | open | Close without completion. Write `Not planned` if adopted. |
+| open or closed without merge | closed | Write `Not planned` if adopted. |
+| none | closed as completed | `Done` |
+| none | closed for another reason | Write `Not planned` if adopted. |
+| none | open | Initialize a missing board status to `Draft`. Keep an existing status. |
 
 - **Every linking PR counts**, not only the one that triggered the sync: a superseded PR closed without merge never decides while another linking PR is open or merged.
 - **A missing `Review` state is skipped, not an error.** A `Not planned` board column is written only when `way-of-working.md` names one with `` `not-planned-state`: `<column>` ``.
