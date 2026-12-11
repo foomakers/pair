@@ -6,6 +6,8 @@ Dispatcher + index + core for this project's domain model. The unit is the **sub
 
 This is Pair's own map — the framework dogfooding the mechanism it ships. Its ubiquitous language is **derived from Pair's domain sources**: the [PRD](PRD.md) and the [subdomain catalog](subdomain/README.md) (business purpose, capabilities, data ownership). It is grown **lazily**, one term at a time as sessions touch it — not front-loaded as an exhaustive checklist. The way-of-working *mechanics* (states, checkpoints, phases, risk tiers) are the implementation vocabulary of the **Collaborative Workflow** subdomain and live in its own context file, not here.
 
+Attribution follows the changed responsibility. The [ownership decision](../decision-log/2026-12-11-domain-ownership.md) covers generation, orchestration, standards and distribution.
+
 ## Subdomain Index
 
 | Subdomain | Classification | Own Context | Volatility |

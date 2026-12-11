@@ -4,6 +4,8 @@
 
 Accepted
 
+The [ownership revision](2026-12-11-domain-ownership.md) supersedes the generation-as-KB-author attribution below.
+
 ## Date
 
 2026-07-19

@@ -4,6 +4,8 @@
 
 Accepted
 
+The [ownership revision](2026-12-11-domain-ownership.md) extends this convention to the other context vocabularies.
+
 ## Date
 
 2026-07-25
