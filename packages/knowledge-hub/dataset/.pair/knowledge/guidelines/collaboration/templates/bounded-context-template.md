@@ -40,6 +40,8 @@ Each relationship with another bounded context is assessed on three dimensions t
 
 ## Ubiquitous Language
 
+List the terms this context owns. Mark a borrowed row as `Term *(consumed)*` and name the owning context in its definition.
+
 | Term | Definition |
 | ---- | ---------- |
 | [Domain term 1] | [Context-specific meaning] |

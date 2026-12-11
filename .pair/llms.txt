@@ -13,7 +13,7 @@
 - [Collaborative Workflow — Context](.pair/adoption/product/subdomain/collaborative-workflow.context.md)
 - [Collaborative Workflow (Core Subdomain)](.pair/adoption/product/subdomain/collaborative-workflow.md)
 - [Development Tooling Standards (Generic Subdomain)](.pair/adoption/product/subdomain/development-tooling-standards.md)
-- [How To Knowledge (Supporting Subdomain)](.pair/adoption/product/subdomain/how-to-knowledge.md)
+- [How-To Knowledge (Supporting Subdomain)](.pair/adoption/product/subdomain/how-to-knowledge.md)
 - [Integration & Process Standardization (Supporting Subdomain)](.pair/adoption/product/subdomain/integration-process-standardization.md)
 
 ## Adoption — Tech
@@ -253,6 +253,7 @@
 - [Decision: Module lane forbids real subprocess, fs writes and network](.pair/adoption/decision-log/2026-12-01-module-lane-real-io-guard.md)
 - [Decision: Skill conformance tests are replaced by behavioral evals](.pair/adoption/decision-log/2026-12-02-skill-conformance-replaced-by-behavioral-evals.md)
 - [Decision: Test file naming convention](.pair/adoption/decision-log/2026-12-02-test-file-naming-convention.md)
+- [DDR: Attribute changes to the responsibility they change](.pair/adoption/decision-log/2026-12-11-domain-ownership.md)
 
 ## How-To Guides
 
