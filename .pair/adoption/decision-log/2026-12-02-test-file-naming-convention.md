@@ -10,7 +10,7 @@ Active
 
 ## Category
 
-Testing Convention
+Convention Adoption
 
 ## Context
 
@@ -37,4 +37,4 @@ Enforced by the Oxlint rule `pair-test/file-name` (`tools/oxlint-config/test-nam
 
 ## Consequences
 
-Test location tells what is covered. Lane selection by suffix is unchanged. Contract checks are easy to find and to exclude from unit work.
+Test location tells what is covered. Lane selection by suffix is unchanged. Contract checks are easy to find and exclude from unit work.

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted — amends [ADR-022](adr-022-coverage-ratchet-exposed-through-the-cli.md) (its Option 4 "expose through the published CLI" is reversed; the single-tested-module invariant it established is kept).
+Accepted
 
 ## Date
 
@@ -10,7 +10,7 @@ Accepted — amends [ADR-022](adr-022-coverage-ratchet-exposed-through-the-cli.m
 
 ## Context
 
-ADR-022 chose to expose the coverage-baseline ratchet through a new published CLI command (`pair-cli coverage-ratchet`) to close story #409's silent no-op without porting the logic to shell. The capability gap is real and this decision does not reopen it. What changed is the maintainer's reading of the **CLI's role**: `apps/pair-cli` exists as *support tooling for the team*, and CI machinery a human will never type does not belong on that surface. Every command added to the CLI is permanent published surface; the ratchet is pipeline plumbing.
+Amends [ADR-022](adr-022-coverage-ratchet-exposed-through-the-cli.md): its Option 4 "expose through the published CLI" is reversed; its single-tested-module invariant is kept. ADR-022 chose to expose the coverage-baseline ratchet through a new published CLI command (`pair-cli coverage-ratchet`) to close story #409's silent no-op without porting the logic to shell. The capability gap is real and this decision does not reopen it. What changed is the maintainer's reading of the **CLI's role**: `apps/pair-cli` exists as *support tooling for the team*, and CI machinery a human will never type does not belong on that surface. Every command added to the CLI is permanent published surface; the ratchet is pipeline plumbing.
 
 The other constraint stands exactly as ADR-022 stated it: one implementation, no drift between what pair runs and what an adopter runs, and no loss of the ~80 white-box assertions over a credential-and-force-push write path (ADL 2026-07-13: gate-tooling logic lives in a tested module). A hand-written bash port fails all three — that rejection remains in force.
 

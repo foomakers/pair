@@ -225,7 +225,7 @@ Resolve each slot using the first binding declared for it in this order.
 3. Project per-slot override.
 4. Shipped `default` entry from the [capability inventory](#capability-slot-inventory).
 
-A map contributes a binding only for slots it explicitly lists. Without a selected map, skip that step. [#811](https://github.com/foomakers/pair/issues/811) covers selecting named YAML maps.
+A map contributes a binding only for slots it explicitly lists. Without a selected map, skip that step. Select a named YAML map under `.pair/adoption/tech/capability-providers/` with `with.provider` on a workflow step ([#811](https://github.com/foomakers/pair/issues/811)).
 
 Compare declarations before invoking a candidate:
 

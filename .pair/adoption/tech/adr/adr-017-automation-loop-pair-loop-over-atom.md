@@ -2,9 +2,13 @@
 
 ## Status
 
+Accepted (amended 2026-08-24, 2026-09-30 — §4 realization by [ADR-021](adr-021-fan-out-three-realizations.md); §1 `--filter` any-of by [ADR-027](adr-027-autonomy-model-selection-gates.md))
+
 Historical implementation: #701 retired `pair-loop`; use `pair run delivery --root N --parallel P`. `implement-batch` remains shipped for the legacy cycle. The decisions below describe the original architecture.
 
-Accepted — **§4's Realization rule is amended by [ADR-021](adr-021-fan-out-three-realizations.md)** (fan-out as one capability with three realizations: in-harness > external driver > degraded), which also **retires** this ADR's "No portable unattended loop" limitation. **§1 is amended by [ADR-027](adr-027-autonomy-model-selection-gates.md)** (2026-09-30: `pair-next` `--filter` is any-of, plus `--assignee` and `--status`; still selection only, no loop state). §§2, 3 and 6 below stand unchanged. **§1 is clarified by** decision-log `2026-10-06-macro-phase-modes-are-a-selection-facade` (story #252): `--mode` is a row filter on the selector that runs the chosen step, one work unit per invocation — still no `--steps/--until`, no loop state on `pair-next`.
+- **§4**: amended by ADR-021 (three realizations; also retires the "No portable unattended loop" limitation).
+- **§1**: amended by ADR-027 (`pair-next` `--filter` is any-of, plus `--assignee` and `--status`; selection only, no loop state); clarified by decision-log `2026-10-06-macro-phase-modes-are-a-selection-facade` (story #252): `--mode` is a row filter on the selector, one work unit per invocation, still no `--steps/--until`.
+- §§2, 3 and 6 stand unchanged.
 
 ## Date
 
@@ -12,14 +16,12 @@ Accepted — **§4's Realization rule is amended by [ADR-021](adr-021-fan-out-th
 
 ## Context
 
-- Epic #212 (supervised automation) needs a loop that drives many backlog cards to delivery with minimal human involvement. Two backlog stories framed the loop divergently: **#250** as `--steps/--until` flags **on** `pair-next`, and **#219** as a **supervisor loop** over `pair-next`. They are two framings of the same behavior (repeat until a stop condition), split across the selector and a separate supervisor.
+- Epic #212 (supervised automation) needs a loop that drives many backlog cards to delivery with minimal human involvement. Two backlog stories framed the loop divergently: **#250** as `--steps/--until` flags **on** `pair-next`, and **#219** as a **supervisor loop** over `pair-next`. They are two framings of the same behavior (repeat until a stop condition).
 - `pair-next` is a pure, re-evaluated-each-step **selector** — one recommendation per call, no cached plan, no criteria of its own (D18). Putting loop state (`--steps/--until`) on it would break that atomicity and mix selection with control flow.
 - A multi-card loop that runs inside a single agent's context **exhausts the context window** (each card's tool output accumulates). The proven alternative — used throughout this project's own delivery — is a **fan-out orchestrator** (`.claude/workflows/pair-implement-batch.js`, ADL `2026-07-11-agent-execution-layer`): a deterministic workflow that spawns a **fresh subagent per card**, keeping the orchestrator context lean (only compact per-card results flow back).
 - Workflows are Claude-Code-specific JS orchestration; the shipped KB dataset is portable, tool-agnostic markdown — a portability question for any automation the product ships.
 - The per-tier gate/approval policy already exists in the quality model (🟢 self-merge at green checks; 🟡/🔴 require review/approval — D10) and `tech/risk-matrix.md`. What is missing is an explicit **automation policy** (which tags auto-advance unattended, stop predicate, audit) and a home for it.
 - **Hard to reverse**: shipping workflows + the agent-execution-layer as installable product changes what the dataset *is*; unwinding later means pulling published tool-specific content back out.
-- **Surprising without context**: that `pair-next` deliberately does NOT loop, that the loop is a workflow composing another workflow, and that the dataset now carries Claude-Code-only artifacts, are all non-obvious from the code.
-- **Real trade-off**: the rejected alternatives kept automation dogfood-only and/or put the loop flags on `pair-next`. Rejected to make automation a shippable product feature while preserving pair-next's atomicity.
 
 ## Options Considered
 
@@ -59,9 +61,8 @@ See Decision.
 ### Benefits
 
 - pair-next stays pure/deterministic; automation is a thin declarative loop over it, with no criteria of its own (D18 preserved).
-- Context-safe by construction (fan-out per card) — scales to many cards without context burn, proven by this project's own delivery.
+- Context-safe by construction (fan-out per card) — scales to many cards without context burn.
 - Automation becomes a shippable product feature (pair-loop + generalized implement-batch), not just a dogfood tool.
-- One coherent model: #250 and #219 stop being two framings of a loop — #250 composes #219.
 - Auto-advance reuses the existing per-tier quality-model policy.
 
 ### Trade-offs and Limitations
@@ -72,6 +73,5 @@ See Decision.
 
 ## Related
 
-- **Amended by [ADR-021](adr-021-fan-out-three-realizations.md)** — fan-out as one capability with three realizations (§4), and the retirement of the portable-loop limitation.
 - Supersedes the framing of **#250** (loop flags on pair-next) and **#219** (standalone supervisor); both reformulated under this ADR.
 - ADL `2026-07-11-agent-execution-layer` (the workflow/agent substrate). Quality model D10 (per-tier policy). Epic #212 (supervised automation), #204 (pair-next), #254 (checkpoints).

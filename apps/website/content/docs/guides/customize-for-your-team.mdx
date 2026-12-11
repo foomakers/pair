@@ -35,9 +35,28 @@ description: Override guidelines, set quality gates and record decisions in adop
    - In your assistant: in `tech/way-of-working.md` set the quality gate command and, if you want more, a `### Custom Gate Registry` table (`Order | Gate | Command | Required`). Tiered gates and the coverage ratchet are their own recipe: [Quality gates](/docs/guides/quality-gates).
 4. **Decide whether the review may block**
    - In your assistant: `- **Review enforcement**: enabled` in `way-of-working.md` makes `pair-review` and `pair-explicit-approval` required checks; then apply branch protection by hand (admin rights). It ships `disabled`: the review posts its verdict and state label, and nothing stops a merge. On a one-person repository a red PR needs a non-author approval, so enable it only with a second account or with the explicit-approval check left optional. Details: [PR state flow](/docs/concepts/pr-state-flow).
-5. **Record significant decisions**
+5. **Swap a built-in provider (optional)**
+   - In your assistant: each process slot (for example `review.assess-coupling`) calls a built-in capability skill unless you bind an installed skill or adapter to it. Project-wide, in `.pair/adoption/tech/capability-bindings.json` with the provider's exact installed identity:
+
+     ```json
+     { "bindings": { "review.assess-coupling": { "entryPoint": "local-coupling-adapter" } } }
+     ```
+
+   - For one review: `/pair-process-review $pr=123 $coupling-provider=specialists:coupling`; this wins over the file.
+   - As a named map for workflows: `.pair/adoption/tech/capability-providers/team-review.yaml` (overrides the shipped map of that name), selected by a `review` step with `with: { provider: team-review }` (the shipped `review-with-providers` and `review-and-gate-with-providers` do):
+
+     ```yaml
+     version: 1
+     bindings:
+       review.assess-coupling: { entryPoint: local-coupling-adapter }
+     ```
+
+     The map lists only the slots it changes; the rest fall back to `capability-bindings.json`, then the shipped `default` map.
+   - With pair-cli: `pair-cli run review-with-providers --card <id> --dry-run` prints the selected map and, per slot, the entry point and the source that won.
+   - pair validates the installed provider (its `capability-provider.json`) before the call and its result after it; a missing map, invalid YAML, unknown slot, uninstalled provider or invalid result stops the step. A provider result is evidence only: it never grants an approval or relaxes a gate. Keys: [Adoption settings](/docs/reference/adoption-settings#capability-providers).
+6. **Record significant decisions**
    - In your assistant: `/pair-capability-record-decision` writes an ADR (architectural) or an ADL entry (everything else). Future teammates and assistants read why, not only what.
-6. **Commit and share**
+7. **Commit and share**
    - `git add .pair/adoption && git commit`. Every teammate who pulls gets the decision; every assistant adapts on its next session.
 
 ## Verify
@@ -45,10 +64,12 @@ description: Override guidelines, set quality gates and record decisions in adop
 - `pair-cli kb-validate` passes and `pair-cli update-link --dry-run` reports no broken links.
 - After `pair-cli update`, `git diff .pair/adoption/` is empty and the new guidelines appear under `.pair/knowledge/`.
 - A new session follows the decision (ask the assistant which testing framework the project uses).
+- With a provider bound, the review reports the winning provider and its binding source (`--dry-run` shows them before a run).
 
 ## Related
 
 - [Adoption settings](/docs/reference/adoption-settings): every section and key you can set, with defaults
+- [Assess security, cost and coupling](/docs/guides/assess-security-cost-coupling): the built-in assessments a provider can replace
 - [Adoption files](/docs/concepts/adoption-files): what each file records
 - [Classify stories and use risk tags](/docs/guides/classify-risk), [Card states and DoR/DoD](/docs/guides/card-states), [Customize templates](/docs/guides/customize-templates)
 - [Own and publish a Knowledge Base](/docs/guides/external-kb): when the customizations should become an organization KB

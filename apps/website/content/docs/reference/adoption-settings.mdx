@@ -63,6 +63,18 @@ Model: [Quality model](/docs/reference/quality-model#project-overrides-techrisk-
 | `## Package-Local Adoption` router | central `tech/*.md` | off | lists packages whose rules live in `<pkg>/.pair/<area>.md`; skills load only touched packages ([Package-local adoption](/docs/concepts/package-local-adoption)) | yes |
 | Template overrides | `.pair/adoption/tech/templates/<name>-template.md` | KB template | override-first resolution, file used whole ([Customize templates](/docs/guides/customize-templates)) | yes |
 
+## Capability providers
+
+A process skill reaches a **slot** (`<process>.<capability>`, e.g. `review.assess-coupling`) and invokes the provider selected for it: by default the built-in `pair-capability-<skill>`. Recipe: [Choose a capability provider](/docs/guides/customize-for-your-team). Concept: [Capability providers](/docs/concepts/skills#capability-providers).
+
+| Setting | File | Allowed values | Default when absent | Read by | Effect |
+| --- | --- | --- | --- | --- | --- |
+| `bindings.<slot>.entryPoint` | `.pair/adoption/tech/capability-bindings.json` | an installed skill or adapter identity, plugin namespace included | the slot's built-in | process skills at each slot | project-wide provider for that slot; unreadable file, invalid JSON, unknown slot or malformed binding stops the step |
+| `bindings.review.<slot>.entryPoint` (`version: 1`) | `.pair/adoption/tech/capability-providers/<name>.yaml` | `review.*` slots, same identities | the shipped map of that name, then shipped `default` | `pair-cli run`, for a `review` step with `with.provider: <name>` | named, reusable provider map; lists only the slots it changes |
+| `$coupling-provider` | invocation argument of `/pair-process-review` | an installed entry point | none | review | one-off override of `review.assess-coupling` |
+
+Precedence per slot: invocation override, selected map entry, `capability-bindings.json`, shipped `default` map.
+
 ## `pair.config.json`
 
 Outside the registries ([Configuration](/docs/reference/configuration)):

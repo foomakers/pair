@@ -10,7 +10,7 @@ Active
 
 ## Category
 
-Technical Standard
+Convention Adoption
 
 ## Context
 
@@ -25,7 +25,7 @@ Story #134: `pair install` / `pair update` wrote files into the project's target
 - `behavior: add` (`.pair/adoption`) is never staged: skip-if-exists cannot half-replace, and adopter edits must not ride through a swap.
 - File targets (`AGENTS.md`, `CLAUDE.md`, marker strip, copy-mode secondaries): temp sibling + rename onto the final path.
 - Symlinks inside a seeded tree are recreated as symlinks (`FileSystemService.readlink`); symlinks pointing AT the canonical dir are path-based and survive the swap.
-- Last-writer-wins, documented in the CLI docs. No lock, no lock-error.
+- Last-writer-wins, documented in CLI docs. No lock.
 
 ## Alternatives Considered
 

@@ -5,40 +5,24 @@ description: Describe, configure and explain workflows with pair.
 
 ## Steps
 
-Ask `/pair-capability-workflow` to create a workflow from a description. It discovers the current grammar and available files, proposes YAML and explains it in words. For example, ask for a variant of `quick` that omits the fix step. The skill validates a temporary copy and asks before saving it.
+Ask `/pair-capability-workflow` to create a workflow from a description. It discovers the current grammar, step kinds and available files, proposes YAML and explains it in words. For example, ask for a variant of `quick` that omits the fix step. The skill validates a temporary copy and asks before saving it to `.pair/adoption/tech/workflows/`.
 
-Use `configure` to choose engines and models for a workflow and update its configuration mapping. Use `explain` to see each step, its skill, engine and model, and human approval points.
+Use `configure` to choose engines and models for a workflow and update its configuration mapping. Use `explain` to see each step, its skill, engine and model, included steps, and human approval points.
 
-[Run the workflow in a session](/docs/guides/run-workflow-in-session) once the definition is saved.
+To adapt a shipped workflow by hand:
+
+| Change | How |
+| --- | --- |
+| Override | Save `.pair/adoption/tech/workflows/<name>.yaml` with the shipped name; it replaces the shipped file. |
+| Extend | Write a workflow with a step `uses: <name>` and add steps before or after it. |
+| Remove | Copy the shipped workflow under its name and delete the step. |
+
+The keys are listed in [Building blocks](/docs/process-lifecycle/shipped-workflows#building-blocks). Check a file with `pair-cli workflow validate <name-or-file>`, then [run the workflow in a session](/docs/guides/run-workflow-in-session) or with `pair-cli run <workflow> --card <id>`.
 
 ## Verify
 
 The skill uses installed skills only. It explains requests the grammar cannot express and describes the nearest alternative. It shows warnings and diffs before asking for approval, never writes invalid files, and creates project overrides instead of editing shipped files.
 
+`pair-cli workflow validate` names the file, line and fix for each error and exits `1`; warnings do not change the exit code. `pair-cli run <workflow> --card <id> --dry-run` prints the resolved file and the expanded steps and launches nothing.
+
 See the [Matt Pocock flow](/docs/guides/matt-pocock-flow) for a worked example.
-
-## Run several cards with dependencies
-
-From the project root, select the cards and set the concurrency limit:
-
-```sh
-pair-cli run delivery --card 101,102,103 --parallel 3 --config codex-medium --autonomous
-```
-
-If 102 depends on 101, the batch queues 102 when 101 closes and the other
-prerequisites are satisfied. The parallel limit caps active work. A parked or
-waiting card leaves a slot available for another eligible card. The batch
-checks outstanding external prerequisites at its checkpoint interval and
-refreshes dependency facts when it detects a closure.
-
-If a review loop parks at its limit, grant one round in another terminal:
-
-```sh
-pair-cli run delivery --card 101 --run-id delivery-101 --more-rounds 1
-```
-
-The active batch sees the checkpoint change and resumes card 101. Use
-`--verbose` to see the resolved settings and detailed diagnostics. See the
-[CLI reference](/docs/reference/cli/commands) for paused or interrupted runs and
-[configuration reference](/docs/reference/configuration#named-yaml-workflow-configurations)
-for a complete profile example.

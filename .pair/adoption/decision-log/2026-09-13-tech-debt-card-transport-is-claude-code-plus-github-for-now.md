@@ -20,10 +20,10 @@ the body (`gh issue view`), `apply-scope-decisions` edits it in place (`gh issue
 `pr-comment.mjs` / `pr-state.mjs` / `cycle-runtime.mjs finalize` speak to the PR through `gh api`.
 The adopted PM-tool resolution makes `/pair-capability-write-issue` the tool-agnostic writer, and
 S5's `new-card` row says "use adopted issue writer and read back backlink". Nothing recorded the
-coupling (T-9 fourth round, t9d-28 — a review HALT condition).
+coupling (review HALT condition t9d-28).
 
-The maintainer's rule for this finding: route through the adopted writer if the change is contained;
-otherwise record the debt. It is not contained: the writer is an agent skill (a judgment step with a
+Rule: route through the adopted writer if the change is contained; otherwise record the debt. It is
+not contained: the writer is an agent skill (a judgment step with a
 template, a cascade and a board update), while the six call sites are inside a deterministic script
 that must run without an agent (`publish`, `apply-scope-decisions`) and whose whole point is that
 no agent re-derives what it does (S1, canary v4/v5). Routing them through a skill would either put

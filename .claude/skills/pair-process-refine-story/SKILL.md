@@ -1,6 +1,6 @@
 ---
 name: pair-process-refine-story
-description: "Refines a user story from Draft to Ready — the single Draft→Ready path (D24): phase 0 grill(sync), Given-When-Then acceptance criteria, map-subdomains/map-contexts scoped analysis, classify matrix, sprint readiness. Composes /pair-capability-grill, /pair-capability-map-subdomains, /pair-capability-map-contexts, /pair-capability-classify, /pair-capability-write-issue. Not for sizing an already-refined story (use /pair-capability-estimate)."
+description: "Refines a user story from Draft to Ready, the single Draft→Ready path (D24): grill(sync), Given-When-Then acceptance criteria, scoped map-subdomains/map-contexts, classify matrix, sprint readiness. Composes /pair-capability-grill, /pair-capability-map-subdomains, /pair-capability-map-contexts, /pair-capability-classify, /pair-capability-write-issue. Not for sizing an already-refined story (use /pair-capability-estimate)."
 version: 0.10.0
 author: Foomakers
 ---

@@ -21,20 +21,17 @@ reason recorded by t9b-3: a seal belonging to a FOREIGN pull request, merged int
 must not become a segment boundary of this cycle. Following only the first parent makes another
 cycle's seals invisible, which is exactly right.
 
-The third independent review (t9c-1) observed the other half of that same property. A seal this
-cycle OWNS is equally invisible when it arrives behind a `--no-ff` merge of a side branch — and
-then the walk sees sealed tests changed, and production touched, with no seal in sight to authorise
-either. It reports `unlisted-test-changed` and `out-of-scope`, which resolve to a terminal
-`failed-custody`. The work was correct; the permission existed; the walk simply never passed by it.
+A seal this cycle OWNS is equally invisible when it arrives behind a `--no-ff` merge of a side
+branch (t9c-1): the walk sees sealed tests changed and production touched with no seal to
+authorise either, reports `unlisted-test-changed` and `out-of-scope`, and resolves to a terminal
+`failed-custody` on correct work.
 
-Nothing live triggers this: seals and GREEN commits land directly on the story branch, so the side
-branch never appears. But that is a practice, not an invariant anything enforces — a maintainer
-merging by hand is one command away from it, and the failure it produces is the worst shape
-available: terminal, on correct work, accusing the custody of forgery.
+Nothing live triggers this: seals and GREEN commits land directly on the story branch. But that
+is a practice, not an invariant: a maintainer merging by hand is one command away from it.
 
-This is the same class as t9-1, where the chain listed by a single `pr` identity fabricated a breach
-on the first remediation round of any fresh story. In both cases the guard concluded *violation*
-from its own blindness. The pattern is worth deciding once rather than patching where it surfaces.
+Same class as t9-1, where the chain listed by a single `pr` identity fabricated a breach on the
+first remediation round of any fresh story: the guard concluded *violation* from its own
+blindness. The pattern is decided once rather than patched where it surfaces.
 
 ## Decision
 
@@ -64,11 +61,10 @@ a guard that cannot tell them apart is not fit to be terminal.
 
 ## Consequences
 
-- The code change is deliberately NOT made on PR #480. Every round that touched custody on that
-  branch produced new Major findings — t9-1 was custody, and four of the fourth review's seven
-  Major sat in a rollback path added one commit earlier. With no live trigger, changing the history
-  walk at the fifth round buys a hypothetical and risks a real one. The decision binds now; the
-  implementation is scheduled separately.
+- The code change is deliberately NOT made on PR #480: every round touching custody there
+  produced new Major findings, and with no live trigger, changing the history walk buys a
+  hypothetical and risks a real one. The decision binds now; the implementation is scheduled
+  separately.
 - Until then the hole stands, documented, with its trigger named: a `--no-ff` merge of a side
   branch carrying a seal of the current cycle onto the story branch. Anyone who hits a
   `failed-custody` that makes no sense should look there first.

@@ -10,7 +10,7 @@ Accepted (amended 2026-07-28 — D14 operational-report exception, see the amend
 
 ## Context
 
-- Story #224 (Epic #209). The execution-layer dogfood surfaced an ambiguity in the `assess-*` capability skills: each skill both *assessed* a domain (produced a recommendation) **and** *persisted* the outcome (wrote its adoption file/section and composed `/pair-capability-record-decision`). Assessing therefore had side effects.
+- The `assess-*` capability skills were ambiguous: each skill both *assessed* a domain (produced a recommendation) **and** *persisted* the outcome (wrote its adoption file/section and composed `/pair-capability-record-decision`). Assessing therefore had side effects.
 - `assess-debt` additionally risked backlog pollution: its remediation step composed `/pair-capability-record-decision`, and the broader design allowed auto-conversion of debt findings into tracked items. R7.2 requires that technical debt **never blocks a PR** and is surfaced without polluting the backlog.
 - Two writers of adoption existed in practice (each assess-* skill + `/pair-capability-record-decision`), making "who owns the write" unclear and mirror/adoption drift easy to introduce.
 - The system needs a clean separation between *assessing* (read + recommend) and *deciding/persisting* (write), so assessments are safe to run anywhere and persistence is explicit and gated.
@@ -25,7 +25,7 @@ Accepted (amended 2026-07-28 — D14 operational-report exception, see the amend
 
 ### Option 2: assess-* output-only; record-decision as the sole adoption writer
 
-- **Description**: Every `assess-*` skill becomes output-only — it produces a proposal (`{ content, target, decision-metadata }`) plus a human-facing report and writes nothing (see the operational-report amendment below). The caller (a process skill such as `/pair-process-bootstrap`/`/pair-process-review`, or a human/agent) persists the proposal by composing `/pair-capability-record-decision(content, target)`. `record-decision` stays generic: it writes `content` to `target` and records the ADR/ADL, with no per-domain rendering logic. `assess-debt` loses any `$mode:scan` and never auto-creates items; debt is reported and never blocks (R7.2). Deliberate promotion to the backlog goes through `/pair-capability-write-issue` with a `tech-debt` label.
+- **Description**: Every `assess-*` skill becomes output-only — it produces a proposal (`{ content, target, decision-metadata }`) plus a human-facing report and writes nothing (see the operational-report amendment below). The caller (a process skill such as `/pair-process-bootstrap`/`/pair-process-review`, or a human/agent) persists the proposal by composing `/pair-capability-record-decision(content, target)`. `assess-debt` loses any `$mode:scan` and never auto-creates items; debt is reported and never blocks (R7.2). Deliberate promotion to the backlog goes through `/pair-capability-write-issue` with a `tech-debt` label.
 - **Pros**: Assessing has zero side effects; a single adoption writer (`record-decision`); no backlog pollution; clear contract (assess renders content, record-decision persists, caller orchestrates); mirror/adoption drift is easier to reason about.
 - **Cons**: Composing flows must be rewired to persist proposals; a small orchestration step moves from the assess skill to the caller.
 
@@ -62,7 +62,7 @@ Additional rules:
 ### Benefits
 
 - **No side effects when assessing** — assessments are safe to run for information only.
-- **Sole generic adoption writer** (`record-decision`) — one place owns generic adoption writes; the invariant "only record-decision writes adoption files generically (sole exception: `/pair-capability-setup-pm` writes the PM section of `way-of-working.md` directly); only assess-* renders its own content" is explicit.
+- **Sole generic adoption writer** (`record-decision`) — one place owns generic adoption writes; only assess-* renders its own content.
 - **No backlog pollution** — debt is surfaced without auto-creating cards; promotion is deliberate.
 - **Debt never blocks PRs** (R7.2) is enforced by the review flow.
 
@@ -70,8 +70,8 @@ Additional rules:
 
 - Composing flows (`bootstrap`, `review`) carry the persistence step (compose `/pair-capability-record-decision` per accepted proposal). This is a minor orchestration cost.
 - If `/pair-capability-record-decision` is not installed, assess-* proposals cannot be persisted automatically — the proposal stands as a report and adoption stays unchanged until an explicit decision is made.
-- `/pair-process-implement` still composes `/pair-capability-assess-stack` for new dependencies; persistence there flows through its existing `/pair-capability-record-decision` step. The assess-stack composition wording in `/pair-process-implement` is unaffected functionally.
-- **`/pair-capability-setup-pm` is a delegated exception to the single-writer rule**: it writes the PM section of `way-of-working.md` directly (it owns PM-tool configuration end-to-end) and composes `/pair-capability-record-decision` only for the ADL. So `/pair-capability-record-decision` is the *sole generic* adoption writer, not the *only* process that ever touches an adoption file — the PM-tool section is deliberately owned by `/pair-capability-setup-pm`.
+- `/pair-process-implement` still composes `/pair-capability-assess-stack` for new dependencies; persistence there flows through its existing `/pair-capability-record-decision` step.
+- **`/pair-capability-setup-pm` is a delegated exception to the single-writer rule**: `/pair-capability-record-decision` is the *sole generic* adoption writer, not the *only* process that touches an adoption file; the PM-tool section is owned by `/pair-capability-setup-pm` (see Decision).
 
 ## Adoption Impact
 

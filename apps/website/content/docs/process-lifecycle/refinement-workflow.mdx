@@ -26,6 +26,8 @@ You run each skill by hand and read each output. Use it while learning pair or f
 
 Run the refinement and task-breakdown skills in a session for a card that needs a live discussion. The `refine-story` kind defaults to interactive mode and parks when launched headlessly.
 
+To start from a theme, run the shipped `discovery` workflow on a root card in your session: `/pair-workflow-run discovery --card <root>`. Its `brainstorm` step runs in the conversation; the shipped `refinement` workflow then runs once on each Draft story it produced.
+
 ### Autonomous
 
 ```bash
@@ -34,7 +36,7 @@ pair-cli run refinement --card 12,15,9
 pair-cli run refinement --filter "user story" --status Draft
 ```
 
-The shipped workflow selects Draft cards, records evidence-backed answers in `## Assumptions`, and moves the card to Ready after its task breakdown is confirmed. A product question parks the affected card and leaves it Draft. Repeat the command after answering the question on the tracker. Completed cards are skipped.
+The shipped workflow selects Draft cards, records evidence-backed answers in `## Assumptions`, assigns the risk tier in a separate `classify` step, and moves the card to Ready after its task breakdown is confirmed. A product question parks the affected card and leaves it Draft. Repeat the command after answering the question on the tracker. Completed cards are skipped.
 
 With `--root`, the workflow reads the root's open direct children. The workflow and configuration can each declare `select.filter` and `select.order`. The configuration replaces either key it declares, and command-line filters narrow the result. Selected prerequisites must finish before their dependents can start. Run outcomes are printed and saved to `summary.json` under the selection's run directory.
 

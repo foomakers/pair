@@ -10,7 +10,7 @@ Active
 
 ## Category
 
-Process
+Process Decision
 
 ## Context
 
@@ -26,4 +26,4 @@ Story #646 (slice 2 of #641). 26 stalls on 10 cards were process problems (dirty
 
 ## Consequences
 
-No custody, HALT or contract rule is removed. Hand `supersede` chains are replaced by `reset-group`.
+No custody, HALT or contract rule removed. `reset-group` replaces hand `supersede` chains.

@@ -81,11 +81,17 @@ pair updates status via GitHub Projects GraphQL API:
 
 | pair Action | GitHub Projects Effect |
 |------------|----------------------|
-| Start implementing a story | Issue moved to "In Progress" column |
+| Start implementing a story | Issue assigned to the authenticated runner, then moved to "In Progress" column |
 | Complete a task | Checkbox marked in issue body |
-| Create PR | PR linked to issue via `Closes #N` |
-| Merge PR | Issue auto-closed, moved to "Done" |
+| Create PR | PR linked to issue via `Closes #N`; card moved to the Review-mapped column when the board has one |
+| Merge PR | Issue closed, moved to "Done", Definition of Done boxes ticked |
 | All stories in epic done | Epic issue moved to "Done" |
+
+### Assignment and PR link
+
+- **Assign on start.** `/pair-process-implement` assigns the story before any board write, by default to the runner's own GitHub login. An unassigned card is claimed; a card already held by someone else halts the run and names the owners. A login passed explicitly takes over and a comment names the previous owners.
+- **Native link.** The PR description carries one closing line, `Closes #N` (or `Closes owner/repo#N` for another repository), and `/pair-capability-publish-pr` confirms it by reading the PR's closing references. On an existing PR with a missing link it adds the reference. A PR on a non-default base branch reports `fallback`, not `native-linked`.
+- **Board follows the PR.** The `pair-board-sync` workflow moves the card as PRs open and close ([The board follows the pull request](/docs/concepts/canonical-states#the-board-follows-the-pull-request)).
 
 ### Labels
 

@@ -20,8 +20,8 @@ exists as a documented bash block (and `recipe.test.mjs` runs it line by line), 
 repository executes it during a real run: the Workflow sandbox has no shell, and the review-phase
 skill was told the synthesis was "never yours to publish". Canary v9 therefore ended with the r1
 APPROVED verdict in `.pair/working/runs/…/r1-review-phase.json`, the PR showing only the r0
-CHANGES-REQUESTED review, `published.synthesis: false`, and a coordinator `metricsRef` pointing at
-a `metrics.json` nobody had written.
+CHANGES-REQUESTED review, `published.synthesis: false`, and a `metricsRef` pointing at an unwritten
+`metrics.json`.
 
 ## Decision
 
@@ -67,12 +67,10 @@ a `metrics.json` nobody had written.
 
 ## Addendum 2026-09-13 — t9d-1: where the host recipe can and cannot be wired
 
-Verified on `d8646222` and after: on the workflow path (the Workflow sandbox, which is where
-`/pair-loop` and `pair-implement-batch` run) there is **no shell**, so neither `pair-loop.js` nor
-the coordinator can invoke `cycle-runtime.mjs entry/observe/finalize`; the decision above is what
-closes the delivery gap there — the final reviewer runs `finalize`, and the coordinator turns an
-unconfirmed synthesis into `failed-publication`. No cheap hook exists in `pair-loop.js` (it calls
-`workflow('pair-implement-batch', …)` and nothing else can execute a process). The natural host for
+On the workflow path (the Workflow sandbox, where `/pair-loop` and `pair-implement-batch` run) there
+is **no shell**, so neither `pair-loop.js` nor the coordinator can invoke
+`cycle-runtime.mjs entry/observe/finalize`; the decision above closes the gap there. No cheap hook
+exists in `pair-loop.js` (it only calls `workflow('pair-implement-batch', …)`). The natural host for
 the full recipe is the pair CLI's `pair run` (`apps/pair-cli/src/commands/run/spawn.ts` spawns the
 engine per iteration and owns a shell): wiring `entry` before the spawn and `observe`/`finalize`
 around it is a follow-up in that package, not an engine change. Until then `entry` is
