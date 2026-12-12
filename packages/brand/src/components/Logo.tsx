@@ -1,6 +1,7 @@
 import { PAIR_BLUE, PAIR_TEAL } from '../tokens/colors'
 
 export interface PairLogoProps {
+  label?: string
   variant?: 'favicon' | 'navbar' | 'full'
   animate?: boolean
   className?: string
@@ -26,6 +27,7 @@ export function PairLogo({
   animate = true,
   className = '',
   size,
+  label = 'pair logo',
 }: PairLogoProps) {
   const config = variants[variant]
   const containerClass = `pair-logo ${animate ? 'pair-logo-animate' : ''} ${className}`.trim()
@@ -34,13 +36,13 @@ export function PairLogo({
     <div data-logo-container className={containerClass}>
       <svg
         role='img'
-        aria-label='pair logo'
+        aria-label={label}
         viewBox={config.viewBox}
         width={size || config.width}
         height={size || config.height}
         overflow='visible'
         xmlns='http://www.w3.org/2000/svg'>
-        <title>pair logo</title>
+        <title>{label}</title>
         <style>{ANIMATION_STYLES}</style>
         <Pills variant={variant} />
         {config.showWordmark && variant !== 'favicon' && <Wordmark variant={variant} />}

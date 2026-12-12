@@ -214,6 +214,28 @@
 
 ---
 
+## MT-CP504: Localized documentation
+
+**Priority**: P1
+**Preconditions**: Website or prerelease preview deployed at `$BASE_URL`
+**Category**: Website
+
+### Steps
+
+1. Open the landing page and use the language selector to visit English, Italian, Spanish, French and German.
+2. In each language, open the docs index, quickstart and What's New. Confirm the latter lists `v0.6.0-pre.1` for the first v0.6 prerelease.
+3. Switch languages from quickstart and confirm the same page opens in the new language.
+4. From each non-English locale, visit a page without a translation and use a sidebar or body link to continue.
+5. Search for a heading on a translated docs page and open the result.
+
+### Expected Result
+
+- The landing page, navigation and core docs use the selected language. Existing English URLs still work.
+- Pages without a translation show English content and identify the fallback. Links keep the selected locale.
+- Search opens a result in the selected locale.
+
+---
+
 ## Changelog
 
 - #278 (bootstrap quick mode): MT-CP501 page count 60 → 61, Getting Started 6 → 7 — added `/docs/getting-started/bootstrap-quick-mode`.

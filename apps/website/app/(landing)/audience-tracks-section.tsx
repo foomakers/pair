@@ -1,3 +1,5 @@
+import type { LandingProps } from './copy'
+import { localePath } from '../../lib/locale'
 import type { ReactNode } from 'react'
 import { Button, TerminalIcon, TeamIcon, BuildingIcon } from '@pair/brand'
 import { URLS } from './constants'
@@ -11,44 +13,42 @@ interface AudienceTrack {
   href: string
 }
 
-const AUDIENCE_TRACKS: AudienceTrack[] = [
-  {
-    audience: 'Solo Dev',
-    icon: <TerminalIcon className='h-7 w-7' />,
-    pain: 'AI writes code fast, but your project has no structure, no tests, no process.',
-    solution: 'Start Assisted today. Hand your green cards to Autonomous when you trust the gates.',
-    cta: 'Get started',
-    href: URLS.QUICKSTART,
-  },
-  {
-    audience: 'Team',
-    icon: <TeamIcon className='h-7 w-7' />,
-    pain: 'Every team member uses AI differently. No shared conventions, inconsistent output.',
-    solution:
-      'One .pair/ folder, every assistant, the same decisions. Supervised runs for the known backlog.',
-    cta: 'Set up your team',
-    href: URLS.DOCS_TEAM,
-  },
-  {
-    audience: 'Organization',
-    icon: <BuildingIcon className='h-7 w-7' />,
-    pain: 'Scaling AI adoption across teams without governance is a recipe for technical debt.',
-    solution:
-      'Own the Knowledge Base, publish versions, every project installs from a tag. GitHub or Azure DevOps.',
-    cta: 'Roll out across teams',
-    href: URLS.DOCS_ORG,
-  },
-]
+export function AudienceTracksSection({ t, locale }: LandingProps) {
+  const AUDIENCE_TRACKS: AudienceTrack[] = [
+    {
+      audience: t.solo,
+      icon: <TerminalIcon className='h-7 w-7' />,
+      pain: t.audiencePain1,
+      solution: t.audienceSolution1,
+      cta: t.getStarted,
+      href: URLS.QUICKSTART,
+    },
+    {
+      audience: t.team,
+      icon: <TeamIcon className='h-7 w-7' />,
+      pain: t.audiencePain2,
+      solution: t.audienceSolution2,
+      cta: t.audienceCta2,
+      href: URLS.DOCS_TEAM,
+    },
+    {
+      audience: t.organization,
+      icon: <BuildingIcon className='h-7 w-7' />,
+      pain: t.audiencePain3,
+      solution: t.audienceSolution3,
+      cta: t.audienceCta3,
+      href: URLS.DOCS_ORG,
+    },
+  ]
 
-export function AudienceTracksSection() {
   return (
-    <section aria-label='Audience tracks' className='px-6 py-20 md:py-28'>
+    <section aria-label={t.audienceLabel} className='px-6 py-20 md:py-28'>
       <div className='mx-auto max-w-6xl'>
         <h2 className='mb-4 text-center font-sans text-3xl font-extrabold md:text-5xl'>
-          Built for <span className='gradient-text'>every scale</span>
+          {t.builtFor} <span className='gradient-text'>{t.everyScale}</span>
         </h2>
         <p className='mx-auto mb-16 max-w-xl text-center text-pair-text-muted-light dark:text-pair-text-muted-dark'>
-          Alone, with a team, or across an organization: pair adapts to your workflow.
+          {t.audienceIntro}
         </p>
         <div className='grid gap-8 md:grid-cols-3'>
           {AUDIENCE_TRACKS.map(track => (
@@ -64,7 +64,7 @@ export function AudienceTracksSection() {
               <Button
                 as='a'
                 variant='outline'
-                href={track.href}
+                href={localePath(track.href, locale)}
                 className='inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 py-2 text-sm group-hover:shadow-md'>
                 {track.cta}
               </Button>

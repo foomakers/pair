@@ -1,0 +1,64 @@
+---
+title: Schnellstart
+description: Installiere pair-cli und die Wissensbasis und starte deinen ersten Skill in fünf Minuten.
+---
+
+Am Ende hast du einen für deinen Assistenten lesbaren Ordner `.pair/` und hast `/pair-next` ausgeführt.
+
+## Voraussetzungen [#prerequisites]
+
+- Node.js ab Version 18 mit npm oder pnpm.
+- Ein Terminal unter macOS, Linux oder Windows mit WSL2 oder Git Bash.
+- Ein [KI-Assistent](/docs/integrations), der Agent Skills unterstützt.
+
+## pair-cli installieren [#install-pair-cli]
+
+```bash
+npm install -g @foomakers/pair-cli
+# oder
+pnpm add -g @foomakers/pair-cli
+```
+
+```bash
+pair-cli --version
+```
+
+Du solltest `pair-cli vX.Y.Z` sehen. Für ein isoliertes Netzwerk lade `pair-cli-manual-vX.Y.Z.zip` von [GitHub Releases](https://github.com/foomakers/pair/releases) herunter, entpacke es und starte dort `./pair-cli`.
+
+## Wissensbasis installieren [#install-the-knowledge-base]
+
+Führe im Projektstamm diesen Befehl aus.
+
+```bash
+pair-cli install
+```
+
+Der Befehl erstellt `.pair/knowledge/` für Anleitungen und Vorlagen, `.pair/adoption/` für Entscheidungen, Skills in `.claude/skills/` sowie `AGENTS.md` und `CLAUDE.md` als Verweise auf `.pair/`.
+
+Existiert eine der beiden Dateien bereits, bricht die Installation ab. Behalte sie mit `pair-cli install --skip-registries agents` oder folge der [Anleitung für bestehende Repositorys](/docs/guides/adopt-existing-repo).
+
+## Ersten Skill ausführen [#run-your-first-skill]
+
+Öffne das Projekt im Assistenten und starte den Skill.
+
+```text
+/pair-next
+```
+
+Bei leeren Einführungsdateien führt dich der Skill durch PRD und Einrichtung. Er fragt nach deinem Projektmanagement-Tool (`filesystem` braucht kein Konto). In jeder Sitzung schlägt er den nächsten Schritt vor.
+
+## Optionales Claude Code-Plugin [#with-the-claude-code-plugin-optional]
+
+```text
+/plugin marketplace add foomakers/pair
+/plugin install pair@pair
+/pair-assistant
+```
+
+Alternativ installiert [`/pair-assistant`](/docs/reference/pair-assistant) pair-cli, startet die Einrichtung, fragt vor dem Überschreiben vorhandener Dateien nach und wechselt zu `/pair-next`.
+
+## Aktualisierungen [#keep-it-current]
+
+`pair-cli update` [aktualisiert die Wissensbasis](/docs/guides/update-kb) und die Skills, ohne `.pair/adoption/` zu ändern.
+
+Weiter zur [geführten oder schnellen Einrichtung](/docs/getting-started/bootstrap-quick-mode), zur [Wahl deines Wegs](/docs/getting-started/choose-your-path) und zum [Entwicklungszyklus](/docs/process-lifecycle).

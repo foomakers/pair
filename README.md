@@ -12,6 +12,8 @@
   <img alt="pair demo" src="apps/website/public/demo.gif" width="100%">
 </a>
 
+**[v0.6.0-pre.1 preview](apps/website/content/docs/whats-new.mdx)** — first prerelease candidate after v0.5.2, currently unreleased. See the [migration from v0.5](apps/website/content/docs/migrations/v0.5-to-v0.6.mdx) before upgrading.
+
 ## Quick Start
 
 ```bash
@@ -32,6 +34,8 @@ This installs the pair Knowledge Base into your project. Your AI assistant reads
 The plugin ships **one** skill: an assistant that installs `pair-cli` and runs it — so your project ends up with exactly the tree the command above produces — and then keeps helping you drive the CLI and answer questions from your own knowledge base. See [Install Channels](https://pair.foomakers.com/docs/integrations/claude-code#install-channels).
 
 Run a named YAML workflow on a card with `pair-cli run <workflow> --card <id>`, for example `pair-cli run delivery --card 42`; the same command resumes an interrupted run. pair installs `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` and two provider-map examples under `.pair/adoption/tech/workflows/`: edit them or add your own. See [shipped workflows](apps/website/content/docs/process-lifecycle/shipped-workflows.mdx) and [create a workflow](apps/website/content/docs/guides/create-workflow.mdx).
+
+A review step can select a named map with `with.provider`. Optional [versioned request and result prompts](apps/website/content/docs/guides/customize-for-your-team.mdx#map-review-inputs-and-results) let an installed specialist use its own input or output format while Pair checks the result against the review contract.
 
 A configuration sets each step's engine, model and effort. The run takes `--config <name|file>`, else a `tiers` entry matching a card label (for example `risk:red`), else `workflows.<workflow>.configuration`, then `workflows.default.configuration` in `pair.config.json`, else the engine default. `run.defaults` and `run.agents.<engine>` supply general and per-agent fallbacks, including literal runner command and args. See [configuration](https://pair.foomakers.com/docs/reference/configuration).
 

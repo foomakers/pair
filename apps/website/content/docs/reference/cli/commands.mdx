@@ -814,7 +814,7 @@ pair-cli run quick --card 627
 
 With no workflow name, `pair-cli run --card 627` runs `defaultWorkflow` from `pair.config.json`.
 Without it, the card runs the first workflow named under `workflows` (other than `default`) whose
-selection accepts it. If neither applies, the command lists the available workflows and runs nothing.
+selection accepts it. With no mapping, the command lists available workflows. A card excluded by the selection filter is reported as `not-applicable`.
 
 - **Which file.** The command uses an existing path first, then
   `.pair/adoption/tech/workflows/<name>.yaml`, then the knowledge-base default. Quick falls back
