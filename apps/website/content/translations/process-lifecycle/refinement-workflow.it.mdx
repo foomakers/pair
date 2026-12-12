@@ -1,0 +1,49 @@
+---
+title: Workflow di analisi e affinamento
+description: Trasforma un’idea in storie Draft con discovery, poi affina e pianifica il lavoro con il workflow refinement incluso in Pair.
+---
+
+Il **workflow di analisi e affinamento** è il primo dei due workflow del [ciclo di vita](/docs/process-lifecycle). Termina dove inizia il [workflow di consegna](/docs/process-lifecycle/delivery-workflow), quando una storia raggiunge il [macrostato](/docs/concepts/glossary#macrostate) `Ready`.
+
+Pair include `discovery` per trasformare un tema in storie Draft e affinarle, e `refinement` per portare una card esistente da Draft a Ready. `discovery` si apre con un brainstorming interattivo. `refinement` esegue l’affinamento, la classificazione e la pianificazione delle attività.
+
+## Il percorso assistito [#the-assisted-path]
+
+| Passaggio | Skill | Risultato |
+| --- | --- | --- |
+| Brainstorming | `/pair-process-brainstorm`, con un’intervista tramite `/pair-capability-grill` | un albero di epiche e storie Draft a partire da un tema |
+| Storie | `/pair-process-plan-stories`, che valuta ogni proposta (EXTEND o CREATE) | storie Draft conformi ai criteri INVEST |
+| Affinamento | `/pair-process-refine-story` | criteri di accettazione, analisi, stima delle dimensioni, `## Assumptions` e `## Open Questions` |
+| Scomposizione | `/pair-process-plan-tasks` | attività, grafo delle dipendenze e copertura dei criteri di accettazione. La card passa a Ready |
+
+L’affinamento interattivo inizia con una **fase 0 di allineamento**. `/pair-capability-grill` pone una domanda alla volta finché tu e l’IA non raggiungete un accordo ([grill](/docs/concepts/glossary#grill)). La skill annota sulla card le ipotesi e le questioni irrisolte. Per i dettagli vedi [Iterazione](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
+
+## Per modalità [#per-mode]
+
+### Assistita [#assisted]
+
+Esegui manualmente ogni skill e ne leggi il risultato. Usa questa modalità mentre impari a usare Pair o per lavori ad alto rischio. Consulta i tutorial [Brainstorming](/docs/tutorials/brainstorming) e [Affinamento](/docs/tutorials/refinement).
+
+### Supervisionata [#supervised]
+
+Per discutere in tempo reale una card Draft esistente, esegui `/pair-process-refine-story` e `/pair-process-plan-tasks` nella sessione. Il workflow `refinement` incluso in Pair imposta invece `mode: autonomous`. Affina la card, la classifica e poi pianifica le attività. Si ferma se restano da prendere decisioni sul prodotto.
+
+Per partire da un tema, esegui `/pair-workflow-run discovery --card <root>` in una [sessione interattiva supportata](/docs/guides/run-workflow-in-session). Il passaggio `brainstorm` si svolge nella conversazione e restituisce gli ID delle storie Draft da passare a `refinement`. Un’esecuzione da shell si sospende al passaggio interattivo `brainstorm`.
+
+Se la configurazione predefinita del progetto fornisce alias che `discovery` non dichiara, passa `--config <name-or-file>` con una configurazione per `discovery`. Bastano `version`, `name` e `defaults.engine`. Vedi [Configurazioni dei workflow](/docs/reference/configuration#named-yaml-workflow-configurations).
+
+### Autonoma [#autonomous]
+
+Esegui da shell il workflow `refinement` incluso in Pair. L’eseguibile installato è `pair-cli`. Aggiungi `--dry-run` per visualizzare un’anteprima della selezione senza avviare alcun passaggio.
+
+```bash
+pair-cli run refinement --root 641 --parallel 3
+pair-cli run refinement --card 12,15,9
+pair-cli run refinement --filter "user story" --status Draft
+```
+
+Il workflow incluso seleziona le card Draft, registra le risposte supportate da riscontri in `## Assumptions`, assegna il livello di rischio in un passaggio `classify` separato e porta la card a Ready dopo la conferma della suddivisione in attività. Una domanda sul prodotto sospende la card interessata e la lascia in Draft. Ripeti il comando dopo aver risposto nel sistema di tracciamento. Le card completate vengono saltate.
+
+Con `--root`, il workflow considera solo le card figlie dirette della radice ed esclude quelle chiuse. Aggiungi `--filter "user story"` se la radice contiene anche card Draft di altro tipo. Sia il workflow sia la configurazione possono dichiarare `select.filter` e `select.order`. Per ciascuna chiave dichiarata, la configurazione sostituisce il valore del workflow. I filtri da riga di comando restringono il risultato. Le card selezionate come prerequisiti devono essere completate prima di avviare quelle che ne dipendono. Gli esiti vengono mostrati a schermo e salvati in `summary.json` nella directory di esecuzione della selezione.
+
+**Prosegui con** [Workflow di consegna](/docs/process-lifecycle/delivery-workflow), dalla card Ready alla PR approvata in fase di revisione.

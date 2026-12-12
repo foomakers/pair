@@ -1,0 +1,83 @@
+---
+title: YAML für die Ausführungskonfiguration
+description: Alle Schlüssel der Version 1 für die Zuordnung von Engines und Modellen, das Filtern von Karten, die Aufzeichnung von Telemetriedaten und die Konfiguration von Supervisoren.
+---
+
+Ausführungskonfigurationen legen anhand der [Workflow-Grammatik](/docs/reference/workflow-yaml) fest, wie die einzelnen Schritte ausgeführt werden. Speichere eine Projektkonfiguration unter `.pair/adoption/tech/configurations/<name>.yaml`. Eine gleichnamige Datei ersetzt die mitgelieferte Konfiguration.
+
+```yaml
+version: 1
+name: team-review
+defaults:
+  engine: codex
+  model: gpt-6.1-terra
+  effort: medium
+aliases:
+  judge:
+    engine: claude
+    model: claude-opus-5-5
+    effort: high
+steps:
+  rounds/fix:
+    effort: high
+telemetry: true
+parallel: 2
+```
+
+Verwende einen Workflow, der den Alias `judge` deklariert und `rounds/fix` enthält, oder passe diese Schlüssel an die IDs deines Workflows an. Prüfe die ermittelten Einstellungen mit `pair-cli run <workflow> --card 123 --config team-review --dry-run`.
+
+## Schlüssel der Datei [#file-keys]
+
+| Schlüssel | Typ und zulässige Werte | Bedeutung |
+| --- | --- | --- |
+| `version` | Erforderlich. Ganzzahl `1`. | Version der Konfiguration. |
+| `name` | Erforderlich. Zeichenfolge, die dem Dateinamen ohne Erweiterung entspricht. | Name, der über die CLI oder die Adoption-Einstellungen des Projekts ausgewählt wird. |
+| `defaults` | Erforderlich. Engine-Einstellungen mit dem Pflichtfeld `engine`. | Ergänzt Ausführungseinstellungen, die beim Schritt oder seinem Alias fehlen. |
+| `aliases` | Zuordnung der Alias-IDs eines Workflows zu Engine-Einstellungen. | Überschreibt die im Alias-Eintrag ausdrücklich angegebenen Felder. |
+| `assign` | `me`, Anmeldename im Tracker, `none` oder `unassign`. | Überschreibt die Standardzuweisung für diesen Lauf. |
+| `steps` | Zuordnung von Schritt-IDs zu abweichenden Einstellungen. | Unterstützt erweiterte IDs wie `rounds/fix` und `include/check`. |
+| `select` | Optionale Angaben `filter` und `order` wie bei der [Auswahl im Workflow](/docs/reference/workflow-yaml#selection-and-conditions). | Ersetzt je nach Angabe den Filter oder die Sortierung des Workflows. CLI-Filter schränken die Auswahl weiter ein. |
+| `parallel` | Positive Ganzzahl. | Maximale Anzahl paralleler Kartenläufe pro Batch. Mit `--parallel` lässt sich dieser Wert überschreiben. Er ist unabhängig von den Abhängigkeiten zwischen Schritten innerhalb eines Laufs. |
+| `telemetry` | Boolescher Wert. Standardmäßig `false`, wenn keine Einstellung und kein Flag die Telemetrie aktiviert. | Schreibt ein dauerhaft gespeichertes Protokoll. `--telemetry` oder `--no-telemetry` überschreibt die Einstellung in der Datei. [Format und Auswertung der Telemetriedaten](/docs/workflows/telemetry) |
+| `supervisor` | Optionales Objekt. | Konfiguriert einen im Workflow deklarierten [Supervisor](/docs/workflows/supervisors). |
+
+## Engine-Einstellungen [#engine-settings]
+
+| Feld | Typ und Bedeutung |
+| --- | --- |
+| `engine` | Kennung einer installierten Engine wie `codex` oder `claude`. In `defaults` erforderlich. |
+| `model` | Modell-ID, die diese Engine akzeptiert. Wenn Pair keine Modell-ID ermittelt, gilt die Voreinstellung der Engine. |
+| `effort` | Zeichenfolge für den Aufwand, die die ausgewählte Engine akzeptiert. Bei Engines ohne entsprechendes Flag gibt Pair eine Warnung aus und ignoriert den Wert. |
+
+Pair ermittelt jedes Feld einzeln in dieser Reihenfolge: Schritteintrag der Konfiguration, Alias-Eintrag der Konfiguration, Standardwert des Workflow-Alias, Standardwerte der Konfiguration. Wenn der Host dies unterstützt, kannst du für verschiedene Schritte unterschiedliche Engines verwenden. Beim Probelauf zeigt die CLI jeden ermittelten Wert und seine Quelle an.
+
+## Einstellungen einzelner Schritte überschreiben [#step-overrides]
+
+Ein Eintrag unter `steps.<id>` akzeptiert alle drei Engine-Einstellungen sowie die folgenden Schlüssel.
+
+| Feld | Typ und Bedeutung |
+| --- | --- |
+| `skill` | Name eines installierten Skills. Ändert den tatsächlich verwendeten Skill für einen einzelnen Agentenschritt. |
+| `assign` | Zuweisungsanweisung oder Anmeldename. Ein Schleifeneintrag gilt auch für untergeordnete Schritte, sofern für den jeweiligen Schritt kein abweichender Wert angegeben ist. |
+| `max` | Positive Ganzzahl. Ändert bei Angabe für eine Schleifen-ID die maximale Anzahl der Schleifendurchläufe. |
+
+Für die Zuweisung eines Schritts gilt folgende Rangfolge: Schritteintrag der Konfiguration, Standardwert `assign` der Konfiguration, Workflow-Schritt, Standardwert `assign` des Workflows. Bei untergeordneten Schritten einer Schleife hat der für den jeweiligen Schritt konfigurierte Wert Vorrang vor dem für die Schleife konfigurierten Wert.
+
+## Supervisor-Einstellungen [#supervisor-settings]
+
+Ein `supervisor`-Eintrag akzeptiert die drei Engine-Einstellungen sowie die folgenden Schlüssel. Der Workflow deklariert den Modus, die auslösenden Ereignisse und den Supervisor-Workflow separat.
+
+| Feld | Typ und Bedeutung |
+| --- | --- |
+| `retries` | Nicht negative Ganzzahl. Maximale Anzahl der Wiederholungsversuche des Supervisors. Standardwert `2`. |
+| `max` | Positive Ganzzahl. Maximale Anzahl der Eingriffe. Standardwert `3`. |
+
+Die Engine des Supervisors muss die MCP-Tools des Hosts unterstützen. Informationen zur Wirkung der Anweisungen und zu den Einschränkungen des Überwachungsmodus findest du unter [Wann Supervisoren ausgeführt werden](/docs/workflows/supervisors).
+
+## Auswahl, Überschreiben von Einstellungen und Fortsetzen [#selection-overrides-and-resume]
+
+Pair wählt die Konfiguration zuerst über `--config` aus, danach über `workflows.<workflow>.configuration` und schließlich über `workflows.default.configuration` in `pair.config.json`. Die Projekteinstellung kann ein Name oder eine Zuordnung von Engines zu Konfigurationsnamen sein. Ohne Konfiguration verwendet die ausgewählte Engine ihre Standardwerte.
+
+`--config-override '<json>'` führt die geprüften abweichenden Einstellungen rekursiv mit der ausgewählten Konfiguration zusammen. Ist keine Konfiguration ausgewählt und wird nur die Zuweisung überschrieben, kann `defaults` entfallen. In allen anderen Fällen ist ohne ausgewählte Konfiguration `defaults.engine` erforderlich. Mit `--engine` lässt sich eine Engine-spezifische Konfiguration auswählen. Die Standard-Engine der ausgewählten Datei muss mit der angegebenen Engine übereinstimmen.
+
+Beim Fortsetzen verwendet Pair die zu Beginn festgeschriebene Konfiguration. `--reconfigure` aktualisiert sie für die noch ausstehenden Arbeiten. Hinweise zur Projekteinrichtung und Beispiele findest du unter [Workflow-Ausführung konfigurieren](/docs/workflows/configure).

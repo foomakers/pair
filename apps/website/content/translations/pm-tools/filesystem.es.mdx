@@ -1,0 +1,168 @@
+---
+title: Sistema de archivos
+description: Configura pair para gestionar los elementos de trabajo como archivos Markdown en tu repositorio sin una cuenta de gestión de proyectos (se sigue declarando un code-host).
+---
+
+## Por qué existe esta herramienta de seguimiento [#why-this-tracker-exists]
+
+Todas las demás herramientas del [resumen de herramientas de gestión de proyectos](/docs/pm-tools) requieren una cuenta para empezar. Debes registrarte, crear un espacio de trabajo, generar una clave de API y conectar un servidor MCP. Solo entonces podrá pair registrar tu primera historia. Para un equipo, el esfuerzo es razonable. Para quien quiere probar pair un sábado, trabaja sin conexión o usa un entorno aislado de la red donde ni siquiera existe la opción de crear una cuenta, resulta excesivo.
+
+El seguimiento mediante el sistema de archivos elimina la necesidad de una cuenta. El backlog se guarda en Markdown en tu repositorio. **El directorio donde se encuentra cada elemento indica su estado**, así que una transición se realiza con `git mv` y el historial del tablero es el historial de commits. No hay que aprovisionar recursos ni acceder a nada por la red, y tampoco hay un segundo sistema que pueda contradecir al código sobre lo que se entregó.
+
+Esta decisión tiene una consecuencia que conviene aclarar desde el principio porque determina cómo configurar el resto del proyecto. **Un directorio de archivos Markdown no aloja solicitudes de incorporación de cambios (PR).** Antes, pair leía un único campo `pm-tool` para trabajar tanto con el backlog como con el código. Esto daba por sentado que la herramienta de seguimiento también alojaba el repositorio, algo que se cumple en GitHub, pero no aquí.
+
+Por diseño, un proyecto que usa el sistema de archivos requiere dos herramientas. Declara también un [servicio de alojamiento de código](/docs/concepts/code-host) (según [ADR-018](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-018-code-host-optional-wow-override.md)) y pair gestionará el estado de los elementos en los archivos y las ramas, las PR y las revisiones en ese servicio.
+
+Si omites la declaración, pair se detiene antes de la primera operación con una PR e indica cómo configurar el servicio para evitar enviar una solicitud de incorporación de cambios a una carpeta.
+
+## Configuración [#configuration]
+
+Agrega estas líneas a `.pair/adoption/tech/way-of-working.md`:
+
+```markdown
+- Filesystem is adopted for project management, using markdown files and folder organization.
+  The backlog is managed in `.pair/adoption/product/backlog/` directory structure.
+  See `.pair/knowledge/guidelines/collaboration/project-management-tool/README.md` for usage.
+
+## Git Workflow
+
+- `code-host`: `github` - repository `<org>/<repo>`.
+- `base-branch`: `main`.
+```
+
+Las operaciones con elementos y estados se realizan en los archivos. Las operaciones con ramas, PR, revisiones y fusiones se realizan en el servicio de alojamiento de código. Aquí `## Git Workflow` es obligatorio. Un directorio no aloja solicitudes de incorporación de cambios, así que pair no tiene una alternativa si falta el campo.
+
+### Requisitos previos [#prerequisites]
+
+- Un proyecto con pair habilitado (se completó `pair-cli install`)
+- No necesitas una cuenta de gestión de proyectos, una clave de API ni un servidor MCP. El backlog se compone de archivos de tu repositorio
+- Una cuenta en el servicio de alojamiento de código declarado arriba (GitHub de forma predeterminada), donde se gestionan las ramas, las PR y las revisiones. Un servidor Git autogestionado o alojado en tus instalaciones también es válido como `code-host`. La base de conocimientos de pair solo incluye guías de implementación para GitHub y Azure DevOps. Para cualquier otro servicio, pair muestra una sola advertencia y continúa en la medida de lo posible mediante la CLI o la API del propio servicio. Esto por sí solo nunca provoca una interrupción HALT
+
+Esta es la **opción sin dependencias de herramientas de gestión de proyectos**. Cada elemento de trabajo se guarda en el repositorio como Markdown bajo control de versiones y la única cuenta externa es la que ya necesitabas para las solicitudes de incorporación de cambios. Es ideal para quienes desarrollan en solitario, trabajan con el backlog sin conexión o participan en proyectos que no necesitan una herramienta de gestión independiente.
+
+## Modelo de correspondencias [#mapping-model]
+
+pair establece correspondencias entre su jerarquía de trabajo y los directorios y archivos:
+
+```text
+pair                    Filesystem
+────                    ──────────
+Initiative          →   Markdown file in 01-initiatives/
+Epic                →   Markdown file in 02-epics/<status>/
+User Story          →   Markdown file in 03-user-stories/<status>/
+Task                →   Checklist item in story file
+```
+
+### Estructura de directorios [#directory-structure]
+
+```text
+.pair/adoption/product/backlog/
+├── 01-initiatives/
+│   └── 2025/
+│       ├── initiative-auth-system.md
+│       └── initiative-api-v2.md
+├── 02-epics/
+│   ├── not-started/
+│   ├── in-progress/
+│   │   └── epic-user-registration.md
+│   ├── under-review/
+│   └── completed/
+└── 03-user-stories/
+    ├── not-started/
+    │   └── story-signup-form.md
+    ├── in-progress/
+    ├── under-review/
+    └── completed/
+```
+
+### Cómo funciona [#how-it-works]
+
+- Las **iniciativas** son archivos Markdown organizados por año
+- Las **épicas e historias** son archivos Markdown organizados en carpetas según su estado
+- Las **tareas** son elementos con casillas de verificación dentro del archivo de la historia, sin archivos independientes
+- El **seguimiento del estado** se realiza moviendo los archivos entre los directorios de estado
+- **Todo está bajo control de versiones**: el historial de Git muestra exactamente qué cambió y cuándo
+
+### Transiciones de estado [#status-transitions]
+
+| Acción de pair | Efecto en el sistema de archivos |
+|------------|------------------|
+| Empezar a implementar una historia | Se mueve el archivo a `in-progress/` |
+| Completar una tarea | Se marca la casilla en el archivo de la historia |
+| Crear una PR | Se mueve el archivo a `under-review/` (corresponde a Review) |
+| Fusionar una PR | Se mueve el archivo a `completed/` |
+| Cerrar una PR sin fusionarla | Se mueve el archivo a `not-planned/` |
+| Completar todas las historias de una épica | Se mueve el archivo de la épica a `completed/` |
+
+La PR en sí nunca se almacena aquí. El sistema de archivos usado para el seguimiento no aloja repositorios ni solicitudes de incorporación de cambios, así que declara un [servicio de alojamiento de código](/docs/concepts/code-host) en `way-of-working.md` → `## Git Workflow`. Las filas anteriores muestran los efectos que tienen sobre el *estado de los elementos* los eventos de las PR que ocurren en ese servicio.
+
+<a id="unattended-loop-pair-cli-run"></a>
+
+## Flujos de trabajo YAML sin supervisión [#unattended-yaml-workflows]
+
+Ejecuta `pair-cli run delivery --root IN-01` en un backlog del sistema de archivos. Las operaciones con tarjetas usan el adaptador de gestión de proyectos del sistema de archivos y las operaciones con PR usan el servicio de alojamiento de código configurado.
+
+| Concepto | Sistema de archivos |
+|---------|-----------|
+| Identificador de tarjeta | El identificador al inicio del nombre del archivo: `01-01-001` para `01-01-001-login.md`, `IN-01` para `IN-01-demo.md` (`--root`, `--story`) |
+| Estado | La carpeta de estado **y** la línea `**Status**:`, que se actualizan juntas |
+| Etiquetas | Una línea `**Labels**: risk:yellow, cli` |
+| Comentarios | Bloques con marcadores después de una línea `<!-- pair-comments -->` al final del archivo |
+| Cierre | `completed/` + `**Status**: Done`, y luego se cierra la épica principal cuando se completan todas sus historias |
+
+**Dónde se escribe el estado.** Durante la implementación de una tarjeta, el cambio de estado se escribe **dentro del árbol de trabajo de la historia** y se registra en un commit en la rama de la PR. Así llega a la rama predeterminada junto con la PR. Si no hay un árbol de trabajo (ejecución supervisada), el cambio se escribe en la raíz del repositorio y aparece una advertencia de una línea para que hagas el commit por tu cuenta. La actualización en cascada de la épica solo se ejecuta al fusionar los cambios, en la rama predeterminada, de modo que las tarjetas de una misma épica procesadas en paralelo nunca compiten por modificar el archivo de la épica.
+
+**Funciones no admitidas:** la vinculación nativa de PR (los elementos del sistema de archivos carecen de ella, por lo que pair indica `fallback`, conserva `Refs: <issue-id>` en la PR y guarda una URL de la PR en el registro de actividad del elemento) y la asignación de tarjetas al inicio (`assign-card` devuelve una advertencia y la ejecución continúa). Tampoco se admite `--assignee @me` (en un backlog de archivos no hay ningún usuario con sesión iniciada). La ejecución se detiene con HALT y el error `not-implemented`, que menciona `resolveUser`. Pasa un nombre en su lugar.
+
+### Plantillas [#templates]
+
+Cada tipo de elemento de trabajo usa las plantillas estándar de pair:
+
+| Plantilla | Ubicación |
+|----------|----------|
+| Iniciativa | `.pair/knowledge/guidelines/collaboration/templates/initiative-template.md` |
+| Épica | `.pair/knowledge/guidelines/collaboration/templates/epic-template.md` |
+| Historia de usuario | `.pair/knowledge/guidelines/collaboration/templates/user-story-template.md` |
+
+## Ejemplo de primera ejecución [#first-run-example]
+
+Después de configurar `way-of-working.md`, ejecuta una habilidad de proceso:
+
+```bash
+/pair-process-plan-stories #epic-user-registration
+```
+
+**Salida esperada:**
+
+```text
+STORIES CREATED:
+├── story-signup-form.md        → 03-user-stories/not-started/
+├── story-login-flow.md         → 03-user-stories/not-started/
+├── story-password-reset.md     → 03-user-stories/not-started/
+└── Epic: 3 stories created in not-started/
+```
+
+pair crea archivos Markdown con la plantilla de historia, los coloca en `not-started/` y agrega listas de verificación de tareas a cada archivo.
+
+### Verificación de la configuración [#verifying-the-setup]
+
+1. Comprueba que exista la estructura de directorios de `.pair/adoption/product/backlog/`
+2. Verifica que los archivos de las historias aparezcan en `03-user-stories/not-started/`
+3. Cada archivo debe seguir la plantilla de historia de usuario y tener las secciones completas
+4. `git status` muestra los archivos nuevos listos para incluirlos en un commit
+
+### Cuándo cambiar de herramienta [#when-to-upgrade]
+
+Considera cambiar a [GitHub Projects](/docs/pm-tools/github-projects) o [Linear](/docs/pm-tools/linear) cuando:
+
+- Varios miembros del equipo necesiten ver el tablero al mismo tiempo
+- Quieras automatizar el seguimiento del estado sin mover archivos manualmente
+- Necesites informes y métricas de velocidad
+
+El cambio es sencillo. Actualiza `way-of-working.md` y pair empezará a usar la nueva herramienta. Tu base de conocimientos y tus archivos de adopción se mantienen intactos.
+
+## Contenido relacionado [#related]
+
+- [Resumen de herramientas de gestión de proyectos](/docs/pm-tools): cómo elegir la herramienta adecuada
+- [GitHub Projects](/docs/pm-tools/github-projects): opción nativa de GitHub
+- [Linear](/docs/pm-tools/linear): herramienta especializada en gestión de proyectos

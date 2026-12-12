@@ -1,0 +1,60 @@
+---
+title: Ciclo de vida del desarrollo de software (SDLC) asistido por IA
+description: Cómo organiza pair la colaboración entre desarrolladores y asistentes de IA a lo largo de todo el ciclo de vida del desarrollo de software.
+---
+
+Cuando los desarrolladores colaboran con asistentes de programación con IA, surge un problema fundamental: a la IA le falta contexto. Desconoce tu arquitectura, las decisiones sobre las tecnologías que usas, los estándares de tu equipo y en qué punto del proceso de desarrollo te encuentras. Cada sesión empieza de cero.
+
+El resultado es código incoherente, bibliotecas inventadas, desviaciones de las decisiones tomadas y una calidad variable. La IA tiene mucho potencial, pero carece de orientación.
+
+## El enfoque de pair [#the-pair-approach]
+
+pair resuelve este problema al proporcionar un **contexto estructurado y persistente** que los asistentes de IA leen al inicio de cada sesión. En lugar de tratar a la IA como una herramienta para autocompletar código, pair la trata como **un miembro del equipo que necesita orientación inicial**.
+
+Esta orientación se ofrece mediante una [base de conocimientos](/docs/concepts/knowledge-base), un conjunto de documentos que se instalan en tu proyecto y abarcan los siguientes aspectos:
+
+- **Cómo trabajar**: 9 guías prácticas que definen cada paso, desde los requisitos del producto hasta la revisión del código
+- **Qué estándares seguir**: directrices sobre arquitectura, pruebas, diseño del código y seguridad
+- **Qué decidió el equipo**: archivos de adopción que registran las tecnologías, la arquitectura y la forma de trabajo elegidas
+
+La IA lee estos documentos y los sigue de manera sistemática.
+
+## Un proceso estructurado en lugar de improvisado [#structured-not-ad-hoc]
+
+El desarrollo asistido por IA tradicional se improvisa sobre la marcha: das una instrucción, la IA responde y esperas que el resultado cumpla tus estándares. pair sustituye esta dinámica por un ciclo de vida estructurado:
+
+1. **Preparación inicial**: configura el proyecto una sola vez. Crea un PRD, completa la lista de comprobación inicial y prioriza las iniciativas
+2. **Planificación estratégica**: divide las iniciativas en épicas y define la arquitectura
+3. **Iteración**: divide las épicas en historias de usuario, afina los criterios de aceptación y crea tareas
+4. **Ejecución**: implementa las tareas con TDD y revisa el código según los estándares
+
+Cada nivel cuenta con [guías de procesos](/docs/process-lifecycle) específicas que la IA sigue. Las guías remiten a tus [archivos de adopción](/docs/concepts/adoption-files) para que los resultados de la IA siempre respeten tus decisiones.
+
+## Por qué es importante [#why-it-matters]
+
+| Problema | Cómo lo resuelve pair |
+|---------|-------------------|
+| Código incoherente entre sesiones | La IA siempre lee los mismos archivos de adopción |
+| Bibliotecas y patrones inventados | El archivo de adopción de tecnologías enumera las dependencias aprobadas y la revisión bloquea las desviaciones |
+| Decisiones que no coinciden con las del equipo | Cada tarea remite a documentos de adopción específicos |
+| Proceso sin estructura | 9 guías prácticas definen cada paso, desde la idea hasta la fusión |
+| Calidad variable | Lista de comprobación de la definición de terminado y controles de calidad automatizados |
+| Incorporación lenta | El nuevo desarrollador (o la IA) lee `.pair/` y obtiene todo el contexto |
+
+## Cómo funciona en la práctica [#how-it-works-in-practice]
+
+Un desarrollador inicia una sesión y dice: *«Necesito implementar la funcionalidad de inicio de sesión de los usuarios».*
+
+La IA lee `.pair/` y sabe que:
+- La arquitectura es un monolito con una API REST (según `architecture.md`)
+- Las tecnologías utilizadas son TypeScript, React y Vitest (según `tech-stack.md`)
+- El equipo usa Kanban con fusiones de tipo squash (según `way-of-working.md`)
+- La guía de implementación exige TDD (según `how-to/10-how-to-implement-a-task.md`)
+
+Crea una rama para la funcionalidad, escribe primero las pruebas, implementa el código mínimo para superarlas, ejecuta los controles de calidad y crea una PR con la plantilla del equipo. Cada paso sigue el proceso documentado.
+
+Al día siguiente, otro desarrollador (o el mismo en una nueva sesión) retoma el trabajo donde se dejó. La IA lee los mismos archivos y mantiene los mismos estándares.
+
+Cuando quieras que se ejecute todo el ciclo por ti (implementación, verificación independiente, corrección y fusión opcional), el [flujo de trabajo de entrega](/docs/process-lifecycle/delivery-workflow) lo hace tarjeta por tarjeta en el modo que elijas ([modos del ciclo de vida](/docs/process-lifecycle/lifecycle-modes)).
+
+**Siguiente:** [Base de conocimientos](/docs/concepts/knowledge-base), los documentos que aportan el contexto.

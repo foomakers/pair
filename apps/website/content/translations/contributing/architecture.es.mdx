@@ -1,0 +1,107 @@
+---
+title: Arquitectura
+description: Guía general de la estructura del monorepositorio, los paquetes principales, el flujo de datos y el sistema de compilación para quienes contribuyen a pair.
+---
+
+Aquí se explica cómo se organiza la base de código de pair, cómo se relacionan los paquetes y cómo fluyen los datos desde la base de conocimientos hasta tu asistente de IA.
+
+## Organización del monorepositorio [#monorepo-layout]
+
+pair es un **monorepositorio con un espacio de trabajo de pnpm** que usa **Turborepo** para coordinar tareas y almacenar en caché los resultados de compilación.
+
+```text
+pair/
+├── apps/
+│   ├── pair-cli/              # CLI tool (@pair/pair-cli)
+│   └── website/               # Docs site (@pair/website)
+├── packages/
+│   ├── knowledge-hub/         # KB dataset (@pair/knowledge-hub)
+│   ├── workflows/             # YAML workflow engine (@pair/workflows)
+│   ├── content-ops/           # File ops + link processing (@pair/content-ops)
+│   ├── dev-tools/             # Repo quality gates + release tooling (@pair/dev-tools)
+│   └── brand/                 # Brand assets + components (@pair/brand)
+├── tools/
+│   ├── oxlint-config/         # Shared Oxlint config
+│   ├── prettier-config/       # Shared Prettier config
+│   ├── markdownlint-config/   # Shared markdownlint config
+│   └── ts-config/             # Shared TypeScript config
+├── .pair/                     # AI-specific files (adoption + knowledge)
+├── .claude/skills/            # Agent Skills (agentskills.io standard)
+├── turbo.json                 # Turbo pipeline config
+└── pnpm-workspace.yaml        # pnpm workspace config
+```
+
+## Paquetes principales [#key-packages]
+
+| Paquete | Ámbito | Descripción |
+|---------|-------|-------------|
+| `@pair/pair-cli` | `apps/pair-cli` | Herramienta de línea de comandos para instalar, actualizar, empaquetar y validar la base de conocimientos, y entorno que ejecuta los flujos de trabajo YAML (`pair-cli run <workflow>`). Punto de entrada para quienes desarrollan con pair. |
+| `@pair/website` | `apps/website` | Sitio de documentación creado con Fumadocs (Next.js 15) y búsqueda con Orama. Alojado en Vercel. |
+| `@pair/knowledge-hub` | `packages/knowledge-hub` | Conjunto de datos de la base de conocimientos, directrices, guías prácticas, plantillas y habilidades. Se distribuye como artefacto de una versión de GitHub. |
+| `@pair/workflows` | `packages/workflows` | Gramática, validador, tipos de pasos y motor de los flujos de trabajo YAML. No inicia nada por sí solo. `pair-cli run` proporciona el entorno de ejecución. |
+| `@pair/content-ops` | `packages/content-ops` | Biblioteca de operaciones con archivos (`FileSystemService`) y procesamiento de enlaces Markdown. La CLI la usa para manejar la base de conocimientos. |
+| `@pair/dev-tools` | `packages/dev-tools` | Controles de calidad del repositorio (limpieza del código, protección contra el acceso directo a fs, composición de controles e índice llms) y herramientas de publicación. No se publica. |
+| `@pair/brand` | `packages/brand` | Identidad de marca, tokens de diseño, componentes de React y configuración predefinida de Tailwind. |
+
+### Herramientas compartidas [#shared-tooling]
+
+El directorio `tools/` contiene paquetes de configuración internos del espacio de trabajo:
+
+- **oxlint-config**: reglas de Oxlint compartidas por todos los paquetes, además de los complementos `pair-domain`, skill-placement y test-naming y los controles contra regresiones `domain:check` / `test-names:check`.
+- **prettier-config**: formato compartido de Prettier.
+- **markdownlint-config**: análisis estático compartido de Markdown para el contenido de la base de conocimientos.
+- **ts-config**: configuraciones predefinidas compartidas de TypeScript (base, biblioteca y aplicación).
+
+## Flujo de datos [#data-flow]
+
+```text
+Contributor                 CI / Release                 Developer
+    │                           │                           │
+    │  writes KB content        │                           │
+    │  in knowledge-hub/        │                           │
+    │──────────────────────────▶│                           │
+    │                           │  builds + packages KB     │
+    │                           │  as GitHub Release        │
+    │                           │──────────────────────────▶│
+    │                           │                           │  pair-cli install
+    │                           │                           │  downloads KB
+    │                           │                           │  creates .pair/
+    │                           │                           │
+    │                           │                           │  AI agent reads
+    │                           │                           │  .pair/ + .claude/skills/
+    │                           │                           │  follows guidelines
+```
+
+1. **Los colaboradores** añaden o actualizan contenido de la base de conocimientos en `packages/knowledge-hub/dataset/`.
+2. **La CI** empaqueta la base de conocimientos en un ZIP con número de versión y lo publica como artefacto en GitHub Releases.
+3. **Los desarrolladores** ejecutan `pair-cli install`: la CLI descarga la base de conocimientos y crea el directorio `.pair/`.
+4. **Los agentes de IA** leen `.pair/` para consultar directrices, archivos de adopción y guías prácticas. Las habilidades se distribuyen en `.claude/skills/` (y en los directorios de otras herramientas).
+
+## El directorio .pair/ [#the-pair-directory]
+
+El directorio `.pair/` es la interfaz entre pair y los asistentes de IA. Contiene dos áreas de primer nivel:
+
+- **`adoption/`**: decisiones específicas del proyecto (arquitectura, conjunto de tecnologías y forma de trabajo). Se generan mediante el flujo de trabajo de pair y reflejan las decisiones de tu equipo.
+- **`knowledge/`**: contenido universal (directrices, guías prácticas, plantillas y guía de habilidades). Procede de la base de conocimientos y se comparte entre todos los proyectos.
+
+Para conocer la estructura completa de `.pair/` y las descripciones de los archivos, consulta la [referencia de la estructura de la base de conocimientos](/docs/reference/kb-structure).
+
+## Sistema de compilación [#build-system]
+
+**Turborepo** gestiona el flujo de compilación:
+
+- Las tareas se definen en `turbo.json` junto con sus relaciones de dependencia.
+- Los resultados de compilación se almacenan en caché y los paquetes sin cambios no se vuelven a compilar.
+- `pnpm quality-gate` ejecuta el flujo completo de validación: comprobación de tipos, pruebas, análisis estático y, por último, controles que solo verifican (formato, diseño, documentación y habilidades). La lista completa figura en [Configuración del entorno de desarrollo](/docs/contributing/development-setup#quality-gate).
+
+Tareas principales de Turbo: `build`, `test`, `lint`, `ts:check`, `dev`.
+
+```bash
+# Run a task across all packages
+pnpm build
+
+# Run a task for a specific package
+pnpm --filter @pair/pair-cli build
+```
+
+Para conocer los comandos de compilación y el flujo de desarrollo, consulta la guía de [configuración del entorno de desarrollo](/docs/contributing/development-setup).

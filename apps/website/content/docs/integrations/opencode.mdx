@@ -53,28 +53,30 @@ not for pi).
 
 ## Driving opencode with `pair-cli run`
 
+Save a workflow configuration at `.pair/adoption/tech/configurations/delivery-opencode.yaml`:
+
+```yaml
+version: 1
+name: delivery-opencode
+defaults: { engine: opencode }
+```
+
+Select it explicitly. Replace `212` with your root card ID.
+
 ```bash
-# Resolution only - see the exact command line before anything runs
-pair-cli run --engine opencode --root 212 --dry-run
+# Preview the card selection and parallelism
+pair-cli run delivery --engine opencode --config delivery-opencode --root 212 --dry-run
 
-# Unattended within a narrow perimeter
-pair-cli run delivery --engine opencode --root 212
+# Run the selected cards
+pair-cli run delivery --engine opencode --config delivery-opencode --root 212
 ```
 
-opencode confirms permissions by default, and `pair-cli run` keeps that posture unless you pass
-`--autonomous` (which translates to opencode's own `--auto`). opencode has no project-trust gate, so
-there is nothing to approve there.
-
-To make opencode the project's default engine:
-
-```json
-{ "engine": { "id": "opencode" } }
-```
+Pair starts opencode workflow steps with `--auto`. Pair has no separate project-trust check for opencode. To use this configuration by default, add it to the `delivery` engine map in [Workflow configurations](/docs/reference/configuration#workflow-configurations-workflows).
 
 ## Model Providers: Two Gateways, Neither Is an Engine
 
 Provider choice and engine choice are **different axes**: `--engine opencode` says which process
-runs, `--model` says which model it talks to.
+runs. In Pair, set the model in the workflow configuration.
 
 - **Zen**: pay-as-you-go, API-key based. Several models are offered free "for a limited time".
 - **Go**: subscription-based, and spendable headless: obtain a persistent API key once

@@ -1,0 +1,205 @@
+---
+title: Claude Code
+description: Configura pair con Claude Code, AGENTS.md, CLAUDE.md y el directorio .claude/, invoca habilidades y personaliza la distribución.
+---
+
+## Requisitos previos [#prerequisites]
+
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) instalado y autenticado
+- Un proyecto con pair habilitado (`pair-cli install` completado y directorio `.pair/` existente), obligatorio para el canal de la CLI y opcional para el [canal del marketplace](#install-channels)
+- Node.js 18+
+
+## Canales de instalación [#install-channels]
+
+pair llega a tu proyecto mediante **un único** mecanismo. La CLI escribe la base de conocimientos y el catálogo de habilidades en tu repositorio. El marketplace de Claude Code te permite **empezar sin configuración previa**. Incluye una sola habilidad de arranque que instala y ejecuta la CLI por ti.
+
+| Paso | Comando | Función |
+|------|---------|--------------|
+| **Marketplace** (nativo de Claude Code) | `/plugin marketplace add foomakers/pair` → `/plugin install pair@pair` | Instala una sola habilidad, `/pair-assistant` |
+| **Asistente** | [`/pair-assistant`](/docs/reference/pair-assistant) | **Configura pair si falta**, instala `pair-cli` (localmente si tu proyecto tiene un `package.json` o mediante `npx` en caso contrario), crea el repositorio de git si no existe y ejecuta la instalación. **Después sigue siendo útil**. Convierte una solicitud en el comando adecuado de la CLI y responde preguntas sobre tu proyecto a partir de tu propio archivo `.pair/llms.txt` |
+| **CLI** (independiente de la herramienta) | `pair-cli install` / `pair-cli update` | Escribe la base de conocimientos, los archivos de adopción y las habilidades. |
+
+No tienes que elegir entre dos copias del catálogo porque el marketplace nunca lo distribuye. Por eso puedes mantener ambos instalados a la vez sin problemas, como se explica a continuación.
+
+### Instalación desde el marketplace [#marketplace-install]
+
+```bash
+/plugin marketplace add foomakers/pair
+/plugin install pair@pair
+/pair-assistant
+```
+
+El complemento es opcional y exclusivo de Claude Code. En [Complemento de Claude Code y /pair-assistant](/docs/reference/pair-assistant) se explica qué instala, cómo actualizarlo y eliminarlo, qué puede hacer `/pair-assistant` y cómo escribe.
+
+No tienes que elegir entre dos copias del catálogo. El complemento incluye una única habilidad que la CLI nunca instala, así que ambos pueden seguir instalados. Conserva el complemento para el próximo proyecto o elimínalo con `/plugin uninstall pair@pair`.
+
+## Configurar el archivo del agente [#configure-agent-file]
+
+<Callout type="info">
+  **Solo para el canal de la CLI.** Todo lo que se explica desde aquí hasta [Usar habilidades](#use-skills) (la estructura del proyecto,
+  la generación de `AGENTS.md`/`CLAUDE.md`, el directorio `.claude/` y el patrón de puente) describe un
+  proyecto configurado con `pair-cli install`. Si usas el canal del marketplace, nada de esto existe en tu
+  repositorio. Las habilidades y la base de conocimientos se guardan en la caché del complemento.
+</Callout>
+
+Claude Code lee dos archivos en la raíz del repositorio y el directorio `.claude/`:
+
+### Estructura del proyecto [#project-structure]
+
+```text
+your-project/
+├── AGENTS.md                    ← universal bridge file (all AI tools read this)
+├── CLAUDE.md                    ← Claude Code-specific (generated from AGENTS.md)
+├── .claude/
+│   ├── settings.local.json      ← permissions and allowed tools
+│   └── skills/                  ← canonical skill directory
+│       ├── pair-next/
+│       ├── pair-process-implement/
+│       ├── pair-capability-verify-quality/
+│       └── ...                  ← 52 skills
+├── .pair/
+│   ├── knowledge/               ← upstream guidelines (don't edit)
+│   └── adoption/                ← your project decisions
+└── ...
+```
+
+### AGENTS.md [#agentsmd]
+
+Es el archivo puente universal. pair lo genera durante `pair-cli install`. Contiene:
+
+- Algoritmo de selección de tareas (qué guía práctica seguir)
+- Comandos esenciales (`pnpm install`, `pnpm test`, `pnpm lint`)
+- Referencias clave a los archivos de adopción y las directrices
+- Reglas rápidas (pruebas, commits y comprobaciones de adopción)
+
+Claude Code lee `AGENTS.md` automáticamente al entrar en un repositorio. No requiere configuración manual.
+
+### CLAUDE.md: Generación a partir de AGENTS.md [#claudemd-generated-from-agentsmd]
+
+`CLAUDE.md` **no se escribe a mano**. pair lo genera automáticamente a partir de `AGENTS.md` mediante el proceso de transformación definido en `config.json`. El registro `agents` controla este proceso:
+
+```json
+"agents": {
+  "source": "AGENTS.md",
+  "behavior": "mirror",
+  "targets": [
+    { "path": "AGENTS.md", "mode": "canonical" },
+    { "path": "CLAUDE.md", "mode": "copy", "transform": { "prefix": "claude" } }
+  ]
+}
+```
+
+La opción `transform: { "prefix": "claude" }` aplica **reescrituras basadas en marcadores**. El archivo fuente `AGENTS.md` de la base de conocimientos puede usar marcadores para incluir o excluir secciones según el destino:
+
+```markdown
+<!-- +claude: Claude Code-specific section -->
+### Claude Code Tips
+Use `/pair-next` at session start. Skills are slash commands.
+<!-- +claude -->
+
+<!-- -claude: Exclude from CLAUDE.md -->
+### Generic section
+This content appears in AGENTS.md but not in CLAUDE.md.
+<!-- -claude -->
+```
+
+Tras la transformación, se eliminan todos los marcadores del resultado. Así, **un solo archivo fuente** permite generar variantes para cada herramienta sin duplicar contenido.
+
+### El directorio .claude/ [#the-claude-directory]
+
+El directorio `.claude/` es donde Claude Code guarda su configuración nativa:
+
+- **`.claude/skills/`**: la copia **canónica** de todas las habilidades de pair. Los directorios de otras herramientas de IA (`.github/skills/`, `.cursor/skills/`, etc.) son enlaces simbólicos que apuntan aquí.
+- **`.claude/settings.local.json`**: permisos de Claude Code (comandos de Bash permitidos, herramientas MCP y directorios adicionales).
+
+### El patrón de puente [#the-bridge-pattern]
+
+Todos los archivos apuntan a `.pair/`, la única fuente de información autorizada:
+
+```text
+AGENTS.md    ──→ .pair/knowledge/     (guidelines, how-to guides)
+CLAUDE.md    ──→ .pair/adoption/      (your decisions)
+.claude/skills/ ──→ .pair/ (skills reference adoption + knowledge)
+```
+
+Cuando actualizas los archivos de adopción o instalas nuevas habilidades, Claude Code detecta los cambios al inicio de la siguiente sesión.
+
+## Usar habilidades [#use-skills]
+
+En Claude Code, las habilidades se invocan mediante comandos que empiezan con una barra:
+
+```bash
+/pair-next                    # what should I work on?
+/pair-process-implement #42   # implement story #42
+/pair-process-review          # review current PR
+```
+
+### Habilidades comunes [#common-skills]
+
+| Habilidad | Finalidad |
+|-------|---------|
+| `/pair-next` | Determinar la siguiente acción según el estado del proyecto |
+| `/pair-process-specify-prd` | Crear o actualizar el documento de requisitos del producto (PRD) |
+| `/pair-process-plan-initiatives` | Planificar iniciativas estratégicas a partir del PRD |
+| `/pair-process-plan-epics` | Dividir las iniciativas en épicas |
+| `/pair-process-plan-stories` | Dividir las épicas en historias de usuario |
+| `/pair-process-refine-story` | Refinar una historia con criterios de aceptación |
+| `/pair-process-plan-tasks` | Dividir una historia en tareas de implementación |
+| `/pair-process-implement` | Implementar una historia tarea por tarea |
+| `/pair-process-review` | Realizar una revisión estructurada del código |
+
+Para ver la lista completa, consulta el [Catálogo de habilidades](/docs/reference/skills-catalog).
+
+### Detección de habilidades [#skill-discovery]
+
+Claude Code detecta las habilidades en `.claude/skills/`. pair las instala allí durante `pair-cli install` o `pair-cli update`. Cada habilidad es un archivo `SKILL.md` que Claude Code lee cuando invocas el comando con barra correspondiente.
+
+Las habilidades se instalan mediante el **proceso de transformación**. La base de conocimientos original usa una estructura por categorías (`.skills/process/implement/`) que se convierte en una estructura plana con prefijos:
+
+```text
+KB source:    .skills/process/implement/SKILL.md
+Flatten:      process/implement → process-implement
+Prefix:       process-implement → pair-process-implement
+Installed:    .claude/skills/pair-process-implement/SKILL.md
+```
+
+Esto ocurre automáticamente durante `pair-cli install` y `pair-cli update`.
+
+## Consejos para el flujo de trabajo [#workflow-tips]
+
+### Inicia cada sesión con `/pair-next` [#start-every-session-with-pair-next]
+
+Esta habilidad lee los archivos de adopción y el estado de la herramienta de gestión de proyectos, y recomienda la acción más pertinente. Así mantienes el enfoque en cada sesión y evitas perder contexto entre conversaciones.
+
+### Estrategia de commits [#commit-strategy]
+
+pair admite dos estrategias que se configuran en `way-of-working.md`:
+
+- **Commit por tarea**: un commit por tarea, con puntos de control entre tareas
+- **Commit por historia**: flujo continuo con un solo commit al final de la historia
+
+Ambas estrategias generan una única solicitud de incorporación de cambios (PR) por historia. La elección determina el nivel de detalle del historial de Git durante el desarrollo.
+
+### Contexto de la sesión [#session-context]
+
+Claude Code conserva el contexto durante una sesión, pero empieza de cero en cada sesión nueva. `AGENTS.md` y `CLAUDE.md` permiten recuperar automáticamente el contexto del proyecto. Para trabajos prolongados, la habilidad `/pair-process-implement` registra el progreso en la herramienta de gestión de proyectos para que puedas retomar el trabajo en otra sesión.
+
+## Verificar el funcionamiento [#verify-it-works]
+
+Abre Claude Code en tu proyecto con pair habilitado y ejecuta:
+
+```bash
+/pair-next
+```
+
+**Resultado esperado**: Claude Code lee los archivos de adopción y sugiere la siguiente acción (por ejemplo, «La historia #42 ya está refinada y lista. Ejecuta `/pair-process-implement #42`»). Si no encuentra `.pair/`, comprueba que `pair-cli install` haya finalizado correctamente.
+
+## Recursos relacionados [#related]
+
+- [Ejecutar un flujo de trabajo en una sesión](/docs/guides/run-workflow-in-session) con la herramienta Agent de Claude Code
+- [Concepto de integración de agentes](/docs/concepts/agent-integration)
+- [Complemento de Claude Code y /pair-assistant](/docs/reference/pair-assistant)
+- [Catálogo de habilidades](/docs/reference/skills-catalog)
+- [Referencia de la CLI](/docs/reference/cli/commands)
+- [Referencia de configuración](/docs/reference/configuration): documentación completa de `config.json`
+- [Gestión de habilidades](/docs/reference/skill-management): detalles del proceso de transformación

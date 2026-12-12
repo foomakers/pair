@@ -1,0 +1,33 @@
+---
+title: Qu’est-ce que pair ?
+description: pair fournit à votre assistant de programmation IA une base de connaissances, des compétences et des fichiers d’adoption pour qu’il suive vos méthodes à chaque session, du PRD à la revue de code.
+---
+
+**Le code, c’est la partie facile.** La difficulté, c’est de faire comprendre à un assistant d’IA l’architecture, les normes et les décisions de votre projet, puis de lui faire conserver ces connaissances d’une session à l’autre. Sinon, vous réexpliquez le projet chaque matin et relisez du code qui ignore la décision de la semaine précédente.
+
+## Les trois composants [#the-three-components]
+
+pair installe trois éléments dans votre dépôt, dans un dossier `.pair/` que chaque assistant lit :
+
+- **Base de connaissances** : des consignes, des guides pratiques et des modèles pour tout le cycle de développement. C’est la documentation d’accueil de votre coéquipier IA, actualisée par `pair-cli update`. [Base de connaissances](/docs/concepts/knowledge-base)
+- **Compétences** : des commandes slash que votre assistant repère et exécute conformément à la norme ouverte [Agent Skills](https://agentskills.io). Une compétence par étape du processus, de la rédaction du PRD à la revue de la PR. [Compétences](/docs/concepts/skills)
+- **Fichiers d’adoption** : vos décisions sur l’architecture, la pile technique et les méthodes de travail, consignées une fois et relues avant chaque génération. Vous n’avez pas à rédiger ces fichiers à la main. L’initialisation vous interroge ou analyse une base de code existante. [Fichiers d’adoption](/docs/concepts/adoption-files)
+
+## Une journée avec pair [#a-day-with-pair]
+
+1. Vous ouvrez le projet et lancez `/pair-next`. L’assistant lit le tableau et vous indique que la story nº 42 est à l’état Ready et que vous pouvez l’implémenter.
+2. `/pair-process-implement 42` avance tâche par tâche en commençant par les tests, suit vos fichiers d’adoption et ouvre une seule pull request.
+3. `/pair-process-review 123` examine la PR en fonction des mêmes fichiers et du niveau de risque de la story. Une fois la PR approuvée, la commande la fusionne et clôt la story.
+4. Vous relancez `/pair-next`. Demain, un autre membre de l’équipe ou un autre assistant repartira des mêmes fichiers.
+
+Cette boucle constitue la dernière phase d’un parcours plus long : PRD, initialisation, initiatives, epics, stories, affinage, implémentation et revue. Le [cycle de vie du processus](/docs/process-lifecycle) présente ce parcours, les deux workflows associés et les trois façons de les piloter.
+
+![Le cycle de vie du processus : quatre phases, deux workflows, trois modes](/diagrams/lifecycle-overview.svg)
+
+*Figure : les quatre phases forment le socle du processus. Les deux dernières accueillent les workflows d’affinage et de livraison. Les trois modes déterminent la part du travail que vous effectuez manuellement.*
+
+## Installation [#install]
+
+Prévoyez cinq minutes avec pair-cli (par défaut) ou le plugin facultatif pour Claude Code en suivant le [guide de démarrage rapide](/docs/getting-started/quickstart). Lancez ensuite l’[initialisation](/docs/getting-started/bootstrap-quick-mode), choisissez votre parcours ([en solo, en équipe ou en organisation](/docs/getting-started/choose-your-path)) et [vérifiez la configuration](/docs/getting-started/verify).
+
+**Étape suivante :** [Démarrage rapide](/docs/getting-started/quickstart).

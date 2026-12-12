@@ -1,0 +1,109 @@
+---
+title: Skills
+description: Wie Agent Skills in pair funktionieren, welcher offene Standard strukturierte KI-Anweisungen definiert und wie sich Skills einteilen und kombinieren lassen.
+---
+
+Skills sind strukturierte Anweisungen, die KI-Assistenten finden und ausführen. Sie folgen dem offenen Standard [Agent Skills](https://agentskills.io), den Claude Code, Cursor, VS Code Copilot und OpenAI Codex unterstützen.
+
+Die [Wissensbasis](/docs/concepts/knowledge-base) liefert Kontext, Skills liefern **Handlungen**. Ein Skill sagt der KI genau, wie sie eine bestimmte Aufgabe erledigt, vom Erstellen eines PRD bis zur Prüfung eines Pull Requests.
+
+## So funktionieren Skills [#how-skills-work]
+
+Jeder Skill ist eine Datei namens `SKILL.md`, die Folgendes festlegt:
+
+- **Was der Skill macht**: Zweck und Umfang
+- **Wann er zum Einsatz kommt**: Auslösebedingungen
+- **Wie er ausgeführt wird**: Schritt-für-Schritt-Anleitung für die KI
+- **Welche Skills er kombiniert**: weitere Skills, die er während der Ausführung aufruft
+
+Wenn du bei der Entwicklung einen Skill aufrufst (etwa `/pair-process-implement`), liest die KI die Datei `SKILL.md` und folgt genau ihren Anweisungen. Der Skill verweist auf Adoption-Dateien, Richtlinien und Vorlagen aus der Wissensbasis und sorgt so für eine einheitliche Ausführung.
+
+## Skill-Kategorien [#skill-categories]
+
+pair gruppiert Skills in Familien. Dazu gehören [Prozess-Skills](#process-skills), [Funktions-Skills](#capability-skills), [Workflow-Skills](#workflow-skills) und ein [Plugin-Skill](#plugin-skill).
+
+### Prozess-Skills [#process-skills]
+
+Prozess-Skills führen die KI durch die Phasen des Lebenszyklus. Sie folgen einer festgelegten Reihenfolge und kombinieren häufig Funktions-Skills:
+
+| Skill | Zweck |
+|-------|---------|
+| `/pair-process-brainstorm` | Discovery: Anforderungen strukturiert ermitteln und als Backlog-Baum im Status Draft erfassen |
+| `/pair-process-specify-prd` | Produktanforderungsdokument erstellen oder aktualisieren |
+| `/pair-process-bootstrap` | Gesamte Projekteinrichtung koordinieren |
+| `/pair-process-plan-initiatives` | Strategische Initiativen erstellen und priorisieren |
+| `/pair-process-plan-epics` | Initiativen in Epics aufteilen |
+| `/pair-process-plan-stories` | Epics in User Stories aufteilen |
+| `/pair-process-refine-story` | Akzeptanzkriterien und technische Analyse ergänzen |
+| `/pair-process-plan-tasks` | Aufgaben für die Umsetzung erstellen |
+| `/pair-process-implement` | Eine Story Aufgabe für Aufgabe umsetzen |
+| `/pair-process-review` | Strukturiertes Code-Review durchführen |
+| `/pair-process-fix` | Bei der Prüfung eines Pull Requests festgestellte Probleme beheben |
+
+### Funktions-Skills [#capability-skills]
+
+Funktions-Skills führen bestimmte wiederverwendbare Operationen aus. Du kannst sie einzeln aufrufen oder in Prozess-Skills kombinieren:
+
+| Skill | Zweck |
+|-------|---------|
+| `/pair-capability-verify-quality` | Codebasis anhand der Quality Gates prüfen |
+| `/pair-capability-record-decision` | Architekturentscheidungen, sonstige oder fachliche Entscheidungen dokumentieren oder eine abgeschlossene technische Analyse protokollieren |
+| `/pair-capability-assess-stack` | Neue Abhängigkeiten bewerten und registrieren |
+| `/pair-capability-verify-adoption` | Prüfen, ob der Code die Vorgaben der Adoption-Dateien erfüllt |
+| `/pair-capability-verify-done` | Kriterien der Definition of Done prüfen |
+| `/pair-capability-write-issue` | Issues im PM-Tool erstellen oder aktualisieren |
+| `/pair-capability-estimate` | Umfang einer Story schätzen |
+
+### Workflow-Skills [#workflow-skills]
+
+`/pair-workflow-run <workflow> --card <id>` führt in deiner Sitzung einen benannten [YAML-Workflow](/docs/process-lifecycle/delivery-workflow) für eine Karte aus oder setzt einen gespeicherten Lauf anhand seiner ID fort. Dieselben Workflows startest du in der Shell mit `pair-cli run <workflow>`. `/pair-capability-workflow` erstellt und erklärt Workflows.
+
+Details findest du im [Skill-Katalog](/docs/reference/skills-catalog#workflow-skills). Wie die Ebenen aufeinander aufbauen, erfährst du unter [Skill-Ebenen](/docs/process-lifecycle/skill-layers).
+
+### Plugin-Skill [#plugin-skill]
+
+`/pair-assistant` ist der einzige Bootstrap-Skill des optionalen Plugins für Claude Code. Die CLI installiert diesen Skill nie in deinem Projekt. Er selbst installiert und konfiguriert pair. Siehe [Claude-Code-Plugin und /pair-assistant](/docs/reference/pair-assistant).
+
+## Kombination [#composition]
+
+Skills kombinieren andere Skills zu komplexen Workflows. Beispielsweise nutzt `/pair-process-implement` folgende Skills:
+
+- `/pair-capability-verify-quality`: nach jeder Aufgabe zur Prüfung der Quality Gates
+- `/pair-capability-record-decision`: bei einer neuen Architekturentscheidung
+- `/pair-capability-assess-stack`: beim Hinzufügen einer neuen Abhängigkeit
+- `/pair-capability-verify-adoption`: vor dem Commit zur Prüfung der Vorgaben
+
+`/pair-process-review` kombiniert folgende Skills:
+
+- `/pair-capability-verify-quality`: zur Prüfung der Quality Gates für den PR
+- `/pair-capability-verify-done`: zur Prüfung der Kriterien der Definition of Done
+- `/pair-capability-analyze-debt`: zur Analyse technischer Schulden und zur Berichterstattung darüber
+- `/pair-capability-record-decision`: wenn eine Entscheidung dokumentiert werden muss
+
+Die Familien arbeiten zusammen. Prozess-Skills kombinieren Funktions-Skills, Workflow-Schritte führen Prozess-Skills aus und `/pair-assistant` delegiert an die Skills des Projekts.
+
+So entstehen komplexe Prozesse aus einfachen, getesteten Bausteinen. Jeder Funktions-Skill arbeitet gleich, ob du ihn direkt aufrufst oder ein Prozess-Skill ihn einbindet.
+
+## Funktionsanbieter [#capability-providers]
+
+An jedem erreichten **Slot** (etwa `review.assess-coupling`) ruft ein Prozess-Skill einen Anbieter auf. Standardmäßig ist das der integrierte Funktions-Skill. Du kannst auch einen beliebigen installierten Skill oder Adapter an den Slot binden. Bei der Auswahl gilt folgende Rangfolge: Aufrufargument, benannte Anbieterzuordnung, `.pair/adoption/tech/capability-bindings.json`, integrierter Anbieter. pair validiert vor dem Aufruf den installierten Anbieter und danach dessen Ergebnis. Das Ergebnis dient dem Prozess nur als Information. Freigaben und Gates bleiben Sache des Prozesses. Die Konfiguration findest du unter [Wissensbasis anpassen](/docs/guides/customize-for-your-team), die Schlüssel unter [Adoption-Einstellungen](/docs/reference/adoption-settings#capability-providers).
+
+## Einstieg mit next [#the-next-entry-point]
+
+Rufst du zu Beginn einer Sitzung `/pair-next` auf, liest der Skill die Adoption-Dateien des Projekts und den aktuellen Stand im PM-Tool, um die sinnvollste Aktion zu empfehlen. Er sagt dir, welchen Skill du in der aktuellen Phase des Projektlebenszyklus aufrufen solltest.
+
+## Verteilung [#distribution]
+
+Skills liegen in der Wissensbasis unter `.skills/` und werden auf die Verzeichnisse der KI-Tools verteilt:
+
+```text
+.claude/skills/pair-process-implement/SKILL.md    # Claude Code (canonical)
+.github/skills/pair-process-implement/SKILL.md    # GitHub Copilot (symlink)
+.cursor/skills/pair-process-implement/SKILL.md    # Cursor (symlink)
+```
+
+Die maßgebliche Kopie liegt in `.claude/skills/`. Weitere Ziele erhalten symbolische Links, sodass alle KI-Tools dieselben Skill-Definitionen nutzen. Die Namenskonvention fasst Verzeichnisebenen zusammen und fügt ein Präfix hinzu. Aus `process/implement` wird `pair-process-implement`.
+
+**Lieferumfang.** `pair-cli install` und `update` schreiben die Prozess-, Funktions- und Workflow-Skills nach `.claude/skills/`. Das [Marketplace-Plugin](/docs/reference/pair-assistant#what-the-plugin-installs) liefert nur `/pair-assistant` mit.
+
+**Weiter:** [Adoption-Dateien](/docs/concepts/adoption-files) enthalten die Entscheidungen, die jeder Skill zuerst liest.

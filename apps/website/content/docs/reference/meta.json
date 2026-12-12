@@ -11,6 +11,8 @@
     "quality-model",
     "coupling-model",
     "quality-gates-configuration",
+    "workflow-yaml",
+    "workflow-configuration-yaml",
     "skill-management",
     "kb-structure",
     "adoption-settings",

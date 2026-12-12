@@ -1,0 +1,55 @@
+---
+title: Configurer l’exécution des workflows
+description: Choisissez les modèles et les moteurs, définissez les valeurs par défaut et validez la configuration effective d’un workflow Pair.
+---
+
+Conservez le processus dans `.pair/adoption/tech/workflows/<name>.yaml` et les paramètres d’exécution dans `.pair/adoption/tech/configurations/<name>.yaml`. Par exemple, une même définition de `quick` peut utiliser un modèle pour l’implémentation et un autre pour la revue.
+
+## Configurer avec une compétence [#configure-with-a-skill]
+
+Demandez à `/pair-capability-workflow` en mode `configure` de configurer un workflow existant. Précisez le moteur ou le modèle à utiliser pour chaque alias, les éventuelles exceptions par étape et le degré de parallélisme souhaité. La compétence valide le fichier proposé et les correspondances avant l’enregistrement. Utilisez son mode `explain` pour examiner les étapes et les paramètres effectifs. Consultez [Créer et personnaliser un workflow](/docs/guides/create-workflow#steps).
+
+## Configurer manuellement [#configure-by-hand]
+
+Copiez cet exemple et enregistrez-le dans `.pair/adoption/tech/configurations/quick-team.yaml`. Le workflow `quick` fourni déclare les alias `build` et `judge` et comporte une étape `review`.
+
+```yaml
+version: 1
+name: quick-team
+defaults: { engine: codex, effort: medium }
+aliases:
+  judge: { effort: high }
+steps:
+  review: { effort: medium }
+parallel: 2
+telemetry: true
+```
+
+Cet exemple utilise le modèle par défaut du moteur. Pour en choisir un autre, ajoutez un identifiant de modèle dans `defaults`, dans un alias ou dans l’entrée d’une étape. Pour chaque champ, Pair cherche la valeur dans l’ordre suivant. Il consulte d’abord la valeur propre à l’étape, puis l’alias de configuration, la valeur par défaut de l’alias du workflow et enfin les valeurs par défaut de la configuration. Ici, le paramètre explicite de la revue l’emporte. Les alias de configuration doivent exister dans le workflow sélectionné.
+
+```bash
+pair-cli run quick --card 123 --config quick-team --dry-run
+```
+
+L’aperçu affiche les paramètres effectifs de chaque étape. Un alias inconnu ou un conflit de moteurs constitue une erreur de configuration. Même si un modèle passe la validation locale, son chargement peut échouer au démarrage du moteur.
+
+## Choisir la configuration par défaut [#select-the-default]
+
+Intégrez cet exemple au fichier `pair.config.json` de votre projet.
+
+```json
+{
+  "defaultWorkflow": "quick",
+  "workflows": {
+    "quick": {
+      "configuration": { "codex": "quick-team" }
+    }
+  }
+}
+```
+
+Utilisez `pair-cli run --card 123 --engine codex --dry-run` pour vérifier la configuration par défaut. Pour un workflow désigné par son nom, l’option explicite `--config` est prioritaire. En son absence, les niveaux d’étiquettes applicables et les correspondances des workflows déterminent la configuration. À défaut, Pair se rabat sur le moteur retenu. La page [Résolution de la configuration des workflows](/docs/reference/configuration#workflow-configurations-workflows) détaille l’ordre de priorité, les niveaux d’étiquettes et les tables de correspondance des moteurs.
+
+Une exécution reprend avec sa configuration enregistrée. Pour appliquer volontairement une modification, utilisez l’option `--reconfigure` de la CLI avec `--config` ou `--config-override`. Les étapes terminées conservent leurs résultats. La [référence de la configuration](/docs/reference/configuration#named-yaml-workflow-configurations) répertorie tous les champs, notamment ceux de la sélection, de l’affectation, des boucles, de la télémétrie et des budgets du superviseur.
+
+**Suite** — [Lancer et reprendre des workflows](/docs/workflows/run).

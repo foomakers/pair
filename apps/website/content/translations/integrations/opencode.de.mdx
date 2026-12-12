@@ -1,0 +1,107 @@
+---
+title: opencode
+description: Nutze pair mit opencode, automatischer Skill-Erkennung, nativem MCP-Zugriff, run und serve im Headless-Modus sowie opencode als Engine für pair-cli run.
+---
+
+opencode ist ein **Harness** für den Prozess von pair und eine **Engine**, die sich mit
+[`pair-cli run`](/docs/reference/cli/commands#run) steuern lässt. Im Framework von pair ist opencode der Harness mit nativer
+MCP-Unterstützung und der einzige mit einem dauerhaft laufenden Headless-HTTP-Server.
+
+<Callout>
+  Diese Seite erklärt dir die Einrichtung. Die zugrunde liegenden Informationen werden zentral im
+  [Agent-Harness-Framework](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/technical-standards/ai-development/agent-harness/opencode.md)
+  in der Wissensbasis gepflegt, die deine Agenten lesen. Die dortige Anleitung ist die maßgebliche Quelle. Führe
+  `/pair-capability-setup-harness` aus, damit pair opencode für dich konfiguriert.
+</Callout>
+
+## Voraussetzungen [#prerequisites]
+
+- opencode ist installiert und die Authentifizierung ist abgeschlossen (`opencode auth list` zeigt einen Anbieter an)
+- Ein Projekt mit eingerichtetem pair (`pair-cli install` abgeschlossen, `.pair/` vorhanden)
+
+## Skill-Erkennung ohne zusätzliche Einrichtung [#skill-discovery-nothing-to-wire]
+
+opencode durchsucht auf Projektebene der Reihe nach `.opencode/skills/`, `.claude/skills/` und `.agents/skills/`
+(aufwärts bis zum Stammverzeichnis des Git-Worktrees) sowie die entsprechenden globalen Pfade unter
+`~/.config/opencode/`, `~/.claude/` und `~/.agents/`. `pair-cli install` schreibt die maßgeblichen Kopien nach
+`.claude/skills/` und legt für den Rest symbolische Links an. Die Skills von pair sind damit **ohne weitere Einrichtung** sichtbar.
+
+Bei Skills, die sowohl global als auch im Projekt vorhanden sind, erscheint die Warnung `duplicate skill name`.
+Damit zeigt opencode an, dass die Suche ausgeführt wurde. In deinem Projekt liegt kein Fehler vor.
+
+## Projektkontext [#project-context]
+
+Pro Kategorie wählt opencode die Quelle mit der höchsten Priorität aus und führt nie mehrere Quellen zusammen. Auf **Projektebene** gilt `AGENTS.md`,
+ersatzweise `CLAUDE.md`. **Global** gilt `~/.config/opencode/AGENTS.md`, ersatzweise
+`~/.claude/CLAUDE.md`. **Benutzerdefinierte** Dateien, die in `opencode.json` unter `instructions` aufgeführt sind, ergänzen
+die ausgewählte `AGENTS.md`. Enthält ein Repository sowohl `AGENTS.md` als auch `CLAUDE.md`, lädt opencode nie beide
+aus derselben Kategorie.
+
+## Zugriffswege [#access-paths]
+
+**MCP ist nativ integriert**. Mit `opencode mcp add|list|auth|logout|debug` verwaltest du Server direkt. Ein
+Projekt, dessen `tech/automation.md` den Eintrag `Requires: mcp` enthält, eignet sich für opencode (und bewusst
+nicht für pi).
+
+## Headless-Ausführung [#headless-execution]
+
+| Befehl | Funktion |
+| ------- | ---------- |
+| `opencode run "<message>"` | Einmalige, nicht interaktive Ausführung. Mit `--format json` wird der JSONL-Ereignisstream ausgegeben, den `pair-cli run` liest |
+| `opencode serve` | Ein dauerhaft laufender Headless-HTTP-Server. Kein anderer Harness in diesem Framework bietet diese Funktion |
+| `opencode attach <url>` | Steuert einen laufenden Server aus der Ferne |
+
+## opencode mit `pair-cli run` steuern [#driving-opencode-with-pair-cli-run]
+
+Speichere eine Workflow-Konfiguration unter `.pair/adoption/tech/configurations/delivery-opencode.yaml`:
+
+```yaml
+version: 1
+name: delivery-opencode
+defaults: { engine: opencode }
+```
+
+Wähle sie ausdrücklich aus. Ersetze `212` durch die ID deiner obersten Karte.
+
+```bash
+# Preview the card selection and parallelism
+pair-cli run delivery --engine opencode --config delivery-opencode --root 212 --dry-run
+
+# Run the selected cards
+pair-cli run delivery --engine opencode --config delivery-opencode --root 212
+```
+
+Pair startet Workflow-Schritte für opencode mit `--auto`. Für opencode prüft Pair das Projektvertrauen nicht gesondert. Um diese Konfiguration standardmäßig zu verwenden, füge sie unter [Workflow-Konfigurationen](/docs/reference/configuration#workflow-configurations-workflows) der Engine-Zuordnung für `delivery` hinzu.
+
+## Modellanbieter: Zwei Gateways, keines davon ist eine Engine [#model-providers-two-gateways-neither-is-an-engine]
+
+Anbieter und Engine wählst du **unabhängig voneinander**. Mit `--engine opencode` legst du fest, welcher Prozess
+läuft. In Pair gibst du das Modell in der Workflow-Konfiguration an.
+
+- **Zen**: nutzungsabhängige Abrechnung mit API-Schlüssel. Mehrere Modelle werden „für begrenzte Zeit“ kostenlos angeboten.
+- **Go**: Abo, dessen Kontingent du auch im Headless-Modus nutzen kannst. Hole dir einmalig einen dauerhaften API-Schlüssel
+  (`/connect` in der TUI) und verwende ihn dann wie jeden anderen API-Schlüssel.
+
+<Callout type="warn">
+  **Bei kostenlosen und experimentellen Modellen gelten Ausnahmen für die Datennutzung.** Die meisten Zen-Anbieter
+  speichern keine Daten. Kostenlose oder experimentelle Angebote können deine Daten jedoch zur Modellverbesserung verwenden.
+  Angebote auf Basis von OpenAI oder Anthropic speichern Anfragen unabhängig vom Tarif 30 Tage lang. Einige Anbieter protokollieren
+  Daten oder nutzen sie zum Training, sofern du nicht widersprichst. Prüfe die Angaben des jeweiligen Anbieters, bevor du
+  ein kostenloses Modell für einen unbeaufsichtigten Lauf verwendest. Dabei werden wesentlich mehr Inhalte aus deinem Repository
+  übertragen als bei einer manuellen Sitzung.
+</Callout>
+
+## Funktion prüfen [#verify-it-works]
+
+```bash
+opencode run "/pair-next"
+```
+
+**Erwartetes Ergebnis**: opencode findet die Skills und nennt den nächsten Schritt.
+
+## Weiterführende Informationen [#related]
+
+- [Referenz zu `pair-cli run`](/docs/reference/cli/commands#run): der Treiber, sein Zuständigkeitsbereich und seine Flags
+- [pi](/docs/integrations/pi): der Harness ohne MCP im selben Framework
+- [Einen Harness hinzufügen](/docs/integrations/adding-a-harness): so integrierst du eine neue Engine in pair
+- [Konfigurationsreferenz](/docs/reference/configuration#execution-engine-engine): der optionale Schlüssel `engine`

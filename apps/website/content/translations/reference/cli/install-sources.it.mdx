@@ -1,0 +1,87 @@
+---
+title: Origini di installazione
+description: Tutte le forme accettate da pair-cli install e update per --source, inclusi un URL remoto, un repository Git, un percorso locale o un file ZIP, e la modalità offline, con i relativi vincoli.
+---
+
+Per impostazione predefinita, `pair-cli install` scarica la Knowledge Base dall'ultima release di GitHub. `--source` consente di specificare un'altra origine: un mirror interno, un repository della KB di tua proprietà, una directory locale o un file ZIP trasferito su una macchina air-gapped. `pair-cli update` accetta gli stessi flag.
+
+## URL remoto [#remote-url]
+
+Qualsiasi URL HTTP o HTTPS che punti a un pacchetto ZIP della KB. La CLI lo scarica, verifica il checksum SHA-256 e installa tutti i registri inclusi nel pacchetto.
+
+```bash
+pair-cli install --source https://internal-mirror.company.com/kb-v1.2.0.zip
+
+# make a mirror the default
+export PAIR_KB_DEFAULT_URL=https://artifacts.company.com/pair/kb-latest.zip
+pair-cli install
+```
+
+## Repository Git [#git-repository]
+
+Qualsiasi URL Git. La CLI esegue un clone superficiale (profondità 1) e procede all'installazione dal clone. Specifica un tag o un branch con `#ref` per vincolare l'installazione a quel riferimento.
+
+```bash
+pair-cli install --source https://github.com/acme/kb-artifacts.git
+pair-cli install --source git@github.com:acme/kb-artifacts.git#v1.0.0
+```
+
+Gli URL SSH usano le tue chiavi SSH. Gli URL HTTPS che puntano a un repository privato richiedono `PAIR_GIT_TOKEN`:
+
+```bash
+export PAIR_GIT_TOKEN=ghp_your_personal_access_token
+pair-cli install --source https://github.com/acme/private-kb.git#v2.0.0
+```
+
+In CI, passalo come secret (`env: PAIR_GIT_TOKEN: ${{ secrets.GIT_TOKEN }}`).
+
+## Percorso locale o file ZIP [#local-path-or-zip]
+
+```bash
+pair-cli install --source /path/to/kb-content
+pair-cli install --source ./local-kb
+pair-cli install --source ./downloads/kb-v1.0.0.zip
+```
+
+L'installazione da una directory locale avviene direttamente dalla directory stessa, che non viene mai memorizzata nella cache. Di conseguenza, le modifiche apportate alla directory cambiano il risultato dell'installazione successiva. Usa questa modalità durante lo sviluppo di una KB, per convalidare un pacchetto prima della pubblicazione o per eseguire l'installazione da una cartella condivisa.
+
+## Modalità offline [#offline]
+
+`--offline` impedisce qualsiasi richiesta di rete e richiede un'origine `--source` locale:
+
+```bash
+pair-cli install --offline --source ./kb-content
+```
+
+Flusso di lavoro in un ambiente air-gapped: scarica `kb.zip` dalla release su una macchina connessa alla rete, trasferiscilo, esegui `unzip kb.zip -d ./kb-content` e procedi all'installazione con `--offline`.
+
+## Vincoli [#constraints]
+
+| `--source` | `--offline` | Risultato |
+| --- | --- | --- |
+| assente | no | download dalla release di GitHub |
+| assente | sì | errore: `--offline` richiede `--source` |
+| `https://...` | no | download dall'URL |
+| `https://...` | sì | errore: un URL richiede l'accesso alla rete |
+| `*.git`, `git@...` | no | clonazione del repository |
+| `*.git`, `git@...` | sì | errore: la clonazione richiede l'accesso alla rete |
+| `./local-path` | no | utilizzo del percorso locale |
+| `./local-path` | sì | utilizzo del percorso locale |
+
+## Verifica prima dell'installazione [#verify-before-installing]
+
+```bash
+pair-cli kb-verify ./kb-package.zip && pair-cli install --source ./kb-package.zip
+```
+
+`kb-verify` verifica il checksum, la struttura del pacchetto e il manifest.
+
+## Memorizzazione nella cache e isolamento [#caching-and-isolation]
+
+Un'origine esterna che deve essere materializzata (un file ZIP, un file ZIP remoto, un clone Git) viene memorizzata nella cache in `~/.pair/kb/external/<kind>-<hash>/`, mai nello spazio riservato alla KB ufficiale (`~/.pair/kb/<cli-version>/`). In questo modo, l'installazione di una KB esterna in un progetto non può modificare il risultato della risoluzione in un altro progetto. I registri non inclusi nell'origine vengono saltati ed elencati nel riepilogo senza essere considerati errori. Il codice di uscita dipende solo dagli errori effettivi. `update --source` legge il file `pair.config.json` della KB stessa, quindi un eventuale `prefix` dichiarato viene mantenuto al termine dell'intero ciclo.
+
+## Risorse correlate [#related]
+
+- [Gestire e pubblicare una Knowledge Base di proprietà](/docs/guides/external-kb): il repository da cui avviene l'installazione tramite queste origini
+- [Comandi della CLI](/docs/reference/cli/commands): sintassi completa di `install` e `update`
+- [Risoluzione dell'origine della KB](/docs/reference/specs/kb-source-resolution): algoritmo di risoluzione

@@ -1,0 +1,123 @@
+---
+title: Hosting del codice e gestione del progetto
+description: Come funziona pair quando backlog e codice si trovano in strumenti diversi, come configurare il campo facoltativo code-host e come funziona l’instradamento, con l’esempio di Linear + GitHub.
+---
+
+pair distingue due strumenti che di solito coincidono.
+
+- Lo **strumento di gestione del progetto (PM)** ospita il backlog (iniziative, epic, storie, stato)
+- La **piattaforma di hosting del codice** ospita il codice (repository, branch, pull request, revisioni)
+
+Su GitHub o Azure DevOps i due strumenti coincidono, quindi non devi configurare nulla. Con Linear, Jira o il sistema di tracciamento `filesystem` non possono coincidere, perché questi strumenti non ospitano codice. A questo serve il campo facoltativo `code-host`.
+
+## Nessuna configurazione iniziale necessaria [#zero-configuration-by-default]
+
+Se ometti `code-host`, **lo strumento di PM funge da piattaforma di hosting del codice**. Il comportamento è identico a quello di un progetto che usa un solo strumento. Non devi migrare né dichiarare nulla.
+
+Dichiarare lo *stesso* strumento in entrambi i campi equivale a omettere il campo facoltativo. Si usa un solo strumento, senza doppia scrittura.
+
+**Fa eccezione il caso in cui lo strumento di PM non ospita codice.** `linear`, `jira` e `filesystem` non gestiscono repository, branch o pull request, quindi se ometti `code-host` manca un’alternativa predefinita. Con questi strumenti pair richiede `code-host` durante la configurazione. Se manca, ogni operazione sulle PR si INTERROMPE con un rimando alla configurazione, evitando di indirizzarla a uno strumento che non può ospitare PR.
+
+| Strumento di PM | Ospita codice? | `code-host` |
+| ------------------------------------------ | ----------- | ------------------- |
+| GitHub Projects, Azure DevOps | Sì | Omettilo |
+| Linear, Jira, `filesystem` | No | Dichiaralo |
+
+## Dichiarare una configurazione con due strumenti [#declaring-a-split-setup]
+
+Aggiungi una sezione `## Git Workflow` a `.pair/adoption/tech/way-of-working.md`.
+
+```markdown
+## Git Workflow
+
+- `code-host`: `github` - repository `acme/platform`.
+- `base-branch`: `main`.
+```
+
+| Campo | Valore predefinito | Significato |
+| ------------- | --------------- | -------------------------------------------------------------------- |
+| `code-host` | _(lo strumento di PM)_ | Lo strumento che ospita repository, branch e pull request |
+| `base-branch` | `main` | Il branch di destinazione delle PR da cui si creano i branch per le funzionalità |
+
+## La regola di instradamento [#the-routing-rule]
+
+Le skill non presumono mai che i due strumenti coincidano. Instradano le operazioni in base al campo. La regola è definita in **un solo** punto (`.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/way-of-working-pm-resolution.md`), così nessuna skill deve ricavarla di nuovo.
+
+| Operazione | Destinazione |
+| ---------------------------------------------------------------- | ----------- |
+| Creazione o aggiornamento di una issue, lettura di gerarchia, etichette e stato (`/pair-capability-classify` che legge una scheda) | Strumento di PM |
+| **Transizioni di stato** (Ready, In Progress, Review, Done) | Strumento di PM |
+| Chiusura di una issue e propagazione agli elementi padre | Strumento di PM |
+| Branch, push, creazione, aggiornamento e lettura delle pull request | Piattaforma di hosting del codice |
+| Etichette delle PR e controlli obbligatori (il controllo della CI) | Piattaforma di hosting del codice |
+| Invio della revisione del codice e merge della PR | Piattaforma di hosting del codice |
+| Rilevamento delle PR aperte (riga 6 di `/pair-next`) | Piattaforma di hosting del codice |
+| Matrice di classificazione e tag colorati | Dipende dalla destinazione. L’affinamento scrive sulla **scheda** (strumento di PM), la revisione sulla **PR** (piattaforma di hosting del codice) |
+
+Ne derivano due regole invariabili.
+
+- **Le transizioni di stato avvengono sempre nello strumento di PM.** Gli stati delle PR (draft/ready/approved/merged) risiedono sulla piattaforma di hosting del codice e non vengono mai replicati sulla bacheca. Nessuno stato viene duplicato.
+- **Il controllo di revisione di pair viene registrato solo sulla piattaforma di hosting del codice**, perché è lì che determina se il merge può procedere. La bacheca ne riceve l’esito tramite la PR collegata.
+
+## Collegamenti reciproci senza integrazione nativa [#cross-linking-no-native-integration-required]
+
+Una **convenzione testuale** collega i due strumenti in entrambe le direzioni. Puoi attivare integrazioni native (ad esempio l’app GitHub di Linear), ma nessuna skill ne dipende.
+
+1. **PR → issue**. Il corpo della PR contiene `Refs: <issue-id>` con l’identificativo dello strumento di PM, ad esempio `Refs: ENG-412` su Linear, `Refs: #412` su GitHub, `Refs: PROJ-412` su Jira. `/pair-process-review` legge questo riferimento per risalire dalla PR alla storia.
+2. **Issue → PR**. Appena la PR esiste, `/pair-capability-publish-pr` ne pubblica l’URL sulla issue come **commento** (o nel campo dei collegamenti dello strumento), senza mai modificare il corpo della issue. I criteri di accettazione della storia e la suddivisione in attività rimangono così intatti.
+
+Se durante la scrittura del collegamento di ritorno non è possibile determinare l’ID della issue, la PR viene comunque creata. Ricevi un avviso con istruzioni per creare manualmente il collegamento e la pubblicazione non fallisce.
+
+## Esempio di riferimento con Linear + GitHub [#reference-case-linear--github]
+
+```markdown
+- Linear is adopted for project management.
+  Team: `ENG`. Access: Linear MCP Server.
+
+## Git Workflow
+
+- `code-host`: `github` - repository `acme/platform`.
+- `base-branch`: `main`.
+```
+
+Il ciclo si svolge quindi su entrambi gli strumenti.
+
+```text
+/pair-process-refine-story    → story refined on Linear (ENG-412 → Todo)
+/pair-process-implement       → ENG-412 → In Progress on Linear; branch on GitHub
+/pair-capability-publish-pr   → PR on GitHub with "Refs: ENG-412";
+                                PR URL commented on ENG-412; ENG-412 → In Review
+/pair-process-review          → review + merge on GitHub; ENG-412 → Done on Linear
+```
+
+## Configurazione mista per la consegna con file system + GitHub [#mixed-setup-for-delivery-filesystem--github]
+
+```markdown
+- `pm-tool`: `filesystem`
+
+## Git Workflow
+
+- `code-host`: `github`
+```
+
+`pair-cli run` associa i due strumenti una volta per esecuzione e ne mantiene separate le funzioni. Legge e scrive la scheda (etichette, stato, commenti, chiusura e propagazione all’epic) nei file di `.pair/adoption/product/backlog/` e gestisce la PR (head, controlli, etichette, revisione, merge) su GitHub. La lettura di una scheda non passa mai da `gh` e le operazioni sulle PR non accedono mai ai file. Il commit del cambio di stato della scheda avviene sul branch della PR dal worktree della storia. Vedi [File system → Workflow YAML senza supervisione](/docs/pm-tools/filesystem#unattended-loop-pair-cli-run).
+
+## Gestione degli errori [#failure-modes]
+
+| Situazione | Comportamento |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `code-host` dichiarato ma irraggiungibile o senza autenticazione | La pubblicazione si INTERROMPE con un rimando alla configurazione. Il lavoro già svolto nello strumento di PM **non** viene annullato |
+| `code-host` omesso per uno strumento di PM che non ospita codice (Linear, Jira, `filesystem`) | ARRESTO prima di qualsiasi operazione sulle PR, con un rimando a `## Git Workflow`. Le operazioni sugli elementi e sugli stati continuano a funzionare |
+| Aggiornamento di pair in un progetto **esistente** su Linear/Jira/`filesystem` | Dichiara `code-host` una sola volta (oppure esegui di nuovo `/pair-capability-setup-pm`, che compila il campo mancante). Fino ad allora le operazioni sulle PR si INTERROMPONO come descritto sopra. I sistemi di tracciamento che ospitano repository non sono interessati |
+| ID della issue non trovato durante la creazione del collegamento di ritorno | La PR viene comunque creata e un avviso spiega come collegarla manualmente |
+| Nuova esecuzione del collegamento di ritorno (ciclo di correzioni o ripresa dopo un ARRESTO) | Il commento esistente viene rilevato e **non** viene ripubblicato. Ogni elemento ha esattamente un commento `PR: <url>` |
+| Stesso strumento in entrambi i campi | Equivale a omettere il campo facoltativo. Nessuna doppia scrittura e nessun commento di collegamento reciproco. L’equivalenza dipende dal prodotto, quindi `github` ≡ `github-projects`, `azure-devops` ≡ `azure-repos` |
+
+## Argomenti correlati [#related]
+
+- [File di adozione](/docs/concepts/adoption-files) – dove si trova `way-of-working.md`
+- [Stati canonici](/docs/concepts/canonical-states) – i nomi degli stati scritti nello strumento di PM
+- [Linear](/docs/pm-tools/linear) – configurazione completa con due strumenti
+- [Panoramica degli strumenti di PM](/docs/pm-tools) – come scegliere uno strumento di PM
+
+**Avanti:** [Controlli di qualità basati sui tag](/docs/concepts/tag-driven-gates), il livello che determina il rigore dei controlli e della revisione.

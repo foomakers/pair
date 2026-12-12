@@ -1,0 +1,55 @@
+---
+title: Configurar la ejecución de flujos de trabajo
+description: Elige modelos y motores, establece valores predeterminados y valida la configuración efectiva de un flujo de trabajo de Pair.
+---
+
+Guarda el proceso en `.pair/adoption/tech/workflows/<name>.yaml` y los ajustes de ejecución en `.pair/adoption/tech/configurations/<name>.yaml`. Por ejemplo, una misma definición de `quick` puede usar un modelo para la implementación y otro para la revisión.
+
+## Configurar con una habilidad [#configure-with-a-skill]
+
+Pide a `/pair-capability-workflow` en modo `configure` que configure un flujo de trabajo existente. Indica qué motor o modelo usar para cada alias, las excepciones por paso y el grado de paralelismo que necesites. La habilidad valida el archivo y las correspondencias propuestas antes de guardar los cambios. Usa el modo `explain` para examinar los pasos y ajustes efectivos. Consulta [Crear y personalizar](/docs/guides/create-workflow#steps).
+
+## Configurar manualmente [#configure-by-hand]
+
+Copia este ejemplo y guárdalo como `.pair/adoption/tech/configurations/quick-team.yaml`. El flujo de trabajo `quick` incluido declara los alias `build` y `judge` y tiene un paso `review`.
+
+```yaml
+version: 1
+name: quick-team
+defaults: { engine: codex, effort: medium }
+aliases:
+  judge: { effort: high }
+steps:
+  review: { effort: medium }
+parallel: 2
+telemetry: true
+```
+
+Este ejemplo usa el modelo predeterminado del motor. Para elegir otro, añade un identificador de modelo a `defaults`, a un alias o a la entrada de un paso. Para cada campo, Pair da prioridad al valor específico del paso, seguido del alias de configuración, el valor predeterminado del alias en el flujo de trabajo y, por último, los valores predeterminados de la configuración. Aquí prevalece el ajuste explícito de la revisión. Los alias de la configuración deben existir en el flujo de trabajo seleccionado.
+
+```bash
+pair-cli run quick --card 123 --config quick-team --dry-run
+```
+
+La vista previa muestra los ajustes efectivos de cada paso. Un alias desconocido o un conflicto entre motores genera un error de configuración. Aunque un modelo supere la validación local, puede fallar al iniciarse el motor.
+
+## Seleccionar la opción predeterminada [#select-the-default]
+
+Incorpora este ejemplo al archivo `pair.config.json` del proyecto.
+
+```json
+{
+  "defaultWorkflow": "quick",
+  "workflows": {
+    "quick": {
+      "configuration": { "codex": "quick-team" }
+    }
+  }
+}
+```
+
+Usa `pair-cli run --card 123 --engine codex --dry-run` para comprobar la opción predeterminada. Si indicas el flujo de trabajo por nombre, la opción explícita `--config` tiene prioridad. Si la omites, los niveles de etiquetas aplicables y las correspondencias de los flujos de trabajo determinan la configuración. Como último recurso, Pair usa el motor seleccionado. Consulta [Resolución de la configuración del flujo de trabajo](/docs/reference/configuration#workflow-configurations-workflows) para conocer el orden de prioridad completo, los niveles de etiquetas y los mapas de motores.
+
+Cada ejecución se reanuda con su configuración guardada. Para aplicar un cambio de forma explícita, usa `--reconfigure` en la CLI junto con `--config` o `--config-override`. Los pasos completados conservan sus resultados. La [referencia de configuración](/docs/reference/configuration#named-yaml-workflow-configurations) enumera todos los campos, incluidos los de selección, asignación, bucles, telemetría y límites de recursos del supervisor.
+
+**A continuación** [Ejecutar y reanudar flujos de trabajo](/docs/workflows/run).

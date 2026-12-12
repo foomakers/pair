@@ -1,0 +1,45 @@
+---
+title: Refinement
+description: Bringe eine User Story von Draft auf Ready, durchlaufe die Abstimmung mit Grill, verfeinere die Story, plane Aufgaben und lies die auf der Karte festgehaltenen Annahmen und offenen Fragen.
+---
+
+**Ziel:** Eine Story wechselt von Draft zu Ready und erhält Akzeptanzkriterien, Analyse, Klassifizierung, Größenschätzung und Aufgaben. Dauer etwa 30 Minuten. Dies ist der zweite Schritt im [Workflow für Analyse und Refinement](/docs/process-lifecycle/refinement-workflow). Die Story kann aus dem [Brainstorming](/docs/tutorials/brainstorming) stammen.
+
+## 1. Story verfeinern [#1-refine]
+
+```text
+/pair-process-refine-story #88
+```
+
+**Phase 0, Abstimmung.** `/pair-capability-grill` stellt dir nacheinander einzelne Fragen (Ziel, Grenzfälle, Abhängigkeiten, Risiken). Erst wenn du und die KI euch einig seid, wird ein Abschnitt geschrieben. Ohne diese Einigung kann der Prozess nicht fortgesetzt werden.
+
+Anschließend schreibt der Skill Akzeptanzkriterien im Given-When-Then-Format, die technische Analyse, eine [Klassifizierung](/docs/reference/quality-model) und eine Größenschätzung und bringt die Karte dem Status Ready näher. Einzelheiten unter [Iteration](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
+
+**Mit pair-cli:** `pair-cli run refinement --card 88` führt Refinement, Klassifizierung und Aufgabenplanung in einem einzigen Workflow aus. Sobald die Karte den Status Ready erreicht hat, fahre mit [Schritt 3](#3-read-assumptions-and-open-questions) fort.
+
+## 2. Aufgaben planen [#2-plan-tasks]
+
+```text
+/pair-process-plan-tasks #88
+```
+
+Fügt der Karte eine Aufgabencheckliste, einen Abhängigkeitsgraphen und eine Tabelle zur Abdeckung der Akzeptanzkriterien hinzu. Die Karte hat jetzt den Status `Ready` ([kanonische Statuswerte](/docs/concepts/canonical-states)).
+
+## 3. Annahmen und offene Fragen lesen [#3-read-assumptions-and-open-questions]
+
+Zwei Abschnitte auf der Karte halten fest, was sich im Gespräch nicht klären ließ:
+
+- **Annahmen**: jeweils eine Frage, die von der KI gewählte Antwort und die Umstände, die diese Antwort widerlegen würden. Überfliege die Annahmen und lehne alle ab, denen du nicht zustimmst.
+- **Offene Fragen**: ungeklärte Punkte. Kläre oder akzeptiere jeden einzelnen vor der Auslieferung.
+
+Wenn der Workflow wegen einer ausstehenden Produktentscheidung pausiert, beantworte die Frage auf der Karte und führe denselben Befehl erneut aus.
+
+## 4. Geplanten Ablauf prüfen [#4-check-the-planned-flow]
+
+Wenn ein genehmigtes Akzeptanzkriterium eine Entscheidung enthält, die das Ergebnis beeinflusst, hält das Refinement auf der Karte einen Abschnitt `## Planned Flow` fest. Er enthält ein eingeklapptes Diagramm, dessen Zusammenfassung das Kriterium nennt. Das Diagramm zeigt die Entscheidung und das erwartete Ergebnis jedes Zweigs. Kriterien ohne Entscheidung bleiben als Fließtext erhalten. Wenn alle Kriterien linear sind, entfällt der Abschnitt.
+
+Prüfe, ob jeder Zweig das von dir erwartete Ergebnis angibt. Bei späteren Änderungen bleibt der Plan auf der Karte wortgetreu erhalten, sofern du die zugrunde liegenden Kriterien nicht überarbeitest. Bei der Auslieferung wird der Plan im Pull Request verlinkt. Beim Review wird er mit dem implementierten Ablauf verglichen ([welche Informationen der PR für den Reviewer enthält](/docs/concepts/pr-state-flow#what-the-pr-carries-for-the-reviewer)).
+
+## Was du jetzt hast [#what-you-have]
+
+Eine Story mit dem Status Ready. Als Nächstes folgt die [automatisierte Entwicklung](/docs/tutorials/automated-development). Alternativ kannst du `/pair-process-implement` manuell ausführen ([Ausführung](/docs/process-lifecycle/phases/execution)).

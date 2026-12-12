@@ -1,0 +1,50 @@
+---
+title: Definition of Ready e Definition of Done
+description: I criteri canonici per stabilire quando si può iniziare a lavorare su una storia e quando il lavoro è completo, e il metodo alternativo per le bacheche senza uno stato Ready dedicato.
+---
+
+Questa pagina integra quella sugli [stati canonici](/docs/concepts/canonical-states). Lì vengono definiti i 5 macrostati (Draft → Ready → In Progress → Review → Done). Qui trovi i **criteri** alla base di due di questi stati, ossia quando un elemento può passare a `Ready` (Definition of Ready) e quando il lavoro sull’elemento si considera `Done` (Definition of Done).
+
+**Lo stato della bacheca associato tramite la mappatura è sempre l’indicatore principale.** Questi criteri costituiscono il **metodo alternativo**, usato solo quando nessuno stato della bacheca corrisponde a `Ready` o quando una skill verifica direttamente dal corpo di un elemento se è pronto (ad esempio per una storia precedente a questo modello).
+
+## I 6 criteri della Definition of Ready [#definition-of-ready-6-criteria]
+
+Ogni criterio corrisponde a una sezione del [modello di storia utente affinata](/docs/reference/guidelines-catalog#collaboration).
+
+| # | Criterio | Come verificarlo |
+| - | --- | --- |
+| 1 | Titolo chiaro | Il titolo della issue non è un segnaposto |
+| 2 | Problema/obiettivo | Enunciato della storia (In qualità di / voglio / in modo da) |
+| 3 | Criteri di accettazione (AC) verificabili | Almeno uno scenario Given-When-Then |
+| 4 | Stima | Il campo Final Story Points contiene un valore |
+| 5 | Dipendenze | La sezione Story Dependencies è presente (può indicare “Nessuna”) |
+| 6 | Indicazione sul design | Riga `Design:` (`not required` oppure `required) reference: <link>` |
+
+Un criterio non è soddisfatto se la sezione corrispondente manca, è vuota o contiene ancora testo segnaposto. Se la verifica della DoR dà esito parziale, elenca per nome tutti i criteri non soddisfatti senza fare supposizioni.
+
+**Suddivisione in attività nel corpo della storia**. Una sezione `## Task Breakdown` con almeno una voce nella checklist (ad esempio `- [ ] **T-1**: [Task title]`) è di per sé un indicatore valido che l’elemento è pronto. Dimostra che l’ambito dell’elemento è già stato definito e il lavoro è stato suddiviso in attività. Da sola soddisfa i criteri 3–5 anche per una storia precedente a questo modello. Non sostituisce mai il titolo o l’indicazione del problema o dell’obiettivo.
+
+## I 4 criteri della Definition of Done [#definition-of-done-4-criteria]
+
+Il deployment è **esplicitamente escluso**. Il progetto può comunque prevedere controlli separati per autorizzare il deployment, ma questi esulano dalla presente DoD.
+
+| # | Criterio | Fonte |
+| - | --- | --- |
+| 1 | Criteri di accettazione soddisfatti | Ogni scenario dei criteri di accettazione è stato verificato rispetto al diff |
+| 2 | PR approvata in base al livello di rischio | Requisiti per livello del [modello di qualità](/docs/reference/quality-model) |
+| 3 | CI superata | Tutti i controlli automatici sul commit di merge hanno avuto esito positivo |
+| 4 | Nessun bug critico | Nessun difetto critico o bloccante collegato alla modifica è ancora aperto |
+
+Il numero di revisori e gli SLA per ciascun livello non vengono ripetuti qui. Sono definiti nel [modello di qualità](/docs/reference/quality-model) e si determinano seguendo lo stesso ordine di precedenza `Argument > Adoption > KB default`. `/pair-capability-verify-done` valuta ciascun criterio una volta per sessione e salta quelli già confermati come soddisfatti.
+
+## Il metodo alternativo per verificare se una storia è pronta [#readiness-fallback-in-practice]
+
+Una bacheca a 3 colonne (`Todo` / `In Progress` / `Done`) non ha una colonna associata a `Ready`. Un elemento in `Todo` viene comunque riconosciuto come `Ready` appena il suo contenuto soddisfa tutti e 6 i criteri della DoR. Non serve una colonna “Refined” dedicata. Se esiste uno stato associato a `Ready`, questo ha sempre la precedenza sul metodo alternativo. Gli eventuali criteri non soddisfatti generano un avviso e non bloccano mai il lavoro.
+
+## Argomenti correlati [#related]
+
+- [Stati canonici](/docs/concepts/canonical-states) – i macrostati a cui si riferisce questa pagina
+- [Modello di qualità](/docs/reference/quality-model) – requisiti della DoD per livello e determinazione del livello di rischio
+- Schema completo ed esempi pratici in `.pair/knowledge/guidelines/collaboration/project-management-tool/definition-of-ready-and-done.md` nella Knowledge Base installata
+
+**Avanti:** [Hosting del codice e gestione del progetto](/docs/concepts/code-host), quando schede e pull request si trovano in strumenti diversi.

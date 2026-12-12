@@ -16,7 +16,7 @@ One page listing **every setting you can put in your adoption files**. `referenc
 
 ## `tech/automation.md`
 
-Read by `pair-cli run`, `/pair-next` and `publish-pr`. The delivery path is a YAML workflow: see [Delivery workflow](/docs/process-lifecycle/delivery-workflow).
+Defines harness requirements and PR publication hooks. Set workflow routing in `pair.config.json` and card selection in YAML. See [Workflow configurations](/docs/reference/configuration#workflow-configurations-workflows).
 
 | Section / key | Allowed values | Default when absent | Read by | Effect | Assistant |
 | --- | --- | --- | --- | --- | --- |
@@ -70,10 +70,16 @@ A process skill reaches a **slot** (`<process>.<capability>`, e.g. `review.asses
 | Setting | File | Allowed values | Default when absent | Read by | Effect |
 | --- | --- | --- | --- | --- | --- |
 | `bindings.<slot>.entryPoint` | `.pair/adoption/tech/capability-bindings.json` | an installed skill or adapter identity, plugin namespace included | the slot's built-in | process skills at each slot | project-wide provider for that slot; unreadable file, invalid JSON, unknown slot or malformed binding stops the step |
-| `bindings.review.<slot>.entryPoint` (`version: 1`) | `.pair/adoption/tech/capability-providers/<name>.yaml` | `review.*` slots, same identities | the shipped map of that name, then shipped `default` | `pair-cli run`, for a `review` step with `with.provider: <name>` | named, reusable provider map; lists only the slots it changes |
+| `bindings["review.<capability>"].entryPoint` (`version: 1`) | `.pair/adoption/tech/capability-providers/<name>.yaml` | `review.*` slots, same identities | shipped map of that name only if the project file is absent | `pair-cli run`, for a `review` step with `with.provider: <name>` | named, reusable provider map; lists only the slots it changes |
+| `requestPrompt` | named YAML binding beside `entryPoint` | relative `.md` path | omitted | review preflight | selects caller inputs for the specialist |
+| `resultPrompt` | same binding | relative `.md` path | omitted | review preflight | translates native outputs to the slot contract |
 | `$coupling-provider` | invocation argument of `/pair-process-review` | an installed entry point | none | review | one-off override of `review.assess-coupling` |
 
-Precedence per slot: invocation override, selected map entry, `capability-bindings.json`, shipped `default` map.
+Precedence per slot: invocation override, selected map entry, `capability-bindings.json`, shipped `default` map. A project map replaces the same-named shipped map. An omitted slot falls through to the project binding and then the shipped default.
+
+If the unconfigured built-in coupling assessor is absent, review reports **not assessed** and continues. An unavailable explicit binding stops review.
+
+Only the winning map entry supplies prompts. Each file must be readable, nonempty UTF-8 Markdown and remain inside the map directory after resolving symlinks. Either prompt can be omitted if the specialist already satisfies that side of the contract. [Map review inputs and results](/docs/guides/customize-for-your-team#map-review-inputs-and-results).
 
 ## `pair.config.json`
 
@@ -82,7 +88,7 @@ Outside the registries ([Configuration](/docs/reference/configuration)):
 | Key | Allowed values | Default | Read by | Effect | Assistant |
 | --- | --- | --- | --- | --- | --- |
 | `skipRegistries` | registry names | none | `install`, `update` | registries left untouched, e.g. `agents` keeps your `AGENTS.md`/`CLAUDE.md` ([Quickstart](/docs/getting-started/quickstart)) | yes (`update --skip-registries`) |
-| `defaultWorkflow`, `workflows` | workflow name; `workflows`: configuration files and `tiers` by card label | the shipped workflow, no tiers | `pair-cli run` | which workflow runs when none is named, and which configuration a card label selects ([Workflow configurations](/docs/reference/configuration#workflow-configurations-workflows)) | no |
+| `defaultWorkflow`, `workflows` | workflow name; `workflows`: configuration files and `tiers` by card label | first mapped workflow accepting the card if no default is set | `pair-cli run` | which workflow runs when none is named, and which configuration a card label selects ([Workflow configurations](/docs/reference/configuration#workflow-configurations-workflows)) | no |
 | `engine` | `id`, `bin`, `model` maps | `claude` | `pair-cli run` | which agent engine runs ([Execution engine](/docs/reference/configuration#execution-engine-engine)) | no |
 
 ## Related

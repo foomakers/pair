@@ -1,0 +1,240 @@
+---
+title: Configurazione del team
+description: Installa una Knowledge Base condivisa, personalizza le linee guida, configura l'integrazione con lo strumento di gestione dei progetti e definisci il metodo di lavoro del team.
+---
+
+Una guida passo passo per i responsabili che introducono pair in un team di sviluppo. In circa 45 minuti passerai da una configurazione individuale a un ambiente completamente configurato per il team.
+
+## Prerequisiti [#prerequisites]
+
+Prima di iniziare, assicurati di avere:
+
+- Completato il tutorial [Il tuo primo progetto](/docs/tutorials/first-project) (o maturato un'esperienza equivalente con pair)
+- Un **repository di progetto** con Git inizializzato e pubblicato su GitHub tramite push
+- **Accesso a GitHub** con autorizzazioni per creare Projects, etichette e issue
+- Un **team di almeno 2 sviluppatori** (o almeno un collega da coinvolgere nell'onboarding alla fine)
+- **pair-cli** installato (`pair-cli --version` dovrebbe restituire un numero di versione)
+- Un **assistente di programmazione IA** che supporti Agent Skills
+
+## Cosa realizzerai [#what-youll-build]
+
+Al termine di questo tutorial avrai:
+
+- Una Knowledge Base condivisa installata nel repository del team
+- Linee guida personalizzate in base allo stack tecnologico e alle convenzioni del team
+- Un'integrazione con lo strumento di gestione dei progetti (GitHub Projects) completa di bacheche, etichette e flussi di lavoro
+- Un file di adozione per il metodo di lavoro che definisce la metodologia del team
+- Almeno un membro del team che ha completato l'onboarding e lavora con lo stesso contesto
+
+## Tempo stimato [#estimated-time]
+
+~45 minuti.
+
+## Istruzioni passo passo [#step-by-step-instructions]
+
+<Callout type="info">
+  **In qualsiasi fase**, puoi eseguire `/pair-next` al posto di una skill specifica. pair legge lo stato del progetto e suggerisce l'azione appropriata, così non devi ricordare quale skill eseguire dopo.
+</Callout>
+
+### 1. Installa la Knowledge Base [#1-install-the-knowledge-base]
+
+Se non l'hai già fatto, installa pair nel progetto:
+
+```bash
+pair-cli install
+```
+
+**Con pair-cli:** `pair-cli install`. **Con `/pair-assistant` (facoltativo, Claude Code):** chiedi «installa pair in questo progetto per la prima volta» ([come formulare la richiesta](/docs/reference/pair-assistant#how-to-ask)).
+
+<Callout type="info">
+  Se hai installato pair-cli come dipendenza di sviluppo anziché a livello globale, usa `npx pair-cli install` (o `pnpm pair-cli install`). Per i dettagli, vedi le [opzioni di installazione](/docs/tutorials/first-project#1-install-pair-cli).
+</Callout>
+
+Vengono così creati la directory `.pair/` con la Knowledge Base predefinita, i file di collegamento (`AGENTS.md`, `.claude/`, `.github/copilot/`) e i modelli di adozione vuoti.
+
+### 2. Esegui il bootstrap per il contesto del team [#2-run-bootstrap-for-your-team-context]
+
+Avvia il tuo assistente IA ed esegui il comando seguente (su un progetto nuovo, `/pair-next` ti suggerirebbe di farlo):
+
+```text
+/pair-process-bootstrap
+```
+
+**Nel tuo assistente:** esegui il comando sopra. **Con `/pair-assistant` (facoltativo, Claude Code):** chiedigli di adottare il progetto. Passerà il controllo a `/pair-process-bootstrap` ([come formulare la richiesta](/docs/reference/pair-assistant#how-to-ask)).
+
+Durante il bootstrap, scegli le impostazioni più adatte al team:
+
+- **Dimensioni del team**: specifica il numero effettivo di membri
+- **Metodologia**: scegli Scrum, Kanban o Lean in base allo stile di lavoro del team
+- **Strumento di gestione dei progetti**: seleziona GitHub Projects (predefinito) o lo strumento preferito dal team
+- **Quality gate**: definisci quali controlli eseguire prima di ogni commit
+
+Il bootstrap registra tutte le decisioni in `.pair/adoption/tech/`.
+
+### 3. Personalizza lo stack tecnologico [#3-customize-the-tech-stack]
+
+Modifica `.pair/adoption/tech/tech-stack.md` in base alle tecnologie effettivamente scelte dal team. Ad esempio, se il team usa Jest al posto di Vitest:
+
+```markdown
+## Testing
+
+- jest is adopted as the testing framework (jest v29.x).
+- @testing-library/react is adopted for component testing.
+```
+
+Il modello di dichiarazione di adozione (`[tool] is adopted for [purpose]`) indica a ogni assistente IA che si tratta di una decisione e non di un suggerimento.
+
+Per la guida completa alla personalizzazione, vedi [Personalizzare la Knowledge Base per il proprio team](/docs/guides/customize-for-your-team).
+
+### 4. Personalizza le linee guida per la progettazione del codice [#4-customize-code-design-guidelines]
+
+Esamina `.pair/adoption/tech/` e aggiungi file per le convenzioni del team che differiscono dalle impostazioni predefinite della KB:
+
+```markdown
+<!-- .pair/adoption/tech/api-conventions.md -->
+
+# API Conventions
+
+- All REST endpoints use kebab-case paths.
+- Response format follows the JSON:API specification.
+- Authentication uses Bearer JWT tokens in the Authorization header.
+```
+
+L'IA legge tutti i file in `.pair/adoption/` e tratta i file personalizzati allo stesso modo delle ridefinizioni delle impostazioni predefinite.
+
+### 5. Configura l'integrazione con lo strumento di gestione dei progetti [#5-configure-the-pm-tool-integration]
+
+Se durante il bootstrap hai scelto GitHub Projects, verifica la configurazione (`/pair-next` potrebbe suggerirtelo se lo strumento di gestione dei progetti non è configurato):
+
+```text
+/pair-capability-setup-pm
+```
+
+Questa skill:
+
+1. Crea una bacheca di GitHub Projects (o si collega a una esistente)
+2. Configura i campi di stato (Todo → Ready → In Progress → Done)
+3. Configura le etichette per i tipi di storia, le priorità e le epic
+4. Registra la configurazione dello strumento di gestione dei progetti nel file che descrive il metodo di lavoro
+
+<Callout type="warn">
+  Se usi Projects a livello di organizzazione, assicurati che il token GitHub disponga degli ambiti `project`, `repo` e `admin:org`.
+</Callout>
+
+### 6. Imposta i quality gate [#6-set-quality-gates]
+
+Modifica `.pair/adoption/tech/way-of-working.md` per definire il quality gate del team:
+
+```markdown
+## Quality Gates
+
+- `pnpm quality-gate` is the adopted project-level quality gate command.
+- Quality gate includes: type checking, testing, linting, formatting.
+
+### Custom Gate Registry
+
+| Order | Gate         | Command              | Required |
+| ----- | ------------ | -------------------- | -------- |
+| 1     | Quality Gate | `pnpm quality-gate`  | Yes      |
+| 2     | Security     | `pnpm audit`         | No       |
+```
+
+Ogni sviluppatore e ogni assistente IA eseguiranno questi controlli prima del commit.
+
+Privilegia l'automazione rispetto alle modifiche manuali. `/pair-capability-setup-gates` predispone pacchetti condivisi di configurazione per il linting e la formattazione (con personalizzazioni per tipo di workspace backend/frontend/shared-lib), oltre agli hook pre-commit e pre-push, usando husky per impostazione predefinita. Per il modello da seguire, consulta le [linee guida sui pacchetti di configurazione condivisi](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/code-design/quality-standards/shared-config-packages.md). L'implementazione di riferimento è `tools/*` di pair. Per cambiare il gestore degli hook, registra la tua scelta in `way-of-working.md` prima di eseguire la skill.
+
+La stessa skill predispone anche un **job CI deterministico per la scansione dei segreti**, obbligatorio per ogni livello di rischio e senza alcun intervento di LLM. `gitleaks` è lo strumento predefinito della KB. Il job viene inserito nella pipeline CI come passaggio obbligatorio che blocca la pipeline in caso di errore (fail-closed). Nella radice del progetto viene inoltre creato un file `.gitleaks.toml` con un elenco iniziale di eccezioni consentite.
+
+Questo controllo CI viene eseguito automaticamente, senza valutazioni discrezionali da parte della skill. Per il modello del job, il funzionamento dell'elenco di eccezioni e una procedura di verifica riproducibile, consulta le [linee guida sulla scansione dei segreti](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/quality-assurance/security/secret-scanning.md).
+
+La valutazione della sicurezza (autenticazione/autorizzazione, injection, OWASP Top 10) è un'attività distinta, gestita per ogni PR da `/pair-capability-assess-security`. Le due attività non si sovrappongono mai.
+
+### Altre opzioni per il team [#more-team-options]
+
+Tutte le opzioni seguenti sono facoltative. Il catalogo completo con i valori predefiniti è disponibile in [Impostazioni di adozione](/docs/reference/adoption-settings), mentre la procedura è descritta in [Personalizzare la Knowledge Base per il proprio team](/docs/guides/customize-for-your-team). Per ciascuna opzione puoi modificare i file a mano oppure rivolgerti a `/pair-assistant` (facoltativo, Claude Code), che mostra il diff, esegue la validazione e scrive le modifiche tramite record-decision.
+
+- **Hook di pubblicazione delle PR**: comandi eseguiti prima e dopo la pubblicazione delle PR ([Impostazioni di adozione](/docs/reference/adoption-settings#techautomationmd)). *«Rigenera le copie speculari prima della pubblicazione»*
+- **`skipRegistries`**: registry che pair lascia invariati ([Guida rapida](/docs/guides/adopt-existing-repo)). *«Mantieni il mio AGENTS.md»*
+- **`format-check-command`, `worktree-setup-command`**: controllo della formattazione e configurazione da eseguire in un nuovo worktree ([Impostazioni di adozione](/docs/reference/adoption-settings#techway-of-workingmd)). *«Esegui pnpm install nei nuovi worktree»*
+- **Obbligatorietà della revisione, identità del revisore, soglia di copertura, stati delle PR**: [Flusso degli stati delle PR](/docs/concepts/pr-state-flow), [Identità del revisore](/docs/concepts/review-identity), [Controlli basati sui tag](/docs/concepts/tag-driven-gates). *«Rendi la revisione un controllo obbligatorio»*
+- **Strumento di gestione dei progetti, hosting del codice, mappatura degli stati** (inclusi gli stati senza corrispondenza e not-planned): [Stati canonici](/docs/concepts/canonical-states#customizing-for-your-board), tramite `/pair-capability-setup-pm`. *«Associa Won't Do a not-planned»*
+- **Requisiti per livello della Definition of Ready / Done**: [Definition of Ready e Definition of Done](/docs/concepts/definition-of-ready-and-done). *«Le schede rosse richiedono due revisori»*
+- **Matrice dei rischi e proiezione dei tag**: [Modello di qualità](/docs/reference/quality-model#project-overrides-techrisk-matrixmd). *«Genera anche i tag di costo»*
+- **Harness**: `/pair-capability-setup-harness`. *«Passa a pi come harness»*
+- **Controlli e protezione dei branch**: `/pair-capability-setup-gates`. *«Configura il controllo pre-push»*
+- **Adozione a livello di singolo pacchetto, ridefinizione dei modelli**: [Adozione a livello di singolo pacchetto](/docs/concepts/package-local-adoption), [Personalizzare i modelli](/docs/guides/customize-templates).
+
+### 7. Registra le decisioni principali [#7-record-key-decisions]
+
+Per le decisioni importanti che richiedono una motivazione, crea degli Architecture Decision Record (`/pair-next` potrebbe suggerirtelo in presenza di decisioni in sospeso):
+
+```text
+/pair-capability-record-decision
+```
+
+Questo è particolarmente importante per le scelte su cui il team ha discusso, come «Perché TypeScript invece di Go?» o «Perché PostgreSQL invece di MongoDB?». Gli ADR si trovano in `.pair/adoption/tech/adr/` e forniscono ai futuri membri del team (e agli assistenti IA) il contesto di ogni scelta.
+
+### 8. Esegui il commit della configurazione di pair [#8-commit-the-pair-setup]
+
+Aggiungi l'intera directory `.pair/` all'area di staging ed esegui il commit:
+
+```bash
+git add .pair/ AGENTS.md .claude/ .github/ .cursor/
+git commit -m "chore: pair KB + team adoption files"
+git push
+```
+
+<Callout type="info">
+  La directory `.pair/`, i file di collegamento e i file di adozione devono essere tutti inclusi nel controllo di versione tramite commit. In questo modo ogni membro del team e ogni sessione dell'assistente IA partono dallo stesso contesto.
+</Callout>
+
+### 9. Guida un membro del team nell'onboarding [#9-onboard-a-team-member]
+
+Chiedi a un membro del team di clonare il repository e di aprirlo nel proprio assistente IA. Dovrà:
+
+1. **Aprire il progetto**: i file di collegamento sono già stati inclusi nel commit, quindi l'assistente trova automaticamente `.pair/`
+2. **Eseguire `/pair-next`**: pair legge i file di adozione e acquisisce il contesto del progetto
+3. **Iniziare a lavorare**: l'assistente usa lo stack tecnologico, l'architettura e le convenzioni del team
+
+Non serve alcun onboarding manuale. La Knowledge Base e i file di adozione *costituiscono* l'onboarding.
+
+### 10. Verifica il flusso di lavoro del team [#10-verify-the-team-workflow]
+
+Chiedi al collega che ha appena completato l'onboarding di apportare una piccola modifica e di seguire l'intero ciclo:
+
+1. **Scegliere una storia** da GitHub Projects
+2. **Eseguire `/pair-process-implement`**: l'assistente crea un branch, segue il TDD ed esegue i quality gate
+3. **Rivedere la PR**: eseguire `/pair-process-review` sulla pull request risultante
+4. **Eseguire il merge**: verificare che lo squash-merge rispetti il modello di commit del team
+
+Se tutto funziona dall'inizio alla fine, la configurazione del team è completa.
+
+## Risoluzione dei problemi [#troubleshooting]
+
+<Callout type="warn">
+  **L'autenticazione allo strumento di gestione dei progetti non riesce**: verifica gli ambiti del token GitHub. L'assistente IA ha bisogno delle autorizzazioni `repo`, `project` ed eventualmente `admin:org`. Esegui `gh auth status` per verificarle.
+</Callout>
+
+<Callout type="warn">
+  **Conflitti di versione della KB dopo l'aggiornamento**: se `pair-cli update` introduce linee guida in conflitto con i file di adozione, l'IA rileverà l'incoerenza. Esamina le linee guida aggiornate in `.pair/knowledge/` e modifica i file di adozione se necessario.
+</Callout>
+
+<Callout type="warn">
+  **Assistenti IA diversi producono codice diverso**: assicurati che tutti i file di collegamento siano stati inclusi nel commit. Ogni assistente ha un proprio collegamento (`.claude/`, `.github/copilot/`, `.cursor/`) che punta alla stessa directory `.pair/`. Se manca un file di collegamento, il relativo assistente non troverà la Knowledge Base.
+</Callout>
+
+## Cosa hai imparato [#what-youve-learned]
+
+- Il **bootstrap** configura pair per il contesto specifico del team in un solo passaggio
+- I **file di adozione** hanno la precedenza sulle impostazioni predefinite della KB e preservano le personalizzazioni durante gli aggiornamenti upstream
+- I **quality gate** garantiscono standard uniformi per tutti gli sviluppatori e tutte le sessioni IA
+- L'**integrazione con lo strumento di gestione dei progetti** collega le skill di pianificazione di pair al sistema di tracciamento delle issue
+- I **file di collegamento** consentono a tutti gli assistenti IA di leggere lo stesso contesto senza dover configurare ogni singolo strumento
+- L'**onboarding** è automatico. Basta eseguire il commit della directory `.pair/` e i membri del team sono pronti a lavorare
+
+## Prossimi passi [#next-steps]
+
+- **[Personalizzare la Knowledge Base per il proprio team](/docs/guides/customize-for-your-team)**: approfondimento su tutte le opzioni di personalizzazione
+- **[Gestire e pubblicare una Knowledge Base](/docs/guides/external-kb)**: preparare un pacchetto della KB del team per la distribuzione
+- **[Tutorial sull'adozione in azienda](/docs/tutorials/enterprise-adoption)**: introdurre pair in tutta l'organizzazione
+- **[Supporto](/docs/support)**: domande frequenti e risoluzione dei problemi quando qualcosa non funziona

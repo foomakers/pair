@@ -1,0 +1,50 @@
+---
+title: Agregar una herramienta de gestión de proyectos personalizada
+description: Cómo usar pair con una herramienta de gestión de proyectos o un servicio de alojamiento de código que aún no admite, qué debe ofrecer el adaptador, qué pasos seguir y un ejemplo mínimo.
+---
+
+pair incluye adaptadores para [GitHub Projects](/docs/pm-tools/github-projects), [Linear](/docs/pm-tools/linear), [Azure DevOps](/docs/pm-tools/azure-devops) y el [sistema de archivos](/docs/pm-tools/filesystem). Para usar otra herramienta, declárala en tus archivos de adopción y, si quieres ejecutar [flujos de trabajo](/docs/process-lifecycle/shipped-workflows) con ella, agrega un archivo de adaptador.
+
+## Qué debe ofrecer un adaptador [#what-an-adapter-must-provide]
+
+- **Correspondencia de estados**: asigna los estados de tu tablero a los cinco macroestados canónicos en `## State Mapping` ([estados canónicos](/docs/concepts/canonical-states), [configuración de adopción](/docs/reference/adoption-settings#techway-of-workingmd)). Los estados que omitas se ignoran. Cerrar un elemento sin completarlo nunca equivale a `Done`.
+- **Contrato de escritura y lectura de incidencias**: las habilidades crean y actualizan tarjetas mediante `/pair-capability-write-issue` y luego vuelven a leerlas. La herramienta necesita una CLI o una API que permita crear, leer y actualizar tarjetas y agregarles comentarios.
+- **Separación del alojamiento de código**: si la herramienta de seguimiento no aloja repositorios, se declara un `code-host` independiente ([Alojamiento del código y herramienta de gestión de proyectos](/docs/concepts/code-host)).
+- **Adaptador de gestión de proyectos y alojamiento de código**: los flujos de trabajo ([Flujo de entrega](/docs/process-lifecycle/delivery-workflow)) se comunican con la herramienta mediante ocho métodos: `readCard`, `prHead`, `upsertComment`, `concludeCheck`, `setPrState`, `merge`, `closeAndCascade` y el método derivado `cardHash`. Otras operaciones básicas, como `assignCard` o `setBoardState`, son opcionales. Si una función necesita un método que falta, falla con un error que indica el nombre del método. La [guía de extensión de adaptadores](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/project-management-tool/host-adapter-extension-guide.md) de la base de conocimientos define el contrato.
+
+## Pasos [#steps]
+
+1. **Declara la herramienta** en `.pair/adoption/tech/way-of-working.md` y, si la herramienta no aloja código, declara `code-host` en `## Git Workflow`.
+2. **Define la correspondencia de los estados** en `## State Mapping`.
+3. **Documenta la herramienta** en una guía `<id>-implementation.md` junto a las guías incluidas. Explica cómo configurar la CLI y cómo funciona la autenticación (el adaptador nunca almacena credenciales).
+4. **Para los flujos de trabajo**, agrega `scripts/host/<id>.mjs` a la habilidad `pair-capability-workflow` con los ocho métodos y pruebas con una CLI simulada. Luego vuelve a generar las copias espejo. El archivo en sí sirve de registro. Para una herramienta de seguimiento que no aloja código, usa como referencia la implementación incluida en `filesystem.mjs`. Solo admite métodos de gestión de proyectos (`hostsCode: false`), rechaza todos los métodos de solicitudes de incorporación de cambios y valida los identificadores de las tarjetas con `parseCardRef` antes de leer cualquier dato.
+
+Si omites el paso 4, las habilidades siguen funcionando mediante la guía. La ejecución de un flujo de trabajo se detiene con `host-unsupported` e indica qué adaptador falta. Nunca recurre a GitHub como alternativa.
+
+## Ejemplo mínimo [#minimal-example]
+
+```markdown
+- `pm-tool`: `acme-tracker`
+
+## Git Workflow
+
+- `code-host`: `github`
+
+## State Mapping
+
+| Board State | Macrostate  |
+| ----------- | ----------- |
+| Backlog     | Draft       |
+| Ready       | Ready       |
+| Doing       | In Progress |
+| In QA       | Review      |
+| Shipped     | Done        |
+```
+
+**En tu asistente:** edita el archivo como se muestra arriba o ejecuta `/pair-capability-setup-pm`. **Con `/pair-assistant` (opcional, Claude Code):** pídele que configure la herramienta de gestión de proyectos o la correspondencia de estados. El asistente delega la tarea en `/pair-capability-setup-pm` ([cómo escribe](/docs/reference/pair-assistant#how-it-writes)).
+
+## Contenido relacionado [#related]
+
+- [Estados canónicos](/docs/concepts/canonical-states)
+- [Configuración de adopción](/docs/reference/adoption-settings)
+- [Resumen de herramientas de gestión de proyectos](/docs/pm-tools)

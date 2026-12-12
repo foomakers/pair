@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { readFileSync, readdirSync } from 'node:fs'
+import { assert, describe, it, expect } from 'vitest'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { resolve as resolveTestDir } from 'node:path'
 
@@ -16,17 +16,28 @@ describe("#562 What's new + CHANGELOG guards", () => {
     for (const i of items) expect(i.match(/\]\(\/docs\//g)).toHaveLength(1)
   })
 
-  it('no CHANGELOG has a "## 0.5.0" heading', () => {
-    const files: string[] = []
-    for (const d of ['apps', 'packages', 'tools'])
-      for (const p of readdirSync(resolve(root, d))) files.push(resolve(root, d, p, 'CHANGELOG.md'))
-    const bad = files.filter(f => {
-      try {
-        return /^## 0\.5\.0\b/m.test(readFileSync(f, 'utf8'))
-      } catch {
-        return false
+  it('no CLI fixed-group CHANGELOG has a "## 0.5.0" heading', () => {
+    const { fixed }: { fixed: string[][] } = JSON.parse(
+      readFileSync(resolve(root, '.changeset/config.json'), 'utf8'),
+    )
+    const group = fixed.find(names => names.includes('@pair/pair-cli'))
+    assert.isDefined(group, 'Missing Changesets fixed group for @pair/pair-cli')
+
+    const changelogs = new Map<string, string>()
+    for (const dir of ['apps', 'packages', 'tools']) {
+      for (const entry of readdirSync(resolve(root, dir))) {
+        const path = resolve(root, dir, entry)
+        const manifest = resolve(path, 'package.json')
+        if (!existsSync(manifest)) continue
+        const { name } = JSON.parse(readFileSync(manifest, 'utf8'))
+        changelogs.set(name, resolve(path, 'CHANGELOG.md'))
       }
-    })
-    expect(bad).toEqual([])
+    }
+
+    for (const name of group) {
+      const file = changelogs.get(name)
+      assert.isDefined(file, `Missing workspace package for ${name}`)
+      if (existsSync(file)) expect(readFileSync(file, 'utf8'), file).not.toMatch(/^## 0\.5\.0\b/m)
+    }
   })
 })

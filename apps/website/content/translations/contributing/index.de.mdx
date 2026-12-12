@@ -1,0 +1,58 @@
+---
+title: So kannst du mitwirken
+description: Wie du mit Code, Dokumentation, Skills und Fehlerberichten zu pair beitragen kannst.
+---
+
+Danke für dein Interesse an der Mitarbeit an pair! Dieser Leitfaden enthält alles, was du für den Einstieg brauchst.
+
+## Möglichkeiten zur Mitarbeit [#ways-to-contribute]
+
+Du kannst auf verschiedene Weise helfen, pair zu verbessern:
+
+- **Code**: Behebe Fehler, ergänze Funktionen oder verbessere bestehende Funktionen im gesamten Monorepo.
+- **Dokumentation**: Verbessere die Dokumentation, korrigiere Tippfehler, ergänze Beispiele oder schreibe Leitfäden.
+- **Skills**: Erstelle neue Agent Skills, die den KI-gestützten Entwicklungsablauf erweitern.
+- **Wissensbasis**: Ergänze oder verbessere Richtlinien, Vorlagen und Anleitungen.
+- **Fehlerberichte**: Eröffne ein [Issue](https://github.com/foomakers/pair/issues) mit den Schritten zum Reproduzieren des Fehlers.
+- **Funktionswünsche**: Stelle deine Ideen in [GitHub Discussions](https://github.com/foomakers/pair/discussions) vor.
+
+## Einstieg [#getting-started]
+
+<Cards>
+  <Card title="Entwicklungsumgebung einrichten" href="/docs/contributing/development-setup">
+    Klone das Repository, installiere Abhängigkeiten, führe Tests aus und richte deine lokale Umgebung ein.
+  </Card>
+  <Card title="Architektur" href="/docs/contributing/architecture">
+    Lerne den Aufbau des Monorepos, die wichtigsten Pakete und den Datenfluss kennen.
+  </Card>
+  <Card title="Skills schreiben" href="/docs/contributing/writing-skills">
+    Erstelle neue Agent Skills nach dem offenen Standard.
+  </Card>
+  <Card title="Richtlinien schreiben" href="/docs/contributing/writing-guidelines">
+    Ergänze die Wissensbasis um Inhalte, Richtlinien, Vorlagen und Anleitungen.
+  </Card>
+  <Card title="Release-Prozess" href="/docs/contributing/release-process">
+    So funktionieren Versionierung, Changesets und automatisierte Releases.
+  </Card>
+  <Card title="Harness oder PM-Tool hinzufügen" href="/docs/integrations/adding-a-harness">
+    Integriere eine neue Engine für unbeaufsichtigte Läufe oder einen neuen Tracker über die Host-Adapter-Schnittstelle.
+  </Card>
+</Cards>
+
+Auch mit einem neuen Tracker oder Code-Host kannst du beitragen. Unter [Eigenes PM-Tool](/docs/pm-tools/custom) erfährst du, wie du die einzige dafür benötigte Adapterdatei schreibst.
+
+## Ablauf eines Pull Requests [#pull-request-process]
+
+1. **Fork und Branch erstellen**: Erstelle ausgehend von `main` einen Feature-Branch (z. B. `feature/#123-description`).
+2. **Änderungen vornehmen**: Folge der Anleitung zum [Einrichten der Entwicklungsumgebung](/docs/contributing/development-setup).
+3. **Quality Gate ausführen**: Führe vor dem Push `pnpm quality-gate` aus.
+4. **PR eröffnen**: Verweise auf das zugehörige Issue. Fülle die PR-Vorlage aus.
+5. **Review**: Ein Mitglied des Maintainer-Teams prüft deinen PR. Gehe auf das Feedback ein.
+6. **Merge**: Nach der Freigabe wird der PR per Squash-Merge in `main` übernommen.
+
+## Erwartungen [#expectations]
+
+- **Reaktionszeit**: Wir bemühen uns, PRs innerhalb weniger Werktage zu prüfen. Bei größeren PRs kann es länger dauern.
+- **Codequalität**: Alle Beiträge müssen das Quality Gate bestehen (Linting, Tests, Typprüfung, Formatierung).
+- **Respektvoller Umgang**: Begegne allen Mitwirkenden freundlich und professionell.
+- **Kleine PRs**: Bevorzuge kleine, thematisch klar abgegrenzte PRs. Sie lassen sich leichter prüfen und zusammenführen.

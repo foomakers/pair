@@ -1,0 +1,46 @@
+---
+title: Guías
+description: Guías prácticas con objetivo, requisitos previos, pasos, verificación y enlaces. Las habilidades se ejecutan en el asistente. pair-cli se encarga de la instalación, las actualizaciones y las ejecuciones desatendidas. El complemento de Claude Code es opcional.
+---
+
+Cada guía aborda una tarea e incluye el objetivo, los requisitos previos, los pasos numerados, cómo verificar el resultado y dónde encontrar más información. Para conocer el flujo al que pertenecen estas tareas, lee primero [Ciclo de vida del proceso](/docs/process-lifecycle).
+
+## Las tres opciones [#the-three-paths]
+
+Cada paso indica qué opción corresponde mediante las mismas tres etiquetas en toda la documentación:
+
+- **En el asistente**: una habilidad que invocas con un comando de barra en Claude Code, Codex, Cursor, pi, opencode o cualquier herramienta que lea Agent Skills. Es la opción predeterminada para todo lo que sigue a la instalación, desde la inicialización y la planificación hasta el refinamiento, la implementación y la revisión.
+- **Con pair-cli**: un comando real de `pair-cli` en una terminal, como `install`, `update`, `run`, `package`, `scaffold-kb` o `kb-*`. Esta opción abarca la instalación, las actualizaciones y las ejecuciones desatendidas. No hay comandos de la CLI para invocar habilidades.
+- **Con `/pair-assistant` (opcional, Claude Code)**: la única habilidad que incluye el complemento del marketplace de Claude Code. Ejecuta la CLI por ti y escribe los archivos de adopción después de mostrar el diff. Solo se menciona cuando corresponde pedirle algo. Las otras dos opciones nunca dependen de ella.
+
+## Preparación [#set-up]
+
+- [Instalar desde el marketplace de Claude Code](/docs/guides/install-via-marketplace)
+- [Adoptar pair en un repositorio existente](/docs/guides/adopt-existing-repo)
+- [Incorporarse a un proyecto que ya usa pair](/docs/guides/join-a-pair-project)
+- [Actualizar la base de conocimientos](/docs/guides/update-kb)
+- [Configurar otro entorno de ejecución](/docs/guides/configure-harness)
+
+## Base de conocimientos [#knowledge-base]
+
+- [Personalizar la base de conocimientos para tu equipo](/docs/guides/customize-for-your-team)
+- [Personalizar plantillas](/docs/guides/customize-templates)
+- [Reglas locales de cada paquete en un monorepo](/docs/guides/monorepo-rules)
+- [Gestionar y publicar una base de conocimientos propia](/docs/guides/external-kb)
+
+## Configuración [#configure]
+
+- [Estados de las tarjetas y criterios DoR/DoD](/docs/guides/card-states)
+- [Clasificar historias y usar etiquetas de riesgo](/docs/guides/classify-risk)
+- [Controles de calidad y mecanismo para evitar que disminuya la cobertura](/docs/guides/quality-gates)
+- [Identidad de revisión y aprobación automática en revisiones ligeras](/docs/guides/review-identity)
+- [Evaluar la seguridad, el costo y el acoplamiento](/docs/guides/assess-security-cost-coupling)
+
+## Entrega [#deliver]
+
+- [Entregar una tarjeta](/docs/guides/deliver-a-card)
+- [Entregar varias tarjetas](/docs/guides/deliver-many-cards)
+- [Flujos de trabajo](/docs/workflows) para consultar la configuración, la ejecución y los ejemplos
+- [Medir la entrega](/docs/guides/delivery-metrics)
+
+En [Tutoriales](/docs/tutorials) encontrarás explicaciones más extensas orientadas al aprendizaje. En [Configuración de adopción](/docs/reference/adoption-settings) encontrarás todos los ajustes.

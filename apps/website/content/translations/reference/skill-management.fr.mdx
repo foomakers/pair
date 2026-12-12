@@ -1,0 +1,280 @@
+---
+title: Gestion des compétences
+description: Comment pair résout, transforme et renomme les compétences, résolution des chemins, pipeline de transformation et conventions de nommage.
+---
+
+Les compétences de pair sont des fichiers SKILL.md qui résident dans la base de connaissances et sont distribués dans les répertoires des outils d’IA. Cette page explique les trois mécanismes qui rendent ce fonctionnement possible : la **résolution**, la **transformation** et le **renommage**.
+
+## Résolution des compétences [#skill-resolution]
+
+### Le problème [#the-problem]
+
+Les compétences sont rédigées dans une arborescence organisée par catégorie (`capability/verify-quality/SKILL.md`), mais les outils d’IA s’attendent à les trouver dans un répertoire cible sans hiérarchie (`.claude/skills/`). La CLI doit localiser les bons fichiers sources et les associer aux bonnes destinations.
+
+### Fonctionnement [#how-it-works]
+
+La résolution **s’appuie sur un registre**, sans analyse des fichiers à l’exécution. Le fichier `config.json` déclare le répertoire source, les répertoires cibles et les règles de transformation :
+
+```json
+{
+  "skills": {
+    "source": ".skills",
+    "targets": [
+      { "path": ".claude/skills/", "mode": "canonical" },
+      { "path": ".github/skills/", "mode": "symlink" }
+    ]
+  }
+}
+```
+
+### Types de sources [#source-types]
+
+Les compétences proviennent de trois sources :
+
+| Source | Emplacement | Exemple |
+| ------ | -------- | ------- |
+| **KB installée** | Répertoire `.skills/` du jeu de données de la KB | `.skills/capability/verify-quality/SKILL.md` |
+| **Redéfinition locale** | Répertoire `.pair/` du projet | Compétences personnalisées ajoutées par l’équipe |
+| **Composition** | Référence dans un autre fichier SKILL.md | `/pair-capability-verify-quality` appelée par `/pair-process-implement` |
+
+### Ordre de résolution [#resolution-order]
+
+1. La CLI lit `config.json` pour trouver l’entrée du registre des compétences
+2. Elle parcourt le répertoire source (`.skills/`) à la recherche de tous les fichiers `SKILL.md`
+3. Elle applique les transformations de nommage (aplatissement + ajout d’un préfixe)
+4. Elle copie les fichiers vers la destination canonique (`.claude/skills/`)
+5. Elle crée des liens symboliques pour les destinations secondaires (`.github/skills/`, `.cursor/skills/`, etc.)
+
+## Pipeline de transformation [#transformation-pipeline]
+
+### Le problème [#the-problem-1]
+
+Un fichier `SKILL.md` brut contient des liens relatifs, des noms courts de compétences et des chemins organisés par catégorie. Après l’installation, ces éléments doivent fonctionner dans une arborescence aplatie où toutes les compétences se trouvent au même niveau.
+
+### Étapes du pipeline [#pipeline-stages]
+
+Le pipeline s’exécute lors de `pair-cli install` et de `pair-cli update` :
+
+**Étape 1 : copie avec transformations de nommage**
+
+```text
+Source:  .skills/capability/verify-quality/SKILL.md
+Target:  .claude/skills/pair-capability-verify-quality/SKILL.md
+```
+
+**Étape 2 : synchronisation du frontmatter**
+
+```yaml
+# Before (source)
+name: verify-quality
+
+# After (installed)
+name: pair-capability-verify-quality
+```
+
+**Étape 3 : réécriture des liens**
+
+```markdown
+<!-- Before: relative link in category structure -->
+See [record-decision](../../capability/record-decision/SKILL.md)
+
+<!-- After: sibling link in flat structure -->
+See [record-decision](../pair-capability-record-decision/SKILL.md)
+```
+
+**Étape 4 : réécriture des références aux compétences**
+
+```markdown
+<!-- Before -->
+Composes /verify-quality and /record-decision.
+
+<!-- After -->
+Composes /pair-capability-verify-quality and /pair-capability-record-decision.
+```
+
+**Étape 5 : distribution vers plusieurs destinations**
+
+```text
+.claude/skills/pair-capability-verify-quality/  (canonical - physical copy)
+.github/skills/pair-capability-verify-quality/  (symlink → .claude/skills/...)
+.cursor/skills/pair-capability-verify-quality/  (symlink → .claude/skills/...)
+```
+
+**Étape 6 : propagation entre registres**
+
+Une fois tous les registres installés, les références aux compétences dans les autres types de fichiers (comme AGENTS.md) sont également réécrites :
+
+```markdown
+<!-- AGENTS.md before -->
+Run /next to get started.
+
+<!-- AGENTS.md after -->
+Run /pair-next to get started.
+```
+
+### Exemple concret [#concrete-example]
+
+Voici un exemple complet avant et après transformation de la compétence `implement` :
+
+**Avant (source) :**
+
+```text
+Path: .skills/process/implement/SKILL.md
+Frontmatter: name: implement
+Body: Composes /verify-quality and /record-decision.
+Link: See [verify-quality](../../capability/verify-quality/SKILL.md)
+```
+
+**Après (version installée) :**
+
+```text
+Path: .claude/skills/pair-process-implement/SKILL.md
+Frontmatter: name: pair-process-implement
+Body: Composes /pair-capability-verify-quality and /pair-capability-record-decision.
+Link: See [verify-quality](../pair-capability-verify-quality/SKILL.md)
+```
+
+## Conventions de renommage [#renaming-conventions]
+
+### Le problème [#the-problem-2]
+
+Les outils d’IA appellent les compétences par leur nom de répertoire (par exemple `/implement`). Sans espace de noms, les noms des compétences pourraient entrer en conflit avec les commandes d’autres outils. L’ajout de `pair-` et de la catégorie en préfixe crée des noms uniques et faciles à repérer.
+
+### Règles de nommage [#naming-rules]
+
+La transformation est déterministe : **`{prefix}-{category}-{skill-name}`**
+
+Avec la configuration par défaut (`prefix: "pair"`, `flatten: true`) :
+
+| Chemin source | Répertoire installé | Commande slash |
+| ----------- | ------------------- | ------------- |
+| `next/` (premier niveau) | `pair-next/` | `/pair-next` |
+| `process/implement/` | `pair-process-implement/` | `/pair-process-implement` |
+| `process/review/` | `pair-process-review/` | `/pair-process-review` |
+| `capability/verify-quality/` | `pair-capability-verify-quality/` | `/pair-capability-verify-quality` |
+| `capability/record-decision/` | `pair-capability-record-decision/` | `/pair-capability-record-decision` |
+| `process/review/references/` (sous-répertoire d’une compétence) | `pair-process-review/references/` | Aucune, il s’agit de contenu et non d’une compétence |
+
+### Détection des collisions [#collision-detection]
+
+Si l’aplatissement de deux chemins sources différents produit le même nom à l’installation (par exemple si `a/b/` et `a-b/` deviennent tous deux `a-b/`), l’installation échoue immédiatement avec une erreur explicite qui détaille la collision, au lieu d’écraser silencieusement une compétence avec l’autre.
+
+### Trois préfixes d’espace de noms [#three-namespace-prefixes]
+
+| Préfixe | Nombre | Rôle |
+| ------ | ----- | ------- |
+| `pair-` | 1 | Compétences de premier niveau (uniquement `next`) |
+| `pair-process-` | 9 | Compétences d’orchestration des flux de travail |
+| `pair-capability-` | 25 | Compétences réalisant des opérations atomiques |
+
+### Fonctions de transformation [#transform-functions]
+
+La transformation des noms applique deux fonctions dans l’ordre suivant :
+
+1. **Aplatissement** : remplace `/` par `-` dans la limite de la profondeur des entrées du registre (`flattenDepth: 2` pour les compétences, voir [Configuration](/docs/reference/configuration))
+   - `capability/verify-quality` → `capability-verify-quality`
+   - `process/review/references` → `process-review/references` (un sous-répertoire propre à une compétence est conservé et ne remonte pas au même niveau que celle-ci lors de l’aplatissement)
+
+2. **Ajout du préfixe** : ajoute le préfixe au début du nom avec `-` comme séparateur (uniquement sur le segment de premier niveau)
+   - `capability-verify-quality` → `pair-capability-verify-quality`
+   - `process-review/references` → `pair-process-review/references`
+
+```typescript
+// Flatten: joins the first `flattenDepth` segments with '-' and preserves the
+// rest as a real sub-path. Omit flattenDepth to join every separator.
+function flattenPath(dirName: string, flattenDepth?: number): string {
+  const segments = dirName.split('/')
+  if (flattenDepth === undefined || segments.length <= flattenDepth) {
+    return segments.join('-')
+  }
+  return [segments.slice(0, flattenDepth).join('-'), ...segments.slice(flattenDepth)].join('/')
+}
+
+// Prefix: prepends prefix with '-' separator
+function prefixPath(dirName: string, prefix: string): string {
+  return `${prefix}-${dirName}`
+}
+```
+
+### Règles de réécriture des références [#reference-rewriting-rules]
+
+Les références aux compétences (commandes slash dans le Markdown) sont réécrites à l’aide d’une recherche de correspondances qui tient compte des délimiteurs :
+
+- Seules les références commençant par `/` sont réécrites (par exemple `/next`, mais pas `next`)
+- Les correspondances les plus longues sont traitées en premier pour éviter les remplacements partiels
+- Les délimiteurs comprennent les débuts et fins de ligne, les caractères d’espacement, les accents graves, les guillemets, les parenthèses et les barres verticales
+
+**Exemples :**
+
+| Entrée | Sortie |
+| ----- | ------ |
+| `` `/next` `` | `` `/pair-next` `` |
+| `Composes /verify-quality and /record-decision.` | `Composes /pair-capability-verify-quality and /pair-capability-record-decision.` |
+| `invoke /implement immediately` | `invoke /pair-process-implement immediately` |
+| `name: pair-next` (sans barre oblique initiale) | `name: pair-next` (inchangé) |
+| `path/next/page` (au milieu d’un chemin) | `path/next/page` (inchangé) |
+
+### Les blocs de code délimités sont ignorés [#fenced-code-blocks-are-skipped]
+
+La réécriture s’effectue ligne par ligne et repère les blocs de code délimités (` ``` ` ou `~~~`). Le contenu de ces blocs reste intact. Un nom de compétence cité à titre d’exemple ne constitue pas un appel effectif. Les fragments de code en ligne délimités par un seul accent grave (`` `/next` ``) sont toujours réécrits. Seuls les *blocs* délimités par trois accents graves ou trois tildes sont exclus.
+
+```text
+Run `/next` to start.                    <- rewritten (inline code span)
+[fenced code block containing "/next"]   <- left as-is
+Then run /implement.                     <- rewritten (prose)
+```
+
+Le mécanisme de réécriture des liens relatifs (étape 3) bénéficie automatiquement de ce comportement. Il parcourt un véritable arbre syntaxique abstrait (AST) Markdown, de sorte que les liens présents dans les blocs de code délimités ou dans le code en ligne ne sont jamais extraits en tant que liens.
+
+## Mises à jour idempotentes et changements de préfixe [#idempotent-updates-and-prefix-changes]
+
+### Le problème [#the-problem-3]
+
+`pair-cli update` régénère le corps des compétences à partir des sources à chaque exécution. Un renommage (par exemple un changement de préfixe dans `pair.config.json`) produit donc toujours les bons *nouveaux* fichiers de compétences. Deux types de contenu ne sont toutefois **pas** régénérés à partir des sources à chaque exécution :
+
+- Les fichiers copiés avec le comportement `add` (par exemple les documents d’adoption) ne sont jamais écrasés une fois qu’ils existent. Une référence obsolète inscrite lors d’une installation antérieure (`/pair-next`) n’est donc jamais réexaminée par une simple passe de copie et de réécriture.
+- Tout contenu écrit lors d’une exécution précédente avec l’*ancien* préfixe, alors que la configuration actuelle ne connaît que le *nouveau*.
+
+Le mécanisme évite délibérément de deviner l’ancien préfixe par recherche de chaînes de caractères (`"pair-"` → `"foo-"`). Cette méthode produit des faux positifs sur des contenus sans rapport qui commencent par hasard par la même chaîne.
+
+### La solution : une table de correspondance enregistrée [#the-fix-a-recorded-mapping]
+
+Chaque installation ou mise à jour écrit un petit manifeste (`.pair/.skill-name-map.json`) qui enregistre la table de correspondance `{shortName: installedName}` de l’exécution en cours. L’exécution suivante le relit et calcule une table de transition exacte (`oldInstalledName -> newInstalledName`) pour chaque compétence dont le nom installé a changé. Elle applique ensuite cette transition en complément de la réécriture habituelle des noms courts lors de la mise en cohérence des registres autres que celui des compétences. Le manifeste est alors réécrit avec la table de correspondance actuelle.
+
+C’est pourquoi `install -> update -> update` produit un résultat stable à l’octet près et pourquoi un changement de `prefix` entre deux exécutions permet bien de :
+
+- supprimer l’ancien répertoire aplati (par exemple `pair-catalog-next/`) au lieu de le laisser orphelin à côté du nouveau,
+- réécrire les références déjà installées (y compris celles présentes dans les fichiers au comportement `add`) pour qu’elles utilisent le nouveau nom.
+
+### Compétences supprimées ou désactivées [#removed-or-disabled-skills]
+
+Si une compétence disparaît du registre source entre deux exécutions, son ancien nom installé n’a plus de nouvelle destination valide. Tout appel `/oldName` restant est conservé exactement tel quel et le rapport d’installation ou de mise à jour consigne un avertissement pour permettre un nettoyage manuel.
+
+### KB externes [#external-kbs]
+
+Le même pipeline de construction du registre, de réécriture et de gestion du manifeste s’exécute quelle que soit la provenance du jeu de données : KB officielle, redéfinition propre au projet ou KB externe installée via `--source`. Aucune restructuration des sources n’est requise ni prise en charge. Dans tous les cas, l’arborescence imbriquée `.skills/<type>/<name>/` subit les mêmes opérations d’aplatissement, d’ajout de préfixes et de réécriture.
+
+## Compatibilité Windows [#windows-compatibility]
+
+Sous Windows, les destinations prévues pour les liens symboliques basculent en mode `copy`, car la prise en charge des liens symboliques n’est pas fiable. Les destinations secondaires (`.github/skills/`, `.cursor/skills/`) reçoivent donc des copies indépendantes à la place des liens symboliques.
+
+## Notes de migration [#migration-notes]
+
+### map-subdomains, map-contexts : process → capability [#map-subdomains-map-contexts-process--capability]
+
+Ces compétences ont été reclassées pour que toute compétence de planification ou d’affinage puisse les appeler en définissant leur périmètre, sans limiter leur utilisation à une étape autonome du cycle de vie :
+
+| | Avant | Après |
+| --- | --- | --- |
+| Chemin source | `.skills/process/map-subdomains/`, `.skills/process/map-contexts/` | `.skills/capability/map-subdomains/`, `.skills/capability/map-contexts/` |
+| Commande installée | `/pair-process-map-subdomains`, `/pair-process-map-contexts` | `/pair-capability-map-subdomains`, `/pair-capability-map-contexts` |
+| `$scope` | Facultatif (`all` par défaut, ou `single`) | Obligatoire, éléments ou zones touchés par l’appelant. `all` est réservé à `bootstrap` |
+| Absence d’artefacts DDD | La vérification des prérequis provoque un arrêt (HALT) | Repli sur les « zones du système » (services/modules), sans arrêt (HALT) |
+
+Aucune modification de code n’est nécessaire dans `apps/pair-cli`. Le registre `skills` (`config.json`) est indépendant des catégories. Le déplacement d’une compétence entre `process/` et `capability/` dans le jeu de données est automatiquement pris en compte par la transformation d’aplatissement et d’ajout de préfixe lors de la prochaine exécution de `pair-cli install` ou de `pair-cli update`.
+
+## Voir aussi [#related]
+
+- [Catalogue des compétences](/docs/reference/skills-catalog) : les 52 compétences de pair
+- [Référence de configuration](/docs/reference/configuration) : paramètres du registre dans config.json
+- [Référence de la structure de la KB](/docs/reference/kb-structure) : organisation des répertoires

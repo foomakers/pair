@@ -1,0 +1,22 @@
+---
+title: Skill-Ebenen
+description: Wie die Skills von pair aufeinander aufbauen, mit Capability-Skills unten, Prozess-Skills in der Mitte und Workflow- und Brainstorming-Skills oben, und welcher Skill welche anderen Skills steuert.
+---
+
+Die Skills von pair sind in drei Ebenen gegliedert. Ein Skill ruft nur Skills auf tieferen Ebenen auf, niemals auf höheren. So bleibt jede Ebene für sich testbar. Beginne auf der Ebene, deren Detailgrad dem gewünschten Maß an Kontrolle entspricht. Alles darunter wird automatisch für dich aufgerufen.
+
+1. **Capability-Skills** führen jeweils eine wiederverwendbare Operation aus: Qualität prüfen, eine Entscheidung dokumentieren, ein Issue verfassen, gezielt nachfragen oder klassifizieren. Siehe [Capability-Skills](/docs/concepts/skills#capability-skills).
+2. **Prozess-Skills** führen jeweils einen Schritt im Lebenszyklus aus und kombinieren dazu mehrere Capabilities. Siehe [Prozess-Skills](/docs/concepts/skills#process-skills).
+3. **Workflow- und Brainstorming-Skills** koordinieren mehrere Schritte. Siehe [Workflow-Skills](/docs/concepts/skills#workflow-skills).
+
+## Was die einzelnen Skills der oberen Ebene steuern [#what-each-upper-layer-skill-drives]
+
+| Skill | Steuert |
+| --- | --- |
+| `/pair-workflow-run` (`pair-cli run <workflow>`) | die Schritte eines YAML-Workflows: `/pair-process-implement`, `/pair-process-review`, `/pair-process-fix`, `/pair-process-refine-story`, `/pair-process-plan-tasks` |
+| `/pair-process-brainstorm` | `/pair-capability-grill`, `/pair-process-plan-epics`, `/pair-process-plan-stories` |
+| `/pair-next` | schlägt einen Prozess-Skill vor, führt aber keinen aus |
+
+Normalerweise beginnst du ganz oben (`/pair-next`, `/pair-workflow-run`) und überlässt dem Skill die Aufrufe auf den tieferen Ebenen. Wechsle eine Ebene nach unten, wenn du mehr Kontrolle möchtest: Führe einen Prozess-Skill manuell oder eine Capability einzeln aus. Alle Skills mit ihren Befehlen und den jeweils kombinierten Skills findest du im [Skill-Katalog](/docs/reference/skills-catalog).
+
+**Weiter:** [Skill-Katalog](/docs/reference/skills-catalog), alle Skills und die Skills, die sie jeweils kombinieren.

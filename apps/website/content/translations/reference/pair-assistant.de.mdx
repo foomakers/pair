@@ -1,0 +1,74 @@
+---
+title: Claude Code-Plugin und /pair-assistant
+description: Was das pair-Marketplace-Plugin installiert, wie du es hinzufügst, aktualisierst und entfernst, welche Funktionen /pair-assistant für Installation, Aktualisierung, CLI-Aufträge und die Konfiguration von pair bietet und wie der Skill Änderungen schreibt.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+Das Claude Code-Plugin von pair ist eine **optionale** Alternative zur manuellen Eingabe von `pair-cli`. Die CLI bleibt der Standardweg ([Schnellstart](/docs/getting-started/quickstart)). Das Plugin stellt Claude Code-Nutzern einen Skill zur Verfügung, `/pair-assistant`, der die CLI für dich ausführt und dir bei der Konfiguration von pair hilft.
+
+> **Quelle:** `packages/knowledge-hub/dataset/plugin/skills/pair-assistant/SKILL.md`
+
+## Was das Plugin installiert [#what-the-plugin-installs]
+
+Einen Skill: `/pair-assistant`. `claude plugin details pair@pair` meldet `Skills (1)`, `Agents (0)`, `Hooks (0)`, `MCP servers (0)`, `LSP servers (0)`. Der vollständige Skill-Katalog wird niemals mit dem Plugin ausgeliefert. Die CLI schreibt ihn in **dein** Repository (`.claude/skills/`). Dadurch wird kein Skill-Name aus zwei Quellen aufgelöst, und das Plugin kann parallel zu einer CLI-Installation installiert bleiben. Die [Übersicht der Installationskanäle](/docs/integrations/claude-code#install-channels) zeigt, wie sich das Plugin in die verfügbaren Installationswege einordnet.
+
+## Hinzufügen, aktualisieren, entfernen [#add-update-remove]
+
+```bash
+/plugin marketplace add foomakers/pair      # register the marketplace
+/plugin install pair@pair                   # install the plugin
+/plugin marketplace update pair             # refresh the marketplace
+/plugin update pair@pair                    # update the plugin
+/plugin uninstall pair@pair                 # remove it
+```
+
+- **Kleinerer Klon**: `/plugin marketplace add foomakers/pair --sparse .claude-plugin packages/knowledge-hub/dataset/plugin` beschränkt den Checkout auf die beiden relevanten Verzeichnisse.
+- **Der Cache kann jederzeit gelöscht werden**: Claude Code kopiert das Plugin nach `~/.claude/plugins/cache`, und `/plugin update` ersetzt es vollständig. Dort liegen keine eigenen Dateien von dir. Der Skill schreibt in dein Repository.
+- Es ist keine Version fest vorgegeben, daher wird bei einer Aktualisierung immer die aktuelle Version des Skills abgerufen.
+
+## Funktionsmenü [#capability-menu]
+
+Wenn du `/pair-assistant` fragst, was der Skill kann, nennt er zwei Bereiche.
+
+**CLI-Aufträge** (Optionen werden immer aus `pair-cli --help` gelesen, niemals aus einer Liste im Skill):
+
+- `install`, `update`
+- `kb-info`, `kb-validate`, `kb-verify`
+- `package`, `scaffold-kb`
+- `update-link`, `validate-config`
+- `kb-cache`, `tokens`
+
+ Bei jedem [CLI-Befehl](/docs/reference/cli/commands) steht die zugehörige Anfrage in einer „Via“-Zeile.
+
+**Konfigurationsbereiche**: Hooks für die PR-Veröffentlichung, beizubehaltende Registrys (`skipRegistries`), `format-check-command`, `worktree-setup-command`, Durchsetzung von Reviews und Review-Identität, Schutzvorgabe für die Testabdeckung, PR-Zustände, Projektmanagement-Tool und Zustandszuordnung, Definition of Ready/Done, Risikomatrix und Tag-Projektion, Harness, Quality Gates und Branch-Schutz, paketspezifische Adoption-Einstellungen, Vorlagenüberschreibungen und ein vollständiger Adoption-Durchlauf.
+
+## So formulierst du Anfragen [#how-to-ask]
+
+| Deine Anfrage | Zugeordneter Befehl oder Bereich |
+| --- | --- |
+| „Behalte meine eigene AGENTS.md bei“ | `update --skip-registries agents`, dauerhaft als `skipRegistries` gespeichert |
+| „Ordne not-planned dem Zustand Done zu“ | `## State Mapping` über `/pair-capability-setup-pm` |
+| „Stelle den Harness auf pi um“ | `/pair-capability-setup-harness` |
+| „Aktualisiere pair“ | `pair-cli update` (berücksichtigt `skipRegistries` und gibt die Zeile mit den übersprungenen Registrys aus) |
+| „Wie viele Tokens umfassen meine pair-Dateien?“ | `pair-cli tokens` |
+
+## So schreibt der Skill Änderungen [#how-it-writes]
+
+1. **Er zeigt den Diff** (Datei, Abschnitt, vorher, nachher) und fragt nach. Erst nach einem ausdrücklichen Ja schreibt er die Änderungen.
+2. **Er validiert zuerst** anhand einer temporären Kopie. Bei einem Rückgabewert ungleich null oder bei HALT bricht er ab und zeigt die Ausgabe an. Es wird nichts geschrieben.
+3. **Er schreibt über den zuständigen Skill**: `/pair-capability-record-decision` für Adoption-Dateien oder den für den jeweiligen Abschnitt zuständigen Skill (`/pair-capability-setup-pm`, `-setup-harness`, `-setup-gates`, `/pair-process-bootstrap`). Er bearbeitet Adoption-Dateien niemals selbst. `pair.config.json` ist keine Adoption-Datei. Bei einer Änderung daran zeigt er die Bearbeitung an und erstellt zusätzlich einen ADL-Eintrag über record-decision.
+4. **Bei einer fehlerhaften Konfiguration hält er an**: Er zeigt die Ausgabe an und bietet eine Korrektur an. Eine beschädigte Datei überschreibt er niemals. Liegt ein Bereich außerhalb des Menüs, weist er darauf hin und erfindet keinen passenden Bereich.
+
+<Callout type="info">
+  Anfragen, die der Skill keinem Befehl oder Bereich zuordnen kann, beantwortet er anhand deiner eigenen `.pair/llms.txt`.
+  Dabei nennt er die verwendete Datei. Er führt niemals ein bloßes `npx pair-cli` aus (auf npm gibt es ein gleichnamiges, unabhängiges Paket).
+</Callout>
+
+## Verwandte Themen [#related]
+
+- [Schnellstart: optionale Installation über den Marketplace](/docs/getting-started/quickstart#with-the-claude-code-plugin-optional)
+- [Integration mit Claude Code](/docs/integrations/claude-code#install-channels)
+- [CLI-Befehle](/docs/reference/cli/commands)
+- [Die Wissensbasis an dein Team anpassen](/docs/guides/customize-for-your-team)
+- [Release-Prozess](/docs/contributing/release-process)

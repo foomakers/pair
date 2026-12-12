@@ -1,0 +1,60 @@
+---
+title: Cycle de développement logiciel assisté par l’IA
+description: Comment pair structure la collaboration entre les développeurs et les assistants IA tout au long du cycle de développement logiciel.
+---
+
+Lorsque les développeurs collaborent avec des assistants IA de programmation, un problème fondamental se pose : l’IA manque de contexte. Elle ignore votre architecture, vos choix technologiques, les normes de votre équipe et l’étape du développement à laquelle vous vous trouvez. Chaque session repart de zéro.
+
+Le code manque alors de cohérence, l’IA invente des bibliothèques, les décisions initiales sont de moins en moins respectées et la qualité varie. L’IA est puissante, mais elle manque de repères.
+
+## L’approche de pair [#the-pair-approach]
+
+pair résout ce problème en fournissant un **contexte structuré et persistant** que les assistants IA lisent au début de chaque session. Au lieu de considérer l’IA comme un outil de complétion de code, pair la traite comme **un nouveau membre de l’équipe à intégrer**.
+
+Cette intégration repose sur une [base de connaissances](/docs/concepts/knowledge-base), un ensemble de documents installés dans votre projet qui couvrent les points suivants :
+
+- **Méthodes de travail** : 9 guides pratiques définissent chaque étape, des exigences produit à la revue de code.
+- **Normes à respecter** : des recommandations portent sur l’architecture, les tests, la conception du code et la sécurité.
+- **Décisions de l’équipe** : les fichiers d’adoption consignent la pile technologique, l’architecture et les méthodes de travail retenues.
+
+L’IA lit ces documents et les applique systématiquement.
+
+## Une démarche structurée plutôt qu’au cas par cas [#structured-not-ad-hoc]
+
+Le développement assisté par l’IA se fait traditionnellement au cas par cas : vous formulez une demande, l’IA répond et vous espérez que le résultat respectera vos normes. pair remplace cette approche par un cycle structuré :
+
+1. **Mise en route** : configurez le projet une seule fois en créant un PRD, en remplissant la liste de contrôle d’initialisation et en hiérarchisant les initiatives.
+2. **Planification stratégique** : décomposez les initiatives en epics et définissez l’architecture.
+3. **Itération** : décomposez les epics en user stories, affinez les critères d’acceptation et créez les tâches.
+4. **Exécution** : réalisez les tâches en suivant le développement piloté par les tests (TDD) et vérifiez la conformité du code aux normes lors de la revue.
+
+À chaque niveau, l’IA suit des [guides de processus](/docs/process-lifecycle) spécifiques. Ces guides renvoient à vos [fichiers d’adoption](/docs/concepts/adoption-files) pour que les résultats de l’IA respectent toujours vos décisions.
+
+## Pourquoi cette approche est importante [#why-it-matters]
+
+| Problème | Solution apportée par pair |
+|---------|-------------------|
+| Code incohérent d’une session à l’autre | L’IA lit toujours les mêmes fichiers d’adoption |
+| Bibliothèques et modèles de conception inventés | Le fichier d’adoption de la pile technologique liste les dépendances approuvées et la revue bloque les écarts |
+| Décisions en décalage avec les choix de l’équipe | Chaque tâche renvoie à des documents d’adoption précis |
+| Processus sans structure | 9 guides pratiques définissent chaque étape, de l’idée à la fusion |
+| Qualité variable | Liste de contrôle de la Definition of Done et contrôles qualité automatisés |
+| Intégration lente | Il suffit au nouveau développeur (ou à l’IA) de lire `.pair/` pour disposer de tout le contexte |
+
+## Fonctionnement en pratique [#how-it-works-in-practice]
+
+Un développeur ouvre une session et dit : *« Je dois implémenter la fonctionnalité de connexion des utilisateurs. »*
+
+L’IA lit `.pair/` et apprend que :
+- L’architecture est monolithique avec une API REST (d’après `architecture.md`).
+- La pile technologique repose sur TypeScript, React et Vitest (d’après `tech-stack.md`).
+- L’équipe utilise Kanban et regroupe les commits lors des fusions (d’après `way-of-working.md`).
+- Le guide de mise en œuvre impose le TDD (d’après `how-to/10-how-to-implement-a-task.md`).
+
+Elle crée une branche pour la fonctionnalité, écrit d’abord les tests, implémente le minimum de code nécessaire pour les réussir, exécute les contrôles qualité et crée une PR à partir du modèle de l’équipe. Chaque étape suit le processus documenté.
+
+Le lendemain, un autre développeur (ou le même dans une nouvelle session) reprend le travail là où il s’était arrêté. L’IA lit les mêmes fichiers et applique les mêmes normes.
+
+Si vous souhaitez déléguer tout ce cycle, de la mise en œuvre à la fusion facultative en passant par la vérification indépendante et les corrections, le [workflow de livraison](/docs/process-lifecycle/delivery-workflow) s’en charge carte par carte, selon le mode choisi ([modes du cycle de vie](/docs/process-lifecycle/lifecycle-modes)).
+
+**Suite :** [Base de connaissances](/docs/concepts/knowledge-base), les documents qui fournissent le contexte.

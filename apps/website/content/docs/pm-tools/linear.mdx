@@ -62,12 +62,14 @@ pair's AI assistants use the Linear MCP Server to interact with Linear programma
 
 Configure the MCP server with your Linear API key following your AI tool's MCP setup guide.
 
-## Unattended loop (`pair-cli run`)
+<a id="unattended-loop-pair-cli-run"></a>
 
-The [delivery workflow](/docs/process-lifecycle/delivery-workflow) and the unattended loop talk to Linear through the `linear` PM adapter (`scripts/host/linear.mjs`): Linear's GraphQL API, called with `curl`. Branches, PRs, checks and merge go to the declared `code-host`.
+## Unattended YAML workflows
+
+The [delivery workflow](/docs/process-lifecycle/delivery-workflow) uses Linear through the `linear` PM adapter (`scripts/host/linear.mjs`): Linear's GraphQL API, called with `curl`. Branches, PRs, checks and merge go to the declared `code-host`.
 
 - **Token**: export `LINEAR_API_KEY` (a personal API key) in the shell that runs `pair-cli run`. The key needs the **Read** and **Write** scopes; a team-restricted key is enough. **Create issues** + **Create comments** alone are not: label adds and comment updates fail with `Invalid scope: write required`. It is expanded by the spawned shell into the request header: never read by pair, never an argv element, never printed or written to a handoff. Missing ⇒ the run HALTs `host-unconfigured` naming `LINEAR_API_KEY`.
-- **Card ids**: `ENG-123` or its `https://linear.app/<workspace>/issue/ENG-123/…` URL (`pair-cli run --card ENG-123`). Anything else is `invalid-input`.
+- **Card IDs**: pass the issue identifier to the CLI, for example `pair-cli run delivery --card ENG-123`.
 - **Team**: `linear-team` binds one team; an issue of another team is refused naming both. New cards (scope decisions) are created in that team.
 - **States**: board states are the team's Linear workflow states, translated through `## State Mapping`. A Linear state the map does not name (e.g. `Triage`) leaves the card out of process, never an error. A state the team does not have is reported, never guessed.
 - **Close**: at merge the issue moves to the state mapped to `Done`; its parent follows only when every sub-issue is completed.

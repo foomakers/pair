@@ -1,0 +1,279 @@
+---
+title: Adoption en entreprise
+description: Créez une base de connaissances à l’échelle de l’organisation, structurez-la pour plusieurs équipes, publiez-la avec le script généré, définissez des politiques de gouvernance et intégrez la première équipe.
+---
+
+Ce guide stratégique s’adresse aux architectes d’entreprise qui préparent l’adoption de pair à l’échelle de leur organisation. Vous concevrez une structure de base de connaissances (KB) adaptée à plusieurs équipes, la publierez pour la distribuer et intégrerez votre première équipe, le tout en 60 minutes environ.
+
+## Prérequis [#prerequisites]
+
+Avant de commencer, assurez-vous de disposer des éléments suivants :
+
+- Avoir terminé le tutoriel [Configuration d’une équipe](/docs/tutorials/team-setup) (ou posséder une expérience équivalente de pair à l’échelle d’une équipe)
+- Un **hébergeur Git** pour le dépôt de la KB (GitHub pour le workflow de publication généré, tout hébergeur pour la publication manuelle) et un registre npm uniquement si vous choisissez le canal npm
+- Une **organisation** sur GitHub (ou équivalent) comptant au moins deux équipes
+- Des **droits d’administration** permettant de créer des dépôts et des projets GitHub Projects à l’échelle de l’organisation
+- **pair-cli** installé (`pair-cli --version` doit renvoyer un numéro de version)
+- Un **assistant de programmation IA** prenant en charge Agent Skills
+
+## Ce que vous allez apprendre [#what-youll-learn]
+
+À la fin de ce tutoriel, vous saurez comment :
+
+- Créer un dépôt de base de connaissances à l’échelle de l’organisation
+- Structurer les directives en couches communes et propres à chaque équipe
+- Définir des modèles de fichiers d’adoption qui guident les équipes dans la personnalisation
+- Publier la KB avec le script généré (ou, au choix, via npm ou un miroir)
+- Définir des politiques de gouvernance (qui peut modifier quoi, workflows d’approbation)
+- Intégrer une équipe à l’aide de la KB publiée
+
+## Durée estimée [#estimated-time]
+
+Environ 60 minutes.
+
+## Instructions détaillées [#step-by-step-instructions]
+
+<Callout type="info">
+  **À tout moment**, vous pouvez exécuter `/pair-next` à la place d’une compétence spécifique. pair lit l’état de votre projet et suggère l’action appropriée. Vous n’avez donc jamais besoin de mémoriser la compétence à utiliser ensuite.
+</Callout>
+
+### 1. Planifier la structure de votre KB [#1-plan-your-kb-structure]
+
+Avant de rédiger quoi que ce soit, définissez le périmètre :
+
+| Décision | Options | Recommandation |
+|----------|---------|----------------|
+| **Périmètre** | Cycle de vie du développement logiciel (SDLC) complet / Problématique spécifique | Commencez par le SDLC complet, puis réduisez le périmètre ultérieurement |
+| **Couches** | KB unique / Base + surcouches | Base + surcouches pour permettre la personnalisation de l’organisation à l’équipe |
+| **Distribution** | Script de publication généré / npm / miroir interne | Le script généré permet de publier en une commande une version que les équipes installent à partir d’un tag |
+
+L’approche recommandée consiste à utiliser une **KB de base** avec des surcouches propres aux équipes :
+
+```text
+@your-org/pair-kb          ← org-wide base (shared standards)
+├── team-alpha overrides   ← via adoption files in team-alpha's repo
+└── team-beta overrides    ← via adoption files in team-beta's repo
+```
+
+Les équipes installent la KB de base et la personnalisent au moyen de fichiers d’adoption. On retrouve l’architecture en couches du [tutoriel de configuration d’une équipe](/docs/tutorials/team-setup), avec une base commune et versionnée.
+
+### 2. Créer le dépôt de la KB de l’organisation [#2-create-the-org-kb-repository]
+
+Créez un dépôt pour la base de connaissances de votre organisation :
+
+```bash
+mkdir your-org-kb && cd your-org-kb
+git init
+```
+
+Installez pair pour utiliser la KB par défaut comme point de départ :
+
+```bash
+pair-cli install
+```
+
+<Callout type="info">
+  Si vous avez installé pair-cli comme dépendance de développement plutôt que globalement, utilisez `npx pair-cli install`. Consultez les [options d’installation](/docs/tutorials/first-project#1-install-pair-cli) pour plus de détails.
+</Callout>
+
+Vous obtenez ainsi la structure complète de `.pair/`, que vous pouvez modifier. La KB par défaut sert de squelette. Remplacez son contenu par les normes de votre organisation.
+
+### 3. Personnaliser les directives communes à l’organisation [#3-customize-org-wide-guidelines]
+
+Modifiez la couche de connaissances (`.pair/knowledge/`) pour y intégrer les normes de votre organisation. Concentrez-vous sur les directives qui doivent s’appliquer à toutes les équipes :
+
+**Conception du code** (`.pair/knowledge/guidelines/code-design/`) :
+```markdown
+# Code Design Standards
+
+- TypeScript strict mode is required for all projects.
+- All public APIs must have JSDoc documentation.
+- Maximum cyclomatic complexity is 10 per function.
+```
+
+**Sécurité** (`.pair/knowledge/guidelines/security/`) :
+```markdown
+# Security Standards
+
+- All secrets must be stored in environment variables, never in code.
+- Dependencies must be audited weekly with `npm audit`.
+- OWASP Top 10 compliance is required for all web applications.
+```
+
+**Architecture** (`.pair/knowledge/guidelines/architecture/`) :
+```markdown
+# Architecture Standards
+
+- All services must expose health check endpoints.
+- Inter-service communication uses async messaging (events) by default.
+- Database-per-service pattern is adopted for data isolation.
+```
+
+<Callout type="info">
+  Utilisez le modèle de déclaration d’adoption : `[thing] is adopted/required for [purpose]`. Cette formulation indique aux assistants IA qu’il s’agit d’une décision et non d’une suggestion.
+</Callout>
+
+### 4. Créer des modèles de fichiers d’adoption [#4-create-adoption-file-templates]
+
+Les équipes ont besoin de modèles d’adoption vierges, mais structurés. Ces modèles les guident dans la personnalisation sans exiger qu’elles connaissent toute l’arborescence des répertoires.
+
+Créez les fichiers modèles dans `.pair/adoption/tech/` :
+
+```markdown
+<!-- .pair/adoption/tech/tech-stack.md -->
+
+# Tech Stack
+
+<!-- Record your team's technology choices here.
+     Format: "[tool] is adopted for [purpose] ([tool] vX.Y)."
+
+     Sections to cover:
+     - Language and framework
+     - Testing framework
+     - CI/CD pipeline
+     - Package manager
+     - Database (if applicable)
+-->
+```
+
+```markdown
+<!-- .pair/adoption/tech/way-of-working.md -->
+
+# Way of Working
+
+<!-- Record your team's process choices here.
+
+     Sections to cover:
+     - Methodology (Scrum, Kanban, Lean)
+     - PM tool and configuration
+     - Quality gate command
+     - Commit strategy (per-task or per-story)
+     - Code review process
+-->
+```
+
+Ces modèles servent de formulaires guidés que les équipes remplissent pendant leur processus d’initialisation.
+
+### 5. Définir les politiques de gouvernance [#5-define-governance-policies]
+
+Créez un document de gouvernance qui précise qui peut modifier quoi :
+
+```markdown
+<!-- .pair/knowledge/guidelines/collaboration/governance.md -->
+
+# Knowledge Base Governance
+
+## Change Authority
+
+| Layer | Who can modify | Approval required |
+|-------|---------------|-------------------|
+| `.pair/knowledge/` (org KB) | KB maintainers | PR review by 2 maintainers |
+| `.pair/adoption/` (team overrides) | Team members | Team lead approval |
+| `.pair/adoption/tech/adr/` (ADRs) | Team members | Architect review |
+
+## Update Cadence
+
+- Org KB: monthly review cycle, semver releases
+- Team adoption: updated as needed, no formal cadence
+- ADRs: created when decisions are made, immutable after acceptance
+
+## Breaking Changes
+
+Major version bumps (X.0.0) require:
+1. Changelog entry explaining the breaking change
+2. Migration guide for affected teams
+3. 2-week notice period before enforcement
+```
+
+### 6. Générer la structure du dépôt et publier une version [#6-scaffold-the-repository-and-cut-a-release]
+
+Si vous avez commencé manuellement, transférez maintenant le contenu dans un dépôt dont la structure a été générée. Si vous avez généré cette structure à l’étape 2, vous disposez déjà du script de publication :
+
+```bash
+pair-cli scaffold-kb ../acme-kb --name "Acme KB"
+# copy .pair/knowledge/ and .skills/ in, commit
+pair-cli kb-validate --layout source
+bash scripts/release.sh 1.0.0
+```
+
+Le script encapsule `pair-cli package`, écrit `dist/acme-kb-1.0.0.zip`, crée le tag `v1.0.0` et joint le fichier ZIP à une version publiée sur GitHub. L’envoi d’un tag `v*` exécute le même script en CI. Les équipes installent la KB à partir d’un tag. Chaque version publiée est donc immuable et il suffit de sélectionner un autre tag pour revenir à une version antérieure.
+
+### 7. Autres canaux de distribution (facultatif) [#7-alternative-channels-optional]
+
+Les équipes qui utilisent déjà un registre npm privé peuvent y publier le même paquet (`pair-cli package --layout source`, puis `npm publish`, dans le périmètre npm de votre organisation) et l’installer avec `pair-cli install --source npm --url @your-org/pair-kb`. Les équipes qui travaillent sur un réseau isolé récupèrent le fichier ZIP de la version publiée via un miroir interne. Pour connaître tous les canaux et les contraintes du mode hors ligne, consultez [Sources d’installation](/docs/reference/cli/install-sources).
+
+### 8. Intégrer la première équipe [#8-onboard-the-first-team]
+
+Demandez à la première équipe d’installer la KB que vous avez publiée dans son projet :
+
+```bash
+pair-cli install --source https://github.com/your-org/pair-kb.git#v1.0.0
+```
+
+Exécutez ensuite le workflow de configuration de l’équipe :
+
+1. **Initialisation** : exécutez `/pair-next` (ou directement `/pair-process-bootstrap`). L’IA utilise la KB de votre organisation comme base et l’équipe remplit les fichiers d’adoption
+2. **Personnalisation** : modifiez les fichiers d’adoption pour remplacer, si nécessaire, les paramètres par défaut de l’organisation
+3. **Commit** : poussez `.pair/` vers le dépôt de l’équipe
+4. **Vérification** : exécutez `/pair-next` et vérifiez que l’assistant lit à la fois les directives de l’organisation et les paramètres redéfinis par l’équipe
+
+L’équipe dispose ainsi des normes de votre organisation comme socle. Ses fichiers d’adoption constituent une couche supplémentaire qui permet de personnaliser la configuration sans faire diverger la base commune.
+
+### 9. Mettre en place le workflow de mise à jour [#9-set-up-the-update-workflow]
+
+Lorsque vous publiez une nouvelle version de la KB, les équipes récupèrent les mises à jour :
+
+```bash
+pair-cli update
+```
+
+Voici ce qui se passe :
+1. Le contenu de `.pair/knowledge/` est remplacé par celui de la dernière version de la KB de l’organisation
+2. `.pair/adoption/` reste intact : les décisions de l’équipe sont conservées
+3. Les nouvelles directives apparaissent automatiquement
+4. Les directives supprimées disparaissent
+
+<Callout type="info">
+  Utilisez le versionnage sémantique pour votre KB. Réservez les versions correctives (1.0.x) aux corrections et aux clarifications, les versions mineures (1.x.0) aux nouvelles directives et les versions majeures (x.0.0) aux changements incompatibles qui nécessitent une intervention des équipes.
+</Callout>
+
+### 10. Étendre l’adoption à d’autres équipes [#10-scale-to-additional-teams]
+
+Pour chaque nouvelle équipe :
+
+1. **Installation** : `pair-cli install --source https://github.com/your-org/pair-kb.git#v1.0.0`
+2. **Initialisation** : exécutez `/pair-next` (ou directement `/pair-process-bootstrap`) pour effectuer la configuration propre à l’équipe
+3. **Personnalisation** : remplissez les modèles d’adoption avec les choix de l’équipe
+4. **Vérification** : exécutez `/pair-next` et vérifiez que l’assistant lit à la fois les directives de l’organisation et les paramètres redéfinis par l’équipe
+
+Chaque équipe dispose du même socle commun à l’organisation et de sa propre couche de personnalisation. L’assistant IA lit les deux couches (normes de l’organisation et décisions de l’équipe) pour produire du code à la fois conforme aux normes de l’organisation et adapté à l’équipe.
+
+## Dépannage [#troubleshooting]
+
+<Callout type="warn">
+  **npm publish échoue avec une erreur 403** : vérifiez que votre jeton dispose de l’autorisation `write:packages` et que le nom du paquet correspond au périmètre npm de votre organisation. Pour GitHub Packages, le dépôt doit appartenir à l’organisation correspondant au périmètre du paquet.
+</Callout>
+
+<Callout type="warn">
+  **Les équipes redéfinissent des normes de l’organisation qu’elles devraient respecter** : les règles de gouvernance ont valeur de recommandations. pair n’impose aucune contrainte technique pour les faire respecter. Utilisez la revue de code et la compétence `/pair-process-review` pour détecter les redéfinitions non conformes. Envisagez d’ajouter des contrôles qualité à l’échelle de l’organisation pour vérifier la conformité des fichiers d’adoption.
+</Callout>
+
+<Callout type="warn">
+  **Une mise à jour de la KB perturbe les workflows des équipes** : publiez systématiquement un journal des modifications avec chaque version. Pour les versions majeures, fournissez un guide de migration et prévoyez un délai de préavis. Les équipes peuvent rester sur une version précise jusqu’à ce qu’elles soient prêtes à effectuer la mise à niveau.
+</Callout>
+
+## Ce que vous avez appris [#what-youve-learned]
+
+- **Architecture avec base et surcouches** : la KB de l’organisation fournit les normes communes et les équipes personnalisent leur configuration au moyen des fichiers d’adoption
+- **Publications versionnées** : `scripts/release.sh` publie une version que les équipes installent et mettent à jour à partir d’un tag. npm reste disponible comme autre canal de distribution
+- **Politiques de gouvernance** : définissez qui peut modifier quoi et les workflows d’approbation applicables
+- **Modèles d’adoption** : guidez les équipes dans la personnalisation à l’aide de modèles structurés
+- **Workflow de mise à jour** : `pair-cli update` remplace les connaissances et préserve les fichiers d’adoption, sans fusion manuelle
+- **Intégration à grande échelle** : chaque nouvelle équipe obtient le même socle en une seule commande
+
+## Étapes suivantes [#next-steps]
+
+- **[Gérer et publier une base de connaissances](/docs/guides/external-kb)** : la marche à suivre pour chaque canal de distribution
+- **[Référence de la structure de la KB](/docs/reference/kb-structure)** : arborescence complète des répertoires et rôle des fichiers
+- **[Contribuer](/docs/contributing)** : contribuez à l’amélioration du projet pair
+- **[Assistance](/docs/support)** : FAQ et dépannage en cas de problème

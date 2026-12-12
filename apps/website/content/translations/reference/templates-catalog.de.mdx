@@ -1,0 +1,56 @@
+---
+title: Vorlagenkatalog
+description: Die 19 Vorlagen, die pair in .pair/knowledge/guidelines/collaboration/templates/ mitliefert, welche Skills sie jeweils lesen und was sie steuern.
+---
+
+pair liefert 19 Vorlagen mit, die den Aufbau von Workflow-Artefakten vorgeben, von Commit-Nachrichten bis hin zu User Storys. Bei der Auflösung einer Vorlage gibt jeder Skill der angepassten Version Vorrang. Ist `.pair/adoption/tech/templates/<name>-template.md` vorhanden, wird diese Datei verwendet, andernfalls die hier aufgeführte KB-Kopie. Eine Anleitung zum Ändern der Vorlagen findest du unter [Vorlagen anpassen](/docs/guides/customize-templates).
+
+## Entwicklungsworkflow [#development-workflow]
+
+| Vorlage | Gelesen von | Steuert |
+| --- | --- | --- |
+| `commit-template.md` | `/pair-process-implement` | Format der Commit-Nachricht: `[#story-id] type: description` |
+| `pr-template.md` | `/pair-process-implement`, `/pair-capability-publish-pr` | PR-Beschreibung: Zusammenfassung, Änderungen, Tests, Risiken |
+| `branch-template.md` | `/pair-capability-publish-pr` (liest `branch-format` aus) | Branch-Benennung: `feature/#story-id-description` |
+| `code-review-template.md` | `/pair-process-review` | Review-Checkliste: technische Aspekte, Übernahme, Vollständigkeit, Entscheidung sowie Schweregrade |
+
+## Planungsartefakte [#planning-artifacts]
+
+| Vorlage | Gelesen von | Steuert |
+| --- | --- | --- |
+| `initiative-template.md` | `/pair-process-plan-initiatives` | Inhalt der Initiative: Ziele, Erfolgskennzahlen, Priorität |
+| `epic-template.md` | `/pair-process-plan-epics` | Inhalt des Epics: Umfang, Storys, Akzeptanzkriterien |
+| `user-story-template.md` | `/pair-process-plan-stories`, `/pair-process-refine-story` | Inhalt der Story: Formulierung, Akzeptanzkriterien im Given-When-Then-Format, technische Analyse, Aufgaben |
+| `task-template.md` | `/pair-process-plan-tasks` | Aufgabenstruktur: Vorgehensweise, Zuordnung zu Akzeptanzkriterien, Implementierungsschritte |
+
+## Entscheidungsdokumentation [#decision-records]
+
+| Vorlage | Gelesen von | Steuert |
+| --- | --- | --- |
+| `adr-template.md` | `/pair-capability-record-decision` | ADR: Kontext, Entscheidung, Konsequenzen |
+| `adl-template.md` | `/pair-capability-record-decision` | Eintrag im Entscheidungsprotokoll: Datum, Thema, Ergebnis |
+| `ddr-template.md` | `/pair-capability-record-decision` | DDR: Domänenkontext, Nachweise für die Prüfung anhand von drei Kriterien, Entscheidung, Auswirkungen auf die Context Map |
+| `analysis-log-template.md` | `/pair-capability-record-decision` | Eintrag im Analyseprotokoll: Datum, Kategorie `Analysis`, Erkenntnisse, Empfehlung |
+
+## Domänenmodellierung [#domain-modeling]
+
+| Vorlage | Gelesen von | Steuert |
+| --- | --- | --- |
+| `subdomain-template.md` | `/pair-capability-map-subdomains`, `/pair-capability-map-contexts` | Definition der Subdomäne: Klassifizierung, Volatilität, Grenzen |
+| `bounded-context-template.md` | `/pair-capability-map-contexts` | Zuständigkeiten des Kontexts, Verantwortung für übernommene Begriffe, Stärke, Distanz und Volatilität je Beziehung |
+| `context-map-template.md` | der Richtlinie zur Pflege der Context Map | Context Map: Ubiquitous Language, Entitäten, gemeinsame Regeln |
+| `subdomain-context-template.md` | der Richtlinie zur Pflege der Context Map | Ausschnitt der Context Map für die jeweilige Subdomäne |
+
+## Qualität und Betrieb [#quality-and-operations]
+
+| Vorlage | Gelesen von | Steuert |
+| --- | --- | --- |
+| `manual-test-case-template.md` | `/pair-capability-design-manual-tests`, `/pair-capability-execute-manual-tests` | Manueller Testfall: versionsunabhängige Variablen, Priorität |
+| `manual-test-report-template.md` | `/pair-capability-execute-manual-tests` | Ausführungsbericht mit Freigabekriterien |
+| `checkpoint-template.md` | `/pair-capability-checkpoint` | Fortschrittsstand für die Wiederaufnahme: Story, Branch, erledigte Aufgaben, Entscheidungen, ausstehende Aufgaben |
+
+## Weiterführende Informationen [#related]
+
+- [Vorlagen anpassen](/docs/guides/customize-templates)
+- [Katalog der Richtlinien und Anleitungen](/docs/reference/guidelines-catalog)
+- [KB-Struktur](/docs/reference/kb-structure)

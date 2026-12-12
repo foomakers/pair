@@ -1,0 +1,46 @@
+---
+title: Kopplungsmodell
+description: Das dreidimensionale Kopplungsmodell hinter der Dimension Kopplungsbalance der Klassifikationsmatrix, die Integrationsstärke, die soziotechnische Distanz, die Volatilität und die Balanceregel.
+---
+
+Kopplung ist kein Mangel, den es auf null zu reduzieren gilt: Ein System ohne Kopplung tut nichts. Die technische Frage lautet nie „Gibt es Kopplung?“, sondern „Ist diese Kopplung **ausgewogen**?“. Dieses Modell beantwortet die Frage anhand von drei Dimensionen auf jeder Abstraktionsebene. Es liefert die Kriterien für den Skill `/pair-capability-assess-coupling` und dient `/pair-capability-assess-architecture` als Lektüregrundlage. Quelle: [`coupling-balance.md`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/architecture/design-patterns/coupling-balance.md).
+
+> Diese Seite dient der Orientierung. Die Bewertungsstufen, die Bedingungen für die einzelnen Schweregrade und die Zuordnung zu den DDD-Mustern finden sich in der oben verlinkten Richtlinie, der einzigen maßgeblichen Quelle. Sie werden hier nicht wiederholt.
+
+## Drei Dimensionen, alle drei erforderlich [#three-dimensions-all-three-required]
+
+| Dimension | Fragestellung | Ausgleich durch |
+| --- | --- | --- |
+| **Integrationsstärke** | Wie viel muss jede Seite über die andere wissen – private Implementierungsdetails, gemeinsames Verhalten, ein gemeinsames Modell oder nur einen veröffentlichten Vertrag? | Einführung eines Vertrags: verringert die Stärke, ohne dass etwas verschoben werden muss |
+| **Soziotechnische Distanz** | Wie aufwendig ist es, beide Seiten *gemeinsam* zu ändern, unter Berücksichtigung von Codestruktur, Teamgrenzen und Laufzeitumgebung? | Zusammenführen (verringert die Distanz) oder Aufteilen (vergrößert die Distanz) |
+| **Volatilität** | Wie wahrscheinlich ist es, dass sich das gekoppelte Verhalten tatsächlich ändert, beurteilt anhand der Fachdomäne und nicht anhand der Commit-Historie? | Keine Stellschraube: Die Volatilität wirkt als Multiplikator für die beiden anderen Dimensionen |
+
+Eine Beurteilung, die auf weniger als drei Dimensionen beruht, ist keine Kopplungsbeurteilung: Das Modell verwirft sie als bloße Vermutung auf Basis der Struktur.
+
+## Die Balanceregel [#the-balance-rule]
+
+Stärke und Distanz müssen sich in **entgegengesetzte** Richtungen entwickeln. Daraus ergeben sich die beiden ausgewogenen Konstellationen: hohe Stärke bei geringer Distanz (eng Zusammengehöriges bleibt nah beieinander) oder geringe Stärke bei großer Distanz (lose Zusammengehöriges bleibt voneinander getrennt).
+
+Die beiden Ungleichgewichte sind die Fehlermuster:
+
+- **Hohe Stärke + große Distanz**: der pathologische Fall. Eng gekoppelte Komponenten, die sich nur mit hohem Aufwand gemeinsam ändern lassen, führen zu kostspieligen Kaskaden von Änderungen: Jede Änderung wirkt sich über die Grenze hinweg aus, die ihre Auswirkungen eigentlich eindämmen sollte.
+- **Geringe Stärke + geringe Distanz**: geringe Kohäsion. Dinge, die kaum miteinander zu tun haben, werden zusammengepfercht. Dadurch fehlt der Einheit die Existenzberechtigung, und sie ändert sich aus voneinander unabhängigen Gründen.
+
+**Die Volatilität bestimmt, wie viel auf dem Spiel steht.** Ein Ungleichgewicht in einer stabilen Beziehung ist tolerierbar: Es verursacht nur selten Kosten, sodass ein Ausgleich mehr kosten könnte, als er einspart. Tritt dasselbe Ungleichgewicht dort auf, wo tatsächlich Änderungen anfallen, schlägt das Modell Alarm. Geringe Volatilität neutralisiert ein Ungleichgewicht, hohe Volatilität verschärft es. Der Schweregrad ergibt sich daher aus dem Ungleichgewicht *und* der Volatilität, nie allein aus der Struktur. Ein Ungleichgewicht bei geringer Volatilität wird als Architekturschuld erfasst, statt einen Merge zu blockieren.
+
+Die leitende Faustregel lautet: **Wenige kritische Befunde sind wertvoller als viele geringfügige**. Ein Bericht, der alles beanstandet, hebt nichts hervor.
+
+## Wo die Beurteilung einfließt [#where-the-verdict-lands]
+
+`/pair-capability-assess-coupling` wendet das Modell in zwei Modi an:
+
+- **`$scope: diff`**: Beurteilung der von einer Änderung betroffenen Integrationen. Das Ergebnis fließt in die **Dimension Kopplungsbalance** der Klassifikationsmatrix ein (siehe [Qualitätsmodell](/docs/reference/quality-model)). Wie jede andere Dimension kann sie die Risikostufe nur erhöhen, niemals eine bereits angehobene Stufe senken.
+- **`$scope: full`**: Prüfung der gesamten Codebasis mit einer priorisierten Einordnung der Befunde und einer Übergabe derjenigen Ungleichgewichte, deren Behebung sich lohnt, zur Bearbeitung als technische Schulden.
+
+Die Kopplungsbalance wird im Rahmen der Klassifikation berechnet. Sie wird nur dann als eigenes Tag ausgegeben, wenn ein Projekt sie ausdrücklich sichtbar machen möchte. `risk:*` ist die einzige standardmäßig aktivierte Tag-Familie.
+
+## Weiterführende Informationen [#related]
+
+- [Qualitätsmodell](/docs/reference/quality-model): wie die Dimension Kopplungsbalance mit den anderen Klassifikationsdimensionen, Stufen und Tags zusammenspielt
+- [Skill-Katalog](/docs/reference/skills-catalog): Befehle `assess-coupling` und `assess-architecture` und ihre Kombination
+- [Katalog der Richtlinien und Anleitungen](/docs/reference/guidelines-catalog): die Kategorie Entwurfsmuster, zu der dieses Modell gehört

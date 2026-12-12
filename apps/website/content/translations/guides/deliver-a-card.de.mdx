@@ -1,0 +1,33 @@
+---
+title: Eine Karte mit dem Delivery-Workflow umsetzen
+description: Führe eine Karte vom Status Ready bis zum im Review freigegebenen PR, in deiner Sitzung oder über eine Shell.
+---
+
+**Ziel**: Den Delivery-Workflow für eine einzelne Karte ausführen und einen im Review freigegebenen Pull Request erhalten.
+
+## Voraussetzungen [#prerequisites]
+
+- Eine Karte im Status Ready mit aufgeschlüsselten Aufgaben ([Refinement](/docs/tutorials/refinement))
+- Installierte pair-Skills und für die Ausführung über die Shell eine Engine im PATH (`claude`, `codex`, `pi` oder `opencode`)
+
+## Schritte [#steps]
+
+1. **Workflow starten**
+   - In deinem Assistenten: `/pair-workflow-run delivery --card <id>` (Claude Code, Codex oder pi mit Subagenten).
+   - Mit pair-cli: `pair-cli run delivery --card <id>` mit einer beliebigen Engine über eine Shell, cron oder CI.
+2. **Schritte ausführen lassen**
+   - Der Workflow setzt die Karte um, prüft den PR und behebt blockierende Probleme (bis zu drei Runden). Anschließend folgen Prüfungen, Freigabe und Merge ([Workflows delivery und full](/docs/process-lifecycle/shipped-workflows)).
+3. **Merge freigeben**
+   - Der Freigabeschritt pausiert und zeigt PR-Nummer und Head an. Antworte in deinem Assistenten mit `approve` oder `reject:<note>`. Mit pair-cli: `pair-cli run delivery --card <id> --approve <id>` oder `--card <id> --reject "<reason>"`.
+4. **Ergebnis abrufen**
+   - Bei einem Fehler oder einer Entscheidung, die ein Mensch treffen muss, stoppt der Lauf mit Angabe des Grundes. Kläre das Problem und führe denselben Befehl erneut aus, um fortzufahren. Eine Review-Schleife, die ihr Limit erreicht hat, setzt du mit `--more-rounds <n>` fort. Ergänze `--telemetry`, um die Kosten pro Schritt zu erfassen.
+
+## Überprüfung [#verify]
+
+- Für die Karte gibt es genau einen PR und die Prüfung `pair-review` ist für dessen Head grün. Nach der Freigabe ist der PR gemergt und die Karte hat den Status Done.
+- Das Laufverzeichnis unter `.pair/working/runs/` enthält den Status jedes Schritts.
+
+## Weiterführende Informationen [#related]
+
+- [Delivery-Workflow](/docs/process-lifecycle/delivery-workflow)
+- [Lebenszyklusmodi nach Assistent](/docs/process-lifecycle/lifecycle-modes#modes-by-assistant)

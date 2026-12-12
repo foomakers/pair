@@ -1,0 +1,35 @@
+---
+title: Classificare le storie e usare i tag di rischio
+description: Classifica una storia, traduci il risultato in tag di rischio e lascia che il livello determini i controlli e la revisione.
+---
+
+**Obiettivo**: assegnare un livello di rischio a ogni storia e PR e capire cosa comporta.
+
+## Prerequisiti [#prerequisites]
+
+- Refinement della storia completato
+- Proiezione dei tag dichiarata (facoltativa)
+
+## Procedura [#steps]
+
+1. **Dichiara la famiglia di tag**
+   - Nell’assistente, aggiungi `risk` sotto `## Tag Projection` in `tech/risk-matrix.md`. Alla prima esecuzione, `/pair-capability-classify` propone di farlo per te.
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi «Attiva i tag di rischio».
+2. **Classifica la storia durante il refinement**
+   - Nell’assistente, esegui `/pair-process-refine-story`, che richiama `/pair-capability-classify` e scrive la matrice sulla scheda.
+3. **Perfeziona la matrice (facoltativo)**
+   - Nell’assistente, aggiungi una tabella delle criticità (Criticality Table) o delle eccezioni (Overrides) in `risk-matrix.md`.
+   - Se usi `/pair-assistant` (facoltativo, Claude Code), l’assistente mostra il diff prima di scrivere.
+4. **Lascia che il livello si propaghi**
+   - `publish-pr` copia il tag nella PR. Il gate esegue i controlli previsti per quel livello. La revisione può solo aumentare il livello, mai ridurlo.
+
+## Verifica [#verify]
+
+- La storia e la relativa PR hanno un tag `risk:*`.
+- A una PR senza tag si applica il livello più rigoroso.
+
+## Vedi anche [#related]
+
+- [Modello di qualità](/docs/reference/quality-model)
+- [Gate basati sui tag](/docs/concepts/tag-driven-gates)
+- [Esecuzione](/docs/process-lifecycle/phases/execution)

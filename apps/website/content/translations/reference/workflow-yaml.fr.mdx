@@ -1,0 +1,132 @@
+---
+title: Grammaire YAML des workflows
+description: Toutes les clés des workflows et des étapes de la version 1, avec leurs types, valeurs par défaut, règles de routage et options propres à chaque type d’étape.
+---
+
+Un workflow définit les étapes à exécuter et leurs dépendances mutuelles. Placez les définitions du projet dans `.pair/adoption/tech/workflows/<name>.yaml`. Pour les paramètres du moteur, du modèle et du niveau d’effort, consultez [Configuration d’exécution en YAML](/docs/reference/workflow-configuration-yaml). Pour créer un workflow à l’aide d’une compétence, consultez [Créer un workflow](/docs/guides/create-workflow).
+
+```yaml
+version: 1
+name: release-checks
+description: Check the release candidate on its card.
+aliases: { build: {}, judge: {} }
+select:
+  filter: { status: [Ready] }
+steps:
+  check-release:
+    kind: gate
+    with:
+      gates: [target:release]
+```
+
+Enregistrez le fichier sous le nom `release-checks.yaml` et déclarez la cible `release` dans votre [registre des contrôles qualité](/docs/guides/quality-gates). Validez le workflow avec `pair-cli workflow validate release-checks` et prévisualisez son exécution avec `pair-cli run release-checks --card 123 --dry-run`.
+
+## Clés du fichier [#file-keys]
+
+L’analyseur utilise YAML 1.2. Il rejette les clés en double, les ancres, les alias YAML, les balises et les clés inconnues. La table `aliases` du workflow est une fonctionnalité propre à Pair.
+
+| Clé | Type et valeurs autorisées | Signification |
+| --- | --- | --- |
+| `version` | Obligatoire. Entier `1`. | Version de la grammaire. |
+| `name` | Obligatoire. Chaîne identique au nom du fichier sans son extension. | Nom du workflow. |
+| `steps` | Obligatoire. Table non vide associant les identifiants d’étape aux objets correspondants. | L’ordre des étapes dans le fichier détermine les dépendances implicites. Chaque identifiant commence par une lettre ASCII minuscule et ne peut ensuite contenir que des lettres minuscules, des chiffres ou des traits d’union. |
+| `description` | Chaîne. | Résumé destiné aux utilisateurs. |
+| `select` | Objet contenant les clés facultatives `filter` et `order`. | Sélectionne et trie les cartes pour l’exécution. |
+| `aliases` | Table associant les identifiants d’alias à des objets dont les champs facultatifs `engine`, `model` et `effort` sont des chaînes. Les identifiants suivent le format des identifiants d’étape. | Routage par défaut des étapes qui font référence à l’alias. |
+| `assign` | `me`, identifiant de connexion à l’outil de suivi, `none` ou `unassign`. | Affectation par défaut des cartes. Avec `me`, Pair vous affecte toute carte sans responsable et ignore les cartes affectées à un autre compte. La valeur `none` conserve l’affectation et `unassign` la supprime. Si aucune affectation n’est déterminée, une étape d’implémentation utilise `me` par défaut. |
+| `outputs` | Objet dont le champ obligatoire `from` contient l’identifiant d’une étape de ce workflow. | Sélectionne l’étape dont l’inclusion expose les sorties. Par défaut, la dernière étape fournit ces sorties. |
+| `supervisor` | Objet contenant les clés obligatoires `uses`, `mode` et `on`. | `uses` désigne un workflow. `mode` vaut `on-demand` ou `watch`. `on` énumère les déclencheurs `blocked`, `needs-decision`, `failed`, `exhausted` ou `stall`. Un workflow de surveillance doit exécuter ses étapes de premier niveau en série. [Fonctionnement du superviseur](/docs/workflows/supervisors) |
+| `telemetryDirectory` | Chaîne de 1 à 63 caractères commençant par une lettre ou un chiffre ASCII. Les caractères suivants peuvent aussi être des points, des traits de soulignement ou des traits d’union. | Désigne un sous-répertoire de l’espace de conservation des données de télémétrie. Activez séparément la collecte dans la [configuration d’exécution](/docs/reference/workflow-configuration-yaml). |
+
+## Sélection et conditions [#selection-and-conditions]
+
+| Champ | Type et comportement |
+| --- | --- |
+| `select.filter.has` | Liste d’étiquettes de l’outil de suivi. Au moins une doit être présente. |
+| `select.filter.lacks` | Liste d’étiquettes de l’outil de suivi. Au moins une doit être absente. |
+| `select.filter.status` | Liste des macroétats adoptés : `Draft`, `Ready`, `In Progress`, `Review`, `Done`. La carte doit se trouver dans l’un de ces états. |
+| `select.filter.assignee` | Un seul identifiant de connexion à l’outil de suivi. |
+| `select.order` | Liste ordonnée de critères choisis parmi `priority`, `number`, `created`, `status`. Valeur par défaut : `[priority, number]`. |
+| `when.has`, `when.lacks`, `when.status`, `when.assignee` | Listes de chaînes. L’étape vérifie les propriétés actuelles de la carte. Pour le responsable, tout identifiant de la liste convient. Toutes les clés déclarées doivent correspondre. |
+| `when.output` et `when.is` | Référence à une sortie, telle que `review.verdict` ou `rounds/review.verdict`, et liste des valeurs acceptées. Utilisez cette forme séparément des filtres de cartes. L’étape qui produit la sortie doit précéder celle qui la lit. Si la valeur enregistrée ne correspond pas, Pair ignore l’étape. |
+
+Une configuration peut remplacer indépendamment le filtre de sélection et l’ordre de tri du workflow. Les filtres de la ligne de commande restreignent la sélection obtenue. La condition `when` s’applique à une étape donnée après la sélection des cartes. Une étape ignorée ne produit aucune sortie. Si le résultat lui-même doit être disponible, utilisez le champ `<step>.status` d’une étape antérieure pour déterminer la suite de l’exécution.
+
+## Clés des étapes [#step-keys]
+
+| Clé | Type et valeurs autorisées | Valeur par défaut ou effet |
+| --- | --- | --- |
+| `kind` | Obligatoire. Type fourni avec Pair, `loop` ou type défini par le projet. | Définit les entrées, les sorties, les valeurs par défaut et les clés acceptées sous `with`. |
+| `skill` | Chaîne. Nom exact de la compétence, éventuellement qualifié par le nom du moteur. | Utilise la valeur par défaut du type d’étape. Obligatoire pour `generic` en l’absence de `uses`. |
+| `args` | Table associant les noms d’arguments à des chaînes. Les noms commencent par une lettre et peuvent contenir des chiffres, des traits de soulignement ou des traits d’union. | Transmet des arguments textuels à la compétence. |
+| `with` | Objet. | Validé selon le type d’étape. Voir les [options par type d’étape](#kind-options). |
+| `interactive` | Booléen. | Utilise la valeur par défaut du type d’étape. Une étape interactive s’exécute dans une session d’agent de programmation. Le terminal reste en attente dans cette session. |
+| `context` | `fresh`, `handoff` ou `resume`. | La revue utilise `fresh` par défaut. Les autres types d’agents utilisent `handoff` par défaut. La valeur `resume` réutilise une session antérieure compatible ou, à défaut, passe le relais. |
+| `prompt` | Chaîne littérale de 300 mots au maximum. | Ajoute des instructions destinées à l’agent, sous réserve de la vérification du prompt par l’hôte. |
+| `prompt-at` | `before`, `with` ou `after`. | Détermine à quel moment transmettre le prompt par rapport à l’appel de la compétence. Valeur par défaut : `after`. |
+| `alias` | Alias déclaré dans le workflow. | Applique d’autres paramètres d’exécution à une étape d’agent. |
+| `needs` | Liste d’identifiants distincts d’étapes antérieures. | Omettez cette clé pour dépendre de l’étape précédente ou utilisez `[]` pour ne définir aucune dépendance. Les étapes de revue et d’approbation en lecture seule peuvent s’exécuter simultanément selon les règles de l’arbre de travail. |
+| `when` | Objet de condition. | Évalue les [propriétés de la carte ou une sortie antérieure](#selection-and-conditions). Omettez cette clé pour exécuter l’étape sans condition. |
+| `uses` | Nom du workflow. | Développe le workflow inclus en préfixant ses identifiants. Les inclusions peuvent s’imbriquer sur trois niveaux au maximum. Un appelant typé vérifie que l’étape sélectionnée pour fournir les sorties correspond au type de l’appelant. |
+| `each` | `cards`. | Exécute une étape ou une inclusion de premier niveau pour chaque récit utilisateur à l’état Draft renvoyé par une étape antérieure. Chaque carte enfant fait l’objet d’une exécution distincte. |
+| `gates` | Liste de clés du registre, d’entrées `target:<name>` ou d’entrées `command:<shell line>` définies par le projet. | Lance les validations après la réussite d’une étape exécutable. Pour une étape `gate`, fournit les commandes à exécuter avant celles de `with.gates`. |
+| `timeout-minutes` | Entier de 1 à 35791. | S’applique à chaque tentative d’exécution du processus de l’agent dans la CLI. Remplace la limite de durée de l’exécution. |
+| `retries` | Entier positif ou nul. | Nombre de tentatives supplémentaires de la CLI en cas de défaillance du processus. Omettez cette clé pour ne faire aucune nouvelle tentative et appliquer le routage par défaut en cas d’échec. La valeur explicite `0` applique le routage prévu après épuisement des tentatives. |
+| `state` | `Draft`, `Ready`, `In Progress`, `Review`, `Done` ou `none`. | Remplace la transition prévue sur le tableau pour ce type d’étape. La valeur `none` la désactive. Les valeurs `Ready` et `Done` s’appliquent en cas de réussite. |
+| `assign` | `me`, identifiant de connexion à l’outil de suivi, `none` ou `unassign`. | Remplace l’affectation du workflow pour cette étape. La configuration d’exécution peut remplacer ces deux affectations. |
+| `on-failed` | `stop` ou `continue`. | Forme abrégée de `escalate.failed` au premier niveau. Valeur par défaut : `stop`. |
+| `escalate` | Associe `failed`, `blocked`, `needs-decision` ou `exhausted` (boucles uniquement) à `stop`, à `continue` ou à un objet contenant `do` et une chaîne `comment`. | Selon le résultat, `stop` met l’exécution en échec ou en attente. La valeur `continue` enregistre le résultat et poursuit l’exécution. Un commentaire peut insérer le motif du résultat à l’aide de `{reason}`. |
+| `on-resume` | Objet contenant obligatoirement un motif `reason` non vide et l’identifiant `step` d’une étape antérieure. | Si l’échec est dû au motif indiqué, Pair actualise la tête de la PR à la reprise et relance l’exécution à partir de cette étape. |
+| `return` | Objet exigeant une étape antérieure `step`, une valeur `max` strictement positive et `on-max: escalate` ou `fail`. La clé facultative `unchanged` désigne une étape entre la cible et le point de retour. | Relance l’exécution à partir d’une étape antérieure un nombre limité de fois. La clé `unchanged` détecte une nouvelle exécution sans progression. |
+| `until`, `max`, `on-max`, `steps` | Clés réservées aux boucles. | Voir la [grammaire des boucles](#loop-grammar). |
+
+## Grammaire des boucles [#loop-grammar]
+
+Une boucle exige une table `steps` non vide d’étapes enfants, un nombre maximal d’itérations strictement positif et une règle à appliquer une fois cette limite atteinte. Les boucles ne peuvent pas être imbriquées.
+
+- **Format court.** La clé `until` désigne l’étape enfant dont le résultat `ok` termine la boucle. Déclarez `max` au même niveau, avec `on-max: escalate`, `on-max: fail` ou `escalate.exhausted`. La valeur `escalate` met l’exécution en attente et `fail` la met en échec. Pour un échec définitif, utilisez uniquement `on-max: fail` comme règle.
+- **Format conditionnel.** La clé `until` contient un objet qui exige `step`, `condition`, `max` et `on-max`. L’étape enfant désignée fournit le résultat observé. Chaque condition de la liste ordonnée contient `do: complete` ou `do: escalate`, ainsi que `when: { output, equals }` ou un `prompt` non vide. La clé `output` désigne un champ ou le `status` de cette étape enfant. La clé `equals` accepte une chaîne, un entier, un booléen ou la valeur nulle. Un prompt demande à l’agent configuré de rendre un verdict booléen. La première condition satisfaite l’emporte.
+- **Exécution.** Les identifiants des étapes enfants forment des chemins tels que `rounds/review`. Les sorties exposées proviennent de l’étape enfant observée. Si une boucle est en attente après avoir atteint sa limite, vous pouvez lui accorder des itérations supplémentaires avec `--more-rounds`.
+
+## Options par type d’étape [#kind-options]
+
+Toutes les options indiquées sont facultatives. Les niveaux de gravité sont `Critical`, `Major` et `Minor`, en respectant la casse indiquée. Les types d’agents acceptent les champs communs aux agents du [tableau des étapes](#step-keys).
+
+| Type d’étape | Option sous `with` | Type, valeur par défaut et signification |
+| --- | --- | --- |
+| `implement`, `plan-tasks`, `classify`, `brainstorm` | — | Aucune option propre à ces types. |
+| `generic` | Clés définies par la compétence | Table à clés libres transmise telle quelle à la compétence désignée. |
+| `review` | `classify` | Booléen, `true` par défaut. Exécute la classification intégrée. |
+| `review` | `publication` | `always` (par défaut), `first-and-approved` ou `never`. Détermine les revues à publier. |
+| `review` | `blocking` | Niveau de gravité. Seuil à partir duquel un problème signalé devient bloquant. Par défaut, le seuil minimal du modèle de revue s’applique. |
+| `review` | `provider` | Table de fournisseurs de fonctionnalités nommés selon le format des identifiants d’étape. |
+| `fix` | `severity` | Niveau de gravité minimal des problèmes à corriger. Valeur par défaut : `Minor`. Une liste `findings` explicite est prioritaire. |
+| `fix` | `findings` | Liste des identifiants des problèmes à corriger. |
+| `fix` | `gates` | Liste ordonnée des clés du registre Custom Gate Registry correspondant aux contrôles à exécuter avant le push. Vide par défaut. |
+| `fix` | `continue-on-gate-failure` | Booléen, `false` par défaut. Signale les contrôles en échec et poursuit le push habituel. |
+| `gate` | `gates` | Liste ordonnée de clés du registre, d’entrées `target:<name>` ou d’entrées `command:<shell line>`. |
+| `gate` | `checks` | Liste de valeurs choisies parmi `ci-green`, `head-unchanged`, `review-approved`, `prerequisites-done`, `base-current`. |
+| `gate` | `timeout-minutes` | Entier strictement positif, `30` par défaut. Délai d’attente de l’intégration continue pour `ci-green`. |
+| `approval` | `question` | Chaîne, `Approve this workflow to continue?` par défaut. |
+| `merge` | `method` | `squash` (par défaut), `merge` ou `rebase`. |
+| `refine-story` | `mode` | `interactive` (par défaut) ou `autonomous`. |
+| `refine-story` | `classify` | Booléen, `true` par défaut. Exécute la classification intégrée. |
+
+Les étapes `gate`, `approval` et `merge` s’exécutent sur l’hôte. Pour les contrats d’entrée et de sortie typés, consultez le [catalogue des types d’étapes](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-kinds.md).
+
+## Types d’étapes du projet [#project-kinds]
+
+Un fichier situé dans `.pair/adoption/tech/kinds/<name>.yaml` définit un type d’agent que vous pouvez indiquer sous `kind`.
+
+| Clé | Type et comportement |
+| --- | --- |
+| `version` | Obligatoire. Entier `1`. |
+| `name` | Obligatoire. Correspond au nom du fichier, suit le format des identifiants d’étape et se distingue des types fournis avec Pair et de `loop`. |
+| `skill` | Obligatoire. Nom de la compétence installée. |
+| `description` | Chaîne facultative. |
+| `inputs`, `outputs`, `with` | Objets de schéma facultatifs pour les champs d’entrée, les champs de résultat et les options du type d’étape. |
+| `escalations` | Table facultative contenant des consignes sous forme de chaînes pour `failed`, `blocked` ou `needs-decision`. |
+
+Pour ces objets de schéma, Pair prend en charge `type`, `description`, `const`, `enum`, `anyOf`, `pattern`, `required`, `properties`, `additionalProperties`, `propertyNames`, `minProperties`, `minimum`, `maximum` et `items`.
+
+Consultez la [référence du schéma canonique](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-schema.md) pour obtenir les définitions lisibles par machine.

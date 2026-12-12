@@ -15,13 +15,9 @@
     "---Configure---",
     "card-states",
     "classify-risk",
-    "quality-gates",
     "review-identity",
     "assess-security-cost-coupling",
     "---Deliver---",
-    "create-workflow",
-    "run-workflow-in-session",
-    "matt-pocock-flow",
     "deliver-a-card",
     "deliver-many-cards",
     "delivery-metrics"

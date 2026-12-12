@@ -1,0 +1,27 @@
+---
+title: Flujo de trabajo de entrega
+description: Cómo convertir una tarjeta Ready en una pull request aprobada en la revisión mediante un flujo de trabajo con pasos en YAML y cómo ejecutarlo en los tres modos.
+---
+
+El **flujo de trabajo de entrega** es el segundo flujo del [ciclo de vida](/docs/process-lifecycle), después del de [análisis y refinamiento](/docs/process-lifecycle/refinement-workflow). Convierte una [tarjeta](/docs/concepts/glossary#card) Ready en una pull request aprobada en la revisión y, opcionalmente, la integra sin depender de una única conversación larga. Se define en un archivo YAML en `.pair/adoption/tech/workflows/` y se ejecuta con `pair-cli run delivery --card <id>`.
+
+## Por qué existe [#why-it-exists]
+
+Si un mismo agente escribe el código, lo evalúa y lo integra, acaba calificando su propio trabajo. El flujo de trabajo reparte esas funciones para que cada evaluación se realice en un paso independiente. Guarda su estado en archivos para que las interrupciones no supongan perder trabajo.
+
+## Una secuencia flexible de pasos [#steps-not-a-fixed-cycle]
+
+- **Pasos**. El flujo de trabajo `delivery` incluido implementa la tarjeta, ejecuta un bucle de revisión (si la revisión bloquea el avance, se inicia una corrección, hasta un máximo de tres rondas) y luego realiza las comprobaciones, la aprobación y la integración. Si la política del repositorio exige una base actualizada, actualiza la rama de la PR y vuelve a revisar el nuevo commit antes de la aprobación. Consulta [Flujos de trabajo delivery y full](/docs/process-lifecycle/shipped-workflows).
+- **Estructura personalizada**. Copia un flujo de trabajo incluido, elimina o reordena pasos y selecciónalo por nombre. Consulta [Crear un flujo de trabajo](/docs/guides/create-workflow).
+- **Reanudación**. Un fallo o una decisión que requiera intervención humana detiene la ejecución. Reanúdala tras resolver la causa. El directorio de ejecución `.pair/working/runs/<run-id>/` conserva una copia fija del flujo de trabajo y el estado de cada paso. Así, tanto la sesión como `pair-cli run` reanudan la misma ejecución.
+- **Supervisor**. Un flujo de trabajo puede declarar un `supervisor` que diagnostique un paso bloqueado o fallido y vuelva a intentarlo, espere o consulte a una persona antes de escalar el problema. Consulta [Componentes básicos](/docs/process-lifecycle/shipped-workflows#building-blocks).
+
+## Según el modo [#per-mode]
+
+Se utilizan los mismos tres modos que en el [flujo de trabajo de refinamiento](/docs/process-lifecycle/refinement-workflow#per-mode). Consulta [Modos del ciclo de vida](/docs/process-lifecycle/lifecycle-modes#modes-by-assistant) para saber qué asistentes admiten cada uno.
+
+- **Asistido**. Prescindes del flujo de trabajo y ejecutas `/pair-process-implement` y `/pair-process-review` por tu cuenta, tarea por tarea.
+- **Supervisado**. Inicias el flujo para una tarjeta (`pair-cli run delivery --card <id>` o `/pair-workflow-run delivery --card <id>` en tu asistente). Se detiene cuando requiere tu intervención o cuando termina.
+- **Varias tarjetas**. `pair-cli run delivery --root <epic> --parallel 3` programa las tarjetas que cumplen los requisitos. Consulta [Entregar varias tarjetas](/docs/guides/deliver-many-cards).
+
+**A continuación** [Entregar una tarjeta](/docs/guides/deliver-a-card) paso a paso.

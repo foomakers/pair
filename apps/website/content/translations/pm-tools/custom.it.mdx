@@ -1,0 +1,50 @@
+---
+title: Aggiungere uno strumento di PM personalizzato
+description: Scopri come usare pair con uno strumento di PM o un host del codice ancora non supportato, quali requisiti deve soddisfare un adattatore e quali passaggi seguire, con un esempio minimo.
+---
+
+pair include adattatori per [GitHub Projects](/docs/pm-tools/github-projects), [Linear](/docs/pm-tools/linear), [Azure DevOps](/docs/pm-tools/azure-devops) e il [file system](/docs/pm-tools/filesystem). Per usare un altro strumento, dichiaralo nei file di adozione e, per eseguirvi i [flussi di lavoro](/docs/process-lifecycle/shipped-workflows), aggiungi un solo file per l’adattatore.
+
+## Requisiti di un adattatore [#what-an-adapter-must-provide]
+
+- **Mappatura degli stati**: associa gli stati della bacheca ai cinque macrostati canonici in `## State Mapping` ([Stati canonici](/docs/concepts/canonical-states), [Impostazioni di adozione](/docs/reference/adoption-settings#techway-of-workingmd)). Gli stati omessi vengono ignorati. La chiusura senza completamento non corrisponde mai a `Done`.
+- **Contratto di scrittura e lettura delle issue**: le skill creano e aggiornano le schede tramite `/pair-capability-write-issue`, poi le rileggono. Lo strumento deve offrire una CLI o un’API che permetta di creare, leggere, aggiornare e commentare le schede.
+- **Host del codice separato**: per un sistema di tracciamento che non ospita repository occorre dichiarare un `code-host` separato ([Host del codice e strumento di PM](/docs/concepts/code-host)).
+- **Adattatore per lo strumento di PM e l’host del codice**: i flussi di lavoro ([Flusso di lavoro di consegna](/docs/process-lifecycle/delivery-workflow)) comunicano con lo strumento tramite otto metodi, ossia `readCard`, `prHead`, `upsertComment`, `concludeCheck`, `setPrState`, `merge`, `closeAndCascade` e il metodo derivato `cardHash`. Altre primitive, come `assignCard` o `setBoardState`, sono facoltative. Se una funzionalità richiede un metodo mancante, l’operazione fallisce con un errore che indica il nome del metodo. Il contratto è definito nella [guida all’estensione degli adattatori](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/project-management-tool/host-adapter-extension-guide.md) della Knowledge Base.
+
+## Procedura [#steps]
+
+1. **Dichiara lo strumento** in `.pair/adoption/tech/way-of-working.md` e, se non ospita codice, indica il `code-host` in `## Git Workflow`.
+2. **Mappa gli stati** in `## State Mapping`.
+3. **Documenta lo strumento** in una guida `<id>-implementation.md` accanto a quelle incluse. Descrivi la configurazione della CLI e il funzionamento dell’autenticazione (l’adattatore non memorizza mai le credenziali).
+4. **Per i flussi di lavoro**, aggiungi `scripts/host/<id>.mjs` alla skill `pair-capability-workflow` con gli otto metodi e i test su una CLI simulata, quindi rigenera le copie speculari. Il file stesso registra l’adattatore. Per un sistema di tracciamento che non ospita codice, il riferimento concreto è il file `filesystem.mjs` incluso nel pacchetto. Implementa solo i metodi di PM (`hostsCode: false`), rifiuta tutti i metodi relativi alle pull request e convalida gli ID delle schede con `parseCardRef` prima di qualsiasi lettura.
+
+Anche se salti il passaggio 4, le skill continuano a funzionare grazie alla guida. L’esecuzione di un flusso di lavoro si interrompe con `host-unsupported`, indicando l’adattatore mancante, senza mai ripiegare su GitHub.
+
+## Esempio minimo [#minimal-example]
+
+```markdown
+- `pm-tool`: `acme-tracker`
+
+## Git Workflow
+
+- `code-host`: `github`
+
+## State Mapping
+
+| Board State | Macrostate  |
+| ----------- | ----------- |
+| Backlog     | Draft       |
+| Ready       | Ready       |
+| Doing       | In Progress |
+| In QA       | Review      |
+| Shipped     | Done        |
+```
+
+**Nel tuo assistente:** modifica il file come indicato sopra oppure esegui `/pair-capability-setup-pm`. **Con `/pair-assistant` (facoltativo, Claude Code):** chiedigli di impostare lo strumento di PM o la mappatura degli stati. Delegherà l’operazione a `/pair-capability-setup-pm` ([come scrive le modifiche](/docs/reference/pair-assistant#how-it-writes)).
+
+## Risorse correlate [#related]
+
+- [Stati canonici](/docs/concepts/canonical-states)
+- [Impostazioni di adozione](/docs/reference/adoption-settings)
+- [Panoramica degli strumenti di PM](/docs/pm-tools)

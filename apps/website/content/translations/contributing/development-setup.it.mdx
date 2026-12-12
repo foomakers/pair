@@ -1,0 +1,176 @@
+---
+title: Configurazione dell’ambiente di sviluppo
+description: Configura da zero l’ambiente di sviluppo di pair con i prerequisiti, l’installazione, i comandi di sviluppo, i test e i controlli di qualità.
+---
+
+Istruzioni passo dopo passo per avviare il monorepo di pair in locale.
+
+## Prerequisiti [#prerequisites]
+
+| Strumento | Versione | Installazione |
+|------|---------|---------|
+| **Node.js** | 20.19+ (consigliata la versione LTS) | [nodejs.org](https://nodejs.org) |
+| **pnpm** | 10.15.0+ | `npm install -g pnpm@10.15.0` |
+| **Git** | 2.x+ | [git-scm.com](https://git-scm.com) |
+
+## Clonazione e installazione [#clone-and-install]
+
+```bash
+git clone https://github.com/foomakers/pair.git
+cd pair
+pnpm install
+```
+
+`pnpm install` configura automaticamente anche gli hook Git di Husky.
+
+## Avvio del server di sviluppo [#running-the-dev-server]
+
+Usa `pnpm --filter` per eseguire comandi in un pacchetto specifico:
+
+```bash
+# Documentation site
+pnpm --filter @pair/website dev
+
+# CLI tool
+pnpm --filter @pair/pair-cli dev
+```
+
+## Esecuzione dei test [#running-tests]
+
+I test usano **Vitest** con l’orchestrazione di **Turborepo**:
+
+```bash
+# All tests across the monorepo
+pnpm test
+
+# Single package
+pnpm --filter @pair/pair-cli test
+pnpm --filter @pair/content-ops test
+
+# Single test by name
+pnpm vitest run -t "test name"
+
+# With coverage
+pnpm test:coverage
+
+# Playwright E2E tests (builds + starts Next.js)
+pnpm --filter @pair/website e2e
+
+# CLI smoke tests (e2e release process)
+pnpm smoke-tests
+```
+
+### Convenzioni per i test [#testing-conventions]
+
+- Preferisci **test double in memoria** ai mock (ad esempio `InMemoryFileSystemService` al posto di un mock di `fs`).
+- **Corrispondenza 1:1** tra moduli sorgente e file di test.
+- **Disciplina TDD**: RED (test che fallisce) → GREEN (implementazione minima) → REFACTOR.
+- **Accesso al file system tramite `FileSystemService`**: il codice di produzione legge e scrive tramite `FileSystemService` (`@pair/content-ops`), così nei test è possibile sostituirlo con il double in memoria. Un’importazione diretta di `fs` richiede una voce motivata in `docs/engineering/direct-fs-inventory.json`. `pnpm direct-fs:check` fallisce se una voce manca, è obsoleta o resta irrisolta.
+
+## Controllo di qualità [#quality-gate]
+
+Prima di ogni commit esegui sempre:
+
+```bash
+pnpm quality-gate
+```
+
+Il comando esegue nell’ordine: `ts:check`, `test`, `lint`, le fasi di integrazione ed e2e di pair-cli, `regression:replay`, `domain:check`, `test-names:check`, `format:check` (prettier + markdownlint, **modalità di sola verifica**), `dev-scripts:test`, `gate:composition`, `hygiene:check`, `direct-fs:check`, `smoke-modes:check`, `css:check`, `docs:staleness`, `evals --validate-only`, `skills:conformance`, `llms-index:check`, `dup:check`.
+
+Il controllo non formatta mai i file. Viene eseguito una volta prima della PR (`pnpm gate:pr`) e in CI, quando i commit esistono già. Un formattatore in modalità scrittura modificherebbe l’albero di lavoro senza intervenire sui contenuti verificati, aggiungendo solo modifiche indesiderate al diff successivo. Se `format:check` fallisce, esegui `pnpm format` e fai il commit del risultato.
+
+Il codice di uscita **2** anziché 1 indica un errore nel wrapper del formattatore (installazione difettosa, nessuna difformità di formattazione). Leggi l’output invece di eseguire `pnpm format`.
+
+**Correzione in due passaggi:** se `pnpm format` ha modificato `packages/knowledge-hub/dataset/**`, risincronizza le copie generate in `.claude/skills/**` e `.pair/knowledge/**` (`pnpm mirrors:regenerate`) nello stesso commit, altrimenti una verifica delle copie fallirà più avanti nello stesso controllo. La formattazione include la copia nel dataset ed esclude quella generata (`.claude/` e la directory `.pair/` alla radice non fanno parte del workspace). Le verifiche confrontano ogni copia generata con il RISULTATO della trasformazione effettiva di `pair-cli update`, mai direttamente con il sorgente del dataset, perché la trasformazione modifica i contenuti.
+
+`gate:composition` impedisce di reintrodurre nel controllo un passaggio in modalità scrittura (formattatore o correzione automatica di Oxlint). `pnpm mirrors:regenerate` rigenera le copie offline dal dataset dell’albero di lavoro. `pair-cli update` installa l’ultima Knowledge Base PUBBLICATA e non serve a correggere i disallineamenti locali.
+
+Vedi l’ADL [Il controllo prima del push esegue solo verifiche](https://github.com/foomakers/pair/blob/main/.pair/adoption/decision-log/2026-07-31-pre-push-gate-is-check-only.md).
+
+### Controlli sulla progettazione e sulle skill [#design-and-skill-guards]
+
+- **Progettazione del dominio (Oxlint)**: in tutto il repository, `typescript/no-extraneous-class` segnala come errore una classe con soli membri statici. Il plugin `pair-domain` (`tools/oxlint-config/domain-plugin.mjs`) vieta le proprietà facoltative, `null`/`undefined` nei tipi delle proprietà e le asserzioni di tipo sui tipi di dominio. `@pair/content-ops` lo attiva con `lint --pair-domain`. `pnpm domain:check` applica un controllo incrementale rispetto a `tools/oxlint-config/domain-baseline.json`: ogni nuova violazione fa fallire il controllo, quelle risolte vanno rimosse dall’elenco di riferimento e né questo elenco né quello delle eccezioni TypeScript preesistenti possono crescere.
+- **Valutazioni delle skill**: si verifica il comportamento eseguendo una skill con un modello, senza basarsi su asserzioni relative a singole frasi ([ADR-041](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-041-skill-evals-colocated-and-excluded-from-distribution.md)). Ogni suite si trova nel file `<skill>.eval.yaml` nella cartella della skill sotto `packages/knowledge-hub/dataset/.skills/` e non viene mai distribuita. `pnpm evals` esegue le suite con un modello reale. `--changed` limita l’esecuzione alle skill modificate, `--max-cost-usd` limita la spesa e `--validate-only` verifica le definizioni delle suite senza un modello. Il controllo di qualità usa quest’ultima opzione.
+- **Conformità delle skill**: `pnpm skills:conformance` verifica staticamente l’insieme delle skill: portabilità del frontmatter, lunghezza del nome e della descrizione, link relativi, profondità di `SKILL.md` e conteggi delle skill dichiarati nella KB.
+
+### Registro dei controlli [#gate-registry]
+
+Da `.pair/adoption/tech/way-of-working.md`:
+
+| Ordine | Controllo | Comando | Destinazione | Obbligatorio |
+|-------|------|---------|--------|----------|
+| 1 | Controllo dell’incremento | `pnpm gate:increment` | increment | Sì |
+| 2 | Controllo della PR | `pnpm gate:pr` (`quality-gate` completo) | pr | Sì |
+| 3 | Controllo della revisione | `pnpm gate:review` | review | Sì |
+| 4 | Controllo del rilascio | `pnpm gate:release` (smoke test + E2E con Playwright) | release | Sì |
+| 5 | Verifica del sigillo | `workflow.mjs seal-check` (workflow `fix-tdd` incluso) | seal | No |
+| 6 | Valutazioni locali delle skill | `pnpm evals --changed --max-cost-usd 10` | pr | Sì |
+
+## Hook Git (Husky) [#git-hooks-husky]
+
+Husky è configurato per eseguire automaticamente i controlli:
+
+- **Pre-commit**: differenziale. Esegue `pnpm ts:check` se i file nell’area di staging includono codice o JSON e `pnpm docs:staleness` se includono Markdown, `.claude/` o `packages/knowledge-hub/`.
+- **Pre-push**: `pnpm gate:push` esegue `ts:check`, test e lint sui pacchetti modificati rispetto al branch upstream (o a `origin/main`), oltre a `css:check`. Il `quality-gate` completo viene eseguito prima della PR e in CI.
+
+### Risoluzione dei problemi degli hook [#troubleshooting-hooks]
+
+| Problema | Soluzione |
+|---------|----------|
+| Gli hook non partono | Esegui `pnpm install` dopo la clonazione. Verifica che `.husky/` esista. |
+| Errori di autorizzazione | `chmod +x .husky/*` |
+| Pre-commit fallito | Per il debug, esegui manualmente il comando dell’hook (`pnpm ts:check` o `pnpm docs:staleness`). |
+| `quality-gate` fallisce sulla formattazione | Esegui `pnpm format`, fai il commit del risultato e ripeti il controllo, che non formatta mai i file per te. |
+| Una verifica delle copie fallisce | Esegui `pnpm mirrors:regenerate` e fai il commit dei file rigenerati. Non modificare mai una copia a mano. |
+
+## Comandi comuni [#common-commands]
+
+```bash
+pnpm install              # Install all dependencies
+pnpm quality-gate         # Full quality check (never writes - formatting is checked only)
+pnpm format               # Apply formatting (prettier + markdownlint, write mode)
+pnpm format:check         # Check formatting only - what the gate runs
+pnpm mirrors:regenerate   # Realign the generated mirrors with the LOCAL dataset (offline)
+pnpm build                # Build all packages
+pnpm test                 # Run all tests
+pnpm lint                 # Lint all packages
+pnpm lint:fix             # Auto-fix linting issues
+pnpm ts:check             # Type-check all TypeScript
+pnpm prettier:check       # Check formatting (prettier only)
+pnpm prettier:fix         # Auto-format code (prettier only)
+pnpm mdlint:check         # Check markdown only (markdownlint)
+pnpm domain:check         # Domain design ratchet (Oxlint pair-domain rules vs baseline)
+pnpm direct-fs:check      # Direct fs imports vs docs/engineering/direct-fs-inventory.json
+pnpm evals                # Run skill evals with a real model (--validate-only: no model)
+pnpm clean                # Clean build artifacts and caches
+```
+
+## Gestione delle dipendenze [#dependency-management]
+
+Le versioni delle dipendenze condivise sono gestite tramite il **catalogo pnpm** in `pnpm-workspace.yaml`:
+
+```bash
+pnpm sync-deps            # Update all dependencies recursively
+pnpm deps:outdated        # Show outdated packages
+pnpm catalog:update       # Update pnpm catalog
+pnpm catalog:check        # Show catalog contents
+```
+
+Quando aggiungi una nuova dipendenza condivisa, inseriscila prima nel catalogo.
+
+## Changeset [#changesets]
+
+Usiamo `@changesets/cli` per gestire le versioni. Ogni PR include un changeset (o l’etichetta `no-changeset`):
+
+```bash
+pnpm exec changeset add
+```
+
+Seleziona i pacchetti interessati e il tipo di incremento della versione (patch/minor/major). Assegna al file il nome `.changeset/<story-id>.md` e riprendi la descrizione della PR. Per creare le release usa `pnpm release <pre|rc|final>`.
+
+Per il workflow completo consulta [Processo di rilascio](/docs/contributing/release-process).
+
+## Note sulle piattaforme [#platform-notes]
+
+- **macOS / Linux**: supporto completo. Tutti i comandi funzionano come descritto.
+- **Windows**: usa WSL2 o Git Bash. In ambiente Windows nativo possono verificarsi problemi con i collegamenti simbolici (in tal caso la distribuzione delle skill passa alla modalità copia).

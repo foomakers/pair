@@ -1,0 +1,45 @@
+---
+title: Refinement
+description: Porta una user story da Draft a Ready, svolgi il colloquio di allineamento con grill, esegui il refinement, pianifica le attività e leggi le ipotesi e le domande aperte che rimangono sulla scheda.
+---
+
+**Obiettivo:** portare una user story da Draft a Ready, definendo criteri di accettazione, analisi, classificazione, stima delle dimensioni e attività. Circa 30 minuti. È il secondo passaggio del [flusso di lavoro di analisi e refinement](/docs/process-lifecycle/refinement-workflow). La user story può provenire dal [brainstorming](/docs/tutorials/brainstorming).
+
+## 1. Esegui il refinement [#1-refine]
+
+```text
+/pair-process-refine-story #88
+```
+
+**Fase 0, allineamento.** `/pair-capability-grill` ti pone una domanda alla volta (obiettivo, casi limite, dipendenze, rischi). Nessuna sezione viene scritta finché tu e l'IA non raggiungete un accordo. Questo passaggio è vincolante.
+
+La skill scrive quindi i criteri di accettazione in formato Given-When-Then e l'analisi tecnica, assegna una [classificazione](/docs/reference/quality-model) e una stima delle dimensioni e fa avanzare la scheda verso lo stato Ready. Per i dettagli, consulta [Iterazione](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
+
+**Con pair-cli:** `pair-cli run refinement --card 88` esegue il refinement, la classificazione e la pianificazione delle attività in un unico flusso di lavoro. Quando la scheda raggiunge lo stato Ready, prosegui con il [passaggio 3](#3-read-assumptions-and-open-questions).
+
+## 2. Pianifica le attività [#2-plan-tasks]
+
+```text
+/pair-process-plan-tasks #88
+```
+
+Aggiunge alla scheda una checklist delle attività, un grafo delle dipendenze e una tabella di copertura dei criteri di accettazione (AC). La scheda è ora nello stato `Ready` ([stati canonici](/docs/concepts/canonical-states)).
+
+## 3. Leggi le ipotesi e le domande aperte [#3-read-assumptions-and-open-questions]
+
+Due sezioni della scheda documentano ciò che non è stato possibile definire durante il colloquio:
+
+- **Ipotesi**: una domanda, la risposta scelta dall'IA e ciò che potrebbe invalidarla. Passale rapidamente in rassegna e respingi quelle che non condividi.
+- **Domande aperte**: questioni ancora irrisolte. Risolvi o accetta ciascuna di esse prima della consegna.
+
+Se il flusso di lavoro si ferma in attesa di una decisione sul prodotto, rispondi sulla scheda ed esegui di nuovo lo stesso comando.
+
+## 4. Verifica il flusso pianificato [#4-check-the-planned-flow]
+
+Quando un criterio di accettazione approvato prevede una decisione che ne modifica l'esito, il refinement registra sulla scheda una sezione `## Planned Flow`. La sezione contiene un diagramma inizialmente compresso, con un riepilogo che indica il criterio. Il diagramma mostra la decisione e l'esito previsto per ciascun ramo. I criteri che non prevedono decisioni rimangono in forma discorsiva e, se tutti i criteri sono lineari, la sezione viene omessa.
+
+Verifica che ogni ramo indichi l'esito che ti aspetti. In caso di modifiche successive, la scheda conserva il piano integralmente, salvo che tu riveda i criteri da cui dipende. Durante la consegna viene inserito nella pull request un link al piano e, in fase di revisione, il piano viene confrontato con il flusso implementato ([cosa contiene la PR per chi esegue la revisione](/docs/concepts/pr-state-flow#what-the-pr-carries-for-the-reviewer)).
+
+## Cosa hai ottenuto [#what-you-have]
+
+Una user story nello stato Ready. Prosegui con lo [sviluppo automatizzato](/docs/tutorials/automated-development) oppure esegui manualmente `/pair-process-implement` ([Esecuzione](/docs/process-lifecycle/phases/execution)).

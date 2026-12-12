@@ -1,0 +1,35 @@
+---
+title: Clasificar historias y usar etiquetas de riesgo
+description: Clasifica una historia, proyecta el resultado en etiquetas de riesgo y deja que los niveles determinen el rigor de los controles y la revisión.
+---
+
+**Objetivo**: asignar un nivel de riesgo a cada historia y PR y saber qué implica.
+
+## Requisitos previos [#prerequisites]
+
+- Refinamiento de la historia completado
+- Proyección de etiquetas declarada (opcional)
+
+## Pasos [#steps]
+
+1. **Declara la familia de etiquetas**
+   - En el asistente, agrega `risk` en `## Tag Projection` de `tech/risk-matrix.md`. La primera vez que se ejecuta, `/pair-capability-classify` se ofrece a hacerlo.
+   - Con `/pair-assistant` (opcional, Claude Code), indica «activa las etiquetas de riesgo».
+2. **Clasifica durante el refinamiento**
+   - En el asistente, ejecuta `/pair-process-refine-story`. Este comando llama a `/pair-capability-classify` y escribe la matriz en la tarjeta.
+3. **Ajusta la matriz (opcional)**
+   - En el asistente, agrega una tabla de criticidad o reglas de excepción en `risk-matrix.md`.
+   - Con `/pair-assistant` (opcional, Claude Code), primero se muestra el diff y luego se guardan los cambios.
+4. **Deja que el nivel se propague**
+   - `publish-pr` copia la etiqueta a la PR. El control ejecuta las comprobaciones del nivel correspondiente. La revisión puede elevar el nivel, pero nunca reducirlo.
+
+## Verificación [#verify]
+
+- La historia y su PR tienen una etiqueta `risk:*`.
+- A las PR sin etiqueta se les aplica el nivel más estricto.
+
+## Recursos relacionados [#related]
+
+- [Modelo de calidad](/docs/reference/quality-model)
+- [Controles basados en etiquetas](/docs/concepts/tag-driven-gates)
+- [Ejecución](/docs/process-lifecycle/phases/execution)

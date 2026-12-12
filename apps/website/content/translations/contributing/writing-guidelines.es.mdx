@@ -1,0 +1,180 @@
+---
+title: Redacción de directrices
+description: Cómo añadir contenido a la base de conocimientos, estructurar las directrices, usar plantillas y referencias cruzadas y validar los cambios.
+---
+
+La base de conocimientos de pair reúne una selección de directrices, plantillas, guías prácticas y recursos que los asistentes de IA usan para comprender tu proyecto. Esta guía explica cómo aportar contenido nuevo a la base de conocimientos.
+
+## Estructura general de la base de conocimientos [#kb-structure-overview]
+
+El conjunto de datos de la base de conocimientos se encuentra en `packages/knowledge-hub/dataset/.pair/` y tiene dos áreas de primer nivel:
+
+```text
+.pair/
+├── adoption/                  # Project-specific decisions
+│   ├── product/               # PRD, subdomains, bounded contexts
+│   └── tech/                  # Architecture, tech stack, way of working
+│       └── adr/               # Architecture Decision Records
+│
+└── knowledge/                 # Universal content (from KB)
+    ├── guidelines/            # Category-organized guidelines
+    ├── how-to/                # Step-by-step task guides
+    ├── assets/                # Templates, checklists
+    ├── skills-guide.md        # Full skills catalog
+    └── way-of-working.md      # Default way of working template
+```
+
+Los archivos de **adopción** contienen decisiones específicas de un proyecto (generadas mediante el flujo de trabajo de pair). Los archivos de **conocimiento** contienen información universal que comparten todos los proyectos.
+
+Cuando contribuyes a la base de conocimientos, trabajas en el área de **conocimiento**.
+
+## Categorías de directrices [#guideline-categories]
+
+Las directrices se organizan por dominio en `knowledge/guidelines/`:
+
+```text
+knowledge/guidelines/
+├── README.md                      # Guidelines overview
+├── architecture/                  # Architecture patterns
+├── code-design/                   # Code design principles
+├── collaboration/                 # Process, templates, PM
+│   └── templates/                 # Commit, PR, story templates
+├── infrastructure/                # CI/CD, deployment
+├── observability/                 # Monitoring, logging
+├── quality-assurance/             # Quality gates, metrics
+├── technical-standards/           # Coding standards
+├── testing/                       # Testing strategy
+└── user-experience/               # UX guidelines
+```
+
+## Cómo añadir un archivo de directrices [#adding-a-new-guideline-file]
+
+### 1. Elige la categoría [#1-choose-the-category]
+
+Elige el directorio de la categoría más adecuada. Si ninguna categoría existente encaja, evalúa si se justifica crear una nueva (da preferencia a ampliar las existentes).
+
+### 2. Crea el archivo [#2-create-the-file]
+
+```bash
+# Example: adding a new guideline to code-design
+touch packages/knowledge-hub/dataset/.pair/knowledge/guidelines/code-design/new-guideline.md
+```
+
+### 3. Redacta el contenido [#3-write-the-content]
+
+Sigue esta estructura:
+
+```markdown
+# Guideline Title
+
+Brief description of what this guideline covers and why it matters.
+
+## Principles
+
+- Key principle 1
+- Key principle 2
+
+## Guidelines
+
+### Specific Topic
+
+Detailed guidance with examples...
+
+## References
+
+- Links to related guidelines or external resources
+```
+
+Convenciones principales:
+
+- **Nivel de encabezado**: empieza con `# H1` para el título de la directriz.
+- **Aplicación práctica**: redacta las directrices como instrucciones que se puedan poner en práctica y evita los principios abstractos.
+- **Ejemplos**: incluye ejemplos de código cuando corresponda.
+- **Referencias cruzadas**: usa rutas relativas para enlazar archivos relacionados dentro de `.pair/`.
+
+### 4. Actualiza el README de la categoría [#4-update-the-category-readme]
+
+Si la categoría tiene un archivo `README.md`, añade tu directriz a la lista de archivos.
+
+## Uso de plantillas [#working-with-templates]
+
+Las plantillas se encuentran en `knowledge/guidelines/collaboration/templates/`:
+
+| Plantilla | Propósito |
+|----------|---------|
+| `commit-template.md` | Formato del mensaje de commit |
+| `pr-template.md` | Estructura de la descripción de una solicitud de incorporación de cambios |
+| `user-story-template.md` | Formato de historia de usuario |
+| `epic-template.md` | Formato de épica |
+| `initiative-template.md` | Formato de iniciativa |
+| `task-template.md` | Formato de tarea |
+| `adr-template.md` | Registro de una decisión de arquitectura |
+| `adl-template.md` | Entrada del historial de decisiones de arquitectura |
+| `ddr-template.md` | Registro de una decisión de dominio |
+| `analysis-log-template.md` | Entrada del registro de análisis (categoría `Analysis`, comparte `decision-log/` con el ADL) |
+| `code-review-template.md` | Lista de comprobación para la revisión de código |
+
+Cuando añadas una plantilla, colócala en el directorio `templates/` y documenta su propósito y uso.
+
+## Convenciones para las referencias cruzadas [#cross-referencing-conventions]
+
+En los archivos de `.pair/`, usa **rutas relativas**:
+
+```markdown
+<!-- Good: relative path within .pair/ -->
+See [architecture guidelines](../architecture/README.md).
+See [commit template](collaboration/templates/commit-template.md).
+
+<!-- Bad: absolute or external paths -->
+See [architecture guidelines](/packages/knowledge-hub/dataset/.pair/...).
+```
+
+Las referencias cruzadas ayudan a los agentes de IA a navegar entre directrices relacionadas sin duplicar contenido.
+
+## Guías prácticas [#how-to-guides]
+
+Los archivos de las guías prácticas se encuentran en `knowledge/how-to/` y se numeran para indicar su orden:
+
+```text
+knowledge/how-to/
+├── 01-how-to-create-PRD.md
+├── 02-how-to-complete-bootstrap-checklist.md
+├── 03-how-to-create-and-prioritize-initiatives.md
+├── ...
+└── 11-how-to-code-review.md
+```
+
+Cada guía práctica corresponde a una fase del ciclo de vida del desarrollo y hace referencia a una o varias habilidades.
+
+## Validación [#validation]
+
+Antes de enviar cambios en la base de conocimientos, ejecuta el control de calidad:
+
+```bash
+pnpm quality-gate
+```
+
+Este control incluye **markdownlint**, que comprueba el formato Markdown, la estructura de los encabezados y la sintaxis de los enlaces.
+
+Para realizar una validación específica:
+
+```bash
+# Markdown lint only
+pnpm mdlint:fix
+
+# Build the website to verify content renders
+pnpm --filter @pair/website build
+```
+
+## Buenas prácticas [#best-practices]
+
+- **Evita duplicaciones**: si el contenido ya existe en otro lugar, enlázalo en lugar de copiarlo.
+- **Adopción y conocimiento**: nunca incluyas decisiones específicas de un proyecto en el área de conocimiento. Su lugar es `adoption/`.
+- **Marco Diataxis**: las directrices siguen el tipo «explicación» y las guías prácticas, el tipo «guía práctica».
+- **Sé breve**: los agentes de IA tienen límites de contexto. Prioriza el contenido conciso y práctico frente a las explicaciones extensas.
+- **Haz una prueba con una IA**: después de añadir contenido, pide a tu asistente de IA que lo use. ¿Encuentra el archivo adecuado? ¿Sigue correctamente las indicaciones?
+
+## Recursos [#resources]
+
+- [Referencia de la estructura de la base de conocimientos](/docs/reference/kb-structure): documentación completa del directorio `.pair/`.
+- [Catálogo de directrices](/docs/reference/guidelines-catalog): consulta todas las directrices existentes.

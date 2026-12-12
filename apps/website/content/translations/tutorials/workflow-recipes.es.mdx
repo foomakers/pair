@@ -1,0 +1,104 @@
+---
+title: Crea flujos de trabajo para el desarrollo diario
+description: Define un flujo de trabajo, combina distintos agentes de programación y modelos en una misma ejecución y verifica una versión candidata.
+---
+
+Crea tres flujos de trabajo siguiendo el mismo patrón. Elige el resultado que buscas, define los pasos, añade una configuración de ejecución y revisa la vista previa antes de iniciar el flujo. Usa una tarjeta de prueba y comprueba que tu proyecto tenga las habilidades y los controles de calidad necesarios. Sustituye los identificadores de las tarjetas de ejemplo por los de tu herramienta de seguimiento.
+
+## Prepara una historia antes de empezar el desarrollo [#prepare-a-story-before-development]
+
+Pide a `/pair-capability-workflow` que cree un flujo de trabajo llamado `prepare-story` que seleccione las historias en estado Draft y ejecute el flujo `refinement` incluido en Pair. Mantén la entrega en un flujo aparte. Esta es una posible definición.
+
+```yaml
+version: 1
+name: prepare-story
+select: { filter: { status: [Draft] } }
+aliases:
+  build: {}
+  judge: {}
+steps:
+  prepare:
+    kind: generic
+    uses: refinement
+```
+
+Guarda la definición en `.pair/adoption/tech/workflows/prepare-story.yaml`, valídala y consulta la vista previa.
+
+```bash
+pair-cli workflow validate prepare-story
+pair-cli run prepare-story --card 123 --dry-run
+```
+
+La vista previa desglosa los pasos de refinamiento, clasificación y planificación de tareas. En una ejecución real, la historia pasa a Ready cuando se reúnen las evidencias necesarias. Si hace falta tomar una decisión de producto, la ejecución queda en pausa. Para hacer una entrevista en directo, parte del [refinamiento guiado](/docs/workflows/examples#refine-a-story-with-a-live-interview) y ábrelo con `/pair-workflow-run` en tu asistente.
+
+## Crea una PR con Codex y revísala con Claude [#build-a-pr-with-codex-and-review-it-with-claude]
+
+Guarda el flujo de trabajo en `.pair/adoption/tech/workflows/cross-agent-pr.yaml`. Una misma ejecución abre y actualiza la PR. Codex implementa los cambios y hace las correcciones. Claude revisa los cambios con un contexto nuevo. El entorno de ejecución comprueba el último commit de la rama resultante y solicita aprobación antes de la fusión manual.
+
+```yaml
+version: 1
+name: cross-agent-pr
+select: { filter: { status: [Ready] } }
+aliases:
+  build: {}
+  judge: {}
+steps:
+  implement:
+    kind: implement
+    alias: build
+    gates: [target:increment]
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  rounds:
+    kind: loop
+    until: review
+    max: 3
+    escalate: { exhausted: stop }
+    steps:
+      review:
+        kind: review
+        alias: judge
+        context: fresh
+        escalate: { failed: continue, blocked: stop, needs-decision: stop }
+      fix:
+        kind: fix
+        alias: build
+        when: { output: rounds/review.verdict, is: [changes-requested] }
+        escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  checks:
+    kind: gate
+    with:
+      gates: [target:pr]
+      checks: [ci-green, head-unchanged]
+  approve:
+    kind: approval
+    with: { question: Is this PR ready for a manual merge? }
+    escalate: { failed: stop, needs-decision: stop }
+```
+
+Guarda esta configuración de ejecución en `.pair/adoption/tech/configurations/cross-agent-team.yaml`. Indica los identificadores de los modelos disponibles en tus cuentas e instala las habilidades correspondientes a ambos motores. La configuración específica de `rounds/fix` selecciona un modelo de Codex distinto del que se usa en el paso de implementación.
+
+```yaml
+version: 1
+name: cross-agent-team
+defaults: { engine: codex, model: gpt-6.1-terra, effort: medium }
+aliases:
+  judge: { engine: claude, model: claude-opus-5-5, effort: high }
+steps:
+  rounds/fix: { engine: codex, model: gpt-6.2-sol, effort: high }
+telemetry: true
+```
+
+```bash
+pair-cli run cross-agent-pr --card 124 --config cross-agent-team --dry-run
+pair-cli run cross-agent-pr --card 124 --config cross-agent-team
+```
+
+La vista previa debería mostrar Codex para `implement`, Claude para `rounds/review` y la configuración de Codex con mayor nivel de esfuerzo para `rounds/fix`. En la ejecución real, el resultado del bucle y las evidencias de los controles determinan si se puede solicitar aprobación. Cambiar de motor por sí solo no garantiza una buena revisión. Mantén el contexto nuevo para la revisión y las comprobaciones del último commit de la rama. Usa la CLI para ejecutar todo el flujo que combina ambos motores. Una [sesión con un agente de programación](/docs/guides/run-workflow-in-session) puede quedar en pausa si el siguiente paso requiere otro motor.
+
+## Ejecuta por separado las comprobaciones previas al lanzamiento [#run-release-checks-separately]
+
+Para ejecutar pruebas de humo y de extremo a extremo en la tarjeta de una versión candidata, configura un objetivo `release` en el [registro de controles de calidad](/docs/guides/quality-gates#2-declare-commands-and-targets). A continuación, parte del [ejemplo de comprobaciones previas al lanzamiento](/docs/workflows/examples#run-release-checks-without-publishing) y pide a la habilidad de creación de flujos que añada las comprobaciones que realiza tu equipo en esa fase. Consulta la vista previa, ejecuta el flujo en el árbol de trabajo de la tarjeta correspondiente y revisa la salida de los controles. La integración continua del proceso de lanzamiento verifica por separado el artefacto empaquetado.
+
+## Compara las ejecuciones [#compare-the-runs]
+
+Registra la telemetría de tarjetas equivalentes y cambia un solo parámetro cada vez. Compara las rondas de revisión, los resultados de los controles y el tiempo empleado antes de decidir si compensa el coste de usar otro modelo para la revisión. La [guía de telemetría](/docs/workflows/telemetry#optimize-a-configuration) explica cómo medirlo con `/pair-capability-analyze-workflow-runs`.

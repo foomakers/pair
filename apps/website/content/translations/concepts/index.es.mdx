@@ -1,0 +1,37 @@
+---
+title: Conceptos
+description: Funcionamiento interno de pair, base de conocimientos, habilidades, archivos de adopción, estados de los elementos de trabajo, niveles de calidad, flujo de las PR, reglas locales de cada paquete, integración de agentes y llms.txt, con un glosario.
+---
+
+Estas páginas explican **cómo funciona pair**. Consúltalas para comprender el funcionamiento. Encontrarás los pasos en las [guías](/docs/guides) y el flujo en el [ciclo de vida del proceso](/docs/process-lifecycle). Cada página termina con un enlace «Siguiente» para que puedas leer toda la sección en orden.
+
+## Fundamentos [#core]
+
+Empieza aquí si es tu primera vez con pair.
+
+1. **[SDLC asistido por IA](/docs/concepts/ai-assisted-sdlc)**: el problema que resuelve pair y cómo el contexto estructurado transforma la colaboración con la IA de principio a fin.
+2. **[Base de conocimientos](/docs/concepts/knowledge-base)**: los documentos instalados en `.pair/` que proporcionan contexto persistente al asistente.
+3. **[Habilidades](/docs/concepts/skills)**: las acciones que se apoyan en esa base, expresadas como instrucciones estructuradas que el asistente descubre y ejecuta.
+4. **[Archivos de adopción](/docs/concepts/adoption-files)**: las decisiones del proyecto, documentadas para que se mantengan coherentes.
+
+## Trabajo y estado [#work-and-state]
+
+- **[Estados canónicos](/docs/concepts/canonical-states)**: cómo interpretan las habilidades el estado de los elementos de trabajo independientemente de la terminología del tablero.
+- **[Definición de Ready y Done](/docs/concepts/definition-of-ready-and-done)**: los criterios para que una tarjeta pase a Ready y una historia a Done.
+- **[Plataforma de alojamiento de código y herramienta de gestión de proyectos](/docs/concepts/code-host)**: por qué las tarjetas y las solicitudes de incorporación de cambios (PR) pueden estar en herramientas distintas y cómo pair dirige las operaciones a cada una.
+
+## Calidad y revisión [#quality-and-review]
+
+- **[Controles de calidad según las etiquetas](/docs/concepts/tag-driven-gates)**: el nivel de riesgo, la etiqueta que lo representa y la matriz de controles que se ajusta a ese nivel.
+- **[Flujo de estados de una PR](/docs/concepts/pr-state-flow)**: los tres estados de una PR, las comprobaciones obligatorias y por qué una etiqueta refleja el estado sin determinarlo.
+- **[Identidad de revisión](/docs/concepts/review-identity)**: cómo ejecutar revisiones con una identidad específica y aplicar la aprobación automática ligera.
+
+## Herramientas [#tooling]
+
+- **[Adopción local por paquete](/docs/concepts/package-local-adoption)**: reglas que se guardan junto al código en un monorepo y se cargan según el ámbito.
+- **[Integración de agentes](/docs/concepts/agent-integration)**: el patrón de puente que conecta cualquier herramienta de programación con IA a una única fuente de referencia.
+- **[llms.txt](/docs/concepts/llms-txt)**: el estándar que usa pair para que los asistentes puedan consultar la documentación y el contexto del proyecto.
+
+## Glosario [#glossary]
+
+- **[Glosario](/docs/concepts/glossary)**: una definición para cada término, como tarjeta, macroestado, nivel, harness, motor, sello y traspaso.

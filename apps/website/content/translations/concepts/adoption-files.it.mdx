@@ -1,0 +1,211 @@
+---
+title: File di adozione
+description: Come i file di adozione registrano le decisioni specifiche del progetto e aiutano gli assistenti IA a rispettare gli standard del team.
+---
+
+I file di adozione raccolgono in `.pair/adoption/` le decisioni specifiche del progetto. Indicano agli assistenti IA le scelte del team in merito allo stack tecnologico, al modello architetturale, al metodo di lavoro e ai requisiti di prodotto che definiscono il progetto.
+
+La [Knowledge Base](/docs/concepts/knowledge-base) fornisce linee guida generali e guide ai processi, mentre i file di adozione definiscono i **vincoli**. Insieme fanno sì che l’IA generi codice conforme sia alle migliori pratiche del settore sia alle decisioni specifiche del team.
+
+## Struttura [#structure]
+
+```text
+.pair/adoption/
+  product/                      # Product decisions
+    PRD.md                      # Product Requirements Document
+    context-map.md              # Domain glossary, entities, common rules (optional)
+    subdomain/                  # Domain-Driven Design subdomains
+      <slug>.md                 # Subdomain catalog entry
+      <slug>.context.md         # Lazy per-subdomain context split (optional)
+
+  tech/                         # Technical decisions
+    architecture.md             # Architecture pattern and style
+    tech-stack.md               # Languages, frameworks, libraries
+    infrastructure.md           # Hosting, CI/CD, deployment
+    way-of-working.md           # Process, methodology, quality gates
+    ux-ui.md                    # Design system, component library
+    automation.md               # Unattended-automation policy (optional)
+    risk-matrix.md              # Project delta to the quality model (optional)
+    adr/                        # Architectural Decision Records
+```
+
+## Cosa registra ciascun file [#what-each-file-records]
+
+### architecture.md [#architecturemd]
+
+Documenta il modello architetturale, lo stile delle API e l’approccio all’archiviazione dei dati scelti per il progetto.
+
+```text
+- Monolith with REST API
+- SQLite for data storage
+- All components self-hosted
+```
+
+### tech-stack.md [#tech-stackmd]
+
+Elenca tutte le tecnologie approvate con le versioni esatte.
+
+```text
+- TypeScript v5.x
+- React ^19.0.0
+- Vitest v3.x for testing
+- pnpm v10 for package management
+```
+
+Quando genera codice, l’IA usa solo le librerie elencate qui. Durante la revisione del codice segnala le dipendenze assenti dall’elenco.
+
+### way-of-working.md [#way-of-workingmd]
+
+Definisce il processo di sviluppo.
+
+```text
+- Kanban workflow
+- Feature branches with squash merges
+- Quality gate: pnpm quality-gate
+- Code review required before merge
+```
+
+Può contenere anche la sezione facoltativa `## State Mapping`, necessaria solo se i nomi delle colonne della bacheca differiscono dagli [stati canonici](/docs/concepts/canonical-states) di pair. Per impostazione predefinita la sezione viene omessa.
+
+### PRD.md [#prdmd]
+
+Il documento dei requisiti di prodotto (Product Requirements Document) è il riferimento ufficiale per le finalità del progetto, i destinatari e le priorità delle funzionalità (P0/P1/P2).
+
+### context-map.md [#context-mapmd]
+
+È un modello di dominio facoltativo e in continua evoluzione, composto da un dispatcher, un indice dei sottodomini e un nucleo comune (glossario, entità, regole comuni e invarianti). A differenza degli altri file di adozione, non viene predisposto durante il bootstrap. La prima volta che una sessione di brainstorming o di affinamento precisa un termine di dominio, il file viene creato e aggiornato nella sessione stessa, secondo la [guida alla manutenzione della mappa del contesto](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/architecture/design-patterns/context-map-maintenance.md). Non esiste una skill dedicata. È un semplice passaggio integrato nelle skill che già intervengono sull’ambito del dominio.
+
+Per un esempio concreto, consulta la mappa di Pair. Il framework stesso usa questo documento per registrare i propri termini canonici (macrostato, matrice dei rischi, DDR, checkpoint, area di lavoro, marketplace…). La trovi in [`.pair/adoption/product/context-map.md`](https://github.com/foomakers/pair/blob/main/.pair/adoption/product/context-map.md).
+
+```text
+- Subdomain Index: which subdomains have their own context file, classification, Volatility (mirrored from the subdomain catalog)
+- Glossary: ubiquitous language, one row per term
+- Entities: domain entities and aggregates
+- Common Rules and Invariants: domain-wide business rules
+```
+
+L’unità di riferimento è il **sottodominio**, senza una tassonomia separata dei “domini”. Solo quando il contesto di un sottodominio occupa troppo spazio nella mappa, la sessione propone di spostarlo in un file adiacente `subdomain/<slug>.context.md` e procede solo con la tua approvazione. La mappa conserva la voce nell’indice e le regole valide per tutto il dominio. Tutto ciò che riguarda il singolo sottodominio (glossario, entità) passa nel file adiacente.
+
+Se il file non esiste, gli assistenti IA saltano del tutto la verifica del dominio. È la situazione prevista per la maggior parte dei progetti e non costituisce un errore.
+
+### automation.md [#automationmd]
+
+Facoltativo. `tech/automation.md` contiene `## Publish-PR Hooks` (comandi shell da eseguire prima e dopo la pubblicazione delle PR) e `## Harness` (motori supportati, sezione scritta da `/pair-capability-setup-harness`). Ogni sezione è facoltativa. Se manca, si applica il comportamento predefinito. Il percorso di una scheda è definito da un workflow YAML in `.pair/adoption/tech/workflows/`. Vedi [Workflow di consegna](/docs/process-lifecycle/delivery-workflow).
+
+### risk-matrix.md [#risk-matrixmd]
+
+Anche `tech/risk-matrix.md` segue lo stesso schema dei file di adozione facoltativi. Registra le **differenze del progetto rispetto al modello di qualità**, i tag di classificazione da applicare alle schede (`## Tag Projection`), una tabella di criticità (servizio/dominio → High/Medium/Low) e le personalizzazioni delle soglie e dei revisori. Se il file manca del tutto, si applicano i valori predefiniti della KB e non viene generato alcun tag. Non si verifica alcun errore.
+
+Il file non condiziona l’esecuzione delle automazioni. Un’etichetta di rischio esiste solo se la genera Tag Projection. Vedi [Modello di qualità e personalizzazioni del progetto](/docs/reference/quality-model#project-overrides-techrisk-matrixmd).
+
+## Come si creano [#how-they-get-created]
+
+Non devi scrivere a mano i file di adozione, salvo l’eccezione descritta alla fine di questa sezione. Puoi procedere in due modi.
+
+**Nuovo progetto**. Esegui `/pair-next` nell’assistente IA. Ti guiderà attraverso l’intero processo strutturato, dalla creazione del PRD alla checklist di bootstrap, alla valutazione dell’architettura e dello stack tecnologico e così via. Ogni passaggio genera automaticamente il file di adozione corrispondente.
+
+**Progetto esistente**. Chiedi all’assistente IA di analizzare il codice e generare i file di adozione a partire da ciò che esiste già. Ad esempio, *“Analizza questo progetto e scrivi i file di adozione per l’architettura, lo stack tecnologico e il metodo di lavoro.”* L’IA esamina le dipendenze, la struttura delle cartelle, la configurazione della CI e le convenzioni, quindi genera file di adozione che rispecchiano la situazione attuale. Da quel momento le skill restano allineate allo stack effettivo.
+
+**L’eccezione riguarda i due file facoltativi descritti sopra.** Scrivi tu `tech/automation.md` e `tech/risk-matrix.md`. Nessuno dei due viene predisposto automaticamente. Per `risk-matrix.md`, `classify` e `bootstrap` possono *proporre* una sezione e scrivere solo ciò che confermi, mentre `automation.md` non viene mai proposto e lo crei interamente tu. L’assenza di questi file è prevista e disattiva il comportamento corrispondente senza causare errori.
+
+In entrambi i casi, una volta creati i file di adozione, l’IA li legge in ogni sessione successiva e rispetta le decisioni registrate.
+
+## Come li usa l’IA [#how-the-ai-uses-them]
+
+All’inizio di ogni sessione, l’assistente IA legge i file di adozione per conoscere i vincoli del progetto.
+
+1. **Generazione del codice**. Usa solo librerie approvate e segue il modello architetturale.
+2. **Creazione delle attività**. Fa riferimento ai file di adozione nelle specifiche di ogni attività.
+3. **Revisione del codice**. Verifica che il nuovo codice rispetti le decisioni registrate.
+4. **Decisioni**. Registra ogni nuova scelta come ADR, ADL o DDR. Registra separatamente le analisi tecniche concluse (analysis-log).
+5. **Generazione delle storie**. Legge il registro delle decisioni, gli ADR e la mappa del contesto *prima* di scrivere la bozza, così una nuova storia non ripropone mai qualcosa di già respinto (vedi sotto).
+
+Se uno sviluppatore chiede all’IA di aggiungere una funzionalità che richiede una libreria assente da `tech-stack.md`, l’IA lo segnala e crea un Architectural Decision Record (ADR) per documentare la scelta.
+
+### Rilettura dei file di adozione durante la generazione delle storie [#adoption-is-read-back-when-stories-are-generated]
+
+Registrare una decisione è solo metà del lavoro. Durante la generazione delle storie (`/pair-process-plan-stories`, fase di triage di `/pair-process-brainstorm` e `/pair-process-refine-story`), l’IA legge le decisioni registrate e la mappa del contesto **prima** di scrivere qualsiasi bozza. Questa lettura ha esattamente tre funzioni.
+
+- **Applica i vincoli**. Se una possibile storia contraddice una decisione in vigore, l’IA la adatta alla decisione o la scarta. Se ripropone qualcosa che una decisione ha già escluso, non la genera affatto.
+- **Cita le fonti**. Ogni elemento influenzato da una decisione ne riporta il riferimento nel testo, ad esempio `(per ADR-013)`, `(per decision-log/2026-07-12-adr-sequential-naming-convention)`, `(per DDR-004)`, `(per context-map: macrostate)`. Puoi capire *perché* la storia è strutturata così senza consultare le cartelle di adozione.
+- **Segnala le decisioni da riesaminare**. Se una storia richiede davvero di riaprire una decisione, l’IA la ammette e lo indica (`Revisits ADR-013: <why>`) nella proposta che devi confermare. Non contraddice mai una decisione senza avvisarti.
+
+La lettura ha quattro caratteristiche.
+
+- **Sola lettura**. La generazione non registra mai decisioni. Questo compito resta a te e a `/pair-capability-record-decision`.
+- **Ambito limitato**. L’IA indicizza ogni voce in base ai soli metadati (titolo, data, stato, categoria), con un’unica scansione per directory. Legge per intero solo le voci pertinenti alla storia, così anche un registro molto ampio non sovraccarica il prompt.
+- **Verifica della validità**. Solo le decisioni in vigore impongono vincoli, con stato `Accepted` per ADR e DDR e `Active` per ADL. Una bozza `Proposed` non è ancora vincolante, una decisione `Deprecated` non lo è più e una decisione `Superseded` lascia il posto a quella che l’ha sostituita. Se l’IA non riesce a determinare uno stato, te lo segnala e non presume mai che la decisione sia inattiva.
+- **Solo le decisioni sono vincolanti**. Una voce di analysis-log nella directory decision-log serve solo a fornire contesto. L’analisi si è conclusa con una raccomandazione, senza una decisione. Perciò non comporta mai l’esclusione di una possibile storia, non viene mai citata e non è mai oggetto di riesame.
+
+In un nuovo progetto ancora privo di decisioni, la generazione funziona esattamente come prima, senza citazioni, avvisi o errori.
+
+Il funzionamento è definito una sola volta nella [convenzione per la generazione basata sui file di adozione](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/adoption-informed-generation.md), a cui rimanda ogni skill di generazione.
+
+## Registri delle decisioni architetturali [#architectural-decision-records]
+
+Le decisioni tecniche rilevanti vengono registrate come ADR in `.pair/adoption/tech/adr/`.
+
+```text
+adr/
+  adr-001-tty-detection-pattern.md
+  adr-002-http-range-resume.md
+  adr-003-checksum-validation.md
+```
+
+Ogni ADR documenta questi aspetti.
+- **Contesto**. Il problema da risolvere.
+- **Decisione**. La scelta e le sue motivazioni.
+- **Conseguenze**. I compromessi e le implicazioni.
+
+Gli ADR consentono di ricostruire l’evoluzione tecnica del progetto.
+
+## Registri delle decisioni di dominio [#domain-decision-records]
+
+Le decisioni di dominio (regole di business, termini del glossario o comportamenti) vengono registrate come DDR in `.pair/adoption/product/ddr/` solo se soddisfano tre criteri. Devono essere difficili da annullare, risultare sorprendenti senza contesto e comportare un compromesso reale. Se una decisione non supera la verifica, viene registrata come ADL o come nota nella mappa del contesto.
+
+```text
+ddr/
+  ddr-001-refund-window-30-days.md
+  ddr-002-single-active-subscription.md
+```
+
+Ogni DDR documenta questi aspetti.
+- **Contesto**. La regola di dominio interessata e gli elementi a sostegno di ciascun criterio.
+- **Decisione**. La regola ora in vigore.
+- **Conseguenze**. I compromessi e le implicazioni.
+- **Impatto sulla mappa del contesto**. La voce modificata in `context-map.md` (o `<slug>.context.md`).
+
+A differenza di un ADR, un DDR sincronizza sempre anche un secondo documento (la mappa del contesto), così lo stato attuale del dominio resta coerente con le motivazioni che lo hanno determinato.
+
+## Registro delle analisi [#analysis-log]
+
+Un’analisi tecnica conclusa (indagine sulle prestazioni, valutazione di una dipendenza, benchmark) non costituisce di per sé una decisione, quindi viene registrata diversamente. Si crea una voce di analysis-log in `.pair/adoption/decision-log/`, la stessa directory usata per gli ADL. La distingue solo il valore `Analysis` del campo Category. Non viene introdotta alcuna nuova directory per i documenti.
+
+```text
+decision-log/
+  2026-06-01-checkout-latency-investigation.md   # Category: Analysis
+  2026-06-15-payment-provider-benchmark.md       # Category: Analysis
+```
+
+Ogni voce di analysis-log documenta questi aspetti.
+- **Contesto**. Che cosa ha motivato l’analisi.
+- **Analisi e risultati**. Gli aspetti esaminati e le conclusioni raggiunte.
+- **Raccomandazione**. Gli eventuali passi successivi.
+- **Impatto sull’adozione**. In quale file di adozione il riepilogo dello stato attuale riflette ora l’analisi.
+
+Come per DDR e mappa del contesto, si distinguono cronologia e stato. La voce fa parte della cronologia e, una volta scritta, non viene più modificata. Ripetere l’analisi aggiunge sempre una nuova voce. Il riepilogo nel file di adozione pertinente rappresenta invece lo stato attuale e viene sempre sostituito con i risultati dell’ultima analisi. Se non è chiaro quale file sia pertinente, l’IA ti chiede indicazioni. Se i risultati contraddicono un ADR esistente, te lo segnala ed evita di sovrascrivere il riepilogo senza avvisarti.
+
+## Personalizzazione a livello di pacchetto [#package-local-override]
+
+Nei monorepo di grandi dimensioni puoi scegliere di collocare le regole in `<pkg>/.pair/` e trasformare il file centrale in un router. Le skill caricano quindi solo i pacchetti interessati da un diff o da una storia. Vedi [Adozione a livello di pacchetto](/docs/concepts/package-local-adoption).
+
+## Protezione [#protection]
+
+La protezione dei file di adozione è prevista fin dalla progettazione. Quando pair aggiorna la Knowledge Base (`pair-cli update`), distingue tra due tipi di file.
+
+- **I file della Knowledge Base si aggiornano**. Vengono aggiornati linee guida, guide ai processi e modelli.
+- **I file di adozione restano invariati**. Le tue decisioni non vengono mai sovrascritte.
+
+Il sistema di registri delle risorse garantisce questa protezione. Il registro `adoption` usa la modalità **add**, quindi crea solo i file che ancora non esistono. Le decisioni del team restano in vigore finché non le modifichi esplicitamente.
+
+**Avanti:** [Stati canonici](/docs/concepts/canonical-states), come le skill leggono la bacheca.

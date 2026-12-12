@@ -1,0 +1,98 @@
+---
+title: Glosario
+description: Vocabulario de pair con una definición por término, desde tarjeta, macroestado, nivel, control, harness, motor y escalamiento hasta ADR, ADL, DDR, archivo puente, registro, archivo de adopción y base de conocimientos.
+---
+
+Cada término se define aquí una sola vez y se enlaza desde su primera aparición en el [ciclo de vida del proceso](/docs/process-lifecycle). Los términos se agrupan según lo que describen.
+
+## Elementos de trabajo [#work-items]
+
+### Tarjeta [#card]
+
+Cualquier elemento de trabajo del tablero, ya sea una iniciativa, una épica, una historia o una tarea. pair usa «tarjeta» cuando el tipo es irrelevante, por ejemplo, «el flujo de entrega procesa una tarjeta».
+
+### Iniciativa, épica, historia, tarea [#initiative-epic-story-task]
+
+Los cuatro tipos de tarjeta, de mayor a menor. Una iniciativa es un objetivo estratégico. Una épica agrupa funcionalidades que se entregan en unos pocos sprints. Una historia aporta una parte del valor para el usuario. Una tarea es un paso de una historia que se escribe en el propio cuerpo de la historia. Consulta las [fases](/docs/process-lifecycle/phases).
+
+### Macroestado [#macrostate]
+
+Uno de los estados canónicos de los elementos de trabajo de pair (`Draft`, `Ready`, `In Progress`, `In Review`, `Done`, `Not planned`), independiente de los nombres de las columnas del tablero. Una tabla `## State Mapping` vincula las columnas con esos estados. Consulta los [estados canónicos](/docs/concepts/canonical-states).
+
+### Draft, Ready, Done [#draft-ready-done]
+
+Los tres macroestados centrales del ciclo de vida. Una tarjeta permanece en Draft hasta que el refinamiento y el desglose en tareas la dejan en Ready. El flujo de entrega la lleva de Ready a Done. Consulta la [definición de Ready y Done](/docs/concepts/definition-of-ready-and-done).
+
+### Entrevista en profundidad [#grill]
+
+Una entrevista con `/pair-capability-grill` en la que se plantea una pregunta a la vez, siempre con una recomendación, hasta que la IA y tú confirmen que entienden lo mismo. El refinamiento comienza con una de estas entrevistas.
+
+## Calidad y riesgo [#quality-and-risk]
+
+### Nivel de riesgo [#risk-tier]
+
+El nivel verde, amarillo o rojo que el modelo de calidad determina a partir de la matriz de clasificación de una historia. Define qué controles se ejecutan, cuánta revisión necesita una PR y qué se exige para revisarla y fusionarla. Consulta los [controles de calidad según las etiquetas](/docs/concepts/tag-driven-gates).
+
+### Etiqueta de riesgo [#risk-tag]
+
+La etiqueta `risk:green`, `risk:yellow` o `risk:red` que se añade a una tarjeta y a su PR cuando el proyecto tiene activada la proyección de etiquetas. «Cromática» significa lo mismo, pues representa el nivel mediante un color.
+
+### Paso de clasificación [#classification-step]
+
+Un paso de tipo `classify` clasifica una tarjeta o, si recibe una PR, las diferencias de esa PR. La clasificación durante la revisión confirma o eleva el nivel de riesgo existente. Nunca lo reduce. `refine-story` y `review` clasifican de forma predeterminada. Configura `with: { classify: false }` para omitir la clasificación integrada. Una condición basada en una etiqueta de riesgo sin un paso de clasificación previo genera una advertencia, aunque una etiqueta existente aún puede cumplir la condición.
+
+### Control [#gate]
+
+Una comprobación que la PR debe superar para avanzar, como el análisis estático, la comprobación de tipos, la compilación o las pruebas unitarias. Su alcance depende del nivel.
+
+### Escalamiento [#escalation]
+
+Lo que ocurre cuando la regla `escalate` de un paso detiene la ejecución porque un paso falló, está bloqueado o requiere una decisión. La ejecución queda en pausa, se informa del motivo y una persona toma el control. Reanuda la ejecución después de resolver la causa.
+
+## Mecánica de entrega [#delivery-mechanics]
+
+### Modos del ciclo de vida [#lifecycle-modes]
+
+Determinan quién dirige el proceso. **Asistido**: pair te guía con IA en cada fase, una habilidad a la vez. **Supervisado**: pair automatiza una tarjeta de principio a fin. **Autónomo**: pair aplica un flujo de trabajo a cada tarjeta seleccionada (por ejemplo, las hijas de una tarjeta raíz o las que tienen una etiqueta determinada). Corresponden a los niveles 2, 3 y 4 de automatización de la conducción. Consulta los [modos del ciclo de vida](/docs/process-lifecycle/lifecycle-modes).
+
+### Directorio de ejecución [#run-directory]
+
+`.pair/working/runs/<run>/<card>/`, donde se guarda el estado de una ejecución del flujo de trabajo. Solo se carga como contexto si una habilidad lo solicita.
+
+## Herramientas [#tools]
+
+### Harness [#harness]
+
+Una herramienta de programación con IA configurada para ejecutar el proceso de pair, con rutas de habilidades, autenticación, proveedor de modelos y modo sin interfaz. Claude Code, Codex, pi y opencode son harnesses. Consulta [Harnesses y motores](/docs/integrations/adding-a-harness).
+
+### Motor [#engine]
+
+Un proceso que `pair-cli run` puede dirigir sin intervención humana, una iteración a la vez, como `claude -p`, `codex`, `pi` u `opencode`. Un harness suele ser también un motor. Ambas funciones son independientes.
+
+### Nivel de configuración del flujo de trabajo [#workflow-configuration-tier]
+
+Una entrada de `pair.config.json` que selecciona una configuración YAML del flujo de trabajo según la etiqueta de la tarjeta. Consulta las [configuraciones de flujos de trabajo](/docs/reference/configuration#workflow-configurations-workflows).
+
+### Archivo puente [#bridge-file]
+
+El archivo que lee una herramienta para localizar `.pair/`: `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.github/agents/`. Todos apuntan a la misma base de conocimientos. Consulta la [integración de agentes](/docs/concepts/agent-integration).
+
+### Registro [#registry]
+
+Un conjunto de archivos con nombre que gestionan `pair-cli install` y `update`, con un origen, una ruta de destino y un comportamiento (`mirror`, `add`, `overwrite`): `project-config`, `knowledge`, `adoption`, `skills`, `agents`, `github`, `workflows`, `agent-definitions`. Consulta la [configuración](/docs/reference/configuration).
+
+## Conocimiento [#knowledge]
+
+### Base de conocimientos [#knowledge-base]
+
+Las directrices, guías prácticas y plantillas que se instalan en `.pair/knowledge/` y se actualizan con `pair-cli update`. Puedes consultarlas, pero nunca las edites directamente. Consulta la [base de conocimientos](/docs/concepts/knowledge-base).
+
+### Archivo de adopción [#adoption-file]
+
+Un archivo de `.pair/adoption/` que recoge una decisión del proyecto: `architecture.md`, `tech-stack.md`, `way-of-working.md`, `automation.md`, `risk-matrix.md`. La adopción tiene prioridad sobre la base de conocimientos y nunca se sobrescribe. Consulta los [archivos de adopción](/docs/concepts/adoption-files).
+
+### ADR, ADL, DDR [#adr-adl-ddr]
+
+Los tres tipos de decisiones documentadas. Un **ADR** (registro de decisión arquitectónica, `tech/adr/`) documenta una elección de arquitectura con su contexto y consecuencias. Una entrada del **ADL** (diario de decisiones, `decision-log/`) recoge una decisión del proyecto ajena a la arquitectura. Un **DDR** (registro de decisión de dominio) documenta una decisión sobre el modelo de dominio. `/pair-capability-record-decision` redacta los tres.
+
+**Siguiente:** [SDLC asistido por IA](/docs/concepts/ai-assisted-sdlc), donde comienza la explicación de los conceptos.

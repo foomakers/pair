@@ -1,0 +1,27 @@
+---
+title: Delivery-Workflow
+description: Wie aus einer Karte im Status Ready in mehreren Schritten eines YAML-Workflows ein im Review freigegebener Pull Request wird und wie der Workflow in den drei Modi abläuft.
+---
+
+Der **Delivery-Workflow** ist der zweite Workflow im [Lebenszyklus](/docs/process-lifecycle) und folgt auf [Analyse und Refinement](/docs/process-lifecycle/refinement-workflow). Er führt eine einzelne [Karte](/docs/concepts/glossary#card) im Status Ready bis zum im Review freigegebenen Pull Request und optional bis zum Merge. Dafür ist kein durchgehendes Gespräch nötig. Der Workflow liegt als YAML-Datei unter `.pair/adoption/tech/workflows/`. Du startest ihn mit `pair-cli run delivery --card <id>`.
+
+## Warum es diesen Workflow gibt [#why-it-exists]
+
+Ein einzelner Agent, der Code schreibt, bewertet und zusammenführt, beurteilt seine eigene Arbeit. Der Workflow teilt diese Aufgaben so auf, dass jede Beurteilung in einem eigenen Schritt erfolgt. Er speichert seinen Zustand in Dateien, damit bei einer Unterbrechung keine Arbeit verloren geht.
+
+## Einzelne Schritte statt eines festen Zyklus [#steps-not-a-fixed-cycle]
+
+- **Schritte** im mitgelieferten Workflow `delivery` sind die Umsetzung der Karte, eine Review-Schleife (ein blockierendes Review löst eine Korrektur aus, maximal drei Runden), anschließend Prüfungen, Freigabe und Merge. Verlangt die Repository-Richtlinie eine aktuelle Basis, aktualisiert der Workflow den PR-Branch und prüft den neuen Head vor der Freigabe erneut. Siehe [Workflows Delivery und Full](/docs/process-lifecycle/shipped-workflows).
+- **Eigener Ablauf** – Kopiere einen mitgelieferten Workflow, entferne Schritte oder ändere ihre Reihenfolge und wähle den Workflow über seinen Namen aus. Siehe [Einen Workflow erstellen](/docs/guides/create-workflow).
+- **Fortsetzen** – Ein Fehler oder eine Entscheidung, die ein Mensch treffen muss, stoppt den Lauf. Setze ihn fort, sobald die Ursache behoben ist. Das Laufverzeichnis `.pair/working/runs/<run-id>/` enthält eine feste Kopie des Workflows und den Zustand jedes Schritts. So setzen die Sitzung und `pair-cli run` denselben Lauf fort.
+- **Supervisor** – Ein Workflow kann einen `supervisor` deklarieren, der vor einer Eskalation die Ursache eines blockierten oder fehlgeschlagenen Schritts ermittelt und einen neuen Versuch startet, wartet oder einen Menschen fragt. Siehe [Bausteine](/docs/process-lifecycle/shipped-workflows#building-blocks).
+
+## Ablauf je nach Modus [#per-mode]
+
+Es gibt dieselben drei Modi wie beim [Refinement-Workflow](/docs/process-lifecycle/refinement-workflow#per-mode). Welche Assistenten welchen Modus unterstützen, erfährst du unter [Modi des Lebenszyklus](/docs/process-lifecycle/lifecycle-modes#modes-by-assistant).
+
+- **Assisted** – Du arbeitest ohne Workflow und führst `/pair-process-implement` und `/pair-process-review` für jede Aufgabe selbst aus.
+- **Supervised** – Du startest den Workflow für eine Karte (`pair-cli run delivery --card <id>` oder `/pair-workflow-run delivery --card <id>` in deinem Assistenten). Bei einer Eskalation oder am Ende des Laufs hält er an und übergibt dir die Kontrolle.
+- **Mehrere Karten** – `pair-cli run delivery --root <epic> --parallel 3` plant die passenden Karten ein. Siehe [Mehrere Karten umsetzen](/docs/guides/deliver-many-cards).
+
+**Weiter zu** [Eine Karte umsetzen](/docs/guides/deliver-a-card) mit einer Schritt-für-Schritt-Anleitung.

@@ -1,0 +1,30 @@
+---
+title: Évaluer la sécurité, le coût et le couplage
+description: Exécutez les compétences d’évaluation qui se limitent à produire des résultats sur un diff ou sur toute la base de code.
+---
+
+**Objectif** : obtenir un verdict sur la sécurité, le coût ou le couplage sans modifier aucun fichier du projet. Seuls les audits et les rapports de coût donnent lieu à l’écriture d’un rapport.
+
+## Prérequis [#prerequisites]
+
+- Compétences pair installées
+
+## Étapes [#steps]
+
+1. **Sécurité**
+   - Dans votre assistant, utilisez `/pair-capability-assess-security $mode: review` sur une PR ou `$mode: audit` pour une analyse OWASP ponctuelle.
+2. **Coût**
+   - Dans votre assistant, `/pair-capability-assess-cost` indique la catégorie de coût d’une modification par un code couleur. `$mode: report` (ou `$period`) affiche un tableau de bord pour une période donnée.
+3. **Couplage**
+   - Dans votre assistant, utilisez `/pair-capability-assess-coupling $scope: diff` pour une PR ou `$scope: full` pour un audit. Les revues peuvent faire appel à un autre outil d’évaluation du couplage déjà installé. Voir [Remplacer un fournisseur intégré](/docs/guides/customize-for-your-team).
+4. **Donnez suite aux constats**
+   - Inscrivez les problèmes tolérables dans la dette technique et corrigez les problèmes critiques avant la fusion. La revue exécute les trois mêmes évaluations et affiche pour chacune un verdict sur une ligne.
+
+## Vérification [#verify]
+
+- Les rapports sont enregistrés sous `.pair/working/reports/` dans `security/` (audit), `architecture/` (couplage complet) et `cost/` (mode rapport).
+
+## Voir aussi [#related]
+
+- [Catalogue des compétences](/docs/reference/skills-catalog)
+- [Modèle de couplage](/docs/reference/coupling-model)

@@ -1,0 +1,108 @@
+---
+title: Kanonische Zustände und Zustandszuordnung
+description: Wie pair-Skills den Zustand von Arbeitselementen unabhängig von den Bezeichnungen auf dem Board ermitteln, ohne boardspezifische Namen fest zu codieren.
+---
+
+pair-Skills beurteilen den Zustand von Arbeitselementen anhand von **5 kanonischen Makrozuständen**. Sie verwenden dafür nie boardspezifische Bezeichnungen wie „Todo“ oder „In Review“. Jedes Board (GitHub Projects, Jira, Linear oder ein einfaches Kanban-Board mit 3 Spalten) ordnet seine Spaltennamen diesen 5 Makrozuständen zu. So funktionieren Skills immer gleich, unabhängig davon, wie die Spalten auf deinem Board heißen.
+
+## Die 5 Makrozustände [#the-5-macrostates]
+
+```text
+Draft → Ready → In Progress → Review → Done
+```
+
+| Makrozustand    | Bedeutung                                                        |
+| --------------- | ---------------------------------------------------------------- |
+| **Draft**       | Noch nicht ausgearbeitet, Akzeptanzkriterien oder technische Analyse fehlen |
+| **Ready**       | Erfüllt die Definition of Ready, kann in den Sprint oder in die laufende Arbeit (WIP) aufgenommen werden |
+| **In Progress** | Wird gerade umgesetzt |
+| **Review**      | Umsetzung abgeschlossen, Code-Review oder PR-Freigabe steht aus |
+| **Done**        | Ausgeliefert und abgenommen |
+
+Der mitgelieferte Workflow `refinement` verschiebt eine Karte nach der Aufgabenplanung von Draft nach Ready. Auch ein separat ausgeführter Aufruf von `/pair-process-refine-story` kann Ready setzen. Bei der Auslieferung wechselt die Karte mit der Implementierung zu In Progress, der Pull Request durchläuft Review und der Merge schließt die Karte als Done ab.
+
+## Standardmäßig keine Konfiguration nötig [#zero-configuration-by-default]
+
+Wenn dein Board bereits diese 5 Namen verwendet, musst du nichts konfigurieren. Skills ermitteln den Zustand, indem sie den Spaltennamen auf dem Board direkt mit den kanonischen Namen abgleichen.
+
+Viele Boards verwenden andere Namen. Das gilt selbst für die von pair empfohlene Konfiguration von GitHub Projects (`Todo`, `Refined`, `In Progress`, `Review`, `Done`). Füge in diesem Fall den Abschnitt `## State Mapping` in `way-of-working.md` ein:
+
+```markdown
+## State Mapping
+
+| Board State | Macrostate  |
+| ------------ | ----------- |
+| Todo         | Draft       |
+| Refined      | Ready       |
+| In Progress  | In Progress |
+| Review       | Review      |
+| Done         | Done        |
+```
+
+Die Zuordnung ist eine **n-m**-Zuordnung. Mehrere Board-Zustände können demselben Makrozustand entsprechen (z. B. `Icebox` und `Backlog` dem Zustand `Draft`), aber ein einzelner Board-Zustand gehört immer zu höchstens einem Makrozustand. Board-Zustände ohne Eintrag werden einfach ignoriert. Es tritt kein Fehler auf.
+
+## Auch einfache Boards funktionieren [#minimal-boards-work-too]
+
+Ein Board mit 3 Spalten (`Todo`, `In Progress`, `Done`) hat keine eigene Spalte für „ausgearbeitet, aber noch nicht begonnen“. pair setzt auch keine voraus. Die alternative Prüfung der Umsetzungsreife greift, wenn in der Zuordnung **strukturell** ein Ziel für `Ready` fehlt, also kein einziger Board-Zustand in der gesamten Tabelle `Ready` zugeordnet ist. Ein unklarer Einzelfall löst diese Prüfung nicht aus. Für einen in der Tabelle enthaltenen Board-Zustand ist die Zuordnung immer eindeutig. Fehlt das Ziel, prüfen Skills den Inhalt des Arbeitselements anstelle des Spaltennamens. Gibt es Akzeptanzkriterien und eine technische Analyse? Wenn ja, behandeln sie das Element als `Ready`.
+
+## Anpassung an dein Board [#customizing-for-your-board]
+
+Ein konkretes Beispiel für eine n-m-Zuordnung liefert das Backlog eines Teams mit den Spalten `Icebox` und `Backlog` (beide vor dem Refinement), einer einzigen Spalte `Ready for Dev` und keiner eigenen Spalte `Review` (PRs werden direkt aus `In Progress` gemergt).
+
+```markdown
+## State Mapping
+
+| Board State   | Macrostate  |
+| -------------- | ----------- |
+| Icebox         | Draft       |
+| Backlog        | Draft       |
+| Ready for Dev  | Ready       |
+| In Progress    | In Progress |
+| Done           | Done        |
+```
+
+Hinweise zu diesem Beispiel:
+
+- **Icebox und Backlog entsprechen beide Draft**: So funktioniert die n-m-Regel in der Praxis. Viele Board-Zustände können einem Makrozustand entsprechen, umgekehrt gilt das nie.
+- **Kein Board-Zustand entspricht Review**: Das ist zulässig. Nicht jeder Makrozustand braucht eine zugeordnete Spalte. Ein Skill, der Review *schreiben* muss, hält an und meldet die Lücke. Er rät nie. Ein Skill, der den Zustand nur *liest*, ordnet einfach kein Element Review zu. Das entspricht dem tatsächlichen Workflow des Teams, das direkt aus `In Progress` mergt.
+- **Beim Schreiben zählt der erste Eintrag**: Entsprechen mehrere Board-Spalten dem gewünschten Makrozustand, verwendet der Skill beim Schreiben die erste passende Spalte in der Tabelle.
+
+Erfasse für deine eigene Zuordnung alle Board-Zustände und ordne jeden genau dem Makrozustand zu, den er repräsentiert. Lass Zustände, die tatsächlich außerhalb des Entwicklungszyklus von pair liegen (z. B. `Won't Do`, `Duplicate`), ganz aus der Tabelle heraus. Zustände ohne Zuordnung werden ignoriert und verursachen keinen Fehler.
+
+## So nutzen Skills die Zuordnung [#how-skills-use-it]
+
+- **Zustand lesen**: Der Skill sucht den Board-Zustand des Elements in der Zuordnungstabelle. Treffer → den zugeordneten Makrozustand verwenden. Abschnitt fehlt oder enthält keinen passenden Eintrag → direkt mit dem kanonischen Namen abgleichen. Weiterhin keine Zuordnung möglich → die zustandsabhängige Logik lässt das Element ohne Fehlermeldung unberücksichtigt.
+- **Zustand schreiben**: Der Skill ermittelt für den gewünschten Makrozustand den ersten Board-Zustand, der dafür in der Zuordnungstabelle steht. Keine Zuordnung nötig → den kanonischen Namen selbst schreiben. Kein einziger Board-Zustand entspricht dem gewünschten Makrozustand → der Skill hält an und meldet die Lücke, statt zu raten.
+
+Dank dieser Regel kommen `/pair-capability-write-issue` und `/pair-next` (und nach und nach auch die übrigen Skills im Katalog) ganz ohne fest codierte Namen für Board-Zustände aus.
+
+## Das Board folgt dem Pull Request [#the-board-follows-the-pull-request]
+
+Der Zustand einer Karte ergibt sich über denselben Abschnitt `## State Mapping` aus den Pull Requests, die auf die Karte verweisen:
+
+| Zustand des verknüpften PR | Zustand des Issues | Ergebnis der Board-Synchronisierung |
+| --- | --- | --- |
+| gemergt | offen oder geschlossen | `Done`. Als erledigt schließen, die Kontrollkästchen der Definition of Done abhaken und das übergeordnete Epic synchronisieren. |
+| offen | offen | `Review` |
+| ohne Merge geschlossen | offen | Als unerledigt schließen. `Not planned` setzen, sofern konfiguriert. |
+| offen oder ohne Merge geschlossen | geschlossen | `Not planned` setzen, sofern konfiguriert. |
+| kein PR | als erledigt geschlossen | `Done` |
+| kein PR | aus einem anderen Grund geschlossen | `Not planned` setzen, sofern konfiguriert. |
+| kein PR | offen | Fehlenden Board-Status auf `Draft` setzen. Vorhandenen Status beibehalten. |
+
+- **Jeder verknüpfte PR zählt**, auch wenn er die Synchronisierung nicht ausgelöst hat. Ein abgelöster PR, der ohne Merge geschlossen wurde, gibt nie den Ausschlag, solange ein anderer verknüpfter PR offen oder bereits gemergt ist.
+- **Fehlt der Zustand `Review`, wird er ohne Fehler übersprungen.** Die Board-Spalte `Not planned` wird nur dann gesetzt, wenn `way-of-working.md` mit `` `not-planned-state`: `<column>` `` eine solche Spalte angibt.
+- **Fehlende Zuordnungen oder unlesbare Zustände werden als Lücke gemeldet**. Der Skill rät nie.
+- **Auslöser auf GitHub**: Der mitgelieferte Workflow `pair-board-sync` läuft, wenn ein PR geöffnet, erneut geöffnet, als bereit für das Review markiert oder geschlossen wird, sowie bei neuen Story-Issues. Er wird nur bei PRs aus demselben Repository aktiv, deren Absender die Berechtigung `write`, `maintain` oder `admin` hat und deren Verweise (Schlüsselwort zum Schließen, Branch `#N` oder eine einzelne `Refs:`-Zeile) genau eine Karte nennen. Bei mehrdeutigen oder fehlenden Verweisen ändert sich nichts.
+- **Abweichungen beheben**: `board-audit.mjs` (in `pair-capability-workflow`) meldet Karten, deren Board-Zustand nicht zu ihren PRs passt. `--apply` behebt diese Abweichungen. Bei einem mehrdeutigen PR-Verweis erfolgt nur eine Meldung, kein Schreibzugriff.
+
+`/pair-capability-publish-pr` führt beim Öffnen des PR denselben Übergang selbst aus. So erreicht die Karte `Review`, ohne auf den Workflow zu warten. Die Auswirkungen für die einzelnen Tools findest du unter [GitHub Projects](/docs/pm-tools/github-projects), [Linear](/docs/pm-tools/linear), [Azure DevOps](/docs/pm-tools/azure-devops) und [Dateisystem](/docs/pm-tools/filesystem).
+
+## Verwandte Themen [#related]
+
+- [Adoption-Dateien](/docs/concepts/adoption-files): In `way-of-working.md` steht der Abschnitt `State Mapping`.
+- [GitHub Projects](/docs/pm-tools/github-projects): So ist das Board von pair eingerichtet und so sind seine Zustände zugeordnet.
+- [Migration auf v0.5](/docs/migrations/v0.4-to-v0.5): So stellst du ein bestehendes Projekt auf kanonische Zustände um.
+- Das vollständige Schema, den Zuordnungsalgorithmus und ausgearbeitete Beispiele findest du unter `.pair/knowledge/guidelines/collaboration/project-management-tool/canonical-states.md` in deiner installierten Wissensbasis.
+
+**Weiter:** [Definition of Ready und Definition of Done](/docs/concepts/definition-of-ready-and-done) – wann eine Karte Ready ist.

@@ -1,0 +1,104 @@
+---
+title: Release-Tests
+description: Entwirf mit den Skills von pair eine manuelle Testsuite, führe sie für ein Release aus und lies den Validierungsbericht.
+---
+
+Eine Schritt-für-Schritt-Anleitung zur Validierung von Releases mit den Skills von pair für manuelle Tests. In etwa 30 Minuten gelangst du von null Testfällen zu einem Validierungsbericht für ein Release. Für spätere Releases verwendest du die Testsuite wieder.
+
+## Voraussetzungen [#prerequisites]
+
+- `pair-cli` ist installiert und im Projekt ist eine Knowledge Base unter `.pair/` vorhanden
+- Ein veröffentlichtes Release zur Validierung (GitHub Release, npm-Paket oder bereitgestellte Website)
+- Ein KI-Programmierassistent, der Agent Skills unterstützt
+- Playwright für Browsertests (optional, als Alternative funktioniert auch `curl`)
+
+Zwei Skills übernehmen die Arbeit, beide sind in der Standard-Knowledge-Base enthalten. `/pair-capability-design-manual-tests` generiert Testfälle, `/pair-capability-execute-manual-tests` führt sie aus.
+
+## Was du erstellen wirst [#what-youll-build]
+
+- Ein Verzeichnis `qa/release-validation/` mit einer Datei pro kritischem Pfad
+- Testfälle für deine Website, deine CLI, deinen Datensatz und deine Registry
+- Einen Validierungsbericht mit PASS oder FAIL für jeden Testfall
+
+## 1. Testsuite entwerfen [#1-design-the-suite]
+
+In deinem Assistenten:
+
+```text
+/pair-capability-design-manual-tests
+```
+
+Der Skill liest dein PRD, die Adoptionsdateien, die CLI-Befehle, die Website-Routen und die Registry-Konfiguration, zeigt dir die Ergebnisse und bittet dich um Bestätigung. Anschließend schreibt er für jeden kritischen Pfad eine Datei `CP*.md` sowie eine `README.md`:
+
+```text
+qa/release-validation/
+├── README.md                           # variables, execution order, tool strategy
+├── CP1-website-critical-path.md        # landing page, navigation, meta tags
+├── CP2-cli-artifact-critical-path.md   # checksums, extraction, binary execution
+├── CP3-cli-install-update.md           # install, update, flags, errors
+├── CP4-kb-dataset.md                   # KB structure, validation, content
+├── CP5-website-docs-completeness.md    # every doc page returns 200
+└── ...
+```
+
+Falls bereits eine Testsuite vorhanden ist, bietet der Skill die Optionen **Neu generieren**, **Erweitern** (neue Tests für neue Funktionen) oder **Abbrechen** an.
+
+Jeder Testfall hat eine Priorität, Vorbedingungen, Schritte und ein erwartetes Ergebnis und verwendet Variablen (`$VERSION`, `$BASE_URL`, `$WORKDIR`), damit er über mehrere Releases hinweg unverändert bleiben kann:
+
+```markdown
+## MT-CP101: Landing page loads
+
+**Priority**: P0
+**Preconditions**: Website deployed to production
+
+### Steps
+
+1. Navigate to `$BASE_URL`
+2. Check HTTP status
+
+### Expected Result
+
+- HTTP 200
+- Page title contains "pair"
+```
+
+## 2. Überprüfen und anpassen [#2-review-and-customize]
+
+- **Projektspezifische Tests hinzufügen**: Abläufe, die die Heuristiken nicht kennen können.
+- **Prioritäten anpassen**: P0 blockiert die Freigabe. Verwende diese Priorität nur für echte Blocker.
+- **Irrelevante Pfade entfernen**: Ohne Website entfallen CP1/CP5/CP6.
+
+## 3. Tests ausführen [#3-execute]
+
+```text
+/pair-capability-execute-manual-tests
+```
+
+Der Skill findet die Testsuite, leitet `$VERSION` aus dem Release und `$BASE_URL` aus der Deployment-Konfiguration ab, erstellt ein isoliertes `$WORKDIR`, bittet dich um Bestätigung der Variablen, führt alle kritischen Pfade der Reihe nach aus (Playwright für Browsertests, Bash für CLI-Tests, HTTP-Prüfungen für den Status) und schreibt einen Bericht nach `.tmp/manual-test-reports/`.
+
+Grenze den Umfang eines Testlaufs mit Argumenten ein. Verwende `$scope=CP1,CP5,CP6` ausschließlich für die Website und `$priority=P0` ausschließlich für Blocker.
+
+## 4. Bericht lesen [#4-read-the-report]
+
+`release-validation-{VERSION}-{DATE}.md` enthält eine Übersichtstabelle für die einzelnen Pfade (insgesamt, bestanden, fehlgeschlagen, übersprungen, blockiert), einen Abschnitt pro fehlgeschlagenem Test (tatsächliches und erwartetes Ergebnis, Nachweise, Schweregrad) und die Checkliste für die Freigabe. Alle P0-Tests müssen bestanden sein, alle Fehler der Schweregrade Critical oder Major behoben und der Bericht geprüft sein.
+
+| Schweregrad | Maßnahme |
+| --- | --- |
+| Kritisch | Vor dem Release beheben, blockiert die Freigabe |
+| Schwerwiegend | Beheben oder einen Workaround dokumentieren, wird als Issue nachverfolgt |
+| Geringfügig | Issue für das nächste Release anlegen, blockiert die Freigabe nicht |
+
+Der Bericht schlägt für jeden fehlgeschlagenen Test einen Issue-Titel vor. Erstelle die Issues in deinem PM-Tool.
+
+## 5. Testsuite pflegen [#5-maintain-the-suite]
+
+Vor jedem Release gilt Folgendes. Führe bei einer neuen Funktion den Skill für den Testentwurf im Erweiterungsmodus aus. Aktualisiere bei einer geänderten Route oder Seite die entsprechende Datei. Erweitere bei einem neuen CLI-Befehl CP3. Lege bei einem Vorabrelease-Kanal `$CHANNEL` fest, damit die Registry-Tests auf GitHub Packages zugreifen und die Website-Pfade übersprungen oder in einer PR-Vorschau ausgeführt werden. Falls ein erwartetes Ergebnis vom aktuellen Verhalten abweicht, aktualisiere es, nachdem du bestätigt hast, dass das neue Verhalten korrekt ist.
+
+## Einordnung in den Release-Ablauf [#where-it-sits-in-the-release-flow]
+
+Der Code wird zusammengeführt, die CI führt das Quality Gate und die E2E-Tests aus, das Release wird veröffentlicht und anschließend validiert `/pair-capability-execute-manual-tests` die veröffentlichten Artefakte. Bei PASS wird das Release abgeschlossen, bei FAIL werden Issues erstellt. `/pair-process-review` kann die Testsuite mit `$scope=P0` in seiner optionalen Phase nach dem Merge ausführen.
+
+## Nächste Schritte [#next-steps]
+
+- [Release-Prozess](/docs/contributing/release-process): So werden die Releases von pair selbst automatisiert
+- [Skill-Katalog](/docs/reference/skills-catalog): Alle Skills einschließlich der beiden hier verwendeten

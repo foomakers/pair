@@ -1,0 +1,87 @@
+---
+title: Integración de agentes
+description: Cómo se conecta pair con los asistentes de programación con IA mediante el patrón puente para admitir varios agentes con una única fuente de referencia.
+---
+
+pair funciona con cualquier asistente de programación con IA que pueda leer los archivos del proyecto. Usa un **patrón puente** para conectar distintas herramientas de IA a una única fuente de referencia: la [base de conocimientos](/docs/concepts/knowledge-base) de `.pair/`.
+
+## El patrón puente [#the-bridge-pattern]
+
+Cada herramienta de IA tiene su propio formato de configuración para las instrucciones del proyecto. pair instala archivos puente para cada herramienta compatible:
+
+```text
+AGENTS.md                      # Universal entry point
+.github/copilot/               # GitHub Copilot instructions
+.cursor/                       # Cursor rules
+```
+
+Todos los archivos puente apuntan a `.pair/`. La base de conocimientos y los archivos de adopción constituyen la única fuente de referencia. Los archivos puente simplemente indican a cada herramienta de IA dónde encontrarla.
+
+### AGENTS.md [#agentsmd]
+
+El archivo puente universal. Se encuentra en la raíz del repositorio y contiene:
+
+- Instrucciones de inicio rápido (qué guía práctica leer para la tarea actual)
+- Comandos esenciales (compilación, pruebas, análisis estático)
+- Referencias clave (archivos de adopción, directrices, plantillas)
+- Reglas básicas (requisitos de pruebas, comprobaciones de adopción, convenciones de commits)
+
+Claude Code y otros agentes compatibles con `AGENTS.md` leen este archivo automáticamente al entrar en un repositorio.
+
+### Puentes específicos de cada herramienta [#tool-specific-bridges]
+
+Cada herramienta de IA tiene su propio mecanismo de detección:
+
+- **GitHub Copilot** busca instrucciones personalizadas en `.github/copilot/`
+- **Cursor** busca reglas específicas del proyecto en `.cursor/rules/`
+- **Claude Code** busca habilidades e instrucciones en `AGENTS.md` y `.claude/`
+
+El registro de recursos `agents` de pair gestiona los archivos puente, que se actualizan cuando ejecutas `pair-cli update`.
+
+## Compatibilidad con varios agentes [#multi-agent-support]
+
+En un mismo equipo, los desarrolladores pueden usar distintas herramientas de IA. El patrón puente garantiza que todos sigan los mismos estándares:
+
+1. El desarrollador A usa Claude Code → lee `AGENTS.md` → sigue las directrices de `.pair/`
+2. El desarrollador B usa Cursor → lee `.cursor/rules/` → sigue las directrices de `.pair/`
+3. El desarrollador C usa Copilot → lee `.github/copilot/` → sigue las directrices de `.pair/`
+
+La misma base de conocimientos, los mismos archivos de adopción y los mismos estándares. La herramienta de IA es un detalle de implementación.
+
+## Distribución de habilidades [#skills-distribution]
+
+Las [habilidades](/docs/concepts/skills) se distribuyen simultáneamente a los directorios de varias herramientas de IA:
+
+```text
+.claude/skills/pair-process-implement/SKILL.md     # Canonical copy
+.github/skills/pair-process-implement/SKILL.md     # Symlink
+.cursor/skills/pair-process-implement/SKILL.md     # Symlink
+```
+
+La copia canónica se encuentra en `.claude/skills/`. Los destinos secundarios (`.github/skills/`, `.cursor/skills/`) reciben enlaces simbólicos, lo que garantiza que todas las herramientas compartan exactamente las mismas definiciones de habilidades sin duplicarlas.
+
+En Windows, donde los enlaces simbólicos requieren permisos elevados, pair recurre a copias completas.
+
+## Cómo encuentran los agentes el contexto [#how-agents-discover-context]
+
+Cuando un asistente de IA inicia una sesión en un proyecto con pair habilitado:
+
+1. **Archivo puente**: la IA lee el archivo puente específico de su herramienta (o `AGENTS.md`)
+2. **Identificación de la tarea**: el puente la dirige a la guía práctica correspondiente a la tarea actual
+3. **Carga de archivos de adopción**: la IA lee los archivos de adopción para conocer las restricciones del proyecto
+4. **Carga de directrices**: la IA lee las directrices pertinentes para la tarea en curso
+5. **Ejecución**: la IA sigue la guía práctica dentro de los límites que establecen los archivos de adopción y las directrices
+
+Este proceso es automático al inicio de la sesión. El desarrollador no tiene que indicar manualmente a la IA dónde encontrar la documentación.
+
+## Cómo añadir compatibilidad con un nuevo agente [#adding-new-agent-support]
+
+El patrón puente es extensible. Para admitir una nueva herramienta de IA:
+
+1. Crea un archivo puente en la ubicación prevista por la herramienta
+2. Haz que apunte a `.pair/` para acceder a la base de conocimientos
+3. Añádelo al registro de recursos `agents` para que se actualice automáticamente
+
+La base de conocimientos y los archivos de adopción permanecen intactos. Solo hace falta un nuevo archivo puente.
+
+**Siguiente:** [llms.txt](/docs/concepts/llms-txt), el mismo contexto para los asistentes que leen la web.

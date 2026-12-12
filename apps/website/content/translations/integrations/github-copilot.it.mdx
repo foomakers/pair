@@ -1,0 +1,113 @@
+---
+title: GitHub Copilot
+description: Configura Pair con GitHub Copilot, .github/agents e copilot-instructions.md e segui lo schema del bridge.
+---
+
+## Prerequisiti [#prerequisites]
+
+- [GitHub Copilot](https://github.com/features/copilot) con la modalità agente attiva
+- VS Code o un editor compatibile con l’estensione Copilot
+- Un progetto con Pair configurato (`pair-cli install` completato e directory `.pair/` presente)
+- Node.js 18+
+
+## Configurare il file dell’agente [#configure-agent-file]
+
+In modalità agente, GitHub Copilot legge le istruzioni del progetto da `.github/` nella radice del repository. Pair genera questi file bridge durante `pair-cli install`.
+
+### .github/agents/ [#githubagents]
+
+Pair crea file degli agenti specifici per ruolo che definiscono diverse modalità di lavoro:
+
+```text
+your-project/
+├── .github/
+│   ├── agents/
+│   │   ├── product-manager.agent.md    ← planning & strategy
+│   │   ├── staff-engineer.agent.md     ← architecture & review
+│   │   └── product-engineer.agent.md   ← implementation & tasks
+│   ├── copilot-instructions.md         ← general Copilot context
+│   └── skills/                         ← symlinks to .claude/skills/
+├── .pair/
+│   ├── knowledge/
+│   └── adoption/
+└── ...
+```
+
+Ogni file dell’agente include:
+- Un’intestazione YAML con `description` e l’elenco degli strumenti consentiti `tools`
+- Responsabilità principali associate a guide pratiche specifiche
+- Skill che l’agente può invocare
+- Criteri di successo per il ruolo
+
+### copilot-instructions.md [#copilot-instructionsmd]
+
+Contiene le istruzioni generali del progetto che Copilot legge a ogni interazione. Include lo stesso contesto iniziale di `AGENTS.md`, i comandi essenziali, i riferimenti principali e le convenzioni di scrittura del codice.
+
+### Lo schema del bridge [#the-bridge-pattern]
+
+`.github/agents/` e `copilot-instructions.md` puntano a `.pair/`, l’unica fonte di riferimento:
+
+```text
+.github/agents/          ──→ .pair/knowledge/how-to/  (process guides)
+copilot-instructions.md  ──→ .pair/adoption/          (your decisions)
+                         ──→ .pair/knowledge/         (guidelines)
+```
+
+## Usare le skill [#use-skills]
+
+Le skill sono disponibili in `.github/skills/` come collegamenti simbolici alle copie canoniche in `.claude/skills/`. In modalità agente, per fare riferimento a una skill indica a Copilot il file SKILL.md:
+
+```text
+@workspace Follow .github/skills/pair-process-implement/SKILL.md to implement story #42
+```
+
+### Modalità degli agenti [#agent-modes]
+
+I tre file degli agenti offrono contesti di lavoro diversi:
+
+| Agente | Quando usarlo |
+|-------|----------|
+| `product-manager` | Pianificare iniziative, creare storie, precisare i requisiti |
+| `staff-engineer` | Prendere decisioni architetturali, rivedere il codice, configurare il progetto |
+| `product-engineer` | Implementare attività, scrivere codice, creare PR |
+
+### Skill di uso comune [#common-skills]
+
+| Skill | Scopo |
+|-------|---------|
+| `pair-next` | Individuare la prossima azione in base allo stato del progetto |
+| `pair-process-implement` | Implementare una storia un’attività alla volta |
+| `pair-process-review` | Eseguire una revisione strutturata del codice |
+| `pair-process-refine-story` | Definire meglio una storia con i criteri di accettazione |
+
+Per l’elenco completo, consulta il [Catalogo delle skill](/docs/reference/skills-catalog).
+
+## Consigli per il workflow [#workflow-tips]
+
+### Scegliere l’agente giusto [#choosing-the-right-agent]
+
+Per la maggior parte delle attività di sviluppo, inizia con `product-engineer`. Passa a `product-manager` per pianificare o definire meglio le storie e a `staff-engineer` per le decisioni architetturali o la revisione del codice.
+
+### Team con più agenti [#multi-agent-teams]
+
+La struttura di `.github/agents/` è già presente nel repository. Chi usa Copilot nel team riceve automaticamente il contesto specifico del ruolo. Chi usa altri strumenti di IA (Claude Code, Cursor) riceve un contesto equivalente tramite i rispettivi file bridge.
+
+### Skill come collegamenti simbolici [#skills-as-symlinks]
+
+Le skill in `.github/skills/` sono collegamenti simbolici a `.claude/skills/` e mantengono sincronizzati tutti gli strumenti. `pair-cli update` aggiorna tutto in una sola volta.
+
+## Verificare il funzionamento [#verify-it-works]
+
+Apri il progetto con Pair configurato in VS Code con Copilot in modalità agente. Seleziona l’agente `product-engineer` e chiedi:
+
+```text
+Read the pair adoption files and tell me what project I'm working on
+```
+
+**Output previsto**: Copilot legge `.github/agents/product-engineer.agent.md`, segue i riferimenti a `.pair/adoption/` e descrive il contesto del progetto. Se non trova i file degli agenti, verifica che `pair-cli install` sia terminato correttamente.
+
+## Risorse correlate [#related]
+
+- [Concetto di integrazione degli agenti](/docs/concepts/agent-integration)
+- [Catalogo delle skill](/docs/reference/skills-catalog)
+- [Guida di riferimento alla CLI](/docs/reference/cli/commands)

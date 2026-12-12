@@ -29,6 +29,6 @@ What the shipped `delivery` workflow enforces:
 - **Pinned heads**: the merge runs only when the reviewed, gated and approved heads equal the PR head; a moved head fails the merge.
 - **A human approves**: the approval step parks until an authorized login approves that PR head, with `--approve`, a native PR review or a card comment.
 - **Bounded runs**: the review loop stops after three rounds, and every non-success outcome stops or parks the card unless the workflow says `continue`. A supervisor can retry or park, never approve, merge or skip review, gates or approval.
-- **Explicit opt-ins**: `--autonomous` is never a default, and an unscoped selection asks for confirmation.
+- **Selection confirmation**: the CLI asks for confirmation before starting an unscoped selection. YAML workflow agent steps run with the engine's unattended permissions.
 
-What it does not do: judge product intent beyond the card, the review and your gates. A workflow you write can drop the approval step; `pair-cli workflow validate` then warns that the merge has no approval, but does not block it.
+What it does not do: judge product intent beyond the card, the review and your gates. A workflow you write can drop the approval step; `pair-cli workflow validate <name-or-file>` then warns that the merge has no approval, but does not block it.

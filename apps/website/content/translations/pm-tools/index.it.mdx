@@ -1,0 +1,73 @@
+---
+title: Strumenti di gestione dei progetti
+description: Scopri come pair si integra con gli strumenti di gestione dei progetti per gestire automaticamente storie, task e iniziative.
+---
+
+pair gestisce gli elementi di lavoro per te. Quando esegui skill di processo come `/pair-process-implement` o `/pair-process-plan-stories`, pair legge il file di adozione `way-of-working.md` per determinare quale strumento di gestione dei progetti (PM) usare, quindi crea e aggiorna automaticamente issue, storie e task.
+
+## Due campi, una regola [#two-fields-one-rule]
+
+Backlog e repository non sempre fanno parte dello stesso prodotto. `way-of-working.md` indica lo strumento di PM che contiene le schede e, facoltativamente, un `code-host` che ospita branch, pull request e revisioni. Se ometti `code-host`, lo strumento di PM funge anche da host del codice, come nel caso di GitHub che non richiede configurazioni aggiuntive. Se lo dichiari, pair indirizza le operazioni su schede e stati a uno strumento e quelle su branch, PR e revisioni all’altro, collegandoli tramite testo semplice. La pagina [Host del codice e strumento di PM](/docs/concepts/code-host) spiega la regola e il motivo per cui esiste. È anche il motivo per cui la tabella seguente include la colonna **"Ospita il codice?"**.
+
+## Come funziona [#how-it-works]
+
+1. **Scegli uno strumento di PM** durante la configurazione iniziale del progetto (puoi cambiarlo in seguito in `way-of-working.md`)
+2. **pair legge la configurazione** a ogni esecuzione di una skill di processo
+3. **pair crea e aggiorna gli elementi di lavoro** (iniziative, epic, storie e task) nello strumento configurato
+4. **Lo stato si aggiorna automaticamente**. Quando completi un task si aggiorna la storia, quando completi tutte le storie si aggiorna l’epic e così via
+
+Tu ti concentri sul lavoro. pair mantiene sincronizzata la bacheca.
+
+## Opzioni supportate [#supported-options]
+
+| Strumento | Ideale per | Servizio esterno | Ospita il codice? | Flussi di lavoro senza supervisione (`pair-cli run`) |
+|------|----------|-----------------|------------------|------------------------------|
+| [File system](/docs/pm-tools/filesystem) | Chi sviluppa da solo, lavoro offline, progetti semplici | No (per la gestione dei progetti) | No, dichiara un [`code-host`](/docs/concepts/code-host) | Sì |
+| [GitHub Projects](/docs/pm-tools/github-projects) | Team che usano già GitHub, progetti open source | Sì (gratuito) | Sì | Sì |
+| [Linear](/docs/pm-tools/linear) | Team che cercano uno strumento di PM curato nei dettagli | Sì (a pagamento) | No, dichiara un [`code-host`](/docs/concepts/code-host) | Sì (`LINEAR_API_KEY`) |
+| [Azure DevOps](/docs/pm-tools/azure-devops) | Team nell’ecosistema Microsoft, esigenze delle grandi aziende | Sì (piano gratuito) | Sì (Azure Repos) | Sì |
+
+Il ciclo di esecuzione senza supervisione legge e scrive le schede solo tramite l’adattatore di PM indicato in `way-of-working.md`. Se lo strumento non ha un adattatore, l’esecuzione si interrompe con `host-unsupported`, senza mai ripiegare su GitHub.
+
+**Due strumenti o uno solo?** GitHub Projects e Azure DevOps ospitano direttamente repository, branch e pull request, quindi lo strumento di PM *è* l’host del codice e non occorre configurare altro. Il file system e Linear **non ospitano codice**, quindi questi progetti prevedono necessariamente due strumenti. Aggiungi una riga (`code-host: github`) a `way-of-working.md` → `## Git Workflow` e pair indirizzerà le operazioni su elementi e stati allo strumento di PM e quelle su branch, PR e revisioni all’host del codice, collegando i due tramite una riga `Refs: <issue-id>` nel corpo della PR. Consulta [Host del codice](/docs/concepts/code-host).
+
+### Scelta dello strumento [#choosing-a-tool]
+
+- **Inizi da solo o preferisci evitare un account per uno strumento di PM?** Usa il [file system](/docs/pm-tools/filesystem). Tutto risiede nel repository sotto forma di file Markdown (con un `code-host` per le PR).
+- **Il team usa GitHub?** Usa [GitHub Projects](/docs/pm-tools/github-projects). Ritrovi le issue, le etichette e le bacheche di progetto che già conosci, in un unico strumento per tutte le attività.
+- **Vuoi uno strumento di PM dedicato?** Usa [Linear](/docs/pm-tools/linear). Offre un’interfaccia essenziale, flussi di lavoro rapidi e un’ottima API (con un `code-host` per le PR).
+- **Lavori nell’ecosistema Microsoft o in una grande azienda?** Usa [Azure DevOps](/docs/pm-tools/azure-devops). Riunisce gli elementi di lavoro di Boards, i criteri dei branch e le pipeline.
+
+Puoi cambiare strumento in qualsiasi momento aggiornando `way-of-working.md`. I file di adozione e la Knowledge Base restano invariati.
+
+## Modello di mappatura [#the-mapping-model]
+
+pair usa la stessa gerarchia indipendentemente dallo strumento:
+
+```text
+Initiative (strategic goal)
+└── Epic (feature set)
+    └── User Story (deliverable increment)
+        └── Task (implementation step)
+```
+
+Ogni strumento di PM associa questa gerarchia ai propri concetti:
+
+| Concetto di pair | File system | GitHub Projects | Linear | Azure DevOps |
+|-------------|-----------|----------------|--------|--------------|
+| Iniziativa | File Markdown | Issue + etichetta | Progetto | Epic |
+| Epic | File Markdown | Issue + etichetta | Issue padre | Feature |
+| User story | File Markdown | Issue + etichetta | Sotto-issue | Product Backlog Item |
+| Task | Elenco di controllo nella storia | Elenco di controllo nel corpo dell’issue | Elenco di controllo nell’issue | Task (elemento di lavoro figlio) |
+
+## Configurazione [#configuration]
+
+Tutta la configurazione degli strumenti di PM si trova in un unico file, `.pair/adoption/tech/way-of-working.md`. La guida di ciascuno strumento mostra le righe esatte da aggiungere.
+
+## Risorse correlate [#related]
+
+- [Strumenti di programmazione con IA](/docs/integrations) per configurare il tuo assistente IA
+- [Ciclo di vita del processo](/docs/process-lifecycle) per conoscere l’intero ciclo di sviluppo
+- [Introduzione ai file di adozione](/docs/concepts/adoption-files) per capire come funzionano
+
+Lo strumento che usi non è in elenco? Consulta [Aggiungere uno strumento di PM personalizzato](/docs/pm-tools/custom).

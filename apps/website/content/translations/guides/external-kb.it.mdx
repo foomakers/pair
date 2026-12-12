@@ -1,0 +1,57 @@
+---
+title: Gestire e pubblicare una Knowledge Base
+description: Crea la struttura del repository della Knowledge Base dell’organizzazione, scrivi linee guida e skill, pubblica la KB con lo script generato e installala in ogni progetto. In alternativa puoi usare npm o un archivio ZIP di una release di GitHub.
+---
+
+**Obiettivo**: avere un’unica Knowledge Base gestita dall’organizzazione, pubblicata in versioni successive e installabile da ogni team con un solo comando. I team continuano a personalizzarla tramite i propri file di adozione e ricevono gli standard dell’organizzazione tramite le release, senza mai doverli applicare a mano.
+
+## Prerequisiti [#prerequisites]
+
+- `pair-cli` installato e un host Git per il repository della KB
+- Un ambito definito, che può comprendere l’intero ciclo di sviluppo del software (SDLC) o un singolo aspetto (standard di sicurezza, progettazione delle API)
+
+## Procedura [#steps]
+
+1. **Crea la struttura del repository**
+   - Con pair-cli, `pair-cli scaffold-kb ../acme-kb --name "Acme KB"` crea un repository dedicato esclusivamente a raccogliere conoscenze e skill, creare pacchetti e pubblicarli. Include `.pair/knowledge/`, `.skills/`, `pair.config.json` (i registri distribuiti con questa KB), `scripts/release.sh`, un workflow `release.yml` per l’host `github`, `README.md` e `.gitignore`. L’assenza di `.pair/adoption/` è intenzionale. I file di adozione descrivono un progetto configurato, mentre la KB raccoglie conoscenze. Per le opzioni (`--host`, `--force`), consulta il [riferimento della CLI](/docs/reference/cli/commands#scaffold-kb).
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi «Crea un repository per la nostra Knowledge Base».
+2. **Scrivi i contenuti**
+   - Scrivi le linee guida e le guide pratiche in `.pair/knowledge/`, dedicando un file a ogni argomento e formulando le indicazioni come decisioni adottate. La frase `vitest is adopted as the testing framework (vitest v3.x).` indica all’assistente che si tratta di una regola vincolante. Puoi partire da un fork della KB di pair (esegui `pair-cli install`, poi modifica i file).
+   - Salva le skill come `.skills/<name>/SKILL.md` con `name` e `description` nel frontmatter. Durante l’installazione, il campo `prefix` in `pair.config.json` (`acme-kb`) assegna alle skill uno spazio dei nomi dedicato, evitando conflitti tra due KB.
+   - Non occorrono altri collegamenti. I registri generati coprono già entrambi i percorsi.
+3. **Convalida la KB**
+   - Con pair-cli, esegui `pair-cli kb-validate --layout source` e poi `pair-cli kb-info`.
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi «Verifica che la struttura della KB sia valida».
+4. **Crea una release** (canale predefinito)
+   - Con pair-cli, esegui `bash scripts/release.sh 1.0.0`. Lo script richiama `pair-cli package`, scrive `dist/acme-kb-1.0.0.zip` e, sull’host `github`, crea il tag `v1.0.0` e allega lo ZIP a una release di GitHub. Il push di un tag `v*` esegue lo stesso script in CI. Lo script usa la versione fissa di pair-cli che ha generato il repository, così anche tra sei mesi creerà i pacchetti allo stesso modo (per passare esplicitamente all’ultima versione, usa `PAIR_CLI="npx --yes @foomakers/pair-cli@latest" bash scripts/release.sh 1.0.0`). Se manca `gh`, se esegui lo script fuori dalla radice del repository o se usi `--host generic`, lo script si ferma dopo aver creato il pacchetto e indica dove trovare lo ZIP.
+5. **Installa la KB in un progetto**
+   - Con pair-cli, esegui `pair-cli install --source https://github.com/acme/acme-kb.git#v1.0.0` (oppure usa un clone locale con `--offline` o lo ZIP della release). La CLI legge il file `pair.config.json` della KB senza copiare nulla nel progetto che la usa. I registri che la KB non distribuisce (`adoption`, `github`) vengono saltati ed elencati senza generare errori. Per gli aggiornamenti successivi, usa `pair-cli update --source <the same>`.
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi «Installa la KB da questo URL».
+6. **Gestisci le versioni**
+   - Usa il versionamento semantico. Incrementa la versione patch per i chiarimenti, minor per nuove linee guida o skill e major per modifiche alla struttura o rimozioni di file. Tieni un registro delle modifiche nel repository. I team decidono quando aggiornare e `pair-cli update` sostituisce `.pair/knowledge/` lasciando intatta la loro directory `.pair/adoption/`.
+
+## Canali alternativi [#alternative-channels]
+
+| Canale | Quando usarlo | Come installare la KB nei progetti |
+| --- | --- | --- |
+| **Script di release generato** (predefinito) | La KB è su GitHub o su un altro host Git con lo ZIP allegato a una release | `pair-cli install --source <git-url>#<tag>` |
+| **Pacchetto npm** | I team usano già un registro npm privato e vogliono intervalli di versioni in stile `npm` | `pair-cli package --layout source`, `npm publish`, poi `pair-cli install --source npm --url @acme/pair-kb` |
+| **ZIP di una release di GitHub o mirror interno** | Ambienti isolati dalla rete o con accesso esclusivo a un mirror | `pair-cli install --source https://mirror.acme.com/acme-kb-1.0.0.zip` oppure `--offline` con una copia dello ZIP |
+
+Per tutte le forme di `--source` e i vincoli della modalità offline, consulta [Origini di installazione](/docs/reference/cli/install-sources). Per i metadati organizzativi di un pacchetto (`--org`, `--compliance`, `--distribution`), consulta [`pair-cli package`](/docs/reference/cli/commands#package).
+
+## Verifica [#verify]
+
+- In un progetto che usa la KB, `pair-cli kb-info` mostra il nome e la versione della tua KB.
+- In un progetto di prova, `pair-cli install --source <kb>` segnala che ha installato i registri delle conoscenze e delle skill e ha saltato gli altri.
+- La directory `.pair/adoption/` del progetto che usa la KB resta invariata dopo `pair-cli update`.
+
+## Limite noto [#known-limitation]
+
+Se cambi `prefix` nel registro `skills`, le vecchie directory restano installate. I registri `overwrite` non vengono ripuliti come quelli di tipo `mirror`. Dopo aver cambiato il prefisso, elimina a mano le directory `<old-prefix>-*` in `.claude/skills/` in ogni progetto che usa la KB.
+
+## Vedi anche [#related]
+
+- [Adozione in azienda](/docs/tutorials/enterprise-adoption) illustra la procedura, dalla governance all’inserimento del primo team
+- [Personalizzare la Knowledge Base per il team](/docs/guides/customize-for-your-team) spiega come intervengono i team che usano la KB
+- [Struttura della KB](/docs/reference/kb-structure) descrive l’intera struttura delle directory

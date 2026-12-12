@@ -1,17 +1,12 @@
 export const runCommandMetadata = {
   name: 'run',
-  description: 'Run a workflow or skill headlessly on a chosen engine',
+  description: 'Run a YAML workflow on a chosen engine',
   usage: 'pair-cli run [workflow] [options]',
   examples: [
-    'pair-cli run --skill pair-next --root 212 --dry-run   # resolve and print, spawn nothing',
-    'pair-cli run --card 217 --card-tags "auto-dev,risk:green"   # tag-driven: the mapping picks the workflow',
-    "pair-cli run --card 487                                # Ready, no mapping: drives or resumes the story's delivery cycle",
-    'pair-cli run quick --card 627                           # workflow `quick`: implement, then review, one step at a time (always autonomous; only an escalation stops it)',
-    'pair-cli run quick --card 627 --dry-run               # validates the workflow and prints its steps; launches nothing',
-    'pair-cli run --card 487 --pr 42                        # enters the cycle at {verify, first, r0} — never prepare',
-    'pair-cli run --card 487 --rounds 1                     # bounds remediation to one round, never widened',
-    'pair-cli run delivery --root 66 --parallel 3            # run up to 3 independent cards at once',
-    "pair-cli run --card 521 --until merged --merge 'hold-when; has: cost:red'   # merge unless escalated; prints every effective value and its source",
+    'pair-cli run refinement --card 217                    # refine, classify and plan tasks for a Draft card',
+    'pair-cli run quick --card 627 --dry-run                # validate and print the steps without launching them',
+    'pair-cli run delivery --root 66 --parallel 3           # run up to 3 independent cards at once',
+    'pair-cli run delivery --card 521 --more-rounds 1       # grant one more round to a parked loop',
   ],
   options: [
     {
@@ -55,27 +50,24 @@ export const runCommandMetadata = {
     },
     {
       flags: '--skill <name>',
-      description: 'Skill to invoke once (no fallback)',
+      description: 'Legacy option. Run the skill in your assistant or use a workflow step.',
     },
-    { flags: '--prompt <text>', description: 'Prompt to run instead of a skill invocation' },
+    { flags: '--prompt <text>', description: 'Legacy option. Put the prompt in a workflow step.' },
     {
       flags: '--root <id>',
-      description:
-        'Select descendants of this root for a workflow, or pass the root to a skill that accepts it',
+      description: 'Select the direct children of this root for a workflow',
     },
     {
       flags: '--filter <tag>',
-      description: 'Select cards by label, or pass a label filter to a skill that accepts it',
+      description: 'Select cards by label',
     },
     {
       flags: '--assignee <login|@me>',
-      description:
-        'Select cards assigned to this user, or pass the assignee to a skill that accepts it',
+      description: 'Select cards assigned to this user',
     },
     {
       flags: '--status <macrostates>',
-      description:
-        'Select cards by canonical state, or pass the states to a skill that accepts them',
+      description: 'Select cards by canonical state',
     },
     {
       flags: '--preset <full|escalate-red|supervised|custom>',
@@ -98,7 +90,7 @@ export const runCommandMetadata = {
     {
       flags: '--card <id>',
       description:
-        'Dispatch or resume this card: process faults use recorded recovery and a resume token; its tag selects the workflow from `## Workflows` in tech/automation.md (cannot be combined with --skill/--prompt)',
+        'Select or resume one card, or select a comma-separated list. Without a workflow name, uses defaultWorkflow or the first matching workflow in pair.config.json.',
     },
     {
       flags: '--telemetry',
@@ -127,7 +119,7 @@ export const runCommandMetadata = {
     {
       flags: '--run-id <id>',
       description:
-        "US-487: the delivery cycle's run identity; defaults to story-<card> (requires --card). US-652: with a workflow name, the run directory `.pair/working/runs/<id>`; defaults to <workflow>-<card>",
+        'Override the workflow run ID used to locate saved state. Single-card runs default to <workflow>-<card>.',
     },
     {
       flags: '--parallel <n>',
@@ -136,7 +128,7 @@ export const runCommandMetadata = {
     { flags: '--cwd <dir>', description: 'Working directory for the run' },
     {
       flags: '--autonomous',
-      description: 'Explicit opt-in: run without confirmations (never a default)',
+      description: 'YAML workflow agent steps already run with unattended engine permissions.',
     },
     {
       flags: '--approve-project-trust',
@@ -192,9 +184,9 @@ export const runCommandMetadata = {
   ],
   notes: [
     'A named workflow selects and runs cards according to its configuration',
-    'A skill or prompt runs once; --dry-run launches nothing',
+    '--dry-run previews the workflow or selection without launching steps',
     'An unscoped workflow previews its cards and requires terminal confirmation',
-    'Autonomy and project-trust approval are separate, explicit opt-ins',
+    'Project-trust approval is independent of engine permission prompts',
     'engine.bin and engine.model in pair.config.json configure the executable and model',
   ],
 } as const

@@ -1,0 +1,36 @@
+---
+title: Migrationen
+description: Migrationsanleitungen für Versionswechsel mit Änderungen an der Adoptions- oder Wissensdatenbankstruktur von pair, jeweils mit einem kopierfertigen Prompt pro inkompatibler Änderung.
+---
+
+Für jedes pair-Release, das die Struktur von `.pair/adoption/` oder `.pair/knowledge/` ändert, erscheint hier eine Migrationsanleitung. Die gesamte Migration ist auf diesen Seiten beschrieben. Kein pair-Skill enthält Migrationslogik.
+
+## So verwendest du diesen Abschnitt [#how-this-section-works]
+
+- **Eine Seite pro Versionswechsel.** Jede Seite behandelt genau ein Release mit inkompatiblen Änderungen (z. B. `v0.4 → v0.5`).
+- **Schrittweise Migration.** Du liegst mehrere Versionen zurück? Arbeite die Seiten der Reihe nach durch. Sie decken alle veröffentlichten Versionen mit inkompatiblen Änderungen lückenlos ab.
+- **Ohne eigene Seite ist keine Migration nötig.** Fehlt ein Release in der folgenden Liste, hat sich die Struktur der Adoptionsdateien und der Wissensdatenbank (KB) nicht geändert.
+- **Die Prompts lassen sich kopieren und mit jedem Agenten verwenden.** Füge den Prompt in einen beliebigen KI-Coding-Agenten ein, der in deinem Projekt arbeitet (Claude Code, Cursor, Copilot, Codex oder ähnliche). Er bearbeitet nur deine Dateien unter `.pair/`.
+- **Die Prompts sind idempotent.** Du kannst einen Prompt gefahrlos erneut ausführen. Er erkennt bereits migrierte Inhalte und setzt die Arbeit fort, ohne sie zu duplizieren.
+
+## Deine Version ermitteln [#detect-your-version]
+
+Bevor du entscheidest, mit welcher Seite du beginnst, prüfe Folgendes.
+
+- Hast du noch das KB-Paket oder ZIP-Archiv, das du zur Installation verwendet hast, lies die Versionsmetadaten mit `pair-cli kb-info <package-path>` aus.
+- Andernfalls suche nach Strukturmerkmalen, die bei einer Migration hinzugekommen wären. Gibt es zum Beispiel `.pair/adoption/product/context-map.md`? Ist `.pair/working/` vorhanden? Fehlen diese Merkmale, steht die Migration für den jeweiligen Versionswechsel noch aus.
+
+Alternativ kannst du `pair-cli kb-info` ohne Paketpfad ausführen. Der Befehl vergleicht die installierte KB-Version mit der aktuellen und gibt bei Abweichungen einen Verweis auf die Migrationsseite aus.
+
+## Migrationsanleitungen [#migration-pages]
+
+| Versionswechsel | Änderungen |
+| --- | --- |
+| [v0.4 → v0.5](/docs/migrations/v0.4-to-v0.5) | Einheitliche Backlog-Statuswerte (einschließlich älterer Boards mit `Refined`), Umbenennung von map-subdomains und map-contexts, **`pair-cli update` löscht jetzt installierte Dateien, die die KB nicht mehr mitliefert** (die Seite wird mit jeder weiteren umgesetzten Story für diesen Versionswechsel ergänzt) |
+| [v0.5 → v0.6](/docs/migrations/v0.5-to-v0.6) | Die Custom Gate Registry erhält eine Spalte `Target` (increment, pr, review, release). Für jedes Ziel gibt es eigene Gate-Skripte. YAML-Workflows und -Konfigurationen ersetzen den bisherigen Auslieferungszyklus, seine Flags und `workflowProfiles`. |
+
+## Weiterführende Informationen [#related]
+
+- [Migrationsanleitungen schreiben](/docs/contributing/writing-migration-pages) – das Schema „Änderungen / Prompt / Überprüfung“ für Maintainer, die eine neue Seite erstellen
+- [Referenz zur KB-Struktur](/docs/reference/kb-structure) – aktuelle Verzeichnisstruktur von `.pair/`
+- [CLI-Befehle](/docs/reference/cli/commands) – `kb-info` und weitere pair-cli-Befehle

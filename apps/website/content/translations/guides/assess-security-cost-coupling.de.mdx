@@ -1,0 +1,30 @@
+---
+title: Sicherheit, Kosten und Kopplung bewerten
+description: Wende die Bewertungs-Skills, die nur Ergebnisse ausgeben, auf einen Diff oder die gesamte Codebasis an.
+---
+
+**Ziel** ist eine Einschätzung der Sicherheit, Kosten oder Kopplung, ohne Projektdateien zu ändern. Nur bei Audits und Kostenberichten wird ein Bericht geschrieben.
+
+## Voraussetzungen [#prerequisites]
+
+- Die pair-Skills sind installiert
+
+## Schritte [#steps]
+
+1. **Sicherheit**
+   - Verwende in deinem Assistenten `/pair-capability-assess-security $mode: review` für einen PR oder `$mode: audit` für einen einmaligen OWASP-Scan.
+2. **Kosten**
+   - In deinem Assistenten gibt `/pair-capability-assess-cost` eine farblich gekennzeichnete Kostenklasse für eine Änderung aus. Mit `$mode: report` (oder `$period`) erhältst du eine Übersicht für einen Zeitraum.
+3. **Kopplung**
+   - Verwende in deinem Assistenten `/pair-capability-assess-coupling $scope: diff` für einen PR oder `$scope: full` für ein Audit. Reviews können einen anderen installierten Provider zur Bewertung der Kopplung verwenden. Siehe [Einen integrierten Provider ersetzen](/docs/guides/customize-for-your-team).
+4. **Auf die Ergebnisse reagieren**
+   - Erfasse tolerierbare Befunde als technische Schulden und behebe kritische Probleme vor dem Merge. Das Review führt dieselben drei Bewertungen durch und zeigt jedes Urteil in einer Zeile an.
+
+## Überprüfung [#verify]
+
+- Berichte landen unter `.pair/working/reports/` in den Unterverzeichnissen `security/` (Audit), `architecture/` (vollständige Kopplungsprüfung) und `cost/` (Berichtsmodus).
+
+## Weiterführende Informationen [#related]
+
+- [Skill-Katalog](/docs/reference/skills-catalog)
+- [Kopplungsmodell](/docs/reference/coupling-model)

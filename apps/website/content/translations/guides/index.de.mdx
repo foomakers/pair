@@ -1,0 +1,46 @@
+---
+title: Anleitungen
+description: Aufgabenbezogene Anleitungen mit Ziel, Voraussetzungen, Schritten, Überprüfung und Links. Skills laufen in deinem Assistenten. pair-cli übernimmt Installation, Updates und unbeaufsichtigte Läufe. Das Claude Code-Plugin ist optional.
+---
+
+Jede Anleitung behandelt eine Aufgabe mit Ziel, Voraussetzungen, nummerierten Schritten, Hinweisen zur Überprüfung und weiterführenden Informationen. Für einen Überblick über den Ablauf, zu dem diese Aufgaben gehören, lies zuerst den Abschnitt [Prozesslebenszyklus](/docs/process-lifecycle).
+
+## Die drei Wege [#the-three-paths]
+
+Jeder Schritt nennt den passenden Weg. Dafür verwendet die gesamte Dokumentation dieselben drei Bezeichnungen:
+
+- **In deinem Assistenten**: Ein Skill, den du als Slash-Befehl in Claude Code, Codex, Cursor, pi, opencode oder einem beliebigen Tool aufrufst, das Agent Skills liest. Das ist der Standardweg für alles nach der Installation: Bootstrap, Planung, Refinement, Implementierung und Review.
+- **Mit pair-cli**: Ein echter `pair-cli`-Befehl in einer Shell: `install`, `update`, `run`, `package`, `scaffold-kb`, `kb-*`. Hier erfolgen Installation, Updates und unbeaufsichtigte Läufe. Für Skills gibt es keinen CLI-Befehl.
+- **Mit `/pair-assistant` (optional, Claude Code)**: Der einzige Skill, den das Marketplace-Plugin für Claude Code mitliefert. Er führt die CLI für dich aus und schreibt Adoption-Dateien, nachdem er den Diff angezeigt hat. Dieser Weg ist nur dort aufgeführt, wo du den Skill direkt um etwas bitten solltest. Die beiden anderen Wege funktionieren immer unabhängig davon.
+
+## Einrichtung [#set-up]
+
+- [Über den Claude Code Marketplace installieren](/docs/guides/install-via-marketplace)
+- [pair in einem bestehenden Repository einführen](/docs/guides/adopt-existing-repo)
+- [In ein Projekt einsteigen, das bereits pair verwendet](/docs/guides/join-a-pair-project)
+- [Die Wissensdatenbank aktualisieren](/docs/guides/update-kb)
+- [Einen weiteren Harness konfigurieren](/docs/guides/configure-harness)
+
+## Wissensdatenbank [#knowledge-base]
+
+- [Die Wissensdatenbank an dein Team anpassen](/docs/guides/customize-for-your-team)
+- [Vorlagen anpassen](/docs/guides/customize-templates)
+- [Paketspezifische Regeln in einem Monorepo](/docs/guides/monorepo-rules)
+- [Eine eigene Wissensdatenbank pflegen und veröffentlichen](/docs/guides/external-kb)
+
+## Konfiguration [#configure]
+
+- [Kartenstatus und DoR/DoD](/docs/guides/card-states)
+- [Storys klassifizieren und Risiko-Tags verwenden](/docs/guides/classify-risk)
+- [Quality Gates und automatisch steigende Mindestabdeckung](/docs/guides/quality-gates)
+- [Review-Identität und automatische Freigabe für Light-PRs](/docs/guides/review-identity)
+- [Sicherheit, Kosten und Kopplung bewerten](/docs/guides/assess-security-cost-coupling)
+
+## Umsetzung [#deliver]
+
+- [Eine Karte umsetzen](/docs/guides/deliver-a-card)
+- [Mehrere Karten umsetzen](/docs/guides/deliver-many-cards)
+- [Workflows](/docs/workflows) mit Hinweisen zur Einrichtung, Ausführung und Beispielen
+- [Auslieferung messen](/docs/guides/delivery-metrics)
+
+Ausführlichere Schritt-für-Schritt-Anleitungen zum Lernen findest du unter [Tutorials](/docs/tutorials), alle Einstellungen unter [Projekteinstellungen](/docs/reference/adoption-settings).

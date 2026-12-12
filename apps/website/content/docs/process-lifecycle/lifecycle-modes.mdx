@@ -62,9 +62,9 @@ The harness and engine layer is explained in [Harnesses and engines](/docs/integ
 | --- | --- | --- | --- | --- | --- |
 | Assisted | Refinement | you, per skill | `/pair-process-brainstorm`, `-plan-stories`, `-refine-story`, `-plan-tasks` | after each skill | none |
 | Assisted | Delivery | you, per skill | `/pair-process-implement`, `/pair-process-review` | after each skill | none |
-| Supervised | Refinement | you, per card | `pair-cli run refinement --card` | Ready, or a grill question | workflow file |
-| Supervised | Delivery | you, per card | `pair-cli run delivery --card`, `/pair-workflow-run` | escalation, approval, or done | workflow file |
-| Autonomous | Refinement, Delivery | the selection | `pair-cli run <workflow> --root --parallel` | escalation, approval | workflow file, `--config` |
+| Supervised | Refinement | you, per card | `pair-cli run refinement --card <id>` | Ready, or a parked product decision | workflow file |
+| Supervised | Delivery | you, per card | `pair-cli run delivery --card <id>` or `/pair-workflow-run delivery --card <id>` | escalation, approval, or done | workflow file |
+| Autonomous | Refinement, Delivery | the selection | `pair-cli run <workflow> --root <id> --parallel <n>` | escalation, approval, or done | workflow file, `--config` |
 
 ## Which to use
 

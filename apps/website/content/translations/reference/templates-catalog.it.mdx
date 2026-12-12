@@ -1,0 +1,56 @@
+---
+title: Catalogo dei template
+description: I 19 template distribuiti con pair in .pair/knowledge/guidelines/collaboration/templates/, le skill che li leggono e gli aspetti che ciascun template definisce.
+---
+
+pair include 19 template che definiscono la struttura degli artefatti del flusso di lavoro, dai messaggi di commit alle user story. Ogni skill individua il template dando la precedenza all'override: `.pair/adoption/tech/templates/<name>-template.md` se esiste, altrimenti la copia della KB elencata qui. Per modificarne uno, segui la procedura [Personalizzare i template](/docs/guides/customize-templates).
+
+## Flusso di lavoro di sviluppo [#development-workflow]
+
+| Template | Letto da | Definisce |
+| --- | --- | --- |
+| `commit-template.md` | `/pair-process-implement` | Formato del messaggio di commit: `[#story-id] type: description` |
+| `pr-template.md` | `/pair-process-implement`, `/pair-capability-publish-pr` | Descrizione della PR: riepilogo, modifiche, test, rischi |
+| `branch-template.md` | `/pair-capability-publish-pr` (analizza `branch-format`) | Convenzione di denominazione dei branch: `feature/#story-id-description` |
+| `code-review-template.md` | `/pair-process-review` | Checklist di revisione: aspetti tecnici, adozione, completezza, decisione e livelli di gravità |
+
+## Artefatti di pianificazione [#planning-artifacts]
+
+| Template | Letto da | Definisce |
+| --- | --- | --- |
+| `initiative-template.md` | `/pair-process-plan-initiatives` | Corpo dell'iniziativa: obiettivi, metriche di successo, priorità |
+| `epic-template.md` | `/pair-process-plan-epics` | Corpo dell'epic: ambito, story, criteri di accettazione |
+| `user-story-template.md` | `/pair-process-plan-stories`, `/pair-process-refine-story` | Corpo della story: enunciato, criteri di accettazione in formato Given-When-Then, analisi tecnica, task |
+| `task-template.md` | `/pair-process-plan-tasks` | Struttura del task: approccio, mappatura dei criteri di accettazione, passaggi di implementazione |
+
+## Registrazioni delle decisioni [#decision-records]
+
+| Template | Letto da | Definisce |
+| --- | --- | --- |
+| `adr-template.md` | `/pair-capability-record-decision` | ADR: contesto, decisione, conseguenze |
+| `adl-template.md` | `/pair-capability-record-decision` | Voce del registro delle decisioni: data, argomento, esito |
+| `ddr-template.md` | `/pair-capability-record-decision` | DDR: contesto di dominio, evidenze del superamento della verifica basata su 3 criteri, decisione, impatto sulla context map |
+| `analysis-log-template.md` | `/pair-capability-record-decision` | Voce del registro delle analisi: data, categoria `Analysis`, risultati, raccomandazione |
+
+## Modellazione del dominio [#domain-modeling]
+
+| Template | Letto da | Definisce |
+| --- | --- | --- |
+| `subdomain-template.md` | `/pair-capability-map-subdomains`, `/pair-capability-map-contexts` | Definizione del sottodominio: classificazione, volatilità, confini |
+| `bounded-context-template.md` | `/pair-capability-map-contexts` | Responsabilità del contesto, titolarità dei termini presi in prestito, intensità, distanza e volatilità di ogni relazione |
+| `context-map-template.md` | Linea guida per la manutenzione della context map | Context map: linguaggio ubiquitario, entità, regole comuni |
+| `subdomain-context-template.md` | Linea guida per la manutenzione della context map | Sezione della context map relativa a ciascun sottodominio |
+
+## Qualità e operazioni [#quality-and-operations]
+
+| Template | Letto da | Definisce |
+| --- | --- | --- |
+| `manual-test-case-template.md` | `/pair-capability-design-manual-tests`, `/pair-capability-execute-manual-tests` | Caso di test manuale: variabili indipendenti dalla versione, priorità |
+| `manual-test-report-template.md` | `/pair-capability-execute-manual-tests` | Report di esecuzione con criteri di approvazione finale |
+| `checkpoint-template.md` | `/pair-capability-checkpoint` | Stato di avanzamento da cui riprendere il lavoro: story, branch, task completati, decisioni, attività rimanenti |
+
+## Risorse correlate [#related]
+
+- [Personalizzare i template](/docs/guides/customize-templates)
+- [Catalogo delle linee guida e delle guide pratiche](/docs/reference/guidelines-catalog)
+- [Struttura della KB](/docs/reference/kb-structure)

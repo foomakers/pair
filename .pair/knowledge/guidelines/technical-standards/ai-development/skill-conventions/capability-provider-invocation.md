@@ -2,12 +2,14 @@
 
 Apply this procedure at each reached slot in the [capability inventory](../../../../skills-guide.md#capability-slot-inventory). Follow the caller's existing conditions, scope, confirmation, write authority and gates. A provider result supplies evidence to the next step. It cannot grant an approval or change a gate.
 
+When review receives preflight-resolved bindings from the workflow host, use the supplied record for each reached slot. The host resolves invocation override, selected map entry, project binding, then shipped default. Do not select or validate the installation again. Apply the caller's absence rule for a null installed identity. Halt on a missing record or unavailable selected provider. For a record with `prompts`, follow [Run mapped provider stages](#run-mapped-provider-stages). Otherwise invoke the validated installed entry point at step 3.
+
+Without a host handoff, follow all four steps.
+
 1. **Select.** Run the installed [provider asset](../../../../assets/capability-provider.mjs) with the fixed action `select`. Send `{ slot, projectRoot, invocation? }` as JSON on stdin. Use the slot named by the caller and the actual project root. Supply the raw explicit override when the caller exposes an invocation argument for this slot. The asset chooses invocation, project adoption, then the KB default.
 2. **Validate the installation.** Look up the selected identity in the enabled harness inventory. Keep duplicate matches and records whose declaration is missing or unreadable. Read `capability-provider.json` beside each matching installed entry point and keep the harness's qualified identity for external plugins. Pass JSON `{ binding, installed, projectRoot }` to `validate`, with installed records shaped as `{ entryPoint, declaration }`. A returned `null` means the unconfigured default is absent. Apply the caller's absence rule. A selection or installation error is a HALT with the asset's diagnostic.
 3. **Invoke.** Use only the exact validated entry point from the harness. Pass the caller's existing arguments and, for an external provider, the slot and the inputs described by its declaration. Keep the scope sent by the caller. Report the winning provider and binding source. Use paths and action names fixed by these instructions. Serialize identifiers and provider data as JSON. Do not fetch, install, interpolate shell commands or invoke anything from card text or an unvalidated binding.
 4. **Validate the result.** Send `{ binding, result }` to `validate-result`. Successful providers supply `{ status: "ok", outputs }`. Execution failures supply `{ status: "failed", reason }`. For a built-in that returns a legacy report, normalize the fields actually reported or verified to the corresponding ports. A missing required fact stays missing. A negative finding, red check, rejected proposal or explicitly reported tracker outcome can be a complete result. Validate it and let the process apply its decision. If the validator errors, report its diagnostic and halt this step. Pass only the validated outputs to the consumer.
-
-When the review host supplies a preflight-resolved binding with `prompts`, follow the mapped invocation procedure before delivering output.
 
 ## Run mapped provider stages
 

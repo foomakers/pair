@@ -1,0 +1,95 @@
+---
+title: Eigene Review-Identität
+description: Die Schreibvorgänge beim Code-Host laufen standardmäßig mit dem Sitzungstoken oder mit einer vom Projekt eingerichteten Review-Identität. Eine über Adoption aktivierte Regel ermöglicht den Merge eines light-PR ohne menschliches Eingreifen.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+Der [PR-Statusablauf](/docs/concepts/pr-state-flow) bestimmt, **welchen Status** ein Pull Request hat. Hier geht es darum, **wer handelt**, also mit welchen Zugangsdaten das Review-Urteil, die Prüfung `pair-review` und der Audit-Kommentar beim Code-Host hinterlegt werden.
+
+Standardmäßig braucht es dafür kein besonderes Konto. Der Ablauf schreibt mit dem **Sitzungstoken** der ausführenden Person und die Prüfung ist ein Commit-Status. Wenn das Sitzungskonto den Pull Request einer anderen Person prüft, nutzt es für das Urteil die native Aktion des Hosts (freigeben oder Änderungen anfordern). Nur wenn das ausführende Konto den Pull Request selbst erstellt hat, lehnt der Host die Aktion ab. Dann wird das Urteil als Review in Kommentarform festgehalten, beginnend mit dem Token für das Urteil. Das funktioniert, ist der Standard und du brauchst keine der folgenden Optionen, um pair zu nutzen.
+
+Für weitergehende Anforderungen kann ein Projekt eine **eigene Review-Identität** einrichten, entweder eine App-Installation beim Code-Host oder ein Maschinenkonto. Der Ablauf führt seine Schreibvorgänge beim Host dann unter dieser Identität aus.
+
+## Genau drei Modi [#three-modes-and-no-fourth]
+
+| Modus | Bedingung | Verhalten |
+| --- | --- | --- |
+| `session` | Nichts konfiguriert, **Standardeinstellung** | Das bisherige Verhalten bleibt unverändert. Der Ablauf verwendet das Sitzungstoken, `pair-review` als Commit-Status und ein natives Urteil. Bei einem selbst erstellten Pull Request lehnt der Host die Aktion ab und das Urteil erscheint als Review in Kommentarform. Das ist kein Fehler und wird auch nicht als Einschränkung gemeldet. |
+| `identity` | Konfiguriert und einsatzbereit | Schreibvorgänge beim Host laufen unter der Identität. Ein blockierendes Urteil wird zu einem **nativen REQUEST_CHANGES**. Da der Reviewer den Pull Request nicht selbst erstellt hat, akzeptiert der Host das eigentliche Ereignis. Ein **positives** Urteil wird nur dann zu einem nativen APPROVE, wenn die unten beschriebene light-Regel dies erlaubt. Andernfalls erscheint es als Review in Kommentarform. Eine App-Identität veröffentlicht `pair-review` als **Check Run** statt als Commit-Status. In den Aufzeichnungen des Hosts lässt sich jede Aktion der Identität zuordnen. |
+| `halt` | Konfiguriert, aber nicht einsatzbereit, ungültige Zugangsdaten, fehlende Berechtigung oder unbekannter Funktionsstatus | Der Ablauf **stoppt** mit einem Verweis auf die Einrichtungsanleitung des Hosts. |
+
+<Callout type="warn">
+  **Bei einer fehlerhaften Identität wechselt der Ablauf nie zum Sitzungskonto zurück.** Gibt ein Projekt eine bestimmte
+  Review-Identität vor und funktionieren deren Zugangsdaten nicht, hält der Ablauf an. Er schreibt das Review nicht
+  stillschweigend im Namen der Person, deren Token gerade geladen ist. Ein Review jemandem zuzuschreiben, der es
+  nicht durchgeführt hat, ist schlimmer als ein ausgebliebenes Review. Genau solche Fehlzuordnungen soll eine
+  eigene Identität verhindern.
+</Callout>
+
+**Die Einsatzbereitschaft wird bei jedem Lauf neu geprüft.** Das Ergebnis der Einrichtung allein genügt nicht. Die Funktionsprüfung teilt sich auf zwei Zeitpunkte auf. Einfache Tests, die keine Spuren hinterlassen, laufen vor *jedem* Review und jeder Veröffentlichung. Sie prüfen, ob die Authentifizierung gelingt, die Zugangsdaten für dieses Repository gelten und sich die erforderlichen Berechtigungen ohne Schreibzugriff feststellen lassen. Tests, die zum Nachweis einer Schreibberechtigung etwas schreiben müssen, laufen **einmalig bei der Einrichtung**, weil sie an einem echten Pull Request Einträge hinterlassen, die sich nicht entfernen lassen. Für alles, was sich zur Laufzeit durch Lesen nicht nachweisen lässt, gilt eine Regel. Ein Berechtigungsfehler *während des Schreibens* stoppt den Ablauf und wird für den betroffenen Eintrag gemeldet. Es gibt weder einen erneuten Versuch mit dem Sitzungstoken noch eine veröffentlichte Prüfung, die ein tatsächlich nie eingegangenes Review suggeriert.
+
+**Die Identität darf kein Konto sein, das Pull Requests eröffnet.** Hosts lehnen Review-Aktionen am eigenen Pull Request ab. Hat die Review-Identität den Pull Request selbst erstellt, kann sie das Urteil daher überhaupt nicht als natives Review abgeben. Es bleibt nur die Kommentarform, mit der die Freigabe über die light-Regel unmöglich ist. Das betrifft gerade eine naheliegende Konfiguration, bei der eine unbeaufsichtigte Pipeline bereits mit bestimmten Zugangsdaten läuft und dasselbe Konto als Review-Identität angibt. Das gilt für **beide** Formen (eine App eröffnet Pull Requests unter ihrem eigenen Bot-Login, genau wie ein Maschinenbenutzer). Deshalb vergleicht die Funktionsprüfung bei jedem Lauf die Identität mit dem Konto, das den Pull Request erstellt hat, und stoppt bei Übereinstimmung vor jedem Schreibvorgang. Richte eine separate Identität ein.
+
+**Schließe vor der Aktivierung alle offenen Pull Requests ab.** Die erforderliche Prüfung `pair-review` hat zwei Formen (eine App-Identität veröffentlicht sie als Check Run, alle anderen Modi als Commit-Status). Welche Form gilt, wird während der Lebensdauer eines Pull Requests zweimal bestimmt, einmal bei der Veröffentlichung und einmal beim Review. Änderst du die Einstellung dazwischen, entstehen für denselben erforderlichen Kontext zwei unabhängige Einträge. Der Ablauf aktualisiert künftig nur noch einen davon. Berücksichtigt der Host den veralteten Eintrag, sperrt er den Merge, ohne dass der Ablauf die Sperre aufheben kann. Merge oder schließe offene Pull Requests vor der Umstellung oder befolge den Schritt zum Ersetzen des bisherigen Eintrags in der Host-Anleitung. Jeder erforderliche Kontext darf nur eine Quelle haben.
+
+Die Identität wird über eine einzige mitgelieferte, hostunabhängige Zuordnung (`review-identity.sh`) ermittelt. So kommen der Veröffentlichungs-Skill und der Review-Skill beim selben Pull Request immer zum gleichen Ergebnis darüber, wer handelt. Welche Identitätsform du verwenden solltest, welche Berechtigungen du erteilen musst und wo die Zugangsdaten liegen, hängt vom Host ab und steht in der Implementierungsanleitung des jeweiligen Code-Hosts.
+
+## Was unverändert bleibt [#what-it-does-not-change]
+
+Die Freigabe durch eine Identität **erfüllt weiterhin nicht die Anforderung einer ausdrücklichen menschlichen Freigabe bei 🔴**. `pair-explicit-approval` zählt Freigaben von Konten mit `user.type == "User"` und schließt die Review-Identität aus. Da die beiden Formen unterschiedlichen Kontotypen entsprechen, greifen dafür zwei verschiedene Bedingungen.
+
+| Identitätsform | Kontotyp in der Reviews API | Ausschlusskriterium |
+| --- | --- | --- |
+| App-Installation | `"Bot"` | Der Kontotyp. Der Ausschluss erfolgt automatisch und erfordert keine Konfiguration. |
+| Maschinelles **Benutzerkonto** | `"User"`, ein gewöhnlicher Benutzer | Der **Login**. Du musst ihn als **Repository-Variable** (`REVIEW_IDENTITY_LOGIN`) hinterlegen. Der Gate-Job liest ihn dort aus. Ein Export in deiner Shell oder CI-Umgebung aktiviert den Ausschluss daher nicht. Bis die Variable gesetzt ist, erfüllt die Freigabe dieses Kontos das 🔴-Gate genauso wie die eines Menschen. |
+
+<Callout type="warn">
+  **Für die API ist ein Maschinenbenutzer kein „Bot“.** Nur eine Host-App hat den Typ `"Bot"`. Wenn du die
+  Variante mit Bot-Konto verwendest, ist der Ausschluss über den Login der einzige Schutz. Deshalb liest der Ablauf
+  die Repository-Variable bei jedem Lauf erneut aus. Fehlt dort der Login der Identität oder ist ein anderes Konto
+  angegeben, gilt die Identität als **nicht einsatzbereit**. Der Ablauf stoppt, damit das Review nicht bei unbemerkt
+  offenem 🔴-Gate stattfindet.
+</Callout>
+
+Dass die Identität das Gate für die menschliche Freigabe nicht erfüllen kann, ist beabsichtigt. Sie ermöglicht ein natives Urteil und eine nachvollziehbare Zuordnung der Aktionen zu jeder Identität. Sie darf jedoch nicht für einen Menschen unterzeichnen. Ein Pull Request mit `risk:red` erfordert weiterhin ein **zweites menschliches Konto**. Beide Mechanismen bleiben nebeneinander bestehen. Die Identität unterzeichnet das gewöhnliche Review, ein Mensch das 🔴-Review.
+
+## Automatische Freigabe für light (nur nach ausdrücklicher Aktivierung) [#light-auto-approval-off-unless-you-declare-it]
+
+Eine optionale Tabellenzeile baut auf der Identität auf. Wenn **alle vier** folgenden Bedingungen erfüllt sind, reicht die Identität das freigebende Review ein. Damit ist der Merge des Pull Requests ohne menschliches Eingreifen möglich.
+
+1. Die Familie `light` ist in Adoption für das Projekt unter `## Tag Projection` deklariert.
+2. Der Pull Request trägt das Tag `light`.
+3. Seine Stufe liegt **unter 🔴**.
+4. Der Status ist bereits `ready-to-merge` (grüne Gates, positives Urteil).
+
+<Callout>
+  **Entscheidend ist die Aktivierung in Adoption.** Ein manuell gesetztes Label `light` löst in einem Projekt ohne
+  deklarierte `light`-Projektion überhaupt nichts aus. Das verhindert den naheliegenden Missbrauch, einen Pull
+  Request durch bloßes Setzen eines Tags freigeben zu lassen. Deshalb ist die Deklaration eine der vier
+  Voraussetzungen und dient nicht nur der Bequemlichkeit.
+</Callout>
+
+<Callout type="warn">
+  **Sobald du die Familie deklarierst, kann das Label `light` einen Merge autorisieren.** Der oben beschriebene Schutz
+gilt für Projekte, die diese Option nie aktiviert haben. Hat ein Projekt sie aktiviert und verlangt es für den Merge ein freigebendes Review, prüft niemand, *wer* das Tag gesetzt hat. Wer Pull Requests mit Labels versehen darf, kann auch den eigenen kennzeichnen. Das freigebende Review der Identität erfüllt die Anforderung dann ohne zweite Person.
+
+Mit der Deklaration der Familie musst du den Zugriff auf das Label kontrollieren. Lass es durch die Klassifizierung setzen, beschränke und überprüfe die manuelle Vergabe und behandle es als Berechtigung statt als bloßen Hinweis. 🔴 bleibt unberührt, dort ist `light` wirkungslos.
+</Callout>
+
+Vier Eigenschaften sind besonders wichtig.
+
+- **Keine eigenen Kriterien.** Hier wird nirgends berechnet, ob eine Änderung als „light“ gilt. Die Regel liest ein zuvor bei der Klassifizierung erzeugtes Tag, eine Deklaration in Adoption, die Stufe und den Status. Die Änderung selbst untersucht sie nie.
+- **Die Regel ergänzt die Statusermittlung.** Die Tabelle zur Statusermittlung bleibt unverändert. Die zusätzliche Zeile nutzt deren Ergebnis. Ein grüner oder gelber Pull Request erreicht `ready-to-merge` weiterhin auf demselben Weg. Ein Mensch klickt weiterhin auf „Merge“, sofern diese Regel die vom Host geforderte Freigabe nicht geliefert hat.
+- **Nur diese Regel autorisiert ein freigebendes Review der Identität.** Außerhalb dieser Regel wird ein positives Urteil der Identität als Review in Kommentarform veröffentlicht. So erfüllt die Identität in diesen Fällen nie im Namen deines Projekts die Freigabevorgaben des Hosts. Ohne diese Einschränkung wären die vier Bedingungen wirkungslos, da jedes freigebende Review die Host-Vorgabe allein erfüllt.
+- **Die strengste Vorgabe hat Vorrang.** Bei 🔴 bleibt `light` wirkungslos. Das gilt auch für Pull Requests ohne Tag, die vorsorglich als 🔴 gelten.
+
+Jedes Review unter der eigenen Identität hinterlässt einen Audit-Kommentar mit Tag, Deklaration, Stufe und Status. Das gilt für die autorisierte Freigabe, das positive Urteil, für das die Regel *keine* Freigabe autorisiert hat, und die Sperre. So lässt sich der Grund allein anhand des Pull Requests nachvollziehen.
+
+## Verwandte Themen [#related]
+
+- [PR-Statusablauf](/docs/concepts/pr-state-flow) – Die Status, die erforderlichen Prüfungen und die 🔴-Regel, die diese Seite ergänzt
+- [Tag-gesteuerte Qualitätsprüfungen](/docs/concepts/tag-driven-gates) – Woher das Tag `risk:*` stammt, das der Ablauf ausliest
+- [Qualitätsmodell](/docs/reference/quality-model) – Die Anforderungen je Stufe einschließlich der ausdrücklichen Freigabe bei 🔴
+
+**Weiter:** [Paketlokale Adoption](/docs/concepts/package-local-adoption) für Regeln direkt beim Code in einem Monorepo.

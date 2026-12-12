@@ -1,0 +1,34 @@
+---
+title: Regole specifiche dei pacchetti in un monorepo
+description: Conserva le regole di adozione di ogni pacchetto accanto al pacchetto stesso e usa i file centrali per indirizzare le skill alle regole pertinenti.
+---
+
+**Obiettivo**: consentire a ciascun pacchetto di avere regole proprie per l’architettura, i test o la progettazione del codice e alle skill di caricare solo i pacchetti interessati da un diff o da una storia.
+
+## Prerequisiti [#prerequisites]
+
+- Un monorepo con pair installato
+- I file di adozione centrali in `.pair/adoption/tech/`
+
+## Procedura [#steps]
+
+1. **Attendi o richiedi la proposta**
+   - Nell’assistente, le skill non attivano mai le regole locali di propria iniziativa. Quando `review`, `assess-*` o `refine-story` rilevano almeno tre pacchetti con regole specifiche ricorrenti o un file centrale di oltre 400 righe, propongono un piano per creare la struttura (quali pacchetti includere, quali regole spostare e quale tabella di instradamento aggiungere) e attendono la tua approvazione. Puoi anche chiedere direttamente il piano.
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi «Aggiungi regole locali per il pacchetto apps/web».
+2. **Definisci la tabella di instradamento**
+   - Nell’assistente, aggiungi una tabella `## Package-Local Adoption` al file centrale `tech/<area>.md` con una riga per pacchetto e le colonne `Package | Local context | Areas`, ad esempio `apps/web | apps/web/.pair/ | architecture, testing`.
+3. **Crea i file dei pacchetti**
+   - Nell’assistente, scrivi `<pkg>/.pair/<area>.md` per ogni pacchetto e area in elenco, includendo solo le regole specifiche del pacchetto. Le regole globali restano nei file centrali.
+   - Se usi `/pair-assistant` (facoltativo, Claude Code), l’assistente mostra ogni file prima di scriverlo.
+4. **Sposta le regole senza duplicarle**
+   - Se una regola compare sia nei file centrali sia in quelli locali, `review` e `assess-*` segnalano il conflitto e non lo risolvono mai senza avvisarti. Elimina la copia centrale quando una regola diventa locale.
+
+## Verifica [#verify]
+
+- La revisione di un diff in `apps/web` carica le regole globali e quelle di `apps/web/.pair/`, senza caricare nulla dagli altri pacchetti.
+- `pair-cli validate-config` continua a dare esito positivo. Le directory `.pair/` locali fanno parte del contenuto del progetto e non sono mai destinazioni di un registro.
+
+## Vedi anche [#related]
+
+- [Adozione a livello di pacchetto](/docs/concepts/package-local-adoption) descrive le precedenze, il caricamento selettivo e le soglie
+- [File di adozione](/docs/concepts/adoption-files)

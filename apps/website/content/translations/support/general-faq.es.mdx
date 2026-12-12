@@ -1,0 +1,176 @@
+---
+title: Preguntas frecuentes
+description: Preguntas frecuentes sobre pair, los primeros pasos, el proceso, la personalización, los lenguajes y las herramientas de gestión de proyectos.
+---
+
+## Primeros pasos [#getting-started]
+
+### ¿Qué es pair y en qué se diferencia de un asistente de IA convencional? [#what-is-pair-and-how-is-it-different-from-a-regular-ai-assistant]
+
+pair proporciona a tu asistente de programación con IA un contexto estructurado (directrices, archivos de adopción y habilidades) para que genere código acorde con la arquitectura, los estándares y las decisiones de tu proyecto. Sin pair, cada sesión de IA comienza desde cero. Con pair, la IA lee tu carpeta `.pair/` y mantiene la coherencia entre sesiones.
+
+[Más información sobre pair](/docs/getting-started)
+
+### ¿Qué necesito instalar antes de usar pair? [#what-do-i-need-to-install-before-using-pair]
+
+Node.js 18+ y pair-cli. Eso es todo. Se recomienda pnpm, pero npm también funciona.
+
+[Guía de inicio rápido](/docs/getting-started/quickstart)
+
+### ¿Puedo usar pair en un proyecto existente o solo en proyectos nuevos? [#can-i-use-pair-on-an-existing-project-or-only-new-ones]
+
+En ambos casos. Para proyectos existentes, comienza en el paso 2 (inicialización) y pide a la IA que analice tu base de código y genere archivos de adopción a partir de lo que encuentre, en lugar de empezar desde cero.
+
+[Inducción: configuración del proyecto](/docs/process-lifecycle/phases/induction)
+
+### ¿Qué asistentes de programación con IA son compatibles con pair? [#which-ai-coding-assistants-work-with-pair]
+
+pair funciona con cualquier asistente de IA que lea archivos del proyecto. La base de conocimientos y los archivos de adopción están escritos en Markdown simple. Las habilidades siguen el estándar abierto [Agent Skills](https://agentskills.io), compatible con Claude Code, Cursor, VS Code Copilot y OpenAI Codex. pair proporciona patrones de conexión (AGENTS.md, .github/, .cursor/) para que cada herramienta detecte el contexto mediante su mecanismo nativo.
+
+[Guías de integración](/docs/integrations) · [Concepto de integración de agentes](/docs/concepts/agent-integration)
+
+## Base de conocimientos y adopción [#knowledge-base--adoption]
+
+### ¿Cuál es la diferencia entre los archivos de conocimiento y los archivos de adopción? [#whats-the-difference-between-knowledge-files-and-adoption-files]
+
+**Conocimiento** (`.pair/knowledge/`) = directrices procedentes de la base de conocimientos original. Se actualizan con `pair-cli update`. No las edites, ya que se sobrescribirán tus cambios.
+
+**Adopción** (`.pair/adoption/`) = decisiones específicas de tu proyecto. Nunca se sobrescriben. Siempre tienen prioridad sobre los archivos de conocimiento.
+
+[Concepto de base de conocimientos](/docs/concepts/knowledge-base)
+
+### ¿Sobrescribirá `pair-cli update` mis personalizaciones? [#will-pair-cli-update-overwrite-my-customizations]
+
+No. Las actualizaciones reemplazan `.pair/knowledge/` (contenido de origen), pero nunca modifican `.pair/adoption/` (tus decisiones). Así funciona la arquitectura por capas, en la que la adopción siempre tiene prioridad.
+
+[Personaliza la base de conocimientos para tu equipo](/docs/guides/customize-for-your-team)
+
+### ¿Tengo que escribir los archivos de adopción manualmente? [#do-i-have-to-write-adoption-files-manually]
+
+No. Ejecuta `/pair-next` y la IA te guiará a lo largo de todo el proceso (desde el PRD hasta la arquitectura y la pila tecnológica) y generará cada archivo de adopción a medida que avances. Tú respondes las preguntas y la IA escribe los archivos.
+
+[Concepto de archivos de adopción](/docs/concepts/adoption-files)
+
+## Proceso y habilidades [#process--skills]
+
+### No tengo un proceso de desarrollo. ¿Por dónde empiezo? [#i-dont-have-a-development-process-where-do-i-start]
+
+Usa el proceso predeterminado de pair. Es un ciclo de vida estructurado en 9 pasos que abarca desde los requisitos del producto hasta la revisión del código y funciona sin configuración adicional. Ejecuta `/pair-next` en tu asistente de IA para que lea el estado de tu proyecto y te indique exactamente qué hacer a continuación, paso a paso. No necesitas planificar nada de antemano.
+
+[Ciclo de vida del proceso](/docs/process-lifecycle)
+
+### Ya tengo mi propio proceso. ¿Necesito cambiarlo? [#i-already-have-my-own-process-do-i-need-to-change-it]
+
+No. El proceso de pair es la opción predeterminada y su uso es opcional. Puedes personalizar la metodología (Scrum, Kanban o tu propio enfoque híbrido), ajustar los controles de calidad, cambiar las plantillas y sustituir cualquier directriz mediante archivos de adopción. La IA se adapta a las decisiones que hayas registrado. Usa lo que funcione para tu equipo y sustituye el resto.
+
+[Personaliza la base de conocimientos para tu equipo](/docs/guides/customize-for-your-team) · [Personaliza las plantillas](/docs/guides/customize-templates)
+
+### ¿Qué son las habilidades y cómo las uso? [#what-are-skills-and-how-do-i-use-them]
+
+Las habilidades son instrucciones estructuradas que los asistentes de IA detectan y ejecutan. Se invocan mediante comandos con barra diagonal como `/pair-process-implement`. Automatizan el proceso de desarrollo, desde la creación de PRD y la planificación de historias hasta la implementación de tareas y la revisión del código. Tú invocas una habilidad y la IA sigue el proceso estructurado.
+
+[Concepto de habilidades](/docs/concepts/skills)
+
+### ¿Tengo que seguir los 9 pasos del proceso? [#do-i-have-to-follow-all-9-steps-of-the-process]
+
+No. Comienza en el paso que corresponda a tu situación. ¿Vas a empezar a trabajar en un proyecto existente? Ve directamente al paso 2. ¿Vas a retomar una historia? Pasa al paso 8. La tabla de puntos de entrada te indica por dónde empezar.
+
+[Ciclo de vida del proceso: puntos de entrada](/docs/process-lifecycle)
+
+### ¿Qué hace exactamente `/pair-next`? [#what-does-pair-next-do-exactly]
+
+Lee tus archivos de adopción y el estado de tu herramienta de gestión de proyectos (incidencias abiertas, estados de las historias y progreso de las tareas) y recomienda la acción más pertinente. Te indica qué habilidad invocar y por qué. Úsalo al inicio de cada sesión.
+
+[Ciclo de vida del proceso](/docs/process-lifecycle)
+
+### ¿Puedo usar las guías prácticas sin las habilidades? [#can-i-use-the-how-to-guides-without-skills]
+
+Sí. Cada paso cuenta con una habilidad (automatizada) y una guía práctica (manual). Se recomienda usar las habilidades porque combinan capacidades automáticamente, pero las guías te permiten controlar manualmente todo el proceso.
+
+[Catálogo de directrices y guías prácticas](/docs/reference/guidelines-catalog)
+
+### ¿Cuál es la diferencia entre las habilidades de proceso y las habilidades de capacidad? [#whats-the-difference-between-process-skills-and-capability-skills]
+
+Las **habilidades de proceso** coordinan flujos de trabajo de varios pasos (por ejemplo, `/pair-process-implement` gestiona todo el ciclo de implementación). Las **habilidades de capacidad** son operaciones atómicas (por ejemplo, `/pair-capability-verify-quality` ejecuta los controles de calidad). Las habilidades de proceso combinan internamente las habilidades de capacidad.
+
+[Catálogo de habilidades](/docs/reference/skills-catalog)
+
+## Lenguajes y pila tecnológica [#languages--tech-stack]
+
+### ¿Qué lenguaje de programación necesito usar? [#which-programming-language-do-i-need-to-use]
+
+El que quieras. Las directrices y los archivos de adopción de pair están escritos en Markdown y son independientes del lenguaje de programación. Durante la inicialización, registras los lenguajes y frameworks que elijas en `tech-stack.md` y la IA respeta esas decisiones. Ya sea que uses TypeScript, Python, Go, Rust o Java, pair se adapta a tu pila tecnológica.
+
+[Inducción: configuración del proyecto](/docs/process-lifecycle/phases/induction)
+
+### ¿Puedo usar varios lenguajes de programación en un mismo proyecto? [#can-i-use-multiple-programming-languages-in-the-same-project]
+
+Sí. Registra cada lenguaje en tu archivo de adopción `tech-stack.md` junto con su propósito (por ejemplo, «TypeScript para el backend, Python para el procesamiento de datos en pipeline»). La IA lee estas decisiones y usa el lenguaje adecuado para cada contexto.
+
+[Personaliza la base de conocimientos para tu equipo](/docs/guides/customize-for-your-team)
+
+## Gestión de proyectos [#project-management]
+
+### ¿Necesito una herramienta de gestión de proyectos para usar pair? [#do-i-need-a-project-management-tool-to-use-pair]
+
+No. pair funciona sin herramientas externas de gestión de proyectos. Usa la opción [Sistema de archivos](/docs/pm-tools/filesystem) y las historias, las tareas y las iniciativas se almacenarán como archivos Markdown en tu repositorio. Durante la inicialización, eliges tu herramienta de gestión de proyectos. La IA se adapta a la opción que elijas.
+
+[Herramientas de gestión de proyectos](/docs/pm-tools)
+
+### ¿Qué herramientas de gestión de proyectos admite pair? [#which-pm-tools-does-pair-support]
+
+pair admite cuatro opciones: [Sistema de archivos](/docs/pm-tools/filesystem) (sin cuenta en una herramienta de gestión de proyectos, con el backlog en tu repositorio y con la declaración de un `code-host` aún necesaria), [GitHub Projects](/docs/pm-tools/github-projects) (gratuito, ideal para equipos que usan GitHub), [Linear](/docs/pm-tools/linear) (herramienta especializada en gestión de proyectos con una interfaz de usuario muy cuidada) y [Azure DevOps](/docs/pm-tools/azure-devops) (del ecosistema de Microsoft, también aloja el código, por lo que no se necesita un `code-host` independiente). Puedes cambiar de una opción a otra en cualquier momento actualizando `way-of-working.md`.
+
+[Herramientas de gestión de proyectos](/docs/pm-tools)
+
+### ¿Qué hago si pair no admite mi herramienta de gestión de proyectos? [#what-do-i-do-if-pair-doesnt-support-my-pm-tool]
+
+Usa la opción [Sistema de archivos](/docs/pm-tools/filesystem) para hacer el seguimiento de las historias y las tareas mediante archivos Markdown en tu repositorio en lugar de incidencias externas. Sigues disponiendo del proceso completo (planificación, implementación y revisión), aunque sin sincronización con la herramienta de gestión de proyectos. A medida que se publiquen nuevas integraciones, podrás cambiar de opción sin perder tus archivos de adopción.
+
+[Herramientas de gestión de proyectos](/docs/pm-tools)
+
+## Personalización [#customization]
+
+### ¿Cómo cambio los valores predeterminados del framework de pruebas o de la pila tecnológica? [#how-do-i-change-the-testing-framework-or-tech-stack-defaults]
+
+Edita `.pair/adoption/tech/tech-stack.md` y especifica tus elecciones. La IA lee primero los archivos de adopción, por lo que tus decisiones tienen prioridad sobre los valores predeterminados de la base de conocimientos.
+
+[Personaliza la base de conocimientos para tu equipo](/docs/guides/customize-for-your-team)
+
+### ¿Cómo personalizo los formatos de los mensajes de commit o de las PR? [#how-do-i-customize-commit-message-or-pr-formats]
+
+Copia la plantilla de `.pair/knowledge/guidelines/collaboration/templates/` a `.pair/adoption/tech/templates/`, edita tu copia y registra la sustitución en `way-of-working.md`.
+
+[Personaliza las plantillas](/docs/guides/customize-templates)
+
+### ¿Puedo usar pair-cli solo para gestionar habilidades y archivos de asistentes sin la base de conocimientos completa? [#can-i-use-pair-cli-just-to-manage-skills-and-assistant-files-without-the-full-knowledge-base]
+
+Sí. pair-cli funciona con cualquier directorio que contenga AGENTS.md y un archivo `config.json`. Crea un repositorio Git con tus habilidades, escribe un archivo config.json que defina los registros y los destinos, y distribuye el repositorio con `pair-cli install --source <git-url>`. No se necesita una base de conocimientos.
+
+[Tutorial de gestión de artefactos de IA](/docs/guides/configure-harness)
+
+### ¿Puedo crear y distribuir mi propia base de conocimientos? [#can-i-create-and-distribute-my-own-knowledge-base]
+
+Sí. Crea una base de conocimientos desde cero o haz un fork de una existente, organízala según la convención `.pair/`, empaquétala con `pair-cli package` y distribúyela mediante npm o GitHub.
+
+[Gestiona y publica tu propia base de conocimientos](/docs/guides/external-kb)
+
+## Solución de problemas [#troubleshooting]
+
+### No puedo instalar pair-cli. ¿Qué debo comprobar? [#pair-cli-wont-install-what-do-i-check]
+
+Comprueba la versión de Node.js (18+), los permisos y PATH. Las preguntas frecuentes sobre la instalación abordan paso a paso todos los problemas habituales.
+
+[Solución de problemas](/docs/support/troubleshooting)
+
+### La IA ignora mis archivos de adopción. ¿Qué ocurre? [#the-ai-ignores-my-adoption-files-whats-wrong]
+
+Verifica que tu asistente de IA pueda ver el directorio `.pair/`. Comprueba que AGENTS.md o CLAUDE.md contenga un enlace a `.pair/`. Ejecuta `pair-cli kb-validate` para verificar la estructura. Si usas un patrón de conexión, asegúrate de que los archivos de conexión estén en su lugar.
+
+[Integración de agentes](/docs/concepts/agent-integration) · [Verifica tu configuración](/docs/getting-started/verify)
+
+### ¿Dónde puedo informar de errores o solicitar funcionalidades? [#where-do-i-report-bugs-or-request-features]
+
+Usa [GitHub Issues](https://github.com/foomakers/pair/issues) para informar de errores y solicitar funcionalidades. Usa [GitHub Discussions](https://github.com/foomakers/pair/discussions) para hacer preguntas y obtener ayuda de la comunidad.
+
+[Soporte](/docs/support)

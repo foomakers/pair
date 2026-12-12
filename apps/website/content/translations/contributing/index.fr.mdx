@@ -1,0 +1,58 @@
+---
+title: Comment contribuer
+description: Comment contribuer à pair par le code, la documentation, les compétences et les signalements de bugs.
+---
+
+Merci de votre intérêt pour pair ! Ce guide présente tout ce dont vous avez besoin pour commencer à contribuer.
+
+## Formes de contribution [#ways-to-contribute]
+
+Vous pouvez aider à améliorer pair de plusieurs façons :
+
+- **Code** : corrigez des bugs, ajoutez des fonctionnalités ou améliorez les fonctionnalités existantes dans l’ensemble du monorepo.
+- **Documentation** : améliorez la documentation, corrigez des coquilles, ajoutez des exemples ou rédigez des guides.
+- **Compétences** : créez de nouvelles compétences Agent Skills pour enrichir le workflow de développement assisté par IA.
+- **Base de connaissances** : ajoutez ou améliorez des directives, des modèles et des guides pratiques.
+- **Signalements de bugs** : ouvrez un [ticket](https://github.com/foomakers/pair/issues) en indiquant les étapes pour reproduire le problème.
+- **Demandes de fonctionnalités** : proposez vos idées sur [GitHub Discussions](https://github.com/foomakers/pair/discussions).
+
+## Premiers pas [#getting-started]
+
+<Cards>
+  <Card title="Configuration de l’environnement de développement" href="/docs/contributing/development-setup">
+    Clonez le dépôt, installez les dépendances, lancez les tests et configurez votre environnement local.
+  </Card>
+  <Card title="Architecture" href="/docs/contributing/architecture">
+    Découvrez la structure du monorepo, les principaux paquets et le flux de données.
+  </Card>
+  <Card title="Rédaction de compétences" href="/docs/contributing/writing-skills">
+    Créez des compétences Agent Skills conformes à la norme ouverte.
+  </Card>
+  <Card title="Rédaction de directives" href="/docs/contributing/writing-guidelines">
+    Enrichissez la base de connaissances avec des directives, des modèles et des guides pratiques.
+  </Card>
+  <Card title="Processus de publication" href="/docs/contributing/release-process">
+    Découvrez le fonctionnement de la gestion des versions, des changesets et des publications automatisées.
+  </Card>
+  <Card title="Ajout d’un environnement d’exécution ou d’un outil de gestion de projet" href="/docs/integrations/adding-a-harness">
+    Ajoutez la prise en charge d’un moteur d’exécution sans intervention ou d’un outil de suivi via l’interface d’adaptation de l’hôte.
+  </Card>
+</Cards>
+
+Vous pouvez aussi contribuer en ajoutant un outil de suivi ou une plateforme d’hébergement de code. La page [Outil de gestion de projet personnalisé](/docs/pm-tools/custom) décrit l’unique fichier d’adaptation à écrire.
+
+## Processus de pull request [#pull-request-process]
+
+1. **Créez un fork et une branche** : créez une branche de fonctionnalité à partir de `main` (par exemple `feature/#123-description`).
+2. **Apportez vos modifications** : suivez le guide de [configuration de l’environnement de développement](/docs/contributing/development-setup).
+3. **Lancez le contrôle qualité** : exécutez `pnpm quality-gate` avant le push.
+4. **Ouvrez une PR** : mentionnez le ticket associé. Remplissez le modèle de PR.
+5. **Revue** : un responsable de la maintenance examinera votre PR. Tenez compte de ses remarques.
+6. **Fusion** : après approbation, la PR est fusionnée dans `main` en un seul commit (squash).
+
+## Attentes [#expectations]
+
+- **Délai de réponse** : nous visons un délai de quelques jours ouvrés pour examiner les PR. Les PR volumineuses peuvent demander plus de temps.
+- **Qualité du code** : toutes les contributions doivent réussir le contrôle qualité (lint, tests, vérification des types, formatage).
+- **Respect** : faites preuve de bienveillance et de professionnalisme envers toutes les personnes qui contribuent.
+- **Petites PR** : privilégiez les petites PR ciblées. Elles sont plus faciles à examiner et à fusionner.

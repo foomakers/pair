@@ -1,0 +1,53 @@
+---
+title: Paketlokale Adoption
+description: Wie du optional Adoption-Regeln in `<pkg>/.pair/` ablegst, die zentrale Adoption-Datei als Wegweiser nutzt und den Skill-Kontext auf die Pakete beschränkst, die ein Diff oder eine Story betrifft.
+---
+
+In einem großen Monorepo wird eine zentrale Adoption-Datei schnell unübersichtlich und jeder Skill lädt sie vollständig. Mit der **paketlokalen Adoption** bleiben Regeln direkt beim zugehörigen Code und Skills laden nur die betroffenen Pakete. Du musst diese Option ausdrücklich aktivieren. Andernfalls werden alle Regeln aus `.pair/adoption/` geladen. Erst wenn ein Mensch der Aktivierung zustimmt, wird etwas angelegt. Die Anleitung findest du unter [Paketlokale Regeln in einem Monorepo](/docs/guides/monorepo-rules). Diese Seite erklärt das Modell.
+
+## Aufbau [#layout]
+
+```text
+.pair/adoption/tech/architecture.md   # global rules + router section
+apps/web/.pair/architecture.md        # rules for apps/web only
+apps/web/.pair/testing.md
+packages/ui/.pair/code-design.md
+```
+
+Lokale Dateien folgen dem Schema `<pkg>/.pair/<area>.md`, wobei `<area>` der Name eines zentralen Adoption-Bereichs ist. Sie enthalten nur paketspezifische Regeln. Globale Regeln bleiben zentral. Die zentrale Datei erhält unter `## Package-Local Adoption` eine Tabelle, die alle Pakete mit lokalem Kontext und deren Bereiche auflistet.
+
+## Vorrang [#precedence]
+
+- **Für das jeweilige Paket hat die lokale Regel Vorrang**, wenn eine zentrale und eine lokale Regel dasselbe Thema behandeln.
+- Globale Regeln werden immer geladen. Nur paketlokale Regeln sind auf ihren Geltungsbereich beschränkt.
+- Wenn eine Regel sowohl zentral als auch lokal vorliegt, melden `review` und `assess-*` einen Konflikt. Sie lösen ihn nie stillschweigend auf.
+
+## Laden nach Geltungsbereich [#scoped-loading]
+
+| Skill | Geltungsbereich | Geladene Inhalte |
+| --- | --- | --- |
+| `review` | PR-Diff (`git diff --name-only`) | Globale Regeln und `<pkg>/.pair/` der betroffenen Pakete |
+| `assess-*` | Diff | Dieselben Inhalte |
+| `refine-story` | In der Story erwähnte Pakete | Globale Regeln und `<pkg>/.pair/` der erwähnten Pakete |
+
+Für Sonderfälle gilt Folgendes. Hat ein betroffenes Paket kein lokales Verzeichnis `.pair/`, werden ohne Warnung nur globale Regeln geladen. Verweist eine Story auf kein Paket, werden nur die zentralen Dateien geladen. Fehlt das Verzeichnis zu einem Tabelleneintrag, wird der Verweis als ungültig gemeldet. Die globalen Regeln werden trotzdem geladen.
+
+## Aktivierung nur auf Vorschlag und mit Zustimmung [#activation-is-proposed-never-automatic]
+
+Wenn `review`, `assess-*` oder `refine-story` eine hohe Komplexität erkennen, **schlagen sie die Umstellung vor** und warten auf Zustimmung. Ihr Plan zeigt, welche Pakete betroffen sind, welche Regeln verschoben werden und welche Verweistabelle hinzukäme. Die Schwellenwerte sind in der Richtlinie der Wissensbasis festgelegt und liegen außerhalb der Skills.
+
+| Signal | Standardschwelle |
+| --- | --- |
+| Betroffene Pakete mit wiederkehrenden paketspezifischen Regeln in der zentralen Datei | Mindestens 3 |
+| Umfang der zentralen Adoption-Datei | Mehr als 400 Zeilen |
+
+## Ausschluss aus Registrys [#registry-exclusion]
+
+Lokale `.pair/`-Verzeichnisse gehören zum Projektinhalt. `pair-cli install` und `update` lassen sie immer unberührt. `pair-cli validate-config` lehnt jedes Registry-Ziel (`target`) ab, das auf ein Verzeichnis `<pkg>/.pair` oder einen Pfad darin verweist. Derselbe Schutz gilt für den [Arbeitsbereich](/docs/reference/configuration#working-area-override).
+
+## Referenz [#reference]
+
+- Richtlinie der Wissensbasis – [Paketlokale Adoption](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/package-local-adoption.md)
+- Skill-Konvention – [Kontext nach Geltungsbereich ermitteln](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/scoped-context-resolution.md)
+
+**Weiter:** [Agentenintegration](/docs/concepts/agent-integration) erklärt, wie jedes KI-Werkzeug dasselbe Verzeichnis `.pair/` findet.

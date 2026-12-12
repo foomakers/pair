@@ -1,0 +1,55 @@
+---
+title: Lluvia de ideas
+description: Convierte una idea inicial en un backlog de épicas e historias en estado Draft con /pair-process-brainstorm, paso a paso y con un ejemplo práctico.
+---
+
+**Objetivo:** pasar de una frase («permitir que los clientes pausen una suscripción») a un árbol de épicas e historias en estado Draft en tu herramienta de gestión de proyectos. Duración aproximada de 20 minutos. Este es el primer paso del [flujo de trabajo de análisis y refinamiento](/docs/process-lifecycle/refinement-workflow).
+
+## Requisitos previos [#prerequisites]
+
+- pair instalado e inicializado ([Inicio rápido](/docs/getting-started/quickstart))
+- Una herramienta de gestión de proyectos configurada ([Herramientas de gestión de proyectos](/docs/pm-tools))
+- Un PRD en `.pair/adoption/product/` (la función de lluvia de ideas lo lee, pero nunca lo modifica)
+
+## 1. Inicia la sesión [#1-start-the-session]
+
+```text
+/pair-process-brainstorm let customers pause a subscription
+```
+
+La habilidad explora primero tu PRD, los archivos de adopción y el backlog existente, de modo que solo pregunta por la información que no puede obtener de ellos.
+
+**En tu asistente:** usa el comando anterior. La lluvia de ideas es interactiva y no tiene un modo de ejecución desatendida.
+
+## 2. Responde a la entrevista [#2-answer-the-interview]
+
+`/pair-capability-grill` hace **una pregunta a la vez**, cada una con una recomendación. Acéptala o responde de otra manera.
+
+```text
+Q3. Does a paused subscription keep its renewal date?
+Recommendation: no, the period is extended by the pause length.
+> yes, keep the date, we bill on pause end
+```
+
+Los términos que precisas (en este caso, «pausar») se registran en el mapa de contexto del dominio.
+
+## 3. Revisa la clasificación [#3-review-the-triage]
+
+La función de lluvia de ideas propone un árbol. Cada elemento candidato se compara con el backlog y se marca como **EXTEND #ID** (incorporarlo a una tarjeta existente) o **CREATE**.
+
+```text
+Epic: Subscription pause           CREATE
+  Story: Pause from account page   CREATE
+  Story: Resume automatically      CREATE
+  Story: Email on pause            EXTEND #88
+```
+
+Edita la propuesta hasta que refleje tu intención. Todavía no se ha guardado nada.
+
+## 4. Confirma [#4-confirm]
+
+Cuando confirmes, las tarjetas se crearán en estado **Draft** en la herramienta de gestión de proyectos. El PRD permanecerá intacto.
+
+## Resultado [#what-you-have]
+
+Una épica en estado Draft con historias en estado Draft. Siguiente paso: el [refinamiento](/docs/tutorials/refinement) lleva una historia al estado Ready. Para obtener más contexto, consulta el [flujo de trabajo de análisis y refinamiento](/docs/process-lifecycle/refinement-workflow).

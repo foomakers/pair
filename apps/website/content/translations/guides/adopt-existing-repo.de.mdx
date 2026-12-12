@@ -1,0 +1,42 @@
+---
+title: pair in einem bestehenden Repository einführen
+description: Installiere pair, ohne vorhandenen Code oder deine eigene AGENTS.md oder CLAUDE.md zu verlieren, und beschreibe anschließend das Projekt anhand des vorhandenen Materials.
+---
+
+**Ziel** ist es, pair in ein Repository aufzunehmen, das bereits Code und Anweisungsdateien für Agenten enthält.
+
+## Voraussetzungen [#prerequisites]
+
+- Ein sauberer Git-Arbeitsbaum
+- Node.js 18 oder höher und `pair-cli` sind installiert ([Schnellstart](/docs/getting-started/quickstart))
+
+![Installation von pair in einem Repository mit vorhandenen Dateien – Abbruch, Beibehalten oder Überschreiben](/diagrams/existing-repo-install.svg)
+
+*Die Abbildung zeigt, dass die Installation niemals stillschweigend Dateien überschreibt. Nach einem Abbruch gibt es nur zwei Möglichkeiten zum Fortfahren. Verschiebe deine Datei oder weise das Installationsprogramm an, die betreffende Registry zu überspringen.*
+
+## Schritte [#steps]
+
+1. **Entscheide, was mit deinen Agentendateien geschieht**
+   - Für jedes Registry-Ziel gilt bei `pair-cli install` das Alles-oder-nichts-Prinzip. Existiert `AGENTS.md`, `CLAUDE.md`, `.claude/skills` oder `.pair/knowledge` bereits, endet der Befehl mit Exit-Code 1 und der Meldung `Target '<path>' already exists`, ohne etwas zu schreiben. Entscheide für deine eigene `AGENTS.md` und `CLAUDE.md` gemeinsam (eine Registry), ob du sie **beibehalten** oder **überschreiben** möchtest.
+2. **Installiere pair**
+   - Mit pair-cli beibehalten – `pair-cli install --skip-registries agents`. Die Entscheidung wird in `pair.config.json` als `"skipRegistries": ["agents"]` gespeichert und bei jedem späteren `pair-cli update` berücksichtigt. Weitere eigene Ziele behältst du ebenso bei, etwa mit `--skip-registries skills,github`.
+   - Mit pair-cli überschreiben – Führe `mv AGENTS.md AGENTS.md.bak` aus (entsprechend auch für `CLAUDE.md`), dann `pair-cli install`. Verwende `mv` statt `cp`, denn ein zurückbleibendes Original führt erneut zum Installationsabbruch.
+   - Mit `/pair-assistant` (optional, Claude Code) – „Installiere pair und behalte meine Dateien bei.“ Der Assistent prüft jedes Ziel, fragt für jede Datei nach, ob sie erhalten bleiben oder überschrieben werden soll, und verwendet nach deiner Zustimmung `mv` oder `--skip-registries`.
+3. **Verbinde deine beibehaltene Datei mit pair**
+   - Ergänze in deinem Assistenten deine `AGENTS.md` um eine Zeile, die auf `.pair/knowledge/` und `.pair/adoption/` verweist. pair bearbeitet beibehaltene Dateien nie. Ohne diesen Verweis findet dein Assistent pair daher nicht.
+   - Mit `/pair-assistant` (optional, Claude Code) – Bitte den Assistenten, die Zeile zu entwerfen und den Diff anzuzeigen.
+4. **Beschreibe das Projekt**
+   - In deinem Assistenten liest `/pair-process-bootstrap` die Codebasis, die Konfiguration und den Git-Verlauf ein und schlägt die Adoption-Dateien vor. `$mode: quick` übernimmt die Standardwerte. Das [Tutorial für bestehende Projekte](/docs/tutorials/existing-project) führt dich durch das gesamte Reverse Engineering.
+   - Mit `/pair-assistant` (optional, Claude Code) – Bitte um „einen vollständigen Adoption-Durchlauf“. Der Assistent übergibt an `/pair-process-bootstrap`.
+
+## Überprüfung [#verify]
+
+- `pair-cli kb-validate` läuft erfolgreich durch.
+- `git diff AGENTS.md CLAUDE.md` liefert keine Ausgabe, wenn du die Dateien beibehalten hast.
+- In einer neuen Sitzung beschreibt dein Assistent das Projekt anhand von `.pair/adoption/`.
+
+## Weiterführende Informationen [#related]
+
+- [Tutorial für bestehende Projekte](/docs/tutorials/existing-project)
+- [Bootstrap im geführten Modus oder im Schnellmodus](/docs/getting-started/bootstrap-quick-mode)
+- [Wissensbasis aktualisieren](/docs/guides/update-kb) – so bindest du eine zuvor übersprungene Registry später wieder ein

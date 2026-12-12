@@ -1,0 +1,33 @@
+---
+title: Entrare in un progetto che usa già pair
+description: Cosa fare il primo giorno nel team se il repository contiene già .pair/, i file di adozione e le skill.
+---
+
+**Obiettivo**: iniziare subito a lavorare in un repository con pair abilitato senza reinstallare o riconfigurare ciò che è già presente.
+
+## Prerequisiti [#prerequisites]
+
+- Node.js 18 o successivo
+- Un assistente di programmazione con IA che legga le Agent Skills ([strumenti supportati](/docs/integrations))
+
+## Procedura [#steps]
+
+1. **Esegui il pull del repository**
+   - Il repository contiene già `.pair/adoption/`, i file di collegamento (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`) e di solito anche `.pair/knowledge/` e `.claude/skills/`. Non devi installare nulla nel progetto.
+2. **Installa la CLI se le skill del progetto la richiamano**
+   - Con pair-cli, esegui `npm install -g @foomakers/pair-cli` (oppure `pnpm add -g`) e poi `pair-cli --version`. Usa la versione fissata dal team. Se `package.json` elenca `@foomakers/pair-cli`, usa quella versione con `npx pair-cli`.
+3. **Avvia l’assistente nel repository**
+   - L’assistente legge il file di collegamento del tuo strumento, che punta a `.pair/`. Chiedigli di descrivere l’architettura del progetto e il metodo di lavoro. La risposta dovrebbe basarsi su `.pair/adoption/`.
+4. **Chiedi cosa fare**
+   - Nell’assistente, esegui `/pair-next`. Il comando legge la bacheca e suggerisce il passaggio successivo. Con `/pair-process-implement <id>` inizi a lavorare su una storia in stato Ready.
+
+## Verifica [#verify]
+
+- All’avvio di una nuova sessione, l’assistente conosce già lo stack tecnologico e il comando del quality gate senza che tu debba indicarglieli.
+- `/pair-next` propone un passaggio coerente con la bacheca.
+
+## Vedi anche [#related]
+
+- [Verificare la configurazione](/docs/getting-started/verify) contiene l’elenco completo dei controlli
+- [Ciclo di vita del processo](/docs/process-lifecycle) descrive il flusso di lavoro del team
+- [Aggiornare la Knowledge Base](/docs/guides/update-kb) spiega come procedere quando il team passa a una nuova versione di pair

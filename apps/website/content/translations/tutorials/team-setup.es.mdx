@@ -1,0 +1,240 @@
+---
+title: Configuración del equipo
+description: Instala una base de conocimientos compartida, personaliza las directrices, configura la integración con la herramienta de gestión de proyectos y establece la forma de trabajo del equipo.
+---
+
+Guía paso a paso para responsables de equipos de desarrollo que van a implementar pair en todo el equipo. Pasarás de una configuración individual a un entorno de equipo totalmente configurado en unos 45 minutos.
+
+## Requisitos previos [#prerequisites]
+
+Antes de empezar, asegúrate de contar con lo siguiente:
+
+- Haber completado el tutorial [Tu primer proyecto](/docs/tutorials/first-project) (o tener experiencia equivalente con pair)
+- Un **repositorio de proyecto** con Git inicializado y los cambios enviados a GitHub
+- **Acceso a GitHub** con permisos para crear proyectos de GitHub Projects, etiquetas e incidencias
+- Un **equipo de 2 o más desarrolladores** (o al menos un compañero al que incorporar al final)
+- **pair-cli** instalado (`pair-cli --version` debería devolver un número de versión)
+- Un **asistente de programación con IA** compatible con Agent Skills
+
+## Qué vas a crear [#what-youll-build]
+
+Al terminar este tutorial tendrás:
+
+- Una base de conocimientos compartida instalada en el repositorio de tu equipo
+- Directrices personalizadas que se ajusten a las tecnologías y convenciones de tu equipo
+- Integración con la herramienta de gestión de proyectos (GitHub Projects) con tableros, etiquetas y flujos de trabajo
+- Un archivo de adopción sobre la forma de trabajo que defina la metodología de tu equipo
+- Al menos un integrante del equipo incorporado y trabajando con el mismo contexto
+
+## Tiempo estimado [#estimated-time]
+
+~45 minutos.
+
+## Instrucciones paso a paso [#step-by-step-instructions]
+
+<Callout type="info">
+  **En cualquier paso**, puedes ejecutar `/pair-next` en lugar de una habilidad específica. pair lee el estado del proyecto y sugiere la acción adecuada, así que nunca tendrás que recordar qué habilidad viene después.
+</Callout>
+
+### 1. Instala la base de conocimientos [#1-install-the-knowledge-base]
+
+Si aún no lo has hecho, instala pair en tu proyecto:
+
+```bash
+pair-cli install
+```
+
+**Con pair-cli:** `pair-cli install`. **Con `/pair-assistant` (opcional, Claude Code):** pídele «instala pair en este proyecto por primera vez» ([cómo pedirlo](/docs/reference/pair-assistant#how-to-ask)).
+
+<Callout type="info">
+  Si instalaste pair-cli como dependencia de desarrollo en lugar de instalarlo globalmente, usa `npx pair-cli install` (o `pnpm pair-cli install`). Consulta las [opciones de instalación](/docs/tutorials/first-project#1-install-pair-cli) para obtener más detalles.
+</Callout>
+
+Esto crea el directorio `.pair/` con la base de conocimientos predeterminada, los archivos de enlace (`AGENTS.md`, `.claude/`, `.github/copilot/`) y las plantillas de adopción vacías.
+
+### 2. Ejecuta la configuración inicial para el contexto de tu equipo [#2-run-bootstrap-for-your-team-context]
+
+Inicia tu asistente de IA y ejecuta lo siguiente (`/pair-next` te lo sugeriría en un proyecto nuevo):
+
+```text
+/pair-process-bootstrap
+```
+
+**En tu asistente:** ejecuta el comando anterior. **Con `/pair-assistant` (opcional, Claude Code):** pídele que adopte el proyecto. El asistente delegará la tarea en `/pair-process-bootstrap` ([cómo pedirlo](/docs/reference/pair-assistant#how-to-ask)).
+
+Durante la configuración inicial, elige las opciones pertinentes para tu equipo:
+
+- **Tamaño del equipo**: especifica el tamaño real de tu equipo
+- **Metodología**: elige Scrum, Kanban o Lean según el estilo de trabajo de tu equipo
+- **Herramienta de gestión de proyectos**: selecciona GitHub Projects (la opción predeterminada) o la herramienta que prefiera tu equipo
+- **Controles de calidad**: define qué comprobaciones se ejecutan antes de cada commit
+
+La configuración inicial registra todas las decisiones en `.pair/adoption/tech/`.
+
+### 3. Personaliza el conjunto de tecnologías [#3-customize-the-tech-stack]
+
+Edita `.pair/adoption/tech/tech-stack.md` para reflejar las tecnologías que realmente usa tu equipo. Por ejemplo, si tu equipo usa Jest en lugar de Vitest:
+
+```markdown
+## Testing
+
+- jest is adopted as the testing framework (jest v29.x).
+- @testing-library/react is adopted for component testing.
+```
+
+El patrón de declaración de adopción (`[tool] is adopted for [purpose]`) indica a todos los asistentes de IA que se trata de una decisión y no de una sugerencia.
+
+Consulta [Personaliza la base de conocimientos para tu equipo](/docs/guides/customize-for-your-team) para acceder a la guía completa de personalización.
+
+### 4. Personaliza las directrices de diseño del código [#4-customize-code-design-guidelines]
+
+Revisa `.pair/adoption/tech/` y agrega archivos para las convenciones del equipo que difieran de las predeterminadas en la base de conocimientos:
+
+```markdown
+<!-- .pair/adoption/tech/api-conventions.md -->
+
+# API Conventions
+
+- All REST endpoints use kebab-case paths.
+- Response format follows the JSON:API specification.
+- Authentication uses Bearer JWT tokens in the Authorization header.
+```
+
+La IA lee todos los archivos de `.pair/adoption/` y trata los archivos personalizados igual que los que reemplazan la configuración predeterminada.
+
+### 5. Configura la integración con la herramienta de gestión de proyectos [#5-configure-the-pm-tool-integration]
+
+Si elegiste GitHub Projects durante la configuración inicial, verifica la configuración (`/pair-next` puede sugerírtelo si la herramienta de gestión de proyectos aún no está configurada):
+
+```text
+/pair-capability-setup-pm
+```
+
+Esta habilidad:
+
+1. Crea un tablero de GitHub Projects (o se conecta a uno existente)
+2. Configura los campos de estado (Todo → Ready → In Progress → Done)
+3. Configura etiquetas para los tipos de historias, las prioridades y las épicas
+4. Registra la configuración de la herramienta de gestión de proyectos en el archivo sobre la forma de trabajo
+
+<Callout type="warn">
+  Asegúrate de que tu token de GitHub tenga los ámbitos `project`, `repo` y `admin:org` si usas GitHub Projects a nivel de organización.
+</Callout>
+
+### 6. Establece controles de calidad [#6-set-quality-gates]
+
+Edita `.pair/adoption/tech/way-of-working.md` para definir el control de calidad de tu equipo:
+
+```markdown
+## Quality Gates
+
+- `pnpm quality-gate` is the adopted project-level quality gate command.
+- Quality gate includes: type checking, testing, linting, formatting.
+
+### Custom Gate Registry
+
+| Order | Gate         | Command              | Required |
+| ----- | ------------ | -------------------- | -------- |
+| 1     | Quality Gate | `pnpm quality-gate`  | Yes      |
+| 2     | Security     | `pnpm audit`         | No       |
+```
+
+Todos los desarrolladores y asistentes de IA ejecutarán estas comprobaciones antes de cada commit.
+
+Da preferencia a la automatización frente a la edición manual: `/pair-capability-setup-gates` prepara paquetes de configuración compartida para el análisis estático y el formato (con ajustes específicos según el tipo de espacio de trabajo: backend/frontend/shared-lib), además de hooks de pre-commit y pre-push. De forma predeterminada, usa husky. Consulta la [directriz sobre paquetes de configuración compartida](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/code-design/quality-standards/shared-config-packages.md) para conocer el patrón. Los propios `tools/*` de pair son la implementación de referencia. Para cambiar el gestor de hooks, registra tu elección en `way-of-working.md` antes de ejecutar la habilidad.
+
+La misma habilidad también configura una **tarea determinista de detección de secretos en la CI**, obligatoria en todos los niveles de riesgo y sin intervención de ningún LLM. La herramienta predeterminada de la base de conocimientos es `gitleaks`. La tarea se incorpora al flujo de CI como un paso obligatorio que bloquea el proceso en caso de error. También se crea una lista inicial de excepciones en `.gitleaks.toml`, en la raíz del proyecto.
+
+Este control de CI es automático y no depende del criterio de una habilidad. Consulta la [directriz sobre detección de secretos](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/quality-assurance/security/secret-scanning.md) para conocer la plantilla de la tarea, el mecanismo de la lista de excepciones y un procedimiento de verificación reproducible.
+
+La evaluación de seguridad (autenticación y autorización, inyección, OWASP Top 10) es una cuestión aparte que `/pair-capability-assess-security` aborda en cada PR. Ambas tareas nunca se superponen.
+
+### Más opciones para el equipo [#more-team-options]
+
+Todas las opciones siguientes son opcionales. Encontrarás el catálogo completo con los valores predeterminados en [Configuración de adopción](/docs/reference/adoption-settings) y el procedimiento en [Personaliza la base de conocimientos para tu equipo](/docs/guides/customize-for-your-team). Puedes editar cada opción manualmente o pedírselo a `/pair-assistant` (opcional, Claude Code, que muestra las diferencias, valida los cambios y los escribe mediante record-decision).
+
+- **Hooks de publicación de PR**: comandos que se ejecutan antes o después de publicar una PR ([Configuración de adopción](/docs/reference/adoption-settings#techautomationmd)). *«Regenera las copias espejo antes de publicar»*
+- **`skipRegistries`**: registros que pair deja intactos ([Guía de inicio rápido](/docs/guides/adopt-existing-repo)). *«Conserva mi propio AGENTS.md»*
+- **`format-check-command`, `worktree-setup-command`**: control de formato y configuración que se ejecuta en un árbol de trabajo nuevo ([Configuración de adopción](/docs/reference/adoption-settings#techway-of-workingmd)). *«Ejecuta pnpm install en los árboles de trabajo nuevos»*
+- **Obligatoriedad de la revisión, identidad del revisor, límite de cobertura y estados de las PR**: [Flujo de estados de las PR](/docs/concepts/pr-state-flow), [Identidad del revisor](/docs/concepts/review-identity), [Controles basados en etiquetas](/docs/concepts/tag-driven-gates). *«Haz que la revisión sea una comprobación obligatoria»*
+- **Herramienta de gestión de proyectos, alojamiento del código y asignación de estados** (incluidos los estados sin asignar y not-planned): [Estados canónicos](/docs/concepts/canonical-states#customizing-for-your-board), mediante `/pair-capability-setup-pm`. *«Asigna Won't Do a not-planned»*
+- **Requisitos por nivel de la definición de preparado y de terminado**: [Definición de preparado y de terminado](/docs/concepts/definition-of-ready-and-done). *«Las tarjetas rojas necesitan dos revisores»*
+- **Matriz de riesgos y proyección de etiquetas**: [Modelo de calidad](/docs/reference/quality-model#project-overrides-techrisk-matrixmd). *«Genera también etiquetas de costo»*
+- **Entorno de ejecución**: `/pair-capability-setup-harness`. *«Cambia el entorno de ejecución a pi»*
+- **Controles y protección de ramas**: `/pair-capability-setup-gates`. *«Configura el control de pre-push»*
+- **Adopción local por paquete y personalización de plantillas**: [Adopción local por paquete](/docs/concepts/package-local-adoption), [Personaliza las plantillas](/docs/guides/customize-templates).
+
+### 7. Registra las decisiones clave [#7-record-key-decisions]
+
+Para las decisiones importantes que requieran justificación, crea registros de decisiones de arquitectura (`/pair-next` puede sugerírtelo cuando haya decisiones pendientes):
+
+```text
+/pair-capability-record-decision
+```
+
+Esto es especialmente importante para las decisiones que tu equipo haya debatido, como «¿por qué TypeScript en lugar de Go?» o «¿por qué PostgreSQL en lugar de MongoDB?». Los ADR se guardan en `.pair/adoption/tech/adr/` y proporcionan a los futuros integrantes del equipo (y a los asistentes de IA) el contexto de cada elección.
+
+### 8. Crea un commit con la configuración de pair [#8-commit-the-pair-setup]
+
+Agrega todo el directorio `.pair/` al área de preparación y crea un commit:
+
+```bash
+git add .pair/ AGENTS.md .claude/ .github/ .cursor/
+git commit -m "chore: pair KB + team adoption files"
+git push
+```
+
+<Callout type="info">
+  Debes incluir en el control de versiones el directorio `.pair/`, los archivos de enlace y los archivos de adopción. Así garantizas que todos los integrantes del equipo y todas las sesiones de los asistentes de IA comiencen con el mismo contexto.
+</Callout>
+
+### 9. Incorpora a un integrante del equipo [#9-onboard-a-team-member]
+
+Pide a un compañero que clone el repositorio y lo abra en su asistente de IA. Estos son los pasos que debe seguir:
+
+1. **Abrir el proyecto**: los archivos de enlace ya están en el repositorio, por lo que su asistente encuentra `.pair/` automáticamente
+2. **Ejecutar `/pair-next`**: pair lee los archivos de adopción y reconoce el contexto del proyecto
+3. **Empezar a trabajar**: el asistente usa las tecnologías, la arquitectura y las convenciones de tu equipo
+
+No hace falta un proceso de incorporación manual. La base de conocimientos y los archivos de adopción *constituyen* el proceso de incorporación.
+
+### 10. Verifica el flujo de trabajo del equipo [#10-verify-the-team-workflow]
+
+Pide al compañero que acabas de incorporar que haga un pequeño cambio y complete todo el ciclo:
+
+1. **Elegir una historia** de GitHub Projects
+2. **Ejecutar `/pair-process-implement`**: el asistente crea una rama, aplica TDD y ejecuta los controles de calidad
+3. **Revisar la PR**: ejecutar `/pair-process-review` en la solicitud de incorporación de cambios resultante
+4. **Integrar los cambios**: confirmar que la integración mediante squash-merge respeta tu plantilla de commit
+
+Si todo funciona de principio a fin, la configuración de tu equipo está completa.
+
+## Solución de problemas [#troubleshooting]
+
+<Callout type="warn">
+  **Falla la autenticación en la herramienta de gestión de proyectos**: verifica los ámbitos de tu token de GitHub. El asistente de IA necesita los permisos `repo`, `project` y, posiblemente, `admin:org`. Ejecuta `gh auth status` para comprobarlos.
+</Callout>
+
+<Callout type="warn">
+  **Conflictos de versiones de la base de conocimientos después de una actualización**: si `pair-cli update` introduce directrices que entran en conflicto con tus archivos de adopción, la IA detectará la incoherencia. Revisa las directrices actualizadas en `.pair/knowledge/` y ajusta tus archivos de adopción si es necesario.
+</Callout>
+
+<Callout type="warn">
+  **Distintos asistentes de IA generan código diferente**: asegúrate de que todos los archivos de enlace estén en el repositorio. Cada asistente tiene su propio enlace (`.claude/`, `.github/copilot/`, `.cursor/`) que apunta al mismo directorio `.pair/`. Si falta algún archivo de enlace, el asistente correspondiente no encontrará la base de conocimientos.
+</Callout>
+
+## Qué has aprendido [#what-youve-learned]
+
+- **La configuración inicial** adapta pair al contexto específico de tu equipo en un solo paso
+- **Los archivos de adopción** reemplazan los valores predeterminados de la base de conocimientos y conservan tus personalizaciones tras las actualizaciones del proyecto original
+- **Los controles de calidad** garantizan que todos los desarrolladores y todas las sesiones de IA apliquen los mismos estándares
+- **La integración con la herramienta de gestión de proyectos** conecta las habilidades de planificación de pair con tu sistema de seguimiento de incidencias
+- **Los archivos de enlace** permiten que todos los asistentes de IA lean el mismo contexto sin tener que configurar cada herramienta por separado
+- **La incorporación** es automática: incluye el directorio `.pair/` en un commit y tus compañeros estarán listos para empezar
+
+## Próximos pasos [#next-steps]
+
+- **[Personaliza la base de conocimientos para tu equipo](/docs/guides/customize-for-your-team)**: explora en detalle todas las opciones de personalización
+- **[Gestiona y publica tu propia base de conocimientos](/docs/guides/external-kb)**: empaqueta la base de conocimientos de tu equipo para distribuirla
+- **[Tutorial de adopción empresarial](/docs/tutorials/enterprise-adoption)**: implementa pair en toda una organización
+- **[Soporte](/docs/support)**: preguntas frecuentes y solución de problemas cuando algo no funciona

@@ -1,0 +1,179 @@
+---
+title: Catalogue des compétences
+description: Catalogue complet des 52 compétences de pair réparties par type, processus, capacité, workflow et méta.
+---
+
+pair est fourni avec 52 compétences réparties en quatre types : **processus** (orchestration du cycle de vie), **capacité** (opérations atomiques), **workflow** (étapes de livraison et exécution de workflows en cours de session) et **méta** (navigation). Chaque compétence est un fichier `SKILL.md` que votre assistant de codage IA invoque à l’aide d’une commande slash.
+
+> **Dernière mise à jour :** 2026-12-10. Source : `packages/knowledge-hub/dataset/.skills/`
+
+## Compétences méta [#meta-skills]
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **next** | `/pair-next` | Recommande la prochaine compétence à exécuter en consultant les fichiers d’adoption et l’état de l’outil de gestion de projet. |
+
+## Compétences de processus [#process-skills]
+
+Les compétences de processus orchestrent des workflows en plusieurs étapes en combinant des compétences de capacité.
+
+| Compétence | Commande | Description | Compétences combinées |
+| ----- | ------- | ----------- | -------- |
+| **brainstorm** | `/pair-process-brainstorm` | Mène l’exploration en trois phases fixes, entretien grill, intégration du domaine et tri de l’arborescence du backlog, sur un thème libre ou un ticket `$root` existant. Produit une arborescence intégrée d’epics et de stories au statut Draft sans modifier le PRD. | `/pair-capability-grill` ; `/pair-capability-map-subdomains`, `/pair-capability-map-contexts`, `/pair-capability-record-decision` (facultatives) ; `/pair-process-plan-epics`, `/pair-process-plan-stories` (conditionnelles) |
+| **specify-prd** | `/pair-process-specify-prd` | Crée ou met à jour un document d’exigences produit (PRD) grâce à une analyse structurée du modèle et à une revue itérative, en rédigeant un nouveau PRD ou en complétant une section manquante ou obsolète. | Aucune |
+| **bootstrap** | `/pair-process-bootstrap` | Orchestre de bout en bout la configuration complète d’un tout nouveau projet, avec vérification du PRD, catégorisation du projet, liste de contrôle, normes, contrôles qualité et outil de gestion de projet. | `/pair-process-specify-prd`, `/pair-capability-setup-pm`, `/pair-capability-record-decision`, assess-* (facultatives) |
+| **plan-initiatives** | `/pair-process-plan-initiatives` | Transforme un PRD en initiatives stratégiques classées par priorité (P0/P1/P2) grâce à une analyse et à une validation structurées. | `/pair-capability-write-issue` |
+| **plan-epics** | `/pair-process-plan-epics` | Décompose une initiative stratégique en epics, chacune apportant de la valeur de bout en bout en 2 à 4 sprints. | `/pair-capability-write-issue` |
+| **plan-stories** | `/pair-process-plan-stories` | Décompose une epic en user stories par découpage vertical et validation INVEST, chacune étant dimensionnée pour un sprint. | `/pair-capability-write-issue` |
+| **refine-story** | `/pair-process-refine-story` | Affine une user story du statut Draft au statut Ready en suivant l’unique parcours Draft→Ready (D24) : grill(sync), critères d’acceptation Given-When-Then, map-subdomains/map-contexts limités au périmètre concerné, matrice classify et vérification de la préparation au sprint. | `/pair-capability-grill`, `/pair-capability-write-issue` ; `/pair-capability-map-subdomains`, `/pair-capability-map-contexts`, `/pair-capability-classify` (facultatives) |
+| **plan-tasks** | `/pair-process-plan-tasks` | Décompose une user story affinée en tâches d’implémentation et ajoute au corps de la story une liste de contrôle, un graphe des dépendances et un tableau de couverture des critères d’acceptation. Aucun ticket distinct n’est créé pour les tâches. | `/pair-capability-write-issue` |
+| **implement** | `/pair-process-implement` | Implémente une user story affinée tâche par tâche (contexte, branche, implémentation, qualité, commit par tâche). | `/pair-capability-verify-quality`, `/pair-capability-record-decision`, `/pair-capability-checkpoint`, `/pair-capability-publish-pr` |
+| **review** | `/pair-process-review` | Examine une pull request en 6 phases successives (5 phases de revue + fusion facultative avec propagation en cascade aux éléments parents) pour décider de sa fusion : validation, revue technique, conformité aux décisions adoptées, exhaustivité et décision. | `/pair-capability-classify`, `/pair-capability-verify-quality`, `/pair-capability-verify-done`, `/pair-capability-record-decision`, `/pair-capability-analyze-debt`, `/pair-capability-assess-security` (obligatoires) ; `/pair-capability-verify-adoption`, `/pair-capability-assess-stack`, `/pair-capability-execute-manual-tests` (facultatives) |
+| **fix** | `/pair-process-fix` | Corrige les problèmes relevés lors de la revue d’une pull request. Pour chaque problème relevant du périmètre, écrit d’abord un test de régression qui échoue s’il s’agit d’un bug, puis applique la correction minimale et crée un commit conforme au modèle de commit. Exécute ensuite les contrôles désignés, puis effectue le push. | Aucune |
+
+## Compétences de capacité [#capability-skills]
+
+Les compétences de capacité sont des opérations atomiques qui peuvent être invoquées indépendamment ou combinées par des compétences de processus.
+
+### Capacités de modélisation du domaine [#domain-modeling-capabilities]
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **map-subdomains** | `/pair-capability-map-subdomains` | Classe les capacités métier en sous-domaines DDD (cœur de métier, support, générique) et leur attribue un niveau de volatilité, en se limitant aux éléments qui viennent d’être modifiés. |
+| **map-contexts** | `/pair-capability-map-contexts` | Associe les sous-domaines à des contextes délimités DDD et en déduit le modèle d’intégration entre eux (force d’intégration, distance sociotechnique, volatilité), en se limitant aux éléments qui viennent d’être modifiés. |
+
+Ces compétences appartenaient auparavant aux compétences de processus. Consultez les [notes de migration](/docs/reference/skill-management#migration-notes).
+
+### Capacités d’évaluation [#assessment-capabilities]
+
+Toutes les compétences `assess-*` **se limitent à produire des résultats** : elles génèrent une proposition (contenu d’adoption mis en forme + cible) ainsi qu’un rapport destiné à un lecteur humain et n’écrivent **aucun fichier d’adoption**. La persistance d’une proposition est déléguée à `/pair-capability-record-decision`, **seule compétence habilitée à écrire les fichiers d’adoption**, que l’appelant (une compétence de processus, une personne ou un agent) intègre à son processus. Consultez l’ADR-009 (`adr-009-assess-output-only`) dans les registres d’adoption du projet.
+
+Lorsque la [dérogation locale aux règles d’adoption par paquet](/docs/concepts/package-local-adoption), activable sur demande, est active, les compétences `assess-*` chargent les règles globales ainsi que le répertoire `<pkg>/.pair/` des paquets concernés par le diff, signalent les conflits entre règles centrales et locales et peuvent PROPOSER d’activer la dérogation, sans jamais l’activer elles-mêmes.
+
+Les seules écritures effectuées par ces compétences sont des **rapports opérationnels** sous `.pair/working/reports/` (D14), à savoir l’audit de `assess-security`, l’audit sur l’ensemble du périmètre de `assess-coupling` et le tableau de bord du mode rapport de `assess-cost`. Elles n’écrivent jamais dans les fichiers d’adoption ni dans les éléments du backlog.
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **assess-ai** | `/pair-capability-assess-ai` | Évalue et recommande les outils de développement IA, les assistants de codage (Copilot, Claude Code, Cursor), les frameworks d’agents, les intégrations MCP et les modèles lorsque le choix reste ouvert. |
+| **assess-architecture** | `/pair-capability-assess-architecture` | Évalue et recommande un modèle d’architecture (en couches, hexagonale, microservices, monolithe modulaire, etc.) lorsque le choix reste ouvert. |
+| **assess-cost** | `/pair-capability-assess-cost` | Évalue l’exposition financière liée à une modification en lui attribuant une classe de coût représentée par une couleur (vert/jaune/orange/rouge), à partir du catalogue des indicateurs de coût de la base de connaissances, déterminé selon les choix de stack, d’architecture et d’infrastructure adoptés par le projet. Fonctionne selon deux modes : classification lors de la revue ou de l’affinage et rapports périodiques de suivi des coûts. |
+| **assess-coupling** | `/pair-capability-assess-coupling` | Évalue le couplage architectural selon le modèle tridimensionnel (force d’intégration × distance sociotechnique × volatilité + règle d’équilibre). |
+| **assess-infrastructure** | `/pair-capability-assess-infrastructure` | Évalue et recommande la stratégie d’infrastructure, le fournisseur cloud, le pipeline CI/CD, le modèle de déploiement, l’IaC et les environnements lorsque le choix reste ouvert. |
+| **assess-methodology** | `/pair-capability-assess-methodology` | Évalue et recommande la méthodologie de développement (Scrum, Kanban, Lean, SAFe, hybride), les itérations, les cérémonies et le flux de travail lorsque le choix reste ouvert. |
+| **assess-observability** | `/pair-capability-assess-observability` | Évalue et recommande la stratégie d’observabilité, la supervision, la journalisation, le traçage, les alertes et la télémétrie lorsque le choix reste ouvert. |
+| **assess-pm** | `/pair-capability-assess-pm` | Évalue les outils de gestion de projet (Jira, Linear, GitHub Projects, etc.) et recommande celui qui convient au projet lorsque le choix reste ouvert. Propose un choix sans rien configurer. |
+| **assess-stack** | `/pair-capability-assess-stack` | Évalue et recommande la stack technique, les langages, les frameworks, la base de données, les bibliothèques et les versions lorsque le choix reste ouvert : évaluation complète à l’initialisation, évaluation d’une seule nouvelle dépendance pendant l’implémentation (« Devons-nous ajouter Redis ? », « Cette nouvelle dépendance est-elle cohérente avec notre stack ? ») ou invocation par `/pair-process-review` lorsqu’une dépendance non répertoriée est détectée dans le code. |
+| **assess-testing** | `/pair-capability-assess-testing` | Évalue et recommande la stratégie de test, le framework, la répartition des tests dans la pyramide, les objectifs de couverture et l’approche TDD lorsque le choix reste ouvert. |
+| **assess-security** | `/pair-capability-assess-security` | Évalue la posture de sécurité au regard des règles applicables (règles globales de la base de connaissances + règles par service + règles par application web + règles adoptées par le projet). |
+
+### Capacités de classification [#classification-capabilities]
+
+`/pair-capability-classify` **applique** le [modèle de qualité](/docs/reference/quality-model) (valeurs par défaut de la base de connaissances + ajustements de `tech/risk-matrix.md`) et ne définit aucun critère propre. Les consommateurs en aval (contrôle, revue, `/pair-next`, automatisation) lisent la matrice et les étiquettes obtenues sans définir eux-mêmes de critères (D18).
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **classify** | `/pair-capability-classify` | Construit la matrice de classification à partir du modèle de qualité (valeurs par défaut de la base de connaissances + ajustements adoptés dans `tech/risk-matrix.md`), en se fondant sur la story lors de l’affinage et sur le code ou le diff lors de la revue (confirme ou relève le niveau, sans jamais l’abaisser). |
+
+### Capacités d’analyse [#analysis-capabilities]
+
+Toutes les compétences `analyze-*` **analysent et produisent des rapports** : elles ne proposent aucune décision d’adoption et ne bloquent jamais une PR. Elles se distinguent des compétences `assess-*` (évaluation des options + proposition d’un choix d’adoption) et `verify-*` (réussite ou échec du contrôle de conformité). Consultez l’ADL `2026-07-13-skill-naming-verb-taxonomy.md` dans le journal des décisions du projet. `analyze-workflow-runs` fonctionne en lecture seule : ses chiffres proviennent d’un script déterministe et chacun est accompagné de sa source.
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **analyze-code-quality** | `/pair-capability-analyze-code-quality` | Produit un rapport objectif sur la qualité du code d’un dépôt ou d’un paquet, couvrant la complexité, la taille, la couverture, la duplication et le score de maintenabilité, avec des recommandations concrètes. |
+| **analyze-debt** | `/pair-capability-analyze-debt` | Produit un rapport sur la dette technique dont les éléments sont classés par catégorie (code, conception, tests, documentation, infrastructure) et hiérarchisés selon le produit de l’impact par l’effort. |
+| **analyze-test-speed** | `/pair-capability-analyze-test-speed` | Analyse la répartition du temps consacré aux tests et aux opérations de pre-push pour un module : mesure les durées (3 exécutions avec graine définie, médiane), profile les étapes de pre-push, classe les goulots d’étranglement par ordre d’importance, catégorise les causes, estime les gains et écrit UN SEUL rapport sous .pair/working/reports/test-speed/. |
+| **analyze-test-prune** | `/pair-capability-analyze-test-prune` | Analyse les tests d’un module susceptibles d’être supprimés en suivant le parcours #613 : référence initiale, mutation, classes U1-U8, protections, candidats par module et par fichier, vagues de suppression. Écrit UN SEUL rapport sous .pair/working/reports/test-prune/. |
+| **analyze-workflow-runs** | `/pair-capability-analyze-workflow-runs` | Analyse la télémétrie des exécutions de workflows (`pair-cli run <workflow> --telemetry`) : coût en tokens d’une carte ou d’une exécution, répartition du temps, nombre de passages nécessaires à chaque étape, comparaison de deux configurations et tendance sur un ensemble d’exécutions. |
+
+### Capacités de vérification [#verification-capabilities]
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **verify-adoption** | `/pair-capability-verify-adoption` | Détecte, sur un périmètre donné, la conformité ou la non-conformité du code et de la configuration déjà écrits aux décisions adoptées par le projet (architecture, stack technique, infrastructure, etc.). Effectue un audit de conformité, l’évaluation de nouveaux choix relevant de `/pair-capability-assess-stack` et des compétences apparentées. |
+| **verify-done** | `/pair-capability-verify-done` | Vérifie une PR ou un élément de travail au regard des critères de la Definition of Done (universels + propres au projet), en ignorant les critères déjà satisfaits. |
+| **verify-quality** | `/pair-capability-verify-quality` | Vérifie si la base de code satisfait aux contrôles qualité que la CI exécuterait avant la fusion pour le niveau de risque de l’élément ou de la PR, détermine l’étiquette `risk:*`, applique la matrice de contrôles de la base de connaissances (🟢 lint+types+build ; +tests unitaires à partir de 🟡 ; +tests d’intégration/E2E au niveau 🔴) et indique la réussite ou l’échec de chaque contrôle afin que la vérification locale reproduise l’ensemble des contrôles de la CI pour ce niveau (parité des contrôles par niveau, sans contrôles superflus pour les travaux de niveau vert ; les couches de la CI chargées de vérifier les seuils de couverture et de détecter les secrets ne sont PAS reproduites localement). |
+
+### Capacités de configuration et de gestion [#setup-and-management-capabilities]
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **setup-pm** | `/pair-capability-setup-pm` | Configure l’outil de gestion de projet, le crée ou le connecte, applique son guide de mise en œuvre, met à jour way-of-working et consigne la décision, que l’outil ait déjà été choisi ou qu’il soit sélectionné à cette étape. |
+| **setup-gates** | `/pair-capability-setup-gates` | Configure, pour la stack technique adoptée, les contrôles qualité CI/CD, la configuration du pipeline, les paquets partagés de lint et de formatage, les hooks husky, la tâche obligatoire de détection déterministe des secrets (gitleaks par défaut, R6.5/D24) et les contrôles obligatoires de protection des branches pair-review + pair-explicit-approval qui rendent la revue incontournable. |
+| **setup-harness** | `/pair-capability-setup-harness` | Configure un environnement d’exécution d’agents (pi, opencode, Claude Code) pour exécuter le processus de pair : détermine explicitement l’environnement (sans jamais le déduire), vérifie avant toute écriture qu’il satisfait aux exigences déclarées du projet concernant l’environnement et le chemin d’accès, met en place le chemin d’accès, les chemins des compétences, le contexte et le fournisseur de modèles conformément au guide de l’environnement, puis confirme la configuration existante lors d’une nouvelle exécution sans la réécrire. |
+| **manage-flags** | `/pair-capability-manage-flags` | Gère le cycle de vie d’un feature flag, de sa création à son nettoyage en passant par son activation et sa désactivation, conformément aux directives relatives aux feature flags. |
+
+### Capacités d’assurance qualité [#quality-assurance-capabilities]
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **design-manual-tests** | `/pair-capability-design-manual-tests` | Conçoit une suite de tests manuels (fichiers des parcours critiques + README de la suite) pour la validation après publication, en analysant les artefacts publiés, l’architecture et les cibles de déploiement. |
+| **execute-manual-tests** | `/pair-capability-execute-manual-tests` | Exécute la suite de tests manuels d’un projet sur les artefacts publiés ou déployés et produit un rapport structuré PASS/FAIL pour chaque parcours critique. |
+
+### Capacités de consignation et de rédaction [#recording-and-writing-capabilities]
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **record-decision** | `/pair-capability-record-decision` | Consigne une décision sous forme d’ADR (architecture), d’ADL (hors architecture), de DDR (domaine, contrôle à 3 critères) ou d’entrée dans le journal d’analyse ($type: analysis). C’est la seule compétence générique habilitée à écrire les fichiers d’adoption, y compris les sections de la carte des contextes fondées sur des décisions (la mise à jour directe du glossaire, des entités et des règles reste du ressort de `/pair-process-brainstorm` et de `/pair-process-refine-story`). |
+| **write-issue** | `/pair-capability-write-issue` | Crée ou met à jour un ticket dans l’outil de gestion de projet adopté à partir d’un modèle propre à son type (bug, story, epic, etc.), en incluant des étiquettes thématiques (par exemple tech-debt) pour permettre une promotion délibérée. `$mode: comment` publie un commentaire sur un élément existant sans modifier son corps (méthode non destructive de création de liens croisés). |
+| **estimate** | `/pair-capability-estimate` | Estime le nombre de points d’une user story affinée selon la méthode d’estimation adoptée par le projet. Si la story est déjà dimensionnée, confirme l’estimation existante sans la recalculer. |
+
+### Capacités d’exploration [#discovery-capabilities]
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **grill** | `/pair-capability-grill` | Après avoir exploré la base de connaissances et la base de code, mène un entretien en posant une question à la fois, toujours accompagnée d’une recommandation. Le mode sync assure un alignement systématique entre l’IA et la personne sur une story jusqu’à confirmation d’une compréhension commune. |
+
+### Capacités de workflow [#workflow-capabilities]
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **workflow** | `/pair-capability-workflow` | Crée, configure et explique des workflows à partir de la grammaire de validation. |
+| **supervise** | `/pair-capability-supervise` | Diagnostique un workflow bloqué et intervient à l’aide des outils MCP du superviseur. |
+
+### Capacités de gestion de l’état et de transfert [#state-and-handoff-capabilities]
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **checkpoint** | `/pair-capability-checkpoint` | Écrit un point de reprise autonome décrivant l’avancement (story, branche, tâches terminées, décisions, tâches restantes) et permet de reprendre le travail à partir de celui-ci après une réinitialisation du contexte. |
+| **align-pr** | `/pair-capability-align-pr` | Aligne un arbre de travail de PR sans modifications locales sur sa base observée au moyen d’une publication protégée par un mécanisme de bail (lease). |
+| **publish-pr** | `/pair-capability-publish-pr` | Publie la branche d’une story terminée sous la forme d’UNE SEULE pull request : réaligne les miroirs (commit distinct en cas de divergence), exécute le contrôle qualité, crée ou met à jour la PR à partir de pr-template, copie les étiquettes de classification de la story, lui attribue le statut ready-for-review, met à jour le tableau, enregistre le contrôle obligatoire `pair-review` comme étant en attente (fusion bloquée dès t0) et confie la revue à un sous-agent disposant d’un contexte vierge. |
+
+## Compétences de workflow [#workflow-skills]
+
+Utilisez `/pair-workflow-run` pour exécuter ou reprendre un workflow YAML nommé depuis une session interactive.
+
+| Compétence | Commande | Description |
+| ----- | ------- | ----------- |
+| **run** | `/pair-workflow-run` | Exécute un workflow YAML nommé sur une carte dans la session en cours ou reprend une exécution enregistrée à partir de son ID. |
+| **fix-tdd-prepare** | `/pair-workflow-fix-tdd-prepare` | Étape 1 de fix-tdd : écrit un test de régression qui échoue pour chaque problème de comportement relevé lors de la revue, en se limitant aux tests, crée un commit contenant ces tests et enregistre le sceau (sha256 de chaque fichier de test) dans .pair/working/fix-tdd-seal.json. |
+| **fix-tdd-validate** | `/pair-workflow-fix-tdd-validate` | Étape 2 de fix-tdd : exécute chaque test préparé pour les problèmes relevés lors de la revue sur la tête de branche avant correction et exige qu’il échoue. |
+
+## Propriétés des compétences [#skill-properties]
+
+Toutes les compétences partagent les propriétés suivantes :
+
+- **Idempotentes** : une nouvelle invocation est sans risque et reprend à la dernière étape inachevée
+- **Composables** : les compétences de processus combinent des compétences de capacité, qui peuvent également être invoquées indépendamment
+- **Prise en compte des décisions adoptées** : les compétences consultent les fichiers de `.pair/adoption/` pour connaître les décisions propres au projet
+- **Fondées sur des modèles** : les résultats suivent les modèles de `.pair/knowledge/guidelines/`
+
+## Utilisation des compétences [#how-to-use-skills]
+
+Les compétences sont invoquées à l’aide de commandes slash dans votre assistant de codage IA :
+
+```text
+/pair-next                        # What should I do next?
+/pair-process-implement #124      # Implement story #124
+/pair-capability-verify-quality   # Run quality gates
+```
+
+Pour plus de détails sur la résolution et la transformation des compétences, consultez la [référence sur la gestion des compétences](/docs/reference/skill-management).
+
+## Délimitation du périmètre par paquet [#package-local-scoping]
+
+Lorsque la [dérogation locale aux règles d’adoption par paquet](/docs/concepts/package-local-adoption), activable sur demande, est active, `review` (diff de la PR), `assess-*` (diff) et `refine-story` (paquets référencés par la story) chargent uniquement les répertoires `<pkg>/.pair/` des paquets concernés. Ces compétences peuvent PROPOSER d’activer la dérogation, sans jamais l’activer elles-mêmes. En l’absence de dérogation, rien ne change.
+
+## Compétence du plugin [#plugin-skill]
+
+`/pair-assistant` ne fait pas partie du catalogue ci-dessus : cette compétence est fournie uniquement avec le plugin facultatif Claude Code et la CLI ne l’installe jamais dans un projet. Consultez [Plugin Claude Code et /pair-assistant](/docs/reference/pair-assistant).

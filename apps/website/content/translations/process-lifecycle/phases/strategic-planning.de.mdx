@@ -1,0 +1,84 @@
+---
+title: "Strategische Planung: Epics"
+description: "Zerlege Initiativen in Epics mit einem realistischen Lieferumfang. Sie bilden die Brücke zwischen Strategie und Sprintarbeit."
+---
+
+Die strategische Planung erfolgt einmal pro Initiative. Du zerlegst ein übergeordnetes Ziel in Epics, die sich jeweils in 2–4 Sprints ausliefern lassen.
+
+## Schritt 4: In Epics aufteilen [#step-4-break-down-epics]
+
+Zerlege eine Initiative in überschaubare, auslieferbare Einheiten.
+
+| | |
+| --- | --- |
+| **Skill (empfohlen)** | `/pair-process-plan-epics` |
+| **Anleitung** | [06: So teilst du eine Initiative in Epics auf](/docs/reference/guidelines-catalog) |
+| **Eingabe** | Initiativen-Issue aus deinem PM-Tool |
+| **Ausgabe** | Issues in deinem PM-Tool (Typ: Epic), die mit der übergeordneten Initiative verknüpft sind |
+
+Die KI analysiert den Umfang der Initiative und schlägt Epics für jeweils 2–4 Sprints vor. Jedes Epic ist:
+
+- **In sich abgeschlossen**: liefert eine zusammenhängende Gruppe von Features
+- **Unabhängig veröffentlichbar**: kann in Produktion gehen, ohne auf andere Epics warten zu müssen
+- **Auf ein Team zugeschnitten**: genug Arbeit für 2–4 Sprints, maximal
+
+### Epic 0: Grundlagen schaffen [#epic-0-foundation-work]
+
+Bei neuen Projekten umfasst der Skill eine **Bedarfsprüfung für Epic 0**. Sie ermittelt, welche Arbeiten an Infrastruktur, Werkzeugen und technischen Grundlagen vor der Feature-Entwicklung erforderlich sind:
+
+- Einrichtung des Repositorys, CI/CD-Pipeline
+- Kernbibliotheken und gemeinsam genutzte Komponenten
+- Entwicklungsumgebung und Quality Gates
+- Grundlagen für Authentifizierung und Autorisierung (falls erforderlich)
+
+Epic 0 wird nur erstellt, wenn die Prüfung unverzichtbare Einrichtungsarbeiten ergibt.
+
+### Abgleich mit dem bestehenden Backlog [#triage-against-the-existing-backlog]
+
+Bevor etwas geschrieben wird, wird jeder Epic-Kandidat mit den bereits mit der Initiative verknüpften Epics abgeglichen und als **EXTEND #ID** (erhebliche inhaltliche Überschneidung) oder **CREATE** (eigenständiger Umfang) vorgeschlagen. Die Begründung wird dir vor der Bestätigung angezeigt. Ein erneuter Durchlauf mit denselben Kandidaten erzeugt niemals Duplikate: Stimmen Titel und übergeordnete Initiative exakt überein, wird das Epic als bereits vorhanden erkannt. Bei einer teilweisen Überschneidung wird erneut EXTEND statt eines zweiten CREATE vorgeschlagen.
+
+## Optional: Domänenmodellierung (DDD) [#optional-domain-modeling-ddd]
+
+Wenn dein Projekt von Domain-Driven Design profitiert, ordnen zwei Capabilities die Arbeit Subdomänen und Bounded Contexts zu. Es handelt sich um **Capabilities mit begrenztem Geltungsbereich**, nicht um eigenständige Schritte. Sie werden von `/pair-process-plan-initiatives`, `/pair-process-plan-epics`, `/pair-process-refine-story` oder `/pair-process-plan-tasks` aufgerufen, wobei `$scope` auf den gerade bearbeiteten Bereich gesetzt wird (siehe [Migrationshinweise](/docs/reference/skill-management#migration-notes)).
+
+### Subdomänen definieren [#define-subdomains]
+
+| | |
+| --- | --- |
+| **Skill** | `/pair-capability-map-subdomains` |
+
+Klassifiziert Problembereiche wie folgt:
+
+- **Core**: dein Wettbewerbsvorteil, intern entwickeln
+- **Supporting**: notwendig, aber kein Alleinstellungsmerkmal, selbst entwickeln oder zukaufen
+- **Generic**: Standardlösung, zukaufen oder Open Source nutzen
+
+Jede Subdomäne erhält außerdem eine Bewertung ihrer **Volatilität** (Hoch/Mittel/Niedrig). Der Standardwert ergibt sich aus der Klassifizierung und kann manuell überschrieben werden.
+
+### Bounded Contexts definieren [#define-bounded-contexts]
+
+| | |
+| --- | --- |
+| **Skill** | `/pair-capability-map-contexts` |
+
+Legt Dienstgrenzen und Integrationsmuster zwischen Kontexten fest (synchron, asynchron, Shared Kernel, Vertrag). Jede Beziehung wird anhand der Integrationsstärke, der soziotechnischen Distanz und der Volatilität bewertet. Bei einer unausgewogenen und volatilen Beziehung müssen vor der Freigabe die Risiken gemindert oder die Beziehung ausdrücklich akzeptiert werden.
+
+Überspringe DDD, wenn dein Projekt eine einfache CRUD-App ist oder keine Aufteilung in Dienste benötigt. Sind keine DDD-Artefakte vorhanden, greifen beide Capabilities ohne Fehlermeldung auf einfache „Systembereiche“ (Dienste/Module) zurück.
+
+## Was du nach der strategischen Planung hast [#what-you-have-after-strategic-planning]
+
+```text
+PM Tool:
+├── Initiative (P0): User Management
+│   ├── Epic 0: Foundation & Infrastructure
+│   ├── Epic 1: Authentication & Registration
+│   ├── Epic 2: Profile & Preferences
+│   └── Epic 3: Admin Dashboard
+└── Initiative (P1): ...
+    ├── Epic 4: ...
+    └── Epic 5: ...
+```
+
+Jedes Epic ist bereit für die Iteration. Auf der nächsten Ebene werden die Epics in Storys aufgeteilt, die in einen Sprint passen. Initiativen und Epics werden nicht klassifiziert. Die Risikostufe kommt beim Story-Refinement ins Spiel ([Iteration](/docs/process-lifecycle/phases/iteration#classification-matrix)), wie unter [Risikoorientierung im gesamten Prozess](/docs/process-lifecycle#the-risk-driven-thread) beschrieben.
+
+**Weiter:** [Iteration](/docs/process-lifecycle/phases/iteration), Epics in Storys aufteilen, diese verfeinern und Aufgaben erstellen.

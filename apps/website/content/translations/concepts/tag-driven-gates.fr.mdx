@@ -1,0 +1,72 @@
+---
+title: Contrôles qualité pilotés par les étiquettes
+description: Optimisation facultative avant fusion qui adapte les contrôles de CI au niveau de risque de chaque PR en lisant uniquement les étiquettes de classification. La CI ne classe jamais les PR. Par défaut, cette option est désactivée et chaque PR passe tous les contrôles.
+---
+
+Par défaut, avant la fusion, pair exécute **tous les contrôles sur chaque PR** : contrôles de base, tests unitaires, tests d’intégration et de bout en bout (E2E), mesure de couverture et recherche systématique de secrets. Ce choix prudent garantit la même vérification complète pour chaque modification.
+
+**Le contrôle piloté par les étiquettes (selon le niveau de risque) est une optimisation facultative de ce dispositif.** Une fois activé, il soumet les modifications risquées à davantage de vérifications et les modifications sûres à moins de vérifications. Il *réduit* les contrôles sur les PR à faible risque pour gagner du temps au prix d’une vérification moins poussée. Comme il restreint la couverture, il reste désactivé tant que le projet ne définit pas `Pre-merge tiering: enabled` dans son fichier `way-of-working.md`. Sans ce paramètre, `setup-gates` génère le pipeline complet et la matrice ci-dessous ne s’applique pas.
+
+Lorsque la gestion par niveaux **est activée**, le contrôle **ne détermine pas** lui-même le risque. Il lit l’étiquette `risk:*` déjà présente sur la pull request et applique une matrice fixe. La classification a lieu une seule fois, en amont. La CI se contente d’en exploiter le résultat.
+
+## Matrice (lorsque la gestion par niveaux est activée) [#the-matrix-when-tiering-is-enabled]
+
+| Niveau | Contrôles exécutés |
+| --- | --- |
+| 🟢 `risk:green` | installation + lint + vérification des types + build |
+| 🟡 `risk:yellow` | + tests unitaires |
+| 🔴 `risk:red` | + tests d’intégration + E2E |
+
+Deux opérations s’exécutent à **tous** les niveaux, indépendamment de la matrice :
+
+- **Installation + lint + vérification des types + build** : les opérations de base s’exécutent toujours.
+- **Recherche déterministe de secrets** (gitleaks par défaut) : un secret reste un secret, même si la modification est minime. Cette recherche ne dépend jamais du niveau et n’est jamais omise.
+
+## Origine du niveau de risque [#where-the-tier-comes-from]
+
+La classification fixe le niveau lors de l’affinage. La revue le confirme (ou le relève), puis il est inscrit sur la PR sous forme d’étiquette `risk:green|yellow|red`. Le pipeline lit uniquement cette étiquette. Il n’examine jamais le diff, les chemins des fichiers ni l’ampleur de la modification. La CI reste ainsi simple et facile à auditer. Une recherche avec grep dans la configuration générée du pipeline permet de vérifier qu’elle ne contient aucune logique de classification.
+
+Consultez [États canoniques](/docs/concepts/canonical-states) pour comprendre comment est déterminé l’état d’un élément de travail et [Definition of Ready et Definition of Done](/docs/concepts/definition-of-ready-and-done) pour situer la classification dans le processus.
+
+## Sécurité par défaut : sans étiquette, le niveau est rouge [#fail-safe-no-tag-means-red]
+
+Si une PR ne porte **aucune** étiquette `risk:*` (ou si l’étiquette est inconnue ou mal formée), le contrôle lui attribue le niveau 🔴 et exécute toute la matrice. L’absence de classification entraîne toujours l’exécution de tous les contrôles, sans exception, avec un avertissement sur la PR. Les étiquettes sont relues au début de chaque exécution. Une reclassification de la PR (par exemple, un relèvement du niveau lors de la revue) ne peut donc qu’**élargir** la matrice, jamais la réduire par rapport à une exécution précédente.
+
+## L’absence d’une suite obligatoire provoque un échec explicite [#missing-a-required-suite-fails-loudly]
+
+Si un niveau exige une suite de tests absente du dépôt (par exemple, une PR 🔴 sans suite E2E), le contrôle **échoue en signalant explicitement l’absence de la suite**. Il ne valide jamais silencieusement un niveau dont les vérifications n’ont pas pu s’exécuter.
+
+## Vérifications locales avant le push (local = CI) [#checking-locally-before-you-push-local--ci]
+
+La compétence `verify-quality` exécute sur votre machine, avant le push, **les mêmes vérifications que le contrôle de CI pour le niveau de cet élément**. Elle détermine l’étiquette `risk:*` (à partir de la pull request ou, avant publication, de la carte de la story) et applique exactement la même matrice à l’aide du même module de résolution fourni avec le contrôle de CI. Ainsi, pour une modification 🟢 verte, seuls le lint, la vérification des types et le build s’exécutent en local (aucune vérification superflue). Pour une modification 🔴 rouge, tout s’exécute en local (aucun échec inattendu en CI).
+
+Elle ne classe jamais les modifications. Comme le pipeline, elle lit uniquement l’étiquette et la matrice. Les trois garanties de parité restent identiques :
+
+- **Rouge par précaution** : si aucune étiquette `risk:*` ne peut être déterminée ⇒ toutes les vérifications s’exécutent aussi en local et le rapport l’indique explicitement.
+- **Signalement des suites manquantes** : si le dépôt ne contient pas une suite exigée pour ce niveau, le message `suite missing: CI will fail` s’affiche. La vérification locale ne réussit jamais en silence dans ce cas.
+- **Activation facultative préservée** : si la gestion par niveaux est désactivée (par défaut), `verify-quality` exécute la suite complète, exactement comme la CI.
+
+## Protection de la couverture (facultative, désactivée par défaut) [#coverage-guardrail-opt-in-off-by-default]
+
+Un **contrôle de non-régression par rapport à une valeur de référence** peut protéger la couverture. Il s’agit d’une tâche du même pipeline, sans mécanisme de CI distinct. Comme la gestion par niveaux, cette protection est **facultative et désactivée par défaut**. Pour l’activer, le projet définit `Coverage guardrail: enabled` dans son fichier `way-of-working.md`. La configuration guidée de `setup-gates` propose aussi cette option (**Non** par défaut). Sans ce paramètre, aucune tâche de couverture n’est générée. Une fois la protection activée, une PR qui fait passer la couverture **sous la valeur de référence enregistrée dans le dépôt** échoue au contrôle. Une PR qui maintient ou améliore la couverture le réussit. Ce dispositif prévient les régressions sans imposer un pourcentage fixe à chaque PR. Une base de code existante ne se retrouve donc jamais bloquée dès le premier jour pour une couverture nulle.
+
+- **La référence et les objectifs par type figurent dans les fichiers d’adoption** (`tech/coverage-baseline.md`, créé à l’activation de la protection), avec des valeurs par défaut adaptées et des objectifs distincts pour le backend, le frontend et les bibliothèques partagées. Aucun outil de couverture particulier n’est requis. Le contrôle lit le pourcentage produit par les outils de test adoptés.
+- **Une personne doit enregistrer la référence dans un commit.** La protection ne prend effet qu’une fois la ligne `baseline.<type>` intégrée à la configuration par un commit. Sans cette ligne (ou si elle manque ou est corrompue), le contrôle fonctionne en **mode d’amorçage uniquement**. Il propose une valeur de référence dans le journal de CI et réussit sans l’enregistrer. La copie de travail de la CI étant éphémère, le contrôle n’écrit jamais lui-même la valeur. Pour activer la protection, une personne copie la ligne proposée dans la configuration versionnée. (L’automatisation de ce commit fait l’objet d’un suivi distinct.)
+- **L’équipe qui adopte pair applique le paramètre `exclude`** à son propre outil de couverture. Le contrôle ne lit pas ce paramètre, qui sert uniquement à documenter les exclusions prévues pour les parties réellement impossibles à tester.
+- **Absence de mesure de couverture** : par précaution, le contrôle bloque la fusion au niveau 🔴 rouge et émet un avertissement aux niveaux inférieurs. Il ne réussit jamais en silence.
+
+## Après la fusion, seuls le build et le déploiement s’exécutent [#post-merge-is-build--deploy-only]
+
+Une fois la PR fusionnée dans la branche principale, le contrôle ne s’exécute plus puisqu’il a déjà réussi. Le pipeline de préproduction après fusion effectue **uniquement le build et le déploiement**. Le contrôle constitue le premier filtre déterministe avant la fusion. La revue ne commence qu’une fois le contrôle au vert. Consultez [Cycle de vie d’une PR](/docs/concepts/pr-state-flow) pour connaître la suite (revue obligatoire et synthèse déterminant si la PR peut être fusionnée).
+
+## Configuration facultative [#setting-it-up-opt-in]
+
+Le contrôle par niveau est **désactivé par défaut**. Pour l’activer, définissez `Pre-merge tiering: enabled` dans le fichier `way-of-working.md` du projet. La configuration guidée de `setup-gates` propose également cette option (**Non** par défaut). Une fois ce paramètre activé, `pair` utilise sa compétence `setup-gates` pour générer le pipeline par niveau adapté à votre pile technique et configurer les vérifications de statut obligatoires pour qu’un contrôle au rouge bloque la fusion. Vous n’avez pas à écrire la logique des niveaux. Elle est générée à partir de la matrice du modèle de qualité et comprend l’étape de lecture des étiquettes et la tâche systématique de recherche de secrets. Si vous laissez ce paramètre désactivé (par défaut), `setup-gates` génère le pipeline complet qui exécute toutes les suites sur chaque PR.
+
+## Voir aussi [#related]
+
+- [Le risque comme fil conducteur](/docs/process-lifecycle#the-risk-driven-thread) : place de la classification, des contrôles et de la revue dans le travail quotidien
+- [Contrôles qualité et configuration](/docs/reference/quality-gates-configuration) : catalogue commun qui recense la gestion par niveaux, la protection de la couverture et toutes les autres options facultatives, ainsi que les contrôles toujours actifs (recherche de secrets)
+- [Modèle de qualité](/docs/reference/quality-model) : comment la classification produit le niveau `risk:*` lu par ce contrôle
+
+**Suite :** [Cycle de vie d’une PR](/docs/concepts/pr-state-flow), effets du contrôle et de la revue sur une pull request.

@@ -1,0 +1,33 @@
+---
+title: Livrer une carte avec le workflow de livraison
+description: Passez d’une carte Ready à une PR approuvée après revue, dans votre session ou depuis un shell.
+---
+
+**Objectif** : exécuter le workflow de livraison sur une seule carte et obtenir une pull request approuvée après revue.
+
+## Prérequis [#prerequisites]
+
+- Une carte Ready décomposée en tâches ([Affinage](/docs/tutorials/refinement))
+- Compétences de pair installées et, pour une exécution depuis le shell, moteur accessible via le PATH (`claude`, `codex`, `pi` ou `opencode`)
+
+## Étapes [#steps]
+
+1. **Lancez le workflow**
+   - Dans votre assistant : `/pair-workflow-run delivery --card <id>` (Claude Code, Codex ou pi avec des sous-agents).
+   - Avec pair-cli : `pair-cli run delivery --card <id>` sur n’importe quel moteur, depuis un shell, cron ou la CI.
+2. **Laissez les étapes s’exécuter**
+   - Le workflow implémente la carte, examine la PR et corrige les problèmes bloquants (jusqu’à trois cycles), puis procède aux contrôles, à l’approbation et à la fusion ([Workflows de livraison et workflows complets](/docs/process-lifecycle/shipped-workflows)).
+3. **Approuvez la fusion**
+   - L’étape d’approbation se met en attente en indiquant le numéro de la PR et son commit de tête. Dans votre assistant, répondez `approve` ou `reject:<note>`. Avec pair-cli : `pair-cli run delivery --card <id> --approve <id>` ou `--card <id> --reject "<reason>"`.
+4. **Récupérez le résultat**
+   - Un échec ou une décision nécessitant une intervention humaine interrompt l’exécution et le motif s’affiche. Réglez le problème et relancez la même commande pour reprendre. Si la boucle de revue a atteint sa limite, reprenez avec `--more-rounds <n>`. Ajoutez `--telemetry` pour enregistrer le coût de chaque étape.
+
+## Vérification [#verify]
+
+- La carte a une seule PR et le contrôle `pair-review` est au vert sur son commit de tête. Après approbation, la PR est fusionnée et la carte passe à Done.
+- Le répertoire d’exécution sous `.pair/working/runs/` contient l’état de chaque étape.
+
+## Voir aussi [#related]
+
+- [Workflow de livraison](/docs/process-lifecycle/delivery-workflow)
+- [Modes du cycle de vie par assistant](/docs/process-lifecycle/lifecycle-modes#modes-by-assistant)

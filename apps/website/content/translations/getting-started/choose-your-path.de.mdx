@@ -1,0 +1,22 @@
+---
+title: Allein, im Team oder in einer Organisation
+description: Was sich bei pair ändert, wenn du allein arbeitest, ein Team leitest oder pair in einer ganzen Organisation einführst, und wie es jeweils weitergeht.
+---
+
+Der [Schnellstart](/docs/getting-started/quickstart) ist für alle gleich. Die Unterschiede liegen darin, wer die Entscheidungen festhält und woher die Wissensbasis kommt.
+
+## Allein [#solo]
+
+Nur du liest `.pair/adoption/`, daher bleibt der Ablauf einfach. Starte jede Sitzung mit `/pair-next`, verzichte auf feste Termine wie Sprintplanung und Stand-ups und rufe die Skills direkt auf. Mit `/pair-process-implement` beginnst du eine Story, mit `/pair-process-review` prüfst du deinen eigenen PR. Du kannst Entscheidungen jederzeit ändern, indem du die Adoption-Datei bearbeitest. Weiter geht es mit dem Tutorial [Dein erstes Projekt](/docs/tutorials/first-project) (30 Minuten) oder bei vorhandenem Code mit [pair in einem bestehenden Projekt einführen](/docs/tutorials/existing-project).
+
+## Team [#team]
+
+Ein Repository, mehrere Assistenten und gemeinsame Entscheidungen. Bootstrap hält sie fest ([im geführten Modus oder im Schnellmodus](/docs/getting-started/bootstrap-quick-mode)) und du committest `.pair/adoption/`. Nach einem Pull haben alle im Team dieselben Vorgaben für Architektur, Stack und Arbeitsweise, unabhängig vom verwendeten Tool. Denn alle Verbindungsdateien (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`) verweisen auf dasselbe Verzeichnis `.pair/`. Anleitungen für teamweite Einstellungen (Kartenstatus, Quality Gates, verpflichtende Reviews) findest du unter [Die Wissensbasis an dein Team anpassen](/docs/guides/customize-for-your-team). Weiter geht es mit dem Tutorial [Einrichtung für Teams](/docs/tutorials/team-setup) (45 Minuten). Neue Teammitglieder lesen [In ein Projekt einsteigen, das bereits pair nutzt](/docs/guides/join-a-pair-project).
+
+## Organisation [#organization]
+
+Mehrere Teams sollen mit denselben Standards starten. Verwalte dafür eine eigene Wissensbasis. Erstelle mit `pair-cli scaffold-kb` ein Repository-Grundgerüst, schreibe dort die Richtlinien und Skills, erstelle mit dem generierten Release-Skript neue Versionen und lass jedes Projekt die Wissensbasis mit `pair-cli install --source <git-url>#<tag>` installieren. Die Teams nehmen über ihre eigenen Adoption-Dateien Anpassungen vor. Deine Standards erreichen sie über Releases. Den gesamten Ablauf beschreibt [Eine eigene Wissensbasis verwalten und veröffentlichen](/docs/guides/external-kb). Das Tutorial [Einführung im Unternehmen](/docs/tutorials/enterprise-adoption) (60 Minuten) führt dich durch die Governance und die Einarbeitung des ersten Teams.
+
+Anschließend folgen alle demselben Ablauf, dem [Prozesslebenszyklus](/docs/process-lifecycle).
+
+**Weiter:** [Einrichtung überprüfen](/docs/getting-started/verify).

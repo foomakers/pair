@@ -1,0 +1,55 @@
+---
+title: Brainstorming
+description: Entwickle mit /pair-process-brainstorm aus einer ersten Idee einen Backlog mit Epics und Storys im Status Draft, Schritt für Schritt anhand eines durchgespielten Beispiels.
+---
+
+**Ziel:** Aus einem Satz („Kunden sollen ein Abonnement pausieren können“) entsteht in deinem PM-Tool eine Baumstruktur aus einem Epic und Storys im Status Draft. Dauer etwa 20 Minuten. Dies ist der erste Schritt des [Workflows für Analyse und Refinement](/docs/process-lifecycle/refinement-workflow).
+
+## Voraussetzungen [#prerequisites]
+
+- pair ist installiert und die Ersteinrichtung ist abgeschlossen ([Schnellstart](/docs/getting-started/quickstart))
+- Ein PM-Tool ist konfiguriert ([PM-Tools](/docs/pm-tools))
+- Ein PRD liegt unter `.pair/adoption/product/` (Brainstorm liest es, bearbeitet es aber nie)
+
+## 1. Sitzung starten [#1-start-the-session]
+
+```text
+/pair-process-brainstorm let customers pause a subscription
+```
+
+Der Skill untersucht zuerst dein PRD, die Adoption-Dateien und den vorhandenen Backlog. So fragt er nur nach Informationen, die er nicht selbst auslesen kann.
+
+**In deinem Assistenten:** Verwende den obigen Befehl. Brainstorming ist interaktiv und lässt sich nicht unbeaufsichtigt ausführen.
+
+## 2. Interviewfragen beantworten [#2-answer-the-interview]
+
+`/pair-capability-grill` stellt **jeweils eine Frage** und gibt dazu eine Empfehlung. Übernimm sie oder gib eine andere Antwort.
+
+```text
+Q3. Does a paused subscription keep its renewal date?
+Recommendation: no, the period is extended by the pause length.
+> yes, keep the date, we bill on pause end
+```
+
+Begriffe, die du präzisierst (hier „pausieren“), werden in der Kontextkarte der Domäne festgehalten.
+
+## 3. Einordnung prüfen [#3-review-the-triage]
+
+Brainstorm schlägt eine Baumstruktur vor. Jeder Kandidat wird mit dem Backlog abgeglichen und mit **EXTEND #ID** (in eine vorhandene Karte aufnehmen) oder **CREATE** gekennzeichnet.
+
+```text
+Epic: Subscription pause           CREATE
+  Story: Pause from account page   CREATE
+  Story: Resume automatically      CREATE
+  Story: Email on pause            EXTEND #88
+```
+
+Bearbeite den Vorschlag, bis er deinen Vorstellungen entspricht. Bisher wird noch nichts gespeichert.
+
+## 4. Bestätigen [#4-confirm]
+
+Sobald du zustimmst, werden die Karten im PM-Tool mit dem Status **Draft** erstellt. Das PRD bleibt unverändert.
+
+## Ergebnis [#what-you-have]
+
+Ein Epic mit zugehörigen Storys, alle im Status Draft. Im nächsten Schritt bringt das [Refinement](/docs/tutorials/refinement) eine Story in den Status Ready. Hintergrundinformationen findest du unter [Workflow für Analyse und Refinement](/docs/process-lifecycle/refinement-workflow).

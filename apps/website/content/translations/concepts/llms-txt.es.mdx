@@ -1,0 +1,110 @@
+---
+title: llms.txt
+description: Cómo genera pair archivos llms.txt según el estándar de llmstxt.org para que los asistentes de IA puedan consultar directamente la documentación y el contexto del proyecto.
+---
+
+pair genera archivos [llms.txt](https://llmstxt.org), un formato estándar que permite a los asistentes de IA entender rápidamente qué ofrece un sitio o proyecto sin analizar páginas HTML completas ni recorrer árboles de archivos.
+
+Con un archivo llms.txt, la IA no tiene que rastrear la documentación ni leer cada archivo de `.pair/`. Dispone de un índice preparado que indica qué hay disponible, dónde encontrarlo y, opcionalmente, incluye el contenido completo.
+
+## El estándar [#the-standard]
+
+La especificación de [llmstxt.org](https://llmstxt.org) define un formato basado en Markdown que se sirve en `/llms.txt`. Su estructura es la siguiente:
+
+```markdown
+# Project Name
+
+> Brief description of the project.
+
+## Section Name
+
+- [Page title](https://example.com/page): Optional description
+- [Another page](https://example.com/other)
+
+## Optional
+
+- [Less critical page](https://example.com/extra): Can be skipped for shorter context
+```
+
+Reglas principales:
+- Comienza con un encabezado `# H1` (nombre del proyecto)
+- A continuación aparece un resumen en un bloque de cita
+- Las secciones `## H2` agrupan los enlaces por tema
+- Los enlaces usan el formato `- [title](url)`
+- Una sección `## Optional` señala el contenido que se puede omitir cuando el espacio de contexto es limitado
+
+## Tres niveles en pair [#three-levels-in-pair]
+
+pair genera llms.txt en tres niveles, cada uno para un caso de uso distinto:
+
+### 1. Índice del sitio: `/llms.txt` [#1-site-index-llmstxt]
+
+Disponible en el sitio de documentación de pair. Enumera todas las páginas de documentación publicadas con sus títulos y URL. Un asistente de IA puede descargarlo para saber qué documentación existe y enlazar a páginas concretas.
+
+```text
+# pair
+
+> AI-assisted software development - structured Knowledge Base, Agent Skills, and adoption files for AI coding assistants.
+
+## Getting Started
+
+- [Quickstart](https://pair.foomakers.com/docs/getting-started/quickstart)
+- [Solo, team or organization](https://pair.foomakers.com/docs/getting-started/choose-your-path)
+
+## Concepts
+
+- [AI-Assisted SDLC](https://pair.foomakers.com/docs/concepts/ai-assisted-sdlc)
+- [Knowledge Base](https://pair.foomakers.com/docs/concepts/knowledge-base)
+...
+```
+
+### 2. Sitio completo: `/llms-full.txt` [#2-site-full-llms-fulltxt]
+
+También está disponible en el sitio de documentación. Reúne el texto completo de todas las páginas de documentación publicadas, separadas por encabezados. Está diseñado para cargarse en la ventana de contexto de una IA y permitirle responder preguntas sobre pair sin descargar cada página por separado.
+
+### 3. Archivo local del proyecto: `.pair/llms.txt` [#3-project-local-pairllmstxt]
+
+Se genera localmente al ejecutar `pair-cli install` o `pair-cli update`. Resume la base de conocimientos instalada, incluidos los archivos de adopción, las directrices, las guías prácticas y las habilidades. Así, el asistente de IA obtiene una visión general de la configuración de pair en tu proyecto sin recorrer todo el directorio `.pair/`.
+
+```text
+# pair
+
+> AI-assisted development knowledge base for this project.
+
+## Adoption - Product
+
+- [PRD](.pair/adoption/product/PRD.md)
+
+## Adoption - Tech
+
+- [Architecture](.pair/adoption/tech/architecture.md)
+- [Tech Stack](.pair/adoption/tech/tech-stack.md)
+
+## How-To Guides
+
+- [Create PRD](.pair/knowledge/how-to/01-how-to-create-PRD.md)
+- [Implement a Task](.pair/knowledge/how-to/10-how-to-implement-a-task.md)
+...
+```
+
+## Cómo lo usan los asistentes de IA [#how-ai-assistants-use-it]
+
+Un asistente de IA usa llms.txt principalmente de dos formas:
+
+**Descubrimiento**: la IA descarga `/llms.txt` del sitio para saber qué documentación hay disponible y luego descarga las páginas concretas que necesita. Es un método eficiente porque una sola solicitud pequeña proporciona el índice completo.
+
+**Contexto completo**: la IA carga `/llms-full.txt` o `.pair/llms.txt` en su ventana de contexto. Esto funciona bien para preguntas que abarcan varios temas o cuando la IA necesita una visión amplia del proyecto.
+
+El archivo local del proyecto `.pair/llms.txt` aparece mencionado en `AGENTS.md`, por lo que los asistentes de programación con IA lo detectan automáticamente al iniciar la sesión.
+
+## Cuándo se regenera [#when-it-regenerates]
+
+| Evento | Qué se regenera |
+|-------|-----------------|
+| Compilación del sitio (CI/CD) | `/llms.txt` y `/llms-full.txt`, extraídos del contenido MDX durante la compilación |
+| `pair-cli install` | `.pair/llms.txt`, generado a partir del contenido instalado de la KB |
+| `pair-cli update` | `.pair/llms.txt`, regenerado para reflejar la KB actualizada |
+
+Las rutas del sitio se generan de forma estática durante la compilación. No requieren procesamiento en tiempo de ejecución y son compatibles con el plan gratuito de Vercel.
+
+**Siguiente:** [Glosario](/docs/concepts/glossary), con una definición por término.

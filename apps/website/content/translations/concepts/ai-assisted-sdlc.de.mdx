@@ -1,0 +1,60 @@
+---
+title: KI-gestützter Softwareentwicklungszyklus (SDLC)
+description: Wie pair die Zusammenarbeit zwischen Entwicklungsteams und KI-Assistenten über den gesamten Softwareentwicklungszyklus hinweg strukturiert.
+---
+
+Bei der Zusammenarbeit mit KI-Programmierassistenten zeigt sich ein grundlegendes Problem. Der KI fehlt der Kontext. Sie kennt weder deine Architektur noch deine Entscheidungen zum Technologie-Stack oder die Standards deines Teams. Auch weiß sie nicht, wo du im Entwicklungsprozess stehst. Jede Sitzung beginnt bei null.
+
+Das führt zu uneinheitlichem Code, erfundenen Bibliotheken, schleichenden Abweichungen von Entscheidungen und schwankender Qualität. Die KI ist leistungsfähig, doch ihr fehlt die Orientierung.
+
+## Der Ansatz von pair [#the-pair-approach]
+
+pair löst dieses Problem mit **strukturiertem, dauerhaft verfügbarem Kontext**, den KI-Assistenten zu Beginn jeder Sitzung einlesen. Statt die KI als Werkzeug zur Codevervollständigung zu betrachten, behandelt pair sie wie ein **Teammitglied, das eingearbeitet werden muss**.
+
+Für diese Einarbeitung dient eine [Wissensbasis](/docs/concepts/knowledge-base). Sie besteht aus Dokumenten, die in deinem Projekt installiert werden und folgende Fragen beantworten:
+
+- **Wie arbeiten wir?** 9 Anleitungen definieren jeden Schritt von den Produktanforderungen bis zum Code-Review.
+- **Welche Standards gelten?** Richtlinien decken Architektur, Tests, Code-Design und Sicherheit ab.
+- **Was hat das Team entschieden?** Adoption-Dateien halten den gewählten Technologie-Stack, die Architektur und die Arbeitsweise fest.
+
+Die KI liest diese Dokumente und hält sich konsequent daran.
+
+## Strukturiert statt ad hoc [#structured-not-ad-hoc]
+
+Herkömmliche KI-gestützte Entwicklung läuft oft ad hoc ab. Du gibst einen Prompt ein, die KI antwortet und du hoffst, dass das Ergebnis deinen Standards entspricht. pair ersetzt dieses Vorgehen durch einen strukturierten Entwicklungszyklus:
+
+1. **Einstieg**: Richte das Projekt einmalig ein, indem du ein PRD erstellst, die Bootstrap-Checkliste abarbeitest und Initiativen priorisierst.
+2. **Strategische Planung**: Gliedere Initiativen in Epics und lege die Architektur fest.
+3. **Iteration**: Teile Epics in User Storys auf, präzisiere die Akzeptanzkriterien und erstelle Aufgaben.
+4. **Umsetzung**: Setze Aufgaben mit TDD um und prüfe den Code anhand der Standards.
+
+Für jede Ebene gibt es eigene [Prozessleitfäden](/docs/process-lifecycle), denen die KI folgt. Die Leitfäden verweisen auf deine [Adoption-Dateien](/docs/concepts/adoption-files), damit die Ergebnisse der KI immer mit deinen Entscheidungen übereinstimmen.
+
+## Warum das wichtig ist [#why-it-matters]
+
+| Problem | So löst pair es |
+|---------|-------------------|
+| Uneinheitlicher Code über mehrere Sitzungen hinweg | Die KI liest immer dieselben Adoption-Dateien. |
+| Erfundene Bibliotheken und Muster | Die Adoption-Datei zum Technologie-Stack listet freigegebene Abhängigkeiten auf. Das Review blockiert Abweichungen. |
+| Entscheidungen weichen von den Teamvorgaben ab | Jede Aufgabe verweist auf konkrete Adoption-Dokumente. |
+| Unstrukturierter Prozess | 9 Anleitungen definieren jeden Schritt von der Idee bis zum Merge. |
+| Schwankende Qualität | Checkliste zur Definition of Done und automatisierte Qualitätsprüfungen |
+| Lange Einarbeitung | Neue Teammitglieder (oder die KI) lesen `.pair/` und kennen damit den gesamten Kontext. |
+
+## So funktioniert es in der Praxis [#how-it-works-in-practice]
+
+Du startest eine Sitzung und sagst: *„Ich muss die Benutzeranmeldung implementieren.“*
+
+Die KI liest `.pair/` und weiß:
+- Die Architektur ist ein Monolith mit REST-API (aus `architecture.md`).
+- Der Technologie-Stack umfasst TypeScript, React und Vitest (aus `tech-stack.md`).
+- Das Team nutzt Kanban mit Squash-Merges (aus `way-of-working.md`).
+- Die Implementierungsanleitung schreibt TDD vor (aus `how-to/10-how-to-implement-a-task.md`).
+
+Die KI erstellt einen Feature-Branch, schreibt zuerst die Tests und implementiert gerade so viel Code, dass die Tests bestehen. Dann führt sie die Qualitätsprüfungen aus und erstellt einen PR nach der Vorlage des Teams. Jeder Schritt folgt dem dokumentierten Prozess.
+
+Am nächsten Tag setzt ein anderes Teammitglied (oder du selbst in einer neuen Sitzung) die Arbeit dort fort, wo sie aufgehört hat. Die KI liest dieselben Dateien und hält dieselben Standards ein.
+
+Wenn du den gesamten Ablauf von der Implementierung über die unabhängige Prüfung und Fehlerbehebung bis zum optionalen Merge automatisieren möchtest, übernimmt das der [Auslieferungsworkflow](/docs/process-lifecycle/delivery-workflow) Karte für Karte im gewählten Modus (siehe [Modi des Entwicklungszyklus](/docs/process-lifecycle/lifecycle-modes)).
+
+**Weiter:** [Wissensbasis](/docs/concepts/knowledge-base) – die Dokumente, die den Kontext vermitteln.

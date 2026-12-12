@@ -1,0 +1,74 @@
+---
+title: Plugin Claude Code et /pair-assistant
+description: "Ce qu’installe le plugin pair de la marketplace, comment l’ajouter, le mettre à jour et le supprimer, les possibilités de /pair-assistant (installation, mise à jour, exécution de tâches CLI et configuration de pair) et son mode d’écriture."
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+Le plugin pair pour Claude Code est une solution **facultative** qui vous évite de saisir vous-même les commandes `pair-cli`. La CLI reste la méthode par défaut ([Démarrage rapide](/docs/getting-started/quickstart)). Le plugin fournit aux utilisateurs de Claude Code une compétence unique, `/pair-assistant`, qui exécute la CLI à votre place et vous aide à configurer pair.
+
+> **Source :** `packages/knowledge-hub/dataset/plugin/skills/pair-assistant/SKILL.md`
+
+## Ce que le plugin installe [#what-the-plugin-installs]
+
+Une seule compétence : `/pair-assistant`. La commande `claude plugin details pair@pair` indique `Skills (1)`, `Agents (0)`, `Hooks (0)`, `MCP servers (0)`, `LSP servers (0)`. Le catalogue complet des compétences n’est jamais fourni dans le plugin : la CLI l’écrit dans **votre** dépôt (`.claude/skills/`). Ainsi, aucun nom de compétence ne peut être résolu à partir de deux sources et le plugin peut rester installé en parallèle d’une installation par la CLI. La [présentation des canaux](/docs/integrations/claude-code#install-channels) indique sa place parmi les différents canaux d’installation.
+
+## Ajout, mise à jour et suppression [#add-update-remove]
+
+```bash
+/plugin marketplace add foomakers/pair      # register the marketplace
+/plugin install pair@pair                   # install the plugin
+/plugin marketplace update pair             # refresh the marketplace
+/plugin update pair@pair                    # update the plugin
+/plugin uninstall pair@pair                 # remove it
+```
+
+- **Clone plus léger** : `/plugin marketplace add foomakers/pair --sparse .claude-plugin packages/knowledge-hub/dataset/plugin` limite l’extraction aux deux répertoires utiles.
+- **Le cache peut être supprimé** : Claude Code copie le plugin dans `~/.claude/plugins/cache` et `/plugin update` le remplace intégralement. Aucune de vos données n’y est stockée. La compétence écrit dans votre dépôt.
+- Aucune version n’est fixée, de sorte qu’une mise à jour récupère toujours la version actuelle de la compétence.
+
+## Menu des capacités [#capability-menu]
+
+Demandez à `/pair-assistant` ce qu’il peut faire et il énumérera deux types de fonctions.
+
+**Tâches CLI** (les options sont toujours lues à partir de `pair-cli --help`, jamais à partir d’une liste intégrée à la compétence) :
+
+- `install`, `update`
+- `kb-info`, `kb-validate`, `kb-verify`
+- `package`, `scaffold-kb`
+- `update-link`, `validate-config`
+- `kb-cache`, `tokens`
+
+ Chaque [commande CLI](/docs/reference/cli/commands) indique la demande correspondante sur une ligne « Via ».
+
+**Domaines de configuration** : hooks Publish-PR, registres à conserver (`skipRegistries`), `format-check-command`, `worktree-setup-command`, application obligatoire des règles de revue et identité du réviseur, garde-fou de couverture, états des PR, outil de gestion de projet et correspondance des états, Definition of Ready/Done, matrice des risques et projection des étiquettes, environnement d’exécution des agents, contrôles qualité et protection des branches, adoption propre à chaque paquet, remplacement des modèles et passage en revue complet des paramètres d’adoption.
+
+## Comment formuler vos demandes [#how-to-ask]
+
+| Votre demande | Destination de la demande |
+| --- | --- |
+| « conserver mon propre AGENTS.md » | `update --skip-registries agents`, enregistré sous `skipRegistries` |
+| « faire correspondre not-planned à Done » | `## State Mapping`, via `/pair-capability-setup-pm` |
+| « passer à l’environnement d’exécution pi » | `/pair-capability-setup-harness` |
+| « mettre à jour pair » | `pair-cli update` (respecte `skipRegistries` et affiche la ligne indiquant les registres ignorés) |
+| « combien de tokens représentent mes fichiers pair » | `pair-cli tokens` |
+
+## Fonctionnement de l’écriture [#how-it-writes]
+
+1. **La compétence affiche le diff** (fichier, section, avant, après) et demande confirmation. Elle n’écrit qu’après avoir reçu un accord explicite.
+2. **Elle procède d’abord à une validation** sur une copie temporaire. Un résultat non nul ou HALT interrompt l’opération et affiche la sortie. Aucune écriture n’a lieu.
+3. **Elle délègue l’écriture à la compétence responsable** : `/pair-capability-record-decision` pour les fichiers d’adoption, ou la compétence responsable de la section (`/pair-capability-setup-pm`, `-setup-harness`, `-setup-gates`, `/pair-process-bootstrap`). Elle ne modifie jamais elle-même les fichiers d’adoption. `pair.config.json` n’est pas un fichier d’adoption : toute modification de ce fichier est présentée à l’utilisateur et s’accompagne d’une entrée ADL créée via record-decision.
+4. **Une configuration mal formée interrompt l’opération** : la compétence affiche la sortie et propose une correction. Elle n’écrase jamais un fichier défectueux. Lorsqu’un domaine ne figure pas au menu, elle le signale sans jamais en inventer un.
+
+<Callout type="info">
+  Pour les demandes que la compétence ne peut associer à aucune commande ni à aucun domaine, elle s’appuie sur votre propre fichier `.pair/llms.txt`
+  pour répondre et indique le fichier utilisé. Elle n’exécute jamais `npx pair-cli` seul (un paquet sans rapport avec pair porte ce nom sur npm).
+</Callout>
+
+## Voir aussi [#related]
+
+- [Démarrage rapide : installation facultative depuis la marketplace](/docs/getting-started/quickstart#with-the-claude-code-plugin-optional)
+- [Intégration de Claude Code](/docs/integrations/claude-code#install-channels)
+- [Commandes CLI](/docs/reference/cli/commands)
+- [Personnaliser la base de connaissances pour votre équipe](/docs/guides/customize-for-your-team)
+- [Processus de publication](/docs/contributing/release-process)

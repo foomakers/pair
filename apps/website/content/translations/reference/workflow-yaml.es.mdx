@@ -1,0 +1,132 @@
+---
+title: Gramática YAML de los flujos de trabajo
+description: Todas las claves de los flujos de trabajo y sus pasos en la versión 1, con tipos, valores predeterminados, reglas de enrutamiento y opciones específicas de cada tipo de paso.
+---
+
+Un flujo de trabajo define qué pasos se ejecutan y cómo dependen unos de otros. Guarda las definiciones del proyecto en `.pair/adoption/tech/workflows/<name>.yaml`. Para conocer los ajustes del motor, el modelo y el esfuerzo, consulta [YAML de configuración de la ejecución](/docs/reference/workflow-configuration-yaml). Para crear un flujo de trabajo con una habilidad, consulta [Cómo crear un flujo de trabajo](/docs/guides/create-workflow).
+
+```yaml
+version: 1
+name: release-checks
+description: Check the release candidate on its card.
+aliases: { build: {}, judge: {} }
+select:
+  filter: { status: [Ready] }
+steps:
+  check-release:
+    kind: gate
+    with:
+      gates: [target:release]
+```
+
+Guarda el archivo como `release-checks.yaml` y declara el objetivo `release` en el [registro de controles de calidad](/docs/guides/quality-gates). Valida el flujo con `pair-cli workflow validate release-checks` y obtén una vista previa con `pair-cli run release-checks --card 123 --dry-run`.
+
+## Claves del archivo [#file-keys]
+
+El analizador usa YAML 1.2. Rechaza las claves duplicadas, las anclas, los alias de YAML, las etiquetas y las claves desconocidas. El mapa `aliases` del flujo de trabajo es una función propia de Pair.
+
+| Clave | Tipo y valores permitidos | Significado |
+| --- | --- | --- |
+| `version` | Obligatoria. Entero `1`. | Versión de la gramática. |
+| `name` | Obligatoria. Cadena idéntica al nombre del archivo sin la extensión. | Nombre del flujo de trabajo. |
+| `steps` | Obligatoria. Mapa no vacío que asocia identificadores de pasos con objetos de paso. | El orden en el archivo determina las dependencias implícitas. Cada identificador empieza con una letra ASCII minúscula y continúa con letras minúsculas, dígitos o guiones. |
+| `description` | Cadena. | Resumen en lenguaje natural. |
+| `select` | Objeto con los campos opcionales `filter` y `order`. | Selecciona y ordena las tarjetas para la ejecución. |
+| `aliases` | Mapa que asocia identificadores de alias con objetos cuyos campos opcionales `engine`, `model` y `effort` son cadenas. Los identificadores siguen el formato de los identificadores de pasos. | Define el enrutamiento predeterminado de los pasos que hacen referencia al alias. |
+| `assign` | `me`, nombre de usuario del sistema de seguimiento, `none` o `unassign`. | Asignación predeterminada de la tarjeta. `me` asigna al usuario actual las tarjetas sin asignar y omite las asignadas a otro usuario. `none` conserva la asignación y `unassign` la elimina. Si no se determina ninguna asignación, los pasos de implementación usan `me` de forma predeterminada. |
+| `outputs` | Objeto con el campo obligatorio `from`, que identifica un paso de este flujo de trabajo. | Selecciona el paso cuyas salidas se exponen al incluir el flujo. De forma predeterminada, las proporciona el último paso. |
+| `supervisor` | Objeto con los campos obligatorios `uses`, `mode` y `on`. | `uses` indica el nombre de un flujo de trabajo. `mode` admite `on-demand` o `watch`. `on` enumera los eventos de activación `blocked`, `needs-decision`, `failed`, `exhausted` o `stall`. Un flujo en modo de vigilancia debe ejecutar en serie los pasos de nivel superior. [Comportamiento del supervisor](/docs/workflows/supervisors) |
+| `telemetryDirectory` | Cadena de 1 a 63 caracteres. Empieza con una letra ASCII o un dígito. Los demás caracteres también pueden ser puntos, guiones bajos o guiones. | Indica el nombre de un subdirectorio del área donde se conservan los datos de telemetría. Activa la recopilación por separado en la [configuración de la ejecución](/docs/reference/workflow-configuration-yaml). |
+
+## Selección y condiciones [#selection-and-conditions]
+
+| Campo | Tipo y comportamiento |
+| --- | --- |
+| `select.filter.has` | Lista de etiquetas del sistema de seguimiento. Debe estar presente al menos una. |
+| `select.filter.lacks` | Lista de etiquetas del sistema de seguimiento. Debe faltar al menos una. |
+| `select.filter.status` | Lista de macroestados adoptados: `Draft`, `Ready`, `In Progress`, `Review`, `Done`. La tarjeta debe estar en uno de ellos. |
+| `select.filter.assignee` | Un único nombre de usuario del sistema de seguimiento. |
+| `select.order` | Lista ordenada de criterios elegidos entre `priority`, `number`, `created` y `status`. Valor predeterminado: `[priority, number]`. |
+| `when.has`, `when.lacks`, `when.status`, `when.assignee` | Listas de cadenas. El paso comprueba los datos actuales de la tarjeta. Para la persona asignada se acepta cualquier nombre de usuario de la lista. Deben cumplirse todas las claves declaradas. |
+| `when.output` y `when.is` | Referencia a una salida, como `review.verdict` o `rounds/review.verdict`, y lista de valores aceptados. Usa este formato por separado de los filtros de tarjetas. El paso que genera la salida debe preceder al que la lee. Si se registra un valor que no coincide, se omite el paso. |
+
+Una configuración puede sustituir por separado el filtro de selección y el orden del flujo de trabajo. Los filtros de la línea de comandos restringen la selección resultante. `when` se aplica a un paso concreto después de seleccionar las tarjetas. Un paso omitido no genera salidas. Si es necesario que el resultado en sí esté presente, usa `<step>.status` de un paso anterior para decidir cómo continuar.
+
+## Claves de los pasos [#step-keys]
+
+| Clave | Tipo y valores permitidos | Valor predeterminado o efecto |
+| --- | --- | --- |
+| `kind` | Obligatoria. Tipo incluido con Pair, `loop` o tipo del proyecto. | Define las entradas, las salidas, los valores predeterminados y las claves admitidas en `with`. |
+| `skill` | Cadena. Nombre exacto de la habilidad, opcionalmente con el motor especificado. | Usa el valor predeterminado del tipo de paso. Obligatoria para `generic` sin `uses`. |
+| `args` | Mapa que asocia nombres de argumentos con valores de tipo cadena. Los nombres empiezan con una letra y pueden incluir dígitos, guiones bajos o guiones. | Pasa argumentos de texto a la habilidad. |
+| `with` | Objeto. | Se valida según el tipo de paso. Consulta las [opciones por tipo](#kind-options). |
+| `interactive` | Booleano. | Usa el valor predeterminado del tipo de paso. Un paso interactivo se ejecuta en una sesión del agente de programación. La terminal queda en espera en esa sesión. |
+| `context` | `fresh`, `handoff` o `resume`. | El valor predeterminado para las revisiones es `fresh`. Los demás tipos de agente usan `handoff` de forma predeterminada. `resume` reutiliza una sesión anterior compatible o, si no la hay, recurre a la transferencia de contexto. |
+| `prompt` | Cadena literal de hasta 300 palabras. | Añade instrucciones para el agente, sujetas a la comprobación de instrucciones del entorno anfitrión. |
+| `prompt-at` | `before`, `with` o `after`. | Sitúa las instrucciones con respecto a la invocación de la habilidad. Valor predeterminado: `after`. |
+| `alias` | Alias declarado en el flujo de trabajo. | Aplica otros ajustes de ejecución a un paso de agente. |
+| `needs` | Lista sin duplicados de identificadores de pasos anteriores. | Omite la clave para depender del paso anterior o usa `[]` para no tener dependencias. Los pasos de revisión y aprobación de solo lectura pueden solaparse según las reglas del árbol de trabajo. |
+| `when` | Objeto de condición. | Evalúa [los datos de la tarjeta o una salida anterior](#selection-and-conditions). Omite la clave para ejecutar el paso sin condiciones. |
+| `uses` | Nombre del flujo de trabajo. | Expande el flujo incluido y añade prefijos a sus identificadores. Las inclusiones pueden anidarse hasta tres niveles. Si el paso que invoca el flujo tiene un tipo definido, comprueba que el paso de salida seleccionado sea compatible con su tipo. |
+| `each` | `cards`. | Ejecuta un paso de nivel superior o una inclusión para cada historia en estado Draft devuelta por un paso anterior. Cada tarjeta hija tiene su propia ejecución. |
+| `gates` | Lista de claves del registro, entradas `target:<name>` o entradas `command:<shell line>` propias del proyecto. | Ejecuta validaciones cuando un paso ejecutable finaliza correctamente. En un paso `gate`, proporciona comandos que se ejecutan antes de los de `with.gates`. |
+| `timeout-minutes` | Entero de 1 a 35791. | Se aplica a cada intento de ejecución del proceso del agente en la CLI. Sustituye el límite de la ejecución. |
+| `retries` | Entero no negativo. | Intentos adicionales de la CLI si falla el proceso. Omite la clave para no reintentar y seguir la ruta predeterminada en caso de fallo. Un `0` explícito activa la ruta prevista para cuando se agotan los reintentos. |
+| `state` | `Draft`, `Ready`, `In Progress`, `Review`, `Done` o `none`. | Sustituye la transición del tablero definida por el tipo de paso. `none` la desactiva. `Ready` y `Done` se aplican si el paso finaliza correctamente. |
+| `assign` | `me`, nombre de usuario del sistema de seguimiento, `none` o `unassign`. | Sustituye la asignación del flujo de trabajo para este paso. La configuración de ejecución puede sustituir ambas asignaciones. |
+| `on-failed` | `stop` o `continue`. | Forma abreviada de `escalate.failed` en el nivel superior. Valor predeterminado: `stop`. |
+| `escalate` | Asocia `failed`, `blocked`, `needs-decision` o `exhausted` (solo en bucles) con `stop`, `continue` o un objeto con `do` y una cadena `comment`. | Con `stop`, la ejecución falla o queda en espera según el resultado. `continue` registra el resultado y continúa. Se puede insertar el motivo del resultado en un comentario mediante `{reason}`. |
+| `on-resume` | Objeto con dos campos obligatorios: `reason`, que no puede estar en blanco, y `step`, el identificador de un paso anterior. | Si el fallo se debe al motivo indicado, al reanudar la ejecución se actualiza la referencia HEAD de la PR y se repite la ejecución desde ese paso. |
+| `return` | Objeto que requiere un `step` anterior, un `max` positivo y `on-max: escalate` o `fail`. El campo opcional `unchanged` identifica un paso entre el destino y el punto de retorno. | Repite la ejecución desde un paso anterior con un límite de repeticiones. `unchanged` detecta si una repetición no produce avances. |
+| `until`, `max`, `on-max`, `steps` | Claves exclusivas de los bucles. | Consulta la [gramática de los bucles](#loop-grammar). |
+
+## Gramática de los bucles [#loop-grammar]
+
+Un bucle requiere un mapa `steps` no vacío de pasos hijos, un límite positivo de rondas y una política para cuando se agoten las rondas. Los bucles no pueden anidarse.
+
+- **Formato breve.** `until` identifica el paso hijo cuyo resultado `ok` completa el bucle. Declara `max` junto a esa clave, con `on-max: escalate`, `on-max: fail` o `escalate.exhausted`. Con `escalate`, la ejecución queda en espera y con `fail`, falla. Para provocar un fallo definitivo, usa únicamente `on-max: fail`.
+- **Formato condicional.** `until` es un objeto que requiere `step`, `condition`, `max` y `on-max`. El paso hijo indicado proporciona el resultado observado. Cada condición de la secuencia contiene `do: complete` o `do: escalate`, además de `when: { output, equals }` o un `prompt` que no esté en blanco. `output` indica un campo o el `status` de ese paso hijo. `equals` acepta una cadena, un entero, un booleano o un valor nulo. Las instrucciones solicitan al agente configurado una evaluación booleana. Se aplica la primera condición que se cumpla.
+- **Ejecución.** Los identificadores de los pasos hijos forman rutas como `rounds/review`. Las salidas expuestas proceden del paso hijo observado. Con `--more-rounds` se pueden añadir rondas a un bucle que haya quedado en espera tras agotar las disponibles.
+
+## Opciones por tipo [#kind-options]
+
+Todas las opciones de la lista son opcionales. Los valores de gravedad son `Critical`, `Major` y `Minor`, con las mayúsculas indicadas. Los tipos de agente admiten los campos comunes de agente de la [tabla de pasos](#step-keys).
+
+| Tipo | Opción en `with` | Tipo, valor predeterminado y significado |
+| --- | --- | --- |
+| `implement`, `plan-tasks`, `classify`, `brainstorm` | — | Sin opciones específicas del tipo. |
+| `generic` | Claves definidas por la habilidad | Mapa abierto que se pasa directamente a la habilidad indicada. |
+| `review` | `classify` | Booleano, valor predeterminado `true`. Ejecuta la clasificación integrada. |
+| `review` | `publication` | `always` (predeterminado), `first-and-approved` o `never`. Controla qué revisiones se publican. |
+| `review` | `blocking` | Gravedad. Nivel mínimo de gravedad a partir del cual un hallazgo bloquea la ejecución. De forma predeterminada, se usa el mínimo de la plantilla de revisión. |
+| `review` | `provider` | Mapa de proveedores de capacidades con nombres que siguen el formato de los identificadores de pasos. |
+| `fix` | `severity` | Gravedad mínima de los hallazgos que se deben corregir. Valor predeterminado: `Minor`. Si se especifica `findings`, tiene prioridad. |
+| `fix` | `findings` | Lista de identificadores de los hallazgos que se deben corregir. |
+| `fix` | `gates` | Lista ordenada de claves del registro de controles personalizados que se ejecutan antes de enviar los cambios al repositorio remoto. Vacía de forma predeterminada. |
+| `fix` | `continue-on-gate-failure` | Booleano, valor predeterminado `false`. Informa de los controles fallidos y continúa con el envío habitual de los cambios al repositorio remoto. |
+| `gate` | `gates` | Lista ordenada de claves del registro, `target:<name>` o `command:<shell line>`. |
+| `gate` | `checks` | Lista de comprobaciones elegidas entre `ci-green`, `head-unchanged`, `review-approved`, `prerequisites-done` y `base-current`. |
+| `gate` | `timeout-minutes` | Entero positivo, valor predeterminado `30`. Tiempo de espera de la integración continua para `ci-green`. |
+| `approval` | `question` | Cadena, valor predeterminado `Approve this workflow to continue?`. |
+| `merge` | `method` | `squash` (predeterminado), `merge` o `rebase`. |
+| `refine-story` | `mode` | `interactive` (predeterminado) o `autonomous`. |
+| `refine-story` | `classify` | Booleano, valor predeterminado `true`. Ejecuta la clasificación integrada. |
+
+`gate`, `approval` y `merge` se ejecutan en el entorno anfitrión. Para conocer los contratos de entrada y salida con tipos definidos, consulta el [catálogo de tipos de paso](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-kinds.md).
+
+## Tipos del proyecto [#project-kinds]
+
+Un archivo en `.pair/adoption/tech/kinds/<name>.yaml` define un tipo de agente al que puedes hacer referencia en `kind`.
+
+| Clave | Tipo y comportamiento |
+| --- | --- |
+| `version` | Obligatoria. Entero `1`. |
+| `name` | Obligatoria. Coincide con el nombre del archivo, sigue el formato de los identificadores de pasos y debe ser distinto de los tipos incluidos con Pair y de `loop`. |
+| `skill` | Obligatoria. Nombre de la habilidad instalada. |
+| `description` | Cadena opcional. |
+| `inputs`, `outputs`, `with` | Objetos de esquema opcionales para los campos de entrada, los campos de resultados y las opciones del tipo. |
+| `escalations` | Mapa opcional con indicaciones en forma de cadenas para `failed`, `blocked` o `needs-decision`. |
+
+Para estos objetos de esquema, Pair admite `type`, `description`, `const`, `enum`, `anyOf`, `pattern`, `required`, `properties`, `additionalProperties`, `propertyNames`, `minProperties`, `minimum`, `maximum` e `items`.
+
+Consulta la [referencia del esquema canónico](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-schema.md) para obtener las definiciones legibles por máquina.

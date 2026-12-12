@@ -1,0 +1,104 @@
+---
+title: Usar pair en el flujo de Matt Pocock
+description: Asocia el flujo de mattpocock/skills con los tipos de pasos de pair y ejecútalo con el tablero, la telemetría y los controles de pair.
+---
+
+## Pasos [#steps]
+
+Este flujo de ejemplo se distribuye por separado. Copia [`pocock-feature.yaml`](https://github.com/foomakers/pair/blob/main/apps/website/content/examples/pocock-feature.yaml) en `.pair/adoption/tech/workflows/`.
+
+1. Copia las habilidades en el repositorio y haz un commit para controlar su versión. Anota en tus apuntes el commit de `mattpocock/skills` que copiaste.
+
+   ```sh
+   npx skills@latest add mattpocock/skills
+   git add .claude/skills && git commit -m "chore: add mattpocock skills"
+   ```
+
+2. Ejecuta `setup-matt-pocock-skills` manualmente una vez para configurar el sistema de seguimiento, las etiquetas y la ubicación de la documentación.
+3. Pide a `/pair-capability-workflow` que cree el flujo de trabajo a partir de una descripción del proceso. Consulta [Crear un flujo de trabajo](/docs/guides/create-workflow).
+4. Obtén una vista previa del flujo de trabajo desde una terminal:
+
+   ```sh
+   pair-cli run pocock-feature --card <card> --dry-run
+   ```
+
+   Inícialo con `/pair-workflow-run pocock-feature --card <card>` en una [sesión compatible](/docs/guides/run-workflow-in-session). Los dos primeros pasos requieren la conversación y quedan en pausa si se ejecutan desde una terminal.
+
+## El flujo de trabajo [#the-workflow]
+
+```yaml
+version: 1
+name: pocock-feature
+description: Ship one feature with the mattpocock/skills flow on pair's board and gates.
+steps:
+  grill:
+    kind: generic
+    skill: grill-with-docs
+    interactive: true
+    prompt: Create no issues. Write the glossary in pair's context map and ADRs in .pair/adoption/tech/adr/. Return the requirements found.
+  prototype:
+    kind: generic
+    skill: prototype
+    interactive: true
+    prompt: Throwaway variants, outside the story branch.
+  spec:
+    kind: refine-story
+    skill: to-spec
+    context: resume
+    prompt: Write the spec in the story body on pair's template. Move the story to Ready.
+  tickets:
+    kind: plan-tasks
+    skill: to-tickets
+    context: resume
+    prompt: Write tickets as the task checklist in the story body, with dependencies. Create no separate issues.
+  implement:
+    kind: implement
+    skill: implement-spec
+    context: fresh
+    prompt: One PR for the story. Return branch, PR and head.
+  review:
+    kind: review
+    skill: code-review
+    prompt: Return the verdict and the findings with severity, as the contract asks.
+  approve:
+    kind: approval
+    with:
+      question: Approve the pull request?
+  merge:
+    kind: merge
+  retro:
+    kind: generic
+    skill: retro
+```
+
+## Correspondencias [#mapping]
+
+| Paso del flujo | Habilidad | Tipo en pair | Qué solicita su `prompt` |
+| --- | --- | --- | --- |
+| Preguntas exhaustivas, glosario y ADR | `grill-with-docs` | `generic`, `interactive: true` | No crear incidencias. Incorporar el glosario al mapa de contexto de pair y los ADR a `.pair/adoption/tech/adr/`. Devolver los requisitos identificados. |
+| Variantes del prototipo | `prototype` | `generic`, `interactive: true` | Crear prototipos desechables fuera de la rama de la historia. |
+| Especificación | `to-spec` | `refine-story`, `context: resume` | Escribir la especificación en el cuerpo de la historia con la plantilla de pair. Pasar la historia a Ready. |
+| Tickets | `to-tickets` | `plan-tasks`, `context: resume` | Incluir los tickets como lista de tareas en el cuerpo de la historia, con sus dependencias. No crear incidencias separadas. |
+| Implementación desatendida | `implement-spec` | `implement`, `context: fresh` | Crear una sola PR para la historia. Devolver la rama, la PR y el último commit. |
+| Revisión | `code-review` | `review` | Devolver el veredicto y los hallazgos con su gravedad según el contrato. |
+| Revisión humana de la PR | ninguna | `approval` | Responder mediante una revisión nativa de la PR. |
+| Fusión | ninguna | `merge` | Nada. |
+| Retrospectiva | `retro` | `generic` | Nada. |
+
+Los cuatro tipos específicos (`refine-story`, `plan-tasks`, `implement`, `review`) ejecutan habilidades de Matt Pocock, por lo que el estado del tablero y la telemetría funcionan igual que en un flujo de pair. El motor procesa el resultado de cada habilidad mediante el contrato público del tipo de paso. Si falta el resultado o no es válido, se incumple el contrato. Cada habilidad gestiona su propia selección de tareas y los puntos de control que utiliza.
+
+## Diferencias con el video [#differences-from-the-video]
+
+- **PR apiladas**: el video divide el resultado en PR apiladas. pair entrega una PR por historia, por lo que el flujo no reproduce esta división. Las PR apiladas quedan fuera del alcance de esta guía.
+- **Preguntas exhaustivas**: el primer paso ejecuta la habilidad externa `grill-with-docs` como paso interactivo de tipo `generic`. El flujo `discovery` incluido en Pair usa el tipo `brainstorm` para generar tarjetas en estado Draft.
+- **Ciclo de revisión y corrección**: el video no incluye ninguno. Para agregarlo, coloca `review` dentro de `rounds`. Consulta [Crear un flujo de trabajo](/docs/guides/create-workflow).
+
+## Verificación [#verify]
+
+Con las habilidades copiadas ya instaladas, comprueba que el archivo cumpla las reglas de la gramática:
+
+```sh
+pair-cli run pocock-feature --card <card> --dry-run
+```
+
+El comando valida el archivo sin iniciar ninguna ejecución. Una prueba de documentación comprueba que el YAML anterior siga siendo idéntico al archivo de ejemplo y pueda analizarse con la gramática actual.

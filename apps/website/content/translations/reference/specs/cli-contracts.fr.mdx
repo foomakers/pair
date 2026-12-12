@@ -1,0 +1,304 @@
+---
+title: Spécification des contrats de la CLI
+description: Spécification technique des contrats de commande de pair-cli, des types TypeScript, des règles de validation et de la gestion des erreurs.
+---
+
+Spécification technique des contrats de commande de `pair-cli`, couvrant les types TypeScript, les règles de validation, la gestion des erreurs et les codes de sortie.
+
+## Règles communes à toute la CLI [#cli-wide-rules]
+
+Ces règles s’appliquent à **toutes** les commandes ci-dessous, sans exception.
+
+- **Les arguments positionnels en trop sont rejetés.** Commander utilise `allowExcessArguments(false)` pour toutes les
+commandes enregistrées. Un argument positionnel superflu provoque donc l’erreur `error: too many arguments for '<command>'` avec le code de sortie 1 au lieu d’être ignoré silencieusement. La validation du nombre d’arguments positionnels de chaque commande peut ainsi s’exécuter et détecter le cas classique d’une valeur d’option sans guillemets (auparavant, `--name Acme KB` affectait `Acme` à `name` et ignorait `KB`).
+
+Il s’agit d’un changement de comportement. Les versions antérieures ignoraient l’argument supplémentaire. Un script d’encapsulation ou un appel de CI qui en contient un (par exemple `pair-cli install ./a ./b`) échoue désormais. Supprimez l’argument supplémentaire ou placez la valeur entre guillemets. La page [Versions sur GitHub](https://github.com/foomakers/pair/releases) indique la version qui a introduit ce changement.
+
+## Types des options de commande [#command-option-types]
+
+### Types de base [#base-types]
+
+```typescript
+export interface CommandOptions {
+  datasetRoot?: string
+  customConfigPath?: string
+  baseTarget?: string // Target resolution: INIT_CWD (pnpm) > [target] arg > CWD
+  useDefaults?: boolean
+  minLogLevel?: 'trace' | 'debug' | 'info' | 'warn' | 'error'
+}
+
+export interface CliOptions {
+  url?: string // --url <url|path>
+  kb: boolean // --no-kb flag (true=download, false=offline)
+}
+```
+
+Le contrôle préalable de la KB (`bootstrapEnvironment`), qui s’exécute avant `install` et
+`update`, lit `kb`. La valeur `false` désactive la récupération préalable, et la combinaison de `false` et d’une `url` est rejetée par
+`validateCliOptions`. Ces deux mécanismes étaient inopérants jusqu’à la version 0.5.2 incluse. Le contrôle préalable était inaccessible, si bien que
+`pair-cli install --no-kb` installait tout de même une KB et que le conflit n’était jamais détecté. Consultez la
+[note sur `--no-kb` dans la référence de la CLI](/docs/reference/cli/commands).
+
+Le conflit est vérifié dans le hook de la CLI (`runKbPreflight`), **avant** la condition
+qui permet d’omettre le contrôle préalable lui-même, et `bootstrapEnvironment` n’accepte pas de paramètre `url`. Lorsqu’une source est explicitement indiquée (`--source`, `--git`, `--url`,
+locale ou distante), le contrôle préalable est entièrement omis, car la commande récupère elle-même cette source
+dans l’emplacement du cache qui lui est réservé. Lorsque le contrôle préalable alimentait lui aussi le cache, la même archive était téléchargée deux fois.
+
+### Commande install [#install-command]
+
+```typescript
+export interface InstallOptions extends CommandOptions, CliOptions {
+  listTargets?: boolean
+  config?: string
+  source?: string
+  offline?: boolean // derived from kb: false
+}
+```
+
+### Commande update [#update-command]
+
+```typescript
+export interface UpdateOptions extends CommandOptions, CliOptions {
+  config?: string
+  source?: string
+  offline?: boolean
+}
+```
+
+### Commande update-link [#update-link-command]
+
+```typescript
+export interface UpdateLinkOptions extends CommandOptions {
+  url?: string
+  dryRun?: boolean
+  verbose?: boolean
+}
+```
+
+### Commande package [#package-command]
+
+```typescript
+export interface PackageOptions {
+  output?: string
+  sourceDir?: string
+  config?: string
+  verbose?: boolean
+  name?: string
+  version?: string
+  description?: string
+  author?: string
+  skipRegistries?: string[]
+  root?: string // default: .pair/
+  interactive: boolean // default: false
+  tags: string[] // default: []
+  license: string // default: MIT
+  org?: boolean
+  orgName?: string
+  team?: string
+  department?: string
+  approver?: string
+  compliance?: string[]
+  distribution?: 'open' | 'private' | 'restricted'
+}
+
+export interface OrganizationMetadata {
+  name: string
+  team?: string
+  department?: string
+  approver?: string
+  compliance: string[]
+  distribution: 'open' | 'private' | 'restricted'
+}
+
+export interface ManifestMetadata {
+  name: string
+  version: string
+  description: string
+  author: string
+  tags: string[]
+  license: string
+  created_at: string
+  registries: string[]
+  contentChecksum?: string
+  organization?: OrganizationMetadata
+}
+```
+
+### Commande scaffold-kb [#scaffold-kb-command]
+
+```typescript
+export interface ScaffoldKbCommandConfig {
+  command: 'scaffold-kb'
+  path: string // target directory, default: '.'
+  host: 'github' | 'generic' // default: 'github'
+  force: boolean // default: false
+  name?: string // default: derived from the target directory basename
+}
+
+/** Ownership decides the re-scaffold policy */
+export type ScaffoldFileKind = 'scaffold-owned' | 'seed'
+
+export type FileAction = 'created' | 'overwritten' | 'unchanged' | 'skipped'
+```
+
+Règles de validation : `--host` doit valoir `github` ou `generic`. La valeur de `--name` doit être non vide, ne contenir ni saut de ligne, ni caractère de contrôle, ni séquence `${{` (GitHub Actions l’évaluerait comme une expression active dans le workflow généré) et compter au maximum 100 caractères (elle est intégrée au YAML et au code bash générés). Un seul argument positionnel est accepté au maximum (les arguments positionnels en trop sont rejetés, voir les [règles communes à toute la CLI](#cli-wide-rules), qui s’appliquent à chaque commande).
+
+Cibles refusées : un chemin existant qui ne désigne pas un répertoire ou un projet pair déjà configuré (présence de `.pair/adoption/`). L’option `--force` ne permet pas de contourner ce refus. Politique de régénération de la structure : les fichiers `seed` (contenu de la KB) ne sont jamais écrasés. Les fichiers `scaffold-owned` ne sont régénérés que si la vérification d’identité échoue ET que (`--force` est spécifié OU que l’utilisateur confirme en mode interactif). Dans les autres cas, ils sont signalés comme `skipped`.
+
+Le fichier `scripts/release.sh` généré est écrit avec le mode `0755`.
+
+### Commande kb-verify [#kb-verify-command]
+
+```typescript
+export interface KbVerifyCommandConfig {
+  packagePath: string
+  json?: boolean
+  minLogLevel?: 'trace' | 'debug' | 'info' | 'warn' | 'error'
+}
+
+export interface VerificationReport {
+  valid: boolean
+  checks: {
+    checksum: ChecksumCheck
+    structure: StructureCheck
+    manifest: ManifestCheck
+  }
+  size: number
+  timestamp: string
+}
+```
+
+## Catalogue des erreurs de validation [#validation-error-catalog]
+
+### Catégories d’erreurs [#error-categories]
+
+| Catégorie              | Code de sortie | Description                                           |
+| --------------------- | --------- | ----------------------------------------------------- |
+| **Validation des options** | 1         | Combinaison d’options invalide ou option obligatoire manquante |
+| **Système de fichiers**       | 1         | Chemin introuvable, accès refusé, écriture impossible       |
+| **Réseau**           | 2         | Échec du téléchargement, délai de connexion dépassé, erreur DNS       |
+| **Somme de contrôle**          | 2         | Échec de la validation SHA256                             |
+| **Configuration**     | 1         | Structure ou valeurs de config.json invalides               |
+| **Structure de la KB**      | 1         | Structure des répertoires de la KB invalide                        |
+
+### Erreurs de validation des options [#option-validation-errors]
+
+| Code | Erreur                   | Déclencheur                           | Solution         |
+| ---- | ----------------------- | --------------------------------- | ------------------ |
+| V001 | Options incompatibles     | `--list-targets` avec des arguments de cible | Les utiliser séparément     |
+| V002 | Le mode hors ligne nécessite une source | `--offline` sans `--source`    | Spécifier `--source` |
+| V003 | Le mode hors ligne ne permet pas d’utiliser une URL  | `--offline` avec une URL HTTP         | Utiliser un chemin local     |
+| V004 | Fichier de configuration invalide     | `--config` pointe vers un fichier inexistant | Corriger le chemin           |
+| V005 | JSON mal formé          | JSON invalide dans la configuration            | Corriger la syntaxe         |
+
+### Erreurs du système de fichiers [#file-system-errors]
+
+| Code  | Erreur             | Déclencheur                  | Solution             |
+| ----- | ----------------- | ------------------------ | ---------------------- |
+| FS001 | Chemin introuvable    | Chemin cible inexistant      | Créer le répertoire ou corriger le chemin |
+| FS002 | Accès refusé | Autorisations insuffisantes | Corriger les autorisations        |
+| FS003 | Écriture impossible      | Cible en lecture seule         | Corriger les autorisations d’écriture  |
+| FS004 | Disque plein         | Espace insuffisant       | Libérer de l’espace             |
+
+### Erreurs de vérification des paquets [#package-verification-errors]
+
+| Code   | Erreur             | Déclencheur            | Solution        |
+| ------ | ----------------- | ------------------ | ----------------- |
+| VER001 | Paquet introuvable | Fichier manquant       | Vérifier le chemin        |
+| VER002 | Format invalide    | Archive ZIP invalide      | Utiliser un paquet valide |
+| VER003 | Somme de contrôle incorrecte | Contenu altéré   | Télécharger à nouveau       |
+| VER004 | Manifeste manquant  | Absence de manifest.json   | Utiliser un paquet valide |
+| VER005 | Registre manquant  | Structure non conforme | Reconstruire le paquet   |
+
+## Logique de validation [#validation-logic]
+
+### Validation des options d’install et d’update [#installupdate-option-validation]
+
+```typescript
+function validateInstallUpdateOptions(options: InstallOptions | UpdateOptions): void {
+  const offline = options.kb === false
+
+  if (offline && !options.source) {
+    throw new ValidationError('V002', '--offline requires --source with local filesystem path')
+  }
+
+  if (offline && options.source && isUrl(options.source)) {
+    throw new ValidationError('V003', 'Cannot use --offline with remote URL')
+  }
+
+  if (options.config && !fileExists(options.config)) {
+    throw new ValidationError('V004', `Config file not found: ${options.config}`)
+  }
+}
+```
+
+## Contrat des codes de sortie [#exit-code-contract]
+
+| Code | Signification                | Exemples                                                                    |
+| ---- | ---------------------- | --------------------------------------------------------------------------- |
+| `0`  | Succès                | Commande exécutée avec succès                                              |
+| `1`  | Erreur de validation ou exécution d’`install`/`update` dont les modifications n’ont pas toutes été appliquées | Options invalides, erreurs de configuration, erreurs de structure de la KB, **échec de la copie d’un registre fourni, exécution qui n’a rien installé ni mis à jour** |
+| `2`  | Erreur de téléchargement ou de réseau | Délai d’attente réseau dépassé, somme de contrôle incorrecte, erreur de création du paquet                         |
+| `3`  | Erreur du système de fichiers      | Disque plein, accès refusé pendant l’opération                               |
+
+### `install` / `update` : le code dépend du décompte [#install--update-the-code-follows-the-tally]
+
+Les deux commandes classent chaque registre dans l’une des catégories `ok`, `skipped` ou `failed` et déterminent le code
+de sortie à partir de ce décompte unique. Le résumé affiché repose sur le même décompte, ce qui exclut toute divergence
+entre le texte et le code :
+
+| Décompte | Résumé | Code |
+| ----- | ------- | ---- |
+| Au moins un `failed` | `… finished with errors (…)` | `1` |
+| Aucun `failed`, aucun `ok` (tout a été ignoré) | `Nothing to install/update (…)` | `1` |
+| Au moins un `ok`, aucun `failed` | `Installation/Update complete (…)` | `0` |
+
+Un registre que la source ne fournit pas est classé `skipped`, jamais `failed`. Quel que soit le nombre de registres ignorés,
+le code de sortie reste `0` dès lors qu’au moins un élément a été installé. Il en découle deux conséquences pour l’automatisation. Le code `1`
+renvoyé par ces deux commandes ne signale pas nécessairement une erreur de validation (il peut indiquer un échec de copie
+pour un registre particulier ou une exécution sans effet). Par ailleurs, `update` peut désormais renvoyer un code non nul,
+alors qu’auparavant, son code de sortie était toujours `0`, sauf en cas d’exception.
+
+### `kb-verify` / `kb-info` / `kb-cache` : leur code non nul est désormais transmis au shell [#kb-verify--kb-info--kb-cache-their-non-zero-code-now-reaches-the-shell]
+
+Le changement concerne ce que le programme appelant *observe*, et non ce que ces commandes *signalent*. Les gestionnaires des trois commandes
+renvoyaient déjà `1` (KB illisible ou impossible à extraire, somme de contrôle incorrecte,
+emplacement de cache inconnu), mais le point d’entrée forçait la sortie par un appel explicite à
+`process.exit(0)`. Or, dans Node, un code explicite PRIME SUR `process.exitCode`. La transmission du
+code signalé (correctif exigé par AC5 pour `install`) permet également de transmettre les codes de ces trois commandes, auparavant ignorés :
+
+| Commande | Affichage avant et après | Ancien code de sortie | Code de sortie actuel |
+| ------- | ------------------------ | ---------------- | ------------- |
+| `pair-cli kb-verify <kb>` | L’échec de la vérification de la somme de contrôle ou de la structure | `0` | `1` |
+| `pair-cli kb-info <kb>` | La KB que la commande n’a pas pu lire | `0` | `1` |
+| `pair-cli kb-cache <op>` | L’opération sur le cache qui a échoué | `0` | `1` |
+
+Une étape de CI qui exécutait `pair-cli kb-verify ./kb` et réussissait tout en signalant une somme de contrôle incorrecte
+échoue désormais dans ce cas. C’est le contrat que ces commandes ont toujours décrit, mais seuls les pipelines
+dont la réussite dépendait de l’ancien code de sortie ressentiront ce changement.
+
+## Matrices de test [#test-matrices]
+
+### Matrice de validation des options d’install et d’update [#installupdate-option-validation-matrix]
+
+| `--source`    | `--offline` | Monorepo | Résultat attendu      | Code de sortie |
+| ------------- | ----------- | -------- | -------------------- | --------- |
+| -             | -           | Oui      | Utiliser le jeu de données du monorepo | 0         |
+| -             | -           | Non       | Téléchargement automatique        | 0 ou 2    |
+| `https://...` | -           | -        | Télécharger depuis l’URL    | 0 ou 2    |
+| `./local`     | -           | -        | Utiliser le chemin local       | 0 ou 1    |
+| `./local`     | Oui         | -        | Utiliser la source locale (hors ligne)  | 0 ou 1    |
+| -             | Oui         | -        | ERREUR                | 1         |
+| `https://...` | Oui         | -        | ERREUR                | 1         |
+
+Les codes ci-dessus correspondent uniquement au résultat de la validation des OPTIONS. Une fois la validation réussie,
+le code de sortie reste déterminé par le décompte présenté plus haut. Il vaut `1` en cas d’échec pour un registre fourni ou si rien n’a été
+installé, quelle que soit la source.
+
+---
+
+## Voir aussi [#related]
+
+- [Référence des commandes de la CLI](/docs/reference/cli/commands) : documentation des commandes destinée aux utilisateurs
+- [Spécification de la résolution de la source de la KB](/docs/reference/specs/kb-source-resolution) : algorithme de résolution de la source de la KB
+- [Exemples d’aide de la CLI](/docs/reference/cli/examples) : exemples pratiques d’utilisation

@@ -1,0 +1,35 @@
+---
+title: Storys klassifizieren und Risiko-Tags verwenden
+description: Klassifiziere eine Story, bilde das Ergebnis als Risiko-Tags ab und lass die Risikostufe den Umfang von Gates und Review bestimmen.
+---
+
+**Ziel**: Jede Story und jeder PR erhält eine Risikostufe und du weißt, wie sie sich auswirkt.
+
+## Voraussetzungen [#prerequisites]
+
+- Abgeschlossenes Refinement der Story
+- Konfigurierte Tag-Projektion (optional)
+
+## Schritte [#steps]
+
+1. **Tag-Familie festlegen**
+   - In deinem Assistenten: Ergänze `risk` unter `## Tag Projection` in `tech/risk-matrix.md`. Beim ersten Aufruf bietet `/pair-capability-classify` an, den Eintrag zu schreiben.
+   - Mit `/pair-assistant` (optional, Claude Code): „Aktiviere Risiko-Tags.“
+2. **Beim Refinement klassifizieren**
+   - In deinem Assistenten: `/pair-process-refine-story` ruft `/pair-capability-classify` auf und schreibt die Matrix auf die Karte.
+3. **Matrix anpassen (optional)**
+   - In deinem Assistenten: Ergänze in `risk-matrix.md` eine Kritikalitätstabelle oder Ausnahmeregeln.
+   - Mit `/pair-assistant` (optional, Claude Code): Der Assistent zeigt zuerst den Diff an und schreibt dann die Änderungen.
+4. **Risikostufe automatisch übernehmen lassen**
+   - `publish-pr` kopiert das Tag auf den PR. Das Gate führt die Prüfungen für diese Stufe aus. Das Review kann die Stufe erhöhen, aber nie senken.
+
+## Überprüfung [#verify]
+
+- Die Story und der zugehörige PR tragen ein `risk:*`-Tag.
+- Für einen PR ohne Tag gilt die strengste Stufe.
+
+## Weiterführende Informationen [#related]
+
+- [Qualitätsmodell](/docs/reference/quality-model)
+- [Tag-gesteuerte Gates](/docs/concepts/tag-driven-gates)
+- [Ausführung](/docs/process-lifecycle/phases/execution)

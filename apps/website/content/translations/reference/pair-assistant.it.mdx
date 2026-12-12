@@ -1,0 +1,74 @@
+---
+title: Plugin di Claude Code e /pair-assistant
+description: Cosa installa il plugin di pair disponibile nel marketplace, come aggiungerlo, aggiornarlo e rimuoverlo, quali operazioni può eseguire /pair-assistant (installazione, aggiornamento, esecuzione di attività CLI e configurazione di pair) e come scrive le modifiche.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+Il plugin di pair per Claude Code è un'alternativa **facoltativa** alla digitazione manuale di `pair-cli`. La CLI rimane la modalità predefinita ([Guida rapida](/docs/getting-started/quickstart)). Il plugin mette a disposizione degli utenti di Claude Code una skill, `/pair-assistant`, che esegue la CLI per te e ti aiuta a configurare pair.
+
+> **Fonte:** `packages/knowledge-hub/dataset/plugin/skills/pair-assistant/SKILL.md`
+
+## Cosa installa il plugin [#what-the-plugin-installs]
+
+Una sola skill: `/pair-assistant`. `claude plugin details pair@pair` restituisce `Skills (1)`, `Agents (0)`, `Hooks (0)`, `MCP servers (0)`, `LSP servers (0)`. Il catalogo completo delle skill non viene mai distribuito nel plugin. La CLI lo scrive nel **tuo** repository (`.claude/skills/`), così nessun nome di skill viene risolto da due origini diverse e il plugin può rimanere installato insieme a un'installazione tramite CLI. La [panoramica dei canali](/docs/integrations/claude-code#install-channels) mostra come si colloca tra i canali di installazione.
+
+## Aggiunta, aggiornamento e rimozione [#add-update-remove]
+
+```bash
+/plugin marketplace add foomakers/pair      # register the marketplace
+/plugin install pair@pair                   # install the plugin
+/plugin marketplace update pair             # refresh the marketplace
+/plugin update pair@pair                    # update the plugin
+/plugin uninstall pair@pair                 # remove it
+```
+
+- **Clone più piccolo**: `/plugin marketplace add foomakers/pair --sparse .claude-plugin packages/knowledge-hub/dataset/plugin` limita il checkout alle due directory necessarie.
+- **La cache può essere eliminata**: Claude Code copia il plugin in `~/.claude/plugins/cache` e `/plugin update` lo sostituisce integralmente. Quella directory non contiene nulla di tuo. La skill scrive nel tuo repository.
+- Non è fissata alcuna versione, quindi ogni aggiornamento recupera sempre la versione corrente della skill.
+
+## Menu delle funzionalità [#capability-menu]
+
+Chiedi a `/pair-assistant` cosa può fare e ti elencherà due categorie di funzionalità.
+
+**Attività CLI** (le opzioni vengono sempre lette da `pair-cli --help`, mai da un elenco interno alla skill):
+
+- `install`, `update`
+- `kb-info`, `kb-validate`, `kb-verify`
+- `package`, `scaffold-kb`
+- `update-link`, `validate-config`
+- `kb-cache`, `tokens`
+
+ Ogni [comando CLI](/docs/reference/cli/commands) indica la richiesta corrispondente in una riga "Via".
+
+**Aree di configurazione**: hook di Publish-PR, registri da conservare (`skipRegistries`), `format-check-command`, `worktree-setup-command`, obbligatorietà della revisione e identità del revisore, soglia di protezione della copertura, stati delle PR, strumento di gestione dei progetti e mappatura degli stati, Definition of Ready/Done, matrice dei rischi e proiezione dei tag, harness, quality gate e protezione dei branch, adozione a livello di singolo pacchetto, personalizzazione dei modelli e configurazione completa dell'adozione.
+
+## Come formulare le richieste [#how-to-ask]
+
+| La tua richiesta | Operazione corrispondente |
+| --- | --- |
+| "mantieni il mio AGENTS.md" | `update --skip-registries agents`, salvato come `skipRegistries` |
+| "mappa not-planned su Done" | `## State Mapping`, tramite `/pair-capability-setup-pm` |
+| "passa all'harness pi" | `/pair-capability-setup-harness` |
+| "aggiorna pair" | `pair-cli update` (rispetta `skipRegistries` e mostra la riga che indica cosa è stato saltato) |
+| "quanti token contengono i miei file di pair" | `pair-cli tokens` |
+
+## Come scrive le modifiche [#how-it-writes]
+
+1. **Mostra il diff** (file, sezione, prima, dopo) e chiede conferma. Scrive solo dopo un sì esplicito.
+2. **Esegue prima la validazione** su una copia temporanea. Se il risultato è diverso da zero o viene restituito HALT, si interrompe mostrando l'output, senza scrivere nulla.
+3. **Scrive tramite la skill responsabile**: `/pair-capability-record-decision` per i file di adozione oppure la skill responsabile della sezione (`/pair-capability-setup-pm`, `-setup-harness`, `-setup-gates`, `/pair-process-bootstrap`). Non modifica mai direttamente i file di adozione. `pair.config.json` non è un file di adozione: per modificarlo, mostra la modifica e registra una voce ADL tramite record-decision.
+4. **Una configurazione non valida ne interrompe l'esecuzione**: mostra l'output e propone una correzione. Non sovrascrive mai un file danneggiato. Se un'area non rientra nel menu, lo segnala senza inventarla.
+
+<Callout type="info">
+  Per le richieste che non riesce ad associare a un comando o a un'area, la skill risponde usando il tuo `.pair/llms.txt`,
+  indicando il file utilizzato. Non esegue mai il semplice comando `npx pair-cli` (su npm esiste un pacchetto con lo stesso nome che non ha alcun legame con pair).
+</Callout>
+
+## Risorse correlate [#related]
+
+- [Guida rapida: installazione facoltativa dal marketplace](/docs/getting-started/quickstart#with-the-claude-code-plugin-optional)
+- [Integrazione con Claude Code](/docs/integrations/claude-code#install-channels)
+- [Comandi CLI](/docs/reference/cli/commands)
+- [Personalizzare la Knowledge Base per il tuo team](/docs/guides/customize-for-your-team)
+- [Processo di rilascio](/docs/contributing/release-process)

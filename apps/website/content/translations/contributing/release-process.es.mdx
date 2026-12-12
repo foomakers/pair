@@ -1,0 +1,141 @@
+---
+title: Proceso de publicación
+description: Cómo se publican las versiones de pair, el changeset de cada PR, los canales de publicación por solicitud y la distribución de artefactos.
+---
+
+Las publicaciones se inician mediante GitHub Actions y [Changesets](https://github.com/changesets/changesets). Esta guía explica cómo crear una versión y qué ocurre internamente.
+
+## Descripción general [#overview]
+
+Las publicaciones **se inician por solicitud y nunca al fusionar cambios**. Cada publicación consta de dos ejecuciones:
+
+1. **Ejecución 1, `version.yml`**: el responsable del mantenimiento ejecuta `pnpm release <channel>` y el flujo valida, asigna la versión y crea la etiqueta.
+2. **Ejecución 2, `release.yml`**: compila a partir de la etiqueta, publica y realiza la limpieza.
+
+![Canales de publicación: pre, rc, final y limpieza de versiones preliminares anteriores](/diagrams/release-channels.svg)
+
+*Figura: todos los canales conducen a la misma versión final. Lo que cambia es cuántas versiones preliminares se eliminan durante el proceso.*
+
+**Compila una vez, verifica y publica.** Changesets gestiona las versiones, la CI genera los artefactos a partir de la etiqueta y GitHub Releases los distribuye.
+
+## Cada PR incluye un changeset [#every-pr-carries-a-changeset]
+
+`.changeset/<story-id>.md` reproduce la descripción de la PR e indica el incremento de versión. La CI rechaza las PR que carecen de este archivo salvo que lleven la etiqueta `no-changeset`. Antes de la versión 1.0, un cambio incompatible supone un incremento `minor`.
+
+Si el cambio rompe la compatibilidad con la estructura de `.pair/adoption/` o `.pair/knowledge/`, añade una página de migración en [Migraciones](/docs/migrations) antes de la fusión. Consulta [Redacción de páginas de migración](/docs/contributing/writing-migration-pages).
+
+## Creación de una versión [#creating-a-release]
+
+```bash
+pnpm release <pre|rc|final> [--version X.Y.Z] [--dry-run]
+```
+
+El comando muestra el plan (versión, etiqueta y limpieza) e inicia `version.yml`. La CI repite la validación con el mismo módulo de estado. Solo se puede avanzar entre canales (`pre` → `rc` → `final`, consulta el [diagrama de canales](#overview)) y es posible saltarse canales. Para repetir un canal se necesitan nuevos commits en `main`. Se rechazan los duplicados.
+
+| Canal | Registro | Versión en GitHub | Sitio web |
+|---------|----------|----------------|---------|
+| `pre` / `rc` (`X.Y.Z-pre.N`) | GitHub Packages, solo etiqueta (`main` sin cambios) | preliminar | sin despliegue |
+| `final` | npmjs.org, commit de versión + CHANGELOG en `main` | última versión | desplegado |
+
+Tras una publicación correcta, se elimina la versión pre/rc anterior del mismo canal. Al publicar `final` (o cambiar de base), se eliminan todas las versiones pre/rc de esa base, incluida la publicación, los archivos adjuntos, la etiqueta y la versión del paquete.
+
+Para instalar una versión preliminar, usa un token con `read:packages` y `npm config set @foomakers:registry https://npm.pkg.github.com`.
+
+## Lista de comprobación para publicar: manifiesto del marketplace de habilidades [#release-checklist-skill-marketplace-manifest]
+
+El [canal del marketplace](/docs/integrations/claude-code#install-channels) utiliza dos archivos que se mantienen a mano: `.claude-plugin/marketplace.json` en la raíz del repositorio y `.claude-plugin/plugin.json` en la raíz del complemento a la que apunta (`packages/knowledge-hub/dataset/plugin`). Por decisión expresa, **no se generan automáticamente**. El complemento solo distribuye el corpus de configuración inicial, por lo que añadir una habilidad al catálogo distribuido ya no modifica estos archivos:
+
+- En `plugin.json`, `skills` contiene una entrada `./skills/<name>` por cada directorio dentro de `skills/` en la raíz del complemento, sin entradas obsoletas.
+- El campo `source` de la entrada del marketplace sigue apuntando a la raíz del complemento. Si apuntara a `./`, volvería a distribuirse todo el repositorio y, con él, el propio directorio `.pair/adoption/` de pair en la caché de complementos de cada usuario.
+- `claude plugin validate .` se completa correctamente. La advertencia «no version specified» es normal: el manifiesto no fija ninguna versión para que `/plugin update` siempre obtenga el catálogo actual. Nunca ejecutes esta comprobación con `--strict`. Esa opción convierte la advertencia prevista en un error bloqueante y la decisión de no fijar una versión es deliberada.
+- Solo se admiten habilidades en las tres secciones editadas a mano. `plugin.json` contiene únicamente metadatos y `skills`. La entrada del marketplace contiene metadatos y `source`/`category`/`tags`/`strict`, **sin `skills`** (un campo `skills` en la entrada sustituye sin aviso todo el catálogo del complemento). El nivel superior de `marketplace.json` contiene metadatos del marketplace y `owner`/`plugins`, nunca `forceRemoveDeletedPlugins`, `allowCrossMarketplaceDependenciesOn` ni `metadata.pluginRoot`.
+- En la **raíz del complemento** no debe haber directorios de componentes con el nombre de una clave de componente del manifiesto (`agents/`, `commands/`, `hooks/`, `monitors/`, …) ni un archivo `.mcp.json`. La única excepción es `skills/`: en esa raíz constituye el contenido declarado, por lo que la detección automática y el manifiesto coinciden sin interferir entre sí. La raíz del repositorio ya no es el contenido distribuido.
+
+El control del catálogo en `packages/knowledge-hub/src/tools/claude-plugin-manifest.test.ts` (que ejecuta `pnpm test`) falla si el manifiesto difiere del corpus de configuración inicial (`packages/knowledge-hub/dataset/plugin/skills/`). Indica la entrada exacta que hay que añadir o eliminar, de modo que cualquier actualización olvidada se detecta antes de publicar.
+
+El mismo control verifica la regla de incluir solo habilidades mediante una **lista de elementos permitidos** por sección (así se rechazan por defecto también `settings`, `dependencies`, `monitors`, `commands` y cualquier clave añadida en futuras revisiones del esquema). Además, comprueba el contenido de la raíz mediante una lista de rutas *derivada* de las claves de componentes del esquema, de modo que las partes de la regla correspondientes al manifiesto y al contenido distribuido siempre se mantienen alineadas.
+
+Ambos puntos de la lista de comprobación cuentan con una verificación automática de respaldo.
+
+## Flujos de trabajo [#workflows]
+
+| Flujo de trabajo | Archivo | Activación | Propósito |
+|----------|------|---------|---------|
+| Version | `version.yml` | Solicitud (`channel`, `version`) | Validar, asignar la versión, etiquetar y solicitar la publicación |
+| Release | `release.yml` | Solicitud (etiqueta) | Compilar a partir de la etiqueta, publicar y limpiar |
+| Deploy Website (production) | `deploy-website.yml` | Solicitud | Publicar cambios del sitio web sin crear una versión |
+
+### Despliegue del sitio web sin publicar una versión [#deploying-the-website-without-a-release]
+
+Para publicar cambios del sitio web sin crear una versión, ejecuta `gh workflow run deploy-website.yml` (flujo `Deploy Website (production)`). Solo despliega desde `main`, rechaza cualquier otra referencia y no crea etiquetas, versiones ni paquetes.
+
+## Artefactos de la publicación [#release-artifacts]
+
+### CLI [#cli]
+
+| Artefacto | Descripción |
+|----------|-------------|
+| `pair-cli-manual-{version}.zip` | Paquete autónomo de la CLI (ncc, sin node_modules) |
+| `pair-cli-manual-{version}.zip.sha256` | Suma de comprobación SHA256 |
+| `pair-cli-{version}.tgz` | Paquete npm para npmjs.org |
+| `pair-cli-{version}.tgz.sha256` | Suma de comprobación del TGZ |
+
+### Base de conocimientos [#knowledge-base]
+
+| Artefacto | Descripción |
+|----------|-------------|
+| `knowledge-base-{version}.zip` | Conjunto de datos de la base de conocimientos con manifiesto |
+| `knowledge-base-{version}.zip.sha256` | Suma de comprobación SHA256 |
+
+La primera vez que se ejecuta, la CLI descarga automáticamente la base de conocimientos desde GitHub Releases y la almacena en caché en `~/.pair/kb/{version}/`.
+
+## Inicio manual [#manual-dispatch]
+
+Los flujos de trabajo se pueden iniciar manualmente:
+
+```bash
+gh workflow run version.yml --ref main -f channel=final
+```
+
+## Validación posterior a la publicación [#post-release-validation]
+
+Después de publicar una versión, ejecuta el conjunto de pruebas manuales para validar todos los artefactos:
+
+```text
+/pair-capability-execute-manual-tests
+```
+
+Esto ejecuta los casos de prueba de `qa/release-validation/` sobre la versión publicada, el sitio web, los binarios de la CLI, el conjunto de datos de la base de conocimientos y los paquetes del registro. El informe se guarda en `.tmp/manual-test-reports/`.
+
+Si aún no existe un conjunto de pruebas, crea uno primero:
+
+```text
+/pair-capability-design-manual-tests
+```
+
+Consulta el [tutorial de pruebas de versiones](/docs/tutorials/release-testing) para ver el procedimiento completo.
+
+## Puntos de control para validar la versión [#release-validation-checkpoints]
+
+Las rutas críticas de Pair se encuentran en [`qa/release-validation/`](https://github.com/foomakers/pair/blob/main/qa/release-validation/README.md). El README contiene las reglas de cada canal (`$CHANNEL`).
+
+- **CP1**: página de inicio del sitio web, navegación principal, diseño adaptable y metaetiquetas.
+- **CP2**: artefactos de la CLI: descarga de ZIP + TGZ, suma de comprobación, `--version`, `--help`.
+- **CP3**: `install` y `update`, idempotencia y persistencia de la opción de conservar.
+- **CP4**: ZIP del conjunto de datos de la base de conocimientos, manifiesto, verify e info.
+- **CP5**: respuesta 200 en cada página de documentación, coherencia de versiones y enlaces internos.
+- **CP6**: búsqueda con Orama, barra lateral, anterior/siguiente, `llms.txt` y privacidad.
+- **CP7**: visibilidad en npmjs.org e instalación desde el registro público.
+- **CP8**: estructuras de `pair-cli package`, metadatos y validación.
+- **CP9**: incorporación cronometrada con la guía de inicio rápido (`$mode: quick` en menos de 10 minutos).
+- **CP10**: pair desde Claude Code Web (manual, dentro de la sesión web).
+- **CP11**: flujo de publicación: simulación, rechazo de duplicados, flujos que solo se inician por solicitud y limpieza (solo inspección).
+- **CP12**: marketplace de Claude Code: añadir, instalar `pair@pair`, `/pair-assistant` (manual, dentro de Claude Code).
+
+## Reversión [#rollback]
+
+Si necesitas revertir una versión:
+
+1. Elimina la publicación y la etiqueta desde la interfaz de GitHub.
+2. Revierte el commit de la versión final en `main`.
+3. Añade un changeset con la corrección y solicita una nueva publicación.

@@ -1,0 +1,91 @@
+---
+title: Cómo añadir un entorno de ejecución
+description: Cómo funciona la capa de automatización con distintos motores y qué se necesita para admitir uno nuevo.
+---
+
+La mayoría de las páginas de esta sección explican **cómo se detecta el puente de habilidades**. Indican qué archivo lee una herramienta
+(`AGENTS.md`, `.cursor/rules/`) para encontrar tu base de conocimientos. Esta página trata de la capa
+superior, la **ejecución en el entorno**. Abarca la configuración, la autenticación, el proveedor de modelos, el modo sin interfaz y
+quién vuelve a iniciar el bucle.
+
+## Puente, entorno de ejecución y motor [#bridge-harness-engine]
+
+Estos tres términos se confunden fácilmente, pero tienen significados distintos:
+
+| Término | Qué es | Ejemplo |
+| ---- | ---------- | ------- |
+| **Puente** | El archivo que permite a una herramienta localizar `.pair/` | `AGENTS.md`, `.cursor/rules/` |
+| **Entorno de ejecución** | Un entorno preparado para ejecutar el proceso de pair, con ubicaciones de configuración, rutas de habilidades, autenticación y proveedor de modelos | Claude Code, [pi](/docs/integrations/pi), [opencode](/docs/integrations/opencode) |
+| **Motor** | Un proceso que [`pair-cli run`](/docs/reference/cli/commands#run) puede controlar sin interfaz, una iteración a la vez | `pi`, `opencode`, `claude -p` |
+
+Un entorno de ejecución suele servir también de motor, pero ambas funciones son independientes. Puedes trabajar de forma interactiva en
+un entorno y controlar las ejecuciones desatendidas desde otro.
+
+## Tres formas de distribuir el trabajo [#fan-out-has-three-realizations]
+
+La entrega desatendida requiere procesar muchas tarjetas sin que se acumulen todas en un mismo contexto.
+Hay tres formas de hacerlo, por orden de preferencia
+([ADR-021](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-021-fan-out-three-realizations.md)):
+
+1. **Dentro del entorno**: se usa el mecanismo de distribución del propio entorno (`Workflow` de Claude Code o los subagentes de Codex).
+   Cuando está disponible, es la opción de menor costo. No requiere un segundo ejecutable ni un contrato de flujo de datos.
+2. **Controlador externo**: `pair-cli run` inicia un proceso nuevo por iteración en el motor elegido y lo vuelve a invocar al
+   recibir el token de continuación que imprime la habilidad. Es la **opción básica y portátil**, y resulta válida incluso
+   cuando hay subagentes. Un proceso independiente no comparte el contexto ni el estado de las herramientas con
+   el anterior, y un fallo del anterior no lo afecta. Esto ofrece mayor aislamiento que un subagente.
+3. **Modo limitado**: se procesa una tarjeta por invocación. Una persona, una tarea de CI o cron vuelve a iniciar el proceso. Solo se usa
+   cuando quien lo invoca no dispone de ninguna de las opciones anteriores.
+
+En cualquier modalidad, las habilidades contienen la lógica del proceso y la política se define en
+`.pair/adoption/tech/automation.md`. El controlador decide *cómo* invocar el proceso, nunca *en qué* trabajar.
+
+## Cómo admitir un nuevo entorno de ejecución [#supporting-a-new-harness]
+
+Hay dos niveles independientes. El entorno ya es útil con solo completar el nivel 1.
+
+### Nivel 1: Preparar el entorno de ejecución (sin cambios en el código de pair) [#level-1-make-it-a-harness-no-pair-code-changes]
+
+1. **Comprueba la detección de habilidades.** Si la herramienta lee `AGENTS.md` / `.agents/skills/` /
+   `.claude/skills/`, `pair-cli install` ya colocó las habilidades de pair donde la herramienta las busca. En la mayoría de los casos
+   no hace falta hacer nada más.
+2. **Documenta lo que pair necesita saber sobre la herramienta**: dónde están los archivos de configuración y cuáles se
+   pueden incluir en el repositorio, cómo se declaran las rutas de habilidades, la prioridad de los archivos de contexto, la autenticación (y si es
+   viable en CI), las vías de acceso (con o sin MCP), la configuración del proveedor de modelos, la ejecución sin interfaz y lo que
+   la herramienta indica expresamente que *no* admite. Esa es la estructura de las guías de cada entorno en
+   [el marco de referencia para entornos de agentes](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/technical-standards/ai-development/agent-harness/README.md).
+   Añade allí un archivo junto a los demás.
+3. **Declara el entorno si tu proyecto restringe los entornos permitidos.** En `tech/automation.md`, la sección `## Harness`
+   enumera los entornos que admite el proyecto y, opcionalmente, incluye `Requires: mcp`. Si falta esa sección,
+   se da por hecho que se admiten todos los entornos.
+4. **Prepara el entorno** con `/pair-capability-setup-harness`, que comprueba si cumple esas
+   declaraciones *antes* de escribir cualquier configuración.
+
+### Nivel 2: Convertirlo en motor (un cambio de código pequeño y localizado) [#level-2-make-it-an-engine-a-small-contained-code-change]
+
+`pair-cli run` representa cada motor mediante **datos**. Cada entrada incluye el ejecutable, las opciones de ejecución sin interfaz y de
+transmisión de datos, la forma de pasar una invocación de habilidad y un prompt, las políticas de autonomía y de confianza en el proyecto
+y el evento del flujo que marca el **fin de la ejecución**. Para añadir un motor basta con agregar una entrada a ese mapa.
+El resto del controlador no contiene condiciones específicas de cada motor.
+
+Debes poder responder a estas preguntas con pruebas, sin basarte en suposiciones:
+
+- **¿Cómo se invoca el motor una sola vez sin interfaz** y qué opción hace que genere JSONL legible por máquina?
+- **¿Qué evento finaliza una ejecución** y cómo se distingue un fallo de un resultado satisfactorio? `pair-cli run` lee
+  un evento final explícito y **nunca** el código de salida. Si no reconoce el flujo, la iteración se considera fallida
+  y el bucle se detiene. Compruébalo con la herramienta real, sin limitarte a consultar la documentación.
+- **¿Cómo se indican las confirmaciones**? ¿Se usa alguna opción? Los flujos de trabajo YAML ejecutan los pasos de agente en modo desatendido. Documenta los permisos del motor en este modo.
+- **¿Se decide si se confía en el proyecto** y dónde se guarda esa decisión? El controlador lee ese registro y
+  nunca escribe en él.
+
+<Callout>
+  Representar el mapa de motores mediante datos es una decisión deliberada. Para trasladarlo más adelante a la base de conocimientos
+  bastará con cambiar la fuente de datos, sin refactorizar el código. Hasta entonces, añadir un motor requiere modificar `apps/pair-cli`
+  y abrir una solicitud de incorporación de cambios. Aceptamos y documentamos esta limitación de forma consciente.
+</Callout>
+
+## Recursos relacionados [#related]
+
+- [Referencia de `pair-cli run`](/docs/reference/cli/commands#run)
+- [pi](/docs/integrations/pi) · [opencode](/docs/integrations/opencode) · [Claude Code](/docs/integrations/claude-code) · [Codex](/docs/integrations/codex)
+- [Referencia de configuración](/docs/reference/configuration#execution-engine-engine): la clave opcional `engine`
+- [Flujo de trabajo de entrega](/docs/process-lifecycle/delivery-workflow): el flujo de entrega en YAML incluido con pair

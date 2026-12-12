@@ -1,0 +1,81 @@
+---
+title: Migrationsseiten schreiben
+description: So schreibst du für jeden Versionssprung von pair eine eigene Migrationsseite mit den Abschnitten Änderungen, Prompt und Überprüfung.
+---
+
+Für jedes pair-Release, das die Struktur von `.pair/adoption/` oder `.pair/knowledge/` ändert, erscheint unter [Migrationen](/docs/migrations) eine Migrationsseite. *Nur* dort steht die Migrationslogik. Kein pair-Skill enthält sie (mit grep überprüfbar, denn eine Suche nach Migrationslogik in `packages/knowledge-hub/dataset/.skills` sollte keine Treffer liefern).
+
+## Wann du eine Seite schreiben solltest [#when-to-write-one]
+
+- **Inkompatible Strukturänderung** → Seite erforderlich. Nimm sie in die Release-Checkliste auf. Keine inkompatible Änderung an der Adoption- oder KB-Struktur darf ohne Seite veröffentlicht werden.
+- **Keine Strukturänderung** → keine Seite. Die Version erscheint dann einfach nicht in der [Migrationsübersicht](/docs/migrations). Fehlt eine Seite, bedeutet das „nichts zu migrieren“.
+
+## Seitenaufbau mit Änderungen, Prompt und Überprüfung [#page-structure-changed--prompt--verify]
+
+Jede Migrationsseite hat genau drei Abschnitte in dieser Reihenfolge:
+
+| Abschnitt | Zweck |
+| --- | --- |
+| **Änderungen** | Beschreibe die Strukturänderungen in einfachen Worten, etwa neue Dateien oder Verzeichnisse, umbenannte Abschnitte und neue optionale Adoption-Felder. Hier steht kein Prompt-Text. |
+| **Prompt** | Ein Block zum Kopieren und Einfügen, den jeder KI-Coding-Agent unverändert ausführen kann. Er ist agentenunabhängig, idempotent und auf `.pair/adoption/` und `.pair/working/` im *nutzenden* Projekt beschränkt. |
+| **Überprüfung** | Eine Checkliste, die du (oder derselbe Agent) nach Ausführung des Prompts abhakst. Dazu gehört ein Idempotenztest. Eine erneute Ausführung sollte keine weiteren Änderungen bewirken. |
+
+### Anforderungen an den Prompt [#prompt-requirements]
+
+- **Direkt kopierbar.** Ein einziger abgegrenzter Codeblock ohne Platzhalter, deren Werte man erraten muss. Erkläre dem Agenten bei projektspezifischen Werten, wie er sie ermittelt, damit niemand den Prompt vorab bearbeiten muss.
+- **Agentenunabhängig.** Verzichte auf pair-spezifische Slash-Befehle und Skill-Aufrufe. Verwende einfache Anweisungen, die jeder Coding-Agent durch Lesen und Schreiben von Dateien umsetzen kann.
+- **Idempotent.** Der Prompt weist ausdrücklich an, vor jedem Schritt zu prüfen, ob er bereits erledigt ist. Eine erneute Ausführung muss sicher sein.
+- **Klar begrenzt.** Der Prompt bearbeitet ausschließlich Adoption- und KB-Dateien im nutzenden Projekt (`.pair/adoption/`, `.pair/working/`). Er ändert niemals `.pair/knowledge/` (stammt aus dem Upstream und wird ohnehin von `pair-cli update` überschrieben), Skill-Dateien oder Anwendungscode.
+- **Fortsetzbar ohne Duplikate.** Wurde ein früherer Durchlauf unterbrochen oder nur teilweise umgesetzt, erkennt der Prompt den Zwischenstand und schließt die Arbeit ab, ohne von vorn zu beginnen oder Inhalte doppelt zu schreiben.
+
+## Vorlage [#template]
+
+Kopiere dieses Grundgerüst für eine neue Seite:
+
+````mdx
+---
+title: "vX.Y → vA.B: <one-line summary of what changed>"
+description: Migration prompt for <what changed>.
+---
+
+Structural background: [<link to the epic/issue driving the change>](...)
+
+## Changed
+
+### <Change 1 title>
+
+<What changed, why, before/after if it helps.>
+
+## Prompt
+
+Copy-paste this into any AI coding agent with write access to your project. It
+only touches `.pair/adoption/` and `.pair/working/` - never `.pair/knowledge/`,
+skill files, or application code. Safe to re-run.
+
+```text
+<Numbered, idempotent, agent-agnostic instructions.>
+```
+
+## Verify
+
+- [ ] <Checklist item per change>
+- [ ] Re-running the prompt makes no further changes
+
+## Related
+
+- [Migrations index](/docs/migrations)
+````
+
+## Checkliste für die Veröffentlichung [#publishing-checklist]
+
+1. Lege die Seite unter `apps/website/content/docs/migrations/<vX.Y-to-vA.B>.mdx` an.
+2. Füge ihren Dateinamen in Versionsreihenfolge in das Array `pages` in `apps/website/content/docs/migrations/meta.json` ein.
+3. Aktualisiere den Abschnitt „Veröffentlichte Migrationsseiten“ in `apps/website/content/docs/migrations/index.mdx`. Ist dies die erste veröffentlichte Seite, ersetze den Hinweis „Noch keine Seiten veröffentlicht“ durch eine Tabelle mit der Kopfzeile `Version jump | What changed` und füge deine Zeile ein. Gibt es bereits eine Tabelle, ergänze dort deine Zeile.
+4. Führe den Prompt vor der Veröffentlichung zweimal vollständig in einem Testprojekt mit der bisherigen Struktur aus, um die Idempotenz zu bestätigen.
+5. Prüfe mit grep, ob versehentlich Migrationslogik in einen Skill gelangt ist. Die Suche nach migrationsspezifischer Logik in `packages/knowledge-hub/dataset/.skills` sollte keine Treffer liefern.
+
+## Weiterführende Informationen [#related]
+
+- [Migrationsübersicht](/docs/migrations)
+- [Referenz zur KB-Struktur](/docs/reference/kb-structure)
+- [Skills schreiben](/docs/contributing/writing-skills) – die entsprechende Anleitung für Skills

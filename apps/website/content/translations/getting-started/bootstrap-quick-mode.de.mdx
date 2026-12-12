@@ -1,0 +1,76 @@
+---
+title: "Bootstrap: Geführter Modus oder Schnellmodus"
+description: Erstelle die Adoption-Dateien deines Projekts in einem Durchgang mit passenden KB-Standardwerten, ohne alle Fragen beantworten zu müssen.
+---
+
+Bootstrap bietet über einen einzigen Einstiegspunkt zwei Modi zur Entscheidungsfindung. Im **geführten Modus** (Standard) wirst du zu jeder Entscheidung einzeln befragt. Der **Schnellmodus** übernimmt dieselben Standardwerte ohne Rückfrage. So kommst du in einem leeren Projekt in wenigen Minuten zur ersten umsetzbaren Story.
+
+Diese Seite behandelt den Skill `/pair-process-bootstrap`. Wie du vorab die CLI und die Wissensbasis installierst, erfährst du im [Schnellstart](/docs/getting-started/quickstart).
+
+## Welcher Modus passt zu dir? [#which-depth-do-you-want]
+
+| | Geführter Modus (Standard) | Schnellmodus |
+|---|---|---|
+| **Rückfragen** | zu jeder Entscheidung einzeln | nur wenn ein sicherer Standardwert fehlt |
+| **Ideal für** | die erste Einrichtung oder ein Projekt mit noch offener Ausrichtung | erfahrene Nutzer, einen Spike, die Einrichtung per CI oder Skript |
+| **Dauer** | so lange das Gespräch dauert | wenige Minuten |
+| **Erstellte Dateien** | Adoption-Dateien | dieselben Adoption-Dateien |
+
+Der Schnellmodus **ergänzt** den bisherigen Ablauf. Er ist ein zweiter Modus desselben Skills, kein eigener Skill und kein Ersatz. Lässt du das Argument weg, läuft die vertraute Befragung genau wie bisher ab.
+
+## Ausführung [#run-it]
+
+```text
+/pair-process-bootstrap $mode: quick
+```
+
+**In deinem Assistenten:** Verwende den obigen Befehl. **Mit `/pair-assistant` (optional, Claude Code):** Bitte ihn, pair in das Projekt zu integrieren. Er führt die Installation aus und übergibt dann an `/pair-process-bootstrap` ([so formulierst du die Anfrage](/docs/reference/pair-assistant#how-to-ask)).
+
+**Eine Voraussetzung** ist eine ausgefüllte `.pair/adoption/product/PRD.md`. Phase 0 von Bootstrap blockiert in beiden Modi den weiteren Ablauf, solange das PRD fehlt. In diesem Fall bindet sie `/pair-process-specify-prd` ein, eine vollständige interaktive Sitzung zum Erstellen des Dokuments. Dafür gibt es keine Standardwerte und die Sitzung zählt bei den folgenden Angaben nicht mit. Schreibe zuerst das PRD und starte dann den Schnellmodus.
+
+Liegt das PRD vor, sind normalerweise höchstens zwei Fragen zu erwarten:
+
+- **Welches PM-Tool?** Das ist eine organisatorische Entscheidung ohne sichere technische Voreinstellung. Nennt deine `way-of-working.md` bereits ein Tool, entfällt die Frage.
+- **Welcher Tech-Stack?** Normalerweise ergibt er sich direkt aus `package.json`, Lockdateien und Konfiguration. Die Frage kommt nur bei einem wirklich leeren Repository auf, in dem es nichts auszulesen gibt.
+
+In seltenen Fällen gibt es eine dritte Rückfrage. Der in Phase 3.5 eingebundene Skill `/pair-capability-map-contexts` hält bei einer zugleich unausgewogenen und instabilen Beziehung an, wenn weder eine Gegenmaßnahme noch eine ausdrückliche Risikoakzeptanz vorliegt. Der Schnellmodus behält diese Prüfung bewusst bei. Ein ungeprüftes Kopplungsrisiko festzuhalten wäre problematischer als eine zusätzliche Frage.
+
+
+Alles Weitere wird anhand von Standardwerten ermittelt und ohne Rückfrage mitgeteilt. Dazu gehören die Projektkategorisierung, die einzelnen Entscheidungen zu Architektur, Infrastruktur und Arbeitsweise, die aus deinem Stack abgeleiteten Abschnitte zu Tests und KI, die Adoption-Dokumente und die Standardpipeline für Quality Gates.
+
+Auch die von Bootstrap eingebundenen `assess-*`-Skills verlangen keine eigenen Bestätigungen. Im Schnellmodus werden die ermittelten Werte direkt übernommen und in der abschließenden Übersicht aufgeführt. So entfällt die Einzelbestätigung für jeden der acht Skills.
+
+Zum Abschluss nennt die Übersicht den verwendeten Modus und die Anzahl der gestellten Fragen:
+
+```text
+BOOTSTRAP COMPLETE:
+├── Mode:            quick - 1 question asked
+├── PRD:             verified
+├── Categorization:  Type B - .pair/adoption/decision-log/...
+...
+```
+
+## Die Ausgabe ist in beiden Modi gleich [#nothing-about-the-output-is-quick-mode]
+
+Jede im Schnellmodus geschriebene Datei ist eine gewöhnliche Adoption-Datei am üblichen Ort und im üblichen Format. Dazu gehören `.pair/adoption/tech/*.md`, das Gate-Verzeichnis in `way-of-working.md` sowie ADRs und ADLs im Entscheidungsprotokoll. Es gibt keine Dateien, Markierungen oder Formate, die nur im Schnellmodus vorkommen.
+
+Du bist also an keinen Standardwert gebunden. Bearbeite die Datei von Hand oder führe die entsprechende Phase erneut aus. Die Änderung bleibt wie jede andere übernommene Entscheidung erhalten. Jeden akzeptierten Standardwert kannst du später ändern.
+
+Bei einem bereits konfigurierten Projekt wird die Konfiguration **bestätigt und nicht überschrieben**. Jede Phase prüft in beiden Modi zuerst ihre eigene Ausgabe.
+
+## Woher die Standardwerte stammen [#where-the-defaults-come-from]
+
+Der Schnellmodus folgt derselben Konvention für die geführte und schnelle Einrichtung wie `pair-cli package` und die `assess-*`-Skills. Dabei hat die oberste zutreffende Ebene Vorrang:
+
+1. **Explizites Argument** – alles, was du beim Aufruf angegeben hast
+2. **Projektzustand** – alles, was außer dem Entscheidungsprotokoll bereits auf der Festplatte liegt, darunter `.pair/adoption/tech/**`, `.pair/adoption/product/**`, das PRD, `package.json`, Lockdateien, CI-Workflows und `git config`
+3. **Gespeicherte Präferenzen** – Entscheidungen, die ein früherer Durchlauf in `.pair/adoption/decision-log/` festgehalten hat
+4. **Rückfalloption** – die Tabelle _Standardwerte des Schnellmodus nach Projekttyp_ in der Bootstrap-Checkliste der KB (niemals die ausgearbeiteten Beispiele)
+
+Bootstrap legt lediglich fest, welche seiner Entscheidungen die jeweilige Ebene abdeckt. Diese Zuordnung steht für jede Entscheidung neben dem Skill in `quick-mode-defaults.md` (nach der KB-Installation unter `.claude/skills/pair-process-bootstrap/quick-mode-defaults.md`).
+
+## In der CI oder einer nicht interaktiven Sitzung [#in-ci-or-a-non-interactive-session]
+
+Der geführte Modus benötigt ein Terminal. Ohne TTY gibt Bootstrap eine Warnung aus und startet den Schnellmodus, damit es nicht auf eine unmögliche Eingabe wartet. Lässt sich eine noch offene Entscheidung ebenfalls nicht treffen, hält der Durchlauf an und nennt die ausdrücklich zu übergebende Eingabe. Bootstrap rät nicht.
+
+**Weiter:** [Allein, im Team oder in einer Organisation](/docs/getting-started/choose-your-path). [Überprüfe anschließend die Einrichtung](/docs/getting-started/verify), die der Schnellmodus gerade erstellt hat.

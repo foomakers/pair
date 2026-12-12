@@ -1,0 +1,91 @@
+---
+title: Cursor
+description: Configura Pair con Cursor e .cursor/rules, individua le skill e segui lo schema del bridge.
+---
+
+## Prerequisiti [#prerequisites]
+
+- [Cursor](https://cursor.com) installato
+- Un progetto con Pair configurato (`pair-cli install` completato e directory `.pair/` presente)
+- Node.js 18+
+
+## Configurare il file dell’agente [#configure-agent-file]
+
+Cursor legge le regole del progetto da `.cursor/rules/` nella radice del repository. Pair genera questi file bridge durante `pair-cli install`.
+
+### .cursor/rules/ [#cursorrules]
+
+Pair crea in `.cursor/rules/` i file delle regole che indirizzano Cursor alla tua directory `.pair/`:
+
+```text
+your-project/
+├── .cursor/
+│   ├── rules/             ← Cursor reads these automatically
+│   └── skills/            ← symlinks to .claude/skills/
+├── .pair/
+│   ├── knowledge/
+│   └── adoption/
+└── ...
+```
+
+Il file delle regole contiene le stesse informazioni di `AGENTS.md` (selezione dell’attività, comandi essenziali, riferimenti principali e regole sintetiche), formattate secondo le convenzioni di Cursor.
+
+### Lo schema del bridge [#the-bridge-pattern]
+
+`.cursor/rules/` punta a `.pair/`, l’unica fonte di riferimento. Quando aggiorni i file di adozione o installi nuove skill, Cursor rileva le modifiche all’avvio della sessione successiva.
+
+```text
+.cursor/rules/  ──→ .pair/knowledge/   (guidelines)
+                ──→ .pair/adoption/    (your decisions)
+```
+
+## Usare le skill [#use-skills]
+
+Le skill sono disponibili in `.cursor/skills/` come collegamenti simbolici alle copie canoniche in `.claude/skills/`. Cursor individua questi file e può seguirne le istruzioni strutturate quando vi fai riferimento.
+
+Per invocare una skill, chiedi a Cursor di seguirne le istruzioni:
+
+```text
+Follow the instructions in .cursor/skills/pair-process-implement/SKILL.md to implement story #42
+```
+
+### Skill di uso comune [#common-skills]
+
+| Skill | Scopo |
+|-------|---------|
+| `pair-next` | Individuare la prossima azione in base allo stato del progetto |
+| `pair-process-implement` | Implementare una storia un’attività alla volta |
+| `pair-process-review` | Eseguire una revisione strutturata del codice |
+| `pair-process-refine-story` | Definire meglio una storia con i criteri di accettazione |
+
+Per l’elenco completo, consulta il [Catalogo delle skill](/docs/reference/skills-catalog).
+
+## Consigli per il workflow [#workflow-tips]
+
+### Regole di Cursor e file di adozione [#cursor-rules-and-adoption-files]
+
+Le regole di Cursor costituiscono il punto di accesso, mentre il contesto vero e proprio risiede in `.pair/adoption/`. Leggendo le regole, Cursor scopre le decisioni architetturali, lo stack tecnologico e il processo di sviluppo, così da fornire risposte coerenti con il progetto.
+
+### Team con più agenti [#multi-agent-teams]
+
+Se il team usa sia Cursor sia Claude Code (o altri strumenti), lo schema del bridge garantisce che tutti seguano gli stessi standard. La directory `.pair/` è l’unica fonte di riferimento e `.cursor/rules/` è solo uno dei punti di accesso.
+
+### Skill come collegamenti simbolici [#skills-as-symlinks]
+
+Le skill in `.cursor/skills/` sono collegamenti simbolici a `.claude/skills/`. Di conseguenza, `pair-cli update` aggiorna tutti gli strumenti contemporaneamente, senza bisogno di sincronizzazione manuale. Su Windows, se i collegamenti simbolici non sono disponibili, Pair usa copie complete.
+
+## Verificare il funzionamento [#verify-it-works]
+
+Apri Cursor nel progetto con Pair configurato e chiedi:
+
+```text
+Read the pair rules in .cursor/rules/ and tell me what project I'm working on
+```
+
+**Output previsto**: Cursor legge le regole, segue i riferimenti a `.pair/adoption/` e descrive il contesto del progetto (stack tecnologico, architettura, attività in corso). Se non trova le regole, verifica che `pair-cli install` sia terminato correttamente.
+
+## Risorse correlate [#related]
+
+- [Concetto di integrazione degli agenti](/docs/concepts/agent-integration)
+- [Catalogo delle skill](/docs/reference/skills-catalog)
+- [Guida di riferimento alla CLI](/docs/reference/cli/commands)

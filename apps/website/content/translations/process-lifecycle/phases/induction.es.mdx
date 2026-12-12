@@ -1,0 +1,96 @@
+---
+title: "Inicio: configuración del proyecto"
+description: "Configuración inicial del proyecto, que se realiza una sola vez para crear el PRD, establecer las decisiones técnicas iniciales y planificar las iniciativas estratégicas."
+---
+
+La fase de inicio se lleva a cabo una sola vez al comenzar un proyecto nuevo. Al completar estos tres pasos, tu proyecto cuenta con una visión del producto, decisiones técnicas y una hoja de ruta priorizada.
+
+## Paso 1: Crear el PRD [#step-1-create-the-prd]
+
+Define qué vas a desarrollar, a quién va dirigido y cómo se determinará si tiene éxito.
+
+| | |
+| --- | --- |
+| **Skill (recomendada)** | `/pair-process-specify-prd` |
+| **Guía práctica** | [01: Cómo crear un PRD](/docs/reference/guidelines-catalog) |
+| **Entrada** | Idea de producto, público objetivo, planteamiento del problema |
+| **Salida** | `.pair/adoption/product/PRD.md` |
+
+La IA sigue un proceso de 4 fases:
+
+1. **Análisis de la plantilla**: estudia la plantilla de PRD de 13 secciones
+2. **Preguntas basadas en hipótesis**: formula preguntas estructuradas sobre los usuarios, sus dificultades, las funcionalidades y los KPI
+3. **Generación del documento**: elabora el PRD siguiendo la plantilla
+4. **Revisión iterativa**: te presenta el documento para que lo revises y lo refina a partir de tus comentarios
+
+El PRD se convierte en la fuente de referencia para todos los pasos posteriores. Toda la planificación y la implementación se pueden rastrear hasta él.
+
+## Paso 2: Realizar la configuración inicial del proyecto [#step-2-bootstrap-the-project]
+
+Genera los estándares técnicos, configura los controles de calidad y prepara tu herramienta de gestión de proyectos.
+
+| | |
+| --- | --- |
+| **Skill (recomendada)** | `/pair-process-bootstrap` |
+| **Guía práctica** | [02: Cómo completar la lista de comprobación de la configuración inicial](/docs/reference/guidelines-catalog) |
+| **Entrada** | PRD (del paso 1) |
+| **Salida** | Archivos de adopción en `.pair/adoption/tech/` |
+
+La IA te guía por cinco áreas de decisión:
+
+- **Categoría del proyecto**: Personal/PoC, Startup o Empresarial (determina el nivel de rigor)
+- **Patrón de arquitectura**: monolito, microservicios, serverless, etc.
+- **Stack tecnológico**: lenguaje, framework, pruebas y base de datos, con versiones fijadas
+- **Infraestructura**: despliegue, CI/CD, alojamiento
+- **Forma de trabajo**: metodología (Scrum/Kanban), estrategia de ramas, controles de calidad
+
+Cada decisión genera un archivo de adopción. La configuración inicial combina internamente varias skills de capacidad (`/pair-capability-assess-architecture`, `/pair-capability-assess-stack`, etc.). No necesitas invocarlas individualmente.
+
+### Dónde se activa la clasificación [#where-classification-is-switched-on]
+
+La clasificación de riesgos se configura durante la configuración inicial en `.pair/adoption/tech/risk-matrix.md` (la proyección de etiquetas, una tabla de criticidad opcional y ajustes opcionales por nivel) y, para los controles que tienen en cuenta el nivel, en `way-of-working.md`. Si el archivo no existe, se aplican los valores predeterminados de la base de conocimientos y no se generan etiquetas. Esto no provoca ningún fallo. Para saber cómo configurarla, consulta [Clasificar historias y usar etiquetas de riesgo](/docs/guides/classify-risk). Para conocer el proceso que utiliza esta clasificación, consulta [el hilo conductor basado en el riesgo](/docs/process-lifecycle#the-risk-driven-thread).
+
+**Para proyectos existentes**: empieza aquí en lugar de hacerlo en el paso 1. Durante la configuración inicial, la skill lee tu base de código y propone archivos de adopción a partir de lo que encuentra ([Adoptar pair en un repositorio existente](/docs/guides/adopt-existing-repo)).
+
+## Paso 3: Planificar las iniciativas [#step-3-plan-initiatives]
+
+Extrae los objetivos estratégicos del PRD y asígnales prioridades.
+
+| | |
+| --- | --- |
+| **Skill (recomendada)** | `/pair-process-plan-initiatives` |
+| **Guía práctica** | [03: Cómo crear y priorizar iniciativas](/docs/reference/guidelines-catalog) |
+| **Entrada** | PRD (del paso 1) |
+| **Salida** | Incidencias en tu herramienta de gestión de proyectos (tipo: iniciativa) con prioridad P0/P1/P2 |
+
+Las iniciativas son los elementos de trabajo de mayor nivel. Cada una representa un objetivo estratégico que abarca entre 6 y 8 sprints:
+
+- **P0 (Imprescindible)**: propuesta de valor fundamental, sin estas iniciativas el producto no puede lanzarse
+- **P1 (Importante)**: valor empresarial significativo, con entrega prevista en las primeras etapas
+- **P2 (Deseable)**: conveniente, pero puede posponerse
+
+La IA extrae los objetivos directamente de las secciones de tu PRD (objetivos, funcionalidades, métricas de éxito) y propone una priorización. Tú la validas y la ajustas.
+
+## Qué tienes al finalizar la fase de inicio [#what-you-have-after-induction]
+
+```text
+.pair/
+├── adoption/
+│   ├── product/
+│   │   └── PRD.md                 ← Product vision and requirements
+│   └── tech/
+│       ├── architecture.md        ← Architecture decisions
+│       ├── tech-stack.md          ← Technology choices with versions
+│       ├── way-of-working.md      ← Methodology and quality gates
+│       └── infrastructure.md      ← Deployment and CI/CD
+
+PM Tool:
+├── Initiative (P0): ...
+├── Initiative (P0): ...
+├── Initiative (P1): ...
+└── Initiative (P2): ...
+```
+
+A partir de este momento, todas las sesiones de IA leen estos archivos. Las decisiones se mantienen coherentes en todo momento.
+
+**A continuación:** [Planificación estratégica](/docs/process-lifecycle/phases/strategic-planning), donde se desglosan las iniciativas en épicas.

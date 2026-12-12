@@ -1,0 +1,87 @@
+---
+title: Integration von Agenten
+description: Wie pair über das Brückenmuster KI-Programmierassistenten anbindet und mehreren Agenten eine gemeinsame verlässliche Informationsquelle bietet.
+---
+
+pair funktioniert mit jedem KI-Programmierassistenten, der Projektdateien lesen kann. Über ein **Brückenmuster** bindet pair verschiedene KI-Tools an eine gemeinsame maßgebliche Quelle an, die [Wissensbasis](/docs/concepts/knowledge-base) in `.pair/`.
+
+## Das Brückenmuster [#the-bridge-pattern]
+
+Jedes KI-Tool hat ein eigenes Konfigurationsformat für projektweite Anweisungen. pair installiert für jedes unterstützte Tool Brückendateien:
+
+```text
+AGENTS.md                      # Universal entry point
+.github/copilot/               # GitHub Copilot instructions
+.cursor/                       # Cursor rules
+```
+
+Alle Brückendateien verweisen auf `.pair/`. Die Wissensbasis und die Adoption-Dateien bilden zusammen die einzige maßgebliche Quelle. Die Brückendateien zeigen dem jeweiligen KI-Tool lediglich, wo es diese Quelle findet.
+
+### AGENTS.md [#agentsmd]
+
+Die universelle Brückendatei liegt im Stammverzeichnis des Repositorys und enthält:
+
+- Hinweise zum Schnelleinstieg (welche Anleitung für die aktuelle Aufgabe zu lesen ist)
+- Grundlegende Befehle (Build, Tests, Linting)
+- Wichtige Verweise (Adoption-Dateien, Richtlinien, Vorlagen)
+- Regeln im Überblick (Testanforderungen, Prüfung der Adoption-Dateien, Commit-Konventionen)
+
+Claude Code und andere Agenten, die `AGENTS.md` unterstützen, lesen diese Datei automatisch, sobald sie ein Repository öffnen.
+
+### Toolspezifische Brücken [#tool-specific-bridges]
+
+Jedes KI-Tool sucht auf seine eigene Weise nach Anweisungen:
+
+- **GitHub Copilot** liest benutzerdefinierte Anweisungen aus `.github/copilot/`
+- **Cursor** liest projektspezifische Regeln aus `.cursor/rules/`
+- **Claude Code** liest `AGENTS.md` und `.claude/`, um Skills und Anweisungen zu finden
+
+Die Asset-Registry `agents` von pair verwaltet die Brückendateien und aktualisiert sie, wenn du `pair-cli update` ausführst.
+
+## Unterstützung mehrerer Agenten [#multi-agent-support]
+
+Die Mitglieder eines Entwicklungsteams können unterschiedliche KI-Tools nutzen. Das Brückenmuster sorgt dafür, dass sich alle an dieselben Standards halten:
+
+1. Person A nutzt Claude Code → liest `AGENTS.md` → folgt den Richtlinien in `.pair/`
+2. Person B nutzt Cursor → liest `.cursor/rules/` → folgt den Richtlinien in `.pair/`
+3. Person C nutzt Copilot → liest `.github/copilot/` → folgt den Richtlinien in `.pair/`
+
+Alle verwenden dieselbe Wissensbasis, dieselben Adoption-Dateien und dieselben Standards. Die Wahl des KI-Tools ist ein Implementierungsdetail.
+
+## Verteilung von Skills [#skills-distribution]
+
+[Skills](/docs/concepts/skills) werden gleichzeitig auf die Verzeichnisse mehrerer KI-Tools verteilt:
+
+```text
+.claude/skills/pair-process-implement/SKILL.md     # Canonical copy
+.github/skills/pair-process-implement/SKILL.md     # Symlink
+.cursor/skills/pair-process-implement/SKILL.md     # Symlink
+```
+
+Das maßgebliche Original liegt in `.claude/skills/`. In den weiteren Zielverzeichnissen (`.github/skills/`, `.cursor/skills/`) werden symbolische Links angelegt. So nutzen alle Tools exakt dieselben Skill-Definitionen, ohne dass Duplikate entstehen.
+
+Unter Windows erfordern symbolische Links erhöhte Berechtigungen. Dort greift pair auf vollständige Kopien zurück.
+
+## Wie Agenten den Kontext ermitteln [#how-agents-discover-context]
+
+Wenn ein KI-Assistent eine Sitzung in einem Projekt mit eingerichtetem pair startet, läuft Folgendes ab:
+
+1. **Brückendatei**: Die KI liest die Brückendatei des jeweiligen Tools (oder `AGENTS.md`).
+2. **Aufgabe zuordnen**: Die Brückendatei verweist auf die passende Anleitung für die aktuelle Aufgabe.
+3. **Adoption-Dateien laden**: Die KI liest die Adoption-Dateien, um die Rahmenbedingungen des Projekts zu verstehen.
+4. **Richtlinien laden**: Die KI liest die für die anstehende Aufgabe relevanten Richtlinien.
+5. **Ausführung**: Die KI folgt der Anleitung und hält dabei die Vorgaben der Adoption-Dateien und Richtlinien ein.
+
+Die KI ermittelt diesen Kontext zu Sitzungsbeginn automatisch. Du musst sie nicht von Hand auf die Dokumentation verweisen.
+
+## Unterstützung für neue Agenten hinzufügen [#adding-new-agent-support]
+
+Das Brückenmuster lässt sich erweitern. So bindest du ein neues KI-Tool ein:
+
+1. Erstelle eine Brückendatei an der vom Tool erwarteten Stelle.
+2. Verweise darin für die Wissensbasis auf `.pair/`.
+3. Nimm die Datei in die Asset-Registry `agents` auf, damit sie automatisch aktualisiert wird.
+
+Die Wissensbasis und die Adoption-Dateien bleiben unverändert. Du brauchst lediglich eine neue Brückendatei.
+
+**Weiter:** [llms.txt](/docs/concepts/llms-txt) – derselbe Kontext für Assistenten, die Webseiten lesen.

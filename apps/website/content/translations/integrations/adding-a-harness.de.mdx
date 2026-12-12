@@ -1,0 +1,90 @@
+---
+title: Einen Harness hinzufügen
+description: Wie die Automatisierung mit Harnesses über verschiedene Engines hinweg funktioniert und was für die Unterstützung einer neuen Engine nötig ist.
+---
+
+Auf den meisten Seiten in diesem Abschnitt geht es um die **Skill-Erkennung über eine Bridge**. Welche Datei liest ein Tool
+(`AGENTS.md`, `.cursor/rules/`), um deine Wissensbasis zu finden? Diese Seite behandelt die darüberliegende Ebene,
+die **Ausführung im Harness**. Dazu gehören Konfiguration, Authentifizierung, Modellanbieter, Headless-Modus
+und die Frage, wer die Schleife erneut anstößt.
+
+## Bridge, Harness, Engine [#bridge-harness-engine]
+
+Diese drei Begriffe lassen sich leicht verwechseln, haben aber unterschiedliche Bedeutungen:
+
+| Begriff | Bedeutung | Beispiel |
+| ---- | ---------- | ------- |
+| **Bridge** | Die Datei, über die ein Tool `.pair/` findet | `AGENTS.md`, `.cursor/rules/` |
+| **Harness** | Eine für den Ablauf von pair eingerichtete Umgebung mit Konfigurationsorten, Skill-Pfaden, Authentifizierung und Modellanbieter | Claude Code, [pi](/docs/integrations/pi), [opencode](/docs/integrations/opencode) |
+| **Engine** | Ein Prozess, den [`pair-cli run`](/docs/reference/cli/commands#run) im Headless-Modus Durchlauf für Durchlauf steuern kann | `pi`, `opencode`, `claude -p` |
+
+Ein Harness ist meist auch eine Engine. Die Rollen sind jedoch unabhängig voneinander. Du kannst in einem Harness
+interaktiv arbeiten und über einen anderen unbeaufsichtigte Läufe steuern.
+
+## Drei Varianten für Fan-out [#fan-out-has-three-realizations]
+
+Für die unbeaufsichtigte Auslieferung muss es möglich sein, viele Karten zu bearbeiten, ohne dass sich alle in einem einzigen Kontext ansammeln.
+Dafür gibt es drei Varianten, hier in der Reihenfolge ihrer Priorität
+([ADR-021](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-021-fan-out-three-realizations.md)):
+
+1. **Im Harness** kommt die integrierte Fan-out-Funktion zum Einsatz (`Workflow` in Claude Code, Subagenten in Codex).
+   Wo sie verfügbar ist, verursacht sie den geringsten Aufwand. Eine zweite ausführbare Datei und eine vereinbarte Stream-Schnittstelle entfallen.
+2. **Externer Treiber**. `pair-cli run` startet für jeden Durchlauf einen neuen Prozess mit der gewählten Engine. Das vom Skill ausgegebene Fortsetzungstoken löst den nächsten Aufruf aus.
+   Diese Variante ist die **portable Basislösung** und auch dann sinnvoll, wenn Subagenten verfügbar sind. Der separate Prozess übernimmt weder Kontext noch Tool-Zustand vom Vorgänger und bleibt von dessen Absturz unberührt.
+   Damit ist er stärker isoliert als ein Subagent.
+3. **Eingeschränkter Betrieb**. Pro Aufruf wird eine Karte bearbeitet. Ein Mensch, ein CI-Job oder cron stößt den nächsten Aufruf an.
+   Diese Variante ist nur für Aufrufer vorgesehen, denen keine der beiden anderen Möglichkeiten zur Verfügung steht.
+
+Bei allen Varianten steckt die Prozesslogik in den Skills. Die Richtlinien stehen in
+`.pair/adoption/tech/automation.md`. Der Treiber entscheidet, *wie* der Aufruf erfolgt, niemals, *was* bearbeitet wird.
+
+## Einen neuen Harness unterstützen [#supporting-a-new-harness]
+
+Die beiden Stufen lassen sich getrennt umsetzen. Schon nach Stufe 1 ist ein Harness einsatzbereit.
+
+### Stufe 1: Das Tool als Harness einrichten (ohne Änderungen am Code von pair) [#level-1-make-it-a-harness-no-pair-code-changes]
+
+1. **Prüfe die Skill-Erkennung.** Wenn das Tool `AGENTS.md` / `.agents/skills/` /
+   `.claude/skills/` liest, hat `pair-cli install` die Skills von pair bereits dort abgelegt, wo das Tool sucht.
+   Bei den meisten Tools ist hier nichts weiter zu tun.
+2. **Halte fest, was pair über das Tool wissen muss.** Dazu gehören die Speicherorte der Konfigurationsdateien und welche davon ins Repository dürfen,
+   die Angabe der Skill-Pfade, die Rangfolge der Kontextdateien, die Authentifizierung (einschließlich CI-Tauglichkeit),
+   die Zugriffswege (mit oder ohne MCP), die Konfiguration des Modellanbieters, die Headless-Ausführung und alles,
+   was das Tool ausdrücklich *nicht* unterstützt. Genau diesem Aufbau folgen die Anleitungen für die einzelnen Harnesses im
+   [Agent-Harness-Framework](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/technical-standards/ai-development/agent-harness/README.md).
+   Lege dort eine weitere Datei im selben Verzeichnis an.
+3. **Deklariere den Harness, wenn dein Projekt nur bestimmte Harnesses zulässt.** In `tech/automation.md` listet der Abschnitt `## Harness`
+   die vom Projekt unterstützten Harnesses auf (optional mit `Requires: mcp`). Fehlt der Abschnitt,
+   gelten alle Harnesses als unterstützt.
+4. **Richte den Harness ein.** Mit `/pair-capability-setup-harness` wird anhand dieser Angaben geprüft, ob der Harness geeignet ist,
+   *bevor* die Konfiguration geschrieben wird.
+
+### Stufe 2: Das Tool als Engine einrichten (mit einer kleinen, klar abgegrenzten Codeänderung) [#level-2-make-it-an-engine-a-small-contained-code-change]
+
+`pair-cli run` erfasst jede Engine als **Daten**. Ein Eintrag pro Engine enthält die ausführbare Datei, die Headless- und Stream-Flags,
+die Art der Übergabe von Skill-Aufruf und Prompt, die Einstellungen für Autonomie und Projektvertrauen sowie das Stream-Ereignis,
+das **den Lauf beendet**. Um eine Engine hinzuzufügen, ergänzt du einen Eintrag in dieser Zuordnung.
+An keiner anderen Stelle im Treiber gibt es Engine-spezifische Fallunterscheidungen.
+
+Folgende Fragen musst du anhand von Belegen beantworten können. Vermutungen reichen nicht aus:
+
+- **Wie lautet der einmalige Headless-Aufruf** und welches Flag aktiviert die Ausgabe von maschinenlesbarem JSONL?
+- **Welches Ereignis beendet einen Lauf** und wie lässt sich ein Fehlschlag von einem Erfolg unterscheiden? `pair-cli run` wertet
+  ein explizites Abschlussereignis aus und **niemals** den Exit-Code. Bei einem unbekannten Stream gilt der Durchlauf als fehlgeschlagen
+  und die Schleife stoppt. Prüfe das direkt mit dem Tool. Die Dokumentation allein reicht dafür nicht aus.
+- **Wie werden Bestätigungen angegeben**? Gibt es dafür ein Flag? YAML-Workflows starten Agentenschritte im unbeaufsichtigten Modus. Dokumentiere die Berechtigungen der Engine in diesem Modus.
+- **Wird entschieden, ob das Projekt vertrauenswürdig ist**, und wo wird diese Entscheidung gespeichert? Der Treiber liest diesen Speicher,
+  schreibt aber nie hinein.
+
+<Callout>
+  Die Engine-Zuordnung liegt bewusst in Datenform vor. Wenn sie später in die Wissensbasis umzieht, genügt es,
+  die Datenquelle auszutauschen. Ein Refactoring entfällt. Bis dahin erfordert jede neue Engine eine Änderung an `apps/pair-cli`
+  und einen Pull Request. Das ist ein bewusst eingegangener und dokumentierter Kompromiss, kein Versehen.
+</Callout>
+
+## Weiterführende Informationen [#related]
+
+- [Referenz zu `pair-cli run`](/docs/reference/cli/commands#run)
+- [pi](/docs/integrations/pi) · [opencode](/docs/integrations/opencode) · [Claude Code](/docs/integrations/claude-code) · [Codex](/docs/integrations/codex)
+- [Konfigurationsreferenz](/docs/reference/configuration#execution-engine-engine): der optionale Schlüssel `engine`
+- [Auslieferungsworkflow](/docs/process-lifecycle/delivery-workflow): der mitgelieferte YAML-Workflow für die Auslieferung

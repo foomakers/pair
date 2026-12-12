@@ -1,0 +1,172 @@
+---
+title: Comparte artefactos de IA con tu equipo
+description: Gestiona las versiones de las habilidades, AGENTS.md y un archivo config.json en un repositorio Git y permite que cada integrante del equipo los instale con un solo comando de pair-cli para uno o varios asistentes de IA.
+---
+
+Guía paso a paso para equipos que quieren organizar y distribuir artefactos de IA (habilidades, `AGENTS.md`, contenido de la base de conocimientos) mediante un repositorio Git, independientemente del ciclo de vida de pair como producto. Al terminar, cada integrante del equipo podrá instalar y actualizar los artefactos de tu organización con un solo comando.
+
+## Requisitos previos [#prerequisites]
+
+- `pair-cli` instalado (`pair-cli --version`). Consulta la [Guía de inicio rápido](/docs/getting-started/quickstart)
+- Git y una cuenta en un servicio de alojamiento de repositorios Git (GitHub, GitLab, Bitbucket o un servicio alojado en tu propia infraestructura)
+
+## Qué vas a crear [#what-youll-build]
+
+- Un repositorio de artefactos con habilidades, `AGENTS.md` y un manifiesto
+- Un flujo de distribución con control de versiones mediante etiquetas de Git
+- Un `config.json` de equipo para garantizar instalaciones uniformes
+- Una instalación con un solo comando: `pair-cli install --source <git-url>#v1.0.0 --config <config>`
+- Autenticación en repositorios privados para la CI
+
+Tiempo estimado: 30 minutos.
+
+## 1. Elige un prefijo [#1-choose-a-prefix]
+
+Elige un prefijo corto y único para tu organización (por ejemplo, `acme`). Así evitarás conflictos de nombres cuando se instalen habilidades de varias fuentes en un mismo proyecto: `acme-capability-deploy`, `acme-process-onboard`.
+
+## 2. Crea el repositorio y elige una estructura [#2-create-the-repository-and-choose-a-layout]
+
+```bash
+mkdir acme-ai-artifacts && cd acme-ai-artifacts
+git init
+```
+
+**Plana**: todos los directorios de habilidades están en la raíz y sus nombres ya incluyen el prefijo.
+
+```text
+acme-ai-artifacts/
+  AGENTS.md
+  manifest.json
+  acme-capability-deploy/SKILL.md
+  acme-process-onboard/SKILL.md
+```
+
+**Organizada por carpetas**: las habilidades se agrupan por tipo y, durante la instalación, se aplanan los directorios y se agregan los prefijos. Esta estructura es más fácil de mantener a gran escala.
+
+```text
+acme-ai-artifacts/
+  AGENTS.md
+  manifest.json
+  .skills/
+    capability/deploy/SKILL.md
+    process/onboard/SKILL.md
+```
+
+## 3. Escribe el archivo config.json del equipo [#3-write-the-team-configjson]
+
+La configuración indica a `pair-cli` cómo distribuir los artefactos. Para la estructura de carpetas, empieza con un asistente:
+
+```json
+{
+  "asset_registries": {
+    "skills": {
+      "source": ".skills",
+      "behavior": "mirror",
+      "flatten": true,
+      "flattenDepth": 2,
+      "prefix": "acme",
+      "description": "Acme team skills",
+      "targets": [{ "path": ".claude/skills/", "mode": "canonical" }]
+    }
+  }
+}
+```
+
+`flattenDepth: 2` indica que las entradas tienen una profundidad de `<category>/<name>`, de modo que los subdirectorios propios de una habilidad (por ejemplo, una carpeta `references/`) se instalan dentro de la habilidad y no al mismo nivel que ella ([aplanamiento limitado](/docs/reference/configuration#bounded-flattening-flattendepth)). Para la estructura plana, omite `flatten` y `prefix`.
+
+Guarda el archivo en la raíz del proyecto (bajo control de versiones junto con el código) o en una ubicación compartida que indiques con `--config` durante la instalación.
+
+## 4. Escribe AGENTS.md y manifest.json [#4-write-agentsmd-and-manifestjson]
+
+`AGENTS.md` documenta las habilidades y cómo instalarlas:
+
+```markdown
+# AGENTS.md
+
+This project uses Acme AI artifacts. Skills install to `.claude/skills/`.
+
+## Available skills
+
+- `/acme-capability-deploy`: deploy to staging or production
+- `/acme-process-onboard`: onboard a new team member
+
+## Setup
+
+pair-cli install --source https://github.com/acme/ai-artifacts.git#v1.0.0 --config acme-config.json
+```
+
+Las variantes de `AGENTS.md` específicas de cada herramienta (por ejemplo, un `CLAUDE.md` generado a partir de ese archivo) usan la propiedad `transform`: [CLAUDE.md generado a partir de AGENTS.md](/docs/integrations/claude-code#claudemd-generated-from-agentsmd).
+
+```json
+{
+  "name": "acme-ai-artifacts",
+  "version": "1.0.0",
+  "description": "Acme team AI artifacts",
+  "author": "Acme Engineering"
+}
+```
+
+## 5. Crea un commit, agrega una etiqueta y envía los cambios [#5-commit-tag-push]
+
+```bash
+git add .
+git commit -m "feat: initial artifact package v1.0.0"
+git tag v1.0.0
+git remote add origin git@github.com:acme/ai-artifacts.git
+git push -u origin main --tags
+```
+
+## 6. Instala los artefactos en el equipo de un compañero [#6-install-on-a-teammates-machine]
+
+```bash
+# HTTPS (public repo)
+pair-cli install --source https://github.com/acme/ai-artifacts.git#v1.0.0 --config ./pair-config.json
+
+# SSH (private repo, uses your SSH keys)
+pair-cli install --source git@github.com:acme/ai-artifacts.git#v1.0.0 --config ./pair-config.json
+```
+
+La CLI realiza una clonación superficial del repositorio en la versión indicada por la etiqueta, lee la configuración que le proporcionas y distribuye el contenido a los destinos configurados.
+
+**Repositorios privados mediante HTTPS** (CI, sin claves SSH): configura `PAIR_GIT_TOKEN`.
+
+```yaml
+- name: Install AI artifacts
+  env:
+    PAIR_GIT_TOKEN: ${{ secrets.ARTIFACTS_TOKEN }}
+  run: pair-cli install --source https://github.com/acme/ai-artifacts.git#v1.0.0 --config ./pair-config.json
+```
+
+## 7. Publica una actualización [#7-ship-an-update]
+
+1. Modifica los artefactos e incrementa `version` en `manifest.json`.
+2. `git commit -am "feat: add deployment skill v1.1.0" && git tag v1.1.0 && git push origin main --tags`
+3. Los integrantes del equipo ejecutan `pair-cli update --source https://github.com/acme/ai-artifacts.git#v1.1.0 --config ./pair-config.json`.
+
+## 8. Amplía la distribución a más asistentes [#8-scale-to-more-assistants]
+
+Agrega destinos de enlaces simbólicos al mismo registro. Las habilidades se mantienen sin cambios:
+
+```json
+"targets": [
+  { "path": ".claude/skills/", "mode": "canonical" },
+  { "path": ".github/skills/", "mode": "symlink" },
+  { "path": ".cursor/skills/", "mode": "symlink" },
+  { "path": ".windsurf/skills/", "mode": "symlink" }
+]
+```
+
+Tras la siguiente ejecución de `pair-cli update`, las ubicaciones nuevas se llenan de contenido y las existentes permanecen intactas. También puedes usar como fuente un archivo ZIP en un servidor HTTP, un recurso compartido de red o un registro de artefactos: [fuentes de instalación](/docs/reference/cli/install-sources).
+
+## Qué has aprendido [#what-youve-learned]
+
+- Cómo estructurar un repositorio de artefactos: habilidades, `AGENTS.md` y manifiesto
+- Cómo un `config.json` de equipo garantiza instalaciones uniformes con `flatten` y `prefix`
+- Cómo se usan las etiquetas de Git para gestionar las versiones de los artefactos y cómo `PAIR_GIT_TOKEN` gestiona el acceso a repositorios privados
+- Cómo una sola instalación distribuye los artefactos a varios asistentes de IA
+
+## Próximos pasos [#next-steps]
+
+- [Configuración del equipo](/docs/tutorials/team-setup): incorporación de todo el equipo con pair
+- [Gestiona y publica tu propia base de conocimientos](/docs/guides/external-kb): cuando los artefactos constituyen una base de conocimientos completa
+- [Configuración](/docs/reference/configuration): todas las claves de `config.json`

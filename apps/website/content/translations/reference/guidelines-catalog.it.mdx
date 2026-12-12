@@ -1,0 +1,167 @@
+---
+title: Catalogo delle linee guida e delle guide pratiche
+description: Catalogo completo di tutte le linee guida della Knowledge Base di pair (9 categorie) e delle 9 guide pratiche sequenziali.
+---
+
+La Knowledge Base di pair include linee guida basate su scelte precise, organizzate in 9 categorie, e 9 guide pratiche sequenziali che coprono l'intero ciclo di vita dello sviluppo assistito dall'IA. Le linee guida si trovano in `.pair/knowledge/guidelines/`, le guide pratiche in `.pair/knowledge/how-to/`.
+
+> **Ultimo aggiornamento:** 2026-08-20. Fonte: `packages/knowledge-hub/dataset/.pair/knowledge/`
+
+## Guide pratiche [#how-to-guides]
+
+9 guide sequenziali che ti accompagnano nell'intero processo di sviluppo, dai requisiti di prodotto alla revisione del codice. Puoi seguire ogni guida manualmente o richiamarla come skill (opzione consigliata). Consulta il [Ciclo di vita del processo](/docs/process-lifecycle) per una descrizione completa passo dopo passo.
+
+| # | Guida | Tag | Skill (consigliata) |
+| --- | --- | --- | --- |
+| 01 | **Creare un PRD** | prd, requisiti, pianificazione | `/pair-process-specify-prd` |
+| 02 | **Completare la checklist di bootstrap** | bootstrap, configurazione, onboarding, sottodominio, bounded context, modello di dominio | `/pair-process-bootstrap` |
+| 03 | **Creare le iniziative e definirne le priorità** | iniziativa, roadmap, P0/P1/P2, sottodominio | `/pair-process-plan-initiatives` |
+| 06 | **Scomporre le epic** | epic, scomposizione, 2-4 sprint, sottodominio | `/pair-process-plan-epics` |
+| 07 | **Scomporre le user story** | story, vertical slicing, INVEST | `/pair-process-plan-stories` |
+| 08 | **Affinare una user story** | affinamento, Given-When-Then, analisi tecnica | `/pair-process-refine-story` |
+| 09 | **Creare i task** | task, scomposizione, mappatura delle dipendenze, bounded context | `/pair-process-plan-tasks` |
+| 10 | **Implementare un task** | implementazione, TDD, codice | `/pair-process-implement` |
+| 11 | **Revisione del codice** | revisione, quality gate, ADR | `/pair-process-review` |
+
+La numerazione mantiene la sequenza originale. Le guide 04 e 05 (definizione dei sottodomini e dei bounded context) sono state rimosse come guide autonome quando `map-subdomains`/`map-contexts` sono state riclassificate da processi a funzionalità (D24, [#246](https://github.com/foomakers/pair/issues/246)). La modellazione del dominio viene ora richiamata direttamente nel flusso, limitatamente all'ambito del chiamante, nel punto delle guide 02/03/06/09 indicato sopra. Consulta la [Matrice dei chiamanti](https://github.com/foomakers/pair/blob/main/.pair/knowledge/skills-guide.md#callers-matrix-scoped-capabilities) per sapere esattamente quale passaggio richiama ciascuna funzionalità.
+
+### Flusso delle guide pratiche [#how-to-flow]
+
+```text
+01 PRD → 02 Bootstrap → 03 Initiatives → 06 Epics → 07 Stories → 08 Refine → 09 Tasks → 10 Implement → 11 Review
+```
+
+## Categorie delle linee guida [#guideline-categories]
+
+9 categorie che coprono ogni aspetto dello sviluppo software. Ogni categoria contiene più file di linee guida organizzati per argomento.
+
+### Architettura [#architecture]
+
+Pattern, decisioni e vincoli per la progettazione dei sistemi.
+
+| Argomento | Contenuti |
+| --- | --- |
+| **Pattern architetturali** | Clean architecture, architettura esagonale, CQRS, event sourcing, architettura a livelli, CRUD, transaction script |
+| **Framework decisionali** | Processo ADR, tracciamento delle decisioni |
+| **Design pattern** | Pattern DDD, bounded context, aggregati, manutenzione della context map all'interno del flusso, [equilibrio dell'accoppiamento](/docs/reference/coupling-model) |
+| **Architetture di deployment** | Topologie dei servizi, pattern di scalabilità |
+| **Integrazione degli LLM** | Pattern di integrazione di IA/LLM |
+| **Vincoli di progetto** | Vincoli di budget, tempistiche e conformità |
+
+### Progettazione del codice [#code-design]
+
+Organizzazione del codice, principi e standard di qualità.
+
+| Argomento | Contenuti |
+| --- | --- |
+| **Organizzazione del codice** | Struttura dei file, confini dei moduli, convenzioni di denominazione |
+| **Principi di progettazione** | SOLID, DRY, KISS, preferenza per la composizione rispetto all'ereditarietà, regole di progettazione basate su evidenze su cosa fare e cosa evitare |
+| **Pattern dei framework** | Pattern e best practice specifici dei framework |
+| **Gestione dei pacchetti** | Gestione delle dipendenze, pattern per i monorepo |
+| **Standard di qualità** | Metriche del codice, soglie di complessità, manutenibilità, pacchetti di configurazione condivisi per linting e formattazione |
+
+### Collaborazione [#collaboration]
+
+Processo, metodologia e coordinamento del team.
+
+| Argomento | Contenuti |
+| --- | --- |
+| **Automazione** | GitHub Actions, regole delle board di Azure DevOps, script per il filesystem, selezione delle schede YAML e [instradamento dei flussi di lavoro](/docs/reference/configuration#workflow-configurations-workflows) |
+| **Metodologia** | Scrum, Kanban, Lean, approcci ibridi |
+| **Stima** | Story point, T-shirt sizing, tecniche di stima |
+| **Gestione delle issue** | Tracciamento delle issue, triage, definizione delle priorità |
+| **Monitoraggio del progetto** | Velocity, burndown, metriche degli sprint |
+| **Strumenti di gestione dei progetti** | Configurazione di GitHub Projects, Linear, Jira, [stati canonici e schema di mappatura degli stati](/docs/concepts/canonical-states), [flusso degli stati delle PR (gate ≠ revisione)](/docs/concepts/pr-state-flow), [Definition of Ready e Definition of Done](/docs/concepts/definition-of-ready-and-done), [feedback sull'avanzamento dei task (spunte nella checklist e un unico commento riepilogativo per ogni iterazione dell'esecuzione)](/docs/process-lifecycle/phases/execution#progress-feedback-ticks-and-one-comment) |
+| **Team** | Struttura del team, ruoli, modalità di comunicazione |
+| **Modelli** | Branch, commit, PR, epic, story, task, iniziativa, sottodominio, bounded context, revisione del codice, context map |
+
+### Infrastruttura [#infrastructure]
+
+Cloud, CI/CD, deployment e gestione operativa.
+
+| Argomento | Contenuti |
+| --- | --- |
+| **Strategia CI/CD** | Progettazione delle pipeline, ottimizzazione delle build, automazione dei rilasci |
+| **Provider cloud** | Pattern per AWS, GCP, Azure |
+| **Servizi cloud** | Servizi gestiti, serverless, container |
+| **Orchestrazione dei container** | Docker, Kubernetes, scalabilità |
+| **Pattern di deployment** | Blue-green, canary, aggiornamenti progressivi |
+| **Ambienti** | Configurazione degli ambienti di sviluppo, staging e produzione |
+| **Infrastructure as Code** | Terraform, CloudFormation, Pulumi |
+| **Infrastruttura di test** | Ambienti di test, fixture, gestione dei dati |
+
+### Osservabilità [#observability]
+
+Monitoraggio, logging e gestione degli avvisi.
+
+| Argomento | Contenuti |
+| --- | --- |
+| **Gestione degli avvisi** | Regole di avviso, escalation, reperibilità |
+| **Metriche** | Metriche applicative, SLI/SLO/SLA |
+| **Principi di osservabilità** | Tre pilastri: log, metriche, tracce |
+| **Logging strutturato** | Formati dei log, ID di correlazione, livelli di log |
+
+### Garanzia della qualità [#quality-assurance]
+
+Standard di sicurezza, accessibilità e prestazioni.
+
+| Argomento | Contenuti |
+| --- | --- |
+| **Modello di qualità** | Principio dei 3 livelli, 3 pilastri (Costi/Sicurezza/Delivery), dimensioni di classificazione e determinazione della fascia, requisiti per fascia, proiezione dei tag, differenze introdotte in fase di adozione in `tech/risk-matrix.md`. Consulta la [pagina dedicata](/docs/reference/quality-model) |
+| **Accessibilità** | Conformità alle WCAG, supporto per gli screen reader, navigazione da tastiera |
+| **Prestazioni** | Tempi di caricamento, Core Web Vitals, ottimizzazione |
+| **Metriche di delivery** | Insieme delle metriche del pilastro Delivery (tempo di risoluzione dei bug, lead time delle PR, adozione del processo), aggregazione per mediana/p75 e regola per i campioni ridotti, mappatura dei bug dichiarata in fase di adozione e mappatura delle query per ciascuno strumento. Dalla versione v0.6 nessuna delle skill incluse calcola il report |
+| **Monitoraggio della qualità** | Dashboard della qualità, analisi delle tendenze, telemetria facoltativa dei costi e della fatturazione (corrispondenza con il deployment per la modalità di report dei costi: API della fonte dei deployment e della fatturazione, finestre temporali di pari durata, permessi minimi di sola lettura) |
+| **Standard di qualità** | Definition of Done, quality gate, criteri di accettazione, [Definition of Ready e Definition of Done](/docs/concepts/definition-of-ready-and-done) canoniche (6 criteri DoR + 4 criteri DoD) |
+| **Sicurezza** | OWASP Top 10, autenticazione, autorizzazione, validazione degli input |
+
+### Standard tecnici [#technical-standards]
+
+Standard di codifica, flusso di lavoro Git e strumenti.
+
+| Argomento | Contenuti |
+| --- | --- |
+| **Sviluppo con l'IA** | Configurazione degli strumenti di IA, pattern per i prompt, integrazione degli agenti |
+| **Sviluppo con l'IA → Harness degli agenti** | Guide alla configurazione per ciascun harness (pi, opencode, Claude Code), posizioni dei file di configurazione, individuazione dei percorsi delle skill, autenticazione, modalità di accesso, provider di modelli, esecuzione headless, versione su cui è stata effettuata la verifica |
+| **Sviluppo con l'IA → Convenzioni per le skill** | Convenzioni condivise definite in un'unica fonte per l'insieme dei file `SKILL.md` (risoluzione a cascata, idempotenza, degradazione controllata, risoluzione dei modelli) |
+| **Standard di codifica** | Convenzioni specifiche dei linguaggi, regole di linting |
+| **Flusso di lavoro per il deployment** | Processo di rilascio, gestione delle versioni, changelog |
+| **Strumenti di sviluppo** | Configurazione dell'IDE, debugging, profiling |
+| **Flusso di lavoro Git** | Strategia di branching, convenzioni per i commit, criteri di merge |
+| **Standard di integrazione** | Progettazione delle API, contratti degli eventi, formati dei dati |
+| **Stack tecnologico** | Scelta dei linguaggi, valutazione dei framework, criteri di gestione delle versioni |
+
+### Test [#testing]
+
+Strategie, framework e pattern di test.
+
+| Argomento | Contenuti |
+| --- | --- |
+| **Strategia di test** | Piramide dei test, TDD, obiettivi di copertura |
+| **Test unitari** | Isolamento, mocking, asserzioni |
+| **Test di integrazione** | Integrazione dei servizi, test dei database |
+| **Test E2E** | Test dei percorsi utente, automazione del browser |
+| **Test di accessibilità** | Controlli a11y automatizzati, test manuali |
+| **Test delle prestazioni** | Test di carico, benchmarking, profiling |
+| **Automazione dei test** | Integrazione con la CI, esecuzione parallela, generazione di report |
+| **Test manuali** | Progettazione dei casi di test, raggruppamento per percorso critico, esecuzione assistita dall'IA, generazione di report |
+
+### Esperienza utente [#user-experience]
+
+Design system, ricerca e strategia dei contenuti.
+
+| Argomento | Contenuti |
+| --- | --- |
+| **Strategia dei contenuti** | Linee guida per la scrittura, tono, architettura dell'informazione |
+| **Principi di progettazione** | Gerarchia visiva, coerenza, feedback |
+| **Design system** | Librerie di componenti, token, gestione dei temi |
+| **Progettazione delle interfacce** | Pattern di layout, design responsive, navigazione |
+| **Ricerca sugli utenti** | Personas, mappatura dei percorsi utente, test di usabilità |
+
+## Risorse correlate [#related]
+
+- [Modello di qualità](/docs/reference/quality-model): l'unica fonte delle regole di qualità predefinite (classificazione, fasce, tag)
+- [Catalogo delle skill](/docs/reference/skills-catalog): tutte le 52 skill di pair con i relativi comandi e la composizione
+- [Ciclo di vita del processo](/docs/process-lifecycle): descrizione passo dopo passo dell'intero processo
+- [Struttura della KB](/docs/reference/kb-structure): organizzazione delle directory e funzione dei file
+- [Personalizzare la Knowledge Base per il tuo team](/docs/guides/customize-for-your-team): come sostituire le linee guida tramite i file di adozione

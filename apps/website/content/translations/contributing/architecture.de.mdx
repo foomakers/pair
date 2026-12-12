@@ -1,0 +1,107 @@
+---
+title: Architektur
+description: Überblick über Monorepo-Struktur, wichtige Pakete, Datenfluss und Build-System für alle, die an pair mitarbeiten.
+---
+
+Hier erfährst du, wie die Codebasis von pair aufgebaut ist, wie die Pakete zusammenhängen und wie Daten aus der Wissensbasis zu deinem KI-Assistenten gelangen.
+
+## Aufbau des Monorepos [#monorepo-layout]
+
+pair ist ein **Monorepo mit pnpm-Workspaces** und nutzt **Turborepo**, um Aufgaben zu koordinieren und Build-Ergebnisse zwischenzuspeichern.
+
+```text
+pair/
+├── apps/
+│   ├── pair-cli/              # CLI tool (@pair/pair-cli)
+│   └── website/               # Docs site (@pair/website)
+├── packages/
+│   ├── knowledge-hub/         # KB dataset (@pair/knowledge-hub)
+│   ├── workflows/             # YAML workflow engine (@pair/workflows)
+│   ├── content-ops/           # File ops + link processing (@pair/content-ops)
+│   ├── dev-tools/             # Repo quality gates + release tooling (@pair/dev-tools)
+│   └── brand/                 # Brand assets + components (@pair/brand)
+├── tools/
+│   ├── oxlint-config/         # Shared Oxlint config
+│   ├── prettier-config/       # Shared Prettier config
+│   ├── markdownlint-config/   # Shared markdownlint config
+│   └── ts-config/             # Shared TypeScript config
+├── .pair/                     # AI-specific files (adoption + knowledge)
+├── .claude/skills/            # Agent Skills (agentskills.io standard)
+├── turbo.json                 # Turbo pipeline config
+└── pnpm-workspace.yaml        # pnpm workspace config
+```
+
+## Wichtige Pakete [#key-packages]
+
+| Paket | Bereich | Beschreibung |
+|---------|-------|-------------|
+| `@pair/pair-cli` | `apps/pair-cli` | CLI-Tool zum Installieren, Aktualisieren, Paketieren und Validieren der Wissensbasis sowie Host für YAML-Workflows (`pair-cli run <workflow>`). Einstiegspunkt für alle, die mit pair entwickeln. |
+| `@pair/website` | `apps/website` | Dokumentationswebsite mit Fumadocs (Next.js 15) und Orama-Suche. Auf Vercel gehostet. |
+| `@pair/knowledge-hub` | `packages/knowledge-hub` | Datensatz der Wissensbasis mit Richtlinien, Anleitungen, Vorlagen und Skills. Wird als GitHub-Release-Artefakt verteilt. |
+| `@pair/workflows` | `packages/workflows` | Grammatik, Validator, Schritttypen und Engine für YAML-Workflows. Startet selbst nichts. Als Host dient `pair-cli run`. |
+| `@pair/content-ops` | `packages/content-ops` | Bibliothek für Dateioperationen (`FileSystemService`) und die Verarbeitung von Markdown-Links. Die CLI bearbeitet damit die Wissensbasis. |
+| `@pair/dev-tools` | `packages/dev-tools` | Quality Gates für das Repository (Codehygiene, Schutz vor direkten Dateisystemzugriffen, Kombination von Gates, llms-Index) und Release-Werkzeuge. Wird nicht veröffentlicht. |
+| `@pair/brand` | `packages/brand` | Markenidentität, Design-Tokens, React-Komponenten und Tailwind-Preset. |
+
+### Gemeinsame Werkzeuge [#shared-tooling]
+
+Das Verzeichnis `tools/` enthält interne Konfigurationspakete für den Workspace:
+
+- **oxlint-config**: Gemeinsame Oxlint-Regeln für alle Pakete sowie das Plugin `pair-domain`, Plugins für die Platzierung von Skills und die Benennung von Tests und die Prüfungen `domain:check` / `test-names:check`, die neue Verstöße verhindern.
+- **prettier-config**: Einheitliche Formatierung mit Prettier.
+- **markdownlint-config**: Gemeinsames Markdown-Linting für Inhalte der Wissensbasis.
+- **ts-config**: Gemeinsame TypeScript-Voreinstellungen (Basis, Bibliothek, App).
+
+## Datenfluss [#data-flow]
+
+```text
+Contributor                 CI / Release                 Developer
+    │                           │                           │
+    │  writes KB content        │                           │
+    │  in knowledge-hub/        │                           │
+    │──────────────────────────▶│                           │
+    │                           │  builds + packages KB     │
+    │                           │  as GitHub Release        │
+    │                           │──────────────────────────▶│
+    │                           │                           │  pair-cli install
+    │                           │                           │  downloads KB
+    │                           │                           │  creates .pair/
+    │                           │                           │
+    │                           │                           │  AI agent reads
+    │                           │                           │  .pair/ + .claude/skills/
+    │                           │                           │  follows guidelines
+```
+
+1. **Mitwirkende** ergänzen oder aktualisieren Inhalte der Wissensbasis in `packages/knowledge-hub/dataset/`.
+2. **Die CI** packt die Wissensbasis in ein versioniertes ZIP-Archiv und veröffentlicht es als GitHub-Release-Artefakt.
+3. **Entwicklerinnen und Entwickler** führen `pair-cli install` aus. Die CLI lädt die Wissensbasis herunter und erstellt das Verzeichnis `.pair/`.
+4. **KI-Agenten** lesen Richtlinien, Adoption-Dateien und Anleitungen aus `.pair/`. Skills werden nach `.claude/skills/` (und in weitere Tool-Verzeichnisse) verteilt.
+
+## Das Verzeichnis .pair/ [#the-pair-directory]
+
+Das Verzeichnis `.pair/` bildet die Schnittstelle zwischen pair und KI-Assistenten. Auf oberster Ebene enthält es zwei Bereiche:
+
+- **`adoption/`**: Projektspezifische Entscheidungen (Architektur, Technologie-Stack, Arbeitsweise). Sie entstehen im pair-Workflow und spiegeln die Entscheidungen deines Teams wider.
+- **`knowledge/`**: Allgemeingültige Inhalte (Richtlinien, Anleitungen, Vorlagen, Skill-Leitfaden). Sie stammen aus der Wissensbasis und werden projektübergreifend genutzt.
+
+Den vollständigen Aufbau von `.pair/` und die Dateibeschreibungen findest du in der [Referenz zur Struktur der Wissensbasis](/docs/reference/kb-structure).
+
+## Build-System [#build-system]
+
+**Turborepo** verwaltet die Build-Pipeline:
+
+- Aufgaben und ihre Abhängigkeiten sind in `turbo.json` definiert.
+- Build-Ergebnisse werden zwischengespeichert. Unveränderte Pakete werden nicht erneut gebaut.
+- `pnpm quality-gate` führt die vollständige Validierungspipeline aus. Auf Typprüfung, Tests und Linting folgen reine Prüfungen ohne Änderungen (Formatierung, Design, Dokumentation, Skills). Die vollständige Liste findest du unter [Entwicklungsumgebung einrichten](/docs/contributing/development-setup#quality-gate).
+
+Wichtige Turbo-Aufgaben sind `build`, `test`, `lint`, `ts:check` und `dev`.
+
+```bash
+# Run a task across all packages
+pnpm build
+
+# Run a task for a specific package
+pnpm --filter @pair/pair-cli build
+```
+
+Build-Befehle und Entwicklungsablauf findest du in der Anleitung [Entwicklungsumgebung einrichten](/docs/contributing/development-setup).

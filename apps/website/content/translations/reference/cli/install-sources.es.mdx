@@ -1,0 +1,87 @@
+---
+title: Fuentes de instalación
+description: "Todas las formas que pair-cli install y update aceptan para --source: una URL remota, un repositorio Git, una ruta local o un archivo ZIP, además del modo sin conexión y las restricciones para combinarlos."
+---
+
+De forma predeterminada, `pair-cli install` descarga la base de conocimientos de la última versión publicada en GitHub. `--source` permite indicar otra ubicación: un servidor espejo interno, tu propio repositorio de la base de conocimientos, un directorio local o un archivo ZIP transferido a un equipo aislado de la red. `pair-cli update` acepta las mismas opciones.
+
+## URL remota [#remote-url]
+
+Cualquier URL HTTP o HTTPS que apunte a un paquete ZIP de la base de conocimientos. La CLI lo descarga, comprueba la suma de verificación SHA-256 e instala todos los registros que incluye.
+
+```bash
+pair-cli install --source https://internal-mirror.company.com/kb-v1.2.0.zip
+
+# make a mirror the default
+export PAIR_KB_DEFAULT_URL=https://artifacts.company.com/pair/kb-latest.zip
+pair-cli install
+```
+
+## Repositorio Git [#git-repository]
+
+Cualquier URL de Git. La CLI realiza una clonación superficial (profundidad 1) e instala desde el clon. Usa `#ref` para fijar una etiqueta o una rama.
+
+```bash
+pair-cli install --source https://github.com/acme/kb-artifacts.git
+pair-cli install --source git@github.com:acme/kb-artifacts.git#v1.0.0
+```
+
+Las URL SSH utilizan tus claves SSH. Las URL HTTPS de repositorios privados requieren `PAIR_GIT_TOKEN`:
+
+```bash
+export PAIR_GIT_TOKEN=ghp_your_personal_access_token
+pair-cli install --source https://github.com/acme/private-kb.git#v2.0.0
+```
+
+En CI, inyéctalo como secreto (`env: PAIR_GIT_TOKEN: ${{ secrets.GIT_TOKEN }}`).
+
+## Ruta local o archivo ZIP [#local-path-or-zip]
+
+```bash
+pair-cli install --source /path/to/kb-content
+pair-cli install --source ./local-kb
+pair-cli install --source ./downloads/kb-v1.0.0.zip
+```
+
+La instalación desde un directorio local se realiza directamente desde su ubicación y el directorio nunca se almacena en caché, por lo que cualquier modificación cambia el resultado de la siguiente instalación. Usa esta opción mientras desarrollas una base de conocimientos, para validar un paquete antes de publicarlo o para instalar desde una carpeta compartida.
+
+## Sin conexión [#offline]
+
+`--offline` impide todas las solicitudes de red y requiere que `--source` indique una fuente local:
+
+```bash
+pair-cli install --offline --source ./kb-content
+```
+
+Flujo de trabajo en un entorno aislado de la red: descarga `kb.zip` de la versión publicada en un equipo con conexión, transfiérelo al equipo aislado, ejecuta `unzip kb.zip -d ./kb-content` e instala con `--offline`.
+
+## Restricciones [#constraints]
+
+| `--source` | `--offline` | Resultado |
+| --- | --- | --- |
+| ausente | no | descargar desde la versión publicada en GitHub |
+| ausente | sí | error: `--offline` requiere `--source` |
+| `https://...` | no | descargar desde la URL |
+| `https://...` | sí | error: una URL requiere acceso a la red |
+| `*.git`, `git@...` | no | clonar el repositorio |
+| `*.git`, `git@...` | sí | error: la clonación requiere acceso a la red |
+| `./local-path` | no | usar la ruta local |
+| `./local-path` | sí | usar la ruta local |
+
+## Verificar antes de instalar [#verify-before-installing]
+
+```bash
+pair-cli kb-verify ./kb-package.zip && pair-cli install --source ./kb-package.zip
+```
+
+`kb-verify` comprueba la suma de verificación, la estructura del paquete y el manifiesto.
+
+## Almacenamiento en caché y aislamiento [#caching-and-isolation]
+
+Las fuentes externas que deben materializarse (un ZIP, un ZIP remoto o un clon de Git) se almacenan en caché en `~/.pair/kb/external/<kind>-<hash>/`, nunca en la ubicación reservada para la base de conocimientos oficial (`~/.pair/kb/<cli-version>/`). Así, instalar una base de conocimientos externa en un proyecto no puede cambiar la que se resuelve en otro. Los registros que la fuente no incluye se omiten y se enumeran en el resumen sin que se consideren errores. El código de salida solo refleja los errores reales. `update --source` lee el archivo `pair.config.json` de la propia base de conocimientos, por lo que cualquier `prefix` declarado se conserva durante todo el proceso.
+
+## Recursos relacionados [#related]
+
+- [Gestionar y publicar una base de conocimientos propia](/docs/guides/external-kb): el repositorio desde el que se realiza la instalación con estas fuentes
+- [Comandos de la CLI](/docs/reference/cli/commands): sintaxis completa de `install` y `update`
+- [Resolución de la fuente de la base de conocimientos](/docs/reference/specs/kb-source-resolution): el algoritmo de resolución

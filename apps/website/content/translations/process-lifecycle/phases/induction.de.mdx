@@ -1,0 +1,96 @@
+---
+title: "Einrichtung: Projektkonfiguration"
+description: "Einmalige Projekteinrichtung, bei der du das PRD erstellst, grundlegende technische Entscheidungen triffst und strategische Initiativen planst."
+---
+
+Die Einrichtung erfolgt einmalig zu Beginn eines neuen Projekts. Nach diesen drei Schritten verfügt dein Projekt über eine Produktvision, technische Entscheidungen und eine priorisierte Roadmap.
+
+## Schritt 1: Das PRD erstellen [#step-1-create-the-prd]
+
+Definiere, was du entwickelst, für wen es gedacht ist und woran sich der Erfolg messen lässt.
+
+| | |
+| --- | --- |
+| **Skill (empfohlen)** | `/pair-process-specify-prd` |
+| **Anleitung** | [01: Ein PRD erstellen](/docs/reference/guidelines-catalog) |
+| **Eingabe** | Produktidee, Zielgruppe, Problemstellung |
+| **Ausgabe** | `.pair/adoption/product/PRD.md` |
+
+Die KI folgt einem vierphasigen Prozess:
+
+1. **Vorlagenanalyse**: Sie analysiert die PRD-Vorlage mit ihren 13 Abschnitten.
+2. **Hypothesengeleitete Fragen**: Sie stellt strukturierte Fragen zu Nutzern, Problemen, Funktionen und KPIs.
+3. **Dokumenterstellung**: Sie erstellt das PRD anhand der Vorlage.
+4. **Iteratives Review**: Sie legt dir das Dokument zur Prüfung vor und überarbeitet es anhand deines Feedbacks.
+
+Das PRD wird zur maßgeblichen Informationsquelle für alle weiteren Schritte. Sämtliche Planungs- und Implementierungsentscheidungen lassen sich darauf zurückführen.
+
+## Schritt 2: Das Projekt initialisieren [#step-2-bootstrap-the-project]
+
+Erstelle technische Standards, konfiguriere Quality Gates und richte dein Projektmanagement-Tool ein.
+
+| | |
+| --- | --- |
+| **Skill (empfohlen)** | `/pair-process-bootstrap` |
+| **Anleitung** | [02: Die Bootstrap-Checkliste abarbeiten](/docs/reference/guidelines-catalog) |
+| **Eingabe** | PRD (aus Schritt 1) |
+| **Ausgabe** | Adoptionsdateien in `.pair/adoption/tech/` |
+
+Die KI führt dich durch fünf Entscheidungsbereiche:
+
+- **Projektkategorisierung**: Hobbyprojekt/PoC, Startup oder Enterprise (bestimmt, wie streng die Vorgaben sind)
+- **Architekturmuster**: Monolith, Microservices, Serverless usw.
+- **Technologie-Stack**: Programmiersprache, Framework, Tests, Datenbank mit festgelegten Versionen
+- **Infrastruktur**: Deployment, CI/CD, Hosting
+- **Arbeitsweise**: Methodik (Scrum/Kanban), Branching-Strategie, Quality Gates
+
+Aus jeder Entscheidung entsteht eine Adoptionsdatei. Beim Bootstrap werden intern mehrere Capability-Skills kombiniert (`/pair-capability-assess-architecture`, `/pair-capability-assess-stack` usw.). Du musst sie nicht einzeln aufrufen.
+
+### Wo die Klassifizierung aktiviert wird [#where-classification-is-switched-on]
+
+Die Risikoklassifizierung wird beim Bootstrap in `.pair/adoption/tech/risk-matrix.md` konfiguriert (Abbildung auf Tags, optionale Kritikalitätstabelle, optionale abweichende Einstellungen pro Stufe). Für Gates, die die Risikostufe berücksichtigen, kommt `way-of-working.md` hinzu. Fehlt die Datei, gelten die Standardvorgaben der Wissensbasis und es werden keine Tags ausgegeben. Es tritt kein Fehler auf. Die Einrichtung wird unter [Stories klassifizieren und Risiko-Tags verwenden](/docs/guides/classify-risk) beschrieben, der darauf aufbauende Prozess unter [Risikosteuerung im gesamten Prozess](/docs/process-lifecycle#the-risk-driven-thread).
+
+**Für bestehende Projekte**: Beginne hier anstelle von Schritt 1. Beim Bootstrap wird deine Codebasis analysiert. Auf Grundlage der Ergebnisse werden Adoptionsdateien vorgeschlagen ([pair in einem bestehenden Repository einführen](/docs/guides/adopt-existing-repo)).
+
+## Schritt 3: Initiativen planen [#step-3-plan-initiatives]
+
+Leite strategische Ziele aus dem PRD ab und priorisiere sie.
+
+| | |
+| --- | --- |
+| **Skill (empfohlen)** | `/pair-process-plan-initiatives` |
+| **Anleitung** | [03: Initiativen erstellen und priorisieren](/docs/reference/guidelines-catalog) |
+| **Eingabe** | PRD (aus Schritt 1) |
+| **Ausgabe** | Issues in deinem Projektmanagement-Tool (Typ: initiative) mit Priorität P0/P1/P2 |
+
+Initiativen sind die Arbeitselemente auf der höchsten Ebene. Jede steht für ein strategisches Ziel, das sich über 6–8 Sprints erstreckt:
+
+- **P0 (Unverzichtbar)**: Zentrales Nutzenversprechen, ohne diese Initiativen kann das Produkt nicht ausgeliefert werden
+- **P1 (Wichtig)**: Hoher geschäftlicher Nutzen, für eine frühzeitige Auslieferung vorgesehen
+- **P2 (Wünschenswert)**: Erwünscht, aber aufschiebbar
+
+Die KI leitet die Ziele direkt aus den Abschnitten deines PRDs ab (Ziele, Funktionen, Erfolgskennzahlen) und schlägt eine Priorisierung vor. Du prüfst sie und nimmst Anpassungen vor.
+
+## Was dir nach der Einrichtung vorliegt [#what-you-have-after-induction]
+
+```text
+.pair/
+├── adoption/
+│   ├── product/
+│   │   └── PRD.md                 ← Product vision and requirements
+│   └── tech/
+│       ├── architecture.md        ← Architecture decisions
+│       ├── tech-stack.md          ← Technology choices with versions
+│       ├── way-of-working.md      ← Methodology and quality gates
+│       └── infrastructure.md      ← Deployment and CI/CD
+
+PM Tool:
+├── Initiative (P0): ...
+├── Initiative (P0): ...
+├── Initiative (P1): ...
+└── Initiative (P2): ...
+```
+
+Ab diesem Zeitpunkt liest jede KI-Sitzung diese Dateien. So bleiben die Entscheidungen über alle Sitzungen hinweg konsistent.
+
+**Weiter:** [Strategische Planung](/docs/process-lifecycle/phases/strategic-planning), Initiativen in Epics aufteilen.

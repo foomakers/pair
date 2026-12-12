@@ -1,0 +1,37 @@
+---
+title: Vérifier votre configuration
+description: Quinze contrôles pour confirmer que pair-cli, la base de connaissances, les fichiers de liaison et votre assistant fonctionnent ensemble.
+---
+
+Parcourez cette liste une fois après le [démarrage rapide](/docs/getting-started/quickstart) et l’[initialisation](/docs/getting-started/bootstrap-quick-mode). Comptez dix minutes.
+
+## La CLI [#the-cli]
+
+- [ ] `node --version` affiche 18 ou une version supérieure
+- [ ] `pair-cli --version` affiche un numéro de version (en cas de téléchargement manuel, lancez `./pair-cli --version` depuis le dossier extrait. Sous Windows, utilisez WSL2 ou Git Bash)
+- [ ] `pair-cli --help` répertorie `install`, `update`, `run`, `package`
+- [ ] `pair-cli install --list-targets` affiche le bloc `Asset Registries` ([sortie attendue](/docs/reference/cli/examples#1-first-time-setup))
+
+## Le projet [#the-project]
+
+- [ ] `.pair/knowledge/guidelines/` et `.pair/knowledge/how-to/` existent et ne sont pas vides
+- [ ] `.pair/adoption/tech/` contient `architecture.md`, `tech-stack.md` et `way-of-working.md` avec vos décisions à la place des modèles
+- [ ] `AGENTS.md` existe et pointe vers `.pair/` (votre propre fichier convient s’il contient ce renvoi et que vous l’avez conservé avec `--skip-registries agents`)
+- [ ] `.claude/skills/` contient les répertoires des compétences `pair-*`
+- [ ] `pair-cli kb-validate` réussit
+- [ ] `pair-cli update-link --dry-run` ne signale aucun lien rompu
+
+## Votre assistant [#your-assistant]
+
+- [ ] Dans une nouvelle session, votre assistant décrit le projet à partir de `.pair/adoption/` lorsque vous le lui demandez
+- [ ] `/pair-next` indique l’étape suivante sans afficher « no project found »
+- [ ] `/pair-process-bootstrap` confirme la configuration d’un projet déjà configuré sans reposer les questions
+
+## Vos outils [#your-tools]
+
+- [ ] L’outil de gestion de projet indiqué dans `way-of-working.md` est celui que vous utilisez et le déplacement d’une carte sur le tableau modifie la réponse de `/pair-next`
+- [ ] `git status` indique que `.pair/adoption/` a fait l’objet d’un commit et que `.pair/knowledge/` a été inclus dans un commit ou ignoré, selon votre choix
+
+S’il reste des cases à cocher, consultez le [guide de dépannage](/docs/support/troubleshooting) pour les problèmes d’installation et de permissions ou [Adopter pair dans un dépôt existant](/docs/guides/adopt-existing-repo) pour un dépôt qui contenait déjà des fichiers d’agent.
+
+**Étape suivante :** découvrez comment se déroule une journée avec pair dans le [cycle de vie du processus](/docs/process-lifecycle).

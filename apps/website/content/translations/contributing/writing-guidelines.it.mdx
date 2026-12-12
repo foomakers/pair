@@ -1,0 +1,180 @@
+---
+title: Scrivere linee guida
+description: Come aggiungere contenuti alla Knowledge Base, strutturare le linee guida, usare modelli e riferimenti incrociati e convalidare i contenuti.
+---
+
+La Knowledge Base di pair è una raccolta selezionata di linee guida, modelli, guide pratiche e risorse che gli assistenti IA usano per comprendere il tuo progetto. Questa guida spiega come contribuire con nuovi contenuti per la KB.
+
+## Panoramica della struttura della KB [#kb-structure-overview]
+
+Il dataset della KB si trova in `packages/knowledge-hub/dataset/.pair/` e comprende due aree di primo livello:
+
+```text
+.pair/
+├── adoption/                  # Project-specific decisions
+│   ├── product/               # PRD, subdomains, bounded contexts
+│   └── tech/                  # Architecture, tech stack, way of working
+│       └── adr/               # Architecture Decision Records
+│
+└── knowledge/                 # Universal content (from KB)
+    ├── guidelines/            # Category-organized guidelines
+    ├── how-to/                # Step-by-step task guides
+    ├── assets/                # Templates, checklists
+    ├── skills-guide.md        # Full skills catalog
+    └── way-of-working.md      # Default way of working template
+```
+
+I file **Adoption** contengono le decisioni specifiche di un progetto (generate tramite il workflow di pair). I file **Knowledge** contengono informazioni universali condivise da tutti i progetti.
+
+Quando contribuisci alla KB, lavori nell’area **knowledge**.
+
+## Categorie delle linee guida [#guideline-categories]
+
+Le linee guida sono organizzate per dominio in `knowledge/guidelines/`:
+
+```text
+knowledge/guidelines/
+├── README.md                      # Guidelines overview
+├── architecture/                  # Architecture patterns
+├── code-design/                   # Code design principles
+├── collaboration/                 # Process, templates, PM
+│   └── templates/                 # Commit, PR, story templates
+├── infrastructure/                # CI/CD, deployment
+├── observability/                 # Monitoring, logging
+├── quality-assurance/             # Quality gates, metrics
+├── technical-standards/           # Coding standards
+├── testing/                       # Testing strategy
+└── user-experience/               # UX guidelines
+```
+
+## Aggiungere un nuovo file di linee guida [#adding-a-new-guideline-file]
+
+### 1. Scegli la categoria [#1-choose-the-category]
+
+Scegli la directory della categoria più adatta. Se nessuna categoria esistente è appropriata, valuta se sia il caso di crearne una nuova (quando possibile, amplia quelle esistenti).
+
+### 2. Crea il file [#2-create-the-file]
+
+```bash
+# Example: adding a new guideline to code-design
+touch packages/knowledge-hub/dataset/.pair/knowledge/guidelines/code-design/new-guideline.md
+```
+
+### 3. Scrivi il contenuto [#3-write-the-content]
+
+Segui questa struttura:
+
+```markdown
+# Guideline Title
+
+Brief description of what this guideline covers and why it matters.
+
+## Principles
+
+- Key principle 1
+- Key principle 2
+
+## Guidelines
+
+### Specific Topic
+
+Detailed guidance with examples...
+
+## References
+
+- Links to related guidelines or external resources
+```
+
+Convenzioni principali:
+
+- **Livello dei titoli**: inizia con `# H1` per il titolo della linea guida.
+- **Indicazioni pratiche**: formula le linee guida come istruzioni concrete, evitando i principi astratti.
+- **Esempi**: includi esempi di codice dove opportuno.
+- **Riferimenti incrociati**: usa percorsi relativi per collegare i file correlati all’interno di `.pair/`.
+
+### 4. Aggiorna il README della categoria [#4-update-the-category-readme]
+
+Se la categoria ha un `README.md`, aggiungi la linea guida all’elenco dei file.
+
+## Lavorare con i modelli [#working-with-templates]
+
+I modelli si trovano in `knowledge/guidelines/collaboration/templates/`:
+
+| Modello | Scopo |
+|----------|---------|
+| `commit-template.md` | Formato del messaggio di commit |
+| `pr-template.md` | Struttura della descrizione di una pull request |
+| `user-story-template.md` | Formato di una user story |
+| `epic-template.md` | Formato di un’epic |
+| `initiative-template.md` | Formato di un’iniziativa |
+| `task-template.md` | Formato di un task |
+| `adr-template.md` | Documento di una decisione architetturale |
+| `adl-template.md` | Voce del registro delle decisioni architetturali |
+| `ddr-template.md` | Documento di una decisione di dominio |
+| `analysis-log-template.md` | Voce del registro delle analisi (categoria `Analysis`, condivide `decision-log/` con l’ADL) |
+| `code-review-template.md` | Checklist per la revisione del codice |
+
+Quando aggiungi un nuovo modello, inseriscilo nella directory `templates/` e documentane lo scopo e le modalità d’uso.
+
+## Convenzioni per i riferimenti incrociati [#cross-referencing-conventions]
+
+Nei file di `.pair/` usa **percorsi relativi**:
+
+```markdown
+<!-- Good: relative path within .pair/ -->
+See [architecture guidelines](../architecture/README.md).
+See [commit template](collaboration/templates/commit-template.md).
+
+<!-- Bad: absolute or external paths -->
+See [architecture guidelines](/packages/knowledge-hub/dataset/.pair/...).
+```
+
+I riferimenti incrociati aiutano gli agenti IA a spostarsi tra linee guida correlate senza duplicare i contenuti.
+
+## Guide pratiche [#how-to-guides]
+
+I file delle guide pratiche si trovano in `knowledge/how-to/` e sono numerati per indicarne l’ordine:
+
+```text
+knowledge/how-to/
+├── 01-how-to-create-PRD.md
+├── 02-how-to-complete-bootstrap-checklist.md
+├── 03-how-to-create-and-prioritize-initiatives.md
+├── ...
+└── 11-how-to-code-review.md
+```
+
+Ogni guida pratica corrisponde a una fase del ciclo di vita dello sviluppo e fa riferimento a una o più skill.
+
+## Convalida [#validation]
+
+Prima di inviare le modifiche alla KB, esegui il controllo di qualità:
+
+```bash
+pnpm quality-gate
+```
+
+Il controllo include **markdownlint**, che verifica la formattazione Markdown, la struttura dei titoli e la sintassi dei link.
+
+Per una convalida mirata:
+
+```bash
+# Markdown lint only
+pnpm mdlint:fix
+
+# Build the website to verify content renders
+pnpm --filter @pair/website build
+```
+
+## Buone pratiche [#best-practices]
+
+- **Evita le duplicazioni**: se un contenuto esiste già altrove, inserisci un link invece di copiarlo.
+- **Adoption e Knowledge**: non inserire mai decisioni specifiche del progetto nell’area knowledge. Vanno in `adoption/`.
+- **Framework Diataxis**: le linee guida seguono il tipo «spiegazione» e le guide pratiche il tipo «how-to».
+- **Sii conciso**: gli agenti IA hanno limiti di contesto. Privilegia contenuti sintetici e operativi rispetto a spiegazioni prolisse.
+- **Fai una prova con un’IA**: dopo aver aggiunto un contenuto, chiedi al tuo assistente IA di usarlo. Trova il file giusto? Segue correttamente le indicazioni?
+
+## Risorse [#resources]
+
+- [Riferimento sulla struttura della KB](/docs/reference/kb-structure): documentazione completa della directory `.pair/`.
+- [Catalogo delle linee guida](/docs/reference/guidelines-catalog): consulta tutte le linee guida esistenti.

@@ -1,0 +1,60 @@
+---
+title: SDLC assistito dall’IA
+description: Come pair organizza la collaborazione tra sviluppatori e assistenti IA durante l’intero ciclo di vita dello sviluppo software.
+---
+
+Quando gli sviluppatori collaborano con assistenti IA per la programmazione, emerge un problema fondamentale. All’IA manca il contesto. Non conosce l’architettura, le scelte sullo stack tecnologico, gli standard del team o il punto a cui sei arrivato nel processo di sviluppo. Ogni sessione riparte da zero.
+
+Ne derivano codice incoerente, librerie inventate, scostamenti dalle decisioni prese e qualità variabile. L’IA è potente, ma le manca una direzione.
+
+## L’approccio di pair [#the-pair-approach]
+
+pair risolve il problema fornendo un **contesto strutturato e persistente** che gli assistenti IA leggono all’inizio di ogni sessione. Anziché usare l’IA come strumento di completamento automatico del codice, pair la considera **un nuovo membro del team da affiancare**.
+
+L’inserimento avviene tramite una [Knowledge Base](/docs/concepts/knowledge-base), una raccolta di documenti installati nel progetto che coprono tre aspetti.
+
+- **Come lavorare**. 9 guide pratiche definiscono ogni passaggio, dai requisiti di prodotto alla revisione del codice.
+- **Quali standard seguire**. Linee guida per l’architettura, i test, la progettazione del codice e la sicurezza.
+- **Cosa ha deciso il team**. File di adozione che registrano lo stack tecnologico, l’architettura e il metodo di lavoro scelti.
+
+L’IA legge questi documenti e ne segue sistematicamente le indicazioni.
+
+## Un processo strutturato anziché improvvisato [#structured-not-ad-hoc]
+
+Nello sviluppo assistito dall’IA tradizionale si procede caso per caso. Scrivi un prompt, l’IA risponde e speri che il risultato rispetti i tuoi standard. pair introduce un ciclo di vita strutturato.
+
+1. **Avvio**. Configuri il progetto una sola volta, crei un PRD, completi la checklist di bootstrap e assegni le priorità alle iniziative.
+2. **Pianificazione strategica**. Suddividi le iniziative in epic e definisci l’architettura.
+3. **Iterazione**. Suddividi le epic in storie utente, perfezioni i criteri di accettazione e crei le attività.
+4. **Esecuzione**. Implementi le attività con il TDD e verifichi che il codice rispetti gli standard.
+
+Per ogni livello l’IA segue [guide ai processi](/docs/process-lifecycle) specifiche. Le guide rimandano ai tuoi [file di adozione](/docs/concepts/adoption-files), così il risultato prodotto dall’IA è sempre coerente con le tue decisioni.
+
+## Perché è importante [#why-it-matters]
+
+| Problema | Come lo risolve pair |
+|---------|-------------------|
+| Codice incoerente tra una sessione e l’altra | L’IA legge sempre gli stessi file di adozione |
+| Librerie e pattern inventati | Il file di adozione dello stack tecnologico elenca le dipendenze approvate e la revisione blocca le deviazioni |
+| Decisioni in contrasto con le scelte del team | Ogni attività rimanda a documenti di adozione specifici |
+| Processo privo di struttura | 9 guide pratiche definiscono ogni passaggio, dall’idea al merge |
+| Qualità variabile | Checklist della Definition of Done e controlli di qualità automatici |
+| Inserimento lento | Il nuovo sviluppatore (o l’IA) legge `.pair/` e dispone di tutto il contesto |
+
+## Come funziona in pratica [#how-it-works-in-practice]
+
+Uno sviluppatore avvia una sessione e dice *“Devo implementare la funzionalità di accesso degli utenti.”*
+
+L’IA legge `.pair/` e ricava le informazioni seguenti.
+- L’architettura è monolitica con API REST (da `architecture.md`)
+- Lo stack tecnologico usa TypeScript, React e Vitest (da `tech-stack.md`)
+- Il team usa Kanban e lo squash merge (da `way-of-working.md`)
+- La guida all’implementazione richiede il TDD (da `how-to/10-how-to-implement-a-task.md`)
+
+L’IA crea un branch per la funzionalità, scrive prima i test, implementa il minimo codice necessario per superarli, esegue i controlli di qualità e crea una PR seguendo il modello del team. Ogni passaggio rispetta il processo documentato.
+
+Il giorno dopo, un altro sviluppatore (o lo stesso sviluppatore in una nuova sessione) riprende il lavoro dal punto in cui si era interrotto. L’IA legge gli stessi file e mantiene gli stessi standard.
+
+Se vuoi delegare l’intero ciclo di implementazione, verifica indipendente, correzione ed eventuale merge, il [workflow di consegna](/docs/process-lifecycle/delivery-workflow) lo esegue una scheda alla volta nella modalità che scegli (vedi [modalità del ciclo di vita](/docs/process-lifecycle/lifecycle-modes)).
+
+**Avanti:** [Knowledge Base](/docs/concepts/knowledge-base), i documenti che forniscono il contesto.

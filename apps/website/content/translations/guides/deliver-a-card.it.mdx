@@ -1,0 +1,33 @@
+---
+title: Consegnare una scheda con il workflow delivery
+description: Passa da una scheda in stato Ready a una PR approvata in revisione, nella tua sessione o da una shell.
+---
+
+**Obiettivo**: eseguire il workflow delivery su una singola scheda e ottenere una pull request approvata in revisione.
+
+## Prerequisiti [#prerequisites]
+
+- Una scheda in stato Ready con il lavoro suddiviso in attività ([Refinement](/docs/tutorials/refinement))
+- Le skill di pair installate e, per l’esecuzione da shell, un motore nel PATH (`claude`, `codex`, `pi` o `opencode`)
+
+## Procedura [#steps]
+
+1. **Avvia il workflow**
+   - Nell’assistente, esegui `/pair-workflow-run delivery --card <id>` (Claude Code, Codex o pi con sottoagenti).
+   - Con pair-cli, esegui `pair-cli run delivery --card <id>` con qualsiasi motore, da una shell, da cron o in CI.
+2. **Lascia che il workflow esegua i passaggi**
+   - Il workflow implementa quanto previsto dalla scheda, esamina la PR e risolve i problemi bloccanti (fino a tre cicli), poi procede con i controlli, l’approvazione e il merge ([Workflow delivery e full](/docs/process-lifecycle/shipped-workflows)).
+3. **Approva il merge**
+   - Il passaggio di approvazione si mette in attesa mostrando il numero e l’head della PR. Nell’assistente, rispondi `approve` o `reject:<note>`. Con pair-cli, usa `pair-cli run delivery --card <id> --approve <id>` o `--card <id> --reject "<reason>"`.
+4. **Recupera il risultato**
+   - In caso di errore o di una decisione che richiede l’intervento di una persona, l’esecuzione si interrompe indicando il motivo. Risolvi il problema e rilancia lo stesso comando per riprendere. Se la revisione ha raggiunto il limite di cicli, riprendila con `--more-rounds <n>`. Aggiungi `--telemetry` per registrare il costo di ogni passaggio.
+
+## Verifica [#verify]
+
+- Per la scheda esiste una sola PR e il controllo `pair-review` è verde sul suo head. Dopo l’approvazione, il merge della PR è completo e la scheda è in stato Done.
+- La directory dell’esecuzione in `.pair/working/runs/` contiene lo stato di ogni passaggio.
+
+## Vedi anche [#related]
+
+- [Workflow delivery](/docs/process-lifecycle/delivery-workflow)
+- [Modalità del ciclo di vita per assistente](/docs/process-lifecycle/lifecycle-modes#modes-by-assistant)

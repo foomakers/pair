@@ -1,0 +1,33 @@
+---
+title: Configurer une identité de revue et l’approbation automatique des PR légères
+description: Effectuez les revues sous une identité dédiée et, si vous le souhaitez, approuvez automatiquement les PR légères.
+---
+
+**Objectif** : obtenir des verdicts de revue natifs sous le compte d’un bot ou d’une application.
+
+## Prérequis [#prerequisites]
+
+- Revue obligatoire (`enabled`)
+- Une application de la plateforme d’hébergement ou un compte machine qui n’ouvre pas de PR
+
+## Étapes [#steps]
+
+1. **Créez l’identité**
+   - Sur votre plateforme d’hébergement de code, accordez-lui les autorisations indiquées dans le guide de la plateforme et conservez le secret d’authentification hors du dépôt.
+2. **Déclarez l’identité**
+   - Dans votre assistant, réglez Review identity sur `app` ou `bot-user` dans `way-of-working.md`.
+   - Avec `/pair-assistant` (facultatif, Claude Code), l’assistant affiche le diff, valide les modifications et les écrit.
+3. **Configurez le nom de connexion (bot-user uniquement)**
+   - Sur votre plateforme d’hébergement de code, définissez la variable de dépôt `REVIEW_IDENTITY_LOGIN`.
+4. **Activez l’approbation des PR légères (facultatif)**
+   - Dans votre assistant, déclarez la famille `light` dans `## Tag Projection` et limitez les personnes autorisées à appliquer l’étiquette.
+
+## Vérification [#verify]
+
+- Une revue est publiée sous l’identité configurée.
+- Une PR `risk:red` requiert toujours l’intervention d’une deuxième personne.
+
+## Voir aussi [#related]
+
+- [Identité de revue](/docs/concepts/review-identity)
+- [Transitions d’état des PR](/docs/concepts/pr-state-flow)

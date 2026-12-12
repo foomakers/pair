@@ -1,0 +1,42 @@
+---
+title: Entregar varias tarjetas automáticamente
+description: Ejecuta un flujo de entrega para una épica.
+---
+
+## Pasos [#steps]
+
+Ejecuta `pair-cli run delivery --root <epic> --parallel 3` desde la copia de trabajo del proyecto o pide al asistente que ejecute `/pair-workflow-run delivery --root <epic>`. La habilidad ejecuta ese mismo comando de `pair-cli` e informa del resultado.
+
+Para indicar las tarjetas directamente, pasa una lista y una configuración:
+
+```sh
+pair-cli run delivery --card 101,102,103 --parallel 3 --config codex-medium
+```
+
+Si la tarjeta 102 depende de la 101, el lote pone en cola la 102 cuando se confirma la fusión de la 101 y se cumplen los demás
+requisitos previos. El límite de paralelismo restringe la cantidad de trabajo activo. Una tarjeta en pausa o
+en espera deja un espacio disponible para otra tarjeta que cumpla los requisitos. El lote
+comprueba los requisitos externos pendientes con la frecuencia definida para los puntos de control
+(`PAIR_CHECKPOINT_POLL_SECONDS`, 30 de forma predeterminada) y actualiza la información sobre las dependencias cuando
+detecta un cierre.
+
+Si un ciclo de revisión se pausa al alcanzar su límite, concede una ronda más desde otra terminal:
+
+```sh
+pair-cli run delivery --card 101 --run-id delivery-101 --more-rounds 1
+```
+
+El lote activo detecta el cambio en el punto de control y reanuda la tarjeta 101. Usa
+`--verbose` para ver la configuración efectiva y los diagnósticos detallados.
+
+## Verificación [#verify]
+
+El flujo selecciona las tarjetas que cumplen los requisitos y procesa en paralelo las independientes. Cada tarjeta dependiente espera hasta que se fusionen los cambios de sus requisitos previos. Si alguno requiere aprobación, el resumen lo identifica y explica cómo continuar. Repite el mismo comando sin `--restart` para reanudar las tarjetas en pausa y en espera.
+
+Agrega `--filter <label>` para limitar la selección a las tarjetas con esa etiqueta.
+
+Si no especificas `--card`, `--root` ni `--filter`, la CLI muestra una vista previa de la selección y pide confirmación. Sin una terminal, muestra la selección y no inicia ninguna ejecución.
+
+Consulta la [referencia de la CLI](/docs/reference/cli/commands#run) para las ejecuciones en pausa o interrumpidas y la
+[referencia de configuración](/docs/reference/configuration#named-yaml-workflow-configurations)
+para ver un ejemplo de configuración completo.

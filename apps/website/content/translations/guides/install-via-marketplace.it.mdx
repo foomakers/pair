@@ -1,0 +1,36 @@
+---
+title: Installare tramite il marketplace di Claude Code
+description: Procedura facoltativa per installare il plugin di pair in Claude Code e affidare l’installazione a /pair-assistant.
+---
+
+**Obiettivo**: installare pair dal marketplace di Claude Code senza digitare comandi nella CLI. pair-cli resta la modalità predefinita.
+
+## Prerequisiti [#prerequisites]
+
+- Claude Code con supporto per i plugin
+- Node.js 18 o successivo (la skill esegue `pair-cli` per te)
+
+## Procedura [#steps]
+
+1. **Registra il marketplace e installa il plugin**
+   - Con `/pair-assistant` (facoltativo, Claude Code), esegui `/plugin marketplace add foomakers/pair` e poi `/plugin install pair@pair`.
+   - Con pair-cli, questo passaggio non serve. Trovi la procedura per la CLI nella [Guida rapida](/docs/getting-started/quickstart).
+2. **Richiedi l’installazione**
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi «Installa pair qui». L’assistente mostra il comando, chiede conferma, lo esegue e comunica il risultato. In un repository che ha già un proprio `AGENTS.md`, chiede per ogni file se conservarlo o sovrascriverlo.
+   - Con pair-cli, esegui `pair-cli install` (aggiungi `--skip-registries agents` per conservare i tuoi file `AGENTS.md`/`CLAUDE.md`).
+3. **Compila i file di adozione**
+   - Nell’assistente, esegui `/pair-next` e segui il suggerimento.
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi «Esegui la procedura completa di adozione». L’assistente passa il controllo a `/pair-process-bootstrap`.
+
+## Verifica [#verify]
+
+- Nel repository sono presenti `.pair/` e `.claude/skills/`.
+- `/plugin` elenca `pair@pair` tra i plugin installati.
+
+Usa le impostazioni di adozione del progetto per selezionare una skill o un adattatore compatibile già installato per qualsiasi slot di capacità censito. Quando avvii la revisione puoi specificare un provider diverso per valutare l’accoppiamento. Per riutilizzare le associazioni in più workflow, seleziona una mappa con nome tramite `with.provider`. Un’associazione può usare prompt di richiesta e di risultato con versionamento per adattare una skill installata al suo slot. Consulta il [contratto del provider e gli esempi di configurazione](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#capability-provider-configuration).
+
+## Vedi anche [#related]
+
+- [Guida rapida](/docs/getting-started/quickstart)
+- [Riferimento di `/pair-assistant`](/docs/reference/pair-assistant)
+- [Integrazione con Claude Code](/docs/integrations/claude-code)

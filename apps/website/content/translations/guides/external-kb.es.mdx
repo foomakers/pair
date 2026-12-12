@@ -1,0 +1,57 @@
+---
+title: Gestionar y publicar una base de conocimientos propia
+description: Crea la estructura del repositorio de la base de conocimientos de tu organización, redacta sus directrices y habilidades, publica versiones con el script generado e instálala en cada proyecto. También puedes usar npm o el ZIP de una versión de GitHub.
+---
+
+**Objetivo**: tener una base de conocimientos propia de la organización, publicada por versiones, que cada equipo pueda instalar con un solo comando. Los equipos siguen personalizándola mediante sus archivos de adopción. Tus estándares les llegan con cada versión sin que tengan que hacer cambios manuales.
+
+## Requisitos previos [#prerequisites]
+
+- `pair-cli` instalado y un servicio de alojamiento Git para el repositorio de la base de conocimientos
+- Alcance definido, ya sea todo el ciclo de vida del desarrollo de software (SDLC) o un aspecto concreto (estándares de seguridad, diseño de API)
+
+## Pasos [#steps]
+
+1. **Crea la estructura del repositorio**
+   - Con pair-cli, `pair-cli scaffold-kb ../acme-kb --name "Acme KB"` crea un repositorio dedicado exclusivamente a almacenar, empaquetar y publicar conocimientos y habilidades. Incluye `.pair/knowledge/`, `.skills/`, `pair.config.json` (los registros que distribuye esta base de conocimientos), `scripts/release.sh`, un flujo `release.yml` para el alojamiento en `github`, `README.md` y `.gitignore`. Se omite `.pair/adoption/` deliberadamente porque la adopción describe un proyecto configurado y una base de conocimientos contiene conocimientos. Consulta las opciones (`--host`, `--force`) en la [referencia de la CLI](/docs/reference/cli/commands#scaffold-kb).
+   - Con `/pair-assistant` (opcional, Claude Code), solicita «un repositorio propio para la base de conocimientos».
+2. **Redacta el contenido**
+   - Guarda las directrices y guías prácticas en `.pair/knowledge/`, con un tema por archivo, y redáctalas como decisiones adoptadas. La frase `vitest is adopted as the testing framework (vitest v3.x).` indica al asistente que se trata de una regla obligatoria. También puedes partir de una bifurcación de la base de conocimientos de pair (ejecuta `pair-cli install` y luego edítala).
+   - Guarda las habilidades como `.skills/<name>/SKILL.md` con `name` y `description` en los metadatos iniciales. El valor de `prefix` en `pair.config.json` (`acme-kb`) les asigna un espacio de nombres al instalarlas para evitar conflictos entre dos bases de conocimientos.
+   - No hace falta configurar nada más. Los registros generados ya cubren ambas rutas.
+3. **Valida el contenido**
+   - Con pair-cli, ejecuta `pair-cli kb-validate --layout source` y luego `pair-cli kb-info`.
+   - Con `/pair-assistant` (opcional, Claude Code), pide que «verifique la integridad estructural de la base de conocimientos».
+4. **Publica una versión** (canal predeterminado)
+   - Con pair-cli, ejecuta `bash scripts/release.sh 1.0.0`. El script invoca `pair-cli package`, genera `dist/acme-kb-1.0.0.zip` y, si usas `github`, crea la etiqueta `v1.0.0` y adjunta el ZIP a una versión de GitHub. Al enviar una etiqueta `v*`, se ejecuta el mismo script en CI. El script fija la versión de pair-cli que generó el repositorio para que el empaquetado sea idéntico dentro de seis meses (usa `PAIR_CLI="npx --yes @foomakers/pair-cli@latest" bash scripts/release.sh 1.0.0` para cambiar de versión explícitamente). Si falta `gh`, si estás fuera de la raíz del repositorio o si usas `--host generic`, el script se detiene después del empaquetado e indica dónde está el ZIP.
+5. **Instálala en un proyecto**
+   - Con pair-cli, ejecuta `pair-cli install --source https://github.com/acme/acme-kb.git#v1.0.0` (también puedes usar un clon local con `--offline` o el ZIP de la versión). La CLI lee el archivo `pair.config.json` de la propia base de conocimientos sin copiar nada al proyecto que la usa. Los registros que la base de conocimientos no incluye (`adoption`, `github`) se omiten y se enumeran sin generar errores. Para actualizarla después, usa `pair-cli update --source <the same>`.
+   - Con `/pair-assistant` (opcional, Claude Code), indica «instala la base de conocimientos desde esta URL».
+6. **Gestiona las versiones**
+   - Usa el versionado semántico. Incrementa la versión de parche para aclaraciones, la menor para nuevas directrices o habilidades y la mayor para cambios de estructura o eliminación de archivos. Mantén un registro de cambios en el repositorio. Los equipos deciden cuándo actualizar y `pair-cli update` reemplaza `.pair/knowledge/` sin modificar su directorio `.pair/adoption/`.
+
+## Canales alternativos [#alternative-channels]
+
+| Canal | Cuándo usarlo | Instalación para los equipos |
+| --- | --- | --- |
+| **Script de publicación generado** (predeterminado) | Alojas la base de conocimientos en GitHub o en cualquier servicio Git con el ZIP adjunto a una versión | `pair-cli install --source <git-url>#<tag>` |
+| **Paquete npm** | Tus equipos ya descargan paquetes de un registro privado de npm y quieren intervalos de versiones al estilo de `npm` | `pair-cli package --layout source`, `npm publish` y luego `pair-cli install --source npm --url @acme/pair-kb` |
+| **ZIP de una versión de GitHub o réplica interna** | Entornos aislados o con acceso exclusivo a réplicas | `pair-cli install --source https://mirror.acme.com/acme-kb-1.0.0.zip` o `--offline` con una copia del ZIP |
+
+Consulta todas las formas de `--source` y las restricciones del modo sin conexión en [Fuentes de instalación](/docs/reference/cli/install-sources). Para los metadatos de la organización en un paquete (`--org`, `--compliance`, `--distribution`), consulta [`pair-cli package`](/docs/reference/cli/commands#package).
+
+## Verificación [#verify]
+
+- En un proyecto que usa tu base de conocimientos, `pair-cli kb-info` muestra su nombre y versión.
+- En un proyecto de prueba, `pair-cli install --source <kb>` indica que se instalaron los registros de conocimientos y habilidades y se omitieron los demás.
+- El directorio `.pair/adoption/` del proyecto que usa la base de conocimientos sigue intacto después de ejecutar `pair-cli update`.
+
+## Limitación conocida [#known-limitation]
+
+Al cambiar `prefix` en el registro `skills`, los directorios anteriores permanecen instalados porque los registros `overwrite` no se limpian como los de tipo `mirror`. Tras cambiar el prefijo, elimina manualmente `<old-prefix>-*` de `.claude/skills/` en cada proyecto que use la base de conocimientos.
+
+## Recursos relacionados [#related]
+
+- [Adopción empresarial](/docs/tutorials/enterprise-adoption) ofrece una guía paso a paso que incluye la gobernanza y la incorporación del primer equipo
+- [Personalizar la base de conocimientos para tu equipo](/docs/guides/customize-for-your-team) explica qué hacen los equipos que la usan
+- [Estructura de la base de conocimientos](/docs/reference/kb-structure) detalla toda la estructura de directorios

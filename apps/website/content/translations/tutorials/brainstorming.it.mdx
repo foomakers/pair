@@ -1,0 +1,55 @@
+---
+title: Brainstorming
+description: Trasforma un'idea iniziale in un backlog di epic e storie in stato Draft con /pair-process-brainstorm, passo dopo passo e con un esempio pratico.
+---
+
+**Obiettivo:** partire da una frase ("consentire ai clienti di sospendere un abbonamento") e ottenere una struttura ad albero di epic e storie in stato Draft nel tuo strumento di project management. Circa 20 minuti. È il primo passaggio del [workflow di analisi e refinement](/docs/process-lifecycle/refinement-workflow).
+
+## Prerequisiti [#prerequisites]
+
+- pair installato e inizializzato tramite bootstrap ([Guida introduttiva](/docs/getting-started/quickstart))
+- uno strumento di project management configurato ([Strumenti di project management](/docs/pm-tools))
+- un PRD in `.pair/adoption/product/` (brainstorm lo legge senza mai modificarlo)
+
+## 1. Avvia la sessione [#1-start-the-session]
+
+```text
+/pair-process-brainstorm let customers pause a subscription
+```
+
+La skill esamina prima il PRD, i file di adozione e il backlog esistente, così ti chiede solo le informazioni che non può ricavare da questi elementi.
+
+**Nel tuo assistente:** usa il comando riportato sopra. Il brainstorming è interattivo e non prevede una modalità non presidiata.
+
+## 2. Rispondi alle domande [#2-answer-the-interview]
+
+`/pair-capability-grill` pone **una domanda alla volta**, accompagnata da una raccomandazione. Accettala oppure rispondi diversamente.
+
+```text
+Q3. Does a paused subscription keep its renewal date?
+Recommendation: no, the period is extended by the pause length.
+> yes, keep the date, we bill on pause end
+```
+
+I termini che precisi (in questo caso, "sospendere") vengono registrati nella mappa del contesto di dominio.
+
+## 3. Esamina la classificazione [#3-review-the-triage]
+
+Brainstorm propone una struttura ad albero. Ogni elemento candidato viene confrontato con il backlog e contrassegnato come **EXTEND #ID** (integrazione in una scheda esistente) oppure **CREATE**.
+
+```text
+Epic: Subscription pause           CREATE
+  Story: Pause from account page   CREATE
+  Story: Resume automatically      CREATE
+  Story: Email on pause            EXTEND #88
+```
+
+Modifica la proposta finché non rispecchia le tue intenzioni. Per ora non viene scritto nulla.
+
+## 4. Conferma [#4-confirm]
+
+Quando confermi, le schede vengono create in stato **Draft** nello strumento di project management. Il PRD rimane invariato.
+
+## Risultato [#what-you-have]
+
+Un'epic in stato Draft con storie in stato Draft. Passaggio successivo: il [Refinement](/docs/tutorials/refinement) porta una storia allo stato Ready. Per approfondire: [Workflow di analisi e refinement](/docs/process-lifecycle/refinement-workflow).

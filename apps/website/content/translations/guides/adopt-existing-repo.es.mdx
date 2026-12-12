@@ -1,0 +1,42 @@
+---
+title: Adopta pair en un repositorio existente
+description: Instala pair sin perder el código existente ni tus archivos AGENTS.md o CLAUDE.md y luego describe el proyecto a partir de lo que ya hay.
+---
+
+**Objetivo**: agregar pair a un repositorio que ya contiene código y archivos de instrucciones para agentes.
+
+## Requisitos previos [#prerequisites]
+
+- Un árbol de trabajo de Git sin cambios pendientes
+- Node.js 18 o superior y `pair-cli` instalados ([Inicio rápido](/docs/getting-started/quickstart))
+
+![Instalación de pair en un repositorio que ya contiene archivos: rechazo, conservación o sobrescritura](/diagrams/existing-repo-install.svg)
+
+*Figura: la instalación nunca sobrescribe archivos sin avisar. Las únicas dos formas de continuar tras el rechazo son mover tu archivo a otro lugar o indicar al instalador que omita ese registro.*
+
+## Pasos [#steps]
+
+1. **Decide qué hacer con tus archivos de agentes**
+   - `pair-cli install` aplica el principio de todo o nada a cada destino de registro. Si ya existe `AGENTS.md`, `CLAUDE.md`, `.claude/skills` o `.pair/knowledge`, termina con el código 1 y el mensaje `Target '<path>' already exists` sin escribir nada. Para tus propios archivos `AGENTS.md` y `CLAUDE.md` (un único registro, por lo que la decisión se toma en conjunto), puedes **conservarlos** o **sobrescribirlos**.
+2. **Instala pair**
+   - Para conservarlos con pair-cli, ejecuta `pair-cli install --skip-registries agents`. La elección se guarda en `pair.config.json` como `"skipRegistries": ["agents"]` y se respeta en cada ejecución posterior de `pair-cli update`. Puedes conservar otros destinos propios del mismo modo con `--skip-registries skills,github`.
+   - Para sobrescribirlos con pair-cli, ejecuta `mv AGENTS.md AGENTS.md.bak` (haz lo mismo con `CLAUDE.md`) y luego `pair-cli install`. Usa `mv` en lugar de `cp`, porque si el original sigue ahí, el instalador volverá a rechazar la instalación.
+   - Con `/pair-assistant` (opcional, Claude Code), pídele «instala pair y conserva mis archivos». Comprueba cada destino, pregunta si quieres conservar o sobrescribir cada archivo y ejecuta `mv` o aplica `--skip-registries` cuando aceptas.
+3. **Conecta el archivo que conservaste con pair**
+   - En tu asistente, agrega a tu archivo `AGENTS.md` una línea que apunte a `.pair/knowledge/` y `.pair/adoption/`. pair nunca edita los archivos que decides conservar, así que sin esa referencia el asistente no encontrará pair.
+   - Con `/pair-assistant` (opcional, Claude Code), pídele que redacte la línea y muestre las diferencias.
+4. **Describe el proyecto**
+   - En tu asistente, `/pair-process-bootstrap` lee el código, la configuración y el historial de Git y propone los archivos de adopción. Con `$mode: quick` se aceptan los valores predeterminados. El [tutorial para proyectos existentes](/docs/tutorials/existing-project) explica paso a paso todo el proceso de ingeniería inversa.
+   - Con `/pair-assistant` (opcional, Claude Code), solicita «un proceso completo de adopción». El asistente pasará el control a `/pair-process-bootstrap`.
+
+## Verificación [#verify]
+
+- `pair-cli kb-validate` supera la validación.
+- `git diff AGENTS.md CLAUDE.md` no muestra diferencias si elegiste conservar los archivos.
+- En una sesión nueva, tu asistente describe el proyecto a partir de `.pair/adoption/`.
+
+## Contenido relacionado [#related]
+
+- [Tutorial para proyectos existentes](/docs/tutorials/existing-project)
+- [Configuración inicial: guiada o rápida](/docs/getting-started/bootstrap-quick-mode)
+- [Actualiza la base de conocimientos](/docs/guides/update-kb): cómo volver a incluir más adelante un registro que decidiste conservar

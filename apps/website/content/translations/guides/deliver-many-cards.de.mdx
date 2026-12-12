@@ -1,0 +1,42 @@
+---
+title: Mehrere Karten automatisch umsetzen
+description: Führe einen Delivery-Workflow für ein ganzes Epic aus.
+---
+
+## Schritte [#steps]
+
+Führe im ausgecheckten Projekt `pair-cli run delivery --root <epic> --parallel 3` aus oder bitte deinen Assistenten, `/pair-workflow-run delivery --root <epic>` auszuführen. Der Skill führt denselben `pair-cli`-Befehl aus und meldet das Ergebnis.
+
+Um die Karten einzeln anzugeben, übergib eine Liste und eine Konfiguration:
+
+```sh
+pair-cli run delivery --card 101,102,103 --parallel 3 --config codex-medium
+```
+
+Wenn 102 von 101 abhängt, reiht der Batch 102 in die Warteschlange ein, sobald der Merge von 101 bestätigt ist und die übrigen
+Voraussetzungen erfüllt sind. Das Parallelitätslimit begrenzt die Anzahl gleichzeitig aktiver Karten. Eine pausierte oder
+wartende Karte lässt einen Platz für eine andere geeignete Karte frei. Der Batch
+prüft ausstehende externe Voraussetzungen im festgelegten Checkpoint-Intervall
+(`PAIR_CHECKPOINT_POLL_SECONDS`, standardmäßig 30 Sekunden) und aktualisiert die Abhängigkeitsdaten, sobald
+er erkennt, dass ein Eintrag geschlossen wurde.
+
+Wenn eine Review-Schleife an ihrem Limit pausiert, gewähre ihr in einem anderen Terminal eine weitere Runde:
+
+```sh
+pair-cli run delivery --card 101 --run-id delivery-101 --more-rounds 1
+```
+
+Der aktive Batch erkennt die Änderung am Checkpoint und setzt die Bearbeitung von Karte 101 fort. Mit
+`--verbose` siehst du die tatsächlich verwendeten Einstellungen und ausführliche Diagnosedaten.
+
+## Überprüfung [#verify]
+
+Der Workflow wählt geeignete Karten aus und bearbeitet voneinander unabhängige Karten parallel. Eine abhängige Karte wartet, bis die vorausgesetzten Änderungen gemergt sind. Wenn eine Voraussetzung eine Freigabe erfordert, nennt die Zusammenfassung diese Voraussetzung und erklärt, wie du fortfahren kannst. Wiederhole denselben Befehl ohne `--restart`, um die Bearbeitung pausierter und wartender Karten fortzusetzen.
+
+Ergänze `--filter <label>`, um die Auswahl auf Karten mit diesem Label zu beschränken.
+
+Ohne `--card`, `--root` oder `--filter` zeigt die CLI eine Vorschau der Auswahl und bittet um Bestätigung. Ohne Terminal gibt sie die Auswahl aus und startet nichts.
+
+Informationen zu pausierten oder unterbrochenen Läufen findest du in der [CLI-Referenz](/docs/reference/cli/commands#run) und ein vollständiges Konfigurationsbeispiel in der
+[Konfigurationsreferenz](/docs/reference/configuration#named-yaml-workflow-configurations)
+für benannte Workflow-Konfigurationen.

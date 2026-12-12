@@ -1,0 +1,98 @@
+---
+title: Adoption-Einstellungen
+description: Verzeichnis aller vom Benutzer konfigurierbaren Abschnitte und Schlüssel in .pair/adoption sowie der Schlüssel in pair.config.json außerhalb der Registries mit Datei, zulässigen Werten, Standardwert, lesender Komponente, Auswirkung und Konfigurationsanleitung.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+Auf dieser Seite finden Sie **alle Einstellungen, die Sie in Ihren Adoption-Dateien vornehmen können**. `reference/configuration` behandelt den Registry-Teil von `pair.config.json` ([Konfiguration](/docs/reference/configuration)). Diese Seite behandelt alles Weitere. Jeder Abschnitt ist **optional**. Fehlt er, gilt der Standardwert aus der Tabelle. Das Fehlen führt nie zu einem Fehler. Ein fehlerhaft formatierter Abschnitt löst einen **HALT** mit Angabe von Datei und Zeile aus, ohne stillschweigend auf den Standardwert zurückzugreifen.
+
+<Callout type="info">
+  **In Ihrem Assistenten oder mit `/pair-assistant` (optional, Claude Code).** Standardmäßig bearbeiten Sie die Datei
+  von Hand in Ihrem Editor oder Assistenten. Optional können Sie [`/pair-assistant`](/docs/reference/pair-assistant#how-to-ask) bitten („Füge einen Pre-Publish-Hook hinzu“). Er zeigt den Diff an, validiert die Änderungen und schreibt sie über
+  `/pair-capability-record-decision`. Die mit **Assistent** gekennzeichneten Zeilen werden über sein
+  [Capability-Menü](/docs/reference/pair-assistant#capability-menu) unterstützt.
+</Callout>
+
+## `tech/automation.md` [#techautomationmd]
+
+Definiert die Anforderungen an Harnesses und die Hooks für die Veröffentlichung von PRs. Legen Sie die Workflow-Zuordnung in `pair.config.json` und die Kartenauswahl in YAML fest. Siehe [Workflow-Konfigurationen](/docs/reference/configuration#workflow-configurations-workflows).
+
+| Abschnitt / Schlüssel | Zulässige Werte | Standardwert bei fehlender Angabe | Gelesen von | Auswirkung | Assistent |
+| --- | --- | --- | --- | --- | --- |
+| `## Publish-PR Hooks` | `pre-publish`, `post-publish` | keine Hooks | `/pair-capability-publish-pr` | Befehle vor und nach der Veröffentlichung eines PRs | ja |
+| `## Harness` | Harness-Namen, `Requires: mcp` | alle Harnesses werden unterstützt | `/pair-capability-setup-harness` | welche Harnesses das Projekt unterstützt | ja (delegiert) |
+
+Workflow-Dateien liegen in `.pair/adoption/tech/workflows/*.yaml` ([Workflow erstellen](/docs/guides/create-workflow)). Die Syntax der Abschnitte finden Sie in der [Automatisierungsrichtlinie](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/automation-policy.md).
+
+## `tech/way-of-working.md` [#techway-of-workingmd]
+
+| Abschnitt / Schlüssel | Zulässige Werte | Standardwert bei fehlender Angabe | Gelesen von | Auswirkung | Assistent |
+| --- | --- | --- | --- | --- | --- |
+| PM-Tool | `github-projects`, `linear`, `azure-devops`, `filesystem`, … | keiner (Einrichtung löst HALT aus) | alle PM-Skills | welcher Tracker als Backlog dient | ja (`/pair-capability-setup-pm`) |
+| `code-host`, `base-branch` | Tool-Name, Branch | das PM-Tool, `main` | `publish-pr`, Host-Adapter | wo PRs angelegt werden und auf welchen Branch sie abzielen | ja (`/pair-capability-setup-pm`) |
+| `## State Mapping` | Tabelle `Board State → Macrostate`. Ein nicht zugeordneter Status (z. B. `Removed`) wird ignoriert. Eine Schließung ohne Erledigung (Nicht geplant) gilt nie als `Done` | kanonische Namen | `/pair-capability-write-issue`, `/pair-next` | ordnet die Status Ihres Boards den fünf [Makrozuständen](/docs/concepts/canonical-states#customizing-for-your-board) zu | ja (`/pair-capability-setup-pm`) |
+| `## Assignment` `default-assignee`, `code-host-assignee` | Anmeldename | keiner (PRs bleiben unzugewiesen, mit Warnung) | `publish-pr`, Prüfungen von Maintainer-Entscheidungen | standardmäßig für PRs zuständige Person und konfigurierter Anmeldename des Maintainers | nein |
+| Verpflichtendes Review | `disabled`, `enabled` | `disabled` | `/pair-capability-setup-gates` | ob `pair-review` den Merge blockiert ([PR-Status](/docs/concepts/pr-state-flow)) | ja |
+| Review-Identität | `none`, `app`, `bot-user` | `none` | Skills für Veröffentlichung und Review | wer Schreibvorgänge beim Review ausführt ([Review-Identität](/docs/concepts/review-identity)) | ja |
+| Schutz vor sinkender Testabdeckung | `disabled`, `enabled` | `disabled` | `/pair-capability-setup-gates` | verhindert einen Rückgang der Testabdeckung ([Tag-gesteuerte Gates](/docs/concepts/tag-driven-gates#coverage-guardrail-opt-in-off-by-default)) | ja |
+| Stufeneinteilung vor dem Merge, Hook-Manager | `disabled`/`enabled`, `husky` oder ein anderer Hook-Manager | `disabled`, `husky` | `/pair-capability-setup-gates` | stufenspezifische Prüfungen vor dem Merge und Tools für Hooks | ja (delegiert) |
+| `format-check-command` | Shell-Befehl | keiner | `publish-pr`, Implementierungsphase | Formatierungsprüfung vor der Veröffentlichung | ja |
+| `worktree-setup-command` | Shell-Befehl | keiner | Implementierungs- und Review-Phase | wird in einem neuen Worktree einmal vor allen Gates ausgeführt | ja |
+| Matrix der Review-Stufen | `tier.<tier>.reviewers`, `tier.<tier>.sla_days`, … | KB-Standardwerte ([Qualitätsmodell](/docs/reference/quality-model)) | Review-Skills | Reviewer, SLA und Detailgrad der Checkliste je Stufe (stufenspezifische Anforderungen der Definition of Ready/Done) | ja |
+| Registry für benutzerdefinierte Gates | Tabelle mit Reihenfolge, Schlüssel, Gate, Befehl, Geltungsbereichsschlüssel und Pflichtangabe | Standard-Gates | `/pair-capability-verify-quality` und `pair-cli run <workflow>` (der `key`, den ein Schritt unter `gates` angibt) | zusätzliche Gates nach Linting, Typprüfung und Tests | nein |
+| Merge-Strategie | `squash`, Commit-Format, Branch-Bereinigung, Bestätigung mit `prompt`/`silent` | `squash`, `prompt` | `/pair-process-review` | wie ein PR abgeschlossen wird | nein |
+| `## Manual Testing` | Freitext (Pfade, Vorlagen) | keiner | Review-Skills | wo manuelle Testsuiten abgelegt sind | nein |
+
+Weitere Informationen finden Sie unter [Konfiguration der Quality Gates](/docs/reference/quality-gates-configuration) und [Definition of Ready und Definition of Done](/docs/concepts/definition-of-ready-and-done).
+
+## `tech/risk-matrix.md` [#techrisk-matrixmd]
+
+| Abschnitt | Zulässige Werte | Standardwert bei fehlender Angabe | Gelesen von | Auswirkung | Assistent |
+| --- | --- | --- | --- | --- | --- |
+| `## Tag Projection` | Familien unter `Active:` (`risk`, `cost`, umbenannte Familie) | `risk` | `/pair-capability-classify` | welche Klassifizierungs-Tags in Karten und PRs eingetragen werden | ja |
+| `## Criticality Table` | Zuordnung eines Dienstes oder einer Domäne zu `Low`, `Medium`, `High` | aus dem KB-Modell abgeleitet | `/pair-capability-classify` | Dienstkritikalität als Dimension der Stufe | ja |
+| `## Overrides` | `<dimension>.<rule>: <value>` | KB-Regeln | `/pair-capability-classify` | projektspezifische Abweichungen von der Matrix | ja |
+
+Das Modell ist unter [Qualitätsmodell](/docs/reference/quality-model#project-overrides-techrisk-matrixmd) beschrieben.
+
+## Paketlokale Adoption und Vorlagen [#package-local-adoption-and-templates]
+
+| Einstellung | Datei | Standardwert | Auswirkung | Assistent |
+| --- | --- | --- | --- | --- |
+| Router `## Package-Local Adoption` | zentrale `tech/*.md` | aus | listet Pakete auf, deren Regeln in `<pkg>/.pair/<area>.md` liegen. Skills laden nur die betroffenen Pakete ([Paketlokale Adoption](/docs/concepts/package-local-adoption)) | ja |
+| Vorlagenüberschreibungen | `.pair/adoption/tech/templates/<name>-template.md` | KB-Vorlage | bei der Auflösung haben Überschreibungen Vorrang. Die Datei wird vollständig verwendet ([Vorlagen anpassen](/docs/guides/customize-templates)) | ja |
+
+## Capability-Provider [#capability-providers]
+
+Ein Prozess-Skill erreicht einen **Slot** (`<process>.<capability>`, z. B. `review.assess-coupling`) und ruft den dafür ausgewählten Provider auf. Standardmäßig ist dies der integrierte `pair-capability-<skill>`. Eine Anleitung finden Sie unter [Capability-Provider auswählen](/docs/guides/customize-for-your-team). Das Konzept ist unter [Capability-Provider](/docs/concepts/skills#capability-providers) beschrieben.
+
+| Einstellung | Datei | Zulässige Werte | Standardwert bei fehlender Angabe | Gelesen von | Auswirkung |
+| --- | --- | --- | --- | --- | --- |
+| `bindings.<slot>.entryPoint` | `.pair/adoption/tech/capability-bindings.json` | Identität eines installierten Skills oder Adapters einschließlich Plugin-Namespace | integrierter Provider des Slots | Prozess-Skills an jedem Slot | projektweiter Provider für diesen Slot. Eine unlesbare Datei, ungültiges JSON, ein unbekannter Slot oder eine fehlerhaft formatierte Bindung stoppt den Schritt |
+| `bindings["review.<capability>"].entryPoint` (`version: 1`) | `.pair/adoption/tech/capability-providers/<name>.yaml` | Slots vom Typ `review.*`, dieselben Identitäten | mitgelieferte Zuordnungstabelle dieses Namens nur dann, wenn die Projektdatei fehlt | `pair-cli run` bei einem `review`-Schritt mit `with.provider: <name>` | benannte, wiederverwendbare Provider-Zuordnungstabelle, die nur die Slots aufführt, die sie ändert |
+| `requestPrompt` | benannte YAML-Bindung neben `entryPoint` | relativer `.md`-Pfad | weggelassen | Review-Vorprüfung | wählt die Eingaben des Aufrufers für den Spezialisten aus |
+| `resultPrompt` | dieselbe Bindung | relativer `.md`-Pfad | weggelassen | Review-Vorprüfung | überführt native Ausgaben in das vom Slot-Vertrag vorgegebene Format |
+| `$coupling-provider` | Aufrufargument von `/pair-process-review` | ein installierter Einstiegspunkt | keiner | Review | einmalige Überschreibung von `review.assess-coupling` |
+
+Pro Slot gilt folgende Rangfolge: Überschreibung beim Aufruf, Eintrag in der ausgewählten Zuordnungstabelle, `capability-bindings.json`, mitgelieferte Zuordnungstabelle `default`. Eine projektspezifische Zuordnungstabelle ersetzt die gleichnamige mitgelieferte Tabelle. Fehlt ein Slot, wird zunächst auf die Projektbindung und anschließend auf den mitgelieferten Standardwert zurückgegriffen.
+
+Fehlt die integrierte Komponente zur Kopplungsbewertung und wurde dafür keine Konfiguration vorgenommen, meldet das Review **nicht bewertet** und wird fortgesetzt. Ist eine explizit konfigurierte Bindung nicht verfügbar, wird das Review gestoppt.
+
+Nur der Eintrag der Zuordnungstabelle, der gemäß der Rangfolge zum Einsatz kommt, liefert Prompts. Jede Datei muss lesbares, nicht leeres Markdown in UTF-8 enthalten und nach dem Auflösen symbolischer Links innerhalb des Verzeichnisses der Zuordnungstabelle liegen. Jeder der beiden Prompts kann entfallen, wenn der Spezialist den entsprechenden Teil des Vertrags bereits erfüllt. Siehe [Review-Eingaben und -Ergebnisse zuordnen](/docs/guides/customize-for-your-team#map-review-inputs-and-results).
+
+## `pair.config.json` [#pairconfigjson]
+
+Außerhalb der Registries ([Konfiguration](/docs/reference/configuration)):
+
+| Schlüssel | Zulässige Werte | Standardwert | Gelesen von | Auswirkung | Assistent |
+| --- | --- | --- | --- | --- | --- |
+| `skipRegistries` | Registry-Namen | keine | `install`, `update` | Registries, die unverändert bleiben. Beispielsweise bleiben mit `agents` Ihre Dateien `AGENTS.md`/`CLAUDE.md` erhalten ([Schnellstart](/docs/getting-started/quickstart)) | ja (`update --skip-registries`) |
+| `defaultWorkflow`, `workflows` | Workflow-Name, für `workflows` Konfigurationsdateien und `tiers` nach Kartenlabel | erster zugeordneter Workflow, der die Karte akzeptiert, sofern kein Standard festgelegt ist | `pair-cli run` | welcher Workflow ausgeführt wird, wenn keiner angegeben ist, und welche Konfiguration ein Kartenlabel auswählt ([Workflow-Konfigurationen](/docs/reference/configuration#workflow-configurations-workflows)) | nein |
+| `engine` | Zuordnungstabellen für `id`, `bin`, `model` | `claude` | `pair-cli run` | welche Agenten-Engine ausgeführt wird ([Ausführungs-Engine](/docs/reference/configuration#execution-engine-engine)) | nein |
+
+## Weiterführende Informationen [#related]
+
+- [Claude Code-Plugin und /pair-assistant](/docs/reference/pair-assistant)
+- [Die Wissensdatenbank an Ihr Team anpassen](/docs/guides/customize-for-your-team)
+- [Auslieferungsworkflow](/docs/process-lifecycle/delivery-workflow)

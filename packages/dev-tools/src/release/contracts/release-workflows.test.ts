@@ -17,6 +17,11 @@ describe('release workflows (AC3, AC4, AC6, AC9)', () => {
     expect(i.channel.options).toEqual(['pre', 'rc', 'final'])
     expect(i.version.required).toBe(false)
   })
+  it('runs the Playwright release gate on the same supported image as CI (#825)', () => {
+    const runner = wf('release.yml').jobs.release['runs-on']
+    expect(runner).toBe(wf('ci.yml').jobs.build['runs-on'])
+    expect(runner).not.toBe('ubuntu-latest')
+  })
   it('release.yml skips the website deploy on prereleases and runs cleanup last', () => {
     const jobs = wf('release.yml').jobs
     expect(jobs['deploy-website'].if).toMatch(/prerelease == 'false'/)

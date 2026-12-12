@@ -1,0 +1,275 @@
+---
+title: "v0.4 → v0.5: Kanonische Statuswerte und Domänenmodellierung"
+description: Migrationsprompt für die kanonischen Backlog-Statuswerte von pair, das n:m-Schema zur Statuszuordnung, die Umbenennung von map-subdomains und map-contexts beim Wechsel von Prozess zu Fähigkeit, die Fähigkeit zur Klassifizierung und Risikobewertung sowie die Bereinigung gespiegelter Verzeichnisse bei pair-cli update.
+---
+
+<Callout type="warn">
+  Historischer Hinweis. Die unten beschriebenen Richtlinienabschnitte zum Auslieferungszyklus (`## Autonomy`, `## Cycle Hooks`, `## Blocking Severities`, `workflowProfiles`, `## Process Profile`) wurden später entfernt. Die Auslieferung läuft jetzt als YAML-Workflow unter `.pair/adoption/tech/workflows/`. Siehe [Auslieferungsworkflow](/docs/process-lifecycle/delivery-workflow) und [Einen Workflow erstellen](/docs/guides/create-workflow). Ignoriere diese Abschnitte und die zugehörigen Schritte weiter unten.
+</Callout>
+
+Diese Seite behandelt alle Änderungen an Adoptionsdateien und Konfiguration beim Wechsel von v0.4 auf v0.5, die dein Eingreifen erfordern oder dir eine Wahl lassen. Dazu gehören die kanonischen Statuswerte, die Kontextkarte der Domäne und `.pair/working/`, die Umbenennungen bei der Domänenmodellierung, die Klassifizierung, die Bereinigung gespiegelter Verzeichnisse bei `pair-cli update`, die Richtlinienabschnitte zum Auslieferungszyklus sowie die Schlüssel in `pair.config.json`. Bei jeder Änderung steht, ob sie erforderlich oder optional ist.
+
+Hintergrund zu den Strukturänderungen – [Kanonische Statuswerte (#202)](https://github.com/foomakers/pair/issues/202) · [Neue Zuordnung von map-subdomains und map-contexts (#246)](https://github.com/foomakers/pair/issues/246) · [Epic zu Versionierung und Migration (#214)](https://github.com/foomakers/pair/issues/214) · [Migrationshinweis für ältere Boards mit `Refined` (#243)](https://github.com/foomakers/pair/issues/243) · [Klassifizierung und Risikomatrix (#233)](https://github.com/foomakers/pair/issues/233) · [Bereinigung gespiegelter Verzeichnisse über die CLI (#393)](https://github.com/foomakers/pair/issues/393)
+
+## Änderungen [#changed]
+
+### Kanonische Backlog-Statuswerte [#canonical-backlog-states]
+
+Bisher verwendeten Skills die in ihren Anweisungen fest vorgegebenen Statusnamen des Boards (`Refined`, `Todo`). Ab diesem Release ermittelt pair den Backlog-Status anhand von fünf kanonischen Makrostatuswerten.
+
+```text
+Draft → Ready → In Progress → Review → Done
+```
+
+Auf deinem Board kannst du beliebige Bezeichnungen beibehalten. In `.pair/adoption/tech/way-of-working.md` gibt es jetzt den optionalen Abschnitt `## State Mapping` mit einer Tabelle im Format `Board State | Macrostate` für n:m-Zuordnungen (mehrere Board-Statuswerte können einem Makrostatus entsprechen. Beim Schreiben hat der erste Eintrag Vorrang). Lässt du den Abschnitt weg, geht pair davon aus, dass dein Board bereits die kanonischen Namen verwendet.
+
+### Bisheriger Status `Refined` → `Ready` [#legacy-refined-state--ready]
+
+Hat dein Board bereits eine Spalte mit dem Namen `Refined` (wie das von pair selbst empfohlene GitHub-Projects-Board), musst du nichts umbenennen. Füge eine Zeile hinzu, die diese Spalte dem kanonischen Makrostatus `Ready` zuordnet.
+
+```markdown
+## State Mapping
+
+| Board State | Macrostate  |
+| ------------ | ----------- |
+| Refined      | Ready       |
+```
+
+- **Namen beibehalten und Zuordnung hinzufügen** (siehe oben) – Das Board funktioniert ohne Umbenennungen weiter. Das ist bei bestehenden Projekten der übliche Weg.
+- **Stattdessen umbenennen** – Wenn du die Spalte `Refined` lieber in `Ready` umbenennst, kannst du den Eintrag unter `## State Mapping` ganz weglassen. Ohne explizite Zuordnung gilt der kanonische Name, sodass sich sonst nichts ändert.
+- **Zwei Spalten für den Status Ready** – Manche Boards verteilen fertig ausgearbeitete Einträge auf zwei Spalten (z. B. `Refined` und eine separate Freigabespalte `Approved`). Füge unter `## State Mapping` beide Zeilen hinzu. Das n:m-Schema erlaubt die Zuordnung mehrerer Board-Statuswerte zu einem Makrostatus, aber nie die umgekehrte Richtung.
+
+  ```markdown
+  | Board State | Macrostate  |
+  | ------------ | ----------- |
+  | Refined      | Ready       |
+  | Approved     | Ready       |
+  ```
+
+Das vollständige Schema und das durchgerechnete n:m-Beispiel (Beispiel 2b) findest du in deiner installierten Wissensdatenbank unter `.pair/knowledge/guidelines/collaboration/project-management-tool/canonical-states.md`.
+
+### Kontextkarte der Domäne und Arbeitsbereich [#domain-context-map-and-the-working-area]
+
+Zwei neue Strukturen kommen hinzu. Du musst dafür keine Dateien anlegen. Der Prompt prüft die Strukturen und ergänzt fehlende Begriffe, wenn du eine Liste kanonischer Begriffe führst. Beim Einsatz im eigenen Projekt stellte das pair-Team fest, dass 9 seiner 15 Begriffe auf der Karte fehlten, und ergänzte sie von Hand. Deshalb gleicht Schritt 6 deine Liste mit der Karte ab, statt die Karte unverändert zu lassen.
+
+- **`.pair/adoption/product/context-map.md`** ist optional. Die Datei entsteht direkt beim ersten Brainstorming oder Refinement, bei dem ein Domänenbegriff präzisiert wird. Sie darf auch dauerhaft fehlen. Projekte, die ihre gemeinsame Fachsprache von Anfang an festhalten möchten, können sie anhand von `context-map-template.md` in der KB (`.pair/knowledge/guidelines/collaboration/templates/`) anlegen.
+- **`.pair/working/`** ist der Arbeitsbereich für Checkpoints, Berichte und PR-Analysen. Er ist von allen Registrys von `pair-cli` ausgeschlossen. Installation und Update schreiben oder löschen dort daher nichts. Die Versionsverwaltung sollte ihn ignorieren. Skills legen ihn bei der ersten Verwendung an. Du musst nur sicherstellen, dass er ignoriert wird.
+
+### Installierte KB-Version prüfen [#check-the-installed-kb-version]
+
+`pair-cli kb-info` (ohne Paketpfad) vergleicht die beim letzten `install` oder `update` erfasste KB-Version mit der aktuellen und gibt bei Abweichungen einen Verweis auf die Migrationsseite aus. Führe den Befehl nach der Migration aus. Wurde in einem Projekt noch nie eine Version erfasst, meldet er `unknown`, bis `pair-cli update` einmal ausgeführt wurde. Dabei wird die von Git ignorierte Datei `.pair/.kb-version.json` geschrieben. Danach lautet die Meldung `Up to date`.
+
+### Umbenennung der Skills map-subdomains und map-contexts (process → capability) [#skill-renames-map-subdomains-map-contexts-process--capability]
+
+`/map-subdomains` und `/map-contexts` wechseln von `.skills/process/` nach `.skills/capability/`. Die installierten Befehle ändern sich entsprechend von `/pair-process-map-subdomains` zu `/pair-capability-map-subdomains` und von `/pair-process-map-contexts` zu `/pair-capability-map-contexts` (die Namen ohne Präfix im Datensatz, `/map-subdomains` und `/map-contexts`, bleiben gleich). Diese Änderung an der Wissensdatenbank übernimmt `pair-cli update` automatisch. Für die Umbenennung selbst musst du unter `.pair/adoption/` nichts bearbeiten. Prüfe lediglich, ob *deine eigenen* Adoptionsdokumente (way-of-working.md, eigene Richtlinien) die alten Befehlsnamen mit Präfix oder die alten Pfade `.skills/process/map-*` wörtlich enthalten.
+
+Bestehende Dateien unter `adoption/product/subdomain/*.md` und `adoption/tech/boundedcontext/*.md`, die mit den früheren Prozess-Skills erstellt wurden, bleiben unverändert gültig. Eine Migration ist nicht erforderlich. Das Feld `Volatility` (Subdomänen) bzw. eine Bewertung der Beziehungsstärke (Bounded Contexts) wird erst ergänzt, wenn der jeweilige Eintrag das nächste Mal in den Umfang eines Durchlaufs fällt. Eine nachträgliche Sammelaktualisierung findet nie statt.
+
+### Klassifizierung und Risikomatrix [#classification--risk-matrix]
+
+pair erstellt jetzt für jede Story und jeden PR eine **Klassifizierungsmatrix**. `/refine-story` ruft `/classify` auf, um den Story-Kontext zu bewerten. `/review` bewertet ihn anhand des Diffs erneut (ein Review kann die Stufe nur erhöhen, nie senken). Das geschieht automatisch und erfordert **keine Einrichtung**. Ohne Adoptionsdatei verwendet `classify` die Standardwerte der Wissensdatenbank und schreibt nur die Matrix (keine Tags, keine Fehler).
+
+Um aus der Matrix **farbige Tags** für deine Karten und PRs (`risk:green|yellow|red`) zu erzeugen, füge die optionale Datei `.pair/adoption/tech/risk-matrix.md` mit einem Abschnitt `## Tag Projection` hinzu. Du musst sie nicht von Hand schreiben. Beim ersten Durchlauf **schlägt** `/classify` diese Deklaration **vor** und schreibt sie nach deiner Bestätigung. Dieselbe Datei kann auch eine **Kritikalitätstabelle** für Dienste und Domänen sowie **abweichende Einstellungen** enthalten (angepasste Schwellenwerte, Anzahl der Reviewer und SLA je Stufe). Standardmäßig ist nur die Tag-Familie `risk` aktiviert. Kosten, Sicherheit, geschäftliche Auswirkungen und Kopplung werden ebenfalls berechnet, aber erst nach dem Hinzufügen als Tags ausgegeben.
+
+Das vollständige Modell mit Dimensionen, Stufen, Tag-Projektion und dem Schema für `tech/risk-matrix.md` findest du unter [Qualitätsmodell](/docs/reference/quality-model).
+
+### Richtlinienabschnitte zur Auslieferung (optional) [#delivery-policy-sections-optional]
+
+Alle Abschnitte stehen in `.pair/adoption/tech/automation.md` und sind optional. Fehlt ein Abschnitt, gilt der Standardwert ([Adoptionseinstellungen](/docs/reference/adoption-settings#techautomationmd)).
+
+- **`## Autonomy`** enthält `until`, `prepare`, `merge` und den Kartenfilter. Die Standardwerte sehen menschliche Beteiligung vor (`until: pr`, Gates auf `always`).
+- **Die bisherigen Abschnitte `## Eligibility` und `## Auto-Advance`** werden weiterhin berücksichtigt. Beim Lesen werden sie in `filter:` und `merge:` übersetzt. Du kannst sie in `## Autonomy` überführen, aber auch ohne diese Änderung funktioniert alles weiter.
+- **`## Cycle Hooks`** legt Shell-Befehle für Phasenübergänge fest (`pre-<stage>`, `post-<stage>`, `on-halt`).
+- **`## Blocking Severities`** und `max-dispatches` legen den Mindestschweregrad (Standardwert `Minor`) und die Höchstzahl der Übergaben pro Durchlauf fest.
+
+### Schlüssel in `pair.config.json` (optional) [#pairconfigjson-keys-optional]
+
+- **`workflowProfiles`** legte Engine, Modell und Aufwand pro Phase fest (entfernt und durch Workflow-Konfigurationen ersetzt, siehe [Konfiguration](/docs/reference/configuration#workflow-configurations-workflows)).
+- **`skipRegistries`** gibt an, welche Registrys `install` und `update` auslassen, etwa `agents`, damit deine eigenen Dateien `AGENTS.md` und `CLAUDE.md` erhalten bleiben. `update --skip-registries` schreibt diesen Eintrag. Entfernst du ihn, werden die Registrys wieder berücksichtigt. Siehe [Schnellstart](/docs/guides/adopt-existing-repo).
+
+### Prozessprofil, Code-Host und Review-Identität (optional) [#process-profile-code-host-review-identity-optional]
+
+In `tech/way-of-working.md` findest du `## Process Profile` (`default`, `poc` oder `custom` legt fest, welche Schritte das Projekt ausführt), die abweichende Einstellung `code-host` unter `## Git Workflow` und die [Review-Identität](/docs/concepts/review-identity) (`none`, `app`, `bot-user`, standardmäßig `none`).
+
+### Statuszuordnung mit n:m-Beziehungen, nicht zugeordneten Statuswerten und Kontrollstatus [#state-mapping-gains-n-m-unmapped-and-control-states]
+
+`## State Mapping` unterstützt n:m-Zuordnungen (mehrere Board-Statuswerte zu einem Makrostatus). Ein ausgelassener Board-Status wird ignoriert. Ein ohne Fertigstellung geschlossener Eintrag (Not planned) erhält nie den Status `Done`. Steht ein Status auf deinem Board für ein Gate statt für einen Arbeitsschritt, bleibt er ohne Zuordnung. Siehe [Kanonische Statuswerte](/docs/concepts/canonical-states#customizing-for-your-board).
+
+### Paketspezifische Adoptionsregeln und eigene Vorlagen (optional) [#package-local-adoption-and-template-overrides-optional]
+
+Ein Router unter `## Package-Local Adoption` in einer zentralen Datei `tech/*.md` verweist auf die Regeln der einzelnen Pakete ([Paketspezifische Adoptionsregeln](/docs/concepts/package-local-adoption)). Mit `.pair/adoption/tech/templates/<name>-template.md` ersetzt du eine KB-Vorlage vollständig ([Vorlagen anpassen](/docs/guides/customize-templates)).
+
+### `pair-cli update` löscht jetzt Dateien, die die Wissensdatenbank nicht mehr mitliefert [#pair-cli-update-now-deletes-what-the-knowledge-base-no-longer-ships]
+
+**Dies ist die einzige Änderung bei diesem Versionswechsel, durch die Dateien entfernt werden. Lies diesen Abschnitt vor deinem nächsten Update.**
+
+Bis einschließlich v0.4 hat `pair-cli update` ausschließlich Dateien *geschrieben*. Der Befehl kopierte die Wissensdatenbank in dein Projekt und ließ alles andere an Ort und Stelle. Dateien, die aus der zentralen KB entfernt wurden, blieben für immer installiert. Im Repository von pair selbst lagen zwei Anleitungen noch rund fünf Monate nach ihrer Entfernung aus dem Datensatz. Sie standen weiterhin in `.pair/llms.txt`, sodass Agenten immer wieder auf Anleitungen verwiesen wurden, die die KB nicht mehr mitlieferte.
+
+Ab v0.5 bereinigen die als **Spiegel** deklarierten Registrys ihre Verzeichnisbäume auf allen Ebenen.
+
+| Verzeichnisbaum | Registry | Neues Verhalten beim Update |
+| --- | --- | --- |
+| `.pair/knowledge/**` | `knowledge` (Spiegel) | Kopiert die KB und entfernt anschließend alle installierten Dateien, die im Datensatz fehlen |
+| `.github/agents/**` | `github` (Spiegel) | Dasselbe, beschränkt auf dieses Unterverzeichnis |
+
+Jede Löschung wird auf stderr gemeldet. Eine Löschung, die in der Ausgabe nicht sichtbar ist, lässt sich nicht von einem Datenverlust unterscheiden.
+
+```text
+⚠️ Mirror: removed .pair/knowledge/how-to/04-how-to-define-subdomains.md (not in the source; customize via .pair/adoption/)
+```
+
+**Außerhalb dieser beiden Verzeichnisbäume bleibt alles unberührt.** `.pair/adoption/` ist eine Registry vom Typ `add`. Deine dort festgehaltenen Entscheidungen werden nie überschrieben oder gelöscht. Der übrige Inhalt von `.github/` (deine Workflows und Issue-Vorlagen), `.pair/working/` und dein Anwendungscode liegen außerhalb aller Spiegel und kommen für eine Löschung nicht infrage.
+
+#### Wenn du Dateien unter `.pair/knowledge/` von Hand bearbeitet hast [#if-you-have-hand-edited-files-under-pairknowledge]
+
+Es gibt zwei Fälle. Nur der zweite ist neu.
+
+- **Du hast eine Datei bearbeitet, die in der zentralen KB weiterhin existiert.** Wie in v0.4 wird sie beim Kopieren überschrieben und deine Änderung geht verloren.
+- **Du hast dort eine Datei *hinzugefügt* oder eine Datei bearbeitet, die inzwischen aus der zentralen KB entfernt wurde.** Diese Datei wird jetzt **gelöscht**. In v0.4 blieb sie unbegrenzt erhalten. Kümmere dich vor dem Update um diesen Fall.
+
+In einem Projekt, das die KB nutzt, enthält `.pair/knowledge/` die installierten Dateien. Die Registry verwaltet diesen Bestand und stellt ihn bei jedem Update wieder her. Projektspezifische Standards gehören nach `.pair/adoption/` ([Wissensdatenbank für dein Team anpassen](/docs/guides/customize-for-your-team), [Vorlagen anpassen](/docs/guides/customize-templates)). Organisationsweite Standards gehören in das zentrale KB-Repository, aus dem du das Paket erstellst ([Schnellstart für Organisationen](/docs/getting-started/choose-your-path)). Dort enthält `.pair/knowledge/` die *Quelldateien*, die du bearbeitest. Schritt 5 des folgenden Prompts sichert die gespiegelten Verzeichnisbäume vor dem Update unter `.pair/working/`, damit beim Verschieben deiner Inhalte an den richtigen Ort nichts verloren geht.
+
+## Prompt [#prompt]
+
+Kopiere den folgenden Prompt in einen beliebigen KI-Coding-Agenten mit Schreibzugriff auf dein Projekt (Claude Code, Cursor, Copilot, Codex oder ähnliche). Er ändert ausschließlich Dateien unter `.pair/adoption/` und `.pair/working/` sowie eine Zeile in `.gitignore`. `.pair/knowledge/`, Skill-Dateien und Anwendungscode bleiben unangetastet. Du kannst den Prompt gefahrlos erneut ausführen.
+
+```text
+You are migrating this project's `.pair/` structure to pair's canonical-states
+release (v0.4 → v0.5). Work only inside `.pair/adoption/`. Do not edit
+`.pair/knowledge/`, any skill file, or application code. Perform each step
+only if not already done, and report what you skipped.
+
+1. Open `.pair/adoption/tech/way-of-working.md`. Determine whether your PM
+   board's state names already match the canonical set (Draft, Ready,
+   In Progress, Review, Done):
+   - If they match (or you have no board yet), do nothing - canonical names
+     are the default and no `## State Mapping` section is needed.
+   - If they differ, add a `## State Mapping` section with a
+     `Board State | Macrostate` table listing each of your board's state
+     names next to the canonical macrostate it maps to. Multiple board
+     states may map to the same macrostate (first-listed wins on write);
+     states outside the mapping are allowed and left unmapped.
+   Skip this step entirely if a `## State Mapping` section already exists.
+
+2. Search your own `.pair/adoption/` files (way-of-working.md, any custom
+   guidelines you authored) for literal references to `/pair-process-map-subdomains`,
+   `/pair-process-map-contexts`, or the path `.skills/process/map-subdomains`
+   or `.skills/process/map-contexts`.
+   - If found, update them to `/pair-capability-map-subdomains`,
+     `/pair-capability-map-contexts`, and `.skills/capability/map-*`
+     respectively.
+   - If none found, do nothing - this is the common case, since the rename
+     is picked up automatically on `pair-cli update`.
+
+3. (Optional - classification tags) pair now scores a risk matrix on every
+   story and PR automatically; no file is required. If you want chromatic
+   risk tags (`risk:green|yellow|red`) applied to your cards/PRs right away,
+   create `.pair/adoption/tech/risk-matrix.md` with a `## Tag Projection`
+   section marking `risk` as Active. If you'd rather not, skip this - the
+   `/classify` skill proposes the same declaration the first time it runs, and
+   until then the matrix is written without tags. Skip if
+   `tech/risk-matrix.md` already exists.
+
+4. (Working area) Make sure `.pair/working/` is ignored by version control, before
+   anything is written into it: if `.gitignore` has no entry covering
+   `.pair/working`, append `.pair/working`; if it does, skip. Never register it
+   as an asset target.
+
+5. (Mirror cleanup) From v0.5, `pair-cli update` DELETES files under
+   `.pair/knowledge/` and `.github/agents/` that the Knowledge Base no longer
+   ships - including files this project added there itself. Do the snapshot
+   BEFORE the next update runs.
+   a. If `.pair/working/pre-v0.5-mirror-snapshot/REPORT.md` already exists, this
+      step is complete - skip it entirely and report it as skipped.
+   b. If `.pair/working/pre-v0.5-mirror-snapshot/` does not exist, create it and
+      COPY into it (copy, never move) whichever of `.pair/knowledge/` and
+      `.github/agents/` exist, preserving relative paths. If the directory
+      already exists, leave its contents exactly as they are - it is the
+      pre-update state, and re-copying after an update would overwrite the only
+      evidence of what was removed.
+   c. Ask the operator to run their usual `pair-cli update` and to tell you when
+      it has finished. Do not install or invoke pair yourself if it is not
+      already available, and do not delete anything under `.pair/knowledge/` or
+      `.github/agents/` on your own.
+   d. Once the update has run, list every file that exists in the snapshot and
+      no longer exists in the live tree - those are the removals. For each,
+      classify it with the operator: retired upstream (nothing to do), or
+      authored by this project (re-home its content under `.pair/adoption/` for
+      a project-specific standard, or into the organization's central KB
+      repository for an org-wide one).
+   e. Write `.pair/working/pre-v0.5-mirror-snapshot/REPORT.md`: one line per
+      removed file - path, verdict, and where it was re-homed. This file is the
+      marker that makes step 5 idempotent, so write it only when (d) is done.
+
+6. (Context map) Do not create `.pair/adoption/product/context-map.md` unless the
+   project wants it now: it is created inline by later brainstorm/refine
+   sessions. If it exists, leave its existing rows as they are - but if the
+   project keeps a list of canonical domain terms it expects the map to carry
+   (pair's own list: Macrostato, State mapping, DoR/DoS, Risk Tier, Risk Matrix,
+   DDR, Context Map, Checkpoint/Handoff, Macro-fase, Supervisore, Working area,
+   Report consolidato, Marketplace, Quickstart, Process profile), compare it with
+   the map and its co-located `subdomain/*.context.md` files and add a row for
+   each missing term. Skip if none is missing.
+
+7. (Version check) Ask the operator to run `pair-cli kb-info` and report its
+   output. Do not install or invoke pair yourself if it is not already available.
+   "Unknown installed version" is expected until the operator has run
+   `pair-cli update` once; record whatever it reports and skip if already done.
+
+9. (Optional, delivery policy) Ask the operator whether the project wants
+   unattended delivery. If not, skip. If yes, and `tech/automation.md` has no
+   `## Autonomy`, propose one from the KB template (`until`, `prepare`, `merge`),
+   show it, and write it only on a yes. If it still has legacy `## Eligibility` or
+   `## Auto-Advance`, leave them: they are translated at read time.
+
+10. (Optional, cycle hooks and severities) Only if the operator asks for hooks or
+    a blocking floor, add `## Cycle Hooks` or `## Blocking Severities` to
+    `tech/automation.md`. Skip if the section exists or nothing was asked.
+
+11. (Optional, `pair.config.json`) Leave `workflowProfiles`, `skipRegistries` and
+    `engine` as they are. If the project has its own `AGENTS.md` or `CLAUDE.md`
+    and wants to keep it, tell the operator to run
+    `pair-cli update --skip-registries agents`; never edit the file yourself.
+
+12. (Optional, other adoption) If `tech/way-of-working.md` lacks a
+    `## Process Profile`, a `code-host`, or a review identity, ask whether the
+    project needs one; skip when none is wanted or the entry exists. If the board
+    has a state with no macrostate (a gate, Removed, Not planned), leave it
+    unmapped in `## State Mapping`; do not invent a mapping.
+
+13. (Optional, package-local adoption and templates) Skip unless the project is a
+    monorepo that wants per-package rules or custom templates; then add the router
+    or the override file the operator names, and skip any that exists.
+
+14. Summarize what you created or changed versus what was already in place, and
+   confirm with `git status` (or equivalent) that only files under
+   `.pair/adoption/`, `.pair/working/` and `.gitignore` were touched.
+```
+
+## Überprüfung [#verify]
+
+- [ ] `.pair/adoption/tech/way-of-working.md` enthält einen zu deinem Board passenden Abschnitt `## State Mapping` oder dein Board verwendet bereits die kanonischen Namen (Draft/Ready/In Progress/Review/Done).
+- [ ] Falls dein Board noch eine Spalte `Refined` hat oder hatte, hast du genau eine der beiden Möglichkeiten gewählt. Entweder hast du den Namen beibehalten und die Spalte `Ready` zugeordnet oder sie in `Ready` umbenannt und aus der Zuordnung weggelassen.
+- [ ] Deine eigenen Dokumente unter `.pair/adoption/` enthalten keine wörtlichen Verweise mehr auf `/pair-process-map-subdomains`, `/pair-process-map-contexts` oder `.skills/process/map-*`. Gefundene Verweise hast du auf die entsprechenden Varianten mit `-capability-` bzw. `capability/` umgestellt.
+- [ ] Die Klassifizierung funktioniert ohne dein Zutun mit den KB-Standardwerten. Falls du Risiko-Tags möchtest, enthält `.pair/adoption/tech/risk-matrix.md` einen Abschnitt `## Tag Projection` oder du hast dich entschieden, ihn dir beim ersten Durchlauf von `/classify` vorschlagen zu lassen.
+- [ ] `.pair/working/pre-v0.5-mirror-snapshot/` enthält die Kopie von `.pair/knowledge/` (und ggf. `.github/agents/`) **vor dem Update**. Die dortige Datei `REPORT.md` listet jede beim Update entfernte Datei auf.
+- [ ] Zu jeder Zeile ⚠️ `Mirror: removed …` in der Update-Ausgabe gibt es eine entsprechende Zeile in `REPORT.md`. Fehlt eine, lag eine deiner eigenen Dateien in einem gespiegelten Verzeichnisbaum.
+- [ ] Unter `.pair/knowledge/` liegen keine im Projekt erstellten Inhalte mehr. Projektstandards stehen in `.pair/adoption/` und Organisationsstandards in deinem zentralen KB-Repository.
+- [ ] Die Versionsverwaltung ignoriert `.pair/working/` und das Verzeichnis wurde keiner Registry hinzugefügt. `context-map.md` existiert nur, wenn du dich für die Erstellung entschieden hast.
+- [ ] `pair-cli kb-info` meldet keine Abweichung oder du hast auf die Meldung einer abweichenden bzw. unbekannten Version reagiert.
+- [ ] Falls du die unbeaufsichtigte Auslieferung aktiviert hast, enthält `tech/automation.md` einen Abschnitt `## Autonomy` und `node .claude/skills/pair-workflow-cycle/scripts/autonomy-policy.mjs resolve` gibt die wirksamen Gates aus. Die alten Abschnitte `## Eligibility` und `## Auto-Advance` dürfen unverändert bleiben.
+- [ ] Alle von dir hinzugefügten Abschnitte `## Cycle Hooks` oder `## Blocking Severities` werden ohne HALT geladen (`cycle-hooks.mjs load`, `blocking-severities.mjs read`).
+- [ ] In `pair.config.json` sind die Einträge `workflowProfiles`, `skipRegistries` und `engine` unverändert. Deine eigenen Dateien `AGENTS.md` bzw. `CLAUDE.md` sind wie gewünscht erhalten geblieben.
+- [ ] Board-Statuswerte ohne Zuordnung bleiben auch in `## State Mapping` ohne Zuordnung.
+- [ ] `git status` (oder ein vergleichbarer Befehl) zeigt nur Änderungen unter `.pair/adoption/`, `.pair/working/` und in `.gitignore` an.
+- [ ] Eine erneute Ausführung des Prompts führt zu keinen weiteren Änderungen. Beim zweiten Durchlauf wird jeder Schritt als übersprungen gemeldet.
+
+Wenn du mehrere Versionen zurückliegst, arbeite zuerst die früheren Seiten der [Migrationsübersicht](/docs/migrations) durch und dann diese Seite.
+
+## Weiterführende Informationen [#related]
+
+- [Migrationsübersicht](/docs/migrations) – alle veröffentlichten Versionswechsel
+- [Migrationsanleitungen schreiben](/docs/contributing/writing-migration-pages) – das Schema dieser Seite
+- [Kanonische Statuswerte und Statuszuordnung](/docs/concepts/canonical-states) – ausführliche Erläuterung des Konzepts
+- [Qualitätsmodell](/docs/reference/quality-model) – Klassifizierungsdimensionen, Stufen, Tags und die Änderungen an der Adoptionsdatei `tech/risk-matrix.md`
+- [Referenz zur KB-Struktur](/docs/reference/kb-structure) – aktuelle Verzeichnisstruktur von `.pair/`

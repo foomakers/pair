@@ -1,0 +1,108 @@
+---
+title: Estados canónicos y correspondencias entre estados
+description: Cómo determinan las habilidades de pair el estado de los elementos de trabajo con cualquier terminología de tablero sin fijar nombres específicos en el código.
+---
+
+Las habilidades de pair interpretan el estado de los elementos de trabajo mediante **5 macroestados canónicos**, nunca mediante etiquetas específicas del tablero como «Todo» o «In Review». Cada tablero (GitHub Projects, Jira, Linear o un Kanban sencillo de 3 columnas) asocia los nombres de sus columnas a estos 5 macroestados. Así, las habilidades funcionan igual independientemente de cómo se llamen las columnas de tu tablero.
+
+## Los 5 macroestados [#the-5-macrostates]
+
+```text
+Draft → Ready → In Progress → Review → Done
+```
+
+| Macroestado     | Significado |
+| --------------- | ---------------------------------------------------------------- |
+| **Draft**       | Aún sin refinar, faltan criterios de aceptación o el análisis técnico |
+| **Ready**       | Cumple la definición de preparado y puede incorporarse al sprint o al trabajo en curso (WIP) |
+| **In Progress** | En plena implementación |
+| **Review**      | Implementación terminada, a la espera de la revisión del código o la aprobación de la PR |
+| **Done**        | Entregado y aceptado |
+
+El flujo de trabajo `refinement` incluido en pair mueve una tarjeta de Draft a Ready tras planificar las tareas. Si se ejecuta por separado, `/pair-process-refine-story` puede establecer Ready por sí mismo. Durante la entrega, la implementación mueve la tarjeta a In Progress, la solicitud de incorporación de cambios (PR) pasa por Review y el paso de fusión cierra la tarjeta como Done.
+
+## Sin configuración de forma predeterminada [#zero-configuration-by-default]
+
+Si tu tablero ya usa estos 5 nombres, no tienes que configurar nada. Las habilidades determinan el estado comparando directamente el nombre de la columna del tablero con los nombres canónicos.
+
+Si tu tablero usa otros nombres, algo habitual incluso en la configuración de GitHub Projects que recomienda el propio pair (`Todo`, `Refined`, `In Progress`, `Review`, `Done`), añade una sección `## State Mapping` a `way-of-working.md`:
+
+```markdown
+## State Mapping
+
+| Board State | Macrostate  |
+| ------------ | ----------- |
+| Todo         | Draft       |
+| Refined      | Ready       |
+| In Progress  | In Progress |
+| Review       | Review      |
+| Done         | Done        |
+```
+
+La correspondencia es **n-m**: varios estados del tablero pueden corresponder al mismo macroestado (por ejemplo, tanto `Icebox` como `Backlog` pueden corresponder a `Draft`), pero un estado del tablero nunca corresponde a más de un macroestado. Los estados del tablero sin entrada se ignoran sin generar errores.
+
+## También funcionan los tableros mínimos [#minimal-boards-work-too]
+
+Un tablero de 3 columnas (`Todo`, `In Progress`, `Done`) carece de una columna específica para «refinado pero sin iniciar». pair no la exige. El mecanismo alternativo para determinar si un elemento está preparado se activa cuando falta un destino `Ready` en la **estructura** de las correspondencias, es decir, cuando ningún estado del tablero en toda la tabla corresponde a `Ready`. La mera ambigüedad de un elemento concreto no lo activa, ya que un estado que SÍ figura en la tabla siempre se resuelve de forma determinista. En ese caso, las habilidades comprueban el contenido del elemento en lugar del nombre de la columna. ¿Tiene criterios de aceptación? ¿Tiene un análisis técnico? Si es así, lo consideran `Ready`.
+
+## Personalización para tu tablero [#customizing-for-your-board]
+
+Veamos un caso real de correspondencia n-m. El tablero de tareas pendientes de un equipo tiene las columnas `Icebox` y `Backlog` (ambas anteriores al refinamiento), una sola columna `Ready for Dev` y ninguna columna independiente para `Review` (las PR se fusionan directamente desde `In Progress`).
+
+```markdown
+## State Mapping
+
+| Board State   | Macrostate  |
+| -------------- | ----------- |
+| Icebox         | Draft       |
+| Backlog        | Draft       |
+| Ready for Dev  | Ready       |
+| In Progress    | In Progress |
+| Done           | Done        |
+```
+
+Observaciones sobre este ejemplo:
+
+- **Tanto Icebox como Backlog corresponden a Draft**: así funciona la regla n-m en la práctica. Varios estados del tablero corresponden a un macroestado, nunca al revés.
+- **Ningún estado del tablero corresponde a Review**: es válido, ya que no todos los macroestados necesitan una columna asociada. Una habilidad que necesite *escribir* Review se detendrá e informará de la falta de correspondencia (nunca la adivina). Una habilidad que solo *lee* el estado nunca asignará Review a un elemento, lo que refleja el flujo real del equipo, que fusiona directamente desde `In Progress`.
+- **Al escribir, prevalece la primera columna de la lista**: si varias columnas del tablero corresponden al macroestado de destino, la habilidad que escribe ese macroestado usa la primera columna que coincide en la tabla.
+
+Para definir tus propias correspondencias, enumera todos los estados del tablero, asocia cada uno al único macroestado que representa y excluye por completo de la tabla los estados que realmente queden fuera del ciclo de vida de pair (por ejemplo, `Won't Do`, `Duplicate`). Los estados sin correspondencia se ignoran sin generar errores.
+
+## Cómo usan las habilidades las correspondencias [#how-skills-use-it]
+
+- **Lectura del estado**: la habilidad busca el valor del estado del elemento en el tablero dentro de la tabla de correspondencias. Si lo encuentra → usa el macroestado asociado. Si no lo encuentra porque falta la sección o la entrada correspondiente → intenta hacer coincidir directamente el nombre canónico. Si sigue sin determinarse → el elemento queda fuera del alcance de la lógica basada en estados, sin generar errores.
+- **Escritura del estado**: la habilidad determina qué estado del tablero corresponde al macroestado de destino. Usa el primero que figura para ese macroestado en la tabla de correspondencias. Si no hace falta definir correspondencias → escribe el propio nombre canónico. Si ningún estado del tablero corresponde al macroestado de destino → la habilidad se detiene e informa de la falta de correspondencia en lugar de adivinar.
+
+Gracias a esta regla de resolución, `/pair-capability-write-issue` y `/pair-next` (y, con el tiempo, el resto del catálogo de habilidades) funcionan sin ningún nombre de estado del tablero fijado en el código.
+
+## El tablero sigue el estado de la PR [#the-board-follows-the-pull-request]
+
+El estado de la tarjeta se deriva de las PR que la enlazan mediante la misma sección `## State Mapping`:
+
+| Estado de la PR vinculada | Estado de la incidencia | Resultado de la sincronización del tablero |
+| --- | --- | --- |
+| fusionada | abierta o cerrada | `Done`. Cerrar como completada, marcar las casillas de la definición de terminado y sincronizar la épica principal. |
+| abierta | abierta | `Review` |
+| cerrada sin fusionar | abierta | Cerrar sin completar. Escribir `Not planned` si se ha adoptado ese estado. |
+| abierta o cerrada sin fusionar | cerrada | Escribir `Not planned` si se ha adoptado ese estado. |
+| ninguna | cerrada como completada | `Done` |
+| ninguna | cerrada por otro motivo | Escribir `Not planned` si se ha adoptado ese estado. |
+| ninguna | abierta | Si falta el estado en el tablero, inicializarlo en `Draft`. Conservar el estado existente si lo hay. |
+
+- **Cuentan todas las PR que enlazan la tarjeta**, además de la que activó la sincronización. Una PR sustituida y cerrada sin fusionar nunca determina el resultado mientras otra PR vinculada esté abierta o fusionada.
+- **Si falta el estado `Review`, se omite sin generar errores.** Solo se escribe en una columna del tablero para `Not planned` cuando `way-of-working.md` indica su nombre mediante `` `not-planned-state`: `<column>` ``.
+- **Si un estado carece de correspondencia o no se puede leer, se informa del problema** y nunca se intenta adivinar.
+- **Activación en GitHub**: el flujo de trabajo `pair-board-sync` incluido en pair se ejecuta al abrir, reabrir, marcar como lista para revisión o cerrar una PR y al crear incidencias de historias. Solo actúa sobre una PR del mismo repositorio cuyo remitente tenga permisos de `write`, `maintain` o `admin` y cuyos enlaces (palabra clave de cierre, rama `#N` o una única línea `Refs:`) identifiquen exactamente una tarjeta. Si los enlaces son ambiguos o faltan, nada cambia.
+- **Corrección de discrepancias**: `board-audit.mjs` (en `pair-capability-workflow`) informa de las tarjetas cuyo estado en el tablero no coincide con sus PR. La opción `--apply` corrige las discrepancias. Si un enlace de PR es ambiguo, se informa de ello sin escribir cambios.
+
+`/pair-capability-publish-pr` ejecuta la misma transición al abrir la PR, de modo que la tarjeta llega a `Review` sin esperar al flujo de trabajo. Efecto en cada herramienta: [GitHub Projects](/docs/pm-tools/github-projects), [Linear](/docs/pm-tools/linear), [Azure DevOps](/docs/pm-tools/azure-devops), [sistema de archivos](/docs/pm-tools/filesystem).
+
+## Temas relacionados [#related]
+
+- [Archivos de adopción](/docs/concepts/adoption-files): `way-of-working.md` contiene la sección `State Mapping`
+- [GitHub Projects](/docs/pm-tools/github-projects): configuración del tablero del propio pair y sus correspondencias
+- [Migración a v0.5](/docs/migrations/v0.4-to-v0.5): cómo actualizar un proyecto existente para usar estados canónicos
+- Esquema completo, algoritmo de resolución y ejemplos prácticos: `.pair/knowledge/guidelines/collaboration/project-management-tool/canonical-states.md` en la base de conocimientos instalada
+
+**Siguiente:** [Definiciones de preparado y terminado](/docs/concepts/definition-of-ready-and-done), qué hace que una tarjeta esté en estado Ready.

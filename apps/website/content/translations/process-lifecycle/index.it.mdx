@@ -1,0 +1,65 @@
+---
+title: Ciclo di vita del processo
+description: La filosofia di Pair, le quattro fasi dello sviluppo e il ruolo di skill e workflow nel passaggio dall’idea al rilascio.
+---
+
+Pair rende esplicito il modo di lavorare del team. Le persone decidono come realizzare il prodotto e quali regole seguire nel progetto. Ogni skill guida una parte del lavoro. I workflow sotto controllo di versione trasformano i passaggi di consegne ricorrenti in passaggi con controlli e decisioni visibili. I [file di adozione](/docs/concepts/adoption-files) del team adattano la Knowledge Base condivisa al progetto.
+
+## Come funziona Pair [#how-pair-works]
+
+Parti dal prodotto e chiarisci le priorità prima di scrivere codice. Affina l’idea fino a ottenere una storia con criteri di accettazione e attività. Realizzala con controlli proporzionati al rischio, una revisione indipendente e un momento ben definito per l’approvazione. Una card, una PR o un’esecuzione dovrebbe mostrare i riscontri necessari perché un collega possa riprendere il lavoro.
+
+Usa le singole skill quando vuoi procedere passo per passo nella conversazione. Usa un workflow YAML quando conosci già i passaggi e vuoi che Pair li ripeta, gestisca i passaggi di consegne o pianifichi l’esecuzione delle card idonee. Il ciclo di vita vale per entrambi i percorsi.
+
+![Il ciclo di vita del processo in quattro fasi, due workflow e tre modalità](/diagrams/lifecycle-overview.it.svg)
+
+*Figura da leggere da sinistra a destra. Le fasi costituiscono la base. I due workflow coprono le ultime due fasi. Le tre modalità cambiano solo chi guida, mai ciò che viene eseguito.*
+
+## Le quattro componenti [#the-four-parts]
+
+- **Fasi**. [Avvio](/docs/process-lifecycle/phases/induction) (configurazione iniziale una tantum), [pianificazione strategica](/docs/process-lifecycle/phases/strategic-planning), [iterazione](/docs/process-lifecycle/phases/iteration) ed [esecuzione](/docs/process-lifecycle/phases/execution). Sono nove passaggi numerati, ciascuno con una guida pratica e una skill. Vedi [Fasi](/docs/process-lifecycle/phases).
+- **Due percorsi nel ciclo di vita**. Il [workflow di analisi e affinamento](/docs/process-lifecycle/refinement-workflow) trasforma un’idea in una [card](/docs/concepts/glossary#card) in stato Ready. Il [workflow di consegna](/docs/process-lifecycle/delivery-workflow) trasforma una card Ready in una pull request approvata in fase di revisione. Per le definizioni YAML consulta il [catalogo dei workflow inclusi](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow).
+- **Tre modalità**. Come per i livelli di automazione della guida nelle auto, puoi scegliere tra assistita (Pair ti guida in ogni fase), supervisionata (Pair automatizza l’intero lavoro su una card) e autonoma (Pair esegue il workflow sulle card che soddisfano i criteri di selezione). Le fasi e i workflow restano gli stessi, cambia chi guida. Vedi [Modalità del ciclo di vita](/docs/process-lifecycle/lifecycle-modes).
+- **Livelli delle skill**. Alla base ci sono le skill di capacità, al centro quelle di processo e in cima quelle di workflow. Vedi [Livelli delle skill](/docs/process-lifecycle/skill-layers).
+
+Prima della fase di avvio puoi partire da `/pair-process-brainstorm`, un’intervista esplorativa strutturata che trasforma un tema in un albero di epiche e storie in stato Draft. Non modifica mai il PRD.
+
+## Lasciati guidare da /pair-next [#let-pair-next-guide-you]
+
+Non serve memorizzare la sequenza. Esegui `/pair-next` in qualsiasi momento. Pair legge lo stato del progetto (issue aperte, stato delle storie, avanzamento delle attività) e suggerisce il passo successivo. Usalo all’inizio di ogni sessione, dopo aver completato un passaggio o quando hai dubbi.
+
+```text
+/pair-next
+```
+
+## Da dove iniziare [#where-to-start]
+
+| Se vuoi… | Inizia da | Skill |
+| --- | --- | --- |
+| Avviare un progetto da zero | Passaggio 1, PRD | `/pair-process-specify-prd` |
+| Adottare Pair in un progetto esistente | Passaggio 2, bootstrap | `/pair-process-bootstrap` |
+| Avviare un’iniziativa o un nuovo ciclo della roadmap | Passaggio 3, iniziative | `/pair-process-plan-initiatives` |
+| Pianificare uno sprint | Passaggio 5, storie | `/pair-process-plan-stories` |
+| Prendere in carico una storia da sviluppare | Passaggio 8, implementazione | `/pair-process-implement` |
+| Esaminare una PR | Passaggio 9, revisione | `/pair-process-review` |
+
+## Il rischio come filo conduttore [#the-risk-driven-thread]
+
+Ogni storia ha un **livello di rischio** che determina il rigore dei gate, della revisione e della procedura di merge della pull request. Il livello viene assegnato durante l’affinamento (`/pair-capability-classify` scrive la matrice e, se il progetto prevede la propagazione dei tag, il tag `risk:*`). `publish-pr` lo copia sulla PR. Il livello determina l’estensione del gate prima del merge e della revisione. La revisione può solo aumentarlo. Il modello è descritto in [Gate di qualità basati sui tag](/docs/concepts/tag-driven-gates) e nel [Modello di qualità](/docs/reference/quality-model). Per attivarlo segui la guida [Classificare le storie e usare i tag di rischio](/docs/guides/classify-risk).
+
+## Letture consigliate [#what-to-read-next]
+
+| Se vuoi | Leggi |
+| --- | --- |
+| Configurare un progetto | [Avvio](/docs/process-lifecycle/phases/induction) |
+| Passare da un’idea a storie Ready | [Workflow di analisi e affinamento](/docs/process-lifecycle/refinement-workflow), poi i tutorial sul [brainstorming](/docs/tutorials/brainstorming) e sull’[affinamento](/docs/tutorials/refinement) |
+| Passare da una storia Ready a una PR | [Workflow di consegna](/docs/process-lifecycle/delivery-workflow), poi [Consegnare una card](/docs/guides/deliver-a-card) |
+| Decidere quanto automatizzare | [Modalità del ciclo di vita](/docs/process-lifecycle/lifecycle-modes), poi [Sviluppo automatizzato](/docs/tutorials/automated-development) |
+| Capire quali skill ne coordinano altre | [Livelli delle skill](/docs/process-lifecycle/skill-layers), poi il [Catalogo delle skill](/docs/reference/skills-catalog) |
+| Automatizzare parte del ciclo di vita | [Workflow](/docs/workflows) per architettura, configurazione, comandi ed esempi |
+| Configurare i controlli di qualità | [Gate di qualità](/docs/guides/quality-gates) per target, registro e CI |
+| Consultare i comandi | [Comandi della CLI](/docs/reference/cli/commands) e [`/pair-assistant`](/docs/reference/pair-assistant) |
+
+Il [glossario](/docs/concepts/glossary#card) raccoglie le definizioni dei termini che incontrerai qui (card, macrostato, harness, motore, sigillo, passaggio di consegne).
+
+**Prosegui con** [Fasi](/docs/process-lifecycle/phases), per conoscere i nove passaggi e i risultati di ciascuno.

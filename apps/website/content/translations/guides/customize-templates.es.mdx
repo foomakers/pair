@@ -1,0 +1,37 @@
+---
+title: Personalizar plantillas
+description: Sustituye una plantilla incluida, como la de commits o PR, por una copia propia que tenga prioridad y se conserve entre actualizaciones.
+---
+
+**Objetivo**: cambiar lo que escribe pair para commits, PR, historias y otros artefactos sin crear una bifurcación de la base de conocimientos.
+
+## Requisitos previos [#prerequisites]
+
+- Un proyecto con pair habilitado
+
+## Cómo funciona [#how-it-works]
+
+Cada habilidad que usa una plantilla **da prioridad a la copia personalizada** con solo comprobar si existe el archivo. Si existe `.pair/adoption/tech/templates/<name>-template.md`, la habilidad usa tu copia completa. De lo contrario, usa la copia de la base de conocimientos en `.pair/knowledge/guidelines/collaboration/templates/`. No hay fusión parcial ni registro. Basta con que el archivo esté ahí y `pair-cli update` nunca modifica `.pair/adoption/`. Consulta las 19 plantillas incluidas y qué habilidad lee cada una en el [Catálogo de plantillas](/docs/reference/templates-catalog).
+
+## Pasos [#steps]
+
+1. **Copia la plantilla**
+   - En el asistente, ejecuta `mkdir -p .pair/adoption/tech/templates && cp .pair/knowledge/guidelines/collaboration/templates/commit-template.md .pair/adoption/tech/templates/`.
+   - Con `/pair-assistant` (opcional, Claude Code), indica «sustituye la plantilla de PR».
+2. **Edita tu copia**
+   - En el asistente, cambia el formato, por ejemplo, a `[JIRA-XXX] type(scope): description` para los commits. La habilidad lo usará en la próxima ejecución sin reinicios ni configuración adicional.
+   - Con `/pair-assistant` (opcional, Claude Code), verás el diff antes de guardar.
+3. **Registra el cambio para tu equipo (opcional)**
+   - En el asistente, enumera las sustituciones bajo el encabezado `## Templates` en `way-of-working.md` o agrega una entrada de ADL. Esto solo sirve como registro de auditoría. Nunca activa ni desactiva una sustitución.
+   - Con `/pair-assistant` (opcional, Claude Code), el registro se realiza mediante `/pair-capability-record-decision`.
+
+## Verificación [#verify]
+
+- Crea un commit o una PR con la habilidad correspondiente y comprueba que se use el nuevo formato.
+- `ls .pair/adoption/tech/templates/` enumera exactamente las plantillas que cambiaste.
+
+## Recursos relacionados [#related]
+
+- [Catálogo de plantillas](/docs/reference/templates-catalog)
+- [Configuración de los controles de calidad](/docs/reference/quality-gates-configuration) reúne los ajustes opcionales, incluida la sustitución de plantillas
+- [Configuración de adopción](/docs/reference/adoption-settings#package-local-adoption-and-templates)

@@ -1,0 +1,72 @@
+---
+title: Controlli di qualità basati sui tag
+description: Ottimizzazione facoltativa prima del merge che adatta il lavoro della CI al livello di rischio di ogni PR leggendo solo i tag di classificazione, senza classificare in CI. Per impostazione predefinita è disattivata e ogni PR esegue la suite completa.
+---
+
+Per impostazione predefinita, prima del merge pair esegue **tutti i controlli su ogni PR**: controlli di base, test unitari, di integrazione ed E2E e verifica della copertura, oltre alla scansione incondizionata dei segreti. Questa impostazione garantisce sicurezza perché ogni modifica riceve la stessa verifica completa.
+
+**I controlli basati sui tag (per livello di rischio) sono un’ottimizzazione facoltativa di questo comportamento.** Se attivi, aumentano le verifiche sulle modifiche più rischiose e le diminuiscono su quelle sicure, *riducendo* i controlli sulle PR a basso rischio per guadagnare velocità a scapito di parte delle verifiche. Poiché limita la copertura, l’ottimizzazione resta disattivata finché il progetto non imposta `Pre-merge tiering: enabled` nel proprio `way-of-working.md`. Senza questo flag, `setup-gates` genera la pipeline completa e la matrice seguente non si applica.
+
+Quando la suddivisione per livelli **è attiva**, il controllo **non** determina autonomamente il rischio: legge il tag `risk:*` già presente sulla pull request e applica una matrice fissa. La classificazione avviene una sola volta, a monte. La CI si limita a usarne il risultato.
+
+## Matrice (con suddivisione per livelli attiva) [#the-matrix-when-tiering-is-enabled]
+
+| Livello | Controlli eseguiti |
+| --- | --- |
+| 🟢 `risk:green` | installazione + lint + verifica dei tipi + build |
+| 🟡 `risk:yellow` | + test unitari |
+| 🔴 `risk:red` | + test di integrazione + E2E |
+
+Due operazioni vengono eseguite a **ogni** livello, indipendentemente dalla matrice:
+
+- **Installazione + lint + verifica dei tipi + build**: i controlli di base vengono sempre eseguiti.
+- **Scansione deterministica dei segreti** (gitleaks per impostazione predefinita): un segreto resta tale anche nella modifica più piccola. La scansione non dipende mai dal livello e non viene mai saltata.
+
+## Come si determina il livello [#where-the-tier-comes-from]
+
+La classificazione durante il refinement stabilisce il livello, che viene confermato (o alzato) in fase di revisione e poi riportato sulla PR come etichetta `risk:green|yellow|red`. La pipeline legge solo quell’etichetta: non esamina mai il diff, i percorsi dei file o le dimensioni della modifica. La CI resta così semplice e verificabile: basta cercare con grep nella configurazione generata della pipeline per constatare che non contiene alcuna logica di classificazione.
+
+Vedi [Stati canonici](/docs/concepts/canonical-states) per capire come si determina lo stato di un elemento di lavoro e [Definition of Ready e Definition of Done](/docs/concepts/definition-of-ready-and-done) per sapere dove si inserisce la classificazione nel flusso.
+
+## Per sicurezza, senza tag si applica il livello rosso [#fail-safe-no-tag-means-red]
+
+Se una PR **non ha** un tag `risk:*` (o il tag è sconosciuto o malformato), il controllo la tratta come 🔴 ed esegue l’intera matrice. Se manca la classificazione, si eseguono tutti i controlli senza saltarne nessuno e si pubblica un avviso sulla PR. I tag vengono riletti all’inizio di ogni esecuzione, quindi riclassificare una PR (ad esempio alzando il livello durante la revisione) può solo **ampliare** la matrice, mai restringerla rispetto a un’esecuzione precedente.
+
+## Se manca una suite obbligatoria, il controllo fallisce con un errore esplicito [#missing-a-required-suite-fails-loudly]
+
+Se un livello richiede una suite assente nel repository (ad esempio una PR 🔴 senza suite E2E), il controllo **fallisce con un errore esplicito «suite missing»**. Non considera mai superato senza avviso un livello di cui non ha potuto eseguire le verifiche.
+
+## Verifiche locali prima del push (locale = CI) [#checking-locally-before-you-push-local--ci]
+
+Prima del push, la capacità `verify-quality` esegue sulla tua macchina **gli stessi controlli previsti per il livello dell’elemento**. Ricava il tag `risk:*` dalla pull request o, prima della pubblicazione, dalla scheda della storia e applica la stessa identica matrice tramite lo stesso resolver fornito con il controllo della CI. Quindi una modifica 🟢 verde esegue in locale solo lint + verifica dei tipi + build (senza verifiche superflue), mentre una modifica 🔴 rossa esegue in locale tutti i controlli (senza sorprese in CI).
+
+Non effettua mai la classificazione: come la pipeline, legge solo il tag e la matrice. Restano invariate le tre garanzie di parità:
+
+- **Rosso per sicurezza**: se non si riesce a determinare il tag `risk:*` ⇒ anche in locale si eseguono tutti i controlli e il report lo indica esplicitamente.
+- **Segnalazione delle suite mancanti**: se nel repository manca una suite richiesta dal livello, compare il messaggio `suite missing: CI will fail` e il controllo locale non passa mai senza avviso.
+- **Attivazione facoltativa invariata**: con la suddivisione per livelli disattivata (impostazione predefinita), `verify-quality` esegue la suite completa, esattamente come la CI.
+
+## Protezione della copertura (facoltativa, disattivata per impostazione predefinita) [#coverage-guardrail-opt-in-off-by-default]
+
+Puoi proteggere la copertura con un **controllo delle regressioni rispetto a un valore di riferimento**. È un job della stessa pipeline, senza un meccanismo di CI separato. Come la suddivisione per livelli, è **facoltativo e disattivato per impostazione predefinita**. Per attivarlo, il progetto imposta `Coverage guardrail: enabled` in `way-of-working.md`. Anche `setup-gates` lo propone durante la configurazione guidata (risposta predefinita **No**). Senza il flag non viene generato alcun job di copertura. Quando il controllo è attivo, una PR che riduce la copertura **al di sotto del valore di riferimento registrato nel repository** fallisce, mentre una PR che la mantiene o la migliora passa. Il controllo impedisce le regressioni senza imporre una percentuale fissa a ogni PR, così un progetto legacy con copertura zero non viene bloccato il primo giorno.
+
+- **Il valore di riferimento e gli obiettivi per tipo sono nei file di adozione** (`tech/coverage-baseline.md`, creato all’attivazione della protezione), con valori predefiniti ragionevoli e obiettivi distinti per backend, frontend e librerie condivise. Non serve uno strumento di copertura specifico: il controllo legge la percentuale prodotta dagli strumenti di test adottati.
+- **Una persona deve registrare il valore di riferimento con un commit.** La protezione entra in funzione solo dopo il commit di una riga `baseline.<type>` nella configurazione. In assenza del commit (o se la riga manca o è danneggiata), il controllo opera **solo in modalità di inizializzazione**: stampa un valore suggerito nel log della CI e passa senza salvarlo. Il checkout della CI è temporaneo, quindi il controllo non scrive mai il valore autonomamente. Per attivare la protezione, una persona copia la riga suggerita nella configurazione e ne esegue il commit. (Il commit automatico nel repository è gestito separatamente.)
+- **Chi adotta la configurazione `exclude` la applica direttamente** al proprio strumento di copertura. Il controllo non la legge. Serve solo a documentare l’intenzione di escludere parti del codice realmente impossibili da testare.
+- **Se la copertura non viene misurata**, per sicurezza il controllo blocca il livello 🔴 rosso e genera un avviso ai livelli inferiori. Non passa mai senza segnalazioni.
+
+## Dopo il merge solo build e deploy [#post-merge-is-build--deploy-only]
+
+Una volta integrata la PR nel branch principale, il controllo non viene ripetuto perché è già stato superato. La pipeline di staging dopo il merge esegue **solo build e deploy**. Il controllo è il primo filtro deterministico prima del merge. La revisione inizia solo quando il controllo è verde. Vedi [Flusso degli stati di una PR](/docs/concepts/pr-state-flow) per i passaggi successivi (la revisione come controllo obbligatorio e la sintesi che determina se la PR può essere integrata).
+
+## Configurazione (facoltativa) [#setting-it-up-opt-in]
+
+I controlli per livello sono **disattivati per impostazione predefinita**. Per attivarli, imposta `Pre-merge tiering: enabled` nel file `way-of-working.md` del progetto. Anche `setup-gates` propone questa opzione durante la configurazione guidata (risposta predefinita **No**). Con il flag attivo, `pair` usa la capacità `setup-gates` per generare la pipeline per livelli per il tuo stack e configurare i controlli di stato obbligatori in modo che un esito rosso blocchi il merge. Non devi scrivere a mano la logica dei livelli: viene generata dalla matrice del modello di qualità e include il passaggio di lettura dei tag e il job incondizionato di scansione dei segreti. Se lasci il flag disattivato (impostazione predefinita), `setup-gates` genera la pipeline completa che esegue tutte le suite su ogni PR.
+
+## Argomenti correlati [#related]
+
+- [Il ruolo del rischio nel processo](/docs/process-lifecycle#the-risk-driven-thread): dove intervengono classificazione, controlli e revisione nel lavoro quotidiano
+- [Controlli di qualità e configurazione](/docs/reference/quality-gates-configuration): il catalogo unico che raccoglie la suddivisione per livelli, la protezione della copertura e tutte le altre opzioni facoltative ed elenca i controlli sempre attivi (scansione dei segreti)
+- [Modello di qualità](/docs/reference/quality-model): come la classificazione produce il livello `risk:*` letto da questo controllo
+
+**Passaggio successivo:** [Flusso degli stati di una PR](/docs/concepts/pr-state-flow), gli effetti del controllo e della revisione su una pull request.

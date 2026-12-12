@@ -1,0 +1,107 @@
+---
+title: opencode
+description: Esegui Pair su opencode con individuazione automatica delle skill, accesso MCP nativo, run e serve in modalità headless e opencode come motore di pair-cli run.
+---
+
+opencode è un **harness** per il processo di Pair e un **motore** che
+[`pair-cli run`](/docs/reference/cli/commands#run) può pilotare. Nel framework di Pair è l’harness con
+supporto nativo per MCP e l’unico con un server HTTP headless persistente.
+
+<Callout>
+  Questa è la guida alla configurazione per gli utenti. Le informazioni qui descritte vengono mantenute in un unico punto, nella guida del
+  [framework per gli harness degli agenti](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/technical-standards/ai-development/agent-harness/opencode.md)
+  all’interno della Knowledge Base che gli agenti leggono. Quella guida è la fonte di riferimento. Esegui
+  `/pair-capability-setup-harness` per far configurare opencode a Pair.
+</Callout>
+
+## Prerequisiti [#prerequisites]
+
+- opencode installato e autenticato (`opencode auth list` mostra un provider)
+- Un progetto con Pair configurato (`pair-cli install` completato e `.pair/` presente)
+
+## Individuazione delle skill senza configurazione [#skill-discovery-nothing-to-wire]
+
+opencode cerca le skill nell’ordine in `.opencode/skills/`, `.claude/skills/` e `.agents/skills/` a livello
+di progetto (risalendo fino alla radice del worktree Git) e nei percorsi globali corrispondenti sotto
+`~/.config/opencode/`, `~/.claude/` e `~/.agents/`. `pair-cli install` scrive le copie canoniche in
+`.claude/skills/` e crea collegamenti simbolici altrove, quindi le skill di Pair sono già visibili **senza configurazione**.
+
+Le skill presenti sia a livello globale sia nel progetto generano l’avviso `duplicate skill name`.
+È un segnale che opencode ha eseguito la ricerca e non indica un errore nel progetto.
+
+## Contesto del progetto [#project-context]
+
+Per ogni categoria opencode sceglie una sola fonte, senza mai unire i contenuti: **progetto** (`AGENTS.md`,
+in alternativa `CLAUDE.md`), **globale** (`~/.config/opencode/AGENTS.md`, in alternativa
+`~/.claude/CLAUDE.md`) e **personalizzata** (i file elencati in `opencode.json` alla voce `instructions`, che integrano
+il file `AGENTS.md` selezionato). Se un repository contiene sia `AGENTS.md` sia `CLAUDE.md`, opencode
+non li carica mai entrambi dalla stessa categoria.
+
+## Modalità di accesso [#access-paths]
+
+**MCP è supportato nativamente**: `opencode mcp add|list|auth|logout|debug` gestisce direttamente i server.
+Un progetto che in `tech/automation.md` dichiara `Requires: mcp` è compatibile con opencode e, per scelta
+progettuale, incompatibile con pi.
+
+## Esecuzione headless [#headless-execution]
+
+| Comando | Funzione |
+| ------- | ---------- |
+| `opencode run "<message>"` | Singola esecuzione non interattiva. `--format json` produce il flusso di eventi JSONL letto da `pair-cli run` |
+| `opencode serve` | Server HTTP headless persistente, una funzionalità esclusiva di questo harness nel framework |
+| `opencode attach <url>` | Controlla da remoto un server in esecuzione |
+
+## Pilotare opencode con `pair-cli run` [#driving-opencode-with-pair-cli-run]
+
+Salva una configurazione del workflow in `.pair/adoption/tech/configurations/delivery-opencode.yaml`:
+
+```yaml
+version: 1
+name: delivery-opencode
+defaults: { engine: opencode }
+```
+
+Selezionala esplicitamente. Sostituisci `212` con l’ID della scheda radice.
+
+```bash
+# Preview the card selection and parallelism
+pair-cli run delivery --engine opencode --config delivery-opencode --root 212 --dry-run
+
+# Run the selected cards
+pair-cli run delivery --engine opencode --config delivery-opencode --root 212
+```
+
+Pair avvia i passaggi del workflow di opencode con `--auto`. Per opencode, Pair non esegue una verifica separata dell’attendibilità del progetto. Per usare questa configurazione come predefinita, aggiungila alla mappa dei motori di `delivery` in [Configurazioni dei workflow](/docs/reference/configuration#workflow-configurations-workflows).
+
+## Provider dei modelli: due gateway, nessuno dei due è un motore [#model-providers-two-gateways-neither-is-an-engine]
+
+La scelta del provider e quella del motore sono **indipendenti**. `--engine opencode` indica quale processo
+eseguire. In Pair, imposta il modello nella configurazione del workflow.
+
+- **Zen**: a consumo, con chiave API. Diversi modelli sono offerti gratuitamente «per un periodo limitato».
+- **Go**: in abbonamento, utilizzabile anche in modalità headless. Ottieni una sola volta una chiave API persistente
+  (`/connect` nella TUI), poi usala come qualsiasi altra chiave API.
+
+<Callout type="warn">
+  **I modelli gratuiti e sperimentali fanno eccezione per quanto riguarda l’esposizione dei dati.** La maggior parte dei provider di Zen
+  non conserva i dati, ma i modelli gratuiti o sperimentali possono usare i tuoi dati per migliorare il modello.
+  I servizi basati su OpenAI o Anthropic conservano le richieste per 30 giorni indipendentemente dal piano. Alcuni fornitori registrano
+  i dati o li usano per l’addestramento salvo esplicita rinuncia. Consulta l’informativa del singolo provider prima di usare
+  un modello gratuito per un’esecuzione senza supervisione, perché questa invia una porzione del repository molto più ampia
+  rispetto a una sessione manuale.
+</Callout>
+
+## Verificare il funzionamento [#verify-it-works]
+
+```bash
+opencode run "/pair-next"
+```
+
+**Risultato previsto**: opencode individua le skill e indica l’azione successiva.
+
+## Risorse correlate [#related]
+
+- [Guida di riferimento a `pair-cli run`](/docs/reference/cli/commands#run): il driver, il suo ambito di azione e i suoi flag
+- [pi](/docs/integrations/pi): l’harness senza MCP dello stesso framework
+- [Aggiungere un harness](/docs/integrations/adding-a-harness): come integrare un nuovo motore in Pair
+- [Guida di riferimento alla configurazione](/docs/reference/configuration#execution-engine-engine): la chiave facoltativa `engine`

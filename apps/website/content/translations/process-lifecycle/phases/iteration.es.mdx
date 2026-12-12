@@ -1,0 +1,140 @@
+---
+title: "Iteración: historias y tareas"
+description: "Prepara el trabajo para los sprints de desarrollo, desglosa las épicas en historias, refina los criterios de aceptación y crea tareas de implementación."
+---
+
+La iteración se realiza por épica. Tomas una épica que abarca una funcionalidad y la desglosas en elementos de trabajo listos para un sprint: historias de usuario con criterios de aceptación y tareas de implementación.
+
+## Paso 5: Desglosar las historias de usuario [#step-5-break-down-user-stories]
+
+Divide una épica en historias de usuario verticales que aporten valor de extremo a extremo por separado.
+
+| | |
+| --- | --- |
+| **Habilidad (recomendada)** | `/pair-process-plan-stories` |
+| **Guía práctica** | [07: Cómo desglosar las historias de usuario](/docs/reference/guidelines-catalog) |
+| **Entrada** | Incidencia de tipo épica de tu herramienta de gestión de proyectos |
+| **Salida** | Incidencias en tu herramienta de gestión de proyectos (tipo: historia) validadas según los criterios INVEST |
+
+La IA aplica la **división vertical**: cada historia entrega una pequeña porción de funcionalidad que abarca desde la interfaz de usuario hasta la base de datos, en lugar de una capa horizontal. Las historias se validan según el marco INVEST:
+
+- **I**ndependiente: puede desarrollarse sin esperar a otras historias
+- **N**egociable: los detalles están abiertos a discusión
+- **V**aliosa: aporta algo útil al usuario
+- **E**stimable: es lo suficientemente pequeña como para estimarla con confianza
+- **S** (Small, pequeña): cabe en un solo sprint
+- **T** (Testable, comprobable): tiene criterios claros para determinar si supera las pruebas
+
+Incluso antes de evaluar las historias candidatas, la IA lee las decisiones registradas del proyecto (ADR, registro de decisiones) y su mapa de contextos, limitándose a las áreas que abarca la épica. Si una candidata contradice una decisión vigente, se reformula o descarta. Toda decisión que haya influido en algún aspecto de la historia se **cita** en la historia generada (`(per ADR-013)`, `(per context-map: macrostate)`). Si una candidata realmente replantea una decisión, se marca con `Revisits <id>` en la propuesta para evitar que la contradiga sin advertirlo. ¿Es un proyecto nuevo sin decisiones registradas todavía? La generación funciona exactamente igual que antes. Consulta [Archivos de adopción](/docs/concepts/adoption-files).
+
+Antes de crear una historia, se compara con las historias ya vinculadas a la épica y se propone como **EXTEND #ID** o **CREATE**, siguiendo el mismo patrón que en el desglose de épicas (consulta [Planificación estratégica](/docs/process-lifecycle/phases/strategic-planning#triage-against-the-existing-backlog)). La validación INVEST sigue aplicándose a cada candidata CREATE. En el caso de EXTEND, se vuelve a validar el alcance combinado según INVEST.
+
+## Paso 6: Refinar una historia de usuario [#step-6-refine-a-user-story]
+
+Transforma una historia preliminar en una especificación lista para el desarrollo.
+
+| | |
+| --- | --- |
+| **Habilidad (recomendada)** | `/pair-process-refine-story` |
+| **Guía práctica** | [08: Cómo refinar una historia de usuario](/docs/reference/guidelines-catalog) |
+| **Entrada** | Incidencia de tipo historia (estado: Borrador, la columna correspondiente del tablero es `Todo`) |
+| **Salida** | Historia actualizada con criterios de aceptación, análisis técnico y estimación del tamaño (estado: Lista) |
+
+El refinamiento comienza con un **control de alineación en la fase 0**: la IA ejecuta `/pair-capability-grill` para llegar a un entendimiento común sobre el objetivo, los criterios de aceptación, los casos límite, las dependencias, el diseño y los riesgos. Plantea una pregunta a la vez y no redacta ninguna sección de preparación hasta que tú y la IA lleguen a un acuerdo explícito. Es un control bloqueante: una historia sobre la que no hay acuerdo nunca pasa al estado Lista.
+
+Durante el refinamiento se consulta el mismo contexto de adopción que en el desglose de historias. Los criterios de aceptación y el enfoque técnico siguen y citan las decisiones ya registradas. Si un enfoque replantea alguna de ellas, se marca con `Revisits <id>` para que lo aceptes o rechaces.
+
+A continuación, el refinamiento añade los siguientes elementos a la historia:
+
+### Criterios de aceptación (Dado-Cuando-Entonces) [#acceptance-criteria-given-when-then]
+
+```text
+Given the user is on the login page
+When they enter valid credentials and click "Sign in"
+Then they are redirected to the dashboard
+And their session is active for 24 hours
+```
+
+Cada criterio de aceptación (CA) es comprobable: se cumple o no se cumple.
+
+### Análisis técnico [#technical-analysis]
+
+- Enfoque de implementación (archivos que se deben crear o modificar)
+- Puntos de integración (API, servicios, bases de datos)
+- Riesgos técnicos y medidas de mitigación
+- Dependencias de otras historias o sistemas externos
+
+### Estimación del tamaño de la historia [#story-sizing]
+
+Puntos de historia según la metodología de estimación del equipo. La IA propone un tamaño en función de la complejidad y el equipo lo valida.
+
+### Matriz de clasificación [#classification-matrix]
+
+El refinamiento también adelanta la clasificación: `/pair-capability-classify` puntúa la historia según el modelo de calidad (dimensiones de riesgo y costo, con el acoplamiento determinado a partir del mapeo de subdominios y contextos dentro del alcance) y escribe la matriz en la sección `## Classification` de la historia. Así, el nivel de riesgo se conoce antes de escribir una sola línea de código, sin tener que esperar a la revisión para identificarlo.
+
+**Lo que ves en la tarjeta.** Una sección `## Classification` que muestra primero el nivel resultante y luego una línea por dimensión con su valor, su procedencia y una breve nota. Estas líneas aparecen contraídas dentro de un elemento `<details>` para facilitar la lectura de la tarjeta. Cuando el proyecto proyecta etiquetas, la tarjeta también incluye la etiqueta `risk:*`. Las dimensiones y los niveles se definen en [Controles de calidad basados en etiquetas](/docs/concepts/tag-driven-gates) y en el [Modelo de calidad](/docs/reference/quality-model).
+
+**Lo que se te pide que confirmes.** La clasificación es una propuesta: durante el refinamiento se presenta la matriz para que la aceptes o corrijas alguna dimensión sobre la que tengas más información (por ejemplo, si una historia en realidad afecta a un servicio crítico). El nivel se deriva del alcance declarado de la historia (si la historia no menciona ningún elemento desplegable, se usan los valores predeterminados del proyecto). Por eso, un alcance impreciso suele ser el motivo para corregirlo en esta etapa en lugar de esperar a la revisión.
+
+Durante la revisión se vuelve a clasificar la historia a partir del diff real. Este aspecto se explica en [Ejecución](/docs/process-lifecycle/phases/execution#what-your-prs-tier-changes).
+
+## Paso 7: Crear tareas [#step-7-create-tasks]
+
+Desglosa una historia refinada en tareas concretas de implementación.
+
+| | |
+| --- | --- |
+| **Habilidad (recomendada)** | `/pair-process-plan-tasks` |
+| **Guía práctica** | [09: Cómo crear tareas](/docs/reference/guidelines-catalog) |
+| **Entrada** | Historia con criterios de aceptación y análisis (estado: Lista una vez que existen las tareas) |
+| **Salida** | Sección de desglose de tareas añadida al final del cuerpo de la historia |
+
+Las tareas se documentan **directamente en el cuerpo de la historia**, no como incidencias independientes. Cada tarea incluye:
+
+- Enfoque de implementación y archivos en los que se trabajará
+- Criterios de aceptación vinculados a los CA de la historia principal
+- Grafo de dependencias que muestra el orden de las tareas
+- Enfoque de TDD (para tareas de desarrollo)
+
+### Tipos de tareas [#task-types]
+
+| Tipo | Enfoque | Ejemplo |
+| --- | --- | --- |
+| Desarrollo | TDD: escribir la prueba → implementar → refactorizar | "Implementar el endpoint de inicio de sesión de la API" |
+| Documentación | Implementación directa | "Redactar la documentación de la API" |
+| Configuración | Seguir las directrices de infraestructura | "Configurar el pipeline de CI" |
+
+### Tabla de cobertura de los CA [#ac-coverage-table]
+
+Cada criterio de aceptación se vincula al menos a una tarea:
+
+```text
+| AC   | Tasks   |
+| AC-1 | T-1     |
+| AC-2 | T-2     |
+| AC-3 | T-2, T-3|
+```
+
+No quedan CA sin tareas ni tareas sin CA.
+
+## Qué obtienes después de la iteración [#what-you-have-after-iteration]
+
+```text
+PM Tool:
+├── Epic 1: Authentication & Registration
+│   ├── Story: User can register with email (Ready, 3 pts)
+│   │   ├── T-1: Registration API endpoint
+│   │   ├── T-2: Registration form UI
+│   │   ├── T-3: Email verification flow
+│   │   └── T-4: E2E tests
+│   ├── Story: User can log in (Ready, 2 pts)
+│   │   ├── T-1: Login API endpoint
+│   │   ├── T-2: Login form UI
+│   │   └── T-3: Session management
+│   └── Story: User can reset password (Ready, 3 pts)
+│       └── ...
+```
+
+Cada historia está lista para el desarrollo: tiene CA claros, un enfoque técnico, una estimación del tamaño y tareas.
+
+**Siguiente paso:** [Ejecución](/docs/process-lifecycle/phases/execution), implementar las historias y revisar el código.

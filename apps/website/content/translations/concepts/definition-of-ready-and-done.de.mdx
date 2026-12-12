@@ -1,0 +1,50 @@
+---
+title: Definition of Ready und Definition of Done
+description: Die maßgeblichen Kriterien für den Beginn und den Abschluss einer Story und die alternative Prüfung für Boards ohne eigenen Ready-Zustand.
+---
+
+Dieser Artikel ergänzt die [kanonischen Zustände](/docs/concepts/canonical-states). Dort sind die 5 Makrozustände definiert (Draft → Ready → In Progress → Review → Done). Hier geht es um die **Kriterien** für zwei davon. Wann erhält ein Element den Zustand `Ready` (Definition of Ready) und wann gilt die Arbeit daran als `Done` (Definition of Done)?
+
+**Der zugeordnete Board-Zustand hat immer Vorrang.** Die Kriterien dienen als **Ersatzprüfung**. Sie kommen nur zum Einsatz, wenn kein Board-Zustand `Ready` zugeordnet ist oder wenn ein Skill die Umsetzungsreife direkt anhand der Beschreibung eines Elements prüft (z. B. bei einer Story, die älter ist als diese Vorlage).
+
+## Definition of Ready – 6 Kriterien [#definition-of-ready-6-criteria]
+
+Jedes Kriterium entspricht einem Abschnitt der [Vorlage für ausgearbeitete User Storys](/docs/reference/guidelines-catalog#collaboration):
+
+| # | Kriterium | Prüfmöglichkeit |
+| - | --- | --- |
+| 1 | Aussagekräftiger Titel | Das Issue hat einen Titel ohne Platzhalter. |
+| 2 | Problem/Ziel | Die Story beschreibt Rolle, Wunsch und Zweck (Als … / möchte ich … / damit …). |
+| 3 | Überprüfbare Akzeptanzkriterien (AC) | Mindestens ein Given-When-Then-Szenario ist vorhanden. |
+| 4 | Schätzung | Die endgültige Anzahl der Story Points ist eingetragen. |
+| 5 | Abhängigkeiten | Der Abschnitt zu den Abhängigkeiten der Story ist vorhanden (auch „Keine“ ist zulässig). |
+| 6 | Design-Kennzeichnung | Zeile `Design:` (`not required` oder `required) reference: <link>`) |
+
+Ein Kriterium ist nicht erfüllt, wenn der zugehörige Abschnitt fehlt, leer ist oder noch Platzhaltertext enthält. Sind nur Teile der Definition of Ready (DoR) erfüllt, nennt die Prüfung jedes unerfüllte Kriterium ausdrücklich, statt zu raten.
+
+**Aufgabenaufteilung in der Beschreibung**: Ein Abschnitt `## Task Breakdown` mit mindestens einem Checklistenpunkt (z. B. `- [ ] **T-1**: [Task title]`) ist für sich genommen ein vollwertiges Signal für die Umsetzungsreife. Er zeigt, dass der Umfang bereits festgelegt und die Arbeit in Aufgaben zerlegt wurde. Damit sind die Kriterien 3–5 auch bei einer Story erfüllt, die älter ist als diese Vorlage. Den Titel oder die Beschreibung des Problems bzw. Ziels ersetzt er nie.
+
+## Definition of Done – 4 Kriterien [#definition-of-done-4-criteria]
+
+Das Deployment ist **ausdrücklich ausgenommen**. Ein Projekt kann Deployments weiterhin an gesonderte Freigaben knüpfen. Diese gehören jedoch nicht zu dieser Definition of Done (DoD):
+
+| # | Kriterium | Quelle |
+| - | --- | --- |
+| 1 | Akzeptanzkriterien erfüllt | Jedes Szenario der Akzeptanzkriterien wurde anhand des Diffs überprüft. |
+| 2 | PR gemäß Risikostufe freigegeben | Anforderungen der jeweiligen Stufe im [Qualitätsmodell](/docs/reference/quality-model) |
+| 3 | CI grün | Alle automatisierten Prüfungen für den Merge-Commit sind bestanden. |
+| 4 | Keine kritischen Fehler | Es gibt keine offenen kritischen oder blockierenden Fehler im Zusammenhang mit der Änderung. |
+
+Die Anzahl der erforderlichen Reviewer und die SLAs pro Stufe sind zentral im [Qualitätsmodell](/docs/reference/quality-model) festgelegt und werden hier nicht wiederholt. Für ihre Ermittlung gilt dieselbe Rangfolge `Argument > Adoption > KB default`. `/pair-capability-verify-done` wertet jedes Kriterium einmal pro Sitzung aus und überspringt bereits als erfüllt bestätigte Kriterien.
+
+## Die Ersatzprüfung der Umsetzungsreife in der Praxis [#readiness-fallback-in-practice]
+
+Auf einem Board mit 3 Spalten (`Todo` / `In Progress` / `Done`) ist keine Spalte `Ready` zugeordnet. Ein Element in `Todo` wird dennoch als `Ready` erkannt, sobald seine Beschreibung alle 6 DoR-Kriterien erfüllt. Eine eigene Spalte „Refined“ ist dafür nicht nötig. Gibt es eine Zuordnung zu `Ready`, hat sie immer uneingeschränkt Vorrang vor der Ersatzprüfung. Unerfüllte Kriterien lösen dann eine Warnung aus, blockieren aber nie den Ablauf.
+
+## Verwandte Themen [#related]
+
+- [Kanonische Zustände](/docs/concepts/canonical-states): Die Makrozustände, die dieser Artikel ergänzt
+- [Qualitätsmodell](/docs/reference/quality-model): DoD-Anforderungen pro Stufe und Ermittlung der Risikostufe
+- Das vollständige Schema und ausgearbeitete Beispiele findest du unter `.pair/knowledge/guidelines/collaboration/project-management-tool/definition-of-ready-and-done.md` in deiner installierten Wissensbasis.
+
+**Weiter:** [Code-Host und PM-Tool](/docs/concepts/code-host) – wenn Karten und Pull Requests in verschiedenen Tools liegen.

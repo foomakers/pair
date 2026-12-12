@@ -1,0 +1,149 @@
+---
+title: Azure DevOps
+description: Konfiguriere pair für die Verwaltung von Arbeitselementen mit Azure DevOps Boards. Erfahre mehr über die Einrichtung, das Zuordnungsmodell, die Statuszuordnung und den ersten Durchlauf.
+---
+
+## Warum es in diesem Leitfaden hauptsächlich um Begriffe geht [#why-this-guide-is-mostly-about-vocabulary]
+
+Azure DevOps ist das zweite Tool, bei dem keine `code-host`-Deklaration erforderlich ist. Boards und Repos gehören zum selben Produkt, sodass sich Backlog und Pull Request am selben Ort befinden. Die mit [ADR-018](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-018-code-host-optional-wow-override.md) eingeführte optionale Trennung erfordert hier keinerlei Konfiguration. Lässt du das Feld weg, ist das PM-Tool zugleich der Code-Host (die Routing-Regel findest du unter [Code-Host und PM-Tool im Vergleich](/docs/concepts/code-host)).
+
+Die Schwierigkeit liegt hier an anderer Stelle. Deshalb enthält diese Seite einen Abschnitt zur Statuszuordnung, den der GitHub-Leitfaden nicht benötigt. Die Skills von pair arbeiten mit fünf kanonischen Makrostatus (`Draft`, `Ready`, `In Progress`, `Review`, `Done`). Dank dieses internen Vokabulars muss ein Skill nie die Spaltennamen deines Boards kennen.
+
+Azure Boards verwendet ein anderes Vokabular. In einem Scrum-Prozess lautet die reguläre Statusfolge `New` / `Approved` / `Committed` / `Done` (bei Agile ist es `New` / `Active` / `Resolved` / `Closed`. Beide enthalten außerdem `Removed`, das außerhalb dieser Abfolge liegt, siehe Statuszuordnung). Keiner dieser Status ist für das Review vorgesehen. Die folgende Zuordnung setzt voraus, dass ein solcher Status hinzugefügt wurde. Wie das geht, erfährst du im Hinweis unter der Tabelle.
+
+Die naheliegende Lösung, jedem Skill die Begriffe von Azure beizubringen, müsste für jeden Skill wiederholt und für jeden benutzerdefinierten Prozess neu umgesetzt werden.
+
+Deshalb deklarierst du die Zuordnung **ein einziges Mal** in deiner Adoptionsdatei. Die Skills lesen und schreiben den Board-Status ausschließlich über diese Zuordnung. Dasselbe Prinzip gilt für die Arbeitselementtypen. Die Hierarchie Initiative → Epic → Story → Task von pair wird explizit der Azure-Hierarchie Epic → Feature → PBI → Task zugeordnet. So kannst du einen Agile-Prozess (User Story anstelle von Product Backlog Item) oder einen benutzerdefinierten Prozess verwenden, indem du eine Tabelle überschreibst, ohne pair selbst ändern zu müssen.
+
+Eine Konsequenz des Azure-Modells ist die **implizite** Board-Zugehörigkeit. Ein Arbeitselement gehört ab dem Zeitpunkt seiner Erstellung zu seinem Teamprojekt. Ein gesonderter Schritt zum Hinzufügen zum Board entfällt also.
+
+Ob dein Team das Arbeitselement tatsächlich *sieht*, entscheidet der **Bereichspfad**. Liegt der Bereich eines Arbeitselements außerhalb der für das Board deines Teams konfigurierten Bereiche, wird es erstellt und zugewiesen, bleibt aber unsichtbar. Deshalb übergibt pair bei jeder Erstellung `--area`, anstatt den Projektstandard zu übernehmen (gemäß dem Entscheidungsprotokoll [pm-adapter-visibility-contract](https://github.com/foomakers/pair/blob/main/.pair/adoption/decision-log/2026-07-31-pm-adapter-visibility-contract.md) muss auch ein Adapter mit impliziter Zugehörigkeit das Feld benennen, das die Leseansicht bestimmt).
+
+## Konfiguration [#configuration]
+
+Füge die folgenden Zeilen zu `.pair/adoption/tech/way-of-working.md` hinzu:
+
+```markdown
+- Azure DevOps is adopted for project management.
+  Organization: <org>. Project: <project>.
+  Team: <team>. Area path: <area-path>.
+  See `.pair/knowledge/guidelines/collaboration/project-management-tool/azure-devops-implementation.md` for usage.
+```
+
+Aus `Team` und `Area path` ergibt sich der Wert, der bei jeder Erstellung eines Arbeitselements als `--area` übergeben wird. Lässt du diese Angaben weg, landen die Elemente außerhalb der für das Board deines Teams konfigurierten Bereichspfade. Sie werden erstellt und zugewiesen, fehlen aber auf dem Board, das du tatsächlich verwendest.
+
+### Voraussetzungen [#prerequisites]
+
+- Azure DevOps-Organisation und -Projekt (`https://dev.azure.com/<org>/<project>`)
+- Azure CLI (`az`) mit installierter Erweiterung `azure-devops`
+- Authentifizierte Sitzung (`az login` oder ein PAT über `az devops login`)
+
+```bash
+az extension add --name azure-devops
+az devops configure --defaults organization=https://dev.azure.com/<org> project=<project>
+```
+
+Die KI-Assistenten von pair arbeiten bei Arbeitselementen mit `az boards` und bei Pull Requests mit `az repos`. Fehlt die CLI oder ist sie nicht authentifiziert, halten die Skills an und verweisen dich auf die Einrichtungsschritte. Sie führen niemals eigenständig eine Installation oder Anmeldung durch.
+
+## Zuordnungsmodell [#mapping-model]
+
+pair ordnet seine Arbeitshierarchie den Arbeitselementtypen von Azure Boards zu (hier für den Scrum-Prozess dargestellt. Agile verwendet User Story anstelle von PBI):
+
+```text
+pair                    Azure Boards
+────                    ────────────
+Initiative          →   Epic
+Epic                →   Feature
+User Story          →   Product Backlog Item
+Task                →   Task
+```
+
+### Funktionsweise [#how-it-works]
+
+- **Initiativen** sind Epics auf der Backlog-Ebene Epics
+- **Epics** sind Features, die ihrer Initiative untergeordnet sind
+- **User Stories** sind Product Backlog Items, die ihrem Feature untergeordnet sind
+- **Tasks** sind Arbeitselemente vom Typ Task, die auf dem Sprint-Taskboard unter der Story eingeordnet sind
+- Die **Hierarchie** verwendet native Über- und Unterordnungsbeziehungen (`az boards work-item relation add`)
+- Du verwendest einen benutzerdefinierten Prozess mit umbenannten Typen? Überschreibe die Zuordnungstabelle in `way-of-working.md`
+
+### Statuszuordnung [#state-mapping]
+
+Die Status von Azure Boards stimmen selten mit den kanonischen Status von pair überein (`Draft`, `Ready`, `In Progress`, `Review`, `Done`). Deklariere die Zuordnung einmal in `way-of-working.md`:
+
+```markdown
+## State Mapping
+
+| Board State | Macrostate  |
+| ------------ | ----------- |
+| New          | Draft       |
+| Approved     | Ready       |
+| Committed    | In Progress |
+| In Review    | Review      |
+| Done         | Done        |
+```
+
+Die Skills lesen und schreiben Board-Status ausschließlich über diese Zuordnung. Zusätzliche Status können ohne Zuordnung bleiben, da pair sie ignoriert. Board-Spalten werden grundsätzlich nicht in die Zuordnung aufgenommen.
+
+`Removed` (sowohl im Scrum- als auch im Agile-Prozess standardmäßig enthalten) ist ein Beispiel für einen Status, der bewusst in der Tabelle fehlt. Die fünf Makrostatus von pair dienen den Skills als Entscheidungsgrundlage. Ein entferntes Element erfordert von keinem Skill eine Aktion. Deshalb gibt es keinen sechsten Makrostatus, dem es zugeordnet werden könnte (siehe [canonical-states.md](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/project-management-tool/canonical-states.md)). Ein Element mit dem Status `Removed` wird beim Lesen als nicht zugeordnet erkannt und ignoriert, damit es nicht fälschlicherweise als `Done` gilt. Auch die Backlog-Abfragen in diesem Leitfaden schließen es aus (`AND [System.State] <> 'Removed'`).
+
+Das obige Beispiel setzt einen Scrum-Prozess voraus, dem über einen geerbten Prozess der **Status** `In Review` hinzugefügt wurde. Das entspricht Variante (a) in Beispiel 5 von [canonical-states.md](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/project-management-tool/canonical-states.md).
+
+Kein Azure-Standardprozess enthält einen solchen Status, und eine Board-*Spalte* kann ihn nicht ersetzen. `System.BoardColumn` kennzeichnet lediglich eine visuelle Gruppierung innerhalb eines vorhandenen Status und lässt sich mit `az boards work-item update --state` nicht als Ziel angeben.
+
+Wenn du lieber keinen Status hinzufügen möchtest, wähle Variante (b) und ordne `Review` einem vorhandenen Status wie `Committed` zu. Ordne `Review` in jedem Fall nur einem Status zu, der in deinem Prozess tatsächlich definiert ist. Azure lehnt Schreibvorgänge für nicht definierte Status ab.
+
+### Statusübergänge [#status-transitions]
+
+| Aktion in pair | Auswirkung in Azure Boards |
+|------------|--------------------|
+| Eine Story verfeinern | PBI-Status → „Approved“ (Ready zugeordnet) |
+| Mit der Implementierung einer Story beginnen | PBI-Status → „Committed“ (In Progress zugeordnet) |
+| PR erstellen | PR über `--work-items` verknüpft, PBI → dem Makrostatus Review zugeordneter Status |
+| PR mergen | `--transition-work-items` versetzt das PBI in den dem Makrostatus Done zugeordneten Status |
+| Alle Stories eines Features erledigt | Übergeordnetes Feature auf Done gesetzt |
+
+**Zuweisung und Verknüpfung.** Die Kartenzuweisung beim Start (`assign-card`) ist nur für GitHub implementiert. Bei Azure Boards gibt sie eine Warnung zurück und der Durchlauf wird fortgesetzt. Weise das Arbeitselement daher selbst zu. Pull Requests in Azure Repos haben kein Feld für die zuständige Person. Die Zuweisung erfolgt am verknüpften Arbeitselement. Die native Verknüpfung wird wie oben beschrieben über `--work-items` hergestellt. `/pair-capability-publish-pr` bestätigt sie durch einen Vergleich der Arbeitselement-IDs. Bei GitHub als Code-Host verknüpft eine bereits konfigurierte Integration zwischen Azure Boards und GitHub einen PR, dessen Beschreibung `AB#<work-item-id>` enthält. pair meldet `native-linked` nur dann, wenn der PR unter den Entwicklungsverknüpfungen des Arbeitselements erscheint. Andernfalls behält pair `Refs:` bei und meldet `fallback`.
+
+### Priorität und Felder [#priority-and-fields]
+
+| Funktion von Azure Boards | Verwendung durch pair |
+|---------------------|-----------|
+| Prioritätsfeld (1–4) | Zuordnung P0/P1/P2 → 1/2/3 |
+| Aufwand / Story Points | Schätzung |
+| Iterationspfad | Sprint-Nachverfolgung |
+| Tags | Kennzeichnung der Arbeitselementtypen, `blocked` |
+
+## Beispiel für den ersten Durchlauf [#first-run-example]
+
+Führe nach der Konfiguration von `way-of-working.md` einen Prozess-Skill aus:
+
+```bash
+/pair-process-plan-stories #42    # break feature #42 into stories
+```
+
+**Erwartete Ausgabe:**
+
+```text
+STORIES CREATED:
+├── PBI 101: As a user, I want to sign up so that I can access the platform
+├── PBI 102: As a user, I want to log in so that I can see my dashboard
+├── PBI 103: As a user, I want to reset my password so that I can recover access
+└── Feature 42: 3 stories created, all in "New"
+```
+
+pair erstellt Product Backlog Items als untergeordnete Elemente des Features, legt die Priorität fest und platziert sie auf deinem Board.
+
+### Einrichtung überprüfen [#verifying-the-setup]
+
+1. Öffne Boards → Backlogs → Backlogelemente
+2. Prüfe, ob neue PBIs im Status erscheinen, der Draft zugeordnet ist („New“)
+3. Bei jedem PBI sollte das übergeordnete Feature angezeigt werden
+4. Priorität und Tags sollten mit der Konfiguration von pair übereinstimmen
+
+## Weiterführende Informationen [#related]
+
+- [Überblick über PM-Tools](/docs/pm-tools): das richtige Tool auswählen
+- [Dateisystem](/docs/pm-tools/filesystem): Alternative ohne Abhängigkeit von einem PM-Tool (Backlog in deinem Repository, `code-host` wird weiterhin deklariert)
+- [GitHub Projects](/docs/pm-tools/github-projects): in GitHub integrierte Option
+- [Linear](/docs/pm-tools/linear): Option mit einem dedizierten PM-Tool

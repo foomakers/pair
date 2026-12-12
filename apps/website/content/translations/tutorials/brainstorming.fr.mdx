@@ -1,0 +1,55 @@
+---
+title: Brainstorming
+description: Transformez une idée brute en un backlog d’epics et de stories au statut Draft avec /pair-process-brainstorm, étape par étape, à l’aide d’un exemple détaillé.
+---
+
+**Objectif :** passer d’une phrase (« permettre aux clients de suspendre un abonnement ») à une arborescence d’epics et de stories au statut Draft dans votre outil de gestion de projet. Comptez environ 20 minutes. Il s’agit de la première étape du [workflow d’analyse et d’affinage](/docs/process-lifecycle/refinement-workflow).
+
+## Prérequis [#prerequisites]
+
+- pair installé et initialisé ([Démarrage rapide](/docs/getting-started/quickstart))
+- un outil de gestion de projet configuré ([Outils de gestion de projet](/docs/pm-tools))
+- un PRD dans `.pair/adoption/product/` (la compétence de brainstorming le lit sans jamais le modifier)
+
+## 1. Démarrer la session [#1-start-the-session]
+
+```text
+/pair-process-brainstorm let customers pause a subscription
+```
+
+La compétence examine d’abord votre PRD, vos fichiers d’adoption et votre backlog existant afin de vous demander uniquement les informations qu’elle ne peut pas y trouver.
+
+**Dans votre assistant :** utilisez la commande ci-dessus. Le brainstorming est interactif et ne propose aucun mode sans surveillance.
+
+## 2. Répondre aux questions de l’entretien [#2-answer-the-interview]
+
+`/pair-capability-grill` pose **une seule question à la fois**, accompagnée d’une recommandation. Acceptez-la ou donnez une autre réponse.
+
+```text
+Q3. Does a paused subscription keep its renewal date?
+Recommendation: no, the period is extended by the pause length.
+> yes, keep the date, we bill on pause end
+```
+
+Les termes dont vous précisez le sens (ici, « suspendre ») sont consignés dans la carte des contextes du domaine.
+
+## 3. Examiner le tri [#3-review-the-triage]
+
+La compétence de brainstorming propose une arborescence. Chaque élément proposé est comparé au backlog et marqué **EXTEND #ID** (intégrer à une carte existante) ou **CREATE**.
+
+```text
+Epic: Subscription pause           CREATE
+  Story: Pause from account page   CREATE
+  Story: Resume automatically      CREATE
+  Story: Email on pause            EXTEND #88
+```
+
+Modifiez la proposition jusqu’à ce qu’elle corresponde à votre intention. À ce stade, rien n’a encore été écrit.
+
+## 4. Confirmer [#4-confirm]
+
+Après votre confirmation, les cartes sont créées au statut **Draft** dans l’outil de gestion de projet. Le PRD reste intact.
+
+## Résultat obtenu [#what-you-have]
+
+Un epic et ses stories, tous au statut Draft. Étape suivante : l’[affinage](/docs/tutorials/refinement) permet de faire passer une story au statut Ready. Pour en savoir plus : [Workflow d’analyse et d’affinage](/docs/process-lifecycle/refinement-workflow).

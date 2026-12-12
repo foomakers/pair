@@ -1,0 +1,42 @@
+---
+title: Livrer automatiquement plusieurs cartes
+description: Exécutez un workflow de livraison sur une epic.
+---
+
+## Étapes [#steps]
+
+Exécutez `pair-cli run delivery --root <epic> --parallel 3` depuis la copie de travail du projet ou demandez à votre assistant de lancer `/pair-workflow-run delivery --root <epic>`. La compétence exécute la même commande `pair-cli` et en indique le résultat.
+
+Pour désigner directement les cartes, passez une liste et une configuration :
+
+```sh
+pair-cli run delivery --card 101,102,103 --parallel 3 --config codex-medium
+```
+
+Si la carte 102 dépend de la 101, le traitement par lot met la 102 en file d’attente dès que la fusion de la 101 est confirmée et que les autres
+prérequis sont satisfaits. La limite de parallélisme plafonne le nombre de travaux actifs. Une carte en pause ou
+en attente laisse une place à une autre carte admissible. Le traitement par lot
+vérifie les prérequis externes en suspens à l’intervalle de vérification des points de contrôle
+(`PAIR_CHECKPOINT_POLL_SECONDS`, 30 par défaut) et actualise les informations sur les dépendances lorsqu’il
+détecte une clôture.
+
+Si une boucle de revue se met en pause après avoir atteint sa limite, accordez un cycle supplémentaire depuis un autre terminal :
+
+```sh
+pair-cli run delivery --card 101 --run-id delivery-101 --more-rounds 1
+```
+
+Le traitement en cours détecte le changement du point de contrôle et reprend la carte 101. Utilisez
+`--verbose` pour afficher les paramètres effectifs et les diagnostics détaillés.
+
+## Vérification [#verify]
+
+Le workflow sélectionne les cartes admissibles et traite en parallèle les cartes indépendantes. Une carte dépendante attend la fusion de ses prérequis. Si un prérequis nécessite une approbation, le récapitulatif le nomme et explique comment reprendre. Relancez la même commande sans `--restart` pour reprendre les cartes en pause et en attente.
+
+Ajoutez `--filter <label>` pour limiter la sélection aux cartes portant cette étiquette.
+
+Sans `--card`, `--root` ni `--filter`, la CLI affiche un aperçu de la sélection et demande confirmation. Sans terminal, elle affiche la sélection et ne lance rien.
+
+Consultez la [référence de la CLI](/docs/reference/cli/commands#run) pour les exécutions en pause ou interrompues et la
+[référence de configuration](/docs/reference/configuration#named-yaml-workflow-configurations)
+pour un exemple complet de configuration.

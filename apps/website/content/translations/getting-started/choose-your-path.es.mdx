@@ -1,0 +1,22 @@
+---
+title: Trabajo individual, en equipo o en una organización
+description: Qué cambia en pair cuando trabajas por tu cuenta, diriges un equipo o implementas pair en toda una organización y cómo continuar en cada caso.
+---
+
+La [guía de inicio rápido](/docs/getting-started/quickstart) es igual para todos. Lo que cambia es quién registra las decisiones y de dónde proviene la base de conocimientos.
+
+## Trabajo individual [#solo]
+
+Solo tú lees `.pair/adoption/`, así que el proceso es sencillo. Inicia cada sesión con `/pair-next`, omite las ceremonias (sin planificación de sprints ni reuniones diarias) y ejecuta directamente las habilidades, `/pair-process-implement` para iniciar una historia y `/pair-process-review` para revisar tu propia PR. Cambia cualquier decisión cuando quieras editando el archivo de adopción. Continúa con el tutorial [Tu primer proyecto](/docs/tutorials/first-project) (30 minutos) o con [Cómo adoptar pair en un proyecto existente](/docs/tutorials/existing-project) si ya tienes código.
+
+## Equipo [#team]
+
+Un repositorio, varios asistentes y un único conjunto de decisiones. La configuración inicial ([guiada o rápida](/docs/getting-started/bootstrap-quick-mode)) registra las decisiones y tú haces un commit de `.pair/adoption/`. Cada integrante que descarga los cambios obtiene la misma arquitectura, pila tecnológica y forma de trabajo, independientemente de la herramienta que use, porque todos los archivos de enlace (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`) apuntan al mismo directorio `.pair/`. Encontrarás instrucciones prácticas para configurar el comportamiento del equipo (estados de las tarjetas, controles de calidad y obligatoriedad de las revisiones) en [Personaliza la base de conocimientos para tu equipo](/docs/guides/customize-for-your-team). Continúa con el tutorial [Configuración del equipo](/docs/tutorials/team-setup) (45 minutos). Los nuevos integrantes pueden consultar [Únete a un proyecto que ya usa pair](/docs/guides/join-a-pair-project).
+
+## Organización [#organization]
+
+Varios equipos deben partir de los mismos estándares. Gestiona tu propia base de conocimientos. Crea la estructura de un repositorio con `pair-cli scaffold-kb`, redacta allí las directrices y habilidades, publica versiones con el script de lanzamiento generado y haz que cada proyecto la instale con `pair-cli install --source <git-url>#<tag>`. Los equipos personalizan la configuración mediante sus propios archivos de adopción y reciben tus estándares con cada versión. La guía [Gestiona y publica una base de conocimientos](/docs/guides/external-kb) cubre todo el proceso. El tutorial [Adopción empresarial](/docs/tutorials/enterprise-adoption) (60 minutos) explica paso a paso la gobernanza y la incorporación del primer equipo.
+
+Sea cual sea la ruta, después seguirás el mismo flujo: el [ciclo de vida del proceso](/docs/process-lifecycle).
+
+**Siguiente paso:** [Verifica tu configuración](/docs/getting-started/verify).

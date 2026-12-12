@@ -1,0 +1,91 @@
+---
+title: "v0.5 → v0.6: destinazioni dei controlli e workflow YAML"
+description: Prompt di migrazione per la colonna Target del registro dei controlli personalizzati, gli script di controllo per destinazione, la tabella facoltativa Gate Targets e le impostazioni dismesse del ciclo di consegna.
+---
+
+Questa guida descrive il passaggio dalla v0.5 alla v0.6. I controlli sono raggruppati per **destinazione** e i workflow YAML sostituiscono il vecchio ciclo di consegna.
+
+## Installare la versione di anteprima v0.6 [#install-the-v06-preview]
+
+Scarica il pacchetto della CLI e l’archivio ZIP della base di conoscenza dalla [versione di anteprima v0.6 su GitHub Releases](https://github.com/foomakers/pair/releases/tag/v0.6.0-pre.3). Estrai il pacchetto della CLI. Dalla directory del progetto, esegui il file `pair-cli` estratto usando come origine l’archivio ZIP della base di conoscenza della stessa versione:
+
+```bash
+/path/to/pair-cli-manual-0.6.0-pre.3/pair-cli update --offline --source /path/to/knowledge-base-0.6.0-pre.3.zip
+```
+
+Per un nuovo progetto usa `install` al posto di `update`. Verifica la versione con `--version` sullo stesso eseguibile.
+
+`update` conserva i file di adozione. Se il progetto non ha ancora workflow YAML, copia quelli che intendi usare da `.pair/adoption/tech/workflows/` nell’archivio ZIP della base di conoscenza nello stesso percorso del progetto. Copia da `.pair/adoption/tech/configurations/` le eventuali configurazioni mancanti necessarie a quei workflow, poi verifica ciascun workflow con `pair-cli workflow validate <name-or-file>` usando l’eseguibile della v0.6.
+
+## Cosa cambia [#changed]
+
+### Destinazioni dei controlli [#gate-targets]
+
+- Al registro dei controlli personalizzati (`.pair/adoption/tech/way-of-working.md`) si aggiunge la colonna **Target** con i valori `increment` (un’attività o un commit), `pr`, `review`, `release`. Una cella vuota indica tutte le destinazioni. Un registro senza questa colonna funziona come prima.
+- Le skill passano una destinazione a `/pair-capability-verify-quality`. `/pair-process-implement` usa `increment`, `/pair-capability-publish-pr` usa `pr` e `/pair-process-review` usa `review`. Il registro definisce quali comandi vengono eseguiti per ogni destinazione.
+- La tabella facoltativa `### Gate Targets` (`Skill | Targets`) sostituisce le destinazioni di una skill. Se avvii la skill manualmente, mantiene la destinazione predefinita.
+- Se un hook locale (husky) esegue già un controllo, evita di inserirlo nelle righe del registro relative allo stesso momento. Mantieni i controlli leggeri nell’hook e rimuovili dal registro.
+
+### I workflow YAML sostituiscono il ciclo di consegna [#delivery-cycle-replaced-by-yaml-workflows]
+
+- Senza il nome di un workflow, `pair-cli run --card <id>` non gestisce più un ciclo di consegna. Esegui `pair-cli run <workflow> --card <id>` (ad esempio con `delivery`) oppure imposta `defaultWorkflow` in `pair.config.json`. In assenza di un valore predefinito viene scelto il primo workflow della mappatura il cui selettore accetta la scheda. I workflow inclusi si trovano in `.pair/adoption/tech/workflows/`. Vedi [Workflow inclusi](/docs/process-lifecycle/shipped-workflows).
+- I flag `--preset`, `--until`, `--prepare`, `--merge`, `--rounds`, `--pr`, `--card-tags`, `--profile`, `--workflow-config`, `--eligibility-filter`, `--approve-ineligible` e `--run-snapshot` sono stati rimossi. Se ne specifichi uno, un messaggio indica cosa usare al suo posto.
+- La voce `workflowProfiles` in `pair.config.json` non viene più letta. Il motore, il modello e il livello di impegno per ogni passaggio provengono da un file di configurazione (`.pair/adoption/tech/configurations/`). Per selezionarlo si applica questo ordine di priorità: `--config`, la prima etichetta della scheda che trova corrispondenza in `tiers`, `workflows.<workflow>.configuration` e infine `workflows.default.configuration`. Il prompt non interviene su `pair.config.json`, quindi sposta manualmente la mappatura (`"workflowProfiles": { "default": {...} }` → `"workflows": { "default": { "configuration": {...} } }`). Vedi [Configurazione](/docs/reference/configuration).
+- Le sezioni `## Autonomy`, `## Eligibility`, `## Auto-Advance` e `## Telemetry` in `.pair/adoption/tech/automation.md` non vengono più lette. Vengono eseguiti i passaggi del workflow. Per selezionare le schede si usa `select` del workflow oppure `--filter`. Per la telemetria si usa `--telemetry` oppure `telemetry: true` nel file di configurazione.
+
+I [prompt per i provider di revisione](/docs/guides/customize-for-your-team#map-review-inputs-and-results) sono facoltativi. Le associazioni dirette esistenti compatibili non richiedono modifiche.
+
+## Prompt [#prompt]
+
+Copia e incolla questo prompt in un qualsiasi agente di programmazione basato sull’IA con accesso in scrittura al progetto. Modifica solo `.pair/adoption/` e `.pair/working/`, mai `.pair/knowledge/`, i file delle skill o il codice dell’applicazione. Puoi rieseguirlo senza rischi.
+
+```text
+You are migrating this project's `.pair/` structure to pair v0.6 (gate targets,
+YAML workflows). Work only inside `.pair/adoption/`. Perform each step only if
+not already done, and report what you skipped.
+
+1. In `.pair/adoption/tech/way-of-working.md`, find the Custom Gate Registry
+   table. If it has no `Target` column, add one after `Scope Key`.
+2. For each row set Target: quick, incremental checks (types, unit tests, lint
+   of the changed code) -> `increment`; the full pre-merge gate -> `pr`; what a
+   reviewer needs -> `review` (may equal `pr`); slow suites (smoke, E2E) ->
+   `release`. A row that serves several moments lists them, comma-separated.
+   Use a single row per command: do not duplicate commands in the same target.
+3. Where the project has a script that runs only what changed (turbo
+   `--filter=[HEAD]`, nx affected, a diff-based test run), use it for
+   `increment` so cache and differential runs apply.
+4. If a git hook (husky or similar) already runs a check, do not repeat it in a
+   registry row of the same moment: keep lean checks in the hook, leave them
+   out of the registry rows.
+5. In a workflow under `.pair/adoption/tech/workflows/`, declare `gates:` on the
+   step they validate (entries: a registry key, `target:<name>` or
+   `command:<shell line>`): the host runs them after the step ends `ok`, each
+   under a timeout (`PAIR_GATE_TIMEOUT_MS`, default 10 min), and a red one fails
+   the step. `with.gates` is gone from `implement`: move it to `gates:`. A skill
+   called by hand takes `$gates: none` to run no gate.
+6. Optional: add a `### Gate Targets` table (`Skill | Targets`) only to change
+   a skill's default target for this project.
+7. In `.pair/adoption/tech/automation.md`, if present, delete the sections
+   `## Autonomy`, `## Eligibility`, `## Auto-Advance` and `## Telemetry`. Before
+   deleting `## Telemetry`, if it says `enabled: true`, add `telemetry: true` to
+   each configuration file the project keeps under
+   `.pair/adoption/tech/configurations/` (skip when there is none or it is
+   already set). Leave every other section unchanged.
+8. Report whether the project root `pair.config.json` contains
+   `workflowProfiles`; do not edit it, the user moves it by hand.
+```
+
+## Verifica [#verify]
+
+- [ ] Il registro contiene una colonna `Target` e ogni riga ha un valore (oppure la cella è stata lasciata vuota intenzionalmente)
+- [ ] Nessun controllo viene eseguito nello stesso momento sia da un hook Git sia da una riga relativa a una destinazione
+- [ ] I controlli delle righe `increment` sono incrementali o usano la cache
+- [ ] Nessun passaggio dei workflow imposta ancora `with.gates` su `implement`
+- [ ] `.pair/adoption/tech/automation.md` non contiene sezioni `## Autonomy`, `## Eligibility`, `## Auto-Advance` o `## Telemetry`
+- [ ] `pair.config.json` non contiene `workflowProfiles` e `pair-cli run delivery --card <id> --dry-run` mostra la configurazione prevista
+- [ ] Rieseguire il prompt non produce altre modifiche
+
+## Risorse correlate [#related]
+
+- [Indice delle migrazioni](/docs/migrations)
+- [Novità](/docs/whats-new)

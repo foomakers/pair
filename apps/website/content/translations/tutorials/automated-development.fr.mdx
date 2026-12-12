@@ -1,0 +1,34 @@
+---
+title: Développement automatisé
+description: Livrez les cartes sélectionnées à l’aide d’un workflow.
+---
+
+Configurez un moteur et un workflow de livraison, puis exécutez :
+
+```bash
+pair-cli run delivery --root 641 --parallel 3
+```
+
+Le workflow sélectionne les cartes admissibles, traite les cartes indépendantes en parallèle et attend la fusion des prérequis. L’étape d’approbation met la carte concernée en attente. Le récapitulatif indique les cartes qui en dépendent et la commande de reprise. Dans votre assistant, utilisez `/pair-workflow-run delivery --root 641`. Si vous ne précisez aucune sélection, la CLI affiche un aperçu des cartes et demande confirmation avant le lancement. Sans terminal, elle ne lance rien.
+
+Consultez [Livrer plusieurs cartes](/docs/guides/deliver-many-cards) et [Configuration des workflows](/docs/reference/configuration).
+
+## Choisir le workflow et sa configuration [#choose-the-workflow-and-its-configuration]
+
+- **Choix du workflow** : indiquez son nom (`pair-cli run delivery ...`) ou définissez `defaultWorkflow` dans `pair.config.json` pour l’exécuter sans préciser de nom. Les fichiers de workflow se trouvent dans `.pair/adoption/tech/workflows/*.yaml` ([Créer un workflow](/docs/guides/create-workflow)).
+- **Moteur, modèle et niveau d’effort par étape** : sélectionnez une configuration de workflow avec `--config <name>` ou associez les étiquettes des cartes à une configuration sous `workflows.<name>.tiers` dans `pair.config.json` ([Configurations de workflow](/docs/reference/configuration#workflow-configurations-workflows)).
+- **Choix des cartes** : `--root`, `--card` ou `--filter <label>` permettent de les sélectionner. `--parallel` traite les cartes indépendantes simultanément.
+- **Points d’arrêt** : les étapes du workflow les déterminent. La règle `escalate` d’une étape suspend l’exécution dans l’attente d’une intervention humaine et affiche la commande de reprise ([Workflows de livraison et workflows complets](/docs/process-lifecycle/shipped-workflows)).
+- **Coût de l’exécution** : ajoutez `--telemetry` pour enregistrer la durée et le nombre de tokens par étape. `/pair-capability-analyze-workflow-runs` permet de consulter ces données.
+
+## Sécurité : portée et limites des protections [#safety-what-this-does-and-does-not-protect-you-from]
+
+Le workflow `delivery` fourni impose les règles suivantes :
+
+- **Évaluation indépendante** : c’est l’étape de revue, et non l’agent chargé de l’implémentation, qui détermine si une correction est nécessaire. Les contrôles de validation de la PR s’exécutent après l’implémentation et après chaque correction.
+- **Révisions de tête verrouillées** : la fusion n’a lieu que si les révisions de tête examinée, validée par les contrôles et approuvée correspondent toutes à la révision de tête de la PR. Si celle-ci a changé, la fusion échoue.
+- **Approbation humaine** : l’étape d’approbation reste en attente jusqu’à ce qu’un utilisateur autorisé approuve cette révision de tête de la PR avec `--approve`, une revue native de la PR ou un commentaire sur la carte.
+- **Exécutions limitées** : la boucle de revue s’arrête après trois cycles et tout résultat autre qu’un succès arrête ou met en attente le traitement de la carte, sauf si le workflow indique `continue`. Un superviseur peut relancer le traitement ou le mettre en attente. Il ne peut jamais approuver, fusionner ni ignorer la revue, les contrôles ou l’approbation.
+- **Confirmation de la sélection** : la CLI demande confirmation avant de lancer une sélection dont le périmètre n’a pas été précisé. Les étapes confiées aux agents dans les workflows YAML s’exécutent avec les permissions du moteur prévues pour le mode sans surveillance.
+
+Le workflow ne peut évaluer les intentions produit au-delà des informations fournies par la carte, la revue et vos contrôles. Vous pouvez omettre l’étape d’approbation dans un workflow que vous écrivez. Dans ce cas, `pair-cli workflow validate <name-or-file>` signale que la fusion s’effectue sans approbation, mais ne la bloque pas.

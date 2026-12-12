@@ -1,0 +1,167 @@
+---
+title: Katalog der Richtlinien und Anleitungen
+description: Vollständiges Verzeichnis aller Richtlinien der pair-Wissensdatenbank (9 Kategorien) und der 9 aufeinander aufbauenden Anleitungen.
+---
+
+Die pair-Wissensdatenbank enthält Richtlinien mit klaren Empfehlungen in 9 Kategorien sowie 9 aufeinander aufbauende Anleitungen für den gesamten KI-gestützten Entwicklungszyklus. Die Richtlinien findest du unter `.pair/knowledge/guidelines/`, die Anleitungen unter `.pair/knowledge/how-to/`.
+
+> **Zuletzt aktualisiert:** 2026-08-20. Quelle: `packages/knowledge-hub/dataset/.pair/knowledge/`
+
+## Schritt-für-Schritt-Anleitungen [#how-to-guides]
+
+9 aufeinander aufbauende Anleitungen führen dich durch den gesamten Entwicklungsprozess, von den Produktanforderungen bis zum Code-Review. Du kannst jede Anleitung manuell durchgehen oder als Skill aufrufen (empfohlen). Unter [Prozessablauf](/docs/process-lifecycle) findest du alle Schritte im Detail.
+
+| Nr. | Anleitung | Tags | Skill (empfohlen) |
+| --- | --- | --- | --- |
+| 01 | **PRD erstellen** | prd, requirements, planning | `/pair-process-specify-prd` |
+| 02 | **Bootstrap-Checkliste abarbeiten** | bootstrap, setup, onboarding, subdomain, bounded-context, domain-model | `/pair-process-bootstrap` |
+| 03 | **Initiativen erstellen und priorisieren** | initiative, roadmap, P0/P1/P2, subdomain | `/pair-process-plan-initiatives` |
+| 06 | **Epics aufteilen** | epic, breakdown, 2-4 sprints, subdomain | `/pair-process-plan-epics` |
+| 07 | **User Storys aufteilen** | story, vertical slicing, INVEST | `/pair-process-plan-stories` |
+| 08 | **Eine User Story verfeinern** | refine, Given-When-Then, technical analysis | `/pair-process-refine-story` |
+| 09 | **Aufgaben erstellen** | task, breakdown, dependency mapping, bounded-context | `/pair-process-plan-tasks` |
+| 10 | **Eine Aufgabe umsetzen** | implement, TDD, code | `/pair-process-implement` |
+| 11 | **Code-Review durchführen** | review, quality gates, ADR | `/pair-process-review` |
+
+Die Nummerierung folgt der ursprünglichen Reihenfolge. Die eigenständigen Anleitungen 04 und 05 (Definition von Subdomains und Bounded Contexts) entfielen, als `map-subdomains`/`map-contexts` von Prozess-Skills zu Fähigkeiten umklassifiziert wurden (D24, [#246](https://github.com/foomakers/pair/issues/246)). Die Domänenmodellierung wird jetzt direkt an den oben gekennzeichneten Stellen in 02/03/06/09 aufgerufen und ist auf den jeweiligen Aufrufkontext beschränkt. Die [Aufrufmatrix](https://github.com/foomakers/pair/blob/main/.pair/knowledge/skills-guide.md#callers-matrix-scoped-capabilities) zeigt genau, welcher Schritt welche Fähigkeit aufruft.
+
+### Ablauf der Anleitungen [#how-to-flow]
+
+```text
+01 PRD → 02 Bootstrap → 03 Initiatives → 06 Epics → 07 Stories → 08 Refine → 09 Tasks → 10 Implement → 11 Review
+```
+
+## Kategorien der Richtlinien [#guideline-categories]
+
+9 Kategorien decken alle Aspekte der Softwareentwicklung ab. Jede Kategorie enthält mehrere thematisch geordnete Richtliniendateien.
+
+### Architektur [#architecture]
+
+Muster, Entscheidungen und Rahmenbedingungen für den Systementwurf.
+
+| Thema | Inhalte |
+| --- | --- |
+| **Architekturmuster** | Clean Architecture, hexagonale Architektur, CQRS, Event Sourcing, Schichtenarchitektur, CRUD, Transaction Script |
+| **Entscheidungsverfahren** | ADR-Prozess, Nachverfolgung von Entscheidungen |
+| **Entwurfsmuster** | DDD-Muster, Bounded Contexts, Aggregate, laufende Pflege der Context Map im Prozess, [ausgewogene Kopplung](/docs/reference/coupling-model) |
+| **Deployment-Architekturen** | Diensttopologien, Skalierungsmuster |
+| **LLM-Integration** | Integrationsmuster für KI und LLMs |
+| **Projektrahmen** | Budget, Zeitplan, Compliance-Vorgaben |
+
+### Codegestaltung [#code-design]
+
+Codestruktur, Prinzipien und Qualitätsstandards.
+
+| Thema | Inhalte |
+| --- | --- |
+| **Codestruktur** | Dateistruktur, Modulgrenzen, Namenskonventionen |
+| **Entwurfsprinzipien** | SOLID, DRY, KISS, Komposition vor Vererbung, evidenzbasierte Regeln für empfohlene und zu vermeidende Entwurfspraktiken |
+| **Framework-Muster** | Framework-spezifische Muster und bewährte Verfahren |
+| **Paketverwaltung** | Abhängigkeitsverwaltung, Monorepo-Muster |
+| **Qualitätsstandards** | Codemetriken, Komplexitätsgrenzen, Wartbarkeit, gemeinsame Konfigurationspakete für Linting und Formatierung |
+
+### Zusammenarbeit [#collaboration]
+
+Prozesse, Methoden und Abstimmung im Team.
+
+| Thema | Inhalte |
+| --- | --- |
+| **Automatisierung** | GitHub Actions, Board-Regeln für Azure DevOps, Dateisystemskripte, YAML-Kartenauswahl und [Workflow-Routing](/docs/reference/configuration#workflow-configurations-workflows) |
+| **Methodik** | Scrum, Kanban, Lean, hybride Ansätze |
+| **Aufwandsschätzung** | Story Points, T-Shirt-Größen, Schätzverfahren |
+| **Issue-Verwaltung** | Nachverfolgung, Triage und Priorisierung von Issues |
+| **Projektfortschritt** | Velocity, Burndown, Sprintmetriken |
+| **Projektmanagement-Tools** | Konfiguration von GitHub Projects, Linear und Jira, [kanonische Zustände und Schema für die Zustandszuordnung](/docs/concepts/canonical-states), [PR-Zustandsübergänge (Gate ≠ Review)](/docs/concepts/pr-state-flow), [Definition of Ready und Definition of Done](/docs/concepts/definition-of-ready-and-done), [Rückmeldung zum Aufgabenfortschritt (Häkchen in der Checkliste und ein Sammelkommentar pro Durchlauf)](/docs/process-lifecycle/phases/execution#progress-feedback-ticks-and-one-comment) |
+| **Team** | Teamstruktur, Rollen, Kommunikationsmuster |
+| **Vorlagen** | Branch, Commit, PR, Epic, Story, Aufgabe, Initiative, Subdomain, Bounded Context, Code-Review, Context Map |
+
+### Infrastruktur [#infrastructure]
+
+Cloud, CI/CD, Deployment und Betrieb.
+
+| Thema | Inhalte |
+| --- | --- |
+| **CI/CD-Strategie** | Pipeline-Entwurf, Build-Optimierung, Release-Automatisierung |
+| **Cloud-Anbieter** | Muster für AWS, GCP und Azure |
+| **Cloud-Dienste** | Managed Services, Serverless, Container |
+| **Container-Orchestrierung** | Docker, Kubernetes, Skalierung |
+| **Deployment-Muster** | Blue-Green, Canary, Rolling Updates |
+| **Umgebungen** | Konfiguration von Entwicklungs-, Staging- und Produktionsumgebungen |
+| **Infrastructure as Code** | Terraform, CloudFormation, Pulumi |
+| **Testinfrastruktur** | Testumgebungen, Fixtures, Datenverwaltung |
+
+### Beobachtbarkeit [#observability]
+
+Monitoring, Protokollierung und Alarmierung.
+
+| Thema | Inhalte |
+| --- | --- |
+| **Alarmierung** | Alarmregeln, Eskalation, Rufbereitschaft |
+| **Metriken** | Anwendungsmetriken, SLIs/SLOs/SLAs |
+| **Grundlagen der Beobachtbarkeit** | Die drei Säulen Logs, Metriken und Traces |
+| **Strukturierte Protokollierung** | Logformate, Korrelations-IDs, Log-Level |
+
+### Qualitätssicherung [#quality-assurance]
+
+Standards für Sicherheit, Barrierefreiheit und Performance.
+
+| Thema | Inhalte |
+| --- | --- |
+| **Qualitätsmodell** | 3-Schichten-Prinzip, 3 Säulen (Kosten/Sicherheit/Auslieferung), Klassifizierungsdimensionen und Ermittlung der Stufe, Anforderungen je Stufe, Tag-Projektion, projektspezifische Abweichungen in `tech/risk-matrix.md`, siehe [eigene Referenzseite](/docs/reference/quality-model) |
+| **Barrierefreiheit** | WCAG-Konformität, Unterstützung für Screenreader, Tastaturnavigation |
+| **Performance** | Ladezeiten, Core Web Vitals, Optimierung |
+| **Auslieferungsmetriken** | Metriken der Säule Auslieferung (Zeit bis zur Fehlerbehebung, PR-Durchlaufzeit, Prozessübernahme), Aggregation nach Median und p75, Regel für kleine Stichproben, in der Projektanpassung festgelegte Fehlerzuordnung und Zuordnung der Abfragen je Tool. Seit v0.6 berechnet keiner der mitgelieferten Skills den Bericht |
+| **Qualitätsüberwachung** | Qualitätsdashboards, Trendanalyse, optionale Kosten- und Abrechnungstelemetrie (Deployment-Abgleich für den Kostenberichtsmodus mit APIs für Deployment-Quelle und Abrechnung, gleich langen Zeitfenstern und minimalen Leseberechtigungen) |
+| **Qualitätsstandards** | Definition of Done, Quality Gates, Akzeptanzkriterien, maßgebliche [Definition of Ready und Definition of Done](/docs/concepts/definition-of-ready-and-done) (6 DoR- und 4 DoD-Kriterien) |
+| **Sicherheit** | OWASP Top 10, Authentifizierung, Autorisierung, Eingabevalidierung |
+
+### Technische Standards [#technical-standards]
+
+Programmierstandards, Git-Workflow und Werkzeuge.
+
+| Thema | Inhalte |
+| --- | --- |
+| **KI-Entwicklung** | Konfiguration von KI-Tools, Prompt-Muster, Agentenintegration |
+| **KI-Entwicklung → Agent Harness** | Konfigurationsanleitungen je Harness (pi, opencode, Claude Code), Speicherorte der Konfiguration, Ermittlung der Skill-Pfade, Authentifizierung, Zugriffswege, Modellanbieter, Headless-Ausführung, zur Überprüfung verwendete Version |
+| **KI-Entwicklung → Skill-Konventionen** | Zentral definierte gemeinsame Konventionen für alle `SKILL.md`-Dateien (Auflösungsreihenfolge, Idempotenz, kontrollierter Funktionsabbau, Vorlagenauflösung) |
+| **Programmierstandards** | Sprachspezifische Konventionen, Linting-Regeln |
+| **Deployment-Workflow** | Release-Prozess, Versionierung, Änderungsprotokoll |
+| **Entwicklungswerkzeuge** | IDE-Einrichtung, Debugging, Profiling |
+| **Git-Workflow** | Branching-Strategie, Commit-Konventionen, Merge-Richtlinien |
+| **Integrationsstandards** | API-Design, Ereignisverträge, Datenformate |
+| **Technologie-Stack** | Sprachauswahl, Bewertung von Frameworks, Versionsrichtlinien |
+
+### Tests [#testing]
+
+Strategien, Frameworks und Testmuster.
+
+| Thema | Inhalte |
+| --- | --- |
+| **Teststrategie** | Testpyramide, TDD, Ziele für die Testabdeckung |
+| **Unit-Tests** | Isolation, Mocking, Assertions |
+| **Integrationstests** | Dienstintegration, Datenbanktests |
+| **E2E-Tests** | Tests von Nutzerabläufen, Browserautomatisierung |
+| **Tests zur Barrierefreiheit** | Automatisierte a11y-Prüfungen, manuelle Tests |
+| **Performancetests** | Lasttests, Benchmarking, Profiling |
+| **Testautomatisierung** | CI-Integration, parallele Ausführung, Berichterstellung |
+| **Manuelle Tests** | Testfallentwurf, Gruppierung nach kritischen Pfaden, KI-gestützte Ausführung, Berichterstellung |
+
+### User Experience [#user-experience]
+
+Designsysteme, Nutzerforschung und Inhaltsstrategie.
+
+| Thema | Inhalte |
+| --- | --- |
+| **Inhaltsstrategie** | Schreibrichtlinien, Tonalität, Informationsarchitektur |
+| **Gestaltungsprinzipien** | Visuelle Hierarchie, Konsistenz, Feedback |
+| **Designsysteme** | Komponentenbibliotheken, Design-Tokens, Theming |
+| **Oberflächengestaltung** | Layoutmuster, responsives Design, Navigation |
+| **Nutzerforschung** | Personas, Journey Mapping, Usability-Tests |
+
+## Weiterführende Informationen [#related]
+
+- [Qualitätsmodell](/docs/reference/quality-model): zentrale Quelle für die standardmäßigen Qualitätsregeln (Klassifizierung, Stufen, Tags)
+- [Skill-Katalog](/docs/reference/skills-catalog): alle 52 pair-Skills mit Befehlen und Zusammenspiel
+- [Prozessablauf](/docs/process-lifecycle): Schritt-für-Schritt-Anleitung für den gesamten Prozess
+- [Struktur der Wissensdatenbank](/docs/reference/kb-structure): Verzeichnisstruktur und Zweck der Dateien
+- [Wissensdatenbank an dein Team anpassen](/docs/guides/customize-for-your-team): Richtlinien über Anpassungsdateien überschreiben

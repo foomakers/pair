@@ -96,7 +96,9 @@ Task                →   Checklist item in story file
 
 The PR itself never lives here: a filesystem tracker hosts no repositories or pull requests, so declare a [code host](/docs/concepts/code-host) in `way-of-working.md` → `## Git Workflow`. The rows above are the *item-state* effects of PR events that happen on that host.
 
-## Unattended loop (`pair-cli run`)
+<a id="unattended-loop-pair-cli-run"></a>
+
+## Unattended YAML workflows
 
 Run `pair-cli run delivery --root IN-01` on a filesystem backlog; card operations use the filesystem PM adapter and PR operations use the configured code host.
 

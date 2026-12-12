@@ -1,0 +1,37 @@
+---
+title: Concepts
+description: Le fonctionnement interne de pair, la base de connaissances, les compétences, les fichiers d’adoption, les états des éléments de travail, les niveaux de qualité, le parcours des PR, les règles propres aux packages, l’intégration des agents et llms.txt, avec un glossaire.
+---
+
+Ces pages expliquent **comment fonctionne pair**. Consultez-les pour comprendre les principes. Les [guides](/docs/guides) détaillent les étapes et le [cycle de vie du processus](/docs/process-lifecycle) présente leur enchaînement. Chaque page se termine par un lien « Suite » pour parcourir toute la section dans l’ordre.
+
+## Principes de base [#core]
+
+Commencez ici si vous découvrez pair.
+
+1. **[SDLC assisté par IA](/docs/concepts/ai-assisted-sdlc)** — Le problème que résout pair et la manière dont un contexte structuré transforme la collaboration avec l’IA de bout en bout.
+2. **[Base de connaissances](/docs/concepts/knowledge-base)** — Les documents installés dans `.pair/` qui fournissent un contexte persistant à votre assistant.
+3. **[Compétences](/docs/concepts/skills)** — Les actions qui s’appuient sur ces documents, sous forme d’instructions structurées que votre assistant découvre et exécute.
+4. **[Fichiers d’adoption](/docs/concepts/adoption-files)** — Les décisions de votre projet, consignées pour éviter toute dérive.
+
+## Travail et états [#work-and-state]
+
+- **[États canoniques](/docs/concepts/canonical-states)** — Comment les compétences interprètent l’état des éléments de travail, quel que soit le vocabulaire du tableau.
+- **[Définition de Ready et Done](/docs/concepts/definition-of-ready-and-done)** — Les critères permettant de déclarer une carte Ready et une story Done.
+- **[Hébergement du code et outil de gestion de projet](/docs/concepts/code-host)** — Pourquoi les cartes et les pull requests peuvent se trouver dans des outils distincts et comment pair passe de l’un à l’autre.
+
+## Qualité et revue [#quality-and-review]
+
+- **[Contrôles qualité pilotés par les étiquettes](/docs/concepts/tag-driven-gates)** — Le niveau de risque, l’étiquette qui le représente et la matrice de contrôles qu’il détermine.
+- **[Transitions d’état des PR](/docs/concepts/pr-state-flow)** — Les trois états d’une PR, les contrôles requis et les raisons pour lesquelles une étiquette indique l’état sans faire autorité.
+- **[Identité de revue](/docs/concepts/review-identity)** — Les revues sous une identité dédiée et l’approbation automatique légère.
+
+## Outillage [#tooling]
+
+- **[Adoption propre à chaque package](/docs/concepts/package-local-adoption)** — Les règles placées près du code dans un monorepo et chargées selon le périmètre.
+- **[Intégration des agents](/docs/concepts/agent-integration)** — Le mécanisme de passerelle qui relie tout outil de programmation assistée par IA à la source de référence unique.
+- **[llms.txt](/docs/concepts/llms-txt)** — La norme utilisée par pair pour rendre la documentation et le contexte du projet exploitables par les assistants.
+
+## Glossaire [#glossary]
+
+- **[Glossaire](/docs/concepts/glossary)** — Carte, macroétat, niveau, environnement d’exécution, moteur, sceau, relais et autres termes définis une fois pour toutes.

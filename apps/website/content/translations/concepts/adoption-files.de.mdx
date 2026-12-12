@@ -1,0 +1,211 @@
+---
+title: Adoption-Dateien
+description: Wie Adoption-Dateien projektspezifische Entscheidungen festhalten und dafür sorgen, dass KI-Assistenten die Standards deines Teams einhalten.
+---
+
+In den Adoption-Dateien unter `.pair/adoption/` hältst du die Entscheidungen für dein Projekt fest. Sie zeigen KI-Assistenten, wofür sich dein Team entschieden hat und welcher Technologie-Stack, welches Architekturmuster, welche Arbeitsweise und welche Produktanforderungen dein Projekt prägen.
+
+Die [Wissensbasis](/docs/concepts/knowledge-base) liefert allgemeine Richtlinien und Prozessleitfäden, die Adoption-Dateien geben die **Rahmenbedingungen** vor. Zusammen sorgen sie dafür, dass die KI beim Generieren von Code sowohl bewährte Branchenpraktiken als auch die konkreten Entscheidungen deines Teams berücksichtigt.
+
+## Aufbau [#structure]
+
+```text
+.pair/adoption/
+  product/                      # Product decisions
+    PRD.md                      # Product Requirements Document
+    context-map.md              # Domain glossary, entities, common rules (optional)
+    subdomain/                  # Domain-Driven Design subdomains
+      <slug>.md                 # Subdomain catalog entry
+      <slug>.context.md         # Lazy per-subdomain context split (optional)
+
+  tech/                         # Technical decisions
+    architecture.md             # Architecture pattern and style
+    tech-stack.md               # Languages, frameworks, libraries
+    infrastructure.md           # Hosting, CI/CD, deployment
+    way-of-working.md           # Process, methodology, quality gates
+    ux-ui.md                    # Design system, component library
+    automation.md               # Unattended-automation policy (optional)
+    risk-matrix.md              # Project delta to the quality model (optional)
+    adr/                        # Architectural Decision Records
+```
+
+## Was die einzelnen Dateien festhalten [#what-each-file-records]
+
+### architecture.md [#architecturemd]
+
+Dokumentiert das gewählte Architekturmuster, den API-Stil und das Konzept für die Datenspeicherung:
+
+```text
+- Monolith with REST API
+- SQLite for data storage
+- All components self-hosted
+```
+
+### tech-stack.md [#tech-stackmd]
+
+Listet alle freigegebenen Technologien mit exakten Versionsangaben auf:
+
+```text
+- TypeScript v5.x
+- React ^19.0.0
+- Vitest v3.x for testing
+- pnpm v10 for package management
+```
+
+Beim Generieren von Code verwendet die KI ausschließlich die hier aufgeführten Bibliotheken. Beim Code-Review weist sie auf nicht aufgeführte Abhängigkeiten hin.
+
+### way-of-working.md [#way-of-workingmd]
+
+Definiert deinen Entwicklungsprozess:
+
+```text
+- Kanban workflow
+- Feature branches with squash merges
+- Quality gate: pnpm quality-gate
+- Code review required before merge
+```
+
+Hier ist auch Platz für den optionalen Abschnitt `## State Mapping`. Du brauchst ihn nur, wenn die Spaltennamen deines Boards von den [kanonischen Zuständen](/docs/concepts/canonical-states) von pair abweichen. Standardmäßig fehlt dieser Abschnitt.
+
+### PRD.md [#prdmd]
+
+Dein Produktanforderungsdokument (PRD) ist die maßgebliche Quelle dafür, was das Projekt leistet, an wen es sich richtet und welche Funktionen Priorität haben (P0/P1/P2).
+
+### context-map.md [#context-mapmd]
+
+Ein optionales Domänenmodell, das sich laufend weiterentwickelt. Es besteht aus einem Dispatcher, einem Subdomänenverzeichnis und einem Kern (Glossar, Entitäten, gemeinsame Regeln und Invarianten). Anders als bei den übrigen Adoption-Dateien wird beim Bootstrap kein Grundgerüst angelegt. Sobald du in einer Brainstorming- oder Refinement-Sitzung erstmals einen Fachbegriff präzisierst, wird die Datei direkt in der Sitzung gemäß der [Richtlinie zur Pflege der Context Map](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/architecture/design-patterns/context-map-maintenance.md) angelegt und fortgeschrieben. Dafür gibt es keinen eigenen Skill und keinen zusätzlichen Ablauf. Der Schritt ist in die Skills integriert, die sich bereits mit dem fachlichen Umfang befassen.
+
+Als konkretes Beispiel dient die eigene Context Map von Pair. Das Framework nutzt dieses Artefakt selbst, um seine kanonischen Begriffe zu erfassen (Makrozustand, Risikomatrix, DDR, Checkpoint, Arbeitsbereich, Marketplace …) – [`.pair/adoption/product/context-map.md`](https://github.com/foomakers/pair/blob/main/.pair/adoption/product/context-map.md).
+
+```text
+- Subdomain Index: which subdomains have their own context file, classification, Volatility (mirrored from the subdomain catalog)
+- Glossary: ubiquitous language, one row per term
+- Entities: domain entities and aggregates
+- Common Rules and Invariants: domain-wide business rules
+```
+
+Die Gliederungseinheit ist die **Subdomäne**. Eine separate Taxonomie für „Domänen“ gibt es nicht. Wenn der direkt eingetragene Kontext einer Subdomäne zu umfangreich wird, schlägt die KI in der Sitzung vor, ihn in eine benachbarte Datei `subdomain/<slug>.context.md` auszulagern. Das geschieht nur bei Bedarf und erst nach deiner Zustimmung. Der Verzeichniseintrag und die domänenweiten Regeln bleiben in der Context Map. Alles, was nur die Subdomäne betrifft (Glossar, Entitäten), wandert in die separate Datei.
+
+Fehlt die Datei, überspringen KI-Assistenten die Domänenprüfung vollständig. Das ist bei den meisten Projekten der Normalfall und kein Fehler.
+
+### automation.md [#automationmd]
+
+Optional. `tech/automation.md` enthält `## Publish-PR Hooks` (Shell-Befehle rund um die Veröffentlichung eines PR) und `## Harness` (unterstützte Engines, eingetragen von `/pair-capability-setup-harness`). Jeder Abschnitt ist optional. Fehlt er, gilt die Standardeinstellung. Welche Schritte eine Karte durchläuft, legt ein YAML-Workflow unter `.pair/adoption/tech/workflows/` fest. Siehe [Auslieferungsworkflow](/docs/process-lifecycle/delivery-workflow).
+
+### risk-matrix.md [#risk-matrixmd]
+
+Die zweite optionale Adoption-Datei folgt demselben Prinzip. `tech/risk-matrix.md` hält fest, **wo dein Projekt vom Qualitätsmodell abweicht**, welche Klassifizierungs-Tags auf Karten übertragen werden (`## Tag Projection`), wie kritisch einzelne Dienste oder Domänen sind (Tabelle mit Dienst/Domäne → High/Medium/Low) und welche abweichenden Schwellenwerte oder Reviewer gelten. Fehlt die Datei ganz, gelten die Standardwerte der Wissensbasis und es werden keine Tags ausgegeben. Es tritt kein Fehler auf.
+
+Die Datei steuert nicht, ob die Automatisierung ausgeführt wird. Ein Risikolabel existiert nur, wenn die Tag-Projektion es ausgibt. Siehe [Qualitätsmodell – projektspezifische Anpassungen](/docs/reference/quality-model#project-overrides-techrisk-matrixmd).
+
+## So entstehen die Dateien [#how-they-get-created]
+
+Bis auf eine Ausnahme am Ende dieses Abschnitts musst du Adoption-Dateien nicht von Hand schreiben. Es gibt zwei Wege:
+
+**Neues Projekt**: Führe `/pair-next` in deinem KI-Assistenten aus. Er führt dich durch den gesamten strukturierten Prozess, von der Erstellung des PRD über die Bootstrap-Checkliste bis zur Bewertung der Architektur, des Technologie-Stacks und weiterer Aspekte. Bei jedem Schritt entsteht automatisch die passende Adoption-Datei.
+
+**Bestehendes Projekt**: Bitte deinen KI-Assistenten, die Codebasis zu analysieren und aus dem vorhandenen Bestand Adoption-Dateien zu erstellen. Zum Beispiel: *„Analysiere dieses Projekt und schreibe die Adoption-Dateien für Architektur, Technologie-Stack und Arbeitsweise.“* Die KI prüft Abhängigkeiten, Ordnerstruktur, CI-Konfiguration und Konventionen und erstellt daraus Adoption-Dateien, die den aktuellen Stand widerspiegeln. Von da an orientieren sich die Skills an deinem tatsächlichen Stack.
+
+**Die Ausnahme bilden die beiden oben genannten optionalen Dateien.** `tech/automation.md` und `tech/risk-matrix.md` schreibst du selbst. Für beide wird kein Grundgerüst angelegt. Für `risk-matrix.md` können `classify` und `bootstrap` einen Abschnitt *vorschlagen* und schreiben nur das, was du bestätigst. `automation.md` wird nie vorgeschlagen und vollständig von dir erstellt. Beide Dateien dürfen fehlen. Dann bleibt das jeweilige Verhalten deaktiviert, ohne dass ein Fehler auftritt.
+
+Sobald die Adoption-Dateien vorliegen, liest die KI sie in jeder weiteren Sitzung ein und hält sich durchgängig daran, unabhängig davon, wie sie entstanden sind.
+
+## Wie die KI die Dateien nutzt [#how-the-ai-uses-them]
+
+Zu Beginn jeder Sitzung liest der KI-Assistent die Adoption-Dateien, um deine Rahmenbedingungen zu verstehen:
+
+1. **Code generieren**: Er verwendet nur freigegebene Bibliotheken und folgt dem Architekturmuster.
+2. **Aufgaben erstellen**: Er verweist in jeder Aufgabenbeschreibung auf die Adoption-Dateien.
+3. **Code-Review**: Er prüft, ob neuer Code den dokumentierten Entscheidungen entspricht.
+4. **Entscheidungen treffen**: Steht eine neue Entscheidung an, hält er sie als ADR, ADL oder DDR fest. Eine abgeschlossene technische Analyse protokolliert er separat (analysis-log).
+5. **Storys generieren**: Er liest das Entscheidungsprotokoll, die ADRs und die Context Map *vor* dem Entwurf, damit eine neue Story nie etwas bereits Abgelehntes erneut vorschlägt (siehe unten).
+
+Bittest du die KI, eine Funktion hinzuzufügen, deren Umsetzung eine in `tech-stack.md` fehlende Bibliothek erfordert, weist sie darauf hin und erstellt einen Architectural Decision Record (ADR), um die Wahl zu dokumentieren.
+
+### Beim Generieren von Storys liest die KI die Adoption-Dateien erneut [#adoption-is-read-back-when-stories-are-generated]
+
+Eine Entscheidung festzuhalten ist nur der erste Schritt. Beim Generieren von Storys (`/pair-process-plan-stories`, Triage-Phase von `/pair-process-brainstorm` und `/pair-process-refine-story`) liest die KI deine dokumentierten Entscheidungen und deine Context Map, **bevor** sie etwas entwirft. Das hat genau drei Auswirkungen:
+
+- **Eingrenzen**: Widerspricht eine mögliche Story einer gültigen Entscheidung, passt die KI sie an oder verwirft sie. Eine Story, die etwas bereits Abgelehntes erneut vorschlagen würde, generiert sie gar nicht erst.
+- **Belegen**: Wo eine Entscheidung den Entwurf geprägt hat, steht der Verweis direkt im Text: `(per ADR-013)`, `(per decision-log/2026-07-12-adr-sequential-naming-convention)`, `(per DDR-004)`, `(per context-map: macrostate)`. Du siehst, *warum* die Story so formuliert ist, ohne den Adoption-Verzeichnisbaum zu öffnen.
+- **Erneute Prüfung kennzeichnen**: Erfordert eine Story tatsächlich, dass eine Entscheidung erneut zur Diskussion steht, ist das zulässig. Im Vorschlag, den du bestätigst, steht das ausdrücklich (`Revisits ADR-013: <why>`). Die KI widerspricht einer Entscheidung niemals stillschweigend.
+
+Für das Einlesen gelten vier Grundsätze:
+
+- **Nur Lesezugriff**: Beim Generieren schreibt die KI nie eine Entscheidung. Das bleibt dir und `/pair-capability-record-decision` vorbehalten.
+- **Begrenzter Umfang**: Die KI indiziert jeden Eintrag ausschließlich anhand seiner Metadaten (Titel, Datum, Status, Kategorie) in einem Durchlauf pro Verzeichnis. Sie öffnet nur die für die Story relevanten Einträge vollständig. So überfrachtet selbst ein umfangreiches Entscheidungsprotokoll den Prompt nicht.
+- **Gültigkeit zählt**: Nur aktuell gültige Einträge sind bindend, also ADRs und DDRs mit `Accepted` und ADLs mit `Active`. Ein Entwurf mit `Proposed` ist noch nicht bindend, ein Eintrag mit `Deprecated` nicht mehr. Bei `Superseded` gilt der Nachfolgeeintrag. Lässt sich ein Status nicht ermitteln, weist die KI dich darauf hin und stuft den Eintrag nie stillschweigend als „ungültig“ ein.
+- **Nur Entscheidungen sind bindend**: Ein Eintrag im Analyseprotokoll, der im selben Verzeichnis wie das Entscheidungsprotokoll liegt, dient ausschließlich als Kontext. Sein Ergebnis war eine Empfehlung, keine Entscheidung. Daher führt er nie zum Verwerfen einer möglichen Story, wird nie zitiert und steht nie zur „erneuten Prüfung“ an.
+
+Bei einem neuen Projekt ohne Entscheidungen funktioniert die Generierung genau wie bisher, ohne Quellenverweise, Warnungen oder Fehler.
+
+Das Verfahren ist zentral in der [Konvention zur Generierung anhand von Adoption-Dateien](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/adoption-informed-generation.md) definiert. Jeder Skill, der Storys generiert, verweist darauf.
+
+## Architekturentscheidungen (ADRs) [#architectural-decision-records]
+
+Wichtige technische Entscheidungen werden als ADRs in `.pair/adoption/tech/adr/` festgehalten:
+
+```text
+adr/
+  adr-001-tty-detection-pattern.md
+  adr-002-http-range-resume.md
+  adr-003-checksum-validation.md
+```
+
+Jeder ADR dokumentiert:
+- **Kontext**: Welches Problem war zu lösen?
+- **Entscheidung**: Was wurde gewählt und warum?
+- **Folgen**: Welche Kompromisse und Auswirkungen ergeben sich?
+
+Anhand der ADRs lässt sich die technische Entwicklung deines Projekts nachvollziehen.
+
+## Domänenentscheidungen (DDRs) [#domain-decision-records]
+
+Domänenentscheidungen (Geschäftsregeln, Glossarbegriffe oder Verhalten) werden als DDRs in `.pair/adoption/product/ddr/` festgehalten, sofern sie drei Kriterien erfüllen. Sie sind schwer rückgängig zu machen, überraschen ohne Kontext und erfordern eine echte Abwägung. Erfüllt eine Entscheidung diese Kriterien nicht, wird sie als ADL oder als direkte Anmerkung in der Context Map festgehalten.
+
+```text
+ddr/
+  ddr-001-refund-window-30-days.md
+  ddr-002-single-active-subscription.md
+```
+
+Jeder DDR dokumentiert:
+- **Kontext**: Die betroffene Domänenregel und Belege für jedes der drei Kriterien
+- **Entscheidung**: Die jetzt geltende Regel
+- **Folgen**: Kompromisse und Auswirkungen
+- **Auswirkungen auf die Context Map**: Welcher Eintrag in `context-map.md` (oder `<slug>.context.md`) sich geändert hat
+
+Anders als bei ADRs wird bei einem DDR immer ein zweites Artefakt synchronisiert, die Context Map. So bleibt der aktuelle Stand der Domäne stets mit seiner Begründung im Einklang.
+
+## Analyseprotokoll [#analysis-log]
+
+Eine abgeschlossene technische Analyse (Performance-Untersuchung, Bewertung einer Abhängigkeit, Benchmark) ist für sich genommen noch keine Entscheidung. Deshalb wird sie als Eintrag im Analyseprotokoll unter `.pair/adoption/decision-log/` erfasst. Das ist dasselbe Verzeichnis, das ADL verwendet. Nur die Kategorie `Analysis` unterscheidet die Einträge. Es entsteht kein neues Artefaktverzeichnis.
+
+```text
+decision-log/
+  2026-06-01-checkout-latency-investigation.md   # Category: Analysis
+  2026-06-15-payment-provider-benchmark.md       # Category: Analysis
+```
+
+Jeder Eintrag im Analyseprotokoll dokumentiert:
+- **Kontext**: Was die Analyse ausgelöst hat
+- **Analyse / Ergebnisse**: Was untersucht wurde und was dabei herauskam
+- **Empfehlung**: Welche nächsten Schritte gegebenenfalls sinnvoll sind
+- **Auswirkungen auf die Adoption-Dateien**: Welche Adoption-Datei die Analyse jetzt in ihrer Zusammenfassung des aktuellen Stands berücksichtigt
+
+Wie bei DDR und Context Map sind Verlauf und aktueller Stand getrennt. Der Protokolleintrag gehört zum Verlauf und bleibt nach dem Schreiben unverändert. Eine wiederholte Analyse erhält immer einen neuen Eintrag. Die Zusammenfassung in der betreffenden Adoption-Datei zeigt den aktuellen Stand und wird jeweils durch die neuesten Analyseergebnisse ersetzt. Ist keine Adoption-Datei eindeutig zuständig, fragt die KI nach. Widersprechen die Ergebnisse einem bestehenden ADR, weist sie darauf hin, statt die Zusammenfassung stillschweigend zu überschreiben.
+
+## Paketspezifische Anpassung [#package-local-override]
+
+In großen Monorepos kannst du Regeln direkt im jeweiligen Paket unter `<pkg>/.pair/` ablegen. Die zentrale Datei verweist dann auf die zuständigen Pakete. Skills laden nur die Pakete, die ein Diff oder eine Story betrifft. Siehe [Adoption-Dateien auf Paketebene](/docs/concepts/package-local-adoption).
+
+## Schutz [#protection]
+
+Adoption-Dateien sind von Grund auf geschützt. Wenn pair die Wissensbasis aktualisiert (`pair-cli update`), gilt Folgendes:
+
+- **Wissensdateien werden aktualisiert**: Richtlinien, Prozessleitfäden und Vorlagen werden erneuert.
+- **Adoption-Dateien bleiben erhalten**: Deine Entscheidungen werden nie überschrieben.
+
+Das System zur Asset-Registrierung stellt das sicher. Die Registry `adoption` verwendet den Modus **add** und legt damit nur Dateien an, die noch nicht existieren. Die Entscheidungen deines Teams bleiben bestehen, bis du sie ausdrücklich änderst.
+
+**Weiter:** [Kanonische Zustände](/docs/concepts/canonical-states) – wie Skills dein Board lesen.

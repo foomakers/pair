@@ -3,6 +3,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { runCommandMetadata } from '../metadata'
 import { ENGINE_IDS } from '../engines'
+import { removedRunFlags } from '../parser'
 import { resolve as resolveTestDir } from 'node:path'
 
 const TEST_DIR = resolveTestDir(__dirname, '..')
@@ -39,6 +40,14 @@ describe('r0-7: --help and the CLI reference match the shipped run command', () 
     for (const option of runCommandMetadata.options) {
       const flag = option.flags.split(/[\s,]/)[0]!
       expect(section, flag).toContain(`\`${flag}`)
+    }
+  })
+
+  it('does not advertise retired run modes in help examples', () => {
+    const retiredFlags = [...removedRunFlags, '--skill', '--prompt']
+    for (const example of runCommandMetadata.examples) {
+      const command = example.split(' #')[0]!.split(/\s+/)
+      for (const flag of retiredFlags) expect(command).not.toContain(flag)
     }
   })
 

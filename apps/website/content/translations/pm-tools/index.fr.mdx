@@ -1,0 +1,73 @@
+---
+title: Outils de gestion de projet
+description: Comment pair s’intègre aux outils de gestion de projet pour gérer automatiquement les stories, les tâches et les initiatives.
+---
+
+pair gère les éléments de travail pour vous. Lorsque vous lancez une compétence de processus comme `/pair-process-implement` ou `/pair-process-plan-stories`, pair lit votre fichier d’adoption `way-of-working.md` pour déterminer quel outil de gestion de projet utiliser, puis crée et met à jour automatiquement les tickets, les stories et les tâches.
+
+## Deux champs, une règle [#two-fields-one-rule]
+
+Le backlog et le dépôt ne se trouvent pas toujours dans le même produit. Le fichier `way-of-working.md` indique l’outil de gestion de projet qui contient vos cartes et, éventuellement, un `code-host` qui héberge les branches, les pull requests et les revues. Si vous omettez `code-host`, l’outil de gestion de projet fait aussi office d’hébergeur de code, comme sur GitHub où aucune configuration supplémentaire n’est nécessaire. Si vous le déclarez, pair confie les opérations sur les cartes et les états à un outil et celles sur les branches, les PR et les revues à l’autre. Une référence en texte brut relie les deux. Une page présente cette règle et sa raison d’être : [Hébergeur de code et outil de gestion de projet](/docs/concepts/code-host). C’est aussi ce qui explique la présence de la colonne **« Héberge votre code ? »** dans le tableau ci-dessous.
+
+## Fonctionnement [#how-it-works]
+
+1. **Vous choisissez un outil de gestion de projet** lors de l’initialisation du projet (vous pouvez en changer ensuite dans `way-of-working.md`)
+2. **pair lit la configuration** à chaque exécution d’une compétence de processus
+3. **pair crée et met à jour les éléments de travail** dans l’outil configuré : initiatives, epics, stories et tâches
+4. **Les statuts se mettent à jour automatiquement** : terminer une tâche met à jour la story, terminer toutes les stories met à jour l’epic, et ainsi de suite
+
+Vous vous concentrez sur votre travail. pair veille à la synchronisation du tableau.
+
+## Options prises en charge [#supported-options]
+
+| Outil | Idéal pour | Service externe | Héberge votre code ? | Workflows sans intervention humaine (`pair-cli run`) |
+|------|----------|-----------------|------------------|------------------------------|
+| [Système de fichiers](/docs/pm-tools/filesystem) | Développement en solo, travail hors ligne, projets simples | Non (gestion de projet) | Non, déclarez un [`code-host`](/docs/concepts/code-host) | Oui |
+| [GitHub Projects](/docs/pm-tools/github-projects) | Équipes utilisant déjà GitHub, projets open source | Oui (gratuit) | Oui | Oui |
+| [Linear](/docs/pm-tools/linear) | Équipes recherchant un outil de gestion de projet à l’ergonomie soignée | Oui (payant) | Non, déclarez un [`code-host`](/docs/concepts/code-host) | Oui (`LINEAR_API_KEY`) |
+| [Azure DevOps](/docs/pm-tools/azure-devops) | Équipes travaillant dans l’écosystème Microsoft, besoins des entreprises | Oui (offre gratuite disponible) | Oui (Azure Repos) | Oui |
+
+La boucle sans intervention humaine lit et écrit les cartes exclusivement via l’adaptateur de gestion de projet défini dans votre fichier `way-of-working.md`. Si l’outil ne dispose d’aucun adaptateur, la boucle s’arrête avec le code `host-unsupported`, sans jamais se rabattre sur GitHub.
+
+**Un ou deux outils ?** GitHub Projects et Azure DevOps hébergent eux-mêmes les dépôts, les branches et les pull requests. L’outil de gestion de projet *est* donc l’hébergeur de code et vous n’avez rien de plus à configurer. Le système de fichiers et Linear n’hébergent **aucun code** dans ce rôle. Ces projets utilisent donc forcément deux outils : ajoutez une ligne (`code-host: github`) dans `way-of-working.md` → `## Git Workflow` et pair confiera les opérations sur les éléments et les états à l’outil de gestion de projet et celles sur les branches, les PR et les revues à l’hébergeur de code. Une ligne `Refs: <issue-id>` dans le corps de la PR relie les deux outils. Consultez [Hébergeur de code](/docs/concepts/code-host).
+
+### Choisir un outil [#choosing-a-tool]
+
+- **Vous démarrez en solo ou préférez éviter de créer un compte sur un outil de gestion de projet ?** Utilisez le [système de fichiers](/docs/pm-tools/filesystem). Tout est stocké dans votre dépôt sous forme de fichiers Markdown (avec un `code-host` pour les PR).
+- **Votre équipe utilise GitHub ?** Avec [GitHub Projects](/docs/pm-tools/github-projects), vous retrouvez les tickets, les étiquettes et les tableaux de projet que vous connaissez déjà, le tout dans un seul outil.
+- **Vous cherchez un outil dédié à la gestion de projet ?** [Linear](/docs/pm-tools/linear) offre une interface épurée, des workflows rapides et une excellente API (avec un `code-host` pour les PR).
+- **Vous utilisez les produits Microsoft ou travaillez en entreprise ?** [Azure DevOps](/docs/pm-tools/azure-devops) réunit les éléments de travail de Boards, les stratégies de branche et les pipelines.
+
+Vous pouvez changer d’outil à tout moment en mettant à jour `way-of-working.md`. Vos fichiers d’adoption et votre base de connaissances restent inchangés.
+
+## Modèle de correspondance [#the-mapping-model]
+
+pair utilise la même hiérarchie quel que soit l’outil :
+
+```text
+Initiative (strategic goal)
+└── Epic (feature set)
+    └── User Story (deliverable increment)
+        └── Task (implementation step)
+```
+
+Chaque outil de gestion de projet associe cette hiérarchie à ses propres concepts :
+
+| Concept de pair | Système de fichiers | GitHub Projects | Linear | Azure DevOps |
+|-------------|-----------|----------------|--------|--------------|
+| Initiative | Fichier Markdown | Ticket + étiquette | Projet | Epic |
+| Epic | Fichier Markdown | Ticket + étiquette | Ticket parent | Fonctionnalité |
+| Story utilisateur | Fichier Markdown | Ticket + étiquette | Sous-ticket | Élément du backlog produit |
+| Tâche | Liste de contrôle dans la story | Liste de contrôle dans le corps du ticket | Liste de contrôle dans le ticket | Tâche (élément de travail enfant) |
+
+## Configuration [#configuration]
+
+Toute la configuration de l’outil de gestion de projet se trouve dans un seul fichier : `.pair/adoption/tech/way-of-working.md`. Le guide de chaque outil indique les lignes de configuration exactes à ajouter.
+
+## Voir aussi [#related]
+
+- [Outils de développement assisté par IA](/docs/integrations) : configurer votre assistant IA
+- [Cycle de vie du processus](/docs/process-lifecycle) : le cycle de développement complet
+- [Concept de fichiers d’adoption](/docs/concepts/adoption-files) : le fonctionnement des fichiers d’adoption
+
+Votre outil ne figure pas dans la liste ? Consultez [Ajouter un outil de gestion de projet personnalisé](/docs/pm-tools/custom).

@@ -1,0 +1,211 @@
+---
+title: Fichiers d’adoption
+description: Comment les fichiers d’adoption consignent les décisions propres à votre projet et aident les assistants IA à respecter les normes de votre équipe.
+---
+
+Les fichiers d’adoption consignent les décisions propres à votre projet dans `.pair/adoption/`. Ils indiquent aux assistants IA les choix de votre équipe qui définissent le projet en matière de pile technologique, de modèle d’architecture, de méthodes de travail et d’exigences produit.
+
+La [base de connaissances](/docs/concepts/knowledge-base) fournit des recommandations générales et des guides de processus, tandis que les fichiers d’adoption précisent les **contraintes**. Ensemble, ils garantissent que le code généré par l’IA respecte à la fois les bonnes pratiques du secteur et les décisions de votre équipe.
+
+## Structure [#structure]
+
+```text
+.pair/adoption/
+  product/                      # Product decisions
+    PRD.md                      # Product Requirements Document
+    context-map.md              # Domain glossary, entities, common rules (optional)
+    subdomain/                  # Domain-Driven Design subdomains
+      <slug>.md                 # Subdomain catalog entry
+      <slug>.context.md         # Lazy per-subdomain context split (optional)
+
+  tech/                         # Technical decisions
+    architecture.md             # Architecture pattern and style
+    tech-stack.md               # Languages, frameworks, libraries
+    infrastructure.md           # Hosting, CI/CD, deployment
+    way-of-working.md           # Process, methodology, quality gates
+    ux-ui.md                    # Design system, component library
+    automation.md               # Unattended-automation policy (optional)
+    risk-matrix.md              # Project delta to the quality model (optional)
+    adr/                        # Architectural Decision Records
+```
+
+## Contenu de chaque fichier [#what-each-file-records]
+
+### architecture.md [#architecturemd]
+
+Décrit le modèle d’architecture, le style d’API et le mode de stockage des données que vous avez choisis :
+
+```text
+- Monolith with REST API
+- SQLite for data storage
+- All components self-hosted
+```
+
+### tech-stack.md [#tech-stackmd]
+
+Répertorie toutes les technologies approuvées et leurs versions exactes :
+
+```text
+- TypeScript v5.x
+- React ^19.0.0
+- Vitest v3.x for testing
+- pnpm v10 for package management
+```
+
+Pour générer du code, l’IA utilise uniquement les bibliothèques de cette liste. Lors de la revue de code, elle signale les dépendances qui n’y figurent pas.
+
+### way-of-working.md [#way-of-workingmd]
+
+Définit votre processus de développement :
+
+```text
+- Kanban workflow
+- Feature branches with squash merges
+- Quality gate: pnpm quality-gate
+- Code review required before merge
+```
+
+Ce fichier peut aussi contenir une section facultative `## State Mapping`, nécessaire uniquement si les noms des colonnes de votre tableau diffèrent des [états canoniques](/docs/concepts/canonical-states) de pair. Cette section est absente par défaut.
+
+### PRD.md [#prdmd]
+
+Votre document d’exigences produit (PRD) fait référence pour décrire les fonctions du projet, son public et la priorité des fonctionnalités (P0/P1/P2).
+
+### context-map.md [#context-mapmd]
+
+Ce modèle de domaine facultatif et évolutif comprend un mécanisme d’aiguillage, un index des sous-domaines et un socle commun (glossaire, entités, règles communes et invariants). Contrairement aux autres fichiers d’adoption, il n’est pas précréé lors de l’initialisation. Sa création et sa mise à jour se font en cours de session, dès qu’une séance de réflexion ou d’affinage précise pour la première fois un terme métier, conformément au [guide de maintenance de la carte des contextes](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/architecture/design-patterns/context-map-maintenance.md). Aucune compétence dédiée ni procédure supplémentaire n’est nécessaire. Cette étape est intégrée aux compétences qui traitent déjà du périmètre métier.
+
+Pour un exemple concret, consultez la carte de Pair. Le framework utilise lui-même ce document pour consigner ses termes canoniques (macroétat, matrice des risques, DDR, point de contrôle, espace de travail, place de marché…) dans [`.pair/adoption/product/context-map.md`](https://github.com/foomakers/pair/blob/main/.pair/adoption/product/context-map.md).
+
+```text
+- Subdomain Index: which subdomains have their own context file, classification, Volatility (mirrored from the subdomain catalog)
+- Glossary: ubiquitous language, one row per term
+- Entities: domain entities and aggregates
+- Common Rules and Invariants: domain-wide business rules
+```
+
+L’unité de base est le **sous-domaine**, sans taxonomie distincte des « domaines ». Lorsque le contexte d’un sous-domaine prend trop de place dans la carte, l’assistant propose en cours de session de le déplacer dans un fichier voisin `subdomain/<slug>.context.md`. Ce déplacement se fait uniquement en cas de besoin et avec votre accord. La carte conserve l’entrée de l’index et les règles qui s’appliquent à tout le domaine. Tout ce qui concerne spécifiquement le sous-domaine (glossaire, entités) passe dans le fichier voisin.
+
+En l’absence du fichier, les assistants IA ignorent entièrement la vérification du domaine. C’est la situation normale pour la plupart des projets et cela ne constitue pas une erreur.
+
+### automation.md [#automationmd]
+
+Facultatif. `tech/automation.md` contient les sections `## Publish-PR Hooks` (commandes shell exécutées avant et après la publication d’une PR) et `## Harness` (moteurs pris en charge, section rédigée par `/pair-capability-setup-harness`). Chaque section est facultative. En son absence, les paramètres par défaut s’appliquent. Un workflow YAML dans `.pair/adoption/tech/workflows/` définit les étapes que suit une carte. Consultez le [workflow de livraison](/docs/process-lifecycle/delivery-workflow).
+
+### risk-matrix.md [#risk-matrixmd]
+
+Ce deuxième fichier d’adoption facultatif suit le même principe. `tech/risk-matrix.md` consigne les **écarts de votre projet par rapport au modèle de qualité**, les étiquettes de classification à appliquer aux cartes (`## Tag Projection`), un tableau de criticité (service/domaine → élevée/moyenne/faible) et les dérogations concernant les seuils et les responsables de la revue. Si le fichier est totalement absent, les paramètres par défaut de la base de connaissances s’appliquent et aucune étiquette n’est produite. Tout continue de fonctionner.
+
+Ce fichier ne conditionne pas l’automatisation. Une étiquette de risque n’existe que si la projection des étiquettes la produit. Consultez la section [Modèle de qualité : paramètres propres au projet](/docs/reference/quality-model#project-overrides-techrisk-matrixmd).
+
+## Création des fichiers [#how-they-get-created]
+
+À une exception près, précisée à la fin de cette section, vous n’avez pas à rédiger les fichiers d’adoption à la main. Deux cas se présentent :
+
+**Nouveau projet** : exécutez `/pair-next` dans votre assistant IA. Il vous guide tout au long du processus structuré, de la création du PRD à l’évaluation de la pile technologique, en passant par la liste de contrôle d’initialisation, l’évaluation de l’architecture, etc. Chaque étape produit automatiquement le fichier d’adoption correspondant.
+
+**Projet existant** : demandez à votre assistant IA d’analyser le code et de générer les fichiers d’adoption à partir de l’existant. Par exemple : *« Analyse ce projet et rédige les fichiers d’adoption pour l’architecture, la pile technologique et les méthodes de travail. »* L’IA examine vos dépendances, l’arborescence des dossiers, la configuration de l’intégration continue et vos conventions, puis produit des fichiers d’adoption fidèles à la situation actuelle. Les compétences s’appuient ensuite sur la pile que vous utilisez réellement.
+
+**L’exception concerne les deux fichiers facultatifs ci-dessus.** Vous rédigez vous-même `tech/automation.md` et `tech/risk-matrix.md`, car aucun outil ne les précrée. Pour `risk-matrix.md`, `classify` et `bootstrap` peuvent *proposer* une section et ne rédigent que ce que vous confirmez. En revanche, `automation.md` n’est jamais proposé et vous le créez intégralement. Leur absence est valide et désactive les comportements correspondants sans provoquer d’échec.
+
+Dans les deux cas, dès que les fichiers d’adoption existent, l’IA les lit à chaque nouvelle session pour assurer la cohérence de son travail.
+
+## Utilisation par l’IA [#how-the-ai-uses-them]
+
+Au début de chaque session, l’assistant IA lit les fichiers d’adoption pour comprendre vos contraintes :
+
+1. **Génération de code** : il utilise uniquement les bibliothèques approuvées et respecte le modèle d’architecture.
+2. **Création de tâches** : il cite les fichiers d’adoption dans les spécifications de chaque tâche.
+3. **Revue de code** : il vérifie que le nouveau code respecte les décisions consignées.
+4. **Prise de décision** : lorsqu’un nouveau choix se présente, il le consigne sous forme d’ADR, d’ADL ou de DDR. Les analyses techniques terminées sont consignées séparément (analysis-log).
+5. **Génération de stories** : il lit le journal des décisions, les ADR et la carte des contextes *avant* la rédaction pour qu’une nouvelle story ne reprenne jamais une proposition déjà rejetée (voir ci-dessous).
+
+Si un développeur demande à l’IA d’ajouter une fonctionnalité dont la mise en œuvre nécessite une bibliothèque absente de `tech-stack.md`, l’IA le signale et crée une fiche de décision d’architecture (ADR) pour documenter ce choix.
+
+### Relecture des fichiers d’adoption lors de la génération de stories [#adoption-is-read-back-when-stories-are-generated]
+
+Consigner une décision ne représente que la moitié du travail. La génération de stories (`/pair-process-plan-stories`, phase de tri de `/pair-process-brainstorm` et `/pair-process-refine-story`) commence par lire vos décisions et votre carte des contextes **avant** toute rédaction. Cette lecture remplit exactement trois fonctions :
+
+- **Appliquer les contraintes** : une proposition qui contredit une décision en vigueur est adaptée ou écartée. Une proposition qui reprend une idée déjà rejetée par une décision n’est jamais générée.
+- **Citer les sources** : chaque élément influencé par une décision en porte la référence dans le texte : `(per ADR-013)`, `(per decision-log/2026-07-12-adr-sequential-naming-convention)`, `(per DDR-004)`, `(per context-map: macrostate)`. Vous comprenez *pourquoi* la story prend cette forme sans ouvrir l’arborescence des fichiers d’adoption.
+- **Signaler un réexamen** : une story qui exige réellement de rouvrir une décision est admise, mais la proposition soumise à votre confirmation le précise (`Revisits ADR-013: <why>`). Elle ne contredit jamais une décision sans le signaler.
+
+Cette lecture présente quatre caractéristiques :
+
+- **Lecture seule** : la génération ne consigne jamais de décision. Cette tâche vous revient, avec `/pair-capability-record-decision`.
+- **Portée limitée** : un seul parcours par répertoire suffit à indexer chaque fiche à partir de ses seules métadonnées (titre, date, statut, catégorie). Seules les fiches qui relèvent du périmètre de la story sont lues en entier, ce qui évite de saturer le prompt avec un journal volumineux.
+- **Prise en compte du statut** : seules les décisions en vigueur imposent des contraintes, soit `Accepted` pour un ADR ou un DDR et `Active` pour un ADL. Un brouillon `Proposed` n’en impose pas encore, une décision `Deprecated` n’en impose plus et une décision `Superseded` cède la place à celle qui la remplace. Tout statut indéterminé vous est signalé, sans jamais être assimilé d’office à une décision caduque.
+- **Autorité réservée aux décisions** : une entrée du journal des analyses (analysis-log) située dans le même répertoire que le journal des décisions (decision-log) fournit du contexte sans faire autorité. Elle aboutit à une recommandation et non à une décision. Elle ne peut donc jamais écarter une proposition, être citée ou faire l’objet d’un « réexamen ».
+
+Sur un nouveau projet encore dépourvu de décisions, la génération fonctionne exactement comme auparavant, sans citation, avertissement ni échec.
+
+La [convention de génération fondée sur les fichiers d’adoption](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/adoption-informed-generation.md) définit ce mécanisme en un seul endroit. Chaque compétence de génération y renvoie.
+
+## Fiches de décision d’architecture [#architectural-decision-records]
+
+Les décisions techniques importantes sont consignées sous forme d’ADR dans `.pair/adoption/tech/adr/` :
+
+```text
+adr/
+  adr-001-tty-detection-pattern.md
+  adr-002-http-range-resume.md
+  adr-003-checksum-validation.md
+```
+
+Chaque ADR précise les éléments suivants :
+- **Contexte** : le problème à résoudre
+- **Décision** : le choix effectué et ses raisons
+- **Conséquences** : les compromis et leurs implications
+
+Les ADR assurent la traçabilité de l’évolution technique de votre projet.
+
+## Fiches de décision métier [#domain-decision-records]
+
+Les décisions métier (règles métier, termes du glossaire ou comportements) sont consignées sous forme de DDR dans `.pair/adoption/product/ddr/` uniquement si elles remplissent trois critères : elles sont difficiles à inverser, surprenantes hors contexte et impliquent un véritable compromis. À défaut, la décision est consignée sous forme d’ADL ou de note directement dans la carte des contextes.
+
+```text
+ddr/
+  ddr-001-refund-window-30-days.md
+  ddr-002-single-active-subscription.md
+```
+
+Chaque DDR précise les éléments suivants :
+- **Contexte** : la règle métier concernée et les éléments qui justifient le respect de chaque critère
+- **Décision** : la règle désormais en vigueur
+- **Conséquences** : les compromis et leurs implications
+- **Incidence sur la carte des contextes** : l’entrée modifiée dans `context-map.md` (ou `<slug>.context.md`)
+
+Contrairement à un ADR, un DDR synchronise toujours un second document (la carte des contextes) pour que l’état actuel du domaine reste cohérent avec les raisons qui ont conduit à cet état.
+
+## Journal des analyses [#analysis-log]
+
+Une analyse technique terminée (étude de performances, évaluation d’une dépendance, test comparatif) ne constitue pas en soi une décision. Elle fait donc l’objet d’une entrée du journal des analyses dans `.pair/adoption/decision-log/`, le répertoire qu’utilise aussi l’ADL. Seule la catégorie `Analysis` la distingue. Aucun répertoire supplémentaire n’est créé.
+
+```text
+decision-log/
+  2026-06-01-checkout-latency-investigation.md   # Category: Analysis
+  2026-06-15-payment-provider-benchmark.md       # Category: Analysis
+```
+
+Chaque entrée du journal des analyses précise les éléments suivants :
+- **Contexte** : ce qui a motivé l’analyse
+- **Analyse et résultats** : les points étudiés et les résultats obtenus
+- **Recommandation** : les suites éventuelles à donner
+- **Incidence sur l’adoption** : le fichier d’adoption dont la synthèse de l’état actuel tient désormais compte de cette analyse
+
+Comme pour le couple DDR ↔ carte des contextes, l’historique est distinct de l’état actuel. La fiche constitue l’historique (elle n’est jamais modifiée après rédaction et toute nouvelle exécution de l’analyse ajoute une fiche). La synthèse du fichier d’adoption concerné décrit l’état actuel et les conclusions de la dernière analyse remplacent toujours les précédentes. Si aucun fichier d’adoption ne s’impose clairement, l’IA vous demande lequel utiliser. Si les conclusions contredisent un ADR existant, elle vous le signale au lieu d’écraser la synthèse sans préavis.
+
+## Personnalisation locale par paquet [#package-local-override]
+
+Dans les grands monorepos, une option permet de placer les règles dans `<pkg>/.pair/` et de transformer le fichier central en routeur. Les compétences ne chargent alors que les paquets concernés par un diff ou une story. Consultez la page [Adoption locale par paquet](/docs/concepts/package-local-adoption).
+
+## Protection [#protection]
+
+Les fichiers d’adoption sont protégés par conception. Lorsque pair met à jour la base de connaissances (`pair-cli update`) :
+
+- **Les fichiers de connaissances sont mis à jour** : les recommandations, les guides de processus et les modèles sont actualisés.
+- **Les fichiers d’adoption sont conservés** : vos décisions ne sont jamais écrasées.
+
+Le système de registres de ressources garantit cette protection. Le registre `adoption` fonctionne en mode **ajout**, ce qui signifie qu’il crée uniquement les fichiers qui n’existent pas encore. Les décisions de votre équipe restent en vigueur jusqu’à ce que vous les modifiiez explicitement.
+
+**Suite :** [États canoniques](/docs/concepts/canonical-states), ou comment les compétences lisent votre tableau.

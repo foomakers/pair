@@ -1,0 +1,83 @@
+---
+title: Execution configuration YAML
+description: Every version 1 key for routing engines and models, filtering cards, recording telemetry and configuring supervisors.
+---
+
+Execution configurations use the [workflow grammar](/docs/reference/workflow-yaml) to resolve how each step runs. Save a project configuration as `.pair/adoption/tech/configurations/<name>.yaml`. A file with the same name replaces the shipped configuration.
+
+```yaml
+version: 1
+name: team-review
+defaults:
+  engine: codex
+  model: gpt-6.1-terra
+  effort: medium
+aliases:
+  judge:
+    engine: claude
+    model: claude-opus-5-5
+    effort: high
+steps:
+  rounds/fix:
+    effort: high
+telemetry: true
+parallel: 2
+```
+
+Use a workflow that declares the `judge` alias and contains `rounds/fix`, or adapt those keys to its IDs. Check the resolved settings with `pair-cli run <workflow> --card 123 --config team-review --dry-run`.
+
+## File keys
+
+| Key | Type and allowed values | Meaning |
+| --- | --- | --- |
+| `version` | Required. Integer `1`. | Configuration version. |
+| `name` | Required. String equal to the filename without its extension. | Name selected by the CLI or project adoption. |
+| `defaults` | Required. Engine settings with required `engine`. | Fills in execution settings absent from a step or its alias. |
+| `aliases` | Map of a workflow's alias IDs to engine settings. | Overrides fields explicitly present in an alias entry. |
+| `assign` | `me`, tracker login, `none` or `unassign`. | Default assignment override for this run. |
+| `steps` | Map of step IDs to overrides. | Supports expanded IDs such as `rounds/fix` and `include/check`. |
+| `select` | Optional `filter` and `order` as in [workflow selection](/docs/reference/workflow-yaml#selection-and-conditions). | Replaces the workflow's filter or order when set. CLI filters narrow selection. |
+| `parallel` | Positive integer. | Maximum parallel card runs for a batch. `--parallel` can override it. This is separate from step dependencies within one run. |
+| `telemetry` | Boolean. Default `false` when no setting or flag enables it. | Writes a retained ledger. `--telemetry` or `--no-telemetry` overrides the file. [Telemetry format and analysis](/docs/workflows/telemetry) |
+| `supervisor` | Optional object. | Configures a [supervisor](/docs/workflows/supervisors) that the workflow declares. |
+
+## Engine settings
+
+| Field | Type and meaning |
+| --- | --- |
+| `engine` | Installed engine identifier such as `codex` or `claude`. Required in `defaults`. |
+| `model` | Model ID accepted by that engine. The engine's own default applies when Pair resolves none. |
+| `effort` | Effort string accepted by the selected engine. Pair warns and ignores the value for engines without an effort flag. |
+
+These fields are resolved individually in this order: configuration step entry, configuration alias entry, workflow alias default, configuration defaults. Use different engines for different steps where the host supports them. The CLI dry-run reports each resolved value and its source.
+
+## Step overrides
+
+A `steps.<id>` entry accepts all three engine settings plus the following keys.
+
+| Field | Type and meaning |
+| --- | --- |
+| `skill` | An installed skill name. Changes the effective skill for one agent step. |
+| `assign` | Assignment directive or login. A loop entry applies to its children unless a child has an explicit override. |
+| `max` | Positive integer. Changes the loop's round limit when applied to a loop ID. |
+
+For a step, assignment precedence is configuration step, configuration default `assign`, workflow step, workflow default `assign`. For loop children, a configured child value takes precedence over the configured loop value.
+
+## Supervisor settings
+
+A `supervisor` entry accepts the three engine settings plus the following keys. The workflow declares the mode, event triggers and supervisor workflow separately.
+
+| Field | Type and meaning |
+| --- | --- |
+| `retries` | Nonnegative integer. Retry budget for the supervisor. Default `2`. |
+| `max` | Positive integer. Intervention budget. Default `3`. |
+
+The supervisor engine must support the host's MCP tools. See [when supervisors run](/docs/workflows/supervisors) for directive behavior and the restrictions of watch mode.
+
+## Selection, overrides and resume
+
+Pair selects configuration from `--config`, then `workflows.<workflow>.configuration`, then `workflows.default.configuration` in `pair.config.json`. The project setting can be a name or an engine-to-name map. With no configuration, the selected engine uses its defaults.
+
+`--config-override '<json>'` deep-merges a validated override into the selected configuration. With no selected configuration, an assignment-only override may omit `defaults`. Other standalone overrides need a `defaults.engine`. `--engine` can select an engine-specific configuration, and the selected file must agree with it on the default engine.
+
+A resume uses the frozen configuration. `--reconfigure` updates it for work still to be done. See [Configure workflow execution](/docs/workflows/configure) for project setup and examples.

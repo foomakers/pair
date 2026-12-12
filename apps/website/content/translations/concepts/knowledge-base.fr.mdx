@@ -1,0 +1,96 @@
+---
+title: Base de connaissances
+description: Définition et structure d’une base de connaissances pair et manière dont elle fournit un contexte persistant aux assistants IA.
+---
+
+La base de connaissances (KB) est au cœur de pair. Cet ensemble structuré de documents s’installe dans le dossier `.pair/` de votre projet et fournit un contexte persistant aux assistants de programmation IA.
+
+Voyez-la comme un guide d’intégration pour votre coéquipier IA. Vous lui donnez un manuel complet qu’il lit et applique, ce qui vous évite de lui réexpliquer vos normes à chaque session.
+
+## Structure [#structure]
+
+Lorsque vous exécutez `pair-cli install`, la CLI crée un dossier `.pair/` composé de deux sections principales.
+
+```text
+.pair/
+  knowledge/                    # Reference material (the "how to")
+    way-of-working.md           # Development process definition
+    getting-started.md          # Onboarding guide
+    how-to/                     # 9 step-by-step process guides
+    guidelines/                 # Technical standards
+      architecture/             # Architecture patterns
+      code-design/              # Code design principles
+      testing/                  # Testing strategy
+      security/                 # Security rules
+    assets/                     # Templates (PRD, checklist, PR, commit)
+
+  adoption/                     # Your decisions (the "what we chose")
+    product/                    # PRD, subdomain definitions
+    tech/                       # Architecture, tech stack, infrastructure
+      architecture.md
+      tech-stack.md
+      infrastructure.md
+      way-of-working.md
+```
+
+### Connaissances et adoption [#knowledge-vs-adoption]
+
+Cette organisation en deux parties est délibérée.
+
+La section **Connaissances** (`knowledge/`) contient des documents de référence de portée générale, notamment des guides de processus, des normes techniques et des modèles. Ce contenu est géré de manière centralisée et actualisé lorsque vous mettez pair à niveau. Il indique à l’IA *comment* travailler.
+
+La section **Adoption** (`adoption/`) contient les décisions propres à votre projet, notamment la pile technologique retenue, le modèle d’architecture suivi et votre méthode de travail. Ce contenu vous appartient. pair ne l’écrase jamais. Il indique à l’IA *ce que vous avez décidé*.
+
+Pour générer du code, l’IA lit les deux sections. Les directives précisent les normes et les fichiers d’adoption indiquent vos choix dans le cadre de ces normes.
+
+### Un troisième espace, Working, réservé aux données d’exécution [#a-third-area-working-operational-not-knowledge]
+
+`.pair/working/` contient les données d’état produites *pendant* l’exécution (points de contrôle et rapports). Il ne contient ni connaissances ni décisions. Il est volontairement exclu des deux registres ci-dessus. La commande `pair-cli install` ne le crée jamais et `pair-cli update` n’y touche jamais. Les compétences créent `checkpoints/` et `reports/<category>/` dès qu’elles en ont besoin pour la première fois. Pour en savoir plus, consultez la [référence sur la structure de la base de connaissances](/docs/reference/kb-structure).
+
+## Comment la base fournit le contexte [#how-it-provides-context]
+
+Les assistants de programmation IA (Claude, Copilot, Cursor) découvrent la base de connaissances grâce aux **fichiers passerelles**.
+
+```text
+AGENTS.md              # Points the AI to .pair/
+.github/copilot/       # GitHub Copilot configuration
+.cursor/               # Cursor rules
+```
+
+Lorsqu’un développeur ouvre une session, l’IA lit le fichier passerelle de son outil, qui la dirige vers `.pair/`. Elle y charge les directives et les fichiers d’adoption pertinents pour la tâche en cours.
+
+L’IA dispose ainsi de tout le contexte nécessaire concernant
+- votre processus de développement (guides pratiques)
+- vos normes de programmation (directives)
+- vos décisions techniques (fichiers d’adoption)
+- vos modèles et conventions (ressources)
+
+## Cycle de vie de la base de connaissances [#kb-lifecycle]
+
+La gestion du cycle de vie de la base de connaissances comporte plusieurs étapes.
+
+1. **Installation** — `pair-cli install` télécharge la base et l’installe dans votre projet.
+2. **Personnalisation** — Vous consignez les décisions de votre projet dans les fichiers d’adoption.
+3. **Mise à jour** — `pair-cli update` actualise la base dès qu’une nouvelle version est disponible.
+4. **Création d’une archive** — `pair-cli package` crée une archive ZIP à distribuer dans toute l’organisation.
+5. **Initialisation** — `pair-cli scaffold-kb` crée la base dans son **propre dépôt**, avec une gestion indépendante des versions et des publications. Les étapes 1 et 3 récupèrent alors la base depuis ce dépôt à la place de la base par défaut de pair. Voir [Dépôt externe de la base de connaissances](/docs/guides/external-kb).
+
+### Ce qui change et ce qui reste [#what-updates-and-what-stays]
+
+Lorsque vous exécutez `pair-cli update`, deux règles s’appliquent.
+- **Les fichiers de connaissances sont actualisés** — Les guides de processus, directives et modèles passent à la dernière version.
+- **Les fichiers d’adoption sont conservés** — Vos décisions ne sont jamais écrasées.
+
+Le système de registres de ressources applique ces règles. Le registre `knowledge` utilise le comportement **mirror** (tout synchroniser) et le registre `adoption` le comportement **add** (ajouter uniquement les fichiers manquants).
+
+## Pourquoi utiliser des fichiers [#why-a-file-based-approach]
+
+pair utilise de simples fichiers Markdown de préférence à une base de données ou à une API pour plusieurs raisons.
+
+- **Gestion des versions** — Votre base est enregistrée dans Git avec votre code.
+- **Transparence** — Les humains comme l’IA peuvent lire chaque directive et chaque décision.
+- **Portabilité** — La base fonctionne avec tout outil d’IA capable de lire les fichiers du projet.
+- **Comparaison** — Les modifications des normes ou des décisions apparaissent lors de la revue de code.
+- **Utilisation hors ligne** — Aucun service externe n’est nécessaire.
+
+**Suite** — [Compétences](/docs/concepts/skills), les actions qui s’appuient sur la base de connaissances.

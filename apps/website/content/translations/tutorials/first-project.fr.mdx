@@ -1,0 +1,203 @@
+---
+title: Votre premier projet
+description: Installez pair, initialisez un projet, créez un PRD, générez votre première initiative, votre première epic et votre première story, puis passez à l’implémentation et à la revue, le tout en une seule session.
+---
+
+Ce tutoriel complet s’adresse aux développeurs qui travaillent en solo. En 30 minutes environ, vous partirez de zéro pour obtenir un projet entièrement structuré avec une planification assistée par l’IA.
+
+## Prérequis [#prerequisites]
+
+Avant de commencer, assurez-vous de disposer des éléments suivants :
+
+- **Node.js** v18 ou version ultérieure ([télécharger](https://nodejs.org/))
+- **pnpm** v9+ ou **npm** v9+ ([installer pnpm](https://pnpm.io/installation))
+- **Git** initialisé dans votre projet (ou un nouveau répertoire vide)
+- Un **terminal** (Terminal sous macOS, iTerm2, WSL2 ou Git Bash sous Windows, ou le terminal intégré de VS Code)
+- Un **assistant de programmation IA** prenant en charge Agent Skills, comme [Claude Code](https://claude.ai/), [GitHub Copilot](https://github.com/features/copilot), [Cursor](https://cursor.sh/) ou un outil similaire
+
+<Callout type="info">
+  pair fonctionne avec tout assistant de programmation IA capable de lire des fichiers structurés. Ce tutoriel utilise une syntaxe générique pour invoquer les compétences. L’interface exacte de votre assistant peut varier.
+</Callout>
+
+## Ce que vous allez créer [#what-youll-build]
+
+À la fin de ce tutoriel, vous disposerez des éléments suivants :
+
+- pair-cli installé globalement
+- Un répertoire `.pair/` contenant l’intégralité de la base de connaissances
+- Un document des exigences produit (PRD) adapté à votre idée
+- Des initiatives stratégiques classées par ordre de priorité selon leur impact sur l’activité
+- Des epics issues de la décomposition de ces initiatives
+- Des user stories prêtes à être développées
+- Une première expérience de l’exécution d’une compétence de pair
+
+## Durée estimée [#estimated-time]
+
+~30 minutes (selon le niveau de détail de votre PRD).
+
+## Instructions pas à pas [#step-by-step-instructions]
+
+<Callout type="info">
+  **À tout moment**, vous pouvez exécuter `/pair-next` à la place d’une compétence particulière. pair examine l’état de votre projet et vous suggère l’action appropriée. Vous n’avez donc jamais besoin de vous souvenir de la prochaine compétence à utiliser.
+</Callout>
+
+### 1. Installer pair-cli [#1-install-pair-cli]
+
+```bash
+pnpm add -g @foomakers/pair-cli
+pair-cli --version
+```
+
+Les trois options d’installation (installation globale, installation comme dépendance de développement avec `npx pair-cli` ou téléchargement manuel pour les projets sans chaîne d’outils Node) sont décrites dans le [guide de démarrage rapide](/docs/getting-started/quickstart#install-pair-cli). Toutes les commandes `pair-cli` ci-dessous fonctionnent de la même manière, quelle que soit l’option choisie.
+
+### 2. Créer et initialiser votre projet [#2-create-and-initialize-your-project]
+
+Si vous ne disposez pas encore d’un répertoire de projet :
+
+```bash
+mkdir my-project && cd my-project
+git init
+```
+
+### 3. Installer la base de connaissances [#3-install-the-knowledge-base]
+
+```bash
+pair-cli install
+```
+
+**Avec `/pair-assistant` (facultatif, Claude Code) :** demandez « Installe pair dans ce projet pour la première fois » ([comment formuler la demande](/docs/reference/pair-assistant#how-to-ask)).
+
+Cette opération crée `.pair/` avec les répertoires `knowledge/` (recommandations, guides pratiques, modèles) et `adoption/` (modèles vierges pour vos décisions), ainsi que les fichiers de liaison (`AGENTS.md`, `.claude/`, `.github/copilot/`, `.cursor/`) pour que tous les assistants IA trouvent le même contexte. Si votre dépôt contient déjà un fichier `AGENTS.md`, consultez [Adopter pair dans un dépôt existant](/docs/guides/adopt-existing-repo).
+
+### 4. Démarrer votre assistant IA [#4-start-your-ai-assistant]
+
+Ouvrez votre projet dans votre assistant de programmation IA. Si vous utilisez Claude Code :
+
+```bash
+claude
+```
+
+L’assistant détectera le répertoire `.pair/` et chargera automatiquement la base de connaissances.
+
+### 5. Demander à pair quelle est la prochaine étape [#5-ask-pair-what-to-do-next]
+
+Dans votre assistant, exécutez :
+
+```text
+/pair-next
+```
+
+Comme il s’agit d’un nouveau projet sans PRD ni fichiers d’adoption, pair vous recommandera de commencer par le PRD.
+
+### 6. Créer votre PRD [#6-create-your-prd]
+
+Suivez la recommandation de pair (ou exécutez `/pair-next`, qui vous suggérera la même action) :
+
+```text
+/pair-process-specify-prd
+```
+
+La compétence vous guidera au fil d’un échange structuré :
+
+1. **Présentation du projet** : que développez-vous ? À qui s’adresse le produit ?
+2. **Énoncé du problème** : quel problème le produit résout-il ?
+3. **Indicateurs de réussite** : comment mesurerez-vous la réussite ?
+4. **Périmètre** : qu’est-ce qui est inclus ou exclu de la première version ?
+5. **Contraintes** : quelles sont les contraintes de budget, de calendrier, de technologie et de conformité ?
+
+Répondez à chaque question. pair enregistre le PRD dans `.pair/adoption/product/PRD.md`.
+
+<Callout type="info">
+  Votre PRD n’a pas besoin d’être parfait. Commencez par ce que vous savez. Vous pourrez l’affiner plus tard en exécutant à nouveau la compétence.
+</Callout>
+
+### 7. Initialiser le projet [#7-bootstrap-the-project]
+
+Lancez l’initialisation complète (ou exécutez `/pair-next`, qui sait que le PRD est terminé et que l’initialisation est la prochaine étape) :
+
+```text
+/pair-process-bootstrap
+```
+
+**Dans votre assistant :** exécutez la commande ci-dessus. **Avec `/pair-assistant` (facultatif, Claude Code) :** demandez-lui d’intégrer le projet à pair. Il passe le relais à `/pair-process-bootstrap` ([comment formuler la demande](/docs/reference/pair-assistant#how-to-ask)).
+
+Le processus d’initialisation vous guide à travers les étapes suivantes :
+
+- **Catégorisation du projet** : type, complexité, taille de l’équipe
+- **Évaluation de la pile technologique** : langage, framework, tests, CI/CD
+- **Décisions d’architecture** : monolithe, microservices, serverless
+- **Méthodes de travail** : méthodologie, stratégie de commit, contrôles qualité
+
+Chaque décision est consignée dans un fichier d’adoption sous `.pair/adoption/tech/`. L’IA lit ces fichiers à chaque nouvelle session pour rester fidèle à vos décisions au fil du temps.
+
+### 8. Générer des initiatives [#8-generate-initiatives]
+
+Une fois le PRD en place, décomposez-le en initiatives stratégiques (c’est ce que vous suggérerait `/pair-next`) :
+
+```text
+/pair-process-plan-initiatives
+```
+
+pair analyse votre PRD et crée des initiatives classées par ordre de priorité (P0 = indispensable, P1 = souhaitable, P2 = facultatif). Chaque initiative devient un ticket dans votre outil de gestion de projet (GitHub Projects si vous l’avez configuré lors de l’initialisation).
+
+### 9. Décomposer les initiatives en epics [#9-break-down-into-epics]
+
+Choisissez une initiative P0 et décomposez-la en epics (`/pair-next` vous guide à cette étape) :
+
+```text
+/pair-process-plan-epics
+```
+
+pair suggère une organisation en epics comprenant une « Epic 0 » qui regroupe les travaux de mise en place indispensables à tout projet (structure initiale du dépôt, CI/CD, contrôles qualité).
+
+### 10. Créer des user stories [#10-create-user-stories]
+
+Décomposez une epic en user stories (`/pair-next` vous le suggère dès que des epics existent) :
+
+```text
+/pair-process-plan-stories
+```
+
+pair applique le découpage vertical et la validation INVEST pour créer des stories qui peuvent être livrées indépendamment les unes des autres.
+
+### 11. Affiner les stories et commencer le développement [#11-refine-and-start-developing]
+
+Vous disposez maintenant d’une hiérarchie de planification complète : PRD → Initiatives → Epics → Stories. À partir de là, `/pair-next` continue de vous guider dans l’affinage et l’implémentation.
+
+Pour affiner une story en définissant ses critères d’acceptation et en la décomposant en tâches :
+
+```text
+/pair-process-refine-story
+/pair-process-plan-tasks
+```
+
+Pour implémenter une story affinée en suivant la méthode TDD :
+
+```text
+/pair-process-implement
+```
+
+### 12. Passer votre code en revue [#12-review-your-code]
+
+Une fois que l’implémentation a donné lieu à la création d’une PR, lancez une revue de code structurée (`/pair-next` vous le suggère lorsqu’une PR est ouverte) :
+
+```text
+/pair-process-review
+```
+
+La compétence de revue vérifie le respect des décisions d’adoption, des contrôles qualité et de la Definition of Done, puis produit une revue structurée selon le modèle de revue de votre équipe.
+
+## Ce que vous avez appris [#what-youve-learned]
+
+- **pair-cli install** met en place la base de connaissances et les fichiers de liaison
+- **`/pair-next`** vous indique toujours la prochaine étape en fonction de l’état du projet
+- **Les compétences de processus** suivent le cycle de vie du développement logiciel (SDLC) : PRD → Initialisation → Initiatives → Epics → Stories → Implémentation → Revue
+- **Les fichiers d’adoption** dans `.pair/adoption/` consignent vos décisions et sont conservés d’une session à l’autre
+- **Les fichiers de connaissances** dans `.pair/knowledge/` fournissent des documents de référence, mis à jour par pair-cli et jamais modifiés manuellement
+
+## Étapes suivantes [#next-steps]
+
+- **[Concepts](/docs/concepts)** : découvrez comment la base de connaissances, les compétences et les fichiers d’adoption fonctionnent ensemble
+- **[Guides](/docs/guides)** : configurez les états des cartes, les contrôles qualité, les modèles et la base de connaissances pour votre équipe
+- **[Tutoriel Configuration en équipe](/docs/tutorials/team-setup)** : prêt à partager pair avec votre équipe ? Suivez le tutoriel de configuration en équipe
+- **[Assistance](/docs/support)** : FAQ et conseils de dépannage en cas de problème

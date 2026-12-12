@@ -1,0 +1,36 @@
+---
+title: Über den Claude Code Marketplace installieren
+description: Über diesen optionalen Weg in Claude Code installierst du das pair-Plugin und überlässt /pair-assistant die Installation von pair.
+---
+
+**Ziel**: pair über den Claude Code Marketplace installieren, ohne CLI-Befehle einzugeben. pair-cli bleibt der Standardweg.
+
+## Voraussetzungen [#prerequisites]
+
+- Claude Code mit Plugin-Unterstützung
+- Node.js 18+ (der Skill führt `pair-cli` für dich aus)
+
+## Schritte [#steps]
+
+1. **Marketplace registrieren und Plugin installieren**
+   - Mit `/pair-assistant` (optional, Claude Code): `/plugin marketplace add foomakers/pair`, dann `/plugin install pair@pair`.
+   - Mit pair-cli: Nicht erforderlich. Den CLI-Weg beschreibt der [Schnellstart](/docs/getting-started/quickstart).
+2. **Installation anfordern**
+   - Mit `/pair-assistant` (optional, Claude Code): „Installiere pair hier.“ Der Assistent zeigt den Befehl an, fragt nach, führt ihn aus und meldet das Ergebnis. In einem Repository mit eigener `AGENTS.md` fragt er für jede Datei, ob er sie beibehalten oder überschreiben soll.
+   - Mit pair-cli: `pair-cli install` (ergänze `--skip-registries agents`, um deine eigene `AGENTS.md`/`CLAUDE.md` zu behalten).
+3. **Adoption-Dateien ausfüllen**
+   - In deinem Assistenten: Rufe `/pair-next` auf und folge dem Vorschlag.
+   - Mit `/pair-assistant` (optional, Claude Code): Bitte um „eine vollständige Projekteinrichtung“. Der Assistent übergibt an `/pair-process-bootstrap`.
+
+## Überprüfung [#verify]
+
+- `.pair/` und `.claude/skills/` sind im Repository vorhanden.
+- `/plugin` führt `pair@pair` als installiert auf.
+
+Über die Adoption-Einstellungen des Projekts kannst du für jeden erfassten Capability-Slot einen kompatiblen installierten Skill oder Adapter auswählen. Beim Aufruf des Reviews kannst du den Provider für die Kopplungsanalyse überschreiben. Um Zuweisungen in mehreren Workflows zu verwenden, wähle mit `with.provider` eine benannte Zuordnung aus. Eine Zuweisung kann einen installierten Skill mithilfe versionierter Anfrage- und Ergebnisprompts an seinen Slot anpassen. Sieh dir den [Provider-Vertrag und die Konfigurationsbeispiele](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#capability-provider-configuration) an.
+
+## Weiterführende Informationen [#related]
+
+- [Schnellstart](/docs/getting-started/quickstart)
+- [Referenz zu `/pair-assistant`](/docs/reference/pair-assistant)
+- [Integration mit Claude Code](/docs/integrations/claude-code)

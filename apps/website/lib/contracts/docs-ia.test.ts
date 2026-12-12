@@ -79,6 +79,8 @@ describe('AC53: Process Lifecycle is a 5-part spine under the process-lifecycle 
       'whats-new',
       'getting-started',
       'process-lifecycle',
+      'workflows',
+      '[Quality gates](/docs/guides/quality-gates)',
       'tutorials',
       'guides',
       'concepts',
@@ -94,12 +96,11 @@ describe('AC53: Process Lifecycle is a 5-part spine under the process-lifecycle 
     expect(exists('customization')).toBe(false)
   })
 
-  it('spine order: overview, phases, refinement, delivery + in depth, modes, layers', () => {
+  it('spine order: overview, phases, refinement, delivery, modes, layers', () => {
     expect(meta('process-lifecycle/meta.json')).toEqual([
       'phases',
       'refinement-workflow',
       'delivery-workflow',
-      'shipped-workflows',
       'lifecycle-modes',
       'skill-layers',
     ])

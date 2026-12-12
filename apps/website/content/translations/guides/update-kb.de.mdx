@@ -1,0 +1,45 @@
+---
+title: Die Wissensdatenbank aktualisieren
+description: Aktualisiere die installierte Wissensdatenbank und die Skills auf das aktuelle Release, ohne deine Adoption-Dateien zu verlieren, und erfahre, welchen der drei Update-Befehle du brauchst.
+---
+
+**Ziel**: `.pair/` und die Skills auf den Stand des aktuellen Releases bringen. Deine Adoption-Dateien bleiben unverändert.
+
+## Voraussetzungen [#prerequisites]
+
+- Ein Projekt mit aktiviertem pair und einem sauberen Git-Arbeitsverzeichnis
+- `pair-cli` in der Zielversion (`pair-cli --version`)
+
+## Welches Update brauchst du? [#which-update]
+
+| Was du aktualisieren möchtest | Befehl |
+| --- | --- |
+| Die CLI selbst | `npm update -g @foomakers/pair-cli` (oder `pnpm update -g`) |
+| Die Wissensdatenbank und Skills eines Projekts | `pair-cli update` |
+| Das Claude Code-Plugin (nur beim optionalen Installationsweg) | `/plugin update pair@pair` in Claude Code |
+
+Für ein neues pair-Release brauchst du normalerweise die ersten beiden Befehle in dieser Reihenfolge. Das Plugin liefert nur `/pair-assistant` mit. Ein Plugin-Update lässt `.pair/` immer unberührt.
+
+## Schritte [#steps]
+
+1. **CLI aktualisieren**
+   - Mit pair-cli: `npm update -g @foomakers/pair-cli`, dann `pair-cli --version`.
+2. **Projekt aktualisieren**
+   - Mit pair-cli: `pair-cli update`. Ergänze `--skip-registries agents`, um deine eigene `AGENTS.md`/`CLAUDE.md` zu behalten. Eine in `pair.config.json` gespeicherte Auswahl gilt auch ohne das Flag.
+   - Mit `/pair-assistant` (optional, Claude Code): „Aktualisiere pair.“
+3. **Migrationsanleitung befolgen, falls es eine für das Release gibt**
+   - In deinem Assistenten: Öffne [Migrationen](/docs/migrations) und führe die Prompts für deinen Versionswechsel Schritt für Schritt aus.
+4. **Links reparieren**
+   - Mit pair-cli: `pair-cli update-link --dry-run`, dann denselben Befehl ohne das Flag ([Referenz](/docs/reference/cli/update-link)).
+
+## Überprüfung [#verify]
+
+- `pair-cli kb-validate` läuft erfolgreich durch.
+- `pair-cli update-link --dry-run` meldet keine defekten Links.
+- Die Ausgabe von `git diff .pair/adoption/` ist leer. Deine Dateien sind unverändert.
+
+## Weiterführende Informationen [#related]
+
+- [CLI-Befehle: update](/docs/reference/cli/commands#update)
+- [Referenz zu update-link](/docs/reference/cli/update-link)
+- [Migrationen](/docs/migrations)

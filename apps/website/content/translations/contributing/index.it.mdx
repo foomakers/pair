@@ -1,0 +1,58 @@
+---
+title: Come contribuire
+description: Come contribuire a pair con codice, documentazione, skill e segnalazioni di bug.
+---
+
+Grazie per il tuo interesse a contribuire a pair! Questa guida contiene tutto ciò che ti serve per iniziare.
+
+## Modi per contribuire [#ways-to-contribute]
+
+Puoi aiutare a migliorare pair in diversi modi:
+
+- **Codice**: correggi bug, aggiungi funzionalità o migliora quelle esistenti in tutto il monorepo.
+- **Documentazione**: migliora la documentazione, correggi refusi, aggiungi esempi o scrivi guide.
+- **Skill**: crea nuove Agent Skills che estendono il workflow di sviluppo assistito dall’IA.
+- **Knowledge Base**: aggiungi o migliora linee guida, modelli e file delle guide pratiche.
+- **Segnalazioni di bug**: apri una [issue](https://github.com/foomakers/pair/issues) con i passaggi per riprodurre il problema.
+- **Richieste di funzionalità**: proponi idee su [GitHub Discussions](https://github.com/foomakers/pair/discussions).
+
+## Primi passi [#getting-started]
+
+<Cards>
+  <Card title="Configurazione dell’ambiente di sviluppo" href="/docs/contributing/development-setup">
+    Clona il repository, installa le dipendenze, esegui i test e configura l’ambiente locale.
+  </Card>
+  <Card title="Architettura" href="/docs/contributing/architecture">
+    Scopri la struttura del monorepo, i pacchetti principali e il flusso dei dati.
+  </Card>
+  <Card title="Scrivere skill" href="/docs/contributing/writing-skills">
+    Crea nuove Agent Skills seguendo lo standard aperto.
+  </Card>
+  <Card title="Scrivere linee guida" href="/docs/contributing/writing-guidelines">
+    Aggiungi contenuti alla Knowledge Base, tra cui linee guida, modelli e guide pratiche.
+  </Card>
+  <Card title="Processo di rilascio" href="/docs/contributing/release-process">
+    Scopri come funzionano la gestione delle versioni, i changeset e i rilasci automatici.
+  </Card>
+  <Card title="Aggiungere un harness o uno strumento di gestione del progetto" href="/docs/integrations/adding-a-harness">
+    Aggiungi il supporto per un nuovo motore di esecuzione senza supervisione o per un nuovo tracker tramite l’interfaccia dell’adattatore host.
+  </Card>
+</Cards>
+
+Puoi contribuire anche aggiungendo un tracker o una piattaforma di hosting del codice. [Strumento personalizzato di gestione del progetto](/docs/pm-tools/custom) descrive l’unico file da scrivere per l’adattatore.
+
+## Procedura per le pull request [#pull-request-process]
+
+1. **Fork e branch**: crea un branch di funzionalità a partire da `main` (ad esempio `feature/#123-description`).
+2. **Modifiche**: segui la guida alla [configurazione dell’ambiente di sviluppo](/docs/contributing/development-setup).
+3. **Controllo di qualità**: esegui `pnpm quality-gate` prima del push.
+4. **Apertura della PR**: fai riferimento alla issue pertinente. Compila il modello della PR.
+5. **Revisione**: un responsabile della manutenzione esaminerà la PR. Rispondi alle eventuali osservazioni.
+6. **Merge**: dopo l’approvazione, la PR viene integrata in `main` con uno squash merge.
+
+## Cosa aspettarsi [#expectations]
+
+- **Tempi di risposta**: cerchiamo di esaminare le PR entro pochi giorni lavorativi. Le PR più grandi possono richiedere più tempo.
+- **Qualità del codice**: tutti i contributi devono superare il controllo di qualità (lint, test, verifica dei tipi, formattazione).
+- **Rispetto**: tratta chiunque contribuisca con gentilezza e professionalità.
+- **PR piccole**: privilegia PR piccole e mirate rispetto a quelle estese. Sono più facili da esaminare e integrare.

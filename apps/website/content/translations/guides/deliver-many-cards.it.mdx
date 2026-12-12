@@ -1,0 +1,42 @@
+---
+title: Consegnare più schede automaticamente
+description: Esegui un workflow di consegna su un’epica.
+---
+
+## Procedura [#steps]
+
+Esegui `pair-cli run delivery --root <epic> --parallel 3` dalla copia locale del progetto oppure chiedi all’assistente di eseguire `/pair-workflow-run delivery --root <epic>`. La skill esegue lo stesso comando `pair-cli` e ne riporta il risultato.
+
+Se preferisci indicare le singole schede, passa un elenco e una configurazione.
+
+```sh
+pair-cli run delivery --card 101,102,103 --parallel 3 --config codex-medium
+```
+
+Se la scheda 102 dipende dalla 101, il batch mette in coda la 102 quando il merge della 101 è confermato e gli altri
+prerequisiti sono soddisfatti. Il limite di parallelismo determina quante schede si possono elaborare contemporaneamente. Una scheda sospesa o
+in attesa lascia libero uno slot per un’altra scheda idonea. Il batch
+verifica i prerequisiti esterni ancora in sospeso all’intervallo previsto per i checkpoint
+(`PAIR_CHECKPOINT_POLL_SECONDS`, 30 secondi per impostazione predefinita) e aggiorna le informazioni sulle dipendenze quando
+rileva una chiusura.
+
+Se la revisione si sospende al raggiungimento del limite di cicli, autorizza un altro ciclo da un secondo terminale.
+
+```sh
+pair-cli run delivery --card 101 --run-id delivery-101 --more-rounds 1
+```
+
+Il batch attivo rileva la modifica del checkpoint e riprende l’elaborazione della scheda 101. Usa
+`--verbose` per vedere le impostazioni effettive e la diagnostica dettagliata.
+
+## Verifica [#verify]
+
+Il workflow seleziona le schede idonee ed elabora in parallelo quelle indipendenti. Una scheda con dipendenze attende il merge delle PR da cui dipende. Se un prerequisito richiede un’approvazione, il riepilogo lo indica e spiega come riprendere. Ripeti lo stesso comando senza `--restart` per riprendere l’elaborazione delle schede sospese e in attesa.
+
+Aggiungi `--filter <label>` per limitare la selezione alle schede con quell’etichetta.
+
+Se ometti `--card`, `--root` e `--filter`, la CLI mostra un’anteprima della selezione e chiede conferma. In assenza di un terminale, mostra la selezione senza avviare nulla.
+
+Consulta il [riferimento della CLI](/docs/reference/cli/commands#run) per le esecuzioni sospese o interrotte e il
+[riferimento della configurazione](/docs/reference/configuration#named-yaml-workflow-configurations)
+per un esempio completo di configurazione.

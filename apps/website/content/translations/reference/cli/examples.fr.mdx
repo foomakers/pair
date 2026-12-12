@@ -1,0 +1,385 @@
+---
+title: Exemples d’utilisation de la CLI
+description: Exemples prêts à copier-coller pour les flux de travail courants de pair-cli, avec les résultats attendus.
+---
+
+Exemples prêts à copier-coller pour les flux de travail courants de `pair-cli`. Tous les exemples incluent les résultats attendus dans les commentaires.
+
+## Flux de travail d’installation [#installation-workflows]
+
+### 1. Configuration initiale [#1-first-time-setup]
+
+```bash
+# Step 1: Discover available registries
+pair-cli install --list-targets
+```
+
+Sortie :
+
+```text
+  Asset Registries
+
+  project-config
+    target:   pair.config.json
+    behavior: add
+    Fresh-project workflow profile defaults
+
+  github
+    target:   .github
+    behavior: mirror
+    GitHub workflows and configuration files
+
+  knowledge
+    target:   .pair/knowledge
+    behavior: mirror
+    Knowledge base and documentation
+
+  adoption
+    target:   .pair/adoption
+    behavior: add
+    Adoption guides and onboarding materials
+
+  agents
+    target:   AGENTS.md
+    behavior: mirror
+    AI agents guidance and session context
+
+  skills
+    target:   .claude/skills/
+    behavior: overwrite
+    Agent skills distributed to AI tool directories
+
+  workflows
+    target:   .claude/workflows/
+    behavior: overwrite
+    Batch orchestration workflows (Claude Code only; inert elsewhere)
+```
+
+```bash
+# Step 2: Install with defaults
+pair-cli install
+```
+
+### 2. Installer dans un répertoire personnalisé [#2-install-to-custom-directory]
+
+```bash
+pair-cli install ./custom-docs
+```
+
+### 3. Installer uniquement certains registres [#3-install-specific-registries-only]
+
+```bash
+# Install only GitHub workflows
+pair-cli install github:.github
+
+# Install multiple specific registries
+pair-cli install github:.github knowledge:.pair
+```
+
+### 4. Installer à partir d’une source de KB personnalisée (distante) [#4-install-from-custom-kb-source-remote]
+
+```bash
+pair-cli install --source https://internal-mirror.company.com/kb-v1.2.0.zip
+```
+
+### 5. Installer à partir d’une source de KB locale [#5-install-from-local-kb-source]
+
+```bash
+# Use absolute path to local KB
+pair-cli install --source /home/user/kb-content
+
+# Use relative path to local KB
+pair-cli install --source ./local-kb
+```
+
+### 6. Installation hors ligne (environnement isolé du réseau) [#6-offline-installation-air-gapped-environment]
+
+```bash
+# Offline mode requires --source with local path
+pair-cli install --offline --source ./kb-content
+
+# Error if --offline without --source
+pair-cli install --offline
+# Error: --offline requires --source with local filesystem path
+```
+
+## Flux de travail de mise à jour [#update-workflows]
+
+### 7. Mettre à jour une installation existante [#7-update-existing-installation]
+
+```bash
+pair-cli update
+```
+
+### 8. Mettre à jour un registre spécifique [#8-update-specific-registry]
+
+```bash
+pair-cli update knowledge:.pair
+```
+
+### 9. Mettre à jour à partir d’une source personnalisée [#9-update-from-custom-source]
+
+```bash
+pair-cli update --source https://github.com/org/repo/releases/download/v2.0.0/kb.zip
+```
+
+## Flux de travail de validation [#validation-workflows]
+
+### 10. Valider la structure et les liens de la KB [#10-validate-kb-structure-and-links]
+
+```bash
+pair-cli kb-validate
+```
+
+### 11. Valider avec une tolérance zéro [#11-validate-with-zero-tolerance]
+
+```bash
+pair-cli kb-validate --strict
+```
+
+Chaque cible interne manquante constitue une erreur et tous les motifs de liens facultatifs déclarés sont
+ignorés. La CLI ne vérifie **aucun lien externe** : elle n’effectue aucune requête réseau, de sorte que
+les liens `http`/`https` ne sont jamais consultés, avec ou sans `--strict`.
+
+### 12. Valider l’organisation de la source [#12-validate-source-layout]
+
+```bash
+pair-cli kb-validate --layout source
+```
+
+### 13. Valider en excluant certains registres [#13-validate-excluding-registries]
+
+```bash
+pair-cli kb-validate --skip-registries github,adoption
+```
+
+### 14. Valider sans configuration [#14-validate-without-config]
+
+```bash
+pair-cli kb-validate --ignore-config
+```
+
+Aucune configuration n’est consultée. Par conséquent, aucun registre n’est résolu, aucun fichier n’est collecté et **rien n’est
+validé**. La structure, les liens et les métadonnées sont tous ignorés, ce que la CLI indique à l’exécution par un
+message `Configuration:`. Utilisez cette option pour ignorer la validation, et non pour lancer une validation avec les seuls motifs fournis en ligne de commande.
+
+### 15. Valider la configuration par défaut [#15-validate-default-configuration]
+
+```bash
+pair-cli validate-config
+
+# Output:
+# Configuration is valid!
+# Found 3 asset registries
+```
+
+### 16. Valider une configuration personnalisée [#16-validate-custom-configuration]
+
+```bash
+pair-cli validate-config --config ./custom-config.json
+```
+
+## Flux de travail de gestion des liens [#link-management-workflows]
+
+### 17. Valider et corriger les liens [#17-validate-and-fix-links]
+
+```bash
+pair-cli update-link
+```
+
+### 18. Prévisualiser les mises à jour des liens (simulation) [#18-preview-link-updates-dry-run]
+
+```bash
+pair-cli update-link --dry-run
+```
+
+### 19. Mettre à jour les liens avec une sortie détaillée [#19-update-links-with-verbose-output]
+
+```bash
+pair-cli update-link --verbose
+```
+
+## Flux de travail de création de paquets [#packaging-workflows]
+
+### 20. Créer un paquet de la KB en vue de sa distribution [#20-package-kb-for-distribution]
+
+```bash
+pair-cli package
+```
+
+### 21. Créer un paquet avec un chemin de sortie personnalisé [#21-package-with-custom-output-path]
+
+```bash
+pair-cli package -o dist/kb-v1.2.0.zip
+```
+
+### 22. Créer un paquet avec des métadonnées [#22-package-with-metadata]
+
+```bash
+pair-cli package \
+  --name "Company Knowledge Base" \
+  --pkg-version "1.2.0" \
+  --description "Internal documentation and guides" \
+  --author "DevOps Team" \
+  -o dist/company-kb-v1.2.0.zip
+```
+
+### 23. Créer un paquet à partir d’un répertoire source spécifique [#23-package-specific-source-directory]
+
+```bash
+pair-cli package -s ./kb-content -o kb.zip --log-level debug
+```
+
+### 24. Créer un paquet en excluant certains registres [#24-package-excluding-registries]
+
+```bash
+pair-cli package --skip-registries adoption,github
+```
+
+### 25. Création interactive d’un paquet [#25-interactive-package-creation]
+
+```bash
+pair-cli package --interactive
+```
+
+### 26. Paquet destiné à une organisation [#26-organizational-package]
+
+```bash
+pair-cli package --org --org-name "Acme Corp" --team "Platform" --department "Engineering" \
+  --compliance "SOC2,ISO27001" --distribution private \
+  -o dist/acme-kb.zip
+```
+
+## Informations et vérification des paquets [#package-info-and-verification]
+
+### 27. Afficher les métadonnées d’un paquet [#27-display-package-metadata]
+
+```bash
+pair-cli kb-info dist/kb-v1.0.0.zip
+```
+
+### 28. Vérifier l’intégrité d’un paquet [#28-verify-package-integrity]
+
+```bash
+pair-cli kb-verify kb-package.zip
+
+# Output:
+# Package verification passed
+#   Checksum: valid (SHA-256)
+#   Structure: valid (3 registries found)
+#   Manifest: valid (all required fields present)
+```
+
+### 29. Vérifier avec une sortie JSON [#29-verify-with-json-output]
+
+```bash
+pair-cli kb-verify dist/kb-v1.2.0.zip --json
+```
+
+### 30. Vérifier avant l’installation [#30-verify-before-installation]
+
+```bash
+# Complete workflow: verify then install
+pair-cli kb-verify downloaded-kb.zip && pair-cli install --source downloaded-kb.zip
+```
+
+## Flux de travail avancés [#advanced-workflows]
+
+### 31. Pipeline CI/CD complet [#31-complete-cicd-pipeline]
+
+```bash
+#!/bin/bash
+# CI/CD script for KB installation and validation
+
+# Step 1: Validate configuration
+pair-cli validate-config || exit 1
+
+# Step 2: Install KB from specific release
+pair-cli install --source https://github.com/org/repo/releases/download/v1.2.0/kb.zip || exit 1
+
+# Step 3: Validate and fix links
+pair-cli update-link || exit 1
+
+# Step 4: Package for distribution
+pair-cli package --name "Production KB" --pkg-version "1.2.0" -o dist/kb-production-v1.2.0.zip || exit 1
+
+# Step 5: Verify package integrity
+pair-cli kb-verify dist/kb-production-v1.2.0.zip || exit 1
+```
+
+### 32. Flux de travail en environnement isolé du réseau [#32-air-gapped-environment-workflow]
+
+```bash
+# Step 1: On internet-connected machine
+wget https://github.com/org/repo/releases/download/v1.2.0/kb.zip
+
+# Step 2: Transfer kb.zip to air-gapped machine (USB, etc.)
+
+# Step 3: On air-gapped machine
+unzip kb.zip -d ./kb-content
+pair-cli install --offline --source ./kb-content
+```
+
+### 33. Configuration de plusieurs environnements [#33-multi-environment-setup]
+
+```bash
+# Development environment (use latest from main)
+pair-cli install --source https://github.com/org/repo/archive/main.zip
+
+# Staging environment (use release candidate)
+pair-cli install --source https://github.com/org/repo/releases/download/v1.3.0-rc.1/kb.zip
+
+# Production environment (use stable release)
+pair-cli install --source https://github.com/org/repo/releases/download/v1.2.0/kb.zip
+```
+
+## Utilisation dans un monorepo [#monorepo-usage]
+
+Lorsque pair-cli est une dépendance d’un paquet au sein d’un monorepo, exécutez-le avec `pnpm --filter` depuis la racine. La CLI lit `INIT_CWD` pour placer les fichiers de sortie à la racine du monorepo plutôt que dans le paquet sélectionné par le filtre :
+
+```bash
+pnpm --filter pair-cli dev update .
+```
+
+## Scripts de configuration et CI [#setup-scripts-and-ci]
+
+```bash
+#!/bin/bash
+# setup.sh
+pnpm install
+pnpm dlx pair-cli install
+pnpm dlx pair-cli update-link --dry-run
+```
+
+```yaml
+# .github/workflows/ci.yml
+- name: Install pair assets
+  run: |
+    npm install -g @foomakers/pair-cli
+    pair-cli install
+```
+
+## Maintenance après une mise à jour [#maintenance-after-an-update]
+
+```bash
+pair-cli update
+pair-cli update-link --dry-run
+pair-cli update-link
+git add .pair/
+git commit -m "chore: update KB content and fix links"
+```
+
+## Essai dans un répertoire temporaire [#try-it-in-a-temporary-directory]
+
+```bash
+mkdir /tmp/pair-test && cd /tmp/pair-test
+pair-cli install
+cd - && rm -rf /tmp/pair-test
+```
+
+## Voir aussi [#related]
+
+- [Commandes de la CLI](/docs/reference/cli/commands) : documentation complète des commandes
+- [Sources d’installation](/docs/reference/cli/install-sources) : toutes les formes de `--source`
+- [update-link](/docs/reference/cli/update-link) : validation et réparation des liens
+- [Résolution de la source de la KB](/docs/reference/specs/kb-source-resolution) : algorithme de résolution

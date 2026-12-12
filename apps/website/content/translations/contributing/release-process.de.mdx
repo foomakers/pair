@@ -1,0 +1,141 @@
+---
+title: Release-Prozess
+description: So funktionieren Releases bei pair mit einem Changeset pro PR, gezieltem Start je Kanal und Veröffentlichung der Artefakte.
+---
+
+Releases werden über GitHub Actions und [Changesets](https://github.com/changesets/changesets) gestartet. Diese Anleitung zeigt dir, wie du ein Release erstellst und was dabei im Hintergrund passiert.
+
+## Überblick [#overview]
+
+Releases werden **gezielt gestartet, nie durch einen Merge ausgelöst**. Jedes Release umfasst zwei Läufe:
+
+1. **Lauf 1, `version.yml`**: Ein Mitglied des Maintainer-Teams führt `pnpm release <channel>` aus. Der Workflow validiert, versioniert und setzt das Tag.
+2. **Lauf 2, `release.yml`**: Erstellt den Build aus dem Tag, veröffentlicht ihn und räumt auf.
+
+![Release-Kanäle pre, rc, final und Bereinigung früherer Vorabversionen](/diagrams/release-channels.svg)
+
+*Abbildung: Jeder Kanal führt zum selben finalen Release. Der Unterschied liegt in der Anzahl der Vorabversionen, die unterwegs entfernt werden.*
+
+**Einmal bauen, prüfen, veröffentlichen.** Changesets verwaltet die Versionen, die CI erstellt die Artefakte aus dem Tag und GitHub Releases verteilt sie.
+
+## Jeder PR enthält ein Changeset [#every-pr-carries-a-changeset]
+
+`.changeset/<story-id>.md` gibt die PR-Beschreibung wieder und nennt die Art der Versionserhöhung. Ohne diese Datei scheitert der PR in der CI, sofern er nicht das Label `no-changeset` trägt. Vor Version 1.0 erhöht eine inkompatible Änderung die `minor`-Version.
+
+Bei inkompatiblen Änderungen an der Struktur von `.pair/adoption/` oder `.pair/knowledge/` musst du vor dem Merge unter [Migrationen](/docs/migrations) eine Migrationsseite hinzufügen. Siehe [Migrationsseiten schreiben](/docs/contributing/writing-migration-pages).
+
+## Release erstellen [#creating-a-release]
+
+```bash
+pnpm release <pre|rc|final> [--version X.Y.Z] [--dry-run]
+```
+
+Der Befehl gibt den Plan aus (Version, Tag, Bereinigung) und startet `version.yml`. Die CI validiert erneut mit demselben Zustandsmodul. Die Kanäle lassen sich nur vorwärts durchlaufen (`pre` → `rc` → `final`, siehe [Kanaldiagramm](#overview)). Du kannst Kanäle überspringen. Für denselben Kanal sind neue Commits auf `main` erforderlich. Duplikate werden abgelehnt.
+
+| Kanal | Registry | GitHub-Release | Website |
+|---------|----------|----------------|---------|
+| `pre` / `rc` (`X.Y.Z-pre.N`) | GitHub Packages, nur Tag (`main` bleibt unverändert) | prerelease | kein Deployment |
+| `final` | npmjs.org, Versions-Commit + CHANGELOG auf `main` | latest | Deployment |
+
+Nach erfolgreicher Veröffentlichung wird die vorherige pre-/rc-Version desselben Kanals gelöscht. Bei `final` (oder einem Wechsel der Basisversion) werden alle pre-/rc-Versionen dieser Basis gelöscht, einschließlich Release, Assets, Tag und Paketversion.
+
+Verwende zur Installation einer Vorabversion ein Token mit `read:packages` und `npm config set @foomakers:registry https://npm.pkg.github.com`.
+
+## Release-Checkliste für das Skill-Marketplace-Manifest [#release-checklist-skill-marketplace-manifest]
+
+Der [Marketplace-Kanal](/docs/integrations/claude-code#install-channels) nutzt zwei manuell gepflegte Dateien. Die Datei `.claude-plugin/marketplace.json` liegt im Stammverzeichnis des Repositorys, `.claude-plugin/plugin.json` im darin referenzierten Plugin-Stammverzeichnis (`packages/knowledge-hub/dataset/plugin`). Beide werden bewusst **nicht generiert**. Das Plugin liefert nur die Bootstrap-Inhalte aus. Neue Skills im verteilten Katalog erfordern daher keine Änderungen mehr an diesen Dateien:
+
+- In `plugin.json` enthält `skills` für jedes Verzeichnis unter `skills/` im Plugin-Stammverzeichnis genau einen Eintrag `./skills/<name>` und keine veralteten Einträge.
+- `source` im Marketplace-Eintrag verweist weiterhin auf das Plugin-Stammverzeichnis. Ein Verweis auf `./` würde wieder das gesamte Repository ausliefern. Damit landete auch das pair-eigene Verzeichnis `.pair/adoption/` in jedem lokalen Plugin-Cache.
+- `claude plugin validate .` läuft erfolgreich durch. Die Warnung „no version specified“ ist zu erwarten. Das Manifest legt keine Version fest, damit `/plugin update` immer den aktuellen Katalog abruft. Führe diese Prüfung nie mit `--strict` aus. Das Flag macht aus der erwarteten Warnung einen Fehler, der die Prüfung scheitern lässt. Der Verzicht auf eine feste Version ist beabsichtigt.
+- Auf allen drei manuell bearbeiteten Ebenen sind nur Skills als Komponenten zulässig. `plugin.json` enthält ausschließlich Metadaten und `skills`. Der Marketplace-Eintrag enthält Metadaten und `source`/`category`/`tags`/`strict`, aber **kein `skills`** (ein `skills` auf Eintragsebene ersetzt stillschweigend den gesamten Plugin-Katalog). Auf oberster Ebene enthält `marketplace.json` Marketplace-Metadaten und `owner`/`plugins`, niemals `forceRemoveDeletedPlugins`, `allowCrossMarketplaceDependenciesOn` oder `metadata.pluginRoot`.
+- Im **Plugin-Stammverzeichnis** darf es weder Komponentenverzeichnisse mit dem Namen eines Komponentenschlüssels aus dem Manifest (`agents/`, `commands/`, `hooks/`, `monitors/`, …) noch eine `.mcp.json` geben. Die einzige Ausnahme ist `skills/`. Dort enthält es die deklarierten Nutzdaten, sodass automatische Erkennung und Manifest übereinstimmen und sich nicht gegenseitig behindern. Das Stammverzeichnis des Repositorys gehört nicht mehr zum Lieferumfang.
+
+Die Katalogprüfung in `packages/knowledge-hub/src/tools/claude-plugin-manifest.test.ts` (ausgeführt von `pnpm test`) schlägt fehl, wenn das Manifest von den Bootstrap-Inhalten (`packages/knowledge-hub/dataset/plugin/skills/`) abweicht. Sie nennt genau den Eintrag, der hinzugefügt oder entfernt werden muss. So fallen vergessene Aktualisierungen schon vor dem Release auf.
+
+Dieselbe Prüfung setzt die Beschränkung auf Skills über eine **Positivliste** je Ebene durch (damit werden auch `settings`, `dependencies`, `monitors`, `commands` und alle künftig im Schema ergänzten Schlüssel standardmäßig abgelehnt). Außerdem prüft sie die Nutzdaten im Stammverzeichnis. Die Pfadliste dafür wird aus den Komponentenschlüsseln des Schemas *abgeleitet*, sodass die Regeln für Manifest und Nutzdaten nie auseinanderlaufen können.
+
+Beide Punkte der Checkliste sind automatisch abgesichert.
+
+## Workflows [#workflows]
+
+| Workflow | Datei | Auslöser | Zweck |
+|----------|------|---------|---------|
+| Version | `version.yml` | Dispatch (`channel`, `version`) | Validieren, versionieren, Tag setzen, Release starten |
+| Release | `release.yml` | Dispatch (Tag) | Build aus Tag erstellen, veröffentlichen, aufräumen |
+| Deploy Website (production) | `deploy-website.yml` | Dispatch | Website-Änderungen ohne Release veröffentlichen |
+
+### Website ohne Release bereitstellen [#deploying-the-website-without-a-release]
+
+Um Website-Änderungen ohne neues Release zu veröffentlichen, führe `gh workflow run deploy-website.yml` aus (Workflow `Deploy Website (production)`). Er erlaubt Deployments nur von `main` aus, lehnt alle anderen Git-Referenzen ab und erstellt weder Tag noch Release oder Paket.
+
+## Release-Artefakte [#release-artifacts]
+
+### CLI [#cli]
+
+| Artefakt | Beschreibung |
+|----------|-------------|
+| `pair-cli-manual-{version}.zip` | Eigenständiges CLI-Bundle (ncc, ohne node_modules) |
+| `pair-cli-manual-{version}.zip.sha256` | SHA256-Prüfsumme |
+| `pair-cli-{version}.tgz` | npm-Paket für npmjs.org |
+| `pair-cli-{version}.tgz.sha256` | TGZ-Prüfsumme |
+
+### Wissensbasis [#knowledge-base]
+
+| Artefakt | Beschreibung |
+|----------|-------------|
+| `knowledge-base-{version}.zip` | Datensatz der Wissensbasis mit Manifest |
+| `knowledge-base-{version}.zip.sha256` | SHA256-Prüfsumme |
+
+Beim ersten Start lädt die CLI die Wissensbasis automatisch von GitHub Releases herunter und speichert sie unter `~/.pair/kb/{version}/` zwischen.
+
+## Manueller Start [#manual-dispatch]
+
+Du kannst Workflows manuell starten:
+
+```bash
+gh workflow run version.yml --ref main -f channel=final
+```
+
+## Validierung nach dem Release [#post-release-validation]
+
+Führe nach der Veröffentlichung eines Release die manuelle Testsuite aus, um alle Artefakte zu validieren:
+
+```text
+/pair-capability-execute-manual-tests
+```
+
+Damit werden die Testfälle aus `qa/release-validation/` auf das veröffentlichte Release, die Website, die CLI-Binärdateien, den Datensatz der Wissensbasis und die Registry-Pakete angewendet. Der Bericht wird unter `.tmp/manual-test-reports/` gespeichert.
+
+Falls noch keine Testsuite existiert, erstelle zunächst eine:
+
+```text
+/pair-capability-design-manual-tests
+```
+
+Eine vollständige Anleitung findest du im [Tutorial zu Release-Tests](/docs/tutorials/release-testing).
+
+## Prüfpunkte für die Release-Validierung [#release-validation-checkpoints]
+
+Die kritischen Abläufe von Pair selbst sind unter [`qa/release-validation/`](https://github.com/foomakers/pair/blob/main/qa/release-validation/README.md) dokumentiert. Die README enthält die Regeln je Kanal (`$CHANNEL`).
+
+- **CP1**: Startseite der Website, Hauptnavigation, responsives Layout, Meta-Tags.
+- **CP2**: CLI-Artefakte, ZIP- und TGZ-Download, Prüfsumme, `--version`, `--help`.
+- **CP3**: `install` und `update`, Idempotenz, gespeicherte Entscheidung zum Beibehalten.
+- **CP4**: ZIP-Archiv des Datensatzes der Wissensbasis, Manifest, verify, info.
+- **CP5**: Status 200 für jede Dokumentationsseite, konsistente Versionen, interne Links.
+- **CP6**: Orama-Suche, Seitenleiste, Zurück/Weiter, `llms.txt`, Datenschutz.
+- **CP7**: Sichtbarkeit auf npmjs.org und Installation aus der öffentlichen Registry.
+- **CP8**: Verzeichnisstrukturen von `pair-cli package`, Metadaten, Validierung.
+- **CP9**: Zeitmessung beim Schnelleinstieg (`$mode: quick` unter 10 Minuten).
+- **CP10**: pair über Claude Code Web (manuell in der Websitzung).
+- **CP11**: Release-Pipeline, Probelauf, Ablehnung von Duplikaten, ausschließlich per Dispatch gestartete Workflows, Bereinigung (nur Sichtprüfung).
+- **CP12**: Claude Code Marketplace, Hinzufügen, Installation von `pair@pair`, `/pair-assistant` (manuell in Claude Code).
+
+## Rollback [#rollback]
+
+Falls du ein Release zurücknehmen musst:
+
+1. Lösche das GitHub-Release und das Tag über die GitHub-Oberfläche.
+2. Mache den finalen Versions-Commit auf `main` rückgängig.
+3. Ergänze ein Changeset mit der Korrektur und starte ein neues Release.

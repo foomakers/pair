@@ -1,0 +1,27 @@
+---
+title: Workflow di consegna
+description: Come trasformare una card Ready in una pull request approvata in fase di revisione con un workflow YAML e come eseguirlo nelle tre modalità.
+---
+
+Il **workflow di consegna** è il secondo workflow del [ciclo di vita](/docs/process-lifecycle), dopo quello di [analisi e affinamento](/docs/process-lifecycle/refinement-workflow). Trasforma una singola [card](/docs/concepts/glossary#card) Ready in una pull request approvata in fase di revisione e, se previsto, ne esegue il merge senza dipendere da un’unica lunga conversazione. Il workflow è un file YAML in `.pair/adoption/tech/workflows/` e si esegue con `pair-cli run delivery --card <id>`.
+
+## A cosa serve [#why-it-exists]
+
+Un agente che scrive il codice, lo valuta e ne esegue il merge giudica il proprio lavoro. Il workflow affida ogni valutazione a un passaggio distinto e salva lo stato su file, così un’interruzione non fa perdere lavoro.
+
+## Passaggi configurabili anziché un ciclo fisso [#steps-not-a-fixed-cycle]
+
+- **Passaggi**. Il workflow `delivery` incluso implementa quanto richiesto dalla card, avvia un ciclo di revisione (una revisione bloccante attiva una correzione, fino a tre cicli), poi procede con controlli, approvazione e merge. Se le regole del repository richiedono una base aggiornata, aggiorna il branch della PR e sottopone il nuovo commit di testa a un’altra revisione prima dell’approvazione. Vedi [Workflow delivery e full](/docs/process-lifecycle/shipped-workflows).
+- **Personalizzazione**. Copia un workflow incluso, elimina o riordina i passaggi e selezionalo per nome. Vedi [Creare un workflow](/docs/guides/create-workflow).
+- **Ripresa**. Un errore o una decisione che richiede l’intervento di una persona interrompe l’esecuzione. Riprendila dopo aver risolto il problema. La directory di esecuzione `.pair/working/runs/<run-id>/` conserva una copia immutabile del workflow e lo stato di ogni passaggio, così puoi riprendere la stessa esecuzione dalla sessione o con `pair-cli run`.
+- **Supervisore**. Un workflow può dichiarare un `supervisor` che diagnostica i problemi di un passaggio bloccato o fallito e riprova, attende o chiede aiuto a una persona prima dell’escalation. Vedi [Elementi di base](/docs/process-lifecycle/shipped-workflows#building-blocks).
+
+## Per modalità [#per-mode]
+
+Sono le stesse tre modalità del [workflow di affinamento](/docs/process-lifecycle/refinement-workflow#per-mode). Per sapere quali assistenti supportano ciascuna modalità, consulta [Modalità del ciclo di vita](/docs/process-lifecycle/lifecycle-modes#modes-by-assistant).
+
+- **Assistita**. Procedi senza workflow. Esegui direttamente `/pair-process-implement` e `/pair-process-review` per ogni attività.
+- **Supervisionata**. Avvii il workflow su una card (`pair-cli run delivery --card <id>` oppure `/pair-workflow-run delivery --card <id>` nell’assistente). Il controllo torna a te in caso di escalation o al termine dell’esecuzione.
+- **Più card**. `pair-cli run delivery --root <epic> --parallel 3` pianifica l’esecuzione delle card idonee. Vedi [Consegnare più card](/docs/guides/deliver-many-cards).
+
+**Prosegui con** [Consegnare una card](/docs/guides/deliver-a-card), passo per passo.

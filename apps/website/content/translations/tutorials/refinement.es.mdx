@@ -1,0 +1,45 @@
+---
+title: Refinamiento
+description: Lleva una historia de usuario de Draft a Ready, realiza la entrevista de sincronización, refina la historia, planifica las tareas y lee los supuestos y las preguntas abiertas que quedan en la tarjeta.
+---
+
+**Objetivo:** llevar una historia de Draft a Ready, con criterios de aceptación, análisis, clasificación, estimación del tamaño y tareas. Unos 30 minutos. Es el segundo paso del [flujo de trabajo de análisis y refinamiento](/docs/process-lifecycle/refinement-workflow). La historia puede provenir de una [lluvia de ideas](/docs/tutorials/brainstorming).
+
+## 1. Refina la historia [#1-refine]
+
+```text
+/pair-process-refine-story #88
+```
+
+**Fase 0, sincronización.** `/pair-capability-grill` te entrevista haciendo una pregunta a la vez (objetivo, casos límite, dependencias, riesgos). No se escribe ninguna sección hasta que tú y la IA estén de acuerdo. Este requisito bloquea el avance hasta que se cumpla.
+
+A continuación, la habilidad redacta los criterios de aceptación en formato Dado-Cuando-Entonces, el análisis técnico, una [clasificación](/docs/reference/quality-model) y una estimación del tamaño, y hace avanzar la tarjeta hacia el estado Ready. Más detalles en [Iteración](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
+
+**Con pair-cli:** `pair-cli run refinement --card 88` ejecuta el refinamiento, la clasificación y la planificación de tareas en un único flujo de trabajo. Cuando la tarjeta llegue a Ready, continúa con el [paso 3](#3-read-assumptions-and-open-questions).
+
+## 2. Planifica las tareas [#2-plan-tasks]
+
+```text
+/pair-process-plan-tasks #88
+```
+
+Agrega a la tarjeta una lista de verificación de tareas, un grafo de dependencias y una tabla de cobertura de los criterios de aceptación (AC). La tarjeta ya está en el estado `Ready` ([estados canónicos](/docs/concepts/canonical-states)).
+
+## 3. Lee los supuestos y las preguntas abiertas [#3-read-assumptions-and-open-questions]
+
+Dos secciones de la tarjeta registran lo que no se pudo resolver durante la entrevista:
+
+- **Supuestos**: una pregunta, la respuesta que eligió la IA y qué podría invalidarla. Revísalos brevemente y rechaza aquellos con los que no estés de acuerdo.
+- **Preguntas abiertas**: cuestiones pendientes. Resuelve o acepta cada una antes de la entrega.
+
+Si el flujo de trabajo se detiene a la espera de una decisión sobre el producto, responde en la tarjeta y vuelve a ejecutar el mismo comando.
+
+## 4. Verifica el flujo planificado [#4-check-the-planned-flow]
+
+Cuando un criterio de aceptación aprobado incluye una decisión que cambia su resultado, el proceso de refinamiento registra una sección `## Planned Flow` en la tarjeta. Esta contiene un diagrama contraído cuyo resumen identifica el criterio y que muestra la decisión y el resultado esperado de cada rama. Los criterios sin decisiones se mantienen en prosa y la sección se omite cuando todos los criterios son lineales.
+
+Verifica que cada rama indique el resultado que esperas. En las ediciones posteriores, la tarjeta conserva el plan sin cambios, salvo que modifiques los criterios de los que depende. Durante la entrega, se incluye un enlace al plan en la pull request y, durante la revisión, se compara el plan con el flujo implementado ([qué incluye la PR para quien la revisa](/docs/concepts/pr-state-flow#what-the-pr-carries-for-the-reviewer)).
+
+## Lo que tienes ahora [#what-you-have]
+
+Una historia en estado Ready. A continuación, sigue el tutorial de [Desarrollo automatizado](/docs/tutorials/automated-development) o ejecuta `/pair-process-implement` manualmente ([Ejecución](/docs/process-lifecycle/phases/execution)).

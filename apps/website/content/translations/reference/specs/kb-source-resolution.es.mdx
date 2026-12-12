@@ -1,0 +1,307 @@
+---
+title: Resolución de la fuente de la KB
+description: Especificación técnica del algoritmo de resolución de la fuente de la base de conocimientos en pair-cli.
+---
+
+Especificación técnica del algoritmo de resolución de la fuente de la base de conocimientos (KB) en `pair-cli`.
+
+## Algoritmo de resolución [#resolution-algorithm]
+
+### Orden de precedencia [#precedence-order]
+
+La fuente de la KB se determina en el siguiente orden (de mayor a menor prioridad):
+
+1. **Opción de la CLI `--source <url|path>`**: fuente proporcionada explícitamente por el usuario
+2. **Opción de nivel de programa `--url <url|path>`**: se usa como fuente cuando el comando no especifica
+   `--source`. `--source` tiene prioridad sobre esta opción
+3. **Fuente predeterminada del monorepo**: `packages/knowledge-hub/dataset` (cuando se ejecuta desde el monorepo)
+4. **Descarga automática de una versión de GitHub**: última versión publicada en el repositorio configurado
+
+La fuente predeterminada del monorepo solo se usa como alternativa para la fuente **predeterminada**. Una fuente que se especifique
+explícitamente siempre tiene prioridad, incluso si se usa `--url <remote zip>`. En una copia de trabajo de desarrollo, el contenido de esa URL
+se descarga y se almacena en su propio espacio de caché en lugar de sustituirse silenciosamente por el conjunto de datos
+local, lo que también permite probar el flujo de `--url` fuera de un binario publicado.
+
+`--url` y `--source` especifican una fuente exactamente de la misma manera. `pair-cli install --url X` y `pair-cli install --source X` determinan la misma identidad, descargan el contenido en el mismo espacio de caché e instalan los mismos bytes.
+
+La única diferencia es el ámbito. `--url` se declara en el programa, por lo que se aplica a cualquier subcomando que se ejecute (`install`, `update`, `kb-info`), mientras que `--source` pertenece a un comando concreto y, por tanto, tiene prioridad cuando se especifican ambas opciones.
+
+Esa equivalencia es una regla deliberada. La identidad de la fuente determina la clave del espacio de caché, por lo que una opción que especificara una fuente sin intervenir en la resolución descargaría el contenido en un espacio que nada consulta y proporcionaría en su lugar la KB oficial, sin advertir que es una KB distinta de la que indicó el usuario.
+
+### Árbol de decisión [#decision-tree]
+
+```text
+                  KB Source Resolution
+                         |
+            --source (or --url) provided?
+                /                  \
+              YES                   NO
+               |                     |
+          --offline?            In monorepo?
+          /        \            /          \
+        YES        NO        YES          NO
+         |          |          |            |
+    Validate    Parse      Use monorepo   Download
+    is local    source     dataset        from GitHub
+    path        type
+                  |
+          ┌──────┼──────┐
+         Git   Remote  Local
+          |      URL    path
+        Clone    |       |
+        repo   Download  Use
+        to     from URL  directly
+        temp
+```
+
+## Detección del tipo de fuente [#source-type-detection]
+
+### Detección de URL de Git [#git-url-detection]
+
+```typescript
+function isGitUrl(source: string): boolean {
+  const base = source.replace(/#.*$/, '')
+  return (
+    /^git:\/\//.test(base) ||
+    /^git@[\w.-]+:/.test(base) ||
+    /^ssh:\/\/git@/.test(base) ||
+    (/^https?:\/\//.test(base) && base.endsWith('.git'))
+  )
+}
+```
+
+Se comprueba **antes** de `isRemoteUrl`. De lo contrario, las URL HTTPS con extensión `.git` se detectarían como URL remotas.
+
+### Detección de URL [#url-detection]
+
+```typescript
+function isUrl(source: string): boolean {
+  return source.startsWith('http://') || source.startsWith('https://')
+}
+```
+
+### Detección de rutas locales [#local-path-detection]
+
+```typescript
+function isLocalPath(source: string): boolean {
+  return (
+    source.startsWith('/') || // Absolute Unix path
+    source.startsWith('./') || // Relative path
+    source.startsWith('../') || // Relative parent path
+    /^[A-Za-z]:[/\\]/.test(source) // Windows absolute path
+  )
+}
+```
+
+### Detección del monorepo [#monorepo-detection]
+
+```typescript
+function isMonorepo(): boolean {
+  const monorepoKbPath = path.resolve(process.cwd(), 'packages/knowledge-hub/dataset')
+  return fs.existsSync(monorepoKbPath)
+}
+```
+
+## Validación de opciones [#option-validation]
+
+### Restricción de la combinación de `--offline` y `--source` [#constraint---offline----source-combination]
+
+| Valor de `--source` | `--offline` | ¿Válido? | Acción                                     |
+| ---------------- | ----------- | ------ | ------------------------------------------ |
+| No especificado  | No          | Sí     | Descargar automáticamente o usar el monorepo |
+| No especificado  | Sí          | No     | ERROR: `--offline requires --source`       |
+| URL HTTP/HTTPS   | No          | Sí     | Descargar desde la URL                     |
+| URL HTTP/HTTPS   | Sí          | No     | ERROR: No se puede combinar una URL con `--offline` |
+| URL de repositorio de Git | No | Sí     | Clonar el repositorio e instalar desde el clon |
+| URL de repositorio de Git | Sí | No     | ERROR: No se puede combinar Git con `--offline` |
+| Ruta local       | No          | Sí     | Usar la fuente local                       |
+| Ruta local       | Sí          | Sí     | Usar la fuente local (modo sin conexión)   |
+
+## Proceso de clonación de Git [#git-clone-process]
+
+Cuando la fuente es una URL de Git:
+
+1. **Analizar la referencia**: separar `url#ref` en la URL del repositorio y una rama o etiqueta opcional
+2. **Configurar el entorno de autenticación**: si `PAIR_GIT_TOKEN` está definida y la URL usa `https://` (no `http://`),
+configurar un `http.<origin>.extraheader` (autenticación básica) limitado al proceso secundario y al origen mediante `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`. Se requiere Git ≥ 2.31. Las versiones anteriores de Git ignoran estas variables sin avisar y la clonación continúa sin autenticación. La URL nunca se reescribe y el token nunca aparece en los argumentos argv de `git clone`.
+
+**También se configura `http.followRedirects=false`**: cuando se adjunta el token, la clonación rechaza de inmediato CUALQUIER redirección HTTP (`fatal: … returned error: 3xx`) en lugar de seguirla, ya que el destino de una redirección es un host que quien hizo la llamada nunca especificó y al que no debe llegar el token.
+3. **Clonación superficial**: ejecutar `git clone --depth 1 [--branch ref] <url> <slot>` en el espacio de caché
+   propio de la fuente de Git (`~/.pair/kb/external/git-{hash}/`), que se reemplaza en cada instalación
+4. **Limpieza**: eliminar el directorio `.git` del clon y conservar el conjunto de datos
+
+Estrategia de autenticación:
+
+- **Predeterminada**: Git hereda la autenticación del sistema (claves SSH, administrador de credenciales, `gh auth`)
+- **Configuración alternativa**: la variable de entorno `PAIR_GIT_TOKEN` configura un `http.extraheader` limitado al origen para
+  fuentes `https://`, nunca para `http://`. El token nunca aparece en la URL ni en los argumentos argv de la clonación
+- **Rechazo de redirecciones mientras el token esté adjunto**: si un host de Git redirige una
+  clonación `https://` autenticada mediante token (por un cambio de organización o por el uso obligatorio de HTTPS), la clonación falla en lugar de
+  seguir la redirección. Haz que `--source` apunte a la URL actual del repositorio o clónalo
+  manualmente e instala desde la ruta local.
+
+## Implementación de la resolución [#resolution-implementation]
+
+```typescript
+interface KbSource {
+  type: 'url' | 'local' | 'monorepo' | 'github-release'
+  location: string
+  requiresDownload: boolean
+}
+
+async function resolveKbSource(options: { source?: string; offline?: boolean }): Promise<KbSource> {
+  // Precedence 1: Explicit --source flag
+  if (options.source) {
+    if (isUrl(options.source)) {
+      if (options.offline) {
+        throw new Error('Cannot use --offline with remote URL')
+      }
+      return { type: 'url', location: options.source, requiresDownload: true }
+    } else if (isLocalPath(options.source)) {
+      const resolvedPath = path.resolve(options.source)
+      if (!fs.existsSync(resolvedPath)) {
+        throw new Error(`KB source path does not exist: ${resolvedPath}`)
+      }
+      return { type: 'local', location: resolvedPath, requiresDownload: false }
+    } else {
+      throw new Error(`Invalid source format: ${options.source}`)
+    }
+  }
+
+  // Precedence 2: Monorepo default
+  if (isMonorepo()) {
+    return {
+      type: 'monorepo',
+      location: path.resolve('packages/knowledge-hub/dataset'),
+      requiresDownload: false,
+    }
+  }
+
+  // Precedence 3: GitHub release auto-download
+  if (options.offline) {
+    throw new Error('Cannot auto-download KB in offline mode')
+  }
+  return {
+    type: 'github-release',
+    location: await getLatestReleaseUrl(),
+    requiresDownload: true,
+  }
+}
+```
+
+## Catálogo de errores [#error-catalog]
+
+| Código | Error                      | Código de salida | Causa                                    | Solución                                         |
+| ---- | -------------------------- | ---- | ---------------------------------------- | -------------------------------------------------- |
+| E001 | Modo sin conexión sin fuente | 1    | `--offline` sin `--source`               | Especificar `--source`                             |
+| E002 | Modo sin conexión con URL remota | 1 | `--offline` con una URL HTTP            | Usar una ruta local                                |
+| E003 | Ruta de origen no encontrada | 1   | `--source` apunta a una ruta inexistente | Verificar la ruta                                  |
+| E004 | Formato de fuente no válido | 1    | La fuente no es una URL ni una ruta      | Usar un formato válido                             |
+| E005 | Error de red durante la descarga | 2 | Fallo de red                            | Comprobar la conectividad                          |
+| E006 | Error al validar la suma de comprobación | 2 | El valor SHA256 no coincide      | Volver a intentar la descarga                      |
+| E007 | Descarga automática en modo sin conexión | 1 | Sin fuente y en modo sin conexión | Especificar una fuente local                      |
+| E008 | Error de clonación de Git  | 2    | Error de clonación (autenticación, red, Git no instalado) | Comprobar la configuración de Git, definir `PAIR_GIT_TOKEN` o usar SSH |
+
+## Proceso de descarga [#download-process]
+
+Cuando se cumple `requiresDownload: true` para fuentes especificadas mediante una URL:
+
+1. **Solicitud HEAD**: obtener los metadatos de la URL
+2. **Obtener la suma de comprobación**: descargar el archivo `.sha256` con la suma de comprobación
+3. **Descargar la KB**: realizar una solicitud GET con seguimiento del progreso y guardar provisionalmente el contenido en un archivo temporal cuyo nombre
+   se deriva de la **URL de origen** (`kb-{version}-{hash}.zip` en el directorio temporal del sistema).
+   Si se interrumpe la descarga, queda un archivo `.partial` que permite reanudarla la próxima vez que se use la **misma** URL.
+   Dos fuentes distintas nunca comparten un archivo provisional, por lo que al reanudar una descarga nunca se pueden
+   incorporar bytes de una fuente al archivo comprimido de otra.
+4. **Validar SHA256**: verificar la integridad (si se dispone de la suma de comprobación)
+5. **Extraer en la caché**: almacenar el contenido en el espacio propio de la fuente (consulta la estrategia de caché más adelante)
+6. **Eliminar el nivel de un directorio raíz único**: si todo el contenido del archivo comprimido se encuentra en una sola carpeta de nivel superior
+   (`acme-kb-1.0.0/.pair/…`), se traslada a la raíz del espacio de caché, de modo que el propio espacio sea la raíz del
+   conjunto de datos, independientemente de cómo se haya empaquetado el archivo. Se aplica la misma normalización que a un ZIP local.
+
+### Estrategia de caché [#cache-strategy]
+
+**Ubicación de la caché: un espacio por fuente, no por versión de la CLI:**
+
+| Fuente                      | Espacio de caché                         |
+| --------------------------- | ---------------------------------------- |
+| KB oficial (descarga automática) | `~/.pair/kb/{version}/`              |
+| `--source <zip>`            | `~/.pair/kb/external/zip-{hash}/`        |
+| `--source <dir>`            | **ninguno**, se lee en su ubicación original |
+| `--source <git-url>`        | `~/.pair/kb/external/git-{hash}/`        |
+| `--url <remote-zip>`        | `~/.pair/kb/external/url-{name}-{hash}/` |
+
+El espacio de caché se deriva de la **identidad de la fuente** (su ruta o URL resuelta). Las variantes de ZIP y Git no incluyen ningún nombre, solo el hash del contenido o de la URL. La variante de URL remota es la única que conserva una etiqueta legible para las personas. Dos fuentes distintas nunca comparten un espacio y una misma fuente siempre reutiliza el suyo.
+
+Solo la KB oficial escribe en el espacio cuya clave es la versión. Una KB externa nunca puede sobrescribir ese espacio ni su `manifest.json` ([foomakers/pair#395](https://github.com/foomakers/pair/issues/395)).
+
+La raíz de todos los espacios anteriores es `~/.pair/kb`, salvo que se especifique otra mediante `PAIR_KB_CACHE_DIR` (debe ser una ruta absoluta. Como los espacios se eliminan de forma recursiva, se rechaza cualquier valor relativo que apunte al directorio actual).
+
+**Una fuente de tipo directorio nunca se copia en la caché.** `--source <dir>` valida el
+directorio e instala desde su **ubicación original**, por lo que no ocupa ningún espacio de caché y no hay nada
+que invalidar. Si modificas el directorio, la siguiente instalación incorporará el cambio. Solo las variantes que requieren extraer o clonar el contenido
+(`zip`, `zip` remoto, clon de Git) necesitan un espacio, porque el contenido debe guardarse
+en algún lugar antes de poder leerse.
+
+Si el `manifest.json` de un espacio indica una KB distinta de la esperada, el espacio se considera
+**contaminado**. Se descarta su contenido y se vuelve a obtener en lugar de proporcionarlo. Primero se aparta el espacio contaminado
+sin eliminarlo, de modo que, si falla la nueva descarga (sin conexión, 5xx), se conserva el contenido anterior en lugar de perder toda la caché. Si un espacio de la KB **oficial** carece por completo de `manifest.json`, se considera que la descarga se interrumpió y también se vuelve a descargar.
+
+Los espacios externos no declaran un nombre de manifiesto esperado. Como no hay ningún valor con el que comparar, no se inspeccionan. Cada instalación con `--source`/`--url` vuelve a instalar el contenido en su propio espacio, independientemente de lo que ya contenga.
+
+**Un espacio de caché con contenido descargado nunca se elimina antes de disponer de su reemplazo.** Toda fuente cuyo
+contenido se obtiene a través de la red (la descarga oficial, `--url`, un clon de Git) aparta su
+espacio antes de escribir en él y lo restaura si la obtención del contenido genera una excepción. El ZIP local es la única
+excepción, y es deliberada. Su fuente es un archivo que aún tienes, por lo que basta con volver a ejecutar el comando
+para recuperarse del error. Reemplazar el espacio completo evita que queden archivos de una KB anterior
+junto a los de la nueva.
+
+Restaurar el espacio es en sí una **operación de limpieza, y una operación de limpieza nunca deshace ni oculta el trabajo que la precede**. Primero se devuelve la copia apartada a su ubicación y después se descarta la copia escrita parcialmente (para que un fallo al eliminarla no provoque la pérdida de ambas). Si esta operación de mantenimiento falla, el error se registra sin generar una excepción. El error que ves es el que realmente interrumpió la instalación («Error de red al descargar la KB…», un error 404 con la URL de descarga manual), nunca un mensaje ajeno al problema que haya generado el sistema de archivos durante la recuperación.
+
+Si falla la propia recuperación (por ejemplo, porque en Windows hay un identificador abierto para el directorio), primero se vuelve a intentar en el orden inverso. Si ese intento también falla, recibes una **advertencia que identifica la copia conservada** e indica la ruta a la que debes devolverla. Así, nunca queda una KB anterior recuperable en `<slot>.bak` sin que se te indique dónde está.
+
+**Alcance de la recuperación automática:** la clave del espacio oficial es la versión de la CLI, por lo que la detección solo
+se aplica al espacio de la versión de la CLI que estás ejecutando. Un espacio contaminado por una versión **anterior**
+de la CLI (previa a [foomakers/pair#395](https://github.com/foomakers/pair/issues/395)) permanece en
+el directorio de esa versión anterior y nunca vuelve a leerse. Queda en desuso, pero no se elimina.
+
+**Disco:** un espacio por cada fuente distinta. Los espacios son directorios normales sin estado oculto.
+Siempre es seguro ejecutar `rm -rf ~/.pair/kb/external`, y la siguiente instalación vuelve a cargar lo que
+necesita. No hay eliminación automática (ni LRU ni TTL). El crecimiento es proporcional al número
+de KB que instalas, independientemente de la frecuencia con que las instales. Usa `pair-cli kb-cache list` para ver qué
+hay en la caché y `pair-cli kb-cache prune` (añade primero `--dry-run`) para recuperar el espacio que ocupa el contenido en desuso. Hay cuatro
+tipos de restos que `rm -rf ~/.pair/kb/external` **no** elimina y que se pueden borrar manualmente sin riesgo:
+
+| Resto                              | Origen                                                                            | `prune`                         |
+| ---------------------------------- | --------------------------------------------------------------------------------- | ------------------------------- |
+| `~/.pair/kb/<old-version>/`        | Una versión anterior de la CLI, posiblemente contaminada por el uso de `--source` antes de la corrección | Lo elimina |
+| `~/.pair/kb/git-<hash>/`           | Un clon de Git creado con `--source` antes de que existiera el espacio de nombres `external/` | Lo elimina |
+| `~/.pair/kb/<version>.bak`         | Una instalación interrumpida durante la escritura                                  | Lo elimina cuando se restaura su espacio |
+| `~/.pair/kb/<version>.discarded-*` | Una instalación cuya recuperación no pudo eliminar el espacio escrito parcialmente. Contiene un árbol completo de la KB | Eliminación manual |
+
+El `.discarded-*` de un espacio externo se encuentra en `external/` y ya queda cubierto por el
+`rm -rf` anterior. Solo es necesario especificar el formato de la ruta del espacio oficial.
+
+**Qué elementos nunca elimina `prune`.** Todos los proyectos del equipo comparten la caché de la KB, por lo que
+`prune` actúa con cautela de forma deliberada. Conserva el espacio oficial de la versión de la CLI en ejecución (la KB que lee el siguiente comando), **todos** los espacios de `external/` (uno por cada fuente que elegiste. La CLI no conserva la URL ni el archivo comprimido, por lo que volver a ejecutar una instalación no revierte la eliminación de uno de estos espacios), todo lo que no pueda clasificar y todo lo que pertenezca a una instalación en curso.
+
+Este último caso abarca dos situaciones: un espacio provisional `<slot>.tmp-<pid>-<n>` cuyo proceso sigue activo y una copia `<slot>.bak` cuyo espacio aún no se ha restaurado. Esa copia de seguridad es la única copia de esa KB. `list` marca ambos elementos como conservados, por lo que no es un error que una entrada con aspecto de resto sobreviva a una limpieza. Si no se puede determinar la versión de la CLI, `prune` conserva todos los espacios oficiales para evitar hacer suposiciones.
+
+## Configuración [#configuration]
+
+### Variables de entorno [#environment-variables]
+
+| Variable              | Descripción                                                                                                                        | Valor predeterminado  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `PAIR_KB_CACHE_DIR`   | Reemplaza la raíz de la caché de la KB. La ruta debe ser ABSOLUTA y no contener segmentos `..`. De lo contrario, se rechaza porque los espacios se eliminan de forma recursiva | `~/.pair/kb` |
+| `PAIR_KB_DEFAULT_URL` | Reemplaza la URL predeterminada de la versión publicada en GitHub                                                                  | Última versión publicada en GitHub |
+| `PAIR_GIT_TOKEN`      | Configura un `http.extraheader` limitado al origen (Git ≥ 2.31) para clonar repositorios privados de Git mediante `https://`, nunca mediante `http://`. El token nunca se incluye en la URL. También se rechaza cualquier redirección mientras el token esté adjunto. | Sin definir |
+| `PAIR_DIAG`           | Habilita el registro de diagnóstico                                                                                                 | `0` (deshabilitado)   |
+
+---
+
+## Referencias relacionadas [#related]
+
+- [Referencia de comandos de la CLI](/docs/reference/cli/commands): documentación completa de los comandos
+- [Especificación de los contratos de la CLI](/docs/reference/specs/cli-contracts): contratos y validación de comandos
+- [Ejemplos de ayuda de la CLI](/docs/reference/cli/examples): ejemplos prácticos de uso

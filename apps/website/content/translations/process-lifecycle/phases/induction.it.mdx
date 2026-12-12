@@ -1,0 +1,96 @@
+---
+title: "Avvio: configurazione del progetto"
+description: "Configurazione iniziale del progetto da eseguire una sola volta: crea il PRD, definisci le decisioni tecniche iniziali e pianifica le iniziative strategiche."
+---
+
+La fase di avvio si svolge una sola volta, all'inizio di un nuovo progetto. Al termine di questi tre passaggi, il progetto dispone di una visione di prodotto, di decisioni tecniche e di una roadmap ordinata per priorità.
+
+## Passaggio 1: creazione del PRD [#step-1-create-the-prd]
+
+Definisci cosa stai realizzando, a chi è destinato e quali criteri ne determinano il successo.
+
+| | |
+| --- | --- |
+| **Skill (consigliata)** | `/pair-process-specify-prd` |
+| **Guida pratica** | [01: Come creare un PRD](/docs/reference/guidelines-catalog) |
+| **Input** | Idea di prodotto, pubblico di riferimento, definizione del problema |
+| **Output** | `.pair/adoption/product/PRD.md` |
+
+L'IA segue un processo in 4 fasi:
+
+1. **Analisi del modello**: studia il modello di PRD articolato in 13 sezioni
+2. **Domande basate su ipotesi**: pone domande strutturate sugli utenti, sulle difficoltà che incontrano, sulle funzionalità e sui KPI
+3. **Generazione del documento**: produce il PRD seguendo il modello
+4. **Revisione iterativa**: ti sottopone il documento per la revisione e lo affina in base al feedback
+
+Il PRD diventa la fonte di riferimento per ogni passaggio successivo. Tutte le attività di pianificazione e implementazione sono riconducibili al PRD.
+
+## Passaggio 2: bootstrap del progetto [#step-2-bootstrap-the-project]
+
+Genera gli standard tecnici, configura i quality gate e prepara il tuo strumento di project management.
+
+| | |
+| --- | --- |
+| **Skill (consigliata)** | `/pair-process-bootstrap` |
+| **Guida pratica** | [02: Come completare la checklist di bootstrap](/docs/reference/guidelines-catalog) |
+| **Input** | PRD (dal passaggio 1) |
+| **Output** | File di adozione in `.pair/adoption/tech/` |
+
+L'IA ti guida nelle decisioni relative a cinque aree:
+
+- **Categorizzazione del progetto**: Pet/PoC, Startup o Enterprise (determina il livello di rigore)
+- **Pattern architetturale**: monolite, microservizi, serverless, ecc.
+- **Stack tecnologico**: linguaggio, framework, test, database, con versioni fissate
+- **Infrastruttura**: deployment, CI/CD, hosting
+- **Modalità di lavoro**: metodologia (Scrum/Kanban), strategia di branching, quality gate
+
+Ogni decisione produce un file di adozione. Il bootstrap combina internamente diverse skill di capability (`/pair-capability-assess-architecture`, `/pair-capability-assess-stack`, ecc.): non è necessario invocarle singolarmente.
+
+### Dove si attiva la classificazione [#where-classification-is-switched-on]
+
+La classificazione del rischio si configura durante il bootstrap, in `.pair/adoption/tech/risk-matrix.md` (la proiezione dei tag, una tabella di criticità facoltativa ed eventuali personalizzazioni per livello) e, per i gate che tengono conto del livello di rischio, in `way-of-working.md`. In assenza del file, si applicano le impostazioni predefinite della KB e non viene generato alcun tag: il processo prosegue senza errori. Per la configurazione, vedi [Classificare le storie e usare i tag di rischio](/docs/guides/classify-risk). Per il processo che utilizza la classificazione, vedi [Il filo conduttore del rischio](/docs/process-lifecycle#the-risk-driven-thread).
+
+**Per i progetti esistenti**: inizia da qui anziché dal passaggio 1. Il bootstrap analizza la base di codice e propone i file di adozione in base a ciò che trova ([Adottare pair in un repository esistente](/docs/guides/adopt-existing-repo)).
+
+## Passaggio 3: pianificazione delle iniziative [#step-3-plan-initiatives]
+
+Estrai gli obiettivi strategici dal PRD e definiscine le priorità.
+
+| | |
+| --- | --- |
+| **Skill (consigliata)** | `/pair-process-plan-initiatives` |
+| **Guida pratica** | [03: Come creare le iniziative e definirne le priorità](/docs/reference/guidelines-catalog) |
+| **Input** | PRD (dal passaggio 1) |
+| **Output** | Issue nel tuo strumento di project management (tipo: initiative) con priorità P0/P1/P2 |
+
+Le iniziative sono gli elementi di lavoro di livello più alto: ciascuna rappresenta un obiettivo strategico che si estende su 6-8 sprint:
+
+- **P0 (Indispensabili)**: costituiscono il nucleo della proposta di valore, senza queste iniziative il prodotto non può essere rilasciato
+- **P1 (Importanti)**: apportano un valore significativo al business e sono pianificate per le prime fasi di delivery
+- **P2 (Facoltative)**: auspicabili ma rinviabili
+
+L'IA estrae gli obiettivi direttamente dalle sezioni del PRD (obiettivi, funzionalità, metriche di successo) e propone un ordine di priorità. Tu lo convalidi e apporti le modifiche necessarie.
+
+## Cosa ottieni al termine della fase di avvio [#what-you-have-after-induction]
+
+```text
+.pair/
+├── adoption/
+│   ├── product/
+│   │   └── PRD.md                 ← Product vision and requirements
+│   └── tech/
+│       ├── architecture.md        ← Architecture decisions
+│       ├── tech-stack.md          ← Technology choices with versions
+│       ├── way-of-working.md      ← Methodology and quality gates
+│       └── infrastructure.md      ← Deployment and CI/CD
+
+PM Tool:
+├── Initiative (P0): ...
+├── Initiative (P0): ...
+├── Initiative (P1): ...
+└── Initiative (P2): ...
+```
+
+Da questo momento in poi, ogni sessione dell'IA legge questi file. Le decisioni rimangono sempre coerenti.
+
+**Passaggio successivo:** [Pianificazione strategica](/docs/process-lifecycle/phases/strategic-planning), per suddividere le iniziative in epic.

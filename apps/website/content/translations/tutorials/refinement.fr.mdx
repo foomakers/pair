@@ -1,0 +1,45 @@
+---
+title: Affinage
+description: Faites passer une user story de l’état Draft à l’état Ready, procédez à l’entretien de synchronisation, affinez la story, planifiez les tâches et consultez les hypothèses et les questions ouvertes consignées sur la carte.
+---
+
+**Objectif :** faire passer une story de l’état Draft à l’état Ready en définissant les critères d’acceptation, l’analyse, la classification, l’estimation de la taille et les tâches. Comptez environ 30 minutes. Il s’agit de la deuxième étape du [workflow d’analyse et d’affinage](/docs/process-lifecycle/refinement-workflow). La story peut provenir du [brainstorming](/docs/tutorials/brainstorming).
+
+## 1. Affiner la story [#1-refine]
+
+```text
+/pair-process-refine-story #88
+```
+
+**Phase 0, synchronisation.** `/pair-capability-grill` vous pose une question à la fois (objectif, cas limites, dépendances, risques). Aucune section n’est rédigée tant que vous et l’IA n’êtes pas d’accord. Cette étape de validation est bloquante.
+
+La compétence rédige ensuite les critères d’acceptation au format Given-When-Then et l’analyse technique, attribue une [classification](/docs/reference/quality-model) et une taille, puis fait progresser la carte vers l’état Ready. Pour plus de détails, consultez [Itération](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
+
+**Avec pair-cli :** `pair-cli run refinement --card 88` regroupe l’affinage, la classification et la planification des tâches dans un seul workflow. Lorsque la carte atteint l’état Ready, passez à l’[étape 3](#3-read-assumptions-and-open-questions).
+
+## 2. Planifier les tâches [#2-plan-tasks]
+
+```text
+/pair-process-plan-tasks #88
+```
+
+Cette commande ajoute à la carte une liste de tâches à cocher, un graphe des dépendances et un tableau de couverture des critères d’acceptation (AC). La carte est désormais à l’état `Ready` ([états canoniques](/docs/concepts/canonical-states)).
+
+## 3. Lire les hypothèses et les questions ouvertes [#3-read-assumptions-and-open-questions]
+
+Deux sections de la carte consignent les points que l’entretien n’a pas permis de trancher :
+
+- **Hypothèses** : une question, la réponse retenue par l’IA et les éléments qui pourraient l’invalider. Parcourez les hypothèses et rejetez celles avec lesquelles vous n’êtes pas d’accord.
+- **Questions ouvertes** : les points en suspens. Résolvez chaque point ou acceptez qu’il reste ouvert avant la livraison.
+
+Si le workflow se met en pause dans l’attente d’une décision produit, indiquez votre réponse sur la carte et relancez la même commande.
+
+## 4. Vérifier le déroulement prévu [#4-check-the-planned-flow]
+
+Lorsqu’un critère d’acceptation approuvé comporte une décision qui modifie son résultat, le processus d’affinage ajoute une section `## Planned Flow` à la carte. Elle contient un diagramme replié dont le résumé indique le critère concerné. Le diagramme présente la décision et le résultat attendu pour chaque branche. Les critères sans décision restent décrits en toutes lettres et la section est omise lorsque tous les critères suivent un déroulement linéaire.
+
+Vérifiez que chaque branche indique le résultat que vous attendez. Lors des modifications ultérieures, la carte conserve le plan à l’identique, sauf si vous révisez les critères dont il dépend. Lors de la livraison, un lien vers le plan est ajouté à la pull request. La revue compare ensuite le plan au déroulement implémenté ([ce que la PR fournit à la personne chargée de la revue](/docs/concepts/pr-state-flow#what-the-pr-carries-for-the-reviewer)).
+
+## Ce que vous avez obtenu [#what-you-have]
+
+Une story à l’état Ready. Passez ensuite au [développement automatisé](/docs/tutorials/automated-development) ou exécutez manuellement `/pair-process-implement` ([Exécution](/docs/process-lifecycle/phases/execution)).

@@ -1,0 +1,73 @@
+---
+title: Herramientas de gestión de proyectos
+description: Cómo se integra pair con las herramientas de gestión de proyectos para gestionar historias, tareas e iniciativas automáticamente.
+---
+
+pair gestiona los elementos de trabajo por ti. Cuando ejecutas habilidades de proceso como `/pair-process-implement` o `/pair-process-plan-stories`, pair lee tu archivo de adopción `way-of-working.md` para determinar qué herramienta de gestión de proyectos usar y luego crea y actualiza incidencias, historias y tareas automáticamente.
+
+## Dos campos, una regla [#two-fields-one-rule]
+
+El backlog y el repositorio no siempre forman parte del mismo producto. En `way-of-working.md` se indica la herramienta de gestión de proyectos que almacena las tarjetas y, opcionalmente, un `code-host` que aloja las ramas, las solicitudes de incorporación de cambios (PR) y las revisiones. Si omites `code-host`, la herramienta de gestión de proyectos también aloja el código, como ocurre con GitHub sin configuración adicional. Si lo declaras, pair gestiona las tarjetas y los estados en una herramienta y las ramas, las PR y las revisiones en la otra, y las vincula mediante texto sin formato. La página [Alojamiento del código y herramienta de gestión de proyectos](/docs/concepts/code-host) explica la regla y su razón de ser. Por eso la tabla siguiente incluye la columna **«¿Aloja tu código?»**.
+
+## Cómo funciona [#how-it-works]
+
+1. **Eliges una herramienta de gestión de proyectos** durante la configuración inicial del proyecto (o la cambias después en `way-of-working.md`)
+2. **pair lee la configuración** cada vez que se ejecuta una habilidad de proceso
+3. **pair crea y actualiza los elementos de trabajo** en la herramienta configurada: iniciativas, épicas, historias y tareas
+4. **El estado se actualiza automáticamente**: al completar una tarea se actualiza la historia, al completar todas las historias se actualiza la épica y así sucesivamente
+
+Tú te concentras en el trabajo. pair mantiene el tablero sincronizado.
+
+## Opciones compatibles [#supported-options]
+
+| Herramienta | Ideal para | Servicio externo | ¿Aloja tu código? | Flujos de trabajo sin supervisión (`pair-cli run`) |
+|------|----------|-----------------|------------------|------------------------------|
+| [Sistema de archivos](/docs/pm-tools/filesystem) | Desarrollo en solitario, trabajo sin conexión, proyectos sencillos | No (para la gestión de proyectos) | No, declara un [`code-host`](/docs/concepts/code-host) | Sí |
+| [GitHub Projects](/docs/pm-tools/github-projects) | Equipos que ya usan GitHub, proyectos de código abierto | Sí (gratuito) | Sí | Sí |
+| [Linear](/docs/pm-tools/linear) | Equipos que buscan una interfaz cuidada para gestionar proyectos | Sí (de pago) | No, declara un [`code-host`](/docs/concepts/code-host) | Sí (`LINEAR_API_KEY`) |
+| [Azure DevOps](/docs/pm-tools/azure-devops) | Equipos del ecosistema de Microsoft, proyectos con requisitos empresariales | Sí (con nivel gratuito) | Sí (Azure Repos) | Sí |
+
+El ciclo sin supervisión lee y escribe tarjetas exclusivamente mediante el adaptador de gestión de proyectos vinculado en `way-of-working.md`. Si la herramienta carece de adaptador, la ejecución se detiene con `host-unsupported` y nunca recurre a GitHub como alternativa.
+
+**¿Dos herramientas o una?** GitHub Projects y Azure DevOps alojan sus propios repositorios, ramas y solicitudes de incorporación de cambios, así que la herramienta de gestión de proyectos *es* el servicio de alojamiento de código y no hay que configurar nada más. El sistema de archivos y Linear **no alojan código**, por lo que estos proyectos separan ambas funciones por diseño. Agrega una línea (`code-host: github`) en `way-of-working.md` → `## Git Workflow` y pair gestionará los elementos y estados en la herramienta de gestión de proyectos y las ramas, PR y revisiones en el servicio de alojamiento de código. Para vincular ambos, incluye una línea `Refs: <issue-id>` en el cuerpo de la PR. Consulta [Alojamiento del código](/docs/concepts/code-host).
+
+### Cómo elegir una herramienta [#choosing-a-tool]
+
+- **¿Empiezas por tu cuenta o prefieres prescindir de una cuenta de gestión de proyectos?** Usa el [sistema de archivos](/docs/pm-tools/filesystem). Todo se guarda en tu repositorio como archivos Markdown (con un `code-host` adicional para las PR).
+- **¿Tu equipo usa GitHub?** Usa [GitHub Projects](/docs/pm-tools/github-projects). Tendrás las incidencias, etiquetas y tableros de proyecto que ya conoces y una sola herramienta para todo.
+- **¿Quieres una herramienta especializada en gestión de proyectos?** Usa [Linear](/docs/pm-tools/linear). Ofrece una interfaz clara, flujos de trabajo rápidos y una excelente API (con un `code-host` adicional para las PR).
+- **¿Tu organización usa Microsoft o es una gran empresa?** Usa [Azure DevOps](/docs/pm-tools/azure-devops). Reúne en un solo lugar los elementos de trabajo de Boards, las directivas de rama y las canalizaciones.
+
+Puedes cambiar de herramienta en cualquier momento actualizando `way-of-working.md`. Tus archivos de adopción y tu base de conocimientos se mantienen intactos.
+
+## Modelo de correspondencias [#the-mapping-model]
+
+pair usa la misma jerarquía independientemente de la herramienta:
+
+```text
+Initiative (strategic goal)
+└── Epic (feature set)
+    └── User Story (deliverable increment)
+        └── Task (implementation step)
+```
+
+Cada herramienta de gestión de proyectos establece correspondencias entre esta jerarquía y sus propios conceptos:
+
+| Concepto de pair | Sistema de archivos | GitHub Projects | Linear | Azure DevOps |
+|-------------|-----------|----------------|--------|--------------|
+| Iniciativa | Archivo Markdown | Incidencia + etiqueta | Proyecto | Epic |
+| Épica | Archivo Markdown | Incidencia + etiqueta | Incidencia principal | Feature |
+| Historia de usuario | Archivo Markdown | Incidencia + etiqueta | Incidencia secundaria | Product Backlog Item |
+| Tarea | Lista de verificación en la historia | Lista de verificación en el cuerpo de la incidencia | Lista de verificación en la incidencia | Task (elemento de trabajo secundario) |
+
+## Configuración [#configuration]
+
+Toda la configuración de la herramienta de gestión de proyectos se concentra en `.pair/adoption/tech/way-of-working.md`. La guía de cada herramienta muestra las líneas exactas que debes agregar.
+
+## Contenido relacionado [#related]
+
+- [Herramientas de programación con IA](/docs/integrations): configura tu asistente de IA
+- [Ciclo de vida del proceso](/docs/process-lifecycle): el ciclo de vida completo del desarrollo
+- [Concepto de archivos de adopción](/docs/concepts/adoption-files): cómo funcionan los archivos de adopción
+
+¿Tu herramienta no aparece en la lista? Consulta [Agregar una herramienta de gestión de proyectos personalizada](/docs/pm-tools/custom).

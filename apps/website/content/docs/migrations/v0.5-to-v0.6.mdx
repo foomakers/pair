@@ -3,23 +3,37 @@ title: "v0.5 → v0.6: Gate Targets and YAML workflows"
 description: Migration prompt for the Custom Gate Registry Target column, per-target gate scripts, the optional Gate Targets table and the retired delivery cycle settings.
 ---
 
-Two changes in the v0.5 → v0.6 jump. Gates are grouped by **target**, so each skill runs the gates of its own moment: optional, nothing breaks if you skip it. The old delivery cycle is replaced by YAML workflows: its adoption sections and `pair.config.json` keys are no longer read.
+This guide covers the move from v0.5 to v0.6. Gates are grouped by **target**, and YAML workflows replace the legacy delivery cycle.
+
+## Install the v0.6 preview
+
+Download the CLI bundle and Knowledge Base ZIP from the [v0.6 preview on GitHub Releases](https://github.com/foomakers/pair/releases/tag/v0.6.0-pre.3). Extract the CLI bundle. From your project, run the extracted `pair-cli` with the matching Knowledge Base ZIP as its source:
+
+```bash
+/path/to/pair-cli-manual-0.6.0-pre.3/pair-cli update --offline --source /path/to/knowledge-base-0.6.0-pre.3.zip
+```
+
+For a new project, use `install` in place of `update`. Verify the version with `--version` on the same executable.
+
+`update` preserves your adoption files. If the project has no YAML workflows yet, copy the workflows you plan to use from `.pair/adoption/tech/workflows/` in the Knowledge Base ZIP into the same path in your project. Copy any missing configuration those workflows need from `.pair/adoption/tech/configurations/`, then check each workflow with `pair-cli workflow validate <name-or-file>` using the v0.6 executable.
 
 ## Changed
 
 ### Gate targets
 
 - Custom Gate Registry (`.pair/adoption/tech/way-of-working.md`) gains a **Target** column: `increment` (a task or commit), `pr`, `review`, `release`. Blank = every target; a registry without the column behaves as before.
-- Skills pass a target to `/verify-quality`: `/implement` → `increment`, `/publish-pr` → `pr`, `/review` → `review`. Which command a target runs is only in the registry.
+- Skills pass a target to `/pair-capability-verify-quality`: `/pair-process-implement` uses `increment`, `/pair-capability-publish-pr` uses `pr`, and `/pair-process-review` uses `review`. The registry defines which commands each target runs.
 - Optional `### Gate Targets` table (`Skill | Targets`) overrides a skill's targets; run by hand, the skill keeps its default.
 - A check that a local hook (husky) already runs does not belong in the registry rows of the same moment: keep lean checks in the hook, drop them from the registry.
 
 ### Delivery cycle replaced by YAML workflows
 
-- `pair-cli run --card <id>` without a workflow name no longer drives a delivery cycle: run `pair-cli run <workflow> --card <id>` (for example `delivery`), or set `defaultWorkflow` in `pair.config.json`. The shipped workflows live in `.pair/adoption/tech/workflows/`. See [Shipped workflows](/docs/process-lifecycle/shipped-workflows).
+- `pair-cli run --card <id>` without a workflow name no longer drives a delivery cycle: run `pair-cli run <workflow> --card <id>` (for example `delivery`), or set `defaultWorkflow` in `pair.config.json`. Without a default, the first mapped workflow whose selector accepts the card wins. The shipped workflows live in `.pair/adoption/tech/workflows/`. See [Shipped workflows](/docs/process-lifecycle/shipped-workflows).
 - The flags `--preset`, `--until`, `--prepare`, `--merge`, `--rounds`, `--pr`, `--card-tags`, `--profile`, `--workflow-config`, `--eligibility-filter`, `--approve-ineligible` and `--run-snapshot` are removed; passing one prints what replaces it.
-- `workflowProfiles` in `pair.config.json` is no longer read. Per-step engine, model and effort come from a configuration file (`.pair/adoption/tech/configurations/`), selected by `--config`, else `workflows.<workflow>.configuration`, then `workflows.default.configuration`; `workflows.<name>.tiers` picks one by card label. `pair.config.json` is outside the prompt's scope: move the map by hand (`"workflowProfiles": { "default": {...} }` → `"workflows": { "default": { "configuration": {...} } }`). See [Configuration](/docs/reference/configuration).
+- `workflowProfiles` in `pair.config.json` is no longer read. Per-step engine, model and effort come from a configuration file (`.pair/adoption/tech/configurations/`), selected by `--config`, then the first matching card label in `tiers`, then `workflows.<workflow>.configuration`, then `workflows.default.configuration`. `pair.config.json` is outside the prompt's scope: move the map by hand (`"workflowProfiles": { "default": {...} }` → `"workflows": { "default": { "configuration": {...} } }`). See [Configuration](/docs/reference/configuration).
 - `## Autonomy`, `## Eligibility`, `## Auto-Advance` and `## Telemetry` in `.pair/adoption/tech/automation.md` are no longer read. What runs is the workflow's steps; card selection is the workflow's `select` or `--filter`; telemetry is `--telemetry` or `telemetry: true` in the configuration file.
+
+[Review provider prompts](/docs/guides/customize-for-your-team#map-review-inputs-and-results) are optional. Existing compatible direct bindings need no changes.
 
 ## Prompt
 

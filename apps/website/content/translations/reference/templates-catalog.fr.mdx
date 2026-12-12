@@ -1,0 +1,56 @@
+---
+title: Catalogue des modèles
+description: Les 19 modèles fournis par pair dans .pair/knowledge/guidelines/collaboration/templates/, les compétences qui les lisent et les éléments qu’ils définissent.
+---
+
+pair fournit 19 modèles qui déterminent la structure des artefacts du flux de travail, des messages de commit aux récits utilisateur. Chaque compétence recherche en priorité une version personnalisée du modèle : `.pair/adoption/tech/templates/<name>-template.md` si ce fichier existe, sinon la copie de la KB répertoriée ici. Pour modifier un modèle, suivez le guide [Personnaliser les modèles](/docs/guides/customize-templates).
+
+## Flux de travail de développement [#development-workflow]
+
+| Modèle | Lu par | Éléments définis |
+| --- | --- | --- |
+| `commit-template.md` | `/pair-process-implement` | Format des messages de commit : `[#story-id] type: description` |
+| `pr-template.md` | `/pair-process-implement`, `/pair-capability-publish-pr` | Description de la PR : résumé, modifications, tests, risques |
+| `branch-template.md` | `/pair-capability-publish-pr` (analyse `branch-format`) | Nommage des branches : `feature/#story-id-description` |
+| `code-review-template.md` | `/pair-process-review` | Liste de contrôle de la revue : aspects techniques, adoption, exhaustivité, décision ; niveaux de gravité |
+
+## Artefacts de planification [#planning-artifacts]
+
+| Modèle | Lu par | Éléments définis |
+| --- | --- | --- |
+| `initiative-template.md` | `/pair-process-plan-initiatives` | Corps de l’initiative : objectifs, indicateurs de réussite, priorité |
+| `epic-template.md` | `/pair-process-plan-epics` | Corps de l’epic : périmètre, récits utilisateur, critères d’acceptation |
+| `user-story-template.md` | `/pair-process-plan-stories`, `/pair-process-refine-story` | Corps du récit utilisateur : énoncé, critères d’acceptation au format Étant donné–Quand–Alors, analyse technique, tâches |
+| `task-template.md` | `/pair-process-plan-tasks` | Structure de la tâche : approche, correspondance avec les critères d’acceptation, étapes d’implémentation |
+
+## Consignation des décisions [#decision-records]
+
+| Modèle | Lu par | Éléments définis |
+| --- | --- | --- |
+| `adr-template.md` | `/pair-capability-record-decision` | ADR : contexte, décision, conséquences |
+| `adl-template.md` | `/pair-capability-record-decision` | Entrée du journal des décisions : date, sujet, résultat |
+| `ddr-template.md` | `/pair-capability-record-decision` | DDR : contexte du domaine, éléments attestant le respect des trois critères de validation, décision, incidence sur la carte des contextes |
+| `analysis-log-template.md` | `/pair-capability-record-decision` | Entrée du journal des analyses : date, catégorie `Analysis`, constats, recommandation |
+
+## Modélisation du domaine [#domain-modeling]
+
+| Modèle | Lu par | Éléments définis |
+| --- | --- | --- |
+| `subdomain-template.md` | `/pair-capability-map-subdomains`, `/pair-capability-map-contexts` | Définition du sous-domaine : classification, volatilité, limites |
+| `bounded-context-template.md` | `/pair-capability-map-contexts` | Responsabilités du contexte, propriété des termes empruntés, intensité, distance et volatilité de chaque relation |
+| `context-map-template.md` | Les directives de maintenance de la carte des contextes | Carte des contextes : langage ubiquitaire, entités, règles communes |
+| `subdomain-context-template.md` | Les directives de maintenance de la carte des contextes | Partie de la carte des contextes correspondant à chaque sous-domaine |
+
+## Qualité et exploitation [#quality-and-operations]
+
+| Modèle | Lu par | Éléments définis |
+| --- | --- | --- |
+| `manual-test-case-template.md` | `/pair-capability-design-manual-tests`, `/pair-capability-execute-manual-tests` | Cas de test manuel : variables indépendantes de la version, priorité |
+| `manual-test-report-template.md` | `/pair-capability-execute-manual-tests` | Rapport d’exécution avec critères de validation finale |
+| `checkpoint-template.md` | `/pair-capability-checkpoint` | État d’avancement permettant la reprise du travail : récit utilisateur, branche, tâches terminées, décisions, actions restantes |
+
+## Voir aussi [#related]
+
+- [Personnaliser les modèles](/docs/guides/customize-templates)
+- [Catalogue des directives et des guides pratiques](/docs/reference/guidelines-catalog)
+- [Structure de la KB](/docs/reference/kb-structure)

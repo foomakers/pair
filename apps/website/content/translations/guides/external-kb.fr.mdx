@@ -1,0 +1,57 @@
+---
+title: Gérer et publier sa propre base de connaissances
+description: Créez la structure du dépôt de la base de connaissances de votre organisation, rédigez ses directives et compétences, publiez-la avec le script généré et installez-la dans chaque projet. Vous pouvez aussi utiliser npm ou une archive ZIP de GitHub Releases.
+---
+
+**Objectif** : disposer d’une base de connaissances gérée par votre organisation, publiée en versions successives et installée par chaque équipe en une commande. Les équipes continuent à la personnaliser via leurs propres fichiers d’adoption. Elles reçoivent vos normes au fil des versions, sans jamais devoir modifier les fichiers à la main.
+
+## Prérequis [#prerequisites]
+
+- `pair-cli` installé et un hébergeur Git pour le dépôt de la base de connaissances
+- Un périmètre défini : tout le cycle de développement logiciel ou un seul sujet (normes de sécurité, conception d’API)
+
+## Étapes [#steps]
+
+1. **Créez la structure du dépôt**
+   - Avec pair-cli, `pair-cli scaffold-kb ../acme-kb --name "Acme KB"` crée un dépôt dédié au stockage, au conditionnement et à la publication des connaissances et compétences. Il contient `.pair/knowledge/`, `.skills/`, `pair.config.json` (les registres fournis par cette base), `scripts/release.sh`, un workflow `release.yml` pour l’hébergeur `github`, `README.md` et `.gitignore`. L’absence de `.pair/adoption/` est volontaire : l’adoption décrit un projet configuré, tandis qu’une base regroupe des connaissances. Pour les options (`--host`, `--force`), consultez la [référence de la CLI](/docs/reference/cli/commands#scaffold-kb).
+   - Avec `/pair-assistant` (facultatif, Claude Code), demandez « un dépôt dédié à notre propre base de connaissances ».
+2. **Rédigez le contenu**
+   - Placez les directives et les guides pratiques sous `.pair/knowledge/`, à raison d’un sujet par fichier. Formulez-les comme des décisions adoptées : `vitest is adopted as the testing framework (vitest v3.x).` indique à l’assistant qu’il s’agit d’une règle et non d’une suggestion. Vous pouvez partir d’un fork de la base de pair (`pair-cli install`, puis modifiez les fichiers).
+   - Placez chaque compétence dans `.skills/<name>/SKILL.md` avec les champs `name` et `description` dans l’en-tête. Le champ `prefix` de `pair.config.json` (`acme-kb`) leur attribue un espace de noms à l’installation pour éviter tout conflit entre deux bases.
+   - Aucun autre raccordement à prévoir : les registres générés couvrent déjà les deux chemins.
+3. **Validez**
+   - Avec pair-cli : `pair-cli kb-validate --layout source`, puis `pair-cli kb-info`.
+   - Avec `/pair-assistant` (facultatif, Claude Code), demandez de « vérifier la cohérence structurelle de la base de connaissances ».
+4. **Publiez une version** (canal par défaut)
+   - Avec pair-cli : `bash scripts/release.sh 1.0.0`. Le script appelle `pair-cli package`, crée `dist/acme-kb-1.0.0.zip` et, sur l’hébergeur `github`, crée le tag `v1.0.0` et joint le ZIP à une version sur GitHub. Pousser un tag `v*` exécute le même script en CI. Le script fixe la version de pair-cli utilisée pour créer la structure du dépôt afin de produire le paquet de la même façon six mois plus tard (`PAIR_CLI="npx --yes @foomakers/pair-cli@latest" bash scripts/release.sh 1.0.0` permet de changer de version délibérément). Sans `gh`, hors de la racine du dépôt ou avec `--host generic`, le script s’arrête après la création du paquet et indique où se trouve le ZIP.
+5. **Installez la base dans un projet**
+   - Avec pair-cli : `pair-cli install --source https://github.com/acme/acme-kb.git#v1.0.0` (ou un clone local avec `--offline`, ou encore le ZIP de la version). La CLI lit le fichier `pair.config.json` de la base elle-même. Rien n’est copié dans le projet utilisateur. Les registres absents de la base (`adoption`, `github`) sont ignorés et signalés par leur nom sans provoquer d’échec. Par la suite : `pair-cli update --source <the same>`.
+   - Avec `/pair-assistant` (facultatif, Claude Code) : « Installe la base de connaissances depuis cette URL ».
+6. **Gérez les versions**
+   - Utilisez le versionnage sémantique : version corrective pour les précisions, mineure pour les nouvelles directives ou compétences, majeure pour les changements de structure ou les suppressions de fichiers. Tenez un journal des modifications dans le dépôt. Les équipes choisissent quand effectuer la mise à jour et `pair-cli update` remplace `.pair/knowledge/` tout en préservant leur répertoire `.pair/adoption/`.
+
+## Autres canaux [#alternative-channels]
+
+| Canal | Quand l’utiliser | Installation par les équipes |
+| --- | --- | --- |
+| **Script de publication généré** (par défaut) | vous hébergez la base sur GitHub ou chez un hébergeur Git avec le ZIP joint à une version | `pair-cli install --source <git-url>#<tag>` |
+| **Paquet npm** | vos équipes utilisent déjà un registre npm privé et souhaitent des plages de versions au format `npm` | `pair-cli package --layout source`, `npm publish`, puis `pair-cli install --source npm --url @acme/pair-kb` |
+| **ZIP de GitHub Releases ou miroir interne** | environnements isolés du réseau ou limités à un miroir | `pair-cli install --source https://mirror.acme.com/acme-kb-1.0.0.zip` ou `--offline` avec une copie du ZIP |
+
+Toutes les formes de `--source` et les contraintes hors ligne figurent dans [Sources d’installation](/docs/reference/cli/install-sources). Pour les métadonnées organisationnelles d’un paquet (`--org`, `--compliance`, `--distribution`), consultez [`pair-cli package`](/docs/reference/cli/commands#package).
+
+## Vérification [#verify]
+
+- Dans un projet utilisateur, `pair-cli kb-info` affiche le nom et la version de votre base.
+- Dans un projet de test, `pair-cli install --source <kb>` indique que les registres de connaissances et de compétences ont été installés et les autres ignorés.
+- Le répertoire `.pair/adoption/` d’un projet utilisateur reste intact après `pair-cli update`.
+
+## Limite connue [#known-limitation]
+
+Modifier `prefix` dans le registre `skills` laisse les anciens répertoires en place : les registres `overwrite` ne sont pas nettoyés comme les registres `mirror`. Après un changement de préfixe, supprimez manuellement `<old-prefix>-*` sous `.claude/skills/` dans chaque projet utilisateur.
+
+## Voir aussi [#related]
+
+- [Adoption en entreprise](/docs/tutorials/enterprise-adoption) : le parcours détaillé, avec la gouvernance et l’intégration de la première équipe
+- [Personnaliser la base de connaissances pour votre équipe](/docs/guides/customize-for-your-team) : les démarches des équipes utilisatrices
+- [Structure de la base de connaissances](/docs/reference/kb-structure) : l’arborescence complète

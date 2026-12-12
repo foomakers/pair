@@ -1,0 +1,36 @@
+---
+title: Migrations
+description: Guides de migration de la structure d’adoption et de la base de connaissances de pair, avec une requête à copier-coller par changement incompatible.
+---
+
+Chaque version de pair qui modifie la structure de `.pair/adoption/` ou de `.pair/knowledge/` s’accompagne ici d’une page de migration. Ces pages regroupent toute la procédure de migration. Aucune compétence de pair ne contient de logique de migration.
+
+## Fonctionnement de cette section [#how-this-section-works]
+
+- **Une page par changement de version.** Chaque page couvre exactement une version introduisant des changements incompatibles (par exemple `v0.4 → v0.5`).
+- **Des migrations successives.** Vous avez plusieurs versions de retard ? Suivez les pages dans l’ordre. Elles couvrent sans interruption toutes les versions publiées qui introduisent des incompatibilités.
+- **Pas de page, pas de migration nécessaire.** Si une version ne figure pas ci-dessous, elle n’a pas modifié la structure d’adoption ou de la base de connaissances.
+- **Les requêtes se copient et se collent dans n’importe quel agent.** Collez la requête dans un agent de programmation IA travaillant sur votre projet (Claude Code, Cursor, Copilot, Codex ou équivalent). Il modifie uniquement vos fichiers sous `.pair/`.
+- **Les requêtes sont idempotentes.** Vous pouvez relancer une requête sans risque. Elle détecte les éléments déjà migrés et reprend le travail sans le refaire.
+
+## Déterminer votre version [#detect-your-version]
+
+Avant de choisir la première page à suivre, vérifiez les points suivants.
+
+- Si vous avez encore le paquet ou l’archive ZIP ayant servi à installer la base de connaissances, exécutez `pair-cli kb-info <package-path>` pour lire les métadonnées de version.
+- Sinon, recherchez les éléments de structure qu’une migration aurait ajoutés. Par exemple, le fichier `.pair/adoption/product/context-map.md` existe-t-il ? Le répertoire `.pair/working/` existe-t-il ? Leur absence indique que vous n’avez pas encore effectué la migration correspondante.
+
+Vous pouvez aussi exécuter `pair-cli kb-info` (sans chemin de paquet). Cette commande compare la version installée de la base de connaissances à la version actuelle et indique la page de migration si elles diffèrent.
+
+## Pages de migration [#migration-pages]
+
+| Changement de version | Modifications |
+| --- | --- |
+| [v0.4 → v0.5](/docs/migrations/v0.4-to-v0.5) | États de référence du backlog (y compris les anciens tableaux utilisant `Refined`), renommage de map-subdomains/map-contexts, **`pair-cli update` supprime désormais les fichiers installés que la base de connaissances ne fournit plus** (la page s’enrichit à mesure que les stories de cette transition sont intégrées) |
+| [v0.5 → v0.6](/docs/migrations/v0.5-to-v0.6) | Ajout d’une colonne `Target` (increment, pr, review, release) au registre des contrôles personnalisés, scripts de contrôle par cible, remplacement de l’ancien cycle de livraison, de ses options et de `workflowProfiles` par des workflows et des configurations YAML |
+
+## Voir aussi [#related]
+
+- [Rédiger des pages de migration](/docs/contributing/writing-migration-pages) — Modèle « Modifications / Requête / Vérification » destiné aux responsables de maintenance qui rédigent une nouvelle page
+- [Référence de la structure de la base de connaissances](/docs/reference/kb-structure) — Organisation actuelle du répertoire `.pair/`
+- [Commandes de la CLI](/docs/reference/cli/commands) — `kb-info` et autres commandes de pair-cli

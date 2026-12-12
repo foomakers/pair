@@ -1,0 +1,89 @@
+---
+title: Windsurf
+description: Configura pair con Windsurf y .windsurf/rules, descubre las habilidades y aplica el patrón puente.
+---
+
+## Requisitos previos [#prerequisites]
+
+- [Windsurf](https://codeium.com/windsurf) (de Codeium) instalado
+- Un proyecto con pair habilitado (se completó `pair-cli install` y existe el directorio `.pair/`)
+- Node.js 18+
+
+## Configuración del archivo del agente [#configure-agent-file]
+
+Windsurf lee las reglas del proyecto desde `.windsurf/rules/` en la raíz del repositorio. pair genera estos archivos puente durante la ejecución de `pair-cli install`.
+
+### .windsurf/rules/ [#windsurfrules]
+
+pair crea archivos de reglas en `.windsurf/rules/` que indican a Windsurf dónde encontrar tu directorio `.pair/`:
+
+```text
+your-project/
+├── .windsurf/
+│   ├── rules/             ← Windsurf reads these automatically
+│   └── skills/            ← symlinks to .claude/skills/
+├── .pair/
+│   ├── knowledge/
+│   └── adoption/
+└── ...
+```
+
+El archivo de reglas contiene el mismo contexto del proyecto que `AGENTS.md` (selección de tareas, comandos esenciales, referencias clave y reglas breves) con un formato adaptado a las convenciones de Windsurf.
+
+### El patrón puente [#the-bridge-pattern]
+
+`.windsurf/rules/` apunta a `.pair/`, la única fuente de referencia:
+
+```text
+.windsurf/rules/  ──→ .pair/knowledge/   (guidelines)
+                  ──→ .pair/adoption/    (your decisions)
+```
+
+## Uso de habilidades [#use-skills]
+
+Las habilidades están disponibles en `.windsurf/skills/` como enlaces simbólicos a las copias de referencia en `.claude/skills/`. Para hacer referencia a una habilidad, pídele a Windsurf que siga sus instrucciones:
+
+```text
+Follow the instructions in .windsurf/skills/pair-process-implement/SKILL.md to implement story #42
+```
+
+### Habilidades habituales [#common-skills]
+
+| Habilidad | Propósito |
+|-------|---------|
+| `pair-next` | Determinar la siguiente acción según el estado del proyecto |
+| `pair-process-implement` | Implementar una historia tarea por tarea |
+| `pair-process-review` | Realizar una revisión estructurada del código |
+| `pair-process-refine-story` | Refinar una historia con criterios de aceptación |
+
+Para ver la lista completa, consulta el [Catálogo de habilidades](/docs/reference/skills-catalog).
+
+## Consejos para el flujo de trabajo [#workflow-tips]
+
+### Cascade y Flows [#cascade-and-flows]
+
+La función Cascade de Windsurf se adapta bien al proceso estructurado de pair. Al seguir una habilidad como `/pair-process-implement`, Cascade puede ejecutar flujos de trabajo de varios pasos de forma autónoma y respetar tus archivos de adopción.
+
+### Equipos con varios agentes [#multi-agent-teams]
+
+Si tu equipo usa Windsurf junto con otras herramientas de IA, el patrón puente garantiza la coherencia. Tanto `.windsurf/rules/` como `.claude/skills/` apuntan a la misma fuente de referencia, `.pair/`.
+
+### Habilidades como enlaces simbólicos [#skills-as-symlinks]
+
+Las habilidades de `.windsurf/skills/` son enlaces simbólicos a `.claude/skills/`. `pair-cli update` actualiza simultáneamente los directorios de todas las herramientas. En Windows, pair recurre a copias completas.
+
+## Comprobación del funcionamiento [#verify-it-works]
+
+Abre en Windsurf tu proyecto con pair habilitado y pregunta:
+
+```text
+Read the pair rules in .windsurf/rules/ and tell me what project I'm working on
+```
+
+**Resultado esperado**: Windsurf lee las reglas, sigue las referencias a `.pair/adoption/` y describe el contexto de tu proyecto. Si no encuentra las reglas, comprueba que `pair-cli install` haya finalizado correctamente.
+
+## Contenido relacionado [#related]
+
+- [Concepto de integración de agentes](/docs/concepts/agent-integration)
+- [Catálogo de habilidades](/docs/reference/skills-catalog)
+- [Referencia de la CLI](/docs/reference/cli/commands)

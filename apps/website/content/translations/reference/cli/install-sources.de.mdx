@@ -1,0 +1,87 @@
+---
+title: Installationsquellen
+description: Alle von pair-cli install und update für --source akzeptierten Varianten, darunter Remote-URLs, Git-Repositorys, lokale Pfade und ZIP-Dateien, sowie der Offline-Modus und die Einschränkungen bei ihrer Kombination.
+---
+
+Standardmäßig lädt `pair-cli install` die Wissensdatenbank (KB) aus dem neuesten GitHub-Release herunter. Mit `--source` gibst du eine andere Quelle an: einen internen Spiegelserver, dein eigenes KB-Repository, ein lokales Verzeichnis oder eine ZIP-Datei, die auf einen vom Netzwerk isolierten Rechner übertragen wurde. `pair-cli update` akzeptiert dieselben Flags.
+
+## Remote-URL [#remote-url]
+
+Eine beliebige HTTP- oder HTTPS-URL zu einem KB-Paket im ZIP-Format. Die CLI lädt es herunter, überprüft die SHA-256-Prüfsumme und installiert alle darin enthaltenen Registrys.
+
+```bash
+pair-cli install --source https://internal-mirror.company.com/kb-v1.2.0.zip
+
+# make a mirror the default
+export PAIR_KB_DEFAULT_URL=https://artifacts.company.com/pair/kb-latest.zip
+pair-cli install
+```
+
+## Git-Repository [#git-repository]
+
+Eine beliebige Git-URL. Die CLI erstellt einen flachen Klon (Tiefe 1) und installiert daraus. Mit `#ref` kannst du ein Tag oder einen Branch festlegen.
+
+```bash
+pair-cli install --source https://github.com/acme/kb-artifacts.git
+pair-cli install --source git@github.com:acme/kb-artifacts.git#v1.0.0
+```
+
+SSH-URLs verwenden deine SSH-Schlüssel. Für HTTPS-URLs zu einem privaten Repository ist `PAIR_GIT_TOKEN` erforderlich:
+
+```bash
+export PAIR_GIT_TOKEN=ghp_your_personal_access_token
+pair-cli install --source https://github.com/acme/private-kb.git#v2.0.0
+```
+
+Stelle das Token in der CI als Secret bereit (`env: PAIR_GIT_TOKEN: ${{ secrets.GIT_TOKEN }}`).
+
+## Lokaler Pfad oder ZIP-Datei [#local-path-or-zip]
+
+```bash
+pair-cli install --source /path/to/kb-content
+pair-cli install --source ./local-kb
+pair-cli install --source ./downloads/kb-v1.0.0.zip
+```
+
+Die Installation erfolgt direkt aus dem lokalen Verzeichnis, das nie zwischengespeichert wird. Änderungen daran wirken sich daher auf das Ergebnis der nächsten Installation aus. Verwende diese Variante bei der Entwicklung einer KB, zur Validierung eines Pakets vor der Veröffentlichung oder zur Installation aus einem freigegebenen Ordner.
+
+## Offline [#offline]
+
+`--offline` unterbindet sämtliche Netzwerkanfragen und erfordert eine lokale Quelle über `--source`:
+
+```bash
+pair-cli install --offline --source ./kb-content
+```
+
+Workflow für eine isolierte Umgebung: Lade `kb.zip` auf einem Rechner mit Netzwerkverbindung aus dem Release herunter, übertrage die Datei, führe `unzip kb.zip -d ./kb-content` aus und installiere die KB mit `--offline`.
+
+## Einschränkungen [#constraints]
+
+| `--source` | `--offline` | Ergebnis |
+| --- | --- | --- |
+| nicht angegeben | nein | Download aus dem GitHub-Release |
+| nicht angegeben | ja | Fehler: `--offline` erfordert `--source` |
+| `https://...` | nein | Download von der URL |
+| `https://...` | ja | Fehler: Eine URL erfordert eine Netzwerkverbindung |
+| `*.git`, `git@...` | nein | Repository klonen |
+| `*.git`, `git@...` | ja | Fehler: Das Klonen erfordert eine Netzwerkverbindung |
+| `./local-path` | nein | lokalen Pfad verwenden |
+| `./local-path` | ja | lokalen Pfad verwenden |
+
+## Vor der Installation überprüfen [#verify-before-installing]
+
+```bash
+pair-cli kb-verify ./kb-package.zip && pair-cli install --source ./kb-package.zip
+```
+
+`kb-verify` überprüft die Prüfsumme, die Paketstruktur und das Manifest.
+
+## Zwischenspeicherung und Isolierung [#caching-and-isolation]
+
+Eine externe Quelle, deren Inhalte zunächst lokal bereitgestellt werden müssen (eine ZIP-Datei, eine entfernte ZIP-Datei oder ein Git-Klon), wird unter `~/.pair/kb/external/<kind>-<hash>/` zwischengespeichert, niemals am Speicherort der offiziellen KB (`~/.pair/kb/<cli-version>/`). Dadurch kann die Installation einer externen KB in einem Projekt nicht beeinflussen, welche KB in einem anderen Projekt aufgelöst wird. Registrys, die in der Quelle fehlen, werden übersprungen und in der Zusammenfassung aufgeführt, ohne als Fehler zu gelten. Nur tatsächliche Fehler bestimmen den Exit-Code. `update --source` liest die `pair.config.json` der KB selbst, sodass ein deklarierter `prefix` über den gesamten Vorgang hinweg erhalten bleibt.
+
+## Weiterführende Informationen [#related]
+
+- [Eine eigene Wissensdatenbank verwalten und veröffentlichen](/docs/guides/external-kb): das Repository, aus dem die Installation über diese Quellen erfolgt
+- [CLI-Befehle](/docs/reference/cli/commands): vollständige Syntax von `install` und `update`
+- [Auflösung der KB-Quelle](/docs/reference/specs/kb-source-resolution): der Auflösungsalgorithmus

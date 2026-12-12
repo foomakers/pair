@@ -71,7 +71,7 @@ For the full catalog, see [Skills Catalog](/docs/reference/skills-catalog).
 
 ### Sandboxed Execution
 
-Codex runs in a sandboxed environment by default. pair's skills work within these constraints: they read files, make code changes, and create commits through standard Git operations. No special permissions needed beyond filesystem and Git access.
+In an interactive Codex session, Pair skills use the session's sandbox and approval settings.
 
 ### Shared Entry Point with Claude Code
 
@@ -81,9 +81,9 @@ Since both Codex and Claude Code read `AGENTS.md`, teams can switch between tool
 
 Codex reads `AGENTS.md` while Cursor reads `.cursor/rules/` and Copilot reads `.github/agents/`: all pointing to the same `.pair/` directory. The AI tool is an implementation detail; the standards are consistent.
 
-### Running the Delivery Cycle on Codex
+### Running YAML Workflows on Codex
 
-`pair-cli run` drives `codex exec` and keeps its behavior aligned with `claude`:
+`pair-cli run <workflow> --engine codex` launches agent steps with `codex exec`. For YAML workflow steps, Pair passes `--dangerously-bypass-approvals-and-sandbox`, so the process uses the permissions of its host account. Use a container or VM if you need isolation. Workflow approval steps still apply.
 
 - **Result channel**: the stage's final result is read from the stream's last message; when that is not the result JSON, from the file `codex exec --output-last-message` wrote. No JSON in either place fails the stage with the tail of what it said.
 - **Role constraints**: the role's `tools:` allowlist is stated in the prompt (codex does not enforce it).

@@ -1,0 +1,108 @@
+---
+title: Stati canonici e mappatura degli stati
+description: Come le skill di pair determinano lo stato delle attività con qualsiasi terminologia senza inserire nel codice i nomi specifici di una bacheca.
+---
+
+Le skill di pair interpretano lo stato delle attività tramite **5 macrostati canonici**, senza mai basarsi su etichette specifiche di una bacheca come “Todo” o “In Review”. Ogni bacheca (GitHub Projects, Jira, Linear o una semplice Kanban a 3 colonne) associa i nomi delle proprie colonne a questi 5 macrostati, così le skill funzionano sempre allo stesso modo, indipendentemente dai nomi delle colonne.
+
+## I 5 macrostati [#the-5-macrostates]
+
+```text
+Draft → Ready → In Progress → Review → Done
+```
+
+| Macrostato | Significato |
+| --------------- | ---------------------------------------------------------------- |
+| **Draft** | Attività ancora da affinare, priva di criteri di accettazione o di analisi tecnica |
+| **Ready** | Soddisfa la Definition of Ready e può entrare nello sprint o nel lavoro in corso (WIP) |
+| **In Progress** | Implementazione in corso |
+| **Review** | Implementazione completata, in attesa di revisione del codice o approvazione della PR |
+| **Done** | Attività consegnata e accettata |
+
+Il workflow `refinement` fornito con pair sposta una scheda da Draft a Ready dopo la pianificazione delle attività. Se eseguito autonomamente, `/pair-process-refine-story` può impostare direttamente Ready. Durante la consegna, l’implementazione porta la scheda in In Progress, la pull request passa per Review e il merge chiude la scheda come Done.
+
+## Nessuna configurazione iniziale necessaria [#zero-configuration-by-default]
+
+Se la bacheca usa già questi 5 nomi, non devi configurare nulla. Le skill determinano lo stato confrontando direttamente il nome della colonna con i nomi canonici.
+
+Spesso le bacheche usano nomi diversi, come nella configurazione di GitHub Projects consigliata da pair (`Todo`, `Refined`, `In Progress`, `Review`, `Done`). In questo caso aggiungi una sezione `## State Mapping` a `way-of-working.md`.
+
+```markdown
+## State Mapping
+
+| Board State | Macrostate  |
+| ------------ | ----------- |
+| Todo         | Draft       |
+| Refined      | Ready       |
+| In Progress  | In Progress |
+| Review       | Review      |
+| Done         | Done        |
+```
+
+La mappatura è **n-m**. Più stati della bacheca possono corrispondere allo stesso macrostato (ad esempio, sia `Icebox` sia `Backlog` possono corrispondere a `Draft`), ma un singolo stato della bacheca non corrisponde mai a più di un macrostato. Gli stati senza una voce nella mappatura vengono semplicemente ignorati, senza errori.
+
+## Anche le bacheche essenziali funzionano [#minimal-boards-work-too]
+
+Una bacheca a 3 colonne (`Todo`, `In Progress`, `Done`) non ha una colonna dedicata alle attività “affinate ma non ancora iniziate”. pair non la richiede. Il metodo alternativo per verificare se un’attività è pronta si attiva quando nella **struttura** della mappatura manca la destinazione `Ready`, ossia quando nessuno stato della bacheca è associato a `Ready`. La semplice ambiguità di una singola attività non basta ad attivarlo, perché uno stato PRESENTE nella mappatura si risolve sempre in modo deterministico. In quel caso le skill esaminano il contenuto dell’attività anziché il nome della colonna. Ci sono criteri di accettazione? C’è un’analisi tecnica? Se sì, considerano l’attività `Ready`.
+
+## Personalizzare la mappatura per la propria bacheca [#customizing-for-your-board]
+
+Vediamo un caso reale di mappatura n-m. Il backlog di un team ha una colonna `Icebox` e una `Backlog` (entrambe precedenti all’affinamento), un’unica colonna `Ready for Dev` e nessuna colonna separata per `Review` (il merge delle PR avviene direttamente da `In Progress`).
+
+```markdown
+## State Mapping
+
+| Board State   | Macrostate  |
+| -------------- | ----------- |
+| Icebox         | Draft       |
+| Backlog        | Draft       |
+| Ready for Dev  | Ready       |
+| In Progress    | In Progress |
+| Done           | Done        |
+```
+
+Alcune osservazioni sull’esempio.
+
+- **Icebox e Backlog corrispondono entrambi a Draft**. È la regola n-m in pratica. Più stati della bacheca possono corrispondere a un solo macrostato, mai il contrario.
+- **Nessuno stato della bacheca corrisponde a Review**. È una configurazione valida, perché non tutti i macrostati richiedono una colonna associata. Una skill che deve *scrivere* Review si ferma e segnala la lacuna (non procede mai per supposizioni). Una skill che si limita a *leggere* lo stato non identifica mai un’attività come Review, in linea con il workflow effettivo del team, che esegue il merge direttamente da `In Progress`.
+- **In scrittura prevale la prima colonna elencata**. Se più colonne della bacheca corrispondono al macrostato di destinazione, la skill che lo scrive usa la prima colonna corrispondente nella tabella.
+
+Per creare la tua mappatura, elenca tutti gli stati della bacheca, associa ciascuno all’unico macrostato che rappresenta ed escludi del tutto dalla tabella gli stati estranei al ciclo di vita di pair (ad esempio `Won't Do`, `Duplicate`). Gli stati senza mappatura vengono ignorati senza generare errori.
+
+## Come le skill usano la mappatura [#how-skills-use-it]
+
+- **Lettura dello stato**. La skill cerca nella tabella di mappatura il valore dello stato dell’attività sulla bacheca. Se lo trova → usa il macrostato associato. Se la sezione manca o non contiene una voce corrispondente → prova a confrontare direttamente il nome con quello canonico. Se lo stato resta indeterminato → l’attività viene esclusa dalla logica basata sullo stato, senza errori.
+- **Scrittura dello stato**. La skill individua lo stato della bacheca corrispondente al macrostato di destinazione, ossia il primo stato elencato per quel macrostato nella tabella di mappatura. Se non serve alcuna mappatura → scrive direttamente il nome canonico. Se nessuno stato della bacheca corrisponde al macrostato di destinazione → la skill si ferma e segnala la lacuna senza fare supposizioni.
+
+Grazie a questa regola, `/pair-capability-write-issue` e `/pair-next` (e, progressivamente, il resto del catalogo delle skill) non devono includere nel codice alcun nome di stato specifico della bacheca.
+
+## La bacheca segue la pull request [#the-board-follows-the-pull-request]
+
+Lo stato della scheda si ricava dalle pull request che vi fanno riferimento, tramite la stessa sezione `## State Mapping`.
+
+| Stato della PR collegata | Stato della issue | Esito della sincronizzazione della bacheca |
+| --- | --- | --- |
+| merge eseguito | aperta o chiusa | `Done`. Chiude la scheda come completata, spunta le caselle della Definition of Done e sincronizza l’epic padre. |
+| aperta | aperta | `Review` |
+| chiusa senza merge | aperta | Chiude senza contrassegnare come completata. Scrive `Not planned` se previsto. |
+| aperta o chiusa senza merge | chiusa | Scrive `Not planned` se previsto. |
+| nessuna | chiusa come completata | `Done` |
+| nessuna | chiusa per un altro motivo | Scrive `Not planned` se previsto. |
+| nessuna | aperta | Se manca lo stato sulla bacheca, lo inizializza a `Draft`. Se esiste già, lo mantiene. |
+
+- **Contano tutte le PR collegate**, oltre a quella che ha attivato la sincronizzazione. Una PR sostituita e chiusa senza merge non determina mai lo stato se un’altra PR collegata è aperta o è già stata integrata.
+- **Se manca lo stato `Review`, viene saltato senza errori.** La sincronizzazione scrive nella colonna `Not planned` solo quando `way-of-working.md` ne specifica una con `` `not-planned-state`: `<column>` ``.
+- **Uno stato senza mappatura o illeggibile viene segnalato come lacuna**, senza fare supposizioni.
+- **Attivazione su GitHub**. Il workflow `pair-board-sync` fornito con pair viene eseguito quando una PR viene aperta, riaperta, contrassegnata come pronta per la revisione o chiusa e alla creazione di nuove issue di tipo storia. Interviene solo sulle PR dello stesso repository il cui mittente dispone del permesso `write`, `maintain` o `admin` e i cui riferimenti (parola chiave di chiusura, branch `#N` o una singola riga `Refs:`) indicano esattamente una scheda. Se i riferimenti sono ambigui o assenti, non cambia nulla.
+- **Correzione dei disallineamenti**. `board-audit.mjs` (in `pair-capability-workflow`) segnala le schede il cui stato sulla bacheca è in contrasto con le rispettive PR. `--apply` corregge i disallineamenti. Se il collegamento a una PR è ambiguo, viene segnalato senza scrivere modifiche.
+
+`/pair-capability-publish-pr` esegue direttamente la stessa transizione quando apre la PR, così la scheda passa a `Review` senza attendere il workflow. Per gli effetti sui singoli strumenti, vedi [GitHub Projects](/docs/pm-tools/github-projects), [Linear](/docs/pm-tools/linear), [Azure DevOps](/docs/pm-tools/azure-devops), [file system](/docs/pm-tools/filesystem).
+
+## Argomenti correlati [#related]
+
+- [File di adozione](/docs/concepts/adoption-files) – `way-of-working.md` contiene la sezione `State Mapping`
+- [GitHub Projects](/docs/pm-tools/github-projects) – configurazione e mappatura della bacheca di pair
+- [Migrazione alla v0.5](/docs/migrations/v0.4-to-v0.5) – passaggio agli stati canonici in un progetto esistente
+- Schema completo, algoritmo di risoluzione ed esempi pratici in `.pair/knowledge/guidelines/collaboration/project-management-tool/canonical-states.md` nella Knowledge Base installata
+
+**Avanti:** [Definition of Ready e Definition of Done](/docs/concepts/definition-of-ready-and-done), i requisiti perché una scheda sia Ready.

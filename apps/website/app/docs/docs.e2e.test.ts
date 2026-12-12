@@ -975,6 +975,8 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/reference/pair-assistant',
     '/docs/reference/pair-next',
     '/docs/reference/quality-gates-configuration',
+    '/docs/reference/workflow-yaml',
+    '/docs/reference/workflow-configuration-yaml',
     '/docs/reference/quality-model',
     '/docs/reference/skill-management',
     '/docs/reference/skills-catalog',
@@ -994,7 +996,14 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/tutorials/release-testing',
     '/docs/tutorials/share-ai-artifacts',
     '/docs/tutorials/team-setup',
+    '/docs/tutorials/workflow-recipes',
     '/docs/whats-new',
+    '/docs/workflows',
+    '/docs/workflows/configure',
+    '/docs/workflows/examples',
+    '/docs/workflows/run',
+    '/docs/workflows/supervisors',
+    '/docs/workflows/telemetry',
   ]
 
   const circular: string[] = []

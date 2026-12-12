@@ -1,0 +1,87 @@
+---
+title: Integrazione degli agenti
+description: Come pair usa il pattern Bridge per collegarsi agli assistenti IA per lo sviluppo e supportare più agenti con un’unica fonte di riferimento.
+---
+
+pair funziona con qualsiasi assistente IA per lo sviluppo in grado di leggere i file del progetto. Usa il **pattern Bridge** per collegare diversi strumenti di IA a un’unica fonte di riferimento, la [Knowledge Base](/docs/concepts/knowledge-base) in `.pair/`.
+
+## Il pattern Bridge [#the-bridge-pattern]
+
+Ogni strumento di IA ha un proprio formato di configurazione per le istruzioni a livello di progetto. pair installa file di collegamento per ogni strumento supportato.
+
+```text
+AGENTS.md                      # Universal entry point
+.github/copilot/               # GitHub Copilot instructions
+.cursor/                       # Cursor rules
+```
+
+Tutti i file di collegamento puntano a `.pair/`. La Knowledge Base e i file di adozione costituiscono l’unica fonte di riferimento. I file di collegamento indicano semplicemente a ciascuno strumento di IA dove trovarla.
+
+### AGENTS.md [#agentsmd]
+
+È il file di collegamento universale. Si trova nella radice del repository e contiene i seguenti elementi.
+
+- Istruzioni per iniziare subito (quale guida pratica leggere per l’attività corrente)
+- Comandi essenziali (build, test, lint)
+- Riferimenti principali (file di adozione, linee guida, modelli)
+- Regole in breve (requisiti per i test, verifiche di adozione, convenzioni per i commit)
+
+Claude Code e gli altri agenti che supportano `AGENTS.md` leggono automaticamente questo file quando accedono a un repository.
+
+### Collegamenti specifici per strumento [#tool-specific-bridges]
+
+Ogni strumento di IA ha un proprio meccanismo per individuare le istruzioni.
+
+- **GitHub Copilot** legge `.github/copilot/` per le istruzioni personalizzate
+- **Cursor** legge `.cursor/rules/` per le regole specifiche del progetto
+- **Claude Code** legge `AGENTS.md` e `.claude/` per le skill e le istruzioni
+
+Il registro delle risorse `agents` di pair gestisce i file di collegamento e li aggiorna quando esegui `pair-cli update`.
+
+## Supporto per più agenti [#multi-agent-support]
+
+Gli sviluppatori di uno stesso team possono usare strumenti di IA diversi. Il pattern Bridge garantisce che tutti seguano gli stessi standard.
+
+1. Lo sviluppatore A usa Claude Code → legge `AGENTS.md` → segue le linee guida di `.pair/`
+2. Lo sviluppatore B usa Cursor → legge `.cursor/rules/` → segue le linee guida di `.pair/`
+3. Lo sviluppatore C usa Copilot → legge `.github/copilot/` → segue le linee guida di `.pair/`
+
+Stessa Knowledge Base, stessi file di adozione, stessi standard. La scelta dello strumento di IA è un dettaglio implementativo.
+
+## Distribuzione delle skill [#skills-distribution]
+
+Le [skill](/docs/concepts/skills) vengono distribuite contemporaneamente nelle directory di più strumenti di IA.
+
+```text
+.claude/skills/pair-process-implement/SKILL.md     # Canonical copy
+.github/skills/pair-process-implement/SKILL.md     # Symlink
+.cursor/skills/pair-process-implement/SKILL.md     # Symlink
+```
+
+La copia canonica si trova in `.claude/skills/`. Nelle destinazioni secondarie (`.github/skills/`, `.cursor/skills/`) vengono creati collegamenti simbolici, così tutti gli strumenti condividono esattamente le stesse definizioni delle skill senza duplicazioni.
+
+Su Windows, dove i collegamenti simbolici richiedono privilegi elevati, pair ricorre a copie complete.
+
+## Come gli agenti individuano il contesto [#how-agents-discover-context]
+
+Quando un assistente IA avvia una sessione in un progetto configurato con pair, segue questi passaggi.
+
+1. **File di collegamento**. L’IA legge il file di collegamento specifico dello strumento (o `AGENTS.md`).
+2. **Individuazione dell’attività**. Il file di collegamento indirizza l’IA alla guida pratica pertinente per l’attività corrente.
+3. **Caricamento dei file di adozione**. L’IA legge i file di adozione per conoscere i vincoli del progetto.
+4. **Caricamento delle linee guida**. L’IA legge le linee guida pertinenti all’attività in corso.
+5. **Esecuzione**. L’IA segue la guida pratica rispettando i vincoli dei file di adozione e delle linee guida.
+
+Il processo avviene automaticamente all’inizio della sessione. Lo sviluppatore non deve indicare manualmente all’IA dove trovare la documentazione.
+
+## Aggiungere il supporto per un nuovo agente [#adding-new-agent-support]
+
+Il pattern Bridge è estensibile. Per supportare un nuovo strumento di IA, segui questi passaggi.
+
+1. Crea un file di collegamento nella posizione prevista dallo strumento.
+2. Fallo puntare a `.pair/` per accedere alla Knowledge Base.
+3. Aggiungilo al registro delle risorse `agents` per gli aggiornamenti automatici.
+
+La Knowledge Base e i file di adozione restano invariati. Basta un nuovo file di collegamento.
+
+**Avanti:** [llms.txt](/docs/concepts/llms-txt), lo stesso contesto per gli assistenti che consultano il web.

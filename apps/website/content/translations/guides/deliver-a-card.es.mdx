@@ -1,0 +1,33 @@
+---
+title: Entregar una tarjeta con el flujo de entrega
+description: Convierte una tarjeta en estado Ready en una PR aprobada tras la revisión, desde tu sesión o desde una terminal.
+---
+
+**Objetivo**: ejecutar el flujo de entrega para una sola tarjeta y obtener una solicitud de incorporación de cambios (PR) aprobada tras la revisión.
+
+## Requisitos previos [#prerequisites]
+
+- Una tarjeta en estado Ready con un desglose de tareas ([Refinamiento](/docs/tutorials/refinement))
+- Habilidades de pair instaladas y, para usar la terminal, un motor en el PATH (`claude`, `codex`, `pi` u `opencode`)
+
+## Pasos [#steps]
+
+1. **Inicia el flujo de trabajo**
+   - En el asistente, ejecuta `/pair-workflow-run delivery --card <id>` (Claude Code, Codex o pi con subagentes).
+   - Con pair-cli, ejecuta `pair-cli run delivery --card <id>` con cualquier motor desde una terminal, cron o CI.
+2. **Deja que se ejecuten los pasos**
+   - El flujo implementa la tarjeta, revisa la PR y corrige los problemas que bloquean el avance (hasta tres rondas). Después ejecuta las comprobaciones, la aprobación y la fusión ([Flujos de entrega y completo](/docs/process-lifecycle/shipped-workflows)).
+3. **Aprueba la fusión**
+   - El paso de aprobación se pausa y muestra el número de la PR y su último commit. En el asistente, responde `approve` o `reject:<note>`. Con pair-cli, usa `pair-cli run delivery --card <id> --approve <id>` o `--card <id> --reject "<reason>"`.
+4. **Consulta el resultado**
+   - Si ocurre un error o se requiere una decisión humana, la ejecución se detiene e indica el motivo. Resuelve la situación y vuelve a ejecutar el mismo comando para continuar. Si el ciclo de revisión se detuvo al alcanzar su límite, reanúdalo con `--more-rounds <n>`. Agrega `--telemetry` para registrar el costo de cada paso.
+
+## Verificación [#verify]
+
+- Hay una sola PR para la tarjeta y la comprobación `pair-review` aparece en verde en su último commit. Tras la aprobación, la PR se fusiona y la tarjeta pasa a Done.
+- El directorio de ejecución en `.pair/working/runs/` contiene el estado de cada paso.
+
+## Recursos relacionados [#related]
+
+- [Flujo de entrega](/docs/process-lifecycle/delivery-workflow)
+- [Modos del ciclo de vida por asistente](/docs/process-lifecycle/lifecycle-modes#modes-by-assistant)

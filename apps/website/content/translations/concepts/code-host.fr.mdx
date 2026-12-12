@@ -1,0 +1,123 @@
+---
+title: Hébergeur de code et outil de gestion de projet
+description: Fonctionnement de pair lorsque le backlog et le code se trouvent dans des outils distincts, choix facultatif de l’hébergeur de code, règle de routage et cas de référence Linear + GitHub.
+---
+
+pair distingue deux outils dont les fonctions sont généralement réunies dans un seul produit :
+
+- l’**outil de gestion de projet** : il héberge le backlog (initiatives, epics, stories, états)
+- l’**hébergeur de code** : il héberge le code (dépôts, branches, pull requests, revues)
+
+Sur GitHub ou Azure DevOps, ces fonctions sont réunies et vous n’avez rien à configurer. Avec Linear, Jira ou l’outil de suivi `filesystem`, c’est impossible, car ces outils n’hébergent pas de code. C’est à cela que sert le champ facultatif `code-host`.
+
+## Aucune configuration par défaut [#zero-configuration-by-default]
+
+Si vous omettez `code-host`, **votre outil de gestion de projet sert d’hébergeur de code**. Le comportement est identique à celui d’un projet utilisant un seul outil. Il n’y a rien à migrer ni à déclarer.
+
+Déclarer le *même* outil aux deux endroits revient exactement à omettre ce champ : un seul outil, aucune double écriture.
+
+**Une exception : les outils de gestion de projet qui n’hébergent pas de code.** `linear`, `jira` et `filesystem` ne gèrent ni dépôts, ni branches, ni pull requests. Si vous omettez `code-host`, aucune solution de repli n’est donc disponible. Pour ces outils, pair demande la valeur de `code-host` lors de la configuration. En son absence, toute opération sur une PR s’arrête (HALT) et renvoie aux instructions de configuration au lieu de sélectionner un outil incapable d’héberger une PR.
+
+| Outil de gestion de projet | Héberge du code ? | `code-host` |
+| ------------------------------------------ | ----------- | ------------------- |
+| GitHub Projects, Azure DevOps | Oui | Omettre le champ |
+| Linear, Jira, `filesystem` | Non | Déclarer le champ |
+
+## Déclaration d’une configuration à deux outils [#declaring-a-split-setup]
+
+Ajoutez une section `## Git Workflow` à `.pair/adoption/tech/way-of-working.md` :
+
+```markdown
+## Git Workflow
+
+- `code-host`: `github` - repository `acme/platform`.
+- `base-branch`: `main`.
+```
+
+| Champ | Valeur par défaut | Signification |
+| ------------- | --------------- | -------------------------------------------------------------------- |
+| `code-host` | _(l’outil de gestion de projet)_ | L’outil qui héberge les dépôts, les branches et les pull requests |
+| `base-branch` | `main` | La branche ciblée par les PR et à partir de laquelle les branches de fonctionnalité sont créées |
+
+## Règle de routage [#the-routing-rule]
+
+Les compétences ne supposent jamais que les deux outils sont identiques. Elles acheminent les opérations en fonction du champ. La règle est définie à **un seul** endroit (`.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/way-of-working-pm-resolution.md`), ce qui évite à chaque compétence de la redéfinir :
+
+| Opération | Destination |
+| ---------------------------------------------------------------- | ----------- |
+| Création ou mise à jour d’un ticket, lecture de sa hiérarchie, de ses étiquettes et de son état (lecture d’une carte par `/pair-capability-classify`) | Outil de gestion de projet |
+| **Transitions d’état** (Ready, In Progress, Review, Done) | Outil de gestion de projet |
+| Fermeture d’un ticket et propagation aux éléments parents | Outil de gestion de projet |
+| Branches, push, création, mise à jour et lecture de pull requests | Hébergeur de code |
+| Étiquettes de PR et vérifications obligatoires (contrôle d’intégration continue) | Hébergeur de code |
+| Envoi de la revue de code et fusion de la PR | Hébergeur de code |
+| Détection des PR ouvertes (ligne 6 de `/pair-next`) | Hébergeur de code |
+| Matrice de classification et étiquettes de couleur | Selon la cible, l’affinage modifie la **carte** (outil de gestion de projet) et la revue modifie la **PR** (hébergeur de code) |
+
+Deux invariants en découlent :
+
+- **Les transitions d’état ont toujours lieu dans l’outil de gestion de projet.** Les états des PR (brouillon, prête, approuvée, fusionnée) restent chez l’hébergeur de code et ne sont jamais recopiés sur le tableau. Aucun état n’est dupliqué.
+- **Le contrôle de revue de pair est enregistré uniquement chez l’hébergeur de code**, car c’est là qu’il conditionne la fusion. Le tableau reçoit le résultat par l’intermédiaire de la PR liée.
+
+## Liens réciproques sans intégration native obligatoire [#cross-linking-no-native-integration-required]
+
+Une **convention textuelle** relie les deux outils dans les deux sens. Vous pouvez activer des intégrations natives (par exemple l’application GitHub de Linear), mais aucune compétence n’en dépend :
+
+1. **PR → ticket** : le corps de la PR contient `Refs: <issue-id>` avec l’identifiant propre à l’outil de gestion de projet, soit `Refs: ENG-412` sur Linear, `Refs: #412` sur GitHub ou `Refs: PROJ-412` sur Jira. `/pair-process-review` lit cette référence pour retrouver la story à partir d’une PR.
+2. **Ticket → PR** : dès que la PR existe, `/pair-capability-publish-pr` publie son URL sur le ticket dans un **commentaire** (ou dans le champ de lien de l’outil), sans jamais modifier le corps du ticket. Les critères d’acceptation et le découpage en tâches de votre story restent ainsi intacts.
+
+Si l’identifiant du ticket reste introuvable lors de l’ajout du lien retour, la PR est tout de même créée. Vous recevez un avertissement qui indique comment créer le lien manuellement, sans échec de la publication.
+
+## Cas de référence : Linear + GitHub [#reference-case-linear--github]
+
+```markdown
+- Linear is adopted for project management.
+  Team: `ENG`. Access: Linear MCP Server.
+
+## Git Workflow
+
+- `code-host`: `github` - repository `acme/platform`.
+- `base-branch`: `main`.
+```
+
+Le cycle se déroule alors sur les deux outils :
+
+```text
+/pair-process-refine-story    → story refined on Linear (ENG-412 → Todo)
+/pair-process-implement       → ENG-412 → In Progress on Linear; branch on GitHub
+/pair-capability-publish-pr   → PR on GitHub with "Refs: ENG-412";
+                                PR URL commented on ENG-412; ENG-412 → In Review
+/pair-process-review          → review + merge on GitHub; ENG-412 → Done on Linear
+```
+
+## Configuration mixte pour la livraison : système de fichiers + GitHub [#mixed-setup-for-delivery-filesystem--github]
+
+```markdown
+- `pm-tool`: `filesystem`
+
+## Git Workflow
+
+- `code-host`: `github`
+```
+
+`pair-cli run` associe les deux outils une fois par exécution et maintient leurs rôles distincts. La lecture et l’écriture de la carte (étiquettes, état, commentaires, fermeture et propagation à l’epic) passent par les fichiers de `.pair/adoption/product/backlog/`. Les opérations sur la PR (tête de branche, vérifications, étiquettes, revue, fusion) passent par GitHub. La lecture d’une carte ne fait jamais appel à `gh` et les opérations sur les PR n’accèdent jamais aux fichiers. Le changement d’état de la carte fait l’objet d’un commit sur la branche de la PR depuis l’arbre de travail de la story. Consultez [Système de fichiers → Workflows YAML sans intervention](/docs/pm-tools/filesystem#unattended-loop-pair-cli-run).
+
+## Cas d’échec [#failure-modes]
+
+| Situation | Comportement |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `code-host` déclaré mais inaccessible ou sans authentification | La publication s’arrête (HALT) et renvoie aux instructions de configuration. Le travail déjà effectué dans l’outil de gestion de projet **n’est pas** annulé. |
+| `code-host` omis pour un outil de gestion de projet sans hébergement de code (Linear, Jira, `filesystem`) | Arrêt (HALT) avant toute opération sur une PR, avec renvoi à `## Git Workflow`. Les opérations sur les éléments et leurs états restent possibles. |
+| Mise à niveau de pair dans un projet **existant** utilisant Linear, Jira ou `filesystem` | Étape unique : déclarez `code-host` une fois (ou relancez `/pair-capability-setup-pm` pour remplir le champ manquant). D’ici là, les opérations sur les PR s’arrêtent (HALT) comme indiqué ci-dessus. Les outils de suivi qui hébergent des dépôts ne sont pas concernés. |
+| Identifiant de ticket introuvable lors de l’ajout du lien retour | La PR est tout de même créée et un avertissement indique comment créer le lien manuellement. |
+| Nouvel ajout du lien retour (cycle de corrections ou reprise après un arrêt HALT) | Le commentaire existant est détecté et **n’est pas** republié. Chaque élément comporte exactement un commentaire `PR: <url>`. |
+| Même outil dans les deux champs | Même traitement que si le champ était omis : aucune double écriture ni commentaire de liaison. L’équivalence s’établit par produit : `github` ≡ `github-projects`, `azure-devops` ≡ `azure-repos`. |
+
+## Ressources connexes [#related]
+
+- [Fichiers d’adoption](/docs/concepts/adoption-files) : emplacement de `way-of-working.md`
+- [États canoniques](/docs/concepts/canonical-states) : vocabulaire utilisé pour écrire les états dans l’outil de gestion de projet
+- [Linear](/docs/pm-tools/linear) : configuration à deux outils de bout en bout
+- [Présentation des outils de gestion de projet](/docs/pm-tools) : choix d’un outil de gestion de projet
+
+**Suite :** [Contrôles qualité pilotés par les étiquettes](/docs/concepts/tag-driven-gates), le niveau qui détermine l’étendue des contrôles et de la revue.

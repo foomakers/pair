@@ -1,0 +1,138 @@
+---
+title: Strumenti di IA per la programmazione
+description: Configura Pair per lavorare con il tuo assistente di programmazione basato sull’IA, come Claude Code, Cursor, GitHub Copilot, Windsurf o Codex.
+---
+
+Pair funziona con qualsiasi assistente di programmazione basato sull’IA che possa leggere i file del progetto. Ogni strumento ha un proprio formato di configurazione, ma tutti fanno riferimento alla stessa fonte, la directory `.pair/`.
+
+## Lo schema del bridge [#the-bridge-pattern]
+
+Pair installa **file bridge** che permettono a ogni strumento di IA di individuare la Knowledge Base e i file di adozione secondo le proprie convenzioni:
+
+```text
+AGENTS.md              → Claude Code, Codex, and any AGENTS.md-compatible tool
+CLAUDE.md              → Claude Code
+.github/agents/        → GitHub Copilot
+.cursor/rules/         → Cursor
+.windsurf/rules/       → Windsurf
+.agents/skills/        → Codex
+.agent/skills/         → generic Agent Skills discovery path
+```
+
+Tutti i file bridge puntano a `.pair/`. Ci sono più punti di accesso a un’unica fonte di riferimento. Quando aggiorni i file di adozione o installi nuove skill, ogni strumento di IA rileva automaticamente le modifiche.
+
+## Lo standard aperto Agent Skills [#agent-skills-open-standard]
+
+Le skill di Pair seguono lo standard aperto [Agent Skills](https://agentskills.io) anziché un formato proprietario. Qualsiasi strumento di IA che supporti Agent Skills può individuare e invocare le skill di processo e di capacità di Pair. Questo ti lascia la libertà di scegliere l’assistente e permette al team di usare strumenti diversi seguendo gli stessi standard.
+
+### Coesistenza con altre skill [#coexistence-with-other-skills]
+
+Le skill di Pair possono coesistere con skill personalizzate o di altri strumenti. Il campo `prefix` in `config.json` (valore predefinito `"pair"`) assegna uno spazio dei nomi a tutte le skill installate, ad esempio `pair-process-implement` e `pair-capability-verify-quality`. Le tue skill e quelle di altre fonti usano prefissi diversi o nessun prefisso, evitando conflitti di nomi:
+
+```text
+.claude/skills/
+├── pair-process-implement/       ← pair skill (prefix: "pair")
+├── pair-capability-verify-quality/
+├── acme-deploy-staging/          ← another tool (prefix: "acme")
+└── my-custom-skill/              ← your own skill (no prefix)
+```
+
+## Strumenti supportati [#supported-tools]
+
+| Strumento | File bridge | Invocazione delle skill |
+|------|------------|-----------------|
+| [Claude Code](/docs/integrations/claude-code) | `AGENTS.md` + `CLAUDE.md` | Comandi slash `/skill-name` |
+| [Codex](/docs/integrations/codex) | `AGENTS.md` + `.agents/skills/` | Comandi slash `/skill-name` |
+| [Cursor](/docs/integrations/cursor) | `.cursor/rules/` | Individuazione dei file delle skill |
+| [GitHub Copilot](/docs/integrations/github-copilot) | `.github/agents/` | Modalità agente |
+| [opencode](/docs/integrations/opencode) | `AGENTS.md` + `.claude/skills/` | Individuazione delle skill, `opencode run` |
+| [pi](/docs/integrations/pi) | `AGENTS.md` + `.agents/skills/` | Individuazione delle skill, `pi -p` |
+| [Windsurf](/docs/integrations/windsurf) | `.windsurf/rules/` | Individuazione dei file delle skill |
+
+Scegli lo strumento e segui la guida alla configurazione. Bastano pochi minuti.
+
+Lavori in un ambiente di sviluppo cloud anziché da un terminale locale? Consulta [Ambienti web e cloud](/docs/integrations/web-cloud-environments) per scoprire cosa resta valido e qual è l’unica eccezione.
+
+### Differenze tra bridge e harness [#bridges-vs-harnesses]
+
+La tabella precedente spiega **come gli strumenti individuano il bridge delle skill**, ossia quale file leggono per trovare la directory `.pair/`.
+
+Esiste un secondo livello indipendente. Un **harness** è uno strumento configurato per *eseguire* il processo di Pair (percorsi di configurazione, autenticazione, provider del modello, modalità headless). Un **motore** è un processo che [`pair-cli run`](/docs/reference/cli/commands#run) può pilotare un’iterazione alla volta per la delivery senza supervisione.
+
+Se stai configurando l’automazione anziché un editor, inizia da [Aggiungere un harness](/docs/integrations/adding-a-harness). La guida spiega le tre modalità di fan-out e cosa comporta il supporto di un nuovo motore.
+
+### Altri strumenti compatibili con AGENTS.md [#other-agentsmd-compatible-tools]
+
+`AGENTS.md` è una convenzione adottata da un numero crescente di strumenti di IA. Qualsiasi strumento che legga `AGENTS.md` nella radice del repository funziona subito con Pair, senza un bridge dedicato. Pair distribuisce le skill anche in `.agent/skills/` come percorso generico per la loro individuazione. Se lo strumento supporta lo standard [Agent Skills](https://agentskills.io) e legge da questa posizione, troverà automaticamente le skill di Pair.
+
+## Distribuzione delle skill e config.json [#skill-distribution--configjson]
+
+Pair distribuisce le skill da un’unica fonte a **tutti gli strumenti di IA contemporaneamente**. Il file `config.json` della Knowledge Base controlla la distribuzione:
+
+### Come funziona [#how-it-works]
+
+```text
+KB source (.skills/)
+    ↓ flatten + prefix transforms
+.claude/skills/              (canonical - physical copies)
+    ↓ symlinks
+.github/skills/              → .claude/skills/
+.cursor/skills/              → .claude/skills/
+.windsurf/skills/            → .claude/skills/
+.agent/skills/               → .claude/skills/
+.agents/skills/              → .claude/skills/
+```
+
+1. La **destinazione canonica** (`.claude/skills/`) riceve copie fisiche di tutte le skill
+2. Le **destinazioni secondarie** ricevono collegamenti simbolici relativi alla copia canonica
+3. Su Windows, se i collegamenti simbolici non sono disponibili, vengono usate automaticamente copie complete
+
+### Modalità di distribuzione [#distribution-modes]
+
+| Modalità | Comportamento | Utilizzo |
+|------|----------|----------|
+| `canonical` | Copia fisica di riferimento | `.claude/skills/` |
+| `symlink` | Collegamento simbolico relativo alla copia canonica | `.github/skills/`, `.cursor/skills/` ecc. |
+| `copy` | Copia indipendente con trasformazioni facoltative | `CLAUDE.md` (generato trasformando `AGENTS.md`) |
+
+### Pipeline di trasformazione [#transform-pipeline]
+
+Nella Knowledge Base le skill sono organizzate per categorie. Pair le trasforma durante l’installazione:
+
+```text
+Source:      .skills/process/implement/SKILL.md
+Flatten:     process/implement → process-implement
+Prefix:      process-implement → pair-process-implement
+Installed:   .claude/skills/pair-process-implement/SKILL.md
+Symlinked:   .github/skills/pair-process-implement/ → .claude/...
+```
+
+La trasformazione riscrive anche i riferimenti interni, aggiornando i collegamenti tra skill e i nomi dei comandi slash in base ai nomi ottenuti dopo l’appiattimento della struttura e l’aggiunta dei prefissi.
+
+### Personalizzare la distribuzione [#customizing-distribution]
+
+In `config.json`, il registro `skills` controlla l’intera distribuzione:
+
+```json
+"skills": {
+  "source": ".skills",
+  "flatten": true,
+  "prefix": "pair",
+  "targets": [
+    { "path": ".claude/skills/", "mode": "canonical" },
+    { "path": ".github/skills/", "mode": "symlink" },
+    { "path": ".cursor/skills/", "mode": "symlink" },
+    { "path": ".windsurf/skills/", "mode": "symlink" }
+  ]
+}
+```
+
+Per impostazione predefinita, Pair distribuisce le skill a tutti i principali strumenti di IA (Claude Code, Cursor, GitHub Copilot, Windsurf, Codex). Per supportare solo determinati strumenti nel progetto, aggiungi o rimuovi destinazioni nell’array `skills.targets`. Lo stesso vale per il registro `agents` dei file bridge. In questo modo mantieni ordinato il repository, con le sole directory degli strumenti usati dal team.
+
+## Risorse correlate [#related]
+
+- [Eseguire un workflow in una sessione](/docs/guides/run-workflow-in-session) con un harness che mette a disposizione i sottoagenti
+- [Concetto di integrazione degli agenti](/docs/concepts/agent-integration): approfondimento sul funzionamento dello schema del bridge
+- [Concetto di skill](/docs/concepts/skills): cosa sono le skill e come funzionano
+- [Ambienti web e cloud](/docs/integrations/web-cloud-environments): eseguire Pair da Claude Code Web e da sessioni cloud simili
+- [Strumenti di gestione dei progetti](/docs/pm-tools): integrazioni con gli strumenti di gestione dei progetti

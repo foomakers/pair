@@ -1,0 +1,34 @@
+---
+title: Reglas locales de cada paquete en un monorepo
+description: Guarda las reglas de adopción de cada paquete junto al propio paquete y conserva los archivos centrales como índice para localizar las reglas.
+---
+
+**Objetivo**: permitir que cada paquete tenga sus propias reglas de arquitectura, pruebas o diseño de código y que las habilidades carguen solo los paquetes afectados por un diff o una historia.
+
+## Requisitos previos [#prerequisites]
+
+- Un monorepo con pair instalado
+- Los archivos centrales de adopción en `.pair/adoption/tech/`
+
+## Pasos [#steps]
+
+1. **Espera la propuesta o solicítala**
+   - En el asistente, las habilidades nunca activan las reglas locales por iniciativa propia. Cuando `review`, `assess-*` o `refine-story` detectan tres o más paquetes con reglas específicas recurrentes o un archivo central de más de 400 líneas, proponen un plan de estructura (qué paquetes incluir, qué reglas mover y qué índice agregar) y esperan tu aprobación. También puedes solicitar el plan directamente.
+   - Con `/pair-assistant` (opcional, Claude Code), indica «agrega reglas locales para el paquete apps/web».
+2. **Declara el índice de rutas**
+   - En el asistente, agrega una tabla `## Package-Local Adoption` al archivo central `tech/<area>.md` con una fila por paquete y las columnas `Package | Local context | Areas`, por ejemplo, `apps/web | apps/web/.pair/ | architecture, testing`.
+3. **Crea los archivos de los paquetes**
+   - En el asistente, escribe un archivo `<pkg>/.pair/<area>.md` por cada paquete y área de la lista, solo con las reglas específicas del paquete. Las reglas globales permanecen en los archivos centrales.
+   - Con `/pair-assistant` (opcional, Claude Code), verás cada archivo antes de guardarlo.
+4. **Traslada las reglas sin duplicarlas**
+   - Si una regla aparece tanto en los archivos centrales como en los locales, `review` y `assess-*` informan del conflicto y nunca lo resuelven en silencio. Elimina la copia central cuando una regla pase a ser local.
+
+## Verificación [#verify]
+
+- Al revisar un diff en `apps/web`, se cargan las reglas globales y `apps/web/.pair/`, sin incluir nada de otros paquetes.
+- `pair-cli validate-config` sigue completándose correctamente porque los directorios locales `.pair/` forman parte del contenido del proyecto y nunca son destinos de un registro.
+
+## Recursos relacionados [#related]
+
+- [Adopción local por paquete](/docs/concepts/package-local-adoption) explica la prioridad, la carga por ámbito y los umbrales
+- [Archivos de adopción](/docs/concepts/adoption-files)

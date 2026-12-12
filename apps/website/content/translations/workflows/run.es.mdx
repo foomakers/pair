@@ -1,0 +1,48 @@
+---
+title: Ejecutar y reanudar flujos de trabajo
+description: Ejecuta flujos de trabajo de Pair desde una terminal o un agente de programación, valida una simulación y reanuda la misma ejecución.
+---
+
+Usa la terminal para las ejecuciones por lotes y los pasos de agente sin supervisión. Usa una sesión de un agente de programación compatible para los pasos que requieren una conversación, como la lluvia de ideas de `discovery`. Ambas opciones usan el flujo de trabajo y la configuración adoptados por el proyecto.
+
+## Desde la terminal [#from-the-terminal]
+
+Ejecuta los comandos desde la copia local del proyecto. Sustituye los identificadores de ejemplo por los de tarjetas de tu sistema de seguimiento.
+
+```bash
+pair-cli workflow validate delivery
+pair-cli run delivery --card 123 --dry-run
+pair-cli run delivery --card 123
+```
+
+El comando instalado es `pair-cli`. La validación comprueba la definición y la configuración efectiva. La simulación de una sola tarjeta muestra los pasos y ajustes previstos. La simulación de un lote muestra la selección y el grado de paralelismo. Estos comandos no inician agentes.
+
+| Selección | Ejemplo |
+| --- | --- |
+| Identificadores de tarjetas | `pair-cli run delivery --card 123,124` |
+| Tarjetas hijas directas de una épica o raíz | `pair-cli run delivery --root 200 --parallel 3` |
+| Historias Draft por etiqueta | `pair-cli run refinement --filter "user story" --status Draft` |
+
+El selector del flujo de trabajo sigue vigente. Si omites `--card`, `--root` y `--filter`, la CLI muestra una vista previa de la selección y requiere confirmación en la terminal para empezar. Los pasos de agente del flujo se ejecutan con los permisos del motor para la ejecución sin supervisión. Pair sigue aplicando los controles y las aprobaciones del flujo de trabajo. Consulta todas las opciones y el comportamiento ante errores en la [referencia de la CLI](/docs/reference/cli/commands#run).
+
+## En un agente de programación [#inside-a-coding-agent]
+
+```text
+/pair-workflow-run quick --card 123 --config codex-medium
+```
+
+Usa una [sesión compatible con acceso a subagentes](/docs/guides/run-workflow-in-session). Elige una configuración compatible con el motor de la sesión. La habilidad muestra el flujo de trabajo, el identificador de ejecución y los pasos. Para una entrega por lotes, `/pair-workflow-run delivery --root 200` delega la selección y la programación en el ejecutor de la terminal. Para diseñar o examinar un flujo de trabajo, usa [la habilidad de creación](/docs/guides/create-workflow#steps).
+
+## Reanudar, responder o volver a intentar [#resume-answer-or-retry]
+
+Cuando una ejecución queda en pausa, indica el motivo. Resuelve la causa y reanuda la misma ejecución. Si especificas un identificador de ejecución, reutiliza el flujo de trabajo y la tarjeta que figuran en el resumen.
+
+```bash
+pair-cli run delivery --card 123 --run-id delivery-123
+```
+
+En una sesión compatible, usa `/pair-workflow-run delivery-123`. Si una ejecución en la terminal se pausa antes de un paso interactivo, usa el comando de sesión que aparece en pantalla. El sistema anfitrión debe tener acceso a la copia local principal, al árbol de trabajo y a la ejecución guardada. Un bloqueo de ejecución activo impide que otro sistema anfitrión tome el control al mismo tiempo. Consulta [Funciones y límites de la sesión](/docs/guides/run-workflow-in-session#resume-a-run).
+
+Si la ejecución espera la aprobación de una integración, comprueba primero la pregunta, la PR y su último commit. En la sesión, responde `approve` o `reject:<note>`. En la terminal, usa el comando correspondiente con `--approve` o `--reject` de la [referencia de la CLI](/docs/reference/cli/commands#run). Si un bucle agota sus rondas y queda en pausa, puede admitir `--more-rounds`. Al indicar `--restart` explícitamente, se archiva la ejecución existente y se empieza de nuevo.
+
+**A continuación** [Supervisar la ejecución de flujos de trabajo](/docs/workflows/supervisors).

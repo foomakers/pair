@@ -1,0 +1,36 @@
+---
+title: Instalar desde el marketplace de Claude Code
+description: Esta opción de Claude Code instala el complemento de pair y permite que /pair-assistant realice la instalación.
+---
+
+**Objetivo**: instalar pair desde el marketplace de Claude Code sin escribir comandos de la CLI. pair-cli sigue siendo la opción predeterminada.
+
+## Requisitos previos [#prerequisites]
+
+- Claude Code con soporte para complementos
+- Node.js 18 o posterior (la habilidad ejecuta `pair-cli` por ti)
+
+## Pasos [#steps]
+
+1. **Registra el marketplace e instala el complemento**
+   - Con `/pair-assistant` (opcional, Claude Code), ejecuta `/plugin marketplace add foomakers/pair` y luego `/plugin install pair@pair`.
+   - Con pair-cli, este paso es innecesario. Consulta las instrucciones para la CLI en [Inicio rápido](/docs/getting-started/quickstart).
+2. **Solicita la instalación**
+   - Con `/pair-assistant` (opcional, Claude Code), indica «instala pair aquí». El asistente muestra el comando, pide confirmación, lo ejecuta e informa del resultado. En un repositorio con su propio `AGENTS.md`, pregunta si quieres conservar o sobrescribir cada archivo.
+   - Con pair-cli, ejecuta `pair-cli install` (agrega `--skip-registries agents` para conservar tus archivos `AGENTS.md`/`CLAUDE.md`).
+3. **Completa los archivos de adopción**
+   - En el asistente, ejecuta `/pair-next` y sigue la sugerencia.
+   - Con `/pair-assistant` (opcional, Claude Code), solicita «un proceso de adopción completo». El asistente delegará la tarea en `/pair-process-bootstrap`.
+
+## Verificación [#verify]
+
+- Los directorios `.pair/` y `.claude/skills/` existen en el repositorio.
+- `/plugin` muestra `pair@pair` como instalado.
+
+Usa la configuración de adopción del proyecto para seleccionar una habilidad o un adaptador instalado compatible con cualquier punto de extensión de capacidades del inventario. Al invocar la revisión, puedes especificar otro proveedor para evaluar el acoplamiento. Para reutilizar asignaciones entre flujos de trabajo, selecciona un mapa con nombre mediante `with.provider`. Una asignación puede usar instrucciones versionadas de solicitud y resultado para adaptar una habilidad instalada a su punto de extensión. Consulta el [contrato del proveedor y los ejemplos de configuración](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#capability-provider-configuration).
+
+## Recursos relacionados [#related]
+
+- [Inicio rápido](/docs/getting-started/quickstart)
+- [Referencia de `/pair-assistant`](/docs/reference/pair-assistant)
+- [Integración con Claude Code](/docs/integrations/claude-code)

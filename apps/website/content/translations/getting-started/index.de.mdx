@@ -1,0 +1,33 @@
+---
+title: Was ist pair?
+description: pair stattet deinen KI-Programmierassistenten mit einer Wissensbasis, Skills und Adoption-Dateien aus, damit er in jeder Sitzung nach deinen Vorgaben arbeitet – vom PRD bis zum Code-Review.
+---
+
+**Code zu schreiben ist der einfache Teil.** Schwierig ist es, einem KI-Assistenten die Architektur, Standards und Entscheidungen deines Projekts zu vermitteln und dieses Verständnis von Sitzung zu Sitzung zu erhalten. Sonst erklärst du jeden Morgen das Projekt aufs Neue und prüfst Code, der die Entscheidung der letzten Woche ignoriert.
+
+## Die drei Komponenten [#the-three-components]
+
+pair installiert drei Komponenten in deinem Repository im Ordner `.pair/`, den jeder Assistent liest:
+
+- **Wissensbasis** – Richtlinien, Anleitungen und Vorlagen für den gesamten Entwicklungszyklus. Diese Dokumentation zur Einarbeitung deines KI-Teammitglieds aktualisierst du mit `pair-cli update`. [Wissensbasis](/docs/concepts/knowledge-base)
+- **Skills** – Slash-Befehle, die dein Assistent gemäß dem offenen Standard [Agent Skills](https://agentskills.io) findet und ausführt. Für jeden Prozessschritt gibt es einen Skill, vom Schreiben des PRD bis zum Prüfen des PR. [Skills](/docs/concepts/skills)
+- **Adoption-Dateien** – Deine Entscheidungen zu Architektur, Tech-Stack und Arbeitsweise werden einmal festgehalten und vor jeder Generierung gelesen. Du musst sie nicht von Hand schreiben. Bootstrap befragt dich oder liest eine vorhandene Codebasis ein. [Adoption-Dateien](/docs/concepts/adoption-files)
+
+## Ein Tag mit pair [#a-day-with-pair]
+
+1. Du öffnest das Projekt und führst `/pair-next` aus. Der Skill liest das Board und meldet, dass Story #42 den Status Ready hat und du sie umsetzen sollst.
+2. `/pair-process-implement 42` arbeitet gemäß deinen Adoption-Dateien Aufgabe für Aufgabe ab, beginnt jeweils mit den Tests und öffnet einen einzigen Pull Request.
+3. `/pair-process-review 123` prüft den PR anhand derselben Dateien und der Risikostufe der Story. Nach der Freigabe führt der Skill den Merge durch und schließt die Story.
+4. Wieder `/pair-next`. Morgen startet ein anderes Teammitglied oder ein anderer Assistent mit denselben Dateien.
+
+Diese Schleife bildet die letzte Phase eines längeren Ablaufs aus PRD, Bootstrap, Initiativen, Epics, Storys, Refinement, Implementierung und Review. Der [Prozesslebenszyklus](/docs/process-lifecycle) beschreibt diesen Ablauf, die beiden darauf aufbauenden Workflows und die drei Möglichkeiten, sie zu steuern.
+
+![Der Prozesslebenszyklus mit vier Phasen, zwei Workflows und drei Modi](/diagrams/lifecycle-overview.svg)
+
+*Die Abbildung zeigt vier Phasen als Grundlage. In den letzten beiden laufen die Workflows für Refinement und Auslieferung. Die drei Modi bestimmen, wie viel du manuell ausführst.*
+
+## Installation [#install]
+
+In fünf Minuten mit pair-cli (Standard) oder dem optionalen Claude Code-Plugin zum Ziel – [Schnellstart](/docs/getting-started/quickstart). Führe anschließend [Bootstrap](/docs/getting-started/bootstrap-quick-mode) aus, wähle deinen Weg ([allein, im Team oder in einer Organisation](/docs/getting-started/choose-your-path)) und [überprüfe die Einrichtung](/docs/getting-started/verify).
+
+**Weiter:** [Schnellstart](/docs/getting-started/quickstart).

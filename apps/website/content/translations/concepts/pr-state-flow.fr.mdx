@@ -1,0 +1,119 @@
+---
+title: Transitions d’état des PR (contrôle ≠ revue)
+description: Comment pair combine les contrôles automatiques, le jugement exprimé lors de la revue et le niveau de risque en un seul état de PR, et bloque la fusion grâce aux contrôles obligatoires de la plateforme d’hébergement du code sans compter sur la bonne volonté de chacun.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+Dans pair, une pull request peut prendre exactement **trois** états, sans aucune saisie manuelle. L’état est la **synthèse** des signaux déjà présents sur la pull request, à savoir le résultat des contrôles de CI, le verdict de la revue, le niveau `risk:*` et la présence ou l’absence d’une approbation humaine explicite.
+
+```text
+to-be-reviewed → ready-to-merge
+               ↘ not-approved
+```
+
+| État de la PR | Signification | Fusion possible |
+| --- | --- | --- |
+| **to-be-reviewed** | Les contrôles ne sont pas tous au vert, la revue n’a pas été soumise (ou a échoué à la suite d’une erreur) ou une PR 🔴 attend encore une approbation humaine explicite | Non |
+| **ready-to-merge** | Contrôles au vert, revue favorable et, au niveau 🔴, approbation humaine du commit de tête actuel | Oui, une personne effectue la fusion, sauf si le workflow déclare une étape d’approbation et de fusion qui l’exécute après avoir revérifié les signaux (même synthèse, sans assouplissement des règles) |
+| **not-approved** | La revue demande des modifications et les observations sont transmises à l’auteur | Non |
+
+## Deux mécanismes aux rôles bien distincts [#two-enforcers-that-never-blur]
+
+| Mécanisme | Nature | Jugement |
+| --- | --- | --- |
+| **Contrôle** — Vérifications de CI | Réussite ou échec déterministe | **Aucun jugement** |
+| **Revue** — Compétence de processus `review` | Verdict sur la modification | **Aucune vérification mécanique**. La revue lit les résultats des contrôles sans jamais les relancer. |
+
+**Les contrôles passent en premier.** Tant qu’une vérification mécanique reste au rouge, la revue peut signaler des problèmes, mais elle ne peut pas autoriser la fusion. Un contrôle au rouge exclut toujours l’état `ready-to-merge`, quel que soit le verdict. Le contrôle répond à la question « Le code compile-t-il et passe-t-il les vérifications ? » et la revue à la question « Cette modification a-t-elle lieu d’être ? ».
+
+## La revue est un contrôle obligatoire qui va au-delà d’une simple convention [#the-review-is-a-required-check-not-a-convention]
+
+À la création de la PR, `publish-pr` enregistre un contrôle **`pair-review`** en attente. Sur GitHub, il s’agit d’un *statut de commit* qu’un jeton d’agent ordinaire peut publier (l’API Checks est réservée aux GitHub Apps) et que la protection de branche accepte comme contexte obligatoire. La compétence confie ensuite la revue à un sous-agent doté d’un contexte vierge, qui n’hérite de rien de la session de rédaction. Comme `pair-review` est un **contrôle de statut obligatoire** sur la branche protégée, la fusion est bloquée dès la première seconde.
+
+- Revue favorable ⇒ contrôle `success`
+- Modifications demandées ⇒ contrôle `failure`
+- Revue jamais lancée, interrompue par une erreur ou arrivée à expiration ⇒ contrôle toujours **en attente**, ce qui bloque la fusion exactement comme un échec
+
+Il est donc impossible de sauter la revue et une erreur pendant celle-ci ne peut jamais laisser une PR fusionnable à l’insu de tous.
+
+Un second contrôle obligatoire, **`pair-explicit-approval`**, impose l’exigence supplémentaire du niveau 🔴, à savoir l’approbation du commit de tête actuel par **une personne autre que l’auteur** (la revue de l’IA ne compte pas et un bot ne peut pas s’y substituer). Il réussit automatiquement aux niveaux 🟢 et 🟡 et ne ralentit donc jamais les PR moins risquées.
+
+Comme il s’agit d’un contrôle d’*autorisation*, deux propriétés de mise en œuvre sont indispensables. Le modèle de job du guide de la plateforme intègre les deux.
+
+- **Il s’exécute à partir du code de la branche cible**, jamais de celui de la pull request. Sinon, une PR pourrait réécrire le contrôle qui l’autorise et s’octroyer l’approbation 🔴.
+- **Son verdict est rattaché au commit de tête de la PR** à chaque réévaluation, y compris celle que déclenche l’approbation elle-même. Un verdict enregistré ailleurs laisserait une PR 🔴 bloquée *après* l’approbation humaine.
+- **Son émetteur est imposé et il publie d’abord « pending »**. Toute personne disposant d’un droit de push peut écrire dans un contexte de statut. La branche protégée impose donc *qui* peut le valider (`checks[].app_id`) et le job place le contexte en attente avant l’évaluation. Ainsi, une exécution annulée ne peut pas laisser subsister un ancien `success` obtenu à un niveau inférieur.
+
+<Callout type="info">
+  **Les deux contrôles offrent délibérément des garanties différentes.** `pair-explicit-approval` assure le contrôle d’*autorisation*.
+  `pair-review` sert à *prévenir les accidents*. Il est publié avec les propres
+  identifiants de l’agent de revue, donc toute personne disposant du droit de push pourrait le publier. Il garantit qu’une revue
+  jamais exécutée ou interrompue par une erreur bloque la fusion, sans garantir l’approbation d’un tiers indépendant.
+  La vérification de l’identité revient à l’autre contrôle.
+</Callout>
+
+Le sous-agent au contexte vierge reçoit une consigne limitée pour la revue. Il doit produire le verdict et les contrôles, **sans jamais fusionner**. La fusion reste un acte humain à tous les niveaux.
+
+<Callout type="warn">
+  **Une fusion 🔴 nécessite un deuxième compte humain ou le jeton du responsable unique.** GitHub refuse toute
+revue favorable de l’auteur de la PR. Dans un dépôt géré par une seule personne, aucune PR 🔴 ne peut donc satisfaire `pair-explicit-approval` *par la voie de la revue*.
+
+L’autre possibilité est un jeton d’approbation. Le responsable publie `/approve <head-sha>` sur la PR. Le job ne l’accepte qu’après avoir identifié l’intervenant côté serveur (un compte humain, à l’exclusion des applications, dont les *droits sur le dépôt* indiqués par l’API des collaborateurs sont `admin`/`maintain`/`write`) et rattaché le jeton au commit de tête actuel. Un push forcé l’invalide donc.
+
+Le champ `author_association` sert uniquement de préfiltre. La valeur `MEMBER` indique l’appartenance à l’organisation propriétaire sans garantir le droit de push sur ce dépôt. Au niveau 🟡, cette contrainte disparaît. La revue de pair *constitue* l’approbation demandée par le modèle de qualité.
+</Callout>
+
+<Callout type="warn">
+  **Le jeton exige une activation explicite et ne permet pas de contourner les règles d’autoapprobation.** Définissez la variable de dépôt
+`PAIR_SOLO_APPROVAL_TOKEN` sur `true` (comparaison insensible à la casse) uniquement si le dépôt ne peut réellement pas faire intervenir une deuxième personne. Cette déclaration permet de prendre en compte le jeton de l’auteur de la PR.
+
+Si vous laissez la variable indéfinie (valeur par défaut recommandée pour tout dépôt partagé entre plusieurs personnes), le jeton exclut l’auteur au même titre que la revue. L’auteur d’une PR 🔴 ne peut alors jamais valider sa propre PR. Vous avez oublié de définir la variable et publié le jeton malgré tout ?
+
+Le statut publié indique explicitement la cause (`token posted by the PR author; set PAIR_SOLO_APPROVAL_TOKEN=true if this repo has one human`) sans vous demander de republier le jeton que vous venez de fournir.
+</Callout>
+
+<Callout type="info">
+  **Le jeton atteste une confirmation humaine explicite, sans valeur de revue indépendante.** Dans un
+dépôt à compte unique, aucun second regard n’est possible. Prétendre le contraire réduirait le niveau 🔴 à une formalité. Le jeton garantit une démarche délibérée (un acte distinct et explicite), une piste d’audit (qui, quand, sur quel SHA de tête) et l’invalidation en cas de modification.
+
+Il **ne résiste pas** à la falsification tant que l’agent utilise les identifiants du responsable (la plateforme les considère comme un seul intervenant). Seule une identité d’agent dédiée sous forme de **GitHub App ou de compte Bot** ([pair#218](https://github.com/foomakers/pair/issues/218)) permet cette protection. Un compte *utilisateur* technique doté d’un PAT passe pour un humain aux yeux du prédicat et ne rétablit aucune garantie.
+
+Lorsqu’une deuxième personne est disponible, la revue reste la voie privilégiée. L’exigence du niveau demeure inchangée. Le jeton permet de la satisfaire sans l’assouplir ([pair#398](https://github.com/foomakers/pair/issues/398)).
+</Callout>
+
+## Les étiquettes indiquent l’état, les contrôles font autorité [#labels-are-a-view-checks-are-the-authority]
+
+Le processus maintient exactement une étiquette `pr-state:*` sur la PR pour faciliter le filtrage par les personnes et les outils d’automatisation. Cette étiquette n’autorise jamais une fusion. La protection de branche évalue les contrôles obligatoires et ignore entièrement les étiquettes. Modifier ou falsifier une étiquette ne change rien à la possibilité de fusionner. En cas de désaccord, les contrôles priment et l’évaluation suivante corrige l’étiquette.
+
+## Niveaux, blocage par défaut et absence de critères dans le processus [#tiers-fail-safe-and-no-criteria-in-the-flow]
+
+Le nombre de relecteurs, le SLA, le degré de détail de la liste de vérification et la règle d’approbation explicite du niveau 🔴 proviennent tous du [modèle de qualité](/docs/reference/quality-model), source unique dont les paramètres peuvent être redéfinis dans les fichiers d’adoption. Le processus lit uniquement l’étiquette `risk:*` de la PR. Il **ne contient aucun critère de classification** (il n’examine jamais le diff, les chemins ni l’ampleur des modifications). Un niveau absent, inconnu ou mal formé est traité comme 🔴. Une classification manquante entraîne donc toujours *davantage* d’exigences, soit la matrice de contrôles la plus étendue **et** une approbation humaine explicite.
+
+## Changements en cours de route [#things-that-change-mid-flight]
+
+- **Niveau relevé pendant la revue** (🟡 → 🔴) — Les exigences sont réévaluées selon le nouveau niveau et la fusion est **de nouveau bloquée** jusqu’à l’approbation humaine. Les niveaux peuvent uniquement augmenter, donc la réévaluation n’assouplit jamais les exigences.
+- **Push forcé après approbation** — Les contrôles et les revues sont propres à chaque commit de tête. Le nouveau commit de tête n’a donc aucun contrôle de revue et la fusion est bloquée. La relance **nécessite un déclenchement explicite**. Relancez la revue (ou ajoutez un job `synchronize` qui réenregistre le contrôle en attente). Le blocage par défaut empêche toute fusion entre-temps. Les approbations humaines obsolètes sont également révoquées.
+- **Arrêt inopiné du sous-agent de revue** — Le contrôle en attente maintient le blocage de la fusion et un commentaire sur la PR indique la commande de relance.
+- **Plateforme sans API de contrôles obligatoires** — En **mode dégradé** documenté, l’état reste calculé et indiqué par une étiquette, mais les règles restent indicatives jusqu’à l’application manuelle de la protection de branche. La commande `setup-gates` signale cette lacune pour éviter de laisser croire que les règles sont appliquées.
+
+## Informations fournies au relecteur dans la PR [#what-the-pr-carries-for-the-reviewer]
+
+`/pair-capability-publish-pr` compose le corps de la PR à partir du modèle. En plus du résumé, trois parties facultatives aident le relecteur. Chacune apparaît uniquement lorsqu’elle est pertinente.
+
+- **Lien vers le déroulement prévu.** Si la story contient une section `## Planned Flow` (un diagramme replié représentant une décision qui modifie le résultat d’un critère d’acceptation, voir [Affinage](/docs/tutorials/refinement#4-check-the-planned-flow)), la PR y renvoie. Sur GitHub, le lien cible l’ancre de la section. Si le plan ou le lien est indisponible, le lien est omis. Le plan consigné n’est jamais réécrit lorsque l’implémentation s’en écarte.
+- **Récapitulatif du déroulement.** Pour une décision, une transition ou un passage de relais modifié, la PR peut contenir une section balisée **Récapitulatif du déroulement**. Elle présente un diagramme replié du **déroulement implémenté**, avec les SHA de base et de tête et, pour chaque flèche, une référence à une révision précise. Les liens que le code source modifié ne permet pas de justifier sont écartés. L’outil de publication ne modifie jamais lui-même le corps existant. Il génère la section à la création et vous présente la modification proposée lors de l’actualisation, à charge pour vous de l’appliquer. Il signale les récapitulatifs obsolètes dont il propose la suppression. Un ancien récapitulatif conserve ses SHA d’origine.
+- **Captures d’écran de l’interface.** Lorsque le diff touche à l’interface, la section `Screenshots` présente des images avant et après, accompagnées des SHA correspondant aux captures. Pour toute image impossible à récupérer, un marqueur `TODO: attach before/after` reste en place avec le motif. Les modifications sans incidence sur l’interface n’ont pas de section `Screenshots`. Une nouvelle publication affiche uniquement un aperçu du changement et laisse intacte toute section identique.
+
+Une étape dédiée de `/pair-process-review` compare le déroulement prévu dans la story au récapitulatif de la PR. Le récapitulatif est pris en compte uniquement si sa base correspond au dernier commit de la branche cible et sa tête au commit de tête examiné. Chaque embranchement est vérifié à partir du diff associé à ce commit de tête. Les concordances ou divergences sont consignées lorsque les éléments disponibles les confirment. L’absence de plan ou de récapitulatif et l’obsolescence du récapitulatif sont signalées comme des lacunes. Tout résultat sans justification reste indéterminé.
+
+## Voir aussi [#related]
+
+- [Le risque comme fil conducteur](/docs/process-lifecycle#the-risk-driven-thread) — Signification des états de PR pour le développeur, phase par phase
+- [Identité de revue dédiée](/docs/concepts/review-identity) — Identité qui effectue les écritures sur la plateforme d’hébergement du code et ligne d’approbation automatique légère conditionnée par les fichiers d’adoption
+- [Contrôles qualité pilotés par les étiquettes](/docs/concepts/tag-driven-gates) — Volet du processus consacré aux contrôles (premier filtre)
+- [États canoniques](/docs/concepts/canonical-states) — Macroétats des éléments de travail auxquels se rattache une PR (`Review`)
+- [Modèle de qualité](/docs/reference/quality-model) — Exigences par niveau consultées par ce processus
+- [Contrôles qualité et configuration](/docs/reference/quality-gates-configuration) — Fonctionnalités toujours actives et options à activer explicitement
+
+**Suite** — [Identité de revue](/docs/concepts/review-identity), qui signe la revue.

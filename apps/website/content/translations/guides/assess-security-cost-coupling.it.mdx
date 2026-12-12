@@ -1,0 +1,30 @@
+---
+title: Valutare sicurezza, costi e accoppiamento
+description: Esegui le skill di valutazione che restituiscono solo un risultato su un diff o sull’intera base di codice.
+---
+
+**Obiettivo**. Ottenere un giudizio su sicurezza, costi o accoppiamento senza modificare alcun file del progetto. Solo gli audit e le analisi dei costi in modalità report scrivono un rapporto.
+
+## Prerequisiti [#prerequisites]
+
+- Skill di pair installate
+
+## Procedura [#steps]
+
+1. **Sicurezza**
+   - Nel tuo assistente usa `/pair-capability-assess-security $mode: review` per una PR o `$mode: audit` per una singola scansione OWASP.
+2. **Costi**
+   - Nel tuo assistente, `/pair-capability-assess-cost` indica la classe di costo di una modifica tramite un colore. Con `$mode: report` (o `$period`) ottieni un pannello riepilogativo per il periodo.
+3. **Accoppiamento**
+   - Nel tuo assistente usa `/pair-capability-assess-coupling $scope: diff` per una PR o `$scope: full` per un audit. Per le revisioni puoi usare un altro strumento di valutazione dell’accoppiamento già installato. Vedi [Sostituire un provider integrato](/docs/guides/customize-for-your-team).
+4. **Intervieni sui problemi rilevati**
+   - Registra quelli tollerabili come debito tecnico e risolvi quelli critici prima del merge. La revisione esegue le stesse tre valutazioni e mostra per ciascuna un giudizio in una riga.
+
+## Verifica [#verify]
+
+- I rapporti vengono salvati in `.pair/working/reports/` nelle sottodirectory `security/` (audit), `architecture/` (accoppiamento completo), `cost/` (modalità report).
+
+## Risorse correlate [#related]
+
+- [Catalogo delle skill](/docs/reference/skills-catalog)
+- [Modello di accoppiamento](/docs/reference/coupling-model)

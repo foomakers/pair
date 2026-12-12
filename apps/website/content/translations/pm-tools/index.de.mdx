@@ -1,0 +1,73 @@
+---
+title: Projektmanagement-Tools
+description: Wie pair Projektmanagement-Tools einbindet, um Storys, Aufgaben und Initiativen automatisch zu verwalten.
+---
+
+pair verwaltet Arbeitselemente für dich. Wenn du Prozess-Skills wie `/pair-process-implement` oder `/pair-process-plan-stories` ausführst, liest pair deine Adoptionsdatei `way-of-working.md`, um zu ermitteln, welches PM-Tool verwendet werden soll. Anschließend erstellt und aktualisiert pair automatisch Issues, Storys und Aufgaben.
+
+## Zwei Felder, eine Regel [#two-fields-one-rule]
+
+Backlog und Repository gehören nicht immer zum selben Produkt. `way-of-working.md` gibt das PM-Tool an, in dem deine Karten liegen, und optional einen `code-host`, auf dem die Branches, Pull Requests und Reviews liegen. Lässt du `code-host` weg, ist das PM-Tool zugleich der Code-Host. Bei GitHub ist das der Fall ohne zusätzliche Konfiguration. Gibst du `code-host` an, leitet pair Vorgänge für Karten und Zustände an das eine Tool und Vorgänge für Branches, PRs und Reviews an das andere weiter. Die Verknüpfung erfolgt über einfachen Text. Die Regel selbst und ihre Hintergründe findest du auf einer eigenen Seite unter [Code-Host und PM-Tool](/docs/concepts/code-host). Aus diesem Grund enthält die folgende Tabelle auch die Spalte **„Hostet deinen Code?“**.
+
+## Funktionsweise [#how-it-works]
+
+1. **Du wählst ein PM-Tool** bei der Ersteinrichtung des Projekts aus (oder änderst es später in `way-of-working.md`)
+2. **pair liest die Konfiguration** bei jeder Ausführung eines Prozess-Skills
+3. **pair erstellt und aktualisiert Arbeitselemente** im konfigurierten Tool, darunter Initiativen, Epics, Storys und Aufgaben
+4. **Der Status wird automatisch weitergegeben.** Der Abschluss einer Aufgabe aktualisiert die Story, der Abschluss aller Storys aktualisiert das Epic und so weiter
+
+Du konzentrierst dich auf die Arbeit. pair hält das Board synchron.
+
+## Unterstützte Optionen [#supported-options]
+
+| Tool | Besonders geeignet für | Externer Dienst | Hostet deinen Code? | Unbeaufsichtigte Workflows (`pair-cli run`) |
+|------|----------|-----------------|------------------|------------------------------|
+| [Dateisystem](/docs/pm-tools/filesystem) | Einzelentwickler, Offline-Arbeit, einfache Projekte | Nein (PM-Tool) | Nein, gib einen [`code-host`](/docs/concepts/code-host) an | Ja |
+| [GitHub Projects](/docs/pm-tools/github-projects) | Teams, die bereits GitHub nutzen, Open-Source-Projekte | Ja (kostenlos) | Ja | Ja |
+| [Linear](/docs/pm-tools/linear) | Teams, die Wert auf ein durchdachtes PM-Tool legen | Ja (kostenpflichtig) | Nein, gib einen [`code-host`](/docs/concepts/code-host) an | Ja (`LINEAR_API_KEY`) |
+| [Azure DevOps](/docs/pm-tools/azure-devops) | Teams im Microsoft-Ökosystem, Unternehmensanforderungen | Ja (kostenlose Tarifstufe) | Ja (Azure Repos) | Ja |
+
+Die unbeaufsichtigte Schleife liest und schreibt Karten ausschließlich über den in deiner `way-of-working.md` festgelegten PM-Adapter. Bei einem Tool ohne Adapter bricht sie mit `host-unsupported` ab und greift niemals ersatzweise auf GitHub zurück.
+
+**Zwei Tools oder eines?** GitHub Projects und Azure DevOps hosten Repositorys, Branches und Pull Requests selbst. Das PM-Tool *ist* also der Code-Host, und es ist keine zusätzliche Konfiguration erforderlich. Dateisystem und Linear hosten **keinen Code**. Bei diesen Projekten sind die Zuständigkeiten daher von vornherein getrennt. Füge unter `way-of-working.md` → `## Git Workflow` eine Zeile (`code-host: github`) hinzu. pair leitet dann Vorgänge für Arbeitselemente und Zustände an das PM-Tool und Vorgänge für Branches, PRs und Reviews an den Code-Host weiter. Eine Zeile mit `Refs: <issue-id>` im PR-Beschreibungstext verknüpft die beiden miteinander. Siehe [Code-Host](/docs/concepts/code-host).
+
+### Ein Tool auswählen [#choosing-a-tool]
+
+- **Du startest allein oder möchtest kein Konto bei einem PM-Tool anlegen?** Verwende das [Dateisystem](/docs/pm-tools/filesystem). Alles liegt in Form von Markdown-Dateien in deinem Repository (ergänzt durch einen `code-host` für die PRs).
+- **Dein Team arbeitet mit GitHub?** Verwende [GitHub Projects](/docs/pm-tools/github-projects). Du hast die vertrauten Issues, Labels und Projektboards und ein einziges Tool für alles.
+- **Du möchtest ein spezialisiertes PM-Tool?** Verwende [Linear](/docs/pm-tools/linear) mit übersichtlicher Benutzeroberfläche, schnellen Workflows und einer hervorragenden API (ergänzt durch einen `code-host` für die PRs).
+- **Ihr setzt auf Microsoft oder arbeitet in einem Großunternehmen?** Verwende [Azure DevOps](/docs/pm-tools/azure-devops) mit Arbeitselementen aus Boards, Branchrichtlinien und Pipelines an einem Ort.
+
+Du kannst jederzeit zwischen den Tools wechseln, indem du `way-of-working.md` aktualisierst. Deine Adoptionsdateien und deine Wissensdatenbank bleiben unverändert.
+
+## Das Zuordnungsmodell [#the-mapping-model]
+
+pair verwendet unabhängig vom Tool eine einheitliche Hierarchie:
+
+```text
+Initiative (strategic goal)
+└── Epic (feature set)
+    └── User Story (deliverable increment)
+        └── Task (implementation step)
+```
+
+Jedes PM-Tool ordnet diese Hierarchie seinen eigenen Konzepten zu:
+
+| Konzept in pair | Dateisystem | GitHub Projects | Linear | Azure DevOps |
+|-------------|-----------|----------------|--------|--------------|
+| Initiative | Markdown-Datei | Issue + Label | Projekt | Epic |
+| Epic | Markdown-Datei | Issue + Label | Issue (übergeordnet) | Feature |
+| User Story | Markdown-Datei | Issue + Label | Issue (untergeordnet) | Product Backlog Item |
+| Aufgabe | Checkliste in der Story | Checkliste im Beschreibungstext des Issues | Checkliste im Issue | Aufgabe (untergeordnetes Arbeitselement) |
+
+## Konfiguration [#configuration]
+
+Die gesamte Konfiguration der PM-Tools befindet sich an einer Stelle in `.pair/adoption/tech/way-of-working.md`. Die Anleitung für jedes Tool zeigt genau, welche Konfigurationszeilen du hinzufügen musst.
+
+## Weiterführende Informationen [#related]
+
+- [KI-Programmierwerkzeuge](/docs/integrations) – deinen KI-Assistenten einrichten
+- [Prozesslebenszyklus](/docs/process-lifecycle) – der vollständige Entwicklungslebenszyklus
+- [Konzept der Adoptionsdateien](/docs/concepts/adoption-files) – wie Adoptionsdateien funktionieren
+
+Dein Tool fehlt in der Liste? Siehe [Ein benutzerdefiniertes PM-Tool hinzufügen](/docs/pm-tools/custom).

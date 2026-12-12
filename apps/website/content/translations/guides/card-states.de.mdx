@@ -1,0 +1,35 @@
+---
+title: Kartenstatus und DoR/DoD konfigurieren
+description: Ordne die Spalten deines Boards den Makrozuständen von pair zu, lege Kriterien für die Arbeitsbereitschaft fest und führe einen Teil des Prozesses aus.
+---
+
+**Ziel**: pair soll dein Board richtig interpretieren und wissen, was Ready und Done bedeuten.
+
+## Voraussetzungen [#prerequisites]
+
+- Ein eingerichtetes PM-Tool ([PM-Tools](/docs/pm-tools))
+- Zugriff auf `.pair/adoption/tech/way-of-working.md`
+
+## Schritte [#steps]
+
+1. **Status auf deinem Board zuordnen**
+   - In deinem Assistenten: `/pair-capability-setup-pm` schreibt die Tabelle `## State Mapping` (`Board State | Macrostate`) in `way-of-working.md`. Du kannst sie auch von Hand einfügen.
+   - Mit `/pair-assistant` (optional, Claude Code): „Ordne not-planned dem Makrozustand Done zu.“
+2. **Definition of Ready und Definition of Done prüfen**
+   - In deinem Assistenten: Lies die Kriterien in der Wissensdatenbank und ergänze die Review Tier Matrix in `way-of-working.md` um die Anforderungen für die Stufen deines Projekts.
+   - Mit `/pair-assistant` (optional, Claude Code): Lass dir die aktuelle DoR/DoD anzeigen und einen Diff vorschlagen.
+3. **Mit geringem Aufwand starten**
+   - In deinem Assistenten: `/pair-process-bootstrap $mode: quick`.
+   - Mit `/pair-assistant` (optional, Claude Code): Bitte um einen Schnellstart.
+
+## Überprüfung [#verify]
+
+- Wenn du eine Karte auf dem Board verschiebst, ändert sich der von `/pair-next` gemeldete Status.
+- Ein PR, der die Karte verlinkt, verschiebt sie beim Öffnen in die Spalte `Review` und beim Merge in die Spalte `Done` ([das Board folgt dem Pull Request](/docs/concepts/canonical-states#the-board-follows-the-pull-request)).
+
+## Weiterführende Informationen [#related]
+
+- [Kanonische Zustände](/docs/concepts/canonical-states)
+- [Definition of Ready und Definition of Done](/docs/concepts/definition-of-ready-and-done)
+- [Projekteinstellungen](/docs/reference/adoption-settings)
+- [Bootstrap: geführt oder schnell](/docs/getting-started/bootstrap-quick-mode)

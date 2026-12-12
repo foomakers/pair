@@ -1,0 +1,71 @@
+---
+title: Einen Workflow anpassen
+description: Ersetze oder erweitere einen mitgelieferten Workflow, konfiguriere Engines und Modelle und validiere das Ergebnis vor der Ausführung.
+---
+
+Beginne mit dem [mitgelieferten Workflow, der deinem Ziel am nächsten kommt](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow). Der Katalog verlinkt die YAML-Dateien aller neun Workflows.
+
+## Schritte [#steps]
+
+Mit dieser Anleitung änderst du die Workflow-Definition. Wie du einen gespeicherten Workflow ausführst, erfährst du unter [Workflows ausführen und fortsetzen](/docs/workflows/run).
+
+### Den Workflow-Skill verwenden [#use-the-workflow-skill]
+
+Bitte `/pair-capability-workflow`, anhand einer Beschreibung einen Workflow zu erstellen. Der Skill ermittelt die aktuelle Grammatik, die Schritttypen und die verfügbaren Dateien, schlägt YAML vor und erklärt den Ablauf in Worten. Bitte zum Beispiel um eine Variante von `quick` ohne Korrekturschritt. Der Skill validiert eine temporäre Kopie und fragt nach, bevor er sie unter `.pair/adoption/tech/workflows/` speichert.
+
+| Skill-Modus | Beispielanfrage |
+| --- | --- |
+| `create` | „Nimm Quick als Grundlage und füge vor dem manuellen Merge einen Kontrollpunkt ein. Speichere den Workflow als quick-with-approval.“ |
+| `configure` | „Nutze Codex für Quick, setze den Review-Aufwand auf high und erkläre, welche Einstellungen wirksam werden.“ Siehe [Workflow-Ausführung konfigurieren](/docs/workflows/configure). |
+| `explain` | „Erkläre Delivery. Zeige alle aufgelösten Schritte, die gewählten Einstellungen, Gates und Eskalationen und gib an, wo ein Mensch antworten muss.“ |
+
+### YAML manuell bearbeiten [#edit-yaml-by-hand]
+
+Lege die Schritte in der Workflow-YAML-Datei und die Einstellungen für die Ausführung in der Konfigurationsdatei im YAML-Format fest.
+
+| Änderung | Vorgehen |
+| --- | --- |
+| Ersetzen | Speichere `.pair/adoption/tech/workflows/<name>.yaml` unter dem mitgelieferten Namen. Die Projektdatei ersetzt die mitgelieferte Datei. |
+| Erweitern | Schreibe einen Workflow mit einem Schritt `uses: <name>` und füge davor oder danach Schritte hinzu. |
+| Einen Schritt ändern oder entfernen | Kopiere die mitgelieferte YAML-Datei unter einem neuen Namen, aktualisiere das Feld `name` und bearbeite dann den Schritt sowie alle Abhängigkeiten oder Bedingungen, die darauf verweisen. Behalte den ursprünglichen Namen bei, wenn die Änderung für neue Läufe unter diesem Namen gelten soll. Gespeicherte Läufe verwenden beim Fortsetzen ihre feste Workflow-Kopie. |
+| Engines, Modelle, Aufwand oder Parallelität ändern | Speichere eine [Workflow-Konfiguration](/docs/reference/configuration#named-yaml-workflow-configurations) unter `.pair/adoption/tech/configurations/` und wähle sie mit `--config <name-or-file>` aus. |
+
+Die Schlüssel findest du unter [Bausteine](/docs/process-lifecycle/shipped-workflows#building-blocks).
+
+## Beispiel für eine zusätzliche Freigabe in Quick [#example-add-an-approval-to-quick]
+
+Speichere das folgende Beispiel als `.pair/adoption/tech/workflows/quick-with-approval.yaml`. Der Workflow führt `quick` aus und fragt anschließend, ob der PR für den manuellen Merge bereit ist.
+
+```yaml
+version: 1
+name: quick-with-approval
+aliases:
+  build: {}
+  judge: {}
+steps:
+  quick:
+    kind: generic
+    uses: quick
+  approve:
+    kind: approval
+    escalate: { failed: stop, needs-decision: stop }
+    with:
+      question: Is this PR ready for a manual merge?
+```
+
+Ersetze `123` durch eine deiner Karten-IDs.
+
+```bash
+pair-cli workflow validate quick-with-approval
+pair-cli run quick-with-approval --card 123 --dry-run
+```
+
+Entferne zum Starten `--dry-run` oder [führe den Workflow in deinem Assistenten aus](/docs/guides/run-workflow-in-session).
+
+## Ergebnis prüfen [#verify]
+
+Der Skill verwendet ausschließlich installierte Skills. Lässt sich eine Anfrage mit der Grammatik nicht ausdrücken, erklärt er das und beschreibt die nächstliegende Alternative. Bevor er um Freigabe bittet, zeigt er Warnungen und Diffs an. Er schreibt nie ungültige Dateien und legt projektspezifische Dateien an, die Vorrang vor den unveränderten mitgelieferten Dateien haben.
+
+`pair-cli workflow validate <name-or-file>` nennt für jeden Fehler die Datei, die Zeile und die Korrektur und endet mit dem Exit-Code `1`. Warnungen ändern den Exit-Code nicht. `pair-cli run <workflow> --card <id> --dry-run` gibt die ermittelte Datei und die aufgelösten Schritte aus, ohne etwas zu starten.
+
+Ein durchgearbeitetes Beispiel findest du im [Workflow von Matt Pocock](/docs/guides/matt-pocock-flow).

@@ -1,0 +1,37 @@
+---
+title: Einrichtung überprüfen
+description: Mit diesen 15 Prüfungen bestätigst du, dass pair-cli, die Wissensbasis, die Verbindungsdateien und dein Assistent zusammenspielen.
+---
+
+Gehe diese Liste nach dem [Schnellstart](/docs/getting-started/quickstart) und [Bootstrap](/docs/getting-started/bootstrap-quick-mode) einmal durch. Das dauert zehn Minuten.
+
+## Die CLI [#the-cli]
+
+- [ ] `node --version` gibt 18 oder höher aus
+- [ ] `pair-cli --version` gibt eine Versionsnummer aus (bei manuellem Download im entpackten Ordner `./pair-cli --version` ausführen, unter Windows WSL2 oder Git Bash verwenden)
+- [ ] `pair-cli --help` listet `install`, `update`, `run` und `package` auf
+- [ ] `pair-cli install --list-targets` gibt den Block `Asset Registries` aus ([erwartete Ausgabe](/docs/reference/cli/examples#1-first-time-setup))
+
+## Das Projekt [#the-project]
+
+- [ ] `.pair/knowledge/guidelines/` und `.pair/knowledge/how-to/` existieren und sind nicht leer
+- [ ] `.pair/adoption/tech/` enthält `architecture.md`, `tech-stack.md` und `way-of-working.md` mit deinen Entscheidungen anstelle der Vorlagen
+- [ ] `AGENTS.md` existiert und verweist auf `.pair/` (auch deine eigene Datei mit einem solchen Verweis zählt, falls du sie mit `--skip-registries agents` beibehalten hast)
+- [ ] `.claude/skills/` enthält die Skill-Verzeichnisse für `pair-*`
+- [ ] `pair-cli kb-validate` läuft erfolgreich durch
+- [ ] `pair-cli update-link --dry-run` meldet keine defekten Links
+
+## Dein Assistent [#your-assistant]
+
+- [ ] In einer neuen Sitzung beschreibt dein Assistent auf Nachfrage das Projekt anhand von `.pair/adoption/`
+- [ ] `/pair-next` nennt einen nächsten Schritt anstelle der Meldung „no project found“
+- [ ] `/pair-process-bootstrap` bestätigt ein bereits konfiguriertes Projekt ohne erneute Befragung
+
+## Deine Tools [#your-tools]
+
+- [ ] In `way-of-working.md` steht das PM-Tool, das du tatsächlich verwendest. Verschiebst du eine Karte auf dem Board, ändert sich die Ausgabe von `/pair-next`
+- [ ] `git status` zeigt, dass `.pair/adoption/` eingecheckt ist und `.pair/knowledge/` je nach deiner bewussten Entscheidung eingecheckt oder ignoriert wird
+
+Sind noch Punkte offen? Die [Fehlerbehebung](/docs/support/troubleshooting) behandelt Installations- und Berechtigungsprobleme. [pair in einem bestehenden Repository einführen](/docs/guides/adopt-existing-repo) behandelt Repositorys, die bereits Agentendateien enthalten.
+
+**Weiter:** Der [Prozesslebenszyklus](/docs/process-lifecycle) zeigt, wie ein Tag mit pair abläuft.

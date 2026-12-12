@@ -1,0 +1,22 @@
+---
+title: En solo, en équipe ou en organisation
+description: Découvrez ce qui change dans pair selon que vous travaillez seul, dirigez une équipe ou déployez pair dans toute une organisation, et comment poursuivre chaque parcours.
+---
+
+Le [démarrage rapide](/docs/getting-started/quickstart) est le même pour tout le monde. Seuls changent la personne qui consigne les décisions et l’origine de la base de connaissances.
+
+## En solo [#solo]
+
+Vous êtes la seule personne à lire `.pair/adoption/`, donc le processus reste léger. Commencez chaque session par `/pair-next`, passez les rituels (ni planification de sprint ni réunion quotidienne) et lancez directement les compétences, `/pair-process-implement` pour commencer une story et `/pair-process-review` pour relire votre propre PR. Revenez sur une décision à tout moment en modifiant le fichier d’adoption. Poursuivez avec le tutoriel [Votre premier projet](/docs/tutorials/first-project) (30 minutes) ou [Adopter pair sur un projet existant](/docs/tutorials/existing-project) si le code existe déjà.
+
+## En équipe [#team]
+
+Un dépôt, plusieurs assistants et des décisions communes. L’initialisation les consigne (en [mode guidé ou rapide](/docs/getting-started/bootstrap-quick-mode)), puis vous incluez `.pair/adoption/` dans un commit. Chaque membre de l’équipe qui récupère les modifications retrouve la même architecture, la même pile et les mêmes méthodes de travail, quel que soit son outil, car chaque fichier de liaison (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`) pointe vers le même répertoire `.pair/`. Le guide [Personnaliser la base de connaissances pour votre équipe](/docs/guides/customize-for-your-team) regroupe des recettes pour régler le fonctionnement de l’équipe (états des cartes, contrôles qualité, revues obligatoires). Poursuivez avec le tutoriel [Configuration en équipe](/docs/tutorials/team-setup) (45 minutes). Les nouveaux membres peuvent lire [Rejoindre un projet qui utilise déjà pair](/docs/guides/join-a-pair-project).
+
+## En organisation [#organization]
+
+Plusieurs équipes doivent partir des mêmes normes. Gérez votre propre base de connaissances. Créez l’ossature d’un dépôt avec `pair-cli scaffold-kb`, rédigez-y les consignes et les compétences, publiez des versions avec le script de publication généré et faites installer la base dans chaque projet avec `pair-cli install --source <git-url>#<tag>`. Les équipes personnalisent leur configuration dans leurs propres fichiers d’adoption et reçoivent vos normes au fil des versions. Le guide [Gérer et publier une base de connaissances](/docs/guides/external-kb) couvre tout le parcours. Le tutoriel [Adoption en entreprise](/docs/tutorials/enterprise-adoption) (60 minutes) détaille la gouvernance et l’intégration de la première équipe.
+
+Quel que soit le parcours, vous suivez ensuite le même déroulement, décrit dans le [cycle de vie du processus](/docs/process-lifecycle).
+
+**Étape suivante :** [Vérifier votre configuration](/docs/getting-started/verify).

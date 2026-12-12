@@ -1,0 +1,87 @@
+---
+title: Intégration des agents
+description: Comment pair utilise le modèle de pont pour connecter plusieurs assistants IA de programmation à une source de référence unique.
+---
+
+pair fonctionne avec tout assistant IA de programmation capable de lire les fichiers du projet. Il utilise un **modèle de pont** pour relier différents outils d’IA à une source de référence unique : la [base de connaissances](/docs/concepts/knowledge-base) dans `.pair/`.
+
+## Le modèle de pont [#the-bridge-pattern]
+
+Chaque outil d’IA possède son propre format de configuration pour les instructions à l’échelle du projet. pair installe des fichiers de liaison pour chaque outil pris en charge :
+
+```text
+AGENTS.md                      # Universal entry point
+.github/copilot/               # GitHub Copilot instructions
+.cursor/                       # Cursor rules
+```
+
+Tous les fichiers de liaison pointent vers `.pair/`. La base de connaissances et les fichiers d’adoption constituent l’unique source de référence. Les fichiers de liaison indiquent simplement à chaque outil d’IA où la trouver.
+
+### AGENTS.md [#agentsmd]
+
+Ce fichier de liaison universel se trouve à la racine du dépôt et contient :
+
+- Des instructions de démarrage rapide (quel guide pratique lire pour la tâche en cours)
+- Les commandes essentielles (compilation, tests, analyse statique)
+- Les références clés (fichiers d’adoption, recommandations, modèles)
+- Un rappel des règles (exigences de test, vérification des choix d’adoption, conventions de commit)
+
+Claude Code et les autres agents qui prennent en charge `AGENTS.md` lisent automatiquement ce fichier lorsqu’ils accèdent à un dépôt.
+
+### Fichiers de liaison propres à chaque outil [#tool-specific-bridges]
+
+Chaque outil d’IA dispose de son propre mécanisme de découverte :
+
+- **GitHub Copilot** lit `.github/copilot/` pour trouver les instructions personnalisées.
+- **Cursor** lit `.cursor/rules/` pour trouver les règles propres au projet.
+- **Claude Code** lit `AGENTS.md` et `.claude/` pour trouver les compétences et les instructions.
+
+Le registre de ressources `agents` de pair gère les fichiers de liaison et les met à jour lorsque vous exécutez `pair-cli update`.
+
+## Prise en charge de plusieurs agents [#multi-agent-support]
+
+Les développeurs d’une même équipe peuvent utiliser différents outils d’IA. Le modèle de pont garantit que tous respectent les mêmes normes :
+
+1. Le développeur A utilise Claude Code → lecture de `AGENTS.md` → respect des recommandations de `.pair/`
+2. Le développeur B utilise Cursor → lecture de `.cursor/rules/` → respect des recommandations de `.pair/`
+3. Le développeur C utilise Copilot → lecture de `.github/copilot/` → respect des recommandations de `.pair/`
+
+Tous partagent la même base de connaissances, les mêmes fichiers d’adoption et les mêmes normes. Le choix de l’outil d’IA relève du détail de mise en œuvre.
+
+## Distribution des compétences [#skills-distribution]
+
+Les [compétences](/docs/concepts/skills) sont distribuées simultanément dans les répertoires de plusieurs outils d’IA :
+
+```text
+.claude/skills/pair-process-implement/SKILL.md     # Canonical copy
+.github/skills/pair-process-implement/SKILL.md     # Symlink
+.cursor/skills/pair-process-implement/SKILL.md     # Symlink
+```
+
+La copie de référence se trouve dans `.claude/skills/`. Les destinations secondaires (`.github/skills/`, `.cursor/skills/`) reçoivent des liens symboliques. Tous les outils partagent ainsi exactement les mêmes définitions de compétences, sans duplication.
+
+Sous Windows, où les liens symboliques nécessitent des privilèges élevés, pair utilise à la place des copies intégrales.
+
+## Comment les agents découvrent le contexte [#how-agents-discover-context]
+
+Lorsqu’un assistant IA ouvre une session dans un projet configuré avec pair :
+
+1. **Fichier de liaison** : l’IA lit le fichier de liaison propre à son outil (ou `AGENTS.md`).
+2. **Identification de la tâche** : le fichier de liaison l’oriente vers le guide pratique adapté à la tâche en cours.
+3. **Chargement des fichiers d’adoption** : l’IA lit ces fichiers pour comprendre les contraintes du projet.
+4. **Chargement des recommandations** : l’IA lit les recommandations pertinentes pour la tâche en cours.
+5. **Exécution** : l’IA suit le guide pratique en respectant les contraintes des fichiers d’adoption et les recommandations.
+
+Cette découverte est automatique en début de session. Le développeur n’a pas à indiquer manuellement à l’IA où trouver la documentation.
+
+## Ajout de la prise en charge d’un nouvel agent [#adding-new-agent-support]
+
+Le modèle de pont est extensible. Pour prendre en charge un nouvel outil d’IA :
+
+1. Créez un fichier de liaison à l’emplacement attendu par l’outil.
+2. Faites-le pointer vers `.pair/` pour accéder à la base de connaissances.
+3. Ajoutez-le au registre de ressources `agents` pour automatiser les mises à jour.
+
+La base de connaissances et les fichiers d’adoption restent inchangés. Seul un nouveau fichier de liaison est nécessaire.
+
+**Suite :** [llms.txt](/docs/concepts/llms-txt), le même contexte pour les assistants qui consultent le Web.
