@@ -1,0 +1,37 @@
+---
+title: Novedades de v0.6.0-pre.1
+description: Primera versión preliminar de v0.6 tras v0.5.2 con flujos YAML y prompts de revisión versionados.
+---
+
+Esta versión es preliminar. Si usas v0.4, completa primero la [migración a v0.5](/docs/migrations/v0.4-to-v0.5). Tras actualizar, sigue la [migración de v0.5 a v0.6](/docs/migrations/v0.5-to-v0.6).
+
+El sitio está disponible en inglés, italiano, español, francés y alemán. Puedes cambiar de idioma en la portada y en la documentación. La introducción, el [inicio rápido](/docs/getting-started/quickstart) y las notas de versión están traducidos. Las demás páginas indican cuándo el contenido está en inglés.
+
+## Flujos YAML editables
+
+Cada ejecución usa un [flujo YAML](/docs/guides/create-workflow) en el árbol de trabajo de la tarjeta. Por ejemplo, inicia la entrega de la tarjeta 42.
+
+```bash
+pair-cli run delivery --card 42
+```
+
+- `pair-cli run --card 42` inicia o reanuda `defaultWorkflow` de `pair.config.json` o, si falta, un flujo asociado a la tarjeta. Sustituye al ciclo anterior. La CLI ignora `workflowProfiles`. Al usar opciones eliminadas como `--preset` o `--merge`, indica cómo pasar a un flujo con nombre y a `--config`.
+- Las [nueve definiciones](/docs/process-lifecycle/shipped-workflows) de `.pair/adoption/tech/workflows/` incluyen `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` y dos ejemplos de mapas de proveedores.
+- `/pair-capability-workflow` crea un flujo a partir de una descripción. Reutilízalo con `uses`, añade tipos de paso en `.pair/adoption/tech/kinds/` y comprueba el archivo sin ejecutarlo con `pair-cli workflow validate`.
+
+## Ejecución y controles
+
+- Cada paso espera al anterior. Con `needs: []`, las revisiones o aprobaciones independientes sin controles obligatorios pueden solaparse. En la CLI, `timeout-minutes` y `retries` limitan los tiempos y permiten reintentos en el mismo árbol de trabajo.
+- `loop` repite revisión y corrección hasta `max` rondas. `--more-rounds` añade más. `gate`, `approval` y `merge` actúan sin agente sobre el commit verificado de la PR. Una PR desactualizada se sincroniza antes de integrarla.
+- Los resultados son `ok`, `failed`, `blocked` o `needs-decision`. `when` elige la ruta según un resultado previo y `escalate` decide entre `continue` y `stop`.
+- [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) ejecuta los pasos interactivos en el chat y delega el resto en subagentes. Puedes reanudar en el chat o la terminal.
+- La [configuración](/docs/reference/configuration) elige motor, modelo y esfuerzo por paso. Se aplica primero `--config`, después `tiers` por riesgo, luego la configuración del flujo y finalmente la predeterminada.
+- La implementación asigna tarjetas libres a quien las ejecuta, incluidos los bots, y omite las ajenas. Ajusta cada paso con `assign`.
+
+## Telemetría y revisión
+
+- [`--telemetry`](/docs/guides/delivery-metrics) conserva un registro JSONL por ejecución tras la limpieza. Al reanudar se añaden datos al mismo archivo. `--no-telemetry` desactiva la recopilación. `/pair-capability-analyze-workflow-runs` lee los registros.
+- `/pair-capability-supervise` diagnostica bloqueos a petición. `supervisor: { mode: watch }` vigila toda la ejecución.
+- Elige un [proveedor](/docs/reference/adoption-settings) por proyecto o revisión. Un [mapa con prompts versionados](/docs/guides/customize-for-your-team#map-review-inputs-and-results) adapta solicitudes y resultados. pair comprueba los archivos antes de empezar y valida los resultados antes de entregarlos. El informe de acoplamiento identifica la habilidad y las revisiones de los prompts. Usa `requestPrompt`, `resultPrompt` o ambos.
+- Las [PR](/docs/concepts/pr-state-flow) documentan decisiones y transiciones con enlaces al código. Los cambios de interfaz incluyen capturas del antes y el después y un comando de reproducción.
+- La sincronización admite listas de archivos ignorados de más de 1 MiB. Si un paquete abarca varios subdominios, el [modelo de calidad](/docs/reference/quality-model) usa el mayor impacto empresarial entre las áreas afectadas.

@@ -1,19 +1,19 @@
 ---
-title: What's new
-description: What v0.6 (unreleased) and v0.5 change for you and your team, most important first.
+title: What's new in v0.6.0-pre.1
+description: Release notes for v0.6.0-pre.1, with YAML workflows, versioned review provider prompts, and docs in five languages.
 ---
 
-Most important first. Each item says what it changes for you; the link opens the page that explains it. Coming from v0.5? Run the [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6) after upgrading. Coming from v0.4? Run the [v0.4 to v0.5 migration](/docs/migrations/v0.4-to-v0.5) first.
+Coming from v0.5? Run the [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6) after upgrading. Coming from v0.4? Run the [v0.4 to v0.5 migration](/docs/migrations/v0.4-to-v0.5) first.
 
-## v0.6 (unreleased)
+## v0.6.0-pre.1
 
-Changes since v0.5.2.
+The first prerelease for v0.6, the next minor version after v0.5.2.
 
 1. **Every run is a YAML workflow you can read and edit.** `pair-cli run <workflow> --card <id>` runs the workflow in the card's worktree. Independent review or approval steps can overlap. Leave the name out when `defaultWorkflow` is set in `pair.config.json`. [Create a workflow](/docs/guides/create-workflow)
 
-2. **The old delivery cycle is gone.** `pair-cli run --card <id>` starts or resumes the configured default workflow or, if no default is set, a matching mapped workflow. The CLI ignores the legacy `workflowProfiles` key. The flags `--preset`, `--until`, `--prepare`, `--merge`, `--rounds`, `--pr`, `--card-tags`, `--profile` and `--workflow-config` are removed; passing one prints what replaces it. Use a named workflow and a configuration selected with `--config`. [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6)
+2. **The old delivery cycle is gone.** `pair-cli run --card <id>` starts or resumes the configured default workflow or, if no default is set, a matching mapped workflow. The CLI ignores the legacy `workflowProfiles` key. The flags `--preset`, `--until`, `--prepare`, `--merge`, `--rounds`, `--pr`, `--card-tags`, `--profile`, `--workflow-config`, `--eligibility-filter`, `--approve-ineligible` and `--run-snapshot` are removed. Passing one prints its replacement. Use a named workflow and a configuration selected with `--config`. [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6)
 
-3. **Nine workflows ship ready to run.** `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` and two provider-map examples land in `.pair/adoption/tech/workflows/`; override, extend or remove any of them. [Shipped workflows](/docs/process-lifecycle/shipped-workflows)
+3. **Start from nine workflow definitions.** `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` and two provider-map examples land in `.pair/adoption/tech/workflows/`; override, extend or remove any of them. [Shipped workflows](/docs/process-lifecycle/shipped-workflows)
 
 4. **Loops, checks, approval and merge are steps.** A `loop` repeats review and fix up to `max` rounds (`--more-rounds` grants more to a parked loop); `gate`, `approval` and `merge` run without an agent and stay pinned to the verified pull request head; a stale pull request is realigned before merge. [Shipped workflows](/docs/process-lifecycle/shipped-workflows)
 
@@ -21,7 +21,7 @@ Changes since v0.5.2.
 
 6. **Reuse and extend workflows.** `uses` expands a reusable workflow, custom step kinds live in `.pair/adoption/tech/kinds/<name>.yaml`, and a step can run any repository, user or plugin skill. `/pair-capability-workflow` writes a workflow from a description. [Create a workflow](/docs/guides/create-workflow)
 
-7. **Steps run in parallel, time out and retry.** Steps with no `needs` between them run at once, never two that write the worktree; `timeout-minutes` and `retries` on an agent step retry process faults in the same worktree. [Create a workflow](/docs/guides/create-workflow)
+7. **Steps run in parallel, time out and retry.** Steps wait for the previous step by default. Use `needs: []` to let independent review or approval steps without gates overlap. On the CLI, `timeout-minutes` caps each attempt and `retries` retries process faults in the same worktree. [Create a workflow](/docs/guides/create-workflow)
 
 8. **Run a workflow inside your coding session.** `/pair-workflow-run` runs interactive steps in the conversation and the others in subagents; resume the same run in the session or the terminal. [Run a workflow in session](/docs/guides/run-workflow-in-session)
 
@@ -36,6 +36,14 @@ Changes since v0.5.2.
 13. **Choose who provides a capability.** Bind an installed provider, for example a coupling assessor, per project or per review invocation, or share a named provider map across workflows; pair validates each result before the next step uses it. [Adoption settings](/docs/reference/adoption-settings)
 
 14. **Pull requests explain themselves.** A PR that changes a decision, transition or handoff gets a flow recap linked to pinned source; UI changes get before-and-after screenshots with a replay command; planned decisions link to the recap and the review findings. [PR state flow](/docs/concepts/pr-state-flow)
+
+15. **Adapt an installed reviewer with versioned prompts.** Set `requestPrompt`, `resultPrompt`, or both in a named review map. Pair checks the prompt files before launch and validates the result before handoff. The coupling report identifies the installed skill and prompt revisions. [Map review inputs and results](/docs/guides/customize-for-your-team#map-review-inputs-and-results)
+
+16. **Align pull requests in large worktrees.** A list of ignored files larger than 1 MiB no longer causes `git ls-files failed` during alignment. [Delivery alignment](/docs/process-lifecycle/shipped-workflows)
+
+17. **Classify changes by the behavior they affect.** When a package spans several subdomains, refinement and review use the highest business impact among the affected owners. [Quality model](/docs/reference/quality-model)
+
+18. **Use Pair’s website in five languages.** Switch between English, Italian, Spanish, French and German from the home page and docs. The docs home, quickstart and release notes are translated. Other pages show an English fallback. [Quickstart](/docs/getting-started/quickstart)
 
 ## v0.5
 

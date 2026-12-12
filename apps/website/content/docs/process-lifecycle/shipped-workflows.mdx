@@ -82,9 +82,10 @@ A workflow is a YAML file of typed steps; `pair-cli workflow validate <name-or-f
 | `skill`, `args` | The skill the step runs, including a repository, user or plugin skill, and its text arguments. Required for `generic`. |
 | `uses` | Includes another workflow in place of the step, up to three levels deep. |
 | `when` | Runs the step only when the card matches (`has`, `lacks`, `status`, `assignee`) or an earlier output matches (`output: review.verdict`, `is: [changes-requested]`); otherwise the step is `skipped`. |
-| `needs` | The earlier steps this one waits for (default: the previous step). Steps with no `needs` between them run at once; only `review` and `approval` steps without `gates` may overlap. |
+| `needs` | The earlier steps this one waits for (default: the previous step). Use `needs: []` for no dependencies. Independent `review` and `approval` steps without `gates` may overlap. |
 | `gates` | Registry keys, `target:<name>` or `command:<shell line>` the host runs after the step ends `ok`; a red one fails the step. |
 | `escalate`, `on-failed` | `stop` or `continue` per outcome (`failed`, `blocked`, `needs-decision`, and `exhausted` for a loop); the long form `{ do, comment }` also comments on the card. |
+| `with.provider` | Select a named map for a review step. [Adapt an installed specialist with versioned prompts](/docs/guides/customize-for-your-team#map-review-inputs-and-results). |
 | `context` | What an agent step starts from: `fresh` (structured inputs only, the default for review), `handoff` (adds the previous step's handoff note, the default for other agent kinds) or `resume` (continues the previous agent session when the engine can; otherwise falls back to `handoff`). |
 | `prompt`, `prompt-at` | Literal instructions for an agent step, up to 300 words, placed `before`, `with` or `after` (default) the skill invocation. |
 | `timeout-minutes`, `retries` | Agent process time cap, and extra attempts after a process fault (timeout, crash, missing or invalid result). Enforced by `pair-cli run` only. |

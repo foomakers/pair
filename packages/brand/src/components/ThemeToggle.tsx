@@ -3,7 +3,15 @@
 import { useTheme } from 'next-themes'
 import { useEffect, useState } from 'react'
 
-export function ThemeToggle() {
+interface ThemeToggleProps {
+  lightLabel?: string
+  darkLabel?: string
+}
+
+export function ThemeToggle({
+  lightLabel = 'Switch to light mode',
+  darkLabel = 'Switch to dark mode',
+}: ThemeToggleProps = {}) {
   const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
 
@@ -17,7 +25,7 @@ export function ThemeToggle() {
     <button
       onClick={() => setTheme(isDark ? 'light' : 'dark')}
       className='fixed right-4 top-4 z-50 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-pair-border-light bg-pair-bg-light/80 backdrop-blur-sm transition-all duration-200 hover:bg-slate-100 dark:border-pair-border-dark dark:bg-pair-bg-dark/80 dark:hover:bg-slate-800'
-      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
+      aria-label={isDark ? lightLabel : darkLabel}>
       {isDark ? (
         <svg
           viewBox='0 0 24 24'
