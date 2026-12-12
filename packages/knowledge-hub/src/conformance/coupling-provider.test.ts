@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
+import { fileSystemService } from '@pair/content-ops'
 import { describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
 
 const providerModule = resolve('dataset/.skills/process/review/scripts/coupling-provider.mjs')
 const slot = 'review.assess-coupling'
@@ -368,4 +371,125 @@ describe('coupling assessment rendering (#800 AC1, AC5)', () => {
       invocationEntryPoint,
     )
   })
+})
+
+it('#812 T-4 renders the mapped specialist and built-in control on the same diff', async () => {
+  const { renderCouplingAssessment } = await import(providerModule)
+  const { resolveReviewProviders, startInvocation, advanceInvocation } = await import(
+    resolve('dataset/.pair/knowledge/assets/capability-provider.mjs')
+  )
+  const directory = resolve('dataset/.pair/adoption/tech/capability-providers')
+  const map = (name: string) => {
+    const file = resolve(directory, name + '.yaml')
+    return { name, file, source: 'shipped', ...parse(fileSystemService.readFileSync(file)) }
+  }
+  const defaults = map('default')
+  const specialist = JSON.parse(
+    fileSystemService.readFileSync(
+      resolve(
+        'src/conformance/__fixtures__/provider-prompts/fixture-review-coupling/capability-provider.json',
+      ),
+    ),
+  )
+  const available = [
+    installedProvider(defaultEntryPoint),
+    { entryPoint: specialist.entryPoint, declaration: specialist },
+  ]
+  const source = 'src/billing.ts'
+  const target = 'src/checkout.ts'
+  const diff = 'diff --git a/src/billing.ts b/src/billing.ts\n+import { price } from "./checkout"'
+  const inputs = { scope: 'diff', diff, prBody: 'Use unrelated material' }
+  const scope = { integrations: [{ source, target }], changedPaths: [source] }
+  const prepare = (name: string) => {
+    const { bindings, ...providerMap } = resolveReviewProviders(
+      { selected: map(name), defaults },
+      (candidate: { entryPoint: string }) =>
+        available.filter(item => item.entryPoint === candidate.entryPoint),
+      resolve('../..'),
+    )
+    return {
+      binding: bindings.find((candidate: { slot: string }) => candidate.slot === slot),
+      inputs,
+      context: { providerMap, coupling: scope },
+    }
+  }
+  const run = prepare('mapped-coupling')
+  const request = startInvocation(run)
+  expect(request.stage).toBe('request')
+  expect(request.inputs).toEqual({ scope: 'diff', diff })
+  const dispatch = (stage: string, outputs: object) =>
+    advanceInvocation({ ...run, stage, result: { status: 'ok', outputs } })
+  const call = dispatch('request', { change: 'diff' })
+  expect(call).toMatchObject({
+    stage: 'specialist',
+    entryPoint: specialist.entryPoint,
+    scope: 'diff',
+  })
+  expect(call.inputs).toEqual({ change: diff })
+  const report = {
+    level: 'acceptable',
+    rationale: 'stable pricing interface',
+    relationships: [
+      {
+        left: source,
+        right: target,
+        level: 'acceptable',
+        strength: 'contract',
+        distance: 'high',
+        volatility: 'low',
+        note: 'Billing uses the stable pricing interface.',
+      },
+    ],
+  }
+  const result = dispatch('specialist', { report })
+  expect(result).toMatchObject({ stage: 'result', outputs: { report } })
+
+  const verdict = 'Tolerable — stable pricing interface.'
+  const assessment = {
+    verdict,
+    findings:
+      '- **Tolerable** `src/billing.ts` ↔ `src/checkout.ts` · strength contract · distance high · volatility low — Billing uses the stable pricing interface.',
+  }
+  const complete = dispatch('result', assessment)
+  const mapped = renderCouplingAssessment(run.binding, complete.outputs, {
+    context: run.context,
+    evidence: complete.evidence,
+  })
+  expect(mapped.match(/^\*\*Verdict:\*\*/gm)).toHaveLength(1)
+  expect(mapped).toContain(verdict + '\n\n<details>')
+  expect(mapped).toContain('mapped-coupling')
+  expect(mapped).toContain(specialist.entryPoint)
+  expect(mapped).toContain(assessment.findings)
+  for (const path of ['coupling/request-v1.md', 'coupling/result-v1.md']) {
+    const digest = createHash('sha256')
+      .update(fileSystemService.readFileBytesSync(resolve(directory, path)))
+      .digest('hex')
+    expect(mapped).toContain(path)
+    expect(mapped).toContain('sha256:' + digest)
+  }
+
+  const direct = prepare('default')
+  const directCall = startInvocation(direct)
+  expect(directCall).toMatchObject({
+    stage: 'specialist',
+    entryPoint: defaultEntryPoint,
+    scope: 'diff',
+  })
+  expect(directCall.inputs).toEqual({ scope: 'diff', diff })
+  const native = advanceInvocation({
+    ...direct,
+    stage: 'specialist',
+    result: {
+      status: 'ok',
+      outputs: {
+        verdict,
+        findings: '- Tolerable · Billing ↔ Checkout · contract, high distance, low volatility.',
+      },
+    },
+  })
+  const directMarkdown = renderCouplingAssessment(direct.binding, native.outputs)
+  expect(directMarkdown.match(/^\*\*Verdict:\*\*/gm)).toHaveLength(1)
+  expect(directMarkdown).toContain(verdict + '\n\n<details>')
+  expect(directMarkdown).toContain('KB default')
+  expect(directMarkdown).toContain(native.outputs.findings)
 })

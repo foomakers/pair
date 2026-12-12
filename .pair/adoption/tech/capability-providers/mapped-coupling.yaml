@@ -1,0 +1,6 @@
+version: 1
+bindings:
+  review.assess-coupling:
+    entryPoint: fixture-review-coupling
+    requestPrompt: coupling/request-v1.md
+    resultPrompt: coupling/result-v1.md

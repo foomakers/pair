@@ -1,5 +1,6 @@
-import { lstatSync, readFileSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const adoptionPath = '.pair/adoption/tech/capability-bindings.json'
@@ -506,7 +507,14 @@ const contracts = {
       findings: 'collapsed details with evidence for all three dimensions',
     },
     failure: 'stop',
-    validateOutputs: validateCouplingOutputs,
+    validateOutputs(binding, outputs, context) {
+      validateCouplingOutputs(binding, outputs)
+      if (binding.prompts?.result) {
+        validateMappedCouplingFindings(binding, outputs.findings, context?.coupling)
+      } else if (binding.prompts?.request && outputs.findings.trim()) {
+        validateNativeCouplingFindings(binding, outputs.findings, context?.coupling)
+      }
+    },
   },
   'review.verify-adoption': adoptionCheck('all, against the current PR diff'),
   'review.assess-stack': assessment('assess-stack', {
@@ -640,6 +648,82 @@ export function selectProvider({ slot, invocation, adoption } = {}) {
 
 const reviewSlots = Object.keys(contracts).filter(slot => slot.startsWith('review.'))
 const isShippedDefault = map => map?.name === 'default' && map.source === 'shipped'
+const promptFiles = { readFileBytesSync: readFileSync, realpathSync, statSync }
+
+function isWithin(root, path) {
+  const difference = relative(root, path)
+  return difference !== '..' && !difference.startsWith(`..${sep}`) && !isAbsolute(difference)
+}
+
+function promptRealpath(fs, path, fail) {
+  try {
+    return fs.realpathSync(path)
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR' || !error.code) {
+      throw fail('is missing or could not be resolved')
+    }
+    throw fail(`could not be resolved (${error.code})`)
+  }
+}
+
+function resolvePromptPath(map, path, fs, fail) {
+  if (!isText(path) || path.includes('\0') || !/\.md$/i.test(path)) {
+    throw fail('must be a relative Markdown (.md) file reference')
+  }
+  const directory = dirname(map.file)
+  const candidate = resolve(directory, path)
+  if (win32.parse(path).root || !isWithin(directory, candidate)) {
+    throw fail('resolves outside the map directory')
+  }
+
+  const realDirectory = promptRealpath(fs, directory, fail)
+  if (map.sourceRoot !== undefined) {
+    const source = promptRealpath(fs, map.sourceRoot, fail)
+    if (!isWithin(source, realDirectory)) throw fail('resolves outside the selected source')
+  }
+  const realCandidate = promptRealpath(fs, candidate, fail)
+  if (!isWithin(realDirectory, realCandidate)) throw fail('resolves outside the map directory')
+  return realCandidate
+}
+
+function readPrompt(binding, map, { stage, path }, fs) {
+  const fail = problem =>
+    selectionError(
+      binding.slot,
+      `${stage} prompt ${JSON.stringify(path)} ${problem}`,
+      'Restore or correct the prompt reference in the selected map',
+      binding.entryPoint,
+    )
+  const realCandidate = resolvePromptPath(map, path, fs, fail)
+  let content
+  try {
+    if (fs.statSync(realCandidate).isFile()) content = fs.readFileBytesSync(realCandidate)
+  } catch {
+    throw fail('could not be read')
+  }
+  if (content === undefined) throw fail('is not a regular file')
+  let text
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(content)
+  } catch {
+    throw fail('must contain UTF-8 text')
+  }
+  if (!isText(text)) throw fail('is empty')
+  return { path, text, revision: `sha256:${createHash('sha256').update(content).digest('hex')}` }
+}
+
+function resolveMapPrompts(binding, map, fs) {
+  const { requestPrompt, resultPrompt } = map.bindings[binding.slot]
+  if (requestPrompt === undefined && resultPrompt === undefined) return undefined
+  const prompts = {}
+  if (requestPrompt !== undefined) {
+    prompts.request = readPrompt(binding, map, { stage: 'request', path: requestPrompt }, fs)
+  }
+  if (resultPrompt !== undefined) {
+    prompts.result = readPrompt(binding, map, { stage: 'result', path: resultPrompt }, fs)
+  }
+  return prompts
+}
 
 function assertReviewMap(map) {
   if (!isRecord(map?.bindings)) {
@@ -684,10 +768,27 @@ function assertReviewDefaults(defaults) {
   }
 }
 
+function resolvedReviewBinding(binding, match, prompts) {
+  const installedEntryPoint =
+    match === null ? null : (match.installedEntryPoint ?? binding.entryPoint)
+  if (installedEntryPoint !== null && !isEntryPoint(installedEntryPoint)) {
+    throw selectionError(
+      binding.slot,
+      'invalid installed entry point',
+      'Correct the enabled harness inventory',
+      installedEntryPoint,
+    )
+  }
+  if (prompts === undefined) return { ...binding, installedEntryPoint }
+  const { inputs, outputs } = match.declaration
+  return { ...binding, installedEntryPoint, prompts, native: { inputs, outputs } }
+}
+
 export function resolveReviewProviders(
   { selected, defaults, adoption, invocation },
   installedFor,
   projectRoot,
+  fs = promptFiles,
 ) {
   const { name, file } = selected
   try {
@@ -702,21 +803,13 @@ export function resolveReviewProviders(
         override === undefined && Object.hasOwn(explicit, slot)
           ? explicitBinding(slot, explicit[slot]?.entryPoint, sources.selected)
           : selectProvider({ slot, invocation: override, adoption })
+      const prompts =
+        binding.source === sources.selected ? resolveMapPrompts(binding, selected, fs) : undefined
       const installed = installedFor(binding, providerDeclaration(slot))
-      const match = matchingProvider(binding, installed, projectRoot)
-      const installedEntryPoint =
-        match === null ? null : (match.installedEntryPoint ?? binding.entryPoint)
-      if (installedEntryPoint !== null && !isEntryPoint(installedEntryPoint)) {
-        throw selectionError(
-          slot,
-          'invalid installed entry point',
-          'Correct the enabled harness inventory',
-          installedEntryPoint,
-        )
-      }
-      return { ...binding, installedEntryPoint }
+      const match = matchingProvider(binding, installed, projectRoot, prompts)
+      return resolvedReviewBinding(binding, match, prompts)
     })
-    return { name, file, bindings }
+    return { name, file, source: selected.source, bindings }
   } catch (cause) {
     throw new Error(
       `Provider map ${JSON.stringify(name)} at ${JSON.stringify(file)}: ${cause.message}`,
@@ -739,14 +832,18 @@ function isInstalledBuiltInAlias(projectRoot, skillId, entryPoint) {
   }
 }
 
-function incompatiblePorts({ inputs, outputs }, contract) {
+function incompatibleInputs(inputs, contract) {
   if (!isRecord(inputs)) return 'missing or malformed inputs declaration'
   for (const [name, shape] of Object.entries(contract.inputs)) {
     if (inputs[name] !== shape) return `missing or incompatible input ${name}`
   }
   const extraInput = Object.keys(inputs).find(name => !Object.hasOwn(contract.inputs, name))
-  if (extraInput !== undefined)
-    return `caller cannot supply required input ${JSON.stringify(extraInput)}`
+  return extraInput === undefined
+    ? null
+    : `caller cannot supply required input ${JSON.stringify(extraInput)}`
+}
+
+function incompatibleOutputs(outputs, contract) {
   if (!isRecord(outputs)) return 'missing or malformed outputs declaration'
   for (const [name, shape] of Object.entries(contract.outputs)) {
     if (outputs[name] !== shape) return `missing or incompatible output ${name}`
@@ -762,7 +859,19 @@ function supportsContractVersion(versions, expected) {
   )
 }
 
-function incompatibleDeclaration(declaration, binding, contract, projectRoot) {
+function incompatiblePorts({ inputs, outputs }, contract, prompts) {
+  const inputProblem = prompts?.request
+    ? incompatibleNativePorts(inputs, 'request', 'inputs')
+    : incompatibleInputs(inputs, contract)
+  return (
+    inputProblem ??
+    (prompts?.result
+      ? incompatibleNativePorts(outputs, 'result', 'outputs')
+      : incompatibleOutputs(outputs, contract))
+  )
+}
+
+function incompatibleDeclaration(declaration, binding, contract, { projectRoot, prompts }) {
   const { slot, entryPoint } = binding
   if (!isRecord(declaration)) return 'missing or malformed capability-provider.json declaration'
   if (
@@ -779,9 +888,15 @@ function incompatibleDeclaration(declaration, binding, contract, projectRoot) {
     return `invalid contract versions or unsupported version ${contract.version}`
   }
   return (
-    incompatiblePorts(declaration, contract) ??
+    incompatiblePorts(declaration, contract, prompts) ??
     (declaration.failure === contract.failure ? null : 'failure semantics must be stop')
   )
+}
+
+function incompatibleNativePorts(ports, stage, boundary) {
+  return isRecord(ports) && Object.values(ports).every(isText)
+    ? null
+    : `${stage} mapping requires a valid native ${boundary} declaration`
 }
 
 function assertSelectedBinding(binding, contract) {
@@ -800,7 +915,7 @@ function assertSelectedBinding(binding, contract) {
   }
 }
 
-function matchingProvider(binding, installed, projectRoot) {
+function matchingProvider(binding, installed, projectRoot, prompts) {
   const contract = contractFor(binding?.slot, binding?.entryPoint)
   assertSelectedBinding(binding, contract)
   const { slot, entryPoint, source } = binding
@@ -830,7 +945,10 @@ function matchingProvider(binding, installed, projectRoot) {
       entryPoint,
     )
   }
-  const problem = incompatibleDeclaration(matches[0].declaration, binding, contract, projectRoot)
+  const problem = incompatibleDeclaration(matches[0].declaration, binding, contract, {
+    projectRoot,
+    prompts,
+  })
   if (problem) {
     throw selectionError(
       slot,
@@ -846,6 +964,164 @@ export function validateProvider(binding, installed, projectRoot) {
   return matchingProvider(binding, installed, projectRoot) === null ? null : binding
 }
 
+function stageError(binding, stage, problem, correction) {
+  return selectionError(binding.slot, `${stage} stage: ${problem}`, correction, binding.entryPoint)
+}
+
+function projectPorts(values, ports) {
+  return Object.fromEntries(
+    Object.keys(ports)
+      .filter(name => Object.hasOwn(values, name))
+      .map(name => [name, values[name]]),
+  )
+}
+
+function invocationInputs(binding, inputs) {
+  const contract = contractFor(binding?.slot, binding?.entryPoint)
+  assertSelectedBinding(binding, contract)
+  if (!isEntryPoint(binding.installedEntryPoint)) {
+    throw stageError(binding, 'request', 'missing installed entry point', 'Run binding preflight')
+  }
+  if (!isRecord(inputs)) {
+    throw stageError(
+      binding,
+      'request',
+      'invalid slot inputs',
+      'Supply the slot inputs as an object',
+    )
+  }
+  const scoped = projectPorts(inputs, contract.inputs)
+  if (
+    binding.slot === 'review.assess-coupling' &&
+    (scoped.scope !== 'diff' || typeof scoped.diff !== 'string')
+  ) {
+    throw stageError(
+      binding,
+      'request',
+      'invalid coupling scope',
+      'Use scope "diff" and supply the reviewed PR diff',
+    )
+  }
+  return scoped
+}
+
+function specialistAction(binding, inputs, scope) {
+  return { stage: 'specialist', entryPoint: binding.installedEntryPoint, inputs, scope }
+}
+
+export function startInvocation({ binding, inputs }) {
+  const scoped = invocationInputs(binding, inputs)
+  const request = binding.prompts?.request
+  if (request) return { stage: 'request', prompt: request.text, inputs: scoped }
+  return specialistAction(binding, scoped, scoped.scope)
+}
+
+function mapRequest(binding, scoped, mapping) {
+  const { inputs: nativeInputs } = binding.native
+  const hasScope = Object.hasOwn(contracts[binding.slot].inputs, 'scope')
+  const unexpected = Object.keys(mapping).find(name => !Object.hasOwn(nativeInputs, name))
+  if (unexpected !== undefined) {
+    throw stageError(
+      binding,
+      'request',
+      `unknown native input ${JSON.stringify(unexpected)}`,
+      'Map only the declared native inputs',
+    )
+  }
+  return Object.fromEntries(
+    Object.keys(nativeInputs).map(name => {
+      const source = Object.hasOwn(mapping, name) ? mapping[name] : undefined
+      if (
+        typeof source !== 'string' ||
+        !Object.hasOwn(scoped, source) ||
+        (hasScope && name === 'scope' && source !== 'scope')
+      ) {
+        const label = typeof source === 'string' ? JSON.stringify(source) : 'missing source'
+        throw stageError(
+          binding,
+          'request',
+          `invalid mapping for ${JSON.stringify(name)} (${label})`,
+          'Use an available slot input and preserve the caller scope',
+        )
+      }
+      return [name, scoped[source]]
+    }),
+  )
+}
+
+function successfulStageOutputs(binding, stage, result) {
+  if (result?.status === 'failed') {
+    const reason = isText(result.reason) ? result.reason.trim() : 'no execution reason was supplied'
+    throw stageError(binding, stage, reason, 'Fix the stage failure and rerun the step')
+  }
+  if (result?.status !== 'ok' || !isRecord(result.outputs)) {
+    throw stageError(
+      binding,
+      stage,
+      'invalid stage result',
+      'Return an ok result with outputs or a failed result with a reason',
+    )
+  }
+  return result.outputs
+}
+
+export function advanceInvocation({ binding, inputs, stage, result, context }) {
+  const scoped = invocationInputs(binding, inputs)
+  if (
+    stage !== 'specialist' &&
+    !(['request', 'result'].includes(stage) && binding.prompts?.[stage])
+  ) {
+    throw stageError(binding, 'invocation', 'unexpected stage', 'Advance only the current action')
+  }
+  const outputs = successfulStageOutputs(binding, stage, result)
+  if (stage === 'request') {
+    return specialistAction(binding, mapRequest(binding, scoped, outputs), scoped.scope)
+  }
+  try {
+    if (stage === 'specialist' && binding.prompts?.result) {
+      assertRequiredOutputs(binding, outputs, binding.native)
+      return {
+        stage: 'result',
+        prompt: binding.prompts.result.text,
+        outputs: projectPorts(outputs, binding.native.outputs),
+      }
+    }
+    validateProviderResult(binding, result, context)
+  } catch (cause) {
+    throw new Error(`${stage} stage: ${cause.message}`, { cause })
+  }
+  return completeInvocation(binding, stage, outputs, context)
+}
+
+function completeInvocation(binding, stage, outputs, context) {
+  const contract = contractFor(binding.slot, binding.entryPoint)
+  const { name, source, file } = context?.providerMap ?? {}
+  if (!isText(name) || !['project', 'shipped'].includes(source) || !isText(file)) {
+    throw stageError(
+      binding,
+      stage,
+      'missing or invalid provider map evidence',
+      'Supply the selected provider map name, source and file from preflight',
+    )
+  }
+  const prompts = Object.fromEntries(
+    Object.entries(binding.prompts ?? {})
+      .filter(([name]) => name === 'request' || name === 'result')
+      .map(([name, { path, revision }]) => [name, { path, revision }]),
+  )
+  return {
+    stage: 'complete',
+    outputs: projectPorts(outputs, contract.outputs),
+    evidence: {
+      slot: binding.slot,
+      contractVersion: contract.version,
+      providerMap: { name, source, file },
+      installedSkill: binding.installedEntryPoint,
+      prompts,
+    },
+  }
+}
+
 function assertRequiredOutputs(binding, outputs, contract) {
   const { slot, entryPoint } = binding
   if (!isRecord(outputs)) {
@@ -857,7 +1133,7 @@ function assertRequiredOutputs(binding, outputs, contract) {
     )
   }
   for (const name of Object.keys(contract.outputs)) {
-    if (!Object.hasOwn(outputs, name)) {
+    if (!Object.hasOwn(outputs, name) || outputs[name] === undefined) {
       throw selectionError(
         slot,
         `missing ${name}`,
@@ -893,6 +1169,68 @@ export function validateProviderResult(binding, result, context) {
   assertRequiredOutputs(binding, outputs, contract)
   contract.validateOutputs(binding, outputs, context)
   return outputs
+}
+
+const couplingFinding =
+  /^- \*\*(?:critical|significant|tolerable)\*\* `([^`\r\n\u2028\u2029]+)` ↔ `([^`\r\n\u2028\u2029]+)` · strength (?:intrusive|functional|model|contract) · distance (?:low|moderate|high) · volatility (?:low|medium|high)(?: \(estimated\))? — \S.*$/i
+
+function validateNativeCouplingFindings(binding, findings, coupling) {
+  const traces = coupling?.nativeFindings
+  if (
+    !Array.isArray(traces) ||
+    !traces.every(
+      trace => isText(trace?.markdown) && isText(trace.source) && isText(trace.target),
+    ) ||
+    traces.map(trace => trace.markdown).join('\n') !== findings
+  ) {
+    throw selectionError(
+      binding.slot,
+      'unverified native findings in the reviewed diff scope',
+      'Return a caller-verified integration trace for each native Markdown finding',
+      binding.entryPoint,
+    )
+  }
+  for (const { source, target } of traces) {
+    validateCouplingIntegration(binding, source, target, coupling)
+  }
+}
+
+function validateCouplingIntegration({ slot, entryPoint }, source, target, coupling) {
+  const integrations = Array.isArray(coupling?.integrations) ? coupling.integrations : []
+  const changedPaths = new Set(Array.isArray(coupling?.changedPaths) ? coupling.changedPaths : [])
+  const knownIntegration = integrations.some(
+    item =>
+      (item?.source === source && item.target === target) ||
+      (item?.source === target && item.target === source),
+  )
+  if (!knownIntegration || !(changedPaths.has(source) || changedPaths.has(target))) {
+    throw selectionError(
+      slot,
+      `finding ${JSON.stringify(source)} ↔ ${JSON.stringify(target)} is outside the reviewed diff scope`,
+      'Return findings only for reviewed integrations with a changed endpoint',
+      entryPoint,
+    )
+  }
+}
+
+function validateMappedCouplingFindings(binding, findings, coupling) {
+  const { slot, entryPoint } = binding
+  for (const line of findings
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)) {
+    const match = couplingFinding.exec(line)
+    if (!match) {
+      throw selectionError(
+        slot,
+        'invalid findings',
+        'Return one Markdown line per finding with severity, both paths, strength, distance, volatility and a reason',
+        entryPoint,
+      )
+    }
+    const [, source, target] = match
+    validateCouplingIntegration(binding, source, target, coupling)
+  }
 }
 
 function validateCouplingOutputs({ slot, entryPoint }, { verdict, findings }) {
@@ -983,4 +1321,6 @@ runProviderCli(import.meta.url, {
     validateProvider(binding, installed, projectRoot),
   'validate-result': ({ binding, result, context }) =>
     validateProviderResult(binding, result, context),
+  'start-invocation': startInvocation,
+  'advance-invocation': advanceInvocation,
 })

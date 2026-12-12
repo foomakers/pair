@@ -1,0 +1,8 @@
+{
+  "entryPoint": "fixture-review-coupling",
+  "slot": "review.assess-coupling",
+  "contractVersions": [1],
+  "inputs": { "change": "reviewed unified diff" },
+  "outputs": { "report": "level, rationale and assessed relationships" },
+  "failure": "stop"
+}

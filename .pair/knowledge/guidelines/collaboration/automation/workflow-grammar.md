@@ -69,6 +69,47 @@ binding, install or enable a compatible provider or correct its entry point.
 Preview again after editing. Review continues to enforce each slot's contract
 and its mandatory quality gates.
 
+### Configure versioned prompt mappings
+
+A binding can declare `requestPrompt` and `resultPrompt` independently. Each
+reference is a relative Markdown path beneath the selected map's directory.
+Preflight reads and pins the configured prompts before review starts. An
+omitted stage leaves that boundary in the provider's native shape, which
+preflight checks against the slot contract.
+
+A `resultPrompt` on `review.assess-coupling` must return one finding per line
+in the form below. Review rejects any other line, and any finding whose
+integration has no changed endpoint in the reviewed diff. Without a
+`resultPrompt`, findings stay native Markdown, checked against the slot
+contract only.
+
+```text
+- **<critical|significant|tolerable>** `<path>` ↔ `<path>` · strength <intrusive|functional|model|contract> · distance <low|moderate|high> · volatility <low|medium|high>[ (estimated)] — <reason>
+```
+
+The [mapped coupling example](../../../../adoption/tech/capability-providers/mapped-coupling.yaml)
+selects `fixture-review-coupling` and uses these declarations.
+
+```yaml
+version: 1
+bindings:
+  review.assess-coupling:
+    entryPoint: fixture-review-coupling
+    requestPrompt: coupling/request-v1.md
+    resultPrompt: coupling/result-v1.md
+```
+
+Use `with: { provider: mapped-coupling }` on a review step. Enable an installed
+specialist with that identity and native ports `change` and `report`, or
+set the binding identity to your enabled specialist and adapt the prompts to
+its declared ports. The request prompt selects the reviewed diff for `change`.
+The result prompt translates the specialist's `report` into the coupling verdict
+and findings. Architecture (Coupling) records the slot version, selected map
+and source, installed identity, and SHA-256 revision of each prompt used.
+
+Use the `team-review` map or the shipped default for the direct built-in
+control on the same diff. Review still applies its own gate and approval rules.
+
 ## Project kinds
 
 A project declares an agent kind as `.pair/adoption/tech/kinds/<name>.yaml` and cites it with `kind: <name>`. Only cited kinds are loaded; without a `kinds/` directory there are only the shipped kinds.

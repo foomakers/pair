@@ -1,5 +1,5 @@
 import { createHash } from 'crypto'
-import { join, resolve } from 'path'
+import { dirname, join, resolve } from 'path'
 import type { FileSystemService } from '@pair/content-ops'
 import {
   errorAt,
@@ -50,7 +50,17 @@ export interface LocatedProviderMap {
   readonly name: string
   readonly file: string
   readonly source: 'project' | 'shipped'
-  readonly bindings: Readonly<Record<string, { readonly entryPoint: string }>>
+  readonly sourceRoot: string
+  readonly bindings: Readonly<
+    Record<
+      string,
+      {
+        readonly entryPoint: string
+        readonly requestPrompt?: string
+        readonly resultPrompt?: string
+      }
+    >
+  >
 }
 
 export function bundledProviderAsset(fs: FileSystemService, name: string): string | undefined {
@@ -60,15 +70,18 @@ export function bundledProviderAsset(fs: FileSystemService, name: string): strin
 }
 
 function shippedProviderMap(fs: FileSystemService, name: string, relative: string) {
-  let shipped: string | undefined
+  let dataset: string | undefined
   try {
-    shipped = join(getKnowledgeHubDatasetPath(fs), relative)
+    dataset = getKnowledgeHubDatasetPath(fs)
   } catch {
     // The packaged dataset may be unavailable in this installation.
   }
-  return shipped !== undefined && isFile(fs, shipped)
-    ? shipped
-    : bundledProviderAsset(fs, `${name}.yaml`)
+  if (dataset !== undefined) {
+    const file = join(dataset, relative)
+    if (isFile(fs, file)) return { file, sourceRoot: dataset }
+  }
+  const file = bundledProviderAsset(fs, `${name}.yaml`)
+  return file === undefined ? undefined : { file, sourceRoot: dirname(file) }
 }
 
 const providerMapSchema: JsonSchema = {
@@ -83,7 +96,11 @@ const providerMapSchema: JsonSchema = {
         type: 'object',
         required: ['entryPoint'],
         additionalProperties: false,
-        properties: { entryPoint: { type: 'string', pattern: '\\S' } },
+        properties: {
+          entryPoint: { type: 'string', pattern: '\\S' },
+          requestPrompt: { type: 'string', pattern: '\\S' },
+          resultPrompt: { type: 'string', pattern: '\\S' },
+        },
       },
     },
   },
@@ -139,10 +156,10 @@ export function locateProviderMap(
   const relative = join(PROVIDERS_DIR, `${name}.yaml`)
   const adopted = join(main, relative)
   if (!shippedOnly && isFile(fs, adopted))
-    return readProviderMap(fs, { name, file: adopted, source: 'project' })
+    return readProviderMap(fs, { name, file: adopted, source: 'project', sourceRoot: main })
 
   const shipped = shippedProviderMap(fs, name, relative)
-  if (shipped !== undefined) return readProviderMap(fs, { name, file: shipped, source: 'shipped' })
+  if (shipped !== undefined) return readProviderMap(fs, { name, ...shipped, source: 'shipped' })
 
   const fix = shippedOnly
     ? `Restore ${relative} in the packaged knowledge hub dataset.`

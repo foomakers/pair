@@ -17,10 +17,24 @@ interface Binding {
   readonly source: 'invocation' | 'selected map' | 'project adoption' | 'KB default'
 }
 
+interface ResolvedPrompt {
+  readonly path: string
+  readonly text: string
+  readonly revision: string
+}
+
 export interface ReviewProviders {
   readonly name: string
   readonly file: string
-  readonly bindings: readonly (Binding & { readonly installedEntryPoint: string | null })[]
+  readonly source: LocatedProviderMap['source']
+  readonly bindings: readonly (Binding & {
+    readonly installedEntryPoint: string | null
+    readonly prompts?: { readonly request?: ResolvedPrompt; readonly result?: ResolvedPrompt }
+    readonly native?: {
+      readonly inputs: Readonly<Record<string, string>>
+      readonly outputs: Readonly<Record<string, string>>
+    }
+  })[]
 }
 
 interface ProviderResolver {
@@ -40,6 +54,7 @@ interface ProviderResolver {
       declaration: unknown
     }[],
     root: string,
+    fs: Pick<FileSystemService, 'readFileBytesSync' | 'realpathSync' | 'statSync'>,
   ): ReviewProviders
 }
 
@@ -137,5 +152,6 @@ export function resolveWorkflowReviewProviders(
     { selected, defaults, adoption, ...(invocation && { invocation }) },
     installedFor,
     root,
+    fs,
   )
 }
