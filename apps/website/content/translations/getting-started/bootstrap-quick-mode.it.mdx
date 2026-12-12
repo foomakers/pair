@@ -1,0 +1,76 @@
+---
+title: "Bootstrap: modalità guidata o rapida"
+description: Inizializza i file di adozione del progetto in un’unica operazione con valori predefiniti appropriati secondo la KB, senza rispondere a tutte le domande.
+---
+
+Il bootstrap offre due livelli di dettaglio e un unico punto di accesso. La modalità **guidata** (predefinita) ti pone una domanda per ogni decisione. La modalità **rapida** usa gli stessi valori predefiniti senza chiedere conferma, così da passare in pochi minuti da un progetto vuoto alla prima storia su cui puoi lavorare.
+
+Questa pagina descrive la skill `/pair-process-bootstrap`. Per installare prima la CLI e la Knowledge Base, consulta la [Guida rapida](/docs/getting-started/quickstart).
+
+## Quale livello di dettaglio preferisci? [#which-depth-do-you-want]
+
+| | Guidata (predefinita) | Rapida |
+|---|---|---|
+| **Domande** | Una per ogni decisione, in sequenza | Solo per le decisioni prive di un valore predefinito sicuro |
+| **Ideale per** | La prima configurazione o un progetto la cui direzione è ancora da definire | Utenti esperti, uno spike, una configurazione in CI o tramite script |
+| **Durata** | Quanto dura la conversazione | Pochi minuti |
+| **File scritti** | File di adozione | Gli stessi file di adozione |
+
+La modalità rapida è **un’opzione aggiuntiva**. Offre un secondo livello di dettaglio della stessa skill, senza introdurre una skill separata né sostituire quella esistente. Se ometti l’argomento, la sequenza di domande che conosci rimane invariata.
+
+## Esegui il bootstrap [#run-it]
+
+```text
+/pair-process-bootstrap $mode: quick
+```
+
+**Nel tuo assistente** esegui il comando qui sopra. **Con `/pair-assistant` (facoltativo, Claude Code)** chiedi all’assistente di adottare il progetto. Eseguirà l’installazione e poi passerà il controllo a `/pair-process-bootstrap` ([come formulare la richiesta](/docs/reference/pair-assistant#how-to-ask)).
+
+**Un solo prerequisito**. Il file `.pair/adoption/product/PRD.md` deve essere compilato. La fase 0 del bootstrap è bloccante in entrambe le modalità. Se manca il PRD, richiama `/pair-process-specify-prd`, una sessione interattiva completa di redazione che non usa valori predefiniti ed è esclusa dal conteggio seguente. Scrivi prima il PRD, poi avvia la modalità rapida.
+
+Con il PRD pronto, di norma riceverai al massimo due domande:
+
+- **Quale strumento di gestione del progetto?** La scelta dipende dall’organizzazione, quindi non è possibile dedurre un valore predefinito sicuro da considerazioni tecniche. La domanda viene saltata se `way-of-working.md` indica già uno strumento.
+- **Quale stack tecnologico?** Di solito viene ricavato direttamente da `package.json`, dai lockfile e dalla configurazione. La domanda viene posta solo se il repository è davvero vuoto e non c’è nulla da leggere.
+
+In un terzo caso, più raro, potresti ricevere un’altra domanda. La skill `/pair-capability-map-contexts`, richiamata nella fase 3.5, si ferma davanti a una relazione al tempo stesso sbilanciata e instabile se non viene proposta una mitigazione né un’accettazione esplicita. La modalità rapida mantiene intenzionalmente questo controllo. Registrare un rischio di accoppiamento che nessuno ha valutato sarebbe peggio che fare una domanda in più.
+
+
+Per tutto il resto (classificazione del progetto, decisioni per ciascuna sezione su architettura, infrastruttura e metodo di lavoro, sezioni sui test e sull’IA derivate dallo stack, documenti di adozione e pipeline standard dei controlli qualità), il bootstrap usa i valori predefiniti e comunica le scelte senza fare domande.
+
+Anche le skill `assess-*` richiamate dal bootstrap evitano ulteriori richieste di conferma. In modalità rapida i valori determinati vengono accettati così come sono ed elencati nel riepilogo finale, senza richiedere una conferma per ciascuna delle otto skill.
+
+Al termine, il riepilogo indica la modalità eseguita e il numero di domande poste:
+
+```text
+BOOTSTRAP COMPLETE:
+├── Mode:            quick - 1 question asked
+├── PRD:             verified
+├── Categorization:  Type B - .pair/adoption/decision-log/...
+...
+```
+
+## La modalità rapida produce lo stesso output [#nothing-about-the-output-is-quick-mode]
+
+Ogni file scritto in modalità rapida è un normale file di adozione, nel formato e nella posizione abituali. Troverai `.pair/adoption/tech/*.md`, il registro dei controlli in `way-of-working.md` e gli ADR e gli ADL nel registro delle decisioni. Nessun file, indicatore o formato è esclusivo della modalità rapida.
+
+Se un valore predefinito non ti convince, puoi sempre modificarlo a mano nel file o rieseguire la fase pertinente. La modifica viene mantenuta come qualsiasi altra decisione adottata. Ogni valore predefinito che accetti può essere cambiato in seguito.
+
+Se il progetto è già configurato, la configurazione viene **confermata senza sovrascriverla**. In entrambe le modalità ogni fase verifica prima il proprio output.
+
+## Origine dei valori predefiniti [#where-the-defaults-come-from]
+
+La modalità rapida segue lo stesso ordine di precedenza previsto dalla convenzione per la configurazione guidata e rapida già usata da `pair-cli package` e dalle skill `assess-*`. Prevale il primo livello applicabile:
+
+1. **Argomento esplicito**. Tutto ciò che hai specificato nell’invocazione
+2. **Stato del progetto**. Quanto è già presente su disco, escluso il registro delle decisioni, inclusi `.pair/adoption/tech/**`, `.pair/adoption/product/**`, il PRD, `package.json`, i lockfile, i workflow CI e `git config`
+3. **Preferenze salvate**. Decisioni registrate da un’esecuzione precedente in `.pair/adoption/decision-log/`
+4. **Valori di riserva**. La tabella _Valori predefiniti della modalità rapida per tipo di progetto_ nella checklist di bootstrap della KB (mai gli esempi svolti)
+
+Il bootstrap dichiara solo quali delle proprie decisioni vengono risolte a ciascun livello. Trovi la corrispondenza per ogni decisione accanto alla skill in `quick-mode-defaults.md` (`.claude/skills/pair-process-bootstrap/quick-mode-defaults.md` dopo l’installazione della KB).
+
+## In CI o in una sessione non interattiva [#in-ci-or-a-non-interactive-session]
+
+La modalità guidata richiede un terminale. In assenza di un TTY il bootstrap emette un avviso e passa alla modalità rapida per evitare di restare in attesa di un input che non potrà mai arrivare. Se resta una decisione che richiede una risposta e non è possibile determinarla, l’esecuzione si ferma e indica quale input passare esplicitamente, senza fare supposizioni.
+
+**Passo successivo**. Consulta [Da solo, in team o in un’organizzazione](/docs/getting-started/choose-your-path), poi [verifica la configurazione](/docs/getting-started/verify) appena creata in modalità rapida.

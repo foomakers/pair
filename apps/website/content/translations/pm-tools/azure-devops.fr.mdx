@@ -1,0 +1,149 @@
+---
+title: Azure DevOps
+description: Configurez pair pour gérer les éléments de travail avec Azure DevOps Boards. Configuration, modèle de correspondance, correspondance des états et première exécution pas à pas.
+---
+
+## Pourquoi ce guide traite surtout de vocabulaire [#why-this-guide-is-mostly-about-vocabulary]
+
+Azure DevOps est le deuxième outil qui ne nécessite aucune déclaration `code-host`. Boards et Repos font partie du même produit, donc le backlog et les pull requests cohabitent et la séparation facultative introduite par [ADR-018](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-018-code-host-optional-wow-override.md) permet de se passer de toute configuration. Omettez le champ et l’outil de gestion de projet sert également de plateforme d’hébergement du code (la page [Plateforme d’hébergement du code et outil de gestion de projet](/docs/concepts/code-host) précise la règle de routage).
+
+La difficulté est ailleurs, ce qui explique pourquoi cette page comporte une section sur la correspondance des états dont le guide GitHub n’a pas besoin. Les compétences de pair raisonnent à partir de cinq macro-états canoniques (`Draft`, `Ready`, `In Progress`, `Review`, `Done`). Grâce à ce vocabulaire interne, une compétence n’a jamais besoin de connaître les noms des colonnes de votre tableau.
+
+Azure Boards utilise un vocabulaire différent. Dans un processus Scrum, la progression suit les états `New` / `Approved` / `Committed` / `Done` (dans un processus Agile, `New` / `Active` / `Resolved` / `Closed`. Les deux proposent aussi `Removed`, qui se situe en dehors de cette progression, voir la section Correspondance des états). Aucun de ces états ne correspond à une revue. La correspondance ci-dessous suppose qu’un état de revue a été ajouté. La note sous le tableau explique comment procéder.
+
+La solution la plus évidente (enseigner le vocabulaire d’Azure à chaque compétence) devrait être appliquée à toutes les compétences et reprise pour chaque processus personnalisé.
+
+La correspondance est donc déclarée **une seule fois**, dans votre fichier d’adoption, et les compétences passent exclusivement par elle pour lire et écrire les états du tableau. Le même raisonnement s’applique aux types d’éléments de travail. La hiérarchie Initiative → Epic → Story → Task de pair fait l’objet d’une correspondance explicite avec la hiérarchie Epic → Feature → PBI → Task d’Azure. C’est ce qui permet d’utiliser un processus Agile (User Story à la place de Product Backlog Item) ou un processus personnalisé en redéfinissant un tableau sans avoir à modifier pair.
+
+Une conséquence découle du modèle d’Azure. L’appartenance au tableau est ici **implicite**. Un élément de travail appartient au projet d’équipe dès sa création, il n’y a donc aucune étape d’ajout au tableau.
+
+C’est le **chemin de zone** qui détermine si votre équipe *voit* effectivement l’élément. Un élément de travail dont la zone se situe en dehors de celles configurées pour le tableau de votre équipe est créé et attribué, mais reste invisible. pair passe donc `--area` à chaque création au lieu d’accepter la valeur par défaut du projet (conformément à la décision [pm-adapter-visibility-contract](https://github.com/foomakers/pair/blob/main/.pair/adoption/decision-log/2026-07-31-pm-adapter-visibility-contract.md), un adaptateur à appartenance implicite doit tout de même indiquer le champ qui détermine la vue en lecture).
+
+## Configuration [#configuration]
+
+Ajoutez ces lignes à `.pair/adoption/tech/way-of-working.md` :
+
+```markdown
+- Azure DevOps is adopted for project management.
+  Organization: <org>. Project: <project>.
+  Team: <team>. Area path: <area-path>.
+  See `.pair/knowledge/guidelines/collaboration/project-management-tool/azure-devops-implementation.md` for usage.
+```
+
+`Team` et `Area path` déterminent la valeur passée à `--area` à chaque création d’un élément de travail. Si vous les omettez, les éléments se retrouvent en dehors des chemins de zone configurés pour le tableau de votre équipe. Ils sont créés et attribués, mais n’apparaissent pas dans le tableau que vous consultez au quotidien.
+
+### Prérequis [#prerequisites]
+
+- Une organisation et un projet Azure DevOps (`https://dev.azure.com/<org>/<project>`)
+- Azure CLI (`az`) avec l’extension `azure-devops` installée
+- Une session authentifiée (`az login` ou un jeton d’accès personnel (PAT) via `az devops login`)
+
+```bash
+az extension add --name azure-devops
+az devops configure --defaults organization=https://dev.azure.com/<org> project=<project>
+```
+
+Les assistants IA de pair interviennent sur les éléments de travail via `az boards` et sur les pull requests via `az repos`. Si la CLI est absente ou si la session n’est pas authentifiée, les compétences s’arrêtent et vous indiquent les étapes de configuration. Elles ne procèdent jamais d’elles-mêmes à une installation ou à une connexion.
+
+## Modèle de correspondance [#mapping-model]
+
+pair établit une correspondance entre sa hiérarchie de travail et les types d’éléments de travail d’Azure Boards (le processus Scrum est illustré ici, Agile utilise User Story à la place de PBI) :
+
+```text
+pair                    Azure Boards
+────                    ────────────
+Initiative          →   Epic
+Epic                →   Feature
+User Story          →   Product Backlog Item
+Task                →   Task
+```
+
+### Fonctionnement [#how-it-works]
+
+- Les **initiatives** sont des Epics au niveau Epics du backlog
+- Les **epics** sont des Features, enfants de leur initiative
+- Les **user stories** sont des Product Backlog Items, enfants de leur fonctionnalité
+- Les **tâches** sont des éléments de travail de type Task imbriqués sous la story dans le tableau des tâches du sprint
+- La **hiérarchie** utilise les relations parent-enfant natives (`az boards work-item relation add`)
+- Vous utilisez un processus personnalisé dont les types ont été renommés ? Redéfinissez le tableau de correspondance dans `way-of-working.md`
+
+### Correspondance des états [#state-mapping]
+
+Les états d’Azure Boards correspondent rarement aux états canoniques de pair (`Draft`, `Ready`, `In Progress`, `Review`, `Done`). Déclarez la correspondance une seule fois dans `way-of-working.md` :
+
+```markdown
+## State Mapping
+
+| Board State | Macrostate  |
+| ------------ | ----------- |
+| New          | Draft       |
+| Approved     | Ready       |
+| Committed    | In Progress |
+| In Review    | Review      |
+| Done         | Done        |
+```
+
+Les compétences passent exclusivement par cette table de correspondance pour lire et écrire les états du tableau. Les états supplémentaires peuvent rester sans correspondance, pair les ignore. Les colonnes du tableau n’entrent jamais dans la table de correspondance.
+
+`Removed` (fourni par défaut dans les processus Scrum et Agile) est un exemple d’état délibérément omis de la table. Les cinq macro-états de pair permettent à une compétence de prendre une décision. Un élément retiré ne nécessite aucune intervention d’une compétence, il n’existe donc pas de sixième macro-état auquel l’associer (ce choix est consigné dans [canonical-states.md](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/project-management-tool/canonical-states.md)). Un élément à l’état `Removed` est considéré à la lecture comme sans correspondance et ignoré, ce qui évite de le confondre avec un élément à l’état `Done`. Les requêtes sur le backlog présentées dans ce guide l’excluent également (`AND [System.State] <> 'Removed'`).
+
+L’exemple ci-dessus suppose un processus Scrum auquel un **état** `In Review` a été ajouté au moyen d’un processus hérité, selon l’option (a) de l’exemple 5 de [canonical-states.md](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/project-management-tool/canonical-states.md).
+
+Aucun processus Azure prêt à l’emploi ne propose cet état, et une *colonne* du tableau ne peut pas le remplacer. `System.BoardColumn` sert uniquement à nommer un regroupement visuel au sein d’un état existant, et `az boards work-item update --state` ne peut pas cibler cette colonne.
+
+Si vous préférez ne pas ajouter d’état, suivez l’option (b) et associez `Review` à un état existant tel que `Committed`. Dans tous les cas, associez `Review` uniquement à un état effectivement défini par votre processus. Azure rejette toute tentative d’écriture d’un état que le processus ne définit pas.
+
+### Transitions de statut [#status-transitions]
+
+| Action de pair | Effet dans Azure Boards |
+|------------|--------------------|
+| Affiner une story | État du PBI → « Approved » (associé à Ready) |
+| Commencer l’implémentation d’une story | État du PBI → « Committed » (associé à In Progress) |
+| Créer une PR | PR liée via `--work-items`, PBI → état associé à Review |
+| Fusionner une PR | `--transition-work-items` fait passer le PBI → état associé à Done |
+| Toutes les stories de la fonctionnalité sont terminées | La fonctionnalité parente passe à Done |
+
+**Attribution et liaison.** L’attribution d’une carte au démarrage (`assign-card`) est implémentée uniquement pour GitHub. Sur Azure Boards, elle renvoie un avertissement et l’exécution se poursuit. Attribuez donc vous-même l’élément de travail. Les pull requests Azure Repos ne comportent aucun champ pour la personne responsable. Cette information figure sur l’élément de travail lié. La liaison native repose sur `--work-items`, comme indiqué ci-dessus, et `/pair-capability-publish-pr` la confirme en comparant les identifiants des éléments de travail. Lorsque le code est hébergé sur GitHub, une intégration Azure Boards/GitHub déjà configurée lie une PR dont la description contient `AB#<work-item-id>`. pair signale `native-linked` uniquement si la PR figure parmi les liens de développement de l’élément de travail. Dans le cas contraire, il conserve `Refs:` et signale `fallback`.
+
+### Priorité et champs [#priority-and-fields]
+
+| Fonctionnalité d’Azure Boards | Utilisation par pair |
+|---------------------|-----------|
+| Champ de priorité (1-4) | Correspondance P0/P1/P2 → 1/2/3 |
+| Effort / Story Points | Estimation |
+| Chemin d’itération | Suivi du sprint |
+| Étiquettes | Marqueurs de type d’élément de travail, `blocked` |
+
+## Exemple de première exécution [#first-run-example]
+
+Après avoir configuré `way-of-working.md`, exécutez une compétence de processus :
+
+```bash
+/pair-process-plan-stories #42    # break feature #42 into stories
+```
+
+**Résultat attendu :**
+
+```text
+STORIES CREATED:
+├── PBI 101: As a user, I want to sign up so that I can access the platform
+├── PBI 102: As a user, I want to log in so that I can see my dashboard
+├── PBI 103: As a user, I want to reset my password so that I can recover access
+└── Feature 42: 3 stories created, all in "New"
+```
+
+pair crée des Product Backlog Items en tant qu’enfants de la fonctionnalité, définit leur priorité et les place sur votre tableau.
+
+### Vérification de la configuration [#verifying-the-setup]
+
+1. Ouvrez Boards → Backlogs → Backlog items
+2. Vérifiez que les nouveaux PBI apparaissent dans l’état associé à Draft (« New »)
+3. Chaque PBI doit afficher sa fonctionnalité parente
+4. La priorité et les étiquettes doivent correspondre à la configuration de pair
+
+## Voir aussi [#related]
+
+- [Présentation des outils de gestion de projet](/docs/pm-tools) : choisir le bon outil
+- [Système de fichiers](/docs/pm-tools/filesystem) : solution sans dépendance à un outil de gestion de projet (backlog dans votre dépôt, avec déclaration d’un `code-host` toujours nécessaire)
+- [GitHub Projects](/docs/pm-tools/github-projects) : solution native de GitHub
+- [Linear](/docs/pm-tools/linear) : outil dédié à la gestion de projet

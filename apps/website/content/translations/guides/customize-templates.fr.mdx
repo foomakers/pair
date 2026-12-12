@@ -1,0 +1,37 @@
+---
+title: Personnaliser les modèles
+description: Remplacez un modèle fourni, comme celui des commits ou des PR, par votre propre copie, prioritaire et conservée lors des mises à jour.
+---
+
+**Objectif** : modifier ce que pair écrit pour les commits, les PR, les stories et les autres artefacts sans créer de fork de la base de connaissances.
+
+## Prérequis [#prerequisites]
+
+- Un projet avec pair activé
+
+## Fonctionnement [#how-it-works]
+
+Chaque compétence qui utilise un modèle donne **la priorité à votre copie** en vérifiant simplement l’existence du fichier. Si `.pair/adoption/tech/templates/<name>-template.md` existe, la compétence utilise votre copie intégralement. Sinon, elle utilise celle de la base de connaissances dans `.pair/knowledge/guidelines/collaboration/templates/`. Il n’y a ni fusion partielle ni enregistrement à effectuer. La présence du fichier suffit et `pair-cli update` ne touche jamais à `.pair/adoption/`. Retrouvez les 19 modèles fournis et les compétences qui les lisent dans le [Catalogue des modèles](/docs/reference/templates-catalog).
+
+## Étapes [#steps]
+
+1. **Copiez le modèle**
+   - Dans votre assistant : `mkdir -p .pair/adoption/tech/templates && cp .pair/knowledge/guidelines/collaboration/templates/commit-template.md .pair/adoption/tech/templates/`.
+   - Avec `/pair-assistant` (facultatif, Claude Code) : « Remplace le modèle de PR ».
+2. **Modifiez votre copie**
+   - Dans votre assistant, modifiez le format, par exemple `[JIRA-XXX] type(scope): description` pour les commits. La compétence en tient compte dès sa prochaine exécution, sans redémarrage ni configuration.
+   - Avec `/pair-assistant` (facultatif, Claude Code), l’assistant affiche le diff avant d’écrire les modifications.
+3. **Documentez les changements pour votre équipe (facultatif)**
+   - Dans votre assistant, listez les modèles personnalisés sous le titre `## Templates` dans `way-of-working.md` ou ajoutez une entrée ADL. Cette trace sert uniquement à l’audit et ne permet jamais d’activer ou de désactiver une personnalisation.
+   - Avec `/pair-assistant` (facultatif, Claude Code), cette opération passe par `/pair-capability-record-decision`.
+
+## Vérification [#verify]
+
+- Créez un commit ou une PR avec la compétence correspondante et vérifiez que le nouveau format est utilisé.
+- `ls .pair/adoption/tech/templates/` répertorie exactement les modèles modifiés.
+
+## Voir aussi [#related]
+
+- [Catalogue des modèles](/docs/reference/templates-catalog)
+- [Configuration des contrôles qualité](/docs/reference/quality-gates-configuration) : le catalogue des options à activer, dont la personnalisation des modèles
+- [Paramètres d’adoption](/docs/reference/adoption-settings#package-local-adoption-and-templates)

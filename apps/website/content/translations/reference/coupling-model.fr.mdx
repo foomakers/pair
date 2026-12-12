@@ -1,0 +1,46 @@
+---
+title: Modèle de couplage
+description: Le modèle de couplage tridimensionnel qui sous-tend la dimension d’équilibre du couplage de la matrice de classification, la force d’intégration, la distance sociotechnique, la volatilité et la règle d’équilibre.
+---
+
+Le couplage n’est pas un défaut à réduire à zéro : un système sans couplage ne fait rien. En ingénierie, la question n’est jamais « Y a-t-il du couplage ? », mais « Ce couplage est-il **équilibré** ? ». Ce modèle y répond selon trois dimensions, à chaque niveau d’abstraction. Il fournit les critères de la compétence `/pair-capability-assess-coupling` et fait partie des documents de référence consultés par `/pair-capability-assess-architecture`. Source : [`coupling-balance.md`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/architecture/design-patterns/coupling-balance.md).
+
+> Cette page donne des repères. Les niveaux de notation, les conditions qui déterminent la gravité et les correspondances avec les patrons DDD figurent dans le guide en lien ci-dessus, qui fait seul autorité. Aucun de ces éléments n’est repris ici.
+
+## Trois dimensions, toutes indispensables [#three-dimensions-all-three-required]
+
+| Dimension | Question posée | Moyen de rééquilibrage |
+| --- | --- | --- |
+| **Force d’intégration** | Que doit savoir chaque partie de l’autre : ses mécanismes internes privés, un comportement commun, un modèle commun ou seulement un contrat publié ? | Introduire un contrat réduit la force sans rien déplacer |
+| **Distance sociotechnique** | Quel est le coût d’une modification *conjointe* des deux parties, compte tenu de la structure du code, des frontières entre équipes et de l’environnement d’exécution ? | Regrouper les éléments réduit la distance, les décomposer l’augmente |
+| **Volatilité** | Quelle est la probabilité que le comportement faisant l’objet du couplage change réellement, à en juger par le domaine métier et non par l’historique des commits ? | Ce n’est pas un levier d’action : elle agit comme un multiplicateur sur les deux autres dimensions |
+
+Un verdict fondé sur moins de trois dimensions ne constitue pas un verdict sur le couplage : le modèle le rejette comme une conjecture fondée sur la seule structure.
+
+## La règle d’équilibre [#the-balance-rule]
+
+La force et la distance doivent évoluer en sens **opposés**. Les deux configurations saines en découlent : une force élevée associée à une faible distance (les éléments étroitement liés restent proches), ou une faible force associée à une distance élevée (les éléments peu liés restent éloignés).
+
+Les deux déséquilibres correspondent aux modes de défaillance suivants :
+
+- **Force élevée + distance élevée** : c’est le cas pathologique. Des composants fortement couplés qu’il est coûteux de modifier ensemble entraînent des changements en cascade coûteux : chaque modification se propage au-delà de la frontière censée en contenir les effets.
+- **Force faible + distance faible** : la cohésion est faible. Des éléments qui n’ont guère de rapport entre eux sont entassés dans une même unité, qui n’a donc pas de raison d’être et évolue pour des motifs sans lien entre eux.
+
+**La volatilité détermine l’importance des enjeux.** Un déséquilibre dans une relation stable est tolérable : on en paiera rarement le prix, si bien que le rééquilibrage risque de coûter plus cher que les économies qu’il permettrait de réaliser. Le modèle donne l’alerte lorsque ce même déséquilibre se trouve là où les changements interviennent effectivement. Une faible volatilité neutralise un déséquilibre, tandis qu’une forte volatilité l’accentue. La gravité dépend donc du déséquilibre *et* de la volatilité, jamais de la seule structure. En cas de faible volatilité, le déséquilibre est consigné comme dette architecturale sans bloquer la fusion.
+
+Le principe directeur est que **mieux vaut signaler quelques problèmes critiques que de nombreux problèmes mineurs** : un rapport qui signale tout ne signale rien.
+
+## Utilisation du verdict [#where-the-verdict-lands]
+
+`/pair-capability-assess-coupling` applique le modèle selon deux modes :
+
+- **`$scope: diff`** : le verdict porte sur les intégrations touchées par une modification et alimente la **dimension d’équilibre du couplage** de la matrice de classification (voir [Modèle de qualité](/docs/reference/quality-model)). Comme toute autre dimension, elle peut uniquement relever le niveau de risque, jamais abaisser un niveau déjà relevé.
+- **`$scope: full`** : l’audit de l’ensemble de la base de code produit un classement des problèmes par ordre de priorité et transmet les déséquilibres qu’il vaut la peine de corriger au processus de gestion de la dette technique.
+
+L’équilibre du couplage est calculé dans le cadre de la classification. Il ne se traduit par une étiquette distincte que si le projet choisit de le rendre visible. `risk:*` est la seule famille d’étiquettes activée par défaut.
+
+## Voir aussi [#related]
+
+- [Modèle de qualité](/docs/reference/quality-model) : comment la dimension d’équilibre du couplage s’articule avec les autres dimensions de classification, les niveaux et les étiquettes
+- [Catalogue des compétences](/docs/reference/skills-catalog) : commandes `assess-coupling` et `assess-architecture` et leur composition
+- [Catalogue des recommandations et des guides pratiques](/docs/reference/guidelines-catalog) : la catégorie Patrons de conception à laquelle appartient ce modèle

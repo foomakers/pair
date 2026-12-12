@@ -1,0 +1,307 @@
+---
+title: Scrivere skill
+description: Come creare Agent Skills per pair, dalla struttura delle directory e di SKILL.md alla composizione, allo standard di efficacia e ai test.
+---
+
+Le Agent Skills sono istruzioni strutturate che gli assistenti IA per la programmazione individuano ed eseguono. Seguono lo standard aperto [Agent Skills](https://agentskills.io), supportato da Claude Code, Cursor, VS Code Copilot e OpenAI Codex.
+
+Questa guida si divide in due parti. La prima illustra il **funzionamento** di una skill di pair (struttura, elementi e composizione), la seconda lo **standard di efficacia**, ossia ciò che rende affidabile l’attivazione e prevedibile l’esecuzione di una skill. I risultati possono variare, ma l’obiettivo è che l’agente segua gli stessi passaggi a ogni invocazione. Tutto lo standard descritto di seguito mira a garantire questa ripetibilità.
+
+## Tipi di skill [#skill-types]
+
+| Tipo | Numero | Scopo |
+|------|-------|---------|
+| **Processo** | 11 | Gestiscono le fasi del ciclo di vita coordinando le skill di capacità (ad es. `/pair-process-implement`, `/pair-process-review`) |
+| **Capacità** | 37 | Unità atomiche che eseguono una singola operazione mirata (ad es. `/pair-capability-verify-quality`, `/pair-capability-record-decision`) |
+| **Workflow** | 3 | Eseguono o supportano workflow YAML (ad es. `/pair-workflow-run`, le fasi di `fix-tdd`) |
+| **Passo successivo** | 1 | `/pair-next` consiglia la prossima azione |
+
+Le skill di processo **combinano** le skill di capacità. Puoi invocare le skill di capacità anche singolarmente.
+
+## Struttura delle directory [#directory-structure]
+
+Le skill si trovano nel dataset della Knowledge Base e durante l’installazione vengono distribuite nelle directory degli strumenti IA:
+
+```text
+packages/knowledge-hub/dataset/
+├── .skills/
+│   ├── process/<name>/SKILL.md      # plus <name>.eval.yaml (never shipped)
+│   ├── capability/<name>/SKILL.md
+│   ├── workflow/<name>/SKILL.md
+│   └── next/SKILL.md
+└── .pair/knowledge/skills-guide.md  # Full skill catalog
+
+# After pair-cli install, skills are distributed to:
+.claude/skills/
+├── pair-process-implement/
+│   └── SKILL.md
+├── pair-capability-verify-quality/
+│   └── SKILL.md
+└── ...
+```
+
+Ogni skill ha una propria directory denominata `<type>-<name>` (ad es. `pair-process-implement`, `pair-capability-record-decision`).
+
+## Struttura di SKILL.md [#skillmd-anatomy]
+
+Ogni skill consiste in un unico file `SKILL.md` con frontmatter YAML e contenuto Markdown:
+
+```markdown
+---
+name: pair-capability-example
+description: "Brief description of what this skill does."
+---
+
+# /pair-capability-example - Descriptive Title
+
+One-line summary of the skill's purpose.
+
+## Composed Skills
+
+| Skill | Type | Required |
+|-------|------|----------|
+| `/pair-capability-other` | Capability | Yes - when invoked |
+
+## Arguments
+
+| Argument | Required | Description |
+|----------|----------|-------------|
+| `$scope` | Yes | The scope to operate on |
+
+## Algorithm
+
+### Step 1: First Step
+
+1. **Check**: Is the precondition met?
+2. **Skip**: If yes, move to Step 2.
+3. **Act**: Perform the action.
+4. **Verify**: Confirm the result.
+
+### Step 2: Second Step
+...
+
+## Output Format
+
+Description of what the skill outputs.
+
+## HALT Conditions
+
+When the skill stops and why.
+
+## Idempotent Re-invocation
+
+How re-running the skill behaves safely.
+
+## Graceful Degradation
+
+What happens when dependencies are missing.
+```
+
+### Campi del frontmatter [#frontmatter-fields]
+
+| Campo | Obbligatorio | Descrizione |
+|-------|----------|-------------|
+| `name` | Sì | Identificatore della skill, coincide con il nome della directory |
+| `description` | Sì | Descrizione incentrata sulle condizioni di attivazione (gli strumenti IA la usano per individuare la skill, vedi [Descrizione = attivazione](#1-description--trigger)) |
+
+Il frontmatter è soggetto a [vincoli](#8-constraints) inderogabili sulle dimensioni e sulla portabilità.
+
+## Modello di composizione [#composition-model]
+
+Le skill di processo coordinano le skill di capacità tramite una relazione di **composizione**:
+
+```text
+/pair-process-implement
+├── composes /pair-capability-verify-quality (required)
+├── composes /pair-capability-record-decision (required)
+├── composes /pair-capability-assess-stack (optional)
+└── composes /pair-capability-verify-adoption (optional)
+```
+
+Usa il [contratto del provider](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#provider-contract) per dichiarare input, output, compatibilità e comportamento della chiamata in assenza del provider. La skill padre fornisce argomenti come `$scope` e `$type`.
+
+Consulta la [configurazione dei provider di capacità](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#capability-provider-configuration) per le personalizzazioni dell’accoppiamento in fase di revisione, le dichiarazioni dei provider installati e la precedenza delle associazioni. Un workflow seleziona una mappa riutilizzabile con `with.provider`. Ogni associazione può dichiarare `requestPrompt` e `resultPrompt` per adattare la richiesta e il risultato a una skill installata. Pair convalida il risultato rispetto al contratto dello slot.
+
+## Convenzioni per gli algoritmi [#algorithm-conventions]
+
+Le skill seguono sempre lo stesso schema per ogni passaggio:
+
+1. **Controlla** la precondizione.
+2. **Salta** al passaggio successivo se la condizione è già soddisfatta.
+3. **Agisci** eseguendo l’azione prevista.
+4. **Verifica** il risultato prima di procedere.
+
+Questo schema garantisce l’**idempotenza**. Quando riesegui una skill, i passaggi già completati vengono saltati.
+
+### Condizioni di arresto HALT [#halt-conditions]
+
+Le skill definiscono condizioni HALT esplicite, ossia situazioni in cui la skill si ferma e attende indicazioni dallo sviluppatore per evitare di procedere con informazioni incomplete.
+
+## Skill di configurazione in modalità guidata o rapida [#setup-skills-guided-vs-quick]
+
+Ogni skill o comando CLI che raccoglie dati per creare o configurare qualcosa (metadati di un pacchetto, una decisione di adozione, la struttura iniziale di un progetto) offre le stesse due modalità. Quella **guidata** richiede un valore alla volta, proponendo per ciascuno un valore predefinito ragionevole. Quella **rapida** accetta in un’unica operazione i valori predefiniti appropriati secondo la KB ed è pensata per CI, script e utenti esperti.
+
+Ogni skill o comando che adotta la convenzione dichiara la propria modalità predefinita. Una skill di configurazione rivolta alle persone tende a preferire quella guidata, un comando CLI pensato per gli script quella rapida. Un’indicazione esplicita seleziona l’altra modalità. La modalità guidata richiede sempre un TTY. In un ambiente non interattivo è impossibile eseguirla, quindi il comando segnala chiaramente l’errore o passa alla modalità rapida senza mai restare in attesa.
+
+I due esempi già disponibili hanno impostazioni predefinite opposte. `pair-cli package` usa la modalità rapida e permette di scegliere quella guidata con `--interactive`, mentre la famiglia `assess-*` usa la modalità guidata (percorso C) e passa a quella rapida specificando `$choice`.
+
+Entrambe le modalità leggono gli **stessi valori predefiniti**, determinati secondo un unico ordine di precedenza (`explicit argument/flag > project state > saved/inferred preferences > hardcoded`). La modalità stabilisce solo se chiedere conferma per ciascun valore o usarlo così com’è. Nel comando `pair-cli package` questo meccanismo combina il flag `--interactive` e la sequenza di risoluzione di `resolveDefaults()` (eseguita in entrambe le modalità). Nella famiglia `assess-*` la sequenza prevede il percorso A con valore esplicito per la modalità rapida e il percorso C per quella guidata.
+
+Adotta direttamente questa convenzione senza riprogettare le due modalità. Trovi il funzionamento completo, gli esempi esistenti e i casi limite nella guida di riferimento della KB `.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/guided-quick-setup.md`.
+
+## Lo standard di efficacia [#the-effectiveness-standard]
+
+Rispettare la struttura descritta sopra rende una skill *valida*, ma non ne garantisce l’*efficacia*. Questo standard, documentato in ADR-010, definisce i requisiti per scrivere ogni nuova skill e funge da checklist per la revisione di ogni modifica. Ogni principio si conclude con una **Verifica** che puoi eseguire sul solo testo della skill.
+
+### 1. Descrizione = attivazione [#1-description--trigger]
+
+Il campo `description` del frontmatter ha due funzioni. Identifica lo scopo della skill ed elenca i **rami di attivazione**, ossia le diverse situazioni in cui l’agente dovrebbe caricarla. Segui queste regole:
+
+- **Una sola condizione di attivazione per ramo.** Due frasi che descrivono la stessa situazione con parole diverse individuano comunque un solo ramo. «Valuta lo stack tecnologico … da usare quando scegli le tecnologie» esprime due volte la stessa condizione. Unisci le due frasi in una sola che descriva il ramo effettivo.
+- **Indica come vengono richiamate le capacità usate nella composizione.** Per una capacità attivata soprattutto da altre skill tramite composizione, sostituisci l’elenco dei prompt di attivazione con una breve indicazione («Usata da `/pair-process-refine-story` e `/pair-process-plan-tasks`. Invocala direttamente quando …»).
+- **Lascia i dettagli operativi nel corpo.** I dettagli dell’algoritmo, la struttura dei passaggi e il formato dell’output vanno sotto il frontmatter. In ogni sessione la descrizione viene ricaricata a ogni turno e il costo in token si accumula. È quindi la parte del file da ridurre con maggior rigore.
+
+**Verifica.** Associa ogni frase della descrizione a un ramo di attivazione distinto. Unisci le frasi che corrispondono allo stesso ramo. Sposta nel corpo ogni frase utile solo *dopo* il caricamento della skill.
+
+### 2. Gerarchia delle informazioni [#2-information-hierarchy]
+
+I contenuti di una skill si distribuiscono su più livelli in base a quanto presto vengono usati dopo l’invocazione:
+
+1. **Passaggi**. La sequenza di azioni scritta direttamente in `SKILL.md` occupa il primo livello. L’agente la legge per prima e la esegue subito.
+2. **Riferimenti interni**. Definizioni, regole e tabelle restano in `SKILL.md` e vengono consultate solo quando un passaggio lo richiede.
+3. **Riferimenti caricati su richiesta**. Un file `.md` nella stessa directory viene incluso tramite un **rimando contestuale**. È la formulazione del rimando a determinare se il file verrà effettivamente caricato. La destinazione indicata è irrilevante a questo fine.
+
+La **divulgazione progressiva** delle informazioni (spostare il materiale di riferimento in un file nella stessa directory) mantiene leggibile il primo livello. Quando i riferimenti si accumulano intorno ai passaggi, diventa incerto che l’agente li legga e li segua ogni volta. Per decidere cosa spostare, considera le **diramazioni**, ossia quanti percorsi raggiungono davvero il materiale. Mantieni nel testo ciò che serve a ogni esecuzione. Quando solo una parte delle esecuzioni raggiunge un contenuto, è il momento di usare un rimando. Se il rimando non porta l’agente a consultare materiale indispensabile, prova prima a riformularlo. È una correzione locale e poco costosa. Riporta il contenuto nel file principale solo se ripetute riformulazioni non bastano a renderne affidabile il caricamento.
+
+**Verifica.** Per ogni blocco chiediti «Serve prima di agire a ogni esecuzione?». Se sì, tienilo insieme ai passaggi. Se serve su richiesta, inseriscilo tra i riferimenti interni. Se serve solo ad alcuni rami, spostalo in un file nella stessa directory e usa un rimando preciso.
+
+### 3. Criteri di completamento [#3-completion-criteria]
+
+La fase **Verifica** di ogni passaggio deve avere due proprietà. Innanzitutto deve essere *verificabile*. Lo stato attuale deve mostrare chiaramente se il passaggio è stato eseguito o meno, senza margini di interpretazione.
+
+In secondo luogo, dove la completezza conta davvero, deve essere *esaustiva*. Scrivi «A ogni criterio di accettazione è associata un’attività» ed evita formule vaghe come «La copertura sembra ragionevole».
+
+Un criterio come «coerenza interna» o «linee guida caricate» viene soddisfatto quasi automaticamente. Si rischia così un **completamento prematuro**, in cui il passaggio viene contrassegnato come concluso perché chiuderlo è diventato l’obiettivo, anche se il lavoro sottostante è ancora da svolgere.
+
+Quando il giudizio spetta a una persona, prevedi esplicitamente un punto di approvazione. Evita di presentare un’autovalutazione soggettiva dell’agente come una verifica.
+
+**Verifica.** Per ogni fase di verifica chiediti «Due esecutori potrebbero dissentire sul fatto che il criterio sia soddisfatto?». Se sì, riscrivilo come condizione osservabile o richiesta esplicita di approvazione.
+
+### 4. Eliminare il superfluo con metodo [#4-pruning-discipline]
+
+Quattro controlli mantengono snella una skill. Eseguili a ogni modifica, così da eliminare il superfluo con regolarità senza ricorrere a revisioni periodiche dedicate:
+
+- **Un’unica fonte per ogni concetto**. Scegli un solo riferimento autorevole per ciascun concetto e rimanda a quello da ogni altro punto. Così per cambiare il comportamento basta intervenire in un unico posto. Una convenzione condivisa da molte skill va in un solo documento della KB. Ogni skill riporta solo le proprie differenze. Anche due copie aggiornate sono un errore, perché alla modifica successiva divergeranno.
+- **Pertinenza**, riga per riga. Se eliminassi questa riga, la skill perderebbe qualcosa da cui dipende davvero?
+- **Effetto**, frase per frase. Togli la frase e chiediti se il comportamento del modello cambierebbe in qualche modo. Se resta invariato, la frase è inutile. Eliminala per intero. Riformularla lascerebbe solo una frase inutile più breve.
+- **Accumulo**. Una skill tende solo a crescere, perché aggiungere una regola sembra poco rischioso, mentre eliminarne una vecchia fa temere di creare problemi a qualcuno. Nessuno pianifica una revisione per eliminare ciò che non è più vero, quindi la pulizia non avviene spontaneamente. Integra la rimozione nella modifica in corso senza rimandarla a un intervento futuro.
+
+**Verifica.** Controlla la pertinenza e l’effetto in ogni sezione che tocchi e cerca nell’intera raccolta il concetto che stai per aggiungere. Se esiste già, inserisci un rimando senza ripeterlo.
+
+### 5. Parole guida [#5-leading-words]
+
+Grazie al preaddestramento, il modello associa già a certe parole (*idempotent*, *scope*, *gate*, *halt*, *delta*) un comportamento ben definito. Chiamiamole **parole guida**. Una sola può sostituire un’intera spiegazione, perché il modello sa già cosa significa *halt* senza che la frase debba esplicitarlo. La posizione della parola determina quale comportamento rende stabile. In un passaggio rende uniforme l’azione dell’agente a ogni esecuzione. Nella descrizione rende coerente l’invocazione stessa, soprattutto quando la parola compare anche nei prompt dell’utente e nella documentazione del progetto.
+
+**Verifica.** Cerca nel file tutte le frasi che descrivono la stessa qualità. Verifica se puoi sostituirle con una sola parola guida ricorrente o se c’è un motivo per cui nessuna parola già appresa la esprime. Ad esempio, «sii scrupoloso» non cambia il comportamento predefinito del modello. È quindi inutile e va sostituito con un termine più preciso, senza aggiungere altre spiegazioni.
+
+### 6. Formulazione positiva [#6-positive-phrasing]
+
+Indica il comportamento desiderato. Descrivere il comportamento indesiderato lo mette proprio sulla pagina che l’agente leggerà subito dopo. In «non saltare mai la fase di verifica», *saltare la fase di verifica* resta l’ultima espressione visibile e compete con l’istruzione che dovrebbe impedirlo. Ricorri a un divieto solo quando nessuna formulazione positiva offre la stessa protezione (un vincolo davvero inderogabile). Anche in quel caso affiancagli l’obiettivo positivo per dare all’agente un altro riferimento.
+
+**Verifica.** Per ogni «mai» o «non», prova una formulazione positiva (ad es. sostituisci «non eseguire mai il merge senza un esito positivo del controllo qualità» con «esegui il merge solo quando il controllo qualità dà esito positivo»). Mantieni la negazione solo se la riscrittura fa perdere la protezione e verifica che accanto compaia l’obiettivo positivo.
+
+### 7. Raggruppamento dei contenuti [#7-co-location]
+
+Riunisci la definizione, le regole e le eccezioni di un concetto sotto il titolo del passaggio a cui si applicano, evitando di lasciarle dove sono state scritte inizialmente. Se una regola essenziale è nascosta in una sezione Note a centinaia di righe dal passaggio che disciplina, l’agente potrebbe notarla in un’esecuzione e ignorarla nella successiva. La dispersione dei contenuti è distinta dalla duplicazione. La duplicazione ripete lo stesso concetto in due punti. La dispersione lo esprime una sola volta, ma in frammenti sparsi per il documento. Nessuna singola lettura di una sezione offre il quadro completo.
+
+**Verifica.** Cerca nella skill ogni concetto essenziale. Se le sue regole compaiono sotto più titoli (esclusi i rimandi contestuali), riuniscile sotto il titolo dedicato al concetto.
+
+### 8. Vincoli [#8-constraints]
+
+Ai principi si aggiungono requisiti tecnici inderogabili:
+
+- **Limiti di dimensione**. La specifica limita separatamente `name` a 64 caratteri e `description` a 1024 caratteri. Pair impone il limite più severo di 1024 caratteri complessivi.
+- **Portabilità**. La specifica [agentskills.io](https://agentskills.io) prevede al primo livello del frontmatter i campi obbligatori `name` e `description` e quelli facoltativi `license`, `compatibility`, `metadata` e `allowed-tools`. Nell’esempio della specifica le chiavi `version` e `author` si trovano *sotto* `metadata:`. Le skill di Pair mantengono invece `version` e `author` al primo livello. È un’**estensione di Pair** ammessa oltre ai campi facoltativi della specifica per tracciare la provenienza (chi ha creato la skill o ne ha incrementato per ultimo la versione). Resteranno lì finché una futura revisione della raccolta di skill valuterà se spostarle sotto `metadata:`. I campi specifici di un assistente (ad es. `disable-model-invocation`) restano comunque esclusi dal dataset. Una skill deve installarsi nello stesso modo su Claude Code, Cursor, VS Code Copilot e Codex.
+- **Sincronizzazione della copia installata**. La copia nel dataset (`packages/knowledge-hub/dataset/.skills/`) e quella installata (`.claude/skills/`) devono sempre cambiare nello stesso commit. Modifica il dataset, poi esegui `pnpm mirrors:regenerate`.
+- **Gli incrementi di `version` riflettono i cambiamenti osservabili del comportamento**. Incrementa la versione minor (`0.5.0 → 0.6.0`) quando la skill introduce o modifica qualcosa che chi la invoca può osservare, come un nuovo argomento, una nuova modalità o profondità di esecuzione, l’aggiunta o rimozione di una fase o la modifica di una condizione HALT. Incrementa la patch (`0.6.0 → 0.6.1`) per una correzione alla formulazione dell’algoritmo che ne mantiene invariato il comportamento. **Nessun incremento** per modifiche limitate a prosa, formattazione, link o documentazione. Per questo una revisione della chiarezza di più skill lascia invariate le versioni. Il valore è identico in entrambe le copie. La trasformazione che genera la copia installata riscrive `name` e `description`, mai `version`.
+
+**Verifica.** Conta i caratteri di `name` e `description` e confronta il totale con il limite complessivo. Confronta i campi del frontmatter con l’elenco dei campi di primo livello della specifica, compresa l’estensione ammessa `version`/`author`. Ogni altro campo viola la portabilità. Verifica che il commit modifichi entrambe le copie. Se il diff aggiunge un argomento, una modalità o una fase, verifica che `version` sia aumentata.
+
+### 9. Valutazione [#9-evaluation]
+
+Riscrivere una descrizione significa formulare un’ipotesi. La valutazione è l’esperimento. Per ogni famiglia di skill mantieni un insieme di prompt che **devono o non devono attivare** la skill. Includi sia prompt che devono caricarla sia casi molto simili che devono evitarne il caricamento. Esegui i test in sessioni nuove. L’attivazione si valuta a freddo, quindi la cronologia della conversazione invalida il risultato. Quando riscrivi una descrizione, esegui i test sia sulla vecchia sia sulla nuova versione e registra i risultati prima e dopo. In caso di regressione, annulla la riscrittura e continua a lavorare sulla descrizione lasciando invariata la valutazione.
+
+**Verifica.** Per ogni descrizione riscritta sono registrati i risultati prima e dopo la modifica. Ogni famiglia di skill ha prompt per entrambi i lati della soglia di attivazione.
+
+## Checklist di revisione [#review-checklist]
+
+Usa questa lista, con una riga per principio, quando scrivi o rivedi qualsiasi modifica a una skill:
+
+- [ ] Ogni frase della descrizione corrisponde a un ramo di attivazione distinto (o indica brevemente come viene richiamata una capacità composta). La descrizione non contiene dettagli propri del corpo
+- [ ] I passaggi vengono per primi. I riferimenti interni servono alla maggior parte delle esecuzioni. Un rimando preciso consente di caricare il materiale specifico di ciascun ramo
+- [ ] Ogni fase di verifica esclude valutazioni soggettive ed è esaustiva dove conta la completezza
+- [ ] Nessun concetto è duplicato nella stessa skill o tra skill. Ogni riga modificata è pertinente e ogni frase ha un effetto
+- [ ] Le parole guida identificano i concetti ricorrenti senza ripetere le spiegazioni
+- [ ] I divieti esprimono solo vincoli inderogabili e ciascuno è affiancato dall’obiettivo positivo
+- [ ] Le regole di ogni concetto sono riunite sotto un unico titolo, accanto al passaggio che disciplinano
+- [ ] `name` ≤ 64 / `description` ≤ 1024 caratteri separatamente (specifica) e insieme ≤ 1024 (limite più severo di Pair). Il frontmatter contiene solo i campi della specifica e l’estensione ammessa `version`/`author` (nessun campo specifico di un assistente). Dataset e copia installata sono nello stesso commit
+- [ ] `version` è aumentata se e solo se è cambiato il comportamento osservabile (nuovo argomento, modalità o fase → minor, sola formulazione → nessun incremento) ed è identica nelle due copie
+- [ ] Le descrizioni riscritte sono corredate dai risultati dei test di attivazione prima e dopo la modifica
+
+## Scrivere una nuova skill [#writing-a-new-skill]
+
+### 1. Scegli il tipo di skill [#1-choose-the-skill-type]
+
+- **Processo** se coordina più passaggi nel ciclo di vita dello sviluppo.
+- **Capacità** se esegue una singola operazione mirata.
+
+### 2. Crea la directory [#2-create-the-directory]
+
+```bash
+# In the KB dataset
+mkdir -p packages/knowledge-hub/dataset/.skills/<process|capability|workflow>/<skill-name>/
+```
+
+### 3. Scrivi il file SKILL.md [#3-write-the-skillmd]
+
+Segui la struttura descritta sopra e verifica che la bozza rispetti lo [standard di efficacia](#the-effectiveness-standard). Principi fondamentali:
+
+- **Scrivi istruzioni esplicite**. Gli agenti IA le seguono alla lettera. L’ambiguità porta a comportamenti errati.
+- **Usa lo schema Controlla/Salta/Agisci/Verifica** per garantire l’idempotenza.
+- **Definisci le condizioni HALT**. È preferibile fermarsi e chiedere chiarimenti piuttosto che procedere in modo errato.
+- **Documenta la composizione**. Elenca tutte le skill utilizzate indicando se sono obbligatorie o facoltative.
+- **Prevedi il funzionamento con capacità ridotte**. Specifica cosa accade quando mancano dipendenze facoltative.
+- **Completa la checklist di revisione**. Spunta tutte le caselle sopra prima di aprire la PR.
+
+### 4. Aggiorna la guida alle skill [#4-update-the-skills-guide]
+
+Aggiungi la skill in `packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md` nella sezione appropriata (Processo o Capacità).
+
+### 5. Testa la skill [#5-test-the-skill]
+
+1. Installa la KB in locale eseguendo `pnpm mirrors:regenerate` (in questo repository) o `pair-cli install`.
+2. Valuta l’attivazione in sessioni nuove con prompt che devono attivare la skill e altri che non devono attivarla (vedi [Valutazione](#9-evaluation)).
+3. Aggiungi o aggiorna il test comportamentale `<skill-name>.eval.yaml` nella cartella della skill. `pnpm evals --skill <name>` lo esegue con un modello reale. `pnpm evals --validate-only` verifica la suite senza modello (è il comando eseguito dal controllo qualità). I test di valutazione sono esclusi dalla distribuzione ([ADR-041](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-041-skill-evals-colocated-and-excluded-from-distribution.md)).
+4. Invoca la skill con il comando slash (ad es. `/pair-capability-example`).
+5. Verifica che la skill segua correttamente il proprio algoritmo.
+6. Testa l’idempotenza invocando di nuovo la skill e verificando che salti i passaggi completati.
+7. Testa il funzionamento con capacità ridotte rimuovendo le skill facoltative usate nella composizione e verificando gli avvisi emessi.
+
+## Convenzioni di denominazione [#naming-conventions]
+
+| Convenzione | Esempio |
+|-----------|---------|
+| Skill di processo | `pair-process-<name>` (ad es. `pair-process-implement`) |
+| Skill di capacità | `pair-capability-<name>` (ad es. `pair-capability-verify-quality`) |
+| Skill di verifica | `pair-capability-verify-<aspect>`, esito positivo o negativo della verifica di conformità (ad es. `pair-capability-verify-quality`) |
+| Skill di valutazione | `pair-capability-assess-<topic>`, valutano le opzioni e propongono una scelta di adozione (ad es. `pair-capability-assess-stack`) |
+| Skill di analisi | `pair-capability-analyze-<topic>`, si limitano ad analizzare e riferire senza mai bloccare (ad es. `pair-capability-analyze-debt`) |
+
+Mantieni distinti i tre verbi senza attribuire allo stesso verbo significati diversi tra i rami. **`verify-*`** = verificare la conformità con esito positivo o negativo. **`assess-*`** = valutare le opzioni e PROPORRE una decisione di adozione. **`analyze-*`** = limitarsi ad analizzare e RIFERIRE (nessuna decisione, nessun blocco). Convenzione documentata nell’ADL `2026-07-13-skill-naming-verb-taxonomy.md`.
+
+## Risorse [#resources]
+
+- [Specifica Agent Skills](https://agentskills.io), lo standard aperto con i campi del frontmatter e i limiti di dimensione.
+- [`writing-great-skills`](https://github.com/mattpocock/skills), il modello di riferimento alla base dello standard di efficacia (prevedibilità, gerarchia delle informazioni, parole guida, eliminazione del superfluo).
+- [Catalogo delle skill](/docs/reference/skills-catalog), elenco completo delle 52 skill di pair.
+- [Il concetto di skill](/docs/concepts/skills), il ruolo delle skill nell’ecosistema di pair.

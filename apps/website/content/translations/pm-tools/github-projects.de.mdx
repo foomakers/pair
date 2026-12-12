@@ -1,0 +1,140 @@
+---
+title: GitHub Projects
+description: So konfigurierst du pair für die Verwaltung von Arbeitselementen mit GitHub Projects, einschließlich Einrichtung, Zuordnungsmodell und Schritt-für-Schritt-Anleitung für den ersten Durchlauf.
+---
+
+## Warum diese Seite keine `code-host`-Zeile enthält [#why-this-page-has-no-code-host-line]
+
+GitHub Projects ist das Tool, mit dem pair groß geworden ist. Das zeigt sich in der folgenden Konfiguration, die keinerlei Angaben dazu enthält, wo dein Code liegt. Das Board, die Issues, das Repository, die Branches, die Pull Requests und die Reviews gehören alle zum selben Produkt. Daher nutzt pair für beide Teile seiner Arbeit (eine Story auf dem Board zu verschieben und den PR zu öffnen, der sie abschließt) ein einziges Tool und dieselben Zugangsdaten.
+
+Genau diese Übereinstimmung hat eine Zeit lang verdeckt, dass pair PM-Tool und Code-Host gleichsetzte. Auf GitHub gibt es für beide Aufgaben dieselbe Antwort, sodass nie etwas gegen diese Annahme sprach (die [Übersicht über PM-Tools](/docs/pm-tools) erzählt die ganze Geschichte, und [ADR-018](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-018-code-host-optional-wow-override.md) dokumentiert die Entscheidung). Für diese Seite ist die daraus hervorgegangene Standardeinstellung entscheidend. `code-host` ist **optional**, und **wenn die Angabe fehlt, ist das PM-Tool zugleich der Code-Host**. Die Routing-Regel findest du unter [Code-Host und PM-Tool im Vergleich](/docs/concepts/code-host).
+
+Dass du in der folgenden Konfiguration keine `code-host`-Zeile findest, ist also eine bewusste Entscheidung. Ein Projekt mit GitHub Projects kommt ohne zusätzliche Konfiguration aus und verhält sich heute genauso wie vor der Trennung.
+
+Bevor du etwas konfigurierst, solltest du noch eines wissen. **Ein Issue und ein Board-Eintrag sind auf GitHub zwei verschiedene Objekte**.
+
+Das Hinzufügen eines Issues zu einem Projekt erfordert einen eigenen API-Aufruf. Ein Issue, das offen und zugewiesen ist und bei dem alle Prüfungen grün sind, das aber nie zum Board hinzugefügt wurde, bleibt in der nach zuständiger Person gefilterten Ansicht unsichtbar, die dein Team tatsächlich nutzt. Genau das ist hier bei echten Issues passiert, und keine Prüfinstanz hat es erkannt.
+
+GitHub ist daher der einzige Adapter mit *expliziter* Board-Zugehörigkeit. pair fügt den Eintrag zum Board hinzu, bestätigt durch erneutes Auslesen, dass er dort angekommen ist, und schreibt erst dann das Statusfeld. Grundlage dafür ist das Entscheidungsprotokoll [pm-adapter-visibility-contract](https://github.com/foomakers/pair/blob/main/.pair/adoption/decision-log/2026-07-31-pm-adapter-visibility-contract.md). Der darin festgelegte Vertrag schreibt diese Reihenfolge für Adapter mit expliziter Board-Zugehörigkeit vor (GitHub ist derjenige, der sie benötigt). Damit muss sich nicht mehr jeder Skill einzeln an diese Regel halten.
+
+Deshalb benötigst du für die folgende Einrichtung neben einem Repository auch ein Projektboard.
+
+## Konfiguration [#configuration]
+
+Füge die folgenden Zeilen zu `.pair/adoption/tech/way-of-working.md` hinzu:
+
+```markdown
+- GitHub Projects is adopted for project management, using Kanban as the workflow methodology.
+  The project is <your-project-name> under the GitHub organization <your-org>.
+  See `.pair/knowledge/guidelines/collaboration/project-management-tool/README.md` for usage.
+  Use #github MCP to access GitHub Projects, boards, and issues.
+```
+
+### Voraussetzungen [#prerequisites]
+
+- GitHub-Konto mit Zugriff auf das Repository
+- Für deinen KI-Assistenten konfigurierter GitHub MCP Server (ermöglicht den API-Zugriff auf GitHub Projects)
+- Ein für dein Repository erstelltes GitHub-Projects-Board
+
+### API-Zugriff über MCP mit der gh CLI als Ausweichlösung [#api-access-mcp--gh-cli-fallback]
+
+pair nutzt für die Interaktion mit GitHub Projects in erster Linie den **GitHub MCP Server**. MCP bietet strukturierte Tool-Aufrufe für folgende Aufgaben:
+
+- Erstellen und Aktualisieren von Issues aus Prozess-Skills heraus
+- Verwalten von Statusübergängen auf dem Projektboard über GraphQL
+- Abfragen des Issue-Status für Empfehlungen von `/pair-next`
+
+Wenn der MCP-Server nicht verfügbar ist (z. B. in CI-Umgebungen oder Tools ohne MCP-Unterstützung), greift pair für dieselben Vorgänge auf die **`gh` CLI** zurück. Die `gh` CLI bietet über die Befehle `gh issue`, `gh api graphql` und `gh pr` gleichwertige Funktionen.
+
+```text
+Primary:   GitHub MCP Server (structured tool calls)
+Fallback:  gh CLI (gh issue create, gh api graphql, gh pr create)
+```
+
+Installiere den GitHub MCP Server gemäß der MCP-Einrichtungsanleitung deines KI-Tools. Wenn du `gh` als Ausweichlösung verwendest, stelle sicher, dass du dich darüber authentifiziert hast (`gh auth login`).
+
+## Zuordnungsmodell [#mapping-model]
+
+pair ordnet seine Arbeitshierarchie den Konzepten von GitHub zu:
+
+```text
+pair                    GitHub Projects
+────                    ───────────────
+Initiative          →   Issue (label: "initiative")
+Epic                →   Issue (label: "epic")
+User Story          →   Issue (label: "user story")
+Task                →   Checklist item in story issue body
+```
+
+### Funktionsweise [#how-it-works]
+
+- **Initiativen, Epics und Storys** sind allesamt GitHub Issues, die sich durch Labels unterscheiden
+- **Aufgaben** sind Einträge mit Kontrollkästchen (`- [ ] **T-1**: description`) im Beschreibungstext des Story-Issues und keine eigenständigen Issues
+- **Die Statusverfolgung** erfolgt über die Board-Spalten von GitHub Projects (Todo, In Progress, Done)
+- **Die Hierarchie** wird über Issue-Verweise und Beziehungen zu untergeordneten Issues abgebildet
+
+### Statusübergänge [#status-transitions]
+
+Intern arbeiten die Skills von pair stets mit [kanonischen Makrozuständen](/docs/concepts/canonical-states) (`Draft`, `Ready`, `In Progress`, `Review`, `Done`). Über den optionalen Abschnitt `State Mapping` in `way-of-working.md` ordnen sie diese den tatsächlichen Spalten deines Boards zu. Wenn deine Spalten bereits die kanonischen Namen tragen, entfällt dieser Abschnitt standardmäßig.
+
+pair aktualisiert den Status über die GraphQL-API von GitHub Projects:
+
+| Aktion in pair | Auswirkung in GitHub Projects |
+|------------|----------------------|
+| Mit der Implementierung einer Story beginnen | Das Issue wird dem authentifizierten Runner zugewiesen und anschließend in die Spalte „In Progress“ verschoben |
+| Eine Aufgabe abschließen | Das Kontrollkästchen im Beschreibungstext des Issues wird aktiviert |
+| PR erstellen | Der PR wird über `Closes #N` mit dem Issue verknüpft. Die Karte wird in die dem Makrozustand Review zugeordnete Spalte verschoben, sofern das Board eine solche Spalte hat |
+| PR mergen | Das Issue wird geschlossen und nach „Done“ verschoben. Die Kontrollkästchen der Definition of Done werden aktiviert |
+| Alle Storys eines Epics abgeschlossen | Das Epic-Issue wird nach „Done“ verschoben |
+
+### Zuweisung und PR-Verknüpfung [#assignment-and-pr-link]
+
+- **Zuweisung beim Start.** `/pair-process-implement` weist die Story vor dem ersten Schreibzugriff auf das Board zu, standardmäßig dem GitHub-Benutzernamen des Runners. Eine noch nicht zugewiesene Karte wird übernommen. Ist die Karte bereits jemand anderem zugewiesen, hält der Durchlauf an und nennt die zuständigen Personen. Wird explizit ein Benutzername übergeben, übernimmt dieser die Karte, und ein Kommentar nennt die zuvor zuständigen Personen.
+- **Native Verknüpfung.** Die PR-Beschreibung enthält eine Zeile zum Schließen des Issues, `Closes #N` (oder `Closes owner/repo#N` für ein anderes Repository). `/pair-capability-publish-pr` bestätigt die Verknüpfung, indem es die Verweise auf die durch den PR zu schließenden Issues ausliest. Fehlt die Verknüpfung bei einem bestehenden PR, fügt der Skill den Verweis hinzu. Bei einem PR, dessen Basisbranch vom Standardbranch abweicht, lautet die Rückmeldung `fallback` statt `native-linked`.
+- **Das Board folgt dem PR.** Der Workflow `pair-board-sync` verschiebt die Karte beim Öffnen und Schließen von PRs ([Das Board folgt dem Pull Request](/docs/concepts/canonical-states#the-board-follows-the-pull-request)).
+
+### Labels [#labels]
+
+pair verwendet die folgenden Labels, um die Typen von Arbeitselementen zu kennzeichnen:
+
+| Label | Zweck |
+|-------|---------|
+| `initiative` | Strategische Initiative |
+| `epic` | Feature-Epic |
+| `user story` | Auslieferbare User Story |
+| `P0` / `P1` / `P2` | Prioritätsstufen |
+
+## Beispiel für den ersten Durchlauf [#first-run-example]
+
+Führe nach der Konfiguration von `way-of-working.md` einen Prozess-Skill aus:
+
+```bash
+/pair-process-plan-stories #42    # break epic #42 into stories
+```
+
+**Erwartete Ausgabe:**
+
+```text
+STORIES CREATED:
+├── #101: As a user, I want to sign up so that I can access the platform
+├── #102: As a user, I want to log in so that I can see my dashboard
+├── #103: As a user, I want to reset my password so that I can recover access
+└── Epic #42: 3 stories created, all set to "Todo"
+```
+
+pair erstellt GitHub Issues mit dem Label `user story`, fügt sie auf deinem Projektboard in die Spalte „Todo“ ein und verknüpft sie mit dem übergeordneten Epic.
+
+### Einrichtung überprüfen [#verifying-the-setup]
+
+Überprüfe, ob alles funktioniert hat:
+
+1. Öffne in deinem GitHub-Repository den Tab „Projects“
+2. Überprüfe, ob die neuen Issues auf dem Board unter „Todo“ erscheinen
+3. Jedes Issue sollte das Label `user story` tragen und auf das Epic verweisen
+
+## Weiterführende Informationen [#related]
+
+- [Übersicht über PM-Tools](/docs/pm-tools) – das richtige Tool auswählen
+- [Dateisystem](/docs/pm-tools/filesystem) – Alternative ohne Abhängigkeit von einem PM-Tool (Backlog in deinem Repository, weiterhin mit Angabe eines `code-host`)
+- [Linear](/docs/pm-tools/linear) – Option mit einem spezialisierten PM-Tool
+- [Kanonische Zustände und Zustandszuordnung](/docs/concepts/canonical-states) – wie pair Board-Spalten Makrozuständen zuordnet

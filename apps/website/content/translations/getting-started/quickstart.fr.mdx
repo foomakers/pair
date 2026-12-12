@@ -1,0 +1,66 @@
+---
+title: Démarrage rapide
+description: Installez pair-cli et la base de connaissances puis lancez votre première compétence en cinq minutes.
+---
+
+Vous aurez un dossier `.pair/` que votre assistant peut lire et vous aurez exécuté `/pair-next`.
+
+## Prérequis [#prerequisites]
+
+- Node.js 18 ou ultérieur avec npm ou pnpm.
+- Un terminal sous macOS, Linux ou Windows avec WSL2 ou Git Bash.
+- Un [assistant IA](/docs/integrations) compatible avec Agent Skills.
+
+## Installer pair-cli [#install-pair-cli]
+
+```bash
+npm install -g @foomakers/pair-cli
+# ou
+pnpm add -g @foomakers/pair-cli
+```
+
+```bash
+pair-cli --version
+```
+
+La commande affiche `X.Y.Z`. Pour un réseau isolé, téléchargez `pair-cli-manual-X.Y.Z.zip` depuis [GitHub Releases](https://github.com/foomakers/pair/releases), décompressez-le et lancez `./pair-cli` dans le dossier.
+
+Pour utiliser les flux YAML décrits ici, [installez la préversion v0.6](/docs/migrations/v0.5-to-v0.6#install-the-v06-preview). Les commandes npm ci-dessus installent la version stable.
+
+## Installer la base de connaissances [#install-the-knowledge-base]
+
+À la racine du projet, lancez
+
+```bash
+pair-cli install
+```
+
+La commande crée `.pair/knowledge/` pour les guides et modèles, `.pair/adoption/` pour vos décisions, les compétences dans `.claude/skills/` et les fichiers `AGENTS.md` et `CLAUDE.md` qui orientent les assistants vers `.pair/`.
+
+Si l’un de ces fichiers existe, l’installation s’arrête. Conservez-les avec `pair-cli install --skip-registries agents` ou consultez le [guide des dépôts existants](/docs/guides/adopt-existing-repo).
+
+## Lancer la première compétence [#run-your-first-skill]
+
+Ouvrez le projet dans votre assistant et lancez
+
+```text
+/pair-next
+```
+
+Si les fichiers d’adoption sont vides, la compétence vous guide dans le PRD et la configuration initiale. Elle demande quel outil de gestion vous utilisez (`filesystem` fonctionne sans compte). À chaque session, elle suggère la suite.
+
+## Extension facultative de Claude Code [#with-the-claude-code-plugin-optional]
+
+```text
+/plugin marketplace add foomakers/pair
+/plugin install pair@pair
+/pair-assistant
+```
+
+En complément de la CLI, [`/pair-assistant`](/docs/reference/pair-assistant) installe pair-cli, lance l’installation, demande s’il faut conserver ou remplacer les fichiers existants puis passe à `/pair-next`.
+
+## Mises à jour [#keep-it-current]
+
+`pair-cli update` [met à jour la base de connaissances](/docs/guides/update-kb) et les compétences sans modifier `.pair/adoption/`.
+
+Continuez avec la [configuration guidée ou rapide](/docs/getting-started/bootstrap-quick-mode), [choisissez un parcours](/docs/getting-started/choose-your-path) et découvrez le [cycle de développement](/docs/process-lifecycle).

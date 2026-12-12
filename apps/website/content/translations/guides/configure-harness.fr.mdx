@@ -1,0 +1,35 @@
+---
+title: Configurer un autre environnement d’exécution
+description: Configurez Codex, pi ou opencode pour lire pair et l’exécuter sans interface, puis déclarez les environnements pris en charge par le projet.
+---
+
+**Objectif** : permettre à un autre environnement d’exécution d’IA (Codex, pi, opencode) de lire pair en mode interactif et de servir de moteur pour les exécutions sans intervention.
+
+## Prérequis [#prerequisites]
+
+- Un projet avec pair activé
+- Un environnement installé et authentifié
+
+## Étapes [#steps]
+
+1. **Choisissez l’environnement** : consultez la page de [Codex](/docs/integrations/codex), [pi](/docs/integrations/pi) ou [opencode](/docs/integrations/opencode). Pour connaître les modes pris en charge par chacun, consultez [Modes par assistant](/docs/process-lifecycle/lifecycle-modes#modes-by-assistant).
+2. **Installez les cibles qu’il lit**
+   - Avec pair-cli, `pair-cli install --list-targets` affiche les registres et `pair-cli install` crée les fichiers de liaison et les répertoires de compétences que chaque environnement pris en charge détecte.
+3. **Déclarez l’environnement**
+   - Dans votre assistant, `/pair-capability-setup-harness` écrit la section `## Harness` dans `tech/automation.md`.
+   - Avec `/pair-assistant` (facultatif, Claude Code) : « Passe à l’environnement pi ».
+4. **Essayez le mode sans interface (facultatif)**
+   - Avec pair-cli : `pair-cli run <workflow> --card <id> --engine <pi|opencode|codex|claude> --dry-run`.
+   - Le fichier `pair.config.json` installé associe les workflows uniquement à des configurations `claude` et `codex`. Pour pi ou opencode, ajoutez une configuration dont `defaults.engine` indique ce moteur sous `.pair/adoption/tech/configurations/` et passez-la avec `--config <name>`, ou associez-la dans [`workflows`](/docs/reference/configuration#workflow-configurations-workflows).
+   - Pour en faire le moteur par défaut du projet, définissez `run.defaults.engine` ou `engine.id` dans `pair.config.json` ([Moteur d’exécution](/docs/reference/configuration#execution-engine-engine)).
+
+## Vérification [#verify]
+
+- L’environnement répertorie les compétences de pair et lit `AGENTS.md`.
+- `pair-cli run <workflow> --card <id> --dry-run` indique le moteur et la configuration choisis.
+
+## Voir aussi [#related]
+
+- [Environnements et moteurs d’exécution](/docs/integrations/adding-a-harness)
+- [Partager les ressources d’IA avec votre équipe](/docs/tutorials/share-ai-artifacts) : distribuez les compétences et `AGENTS.md` via un dépôt Git
+- [Paramètres d’adoption](/docs/reference/adoption-settings#techautomationmd)

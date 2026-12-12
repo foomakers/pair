@@ -1,0 +1,72 @@
+---
+title: Controles de calidad según las etiquetas
+description: Optimización opcional previa a la fusión que ajusta el trabajo de CI al nivel de riesgo de cada PR leyendo únicamente las etiquetas de clasificación, sin clasificar en CI. Por defecto está desactivada y se ejecutan todas las comprobaciones en cada PR.
+---
+
+Por defecto, el control de calidad de pair previo a la fusión ejecuta **todas las comprobaciones en cada PR**: comprobaciones básicas, pruebas unitarias, de integración y de extremo a extremo (E2E), y cobertura, además de un análisis de secretos incondicional. Esta configuración predeterminada es segura porque todos los cambios pasan por la misma verificación completa.
+
+**El control según las etiquetas (por niveles) es una optimización opcional de esa configuración.** Al activarlo, el control ejecuta más comprobaciones en los cambios de mayor riesgo y menos en los seguros. Así, *reduce* las comprobaciones en las PR de bajo riesgo para ganar velocidad a costa de parte de la verificación. Como limita la cobertura, permanece desactivado hasta que el proyecto lo active con `Pre-merge tiering: enabled` en su archivo `way-of-working.md`. Sin esa opción, `setup-gates` genera el flujo de CI con todas las comprobaciones y la siguiente matriz no se aplica.
+
+Cuando el control por niveles **sí** está activo, el propio control **no** determina el riesgo: lee la etiqueta `risk:*` que ya tiene la solicitud de incorporación de cambios y aplica una matriz fija. La clasificación se realiza una sola vez en una etapa anterior y la CI solo utiliza el resultado.
+
+## Matriz (con el control por niveles activo) [#the-matrix-when-tiering-is-enabled]
+
+| Nivel | Qué ejecuta el control |
+| --- | --- |
+| 🟢 `risk:green` | instalación + análisis estático + comprobación de tipos + compilación |
+| 🟡 `risk:yellow` | + pruebas unitarias |
+| 🔴 `risk:red` | + integración + E2E |
+
+Hay dos operaciones que se ejecutan en **todos** los niveles, independientemente de la matriz:
+
+- **Instalación + análisis estático + comprobación de tipos + compilación**: las comprobaciones básicas siempre se ejecutan.
+- **Análisis determinista de secretos** (gitleaks por defecto): un secreto sigue siendo un secreto por pequeño que sea el cambio. El análisis nunca depende del nivel ni se omite.
+
+## De dónde procede el nivel [#where-the-tier-comes-from]
+
+La clasificación durante el refinamiento determina el nivel. En la revisión se confirma o se eleva y luego se añade a la PR como etiqueta `risk:green|yellow|red`. El flujo de CI solo lee esa etiqueta. Nunca examina las diferencias, las rutas de los archivos ni el tamaño del cambio. Así la CI se mantiene sencilla y auditable: puedes buscar con grep en la configuración generada del flujo y comprobar que no contiene lógica de clasificación.
+
+Consulta [Estados canónicos](/docs/concepts/canonical-states) para saber cómo se determina el estado de un elemento de trabajo y [Definiciones de preparado y terminado](/docs/concepts/definition-of-ready-and-done) para saber dónde encaja la clasificación en el flujo.
+
+## Medida de seguridad: sin etiqueta se aplica el nivel rojo [#fail-safe-no-tag-means-red]
+
+Si una PR **no** tiene etiqueta `risk:*` (o la etiqueta es desconocida o tiene un formato incorrecto), el control la trata como 🔴 y ejecuta la matriz completa. La falta de clasificación nunca significa «omitir las comprobaciones», sino «ejecutarlo todo», con una advertencia en la PR. Las etiquetas se vuelven a leer al inicio de cada ejecución, por lo que reclasificar una PR (por ejemplo, al elevar el nivel en la revisión) solo puede **ampliar** la matriz. Nunca reduce su alcance respecto a una ejecución anterior.
+
+## Si falta un conjunto de pruebas obligatorio, se indica el error explícitamente [#missing-a-required-suite-fails-loudly]
+
+Si un nivel exige un conjunto de pruebas que el repositorio no tiene (por ejemplo, una PR 🔴 sin pruebas E2E), el control **falla con un error explícito «suite missing»**. Nunca aprueba en silencio un nivel cuyas comprobaciones no se pudieron ejecutar.
+
+## Comprobaciones locales antes de enviar los cambios (local = CI) [#checking-locally-before-you-push-local--ci]
+
+Antes de enviar los cambios, la capacidad `verify-quality` ejecuta en tu equipo **las mismas comprobaciones que ejecutaría el control para el nivel de este elemento**. Determina la etiqueta `risk:*` (a partir de la PR o, antes de publicarla, de la tarjeta de la historia) y aplica exactamente la misma matriz mediante el mismo componente de resolución incluido en el control de CI. Así, para un cambio 🟢 verde solo se ejecutan localmente el análisis estático, la comprobación de tipos y la compilación (sin comprobaciones de más), mientras que para un cambio 🔴 rojo se ejecuta todo localmente (sin sorpresas al llegar al control).
+
+Nunca clasifica: al igual que el flujo de CI, solo lee la etiqueta y la matriz. Se mantienen intactas las tres garantías de paridad:
+
+- **Rojo por seguridad**: si no se puede determinar la etiqueta `risk:*` ⇒ también se ejecuta todo localmente y el informe lo indica de forma explícita.
+- **Aviso explícito si faltan pruebas**: si el repositorio carece de un conjunto de pruebas exigido por el nivel, se informa con `suite missing: CI will fail`. La comprobación local nunca se aprueba en silencio.
+- **Se conserva la activación opcional**: con el control por niveles desactivado (por defecto), `verify-quality` ejecuta todas las comprobaciones, igual que la CI.
+
+## Protección de la cobertura (opcional, desactivada por defecto) [#coverage-guardrail-opt-in-off-by-default]
+
+La cobertura puede protegerse mediante un **control de regresión respecto a un valor de referencia**. Es una tarea del mismo flujo de CI, sin un mecanismo de CI aparte. Es **opcional y está desactivada por defecto** (igual que el control por niveles). El proyecto la activa con `Coverage guardrail: enabled` en su archivo `way-of-working.md` y `setup-gates` lo ofrece como pregunta en la configuración guiada (por defecto, **No**). Sin esa opción no se genera ninguna tarea de cobertura. Al activarla, una PR que reduzca la cobertura **por debajo del valor de referencia registrado en el repositorio** falla el control. Si la mantiene o mejora, lo supera. El control previene regresiones sin exigir un porcentaje fijo en cada PR, de modo que una base de código heredada nunca falla por tener cobertura cero el primer día.
+
+- **El valor de referencia y los objetivos por tipo se guardan en los archivos de adopción** (`tech/coverage-baseline.md`, creado al activar la protección), con valores predeterminados razonables y metas distintas para backend, frontend y bibliotecas compartidas. No se requiere una herramienta de cobertura específica: el control lee el porcentaje que genere la herramienta de pruebas adoptada.
+- **Una persona registra el valor de referencia mediante un commit.** La protección solo entra en vigor cuando se incluye una línea `baseline.<type>` en un commit de la configuración. Si no se ha registrado ninguna línea (o falta o está dañada), el control funciona en **modo de inicialización únicamente**: muestra un valor de referencia sugerido en el registro de CI y se aprueba sin guardarlo. La copia de trabajo de CI es efímera, por lo que el control nunca escribe el valor por sí mismo. Una persona copia la línea sugerida en la configuración versionada para activar la protección. (La automatización de este commit se gestiona por separado).
+- **Quien adopta la configuración `exclude` la aplica** a su propia herramienta de cobertura. El control no la lee. Solo documenta la intención de excluir las partes que realmente no se pueden probar.
+- **Si no se mide la cobertura**, se aplica una medida de seguridad: se bloquea el avance en el nivel 🔴 rojo y se emite una advertencia en niveles inferiores. Nunca se aprueba en silencio.
+
+## Después de la fusión solo se compila y se despliega [#post-merge-is-build--deploy-only]
+
+Una vez fusionada una PR con la rama principal, el control no se repite porque ya se superó. El flujo de preproducción posterior a la fusión **solo compila y despliega**. El control es el primer filtro determinista antes de la fusión. La revisión solo comienza cuando el control está en verde. Consulta [Flujo de estados de una PR](/docs/concepts/pr-state-flow) para conocer los pasos posteriores (la revisión como comprobación obligatoria y la síntesis que determina si se puede fusionar la PR).
+
+## Cómo configurarlo (opcional) [#setting-it-up-opt-in]
+
+El control por niveles está **desactivado por defecto**. Para activarlo, establece `Pre-merge tiering: enabled` en el archivo `way-of-working.md` de tu proyecto. `setup-gates` también ofrece esta opción como pregunta en la configuración guiada (por defecto, **No**). Con la opción activa, la capacidad de `pair` llamada `setup-gates` genera el flujo por niveles para tu conjunto de tecnologías y configura las comprobaciones de estado obligatorias para que un control en rojo bloquee la fusión. No tienes que escribir a mano la lógica de niveles: se genera a partir de la matriz del modelo de calidad e incluye el paso de lectura de etiquetas y la tarea incondicional de análisis de secretos. Si dejas la opción desactivada (por defecto), `setup-gates` genera el flujo completo que ejecuta todos los conjuntos de pruebas en cada PR.
+
+## Temas relacionados [#related]
+
+- [El riesgo como hilo conductor](/docs/process-lifecycle#the-risk-driven-thread): dónde intervienen la clasificación, los controles y la revisión en el proceso cotidiano
+- [Controles de calidad y configuración](/docs/reference/quality-gates-configuration): catálogo unificado que reúne el control por niveles, la protección de la cobertura y todas las demás opciones de activación voluntaria, e indica qué está siempre activo (el análisis de secretos)
+- [Modelo de calidad](/docs/reference/quality-model): cómo genera la clasificación el nivel `risk:*` que lee este control
+
+**Siguiente:** [Flujo de estados de una PR](/docs/concepts/pr-state-flow), cómo afectan el control y la revisión a una solicitud de incorporación de cambios.

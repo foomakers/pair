@@ -1,0 +1,22 @@
+---
+title: Couches de skills
+description: "Comment s’organisent les skills de pair, avec les skills de capacité à la base, les skills de processus au milieu et les skills de workflow et de brainstorming au sommet, et quels skills en pilotent d’autres."
+---
+
+Les skills de pair s’organisent en trois couches. Un skill ne peut appeler que des skills des couches inférieures, jamais des couches supérieures, ce qui permet de tester chaque couche indépendamment. Commencez par la couche dont la granularité correspond au degré de contrôle souhaité. Tous les appels aux couches inférieures sont effectués pour vous.
+
+1. **Les skills de capacité** exécutent une seule opération réutilisable : vérifier la qualité, consigner une décision, rédiger un ticket, poser des questions approfondies ou effectuer une classification. Voir [Skills de capacité](/docs/concepts/skills#capability-skills).
+2. **Les skills de processus** exécutent une étape du cycle de vie en combinant plusieurs capacités. Voir [Skills de processus](/docs/concepts/skills#process-skills).
+3. **Les skills de workflow et de brainstorming** orchestrent plusieurs étapes. Voir [Skills de workflow](/docs/concepts/skills#workflow-skills).
+
+## Ce que pilote chaque skill des couches supérieures [#what-each-upper-layer-skill-drives]
+
+| Skill | Éléments pilotés |
+| --- | --- |
+| `/pair-workflow-run` (`pair-cli run <workflow>`) | Les étapes d’un workflow YAML : `/pair-process-implement`, `/pair-process-review`, `/pair-process-fix`, `/pair-process-refine-story`, `/pair-process-plan-tasks` |
+| `/pair-process-brainstorm` | `/pair-capability-grill`, `/pair-process-plan-epics`, `/pair-process-plan-stories` |
+| `/pair-next` | Suggère un skill de processus sans en exécuter aucun |
+
+En général, vous commencez par la couche supérieure (`/pair-next`, `/pair-workflow-run`) et la laissez appeler les couches inférieures. Pour prendre la main, descendez d’une couche : exécutez manuellement un skill de processus ou lancez une capacité seule. Le [Catalogue des skills](/docs/reference/skills-catalog) présente chaque skill, sa commande et les éléments qu’il combine.
+
+**Étape suivante :** [Catalogue des skills](/docs/reference/skills-catalog), chaque skill et les éléments qu’il combine.

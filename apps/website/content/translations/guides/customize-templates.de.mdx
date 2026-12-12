@@ -1,0 +1,37 @@
+---
+title: Vorlagen anpassen
+description: Ersetze eine mitgelieferte Vorlage etwa für Commits oder PRs durch deine eigene Kopie. Sie hat Vorrang und bleibt bei Updates erhalten.
+---
+
+**Ziel**: Ändern, was pair für Commits, PRs, Storys und andere Artefakte schreibt, ohne die KB zu forken.
+
+## Voraussetzungen [#prerequisites]
+
+- Ein Projekt mit aktiviertem pair
+
+## Funktionsweise [#how-it-works]
+
+Jeder Skill, der eine Vorlage verwendet, prüft einfach, ob die Datei existiert. Dabei hat **deine Kopie Vorrang**: Existiert `.pair/adoption/tech/templates/<name>-template.md`, verwendet der Skill deine Kopie vollständig. Andernfalls verwendet er die KB-Kopie in `.pair/knowledge/guidelines/collaboration/templates/`. Es gibt keine teilweise Zusammenführung und keine Registrierung. Allein das Vorhandensein der Datei entscheidet und `pair-cli update` lässt `.pair/adoption/` immer unberührt. Die 19 mitgelieferten Vorlagen und die Skills, die sie lesen, findest du im [Vorlagenkatalog](/docs/reference/templates-catalog).
+
+## Schritte [#steps]
+
+1. **Vorlage kopieren**
+   - In deinem Assistenten: `mkdir -p .pair/adoption/tech/templates && cp .pair/knowledge/guidelines/collaboration/templates/commit-template.md .pair/adoption/tech/templates/`.
+   - Mit `/pair-assistant` (optional, Claude Code): „Überschreibe die PR-Vorlage.“
+2. **Deine Kopie bearbeiten**
+   - In deinem Assistenten: Ändere das Format, etwa in `[JIRA-XXX] type(scope): description` für Commits. Der Skill übernimmt es beim nächsten Lauf ohne Neustart oder Konfiguration.
+   - Mit `/pair-assistant` (optional, Claude Code): Der Assistent zeigt vor dem Schreiben den Diff an.
+3. **Änderung für dein Team dokumentieren (optional)**
+   - In deinem Assistenten: Liste die angepassten Vorlagen unter der Überschrift `## Templates` in `way-of-working.md` auf oder füge einen ADL-Eintrag hinzu. Das dient allein der Nachvollziehbarkeit und aktiviert oder deaktiviert keine Anpassung.
+   - Mit `/pair-assistant` (optional, Claude Code): Das erfolgt über `/pair-capability-record-decision`.
+
+## Überprüfung [#verify]
+
+- Erstelle mit dem entsprechenden Skill einen Commit oder PR und prüfe, ob er das neue Format verwendet.
+- `ls .pair/adoption/tech/templates/` listet genau die Vorlagen auf, die du geändert hast.
+
+## Weiterführende Informationen [#related]
+
+- [Vorlagenkatalog](/docs/reference/templates-catalog)
+- [Quality Gates konfigurieren](/docs/reference/quality-gates-configuration): Übersicht aller optionalen Einstellungen einschließlich eigener Vorlagen
+- [Projekteinstellungen](/docs/reference/adoption-settings#package-local-adoption-and-templates)

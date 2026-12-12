@@ -1,0 +1,162 @@
+---
+title: "Ejecución: implementación y revisión"
+description: "El ciclo diario de desarrollo, desde la implementación de historias mediante ciclos de tareas con TDD hasta la revisión y la fusión."
+---
+
+La ejecución es el ciclo diario de desarrollo. Tomas una historia refinada, la implementas tarea por tarea, creas una PR y consigues que se revise y se fusione.
+
+## Paso 8: Implementar [#step-8-implement]
+
+Desarrolla una historia de usuario completando sus tareas en orden secuencial.
+
+| | |
+| --- | --- |
+| **Skill (recomendada)** | `/pair-process-implement` |
+| **Guía práctica** | [10: Cómo implementar una tarea](/docs/reference/guidelines-catalog) |
+| **Entrada** | Incidencia de historia con tareas (estado: Lista) |
+| **Salida** | Rama de funcionalidad, commits, pull request |
+
+### El ciclo de implementación [#the-implementation-cycle]
+
+Para cada tarea, la skill sigue un ciclo estricto de 5 pasos:
+
+```text
+1. Context ──── Load adoption files and technical decisions
+       │
+2. Branch ───── Create or switch to the feature branch
+       │
+3. Implement ── Write code (TDD for dev tasks, direct for docs/config)
+       │
+4. Quality ──── Run quality gates (lint, test, type check)
+       │
+5. Commit ───── Commit and update task checkbox in the story
+```
+
+### Disciplina de TDD (tareas de desarrollo) [#tdd-discipline-development-tasks]
+
+La IA sigue estrictamente la metodología TDD. Las pruebas y la implementación nunca se modifican en la misma sesión:
+
+1. **ROJO**: escribir una prueba que falle y defina el comportamiento esperado
+2. **VERDE**: escribir el código mínimo para que la prueba pase
+3. **REFACTORIZAR**: mejorar la estructura sin cambiar el comportamiento
+
+Cada archivo de módulo nuevo debe tener su correspondiente archivo de pruebas unitarias (relación 1:1). Se evitan los mocks y se prefieren los dobles de prueba en memoria.
+
+### Estrategias de commit [#commit-strategies]
+
+| Estrategia | Cuándo usarla | Flujo |
+| --- | --- | --- |
+| **Un commit por tarea** | Historias con varias tareas (recomendada) | Implementar → confirmar con el desarrollador → hacer commit → siguiente tarea |
+| **Un commit por historia** | Historias con una sola tarea o con un flujo continuo | Implementar todo → confirmar con el desarrollador → hacer commit de todo |
+
+Con la estrategia de un commit por tarea, el desarrollador dispone de un punto de control entre tareas: la IA presenta un resumen y espera la confirmación antes de hacer el commit.
+
+### Información sobre el progreso: casillas marcadas y un solo comentario [#progress-feedback-ticks-and-one-comment]
+
+Mientras la skill avanza por el desglose de tareas, la propia historia refleja su progreso. Al completar cada tarea, se marca su casilla en el **Desglose de tareas** de la historia (se localiza por el ID de la tarea y se modifica una línea a la vez, sin reescribir ninguna otra sección) y el resultado se añade a una cola. Al finalizar la ejecución, se publica todo el contenido de la cola en **un solo comentario**: un encabezado, una línea por tarea y cualquier contenido más extenso contraído en `<details>`.
+
+Se publica un comentario por cada iteración de la ejecución, de modo que una ejecución sin supervisión informa del progreso de cada tarea sin convertir la historia en una sucesión de comentarios. Si una tarea falla o se omite, se registra en el comentario y su casilla queda sin marcar: así se distingue una historia que se detuvo a mitad de camino de otra que se completó.
+
+La información sobre el progreso sirve como anotación y nunca como condición para avanzar: si el localizador no encuentra una coincidencia, si alguien edita simultáneamente el cuerpo de la historia o si no se aplica una escritura en la herramienta de seguimiento, se vuelve a intentar una vez, se informa del problema en el comentario y la ejecución continúa.
+
+Esto también se aplica al componente de escritura: la operación de marcar la casilla se configura con `$on-failure: report`, de modo que un error de la herramienta de seguimiento se devuelve como un resultado que debe registrarse y no interrumpe el avance de la historia que la operación se limita a anotar.
+
+Tres reglas garantizan la seguridad de este mecanismo. La directriz incluida `task-progress-feedback.md` (instalada en tu proyecto en `.pair/knowledge/guidelines/collaboration/project-management-tool/` y recogida en el [catálogo de directrices](/docs/reference/guidelines-catalog)) las detalla por completo: el elemento se localiza por el **ID de la tarea**, nunca por su posición o título; se **comprueba el diff** de cada escritura para verificar que se modifique exactamente una línea y una sola casilla, y si no se cumple esta condición, se descarta la escritura sin enviarla; si hay un conflicto en el cuerpo de la historia, se vuelve a leer y se localiza de nuevo el elemento, sin volver a aplicar el cambio a partir de la copia desactualizada.
+
+### Fase de cierre: punto de control y PR [#closing-phase-checkpoint--pr]
+
+Una vez completadas todas las tareas, la fase de cierre de la skill separa el traspaso de la publicación para que la PR siempre se genere con un contexto limpio:
+
+1. **Escribe un punto de control** (`/pair-capability-checkpoint` en modo de escritura): el documento que marca la transición y recoge la historia, la rama, las tareas completadas, las decisiones y las tareas pendientes. La PR se genera a partir de este documento de traspaso, sin depender de la memoria de la sesión actual.
+2. **Publica la PR mediante un subagente que solo recibe el documento de traspaso**: crea un subagente nuevo y anónimo cuyo único prompt es el punto de control. El subagente retoma el trabajo a partir de ese documento y ejecuta `/pair-capability-publish-pr`. Esta skill ejecuta el control de calidad, sube la rama al repositorio remoto, crea o actualiza una única PR a partir de la [plantilla de PR](/docs/reference/guidelines-catalog), la vincula a la historia, copia las etiquetas de clasificación y la marca como lista para revisión.
+
+Si no es posible crear subagentes, la skill recurre a ejecutar `/pair-capability-publish-pr` directamente en la misma sesión (el punto de control se escribe de todos modos) y deja constancia de esta limitación. Al volver a invocar `/pair-process-implement` en una historia interrumpida, se lee el punto de control y se retoma el trabajo desde la primera tarea pendiente. Las tareas completadas nunca se repiten y `publish-pr` actualiza la PR existente en lugar de abrir una segunda.
+
+### Qué cambia según el nivel de tu PR [#what-your-prs-tier-changes]
+
+La etiqueta `risk:*` que se copia de la historia a la PR (consulta la fase de cierre anterior) determina el alcance del resto del flujo. Hay cinco aspectos que cambian según esta etiqueta. Para cada uno se incluye un enlace al modelo correspondiente sin repetirlo aquí.
+
+1. **La revisión vuelve a clasificar la PR a partir del diff: puede subir el nivel, pero nunca bajarlo (D17).** El nivel asignado durante el refinamiento es el mínimo. Si el diff real implica un riesgo mayor del que sugería la historia, la revisión eleva el nivel y lo indica. Si implica un riesgo menor, el nivel se mantiene. Subir el nivel solo puede ampliar el conjunto de comprobaciones que se ejecutan.
+2. **Los controles se ajustan al nivel.** El control previo a la fusión lee la etiqueta y ejecuta las comprobaciones que requiere ese nivel. La matriz figura en [Controles de calidad basados en etiquetas](/docs/concepts/tag-driven-gates#the-matrix-when-tiering-is-enabled). En local, `/pair-capability-verify-quality` ejecuta el mismo conjunto de comprobaciones antes de que subas los cambios.
+3. **El esfuerzo de revisión se ajusta al nivel.** Verde: no se espera una revisión humana y la revisión de la IA es informativa. Amarillo: la fusión queda bloqueada hasta que un revisor dé su aprobación, en un plazo de un día hábil. Rojo: la fusión queda bloqueada hasta que se reciba una aprobación explícita, en un plazo de dos días hábiles. Estos son los valores predeterminados de la base de conocimientos, que cada proyecto puede modificar por nivel. La tabla completa figura en el [Modelo de calidad](/docs/reference/quality-model#classification--tiers).
+4. **La PR pasa por tres estados**: `to-be-reviewed`, `ready-to-merge`, `not-approved`. Se determinan a partir del control, la revisión y el nivel. Nunca se establecen manualmente. Consulta [Flujo de estados de la PR](/docs/concepts/pr-state-flow).
+5. **La ausencia de etiqueta equivale a rojo.** Una PR sin una etiqueta `risk:*` que se pueda interpretar se somete a los controles del nivel 🔴 y ejecuta la matriz completa con una advertencia: la falta de clasificación nunca implica menos comprobaciones.
+
+## Paso 9: Revisión de código [#step-9-code-review]
+
+Revisa una pull request mediante un proceso estructurado de 6 fases.
+
+| | |
+| --- | --- |
+| **Skill (recomendada)** | `/pair-process-review` |
+| **Guía práctica** | [11: Cómo realizar una revisión de código](/docs/reference/guidelines-catalog) |
+| **Entrada** | Pull request |
+| **Salida** | Decisión de la revisión: aprobar, solicitar cambios o rechazar |
+
+### Las fases de la revisión [#the-review-phases]
+
+```text
+Phase 1 ── Validation ────── PR structure, linked story, classification (risk floor)
+       │
+Phase 2 ── Technical ─────── Code quality, security, cost, architecture (coupling)
+       │
+Phase 3 ── Adoption ──────── Libraries match tech-stack.md, patterns match architecture.md
+       │
+Phase 4 ── Completeness ──── All AC covered, all tasks done, DoD met
+       │
+Phase 5 ── Decision ──────── APPROVED, CHANGES REQUESTED, or REJECT
+       │
+Phase 6 ── Merge ─────────── Merge PR, update story/epic/initiative status
+```
+
+### El cuerpo de la revisión con el veredicto al principio [#the-verdict-first-review-body]
+
+La revisión se envía mediante la **función nativa de revisión de GitHub** (el veredicto *es* la acción Aprobar / Solicitar cambios / Comentar). No se publica un comentario de revisión aparte. El cuerpo comienza con **el veredicto** para que quien lo lea entienda el resultado en unos 30 segundos (D22):
+
+- **Al principio:** las etiquetas de clasificación (`risk:<tier>` · `cost:<class>`), la decisión y una justificación de una línea. Si la clasificación asignada durante la revisión difiere de la asignada durante el refinamiento de la historia, una línea titulada **Cambio de clasificación** indica el cambio. Solo aparece cuando el nivel *sube* (el valor de la revisión constituye un mínimo: puede elevar el nivel, pero nunca reducirlo).
+- **Evaluaciones** (cada una con un veredicto de una línea y los detalles contraídos): seguridad: validación de entradas, tratamiento de salidas, autenticación, autorización y vulnerabilidades introducidas (de `/pair-capability-assess-security`); clase de **costo** (de `/pair-capability-assess-cost`); equilibrio entre **arquitectura y acoplamiento** (de `/pair-capability-assess-coupling`); **corrección de errores, prueba en rojo antes de la corrección**.
+- Cuando una capacidad no está instalada, su sección indica explícitamente **sin evaluar** y nunca se omite sin avisar.
+
+### La prueba en rojo para corregir errores [#the-bug-fix-red-test]
+
+Escribir primero la prueba al corregir errores es una política establecida (`AGENTS.md` § Flujo de trabajo para la resolución de errores), y es durante la revisión cuando se verifica su cumplimiento en lugar de darlo por sentado. En una PR de **corrección de errores**, el revisor identifica la prueba que reproduce el error y explica cómo el diff demuestra que fallaba antes de la corrección y pasa después. Una corrección sin una prueba que reproduzca el error y sin una justificación documentada constituye un hallazgo **grave**: no se ha demostrado que la corrección resuelva el error.
+
+Determinar si se aplica el requisito es la mitad de la comprobación: una PR de **funcionalidad** no tiene la obligación de incluir una prueba escrita de antemano, por lo que su veredicto indica *no corresponde, no es una corrección de errores* (se escribe explícitamente y nunca se omite). Si una corrección realmente no se puede someter a pruebas (una errata en la documentación, un cambio exclusivamente de formato), basta con una justificación explícita de una línea para dar por cerrada la comprobación sin bloquear la fusión. La decisión queda a criterio del revisor, con ayuda de la indicación de la lista de comprobación. pair no realiza ningún análisis automatizado del orden de los commits.
+
+### Cumplimiento del requisito de ADR [#adr-enforcement]
+
+Si la revisión detecta una biblioteca nueva que no figura en `tech-stack.md` o un patrón de arquitectura que no está documentado en `architecture.md`, **bloquea** la aprobación y solicita un registro de decisión de arquitectura (ADR) antes de concederla. Esto garantiza que cada decisión técnica sea deliberada y quede documentada.
+
+### Actualización en cascada de los elementos superiores [#parent-cascade]
+
+Tras la fusión, la skill actualiza los estados de la jerarquía:
+- Historia → **Completada**
+- Si todas las historias de la épica están completadas → Épica → **Completada**
+- Si todas las épicas de la iniciativa están completadas → Iniciativa → **Completada**
+
+## El ciclo completo [#the-complete-loop]
+
+```text
+/pair-next → suggests story to implement
+    │
+/pair-process-implement #story-id
+    │
+    ├── Task 1: RED → GREEN → REFACTOR → commit
+    ├── Task 2: RED → GREEN → REFACTOR → commit
+    ├── Task N: ... → commit
+    │
+    └── Closing: checkpoint (write) → fresh subagent resumes → publish-pr → PR ready
+    │
+/pair-process-review #pr-number
+    │
+    ├── Approved → merge → status cascade
+    └── Changes requested → fix → re-review
+    │
+/pair-next → suggests next story
+```
+
+Este ciclo se repite para cada historia. `/pair-next` siempre sabe cuál es el siguiente paso.
+
+Todas las skills mencionadas aquí figuran en el [catálogo de skills](/docs/reference/skills-catalog) y todas las guías prácticas, en el [catálogo de directrices y guías prácticas](/docs/reference/guidelines-catalog).
+
+**A continuación:** [Flujo de trabajo de análisis y refinamiento](/docs/process-lifecycle/refinement-workflow), el primer flujo de trabajo que se ejecuta sobre estas fases.

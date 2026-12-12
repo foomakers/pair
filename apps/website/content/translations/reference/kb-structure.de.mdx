@@ -1,0 +1,127 @@
+---
+title: Struktur der Wissensdatenbank
+description: Referenz zur Verzeichnisstruktur von .pair/, zum Aufbau der Wissensdatenbank und zum Zweck der einzelnen Verzeichnisse.
+---
+
+Das Verzeichnis `.pair/` ist das Stammverzeichnis der pair-Wissensdatenbank. Es enthält alle Richtlinien, projektspezifischen Entscheidungen und Kontextinformationen, die KI-Programmierassistenten nutzen, um dein Projekt zu verstehen.
+
+## Verzeichnisbaum [#directory-tree]
+
+```text
+.pair/
+├── knowledge/                    # Upstream guidelines (updated by `pair-cli update`)
+│   ├── getting-started.md
+│   ├── skills-guide.md
+│   ├── way-of-working.md
+│   ├── how-to/                   # Step-by-step process guides
+│   │   ├── 01-how-to-create-PRD.md
+│   │   ├── 02-how-to-complete-bootstrap-checklist.md
+│   │   ├── 03-how-to-create-and-prioritize-initiatives.md
+│   │   ├── 06-how-to-breakdown-epics.md
+│   │   ├── 07-how-to-breakdown-user-stories.md
+│   │   ├── 08-how-to-refine-a-user-story.md
+│   │   ├── 09-how-to-create-tasks.md
+│   │   ├── 10-how-to-implement-a-task.md
+│   │   └── 11-how-to-code-review.md
+│   ├── guidelines/               # Technical and process standards
+│   │   ├── collaboration/        # Team process guidelines
+│   │   │   ├── templates/        # Issue, commit, PR, branch templates
+│   │   │   ├── methodology/      # Scrum, Kanban, Lean, etc.
+│   │   │   ├── estimation/       # Story points, T-shirt sizing, etc.
+│   │   │   ├── issue-management/ # GitHub Issues, filesystem-based
+│   │   │   ├── project-management-tool/  # PM tool implementations
+│   │   │   ├── decision-records.md
+│   │   │   └── team/             # Team structure and roles
+│   │   ├── quality-assurance/    # Testing, CI/CD, quality gates
+│   │   ├── technical-standards/  # Feature flags, security
+│   │   └── code-design/          # Code quality, design principles
+│   │       ├── quality-standards/    # Linting, coverage, metrics
+│   │       ├── design-principles/    # SOLID, functional, error handling
+│   │       ├── package-management/   # pnpm, workspaces, shared deps
+│   │       ├── code-organization/    # Naming, file structure
+│   │       └── framework-patterns/   # React, TypeScript, state management
+│   └── assets/                   # Templates and examples
+│       ├── PRD_template.md
+│       ├── PRD_example.md
+│       └── bootstrap-checklist.md
+│
+├── adoption/                     # Project-specific decisions (never overwritten)
+│   ├── decision-log/             # Non-architectural decision log (ADL) + Analysis-Log (category: Analysis)
+│   ├── product/                  # Product decisions
+│   │   ├── PRD.md                # Product Requirements Document
+│   │   ├── subdomain/            # DDD subdomain definitions
+│   │   └── ddr/                  # Domain Decision Records
+│   └── tech/                     # Technical decisions
+│       ├── architecture.md       # Architecture pattern
+│       ├── tech-stack.md         # Approved libraries and versions
+│       ├── way-of-working.md     # Development process and quality gates
+│       ├── infrastructure.md     # Cloud, CI/CD, deployment
+│       ├── ux-ui.md              # UI/UX standards
+│       ├── adr/                  # Architecture Decision Records
+│       └── boundedcontext/       # DDD bounded context definitions
+│
+├── working/                      # Operational area - excluded from every registry (D14)
+│   ├── checkpoints/               # Resumable state for multi-task flows
+│   └── reports/
+│       └── <category>/            # Generated reports, grouped by category
+│
+└── product/                      # (alias) Points to adoption/product/
+```
+
+## Zweck der Verzeichnisse [#directory-purposes]
+
+### `knowledge/`: Mitgelieferte Richtlinien [#knowledge-upstream-guidelines]
+
+Enthält alle von pair empfohlenen Standardvorgaben aus der Wissensdatenbank. Diese Dateien **werden durch `pair-cli update` aktualisiert**. Bearbeite sie daher nicht direkt, da deine Änderungen sonst überschrieben werden.
+
+- **`how-to/`**: Schritt-für-Schritt-Anleitungen für jede Phase des Entwicklungszyklus (von der PRD-Erstellung bis zum Code-Review)
+- **`guidelines/`**: Technische Standards nach Fachgebiet (Zusammenarbeit, Qualität, Codegestaltung)
+- **`assets/`**: Vorlagen für Skills und Schritt-für-Schritt-Anleitungen
+
+### `adoption/`: Deine Entscheidungen [#adoption-your-decisions]
+
+Enthält projektspezifische Entscheidungen, die die Standardvorgaben der Wissensschicht **überschreiben**. `pair-cli update` **überschreibt diese Dateien nie**.
+
+- **`product/PRD.md`**: Dein Dokument mit den Produktanforderungen (Product Requirements Document)
+- **`product/subdomain/`**: Definitionen der DDD-Subdomains für deine Domäne
+- **`product/ddr/`**: Domain Decision Records (sie halten fest, warum eine Domänenregel beschlossen wurde. Die Datei zum Domänenkontext enthält den aktuellen Stand)
+- **`tech/architecture.md`**: Das von dir gewählte Architekturmuster
+- **`tech/tech-stack.md`**: Deine freigegebenen Bibliotheken mit festgelegten Versionen
+- **`tech/way-of-working.md`**: Dein Entwicklungsprozess, deine Quality Gates und dein Projektmanagement-Tool
+- **`tech/adr/`**: Architecture Decision Records zur Dokumentation wichtiger Entscheidungen
+- **`tech/boundedcontext/`**: Definitionen der Bounded Contexts im DDD
+
+### `working/`: Arbeitsbereich (D14) [#working-operational-area-d14]
+
+Enthält ausschließlich Zustandsdaten, die **während** der Ausführung entstehen (Checkpoints und Berichte), und keine Wissensinhalte. Der Bereich liegt bewusst außerhalb aller Asset-Registrys. `pair-cli install` und `pair-cli update` erstellen, ändern oder löschen dort nie etwas.
+
+- **`checkpoints/`**: Gespeicherter Zustand zum Fortsetzen von Abläufen mit mehreren Aufgaben (z. B. eines unterbrochenen `/implement`-Durchlaufs)
+- **`reports/<category>/`**: Generierte Berichte, nach Kategorie gruppiert (z. B. Qualität, Monitoring)
+
+`pair-cli install` legt keines der beiden Unterverzeichnisse an. Ein Skill erstellt das jeweilige Verzeichnis bei Bedarf, sobald er erstmals einen Checkpoint oder Bericht schreibt. Der Standardpfad lautet `.pair/working`. Du kannst ihn mit `working_path` in `config.json` überschreiben (siehe [Konfigurationsreferenz](/docs/reference/configuration#working-area-override)). `pair-cli validate-config` lehnt jede Registry ab, deren Ziel sich mit dem standardmäßigen oder angepassten Pfad überschneidet.
+
+**Es gibt zwei Berichtsformen.** Bei einem **einmaligen Audit** dient das Ausführungsdatum als Schlüssel (`reports/security/<YYYY-MM-DD>-audit.md`). Ein **Panel** ist ein regelmäßig erstellter Bericht für einen bestimmten Zeitraum (`reports/cost/2026-07-cost-panel.md`). Sein Dateiname enthält einen **Zeitraumschlüssel** im Format `YYYY-MM`, `YYYY-Wnn` oder `YYYY-MM-DD_YYYY-MM-DD`. Ein erneuter Durchlauf für denselben Zeitraum aktualisiert **direkt die vorhandene Datei** (eine Datei pro Zeitraum, keine Duplikate). Oben steht die Kernaussage, die Detailansichten sind eingeklappt. Auch für einen Zeitraum ohne Daten entsteht ein Panel mit einem entsprechenden Hinweis. Fehlt der Schreibzugriff auf den Berichtsbereich, erscheint das Panel direkt in der Ausgabe. Für die Aktualisierung der vorhandenen Datei gilt eine Ausnahme. **Die Abdeckung nimmt nie ab.** Wurden für das bereits gespeicherte Panel mehr Elemente verarbeitet als im aktuellen Durchlauf, bleibt es erhalten. Der aktuelle Durchlauf weist dann in seiner eigenen Ausgabe auf die geringere Abdeckung hin. So kann eine unvollständige Wiederholung nie die Zahlen eines umfassenderen Panels überschreiben. Diese Konvention gilt für alle regelmäßigen Berichte, siehe [`working-area.md`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/working-area.md).
+
+### Vorrangregel [#precedence-rule]
+
+**Projektspezifische Entscheidungen haben immer Vorrang vor den Standardrichtlinien.** Wenn ein Skill Richtlinien liest, prüft er zuerst die Anpassungsdateien. Ist dort eine Entscheidung dokumentiert, hat sie Vorrang vor der entsprechenden Richtlinie der Wissensschicht.
+
+## Verhalten bei Updates [#update-behavior]
+
+| Verzeichnis | Verhalten von `pair-cli update` | Gefahrlos bearbeitbar? |
+| --------- | ---------------------- | ------------- |
+| `knowledge/` | Spiegeln (wird überschrieben) | Nein |
+| `adoption/` | Hinzufügen (nur neue Dateien) | Ja |
+| `adoption/tech/adr/` | Bleibt erhalten | Ja |
+| `adoption/decision-log/` | Bleibt erhalten | Ja |
+| `adoption/product/ddr/` | Bleibt erhalten | Ja |
+| `working/` | Bleibt immer unangetastet (ausgeschlossen) | Ja |
+
+## Weiterführende Informationen [#related]
+
+- [Wissensdatenbank an dein Team anpassen](/docs/guides/customize-for-your-team): So überschreibst du Richtlinien
+- [Konfigurationsreferenz](/docs/reference/configuration): Optionen für config.json
+- [Skill-Katalog](/docs/reference/skills-catalog): Alle 52 pair-Skills
+- [llms.txt](/docs/concepts/llms-txt): Wie pair Dokumentation und Projektkontext für KI-Assistenten aufbereitet
+- [README zu knowledge-hub](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/README.md): Vorgänge im Paket der Wissensdatenbank, Skripte und Anleitung für Maintainer
+- [README zu content-ops](https://github.com/foomakers/pair/blob/main/packages/content-ops/README.md): API für Dateioperationen, Kopierverhalten und Konfiguration der Transformationen

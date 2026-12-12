@@ -1,0 +1,37 @@
+---
+title: Personalizzare i modelli
+description: Sostituisci un modello in dotazione, ad esempio quello dei commit o delle PR, con una copia personalizzata che ha la precedenza e si conserva dopo gli aggiornamenti.
+---
+
+**Obiettivo**: cambiare ciò che pair scrive per commit, PR, storie e altri artefatti senza creare un fork della KB.
+
+## Prerequisiti [#prerequisites]
+
+- Un progetto con pair abilitato
+
+## Come funziona [#how-it-works]
+
+Ogni skill che usa un modello **dà la precedenza alla copia personalizzata** con un semplice controllo sull’esistenza del file. Se esiste `.pair/adoption/tech/templates/<name>-template.md`, la skill usa per intero la tua copia. Altrimenti usa quella della KB in `.pair/knowledge/guidelines/collaboration/templates/`. Non avviene alcun merge parziale e non serve registrare il modello. Basta che il file sia presente e `pair-cli update` non modifica mai `.pair/adoption/`. Il [Catalogo dei modelli](/docs/reference/templates-catalog) elenca i 19 modelli in dotazione e le skill che li leggono.
+
+## Procedura [#steps]
+
+1. **Copia il modello**
+   - Nell’assistente, esegui `mkdir -p .pair/adoption/tech/templates && cp .pair/knowledge/guidelines/collaboration/templates/commit-template.md .pair/adoption/tech/templates/`.
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi «Sostituisci il modello delle PR».
+2. **Modifica la tua copia**
+   - Nell’assistente, cambia il formato, ad esempio usa `[JIRA-XXX] type(scope): description` per i commit. La skill lo userà alla prossima esecuzione senza bisogno di riavvii o configurazioni.
+   - Se usi `/pair-assistant` (facoltativo, Claude Code), l’assistente mostra il diff prima di scrivere.
+3. **Documenta la modifica per il team (facoltativo)**
+   - Nell’assistente, elenca le personalizzazioni sotto il titolo `## Templates` in `way-of-working.md` oppure aggiungi un ADL. Questa registrazione serve solo a tenere traccia delle modifiche e non attiva né disattiva mai una personalizzazione.
+   - Se usi `/pair-assistant` (facoltativo, Claude Code), la registrazione avviene tramite `/pair-capability-record-decision`.
+
+## Verifica [#verify]
+
+- Crea un commit o una PR con la skill corrispondente e verifica che usi il nuovo formato.
+- `ls .pair/adoption/tech/templates/` elenca esattamente i modelli che hai modificato.
+
+## Vedi anche [#related]
+
+- [Catalogo dei modelli](/docs/reference/templates-catalog)
+- [Configurazione dei quality gate](/docs/reference/quality-gates-configuration) elenca le opzioni che puoi attivare, comprese le personalizzazioni dei modelli
+- [Impostazioni di adozione](/docs/reference/adoption-settings#package-local-adoption-and-templates)

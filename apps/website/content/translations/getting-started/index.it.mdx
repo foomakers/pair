@@ -1,0 +1,33 @@
+---
+title: Che cos’è pair?
+description: pair fornisce al tuo assistente IA per la programmazione una Knowledge Base, skill e file di adozione per seguire il tuo metodo di lavoro in ogni sessione, dal PRD alla revisione del codice.
+---
+
+**Scrivere codice è la parte facile.** La parte difficile è far capire a un assistente IA l’architettura, gli standard e le decisioni del progetto e fare in modo che conservi queste conoscenze da una sessione all’altra. Altrimenti ogni mattina devi spiegare di nuovo il progetto e rivedere codice che ignora la decisione della settimana scorsa.
+
+## I tre componenti [#the-three-components]
+
+pair installa tre componenti nel tuo repository, in una cartella `.pair/` che ogni assistente legge:
+
+- **Knowledge Base**. Linee guida, guide pratiche e modelli per l’intero ciclo di vita dello sviluppo. È la documentazione introduttiva per il tuo collega IA, aggiornata da `pair-cli update`. [Knowledge Base](/docs/concepts/knowledge-base)
+- **Skill**. Comandi slash che l’assistente individua ed esegue secondo lo standard aperto [Agent Skills](https://agentskills.io). C’è una skill per ogni passaggio del processo, dalla stesura del PRD alla revisione della PR. [Skill](/docs/concepts/skills)
+- **File di adozione**. Le tue decisioni su architettura, stack tecnologico e metodo di lavoro vengono registrate una volta e lette prima di ogni generazione. Non devi scrivere i file a mano. Il bootstrap ti pone delle domande o legge il codice esistente. [File di adozione](/docs/concepts/adoption-files)
+
+## Una giornata con pair [#a-day-with-pair]
+
+1. Apri il progetto ed esegui `/pair-next`. La skill legge la bacheca e ti indica di implementare la storia #42, che è nello stato Ready.
+2. `/pair-process-implement 42` procede un’attività alla volta, partendo dai test e seguendo i file di adozione, poi apre un’unica pull request.
+3. `/pair-process-review 123` rivede la PR in base agli stessi file e al livello di rischio della storia. Dopo l’approvazione esegue il merge e chiude la storia.
+4. Esegui di nuovo `/pair-next`. Domani un altro membro del team o un altro assistente ripartirà dagli stessi file.
+
+Questo ciclo è l’ultima fase di un flusso più lungo che comprende PRD, bootstrap, iniziative, epiche, storie, affinamento, implementazione e revisione. Il flusso, i due workflow che lo utilizzano e le tre modalità per gestirli costituiscono il [Ciclo di vita del processo](/docs/process-lifecycle).
+
+![Il ciclo di vita del processo con quattro fasi, due workflow e tre modalità](/diagrams/lifecycle-overview.svg)
+
+*Figura. Alla base ci sono quattro fasi. Le ultime due ospitano i workflow di affinamento e consegna. Le tre modalità determinano quanta parte del processo esegui manualmente.*
+
+## Installazione [#install]
+
+Bastano cinque minuti con pair-cli (opzione predefinita) o con il plugin facoltativo per Claude Code. Segui la [Guida rapida](/docs/getting-started/quickstart). Poi esegui il [bootstrap](/docs/getting-started/bootstrap-quick-mode), scegli il tuo percorso ([da solo, in team o in un’organizzazione](/docs/getting-started/choose-your-path)) e [verifica la configurazione](/docs/getting-started/verify).
+
+**Passo successivo**. [Guida rapida](/docs/getting-started/quickstart).

@@ -1,6 +1,6 @@
-import { source } from '@/lib/source'
-import { createFromSource } from 'fumadocs-core/search/server'
+import { searchIndex } from '@/lib/search'
 
-export const revalidate = false
-
-export const { staticGET: GET } = createFromSource(source)
+export const dynamic = 'force-static'
+export function GET() {
+  return searchIndex('en').staticGET()
+}

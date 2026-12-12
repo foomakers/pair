@@ -1,0 +1,35 @@
+---
+title: Classer les stories et utiliser les étiquettes de risque
+description: Classez une story, traduisez le résultat en étiquettes de risque et laissez les niveaux déterminer la rigueur des contrôles et de la revue.
+---
+
+**Objectif** : attribuer un niveau de risque à chaque story et à chaque PR et comprendre ses effets.
+
+## Prérequis [#prerequisites]
+
+- Affinage de la story terminé
+- Projection des étiquettes déclarée (facultatif)
+
+## Étapes [#steps]
+
+1. **Déclarez la famille d’étiquettes**
+   - Dans votre assistant, ajoutez `risk` sous `## Tag Projection` dans `tech/risk-matrix.md`. Au premier lancement, `/pair-capability-classify` propose de l’y inscrire.
+   - Avec `/pair-assistant` (facultatif, Claude Code) : « Active les étiquettes de risque ».
+2. **Classez la story pendant l’affinage**
+   - Dans votre assistant, lancez `/pair-process-refine-story`. Cette commande appelle `/pair-capability-classify` et inscrit la matrice sur la carte.
+3. **Ajustez la matrice (facultatif)**
+   - Dans votre assistant, ajoutez une table de criticité ou des dérogations dans `risk-matrix.md`.
+   - Avec `/pair-assistant` (facultatif, Claude Code), l’assistant affiche le diff avant d’écrire les modifications.
+4. **Laissez le niveau se propager**
+   - `publish-pr` copie l’étiquette sur la PR. L’étape de validation exécute les contrôles du niveau correspondant. La revue peut relever ce niveau, jamais l’abaisser.
+
+## Vérification [#verify]
+
+- La story et sa PR portent une étiquette `risk:*`.
+- Le niveau le plus strict s’applique aux PR sans étiquette.
+
+## Voir aussi [#related]
+
+- [Modèle de qualité](/docs/reference/quality-model)
+- [Validations pilotées par les étiquettes](/docs/concepts/tag-driven-gates)
+- [Exécution](/docs/process-lifecycle/phases/execution)

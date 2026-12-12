@@ -1,0 +1,60 @@
+---
+title: Phasen
+description: Die vier Phasen und neun Schritte des pair-Lebenszyklus, die jeweils zuständigen Skills und die Ergebnisse jeder Phase.
+---
+
+Vier Phasen, neun Schritte. Für jeden Schritt gibt es eine Anleitung in der Wissensbasis und einen Skill, der ihn ausführt. Du steigst in der Phase ein, die zu deinem Projekt passt. `/pair-next` sagt dir, welche das ist.
+
+<Callout type="info" title="Die Bausteine des Prozesses, keine Checkliste zum manuellen Abarbeiten">
+  Dieser Abschnitt beschreibt alle Bausteine des pair-Prozesses. Du musst weder alle kennen noch jeden Schritt von Hand ausführen, es sei denn, du möchtest die größtmögliche Kontrolle behalten.
+
+  pair liefert **Workflow- und Loop-Skills** mit, die diese Schritte für dich verketten. Der [Refinement-Workflow](/docs/process-lifecycle/refinement-workflow) führt eine Karte von der Idee bis zum Status Ready, der [Delivery-Workflow](/docs/process-lifecycle/delivery-workflow) vom Status Ready bis zu einem geprüften Pull Request. Zusammen mit der [Klassifizierung](/docs/guides/classify-risk) automatisieren sie den Großteil des Prozesses und ziehen dich nur dann hinzu, wenn deine eigenen Regeln menschliches Eingreifen verlangen.
+
+  **So liest du weiter:** Geh die Phasen durch, um zu erfahren, wie pair funktioniert. Lies anschließend die Workflow-Seiten, um den Prozess zu automatisieren.
+</Callout>
+
+## Drei Möglichkeiten, die Schritte auszuführen [#three-ways-to-run-the-steps]
+
+Die Schritte sind in jedem Modus gleich. Was sich ändert, ist die Zuständigkeit für die Steuerung.
+
+| Modus | Wer steuert | Wann du eingreifst | Weiterführende Informationen |
+| --- | --- | --- | --- |
+| **Assistiert** | pair führt dich mit KI-Unterstützung durch jede Phase, du führst jeden Skill aus | bei jedem Schritt | die unten verlinkten Phasenseiten |
+| **Beaufsichtigt** | pair automatisiert die Bearbeitung einer Karte von Anfang bis Ende | an Kontrollpunkten und bei Eskalationen | [Refinement-Workflow](/docs/process-lifecycle/refinement-workflow), [Delivery-Workflow](/docs/process-lifecycle/delivery-workflow) |
+| **Autonom** | pair führt einen Workflow für jede Karte aus, die den Auswahlkriterien entspricht (z. B. die untergeordneten Karten eines Wurzelelements oder alle Karten mit einem bestimmten Label) | nur wenn ein Schritt eskaliert | [Lebenszyklusmodi](/docs/process-lifecycle/lifecycle-modes) |
+
+Stell dir die Automatisierung beim Autofahren vor. Zuerst gibt es Fahrerassistenz, dann ein Auto, das unter deiner Aufsicht eine Strecke fährt, und schließlich eines, das innerhalb eines festgelegten Gebiets selbstständig fährt. Unter [Lebenszyklusmodi](/docs/process-lifecycle/lifecycle-modes) wird die Analogie ausführlich erläutert. Du kannst die Modi kombinieren, etwa assistiert planen, beaufsichtigt ausliefern und Karten mit geringem Risiko autonom bearbeiten lassen. Einzelheiten und Angaben zur Unterstützung durch die jeweiligen Assistenten findest du unter [Lebenszyklusmodi](/docs/process-lifecycle/lifecycle-modes).
+
+## Die Schritte [#the-steps]
+
+```text
+Discovery (optional, before Phase 1) ─── /pair-process-brainstorm
+
+Phase 1: Induction (one-time)
+  Step 1  Create PRD ─────────────── /pair-process-specify-prd
+  Step 2  Bootstrap project ──────── /pair-process-bootstrap
+  Step 3  Plan initiatives ───────── /pair-process-plan-initiatives
+
+Phase 2: Strategic planning (per initiative)
+  Step 4  Break down epics ───────── /pair-process-plan-epics
+
+Phase 3: Iteration (per epic)
+  Step 5  Break down stories ─────── /pair-process-plan-stories
+  Step 6  Refine stories ─────────── /pair-process-refine-story
+  Step 7  Create tasks ───────────── /pair-process-plan-tasks
+
+Phase 4: Execution (per story)
+  Step 8  Implement ──────────────── /pair-process-implement
+  Step 9  Code review ────────────── /pair-process-review
+```
+
+| Phase | Häufigkeit | Karte | Ergebnis |
+| --- | --- | --- | --- |
+| [Einrichtung](/docs/process-lifecycle/phases/induction) | einmalig | PRD | ausgefüllte Dateien in `.pair/adoption/`, priorisierte Initiativen |
+| [Strategische Planung](/docs/process-lifecycle/phases/strategic-planning) | pro Initiative | [Initiative](/docs/concepts/glossary#initiative-epic-story-task) | Epics mit einem Umfang von jeweils wenigen Sprints |
+| [Iteration](/docs/process-lifecycle/phases/iteration) | pro Epic | Epic | Stories mit Aufgaben im Status Ready |
+| [Umsetzung](/docs/process-lifecycle/phases/execution) | pro Story | Story | ein gemergter Pull Request |
+
+Du kannst die Schritte auf zwei Arten ausführen. Empfohlen werden **Prozess-Skills** (ein Slash-Befehl genügt, damit die KI den strukturierten Prozess ausführt, Capability-Skills kombiniert und dein Projektmanagement-Tool aktualisiert). Alternativ kannst du denselben Prozess mithilfe der **Anleitungen** in `.pair/knowledge/how-to/` von Hand durchlaufen. Beides findest du im [Skill-Katalog](/docs/reference/skills-catalog) und im [Katalog der Richtlinien und Anleitungen](/docs/reference/guidelines-catalog).
+
+**Weiter:** [Einrichtung](/docs/process-lifecycle/phases/induction), die einmalige Projektkonfiguration. Nach den vier Phasen geht es mit dem [Refinement-Workflow](/docs/process-lifecycle/refinement-workflow) und dem [Delivery-Workflow](/docs/process-lifecycle/delivery-workflow) weiter, mit denen du die Phasen automatisieren kannst.

@@ -1,0 +1,168 @@
+---
+title: Dateisystem
+description: Konfiguriere pair für die Verwaltung von Arbeitselementen als Markdown-Dateien in deinem Repository, ganz ohne Konto bei einem PM-Tool (ein Code-Host wird weiterhin deklariert).
+---
+
+## Warum es diesen Tracker gibt [#why-this-tracker-exists]
+
+Bei jedem anderen Tool im [Überblick über PM-Tools](/docs/pm-tools) brauchst du zunächst ein Konto. Du musst dich registrieren, einen Arbeitsbereich erstellen, einen API-Schlüssel bereitstellen und einen MCP-Server anbinden. Erst dann kann pair deine erste Story anlegen. Für ein Team ist dieser Aufwand angemessen. Für jemanden, der pair an einem Samstag ausprobieren möchte, für alle, die offline arbeiten, und für eine vom Netzwerk isolierte Umgebung, in der es den Schritt „Konto erstellen“ gar nicht gibt, ist er zu hoch.
+
+Beim Dateisystem-Tracker entfällt das Konto. Dein Backlog besteht aus Markdown-Dateien in deinem Repository. **Der Status eines Elements ergibt sich aus dem Verzeichnis, in dem es liegt**. Ein Statusübergang ist somit ein `git mv` und der Verlauf deines Boards entspricht deinem Commit-Verlauf. Du musst nichts bereitstellen und nichts über das Netzwerk erreichen. Es gibt auch kein zweites System, dessen Angaben zu ausgelieferten Änderungen von deinem Code abweichen könnten.
+
+Eine Konsequenz dieser Entscheidung ist gleich zu Beginn wichtig, weil sie bestimmt, wie du den Rest deines Projekts konfigurierst: **Ein Verzeichnis mit Markdown-Dateien hostet keine Pull Requests.** Früher las pair sowohl für die Backlog-Arbeit als auch für die Arbeit am Code ein einziges Feld namens `pm-tool` aus. Damit setzte pair stillschweigend voraus, dass der Tracker auch dein Repository verwaltet. Bei GitHub trifft das zu, hier jedoch nicht.
+
+Ein Dateisystemprojekt verwendet deshalb grundsätzlich zwei Tools. Deklariere zusätzlich einen [Code-Host](/docs/concepts/code-host) (gemäß [ADR-018](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-018-code-host-optional-wow-override.md)). pair leitet dann Statusoperationen für Arbeitselemente an die Dateien und alle Arbeiten an Branches, PRs und Reviews an diesen Host weiter.
+
+Lässt du die Deklaration weg, hält pair vor der ersten PR-Operation mit einem Hinweis zur Einrichtung an, damit kein Pull Request an einen Ordner weitergeleitet wird.
+
+## Konfiguration [#configuration]
+
+Füge die folgenden Zeilen zu `.pair/adoption/tech/way-of-working.md` hinzu:
+
+```markdown
+- Filesystem is adopted for project management, using markdown files and folder organization.
+  The backlog is managed in `.pair/adoption/product/backlog/` directory structure.
+  See `.pair/knowledge/guidelines/collaboration/project-management-tool/README.md` for usage.
+
+## Git Workflow
+
+- `code-host`: `github` - repository `<org>/<repo>`.
+- `base-branch`: `main`.
+```
+
+Operationen für Arbeitselemente und deren Status erfolgen in den Dateien. Branch-, PR-, Review- und Merge-Operationen erfolgen auf dem Code-Host. `## Git Workflow` ist hier zwingend erforderlich. Ein Verzeichnis hostet keine Pull Requests, sodass pair bei fehlendem Feld auf keine Alternative zurückgreifen kann.
+
+### Voraussetzungen [#prerequisites]
+
+- Ein für pair eingerichtetes Projekt (`pair-cli install` abgeschlossen)
+- Kein Konto bei einem PM-Tool, kein API-Schlüssel und kein MCP-Server erforderlich, da das Backlog aus Dateien in deinem Repository besteht
+- Ein Konto bei dem oben deklarierten Code-Host (standardmäßig GitHub), da dort Branches, PRs und Reviews verwaltet werden. Auch ein selbst gehosteter oder lokal betriebener Git-Host ist als `code-host` zulässig. pair liefert nur für GitHub und Azure DevOps einen Implementierungsleitfaden in der Wissensdatenbank mit. Bei allen anderen Hosts gibt pair einmalig eine Warnung aus und arbeitet mit den verfügbaren Möglichkeiten der jeweiligen CLI oder API weiter. Das allein führt niemals zu einem HALT.
+
+Dies ist die **Option ohne Abhängigkeit von einem PM-Tool**. Jedes Arbeitselement liegt als versionsverwaltete Markdown-Datei in deinem Repository. Das einzige externe Konto ist dasjenige, das du ohnehin für deine Pull Requests brauchst. Ideal für Einzelentwickler, die Offline-Arbeit am Backlog oder Projekte, die kein separates PM-Tool benötigen.
+
+## Zuordnungsmodell [#mapping-model]
+
+pair ordnet seine Arbeitshierarchie Verzeichnissen und Dateien zu:
+
+```text
+pair                    Filesystem
+────                    ──────────
+Initiative          →   Markdown file in 01-initiatives/
+Epic                →   Markdown file in 02-epics/<status>/
+User Story          →   Markdown file in 03-user-stories/<status>/
+Task                →   Checklist item in story file
+```
+
+### Verzeichnisstruktur [#directory-structure]
+
+```text
+.pair/adoption/product/backlog/
+├── 01-initiatives/
+│   └── 2025/
+│       ├── initiative-auth-system.md
+│       └── initiative-api-v2.md
+├── 02-epics/
+│   ├── not-started/
+│   ├── in-progress/
+│   │   └── epic-user-registration.md
+│   ├── under-review/
+│   └── completed/
+└── 03-user-stories/
+    ├── not-started/
+    │   └── story-signup-form.md
+    ├── in-progress/
+    ├── under-review/
+    └── completed/
+```
+
+### Funktionsweise [#how-it-works]
+
+- **Initiativen** sind nach Jahr geordnete Markdown-Dateien
+- **Epics und Stories** sind nach Statusordnern geordnete Markdown-Dateien
+- **Tasks** sind Einträge mit Kontrollkästchen innerhalb der Story-Datei und haben keine eigenen Dateien
+- Die **Statusverfolgung** erfolgt durch Verschieben der Dateien zwischen den Statusverzeichnissen
+- **Alles unterliegt der Versionsverwaltung**: Der Git-Verlauf zeigt genau, was sich wann geändert hat
+
+### Statusübergänge [#status-transitions]
+
+| Aktion in pair | Auswirkung im Dateisystem |
+|------------|------------------|
+| Mit der Implementierung einer Story beginnen | Datei nach `in-progress/` verschieben |
+| Einen Task abschließen | Kontrollkästchen in der Story-Datei aktivieren |
+| PR erstellen | Datei wird nach `under-review/` verschoben (Review zugeordnet) |
+| PR mergen | Datei nach `completed/` verschieben |
+| PR ohne Merge geschlossen | Datei nach `not-planned/` verschieben |
+| Alle Stories eines Epics erledigt | Epic-Datei nach `completed/` verschieben |
+
+Der PR selbst befindet sich niemals hier. Ein Dateisystem-Tracker hostet weder Repositorys noch Pull Requests. Deklariere daher einen [Code-Host](/docs/concepts/code-host) in `way-of-working.md` → `## Git Workflow`. Die obigen Zeilen zeigen, wie sich PR-Ereignisse auf diesem Host auf den *Status des Arbeitselements* auswirken.
+
+<a id="unattended-loop-pair-cli-run"></a>
+
+## Unbeaufsichtigte YAML-Workflows [#unattended-yaml-workflows]
+
+Führe `pair-cli run delivery --root IN-01` für ein Backlog im Dateisystem aus. Kartenoperationen verwenden den PM-Adapter für das Dateisystem und PR-Operationen den konfigurierten Code-Host.
+
+| Konzept | Dateisystem |
+|---------|-----------|
+| Karten-ID | Die ID am Anfang des Dateinamens: `01-01-001` für `01-01-001-login.md`, `IN-01` für `IN-01-demo.md` (`--root`, `--story`) |
+| Status | Der Statusordner **und** die Zeile `**Status**:`, die gemeinsam aktualisiert werden |
+| Labels | Eine Zeile `**Labels**: risk:yellow, cli` |
+| Kommentare | Markierungsblöcke nach einer Zeile `<!-- pair-comments -->` am Dateiende |
+| Schließen | `completed/` + `**Status**: Done`, anschließend das übergeordnete Epic, sobald alle zugehörigen Stories erledigt sind |
+
+**Wo der Status geschrieben wird.** Während der Implementierung einer Karte wird ihre Statusänderung **im Worktree der Story** geschrieben und auf dem PR-Branch committet. So gelangt sie zusammen mit dem PR in den Standardbranch. Ohne Worktree (bei einem beaufsichtigten Durchlauf) erfolgt die Änderung im Stammverzeichnis des Repositorys. Eine einzeilige Warnung weist dich darauf hin, dass du die Änderung selbst committen musst. Die kaskadierende Aktualisierung des Epics erfolgt erst beim Merge auf dem Standardbranch. Dadurch kommt es bei parallel bearbeiteten Karten desselben Epics nie zu konkurrierenden Zugriffen auf die Epic-Datei.
+
+**Nicht unterstützt:** eine native PR-Verknüpfung (Arbeitselemente im Dateisystem haben keine solche Verknüpfung. pair meldet `fallback`, behält `Refs: <issue-id>` im PR und eine PR-URL im Aktivitätsprotokoll des Elements bei) sowie die Kartenzuweisung beim Start (`assign-card` gibt eine Warnung zurück und der Durchlauf wird fortgesetzt). Bei `--assignee @me` (in einem dateibasierten Backlog gibt es keinen angemeldeten Benutzer) wird der Durchlauf mit einem HALT und `not-implemented` unter Angabe von `resolveUser` angehalten. Übergib stattdessen einen Namen.
+
+### Vorlagen [#templates]
+
+Jeder Arbeitselementtyp verwendet die Standardvorlagen von pair:
+
+| Vorlage | Speicherort |
+|----------|----------|
+| Initiative | `.pair/knowledge/guidelines/collaboration/templates/initiative-template.md` |
+| Epic | `.pair/knowledge/guidelines/collaboration/templates/epic-template.md` |
+| User Story | `.pair/knowledge/guidelines/collaboration/templates/user-story-template.md` |
+
+## Beispiel für den ersten Durchlauf [#first-run-example]
+
+Führe nach der Konfiguration von `way-of-working.md` einen Prozess-Skill aus:
+
+```bash
+/pair-process-plan-stories #epic-user-registration
+```
+
+**Erwartete Ausgabe:**
+
+```text
+STORIES CREATED:
+├── story-signup-form.md        → 03-user-stories/not-started/
+├── story-login-flow.md         → 03-user-stories/not-started/
+├── story-password-reset.md     → 03-user-stories/not-started/
+└── Epic: 3 stories created in not-started/
+```
+
+pair erstellt Markdown-Dateien anhand der Story-Vorlage, legt sie in `not-started/` ab und fügt jeder Datei eine Task-Checkliste hinzu.
+
+### Einrichtung überprüfen [#verifying-the-setup]
+
+1. Prüfe, ob die Verzeichnisstruktur `.pair/adoption/product/backlog/` vorhanden ist
+2. Prüfe, ob die Story-Dateien in `03-user-stories/not-started/` erscheinen
+3. Jede Datei sollte der User-Story-Vorlage entsprechen und ausgefüllte Abschnitte enthalten
+4. `git status` zeigt die neuen Dateien an, die zum Commit bereit sind
+
+### Wann sich ein Wechsel lohnt [#when-to-upgrade]
+
+Ziehe einen Wechsel zu [GitHub Projects](/docs/pm-tools/github-projects) oder [Linear](/docs/pm-tools/linear) in Betracht, wenn:
+
+- Mehrere Teammitglieder das Board gleichzeitig einsehen müssen
+- Du eine automatische Statusverfolgung ohne manuelles Verschieben von Dateien möchtest
+- Du Berichte und Velocity-Kennzahlen benötigst
+
+Der Wechsel ist unkompliziert. Aktualisiere `way-of-working.md` und pair verwendet ab dann das neue Tool. Deine Wissensdatenbank und deine Adoptionsdateien bleiben unverändert.
+
+## Weiterführende Informationen [#related]
+
+- [Überblick über PM-Tools](/docs/pm-tools): das richtige Tool auswählen
+- [GitHub Projects](/docs/pm-tools/github-projects): in GitHub integrierte Option
+- [Linear](/docs/pm-tools/linear): Option mit einem dedizierten PM-Tool

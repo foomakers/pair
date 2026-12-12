@@ -1,0 +1,46 @@
+---
+title: Modello di accoppiamento
+description: Il modello tridimensionale di accoppiamento alla base della dimensione di equilibrio dell'accoppiamento nella matrice di classificazione, con forza dell'integrazione, distanza sociotecnica, volatilità e regola di equilibrio.
+---
+
+L'accoppiamento non è un difetto da ridurre a zero: un sistema privo di accoppiamento non fa nulla. Dal punto di vista ingegneristico, la domanda non è mai «c'è accoppiamento?», ma «questo accoppiamento è **equilibrato**?». Il modello risponde alla domanda su tre dimensioni, a ogni livello di astrazione, e fornisce i criteri per la skill `/pair-capability-assess-coupling` e materiale di consultazione per `/pair-capability-assess-architecture`. Fonte: [`coupling-balance.md`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/architecture/design-patterns/coupling-balance.md).
+
+> Questa pagina serve da orientamento. I livelli di punteggio, le condizioni che determinano la gravità e la corrispondenza con i pattern DDD sono definiti nella linea guida collegata sopra, l'unica fonte di riferimento. Nessuno di questi elementi viene riproposto qui.
+
+## Tre dimensioni, tutte e tre necessarie [#three-dimensions-all-three-required]
+
+| Dimensione | Domanda | Come si riequilibra |
+| --- | --- | --- |
+| **Forza dell'integrazione** | Quanto deve sapere ciascuna parte dell'altra? I dettagli implementativi privati, il comportamento condiviso, un modello condiviso o soltanto un contratto pubblicato? | Introducendo un contratto: si riduce la forza senza spostare nulla |
+| **Distanza sociotecnica** | Quanto costa modificare entrambe le parti *insieme*, tenendo conto della struttura del codice, dei confini tra team e dell'ambiente di esecuzione? | Collocando le parti nello stesso punto (si riduce) o decomponendole (aumenta) |
+| **Volatilità** | Quanto è probabile che il comportamento oggetto dell'accoppiamento cambi davvero, a giudicare dal dominio di business e non dalla cronologia dei commit? | Non è una leva su cui agire: è il moltiplicatore delle altre due dimensioni |
+
+Una valutazione basata su meno di tre dimensioni non è una valutazione dell'accoppiamento: il modello la respinge come una congettura basata sulla struttura.
+
+## La regola di equilibrio [#the-balance-rule]
+
+Forza e distanza devono variare in direzioni **opposte**. Da qui derivano entrambe le configurazioni sane: forza elevata e distanza ridotta (elementi strettamente correlati tenuti vicini) oppure forza ridotta e distanza elevata (elementi debolmente correlati tenuti separati).
+
+I due squilibri rappresentano le modalità di malfunzionamento:
+
+- **Forza elevata + distanza elevata**: il caso patologico. Componenti fortemente accoppiati che è costoso modificare insieme generano modifiche a cascata altrettanto costose: ogni modifica si propaga oltre il confine che avrebbe dovuto contenerla.
+- **Forza ridotta + distanza ridotta**: scarsa coesione. Elementi che hanno ben poco in comune vengono ammassati insieme, per cui l'unità non ha ragione di esistere e cambia per motivi tra loro indipendenti.
+
+**La volatilità determina la posta in gioco.** Uno squilibrio in una relazione stabile è tollerabile: raramente se ne pagherà il prezzo, quindi il riequilibrio potrebbe costare più di quanto faccia risparmiare. Il modello lancia l'allarme quando lo stesso squilibrio si presenta proprio dove si concentrano le modifiche. Una volatilità bassa neutralizza uno squilibrio, mentre una volatilità elevata lo accentua. La gravità dipende quindi dallo squilibrio *e* dalla volatilità, mai dalla sola struttura, e uno squilibrio a bassa volatilità viene registrato come debito architetturale anziché bloccare un merge.
+
+Il principio guida è che **pochi rilievi critici valgono più di molti rilievi minori**: un report che segnala tutto non segnala nulla.
+
+## Dove confluisce la valutazione [#where-the-verdict-lands]
+
+`/pair-capability-assess-coupling` applica il modello in due modalità:
+
+- **`$scope: diff`**: valutazione delle integrazioni interessate da una modifica, che alimenta la **dimensione di equilibrio dell'accoppiamento** della matrice di classificazione (vedi [Modello di qualità](/docs/reference/quality-model)). Come ogni altra dimensione, può soltanto innalzare il livello di rischio, mai abbassarne uno già innalzato.
+- **`$scope: full`**: audit dell'intera base di codice, che produce un triage ordinato per priorità e un passaggio di consegne per la gestione del debito tecnico relativo agli squilibri che vale la pena correggere.
+
+L'equilibrio dell'accoppiamento viene calcolato nell'ambito della classificazione. Viene rappresentato con un tag dedicato solo se il progetto sceglie di renderlo visibile. `risk:*` è l'unica famiglia di tag abilitata per impostazione predefinita.
+
+## Argomenti correlati [#related]
+
+- [Modello di qualità](/docs/reference/quality-model): come si combina la dimensione di equilibrio dell'accoppiamento con le altre dimensioni di classificazione, i livelli e i tag
+- [Catalogo delle skill](/docs/reference/skills-catalog): comandi `assess-coupling` e `assess-architecture` e loro composizione
+- [Catalogo delle linee guida e delle guide pratiche](/docs/reference/guidelines-catalog): la categoria Design Patterns a cui appartiene questo modello

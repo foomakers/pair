@@ -1,0 +1,22 @@
+---
+title: Capas de habilidades
+description: Cómo se organizan las habilidades de pair en capas, con las habilidades de capacidad en la inferior, las de proceso en la intermedia y las de flujo de trabajo y lluvia de ideas en la superior, y qué habilidades invoca cada una.
+---
+
+Las habilidades de pair se organizan en tres capas. Una habilidad solo realiza llamadas hacia las capas inferiores, nunca hacia las superiores, de modo que cada capa se puede probar de forma independiente. Empieza por la capa cuyo nivel de detalle corresponda al grado de control que deseas. Todo lo que está por debajo se invoca automáticamente.
+
+1. Las **habilidades de capacidad** realizan una operación reutilizable: verificar la calidad, registrar una decisión, redactar una incidencia, formular preguntas en profundidad o clasificar. Consulta [Habilidades de capacidad](/docs/concepts/skills#capability-skills).
+2. Las **habilidades de proceso** ejecutan un paso del ciclo de vida y combinan capacidades. Consulta [Habilidades de proceso](/docs/concepts/skills#process-skills).
+3. Las **habilidades de flujo de trabajo y lluvia de ideas** coordinan varios pasos. Consulta [Habilidades de flujo de trabajo](/docs/concepts/skills#workflow-skills).
+
+## Qué invoca cada habilidad de las capas superiores [#what-each-upper-layer-skill-drives]
+
+| Habilidad | Qué invoca |
+| --- | --- |
+| `/pair-workflow-run` (`pair-cli run <workflow>`) | Los pasos de un flujo de trabajo YAML: `/pair-process-implement`, `/pair-process-review`, `/pair-process-fix`, `/pair-process-refine-story`, `/pair-process-plan-tasks` |
+| `/pair-process-brainstorm` | `/pair-capability-grill`, `/pair-process-plan-epics`, `/pair-process-plan-stories` |
+| `/pair-next` | Sugiere una habilidad de proceso, pero no ejecuta ninguna |
+
+Normalmente, empiezas en la capa superior (`/pair-next`, `/pair-workflow-run`) y dejas que realice las llamadas a las capas inferiores. Baja una capa cuando quieras más control: ejecuta manualmente una habilidad de proceso o una capacidad por separado. Encontrarás todas las habilidades, sus comandos y los elementos que combinan en el [Catálogo de habilidades](/docs/reference/skills-catalog).
+
+**Siguiente paso:** [Catálogo de habilidades](/docs/reference/skills-catalog), todas las habilidades y los elementos que combina cada una.

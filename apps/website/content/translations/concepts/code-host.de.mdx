@@ -1,0 +1,123 @@
+---
+title: Code-Host und PM-Tool im Vergleich
+description: Wie pair mit getrennten Tools für Backlog und Code arbeitet, wie du optional einen anderen Code-Host angibst und wie das Routing am Beispiel von Linear und GitHub funktioniert.
+---
+
+pair unterscheidet zwei Tools, deren Aufgaben meist ein und dasselbe Tool übernimmt:
+
+- das **PM-Tool**, in dem das Backlog liegt (Initiativen, Epics, Storys, Zustände)
+- den **Code-Host**, auf dem der Code liegt (Repositorys, Branches, Pull Requests, Reviews)
+
+Bei GitHub oder Azure DevOps fallen beide Rollen zusammen. Du musst daher nichts konfigurieren. Bei Linear, Jira oder dem Tracker `filesystem` ist das ausgeschlossen, da diese Tools keinen Code hosten. Dafür gibt es das optionale Feld `code-host`.
+
+## Standardmäßig keine Konfiguration nötig [#zero-configuration-by-default]
+
+Wenn du `code-host` weglässt, **ist dein PM-Tool zugleich der Code-Host**. Das Verhalten entspricht genau dem eines Projekts mit einem einzigen Tool. Du musst weder etwas migrieren noch etwas angeben.
+
+Gibst du an beiden Stellen *dasselbe* Tool an, hat das genau denselben Effekt wie das Weglassen des Felds. Es wird nur ein Tool verwendet und nichts doppelt geschrieben.
+
+**Eine Ausnahme gilt für PM-Tools, die keinen Code hosten.** `linear`, `jira` und `filesystem` verwalten weder Repositorys noch Branches oder Pull Requests. Fehlt `code-host`, gibt es daher keinen Standardwert, auf den pair zurückgreifen kann. Bei diesen Tools fragt pair während der Einrichtung nach `code-host`. Ohne diese Angabe STOPPT jeder PR-Vorgang mit einem Hinweis zur Einrichtung, statt an ein Tool zu gehen, das keinen PR hosten kann.
+
+| PM-Tool                                    | Hostet Code? | `code-host`         |
+| ------------------------------------------ | ----------- | ------------------- |
+| GitHub Projects, Azure DevOps              | Ja          | Weglassen           |
+| Linear, Jira, `filesystem`                 | Nein        | Angeben             |
+
+## Getrennte Tools konfigurieren [#declaring-a-split-setup]
+
+Füge den Abschnitt `## Git Workflow` in `.pair/adoption/tech/way-of-working.md` ein:
+
+```markdown
+## Git Workflow
+
+- `code-host`: `github` - repository `acme/platform`.
+- `base-branch`: `main`.
+```
+
+| Feld          | Standardwert    | Bedeutung                                                            |
+| ------------- | --------------- | -------------------------------------------------------------------- |
+| `code-host`   | _(das PM-Tool)_ | Das Tool, das Repositorys, Branches und Pull Requests hostet |
+| `base-branch` | `main`          | Zielbranch für PRs und Ausgangspunkt für Feature-Branches |
+
+## Die Routing-Regel [#the-routing-rule]
+
+Skills gehen nie davon aus, dass beide Tools identisch sind. Sie leiten Vorgänge anhand der Felder weiter. Die Regel steht an **einer einzigen** Stelle (`.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/way-of-working-pm-resolution.md`), sodass kein Skill sie selbst herleiten muss:
+
+| Vorgang                                                          | Ziel        |
+| ---------------------------------------------------------------- | ----------- |
+| Issue erstellen oder aktualisieren, Hierarchie, Labels und Zustand lesen (wenn `/pair-capability-classify` eine Karte liest) | PM-Tool |
+| **Zustandsübergänge** (Ready, In Progress, Review, Done)          | PM-Tool     |
+| Issue schließen und Änderung an übergeordnete Elemente weitergeben | PM-Tool |
+| Branches, Pushes, Pull Requests erstellen, aktualisieren oder lesen | Code-Host |
+| PR-Labels und erforderliche Prüfungen (CI-Gate) | Code-Host |
+| Code-Review einreichen und PR mergen | Code-Host |
+| Offene PRs erkennen (`/pair-next`, Zeile 6) | Code-Host |
+| Klassifizierungsmatrix und farbliche Tags | Je nach Ziel schreibt das Refinement auf die **Karte** (PM-Tool) und das Review in den **PR** (Code-Host) |
+
+Daraus folgen zwei feste Regeln:
+
+- **Zustandsübergänge erfolgen immer im PM-Tool.** PR-Zustände (draft/ready/approved/merged) liegen auf dem Code-Host und werden nie auf das Board gespiegelt. Kein Zustand wird doppelt geführt.
+- **Die Review-Prüfung von pair wird ausschließlich auf dem Code-Host registriert**, weil sie dort über die Freigabe des Merge entscheidet. Das Board erhält das Ergebnis über den verknüpften PR.
+
+## Gegenseitige Verweise ohne native Integration [#cross-linking-no-native-integration-required]
+
+Eine **Textkonvention** verknüpft die beiden Tools in beide Richtungen. Du kannst native Integrationen wie die GitHub-App von Linear aktivieren, aber kein Skill setzt sie voraus:
+
+1. **PR → Issue**: Die PR-Beschreibung enthält `Refs: <issue-id>` mit der Kennung des jeweiligen PM-Tools, also `Refs: ENG-412` bei Linear, `Refs: #412` bei GitHub und `Refs: PROJ-412` bei Jira. `/pair-process-review` liest diese Angabe, um zu einem PR die passende Story zu finden.
+2. **Issue → PR**: Sobald der PR existiert, trägt `/pair-capability-publish-pr` die PR-URL beim Issue als **Kommentar** ein (oder im Linkfeld des Tools). Die Issue-Beschreibung wird nie bearbeitet. So bleiben die Akzeptanzkriterien und die Aufgabenaufteilung deiner Story unberührt.
+
+Lässt sich die Issue-ID beim Eintragen des Rückverweises nicht ermitteln, wird der PR trotzdem erstellt. Du erhältst eine Warnung mit einer Anleitung zur manuellen Verknüpfung. Die Veröffentlichung scheitert daran nie.
+
+## Referenzbeispiel mit Linear und GitHub [#reference-case-linear--github]
+
+```markdown
+- Linear is adopted for project management.
+  Team: `ENG`. Access: Linear MCP Server.
+
+## Git Workflow
+
+- `code-host`: `github` - repository `acme/platform`.
+- `base-branch`: `main`.
+```
+
+Der Zyklus läuft dann über beide Tools hinweg ab:
+
+```text
+/pair-process-refine-story    → story refined on Linear (ENG-412 → Todo)
+/pair-process-implement       → ENG-412 → In Progress on Linear; branch on GitHub
+/pair-capability-publish-pr   → PR on GitHub with "Refs: ENG-412";
+                                PR URL commented on ENG-412; ENG-412 → In Review
+/pair-process-review          → review + merge on GitHub; ENG-412 → Done on Linear
+```
+
+## Kombinierte Konfiguration für die Auslieferung mit Dateisystem und GitHub [#mixed-setup-for-delivery-filesystem--github]
+
+```markdown
+- `pm-tool`: `filesystem`
+
+## Git Workflow
+
+- `code-host`: `github`
+```
+
+`pair-cli run` bindet die beiden Tools einmal pro Durchlauf ein und hält ihre Aufgaben getrennt. Die Karte (Labels, Zustand, Kommentare, Schließen und Weitergabe an das Epic) wird in Form von Dateien unter `.pair/adoption/product/backlog/` gelesen und geschrieben. Für den PR (Head, Prüfungen, Labels, Review, Merge) ist GitHub zuständig. Beim Lesen einer Karte wird nie `gh` aufgerufen, und PR-Vorgänge greifen nie auf die Dateien zu. Die Zustandsänderung der Karte wird aus dem Worktree der Story auf dem PR-Branch committet. Siehe [Dateisystem → Unbeaufsichtigte YAML-Workflows](/docs/pm-tools/filesystem#unattended-loop-pair-cli-run).
+
+## Fehlerfälle [#failure-modes]
+
+| Situation                                        | Verhalten                                                                                 |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `code-host` angegeben, aber nicht erreichbar oder Authentifizierung fehlt | Die Veröffentlichung STOPPT mit einem Hinweis zur Einrichtung. Bereits erledigte Arbeit im PM-Tool wird **nicht** rückgängig gemacht. |
+| `code-host` fehlt bei einem PM-Tool ohne Code-Hosting (Linear, Jira, `filesystem`) | STOPP vor jedem PR-Vorgang mit Verweis auf `## Git Workflow`. Die Arbeit mit Elementen und Zuständen funktioniert weiterhin. |
+| Aktualisierung von pair in einem **bestehenden** Projekt mit Linear, Jira oder `filesystem` | Gib einmalig `code-host` an (oder führe `/pair-capability-setup-pm` erneut aus, um die Angabe nachzutragen). Bis dahin STOPPEN PR-Vorgänge wie oben beschrieben. Tracker, die Repositorys hosten, sind davon nicht betroffen. |
+| Issue-ID beim Eintragen des Rückverweises nicht gefunden | Der PR wird trotzdem erstellt. Eine Warnung erklärt, wie du die Verknüpfung manuell herstellst. |
+| Rückverweis erneut eintragen (Korrekturrunde oder Wiederaufnahme nach einem STOPP) | Der vorhandene Kommentar wird erkannt und **nicht** erneut veröffentlicht. Pro Element gibt es genau einen Kommentar `PR: <url>`. |
+| Dasselbe Tool in beiden Feldern | Gleiche Wirkung wie beim Weglassen des Felds. Keine doppelten Schreibvorgänge und kein Kommentar mit Querverweis. Entscheidend ist das Produkt: `github` ≡ `github-projects`, `azure-devops` ≡ `azure-repos`. |
+
+## Verwandte Themen [#related]
+
+- [Adoption-Dateien](/docs/concepts/adoption-files): Wo du `way-of-working.md` findest
+- [Kanonische Zustände](/docs/concepts/canonical-states): Welche Zustandsbezeichnungen im PM-Tool geschrieben werden
+- [Linear](/docs/pm-tools/linear): Die vollständige Einrichtung mit getrennten Tools
+- [Überblick über PM-Tools](/docs/pm-tools): Wie du ein PM-Tool auswählst
+
+**Weiter:** [Tag-gesteuerte Qualitätsprüfungen](/docs/concepts/tag-driven-gates) – wie die Einstufung den Umfang von Prüfungen und Reviews bestimmt.

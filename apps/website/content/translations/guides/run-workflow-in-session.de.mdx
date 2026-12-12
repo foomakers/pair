@@ -1,0 +1,28 @@
+---
+title: Einen Workflow in einer Sitzung ausführen
+description: Starte einen YAML-Workflow in einer Programmiersitzung oder setze ihn dort fort.
+---
+
+## Schritte [#steps]
+
+Öffne in einer Programmiersitzung mit Subagenten über `/pair-workflow-run quick --card 627` einen Workflow für eine Karte. Ergänze `--config <name-or-file>`, um für einen neuen Lauf eine Konfiguration auszuwählen. Vor der Ausführung zeigt der Skill Workflow, Karte, Konfiguration, Schrittliste und Lauf-ID an. Bei einem Epic ruft `/pair-workflow-run delivery --root <epic>` den Befehl `pair-cli run delivery --root <epic>` auf, der Auswahl, Planung und Freigaben übernimmt ([Mehrere Karten umsetzen](/docs/guides/deliver-many-cards)).
+
+Ein gewöhnlicher Schritt läuft in einem eigenen Subagenten im Worktree der Karte. Ein Schritt mit `interactive: true` läuft im aktuellen Gespräch und kann Eingaben anfordern. Das gilt auch für `brainstorm` und für Schritte vom Typ `refine-story` ohne `mode: autonomous`. Pair führt Gates und Merge-Schritte über den konfigurierten Host aus. Pausiert ein Freigabeschritt, prüfe die Frage, den PR und den Head, bevor du mit `approve` oder `reject:<note>` antwortest. Pair prüft die beim Code-Host authentifizierte Identität und bindet die Antwort an diesen PR-Head.
+
+### Einen Lauf fortsetzen [#resume-a-run]
+
+Verwende im Projekt `/pair-workflow-run <run-id>`. Beim Wechsel zwischen der Sitzung und `pair-cli run` bleiben der gespeicherte Workflow, die Konfiguration, die Schritte und der Worktree des Laufs erhalten. Erreicht der Lauf im Terminal einen interaktiven Schritt, pausiert er und gibt den Sitzungsbefehl aus. Eine aktive Sperre zeigt an, welche Instanz den Lauf gerade steuert.
+
+Verwende den vom Skill ausgegebenen Terminalbefehl, wenn die Sitzung keine Subagenten starten kann oder ein Schritt eine andere Engine verlangt. Ist nur das konfigurierte Modell oder die eingestellte Aufwandsstufe nicht verfügbar, meldet der Skill vor Beginn des Schritts, welche Sitzungseinstellungen er verwenden wird.
+
+Die Sitzung gibt eine Warnung aus, wenn ein Schritt `timeout-minutes` oder `retries` deklariert. Nur `pair-cli run` setzt Zeitlimits und Wiederholungsversuche für Prozesse durch. Übernimmt die Sitzung den Lauf, bleiben die im Terminal bereits erfassten Diagnosen erhalten.
+
+### Ausführung mit dem Workflow-Tool von Claude [#run-in-claudes-workflow-tool]
+
+In Claude Code führt das Workflow-Tool beliebige Workflows mit dem generischen Skript `pair-workflow-run` aus (Argumente `{"workflow": "<name>", "cards": ["627"], "parallel": 2}`, optional `"config": "<name>"`). Ein kleiner Bash-Agent ruft das gemeinsame Workflow-Skript für `start`, `next`, `record` und `stop` auf. Jeder startbereite Schritt erhält einen Agenten mit der Bezeichnung `#<card> <step-id>`. Fehlt `parallel`, wird `## Max Parallelism` aus dem übergebenen `policyText` (dem unveränderten Inhalt der Anpassungsdatei) gelesen. Fehlt auch diese Angabe, gilt der Wert 1. Bei interaktiven Schritten, ausstehenden Freigaben und Schritten für eine andere Engine pausiert die Bearbeitung der Karte. Zum Fortsetzen wird der passende Befehl für `pair-cli run` oder die Sitzung ausgegeben. Der Lauf setzt am selben Stand an wie `pair-cli run` und der Sitzungs-Skill. Jeder ausgeführte Schritt protokolliert `claude-workflow` als Host.
+
+## Ergebnis prüfen [#verify]
+
+Der Skill meldet Start und Ergebnis jedes Schritts, anschließend den Endzustand und das Vorgehen zum Fortsetzen eines pausierten oder fehlgeschlagenen Laufs. Details findest du in `.pair/working/runs/<run-id>/state.json` und den Schrittergebnissen im selben Verzeichnis. Ist die Telemetrie in der für den Lauf festgeschriebenen Konfiguration aktiviert, werden in `<working_path>/telemetry/<run-id>--<instance-id>.jsonl` die vom Host gelieferten Verbrauchsmesswerte erfasst. Fehlen diese, wird der Verbrauch anhand des ausgetauschten Textes geschätzt.
+
+[Einen Workflow erstellen](/docs/guides/create-workflow) · [Skill-Katalog](/docs/reference/skills-catalog) · [CLI-Befehle](/docs/reference/cli/commands)

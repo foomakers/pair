@@ -1,0 +1,90 @@
+---
+title: Personalizzare la Knowledge Base per il team
+description: Modifica le linee guida, imposta i quality gate e registra le decisioni nei file di adozione per conservare le modifiche a ogni aggiornamento di pair-cli.
+---
+
+**Obiettivo**: adattare pair allo stack, al processo e ai gate del team mantenendo la possibilità di scaricare gli aggiornamenti upstream.
+
+## Prerequisiti [#prerequisites]
+
+- Un progetto con Pair attivo ([Guida rapida](/docs/getting-started/quickstart))
+- Bootstrap completato, così `.pair/adoption/tech/` contiene le prime decisioni
+
+## Come funziona [#how-it-works]
+
+`.pair/` ha due livelli. `.pair/knowledge/` contiene la Knowledge Base, che `pair-cli update` sostituisce a ogni aggiornamento. Non modificarla mai. `.pair/adoption/` è sotto il tuo controllo e non viene mai sovrascritta. **Le decisioni di adozione hanno sempre la precedenza**. Quando entrambi i livelli danno indicazioni sullo stesso argomento, l’IA legge prima il file di adozione. Puoi quindi cambiare qualsiasi impostazione predefinita registrando una decisione.
+
+| Cosa vuoi cambiare | Dove intervenire |
+| --- | --- |
+| Framework di test, linguaggio, libreria | `tech/tech-stack.md` |
+| Pattern architetturale | `tech/architecture.md` |
+| Metodologia, quality gate, obbligatorietà della revisione, strumento di gestione dei progetti | `tech/way-of-working.md` |
+| Livelli di classificazione, proiezione dei tag | `tech/risk-matrix.md` |
+| Hook di pubblicazione delle PR, harness | `tech/automation.md` |
+| Una linea guida assente dalla KB | Un nuovo file in `.pair/adoption/tech/` |
+| Una decisione da motivare | Un ADR in `tech/adr/` |
+
+## Procedura [#steps]
+
+1. **Individua l’impostazione predefinita da cambiare**
+   - Nell’assistente, esegui `ls .pair/knowledge/guidelines/` e leggi il file oppure chiedi all’assistente quale linea guida disciplina l’aspetto che ti interessa.
+2. **Registra la decisione nel file di adozione**
+   - Nell’assistente, scrivila come decisione adottata, ad esempio in `tech/tech-stack.md`: `- jest is adopted as the testing framework (jest v29.x).` La sessione successiva userà Jest e ignorerà l’impostazione predefinita della KB.
+   - Con `/pair-assistant` (facoltativo, Claude Code), indica l’impostazione («Rendi la revisione un controllo obbligatorio», «Aggiungi un hook prima della pubblicazione»). L’assistente mostra il diff, convalida le modifiche e le scrive tramite `/pair-capability-record-decision`.
+3. **Regola i gate**
+   - Nell’assistente, imposta in `tech/way-of-working.md` il comando del quality gate e, se vuoi altri gate, aggiungi una tabella `### Custom Gate Registry` (`Order | Gate | Command | Required`). Per i gate differenziati per livello e il meccanismo che impedisce di ridurre la copertura, consulta la guida [Quality gate](/docs/guides/quality-gates).
+4. **Decidi se la revisione può bloccare il merge**
+   - Nell’assistente, inserisci `- **Review enforcement**: enabled` in `way-of-working.md` per rendere obbligatori i controlli `pair-review` e `pair-explicit-approval`. Poi applica manualmente la protezione dei branch (servono i diritti di amministratore). Il valore iniziale è `disabled`. La revisione pubblica il verdetto e l’etichetta di stato e il merge resta possibile. In un repository gestito da una sola persona, una PR in rosso richiede l’approvazione di una persona diversa dall’autore. Attiva quindi questa opzione solo se hai un secondo account o se lasci facoltativo il controllo di approvazione esplicita. Per i dettagli, consulta [Transizioni di stato delle PR](/docs/concepts/pr-state-flow).
+5. **Sostituisci un provider integrato (facoltativo)**
+   - Nell’assistente, ogni slot del processo (ad esempio `review.assess-coupling`) richiama una skill di capacità integrata, a meno che tu non gli associ una skill o un adattatore già installato. Per applicare l’associazione a tutto il progetto, usa in `.pair/adoption/tech/capability-bindings.json` l’identificativo esatto del provider installato.
+
+     ```json
+     { "bindings": { "review.assess-coupling": { "entryPoint": "local-coupling-adapter" } } }
+     ```
+
+   - Per una singola revisione, usa `/pair-process-review $pr=123 $coupling-provider=specialists:coupling`. Questa scelta ha la precedenza sul file.
+   - Per usare una mappa con nome nei workflow, crea `.pair/adoption/tech/capability-providers/team-review.yaml` (sostituisce la mappa omonima in dotazione). Selezionala in un passaggio `review` con `with: { provider: team-review }`, come nei workflow inclusi `review-with-providers` e `review-and-gate-with-providers`.
+
+     ```yaml
+     version: 1
+     bindings:
+       review.assess-coupling: { entryPoint: local-coupling-adapter }
+     ```
+
+     La mappa elenca solo gli slot che modifica. Per gli altri, pair consulta prima `capability-bindings.json` e poi la mappa `default` in dotazione.
+   - Con pair-cli, `pair-cli run review-with-providers --card <id> --dry-run` mostra la mappa selezionata e, per ogni slot, il punto di ingresso e la fonte che ha avuto la precedenza.
+   - pair convalida il provider installato (il suo file `capability-provider.json`) prima della chiamata e il risultato dopo la chiamata. Il passaggio si interrompe se manca una mappa, lo YAML non è valido, uno slot è sconosciuto, un provider indicato esplicitamente non è disponibile o il risultato non è valido. Il risultato di un provider serve solo come elemento di valutazione. Non concede mai un’approvazione né rende meno rigoroso un gate. Per le chiavi, consulta [Impostazioni di adozione](/docs/reference/adoption-settings#capability-providers).
+6. **Registra le decisioni importanti**
+   - Nell’assistente, `/pair-capability-record-decision` scrive un ADR per le decisioni architetturali o una voce ADL per tutte le altre. Chi entrerà nel team e gli assistenti futuri potranno leggere anche le motivazioni delle decisioni.
+7. **Esegui il commit e condividi le modifiche**
+   - `git add .pair/adoption && git commit`. Ogni membro del team riceve la decisione al primo pull e ogni assistente si adegua alla sessione successiva.
+
+## Mappare gli input e i risultati della revisione [#map-review-inputs-and-results]
+
+Per uno specialista con un’interfaccia diversa, salva una mappa in `.pair/adoption/tech/capability-providers/` e selezionala con `with: { provider: mapped-coupling }`.
+
+```yaml
+version: 1
+bindings:
+  review.assess-coupling:
+    entryPoint: fixture-review-coupling
+    requestPrompt: coupling/request-v1.md
+    resultPrompt: coupling/result-v1.md
+```
+
+Usa il punto di ingresso installato. Copia i [prompt di esempio](https://github.com/foomakers/pair/tree/main/.pair/adoption/tech/capability-providers/coupling) nella stessa directory della mappa e adattali alla dichiarazione dello specialista. Entrambi i prompt sono facoltativi. Nella sezione **Architettura (accoppiamento)** della revisione, verifica le versioni del provider e dei prompt.
+
+## Verifica [#verify]
+
+- `pair-cli kb-validate` ha esito positivo e `pair-cli update-link --dry-run` non segnala collegamenti interrotti.
+- Dopo `pair-cli update`, `git diff .pair/adoption/` non mostra differenze e le nuove linee guida compaiono in `.pair/knowledge/`.
+- Una nuova sessione rispetta la decisione (chiedi all’assistente quale framework di test usa il progetto).
+- Se hai associato un provider, la revisione indica il provider scelto e la fonte dell’associazione (`--dry-run` li mostra prima dell’esecuzione).
+
+## Vedi anche [#related]
+
+- [Impostazioni di adozione](/docs/reference/adoption-settings) elenca tutte le sezioni e le chiavi configurabili con i valori predefiniti
+- [Valutare sicurezza, costi e accoppiamento](/docs/guides/assess-security-cost-coupling) descrive le valutazioni integrate che un provider può sostituire
+- [File di adozione](/docs/concepts/adoption-files) spiega cosa registra ciascun file
+- [Classificare le storie e usare i tag di rischio](/docs/guides/classify-risk), [Stati delle schede e criteri DoR/DoD](/docs/guides/card-states), [Personalizzare i modelli](/docs/guides/customize-templates)
+- [Gestire e pubblicare una Knowledge Base](/docs/guides/external-kb) spiega quando conviene trasformare le personalizzazioni in una KB dell’organizzazione

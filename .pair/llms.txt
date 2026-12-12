@@ -256,6 +256,7 @@
 - [Decision: Skill conformance tests are replaced by behavioral evals](.pair/adoption/decision-log/2026-12-02-skill-conformance-replaced-by-behavioral-evals.md)
 - [Decision: Test file naming convention](.pair/adoption/decision-log/2026-12-02-test-file-naming-convention.md)
 - [DDR: Attribute changes to the responsibility they change](.pair/adoption/decision-log/2026-12-11-domain-ownership.md)
+- [Website language routing and fallback](.pair/adoption/decision-log/2026-12-12-website-language-routing.md)
 
 ## How-To Guides
 

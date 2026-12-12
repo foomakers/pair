@@ -1,0 +1,35 @@
+---
+title: Configurare un altro harness
+description: Configura Codex, pi o opencode per leggere pair ed eseguirlo in modalità headless e dichiara gli harness supportati dal progetto.
+---
+
+**Obiettivo**: configurare un altro harness di IA (Codex, pi, opencode) per leggere pair sia in modalità interattiva sia come motore per le esecuzioni senza supervisione.
+
+## Prerequisiti [#prerequisites]
+
+- Un progetto con pair abilitato
+- L’harness installato e autenticato
+
+## Procedura [#steps]
+
+1. **Scegli l’harness** e leggi la pagina dedicata a [Codex](/docs/integrations/codex), [pi](/docs/integrations/pi) o [opencode](/docs/integrations/opencode). Per le modalità supportate da ciascuno, consulta [Modalità per assistente](/docs/process-lifecycle/lifecycle-modes#modes-by-assistant).
+2. **Installa le destinazioni che l’harness legge**
+   - Con pair-cli, `pair-cli install --list-targets` mostra i registri e `pair-cli install` scrive i file di collegamento e le directory delle skill che tutti gli harness supportati rilevano.
+3. **Dichiara l’harness**
+   - Nell’assistente, `/pair-capability-setup-harness` scrive la sezione `## Harness` in `tech/automation.md`.
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi «Passa all’harness pi».
+4. **Provalo in modalità headless (facoltativo)**
+   - Con pair-cli, esegui `pair-cli run <workflow> --card <id> --engine <pi|opencode|codex|claude> --dry-run`.
+   - Il file `pair.config.json` installato associa i workflow solo alle configurazioni di `claude` e `codex`. Per pi o opencode, aggiungi una configurazione con il valore di `defaults.engine` corrispondente in `.pair/adoption/tech/configurations/` e passala con `--config <name>` oppure associala in [`workflows`](/docs/reference/configuration#workflow-configurations-workflows).
+   - Per usarlo come motore predefinito del progetto, imposta `run.defaults.engine` o `engine.id` in `pair.config.json` ([Motore di esecuzione](/docs/reference/configuration#execution-engine-engine)).
+
+## Verifica [#verify]
+
+- L’harness elenca le skill di pair e legge `AGENTS.md`.
+- `pair-cli run <workflow> --card <id> --dry-run` indica il motore e la configurazione che hai scelto.
+
+## Vedi anche [#related]
+
+- [Harness e motori](/docs/integrations/adding-a-harness)
+- [Condividere gli artefatti di IA con il team](/docs/tutorials/share-ai-artifacts) per distribuire le skill e `AGENTS.md` tramite un repository Git
+- [Impostazioni di adozione](/docs/reference/adoption-settings#techautomationmd)

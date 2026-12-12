@@ -1,0 +1,33 @@
+---
+title: Configurare l’identità del revisore e l’approvazione automatica delle PR light
+description: Esegui le revisioni con un’identità dedicata e, se vuoi, approva automaticamente le PR light.
+---
+
+**Obiettivo**: ottenere verdetti di revisione nativi a nome dell’account di un bot o di un’app.
+
+## Prerequisiti [#prerequisites]
+
+- Review enforcement impostato su `enabled`
+- Un’app della piattaforma di hosting o un account di servizio che non apra PR
+
+## Procedura [#steps]
+
+1. **Crea l’identità**
+   - Sulla piattaforma che ospita il codice, concedile le autorizzazioni elencate nella guida della piattaforma. Conserva la credenziale fuori dal repository.
+2. **Dichiara l’identità**
+   - Nell’assistente, imposta Review identity su `app` o `bot-user` in `way-of-working.md`.
+   - Se usi `/pair-assistant` (facoltativo, Claude Code), l’assistente mostra il diff, convalida le modifiche e le scrive.
+3. **Configura il nome di accesso (solo per bot-user)**
+   - Sulla piattaforma che ospita il codice, imposta la variabile di repository `REVIEW_IDENTITY_LOGIN`.
+4. **Attiva l’approvazione delle PR light (facoltativo)**
+   - Nell’assistente, dichiara la famiglia `light` in `## Tag Projection` e definisci chi può applicare l’etichetta.
+
+## Verifica [#verify]
+
+- La revisione viene pubblicata a nome dell’identità configurata.
+- Una PR con il tag `risk:red` richiede ancora l’intervento di una seconda persona.
+
+## Vedi anche [#related]
+
+- [Identità del revisore](/docs/concepts/review-identity)
+- [Transizioni di stato delle PR](/docs/concepts/pr-state-flow)

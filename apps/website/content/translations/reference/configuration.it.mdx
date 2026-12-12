@@ -1,0 +1,460 @@
+---
+title: Configurazione
+description: Guida di riferimento a config.json di pair-cli, alle definizioni dei registri, alle modalità di comportamento e alla configurazione delle destinazioni.
+---
+
+pair-cli usa un file `config.json` per definire come distribuire i contenuti della Knowledge Base nel progetto. Questo file determina quali registri esistono, dove vengono installati e come vengono sincronizzati i file.
+
+## Configurazioni YAML con nome per i workflow [#named-yaml-workflow-configurations]
+
+Salva l'esempio seguente come `.pair/adoption/tech/configurations/codex-balanced.yaml`, quindi selezionalo con `pair-cli run delivery --card <id> --config codex-balanced`. La configurazione
+seleziona il motore, il modello e il livello di impegno per i passaggi degli agenti. Il file YAML del workflow dichiara
+l'ordine dei passaggi, le dipendenze tra i passaggi, le condizioni dei cicli e le regole di escalation.
+
+```yaml
+version: 1
+name: codex-balanced
+defaults: { engine: codex, model: gpt-6.1-terra, effort: medium }
+aliases:
+  build: { model: gpt-6.1-terra, effort: medium }
+  judge: { model: gpt-6.2-sol, effort: high }
+steps:
+  rounds: { max: 6 }
+parallel: 3
+```
+
+`defaults` fornisce le impostazioni per cui non è definita una sostituzione più specifica. `aliases`
+configura i ruoli con nome dichiarati dal workflow. `steps` fa riferimento agli ID dei passaggi
+del workflow e usa `loop-id/child-id` per i passaggi figli. Sul ciclo stesso,
+`max` sostituisce il limite di iterazioni. `--parallel <n>` sostituisce `parallel` per
+la singola invocazione. Un'esecuzione esistente mantiene la configurazione congelata finché non viene ripresa
+con `--reconfigure` e una configurazione o una sostituzione esplicita.
+
+| Chiave | Effetto |
+| --- | ------ |
+| `version`, `name`, `defaults` | Obbligatorie. `name` coincide con il nome del file. `defaults` richiede `engine` e può impostare `model` ed `effort`. |
+| `aliases.<alias>`, `steps.<id>` | `engine`, `model`, `effort`. `steps.<id>` accetta anche `skill` (un nome di skill diverso per quel passaggio), `assign` e, per i cicli, `max`. |
+| `assign` | Sostituisce l'assegnazione delle schede prevista dal workflow con `me`, un nome di accesso, `none` o `unassign`. |
+| `select` | Selezione delle schede (`filter` con `has`, `lacks`, `status`, `assignee` e `order`) applicata insieme a quella del workflow. |
+| `parallel` | Numero massimo di schede elaborate contemporaneamente in un batch (intero positivo). |
+| `telemetry` | `true` registra la [telemetria dell'esecuzione](/docs/reference/cli/commands#run). `--telemetry` / `--no-telemetry` hanno la precedenza su questa impostazione. |
+| `supervisor` | Motore, modello e livello di impegno del supervisore che monitora l'esecuzione, con `retries` e `max`. |
+
+Le chiavi sconosciute generano errori. Il valore di ogni campo di un passaggio viene determinato cercandolo prima in `steps.<id>`, poi nell'alias della configurazione,
+quindi nel valore predefinito del workflow per l'alias e infine in `defaults`. Se nessuno di questi livelli imposta `model`, lo
+fornisce il [blocco del motore](#execution-engine-engine). L'esecuzione stampa ogni valore insieme alla relativa origine.
+Per risolvere un nome si cerca prima il file del progetto, poi il file omonimo della Knowledge Base. Il
+file del progetto sostituisce integralmente quello della Knowledge Base. La Knowledge Base include `claude`, `claude-cheap`,
+`claude-medium`, `claude-high`, `claude-full` e le stesse cinque configurazioni per `codex`. Una configurazione
+il cui `defaults.engine` differisce da `--engine` viene rifiutata prima dell'avvio.
+`--config-override '<json>'` viene unito ricorsivamente alla configurazione selezionata, con precedenza su di essa, e convalidato come un file. Se
+non è stata selezionata alcuna configurazione, deve contenere `defaults.engine`, a meno che non imposti soltanto `assign`.
+L'esecuzione congela il risultato in `.pair/working/runs/<run-id>/configuration.yaml`.
+
+Consulta la [guida di riferimento al comando run](/docs/reference/cli/commands) per la sintassi dei
+cicli condizionali, il ripristino dai checkpoint e l'output dei batch.
+
+## Posizione del file [#file-location]
+
+Il file di configurazione si trova nella radice del dataset della KB:
+
+```text
+packages/knowledge-hub/dataset/config.json    # In monorepo (source)
+~/.pair/kb/{version}/config.json              # In cached download
+```
+
+Puoi specificare un percorso diverso con `--config <path>` in qualsiasi comando.
+
+## Ordine di risoluzione [#resolution-order]
+
+Possono essere attive più configurazioni contemporaneamente, quelle predefinite della CLI, quella della KB che
+stai installando e quella del progetto. Vengono unite per ciascun registro, a partire da quella con la precedenza più bassa:
+
+| Livello | Origine | Ha la precedenza su |
+| ----- | ------ | --------- |
+| 1. Impostazioni predefinite della CLI | `config.json` distribuito con pair-cli | N/D |
+| 2. Dichiarazione della KB di origine | `pair.config.json` nella radice della KB indicata da `install --source` | Impostazioni predefinite della CLI |
+| 3. Configurazione del progetto | `pair.config.json` nel progetto in cui si esegue l'installazione | KB di origine |
+| 4. `--config <path>` esplicito | Il file specificato | Tutti gli altri livelli |
+
+**L'origine dichiara, chi la utilizza può sostituire i valori.** Una KB esterna che dichiara
+`skills.prefix: "acme-kb"` installa le proprie skill con quel prefisso senza che sia necessario copiare nulla
+nel progetto. Se il progetto dichiara un proprio `skills.prefix`, quello del progetto
+ha la precedenza. Vengono sostituiti solo i campi effettivamente dichiarati da un livello. Per gli altri si mantengono i valori dei livelli inferiori.
+
+Il livello 3 comprende esclusivamente il file `pair.config.json` del progetto. Un file `config.json` nella radice del progetto
+non viene letto come configurazione di Pair, perché il nome è troppo comune per riservarlo a questo scopo.
+
+Gli altri comandi che supportano il rilevamento del file `config.json` nel formato precedente ne mantengono le impostazioni dei registri quando `pair.config.json` contiene solo valori predefiniti per l'esecuzione. Un blocco dei registri dichiarato in `pair.config.json` continua ad avere la precedenza, anche quando la dichiarazione non è valida e deve essere segnalata.
+
+### Cosa può dichiarare il livello 2 [#what-layer-2-may-say]
+
+La KB di origine è l'unico livello di cui non controlli il contenuto, perché viene distribuita da chi
+pubblica la KB. Può quindi descrivere esclusivamente **i propri contenuti e l'organizzazione dei propri spazi dei nomi**.
+Vengono presi in considerazione solo i seguenti campi dei registri:
+
+| Campo | Cosa può dichiarare una KB di origine | Controlli applicati |
+| ----- | -------------------------- | ---------- |
+| `source` | Un **percorso relativo alla KB che rimane al suo interno** | Vengono scartati i percorsi assoluti, quelli che escono dalla KB tramite `..`, quelli con un'unità Windows e i valori contenenti caratteri di controllo. Viene scartato anche un percorso che solo dopo la *risoluzione* di un link simbolico risulta esterno alla KB |
+| `exclude` | Quali dei propri file escludere | Array di stringhe |
+| `flatten` | Se appiattire le proprie directory | Valore booleano |
+| `flattenDepth` | Fino a quale profondità appiattirle | Intero positivo |
+| `description` | Testo libero | Stringa non vuota, senza caratteri di controllo |
+| `prefix` | Un **singolo segmento di percorso** | Viene scartato se contiene `/`, `\`, `..` o un carattere di controllo |
+
+`include` **non** viene preso in considerazione, anche se sembra un campo relativo ai contenuti. Per un registro `mirror`
+determina quali cartelle di destinazione vengono ripulite quando sono assenti dall'origine (una decisione di SCRITTURA che esula dalla definizione dei contenuti), perciò un'eventuale dichiarazione di `include` viene scartata come `targets`.
+
+Tutto il resto del file `pair.config.json` di origine viene ignorato ed escluso dall'unione, compresi `targets`,
+`target_path`, `behavior`, `working_path` e qualsiasi chiave di primo livello. **Una KB non può mai decidere
+dove scrive l'installazione**. Questa scelta rimane affidata alle impostazioni predefinite della CLI, al progetto e a `--config`.
+
+Non può nemmeno decidere da dove **legge** l'installazione. Il limite riguarda la posizione fisica, oltre al
+nome del percorso. Entrambi i controlli vengono eseguiti dopo aver seguito tutti i link simbolici lungo il percorso:
+
+- Un valore `source` dichiarato deve risolversi all'interno della **KB**.
+- Ogni link simbolico incontrato durante la copia deve risolversi all'interno della **directory di origine del registro
+  stesso**, il limite più restrittivo. Se si risolve altrove, viene ignorato e un avviso
+  ne indica il nome. Se si risolve al suo interno, viene seguito solo quando punta a un **file**. Anche un
+  link simbolico a una *directory* viene ignorato (sempre con un avviso), perché per seguirlo
+  servirebbe una protezione contro i cicli. Anche `self -> .` rimane infatti entro i limiti. Distribuisci una directory di contenuti come
+  directory reale, evitando di usare un link che punta a essa.
+
+Una KB non può quindi indurre `pair-cli install` a copiare nel repository file che si trovano altrove sul computer,
+e un registro distribuisce solo ciò che si trova fisicamente al suo interno. Un link come
+`.pair/knowledge/shared -> ../../shared-guidelines` **non** viene installato anche se la sua
+destinazione si trova all'interno della KB, perché è esterna all'origine del registro `knowledge`. Inserisci invece
+i contenuti condivisi nella directory di origine del registro stesso.
+
+**Un campo che non supera il controllo viene scartato singolarmente**. Il livello sottostante fornisce il valore
+e il resto della dichiarazione continua ad applicarsi. Se ciò che rimane è formalmente corretto ma presenta ancora
+incongruenze (per esempio `flatten: false` applicato a un registro che imposta `flattenDepth`), l'intera
+dichiarazione viene scartata con un avviso e rimane valida la configurazione risolta per il progetto. La configurazione di un'origine
+non interrompe mai l'installazione e non viene mai applicata a metà.
+
+Al livello 2, e solo a questo, si applicano altre quattro misure di protezione:
+
+- Un file `pair.config.json` di origine **malformato** viene ignorato con un avviso stampato nella
+  console (senza mai essere applicato parzialmente) e l'installazione prosegue con la configurazione
+  risolta per il progetto. La definizione di «malformato» comprende anche un JSON valido che non sia un oggetto o il cui
+  campo `asset_registries` non sia un oggetto.
+- Una dichiarazione i cui campi vengono **tutti scartati** non viene segnalata come applicata. La
+  riga `Configuration: …` che indica la KB viene stampata solo quando almeno un campo dichiarato
+  è stato effettivamente mantenuto. Una KB che ha presentato una dichiarazione senza contribuire con alcun valore riceve un
+  avviso specifico.
+- Un registro dichiarato dall'origine per cui questa CLI **non dispone di una definizione** (una KB più recente letta
+  da una CLI meno recente) non viene installato. Viene segnalato come ignorato, con la motivazione
+  `declared by source, unknown to this CLI`.
+- Il livello 2 non **introduce** mai un registro. Per adottarne uno che la CLI non conosce, dichiaralo
+  **per intero** nel tuo `pair.config.json` (`source`, `behavior`, `description`,
+  `targets`, …). Una voce parziale che si affida all'origine per i campi rimanenti non supera la convalida,
+  perché la versione del registro fornita dall'origine non è mai stata inclusa nell'unione come livello sottostante al tuo.
+
+Il livello 2 si applica solo a un'origine **indicata esplicitamente** (`--source`, `--git`, `--url`) e vale sia per `pair-cli install` sia per `pair-cli update`. Un aggiornamento che non leggesse la dichiarazione reinstallerebbe gli stessi contenuti con i nomi predefiniti della CLI, lasciando entrambe le copie. Il percorso predefinito della KB viene risolto esattamente come prima.
+
+`pair-cli package` include il file `pair.config.json` della KB nello ZIP della release, quindi una KB installata dall'artefatto pubblicato dichiara esattamente gli stessi valori della medesima KB installata da una directory o da un clone Git.
+
+## Struttura [#structure]
+
+```json
+{
+  "registryName": {
+    "source": ".source-dir",
+    "behavior": "mirror",
+    "description": "Human-readable description",
+    "include": ["/agents"],
+    "flatten": false,
+    "prefix": "",
+    "targets": [
+      { "path": ".target-dir/", "mode": "canonical" }
+    ]
+  }
+}
+```
+
+## Campi dei registri [#registry-fields]
+
+| Campo | Tipo | Obbligatorio | Descrizione |
+| ----- | ---- | -------- | ----------- |
+| `source` | `string` | Sì | Directory di origine all'interno del dataset della KB |
+| `behavior` | `string` | Sì | Comportamento di sincronizzazione tra `mirror`, `add`, `overwrite`, `skip` |
+| `description` | `string` | Sì | Descrizione leggibile mostrata da `--list-targets` |
+| `include` | `string[]` | No | Voci delle cartelle relative all'origine da replicare, confrontate per **segmento di percorso** senza usare pattern glob (valore predefinito per l'intera origine) |
+| `exclude` | `string[]` | No | Voci relative all'origine da non installare mai. Viene ignorato l'intero sottoalbero |
+| `flatten` | `boolean` | No | Appiattisce la gerarchia delle directory unendo i nomi con trattini |
+| `flattenDepth` | `number` | No | Limita l'appiattimento alla profondità delle voci del registro. I primi N segmenti dell'origine vengono uniti, mentre tutto ciò che si trova più in profondità viene conservato come sottopercorso reale. Richiede `flatten: true` e deve essere un intero positivo. Se omesso, vengono appiattiti tutti i separatori |
+| `prefix` | `string` | No | Prefisso da anteporre ai nomi delle directory appiattite |
+| `targets` | `Target[]` | No | Configurazione della distribuzione su più destinazioni |
+
+`exclude` confronta **segmenti di percorso** anziché prefissi di stringhe. `"process/setup"` esclude `process/setup` e tutto ciò che contiene, lasciando inalterata una directory allo stesso livello come `process/setup-helper`. Significa *non installare mai*, non *disinstallare*. `behavior: overwrite` non esegue alcuna pulizia, quindi una voce già presente nella destinazione da un'esecuzione precedente rimane al suo posto anche se in seguito viene esclusa.
+
+Rimuovila manualmente oppure usa `behavior: mirror` per un registro la cui destinazione deve rispecchiare esattamente l'origine.
+
+## Modalità di comportamento [#behavior-modes]
+
+| Modalità | Descrizione | Caso d'uso |
+| ---- | ----------- | -------- |
+| `mirror` | Sovrascrive tutti i file ed elimina quelli rimossi dall'origine | Livello della conoscenza (contenuti upstream) |
+| `add` | Aggiunge solo file nuovi, senza mai sovrascrivere quelli esistenti | Livello di adozione (decisioni dell'utente) |
+| `overwrite` | Sovrascrive i file esistenti e ne aggiunge di nuovi, senza eliminare nulla | Aggiornamenti parziali |
+| `skip` | Non esegue alcuna operazione se la destinazione esiste | Inizializzazione una tantum |
+
+### Riepilogo dei comportamenti [#behavior-summary]
+
+- **`mirror`**: La destinazione diventa una copia esatta dell'origine. I file assenti dall'origine vengono eliminati. Usa questa modalità per i contenuti che devono sempre corrispondere a quelli upstream.
+- **`add`**: Crea solo i file che ancora non esistono. Non modifica né elimina mai nulla. Usa questa modalità per i contenuti gestiti dall'utente, come i file di adozione.
+- **`overwrite`**: Aggiorna i file esistenti e ne aggiunge di nuovi, senza eliminare nulla. Usa questa modalità per gli aggiornamenti incrementali.
+- **`skip`**: Ignora completamente il registro se la directory di destinazione esiste. Usa questa modalità per la configurazione iniziale una tantum.
+
+## Configurazione delle destinazioni [#target-configuration]
+
+Ogni registro può distribuire i contenuti su più destinazioni:
+
+```json
+{
+  "targets": [
+    { "path": ".claude/skills/", "mode": "canonical" },
+    { "path": ".github/skills/", "mode": "symlink" },
+    { "path": ".cursor/skills/", "mode": "symlink" }
+  ]
+}
+```
+
+### Modalità delle destinazioni [#target-modes]
+
+| Modalità | Descrizione |
+| ---- | ----------- |
+| `canonical` | Copia fisica dei file (destinazione principale) |
+| `symlink` | Link simbolico relativo alla destinazione canonica |
+| `copy` | Copia indipendente (usata quando i link simbolici non sono supportati) |
+
+**Note:**
+- Una e una sola destinazione deve essere `canonical`
+- Le destinazioni `symlink` creano link simbolici relativi alla copia canonica
+- In Windows si usa la modalità di ripiego `copy` (il supporto dei link simbolici non è affidabile)
+
+## Configurazione delle trasformazioni [#transform-configuration]
+
+Quando `flatten: true` e `prefix` è impostato, i nomi delle directory vengono trasformati:
+
+```text
+Source:  .skills/capability/verify-quality/SKILL.md
+Flatten: capability/verify-quality → capability-verify-quality
+Prefix:  capability-verify-quality → pair-capability-verify-quality
+Target:  .claude/skills/pair-capability-verify-quality/SKILL.md
+```
+
+La trasformazione aggiorna anche:
+- I valori del frontmatter YAML (ad esempio `name: verify-quality` → `name: pair-capability-verify-quality`)
+- I link Markdown tra i file trasformati
+- I riferimenti incrociati tra le skill (ad esempio `/verify-quality` → `/pair-capability-verify-quality`)
+
+### Appiattimento limitato (`flattenDepth`) [#bounded-flattening-flattendepth]
+
+Senza `flattenDepth`, vengono appiattiti **tutti** i separatori, quindi una sottodirectory di una voce diventa una voce autonoma allo stesso livello. Imposta `flattenDepth` sul numero di segmenti di origine occupati da una voce per unire solo quei segmenti. Tutto ciò che si trova più in profondità rimane un sottopercorso reale all'interno della voce:
+
+```text
+Source:  .skills/process/review/references/deep.md
+Flatten: process/review/references → process-review/references   # flattenDepth: 2
+Prefix:  process-review/references → pair-process-review/references
+Target:  .claude/skills/pair-process-review/references/deep.md
+```
+
+Confronta questo risultato con quello dell'appiattimento senza limiti applicato alla stessa origine, `.claude/skills/pair-process-review-references/deep.md`. Si ottiene una directory allo stesso livello della skill, esterna a essa, e il link `./references/deep.md` della skill non punta più ad alcun file.
+
+Note:
+- Imposta questo valore quando le voci del registro hanno sottodirectory proprie (ad esempio una directory `references/` di Agent Skills per la divulgazione progressiva delle informazioni).
+- Una directory a una profondità superiore a `flattenDepth` viene trattata come **contenuto** anziché come voce. Non riceve alcun prefisso, il campo `name` del frontmatter non viene sincronizzato e non viene creata alcuna mappatura dei riferimenti alle skill.
+- Normalmente tutte le voci si trovano a quella profondità, ma è possibile gestire anche un insieme di contenuti con profondità diverse. Una voce meno profonda è ammessa finché non ha sottodirectory proprie (la skill `next` di pair, situata nella radice, viene installata accanto a 39 skill con percorsi di due segmenti) e **interrompe la copia** solo quando ne ha una. Lo stesso vale per una voce più profonda del limite che non appartiene ad alcun'altra voce come contenuto. In entrambi i casi la copia termina con un errore esplicito prima di scrivere qualsiasi dato, evitando un'installazione non funzionante.
+
+## Esempio di registro delle skill [#example-skills-registry]
+
+```json
+{
+  "skills": {
+    "source": ".skills",
+    "behavior": "overwrite",
+    "flatten": true,
+    "flattenDepth": 2,
+    "prefix": "pair",
+    "description": "Agent skills distributed to AI tool directories",
+    "targets": [
+      { "path": ".claude/skills/", "mode": "canonical" },
+      { "path": ".github/skills/", "mode": "symlink" },
+      { "path": ".cursor/skills/", "mode": "symlink" },
+      { "path": ".agent/skills/", "mode": "symlink" },
+      { "path": ".agents/skills/", "mode": "symlink" },
+      { "path": ".windsurf/skills/", "mode": "symlink" }
+    ]
+  }
+}
+```
+
+## Personalizzazione del percorso dell'area di lavoro [#working-area-override]
+
+`.pair/working/` (checkpoint, report) contiene dati operativi, distinti dai contenuti della Knowledge Base. È protetta per il semplice fatto che **non è mai la destinazione di un registro**. `pair-cli install`/`pair-cli update` intervengono solo sui percorsi interni a un registro configurato, quindi una directory che non è `source` o `target` di un registro non viene mai creata, modificata o eliminata (D14). Non esistono eccezioni specifiche in fase di esecuzione. `pair-cli validate-config` **rifiuta** qualsiasi configurazione in cui il `target` di un registro si sovrapporrebbe all'area di lavoro. Consulta la [guida di riferimento alla struttura della KB](/docs/reference/kb-structure) per la convenzione completa.
+
+Per sostituire il percorso predefinito, usa un campo `working_path` di primo livello, allo stesso livello di `asset_registries` e al di fuori di esso. Il valore deve essere un percorso **relativo al progetto** (rispetto alla radice del progetto, come le destinazioni di `asset_registries`). Un valore assoluto di `working_path` viene rifiutato da `pair-cli validate-config`:
+
+```json
+{
+  "working_path": ".pair/scratch",
+  "asset_registries": { "...": "..." }
+}
+```
+
+Quando è impostato, il percorso personalizzato prende il posto di `.pair/working` come percorso riservato a cui nessun `target` di registro può sovrapporsi. Il controllo viene eseguito da `pair-cli validate-config`.
+
+## Convalida dei link [#link-validation]
+
+Un campo `link_validation` di primo livello, allo stesso livello di `asset_registries`, consente di regolare il modo in cui
+`pair-cli kb-validate` tratta i link Markdown relativi la cui destinazione è **assente**:
+
+```json
+{
+  "link_validation": {
+    "optional_link_patterns": ["apps/**", "packages/**"]
+  }
+}
+```
+
+`optional_link_patterns` segnala come avvisi anziché come errori le destinazioni assenti che corrispondono ai pattern, così da poter convalidare una KB isolatamente senza disabilitare interi registri. I pattern vengono uniti a quelli di `--optional-link-patterns` (unione degli insiemi, con rimozione degli spazi iniziali e finali e dei duplicati). `--strict` ha la precedenza e ripristina la segnalazione come errori.
+
+Un pattern viene confrontato con la destinazione risolta rispetto alla radice della KB. Viene confrontato anche con il link così come è scritto solo quando il link rappresenta effettivamente la stessa destinazione (la risalita tramite `../` raggiunge la radice della KB) oppure quando la destinazione esce dall'albero della KB. È supportata solo la sintassi glob documentata. Qualsiasi altra sintassi (espansione delle parentesi graffe, extglob, `!` iniziale) viene interpretata letteralmente e quindi non produce mai corrispondenze.
+
+Scrivi i pattern nella forma **risolta**, come sopra. La stringa rimane identica indipendentemente dalla profondità
+del file in cui compare il link. Una destinazione che si trova effettivamente accanto alla radice della KB si risolve risalendo di un
+livello (`../apps/**`), mentre `**/apps/**` copre entrambe le forme di ancoraggio. La forma scritta
+(`../../apps/**`) corrisponde solo ai link la cui risalita tramite `../` raggiunge esattamente la radice della KB, quindi smette
+di corrispondere alla stessa destinazione non appena il link compare in un file più profondo.
+
+La sezione viene letta dalla configurazione della **KB da convalidare** (`<--path>/pair.config.json`,
+con ripiego su `<--path>/config.json` se manca `pair.config.json`, la stessa configurazione usata per
+risolvere i registri). Di conseguenza, la convalida con `pair-cli kb-validate --path ./my-kb` usa
+`./my-kb/pair.config.json` (o `./my-kb/config.json`) anziché la configurazione della directory da cui esegui il
+comando.
+
+Per la semantica completa e la sintassi glob, consulta
+[kb-validate: pattern dei link facoltativi](/docs/reference/cli/commands#optional-link-patterns).
+
+## Motore di esecuzione (`engine`) [#execution-engine-engine]
+
+Un campo `engine` di primo livello, allo stesso livello di `asset_registries`, indica il processo dell'agente
+controllato da [`pair-cli run`](/docs/reference/cli/commands#run):
+
+```json
+{
+  "engine": { "id": "pi" },
+  "asset_registries": { "...": "..." }
+}
+```
+
+`id` identifica il motore tra `pi`, `opencode`, `claude` e `codex`. Allo stesso livello si trovano i campi facoltativi:
+
+- **`bin`**: Mappa con gli ID dei motori come chiavi, che indica dove si trova l'eseguibile di un motore su QUESTO computer quando PATH
+  non riesce a trovarlo (`{"bin": {"pi": "/opt/pi/bin/pi"}}`). Viene consultata per prima durante la risoluzione del motore.
+- **`idleTimeout`**: Numero di secondi senza eventi del motore dopo i quali `pair-cli run` interrompe un'iterazione
+  (intero positivo, valore predefinito `1800`). `--idle-timeout` ha la precedenza.
+- **`model`**: Mappa con gli ID dei motori come chiavi, che indica il modello usato da ciascun motore quando la
+  [configurazione del workflow](#named-yaml-workflow-configurations) non ne imposta alcuno
+  (`{"model": {"codex": "gpt-5.5"}}`).
+
+Un blocco `run` di primo livello aggiunge valori predefiniti che hanno la precedenza su `engine`. `run.defaults` accetta `engine`, `model` e
+`idleTimeout`. `run.agents.<engine-id>` accetta `command` e `args` (un runner avviato esattamente come specificato
+prima degli argomenti propri del motore, con `command` al posto di `bin`), `model` e `idleTimeout`. Qualsiasi altra chiave genera
+un errore di convalida.
+
+```json
+{ "run": { "defaults": { "engine": "codex" }, "agents": { "pi": { "command": "npx", "args": ["pi"] } } } }
+```
+
+Per ciascun motore, `run.agents.<id>` ha la precedenza su `run.defaults`, che a sua volta ha la precedenza su `engine`. Un flag ha la precedenza
+su tutti e tre.
+
+```json
+{ "engine": { "id": "codex", "bin": { "codex": "/usr/local/bin/codex" }, "model": { "codex": "gpt-5.5" } } }
+```
+
+Qualsiasi altro valore (un ID sconosciuto, un blocco che non è un oggetto, un campo sconosciuto, una chiave di `bin`/`model` che non è
+un ID motore, un valore vuoto) genera un **errore di convalida**, senza mai ripiegare silenziosamente sul valore predefinito. Un
+errore di battitura che avviasse un motore diverso senza alcuna segnalazione sarebbe indistinguibile da una configurazione funzionante.
+
+Il blocco è **facoltativo e contiene solo le differenze**. L'ordine di precedenza, dal livello più alto al più basso, è il seguente:
+
+| Livello | Ha la precedenza su | Note |
+| ----- | --------- | ----- |
+| `--engine <id>` | Tutti gli altri livelli | Scelta per la singola invocazione |
+| `run.defaults.engine` in `pair.config.json` | `engine.id` | Preferenza del progetto salvata nel repository |
+| `engine.id` in `pair.config.json` | Valore predefinito dello schema | Preferenza del progetto salvata nel repository |
+| Valore predefinito dello schema (`claude`) | N/D | Un repository **senza** `pair.config.json` usa questo valore per l'esecuzione |
+
+Usa `--dry-run` su una singola scheda per esaminare il workflow e le impostazioni risultanti dalla risoluzione. In modalità batch, `--dry-run` mostra gli ID delle schede selezionate e il grado di parallelismo.
+
+<Callout type="warn">
+  I workflow YAML della CLI avviano i passaggi degli agenti nella modalità non presidiata del motore. L'approvazione dell'attendibilità del progetto è indipendente e richiede `--approve-project-trust` per ogni invocazione.
+</Callout>
+
+## Configurazioni dei workflow (`workflows`) [#workflow-configurations-workflows]
+
+Per i workflow YAML, `pair.config.json` seleziona una configurazione in base all'etichetta della scheda. Inserisci la mappa in `workflows.<workflow>.tiers` oppure in `workflows.default.tiers` per i workflow privi di una voce specifica. Ogni valore è il nome di una configurazione oppure una mappa che associa a ciascun motore il nome di una configurazione.
+
+```json
+{
+  "workflows": {
+    "default": {
+      "configuration": { "claude": "claude-medium", "codex": "codex-medium" },
+      "tiers": {
+        "risk:red": { "claude": "claude-high", "codex": "codex-high" },
+        "risk:yellow": { "claude": "claude-medium", "codex": "codex-medium" },
+        "risk:green": { "claude": "claude-cheap", "codex": "codex-cheap" }
+      }
+    }
+  }
+}
+```
+
+`--config` ha la precedenza. Altrimenti prevale la prima etichetta corrispondente nell'ordine del file. Una scheda senza corrispondenze usa `workflows.<workflow>.configuration` e, in seconda battuta, `workflows.default.configuration`. Se la ricerca delle etichette non riesce, l'esecuzione emette un avviso e usa gli stessi valori di ripiego. Se nella mappa dei motori selezionata manca il motore dell'esecuzione, questa termina con `configuration-not-found`. Chiavi di livello non valide e nomi di configurazione non risolti causano un errore di convalida prima dell'avvio.
+
+Un workflow con una voce propria legge solo i `tiers` di quella voce e non consulta mai `workflows.default.tiers`. Le impostazioni predefinite installate includono voci per `delivery`, `full`, `quick` e `refinement` senza `tiers`, quindi i livelli predefiniti si applicano solo agli altri workflow. Aggiungi `tiers` a una voce specifica per assegnare livelli al relativo workflow. Le mappe distribuite includono solo `claude` e `codex`. Per `pi` o `opencode`, aggiungi una voce oppure passa `--config`.
+
+Esegui `pair-cli run <workflow> --card <id> --engine codex --dry-run` per visualizzare la selezione. Per una scheda rossa in un workflow privo di una voce propria, viene stampato `pair.config.json workflows.default.tiers.risk:red` come origine. Un'esecuzione ripresa mantiene le etichette registrate al momento dell'avvio.
+
+La selezione determina un'intera configurazione per la scheda. Il file selezionato fornisce il modello e il livello di impegno per ciascun passaggio tramite gli alias e le impostazioni dei passaggi.
+
+`defaultWorkflow` indica il workflow eseguito da `pair-cli run --card <id>` quando non viene specificato il nome di un workflow (vedi [run](/docs/reference/cli/commands#run)).
+
+`worktreeRoot` imposta la posizione in cui vengono creati i worktree delle schede. Può essere un percorso assoluto oppure un percorso relativo al checkout principale con al massimo un `..` iniziale. Il valore predefinito è `../pair-worktrees/<main-checkout-name>`, quindi ogni scheda viene eseguita in `../pair-worktrees/<main-checkout-name>/<card>` e due repository non condividono mai una directory di worktree. Se un'esecuzione non riesce a individuare il checkout principale da un worktree collegato, impostalo una volta con `git config pair.mainCheckout <absolute-path>`.
+
+## Convalida [#validation]
+
+Convalida la configurazione con:
+
+```bash
+pair-cli validate-config
+pair-cli validate-config --config ./custom-config.json
+```
+
+### Cosa viene convalidato [#what-gets-validated]
+
+- Presenza dei campi obbligatori (`behavior`, `source`, `description`)
+- Validità dei valori di comportamento (`mirror`, `add`, `overwrite`, `skip`)
+- Accessibilità dei percorsi di destinazione
+- Validità della configurazione delle trasformazioni (prefisso non vuoto e non combinato con la modalità symlink, `flattenDepth` intero positivo e presente solo insieme a `flatten: true`)
+- Esistenza dei percorsi di origine (se specificati)
+- Validità degli array dei pattern di inclusione
+- Assenza di sovrapposizioni tra il `target` di qualsiasi registro e il percorso riservato all'area di lavoro (valore predefinito o `working_path` personalizzato) e uso di un percorso relativo al progetto per `working_path`. Vedi [Personalizzazione del percorso dell'area di lavoro](#working-area-override)
+
+## Variabili d'ambiente [#environment-variables]
+
+| Variabile | Descrizione | Valore predefinito |
+| -------- | ----------- | ------- |
+| `PAIR_KB_CACHE_DIR` | Sostituisce la radice della cache della KB, al cui interno vengono creati gli slot. Deve essere un percorso ASSOLUTO senza segmenti `..`. La CLI rifiuta qualsiasi altro valore perché gli slot vengono eliminati ricorsivamente | `~/.pair/kb` |
+| `PAIR_KB_DEFAULT_URL` | Sostituisce l'URL predefinito della release GitHub | Ultima release di GitHub |
+| `PAIR_GIT_TOKEN` | Imposta un `http.extraheader` limitato all'origine (git >= 2.31) per i cloni Git di repository privati tramite `https://`, mai tramite `http://` e senza mai inserire il token nell'URL. Rifiuta inoltre qualsiasi reindirizzamento finché l'header è presente. | Non impostata |
+| `PAIR_DIAG` | Abilita la registrazione dei messaggi diagnostici (`1` per abilitarla) | `0` |
+
+## Argomenti correlati [#related]
+
+- [Guida di riferimento alla struttura della KB](/docs/reference/kb-structure): Organizzazione delle directory
+- [Guida di riferimento ai comandi della CLI](/docs/reference/cli/commands): Comando `validate-config`
+- [Gestione delle skill](/docs/reference/skill-management): Effetti delle trasformazioni sulle skill

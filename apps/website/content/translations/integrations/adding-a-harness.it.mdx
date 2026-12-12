@@ -1,0 +1,91 @@
+---
+title: Aggiungere un harness
+description: Come funziona il livello di automazione degli harness con i diversi motori e cosa serve per supportarne uno nuovo.
+---
+
+La maggior parte delle pagine di questa sezione spiega **come gli strumenti individuano il bridge delle skill**,
+ossia quale file leggono (`AGENTS.md`, `.cursor/rules/`) per trovare la Knowledge Base.
+Questa pagina tratta il livello superiore, **l’esecuzione nell’harness**, e descrive la configurazione,
+l’autenticazione, il provider del modello, la modalità headless e chi riavvia il ciclo.
+
+## Bridge, harness e motore [#bridge-harness-engine]
+
+Tre termini facili da confondere, ma con significati diversi:
+
+| Termine | Definizione | Esempio |
+| ---- | ---------- | ------- |
+| **Bridge** | Il file che permette a uno strumento di individuare `.pair/` | `AGENTS.md`, `.cursor/rules/` |
+| **Harness** | Un ambiente configurato per eseguire il processo di Pair, con percorsi di configurazione e delle skill, autenticazione e provider del modello | Claude Code, [pi](/docs/integrations/pi), [opencode](/docs/integrations/opencode) |
+| **Motore** | Un processo che [`pair-cli run`](/docs/reference/cli/commands#run) può pilotare in modalità headless, un’iterazione alla volta | `pi`, `opencode`, `claude -p` |
+
+Di solito un harness è anche un motore, ma i ruoli sono indipendenti. Puoi lavorare in modo interattivo
+in un harness e gestire le esecuzioni senza supervisione tramite un altro.
+
+## Tre modalità di fan-out [#fan-out-has-three-realizations]
+
+Per la delivery senza supervisione serve un modo per elaborare molte schede senza accumularle tutte
+in un unico contesto. Ecco le tre modalità disponibili, in ordine di preferenza
+([ADR-021](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-021-fan-out-three-realizations.md)):
+
+1. **Nell’harness**: si usa la primitiva di fan-out dell’harness (`Workflow` di Claude Code, i sottoagenti di Codex).
+   Dove disponibile, è la soluzione meno costosa perché non richiede un secondo eseguibile né un contratto per il flusso di dati.
+2. **Driver esterno**: `pair-cli run` avvia un nuovo processo per ogni iterazione sul motore scelto e lo
+   rilancia quando la skill stampa il token di continuazione. È la **soluzione di base portabile** ed è valida
+   anche quando sono disponibili i sottoagenti. Un processo separato non condivide con il precedente né il contesto
+   né lo stato degli strumenti e non risente dei suoi arresti anomali. Offre quindi un isolamento maggiore rispetto a un sottoagente.
+3. **Modalità ridotta**: si elabora una scheda per invocazione. Una persona, un job di CI o cron avvia
+   ogni nuova invocazione. Usala solo se il chiamante non dispone delle due opzioni precedenti.
+
+In tutti i casi, le skill definiscono la logica del processo e `.pair/adoption/tech/automation.md`
+ne stabilisce le regole. Il driver decide *come* avviare l’esecuzione, mai *su cosa* lavorare.
+
+## Supportare un nuovo harness [#supporting-a-new-harness]
+
+I due livelli sono indipendenti. Un harness è già utile dopo il primo.
+
+### Livello 1: configurare lo strumento come harness (senza modificare il codice di Pair) [#level-1-make-it-a-harness-no-pair-code-changes]
+
+1. **Verifica come vengono individuate le skill.** Se lo strumento legge `AGENTS.md` / `.agents/skills/` /
+   `.claude/skills/`, `pair-cli install` ha già collocato le skill di Pair dove lo strumento le cerca.
+   Per la maggior parte degli strumenti non serve altro.
+2. **Documenta ciò che Pair deve sapere sullo strumento**: posizione dei file di configurazione e quali
+   includere nei commit, dichiarazione dei percorsi delle skill, ordine di precedenza dei file di contesto,
+   autenticazione e sua utilizzabilità in CI, modalità di accesso (con o senza MCP), configurazione del provider
+   del modello, esecuzione headless e funzionalità che lo strumento dichiara esplicitamente di *non* supportare.
+   Le guide ai singoli harness nel [framework per gli harness degli agenti](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/technical-standards/ai-development/agent-harness/README.md)
+   seguono proprio questo schema. Aggiungi un file nella stessa directory.
+3. **Dichiara l’harness se il progetto limita quelli consentiti.** In `tech/automation.md`, la sezione
+   `## Harness` elenca gli harness supportati dal progetto e può includere `Requires: mcp`.
+   Se la sezione manca, si considerano supportati tutti gli harness.
+4. **Prepara l’harness** con `/pair-capability-setup-harness`, che verifica la conformità alle dichiarazioni
+   *prima* di scrivere qualsiasi configurazione.
+
+### Livello 2: configurarlo come motore (con una piccola modifica circoscritta al codice) [#level-2-make-it-an-engine-a-small-contained-code-change]
+
+`pair-cli run` rappresenta ogni motore tramite **dati**. Ogni voce specifica l’eseguibile, i flag per la modalità
+headless e lo streaming, come passare l’invocazione di una skill e un prompt, le impostazioni di autonomia
+e di attendibilità del progetto e quale evento del flusso è **terminale**. Per aggiungere un motore basta
+inserire una voce nella mappa. Il resto del driver non contiene condizioni specifiche per i singoli motori.
+
+Devi poter rispondere alle seguenti domande con riscontri concreti:
+
+- **Quale comando avvia una singola esecuzione headless** e quale flag produce un output JSONL leggibile dai programmi?
+- **Quale evento conclude un’esecuzione** e come si distingue un errore da un esito positivo? `pair-cli run` legge
+  un evento terminale esplicito e **mai** il codice di uscita. Se non riconosce il flusso, l’iterazione fallisce
+  e il ciclo si arresta. Verificalo direttamente con lo strumento, senza limitarti alla documentazione.
+- **Come si gestiscono le conferme**? Esiste un flag apposito? I workflow YAML avviano i passaggi degli agenti senza supervisione. Documenta i permessi del motore in questa modalità.
+- **È necessario decidere se considerare attendibile il progetto**? Dove viene salvata la decisione?
+  Il driver legge questo archivio senza mai scrivervi.
+
+<Callout>
+  Rappresentare la mappa dei motori come dati è una scelta deliberata. Per spostarla nella Knowledge Base
+  in futuro basterà cambiare la fonte dei dati, senza ristrutturare il codice. Fino ad allora, aggiungere un motore
+  richiede una modifica ad `apps/pair-cli` e una pull request. È un compromesso voluto e documentato, non una svista.
+</Callout>
+
+## Risorse correlate [#related]
+
+- [Guida di riferimento a `pair-cli run`](/docs/reference/cli/commands#run)
+- [pi](/docs/integrations/pi) · [opencode](/docs/integrations/opencode) · [Claude Code](/docs/integrations/claude-code) · [Codex](/docs/integrations/codex)
+- [Guida di riferimento alla configurazione](/docs/reference/configuration#execution-engine-engine): la chiave facoltativa `engine`
+- [Workflow di delivery](/docs/process-lifecycle/delivery-workflow): il workflow YAML di delivery incluso

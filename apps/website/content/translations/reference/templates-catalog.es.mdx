@@ -1,0 +1,56 @@
+---
+title: Catálogo de plantillas
+description: Las 19 plantillas que pair incluye en .pair/knowledge/guidelines/collaboration/templates/, qué habilidad lee cada una y qué controla.
+---
+
+pair incluye 19 plantillas que definen la estructura de los artefactos del flujo de trabajo, desde los mensajes de commit hasta las historias de usuario. Cada habilidad da prioridad a la plantilla personalizada al determinar cuál usar. Si existe `.pair/adoption/tech/templates/<name>-template.md`, usa esa plantilla. De lo contrario, usa la copia de la KB que se indica aquí. Para modificar una plantilla, sigue la guía [Personalizar plantillas](/docs/guides/customize-templates).
+
+## Flujo de trabajo de desarrollo [#development-workflow]
+
+| Plantilla | Quién la lee | Qué controla |
+| --- | --- | --- |
+| `commit-template.md` | `/pair-process-implement` | Formato del mensaje de commit: `[#story-id] type: description` |
+| `pr-template.md` | `/pair-process-implement`, `/pair-capability-publish-pr` | Descripción de la PR: resumen, cambios, pruebas, riesgos |
+| `branch-template.md` | `/pair-capability-publish-pr` (analiza `branch-format`) | Nomenclatura de las ramas: `feature/#story-id-description` |
+| `code-review-template.md` | `/pair-process-review` | Lista de verificación de la revisión: aspectos técnicos, adopción, integridad, decisión y niveles de gravedad |
+
+## Artefactos de planificación [#planning-artifacts]
+
+| Plantilla | Quién la lee | Qué controla |
+| --- | --- | --- |
+| `initiative-template.md` | `/pair-process-plan-initiatives` | Contenido de la iniciativa: objetivos, métricas de éxito, prioridad |
+| `epic-template.md` | `/pair-process-plan-epics` | Contenido de la épica: alcance, historias, criterios de aceptación |
+| `user-story-template.md` | `/pair-process-plan-stories`, `/pair-process-refine-story` | Contenido de la historia: enunciado, criterios de aceptación en formato Dado-Cuando-Entonces, análisis técnico, tareas |
+| `task-template.md` | `/pair-process-plan-tasks` | Estructura de la tarea: enfoque, correspondencia con los criterios de aceptación, pasos de implementación |
+
+## Registros de decisiones [#decision-records]
+
+| Plantilla | Quién la lee | Qué controla |
+| --- | --- | --- |
+| `adr-template.md` | `/pair-capability-record-decision` | ADR: contexto, decisión, consecuencias |
+| `adl-template.md` | `/pair-capability-record-decision` | Entrada del registro de decisiones: fecha, tema, resultado |
+| `ddr-template.md` | `/pair-capability-record-decision` | DDR: contexto del dominio, evidencias del cumplimiento de los tres criterios de control, decisión, impacto en el mapa de contextos |
+| `analysis-log-template.md` | `/pair-capability-record-decision` | Entrada del registro de análisis: fecha, categoría `Analysis`, hallazgos, recomendación |
+
+## Modelado del dominio [#domain-modeling]
+
+| Plantilla | Quién la lee | Qué controla |
+| --- | --- | --- |
+| `subdomain-template.md` | `/pair-capability-map-subdomains`, `/pair-capability-map-contexts` | Definición del subdominio: clasificación, volatilidad, límites |
+| `bounded-context-template.md` | `/pair-capability-map-contexts` | Responsabilidades del contexto, titularidad de los términos tomados de otros contextos, intensidad, distancia y volatilidad de cada relación |
+| `context-map-template.md` | La directriz de mantenimiento del mapa de contextos | Mapa de contextos: lenguaje ubicuo, entidades, reglas comunes |
+| `subdomain-context-template.md` | La directriz de mantenimiento del mapa de contextos | Sección del mapa de contextos correspondiente a cada subdominio |
+
+## Calidad y operaciones [#quality-and-operations]
+
+| Plantilla | Quién la lee | Qué controla |
+| --- | --- | --- |
+| `manual-test-case-template.md` | `/pair-capability-design-manual-tests`, `/pair-capability-execute-manual-tests` | Caso de prueba manual: variables independientes de la versión, prioridad |
+| `manual-test-report-template.md` | `/pair-capability-execute-manual-tests` | Informe de ejecución con criterios de aprobación |
+| `checkpoint-template.md` | `/pair-capability-checkpoint` | Estado del progreso para reanudar el trabajo: historia, rama, tareas completadas, decisiones, tareas pendientes |
+
+## Referencias relacionadas [#related]
+
+- [Personalizar plantillas](/docs/guides/customize-templates)
+- [Catálogo de directrices y guías prácticas](/docs/reference/guidelines-catalog)
+- [Estructura de la KB](/docs/reference/kb-structure)

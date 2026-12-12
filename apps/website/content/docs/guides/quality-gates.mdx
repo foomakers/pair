@@ -1,37 +1,76 @@
 ---
-title: Set up quality gates and the coverage ratchet
-description: Enable CI gates, tiered pre-merge checks and the coverage guardrail.
+title: Quality gates
+description: Understand Pair's increment, PR, review and release checks, then configure the registry, workflow and CI.
 ---
 
-**Goal**: make CI enforce your tier checks and block coverage regressions.
+A quality gate runs a check at a defined point in delivery. Pair keeps the commands in project adoption, references them from skills or workflows, and records the result. Review, human approval and merge are distinct steps with their own evidence and authority.
 
-## Prerequisites
+## Choose when a gate runs
 
-- CI on your code host
-- The `risk` tag family enabled ([classify guide](/docs/guides/classify-risk))
+| Target | When to use it | Typical checks |
+| --- | --- | --- |
+| `increment` | After a task or small change. | Focused tests, lint and type checks for affected packages. |
+| `pr` | Before publishing or merging a pull request, and in the PR pipeline where applicable. | Wider tests, build, conformance and mechanical checks. |
+| `review` | To supply evidence the reviewer needs. | Changed-scope quality checks and project-specific verification. |
+| `release` | On a release candidate or on packaged artifacts in release CI. | Smoke, end-to-end, install or artifact checks. |
+
+Assign each command to the target where its result is needed. A blank Target applies to every target. Keep checks that already run in a local hook out of a second gate at the same moment unless you need that evidence in both places.
 
 ## Steps
 
-1. **Run the setup skill**
-   - In your assistant: `/pair-capability-setup-gates`.
-   - With `/pair-assistant` (optional, Claude Code): "set up quality gates and branch protection".
-2. **Enable tiering**
-   - In your assistant: set pre-merge tiering to `enabled` in `way-of-working.md`.
-3. **Enable the coverage ratchet**
-   - In your assistant: set the coverage guardrail to `enabled`.
-4. **Add custom gates (optional)**
-   - In your assistant: add rows to the Custom Gate Registry in `way-of-working.md`.
-5. **Find slow or redundant tests (optional)**
-   - In your assistant: `/pair-capability-analyze-test-speed $module=<package>` or `/pair-capability-analyze-test-prune $module=<package>`. Each writes one report under `.pair/working/reports/`, changes no code or test, and opens a card only after an explicit yes. Both run the project's `test-audit:*` scripts, which you provide.
+### 1. Set up project gates
+
+Ask `/pair-capability-setup-gates` in your assistant to inspect the project, propose project commands and CI checks, and configure the registry and pipeline. For the Claude Code plugin, ask `/pair-assistant` to set up quality gates and branch protection. [Quality gates configuration](/docs/reference/quality-gates-configuration) describes opt-ins such as tiered pre-merge checks and the coverage ratchet.
+
+### 2. Declare commands and targets
+
+In `.pair/adoption/tech/way-of-working.md`, add or update the table under `### Custom Gate Registry`. Use commands that exist in your project. This example assumes four package scripts:
+
+```markdown
+| Order | Key            | Gate            | Command               | Scope Key | Target    | Required | Description       |
+| ----- | -------------- | --------------- | --------------------- | --------- | --------- | -------- | ----------------- |
+| 1     | gate-increment | Increment checks | `pnpm gate:increment` | quality   | increment | Yes      | Affected code     |
+| 2     | gate-pr        | PR checks        | `pnpm gate:pr`        | quality   | pr        | Yes      | Full PR checks    |
+| 3     | gate-review    | Review evidence  | `pnpm gate:review`    | quality   | review    | Yes      | Review evidence   |
+| 4     | gate-release   | Release checks   | `pnpm gate:release`   | testing   | release   | Yes      | Candidate checks  |
+```
+
+A registry key selects one row. A target selects matching rows in registry order. For skills that call the gate runner, the optional `### Gate Targets` table (`Skill | Targets`) changes the caller's targets. The workflow below selects its own targets explicitly.
+
+### 3. Wire gates into a workflow or skill
+
+```yaml
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    gates: [target:increment]
+  review:
+    kind: review
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    gates: [target:review]
+  checks:
+    kind: gate
+    with:
+      gates: [target:pr]
+      checks: [ci-green, head-unchanged]
+  approve:
+    kind: approval
+    escalate: { failed: stop, needs-decision: stop }
+  merge:
+    kind: merge
+```
+
+This example attaches increment and review checks to successful agent steps. The host then executes the PR target and verifies platform facts in the separate `gate` step. A workflow can use `target:pr`, a key such as `gate-pr`, or a project-owned `command:<shell line>`. Attach the checks at the point where they should stop the run. [Gate step options](/docs/process-lifecycle/shipped-workflows#building-blocks) and the [shipped delivery sequence](/docs/process-lifecycle/shipped-workflows) show more complete examples.
+
+Run `/pair-capability-verify-quality $target=pr` in the assistant to check one target without starting a workflow. Use `$target=release` for the registry's release checks. Keep release CI coverage for the artifact itself. See [Release testing](/docs/tutorials/release-testing).
+
+### 4. Connect PR checks, approval and merge
+
+Configure required checks on the code host. `ci-green` waits for required mechanical checks on the current PR head. `head-unchanged` compares that head with the reviewed revision. An `approval` step parks for an authorized decision on that PR and head. The merge step verifies the required evidence again. A new head may require review, checks and approval again according to the workflow. See [review and PR states](/docs/concepts/pr-state-flow).
 
 ## Verify
 
-- A test PR shows the tier checks and the required `pair-review` check.
-- Lowering coverage fails the guardrail.
-- After an analysis run, `git status` shows no code or test change.
+Preview the workflow with [dry-run](/docs/workflows/run#from-the-terminal) to check that the registry targets resolve. Exercise a failing required check and confirm that the next step waits or fails as configured. On a test PR, confirm the required CI contexts and that the approval names the same head. To check a release, run the release target and verify the actual artifacts in release CI.
 
-## Related
-
-- [Quality gates configuration](/docs/reference/quality-gates-configuration)
-- [Tag-driven gates](/docs/concepts/tag-driven-gates)
-- [Test-quality guidance](/docs/reference/quality-gates-configuration#test-quality-guidance-no-gate-no-flag)
+[Quality gates configuration](/docs/reference/quality-gates-configuration) · [Risk-based gates](/docs/concepts/tag-driven-gates) · [Workflow examples](/docs/workflows/examples#run-release-checks-without-publishing)

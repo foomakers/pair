@@ -1,0 +1,36 @@
+---
+title: Installer via la marketplace Claude Code
+description: Cette méthode facultative pour Claude Code installe le plugin pair et confie l’installation à /pair-assistant.
+---
+
+**Objectif** : installer pair depuis la marketplace Claude Code sans saisir de commandes CLI. pair-cli reste la méthode par défaut.
+
+## Prérequis [#prerequisites]
+
+- Claude Code avec prise en charge des plugins
+- Node.js 18 ou version ultérieure (la compétence exécute `pair-cli` pour vous)
+
+## Étapes [#steps]
+
+1. **Enregistrez la marketplace et installez le plugin**
+   - Avec `/pair-assistant` (facultatif, Claude Code) : `/plugin marketplace add foomakers/pair`, puis `/plugin install pair@pair`.
+   - Avec pair-cli, cette étape est inutile. La procédure en ligne de commande figure dans le [Démarrage rapide](/docs/getting-started/quickstart).
+2. **Demandez l’installation**
+   - Avec `/pair-assistant` (facultatif, Claude Code) : « Installe pair ici ». L’assistant affiche la commande, demande confirmation, l’exécute et indique le résultat. Dans un dépôt disposant de son propre `AGENTS.md`, il demande pour chaque fichier s’il faut le conserver ou l’écraser.
+   - Avec pair-cli : `pair-cli install` (ajoutez `--skip-registries agents` pour conserver vos propres fichiers `AGENTS.md`/`CLAUDE.md`).
+3. **Remplissez les fichiers d’adoption**
+   - Dans votre assistant, lancez `/pair-next` et suivez la suggestion.
+   - Avec `/pair-assistant` (facultatif, Claude Code), demandez « une procédure d’adoption complète ». L’assistant passe le relais à `/pair-process-bootstrap`.
+
+## Vérification [#verify]
+
+- `.pair/` et `.claude/skills/` existent dans le dépôt.
+- `/plugin` indique que `pair@pair` est installé.
+
+Utilisez les paramètres d’adoption du projet pour sélectionner une compétence ou un adaptateur compatible déjà installé pour tout emplacement de fonctionnalité répertorié. Au lancement de la revue, vous pouvez spécifier un autre fournisseur pour le couplage. Pour réutiliser les associations dans plusieurs workflows, sélectionnez une table nommée avec `with.provider`. Une association peut utiliser des prompts de requête et de résultat versionnés pour adapter une compétence installée à son emplacement. Consultez le [contrat du fournisseur et les exemples de configuration](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#capability-provider-configuration).
+
+## Voir aussi [#related]
+
+- [Démarrage rapide](/docs/getting-started/quickstart)
+- [Référence de `/pair-assistant`](/docs/reference/pair-assistant)
+- [Intégration de Claude Code](/docs/integrations/claude-code)

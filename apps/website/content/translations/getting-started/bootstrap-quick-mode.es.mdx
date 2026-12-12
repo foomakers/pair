@@ -1,0 +1,76 @@
+---
+title: "Configuración inicial: guiada o rápida"
+description: Genera los archivos de adopción del proyecto de una sola vez con valores predeterminados adecuados según la KB, sin responder al cuestionario completo.
+---
+
+La configuración inicial tiene dos niveles y un único punto de entrada. El modo **guiado** (predeterminado) te consulta cada decisión por separado. El **rápido** acepta los mismos valores predeterminados sin preguntar, de modo que en pocos minutos un proyecto vacío tiene una primera historia lista para trabajar.
+
+Esta página trata sobre la habilidad `/pair-process-bootstrap`. Para instalar primero la CLI y la base de conocimientos, consulta la [guía de inicio rápido](/docs/getting-started/quickstart).
+
+## ¿Qué nivel prefieres? [#which-depth-do-you-want]
+
+| | Guiado (predeterminado) | Rápido |
+|---|---|---|
+| **Te pregunta por** | cada decisión, una a la vez | solo lo que carece de un valor predeterminado seguro |
+| **Ideal para** | una primera configuración o un proyecto cuyo rumbo aún está abierto | usuarios experimentados, pruebas exploratorias o configuraciones mediante CI o scripts |
+| **Tiempo** | lo que dure la conversación | minutos |
+| **Archivos generados** | archivos de adopción | los mismos archivos de adopción |
+
+El modo rápido es **una opción adicional**. Es un segundo nivel de la misma habilidad, sin crear otra ni reemplazar la existente. Si omites el argumento, el cuestionario que ya conoces funciona exactamente igual que antes.
+
+## Cómo ejecutarlo [#run-it]
+
+```text
+/pair-process-bootstrap $mode: quick
+```
+
+**En tu asistente:** usa el comando anterior. **Con `/pair-assistant` (opcional, Claude Code):** pídele que adopte el proyecto. Ejecutará la instalación y después pasará el control a `/pair-process-bootstrap` ([cómo solicitarlo](/docs/reference/pair-assistant#how-to-ask)).
+
+**Un requisito previo**: el archivo `.pair/adoption/product/PRD.md` debe tener contenido. La fase 0 de la configuración inicial bloquea el avance en ambos niveles. Si falta el PRD, se invoca `/pair-process-specify-prd` por composición, una sesión completa de redacción interactiva que no usa valores predeterminados ni se incluye en el recuento siguiente. Redacta primero el PRD y luego ejecuta el modo rápido.
+
+Con el PRD listo, lo habitual es recibir como máximo dos preguntas:
+
+- **¿Qué herramienta de gestión de proyectos usas?** La elección depende de la organización y no de criterios técnicos, así que no hay un valor predeterminado seguro. Se omite si `way-of-working.md` ya especifica una.
+- **¿Qué pila tecnológica usas?** Normalmente se obtiene directamente de `package.json`, los archivos de bloqueo y la configuración. Solo se pregunta si el repositorio está realmente vacío y no hay nada que leer.
+
+En un tercer caso menos frecuente puede surgir otra pregunta. La habilidad `/pair-capability-map-contexts`, integrada por composición en la fase 3.5, se detiene si encuentra una relación desequilibrada y volátil para la que no se ofrece ninguna medida de mitigación ni una aceptación explícita. El modo rápido conserva deliberadamente ese control porque registrar un riesgo de acoplamiento que nadie evaluó sería peor que hacer una pregunta más.
+
+
+Todo lo demás (clasificación del proyecto, decisiones de arquitectura, infraestructura y forma de trabajo por sección, secciones de pruebas e IA derivadas de la pila, documentos de adopción y secuencia estándar de controles de calidad) se resuelve con valores predeterminados y se comunica sin preguntar.
+
+Las habilidades `assess-*` que se integran en la configuración inicial tampoco solicitan confirmaciones adicionales. En el modo rápido se aceptan los valores resueltos tal cual y se enumeran en el resumen final, sin tener que confirmarlos habilidad por habilidad (son ocho).
+
+Al terminar, el resumen indica qué nivel se ejecutó y cuántas preguntas se hicieron:
+
+```text
+BOOTSTRAP COMPLETE:
+├── Mode:            quick - 1 question asked
+├── PRD:             verified
+├── Categorization:  Type B - .pair/adoption/decision-log/...
+...
+```
+
+## El modo rápido genera los archivos habituales [#nothing-about-the-output-is-quick-mode]
+
+Cada archivo que genera el modo rápido es un archivo de adopción normal, con la ubicación y el formato habituales: `.pair/adoption/tech/*.md`, el registro de controles en `way-of-working.md` y los ADR y ADL en el registro de decisiones. No hay archivos, marcas ni formatos exclusivos del modo rápido.
+
+Si algún valor predeterminado no te convence, puedes editar el archivo a mano o volver a ejecutar la fase correspondiente. El cambio se conserva como cualquier otra decisión adoptada. Todo valor predeterminado que aceptes se puede cambiar después.
+
+Si el proyecto ya está configurado, **se confirma la configuración sin sobrescribirla**. En ambos niveles, cada fase comprueba primero sus propios resultados.
+
+## De dónde provienen los valores predeterminados [#where-the-defaults-come-from]
+
+El modo rápido sigue el mismo orden de resolución de la convención compartida de configuración guiada y rápida que ya usan `pair-cli package` y las habilidades `assess-*`. Prevalece el nivel de mayor prioridad:
+
+1. **Argumento explícito**: todo lo que hayas indicado en la invocación
+2. **Estado del proyecto**: lo que ya está en disco, salvo el registro de decisiones: `.pair/adoption/tech/**`, `.pair/adoption/product/**`, el PRD, `package.json`, archivos de bloqueo, flujos de trabajo de CI y `git config`
+3. **Preferencias guardadas**: decisiones que una ejecución anterior registró en `.pair/adoption/decision-log/`
+4. **Último recurso**: la tabla _Valores predeterminados del modo rápido por tipo de proyecto_ de la lista de verificación de configuración inicial de la KB (nunca sus ejemplos resueltos)
+
+La configuración inicial solo declara qué decisiones propias resuelve cada nivel. Esa correspondencia, decisión por decisión, se encuentra junto a la habilidad en `quick-mode-defaults.md` (`.claude/skills/pair-process-bootstrap/quick-mode-defaults.md` una vez instalada la KB).
+
+## En CI o en una sesión no interactiva [#in-ci-or-a-non-interactive-session]
+
+El modo guiado requiere una terminal. Si no hay TTY, la configuración inicial muestra una advertencia y ejecuta el modo rápido para evitar quedarse esperando una entrada que nunca llegará. Si tampoco puede resolver alguna decisión que aún requiere una respuesta, la ejecución se detiene e indica qué dato debes proporcionar explícitamente, sin hacer suposiciones.
+
+**Siguiente paso:** consulta [Trabajo individual, en equipo o en una organización](/docs/getting-started/choose-your-path) y luego [verifica la configuración](/docs/getting-started/verify) que acaba de generar el modo rápido.

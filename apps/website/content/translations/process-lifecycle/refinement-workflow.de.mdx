@@ -1,0 +1,49 @@
+---
+title: Workflow für Analyse und Refinement
+description: Entwickle mit Discovery aus einer Idee Storys im Status Draft. Arbeite sie anschließend mit dem mitgelieferten Refinement-Workflow aus und plane die Aufgaben.
+---
+
+Der **Workflow für Analyse und Refinement** ist der erste der beiden Workflows im [Lebenszyklus](/docs/process-lifecycle). Er endet dort, wo der [Delivery-Workflow](/docs/process-lifecycle/delivery-workflow) beginnt, bei einer Story im [Makrostatus](/docs/concepts/glossary#macrostate) `Ready`.
+
+Pair liefert `discovery` mit, um aus einem Thema Storys im Status Draft zu entwickeln und auszuarbeiten. Mit `refinement` bringst du eine bestehende Karte von Draft auf Ready. `discovery` beginnt mit einem interaktiven Brainstorming. `refinement` umfasst Refinement, Klassifizierung und Aufgabenplanung.
+
+## Vorgehen im Modus Assisted [#the-assisted-path]
+
+| Schritt | Skill | Ergebnis |
+| --- | --- | --- |
+| Brainstorming | `/pair-process-brainstorm` mit einem Interview über `/pair-capability-grill` | aus einem Thema entsteht ein Baum aus Epic und Storys im Status Draft |
+| Storys | `/pair-process-plan-stories` entscheidet für jeden Kandidaten zwischen EXTEND und CREATE | Storys im Status Draft, die die INVEST-Kriterien erfüllen |
+| Refinement | `/pair-process-refine-story` | Akzeptanzkriterien, Analyse, Aufwandsschätzung, `## Assumptions` und `## Open Questions` |
+| Aufteilung | `/pair-process-plan-tasks` | Aufgaben, Abhängigkeitsgraph, Abdeckung der Akzeptanzkriterien. Die Karte wechselt zu Ready |
+
+Das interaktive Refinement beginnt mit **Phase 0 zur Abstimmung**. `/pair-capability-grill` stellt eine Frage nach der anderen, bis du und die KI euch einig seid ([Grill](/docs/concepts/glossary#grill)). Der Skill hält Annahmen und offene Fragen auf der Karte fest. Mehr dazu unter [Iteration](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
+
+## Ablauf je nach Modus [#per-mode]
+
+### Assisted [#assisted]
+
+Du führst jeden Skill manuell aus und liest jede Ausgabe. Nutze diesen Modus, wenn du Pair kennenlernst oder an etwas mit hohem Risiko arbeitest. Siehe die Tutorials [Brainstorming](/docs/tutorials/brainstorming) und [Refinement](/docs/tutorials/refinement).
+
+### Supervised [#supervised]
+
+Um eine bestehende Karte im Status Draft direkt zu besprechen, führe `/pair-process-refine-story` und `/pair-process-plan-tasks` in deiner Sitzung aus. Der mitgelieferte Workflow `refinement` setzt dagegen `mode: autonomous`. Er arbeitet die Karte aus, klassifiziert sie und plant anschließend die Aufgaben. Bei offenen Produktentscheidungen hält er an.
+
+Wenn du mit einem Thema beginnst, führe `/pair-workflow-run discovery --card <root>` in einer [unterstützten interaktiven Sitzung](/docs/guides/run-workflow-in-session) aus. Der Schritt `brainstorm` läuft im Gespräch und gibt die IDs der Storys im Status Draft an `refinement` weiter. Ein Shell-Lauf pausiert beim interaktiven Schritt `brainstorm`.
+
+Wenn die Standardkonfiguration des Projekts Aliasse enthält, die `discovery` nicht deklariert, übergib mit `--config <name-or-file>` eine Konfiguration für `discovery`. Eine Konfiguration mit nur `version`, `name` und `defaults.engine` genügt. Siehe [Workflow-Konfigurationen](/docs/reference/configuration#named-yaml-workflow-configurations).
+
+### Autonomous [#autonomous]
+
+Starte den mitgelieferten Workflow `refinement` in einer Shell. Das installierte Programm heißt `pair-cli`. Hänge `--dry-run` an, um die Auswahl anzuzeigen, ohne Schritte zu starten.
+
+```bash
+pair-cli run refinement --root 641 --parallel 3
+pair-cli run refinement --card 12,15,9
+pair-cli run refinement --filter "user story" --status Draft
+```
+
+Der mitgelieferte Workflow wählt Karten im Status Draft aus, dokumentiert belegte Antworten unter `## Assumptions`, weist im separaten Schritt `classify` die Risikostufe zu und setzt die Karte nach Bestätigung der Aufgabenaufteilung auf Ready. Bei einer Produktfrage pausiert die Bearbeitung der betroffenen Karte. Sie bleibt im Status Draft. Beantworte die Frage im Tracker und wiederhole den Befehl. Abgeschlossene Karten werden übersprungen.
+
+Mit `--root` berücksichtigt der Workflow die direkten Unterkarten der Stammkarte und schließt geschlossene Karten aus. Ergänze `--filter "user story"`, wenn es unter der Stammkarte auch andere Kartentypen im Status Draft gibt. Workflow und Konfiguration können jeweils `select.filter` und `select.order` deklarieren. Für jeden in der Konfiguration angegebenen Schlüssel gilt deren Wert. Kommandozeilenfilter schränken das Ergebnis weiter ein. Ausgewählte Karten, die Voraussetzung für andere sind, müssen abgeschlossen sein, bevor die davon abhängigen Karten starten können. Die Ergebnisse werden ausgegeben und im Laufverzeichnis der Auswahl in `summary.json` gespeichert.
+
+**Weiter zum** [Delivery-Workflow](/docs/process-lifecycle/delivery-workflow) von der Karte im Status Ready bis zum im Review freigegebenen PR.

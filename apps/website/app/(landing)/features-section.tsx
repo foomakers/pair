@@ -1,3 +1,4 @@
+import type { LandingProps } from './copy'
 import type { ReactNode } from 'react'
 import { BoltIcon, BookIcon, SlidersIcon, LinkIcon } from '@pair/brand'
 
@@ -8,43 +9,42 @@ interface Feature {
   icon: ReactNode
 }
 
-const FEATURES: Feature[] = [
-  {
-    name: 'Skills',
-    description:
-      'Composable process skills on the Agent Skills open standard, run by any assistant that reads them.',
-    accent: 'from-pair-blue to-pair-teal',
-    icon: <BoltIcon className='h-6 w-6' />,
-  },
-  {
-    name: 'Knowledge Base',
-    description: 'Guidelines, templates, and standards your AI reads automatically.',
-    accent: 'from-pair-teal to-pair-blue',
-    icon: <BookIcon className='h-6 w-6' />,
-  },
-  {
-    name: 'Adoption Files',
-    description: 'Tech decisions, architecture and way of working, versioned and enforced.',
-    accent: 'from-pair-blue to-pair-teal',
-    icon: <SlidersIcon className='h-6 w-6' />,
-  },
-  {
-    name: 'Workflows',
-    description: 'pair-cli run delivery chains the skills and stops where you tell it.',
-    accent: 'from-pair-blue to-pair-teal',
-    icon: <LinkIcon className='h-6 w-6' />,
-  },
-]
+export function FeaturesSection({ t }: LandingProps) {
+  const FEATURES: Feature[] = [
+    {
+      name: t.featuresName1,
+      description: t.featuresDescription1,
+      accent: 'from-pair-blue to-pair-teal',
+      icon: <BoltIcon className='h-6 w-6' />,
+    },
+    {
+      name: t.featuresName2,
+      description: t.featuresDescription2,
+      accent: 'from-pair-teal to-pair-blue',
+      icon: <BookIcon className='h-6 w-6' />,
+    },
+    {
+      name: t.featuresName3,
+      description: t.featuresDescription3,
+      accent: 'from-pair-blue to-pair-teal',
+      icon: <SlidersIcon className='h-6 w-6' />,
+    },
+    {
+      name: t.featuresName4,
+      description: t.featuresDescription4,
+      accent: 'from-pair-blue to-pair-teal',
+      icon: <LinkIcon className='h-6 w-6' />,
+    },
+  ]
 
-export function FeaturesSection() {
   return (
-    <section aria-label='Features' className='px-6 py-20 md:py-28'>
+    <section aria-label={t.featuresLabel} className='px-6 py-20 md:py-28'>
       <div className='mx-auto max-w-6xl'>
         <h2 className='mb-4 text-center font-sans text-3xl font-extrabold md:text-5xl'>
-          What you get
+          {t.whatYouGet}
         </h2>
         <p className='mx-auto mb-16 max-w-xl text-center text-pair-text-muted-light dark:text-pair-text-muted-dark'>
-          Everything your AI assistant needs to follow your process and your standards.
+          {t.featuresIntro}
         </p>
         <div className='grid gap-8 sm:grid-cols-2'>
           {FEATURES.map(feature => (

@@ -1,0 +1,50 @@
+---
+title: Definition of Ready et Definition of Done
+description: Les critères canoniques qui déterminent quand une story est prête à démarrer et quand le travail est terminé, ainsi que la méthode de repli pour les tableaux sans état Ready dédié.
+---
+
+Cette page complète celle des [états canoniques](/docs/concepts/canonical-states). Celle-ci définit les 5 macroétats (Draft → Ready → In Progress → Review → Done). La présente page précise les **critères** de deux d’entre eux : quand un élément peut passer à `Ready` (Definition of Ready) et quand le travail sur cet élément est considéré comme `Done` (Definition of Done).
+
+**L’état du tableau associé par la table de correspondance reste toujours l’indicateur principal.** Ces critères servent de **solution de repli** uniquement lorsqu’aucun état du tableau ne correspond à `Ready` ou qu’une compétence vérifie directement dans le corps d’un élément s’il est prêt (par exemple pour une story antérieure à ce modèle).
+
+## Definition of Ready : 6 critères [#definition-of-ready-6-criteria]
+
+Chaque critère correspond à une section du [modèle de user story affinée](/docs/reference/guidelines-catalog#collaboration) :
+
+| N° | Critère | Élément à vérifier |
+| - | --- | --- |
+| 1 | Titre clair | Le titre du ticket est renseigné et ne contient pas de texte provisoire |
+| 2 | Problème ou objectif | Énoncé de la story (En tant que / Je souhaite / Afin de) |
+| 3 | Critères d’acceptation vérifiables | Au moins un scénario de type Étant donné – Quand – Alors |
+| 4 | Estimation | Une valeur est indiquée pour le nombre final de points de story |
+| 5 | Dépendances | La section des dépendances de la story est présente (elle peut indiquer « Aucune ») |
+| 6 | Indicateur de conception | Ligne `Design:` (`not required` ou `required) reference: <link>` |
+
+Un critère n’est pas rempli si sa section est absente, vide ou contient encore du texte provisoire. Lorsque la Definition of Ready (DoR) n’est que partiellement satisfaite, la vérification énumère par nom chaque critère non rempli sans faire de suppositions.
+
+**Indicateur intégré de découpage en tâches** : une section `## Task Breakdown` contenant au moins une case à cocher (par exemple `- [ ] **T-1**: [Task title]`) constitue à elle seule un indicateur de préparation à part entière. Elle montre que le périmètre de l’élément a déjà été défini et que celui-ci a été décomposé. Elle suffit à satisfaire les critères 3 à 5, même pour une story antérieure à ce modèle. Elle ne remplace jamais le titre ni l’énoncé du problème ou de l’objectif.
+
+## Definition of Done : 4 critères [#definition-of-done-4-criteria]
+
+Le déploiement est **explicitement exclu**. Un projet peut soumettre ses déploiements à des contrôles distincts, mais ceux-ci ne font pas partie de cette Definition of Done (DoD) :
+
+| N° | Critère | Source |
+| - | --- | --- |
+| 1 | Critères d’acceptation satisfaits | Chaque scénario des critères d’acceptation a été vérifié au regard du diff |
+| 2 | PR approuvée selon le niveau de risque | Exigences du [modèle de qualité](/docs/reference/quality-model) pour chaque niveau |
+| 3 | Intégration continue au vert | Tous les contrôles automatisés réussissent sur le commit de fusion |
+| 4 | Aucun bug critique | Aucune anomalie critique ou bloquante liée à la modification ne reste ouverte |
+
+Le nombre de personnes chargées de la revue et les accords de niveau de service (SLA) par niveau ne sont pas repris ici. Ils figurent dans le [modèle de qualité](/docs/reference/quality-model) et sont déterminés selon le même ordre de priorité `Argument > Adoption > KB default`. `/pair-capability-verify-done` évalue chaque critère une fois par session et ignore ceux dont la validation a déjà été confirmée.
+
+## Évaluation de la préparation par défaut en pratique [#readiness-fallback-in-practice]
+
+Un tableau à 3 colonnes (`Todo` / `In Progress` / `Done`) ne comporte aucune colonne associée à `Ready`. Un élément de `Todo` est tout de même reconnu comme `Ready` dès que son contenu satisfait aux 6 critères de la DoR, sans qu’il soit nécessaire de créer une colonne « Refined ». Lorsqu’un état est associé à `Ready`, il prime toujours sur cette méthode de repli. Les critères non remplis donnent lieu à un avertissement et ne bloquent jamais le processus.
+
+## Ressources connexes [#related]
+
+- [États canoniques](/docs/concepts/canonical-states) : les macroétats dont cette page complète la description
+- [Modèle de qualité](/docs/reference/quality-model) : exigences de la DoD par niveau et détermination du niveau de risque
+- Schéma complet et exemples détaillés : `.pair/knowledge/guidelines/collaboration/project-management-tool/definition-of-ready-and-done.md` dans votre base de connaissances installée
+
+**Suite :** [Hébergeur de code et outil de gestion de projet](/docs/concepts/code-host), lorsque les cartes et les pull requests se trouvent dans des outils distincts.

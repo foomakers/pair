@@ -1,0 +1,95 @@
+---
+title: Identité de revue dédiée
+description: Qui effectue les écritures de la revue sur la plateforme d’hébergement du code avec le jeton de session par défaut ou une identité dédiée configurée par le projet, et quelle règle d’adoption permet de fusionner une PR légère sans intervention humaine.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+Le [processus de transition d’état des PR](/docs/concepts/pr-state-flow) détermine **l’état** d’une pull request. Cette page explique **qui intervient**, autrement dit quels identifiants servent à publier le verdict de la revue, le contrôle `pair-review` et le commentaire d’audit sur la plateforme d’hébergement du code.
+
+Par défaut, aucune identité particulière n’intervient. Le processus écrit avec le **jeton de session** de la personne qui l’exécute et le contrôle prend la forme d’un statut de commit. Lorsque le compte de la session examine la pull request d’un tiers, le verdict prend la forme d’une action native de la plateforme (approuver ou demander des modifications). La plateforme refuse cette action uniquement si le compte qui exécute le processus a créé la pull request. Le verdict est alors consigné sous forme de revue en commentaire commençant par le jeton du verdict. Ce fonctionnement par défaut suffit pour utiliser pair. Tout ce qui suit est facultatif.
+
+Pour aller plus loin, un projet peut configurer une **identité de revue dédiée** au moyen d’une installation d’application sur la plateforme d’hébergement du code ou d’un compte technique. Le processus effectue alors ses écritures sur la plateforme sous cette identité.
+
+## Trois modes et aucun autre [#three-modes-and-no-fourth]
+
+| Mode | Quand | Comportement |
+| --- | --- | --- |
+| `session` | Aucune configuration, **mode par défaut** | Le comportement actuel reste inchangé. Le processus utilise le jeton de session, publie `pair-review` comme statut de commit et rend un verdict natif. Si le compte a lui-même créé la pull request, la plateforme refuse l’action et le verdict prend la forme d’une revue en commentaire. Ce cas ne constitue pas une erreur et n’est pas signalé comme une dégradation. |
+| `identity` | Identité configurée et utilisable | Les écritures sur la plateforme se font sous cette identité. Un verdict bloquant devient un **REQUEST_CHANGES natif**. Comme le relecteur est distinct de l’auteur, la plateforme accepte l’événement réel. Un verdict **favorable** devient un APPROVE natif uniquement si la règle des PR légères ci-dessous l’autorise. Sinon, il prend la forme d’une revue en commentaire. Une identité d’application publie `pair-review` sous forme de **check run** à la place du statut de commit. Les registres de la plateforme permettent d’attribuer chaque action à l’identité. |
+| `halt` | Identité configurée mais inutilisable, identifiants invalides, autorisation manquante ou état de fonctionnement inconnu | Le processus **s’arrête** et renvoie au guide de configuration de la plateforme. |
+
+<Callout type="warn">
+  **En cas de défaillance de l’identité, le processus ne se rabat jamais sur le compte de session.** Si un projet demande d’effectuer la revue sous une
+  identité précise et que les identifiants ne fonctionnent pas, le processus s’arrête. Il évite ainsi d’enregistrer discrètement la revue
+  au nom de la personne dont le jeton se trouvait chargé. Attribuer une revue à une personne qui ne l’a pas
+  effectuée est pire que de ne pas effectuer la revue du tout. Une identité dédiée sert précisément à éliminer
+  ces erreurs d’attribution.
+</Callout>
+
+**La validité de l’identité est vérifiée à chaque exécution, indépendamment du résultat obtenu à la configuration.** Les vérifications de bon fonctionnement se répartissent en deux groupes. Les vérifications légères qui ne laissent aucun artefact ont lieu avant *chaque* revue et chaque publication (les identifiants permettent-ils de s’authentifier, couvrent-ils ce dépôt, les autorisations requises sont-elles vérifiables sans écriture ?). Les vérifications nécessitant une écriture pour prouver un droit d’écriture ont lieu **une seule fois, à la configuration**, car elles laissent sur une véritable pull request des artefacts impossibles à supprimer. Une même règle couvre tout ce qu’une lecture ne peut pas prouver à l’exécution. Une erreur d’autorisation *en cours d’écriture* arrête le processus et signale l’artefact concerné. Le processus ne réessaie jamais avec le jeton de session et ne publie jamais de contrôle laissant croire qu’une revue non enregistrée a bien abouti.
+
+**L’identité ne doit pas correspondre à un compte qui ouvre des pull requests.** Les plateformes refusent les actions de revue sur sa propre pull request. Une identité qui en est aussi l’auteur ne peut donc jamais rendre un verdict sous forme de revue native. Elle doit se limiter à un commentaire, ce qui exclut l’approbation prévue par la règle des PR légères. Le piège se présente dans une configuration courante où un pipeline sans surveillance utilise déjà des identifiants et désigne ensuite ce même compte comme identité de revue. La contrainte s’applique aux **deux** formes d’identité (une application ouvre les pull requests sous son propre identifiant de bot, tout comme un utilisateur technique). À chaque exécution, la vérification compare donc l’identité à l’auteur de la pull request et arrête le processus avant toute écriture en cas de correspondance. Configurez une identité distincte.
+
+**Si des pull requests sont déjà ouvertes, traitez-les avant l’activation.** Le contrôle obligatoire `pair-review` existe sous deux formes (un check run pour une identité d’application, un statut de commit dans tous les autres modes). Sa forme est déterminée deux fois au cours de la vie d’une pull request, à la publication puis à la revue. Si vous modifiez le paramètre entre ces deux moments, un même contexte obligatoire se retrouve avec deux enregistrements indépendants dont un seul sera encore mis à jour par le processus. Si la plateforme tient compte de l’enregistrement obsolète, elle bloque la fusion et le processus ne peut plus lever ce blocage. Fusionnez ou fermez les pull requests ouvertes avant de changer de mode, ou suivez l’étape de remplacement du guide de la plateforme. Prévoyez un seul émetteur par contexte obligatoire.
+
+La résolution repose sur une projection unique fournie avec pair et indépendante de la plateforme (`review-identity.sh`). Les compétences de publication et de revue déterminent donc nécessairement la même identité pour une pull request donnée. La forme de l’identité, les autorisations à accorder et l’emplacement des identifiants dépendent de la plateforme d’hébergement du code et sont précisés dans son guide de mise en œuvre.
+
+## Ce qui reste inchangé [#what-it-does-not-change]
+
+L’approbation de cette identité **ne satisfait toujours pas l’exigence d’approbation humaine explicite du niveau 🔴**. Le contrôle `pair-explicit-approval` comptabilise les approbations des comptes pour lesquels `user.type == "User"` et exclut l’identité de revue selon deux clauses distinctes, car les deux formes correspondent à des types de comptes différents.
+
+| Forme de l’identité | Type de compte dans l’API des revues | Critère d’exclusion |
+| --- | --- | --- |
+| Installation d’application | `"Bot"` | La clause relative au type de compte. L’exclusion est automatique et ne nécessite aucune configuration. |
+| Compte **utilisateur** technique | `"User"`, un utilisateur ordinaire | Son **identifiant de connexion**. Vous devez le définir dans une **variable de dépôt** (`REVIEW_IDENTITY_LOGIN`). Le job de contrôle y lit sa valeur. L’exporter dans votre shell ou votre environnement de CI ne suffit donc pas à activer la clause. Tant que la variable reste indéfinie, l’approbation de ce compte satisfait le contrôle 🔴 exactement comme celle d’un humain. |
+
+<Callout type="warn">
+  **Pour l’API, un utilisateur technique n’est pas un « Bot ».** Seule une application de la plateforme est de type `"Bot"`. Si vous utilisez un
+  compte de bot, l’exclusion par identifiant de connexion constitue la seule protection. Le processus relit donc la variable
+  de dépôt à chaque exécution. Si l’identifiant n’y figure pas (ou que la variable
+  désigne un autre compte), le processus considère l’identité comme **inutilisable** et s’arrête pour éviter d’effectuer une revue alors que le contrôle 🔴
+  laisserait passer l’approbation à votre insu.
+</Callout>
+
+L’impossibilité pour cette identité de valider le contrôle humain est délibérée. Elle permet de rendre un verdict natif et d’auditer les actions par identité, sans conférer le droit de signer pour une personne. Une pull request `risk:red` nécessite toujours un **deuxième compte humain**, exactement comme avant. Les deux mécanismes coexistent. L’identité signe la revue ordinaire et une personne signe celle du niveau 🔴.
+
+## Approbation automatique des PR légères (désactivée sans déclaration explicite) [#light-auto-approval-off-unless-you-declare-it]
+
+Une règle facultative s’appuie sur cette identité. Lorsque les **quatre conditions** suivantes sont réunies, l’identité soumet une revue favorable, ce qui permet de fusionner la pull request sans intervention humaine.
+
+1. Les fichiers d’adoption du projet déclarent la famille `light` dans `## Tag Projection`.
+2. La pull request porte l’étiquette `light`.
+3. Son niveau est **inférieur à 🔴**.
+4. Son état est déjà `ready-to-merge` (contrôles au vert, verdict favorable).
+
+<Callout>
+  **La déclaration d’adoption commande l’activation. L’étiquette seule ne suffit pas.** Une étiquette `light` appliquée à la main dans un projet qui ne déclare
+  aucune projection `light` ne déclenche rien. Cette protection limite l’abus le plus évident (étiqueter une
+  pull request pour la faire approuver). C’est pourquoi la déclaration figure parmi les quatre conditions et dépasse le cadre
+  d’une simple commodité.
+</Callout>
+
+<Callout type="warn">
+  **Dès que vous déclarez la famille, l’étiquette `light` peut autoriser la fusion.** La protection décrite ci-dessus
+s’applique aux projets qui n’ont jamais activé l’option. Dans un projet qui l’a activée et exige une revue favorable pour fusionner, rien ne vérifie *qui* a appliqué l’étiquette. Toute personne pouvant étiqueter une pull request peut étiqueter la sienne. La revue favorable de l’identité satisfait alors cette exigence sans intervention d’une deuxième personne.
+
+Déclarer la famille implique de contrôler l’accès à l’étiquette. Appliquez-la lors de la classification, limitez et auditez son application manuelle et traitez-la comme une autorisation à part entière. Le niveau 🔴 reste inchangé, car `light` y est sans effet.
+</Callout>
+
+Quatre propriétés méritent d’être précisées.
+
+- **Aucun critère.** Aucun calcul ne détermine ici si une modification est « légère ». La règle lit une étiquette produite en amont par la classification, une déclaration dans les fichiers d’adoption, le niveau et l’état. Elle n’examine jamais la modification.
+- **La règle complète le tableau de synthèse sans le modifier.** Elle exploite le résultat du tableau de synthèse des états, qui reste intact. Une pull request verte ou jaune atteint toujours l’état `ready-to-merge` de la même façon et une personne déclenche toujours la fusion, sauf si cette règle a fourni l’approbation exigée par la plateforme.
+- **Seule cette règle autorise l’identité à soumettre une revue favorable.** En dehors de ce cas, l’identité publie son verdict favorable sous forme de revue en commentaire. Elle ne satisfait donc jamais à la place de votre projet la règle d’approbations obligatoires de la plateforme. Sans cette distinction, les quatre conditions ne contrôleraient rien, puisque toute revue favorable suffirait à satisfaire la règle de la plateforme.
+- **La règle la plus restrictive prime.** L’étiquette `light` reste sans effet au niveau 🔴 (ou sur une pull request sans étiquette de risque, classée 🔴 par précaution).
+
+Chaque revue effectuée sous cette identité donne lieu à un commentaire d’audit précisant l’étiquette, la déclaration, le niveau et l’état, qu’il s’agisse d’une approbation autorisée, d’un verdict favorable pour lequel la règle *n’a pas* autorisé l’approbation ou d’un blocage. La pull request suffit ainsi à reconstituer le motif de la décision.
+
+## Voir aussi [#related]
+
+- [Transitions d’état des PR](/docs/concepts/pr-state-flow) — Les états, les contrôles obligatoires et la règle 🔴 que complète cette page
+- [Contrôles qualité pilotés par les étiquettes](/docs/concepts/tag-driven-gates) — Origine de l’étiquette `risk:*` lue par le processus
+- [Modèle de qualité](/docs/reference/quality-model) — Les exigences par niveau, dont l’approbation explicite du niveau 🔴
+
+**Suite** — [Adoption propre à chaque package](/docs/concepts/package-local-adoption), les règles placées près du code dans un monorepo.

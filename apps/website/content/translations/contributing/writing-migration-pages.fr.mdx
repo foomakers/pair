@@ -1,0 +1,81 @@
+---
+title: Rédiger des pages de migration
+description: Comment rédiger une nouvelle page de migration pour pair selon le modèle Changements / Prompt / Vérification, avec une page par passage d’une version à une autre.
+---
+
+Chaque version de pair qui modifie la structure de `.pair/adoption/` ou de `.pair/knowledge/` s’accompagne d’une page de migration dans [Migrations](/docs/migrations). C’est le *seul* endroit où figure la logique de migration. Aucune compétence de pair n’en contient (vérifiable avec grep en recherchant cette logique dans `packages/knowledge-hub/dataset/.skills`, ce qui ne devrait donner aucun résultat).
+
+## Quand rédiger une page [#when-to-write-one]
+
+- **Changement de structure incompatible avec la version précédente** → page obligatoire. Ajoutez ce point à la liste de contrôle de publication. Aucun changement incompatible de la structure d’adoption ou de la base de connaissances ne doit être publié sans page de migration.
+- **Aucun changement de structure** → aucune page. La version ne figurera tout simplement pas dans l’[index des migrations](/docs/migrations). L’absence de page signifie « rien à migrer ».
+
+## Structure de la page : Changements / Prompt / Vérification [#page-structure-changed--prompt--verify]
+
+Chaque page de migration comporte exactement trois sections, dans cet ordre :
+
+| Section | Objectif |
+| --- | --- |
+| **Changements** | Décrire simplement les changements de structure, les nouveaux fichiers et répertoires, les sections renommées et les nouveaux champs d’adoption facultatifs. N’incluez ici aucun extrait du prompt. |
+| **Prompt** | Fournir un seul bloc à copier-coller que tout agent de programmation IA peut exécuter tel quel. Le prompt est indépendant de l’agent, idempotent et limité à `.pair/adoption/` et `.pair/working/` dans le projet *utilisateur*. |
+| **Vérification** | Fournir une liste de contrôle que le lecteur (ou le même agent) coche après avoir exécuté le prompt. Incluez un test d’idempotence. Une nouvelle exécution ne doit entraîner aucune modification supplémentaire. |
+
+### Exigences relatives au prompt [#prompt-requirements]
+
+- **Prêt à copier-coller.** Utilisez un seul bloc de code délimité, sans champs que le lecteur devrait remplir à l’aveugle. Si une valeur dépend du projet, indiquez à l’agent comment la trouver sans demander à l’utilisateur de modifier le prompt au préalable.
+- **Indépendant de l’agent.** Évitez les commandes slash et les appels de compétences propres à pair. Donnez des instructions simples que tout agent de programmation peut suivre en lisant et en écrivant des fichiers.
+- **Idempotent.** À chaque étape, l’agent vérifie si le travail est déjà fait avant d’agir. Le prompt doit l’indiquer explicitement. Il doit être possible de le réexécuter sans risque.
+- **Portée limitée.** Ne touchez qu’aux fichiers d’adoption et de la base de connaissances du projet utilisateur (`.pair/adoption/`, `.pair/working/`). Ne modifiez jamais `.pair/knowledge/` (fourni en amont et de toute façon écrasé par `pair-cli update`), les fichiers de compétences ou le code de l’application.
+- **Reprise sans doublons.** Si une exécution précédente a été interrompue ou appliquée seulement en partie, le prompt détecte cet état et termine le travail sans recommencer ni écrire deux fois les mêmes données.
+
+## Modèle [#template]
+
+Copiez cette trame pour créer une page :
+
+````mdx
+---
+title: "vX.Y → vA.B: <one-line summary of what changed>"
+description: Migration prompt for <what changed>.
+---
+
+Structural background: [<link to the epic/issue driving the change>](...)
+
+## Changed
+
+### <Change 1 title>
+
+<What changed, why, before/after if it helps.>
+
+## Prompt
+
+Copy-paste this into any AI coding agent with write access to your project. It
+only touches `.pair/adoption/` and `.pair/working/` - never `.pair/knowledge/`,
+skill files, or application code. Safe to re-run.
+
+```text
+<Numbered, idempotent, agent-agnostic instructions.>
+```
+
+## Verify
+
+- [ ] <Checklist item per change>
+- [ ] Re-running the prompt makes no further changes
+
+## Related
+
+- [Migrations index](/docs/migrations)
+````
+
+## Liste de contrôle avant publication [#publishing-checklist]
+
+1. Ajoutez la page dans `apps/website/content/docs/migrations/<vX.Y-to-vA.B>.mdx`.
+2. Ajoutez son nom de fichier au tableau `pages` dans `apps/website/content/docs/migrations/meta.json`, dans l’ordre des versions.
+3. Mettez à jour la section « Pages de migration publiées » dans `apps/website/content/docs/migrations/index.mdx`. S’il s’agit de la toute première page, remplacez la mention « Aucune page publiée pour le moment » par un tableau `Version jump | What changed` et ajoutez votre ligne. Si le tableau existe déjà, ajoutez-y votre ligne.
+4. Avant la publication, exécutez le prompt de bout en bout sur un projet de test utilisant l’ancienne structure (deux fois pour confirmer l’idempotence).
+5. Vérifiez avec grep qu’aucune logique de migration ne s’est glissée dans une compétence. La recherche de logique propre à la migration dans `packages/knowledge-hub/dataset/.skills` ne devrait donner aucun résultat.
+
+## Voir aussi [#related]
+
+- [Index des migrations](/docs/migrations)
+- [Référence sur la structure de la base de connaissances](/docs/reference/kb-structure)
+- [Rédiger des compétences](/docs/contributing/writing-skills) : le guide de rédaction équivalent pour les compétences

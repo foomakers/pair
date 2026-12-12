@@ -1,0 +1,89 @@
+---
+title: Workflow examples by lifecycle stage
+description: Pick shipped workflows and copyable recipes for discovery, refinement, implementation, review, recovery, approval and release checks.
+---
+
+Replace the card IDs with IDs in your project. To preview a shell command, append `--dry-run`. [Choose an execution configuration](/docs/workflows/configure) if your project's default is incompatible with a workflow.
+
+## Start with a shipped workflow
+
+| Lifecycle moment | Example | Outcome |
+| --- | --- | --- |
+| Define a product or adopt Pair | Use `/pair-process-specify-prd` or `/pair-process-bootstrap` in your assistant. | Align on the product and record the project's adoption decisions. See [Induction](/docs/process-lifecycle/phases/induction). |
+| Plan initiatives, epics or stories | Start with `/pair-next` in the assistant and follow the relevant planning skill. | Build the backlog interactively. See [Strategic planning](/docs/process-lifecycle/phases/strategic-planning) and [Iteration](/docs/process-lifecycle/phases/iteration). |
+| Explore a theme with a person | `/pair-workflow-run discovery --card 200` | Brainstorm interactively and run refinement on each Draft story the brainstorm returns. See the [discovery configuration example](/docs/process-lifecycle/refinement-workflow#supervised) if the default configuration has unrelated aliases. |
+| Refine one Draft story | `pair-cli run refinement --card 123` | Refine, classify and plan tasks. A product decision parks the run. |
+| Refine Draft stories under an epic | `pair-cli run refinement --root 200 --filter "user story" --parallel 3` | Refine eligible direct children in batches. |
+| Implement and review with a small workflow | `pair-cli run quick --card 123` | Open a PR, review and fix as needed, and run PR gates. |
+| Review with a team provider map | `pair-cli run review-with-providers --card 123` | Implement and run a review using the `team-review` provider map. Use `review-and-gate-with-providers` to add the PR gate. |
+| Deliver a Ready card through merge | `pair-cli run delivery --card 123` | Implement, converge review and fixes, run checks, ask for approval and merge. |
+| Refine and deliver in one run | `pair-cli run full --card 123 --config codex-full` | Compose refinement and delivery for a Draft card. Use `claude-full` for Claude. |
+| Deliver independent cards concurrently | `pair-cli run delivery --card 123,124,125 --parallel 2` | Keep two cards active while respecting prerequisites, gates and approval waits. |
+
+The [shipped catalog](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow) links to the source YAML. It also lists `fix-tdd` and `supervisor`, which are included in other workflows. The [Matt Pocock flow](/docs/guides/matt-pocock-flow) shows how to adapt external skills.
+
+For a walkthrough from YAML to a mixed-engine run, see [Build workflows for everyday development](/docs/tutorials/workflow-recipes).
+
+## Compose a workflow for your team
+
+Save each custom workflow under `.pair/adoption/tech/workflows/<name>.yaml` using its declared name. Check it with `pair-cli workflow validate <name>` and preview it with a real card before starting. Examples with a narrow set of aliases may need a [configuration](/docs/workflows/configure) that names only the aliases they declare.
+
+### Refine a story with a live interview
+
+Save as `guided-refinement.yaml`. The current session handles the interview. A separate classification step runs before task planning sets Ready.
+
+```yaml
+version: 1
+name: guided-refinement
+select: { filter: { status: [Draft] } }
+aliases:
+  build: {}
+  judge: {}
+steps:
+  refine:
+    kind: refine-story
+    interactive: true
+    alias: judge
+    state: none
+    with: { mode: interactive, classify: false }
+    escalate: { failed: stop, needs-decision: stop }
+  classify:
+    kind: classify
+    alias: judge
+    escalate: { failed: stop, blocked: stop }
+  tasks:
+    kind: plan-tasks
+    alias: build
+    escalate: { failed: stop, needs-decision: stop }
+```
+
+Open it with `/pair-workflow-run guided-refinement --card 123`. The CLI preview shows the workflow. A CLI execution parks before the interactive step.
+
+### Review, fix and approve a PR
+
+- Start from the [review and fix loop](/docs/process-lifecycle/shipped-workflows#review-and-fix-an-existing-pr) for a card that already has a PR.
+- Use [Quick with an approval checkpoint](/docs/guides/create-workflow#example-add-an-approval-to-quick) when a person should decide if the PR is ready for manual merge.
+- Start from [Converge](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/converge.yaml) for a bounded review loop and one final fix attempt after exhaustion. Review that final fix before merging.
+- Use [Escalating](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/escalating.yaml) to route a failed implementation to a stronger model.
+
+### Park a delivery run on a stalled or blocked step
+
+Use [Recoverable Quick](/docs/workflows/supervisors#enable-on-demand-supervision) to invoke a supervisor on `blocked` or `stall`. The supervisor can recommend a permitted recovery. The host records the directive and follows the workflow's escalation if recovery cannot proceed.
+
+### Run release checks without publishing
+
+Use [the release target](/docs/guides/quality-gates#choose-when-a-gate-runs) from your assistant with `/pair-capability-verify-quality $target=release`. For a card-scoped host run, save this as `release-checks.yaml` after configuring at least one release gate in the registry.
+
+```yaml
+version: 1
+name: release-checks
+aliases:
+  build: {}
+  judge: {}
+steps:
+  verify-release:
+    kind: gate
+    with: { gates: [target:release] }
+```
+
+Run `pair-cli run release-checks --card 123 --dry-run` to validate the selection and then omit `--dry-run` to run the commands in the card worktree. Point your release CI at the release candidate separately when you need checks on the packaged artifact. See [Release testing](/docs/tutorials/release-testing).

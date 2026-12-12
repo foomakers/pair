@@ -1,0 +1,87 @@
+---
+title: Qualitätsmodell
+description: Die zentrale Quelle für die Standardqualitätsregeln, das Drei-Schichten-Prinzip, die drei Säulen, die Klassifizierungsdimensionen, die Anforderungen je Stufe, die Tag-Projektion und das Adoption-Delta der Risikomatrix.
+---
+
+Das Qualitätsmodell ist die zentrale Quelle für die Standardqualitätsregeln in der pair Knowledge Base. `classify`, `assess-cost`, `assess-security`, Code-Reviews, Quality Gates und Bootstrap leiten ihr Verhalten aus diesem einen Dokument ab. An keiner anderen Stelle sind Kriterien hinterlegt. Quelle: [`quality-model.md`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/quality-assurance/quality-model.md).
+
+> **Auflösungsreihenfolge** für alle nachstehenden Regeln: **Argument > Adoption > KB-Standard**. Ein fehlerhaft formatiertes Adoption-Delta wird als fehlend behandelt. Skills geben eine Warnung aus und greifen auf die KB-Standardwerte zurück.
+
+## Drei-Schichten-Prinzip [#three-layer-principle]
+
+| Schicht | Aufgabe | Beispiele |
+| --- | --- | --- |
+| **Dokument** | Einmalig festgelegte Regeln | dieses Dokument + Richtlinien der einzelnen Säulen |
+| **Skill** | Wendet die Regeln bei Bedarf an | `classify`, `assess-cost`, `assess-security`, Code-Reviews |
+| **Automatisierung** | Verarbeitet Tags deterministisch, ohne eigenen Ermessensspielraum | CI-Gates, `pair-next --filter` |
+
+Die Qualitätsklassifizierung erfolgt bereits beim Refinement (bevor Code vorliegt) und nicht erst beim Review (Shift Left). Die Matrix wird zweimal erstellt: einmal anhand des Story-Kontexts beim Refinement und einmal anhand des Diffs beim Review. Die Automatisierung verfügt nie über eigene Kriterien. Sie liest ausschließlich Tags.
+
+## Drei Säulen [#three-pillars]
+
+| Säule | Umfang | Tag-Familie (sofern verfügbar gemacht) |
+| --- | --- | --- |
+| **Kosten** | Finanzielles Risiko bei der Umsetzung und im Betrieb der Änderung | `cost:*`, optional aktivierbar |
+| **Sicherheit** | Schwachstellen, Compliance, Secure by Design | fließt in `risk:*` und deterministische CI-Scans ein |
+| **Delivery** | Korrektheit, Performance, a11y, Observability, Dokumentation, Planung, Architektur, Release, KI-Metriken | `risk:*`: KB-Standard |
+
+Jedes Qualitätsthema ist einer dieser drei Säulen zugeordnet und verweist auf die zugehörige bestehende Richtlinie. Es gibt keine eigene Statusseite pro Thema.
+
+## Klassifizierung und Stufen [#classification--tiers]
+
+Ordne für die Dimension **Geschäftliche Auswirkungen** beim Refinement das vorgeschlagene Verhalten der zuständigen Subdomäne zu und beim Review das im Diff geänderte Verhalten. Erstreckt sich ein Paket über mehrere Subdomänen, verwende die höchste Auswirkungsstufe unter den betroffenen Subdomänen. Die Kritikalität des Dienstes richtet sich weiterhin nach der Deployment-Einheit. Die optionale Ausnahmeregel für triviale Diffs ist unter [Projektspezifische Überschreibungen](#project-overrides-techrisk-matrixmd) beschrieben.
+
+Die zusammengestellte Matrix enthält eine Zeile pro Dimension: Kritikalität des Dienstes bzw. der Domäne, Risiko der Änderung bzw. des Diffs, geschäftliche Auswirkungen, Sicherheitsrelevanz und [Kopplungsbalance](/docs/reference/coupling-model). Jede Dimension wird als grün, gelb oder rot eingestuft. Die **Risikostufe entspricht der höchsten Einstufung aller bewerteten Dimensionen** und wird nach einer Hochstufung im Review nie wieder gesenkt. Die Kosten werden separat als eigene Klasse erfasst, die immer berechnet und in die Matrix eingetragen wird. Sie wird nur dann als Tag `cost:green|yellow|orange|red` abgebildet, wenn das Projekt dies ausdrücklich aktiviert (siehe Tag-Projektion weiter unten).
+
+| Stufe | Merge | Reviewer | SLA | Freigabe |
+| --- | --- | --- | --- | --- |
+| 🟢 Grün | Selbstständiger Merge bei grünen Gate-Prüfungen | 0 (KI-Review dient der Information) | entfällt | keine |
+| 🟡 Gelb | Bis zum Review gesperrt | 1 Reviewer | 1 Arbeitstag | Freigabe durch den Reviewer |
+| 🔴 Rot | Bis zum Review und zur Freigabe gesperrt | 1 Reviewer | 2 Arbeitstage | ausdrückliche Freigabe |
+
+Die oben genannten Reviewer-Anzahlen und SLAs sind KB-Standardwerte und keine festen Vorgaben. Beide lassen sich für jede Stufe im Abschnitt Overrides von `tech/risk-matrix.md` überschreiben (z. B. `tier.red.reviewers: 2`). Ein PR ohne Klassifizierungs-Tags wird vorsichtshalber als 🔴 behandelt (Fail-safe).
+
+## Kostenüberwachung: Prognose und tatsächliche Kosten [#cost-monitoring-predicted-vs-real]
+
+Die Säule Kosten wird für jede Änderung zweimal bewertet (beim Refinement und anschließend beim Review) und danach überwacht. Der **Berichtsmodus** von `assess-cost` nimmt einen Zeitraum entgegen (`YYYY-MM`, eine ISO-Kalenderwoche oder einen expliziten Datumsbereich) und stellt für jeden **gemergten** PR die beim Refinement *prognostizierte* Klasse der aus dem gemergten Diff abgeleiteten *tatsächlichen* Klasse gegenüber. Dabei kennzeichnet er **Abweichungen** (Unterschätzungen zuerst, etwa Prognose grün, tatsächlich rot).
+
+PRs, die **ohne Merge geschlossen wurden, sind ausgeschlossen** und werden in der Zusammenfassung entsprechend gezählt: kein gemergter Diff ⇒ keine tatsächliche Klasse für den Vergleich. PRs, die klassifiziert wurden, bevor erstmals eine Kostenbewertung stattfand, bleiben mit dem Vermerk „keine Prognose, nur tatsächliche Klasse“ erhalten. Die Dimension zur Übereinstimmung mit dem Deployment zeigt „nicht verfügbar“ an, sofern das Projekt keine Deployment-/Abrechnungstelemetrie deklariert.
+
+Das Ergebnis ist eine **konsolidierte Übersicht** im Arbeitsbereich (`.pair/working/reports/cost/<period-key>-cost-panel.md`). Die Zusammenfassung steht am Anfang, die Details zu den einzelnen PRs sind eingeklappt. Bei einem erneuten Lauf für denselben Zeitraum wird die Übersicht an Ort und Stelle aktualisiert. Dabei gilt die Ausnahme, dass **die Abdeckung nie zurückgeht**: Verarbeitet ein erneuter Lauf weniger PRs als die bereits gespeicherte Übersicht enthält, bleibt diese erhalten und die Differenz wird stattdessen in der Ausgabe des Laufs gemeldet. So kann ein unvollständiger Wiederholungslauf keine umfassenderen Zahlen überschreiben.
+
+Die gemeinsame Konvention für Übersichten findest du unter [KB-Struktur](/docs/reference/kb-structure#working-operational-area-d14). Liegen für den Zeitraum keine Kostendaten vor (weil die Kosten nie bewertet wurden oder das Tag `cost` nicht aktiviert wurde), weist die Übersicht genau darauf hin, ohne dass der Lauf fehlschlägt.
+
+## Tag-Projektion [#tag-projection]
+
+Tags sind eine **farbliche Abbildung** der Matrix. `risk:green|yellow|red` ist die einzige Tag-Familie, die die KB standardmäßig benennt und vorschlägt. Beim ersten Lauf fragt `classify`, ob du sie aktivieren möchtest, und schreibt nach deiner Bestätigung die Deklaration. So erhältst du eine sinnvolle Verschlagwortung, ohne das zugrunde liegende Schema kennen zu müssen.
+
+Jeder weitere vom Modell berechnete Parameter (Kostenklasse, Sicherheitsrelevanz, geschäftliche Auswirkungen, Kopplungsbalance) lässt sich als eigenes Tag verfügbar machen. Die KB trifft dabei keine Vorauswahl. Du entscheidest selbst, ob und welche Parameter du wann in die Deklaration aufnimmst.
+
+Es gibt kein eigenes Tag für die „Auswahlberechtigung“. Welche Karten ein Lauf auswählt, bestimmst du über einen **Filter für Klassifizierungs-Tags**, den du übergibst (`--filter <label>` bei `pair-cli run`, `pair-next --filter`). Der Filter prüft, ob seine Zeichenfolge exakt mit einem der Labels der Karte übereinstimmt.
+
+Es gibt keine AND/OR/NOT-Grammatik. Mit `--filter risk:green` wird keine Karte mit `risk:yellow` oder `risk:red` ausgewählt.
+
+## Projektspezifische Überschreibungen: `tech/risk-matrix.md` [#project-overrides-techrisk-matrixmd]
+
+Die optionale Datei kann bis zu drei voneinander unabhängige Abschnitte enthalten. Keiner setzt einen der anderen voraus (die Regeln zur Dimensionsauflösung werden manuell verfasst, siehe unten):
+
+- **Tag-Projektion** (welche Tags aktiv sind, üblicherweise der erste Abschnitt, den ein Projekt erhält, da `classify` ihn vorschlägt).
+- Eine **Kritikalitätstabelle** (Dienst/Domäne → Hoch/Mittel/Niedrig).
+- **Überschreibungen**, Anpassungen von Schwellenwerten, optionale Überschreibungen der Reviewer-Anzahl bzw. des SLA je Stufe (z. B. `tier.red.reviewers: 2`) sowie Überschreibungen der Dimensionsauflösung, die festlegen, wie die Einstufung einer Dimension ermittelt wird, statt deren Schwellenwert zu verschieben (derzeit `business-impact.trivial-diff: green`: Ist die Regel deklariert, werden die geschäftlichen Auswirkungen eines objektiv trivialen Diffs unabhängig von der betroffenen Subdomäne als grün eingestuft. Fehlt die Regel, ergibt sich die Einstufung dieser Dimension wie gewohnt aus der Klasse der Subdomäne).
+
+Phase 3.6 von `bootstrap` bietet die Kritikalitätstabelle, die Anpassung von Schwellenwerten und die Überschreibungen für Reviewer und SLAs an. Sie schlägt anhand deines Domänenmodells Einträge für die Kritikalitätstabelle vor und schreibt nur, was du bestätigst. Du kannst die Einträge ebenso gut manuell verfassen.
+
+Die Regeln zur Dimensionsauflösung werden derzeit **manuell verfasst**. Phase 3.6 fragt nicht danach und bietet `## Overrides` nur einmal an. Wenn du die übrigen Fragen beantwortest, folgt daher keine weitere Frage zu diesen Regeln.
+
+Als Schlüssel für die Einträge in der Kritikalitätstabelle dient die aus dem Diff ermittelte Deployment-Einheit, der die betroffenen Dateien gehören (Workspace-Paket, App oder Pfadbereich auf oberster Ebene). Betrifft eine Änderung mehrere dieser Einheiten, gilt die **höchste** ihrer Kritikalitätsstufen. Für jede nicht aufgeführte Deployment-Einheit wird vorsichtshalber die Stufe Hoch angesetzt.
+
+Beim Refinement, wenn noch kein Diff vorliegt, ergibt sich derselbe Schlüssel aus dem in der Story deklarierten Umfang. Nennt eine Story keine Deployment-Einheit, greift stattdessen der Standardwert für eine fehlende Datei. Fehlt die Datei vollständig, gelten sämtliche KB-Standardwerte und es werden keine Tags ausgegeben. Es tritt kein Fehler auf.
+
+Das vollständige Schema findest du in [`quality-model.md` §5–§6](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/quality-assurance/quality-model.md#6-techrisk-matrixmd--adoption-delta) und ein ausgefülltes Beispiel in [`risk-matrix-example.md`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/assets/risk-matrix-example.md).
+
+## Weiterführende Informationen [#related]
+
+- [Quality Gates und Konfiguration](/docs/reference/quality-gates-configuration): der gemeinsame Katalog aller optional aktivierbaren Einstellungen (Tag-Projektion, Überschreibungen der Kritikalität, Stufeneinteilung, Abdeckung) und der stets aktiven Funktionen
+- [Richtlinienkatalog](/docs/reference/guidelines-catalog): Einordnung des Qualitätsmodells unter den übrigen 9 Richtlinienkategorien
+- [Die Knowledge Base für dein Team anpassen](/docs/guides/customize-for-your-team): So überschreibst du Richtlinien über Adoption-Dateien
+- [KB-Struktur](/docs/reference/kb-structure): Verzeichnisstruktur, `knowledge/` und `adoption/` im Vergleich

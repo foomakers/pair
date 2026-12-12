@@ -1,0 +1,132 @@
+---
+title: YAML-Grammatik für Workflows
+description: Alle Workflow- und Schrittschlüssel der Version 1 mit Typen, Standardwerten, Routing und Optionen für die einzelnen Schritttypen.
+---
+
+Ein Workflow legt fest, welche Schritte ausgeführt werden und wie sie voneinander abhängen. Lege die Definitionen für dein Projekt unter `.pair/adoption/tech/workflows/<name>.yaml` ab. Die Einstellungen für Engine, Modell und Aufwand findest du unter [YAML für die Ausführungskonfiguration](/docs/reference/workflow-configuration-yaml). Wie du mit einem Skill einen Workflow erstellst, erfährst du unter [Workflow erstellen](/docs/guides/create-workflow).
+
+```yaml
+version: 1
+name: release-checks
+description: Check the release candidate on its card.
+aliases: { build: {}, judge: {} }
+select:
+  filter: { status: [Ready] }
+steps:
+  check-release:
+    kind: gate
+    with:
+      gates: [target:release]
+```
+
+Speichere die Datei als `release-checks.yaml` und deklariere das Ziel `release` in deiner [Gate-Registry](/docs/guides/quality-gates). Validiere den Workflow mit `pair-cli workflow validate release-checks` und zeige mit `pair-cli run release-checks --card 123 --dry-run` eine Vorschau an.
+
+## Schlüssel der Datei [#file-keys]
+
+Der Parser verwendet YAML 1.2. Er lehnt doppelte Schlüssel, Anker, YAML-Aliase, Tags und unbekannte Schlüssel ab. Die Zuordnung `aliases` im Workflow ist eine Funktion von Pair.
+
+| Schlüssel | Typ und zulässige Werte | Bedeutung |
+| --- | --- | --- |
+| `version` | Erforderlich. Ganzzahl `1`. | Version der Grammatik. |
+| `name` | Erforderlich. Zeichenfolge, die dem Dateinamen ohne Erweiterung entspricht. | Name des Workflows. |
+| `steps` | Erforderlich. Nicht leere Zuordnung von Schritt-IDs zu Schrittobjekten. | Aus der Reihenfolge in der Datei ergeben sich implizite Abhängigkeiten. Jede ID beginnt mit einem ASCII-Kleinbuchstaben. Danach sind Kleinbuchstaben, Ziffern und Bindestriche zulässig. |
+| `description` | Zeichenfolge. | Für Menschen lesbare Zusammenfassung. |
+| `select` | Objekt mit den optionalen Feldern `filter` und `order`. | Wählt Karten für den Lauf aus und sortiert sie. |
+| `aliases` | Zuordnung von Alias-IDs zu Objekten mit den optionalen Zeichenfolgenfeldern `engine`, `model` und `effort`. Die IDs folgen dem Format der Schritt-IDs. | Standardrouting für Schritte, die auf den Alias verweisen. |
+| `assign` | `me`, ein Anmeldename im Tracker, `none` oder `unassign`. | Standardzuweisung für Karten. `me` weist dir eine freie Karte zu und überspringt Karten, die einem anderen Konto zugewiesen sind. `none` lässt die Zuweisung unverändert und `unassign` hebt sie auf. Für einen Implementierungsschritt gilt standardmäßig `me`, wenn sich keine Zuweisung ermitteln lässt. |
+| `outputs` | Objekt mit dem Pflichtfeld `from`, das eine Schritt-ID dieses Workflows enthält. | Legt fest, wessen Ausgaben beim Einbinden des Workflows bereitgestellt werden. Standardmäßig stammen sie vom letzten Schritt. |
+| `supervisor` | Objekt mit den Pflichtfeldern `uses`, `mode` und `on`. | `uses` gibt einen Workflow an. `mode` ist `on-demand` oder `watch`. `on` listet die Auslöser `blocked`, `needs-decision`, `failed`, `exhausted` oder `stall` auf. Ein Workflow im Überwachungsmodus muss die Schritte der obersten Ebene nacheinander ausführen. [Verhalten des Supervisors](/docs/workflows/supervisors) |
+| `telemetryDirectory` | Zeichenfolge mit 1–63 Zeichen. Beginnt mit einem ASCII-Buchstaben oder einer Ziffer. Danach sind auch Punkte, Unterstriche und Bindestriche zulässig. | Gibt ein Unterverzeichnis im Speicherbereich für dauerhaft aufbewahrte Telemetriedaten an. Aktiviere die Erfassung separat in der [Ausführungskonfiguration](/docs/reference/workflow-configuration-yaml). |
+
+## Auswahl und Bedingungen [#selection-and-conditions]
+
+| Feld | Typ und Verhalten |
+| --- | --- |
+| `select.filter.has` | Liste von Tracker-Labels. Mindestens eines muss vorhanden sein. |
+| `select.filter.lacks` | Liste von Tracker-Labels. Mindestens eines muss fehlen. |
+| `select.filter.status` | Liste der im Projekt übernommenen Makrozustände `Draft`, `Ready`, `In Progress`, `Review`, `Done`. Eine Karte muss einem davon entsprechen. |
+| `select.filter.assignee` | Ein einzelner Anmeldename im Tracker. |
+| `select.order` | Geordnete Liste aus `priority`, `number`, `created` und `status`. Standardwert `[priority, number]`. |
+| `when.has`, `when.lacks`, `when.status`, `when.assignee` | Listen von Zeichenfolgen. Der Schritt prüft die aktuellen Kartendaten. Bei der Zuweisung genügt die Übereinstimmung mit einem der aufgeführten Anmeldenamen. Die Bedingungen aller deklarierten Schlüssel müssen erfüllt sein. |
+| `when.output` und `when.is` | Ausgabereferenz wie `review.verdict` oder `rounds/review.verdict` und Liste der akzeptierten Werte. Verwende diese Form getrennt von Kartenfiltern. Der Schritt, der die Ausgabe erzeugt, muss vor dem lesenden Schritt stehen. Bei einer protokollierten Abweichung wird der Schritt übersprungen. |
+
+Eine Konfiguration kann den Auswahlfilter und die Sortierung des Workflows unabhängig voneinander ersetzen. Befehlszeilenfilter schränken die resultierende Auswahl weiter ein. `when` gilt nach der Kartenauswahl für einen einzelnen Schritt. Ein übersprungener Schritt erzeugt keine Ausgaben. Wenn das Ergebnis selbst vorliegen muss, steuere den weiteren Ablauf über `<step>.status` eines früheren Schritts.
+
+## Schrittschlüssel [#step-keys]
+
+| Schlüssel | Typ und zulässige Werte | Standardwert oder Wirkung |
+| --- | --- | --- |
+| `kind` | Erforderlich. Mitgelieferter Schritttyp, `loop` oder projektspezifischer Schritttyp. | Definiert Eingaben, Ausgaben, Standardwerte und zulässige Schlüssel unter `with`. |
+| `skill` | Zeichenfolge. Exakter Skill-Name, optional mit Angabe der Engine. | Verwendet den Standardwert des Schritttyps. Für `generic` ohne `uses` erforderlich. |
+| `args` | Zuordnung von Argumentnamen zu Zeichenfolgenwerten. Namen beginnen mit einem Buchstaben und dürfen auch Ziffern, Unterstriche oder Bindestriche enthalten. | Übergibt dem Skill Textargumente. |
+| `with` | Objekt. | Wird anhand des Schritttyps validiert. Siehe [Optionen nach Schritttyp](#kind-options). |
+| `interactive` | Boolescher Wert. | Verwendet den Standardwert des Schritttyps. Ein interaktiver Schritt läuft in einer Sitzung mit einem Coding-Agenten. Das Terminal wartet in dieser Sitzung. |
+| `context` | `fresh`, `handoff` oder `resume`. | Für Reviews gilt standardmäßig `fresh`, für andere Agententypen `handoff`. `resume` verwendet eine kompatible frühere Sitzung erneut oder greift auf eine Übergabe zurück. |
+| `prompt` | Wörtliche Zeichenfolge mit bis zu 300 Wörtern. | Fügt Anweisungen für den Agenten hinzu, die der Prompt-Prüfung des Hosts unterliegen. |
+| `prompt-at` | `before`, `with` oder `after`. | Legt die Position des Prompts relativ zum Skill-Aufruf fest. Standardwert `after`. |
+| `alias` | Im Workflow deklarierter Alias. | Weist einem Agentenschritt andere Ausführungseinstellungen zu. |
+| `needs` | Liste früherer Schritt-IDs ohne Duplikate. | Lass das Feld für eine Abhängigkeit vom vorherigen Schritt weg. Verwende `[]`, wenn keine Abhängigkeit besteht. Schreibgeschützte Review- und Freigabeschritte können sich gemäß den Worktree-Regeln zeitlich überschneiden. |
+| `when` | Bedingungsobjekt. | Wertet [Kartendaten oder eine frühere Ausgabe](#selection-and-conditions) aus. Lass das Feld für eine bedingungslose Ausführung weg. |
+| `uses` | Workflow-Name. | Fügt den eingebundenen Workflow mit Präfixen vor den IDs ein. Einbindungen lassen sich bis zu drei Ebenen tief verschachteln. Ein typisierter aufrufender Schritt prüft, ob der ausgewählte Ausgabeschritt zu seinem Typ passt. |
+| `each` | `cards`. | Führt einen Schritt oder eine Einbindung der obersten Ebene für jede Story im Entwurfsstatus aus, die ein früherer Schritt zurückgegeben hat. Jede untergeordnete Karte erhält einen eigenen Lauf. |
+| `gates` | Liste von Registry-Schlüsseln, `target:<name>`-Einträgen oder projekteigenen `command:<shell line>`-Einträgen. | Führt nach erfolgreichem Abschluss eines ausführbaren Schritts Validierungen aus. Bei einem `gate`-Schritt stehen diese Befehle vor denen aus `with.gates`. |
+| `timeout-minutes` | Ganzzahl von 1 bis 35791. | Gilt in der CLI für jeden Ausführungsversuch eines Agentenprozesses. Überschreibt das Zeitlimit des Laufs. |
+| `retries` | Nicht negative Ganzzahl. | Zusätzliche CLI-Versuche bei Prozessfehlern. Ohne Angabe gibt es keine Wiederholungsversuche und es gilt die übliche Fehlerbehandlung. Bei ausdrücklicher Angabe von `0` gilt die Behandlung für ausgeschöpfte Wiederholungsversuche. |
+| `state` | `Draft`, `Ready`, `In Progress`, `Review`, `Done` oder `none`. | Überschreibt den für den Schritttyp vorgesehenen Statuswechsel auf dem Board. `none` deaktiviert ihn. `Ready` und `Done` gelten bei Erfolg. |
+| `assign` | `me`, Anmeldename im Tracker, `none` oder `unassign`. | Überschreibt für diesen Schritt die Zuweisung des Workflows. Die Ausführungskonfiguration kann beide Angaben überschreiben. |
+| `on-failed` | `stop` oder `continue`. | Kurzform für `escalate.failed` auf oberster Ebene. Standardwert `stop`. |
+| `escalate` | Ordnet `failed`, `blocked`, `needs-decision` oder das nur für Schleifen zulässige `exhausted` einem der Werte `stop` und `continue` oder einem Objekt mit `do` und dem Zeichenfolgenfeld `comment` zu. | Bei `stop` schlägt der Lauf je nach Ergebnis fehl oder pausiert. `continue` protokolliert das Ergebnis und setzt den Lauf fort. Mit `{reason}` lässt sich der Grund für das Ergebnis in einen Kommentar einfügen. |
+| `on-resume` | Objekt mit den Pflichtfeldern `reason` (darf nicht leer sein oder nur Leerzeichen enthalten) und `step` (ID eines früheren Schritts). | Nach einem Fehler mit dem angegebenen Grund aktualisiert Pair beim Fortsetzen den PR-Head und wiederholt die Ausführung ab diesem Schritt. |
+| `return` | Objekt mit den Pflichtangaben `step` für einen früheren Schritt, positivem `max` und `on-max: escalate` oder `fail`. Das optionale Feld `unchanged` bezeichnet einen Schritt zwischen dem Ziel und dem Rücksprung. | Wiederholt die Ausführung ab einem früheren Schritt mit begrenzter Anzahl von Wiederholungen. `unchanged` erkennt Wiederholungen ohne Fortschritt. |
+| `until`, `max`, `on-max`, `steps` | Schlüssel ausschließlich für Schleifen. | Siehe [Schleifengrammatik](#loop-grammar). |
+
+## Schleifengrammatik [#loop-grammar]
+
+Eine Schleife erfordert eine nicht leere Zuordnung untergeordneter Schritte unter `steps`, eine positive Höchstzahl von Durchläufen und eine Regel für das Erreichen dieser Grenze. Schleifen lassen sich nicht verschachteln.
+
+- **Kurzform.** `until` benennt den untergeordneten Schritt, dessen Ergebnis `ok` die Schleife beendet. Deklariere daneben `max` zusammen mit `on-max: escalate`, `on-max: fail` oder `escalate.exhausted`. Bei `escalate` pausiert der Lauf, bei `fail` schlägt er fehl. Für einen endgültigen Fehlschlag verwende ausschließlich `on-max: fail`.
+- **Form mit Bedingungen.** `until` ist ein Objekt mit den Pflichtfeldern `step`, `condition`, `max` und `on-max`. Der angegebene untergeordnete Schritt liefert das beobachtete Ergebnis. Jede Bedingung in der geordneten Liste enthält `do: complete` oder `do: escalate` sowie entweder `when: { output, equals }` oder einen `prompt`, der weder leer sein noch nur aus Leerzeichen bestehen darf. `output` bezeichnet ein einzelnes Feld oder `status` dieses Schritts. `equals` akzeptiert eine Zeichenfolge, eine Ganzzahl, einen booleschen Wert oder null. Ein Prompt fordert den konfigurierten Agenten zu einer Ja-Nein-Entscheidung auf. Die erste zutreffende Bedingung entscheidet.
+- **Ausführung.** Die IDs untergeordneter Schritte bilden Pfade wie `rounds/review`. Die bereitgestellten Ausgaben stammen vom beobachteten Schritt. Hat eine Schleife ihr Limit erreicht und pausiert, kannst du ihr mit `--more-rounds` weitere Durchläufe gewähren.
+
+## Optionen nach Schritttyp [#kind-options]
+
+Alle aufgeführten Optionen sind optional. Die Schweregrade lauten `Critical`, `Major` und `Minor`. Beachte die Groß- und Kleinschreibung. Agententypen akzeptieren die gemeinsamen Agentenfelder aus der [Schritttabelle](#step-keys).
+
+| Schritttyp | Option unter `with` | Typ, Standardwert und Bedeutung |
+| --- | --- | --- |
+| `implement`, `plan-tasks`, `classify`, `brainstorm` | — | Keine typspezifischen Optionen. |
+| `generic` | Vom Skill definierte Schlüssel | Eine offene Zuordnung, die an den angegebenen Skill weitergereicht wird. |
+| `review` | `classify` | Boolescher Wert, standardmäßig `true`. Führt die integrierte Klassifizierung aus. |
+| `review` | `publication` | `always` (Standard), `first-and-approved` oder `never`. Legt fest, welche Reviews veröffentlicht werden. |
+| `review` | `blocking` | Schweregrad. Niedrigster Schweregrad, ab dem ein Befund blockiert. Standardmäßig gilt die Untergrenze der Review-Vorlage. |
+| `review` | `provider` | Benannte Zuordnung von Funktionsanbietern im Format der Schritt-IDs. |
+| `fix` | `severity` | Niedrigster Schweregrad, ab dem Befunde behoben werden. Standardwert `Minor`. Eine ausdrückliche Angabe von `findings` hat Vorrang. |
+| `fix` | `findings` | Liste der IDs der zu behebenden Befunde. |
+| `fix` | `gates` | Geordnete Liste von Schlüsseln der Custom Gate Registry für Prüfungen vor dem Push. Standardmäßig leer. |
+| `fix` | `continue-on-gate-failure` | Boolescher Wert, standardmäßig `false`. Meldet fehlgeschlagene Gates und fährt mit dem regulären Push fort. |
+| `gate` | `gates` | Geordnete Liste von Registry-Schlüsseln, `target:<name>` oder `command:<shell line>`. |
+| `gate` | `checks` | Liste aus `ci-green`, `head-unchanged`, `review-approved`, `prerequisites-done` und `base-current`. |
+| `gate` | `timeout-minutes` | Positive Ganzzahl, standardmäßig `30`. Wartezeit auf die CI für `ci-green`. |
+| `approval` | `question` | Zeichenfolge, standardmäßig `Approve this workflow to continue?`. |
+| `merge` | `method` | `squash` (Standard), `merge` oder `rebase`. |
+| `refine-story` | `mode` | `interactive` (Standard) oder `autonomous`. |
+| `refine-story` | `classify` | Boolescher Wert, standardmäßig `true`. Führt die integrierte Klassifizierung aus. |
+
+`gate`, `approval` und `merge` laufen auf dem Host. Die typisierten Ein- und Ausgabeverträge findest du im [Katalog der Schritttypen](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-kinds.md).
+
+## Projektspezifische Schritttypen [#project-kinds]
+
+Eine Datei unter `.pair/adoption/tech/kinds/<name>.yaml` definiert einen Agententyp, den du unter `kind` angeben kannst.
+
+| Schlüssel | Typ und Verhalten |
+| --- | --- |
+| `version` | Erforderlich. Ganzzahl `1`. |
+| `name` | Erforderlich. Entspricht dem Dateinamen, folgt dem Format der Schritt-IDs und unterscheidet sich von den mitgelieferten Typen und `loop`. |
+| `skill` | Erforderlich. Name des installierten Skills. |
+| `description` | Optionale Zeichenfolge. |
+| `inputs`, `outputs`, `with` | Optionale Schemaobjekte für Eingabefelder, Ergebnisfelder und typspezifische Optionen. |
+| `escalations` | Optionale Zuordnung mit Hinweisen in Form von Zeichenfolgen für `failed`, `blocked` oder `needs-decision`. |
+
+Für diese Schemaobjekte unterstützt Pair `type`, `description`, `const`, `enum`, `anyOf`, `pattern`, `required`, `properties`, `additionalProperties`, `propertyNames`, `minProperties`, `minimum`, `maximum` und `items`.
+
+Maschinenlesbare Definitionen findest du in der [maßgeblichen Schemareferenz](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-schema.md).

@@ -1,0 +1,33 @@
+---
+title: Rejoindre un projet qui utilise déjà pair
+description: Les premières étapes pour un nouveau membre de l’équipe dans un dépôt qui contient déjà .pair/, des fichiers d’adoption et des compétences.
+---
+
+**Objectif** : travailler efficacement dans un dépôt où pair est activé sans réinstaller ni reconfigurer ce qui est déjà en place.
+
+## Prérequis [#prerequisites]
+
+- Node.js 18 ou version ultérieure
+- Un assistant de programmation IA compatible avec Agent Skills ([outils pris en charge](/docs/integrations))
+
+## Étapes [#steps]
+
+1. **Récupérez le dépôt**
+   - `.pair/adoption/`, les fichiers de liaison (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`) et, en général, `.pair/knowledge/` et `.claude/skills/` sont versionnés. Rien à installer dans le projet.
+2. **Installez la CLI si les compétences du projet l’appellent**
+   - Avec pair-cli : `npm install -g @foomakers/pair-cli` (ou `pnpm add -g`), puis `pair-cli --version`. Respectez la version fixée par votre équipe. Si `package.json` mentionne `@foomakers/pair-cli`, utilisez cette version avec `npx pair-cli`.
+3. **Démarrez votre assistant dans le dépôt**
+   - Il lit le fichier de liaison de votre outil, qui pointe vers `.pair/`. Demandez-lui de décrire l’architecture et les méthodes de travail du projet. Sa réponse devrait provenir de `.pair/adoption/`.
+4. **Demandez quoi faire**
+   - Dans votre assistant, lancez `/pair-next`. Cette commande lit le tableau et suggère l’étape suivante. `/pair-process-implement <id>` prend en charge une story Ready.
+
+## Vérification [#verify]
+
+- Une nouvelle session connaît les technologies utilisées et la commande de contrôle qualité sans que vous ayez à les préciser.
+- `/pair-next` propose une étape cohérente avec le tableau.
+
+## Voir aussi [#related]
+
+- [Vérifier votre configuration](/docs/getting-started/verify) : la liste complète des vérifications
+- [Cycle de vie du processus](/docs/process-lifecycle) : le déroulement que suit votre équipe
+- [Mettre à jour la base de connaissances](/docs/guides/update-kb) : lorsque l’équipe passe à une nouvelle version de pair

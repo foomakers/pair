@@ -24,5 +24,6 @@ describe('@pair/brand', () => {
     expect(brand.Card).toBeDefined()
     expect(brand.Button).toBeDefined()
     expect(brand.Callout).toBeDefined()
+    expect(brand.LanguageSelect).toBeDefined()
   })
 })

@@ -1,0 +1,98 @@
+---
+title: Configuración de adopción
+description: Catálogo de todas las secciones y claves configurables por el usuario en .pair/adoption y de las claves de pair.config.json fuera de los registros, con el archivo, los valores permitidos, el valor predeterminado, el componente que las lee, su efecto y cómo configurar cada una.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+Una sola página que enumera **todos los ajustes que puedes incluir en tus archivos de adopción**. `reference/configuration` cubre la parte de los registros de `pair.config.json` ([Configuración](/docs/reference/configuration)). Esta página cubre todo lo demás. Todas las secciones son **opcionales**. Si falta alguna, se aplica el valor predeterminado de la tabla y nunca se produce un error. Una sección con formato incorrecto provoca un **HALT** que indica el archivo y la línea, en lugar de aplicar silenciosamente el valor predeterminado.
+
+<Callout type="info">
+  **En tu asistente o con `/pair-assistant` (opcional, Claude Code).** De forma predeterminada, edita el archivo
+  manualmente en tu editor o asistente. Si lo prefieres, pídeselo a [`/pair-assistant`](/docs/reference/pair-assistant#how-to-ask) («añade un hook previo a la publicación»). Te muestra las diferencias, valida los cambios y los escribe mediante
+  `/pair-capability-record-decision`. Las filas marcadas en la columna **Asistente** son compatibles con su
+  [menú de capacidades](/docs/reference/pair-assistant#capability-menu).
+</Callout>
+
+## `tech/automation.md` [#techautomationmd]
+
+Define los requisitos del harness y los hooks de publicación de PR. Configura el enrutamiento de los flujos de trabajo en `pair.config.json` y la selección de tarjetas en YAML. Consulta [Configuraciones de flujos de trabajo](/docs/reference/configuration#workflow-configurations-workflows).
+
+| Sección / clave | Valores permitidos | Valor predeterminado si falta | Leído por | Efecto | Asistente |
+| --- | --- | --- | --- | --- | --- |
+| `## Publish-PR Hooks` | `pre-publish`, `post-publish` | sin hooks | `/pair-capability-publish-pr` | comandos que se ejecutan antes y después de publicar una PR | sí |
+| `## Harness` | nombres de harnesses, `Requires: mcp` | se admiten todos los harnesses | `/pair-capability-setup-harness` | qué harnesses admite el proyecto | sí (delegado) |
+
+Los archivos de flujo de trabajo se encuentran en `.pair/adoption/tech/workflows/*.yaml` ([Crear un flujo de trabajo](/docs/guides/create-workflow)). Consulta la sintaxis de las secciones en [Política de automatización](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/automation-policy.md).
+
+## `tech/way-of-working.md` [#techway-of-workingmd]
+
+| Sección / clave | Valores permitidos | Valor predeterminado si falta | Leído por | Efecto | Asistente |
+| --- | --- | --- | --- | --- | --- |
+| Herramienta de gestión de proyectos | `github-projects`, `linear`, `azure-devops`, `filesystem`, … | ninguna (la configuración se detiene con HALT) | todas las skills de gestión de proyectos | qué sistema de seguimiento contiene el backlog | sí (`/pair-capability-setup-pm`) |
+| `code-host`, `base-branch` | nombre de la herramienta y rama | la herramienta de gestión de proyectos y `main` | `publish-pr`, adaptadores de alojamiento | dónde se alojan las PR y a qué rama se dirigen | sí (`/pair-capability-setup-pm`) |
+| `## State Mapping` | tabla `Board State → Macrostate`. Se ignoran los estados sin correspondencia (p. ej., `Removed`). Un cierre sin finalización (No planificado) nunca equivale a `Done` | nombres canónicos | `/pair-capability-write-issue`, `/pair-next` | asigna los estados de tu tablero a los cinco [macroestados](/docs/concepts/canonical-states#customizing-for-your-board) | sí (`/pair-capability-setup-pm`) |
+| `## Assignment` `default-assignee`, `code-host-assignee` | nombre de usuario | ninguno (PR sin asignar, con una advertencia) | `publish-pr`, comprobaciones de decisiones del responsable de mantenimiento | persona asignada de forma predeterminada a las PR y nombre de usuario configurado para el responsable de mantenimiento | no |
+| Obligatoriedad de la revisión | `disabled`, `enabled` | `disabled` | `/pair-capability-setup-gates` | determina si `pair-review` bloquea la fusión ([Estados de las PR](/docs/concepts/pr-state-flow)) | sí |
+| Identidad de revisión | `none`, `app`, `bot-user` | `none` | skills de publicación y revisión | quién ejecuta las operaciones de escritura de la revisión ([Identidad de revisión](/docs/concepts/review-identity)) | sí |
+| Protección de la cobertura | `disabled`, `enabled` | `disabled` | `/pair-capability-setup-gates` | bloquea las regresiones de cobertura ([Controles basados en etiquetas](/docs/concepts/tag-driven-gates#coverage-guardrail-opt-in-off-by-default)) | sí |
+| Clasificación por niveles previa a la fusión, gestor de hooks | `disabled`/`enabled` y `husky` u otro | `disabled` y `husky` | `/pair-capability-setup-gates` | comprobaciones previas a la fusión según el nivel y herramientas de gestión de hooks | sí (delegado) |
+| `format-check-command` | comando de shell | ninguno | `publish-pr`, fase de implementación | control de formato que se ejecuta antes de publicar | sí |
+| `worktree-setup-command` | comando de shell | ninguno | fases de implementación y revisión | se ejecuta una vez en un worktree recién creado antes de cualquier control | sí |
+| Matriz de niveles de revisión | `tier.<tier>.reviewers`, `tier.<tier>.sla_days`, … | valores predeterminados de la base de conocimientos ([Modelo de calidad](/docs/reference/quality-model)) | skills de revisión | revisores, SLA y nivel de detalle de la lista de comprobación para cada nivel (requisitos por nivel de la definición de preparado y de terminado) | sí |
+| Registro de controles personalizados | tabla con orden, clave, control, comando, clave de ámbito y obligatoriedad | controles estándar | `/pair-capability-verify-quality` y `pair-cli run <workflow>` (la `key` que un paso especifica en `gates`) | controles adicionales después del análisis estático, la comprobación de tipos y las pruebas | no |
+| Estrategia de fusión | `squash`, formato de los commits, limpieza de ramas, confirmación `prompt`/`silent` | `squash`, `prompt` | `/pair-process-review` | cómo finaliza una PR | no |
+| `## Manual Testing` | texto libre (rutas, plantillas) | ninguno | skills de revisión | dónde se encuentran los conjuntos de pruebas manuales | no |
+
+Más información en [Configuración de los controles de calidad](/docs/reference/quality-gates-configuration) y [Definición de preparado y de terminado](/docs/concepts/definition-of-ready-and-done).
+
+## `tech/risk-matrix.md` [#techrisk-matrixmd]
+
+| Sección | Valores permitidos | Valor predeterminado si falta | Leído por | Efecto | Asistente |
+| --- | --- | --- | --- | --- | --- |
+| `## Tag Projection` | familias de `Active:` (`risk`, `cost`, familia renombrada) | `risk` | `/pair-capability-classify` | qué etiquetas de clasificación se escriben en las tarjetas y las PR | sí |
+| `## Criticality Table` | asignación de un servicio o dominio a `Low`, `Medium`, `High` | derivado del modelo de la base de conocimientos | `/pair-capability-classify` | dimensión de criticidad del servicio que interviene en la determinación del nivel | sí |
+| `## Overrides` | `<dimension>.<rule>: <value>` | reglas de la base de conocimientos | `/pair-capability-classify` | modificaciones de la matriz específicas del proyecto | sí |
+
+Consulta el [Modelo de calidad](/docs/reference/quality-model#project-overrides-techrisk-matrixmd).
+
+## Adopción local por paquete y plantillas [#package-local-adoption-and-templates]
+
+| Ajuste | Archivo | Valor predeterminado | Efecto | Asistente |
+| --- | --- | --- | --- | --- |
+| Enrutador de `## Package-Local Adoption` | archivos centrales `tech/*.md` | desactivado | enumera los paquetes cuyas reglas se encuentran en `<pkg>/.pair/<area>.md`. Las skills solo cargan los paquetes afectados ([Adopción local por paquete](/docs/concepts/package-local-adoption)) | sí |
+| Sustituciones de plantillas | `.pair/adoption/tech/templates/<name>-template.md` | plantilla de la base de conocimientos | la resolución da prioridad a la sustitución y utiliza el archivo completo ([Personalizar plantillas](/docs/guides/customize-templates)) | sí |
+
+## Proveedores de capacidades [#capability-providers]
+
+Cuando una skill de proceso llega a un **punto de extensión** (`<process>.<capability>`, p. ej., `review.assess-coupling`), invoca al proveedor seleccionado para ese punto. De forma predeterminada, se utiliza la skill integrada `pair-capability-<skill>`. Consulta la guía [Elegir un proveedor de capacidades](/docs/guides/customize-for-your-team) y la explicación del concepto en [Proveedores de capacidades](/docs/concepts/skills#capability-providers).
+
+| Ajuste | Archivo | Valores permitidos | Valor predeterminado si falta | Leído por | Efecto |
+| --- | --- | --- | --- | --- | --- |
+| `bindings.<slot>.entryPoint` | `.pair/adoption/tech/capability-bindings.json` | identidad de una skill o un adaptador instalados, incluido el espacio de nombres del plugin | proveedor integrado del punto de extensión | skills de proceso en cada punto de extensión | proveedor para ese punto de extensión en todo el proyecto. El paso se detiene si el archivo es ilegible, el JSON no es válido, el punto de extensión es desconocido o la vinculación tiene un formato incorrecto |
+| `bindings["review.<capability>"].entryPoint` (`version: 1`) | `.pair/adoption/tech/capability-providers/<name>.yaml` | puntos de extensión `review.*`, mismas identidades | mapa incluido con ese nombre solo si falta el archivo del proyecto | `pair-cli run`, para un paso `review` con `with.provider: <name>` | mapa de proveedores reutilizable con nombre. Solo enumera los puntos de extensión que modifica |
+| `requestPrompt` | vinculación YAML con nombre junto a `entryPoint` | ruta relativa a un archivo `.md` | se omite | comprobación previa a la revisión | selecciona las entradas del invocador destinadas al especialista |
+| `resultPrompt` | misma vinculación | ruta relativa a un archivo `.md` | se omite | comprobación previa a la revisión | adapta las salidas nativas al contrato del punto de extensión |
+| `$coupling-provider` | argumento de invocación de `/pair-process-review` | un punto de entrada instalado | ninguno | revisión | sustitución de `review.assess-coupling` para una sola invocación |
+
+El orden de prioridad para cada punto de extensión es la sustitución indicada en la invocación, la entrada del mapa seleccionado, `capability-bindings.json` y el mapa `default` incluido. Un mapa del proyecto sustituye al mapa incluido del mismo nombre. Si se omite un punto de extensión, se recurre a la vinculación del proyecto y, después, al valor predeterminado incluido.
+
+Si no se ha configurado un evaluador de acoplamiento y falta el evaluador integrado, la revisión indica **sin evaluar** y continúa. Si una vinculación explícita no está disponible, la revisión se detiene.
+
+Solo la entrada del mapa que tiene prioridad proporciona los prompts. Cada archivo debe ser un documento Markdown legible, no vacío y codificado en UTF-8, y debe permanecer dentro del directorio del mapa tras resolver los enlaces simbólicos. Se puede omitir cualquiera de los prompts si el especialista ya cumple la parte correspondiente del contrato. [Asignar las entradas y los resultados de la revisión](/docs/guides/customize-for-your-team#map-review-inputs-and-results).
+
+## `pair.config.json` [#pairconfigjson]
+
+Fuera de los registros ([Configuración](/docs/reference/configuration)):
+
+| Clave | Valores permitidos | Valor predeterminado | Leído por | Efecto | Asistente |
+| --- | --- | --- | --- | --- | --- |
+| `skipRegistries` | nombres de registros | ninguno | `install`, `update` | registros que se dejan intactos. Por ejemplo, `agents` conserva tus archivos `AGENTS.md`/`CLAUDE.md` ([Inicio rápido](/docs/getting-started/quickstart)) | sí (`update --skip-registries`) |
+| `defaultWorkflow`, `workflows` | nombre del flujo de trabajo. `workflows` especifica los archivos de configuración y los `tiers` por etiqueta de tarjeta | primer flujo de trabajo asignado que acepta la tarjeta si no se ha establecido uno predeterminado | `pair-cli run` | qué flujo de trabajo se ejecuta cuando no se especifica ninguno y qué configuración selecciona una etiqueta de tarjeta ([Configuraciones de flujos de trabajo](/docs/reference/configuration#workflow-configurations-workflows)) | no |
+| `engine` | mapas `id`, `bin`, `model` | `claude` | `pair-cli run` | qué motor de agentes se ejecuta ([Motor de ejecución](/docs/reference/configuration#execution-engine-engine)) | no |
+
+## Contenido relacionado [#related]
+
+- [Plugin de Claude Code y /pair-assistant](/docs/reference/pair-assistant)
+- [Personalizar la base de conocimientos para tu equipo](/docs/guides/customize-for-your-team)
+- [Flujo de trabajo de entrega](/docs/process-lifecycle/delivery-workflow)

@@ -1,0 +1,33 @@
+---
+title: Review-Identität und automatische Freigabe für Light-PRs konfigurieren
+description: Führe Reviews unter einer eigenen Identität aus und lasse Light-PRs bei Bedarf automatisch freigeben.
+---
+
+**Ziel**: Native Review-Urteile über ein Bot- oder App-Konto abgeben.
+
+## Voraussetzungen [#prerequisites]
+
+- Review enforcement auf `enabled` gesetzt
+- Eine App des Hosts oder ein Maschinenkonto, das keine PRs eröffnet
+
+## Schritte [#steps]
+
+1. **Identität erstellen**
+   - Auf deiner Code-Hosting-Plattform: Erteile der Identität die in der Anleitung für deine Plattform aufgeführten Berechtigungen. Speichere die Zugangsdaten außerhalb des Repositorys.
+2. **Identität festlegen**
+   - In deinem Assistenten: Trage für Review identity den Wert `app` oder `bot-user` in `way-of-working.md` ein.
+   - Mit `/pair-assistant` (optional, Claude Code): Der Assistent zeigt den Diff an, validiert die Änderung und schreibt sie.
+3. **Anmeldenamen hinterlegen (nur für bot-user)**
+   - Auf deiner Code-Hosting-Plattform: Setze die Repository-Variable `REVIEW_IDENTITY_LOGIN`.
+4. **Automatische Freigabe für Light-PRs aktivieren (optional)**
+   - In deinem Assistenten: Lege die Familie `light` in `## Tag Projection` fest und schränke den Kreis der Personen ein, die das Label vergeben dürfen.
+
+## Überprüfung [#verify]
+
+- Ein Review wird unter der festgelegten Identität veröffentlicht.
+- Ein PR mit `risk:red` erfordert weiterhin eine zweite Person.
+
+## Weiterführende Informationen [#related]
+
+- [Review-Identität](/docs/concepts/review-identity)
+- [Statusübergänge bei PRs](/docs/concepts/pr-state-flow)

@@ -1,0 +1,22 @@
+---
+title: Da solo, in team o in un’organizzazione
+description: Cosa cambia nell’uso di pair quando lavori da solo, guidi un team o lo introduci in tutta l’organizzazione e come proseguire in ciascun caso.
+---
+
+La [Guida rapida](/docs/getting-started/quickstart) è uguale per tutti. Cambiano la persona che registra le decisioni e la provenienza della Knowledge Base.
+
+## Da solo [#solo]
+
+Solo tu leggi `.pair/adoption/`, quindi il processo resta semplice. Inizia ogni sessione con `/pair-next`, salta le riunioni di rito (niente pianificazione dello sprint né standup) ed esegui direttamente le skill, usando `/pair-process-implement` per iniziare una storia e `/pair-process-review` per rivedere la tua PR. Puoi cambiare una decisione quando vuoi modificando il file di adozione. Prosegui con il tutorial [Il tuo primo progetto](/docs/tutorials/first-project) (30 minuti) o con [Adottare pair in un progetto esistente](/docs/tutorials/existing-project) se il codice esiste già.
+
+## Team [#team]
+
+Un repository, più assistenti, un unico insieme di decisioni. Il bootstrap le registra (in [modalità guidata o rapida](/docs/getting-started/bootstrap-quick-mode)) e tu esegui il commit di `.pair/adoption/`. Chiunque nel team esegua un pull ottiene la stessa architettura, lo stesso stack e lo stesso metodo di lavoro, qualunque strumento usi, perché tutti i file di collegamento (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`) puntano alla stessa directory `.pair/`. Per configurare il comportamento a livello di team (stati delle schede, controlli qualità, obbligo di revisione), segui le istruzioni pratiche in [Personalizzare la Knowledge Base per il team](/docs/guides/customize-for-your-team). Prosegui con il tutorial [Configurazione del team](/docs/tutorials/team-setup) (45 minuti). Per i nuovi membri del team c’è la guida [Entrare in un progetto che usa già pair](/docs/guides/join-a-pair-project).
+
+## Organizzazione [#organization]
+
+Più team dovrebbero partire dagli stessi standard. Gestisci una Knowledge Base tua. Crea la struttura di un repository con `pair-cli scaffold-kb`, scrivici le linee guida e le skill, pubblica le versioni con lo script di rilascio generato e fai installare la KB in ogni progetto con `pair-cli install --source <git-url>#<tag>`. I team personalizzano la configurazione tramite i propri file di adozione e ricevono i tuoi standard tramite i rilasci. La guida [Gestire e pubblicare una Knowledge Base](/docs/guides/external-kb) copre l’intero percorso. Il tutorial [Adozione in azienda](/docs/tutorials/enterprise-adoption) (60 minuti) illustra passo passo anche la governance e l’inserimento del primo team.
+
+Qualunque percorso tu scelga, il flusso successivo è lo stesso e segue il [Ciclo di vita del processo](/docs/process-lifecycle).
+
+**Passo successivo**. [Verifica la configurazione](/docs/getting-started/verify).

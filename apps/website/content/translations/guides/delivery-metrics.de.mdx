@@ -1,0 +1,35 @@
+---
+title: Auslieferung messen
+description: Zeichne Telemetriedaten für Workflow-Läufe auf und ermittle Kosten, Zeitaufwand und Anzahl der Durchläufe pro Karte oder Lauf.
+---
+
+**Ziel** ist es, den Token-Verbrauch einer Karte oder eines Workflow-Laufs zu ermitteln und zu sehen, wo die Zeit geblieben ist und wie viele Durchläufe jeder Schritt benötigt hat.
+
+## Voraussetzungen [#prerequisites]
+
+- Ein YAML-Workflow, den du mit `pair-cli run <workflow>` ausführst
+
+## Schritte [#steps]
+
+1. **Telemetrie aktivieren**
+   - Führe mit pair-cli den Befehl `pair-cli run <workflow> --card <id> --telemetry` aus oder setze in der [Konfiguration](/docs/reference/configuration#named-yaml-workflow-configurations) des Laufs `telemetry: true`. Mit `--no-telemetry` deaktivierst du die Telemetrie für einen einzelnen Lauf.
+2. **Den Lauf protokollieren lassen**
+   - Jede Laufinstanz schreibt unter `<working_path>/telemetry/<run-id>--<instance-id>.jsonl` je einen Datensatz pro Schrittausführung und pro Abschluss. Beim Fortsetzen werden Daten an das Protokoll angehängt, bei einem Neustart wird ein neues angelegt. Das Protokoll bleibt auch nach dem Aufräumen des Laufverzeichnisses erhalten.
+3. **Kennzahlen abfragen**
+   - Frage in deinem Assistenten mit `/pair-capability-analyze-workflow-runs` nach Kosten, Zeitaufwand, Anzahl der Durchläufe, einem Vergleich zweier Läufe oder einem Trend. Bei jeder Token-Anzahl ist die Herkunft angegeben (`measured`, `estimated` oder `unknown`). Für die Kostenberechnung musst du eine Preistabelle bereitstellen. Andernfalls erscheint der Hinweis „nicht berechnet“.
+4. **Ergebnisse in der Retrospektive nutzen**
+   - Wähle einen Schritt oder eine Konfiguration aus, nimm eine Änderung vor und führe den Workflow erneut aus. Vergleiche die Ergebnisse.
+
+## Telemetriedaten älterer Läufe aufbewahren [#keep-telemetry-from-older-runs]
+
+Sichere vor dem Aufräumen alter Laufverzeichnisse den Arbeitsbereich und prüfe die wiederhergestellte Kopie. Rufe mit `telemetry inventory` eine Vorschau der Protokolle auf und führe anschließend zweimal `telemetry import` aus. Der zweite Import sollte `imported: 0` melden. Führe `telemetry verify` aus und behalte alle übersprungenen oder ungeprüften Quellverzeichnisse. Die Befehle und die Schritte zum Prüfen der Sicherung findest du in der [Anleitung zur Migration und Verifizierung](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/collaboration/automation/workflow-telemetry.md#migrate-and-verify-history).
+
+## Ergebnis prüfen [#verify]
+
+- Für den Lauf liegt ein `.jsonl`-Protokoll unter `<working_path>/telemetry/` vor.
+
+## Weiterführende Informationen [#related]
+
+- [Architektur der Workflow-Telemetrie und Experimente mit Konfigurationen](/docs/workflows/telemetry)
+- [Befehl run](/docs/reference/cli/commands#run)
+- [Skill-Katalog](/docs/reference/skills-catalog)

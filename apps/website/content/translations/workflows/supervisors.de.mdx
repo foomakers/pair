@@ -1,0 +1,43 @@
+---
+title: Workflow-Läufe überwachen
+description: Konfiguriere die Überwachung bei Bedarf oder über die gesamte Laufzeit, lege Budgets für die Wiederherstellung fest und prüfe den Verlauf der Eingriffe.
+---
+
+Ein Supervisor ist ein Agenten-Workflow, der Probleme in einem Lauf diagnostiziert und den Host um eine zulässige Maßnahme zur Wiederherstellung bittet. Davon unabhängig ist der [Lebenszyklusmodus Supervised](/docs/process-lifecycle/lifecycle-modes#supervised), in dem ein Mensch einen Workflow startet und dessen Ergebnis prüft.
+
+## Überwachungsmodus wählen [#choose-a-supervision-mode]
+
+| Modus | Zeitpunkt | Einsatz |
+| --- | --- | --- |
+| `on-demand` | Bei einem konfigurierten Ereignis vom Typ `blocked`, `needs-decision`, `failed`, `exhausted` oder `stall` vor der regulären Eskalation. | Einzelne Probleme diagnostizieren, ohne in fehlerfreie Schritte einzugreifen. Der Supervisor kann eine berechtigte Person um eine Entscheidung bitten. |
+| `watch` | Ein Supervisor verfolgt während des gesamten Laufs die unterstützten Ereignisse. | Einen sequenziellen Workflow überwachen. Pair prüft, ob die Schritte auf oberster Ebene eine Abhängigkeitskette bilden. Im Modus Watch kann der Supervisor eine Wiederherstellungsmaßnahme empfehlen oder den Lauf pausieren. Leite Fragen, die eine Antwort erfordern, über einen regulären Eskalations- oder Freigabeschritt weiter. |
+
+Verwende den **CLI-Host** mit einer Engine, die die MCP-Tools des Supervisors unterstützt. Die regulären Workflow-Schritte können in der Sitzung eines Coding-Agenten laufen. Nutze die CLI, wenn eine automatische Überwachung erforderlich ist.
+
+## Überwachung bei Bedarf aktivieren [#enable-on-demand-supervision]
+
+Füge die Eigenschaft für den Supervisor auf oberster Ebene in einen Projekt-Workflow ein oder speichere das vollständige Beispiel unten als `.pair/adoption/tech/workflows/recoverable-quick.yaml`.
+
+```yaml
+version: 1
+name: recoverable-quick
+aliases:
+  build: {}
+  judge: {}
+supervisor: { uses: supervisor, mode: on-demand, on: [blocked, stall] }
+steps:
+  quick:
+    kind: generic
+    uses: quick
+```
+
+Der mitgelieferte Workflow `supervisor` ruft `/pair-capability-supervise` mit dem Ereignis und dem bisherigen Verlauf auf. Du kannst den [Skill zum Erstellen von Workflows](/docs/guides/create-workflow#steps) bitten, diesen Block hinzuzufügen oder zu erklären, wo der Supervisor eingreift. Lege Modell, Aufwand, Budget für Wiederholungsversuche und Grenzen für Eingriffe unter `supervisor` in der [benannten Ausführungskonfiguration](/docs/reference/configuration#named-yaml-workflow-configurations) fest.
+
+```bash
+pair-cli workflow validate recoverable-quick
+pair-cli run recoverable-quick --card 123 --config codex-medium --dry-run
+```
+
+Der Host validiert jede Anweisung, auch Wiederholungsversuche, Wartezeiten, Pausen und Anfragen nach einer menschlichen Entscheidung. Für Review, Gates, Freigabe und Merge gelten weiterhin jeweils eigene Vorgaben und Zuständigkeiten. Kann der Supervisor ein Problem nicht lösen, greift die reguläre Eskalation. In den Laufartefakten und den Notizen des Supervisors findest du die Diagnose, die ausgeführte oder abgelehnte Maßnahme und den nächsten Schritt. Bei aktivierter [Telemetrie](/docs/reference/cli/commands#run) fließt auch der Supervisor-Lauf in die Messung ein.
+
+**Weiter zu** [Workflow-Beispielen nach Phase des Lebenszyklus](/docs/workflows/examples).

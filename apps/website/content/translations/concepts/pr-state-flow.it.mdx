@@ -1,0 +1,119 @@
+---
+title: Flusso degli stati di una PR (gate ≠ revisione)
+description: Come pair combina controlli automatici, valutazione del revisore e livello di rischio in un unico stato della PR e rende effettivo il blocco del merge tramite controlli obbligatori sulla piattaforma di hosting del codice.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+In pair una pull request ha esattamente **tre** stati e nessuno li inserisce a mano. Lo stato è la **sintesi** dei segnali già presenti nella pull request, ossia l’esito dei gate della CI, il verdetto della revisione, il livello `risk:*` e la presenza o meno di un’approvazione umana esplicita.
+
+```text
+to-be-reviewed → ready-to-merge
+               ↘ not-approved
+```
+
+| Stato della PR | Significato | Merge consentito |
+| --- | --- | --- |
+| **to-be-reviewed** | Gate non tutti superati, revisione non inviata (o interrotta da un errore) oppure PR 🔴 ancora in attesa di approvazione umana esplicita | No |
+| **ready-to-merge** | Gate superati, revisione favorevole e, per il livello 🔴, approvazione umana sul commit di testa corrente | Sì. Una persona esegue il merge, salvo che il workflow dichiari un passaggio di approvazione e merge. In tal caso il passaggio esegue il merge dopo aver appena verificato di nuovo i segnali, con la stessa sintesi e lo stesso rigore |
+| **not-approved** | La revisione ha richiesto modifiche e le osservazioni tornano all’autore | No |
+
+## Due controlli con ruoli ben distinti [#two-enforcers-that-never-blur]
+
+| Controllo | Natura | Valutazione |
+| --- | --- | --- |
+| **Gate** — Controlli della CI | Esito deterministico, positivo o negativo | **Nessun giudizio di merito** |
+| **Revisione** — La skill di processo `review` | Un verdetto sulla modifica | **Nessun controllo automatico**. Legge gli esiti dei gate senza mai rieseguirli |
+
+**Il gate viene prima.** Finché anche un solo controllo automatico è rosso, la revisione può segnalare problemi ma non può autorizzare il merge. Con un gate rosso lo stato non può mai essere `ready-to-merge`, qualunque sia il verdetto. Il gate risponde alla domanda «La build riesce e i controlli vengono superati?». La revisione risponde alla domanda «È opportuno introdurre questa modifica?».
+
+## La revisione è un controllo obbligatorio che va oltre una semplice convenzione [#the-review-is-a-required-check-not-a-convention]
+
+Alla creazione della PR, `publish-pr` registra il controllo **`pair-review`** come in attesa. Su GitHub si tratta di un *commit status*, che si può scrivere con un normale token di agente (la Checks API è riservata alle GitHub App) e che la protezione del branch accetta comunque come contesto obbligatorio. La skill affida poi la revisione a un sottoagente con un contesto pulito, che non eredita nulla dalla sessione in cui è stata creata la modifica. Poiché `pair-review` è un **controllo di stato obbligatorio** sul branch protetto, il merge è bloccato fin dal primo istante.
+
+- Revisione favorevole ⇒ controllo `success`
+- Modifiche richieste ⇒ controllo `failure`
+- Revisione mai avviata, interrotta da un errore o scaduta per timeout ⇒ il controllo resta **pending**, il che blocca il merge esattamente come un esito negativo
+
+La revisione non può quindi essere saltata e un’interruzione anomala non può mai lasciare una PR pronta per il merge senza che nessuno se ne accorga.
+
+Un secondo controllo obbligatorio, **`pair-explicit-approval`**, impone il requisito aggiuntivo del livello 🔴, ossia l’approvazione del commit di testa corrente da parte di **una persona diversa dall’autore** (la revisione dell’IA non conta e un bot non può sostituire una persona). Ai livelli 🟢 e 🟡 il controllo viene superato automaticamente, quindi non rallenta mai le PR a rischio inferiore.
+
+Trattandosi di un controllo di *autorizzazione*, due proprietà dell’implementazione sono imprescindibili. Il modello di job nella guida della piattaforma le include entrambe.
+
+- **Viene eseguito usando il codice del branch di destinazione**, mai quello della pull request. Altrimenti una PR potrebbe riscrivere il controllo che la autorizza e concedersi da sola l’approvazione 🔴.
+- **Il verdetto è vincolato al commit di testa della PR** a ogni nuova valutazione, compresa quella attivata dall’approvazione stessa. Un verdetto registrato altrove lascerebbe bloccata una PR 🔴 *dopo* l’approvazione umana.
+- **Il sistema che pubblica il verdetto è prestabilito e pubblica prima lo stato «pending»**. Chiunque abbia accesso in push può scrivere in un contesto di stato, quindi il branch protetto specifica *chi* può soddisfare il controllo (`checks[].app_id`). Il job imposta il contesto su pending prima della valutazione, così un’esecuzione annullata non può lasciare un vecchio `success` relativo a un livello inferiore.
+
+<Callout type="info">
+  **I due controlli offrono garanzie diverse per scelta progettuale.** `pair-explicit-approval` è il controllo di *autorizzazione*.
+  `pair-review` serve a *prevenire gli incidenti*. Viene pubblicato con le credenziali dell’agente che esegue
+  la revisione, quindi chiunque abbia accesso in push potrebbe pubblicarlo. Garantisce che il merge resti bloccato
+  se la revisione non parte o si interrompe per un errore. Non garantisce che una parte indipendente abbia dato
+  l’approvazione. La verifica dell’identità spetta all’altro controllo.
+</Callout>
+
+Al sottoagente con contesto pulito viene affidata la revisione con un’istruzione circoscritta. Deve produrre il verdetto e gli esiti dei controlli, **senza mai eseguire il merge**. Il merge resta un’azione umana a ogni livello.
+
+<Callout type="warn">
+  **Per un merge 🔴 serve un secondo account umano o il token per chi gestisce il repository da solo.** GitHub rifiuta una
+revisione favorevole dell’autore della PR, quindi in un repository con un solo manutentore nessuna PR 🔴 può soddisfare `pair-explicit-approval` *tramite la revisione*.
+
+L’alternativa è un token di approvazione. Il manutentore pubblica `/approve <head-sha>` sulla PR e il job lo accetta solo dopo aver identificato lato server chi lo ha pubblicato (un account umano, non un’app, per cui l’API dei collaboratori restituisce come *permesso sul repository* `admin`/`maintain`/`write`) e averlo vincolato al commit di testa corrente. Un force push lo invalida.
+
+Il campo `author_association` serve solo da filtro preliminare. `MEMBER` indica l’appartenenza all’organizzazione proprietaria, senza garantire l’accesso in push a questo repository. Al livello 🟡 non esiste questo vincolo. La revisione di pair *costituisce* di per sé l’approvazione del revisore richiesta dal modello di qualità.
+</Callout>
+
+<Callout type="warn">
+  **Il token richiede un’attivazione esplicita e non è una scorciatoia per approvare le proprie PR.** Imposta la variabile del repository
+`PAIR_SOLO_APPROVAL_TOKEN` su `true` (il confronto ignora maiuscole e minuscole) solo quando è davvero impossibile coinvolgere una seconda persona nel repository. È questa dichiarazione a rendere valido il token dell’autore della PR.
+
+Se lasci la variabile non impostata (l’opzione predefinita e quella corretta per tutti i repository con più persone), al token si applica la stessa esclusione dell’autore prevista per la revisione. L’autore di una PR 🔴 non può mai soddisfare da solo il requisito di approvazione. Hai dimenticato di impostare la variabile e hai pubblicato comunque il token?
+
+Lo stato pubblicato indica esplicitamente il problema (`token posted by the PR author; set PAIR_SOLO_APPROVAL_TOKEN=true if this repo has one human`) anziché chiederti di pubblicare il token che hai appena inserito.
+</Callout>
+
+<Callout type="info">
+  **Il token attesta una conferma umana esplicita e non equivale a una revisione indipendente.** In un
+repository con un solo account manca una seconda persona che possa verificare il lavoro. Fingere il contrario ridurrebbe il livello 🔴 a una formalità. Il token garantisce una scelta consapevole (un’azione distinta ed esplicita), la tracciabilità (chi, quando e su quale SHA di testa) e l’invalidazione in caso di modifiche.
+
+Il token **non** è a prova di falsificazione finché l’agente usa le credenziali del manutentore (per la piattaforma sono lo stesso soggetto). Questa protezione è possibile solo con un’identità dedicata all’agente sotto forma di **GitHub App o account Bot** ([pair#218](https://github.com/foomakers/pair/issues/218)). Un account *utente* di servizio con un PAT appare umano alla funzione di verifica e non ripristina alcuna protezione.
+
+Quando è disponibile una seconda persona, la revisione resta la via principale. Il requisito del livello rimane invariato. Il token offre un modo per soddisfarlo senza renderlo meno rigoroso ([pair#398](https://github.com/foomakers/pair/issues/398)).
+</Callout>
+
+## Le etichette mostrano lo stato, i controlli decidono [#labels-are-a-view-checks-are-the-authority]
+
+Il flusso mantiene sulla PR una sola etichetta `pr-state:*` per consentire a persone e automazioni di filtrare rapidamente le PR. L’etichetta non autorizza mai il merge. La protezione del branch valuta i controlli obbligatori e ignora del tutto le etichette. Modificare o falsificare un’etichetta non cambia la possibilità di eseguire il merge. In caso di discordanza prevalgono i controlli e alla valutazione successiva l’etichetta viene aggiornata.
+
+## Livelli, blocco di sicurezza e criteri esterni al flusso [#tiers-fail-safe-and-no-criteria-in-the-flow]
+
+Il numero di revisori, gli SLA, il livello di dettaglio della checklist e la regola di approvazione esplicita per il livello 🔴 provengono da un’unica fonte, il [modello di qualità](/docs/reference/quality-model), e possono essere ridefiniti nei file di adozione. Il flusso legge solo l’etichetta `risk:*` della PR. **Non contiene alcun criterio di classificazione** (non esamina mai il diff, i percorsi o le dimensioni della modifica). Se il livello è privo di tag, sconosciuto o in un formato errato, viene trattato come 🔴. Una classificazione mancante impone quindi sempre *più* requisiti, ossia la matrice di gate più estesa **e** un’approvazione umana esplicita.
+
+## Cosa può cambiare durante il processo [#things-that-change-mid-flight]
+
+- **Aumento del livello durante la revisione** (🟡 → 🔴) — I requisiti vengono rivalutati in base al nuovo livello e il merge **si blocca di nuovo** fino all’approvazione umana. I livelli possono solo aumentare, quindi una nuova valutazione non allenta mai i requisiti.
+- **Force push dopo l’approvazione** — I controlli e le revisioni sono legati al singolo commit di testa, quindi sul nuovo commit manca il controllo di revisione e il merge si blocca. La nuova esecuzione **richiede un’attivazione e non parte da sola**. Richiama la revisione (oppure aggiungi un job `synchronize` che registri di nuovo il controllo come in attesa). Per sicurezza il merge resta bloccato, così nel frattempo non passa nulla. Anche le approvazioni umane obsolete vengono revocate.
+- **Arresto anomalo del sottoagente di revisione** — Il controllo in attesa mantiene bloccato il merge e sulla PR viene pubblicato un commento con il comando per ripetere l’esecuzione.
+- **Piattaforma senza un’API per i controlli obbligatori** — Si applica la **modalità degradata** documentata. Lo stato viene comunque calcolato e indicato con un’etichetta, ma i controlli hanno solo valore consultivo finché la protezione del branch non viene applicata manualmente. `setup-gates` segnala la lacuna senza dare per scontato che il flusso sia vincolante.
+
+## Cosa trova il revisore nella PR [#what-the-pr-carries-for-the-reviewer]
+
+`/pair-capability-publish-pr` compone il corpo della PR a partire dal modello. Oltre alla sintesi, il revisore può trovare tre elementi facoltativi, ciascuno presente solo quando pertinente.
+
+- **Link al flusso pianificato.** Quando la storia contiene una sezione `## Planned Flow` (un diagramma inizialmente chiuso che illustra una decisione che cambia l’esito di un criterio di accettazione, vedi [Refinement](/docs/tutorials/refinement#4-check-the-planned-flow)), la PR include un link alla sezione. Su GitHub il link punta all’ancora della sezione. Se il piano o il link non è disponibile, il link viene omesso. Il piano registrato non viene mai riscritto quando l’implementazione se ne discosta.
+- **Riepilogo del flusso.** Per una singola decisione, transizione o passaggio di consegne che ha subito modifiche, la PR può includere una sezione contrassegnata come **Riepilogo del flusso**. Contiene un diagramma del **flusso implementato**, inizialmente chiuso, con gli SHA di base e di testa e un riferimento a una revisione specifica per ogni freccia. I collegamenti privi di riscontro nel codice sorgente modificato vengono eliminati. Lo strumento di pubblicazione non modifica mai direttamente il corpo della PR. Alla creazione genera la sezione, mentre all’aggiornamento ti mostra la modifica proposta e spetta a te applicarla. Quando viene proposta la rimozione di un riepilogo obsoleto, la sua obsolescenza viene segnalata. Un riepilogo precedente conserva gli SHA originali.
+- **Schermate dell’interfaccia.** Quando il diff interessa l’interfaccia, viene generata la sezione `Screenshots` con le immagini prima e dopo la modifica, ciascuna contrassegnata dallo SHA al momento dell’acquisizione. Se una delle due immagini non è recuperabile, al suo posto resta l’indicazione `TODO: attach before/after` con il motivo. Per le modifiche che non interessano l’interfaccia non viene generata alcuna sezione `Screenshots`. In caso di ripubblicazione viene mostrata solo un’anteprima della modifica. Una sezione identica resta invariata.
+
+In un passaggio dedicato, `/pair-process-review` confronta il flusso pianificato nella storia con il riepilogo della PR. Il riepilogo è valido solo se la base coincide con l’ultimo commit del branch di destinazione e la testa coincide con il commit di testa in esame. Ogni diramazione viene verificata rispetto al diff vincolato a quel commit e, quando ci sono riscontri sufficienti, viene registrata una corrispondenza o una divergenza. L’assenza del piano o del riepilogo e la presenza di un riepilogo obsoleto vengono segnalate come lacune specifiche. Un esito privo di riscontri resta indeterminato.
+
+## Argomenti correlati [#related]
+
+- [Il filo conduttore del rischio](/docs/process-lifecycle#the-risk-driven-thread) — Cosa significano gli stati della PR per lo sviluppatore, fase per fase
+- [Identità di revisione dedicata](/docs/concepts/review-identity) — Chi esegue le operazioni di scrittura del flusso sulla piattaforma di hosting del codice e la voce relativa all’approvazione automatica leggera abilitata dai file di adozione
+- [Gate di qualità basati sui tag](/docs/concepts/tag-driven-gates) — Il ruolo dei gate nel flusso (il primo filtro)
+- [Stati canonici](/docs/concepts/canonical-states) — I macrostati degli elementi di lavoro in cui si colloca una PR (`Review`)
+- [Modello di qualità](/docs/reference/quality-model) — I requisiti per livello letti dal flusso
+- [Gate di qualità e configurazione](/docs/reference/quality-gates-configuration) — Cosa è sempre attivo e cosa richiede un’attivazione esplicita
+
+**A seguire:** [Identità di revisione](/docs/concepts/review-identity), chi firma la revisione.

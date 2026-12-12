@@ -1,0 +1,96 @@
+---
+title: Knowledge Base
+description: Che cos’è la Knowledge Base di pair, come è strutturata e come fornisce un contesto persistente agli assistenti IA.
+---
+
+La Knowledge Base (KB) è il cuore di pair. È un insieme strutturato di documenti che viene installato nella cartella `.pair/` del progetto e fornisce un contesto persistente agli assistenti IA per la programmazione.
+
+Pensala come la documentazione di benvenuto per il nuovo membro del team, l’IA. Anziché spiegare da zero i tuoi standard a ogni sessione, le fornisci un manuale completo che legge e segue.
+
+## Struttura [#structure]
+
+Quando esegui `pair-cli install`, la CLI crea una cartella `.pair/` con due sezioni principali.
+
+```text
+.pair/
+  knowledge/                    # Reference material (the "how to")
+    way-of-working.md           # Development process definition
+    getting-started.md          # Onboarding guide
+    how-to/                     # 9 step-by-step process guides
+    guidelines/                 # Technical standards
+      architecture/             # Architecture patterns
+      code-design/              # Code design principles
+      testing/                  # Testing strategy
+      security/                 # Security rules
+    assets/                     # Templates (PRD, checklist, PR, commit)
+
+  adoption/                     # Your decisions (the "what we chose")
+    product/                    # PRD, subdomain definitions
+    tech/                       # Architecture, tech stack, infrastructure
+      architecture.md
+      tech-stack.md
+      infrastructure.md
+      way-of-working.md
+```
+
+### Knowledge e Adoption a confronto [#knowledge-vs-adoption]
+
+La suddivisione in due sezioni è intenzionale.
+
+**Knowledge** (`knowledge/`) contiene materiale di riferimento di validità generale, come guide ai processi, standard tecnici e modelli. Questi contenuti sono gestiti centralmente e si aggiornano quando aggiorni pair. Indicano all’IA *come* lavorare.
+
+**Adoption** (`adoption/`) contiene le decisioni specifiche del progetto, come lo stack tecnologico scelto, il pattern architetturale adottato e il tuo metodo di lavoro. Questi contenuti sono tuoi. pair non li sovrascrive mai. Indicano all’IA *cosa hai deciso*.
+
+Quando genera codice, l’IA legge entrambe le sezioni. Le linee guida indicano gli standard e i file di adozione specificano le tue scelte nell’ambito di quegli standard.
+
+### Una terza area, Working, per i dati operativi separati dalle conoscenze [#a-third-area-working-operational-not-knowledge]
+
+`.pair/working/` conserva lo stato prodotto *durante* l’esecuzione (checkpoint e report). Non contiene conoscenze o decisioni. È esclusa per scelta da entrambi i registri descritti sopra. `pair-cli install` non la crea mai e `pair-cli update` non la modifica mai. Le skill creano `checkpoints/` e `reports/<category>/` la prima volta che ne hanno bisogno. Per i dettagli, consulta la [guida di riferimento alla struttura della KB](/docs/reference/kb-structure).
+
+## Come fornisce il contesto [#how-it-provides-context]
+
+Gli assistenti IA per la programmazione (Claude, Copilot, Cursor) individuano la Knowledge Base tramite i **file ponte**.
+
+```text
+AGENTS.md              # Points the AI to .pair/
+.github/copilot/       # GitHub Copilot configuration
+.cursor/               # Cursor rules
+```
+
+Quando uno sviluppatore avvia una sessione, l’IA legge il file ponte del proprio strumento, che la indirizza a `.pair/`. Da lì carica le linee guida e i file di adozione pertinenti all’attività in corso.
+
+L’IA dispone così del contesto completo per tutti questi aspetti del progetto.
+- Il processo di sviluppo (guide pratiche)
+- Gli standard di programmazione (linee guida)
+- Le decisioni tecniche (file di adozione)
+- I modelli e le convenzioni (risorse)
+
+## Ciclo di vita della KB [#kb-lifecycle]
+
+La Knowledge Base segue un ciclo di vita gestito in cinque fasi.
+
+1. **Installazione** — `pair-cli install` scarica la KB e la installa nel progetto
+2. **Personalizzazione** — Compili i file di adozione con le decisioni del progetto
+3. **Aggiornamento** — `pair-cli update` aggiorna la KB quando è disponibile una nuova versione
+4. **Creazione del pacchetto** — `pair-cli package` crea un archivio ZIP da distribuire in tutta l’organizzazione
+5. **Creazione della struttura iniziale** — `pair-cli scaffold-kb` crea un **repository dedicato** per la KB, con versioni e rilasci indipendenti. Le fasi 1 e 3 attingono così a questo repository anziché alla KB predefinita di pair. Vedi [Repository esterno per la KB](/docs/guides/external-kb).
+
+### Cosa si aggiorna e cosa resta invariato [#what-updates-and-what-stays]
+
+Quando esegui `pair-cli update` avvengono due cose.
+- **I file di Knowledge si aggiornano** — Le guide ai processi, le linee guida e i modelli passano alla versione più recente
+- **I file di adozione vengono conservati** — Le tue decisioni non vengono mai sovrascritte
+
+Il sistema dei registri delle risorse garantisce questo comportamento. Il registro `knowledge` usa la modalità **mirror** (sincronizza tutto), mentre il registro `adoption` usa la modalità **add** (aggiunge solo i file che ancora non esistono).
+
+## Perché usare i file [#why-a-file-based-approach]
+
+pair usa semplici file Markdown al posto di un database o di un’API per diversi motivi.
+
+- **Controllo delle versioni** — La KB viene salvata in Git insieme al codice
+- **Trasparenza** — Sia le persone sia l’IA possono leggere ogni linea guida e ogni decisione
+- **Portabilità** — La KB funziona con qualsiasi strumento di IA in grado di leggere i file del progetto
+- **Confronto delle versioni** — Le modifiche agli standard o alle decisioni sono visibili durante la revisione del codice
+- **Uso offline** — Non serve alcun servizio esterno
+
+**A seguire:** [Skill](/docs/concepts/skills), le azioni che si basano sulla KB.

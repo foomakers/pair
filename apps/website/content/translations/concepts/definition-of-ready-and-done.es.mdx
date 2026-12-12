@@ -1,0 +1,50 @@
+---
+title: Definiciones de preparado y terminado
+description: Los criterios canónicos que determinan cuándo una historia está preparada para empezar y cuándo se considera terminado el trabajo, y el mecanismo alternativo para tableros sin un estado Ready específico.
+---
+
+Este documento complementa [Estados canónicos](/docs/concepts/canonical-states). Allí se definen los 5 macroestados (Draft → Ready → In Progress → Review → Done). Aquí se definen los **criterios** que sustentan dos de ellos: cuándo un elemento pasa a `Ready` (definición de preparado) y cuándo el trabajo correspondiente se considera `Done` (definición de terminado).
+
+**El estado del tablero con una correspondencia definida siempre es el indicador principal.** Estos criterios son el **mecanismo alternativo** y solo se usan cuando ningún estado del tablero corresponde a `Ready` o cuando una habilidad comprueba directamente en el cuerpo de un elemento si está preparado (por ejemplo, en una historia anterior a esta plantilla).
+
+## Definición de preparado: 6 criterios [#definition-of-ready-6-criteria]
+
+Cada criterio corresponde a una sección de la [plantilla de historia de usuario refinada](/docs/reference/guidelines-catalog#collaboration):
+
+| # | Criterio | Cómo se verifica |
+| - | --- | --- |
+| 1 | Título claro | La incidencia tiene un título que no es un texto provisional |
+| 2 | Problema u objetivo | Enunciado de la historia (Como / Quiero / Para que) |
+| 3 | Criterios de aceptación verificables | Al menos un escenario Dado-Cuando-Entonces |
+| 4 | Estimación | Los puntos de historia definitivos tienen un valor asignado |
+| 5 | Dependencias | Se incluye la sección de dependencias de la historia (puede indicar «Ninguna») |
+| 6 | Indicador de diseño | Línea `Design:` (`not required` o `required) reference: <link>`) |
+
+Un criterio se considera incumplido si su sección falta, está vacía o aún contiene texto provisional. Una comprobación parcial de la definición de preparado (DoR) enumera por nombre todos los criterios incumplidos sin hacer suposiciones.
+
+**El desglose de tareas en la propia historia como indicador**: una sección `## Task Breakdown` con al menos un elemento de lista de comprobación (por ejemplo, `- [ ] **T-1**: [Task title]`) es por sí sola un indicador principal de preparación. Demuestra que ya se ha definido el alcance del elemento y se ha dividido en tareas, y basta para satisfacer los criterios 3 a 5 incluso en una historia anterior a esta plantilla. Nunca sustituye al título ni al problema u objetivo.
+
+## Definición de terminado: 4 criterios [#definition-of-done-4-criteria]
+
+El despliegue queda **expresamente excluido**. Un proyecto puede imponer controles independientes para los despliegues, pero estos quedan fuera de esta definición de terminado (DoD):
+
+| # | Criterio | Fuente |
+| - | --- | --- |
+| 1 | Criterios de aceptación satisfechos | Cada escenario de los criterios de aceptación se ha verificado con el diff |
+| 2 | PR aprobada según el nivel de riesgo | Requisitos por nivel del [modelo de calidad](/docs/reference/quality-model) |
+| 3 | CI en verde | Todos los controles automatizados se superan en el commit de fusión |
+| 4 | Sin errores críticos | No hay defectos críticos ni bloqueantes abiertos vinculados al cambio |
+
+La cantidad de revisores y los SLA de cada nivel no se repiten aquí. Se definen en el [modelo de calidad](/docs/reference/quality-model) y se determinan mediante el mismo orden de prioridad `Argument > Adoption > KB default`. `/pair-capability-verify-done` evalúa cada criterio una vez por sesión y omite aquellos cuyo cumplimiento ya se confirmó.
+
+## Comprobación alternativa de la preparación en la práctica [#readiness-fallback-in-practice]
+
+Un tablero de 3 columnas (`Todo` / `In Progress` / `Done`) no tiene ninguna columna asociada a `Ready`. Aun así, un elemento de `Todo` se reconoce como `Ready` en cuanto su cuerpo cumple los 6 criterios de la DoR. No hace falta una columna específica «Refined». Si existe un estado asociado a `Ready`, siempre tiene prioridad absoluta sobre este mecanismo alternativo. Los criterios incumplidos generan una advertencia y nunca bloquean el proceso.
+
+## Temas relacionados [#related]
+
+- [Estados canónicos](/docs/concepts/canonical-states): los macroestados cuya descripción complementa este documento
+- [Modelo de calidad](/docs/reference/quality-model): requisitos de la DoD por nivel y determinación del nivel de riesgo
+- Esquema completo y ejemplos prácticos: `.pair/knowledge/guidelines/collaboration/project-management-tool/definition-of-ready-and-done.md` en la base de conocimientos instalada
+
+**Siguiente:** [Plataforma de alojamiento de código y herramienta de PM](/docs/concepts/code-host), cuando las tarjetas y las solicitudes de incorporación de cambios se gestionan en herramientas distintas.

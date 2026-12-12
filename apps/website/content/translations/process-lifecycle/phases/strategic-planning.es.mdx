@@ -1,0 +1,84 @@
+---
+title: "Planificación estratégica: épicas"
+description: "Desglosa las iniciativas en épicas de un tamaño adecuado para su entrega, que sirven de puente entre la estrategia y el trabajo de los sprints."
+---
+
+La planificación estratégica se realiza una vez por iniciativa. Tomas un objetivo de alto nivel y lo descompones en épicas que pueden entregarse en 2 a 4 sprints cada una.
+
+## Paso 4: Desglosar las épicas [#step-4-break-down-epics]
+
+Descompón una iniciativa en unidades de entrega manejables.
+
+| | |
+| --- | --- |
+| **Habilidad (recomendada)** | `/pair-process-plan-epics` |
+| **Guía práctica** | [06: Cómo desglosar las épicas](/docs/reference/guidelines-catalog) |
+| **Entrada** | Incidencia de tipo iniciativa de tu herramienta de gestión de proyectos |
+| **Salida** | Incidencias en tu herramienta de gestión de proyectos (tipo: épica) vinculadas a la iniciativa principal |
+
+La IA analiza el alcance de la iniciativa y propone épicas de un tamaño adecuado para 2 a 4 sprints. Cada épica es:
+
+- **Autónoma**: entrega un conjunto coherente de funcionalidades
+- **Publicable de forma independiente**: puede pasar a producción sin esperar a otras épicas
+- **De tamaño adecuado para un equipo**: incluye suficiente trabajo para 2 a 4 sprints, como máximo
+
+### Épica 0: Trabajo de base [#epic-0-foundation-work]
+
+Para los proyectos nuevos, la habilidad incluye una **evaluación de la épica 0** que abarca la infraestructura, las herramientas y el trabajo de base necesarios antes de desarrollar funcionalidades:
+
+- Configuración del repositorio y pipeline de CI/CD
+- Bibliotecas fundamentales y componentes compartidos
+- Entorno de desarrollo y controles de calidad
+- Fundamentos de autenticación y autorización (si son necesarios)
+
+La épica 0 solo se crea cuando la evaluación identifica trabajo de configuración esencial.
+
+### Evaluación frente al backlog existente [#triage-against-the-existing-backlog]
+
+Antes de escribir nada, se compara cada épica candidata con las épicas ya vinculadas a la iniciativa y se propone como **EXTEND #ID** (coincidencia sustancial de alcance) o **CREATE** (alcance distinto). La justificación se muestra antes de que confirmes la propuesta. Volver a ejecutar el proceso con las mismas candidatas nunca genera duplicados: si el título y la iniciativa principal coinciden exactamente, se reconoce que la épica ya existe. Si la coincidencia es parcial, se vuelve a proponer EXTEND en lugar de un segundo CREATE.
+
+## Opcional: Modelado del dominio (DDD) [#optional-domain-modeling-ddd]
+
+Si tu proyecto se beneficia del diseño guiado por el dominio, hay dos capacidades que distribuyen el trabajo entre subdominios y contextos delimitados. Son **capacidades con un alcance definido**, no pasos independientes. Las invocan `/pair-process-plan-initiatives`, `/pair-process-plan-epics`, `/pair-process-refine-story` o `/pair-process-plan-tasks` con `$scope` ajustado a aquello en lo que se acaba de trabajar (consulta [Notas de migración](/docs/reference/skill-management#migration-notes)).
+
+### Definir subdominios [#define-subdomains]
+
+| | |
+| --- | --- |
+| **Habilidad** | `/pair-capability-map-subdomains` |
+
+Clasifica las áreas del problema en las siguientes categorías:
+
+- **Principal**: constituye tu ventaja competitiva, desarróllala internamente
+- **De apoyo**: es necesaria pero no te diferencia, desarróllala o adquiere una solución
+- **Genérica**: es de uso común, adquiere una solución o usa software de código abierto
+
+Cada subdominio también recibe una calificación de **volatilidad** (alta, media o baja), que se determina de forma predeterminada según la clasificación y que una persona puede modificar.
+
+### Definir contextos delimitados [#define-bounded-contexts]
+
+| | |
+| --- | --- |
+| **Habilidad** | `/pair-capability-map-contexts` |
+
+Establece los límites de los servicios y los patrones de integración entre contextos (síncrono, asíncrono, núcleo compartido, contrato). Cada relación se evalúa según la intensidad de la integración, la distancia sociotécnica y la volatilidad. Si una relación es desequilibrada y volátil, deben aplicarse medidas de mitigación o aceptarse explícitamente antes de que pueda aprobarse.
+
+Omite el DDD si tu proyecto es una aplicación CRUD sencilla o no requiere descomposición en servicios. Cuando no existen artefactos de DDD, ambas capacidades recurren a simples «áreas del sistema» (servicios o módulos) sin generar errores.
+
+## Qué obtienes después de la planificación estratégica [#what-you-have-after-strategic-planning]
+
+```text
+PM Tool:
+├── Initiative (P0): User Management
+│   ├── Epic 0: Foundation & Infrastructure
+│   ├── Epic 1: Authentication & Registration
+│   ├── Epic 2: Profile & Preferences
+│   └── Epic 3: Admin Dashboard
+└── Initiative (P1): ...
+    ├── Epic 4: ...
+    └── Epic 5: ...
+```
+
+Cada épica está lista para la iteración: en el siguiente nivel se desglosa en historias de un tamaño adecuado para un sprint. Las iniciativas y las épicas no se clasifican. El nivel de riesgo se introduce durante el refinamiento de las historias ([Iteración](/docs/process-lifecycle/phases/iteration#classification-matrix)), como se explica en [el hilo conductor basado en el riesgo](/docs/process-lifecycle#the-risk-driven-thread).
+
+**Siguiente paso:** [Iteración](/docs/process-lifecycle/phases/iteration), desglosar las épicas en historias, refinarlas y crear tareas.

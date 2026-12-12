@@ -1,0 +1,167 @@
+---
+title: Catalogue des directives et des guides pratiques
+description: Catalogue complet de toutes les directives de la base de connaissances de pair (9 catégories) et des 9 guides pratiques à suivre dans l’ordre.
+---
+
+La base de connaissances de pair comprend des directives qui préconisent des choix précis, organisées en 9 catégories, ainsi que 9 guides pratiques à suivre dans l’ordre qui couvrent l’intégralité du cycle de développement assisté par l’IA. Les directives se trouvent dans `.pair/knowledge/guidelines/` et les guides pratiques dans `.pair/knowledge/how-to/`.
+
+> **Dernière mise à jour :** 2026-08-20. Source : `packages/knowledge-hub/dataset/.pair/knowledge/`
+
+## Guides pratiques [#how-to-guides]
+
+9 guides à suivre dans l’ordre qui vous accompagnent tout au long du processus de développement, des exigences produit à la revue de code. Chaque guide peut être suivi manuellement ou appelé en tant que compétence (méthode recommandée). Consultez le [Cycle de vie du processus](/docs/process-lifecycle) pour découvrir le déroulement complet étape par étape.
+
+| # | Guide | Mots-clés | Compétence (à privilégier) |
+| --- | --- | --- | --- |
+| 01 | **Créer un PRD** | PRD, exigences, planification | `/pair-process-specify-prd` |
+| 02 | **Compléter la liste de contrôle d’initialisation** | initialisation, configuration, intégration, sous-domaine, contexte délimité, modèle de domaine | `/pair-process-bootstrap` |
+| 03 | **Créer et hiérarchiser les initiatives** | initiative, feuille de route, P0/P1/P2, sous-domaine | `/pair-process-plan-initiatives` |
+| 06 | **Décomposer les epics** | epic, décomposition, 2 à 4 sprints, sous-domaine | `/pair-process-plan-epics` |
+| 07 | **Décomposer les user stories** | story, découpage vertical, INVEST | `/pair-process-plan-stories` |
+| 08 | **Affiner une user story** | affinage, Given-When-Then, analyse technique | `/pair-process-refine-story` |
+| 09 | **Créer des tâches** | tâche, décomposition, cartographie des dépendances, contexte délimité | `/pair-process-plan-tasks` |
+| 10 | **Implémenter une tâche** | implémentation, TDD, code | `/pair-process-implement` |
+| 11 | **Revue de code** | revue, contrôles qualité, ADR | `/pair-process-review` |
+
+La numérotation conserve la séquence d’origine. Les guides 04 et 05 (définition des sous-domaines et des contextes délimités) ont été supprimés en tant que guides autonomes lorsque `map-subdomains`/`map-contexts` sont passés de la catégorie des processus à celle des capacités (D24, [#246](https://github.com/foomakers/pair/issues/246)). La modélisation du domaine est désormais appelée directement dans les guides 02/03/06/09 aux étapes indiquées ci-dessus, dans le périmètre de l’appelant. Consultez la [Matrice des appelants](https://github.com/foomakers/pair/blob/main/.pair/knowledge/skills-guide.md#callers-matrix-scoped-capabilities) pour savoir précisément quelle étape appelle quelle capacité.
+
+### Enchaînement des guides pratiques [#how-to-flow]
+
+```text
+01 PRD → 02 Bootstrap → 03 Initiatives → 06 Epics → 07 Stories → 08 Refine → 09 Tasks → 10 Implement → 11 Review
+```
+
+## Catégories de directives [#guideline-categories]
+
+9 catégories couvrent tous les aspects du développement logiciel. Chaque catégorie contient plusieurs fichiers de directives organisés par thème.
+
+### Architecture [#architecture]
+
+Patrons, décisions et contraintes de conception des systèmes.
+
+| Thème | Sujets couverts |
+| --- | --- |
+| **Patrons d’architecture** | Clean Architecture, architecture hexagonale, CQRS, event sourcing, architecture en couches, CRUD, script de transaction |
+| **Cadres décisionnels** | Processus ADR, suivi des décisions |
+| **Patrons de conception** | Patrons DDD, contextes délimités, agrégats, mise à jour de la carte des contextes au fil du processus, [équilibre du couplage](/docs/reference/coupling-model) |
+| **Architectures de déploiement** | Topologies de services, patrons de mise à l’échelle |
+| **Intégration des LLM** | Patrons d’intégration de l’IA et des LLM |
+| **Contraintes du projet** | Contraintes de budget, de calendrier et de conformité |
+
+### Conception du code [#code-design]
+
+Organisation du code, principes et normes de qualité.
+
+| Thème | Sujets couverts |
+| --- | --- |
+| **Organisation du code** | Structure des fichiers, limites des modules, conventions de nommage |
+| **Principes de conception** | SOLID, DRY, KISS, priorité à la composition sur l’héritage, règles de conception fondées sur des données probantes indiquant les pratiques à adopter et à éviter |
+| **Patrons propres aux frameworks** | Patrons et bonnes pratiques propres à chaque framework |
+| **Gestion des paquets** | Gestion des dépendances, patrons de monorepo |
+| **Normes de qualité** | Métriques du code, seuils de complexité, maintenabilité, paquets de configuration partagés pour le linting et le formatage |
+
+### Collaboration [#collaboration]
+
+Processus, méthodologie et coordination de l’équipe.
+
+| Thème | Sujets couverts |
+| --- | --- |
+| **Automatisation** | GitHub Actions, règles des tableaux Azure DevOps, scripts de gestion du système de fichiers, sélection de cartes YAML et [routage des workflows](/docs/reference/configuration#workflow-configurations-workflows) |
+| **Méthodologie** | Scrum, Kanban, Lean, approches hybrides |
+| **Estimation** | Points de story, estimation en tailles de T-shirt, techniques d’estimation |
+| **Gestion des tickets** | Suivi, triage et hiérarchisation des tickets |
+| **Suivi du projet** | Vélocité, graphique burndown, métriques de sprint |
+| **Outils de gestion de projet** | Configuration de GitHub Projects, Linear et Jira ; [états canoniques et schéma de correspondance des états](/docs/concepts/canonical-states) ; [enchaînement des états d’une PR (contrôle ≠ revue)](/docs/concepts/pr-state-flow) ; [Definition of Ready et Definition of Done](/docs/concepts/definition-of-ready-and-done) ; [retour sur l’avancement des tâches (cases cochées dans la liste de contrôle et un commentaire récapitulatif par itération d’exécution)](/docs/process-lifecycle/phases/execution#progress-feedback-ticks-and-one-comment) |
+| **Équipe** | Structure de l’équipe, rôles, modes de communication |
+| **Modèles** | Branche, commit, PR, epic, story, tâche, initiative, sous-domaine, contexte délimité, revue de code, carte des contextes |
+
+### Infrastructure [#infrastructure]
+
+Cloud, CI/CD, déploiement et exploitation.
+
+| Thème | Sujets couverts |
+| --- | --- |
+| **Stratégie CI/CD** | Conception des pipelines, optimisation des builds, automatisation des publications |
+| **Fournisseurs cloud** | Patrons AWS, GCP et Azure |
+| **Services cloud** | Services managés, serverless, conteneurs |
+| **Orchestration des conteneurs** | Docker, Kubernetes, mise à l’échelle |
+| **Patrons de déploiement** | Blue-green, canary, mises à jour progressives |
+| **Environnements** | Configuration des environnements de développement, de préproduction et de production |
+| **Infrastructure as Code** | Terraform, CloudFormation, Pulumi |
+| **Infrastructure de test** | Environnements de test, fixtures, gestion des données |
+
+### Observabilité [#observability]
+
+Supervision, journalisation et gestion des alertes.
+
+| Thème | Sujets couverts |
+| --- | --- |
+| **Gestion des alertes** | Règles d’alerte, escalade, astreinte |
+| **Métriques** | Métriques applicatives, SLI/SLO/SLA |
+| **Principes d’observabilité** | Trois piliers : journaux, métriques, traces |
+| **Journalisation structurée** | Formats des journaux, identifiants de corrélation, niveaux de journalisation |
+
+### Assurance qualité [#quality-assurance]
+
+Normes de sécurité, d’accessibilité et de performance.
+
+| Thème | Sujets couverts |
+| --- | --- |
+| **Modèle de qualité** | Principe des 3 couches, 3 piliers (Coût/Sécurité/Livraison), dimensions de classification et détermination du niveau, exigences par niveau, projection des étiquettes, écarts définis dans le fichier d’adoption `tech/risk-matrix.md`, voir la [page dédiée](/docs/reference/quality-model) |
+| **Accessibilité** | Conformité aux WCAG, prise en charge des lecteurs d’écran, navigation au clavier |
+| **Performance** | Temps de chargement, Core Web Vitals, optimisation |
+| **Métriques de livraison** | Ensemble des métriques du pilier Livraison (temps de résolution des bugs, délai de traitement des PR, adoption du processus), agrégation par médiane et p75, règle applicable aux petits échantillons, correspondance des bugs déclarée dans les fichiers d’adoption et correspondance des requêtes par outil. Depuis la version 0.6, aucune compétence fournie ne calcule le rapport |
+| **Suivi de la qualité** | Tableaux de bord qualité, analyse des tendances ; télémétrie facultative des coûts et de la facturation (mode de rapport de coûts `deploy-match` : API de la source des déploiements et de facturation, fenêtres de même durée, autorisations minimales en lecture seule) |
+| **Normes de qualité** | Definition of Done, contrôles qualité, critères d’acceptation ; [Definition of Ready et Definition of Done](/docs/concepts/definition-of-ready-and-done) canoniques (6 critères DoR et 4 critères DoD) |
+| **Sécurité** | Top 10 de l’OWASP, authentification, autorisation, validation des entrées |
+
+### Normes techniques [#technical-standards]
+
+Normes de codage, workflow Git et outillage.
+
+| Thème | Sujets couverts |
+| --- | --- |
+| **Développement avec l’IA** | Configuration des outils d’IA, modèles de prompts, intégration des agents |
+| **Développement avec l’IA → Environnement d’exécution des agents** | Guides de configuration par environnement d’exécution (pi, opencode, Claude Code), emplacements des configurations, détection des chemins des compétences, authentification, chemins d’accès, fournisseurs de modèles, exécution sans interface graphique, version utilisée pour la vérification |
+| **Développement avec l’IA → Conventions relatives aux compétences** | Conventions communes définies dans une source unique pour le corpus `SKILL.md` (résolution en cascade, idempotence, dégradation progressive, résolution des modèles) |
+| **Normes de codage** | Conventions propres à chaque langage, règles de linting |
+| **Workflow de déploiement** | Processus de publication, gestion des versions, journal des modifications |
+| **Outils de développement** | Configuration de l’IDE, débogage, profilage |
+| **Workflow Git** | Stratégie de gestion des branches, conventions de commit, politiques de fusion |
+| **Normes d’intégration** | Conception des API, contrats d’événements, formats de données |
+| **Stack technique** | Choix des langages, évaluation des frameworks, politiques de gestion des versions |
+
+### Tests [#testing]
+
+Stratégies, frameworks et patrons de test.
+
+| Thème | Sujets couverts |
+| --- | --- |
+| **Stratégie de test** | Pyramide des tests, TDD, objectifs de couverture |
+| **Tests unitaires** | Isolation, utilisation de mocks, assertions |
+| **Tests d’intégration** | Intégration des services, tests des bases de données |
+| **Tests de bout en bout** | Tests des parcours utilisateur, automatisation du navigateur |
+| **Tests d’accessibilité** | Vérifications automatisées de l’accessibilité (a11y), tests manuels |
+| **Tests de performance** | Tests de charge, analyses comparatives, profilage |
+| **Automatisation des tests** | Intégration à la CI, exécution en parallèle, production de rapports |
+| **Tests manuels** | Conception des cas de test, regroupement par chemin critique, exécution assistée par l’IA, génération de rapports |
+
+### Expérience utilisateur [#user-experience]
+
+Systèmes de design, recherche et stratégie de contenu.
+
+| Thème | Sujets couverts |
+| --- | --- |
+| **Stratégie de contenu** | Directives rédactionnelles, ton, architecture de l’information |
+| **Principes de conception** | Hiérarchie visuelle, cohérence, retour d’information |
+| **Systèmes de design** | Bibliothèques de composants, tokens de design, gestion des thèmes |
+| **Conception d’interfaces** | Modèles de mise en page, conception adaptative, navigation |
+| **Recherche utilisateur** | Personas, cartographie des parcours, tests d’utilisabilité |
+
+## Voir aussi [#related]
+
+- [Modèle de qualité](/docs/reference/quality-model) : source unique des règles de qualité par défaut (classification, niveaux, étiquettes)
+- [Catalogue des compétences](/docs/reference/skills-catalog) : les 52 compétences de pair avec leurs commandes et leur composition
+- [Cycle de vie du processus](/docs/process-lifecycle) : présentation étape par étape du processus complet
+- [Structure de la base de connaissances](/docs/reference/kb-structure) : organisation des répertoires et rôle des fichiers
+- [Personnaliser la base de connaissances pour votre équipe](/docs/guides/customize-for-your-team) : remplacer les directives par celles des fichiers d’adoption

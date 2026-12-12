@@ -1,0 +1,986 @@
+---
+title: Comandos de la CLI
+description: Referencia completa de todos los comandos de pair-cli con sintaxis, opciones y ejemplos.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+Referencia completa de todos los comandos de `pair-cli` con sintaxis, opciones y ejemplos.
+
+**Navegación rápida:**
+
+- [install](#install): Instalar documentación y recursos
+- [update](#update): Actualizar la documentación existente
+- [update-link](#update-link): Validar y actualizar enlaces
+- [package](#package): Empaquetar el contenido de la base de conocimientos (KB) en un archivo ZIP
+- [scaffold-kb](#scaffold-kb): Crear la estructura inicial de un repositorio externo de KB
+- [kb-info](#kb-info): Mostrar los metadatos del paquete o comparar la versión instalada de la KB con la actual
+- [kb-cache](#kb-cache): Inspeccionar la caché compartida de la KB y liberar espacio
+- [kb-verify](#kb-verify): Verificar la integridad del paquete de la KB
+- [kb-validate](#kb-validate): Validar la estructura de la KB
+- [validate-config](#validate-config): Validar la configuración
+- [tokens](#tokens): Contar las palabras y estimar la cantidad de tokens por área de los archivos de pair de un proyecto
+- [run](#run): Ejecutar una habilidad de pair sin interfaz gráfica en el motor elegido, en un bucle de invocaciones sucesivas
+- [workflow](#workflow): Validar un flujo de trabajo por nombre o archivo
+
+## Reglas aplicables a todos los comandos [#rules-that-apply-to-every-command]
+
+- **Los argumentos posicionales adicionales generan un error.** Cada comando rechaza los argumentos posicionales que excedan los
+  documentados para ese comando. Por ejemplo, `pair-cli install ./a ./b` falla con `error: too many arguments for 'install'` (código de salida 1) en lugar de ignorar `./b` silenciosamente. Esto permite detectar valores de opciones sin comillas. Ahora `--name Acme KB` (que antes equivalía a `--name Acme`) falla en lugar de funcionar parcialmente. Usa comillas: `--name "Acme KB"`.
+
+Este comportamiento ha cambiado. Las versiones anteriores ignoraban el argumento sobrante, por lo que cualquier script envoltorio o tarea de CI que lo pasara debe eliminarlo. En las [versiones de GitHub](https://github.com/foomakers/pair/releases) se indica qué versión introdujo el cambio.
+
+- **Las escrituras en los registros son atómicas y prevalece la última escritura.** `install` y `update` preparan el resultado de cada
+  registro en un directorio hermano (`<target>.tmp-<pid>-<n>`) inicializado con el contenido del destino activo y luego lo colocan en su lugar mediante cambios de nombre. Así, una ejecución interrumpida o simultánea nunca deja un árbol en un estado intermedio entre el anterior y el nuevo. Los archivos de destino (`AGENTS.md`, `CLAUDE.md`) se reemplazan mediante un cambio de nombre.
+
+No hay bloqueo. Una segunda ejecución nunca queda bloqueada y, cuando dos ejecuciones se superponen, prevalece íntegramente el último reemplazo (si dos ejecuciones usan versiones distintas del conjunto de datos, el proyecto queda íntegramente en una de ellas). La siguiente ejecución elimina los restos de cualquier ejecución terminada de forma inesperada y restaura los destinos que hayan quedado ausentes por un reemplazo interrumpido. No se requiere limpieza manual.
+
+Los registros con `behavior: add` (`.pair/adoption`) nunca se preparan en un directorio temporal. Durante la ejecución, el destino se duplica temporalmente en el disco. En Windows, `rename` sobre un directorio existente no es una operación atómica, por lo que estas garantías solo se aplican a las plataformas POSIX.
+
+- **Los directorios `.pair` locales de cada paquete nunca se modifican.** Los directorios `<pkg>/.pair/` (la [anulación opcional de la configuración de adopción a nivel de paquete](/docs/concepts/package-local-adoption)) forman parte del contenido del proyecto. `install`/`update` los dejan intactos y `validate-config` rechaza cualquier `target` de registro que coincida con uno de ellos o esté dentro de él.
+
+---
+
+## install [#install]
+
+**Mediante `/pair-assistant` (opcional, Claude Code):** pide «instala pair en este proyecto por primera vez».
+
+Instala documentación y recursos desde el origen de la KB en la carpeta de destino.
+
+### Uso [#usage]
+
+```bash
+pair-cli install [target]
+pair-cli install [registry:target ...]
+```
+
+### Argumentos [#arguments]
+
+- `[target]`: Ruta opcional del directorio de destino (predeterminado: directorio de trabajo actual)
+- `[registry:target ...]`: Instalar registros específicos en destinos personalizados
+
+### Opciones [#options]
+
+| Opción                      | Descripción                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `--list-targets`            | Enumerar todos los registros de recursos disponibles con sus descripciones                                                            |
+| `--config <file>`           | Usar un archivo de configuración personalizado (predeterminado: `config.json`)                                                        |
+| `--source <url\|path\|git>` | Origen de la KB: URL, ruta local o repositorio de git (sustituye la descarga automática)                                             |
+| `--offline`                 | Omitir la descarga de la KB y usar únicamente el origen local                                                                         |
+| `--skip-verify`             | Omitir la verificación de integridad del paquete (para orígenes ZIP)                                                                  |
+| `--skip-registries <names>` | Nombres de los registros que se omitirán, separados por comas (p. ej., `agents` conserva tus propios archivos `AGENTS.md`/`CLAUDE.md`). Se guardan en `pair.config.json` |
+
+**Opciones de origen de la KB:**
+
+- `--source <url>`: Descargar la KB desde una URL HTTP/HTTPS personalizada o usar una ruta local
+- `--source <git-url>`: Clonar la KB desde un repositorio de git (`*.git`, `git@…`, `ssh://git@…`, agrega `#ref` para fijar la versión)
+- `--offline`: Omitir la descarga automática de la KB (requiere `--source` con una ruta local)
+
+**Archivos existentes:** la instalación es de todo o nada para cada destino de registro. Si algún destino ya existe (`AGENTS.md`, `CLAUDE.md`, `.claude/skills`, `.pair/knowledge`, …), el comando finaliza con el código 1 y el mensaje `Target '<path>' already exists` sin escribir nada. Usa `--skip-registries <names>` para dejar un registro intacto. Si el nombre es desconocido, el comando finaliza con el código 1 y muestra los nombres válidos.
+
+**Nota:** No se puede combinar `--source <url>` ni `--source <git-url>` con `--offline`. La opción `--offline` requiere `--source` con una ruta del sistema de archivos local.
+
+**Resolución del destino:** La salida del registro se escribe en una ruta relativa al directorio de trabajo actual. Cuando se ejecuta mediante `pnpm --filter`, la CLI lee `INIT_CWD` (que pnpm establece en el directorio desde el que se realizó la invocación original) para que la salida se guarde en la raíz del monorepositorio y no dentro del directorio del paquete filtrado.
+
+### Ejemplos [#examples]
+
+```bash
+# List available registries
+pair-cli install --list-targets
+
+# Install with defaults
+pair-cli install
+
+# Existing repo with its own AGENTS.md/CLAUDE.md: keep them
+pair-cli install --skip-registries agents
+
+# Install to custom directory
+pair-cli install ./my-custom-path
+
+# Install specific registries
+pair-cli install github:.github knowledge:.pair
+
+# Use custom KB source (remote URL)
+pair-cli install --source https://internal-mirror.company.com/kb.zip
+
+# Use custom KB source (git repository)
+pair-cli install --source https://github.com/acme/kb-artifacts.git
+pair-cli install --source git@github.com:acme/kb-artifacts.git#v1.0.0
+
+# Use custom KB source (local path)
+pair-cli install --source /absolute/path/to/kb-content
+pair-cli install --source ./relative/path/to/kb-content
+
+# Offline mode (no KB download)
+pair-cli install --offline --source ./local-kb-content
+```
+
+---
+
+## update [#update]
+
+**Mediante `/pair-assistant` (opcional, Claude Code):** pide «actualiza la KB y las habilidades».
+
+Actualiza la documentación y los recursos existentes desde el origen de la KB.
+
+### Uso [#usage-1]
+
+```bash
+pair-cli update [target]
+pair-cli update [registry:target ...]
+```
+
+### Argumentos [#arguments-1]
+
+- `[target]`: Ruta opcional del directorio de destino (predeterminado: directorio de trabajo actual)
+- `[registry:target ...]`: Actualizar registros específicos en destinos personalizados
+
+### Opciones [#options-1]
+
+| Opción                      | Descripción                                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `--config <file>`           | Usar un archivo de configuración personalizado (predeterminado: `config.json`)                                                   |
+| `--source <url\|path\|git>` | Origen de la KB: URL, ruta local o repositorio de git (sustituye la descarga automática)                                        |
+| `--offline`                 | Omitir la descarga de la KB y usar únicamente el origen local                                                                    |
+| `--skip-registries <names>` | Nombres de los registros que se omitirán, separados por comas. Se guardan en `skipRegistries` de `pair.config.json` (elimina el nombre para volver a incluir el registro) |
+| `--persist-backup`          | Conservar los archivos de respaldo después de una actualización correcta                                                        |
+
+### Ejemplos [#examples-1]
+
+```bash
+# Update with defaults
+pair-cli update
+
+# Update specific registries
+pair-cli update github:.github knowledge:.pair
+
+# Update from custom KB source
+pair-cli update --source https://internal-mirror.company.com/kb.zip
+
+# Update from git repository
+pair-cli update --source https://github.com/acme/kb-artifacts.git#v2.0.0
+
+# Offline update
+pair-cli update --offline --source ./local-kb-content
+```
+
+---
+
+## update-link [#update-link]
+
+**Mediante `/pair-assistant` (opcional, Claude Code):** pide «corrige los enlaces rotos del contenido instalado de la KB».
+
+Valida y actualiza los enlaces internos del contenido instalado de la KB.
+
+### Uso [#usage-2]
+
+```bash
+pair-cli update-link [target]
+```
+
+### Opciones [#options-2]
+
+| Opción                | Descripción                                         |
+| --------------------- | --------------------------------------------------- |
+| `--url <url\|path>`   | URL de origen de la KB o ruta del sistema de archivos local |
+| `--dry-run`           | Previsualizar los cambios sin escribir en los archivos |
+| `--log-level <level>` | Establecer el nivel de registro (trace, debug, info, warn, error) |
+
+### Ejemplos [#examples-2]
+
+```bash
+# Update links in current directory
+pair-cli update-link
+
+# Preview link updates (dry-run)
+pair-cli update-link --dry-run
+
+# Update links with verbose output
+pair-cli update-link --verbose
+
+# Update links from custom KB source
+pair-cli update-link --url https://github.com/org/repo/releases/download/v1.0/kb.zip
+pair-cli update-link --url ./relative/path/to/kb
+```
+
+Para obtener instrucciones de uso detalladas, consulta la [Guía de actualización de enlaces](/docs/guides/update-kb).
+
+---
+
+## package [#package]
+
+**Mediante `/pair-assistant` (opcional, Claude Code):** pide «publica o comparte una KB».
+
+Empaqueta el contenido de la KB en un archivo ZIP validado para su distribución.
+
+### Uso [#usage-3]
+
+```bash
+pair-cli package [options]
+```
+
+### Opciones [#options-3]
+
+| Opción                        | Forma corta | Descripción                                                  |
+| ----------------------------- | ----- | ------------------------------------------------------------ |
+| `--layout <mode>`             |       | Modo de organización: `source` o `target` (predeterminado: `target`) |
+| `--output <path>`             | `-o`  | Ruta del archivo ZIP de salida (predeterminado: `kb-package.zip`) |
+| `--source-dir <path>`         | `-s`  | Directorio de origen que se empaquetará (predeterminado: directorio actual) |
+| `--config <path>`             | `-c`  | Ruta del archivo config.json                                 |
+| `--name <name>`               |       | Nombre del paquete para el manifiesto                         |
+| `--pkg-version <version>`     |       | Versión del paquete para el manifiesto                        |
+| `--description <description>` |       | Descripción del paquete para el manifiesto                    |
+| `--author <author>`           |       | Autor del paquete para el manifiesto                          |
+| `--skip-registries <list>`    |       | Nombres de los registros que se excluirán, separados por comas |
+| `--root <path>`               |       | Ruta raíz personalizada para convertir los enlaces en relativos (predeterminada: `.pair/`) |
+| `--log-level <level>`         | `-l`  | Establecer el nivel de registro (trace, debug, info, warn, error) |
+| `--interactive`               | `-i`  | Iniciar el modo interactivo con preguntas guiadas             |
+| `--tags <tags>`               |       | Etiquetas separadas por comas (p. ej., `"ai,devops,testing"`) |
+| `--license <license>`         |       | Licencia del paquete (predeterminada: `MIT`)                  |
+| `--org`                       |       | Activar el modo de empaquetado para organizaciones            |
+| `--org-name <name>`           |       | Nombre de la organización (obligatorio al usar `--org`)       |
+| `--team <team>`               |       | Nombre del equipo dentro de la organización                   |
+| `--department <department>`   |       | Departamento dentro de la organización                        |
+| `--approver <approver>`       |       | Responsable de aprobar el paquete (texto libre)               |
+| `--compliance <tags>`         |       | Etiquetas de cumplimiento normativo separadas por comas (p. ej., `"SOC2,ISO27001"`) |
+| `--distribution <policy>`     |       | Política de distribución: `open`, `private` o `restricted`    |
+
+### Ejemplos [#examples-3]
+
+```bash
+# Package current directory (target layout - default)
+pair-cli package
+
+# Package from source layout
+pair-cli package --layout source
+
+# Package with custom output path
+pair-cli package -o dist/kb-v1.0.0.zip
+
+# Package with metadata
+pair-cli package --name "My KB" --pkg-version 1.0.0
+
+# Interactive package creation
+pair-cli package --interactive
+
+# Organizational package
+pair-cli package --org --org-name "Acme Corp" --team "Platform" --compliance "SOC2,ISO27001"
+```
+
+### Modo interactivo [#interactive-mode]
+
+El modo rápido es el predeterminado. Si se omite `--interactive`, la CLI determina los valores predeterminados adecuados a partir de `package.json`, `git config` y las preferencias guardadas (`~/.pair/preferences.json`) y los aplica de una sola vez. Así, al ejecutar `pair-cli package` en un repositorio cuyo nombre en `package.json` es `foo`, se genera un paquete llamado `foo` en lugar de `kb-package`. Al pasar `--interactive` (el selector guiado, que requiere una TTY), se inicia un proceso guiado que completa previamente las respuestas con los _mismos_ valores predeterminados calculados y permite confirmar o modificar cada uno. Esta combinación de modos guiado y rápido sigue la [Convención de configuración guiada y rápida](/docs/contributing/writing-skills#setup-skills-guided-vs-quick).
+
+### Plantilla de la organización [#org-template]
+
+Cuando `--org` está activo, la CLI busca `.pair/org-template.json` para completar previamente los valores predeterminados. Las opciones de la CLI tienen prioridad sobre los valores de la plantilla.
+
+---
+
+## kb-info [#kb-info]
+
+**Mediante `/pair-assistant` (opcional, Claude Code):** pide «dime qué versión de la KB está instalada o si está desactualizada».
+
+Muestra los metadatos de un archivo ZIP de un paquete de la KB o, si no se proporciona la ruta de un paquete, compara la
+versión de la KB instalada en el proyecto con la actual.
+
+### Uso [#usage-4]
+
+```bash
+pair-cli kb-info [package-path] [options]
+```
+
+### Opciones [#options-4]
+
+| Opción                 | Descripción                                                          |
+| ---------------------- | -------------------------------------------------------------------- |
+| `--json`               | Mostrar los metadatos del paquete o el resultado de la comprobación de la versión en formato JSON |
+| `--source <path\|url>` | Origen de la KB del que se lee la versión actual (solo en el modo de comprobación de la versión) |
+| `--log-level <level>`  | Establecer el nivel mínimo de registro (debug, info, warn, error)     |
+
+### Modo de comprobación de versión [#version-check-mode]
+
+Al ejecutar `pair-cli kb-info` sin una ruta de paquete, se compara la versión de la KB registrada como instalada en
+el proyecto (que `install`/`update` registran al finalizar correctamente) con la versión actual:
+
+- **Al día**: la versión instalada coincide con la actual, código de salida 0.
+- **Discrepancia de versiones**: la versión instalada difiere de la actual. La salida incluye la URL de una página de migración
+  para el cambio de versión (una página por cambio, según el índice de migraciones de la documentación).
+- **Versión instalada desconocida**: instalación antigua sin metadatos registrados. Ejecute `pair-cli install` o
+  `pair-cli update` para registrarlos.
+- **Versión actual no disponible**: no se pudo resolver el origen (sin conexión, réplica
+  inaccesible, etc.). Se sigue mostrando la versión instalada. El código de salida es 0 en todos los casos: solo se
+  comprueban los metadatos y nunca se realiza una migración.
+
+`install` y `update` también muestran un aviso que no bloquea la ejecución e incluye el mismo enlace a la página de migración
+cuando la versión que se va a aplicar difiere de la registrada en ese momento.
+
+#### Orígenes [#sources]
+
+`--source` acepta todos los tipos de origen que admiten `install`/`update` y, para cada uno, se determina la versión actual
+del mismo modo que durante la instalación:
+
+| Tipo de origen | Cómo se determina la versión actual                                                                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _(ninguno)_    | La KB que la CLI selecciona de forma predeterminada (el conjunto de datos incluido o la versión oficial almacenada en caché)                          |
+| Ruta local     | El archivo `manifest.json` del directorio, el `manifest.json` de un `.zip` o el `package.json` del paquete al que pertenece, un nivel más arriba (estructura del conjunto de datos en un monorrepositorio) |
+| URL remota     | Se comprueba si la URL es accesible y se extrae la versión de la propia cadena de la URL (no se descarga el artefacto)                               |
+| URL de Git     | Se realiza una clonación superficial del repositorio en modo de solo lectura y se lee el archivo `manifest.json` de la raíz                            |
+
+Un origen de Git (`*.git`, `git://…`, `git@…`, `ssh://git@…`, con la opción de fijar la referencia mediante `#ref`: una rama o etiqueta, **no** el SHA de un commit, ya que la clonación se ejecuta con `git clone --depth 1 --branch <ref>` y Git responde a un SHA con `Remote branch <sha> not found in upstream origin`) se clona en un directorio temporal que se elimina inmediatamente después de la lectura. Nunca se escribe en la caché compartida de la KB (`~/.pair/kb`), por lo que una comprobación de versión nunca puede alterar una KB instalada.
+
+La autenticación en repositorios privados funciona exactamente igual que con `install`: se usa `PAIR_GIT_TOKEN` o sus claves SSH. Las credenciales nunca aparecen en la salida. Cualquier token presente en un mensaje de error de Git se oculta antes de mostrar el mensaje o serializarlo en JSON.
+
+De un repositorio de Git solo se lee el archivo `manifest.json` de la raíz, nunca el archivo `package.json` de la raíz, aunque
+exista. `install` registra la versión instalada de un origen de Git a partir de su entrada en la caché,
+donde solo se puede acceder a un `manifest.json`. Por lo tanto, mostrar la versión de un `package.json` como «actual» supondría
+indicar una versión que `install` nunca puede registrar, lo que haría que la comprobación siempre devolviera «versión
+instalada desconocida». Para que se puedan detectar discrepancias de versiones en una KB de Git, esta debe incluir un `manifest.json` en la raíz.
+
+Si no se puede realizar la clonación (sin conexión, `git` sin instalar, credenciales incorrectas, una referencia `#ref` que
+no existe o un repositorio sin `manifest.json` en la raíz), la comprobación indica **Versión
+actual no disponible**, especifica el motivo y devuelve igualmente el código de salida **0**, como con cualquier otro tipo de origen.
+
+### Ejemplos [#examples-4]
+
+```bash
+# Display package metadata
+pair-cli kb-info my-kb.zip
+
+# Display as JSON
+pair-cli kb-info my-kb.zip --json
+
+# Check installed vs current KB version
+pair-cli kb-info
+
+# Version check, JSON output (for CI)
+pair-cli kb-info --json
+
+# Version check against a custom source
+pair-cli kb-info --source /path/to/kb
+
+# Version check against a git-hosted KB, pinned to a tag
+pair-cli kb-info --source https://github.com/acme/kb.git#v2.0.0
+```
+
+---
+
+## kb-cache [#kb-cache]
+
+**Mediante `/pair-assistant` (opcional, Claude Code):** solicite «inspeccionar la caché compartida de la KB o liberar espacio en ella».
+
+Inspecciona la caché compartida de la KB y permite liberar espacio en ella. Se trata del directorio común a todo el equipo donde `install` y
+`update` guardan las bases de conocimientos descargadas para evitar volver a descargarlas en ejecuciones posteriores.
+
+### Uso [#usage-5]
+
+```bash
+pair-cli kb-cache [list|prune] [options]
+```
+
+### Argumentos [#arguments-2]
+
+| Argumento | Descripción                                                          |
+| --------- | -------------------------------------------------------------------- |
+| `list`    | Muestra todas las entradas de la caché con su tipo, tamaño y etiqueta (acción predeterminada) |
+| `prune`   | Elimina las entradas que se pueden quitar de forma segura             |
+
+### Opciones [#options-5]
+
+| Opción                | Descripción                                                   |
+| --------------------- | ------------------------------------------------------------- |
+| `--dry-run`           | Solo para `prune`: indica qué se eliminaría sin borrar nada    |
+| `--json`              | Muestra el inventario o el resultado de la limpieza en JSON   |
+| `--log-level <level>` | Establece el nivel mínimo de registro (debug, info, warn, error) |
+
+### Qué elimina prune y qué nunca elimina [#what-prune-removes-and-what-it-never-removes]
+
+`prune` solo elimina las entradas que una ejecución posterior de `install`/`update` puede volver a crear:
+
+- **backup**: una entrada `.bak` que quedó tras una instalación interrumpida
+- **stage**: un directorio de preparación `.tmp-*` abandonado
+- **legacy-git**: un clon de Git en la raíz de la caché anterior a la introducción de `external/`
+- **official**: entradas de la KB correspondientes a versiones de la CLI distintas de la que se está ejecutando
+
+Nunca elimina:
+
+- **KB externas** (`external/`): se obtuvieron de una URL que la CLI no conserva, por lo que, si se elimina una,
+  no se puede recuperar volviendo a ejecutar la instalación
+- **ninguna entrada oficial cuando no se puede determinar la versión en ejecución**: así se evita comparar
+  las versiones con una versión vacía y eliminar la KB que se está usando
+
+Si la raíz de la caché existe pero no se puede leer, se informa de un error en lugar de indicar que la caché está vacía.
+Si una operación de limpieza no logra eliminar parte de las entradas identificadas, devuelve un código de salida distinto de cero en lugar de indicar que
+la limpieza se completó correctamente.
+
+Este comando solo lee la caché: nunca descarga una KB.
+
+### Ejemplos [#examples-5]
+
+```bash
+# Show what the cache holds
+pair-cli kb-cache
+
+# See what prune would reclaim, without deleting
+pair-cli kb-cache prune --dry-run
+
+# Reclaim the stale slots
+pair-cli kb-cache prune
+
+# Machine-readable inventory
+pair-cli kb-cache list --json
+```
+
+## kb-verify [#kb-verify]
+
+**Mediante `/pair-assistant` (opcional, Claude Code):** solicite «comprobar la integridad de un paquete de KB».
+
+Verifica la integridad de un paquete de KB antes de su instalación o distribución. Valida la suma de comprobación (SHA-256), la estructura y el manifiesto.
+
+### Uso [#usage-6]
+
+```bash
+pair-cli kb-verify <package-path> [options]
+```
+
+### Opciones [#options-6]
+
+| Opción                | Descripción                                      |
+| --------------------- | ------------------------------------------------ |
+| `--json`              | Muestra el informe de verificación en formato JSON |
+| `--log-level <level>` | Establece el nivel mínimo de registro (debug, info, warn, error) |
+
+### Comprobaciones de verificación [#verification-checks]
+
+1. **Suma de comprobación (SHA-256):** valida la integridad del contenido
+2. **Estructura:** confirma que existan los directorios de los registros según lo especificado en config.json
+3. **Manifiesto:** valida los campos obligatorios y los metadatos
+
+### Ejemplos [#examples-6]
+
+```bash
+# Verify package
+pair-cli kb-verify kb-package.zip
+
+# Verify with JSON output (for CI/CD)
+pair-cli kb-verify dist/kb-v1.0.0.zip --json
+
+# Verify with debug logging
+pair-cli kb-verify kb-package.zip --log-level debug
+```
+
+---
+
+## kb-validate [#kb-validate]
+
+**Mediante `/pair-assistant` (opcional, Claude Code):** solicite «comprobar la solidez estructural de la KB».
+
+Valida la estructura, los enlaces y los metadatos de la KB teniendo en cuenta la organización de los archivos.
+
+### Uso [#usage-7]
+
+```bash
+pair-cli kb-validate [options]
+```
+
+Este comando **no acepta argumentos posicionales**: el directorio de la KB se indica mediante
+`--path <path>` (se rechaza cualquier argumento posicional adicional, consulte
+[Reglas aplicables a todos los comandos](#rules-that-apply-to-every-command)).
+
+### Opciones [#options-7]
+
+| Opción                            | Descripción                                                                            |
+| --------------------------------- | -------------------------------------------------------------------------------------- |
+| `--path <path>`                   | Directorio de la KB que se va a validar (predeterminado: directorio actual)              |
+| `--layout <mode>`                 | Modo de organización de los archivos: `source` o `target` (predeterminado: `target`)    |
+| `--strict`                        | Tolerancia cero: se descartan los patrones de enlaces opcionales y cada destino que falta se considera un error |
+| `--ignore-config`                 | Omite la configuración: no se resuelve ningún registro, por lo que no se recopila ni se comprueba nada |
+| `--skip-registries <list>`        | Nombres de los registros que se excluirán de la validación, separados por comas          |
+| `--optional-link-patterns <list>` | Patrones glob separados por comas para los que los destinos de enlace **ausentes** generan advertencias en lugar de errores |
+| `--log-level <level>`             | Establece el nivel de registro (trace, debug, info, warn, error)                        |
+
+### Ejemplos [#examples-7]
+
+```bash
+# Validate current directory
+pair-cli kb-validate
+
+# Validate another directory
+pair-cli kb-validate --path ./my-kb
+
+# Validate source layout
+pair-cli kb-validate --layout source
+
+# Validate with zero tolerance (optional link patterns discarded)
+pair-cli kb-validate --strict
+
+# Validate excluding specific registries
+pair-cli kb-validate --skip-registries adoption,github
+
+# Tolerate links into a codebase that is not checked out beside the KB
+pair-cli kb-validate --optional-link-patterns "apps/**,packages/**"
+```
+
+### Patrones de enlaces opcionales [#optional-link-patterns]
+
+Una base de conocimientos (KB) que se valida de forma independiente sigue conteniendo enlaces relativos al código fuente junto al que
+suele ubicarse. Declarar esos destinos como **opcionales** permite seguir comprobando todos los demás enlaces
+sin desactivar registros completos:
+
+```json
+{
+  "link_validation": {
+    "optional_link_patterns": ["apps/**", "packages/**"]
+  }
+}
+```
+
+Los patrones se escriben en su forma **resuelta** (la ruta del destino relativa a la raíz de la KB)
+porque esa forma no cambia según la profundidad del archivo en el que se escribe el enlace.
+En el ejemplo anterior, los enlaces que apuntan a `<kb-root>/apps/…`, independientemente de la profundidad del archivo de origen. Un destino
+que realmente se encuentra **al mismo nivel** que la raíz de la KB se resuelve un nivel más arriba, por lo que su regla comienza con
+`../` (`../apps/**`), y `**/apps/**` cubre ambos puntos de anclaje a la vez.
+
+Reglas:
+
+- Un patrón solo afecta a un destino **inexistente**. Si el destino existe, es válido sin más.
+- Un destino inexistente que coincide con un patrón genera una **advertencia** (`optional link (pattern-matched)`)
+  y no hace que falle la ejecución. Un destino inexistente que no coincide con ningún patrón sigue siendo un **error**.
+- Los patrones de la configuración y los de `--optional-link-patterns` se **combinan** (unión), nunca se reemplazan. Antes
+  de la unión se eliminan los espacios en blanco de ambos extremos de cada entrada, por lo que declarar el mismo patrón dos veces (incluso con
+  distintos espacios en blanco alrededor) genera una sola regla de coincidencia.
+- Cada patrón se compara con el destino **resuelto en relación con la raíz de la KB**
+  (`apps/x.ts`) y también con la forma escrita, pero solo cuando el enlace **tal como está escrito** representa realmente ese mismo destino, es decir, cuando el ascenso indicado por los `../` iniciales llega exactamente a la raíz de la KB (`../../apps/x.ts` desde `.pair/knowledge/`), o cuando el destino resuelto queda fuera del árbol de la KB. Una coincidencia en cualquiera de las dos formas hace que el enlace sea opcional, y los patrones que se superponen siguen generando una sola advertencia.
+
+Todos los demás enlaces se comparan **solo en su forma resuelta**: tanto los que permanecen dentro de la KB (`apps/x.md`, `./apps/x.md`) como aquellos cuyo ascenso mediante `../` termina en un directorio dentro de la KB (`../../apps/y.md` desde `.pair/knowledge/a/b/`, que se resuelve como `.pair/knowledge/apps/y.md`).
+
+Así, una regla como `apps/**` o `../../apps/**` no puede ocultar un enlace roto que solo **parece** coincidir con ella. El caso típico es el de un archivo que se trasladó a un nivel más profundo, por lo que ahora la cantidad de niveles que asciende con `../` es incorrecta y el destino nunca existirá.
+
+- **Da preferencia a la forma resuelta. La forma escrita depende de la profundidad.** `../../apps/**` solo coincide con
+  enlaces cuyo ascenso mediante `../` llega exactamente a la raíz de la KB, por lo que la misma regla deja de coincidir en cuanto se enlaza al mismo destino desde un archivo situado a mayor profundidad.
+
+En una prueba con dos archivos que enlazan al MISMO destino fuera de la KB, `[x](../../../apps/x.ts)` desde `.pair/knowledge/a.md` y `[x](../../../../apps/x.ts)` desde `.pair/knowledge/deep/b.md` generan **dos errores** con `../../apps/**` y **dos advertencias** con `../apps/**` (su forma resuelta común) o `**/apps/**`.
+
+La falta de coincidencia no oculta nada (el error persiste), pero la regla no hace lo que parece hacer.
+
+- Sintaxis de patrones glob: `**` (como segmento completo, representa **cero o más** segmentos de ruta, por lo que `a/**/b` coincide con
+  `a/b` y `**/apps/**` coincide con `apps/x.ts`), `*` (cualquier secuencia de caracteres excepto `/`, que es también lo que significa `**` cuando no ocupa un segmento completo), `?` (un carácter, nunca `/`), `[abc]` / `[a-z]` / `[!abc]`. Los patrones están anclados: `apps/**` no coincide con `vendor/apps/x.ts`.
+
+El punto de anclaje es la raíz de la KB, por lo que se eliminan tanto del patrón como de la ruta los elementos que solo reiteran ese anclaje: `/` o `./` al principio, `/` al final y las repeticiones de `/`.
+
+`/apps/**` (la forma de escribir un enlace interno absoluto) y `./apps/**` equivalen a la regla `apps/**`, y `apps/` equivale a `apps`. Ten en cuenta que esta última regla se refiere al directorio en sí, NO a todo su contenido. Para incluirlo, escribe `apps/**`.
+
+Si un patrón está mal formado (una clase sin cerrar o un intervalo en orden incorrecto como `[z-a]`), se informa del problema y se omite el patrón. Nunca se interrumpe la ejecución, ni siquiera con `--strict`, que descarta las reglas de coincidencia pero sigue advirtiendo del error de escritura.
+
+Una entrada **en blanco** no es un patrón mal formado: si se proporciona mediante la opción, se descarta sin aviso (`"apps/**,,"` es un solo patrón). En la configuración, se descarta con una advertencia específica que indica que «se esperaba una cadena no vacía».
+
+- **Todo lo que no figura en esa lista se interpreta literalmente y no se considera un error.** La expansión de llaves (`{apps,packages}/**`),
+  los patrones glob extendidos (`+(a|b)`) y la negación con `!` inicial (`!apps/**`) se compilan carácter por carácter, por lo que
+  simplemente nunca coinciden y **no** se identifican como patrones mal formados. Por tanto, no se genera ninguna advertencia.
+  Escribe un patrón por cada alternativa (`["apps/**", "packages/**"]`).
+- Un patrón que contiene una **coma** no se puede pasar mediante `--optional-link-patterns` (el valor de la opción se
+  divide por `,`, por lo que `"[a,b]/*"` se convierte en dos patrones, uno de ellos mal formado). Declara ese tipo de patrón
+  en `link_validation.optional_link_patterns`.
+- Hay tres casos en los que este mecanismo de coincidencia es **más permisivo que `minimatch`**, así que no des por hecho que se comportan igual:
+  un `/**` al final también coincide con el **propio directorio** (`apps/**` coincide con `apps`, `**/b/**` coincide con `a/b`), `**` **atraviesa segmentos `..`** (`**` coincide con `../../apps/x.ts`) y la normalización anterior unifica formas de escritura que minimatch distingue (`/apps/**` coincide con `apps/x.ts`).
+
+Los tres casos hacen que un patrón abarque más de lo que cabría esperar por la experiencia con minimatch, y un patrón demasiado amplio no está mal formado, por lo que no se genera ninguna advertencia al respecto. Da preferencia al patrón más específico que cubra los enlaces que quieras admitir.
+
+- Si una sección `link_validation` tiene una **estructura** incorrecta, se emite una advertencia y se ignora el elemento incorrecto sin interrumpir la ejecución. Esto ocurre si la sección no es un objeto, si `optional_link_patterns`
+  no es un arreglo (`"apps/**"` en lugar de `["apps/**"]`), si hay una clave en camelCase o si hay entradas que no son cadenas.
+  Sin esa advertencia, el resultado de la ejecución daría a entender
+  que «todos estos enlaces están rotos» en lugar de que «la clave de configuración está mal escrita». Una sección vacía
+  (`"link_validation": {}`) no declara nada ni genera avisos.
+- Los diagnósticos sobre la estructura de la configuración y los patrones mal formados aparecen bajo **`Configuration:`** en el
+  informe y se incluyen en el total de `Warnings:`, junto con los de cada archivo. **También se
+  registran en stderr**, por lo que cada uno aparece dos veces de forma deliberada: en stderr, donde se puede ver
+  sin tener que retroceder por un informe largo (y sigue siendo visible si se redirige el informe a un archivo), y
+  en el propio informe para el recuento del resumen.
+- `--strict` **tiene prioridad sobre** los patrones opcionales: en modo estricto, todo destino inexistente es un error.
+  Por ahora, esa es su única función. La CLI **no realiza solicitudes de red**, por lo que nunca se consulta el destino de los enlaces
+  externos (`http`/`https`), con o sin `--strict`. Una ejecución de `--strict` que finaliza correctamente en la integración continua (CI) significa que «todos los
+  destinos internos existen», nunca que «los enlaces externos son accesibles».
+- Los enlaces con un **esquema de URI distinto de HTTP** (`mailto:`, `tel:`, `ftp:`, `vscode:`, cualquier
+  `scheme:` de dos caracteres o más) apuntan a algo que no es un archivo: se omiten
+  por completo, nunca se resuelven como rutas ni se señalan como enlaces rotos, con o sin `--strict`
+  (tampoco se consulta su destino, como ocurre con todos los enlaces). Una letra de unidad de Windows (`C:/x`) consta de un solo
+  carácter y, por tanto, no es un esquema: sigue siendo una ruta interna.
+- `--ignore-config` no consulta ninguna configuración, por lo que no se resuelve ningún registro, **no se recopilan
+  archivos ni se valida nada**. Se omiten las comprobaciones de estructura, enlaces y metadatos, y los patrones opcionales (de la configuración o de la CLI) no tienen efecto, ya que no hay nada con lo que compararlos. La ejecución informa de ello en lugar de finalizar correctamente sin aviso: se muestra un aviso de `Configuration:` (`--ignore-config: … nothing validated …`) en stderr y en el informe, y se incluye en el total de `Warnings:`.
+
+Usa esta opción para omitir la validación por completo, no para ejecutar la validación solo con los patrones de la CLI.
+
+- Los patrones de configuración se leen de la configuración de la **KB que se está validando**
+  (`<--path>/pair.config.json` o, si ese archivo no existe, `<--path>/config.json`), no de la del proyecto desde el que se invoca el comando.
+  Es la misma configuración que `--path` ya utiliza para
+  resolver los registros. Por tanto, al validar `--path ./my-kb`, se ignora cualquier sección `link_validation`
+  que se haya dejado en la configuración de la raíz del repositorio.
+
+---
+
+## scaffold-kb [#scaffold-kb]
+
+**Mediante `/pair-assistant` (opcional, Claude Code):** pide «un repositorio propio para la base de conocimientos».
+
+Crea la estructura inicial de un repositorio externo de base de conocimientos: un repositorio dedicado exclusivamente a la KB (conocimientos y habilidades)
+junto con el script que publica sus versiones. La publicación se realiza desde el script generado, no
+desde la CLI, por lo que se puede usar cualquier servicio de alojamiento de código.
+
+### Uso [#usage-8]
+
+```bash
+pair-cli scaffold-kb [path] [options]
+```
+
+### Argumentos [#arguments-3]
+
+- `[path]`: Directorio de destino del repositorio de la KB (predeterminado: directorio de trabajo actual)
+
+### Opciones [#options-8]
+
+| Opción          | Forma corta | Descripción                                                        |
+| --------------- | ----- | ------------------------------------------------------------------ |
+| `--name <name>` |       | Nombre de la KB (predeterminado: se deriva del nombre del directorio de destino)          |
+| `--host <host>` |       | Plataforma de automatización de publicaciones: `github` o `generic` (predeterminada: `github`) |
+| `--force`       | `-f`  | Regenerar sin confirmación los archivos gestionados por el generador de la estructura inicial               |
+
+`--name` se incorpora al YAML, Bash y Markdown generados: se rechazan los saltos de línea, los caracteres de control
+y `${{` (que GitHub Actions evaluaría como una expresión activa en el flujo de trabajo generado),
+y el valor se limita a 100 caracteres. Escribe entre comillas los nombres que
+contengan espacios (`--name "Acme KB"`): si el valor no está entre comillas, se rechaza por contener un argumento
+posicional adicional en lugar de truncarse sin aviso.
+
+`--host` nunca se deduce del remoto `origin` del repositorio de destino: pasa
+`--host generic` para GitLab, Bitbucket o un servicio de alojamiento propio. De lo contrario, se genera un flujo de trabajo de GitHub Actions.
+El comando no ofrece salida `--json`: solo muestra un resumen para el usuario.
+
+### Destinos rechazados [#refused-targets]
+
+`scaffold-kb` falla antes de escribir nada si el destino existe y no es un
+directorio o si es un proyecto de pair ya configurado (existe `.pair/adoption/`).
+`--force` no omite la segunda comprobación: se trata de un error al elegir el destino, no de una
+decisión sobre si se deben sobrescribir archivos.
+
+### Elementos que se crean [#what-gets-created]
+
+| Ruta                            | Responsable de la gestión                                              |
+| ------------------------------- | ------------------------------------------------------ |
+| `.pair/knowledge/`, `.skills/`  | Tu contenido (los archivos iniciales nunca se sobrescriben)        |
+| `pair.config.json`              | Generador de la estructura inicial: registros de conocimientos y habilidades          |
+| `README.md`, `.gitignore`       | Generador de la estructura inicial                                         |
+| `scripts/release.sh`            | Generador de la estructura inicial: script que invoca `pair-cli package` (modo `0755`) |
+| `.github/workflows/release.yml` | Generador de la estructura inicial: solo con `--host github`                   |
+
+No se crea `.pair/adoption/`: una KB contiene conocimientos y no constituye un proyecto configurado.
+
+### Idempotencia [#idempotency]
+
+Es seguro volver a ejecutar el comando. Los archivos sin cambios se dejan intactos, el contenido de
+`.pair/knowledge/` y `.skills/` nunca se modifica, y los archivos gestionados por el generador de la estructura inicial que se hayan modificado
+solo se regeneran tras recibir confirmación (o con `--force`). Si no hay una terminal disponible, el archivo se
+conserva y se indica que se omitió.
+
+### Ejemplos [#examples-8]
+
+```bash
+# Scaffold in the current directory
+pair-cli scaffold-kb
+
+# Scaffold into a new directory with an explicit name
+pair-cli scaffold-kb ../acme-kb --name "Acme KB"
+
+# Non-GitHub code host: release script only, no workflow
+pair-cli scaffold-kb ../acme-kb --host generic
+
+# Release it (wraps pair-cli package, then tags and publishes)
+cd ../acme-kb && bash scripts/release.sh 1.0.0
+
+# Install it into a project
+pair-cli install --source https://github.com/acme/acme-kb.git
+```
+
+Consulta [Gestionar y publicar una base de conocimientos propia](/docs/guides/external-kb) para conocer el flujo de trabajo completo.
+
+---
+
+## validate-config [#validate-config]
+
+**Mediante `/pair-assistant` (opcional, Claude Code):** pide «validar la configuración de los registros».
+
+Valida el archivo de configuración del registro de recursos.
+
+### Uso [#usage-9]
+
+```bash
+pair-cli validate-config [options]
+```
+
+### Opciones [#options-9]
+
+| Opción            | Forma corta | Descripción                                                   |
+| ----------------- | ----- | ------------------------------------------------------------- |
+| `--config <file>` | `-c`  | Ruta al archivo config.json que se va a validar (predeterminada: `config.json`) |
+
+### Elementos que se validan [#what-gets-validated]
+
+- Estructura del registro de recursos (campos obligatorios: `behavior`, `target_path`, `description`)
+- Valores de comportamiento (valores admitidos: `mirror`, `add`, `overwrite`, `skip`)
+- Validez de la ruta de destino
+- Configuración de las transformaciones
+- Existencia de la ruta de origen (si se especifica)
+
+### Ejemplos [#examples-9]
+
+```bash
+# Validate default config.json
+pair-cli validate-config
+
+# Validate custom config file
+pair-cli validate-config --config ./my-config.json
+```
+
+---
+
+## tokens [#tokens]
+
+**Mediante `/pair-assistant` (opcional, Claude Code):** pide «contar las palabras o estimar la cantidad de tokens de los archivos de pair».
+
+Cuenta las palabras y estima la cantidad de tokens (`ceil(characters / 4)`, sin tokenizador) por área de los archivos
+Markdown del proyecto: templates, adoption, adr, decision-log, skills, guidelines, agent-context.
+
+### Uso [#usage-10]
+
+```bash
+pair-cli tokens [options]
+```
+
+### Opciones [#options-10]
+
+| Opción              | Descripción                                                                                                                                                                 |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--root <dir>`      | Raíz del proyecto en el que se hará el recuento (predeterminada: el directorio actual)                                                                                                                      |
+| `--area <name>`     | Mostrar solo un área. Si el nombre es desconocido, el comando finaliza con el código 1 y muestra los nombres válidos                                                                                                      |
+| `--json`            | Mostrar las áreas, los elementos de cada archivo y el total en formato JSON                                                                                                                          |
+| `--baseline <file>` | Informe anterior generado con `--json`. La ruta se resuelve en relación con el directorio actual (no con `--root`). Añade la diferencia (`Δ`) por área y total respecto a ese informe. Si el archivo no existe o no es un informe, el comando finaliza con el código 1 |
+
+### Ejemplo [#example]
+
+```bash
+pair-cli tokens --json > base.json   # record a baseline
+pair-cli tokens --baseline base.json # later: delta per area
+```
+
+## workflow [#workflow]
+
+**Vía:** Solo mediante la CLI.
+
+Valida el nombre de un flujo de trabajo adoptado o un archivo YAML. El comando lee localmente la definición, las habilidades instaladas, el registro de controles y la capacidad de gestionar comentarios.
+
+```bash
+pair-cli workflow validate quick
+```
+
+Los diagnósticos indican el archivo, la línea y la solución. Los errores de gramática y coherencia generan el código de salida `1`. Las advertencias generan el código de salida `0` e identifican reglas inalcanzables, condiciones de estado imposibles, casos de retorno sin gestionar en un paso con escalamiento explícito, falta de compatibilidad con los comentarios o ausencia de una aprobación necesaria antes de la fusión.
+
+## run [#run]
+
+**Desde una sesión de un asistente compatible:** [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) ejecuta un flujo de trabajo en una tarjeta o delega un lote de entregas a la CLI.
+
+Ejecuta un flujo de trabajo YAML en las tarjetas seleccionadas:
+
+```bash
+pair-cli run delivery --card 217
+pair-cli run delivery --root 641 --parallel 3
+```
+
+Una tarjeta raíz selecciona tarjetas mediante el selector del flujo de trabajo. Las tarjetas independientes se procesan en paralelo. Las tarjetas que son requisitos previos deben fusionarse antes de que comience el procesamiento de las que dependen de ellas. Cuando se requiere aprobación, la tarjeta queda en espera y el resumen indica qué tarjetas dependientes están esperando y cómo reanudar la ejecución. Si no se especifica una selección, la CLI muestra una vista previa de las tarjetas y solicita confirmación. Si no hay una terminal, no inicia ninguna ejecución. `defaultWorkflow` en `pair.config.json` determina el flujo de trabajo cuando se omite su nombre. Ejecuta `pair-cli run --help` para consultar las opciones de la versión instalada.
+
+Los motores de ejecución son `pi`, `opencode`, `claude` y `codex`. El argumento `[workflow]` selecciona un flujo de trabajo.
+
+
+### Ejecutar un archivo de flujo de trabajo: `pair-cli run <workflow>` [#run-a-workflow-file-pair-cli-run-workflow]
+
+Ejecuta el [flujo de trabajo de refinamiento](/docs/process-lifecycle/refinement-workflow) incluido en la distribución sobre una épica con `pair-cli run refinement --root 641 --parallel 3`. Pasa una lista separada por comas a `--card` o usa `--filter` para seleccionar tarjetas abiertas por etiqueta. `--status` y `--assignee` permiten acotar esa selección. Establece `parallel` en la configuración del flujo de trabajo para cambiar su valor predeterminado de uno. `--parallel` sobrescribe ese valor.
+
+Un flujo de trabajo es un archivo YAML con pasos de tipos definidos. Pasa su nombre o ruta como argumento posicional y luego selecciona una o más tarjetas. Los pasos esperan a que se completen sus dependencias. Los pasos independientes de revisión o aprobación pueden ejecutarse simultáneamente. La gramática y los tipos de pasos se encuentran en la base de
+conocimientos: `.pair/knowledge/guidelines/collaboration/automation/workflow-grammar.md` y
+`workflow-kinds.md`.
+
+```bash
+pair-cli run quick --card 627
+```
+
+Si se omite el nombre del flujo de trabajo, `pair-cli run --card 627` ejecuta el `defaultWorkflow` de `pair.config.json`.
+Si no está definido, se ejecuta en la tarjeta el primer flujo de trabajo indicado en `workflows` (excepto `default`) cuyos
+criterios de selección la admitan. Si no hay ninguna asignación, el comando muestra los flujos de trabajo disponibles. Si el filtro de selección excluye una tarjeta, se indica como `not-applicable`.
+
+- **Archivo que se utiliza.** El comando busca primero una ruta existente, luego
+  `.pair/adoption/tech/workflows/<name>.yaml` y, por último, la definición predeterminada de la base de conocimientos. Quick utiliza
+  la definición portátil de tres pasos si el proyecto no tiene una copia adoptada.
+- **Validación previa.** Antes de iniciar cualquier ejecución, se comprueban la estructura (versión, claves, tipos y una sección `steps` no vacía) y la coherencia (habilidades
+  instaladas, entradas, opciones y claves de los controles). Si se produce un error, se indican el
+  archivo, la línea y la solución, y el comando termina con el código `1`. `--dry-run` valida la definición, muestra los pasos
+  y no inicia ninguna ejecución. Usa `pair-cli workflow validate <name-or-file>` para comprobar la definición y la configuración efectiva sin seleccionar tarjetas.
+- **Los pasos de agente** se ejecutan en el árbol de trabajo de la tarjeta (de forma predeterminada, `../pair-worktrees/<main-checkout-name>/<card>`. [`worktreeRoot`](/docs/reference/configuration#workflow-configurations-workflows) permite cambiar su ubicación). El alias del paso y
+  la configuración del flujo de trabajo permiten seleccionar el motor, el modelo y el nivel de esfuerzo del paso. La CLI muestra los
+  ajustes efectivos y la configuración seleccionada. Consulta las [configuraciones de flujos de trabajo](/docs/reference/configuration#workflow-configurations-workflows)
+  para obtener información sobre la selección por etiquetas. Los tipos `gate`, `approval` y `merge` se ejecutan directamente en el sistema anfitrión.
+- **Cada paso devuelve un resultado.** El agente termina su turno con un único objeto JSON en un bloque delimitado de tipo `json`
+  que contiene `status`, `summary` y los campos correspondientes al tipo de paso. Cada tipo acepta `ok` y
+  declara los casos de `failed`, `blocked` y `needs-decision` que le corresponden. El motor registra
+  `exhausted` cuando un bucle alcanza su límite y `skipped` cuando no se cumple una condición. Los resultados
+  no válidos generan el error `invalid-result`. Si un agente no devuelve un resultado, se produce el error `no-result`.
+- **Decisiones según los resultados.** Usa `escalate` para detener o continuar la ejecución y, opcionalmente, publicar un comentario en la tarjeta.
+  `when: { output: implement.status, is: [failed] }` permite iniciar un reintento posterior si la ejecución continuó
+  tras un fallo. Si se omite el paso que genera un resultado, su estado queda sin definir, por lo que también se omite el paso que lo lee.
+- **El directorio de ejecución** es `.pair/working/runs/<run-id>/` en la copia de trabajo principal. Contiene `run.lock`,
+  `workflow.yaml` (una copia que se conserva sin cambios desde el inicio), `state.json` y, para cada paso, `result.json` y
+  `output.log`. El valor predeterminado de `<run-id>` es `<workflow>-<card>`. `--run-id` lo sobrescribe. Si un segundo
+  proceso intenta acceder a la misma ejecución, termina de inmediato al detectar el bloqueo.
+- **Telemetría, cuando está activada.** `--telemetry` o `telemetry: true` en la
+  [configuración](/docs/reference/configuration#named-yaml-workflow-configurations) de la ejecución guardan un
+  registro por cada ejecución de un paso y otro por cada finalización en
+  `<working_path>/telemetry/<run-id>--<instance-id>.jsonl` (en un subdirectorio cuando el flujo de trabajo
+  define `telemetryDirectory`). `--no-telemetry` prevalece sobre la configuración. Al reanudar la ejecución se conserva el mismo archivo de registros y
+  al reiniciarla se abre uno nuevo. Los archivos de registros anteriores siguen disponibles después de limpiar los datos de ejecución. Cada recuento de tokens
+  indica su origen mediante `measured` si se midió a partir de los datos de uso del motor, `estimated` si se estimó a partir del
+  texto intercambiado o `unknown` si se desconoce. El registro está desactivado de forma predeterminada y los errores de escritura no interrumpen el flujo de trabajo.
+  La habilidad `/pair-capability-analyze-workflow-runs` lee los archivos de registros conservados y los históricos.
+
+| Resultado                         | Qué hace el comando                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------- |
+| La ejecución se completa               | Termina con el código `0`. |
+| Un fallo detiene la ejecución         | Termina con el código `1` y muestra el motivo. |
+| `blocked` o `needs-decision` detienen la ejecución | Deja la ejecución en espera, termina con el código `0` y muestra el motivo y el comando para reanudarla. |
+| Un bucle agota sus rondas      | Según la política del bucle, la ejecución continúa, queda en espera o termina con un fallo. Usa `--more-rounds` para ampliar un bucle en espera. Una tarjeta en espera libera su espacio de ejecución. De forma predeterminada, el lote activo comprueba los metadatos del punto de control cada 30 segundos y vuelve a poner la tarjeta en la cola cuando su punto de control lo permite. Establece `PAIR_CHECKPOINT_POLL_SECONDS` para cambiar el intervalo. |
+| Codex indica que se agotaron los créditos del espacio de trabajo | Muestra la tarjeta como pausada y libera su espacio de ejecución. Tras esperar cinco minutos, el lote activo vuelve a intentar el mismo paso una vez. Si sigue sin haber créditos disponibles, la tarjeta vuelve a quedar en pausa. El reintento conserva la ronda y el historial de intentos. |
+| Un proceso de trabajo desaparece antes de determinar el resultado de su paso | El lote indica que se interrumpió el procesamiento de la tarjeta. Al volver a iniciar la ejecución, se reintenta el paso pendiente. |
+| Se vuelve a iniciar la ejecución después de una detención     | Reanuda la ejecución en el paso donde se detuvo y conserva los resultados anteriores de los pasos completados y de aquellos tras los que se decidió continuar. |
+| Se vuelve a iniciar la ejecución después de una interrupción     | El paso que estaba en curso vuelve a ejecutarse desde el principio                               |
+| Se vuelve a iniciar una ejecución ya completada    | No se ejecuta nada y se muestra «ya se completó». `--restart` archiva el directorio y vuelve a empezar |
+| El archivo del flujo de trabajo cambia durante la ejecución   | Se utiliza la copia conservada al inicio y se muestra una advertencia de que el archivo cambió                          |
+| No se encuentra la tarjeta o está cerrada        | Se rechaza la solicitud antes de iniciar cualquier ejecución                                                         |
+
+Si se especifica un nombre de flujo de trabajo, el comando acepta `--card`, `--engine`, `--config`, `--config-override`,
+`--reconfigure`, `--more-rounds`, `--run-id`, `--restart`, `--dry-run`, `--approve`, `--reject`,
+`--cwd`, `--autonomous`, `--approve-project-trust`, `--telemetry` / `--no-telemetry`, las opciones de tiempo de espera
+y las de salida. Usa `--config` para especificar una configuración de flujo de trabajo y `--root`, `--filter` o
+`--parallel` para seleccionar y procesar lotes de tarjetas del flujo de trabajo como se describe más arriba.
+
+- Los pasos de agente de los flujos de trabajo YAML usan los permisos del motor para la ejecución desatendida, con o sin `--autonomous`. Las aprobaciones del flujo de trabajo y las comprobaciones de confianza del proyecto son independientes.
+- **`--config <name|file>`** selecciona la [configuración](/docs/reference/configuration#named-yaml-workflow-configurations)
+  (motor, modelo y nivel de esfuerzo por paso). Un valor que contiene `/` o termina en `.yaml`/`.yml` es una ruta de archivo.
+  En los demás casos, la CLI lee `.pair/adoption/tech/configurations/<name>.yaml` y luego el archivo
+  del mismo nombre de la base de conocimientos. Si se omite la opción, la selección se obtiene de [`workflows` en `pair.config.json`](/docs/reference/configuration#workflow-configurations-workflows).
+  Si no hay ninguna selección, cada paso se ejecuta con el motor determinado y su modelo predeterminado.
+- **`--config-override <json>`** combina de forma recursiva un objeto JSON con la configuración seleccionada, dando prioridad al objeto JSON. El
+  resultado se valida como un archivo y se registra en la ejecución.
+- **`--reconfigure`**, junto con `--config`, `--config-override` o ambas opciones, sustituye la copia de
+  `configuration.yaml` conservada al inicio de la ejecución. Los pasos que ya tienen el estado `ok` no vuelven a ejecutarse.
+- **`--engine <id>`** selecciona la entrada correspondiente al motor en un mapa de configuración. Si el valor de
+  `defaults.engine` de una configuración difiere del de `--engine`, se rechaza la configuración antes de iniciar la ejecución.
+- **`--approve <card>`** aprueba el flujo de trabajo en espera de esa tarjeta (el valor debe coincidir con `--card`).
+  **`--reject <reason>`** lo rechaza. Ninguna de las dos opciones se puede combinar con `--restart` ni con `--dry-run`.
+
+Las opciones de configuración, `--restart`, `--more-rounds`, `--approve` y `--reject` requieren un nombre de flujo de
+trabajo. Si se omite, el comando termina con un error.
+
+### Condiciones de salida de un bucle [#loop-exit-conditions]
+
+La forma abreviada `until: review` completa el bucle cuando el paso indicado devuelve `ok`.
+Las claves `max` y `on-max` se encuentran al mismo nivel que `until`. Usa la forma de objeto para declarar
+condiciones ordenadas y colocar el límite dentro de `until`:
+
+```yaml
+until:
+  step: review
+  condition:
+    - when: { output: verdict, equals: approved }
+      do: complete
+    - prompt: |
+        Has the blocking finding count grown after at least three follow-up
+        reviews, or stayed unchanged for three consecutive comparisons?
+      do: escalate
+  max: 9
+  on-max: escalate
+```
+
+`step` indica el nombre de un paso secundario del bucle, que puede ser un paso personalizado. Cada cláusula contiene una
+condición `when` o `prompt` y una acción. `when` compara una salida estructurada del paso
+secundario indicado (o su `status`) con el valor escalar de `equals`. Si la salida no existe, la condición no se cumple. Con `prompt`, `pair-cli run` pasa
+el resultado actual y las observaciones anteriores al motor configurado para el paso secundario
+y exige una decisión booleana. Si la decisión no es válida, la invocación falla.
+Se aplica la primera cláusula cuya condición se cumpla. `complete` termina el bucle correctamente y `escalate`
+lo deja en espera hasta que se use `--more-rounds`. Al conceder más rondas, se inicia un nuevo período de observación para las condiciones de tipo `prompt` y se conservan las observaciones anteriores en el punto de control. Si no se cumple ninguna condición, el flujo de trabajo continúa
+la ronda, salvo que haya alcanzado `max`. Al alcanzar el límite, primero evalúa el paso
+secundario observado y luego aplica `on-max` antes de iniciar los pasos secundarios restantes.
+
+En la entrega, la primera revisión establece el punto de referencia. Cada revisión posterior
+verifica la corrección anterior. El bucle predeterminado permite tres revisiones y hasta dos correcciones antes de agotar las rondas.
+Los puntos de control de las ejecuciones existentes conservan la copia del flujo de trabajo fijada al inicio.
+
+
+### Opciones eliminadas [#removed-options]
+
+Se eliminaron las siguientes opciones. Durante una versión, si se pasa alguna de ellas, el comando termina con el mensaje `<flag> was removed. <replacement>`.
+
+| Opciones eliminadas | Alternativa en el flujo de trabajo |
+| ---------------- | -------------------- |
+| `--profile`, `--workflow-config` | Selecciona un nombre o archivo con `--config`. |
+| `--preset`, `--until` | Selecciona un flujo de trabajo YAML que declare los pasos necesarios. |
+| `--prepare`, `--merge` | Usa `full` para la preparación. Declara la aprobación y la fusión como pasos. |
+| `--rounds` | Establece `loop.max` en el flujo de trabajo o reanuda un bucle en espera con `--more-rounds`. |
+| `--pr` | Usa el ejemplo de flujo de trabajo de revisión y corrección para una solicitud de incorporación de cambios existente. |
+| `--card-tags`, `--eligibility-filter`, `--approve-ineligible` | Usa las etiquetas actuales de las tarjetas y selecciona las tarjetas con `--filter` o mediante la configuración del flujo de trabajo. |
+| `--run-snapshot` | Reanuda el flujo de trabajo guardado con `--run-id`. |
+
+`--skill <name>` y `--prompt <text>` siguen apareciendo en `--help`, pero el comando ya no ejecuta una
+habilidad ni una instrucción de forma independiente. Si se pasan con un nombre de flujo de trabajo o con `--card`, se rechazan. Si se pasan por sí solas, el
+comando termina con el mensaje `Select a YAML workflow with pair run <workflow> --card <id>, or configure defaultWorkflow.`
+Ejecuta la habilidad en tu asistente o agrega la habilidad o la instrucción a un paso `generic` de un flujo de trabajo YAML.
+
+Para las ejecuciones de flujos de trabajo, `--cwd <dir>` establece el directorio de trabajo. Usa `--approve-project-trust` para autorizar la ejecución cuando el motor no confíe en el proyecto. Establece `--iteration-timeout <seconds>` para limitar la duración de cada invocación del motor o `--idle-timeout <seconds>` para detenerla si transcurre ese tiempo sin que se produzca ningún evento.
+
+Usa `--json` para transmitir los eventos de ejecución como JSON delimitado por saltos de línea (NDJSON) por la salida estándar (stdout), con texto legible para las personas por la salida de error estándar (stderr). Para la salida en la terminal, `--quiet` muestra el progreso en texto simple, `--verbose` incluye detalles del controlador y `--no-color` desactiva los colores ANSI.
+
+## Opciones globales [#global-options]
+
+Opciones disponibles para todos los comandos:
+
+| Opción                | Descripción                                                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--help`              | Muestra la ayuda del comando                                                                                                                                           |
+| `--version`           | Muestra la versión de la CLI                                                                                                                                           |
+| `--log-level <level>` | Establece el nivel global de registro (trace, debug, info, warn, error)                                                                                                 |
+| `--url <url\|path>`   | Fuente de la base de conocimientos (KB) para el comando que se ejecute. Se usa cuando el comando no especifica `--source` (que tiene prioridad). Se resuelve exactamente igual que `--source`, con la misma identidad y la misma ubicación en la caché |
+| `--no-kb`             | Omite la descarga de la base de conocimientos. No se puede combinar con `--url` (ver más abajo)                                                                         |
+
+<Callout type="warn">
+  **`--no-kb` vuelve a tener efecto y ahora es incompatible con `--url`.** Esta opción omite la comprobación
+previa de la KB que realizan `install` y `update` antes de iniciar sus tareas, por lo que no se descarga nada y el comando continúa con la KB que ya esté en el disco. La opción **no tenía ningún efecto** en todas las versiones hasta la 0.5.2 inclusive. Solo se utilizaba en esa comprobación previa y, en cada invocación, una condición de control en el hook `preAction` hacía que la ejecución del hook terminara antes de llegar a la comprobación.
+
+La reactivación de esta opción tiene dos consecuencias visibles para el usuario. `pair-cli install --no-kb` ya no descarga una KB y ahora **se rechaza** la combinación de `--url <source>` con `--no-kb` (`Cannot use --url and --no-kb together`), que antes se aceptaba y se ignoraba sin aviso. Es contradictorio especificar una fuente y rechazar la descarga de su contenido.
+
+Solo `install` y `update` realizan la comprobación previa. Todos los demás comandos leen lo que ya está en el disco.
+
+</Callout>
+
+---
+
+## Códigos de salida [#exit-codes]
+
+| Código | Significado                                                                                                                                      |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Ejecución correcta                                                                                                                               |
+| `1`  | Error de validación o fallo del comando. En el caso de `run`, también indica una detención del flujo de trabajo (HALT), la interrupción de un flujo de trabajo en segundo plano, el vencimiento del tiempo de espera por inactividad o del tiempo total permitido, o una iteración fallida |
+| `2`  | Error de descarga o empaquetado                                                                                                                  |
+| `3`  | Error del sistema de archivos (disco lleno, permiso denegado)                                                                                     |
+
+---
+
+## Referencias relacionadas [#related]
+
+- [Ejemplos de ayuda de la CLI](/docs/reference/cli/examples): Ejemplos de comandos listos para copiar y pegar
+- [Especificación de la resolución de fuentes de la KB](/docs/reference/specs/kb-source-resolution): Especificación técnica de la resolución de fuentes de la KB
+- [Especificación de los contratos de la CLI](/docs/reference/specs/cli-contracts): Contratos técnicos y reglas de validación
+- [Archivo README de pair-cli](https://github.com/foomakers/pair/tree/main/apps/pair-cli): Referencia completa de la CLI que incluye los métodos de instalación, la arquitectura y la guía para desarrolladores

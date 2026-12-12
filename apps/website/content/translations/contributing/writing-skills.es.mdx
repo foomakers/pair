@@ -1,0 +1,307 @@
+---
+title: Cómo redactar habilidades
+description: Cómo crear Agent Skills para pair, organizar los directorios, estructurar SKILL.md, combinar habilidades, aplicar el estándar de eficacia y realizar pruebas.
+---
+
+Las habilidades de agente son instrucciones estructuradas que los asistentes de programación con IA detectan y ejecutan. Siguen el estándar abierto [Agent Skills](https://agentskills.io), compatible con Claude Code, Cursor, VS Code Copilot y OpenAI Codex.
+
+Esta guía tiene dos partes. La primera explica el **funcionamiento** de una habilidad de pair (estructura, componentes y composición). La segunda presenta el **estándar de eficacia**, que permite activar una habilidad de forma fiable y ejecutarla de forma predecible. El objetivo es que el agente siga los mismos pasos en cada invocación, aunque los resultados varíen. Todo el estándar que se presenta a continuación busca preservar esa repetibilidad.
+
+## Tipos de habilidades [#skill-types]
+
+| Tipo | Cantidad | Propósito |
+|------|-------|---------|
+| **Proceso** | 11 | Abarcan fases del ciclo de vida y coordinan habilidades de capacidad (p. ej., `/pair-process-implement`, `/pair-process-review`) |
+| **Capacidad** | 37 | Son unidades atómicas que realizan una sola operación específica (p. ej., `/pair-capability-verify-quality`, `/pair-capability-record-decision`) |
+| **Flujo de trabajo** | 3 | Ejecutan flujos de trabajo YAML o les dan soporte (p. ej., `/pair-workflow-run`, las etapas de `fix-tdd`) |
+| **Siguiente paso** | 1 | `/pair-next`, recomienda la siguiente acción |
+
+Las habilidades de proceso **combinan** habilidades de capacidad. Estas últimas se pueden invocar de forma independiente.
+
+## Estructura de directorios [#directory-structure]
+
+Las habilidades se almacenan en el conjunto de datos de la base de conocimientos (KB) y se distribuyen a los directorios de las herramientas de IA durante la instalación:
+
+```text
+packages/knowledge-hub/dataset/
+├── .skills/
+│   ├── process/<name>/SKILL.md      # plus <name>.eval.yaml (never shipped)
+│   ├── capability/<name>/SKILL.md
+│   ├── workflow/<name>/SKILL.md
+│   └── next/SKILL.md
+└── .pair/knowledge/skills-guide.md  # Full skill catalog
+
+# After pair-cli install, skills are distributed to:
+.claude/skills/
+├── pair-process-implement/
+│   └── SKILL.md
+├── pair-capability-verify-quality/
+│   └── SKILL.md
+└── ...
+```
+
+Cada habilidad tiene su propio directorio con el nombre `<type>-<name>` (p. ej., `pair-process-implement`, `pair-capability-record-decision`).
+
+## Estructura de SKILL.md [#skillmd-anatomy]
+
+Cada habilidad consta de un único archivo `SKILL.md` con un encabezado de metadatos YAML y contenido Markdown:
+
+```markdown
+---
+name: pair-capability-example
+description: "Brief description of what this skill does."
+---
+
+# /pair-capability-example - Descriptive Title
+
+One-line summary of the skill's purpose.
+
+## Composed Skills
+
+| Skill | Type | Required |
+|-------|------|----------|
+| `/pair-capability-other` | Capability | Yes - when invoked |
+
+## Arguments
+
+| Argument | Required | Description |
+|----------|----------|-------------|
+| `$scope` | Yes | The scope to operate on |
+
+## Algorithm
+
+### Step 1: First Step
+
+1. **Check**: Is the precondition met?
+2. **Skip**: If yes, move to Step 2.
+3. **Act**: Perform the action.
+4. **Verify**: Confirm the result.
+
+### Step 2: Second Step
+...
+
+## Output Format
+
+Description of what the skill outputs.
+
+## HALT Conditions
+
+When the skill stops and why.
+
+## Idempotent Re-invocation
+
+How re-running the skill behaves safely.
+
+## Graceful Degradation
+
+What happens when dependencies are missing.
+```
+
+### Campos del encabezado [#frontmatter-fields]
+
+| Campo | Obligatorio | Descripción |
+|-------|----------|-------------|
+| `name` | Sí | Identificador de la habilidad, coincide con el nombre del directorio |
+| `description` | Sí | Descripción orientada a la activación (las herramientas de IA la usan para detectar la habilidad, consulta [Descripción = activador](#1-description--trigger)) |
+
+El encabezado está sujeto a [restricciones](#8-constraints) estrictas de tamaño y portabilidad.
+
+## Modelo de composición [#composition-model]
+
+Las habilidades de proceso coordinan habilidades de capacidad mediante una relación de **composición**:
+
+```text
+/pair-process-implement
+├── composes /pair-capability-verify-quality (required)
+├── composes /pair-capability-record-decision (required)
+├── composes /pair-capability-assess-stack (optional)
+└── composes /pair-capability-verify-adoption (optional)
+```
+
+Usa el [contrato del proveedor](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#provider-contract) para declarar las entradas, las salidas, la compatibilidad y el comportamiento de una llamada si falta el proveedor. La habilidad principal proporciona argumentos como `$scope` y `$type`.
+
+Consulta la [configuración del proveedor de capacidades](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#capability-provider-configuration) para conocer las opciones que modifican el acoplamiento de la revisión, las declaraciones de proveedores instalados y la precedencia de las vinculaciones. Un flujo de trabajo selecciona un mapa reutilizable con `with.provider`. Cada vinculación puede declarar `requestPrompt` y `resultPrompt` para traducir la solicitud y el resultado para una habilidad instalada. Pair valida el resultado según el contrato de la posición correspondiente.
+
+## Convenciones del algoritmo [#algorithm-conventions]
+
+Las habilidades siguen un patrón uniforme de pasos:
+
+1. **Comprobar**: evalúa una condición previa.
+2. **Omitir**: si la condición ya se cumple, pasa al siguiente paso.
+3. **Actuar**: realiza la acción.
+4. **Verificar**: confirma el resultado antes de continuar.
+
+Este patrón garantiza la **idempotencia**. Al volver a ejecutar una habilidad, se omiten los pasos ya completados.
+
+### Condiciones HALT [#halt-conditions]
+
+Las habilidades definen condiciones HALT explícitas, situaciones en las que la habilidad se detiene y espera la intervención del desarrollador para evitar avanzar con información incompleta.
+
+## Habilidades de configuración: modo guiado y modo rápido [#setup-skills-guided-vs-quick]
+
+Toda habilidad o comando de la CLI que recopila datos para crear o configurar algo (metadatos de un paquete, una decisión de adopción, la estructura inicial de un proyecto) ofrece los mismos dos modos. El **guiado** solicita un dato a la vez y propone un valor predeterminado razonable para cada uno. El **rápido** acepta de una vez los valores predeterminados adecuados según la KB y está pensado para CI, scripts y usuarios experimentados.
+
+Cada implementación elige su modo predeterminado. Una habilidad de configuración dirigida a personas suele preferir el guiado y un comando de la CLI pensado para scripts suele preferir el rápido. Una indicación explícita selecciona el otro modo. El modo guiado siempre requiere una TTY. En un entorno no interactivo nunca puede ejecutarse, por lo que el comando muestra un error claro o recurre al modo rápido sin quedarse bloqueado.
+
+Los dos ejemplos ya publicados tienen valores predeterminados opuestos. `pair-cli package` usa el modo rápido de forma predeterminada y permite elegir el guiado con `--interactive`, mientras que la familia `assess-*` usa el guiado (ruta C) y permite elegir el rápido al especificar `$choice`.
+
+Ambos modos leen los **mismos valores predeterminados resueltos** según un único orden de precedencia (`explicit argument/flag > project state > saved/inferred preferences > hardcoded`). El modo solo determina si cada valor se confirma o se acepta tal cual. Así funcionan el comando `pair-cli package` con la opción `--interactive` y la resolución en cascada de `resolveDefaults()` (ambos modos resuelven los valores), así como la resolución en cascada de la familia `assess-*` (valor explícito en la ruta A = rápido, ruta C = guiado).
+
+Adopta directamente esta convención sin rediseñar los dos modos. La referencia de la KB `.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/guided-quick-setup.md` detalla el funcionamiento, los precedentes y los casos límite.
+
+## El estándar de eficacia [#the-effectiveness-standard]
+
+Respetar la estructura anterior hace que una habilidad sea *válida*. Para que también sea *eficaz*, aplica este estándar, registrado como ADR-010, al redactar cada habilidad nueva y como lista de verificación al revisar cada cambio. Cada principio termina con una prueba titulada **Cómo comprobarlo** que puedes realizar solo con el texto de la habilidad.
+
+### 1. Descripción = activador [#1-description--trigger]
+
+El campo `description` del encabezado cumple dos funciones. Identifica el propósito de la habilidad y enumera las **ramas de activación**, es decir, las distintas situaciones que deberían hacer que el agente la cargue. Estas son las reglas:
+
+- **Un solo activador por rama.** Dos frases que nombran la misma situación con distintas palabras siguen describiendo una sola rama. «Evalúa la pila tecnológica… úsala al elegir tecnologías» expresa dos veces un único activador. Combina esos pares en una sola frase para la rama que cubren.
+- **Indicación de acceso para las capacidades que se usan por composición.** Si otras habilidades activan una capacidad principalmente por composición, incluye una breve indicación de acceso («La utilizan `/pair-process-refine-story` y `/pair-process-plan-tasks` por composición. Invócala directamente cuando…») en lugar de una lista de prompts de activación.
+- **Los detalles del cuerpo se quedan en el cuerpo.** Los detalles del algoritmo, la estructura de los pasos y el formato de salida van debajo del encabezado. La descripción se vuelve a cargar en cada turno de cada sesión, por lo que su costo en tokens se acumula. Por eso conviene recortarla más que cualquier otra parte del archivo.
+
+**Cómo comprobarlo:** asigna cada frase de la descripción a una rama de activación distinta. Si dos frases corresponden a la misma rama, combínalas. Pasa al cuerpo cualquier frase que solo importe *después* de cargar la habilidad.
+
+### 2. Jerarquía de la información [#2-information-hierarchy]
+
+El contenido de una habilidad se organiza en niveles según cuánto tarda en usarse tras la invocación:
+
+1. **Pasos**: secuencia de acciones escrita directamente en `SKILL.md`. Es el nivel superior, que se lee primero y se ejecuta de inmediato.
+2. **Referencia interna**: definiciones, reglas y tablas que permanecen en `SKILL.md` y solo se consultan cuando un paso las requiere.
+3. **Referencia bajo demanda**: archivo `.md` del mismo directorio que se incorpora mediante una **indicación de contexto**. La redacción de la indicación determina si se incorpora el archivo. El destino que señala no influye en ello.
+
+La **divulgación progresiva** (trasladar material de consulta a otro archivo del mismo directorio) facilita la lectura del nivel superior. Cuando se acumulan referencias alrededor de los pasos, resulta difícil garantizar que el ejecutor los lea y siga en cada ejecución. La decisión de qué separar depende de las **ramificaciones**, es decir, de cuántas rutas llegan al material. Mantén en el texto principal lo que se usa en cada ejecución. Cuando solo una parte de las ejecuciones llega al material, conviene introducir una indicación. Si esta no consigue que se consulte material imprescindible, reformúlala primero. Es una corrección local de bajo costo. Reincorpora el contenido al archivo principal solo si varios intentos de reformulación siguen sin dar resultado.
+
+**Cómo comprobarlo:** para cada bloque, pregunta «¿se necesita esto en todas las ejecuciones antes de actuar?». Si es así, déjalo junto a los pasos. Si se consulta a demanda, usa una referencia interna. Si solo se usa en algunas ramas, colócalo en otro archivo del mismo directorio con una indicación precisa.
+
+### 3. Criterios de finalización [#3-completion-criteria]
+
+La fase **Verificar** de cada paso debe reunir dos propiedades. Primero, debe ser *comprobable*. El estado actual debe mostrar claramente si el paso se realizó o no, sin necesidad de interpretaciones.
+
+Segundo, cuando importe la exhaustividad, debe ser *exhaustiva*. Escribe «cada criterio de aceptación tiene una tarea asignada» en lugar de algo tan impreciso como «la cobertura parece razonable».
+
+Un criterio como «coherencia interna» o «directrices cargadas» se cumple casi automáticamente. Esto facilita la **finalización prematura**. Se marca el paso como terminado porque terminar se convirtió en el objetivo, aunque el trabajo subyacente siga pendiente.
+
+Cuando la decisión corresponda a una persona distinta del ejecutor, indícalo expresamente mediante un requisito de aprobación. Evita presentar una autoevaluación subjetiva como una comprobación.
+
+**Cómo comprobarlo:** para cada fase de verificación, pregunta «¿podrían dos ejecutores discrepar sobre si se cumple este criterio?». Si es así, reformúlalo como una condición observable o un requisito explícito de aprobación.
+
+### 4. Depuración sistemática [#4-pruning-discipline]
+
+Aplica estas cuatro pruebas en cada edición para mantener la habilidad concisa sin depender de revisiones periódicas:
+
+- **Un solo lugar para cada idea**: elige una única fuente autorizada para cada idea y remite a ella desde los demás lugares. Así, cambiar el comportamiento solo requiere editar un lugar. Una convención compartida por muchas habilidades debe estar en una única referencia de la KB. Cada habilidad conserva solo sus particularidades. Incluso dos copias actualizadas son un error, porque la siguiente edición las desincronizará.
+- **Pertinencia**, línea por línea: si eliminaras esta línea, ¿perdería la habilidad algo de lo que depende?
+- **Ausencia de efecto**, oración por oración: quita la oración y pregúntate si cambiaría en algo el comportamiento del modelo. Si no cambia, la oración no aporta nada. Elimínala por completo. Reformular una oración sin efecto solo deja otra más corta e igualmente ineficaz.
+- **Acumulación**: las habilidades tienden a crecer porque agregar una regla nueva parece poco arriesgado y eliminar una antigua parece capaz de perjudicar a alguien. Nadie programa una revisión para eliminar lo que ya no es cierto, así que eso no sucede por sí solo. Incorpora las eliminaciones a la edición actual en vez de dejarlas para una revisión posterior.
+
+**Cómo comprobarlo:** aplica las pruebas de pertinencia y ausencia de efecto a cada sección que modifiques. Busca en todo el conjunto de habilidades la idea que vas a agregar. Si ya existe, remite a ella sin repetirla.
+
+### 5. Palabras guía [#5-leading-words]
+
+El preentrenamiento del modelo ya asocia ciertas palabras (*idempotente*, *alcance*, *control*, *detención*, *diferencia*) con un comportamiento bien definido. Las llamamos **palabras guía**. Nombrar una equivale a dar toda una explicación, porque el modelo ya entiende qué significa *detención* sin que la oración lo detalle. Su ubicación determina qué se mantiene estable. En un paso, ayudan al ejecutor a repetir la misma acción en cada ejecución. En la descripción, mantienen la coherencia de la invocación, especialmente cuando la misma palabra aparece también en los prompts del usuario y en la documentación del proyecto.
+
+**Cómo comprobarlo:** busca en el archivo todas las oraciones que describan una misma cualidad. Redúcelas a una palabra guía recurrente o identifica por qué ninguna palabra aprendida en el preentrenamiento abarca esa cualidad. Por ejemplo, «sé minucioso» no mejora el comportamiento predeterminado del modelo. Como no aporta nada, sustitúyelo por un término más preciso en vez de agregar explicaciones.
+
+### 6. Redacción afirmativa [#6-positive-phrasing]
+
+Indica el comportamiento deseado. Al nombrar el comportamiento que quieres evitar, lo dejas escrito en la página que el ejecutor leerá a continuación. «Nunca omitas el paso de verificación» deja *omitas el paso de verificación* como la frase más reciente a la vista, en competencia con la instrucción que intenta impedirlo. Recurre a una prohibición solo cuando ningún comportamiento afirmativo cubra la misma necesidad (una restricción realmente imprescindible). Incluso entonces, escribe al lado el objetivo afirmativo para que el ejecutor tenga otra referencia.
+
+**Cómo comprobarlo:** intenta reformular en positivo cada «nunca» o «no» (p. ej., cambia «nunca fusiones sin que el control de calidad esté en verde» por «fusiona solo cuando el control de calidad indique que todo está en verde»). Conserva la negación solo si la reformulación pierde la restricción y confirma que el objetivo afirmativo aparezca al lado.
+
+### 7. Agrupación [#7-co-location]
+
+Agrupa la definición de cada concepto, sus reglas y sus excepciones bajo el encabezado del paso al que se aplican, sin dejarlas dispersas donde se redactaron. Si una regla esencial queda escondida en una sección de notas a cientos de líneas del paso que limita, el ejecutor podría verla en unas ejecuciones y pasarla por alto en otras. La duplicación repite lo mismo en dos lugares. Una agrupación deficiente expresa una idea una sola vez, pero la fragmenta por todo el documento, de modo que ninguna lectura de una sola sección ofrece una visión completa.
+
+**Cómo comprobarlo:** busca cada concepto esencial en la habilidad. Si sus reglas aparecen bajo varios encabezados (salvo las indicaciones de contexto), reagrúpalas bajo el encabezado del propio concepto.
+
+### 8. Restricciones [#8-constraints]
+
+Además de los principios, se aplican estos requisitos técnicos estrictos:
+
+- **Límites de tamaño**: la especificación limita `name` a 64 caracteres y `description` a 1024 por separado. Pair adopta un límite conjunto más estricto de ≤ 1024 caracteres entre ambos.
+- **Portabilidad**: los campos de primer nivel del encabezado según la especificación de [agentskills.io](https://agentskills.io) son `name` y `description` (obligatorios), además de `license`, `compatibility`, `metadata` y `allowed-tools` (opcionales). En el ejemplo de la propia especificación, las claves `version` y `author` se encuentran *dentro de* `metadata:`, fuera del primer nivel. Las habilidades de Pair mantienen `version` y `author` en el primer nivel. Es una **extensión de Pair** admitida además de los campos opcionales de la especificación para rastrear la procedencia (quién creó la habilidad o incrementó su versión por última vez) hasta que una futura revisión del conjunto de habilidades considere trasladarlas a `metadata:`. Los campos específicos de un asistente (p. ej., `disable-model-invocation`) quedan siempre fuera del conjunto de datos. Una habilidad debe instalarse de forma idéntica en Claude Code, Cursor, VS Code Copilot y Codex.
+- **Sincronización de la réplica**: la copia del conjunto de datos (`packages/knowledge-hub/dataset/.skills/`) y la réplica instalada (`.claude/skills/`) siempre cambian en el mismo commit. Edita el conjunto de datos y ejecuta `pnpm mirrors:regenerate`.
+- **Los incrementos de `version` reflejan el comportamiento observable**: incrementa la versión menor (`0.5.0 → 0.6.0`) cuando la habilidad incorpore o cambie algo observable para quien la invoca, como un argumento nuevo, un modo o nivel de ejecución nuevo, una fase nueva o eliminada o una condición HALT modificada. Incrementa la versión de parche (`0.6.0 → 0.6.1`) para corregir la redacción del algoritmo sin alterar el comportamiento. **Sin incremento** para cambios exclusivos de prosa, formato, enlaces o documentación. Por eso una revisión de claridad de varias habilidades deja intactas sus versiones. El valor es idéntico en ambas copias. La transformación de la réplica reescribe `name` y `description`, nunca `version`.
+
+**Cómo comprobarlo:** cuenta los caracteres de `name` y `description` y compara el total con el límite conjunto. Compara los campos del encabezado con la lista de primer nivel de la especificación más la extensión admitida de `version` y `author`. Cualquier otro campo infringe la portabilidad. Confirma que el commit modifica ambas copias. Si las diferencias incluyen un argumento, modo o fase nuevos, confirma que cambió `version`.
+
+### 9. Evaluación [#9-evaluation]
+
+Reformular una descripción plantea una hipótesis y la evaluación es el experimento. Mantén por cada familia de habilidades un conjunto de prompts que **deben activar / no deben activar** la habilidad. Incluye prompts que deban cargarla y otros muy similares que deban dejarla sin cargar. Ejecútalos en sesiones nuevas. La activación ocurre en un inicio en frío, por lo que el historial de conversación invalida el resultado. Cuando reformules una descripción, ejecuta el conjunto con la descripción anterior y con la nueva y registra los resultados de antes y después. Si hay una regresión, revierte la reformulación y sigue ajustando la descripción sin cambiar la evaluación.
+
+**Cómo comprobarlo:** cada descripción reformulada tiene resultados registrados de antes y después. Cada familia de habilidades tiene prompts a ambos lados del umbral de activación.
+
+## Lista de verificación para la revisión [#review-checklist]
+
+Hay una línea por principio. Usa la lista al redactar o revisar cualquier cambio en una habilidad:
+
+- [ ] Cada frase de la descripción corresponde a una rama de activación distinta (o a una breve indicación de acceso para capacidades usadas por composición). La descripción no contiene detalles del cuerpo
+- [ ] Los pasos van primero. Las referencias internas se reservan para lo que necesita la mayoría de las ejecuciones. Una indicación precisa remite al material específico de cada rama
+- [ ] Cada fase de verificación elimina la subjetividad y es exhaustiva cuando importa el rigor
+- [ ] No se repiten ideas dentro de una habilidad ni entre habilidades. Cada línea modificada supera la prueba de pertinencia y cada oración supera la de ausencia de efecto
+- [ ] Las palabras guía identifican los conceptos recurrentes sin repetir explicaciones
+- [ ] Las prohibiciones se limitan a restricciones imprescindibles, cada una acompañada de su objetivo afirmativo
+- [ ] Las reglas de cada concepto se agrupan bajo un solo encabezado junto al paso que rigen
+- [ ] `name` ≤ 64 y `description` ≤ 1024 caracteres por separado (especificación) y ambos juntos ≤ 1024 (límite más estricto de Pair). El encabezado solo contiene campos de la especificación y la extensión admitida de `version` y `author` (sin campos específicos de asistentes). El conjunto de datos y la réplica se actualizan en el mismo commit
+- [ ] `version` se incrementa si y solo si cambia el comportamiento observable (argumento, modo o fase nuevos → versión menor, solo redacción → sin incremento) y coincide en ambas copias
+- [ ] Las descripciones reformuladas incluyen pruebas de la evaluación de activación antes y después
+
+## Cómo redactar una habilidad nueva [#writing-a-new-skill]
+
+### 1. Elige el tipo de habilidad [#1-choose-the-skill-type]
+
+- **Proceso** si coordina varios pasos del ciclo de vida del desarrollo.
+- **Capacidad** si realiza una única operación específica.
+
+### 2. Crea el directorio [#2-create-the-directory]
+
+```bash
+# In the KB dataset
+mkdir -p packages/knowledge-hub/dataset/.skills/<process|capability|workflow>/<skill-name>/
+```
+
+### 3. Redacta el archivo SKILL.md [#3-write-the-skillmd]
+
+Sigue la estructura anterior y aplica el [estándar de eficacia](#the-effectiveness-standard) al borrador. Principios clave:
+
+- **Sé explícito**: los agentes de IA siguen las instrucciones literalmente. La ambigüedad provoca comportamientos incorrectos.
+- **Usa el patrón Comprobar/Omitir/Actuar/Verificar**: garantiza la idempotencia.
+- **Define condiciones HALT**: es preferible detenerse y preguntar antes que proceder de forma incorrecta.
+- **Documenta la composición**: enumera todas las habilidades que se combinan e indica si son obligatorias u opcionales.
+- **Incluye la degradación controlada**: explica qué ocurre cuando faltan dependencias opcionales.
+- **Completa la lista de verificación**: marca todas las casillas anteriores antes de abrir la PR.
+
+### 4. Actualiza la guía de habilidades [#4-update-the-skills-guide]
+
+Agrega tu habilidad a `packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md` en la sección correspondiente (Proceso o Capacidad).
+
+### 5. Prueba la habilidad [#5-test-the-skill]
+
+1. Instala la KB localmente ejecutando `pnpm mirrors:regenerate` (en este repositorio) o `pair-cli install`.
+2. Ejecuta la evaluación de activación con prompts que deban activar la habilidad y otros que no deban hacerlo, en sesiones nuevas (consulta [Evaluación](#9-evaluation)).
+3. Agrega o actualiza la evaluación de comportamiento `<skill-name>.eval.yaml` en la carpeta de la habilidad. `pnpm evals --skill <name>` la ejecuta con un modelo real y `pnpm evals --validate-only` comprueba el conjunto de pruebas sin usar un modelo (el control de calidad ejecuta esta comprobación). Las evaluaciones se excluyen de la distribución ([ADR-041](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-041-skill-evals-colocated-and-excluded-from-distribution.md)).
+4. Invoca la habilidad con el comando con barra (p. ej., `/pair-capability-example`).
+5. Verifica que la habilidad siga correctamente su algoritmo.
+6. Prueba la idempotencia volviendo a invocarla y confirma que omita los pasos completados.
+7. Prueba la degradación controlada retirando las habilidades opcionales de la composición y verifica cómo se emiten las advertencias.
+
+## Convenciones de nomenclatura [#naming-conventions]
+
+| Convención | Ejemplo |
+|-----------|---------|
+| Habilidades de proceso | `pair-process-<name>` (p. ej., `pair-process-implement`) |
+| Habilidades de capacidad | `pair-capability-<name>` (p. ej., `pair-capability-verify-quality`) |
+| Habilidades de verificación | `pair-capability-verify-<aspect>`, indica si se cumplen los requisitos (p. ej., `pair-capability-verify-quality`) |
+| Habilidades de evaluación | `pair-capability-assess-<topic>`, evalúan opciones y proponen una elección de adopción (p. ej., `pair-capability-assess-stack`) |
+| Habilidades de análisis | `pair-capability-analyze-<topic>`, solo analizan e informan, nunca bloquean (p. ej., `pair-capability-analyze-debt`) |
+
+Mantén separados los tres verbos sin asignar a uno las funciones de varias ramas: **`verify-*`** = indicar si se cumplen los requisitos, **`assess-*`** = evaluar opciones y PROPONER una decisión de adopción, **`analyze-*`** = solo analizar e INFORMAR (sin decidir ni bloquear nunca). Registrado como ADL `2026-07-13-skill-naming-verb-taxonomy.md`.
+
+## Recursos [#resources]
+
+- [Especificación de Agent Skills](https://agentskills.io): el estándar abierto, incluidos los campos del encabezado y los límites de tamaño.
+- [`writing-great-skills`](https://github.com/mattpocock/skills): el modelo de referencia del estándar de eficacia (previsibilidad, jerarquía de la información, palabras guía y depuración).
+- [Catálogo de habilidades](/docs/reference/skills-catalog): lista completa de las 52 habilidades de pair.
+- [Concepto de habilidades](/docs/concepts/skills): cómo se integran las habilidades en el ecosistema de pair.

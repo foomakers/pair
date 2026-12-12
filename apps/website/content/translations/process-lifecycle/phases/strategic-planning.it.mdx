@@ -1,0 +1,84 @@
+---
+title: "Pianificazione strategica: epic"
+description: "Scomponi le iniziative in epic di dimensioni adatte al rilascio, che collegano la strategia al lavoro degli sprint."
+---
+
+La pianificazione strategica si svolge una volta per ogni iniziativa. Parti da un obiettivo di alto livello e lo scomponi in epic che possono essere consegnate in 2-4 sprint ciascuna.
+
+## Passaggio 4: Scomporre le epic [#step-4-break-down-epics]
+
+Scomponi un'iniziativa in parti gestibili da consegnare.
+
+| | |
+| --- | --- |
+| **Skill (consigliata)** | `/pair-process-plan-epics` |
+| **Guida pratica** | [06: Come scomporre le epic](/docs/reference/guidelines-catalog) |
+| **Input** | Issue dell'iniziativa nel tuo strumento di gestione dei progetti |
+| **Output** | Issue nel tuo strumento di gestione dei progetti (tipo: epic) collegate all'iniziativa di appartenenza |
+
+L'IA analizza l'ambito dell'iniziativa e propone epic dimensionate per 2-4 sprint. Ogni epic è:
+
+- **Autonoma**: offre un insieme coerente di funzionalità
+- **Rilasciabile in modo indipendente**: può andare in produzione senza attendere altre epic
+- **Dimensionata per un team**: prevede lavoro sufficiente per 2-4 sprint, senza superarli
+
+### Epic 0: Attività preliminari [#epic-0-foundation-work]
+
+Per i nuovi progetti, la skill include una **valutazione dell'Epic 0** che riguarda l'infrastruttura, gli strumenti e le attività di base da completare prima di iniziare lo sviluppo delle funzionalità:
+
+- Configurazione del repository, pipeline CI/CD
+- Librerie di base e componenti condivisi
+- Ambiente di sviluppo e controlli di qualità
+- Basi per l'autenticazione e l'autorizzazione (se necessarie)
+
+L'Epic 0 viene creata solo quando la valutazione individua attività di configurazione indispensabili.
+
+### Valutazione rispetto al backlog esistente [#triage-against-the-existing-backlog]
+
+Prima di scrivere qualsiasi cosa, l'IA confronta ogni epic candidata con le epic già collegate all'iniziativa e la propone come **EXTEND #ID** (sovrapposizione sostanziale dell'ambito) o **CREATE** (ambito distinto), mostrandoti la motivazione prima della conferma. Una nuova esecuzione con le stesse candidate non crea mai duplicati: se il titolo e l'iniziativa di appartenenza coincidono esattamente, l'epic viene riconosciuta come già presente. In caso di sovrapposizione parziale, viene proposto nuovamente EXTEND anziché un secondo CREATE.
+
+## Facoltativo: Modellazione del dominio (DDD) [#optional-domain-modeling-ddd]
+
+Se il tuo progetto può trarre vantaggio dal domain-driven design, due funzionalità permettono di collocare il lavoro nei sottodomini e nei bounded context. Sono **funzionalità con un ambito specifico**, non passaggi autonomi. Vengono richiamate da `/pair-process-plan-initiatives`, `/pair-process-plan-epics`, `/pair-process-refine-story` o `/pair-process-plan-tasks` con `$scope` impostato sugli elementi appena interessati dall'intervento (vedi [Note sulla migrazione](/docs/reference/skill-management#migration-notes)).
+
+### Definire i sottodomini [#define-subdomains]
+
+| | |
+| --- | --- |
+| **Skill** | `/pair-capability-map-subdomains` |
+
+Classifica le aree del problema in:
+
+- **Core**: rappresentano il tuo vantaggio competitivo, da sviluppare internamente
+- **Supporting**: necessarie ma non distintive, da sviluppare o acquistare
+- **Generic**: soluzioni standard, da acquistare o reperire tra le alternative open source
+
+A ogni sottodominio viene inoltre assegnato un livello di **volatilità** (alta/media/bassa), determinato per impostazione predefinita dalla classificazione e modificabile manualmente.
+
+### Definire i bounded context [#define-bounded-contexts]
+
+| | |
+| --- | --- |
+| **Skill** | `/pair-capability-map-contexts` |
+
+Definisce i confini dei servizi e i pattern di integrazione tra i contesti (sincrona, asincrona, shared kernel, contratto). Ogni relazione viene valutata in base alla forza dell'integrazione, alla distanza sociotecnica e alla volatilità. Prima dell'approvazione, una relazione sbilanciata e volatile richiede misure di mitigazione o un'accettazione esplicita.
+
+Puoi saltare il DDD se il tuo progetto è una semplice applicazione CRUD o non richiede una scomposizione in servizi. In assenza di artefatti DDD, entrambe le funzionalità utilizzano semplici "aree del sistema" (servizi/moduli) senza generare errori.
+
+## Cosa ottieni al termine della pianificazione strategica [#what-you-have-after-strategic-planning]
+
+```text
+PM Tool:
+├── Initiative (P0): User Management
+│   ├── Epic 0: Foundation & Infrastructure
+│   ├── Epic 1: Authentication & Registration
+│   ├── Epic 2: Profile & Preferences
+│   └── Epic 3: Admin Dashboard
+└── Initiative (P1): ...
+    ├── Epic 4: ...
+    └── Epic 5: ...
+```
+
+Ogni epic è pronta per l'iterazione: al livello successivo viene scomposta in storie di dimensioni adeguate a uno sprint. Le iniziative e le epic non vengono classificate. Il livello di rischio viene introdotto durante l'affinamento delle storie ([Iterazione](/docs/process-lifecycle/phases/iteration#classification-matrix)), come illustrato nella sezione [Il rischio come filo conduttore](/docs/process-lifecycle#the-risk-driven-thread).
+
+**Passaggio successivo:** [Iterazione](/docs/process-lifecycle/phases/iteration), scomporre le epic in storie, affinarle e creare i task.

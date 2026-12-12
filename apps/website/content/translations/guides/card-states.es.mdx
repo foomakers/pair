@@ -1,0 +1,35 @@
+---
+title: Configurar los estados de las tarjetas y los criterios DoR/DoD
+description: Asocia las columnas del tablero con los macroestados de pair, define criterios de preparación y ejecuta parte del proceso.
+---
+
+**Objetivo**: que pair interprete correctamente el tablero y sepa qué significan Ready y Done.
+
+## Requisitos previos [#prerequisites]
+
+- Una herramienta de gestión de proyectos configurada ([Herramientas de gestión de proyectos](/docs/pm-tools))
+- Acceso a `.pair/adoption/tech/way-of-working.md`
+
+## Pasos [#steps]
+
+1. **Asocia los estados del tablero**
+   - En el asistente, `/pair-capability-setup-pm` escribe la tabla `## State Mapping` (`Board State | Macrostate`) en `way-of-working.md`. También puedes agregarla manualmente.
+   - Con `/pair-assistant` (opcional, Claude Code), indica «asocia not-planned con Done».
+2. **Revisa los criterios de preparación y finalización**
+   - En el asistente, lee los criterios de la base de conocimientos y agrega los requisitos por nivel del proyecto a la matriz de niveles de revisión de `way-of-working.md`.
+   - Con `/pair-assistant` (opcional, Claude Code), pide que muestre los criterios DoR/DoD actuales y proponga un diff.
+3. **Empieza con lo básico**
+   - En el asistente, ejecuta `/pair-process-bootstrap $mode: quick`.
+   - Con `/pair-assistant` (opcional, Claude Code), solicita una inicialización rápida.
+
+## Verificación [#verify]
+
+- Al mover una tarjeta en el tablero, cambia el estado que indica `/pair-next`.
+- Al abrir una PR vinculada a la tarjeta, esta pasa a la columna `Review` y, al fusionar la PR, pasa a `Done` ([el tablero sigue a la solicitud de incorporación de cambios](/docs/concepts/canonical-states#the-board-follows-the-pull-request)).
+
+## Recursos relacionados [#related]
+
+- [Estados canónicos](/docs/concepts/canonical-states)
+- [Criterios de preparación y finalización](/docs/concepts/definition-of-ready-and-done)
+- [Configuración de adopción](/docs/reference/adoption-settings)
+- [Inicialización guiada o rápida](/docs/getting-started/bootstrap-quick-mode)

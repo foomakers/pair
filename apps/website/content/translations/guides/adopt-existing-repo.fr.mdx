@@ -1,0 +1,42 @@
+---
+title: Adopter pair dans un dépôt existant
+description: Installez pair en conservant votre code et vos fichiers AGENTS.md ou CLAUDE.md, puis décrivez le projet à partir des éléments existants.
+---
+
+**Objectif** : ajouter pair à un dépôt qui contient déjà du code et des fichiers d’instructions pour les agents.
+
+## Prérequis [#prerequisites]
+
+- Une arborescence de travail Git sans modifications en attente
+- Node.js 18 ou version ultérieure et `pair-cli` installés ([Démarrage rapide](/docs/getting-started/quickstart))
+
+![Installation de pair dans un dépôt contenant déjà des fichiers : refus, conservation ou écrasement](/diagrams/existing-repo-install.svg)
+
+*Figure : l’installation n’écrase jamais un fichier sans prévenir. Pour lever le refus, vous avez deux possibilités seulement, déplacer votre fichier ou demander à l’installateur d’ignorer le registre concerné.*
+
+## Étapes [#steps]
+
+1. **Décidez du sort de vos fichiers d’agent**
+   - `pair-cli install` applique la règle du tout ou rien à chaque cible de registre. Si `AGENTS.md`, `CLAUDE.md`, `.claude/skills` ou `.pair/knowledge` existe déjà, la commande se termine avec le code 1 et le message `Target '<path>' already exists` sans rien écrire. Pour vos propres fichiers `AGENTS.md` et `CLAUDE.md` (un seul registre, donc une décision commune), choisissez de les **conserver** ou de les **écraser**.
+2. **Installez pair**
+   - Pour conserver les fichiers avec pair-cli, exécutez `pair-cli install --skip-registries agents`. Ce choix est enregistré dans `pair.config.json` sous la forme `"skipRegistries": ["agents"]` et chaque exécution ultérieure de `pair-cli update` le respecte. Conservez vos autres cibles de la même façon avec `--skip-registries skills,github`.
+   - Pour écraser les fichiers avec pair-cli, exécutez `mv AGENTS.md AGENTS.md.bak` (faites de même pour `CLAUDE.md`), puis `pair-cli install`. Utilisez `mv` et non `cp`. Si l’original reste en place, l’installation sera de nouveau refusée.
+   - Avec `/pair-assistant` (facultatif, Claude Code), demandez « Installe pair et conserve mes fichiers ». L’assistant vérifie chaque cible, vous demande pour chaque fichier s’il faut le conserver ou l’écraser, puis utilise `mv` ou `--skip-registries` après votre accord.
+3. **Reliez le fichier conservé à pair**
+   - Dans votre assistant, ajoutez à votre fichier `AGENTS.md` une ligne qui pointe vers `.pair/knowledge/` et `.pair/adoption/`. pair ne modifie jamais un fichier conservé. Sans ce renvoi, votre assistant ne trouvera pas pair.
+   - Avec `/pair-assistant` (facultatif, Claude Code), demandez-lui de rédiger la ligne et d’afficher le diff.
+4. **Décrivez le projet**
+   - Dans votre assistant, `/pair-process-bootstrap` lit la base de code, la configuration et l’historique Git, puis propose les fichiers d’adoption. `$mode: quick` accepte les valeurs par défaut. Le [tutoriel sur les projets existants](/docs/tutorials/existing-project) détaille toute la démarche de rétro-ingénierie.
+   - Avec `/pair-assistant` (facultatif, Claude Code), demandez « une adoption complète ». L’assistant passe le relais à `/pair-process-bootstrap`.
+
+## Vérification [#verify]
+
+- `pair-cli kb-validate` réussit.
+- `git diff AGENTS.md CLAUDE.md` ne renvoie rien si vous avez choisi de conserver les fichiers.
+- Dans une nouvelle session, votre assistant décrit le projet à partir de `.pair/adoption/`.
+
+## Voir aussi [#related]
+
+- [Tutoriel sur les projets existants](/docs/tutorials/existing-project)
+- [Initialisation : mode guidé ou rapide](/docs/getting-started/bootstrap-quick-mode)
+- [Mettre à jour la base de connaissances](/docs/guides/update-kb) : comment réintégrer ultérieurement un registre conservé

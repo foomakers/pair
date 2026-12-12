@@ -1,0 +1,83 @@
+---
+title: Configurazione dell’esecuzione in YAML
+description: Tutte le chiavi della versione 1 per scegliere motori e modelli, filtrare le schede, registrare i dati di telemetria e configurare i supervisori.
+---
+
+Le configurazioni di esecuzione usano la [grammatica dei workflow](/docs/reference/workflow-yaml) per determinare come eseguire ogni passaggio. Salva la configurazione del progetto in `.pair/adoption/tech/configurations/<name>.yaml`. Un file con lo stesso nome sostituisce la configurazione fornita con Pair.
+
+```yaml
+version: 1
+name: team-review
+defaults:
+  engine: codex
+  model: gpt-6.1-terra
+  effort: medium
+aliases:
+  judge:
+    engine: claude
+    model: claude-opus-5-5
+    effort: high
+steps:
+  rounds/fix:
+    effort: high
+telemetry: true
+parallel: 2
+```
+
+Usa un workflow che dichiari l’alias `judge` e contenga `rounds/fix`, oppure adatta queste chiavi agli ID del workflow. Verifica le impostazioni effettive con `pair-cli run <workflow> --card 123 --config team-review --dry-run`.
+
+## Chiavi del file [#file-keys]
+
+| Chiave | Tipo e valori consentiti | Significato |
+| --- | --- | --- |
+| `version` | Obbligatoria. Intero `1`. | Versione della configurazione. |
+| `name` | Obbligatoria. Stringa uguale al nome del file senza estensione. | Nome selezionato dalla CLI o dalle impostazioni di adozione del progetto. |
+| `defaults` | Obbligatoria. Impostazioni del motore con campo `engine` obbligatorio. | Fornisce le impostazioni di esecuzione mancanti nel passaggio o nel relativo alias. |
+| `aliases` | Mappa che associa gli ID degli alias di un workflow alle impostazioni del motore. | Sovrascrive i campi indicati esplicitamente nella voce di un alias. |
+| `assign` | `me`, nome utente del tracker, `none` o `unassign`. | Sostituisce l’assegnazione predefinita per questa esecuzione. |
+| `steps` | Mappa che associa gli ID dei passaggi alle impostazioni da sovrascrivere. | Supporta ID espansi come `rounds/fix` e `include/check`. |
+| `select` | `filter` e `order` facoltativi, come nella [selezione del workflow](/docs/reference/workflow-yaml#selection-and-conditions). | Se specificati, sostituiscono il filtro o l’ordinamento del workflow. I filtri della CLI restringono la selezione. |
+| `parallel` | Intero positivo. | Numero massimo di schede da elaborare in parallelo in un lotto. `--parallel` può sostituire questo valore. Il limite è indipendente dalle dipendenze tra i passaggi di una singola esecuzione. |
+| `telemetry` | Booleano. Il valore predefinito è `false` se nessuna impostazione o opzione attiva la telemetria. | Scrive un registro persistente. `--telemetry` o `--no-telemetry` ha la precedenza sul file. [Formato e analisi dei dati di telemetria](/docs/workflows/telemetry) |
+| `supervisor` | Oggetto facoltativo. | Configura un [supervisore](/docs/workflows/supervisors) dichiarato dal workflow. |
+
+## Impostazioni del motore [#engine-settings]
+
+| Campo | Tipo e significato |
+| --- | --- |
+| `engine` | Identificatore di un motore installato, come `codex` o `claude`. Obbligatorio in `defaults`. |
+| `model` | ID di un modello accettato dal motore. Se Pair non determina alcun modello, si applica quello predefinito del motore. |
+| `effort` | Stringa che indica il livello di impegno accettato dal motore selezionato. Se il motore non dispone di un’opzione per impostare il livello di impegno, Pair emette un avviso e ignora il valore. |
+
+Pair determina il valore di ciascun campo seguendo quest’ordine di precedenza: voce del passaggio nella configurazione, voce dell’alias nella configurazione, valore predefinito dell’alias nel workflow, valori predefiniti della configurazione. Se l’host lo consente, usa motori diversi per passaggi diversi. La simulazione tramite CLI mostra ogni valore effettivo e la relativa origine.
+
+## Sostituzioni per i singoli passaggi [#step-overrides]
+
+Una voce `steps.<id>` accetta tutte e tre le impostazioni del motore e le chiavi seguenti.
+
+| Campo | Tipo e significato |
+| --- | --- |
+| `skill` | Nome di una skill installata. Cambia la skill usata dall’agente in un singolo passaggio. |
+| `assign` | Direttiva di assegnazione o nome utente. La voce di un ciclo si applica ai passaggi figli, salvo quelli per cui è indicato esplicitamente un valore sostitutivo. |
+| `max` | Intero positivo. Se applicato all’ID di un ciclo, modifica il numero massimo di iterazioni. |
+
+Per l’assegnazione di un passaggio, l’ordine di precedenza è il seguente: passaggio nella configurazione, valore predefinito di `assign` nella configurazione, passaggio nel workflow, valore predefinito di `assign` nel workflow. Per i passaggi figli di un ciclo, il valore configurato per il figlio ha la precedenza su quello configurato per il ciclo.
+
+## Impostazioni del supervisore [#supervisor-settings]
+
+Una voce `supervisor` accetta le tre impostazioni del motore e le chiavi seguenti. Il workflow dichiara separatamente la modalità, gli eventi che attivano il supervisore e il workflow del supervisore.
+
+| Campo | Tipo e significato |
+| --- | --- |
+| `retries` | Intero non negativo. Numero massimo di nuovi tentativi per il supervisore. Valore predefinito: `2`. |
+| `max` | Intero positivo. Numero massimo di interventi. Valore predefinito: `3`. |
+
+Il motore del supervisore deve supportare gli strumenti MCP dell’host. Per informazioni sul comportamento delle direttive e sui limiti della modalità di monitoraggio, consulta [Quando vengono eseguiti i supervisori](/docs/workflows/supervisors).
+
+## Selezione, sostituzioni e ripresa [#selection-overrides-and-resume]
+
+Per selezionare la configurazione, Pair controlla prima `--config`, poi `workflows.<workflow>.configuration` e infine `workflows.default.configuration` in `pair.config.json`. L’impostazione del progetto può essere un nome o una mappa che associa a ciascun motore un nome di configurazione. In assenza di una configurazione, il motore selezionato usa i propri valori predefiniti.
+
+`--config-override '<json>'` integra ricorsivamente nella configurazione selezionata i valori sostitutivi convalidati. Se non è stata selezionata alcuna configurazione e la sostituzione riguarda solo l’assegnazione, puoi omettere `defaults`. In tutti gli altri casi, le sostituzioni autonome richiedono `defaults.engine`. `--engine` può selezionare una configurazione specifica per un motore e il file selezionato deve indicare lo stesso motore come predefinito.
+
+Alla ripresa, Pair usa la configurazione salvata al momento dell’esecuzione. `--reconfigure` la aggiorna per il lavoro ancora da svolgere. Per la configurazione del progetto e alcuni esempi, consulta [Configurare l’esecuzione del workflow](/docs/workflows/configure).

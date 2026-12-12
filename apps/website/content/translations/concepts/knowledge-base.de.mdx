@@ -1,0 +1,96 @@
+---
+title: Wissensbasis
+description: Was eine Wissensbasis in pair ist, wie sie aufgebaut ist und wie sie KI-Assistenten dauerhaft Kontext liefert.
+---
+
+Die Wissensbasis (Knowledge Base, kurz KB) ist das Herzstück von pair. Sie besteht aus einer strukturierten Sammlung von Dokumenten, die im Ordner `.pair/` deines Projekts installiert werden und KI-Programmierassistenten dauerhaft Kontext liefern.
+
+Stell sie dir als Einarbeitungsunterlagen für dein KI-Teammitglied vor. So musst du deine Standards nicht in jeder Sitzung von Grund auf erklären. Du gibst der KI ein umfassendes Handbuch, das sie liest und befolgt.
+
+## Aufbau [#structure]
+
+Wenn du `pair-cli install` ausführst, erstellt die CLI einen Ordner `.pair/` mit zwei Hauptbereichen.
+
+```text
+.pair/
+  knowledge/                    # Reference material (the "how to")
+    way-of-working.md           # Development process definition
+    getting-started.md          # Onboarding guide
+    how-to/                     # 9 step-by-step process guides
+    guidelines/                 # Technical standards
+      architecture/             # Architecture patterns
+      code-design/              # Code design principles
+      testing/                  # Testing strategy
+      security/                 # Security rules
+    assets/                     # Templates (PRD, checklist, PR, commit)
+
+  adoption/                     # Your decisions (the "what we chose")
+    product/                    # PRD, subdomain definitions
+    tech/                       # Architecture, tech stack, infrastructure
+      architecture.md
+      tech-stack.md
+      infrastructure.md
+      way-of-working.md
+```
+
+### Knowledge und Adoption [#knowledge-vs-adoption]
+
+Die Aufteilung in zwei Bereiche hat einen Grund.
+
+**Knowledge** (`knowledge/`) enthält allgemein gültiges Referenzmaterial wie Prozessanleitungen, technische Standards und Vorlagen. Diese Inhalte werden zentral gepflegt und beim Upgrade von pair aktualisiert. Sie zeigen der KI, *wie* sie arbeiten soll.
+
+**Adoption** (`adoption/`) enthält deine projektspezifischen Entscheidungen zum Tech-Stack, zum Architekturmuster und zur Arbeitsweise. Diese Inhalte gehören dir. pair überschreibt sie nie. Sie zeigen der KI, *was du entschieden hast*.
+
+Wenn die KI Code generiert, liest sie beide Bereiche. Die Richtlinien geben die Standards vor und die Adoption-Dateien zeigen, welche konkreten Entscheidungen du innerhalb dieser Standards getroffen hast.
+
+### Ein dritter Bereich für Betriebsdaten außerhalb der Wissensbasis [#a-third-area-working-operational-not-knowledge]
+
+`.pair/working/` enthält ausschließlich Zustandsdaten, die *während* der Ausführung entstehen (Checkpoints und Berichte). Wissen und Entscheidungen liegen woanders. Das Verzeichnis ist bewusst von beiden oben genannten Registrys ausgenommen. `pair-cli install` legt es nie an und `pair-cli update` lässt es immer unberührt. Skills erstellen `checkpoints/` und `reports/<category>/`, sobald sie diese Verzeichnisse zum ersten Mal benötigen. Einzelheiten findest du in der [Referenz zum Aufbau der Wissensbasis](/docs/reference/kb-structure).
+
+## Wie die Wissensbasis Kontext liefert [#how-it-provides-context]
+
+KI-Programmierassistenten (Claude, Copilot, Cursor) finden die Wissensbasis über **Brückendateien**.
+
+```text
+AGENTS.md              # Points the AI to .pair/
+.github/copilot/       # GitHub Copilot configuration
+.cursor/               # Cursor rules
+```
+
+Wenn du eine Entwicklungssitzung startest, liest die KI die Brückendatei ihres Werkzeugs. Diese verweist auf `.pair/`. Von dort lädt die KI die für die aktuelle Aufgabe relevanten Richtlinien und Adoption-Dateien.
+
+So kennt die KI den vollständigen Kontext zu folgenden Themen.
+- Dein Entwicklungsprozess (Anleitungen)
+- Deine Programmierstandards (Richtlinien)
+- Deine technischen Entscheidungen (Adoption-Dateien)
+- Deine Vorlagen und Konventionen (Assets)
+
+## Lebenszyklus der Wissensbasis [#kb-lifecycle]
+
+Die Wissensbasis durchläuft einen geregelten Lebenszyklus.
+
+1. **Installation** – `pair-cli install` lädt die Wissensbasis herunter und installiert sie in deinem Projekt.
+2. **Anpassung** – Du trägst deine Projektentscheidungen in die Adoption-Dateien ein.
+3. **Aktualisierung** – `pair-cli update` aktualisiert die Wissensbasis, sobald eine neue Version verfügbar ist.
+4. **Paketierung** – `pair-cli package` erstellt eine ZIP-Datei zur Verteilung in der gesamten Organisation.
+5. **Grundgerüst** – `pair-cli scaffold-kb` legt die Wissensbasis als **eigenes Repository** mit unabhängiger Versionierung und Veröffentlichung an. Damit beziehen die Schritte 1 und 3 die Inhalte aus diesem Repository statt aus der Standardwissensbasis von pair. Siehe [Externes Repository für die Wissensbasis](/docs/guides/external-kb).
+
+### Was sich ändert und was bleibt [#what-updates-and-what-stays]
+
+Wenn du `pair-cli update` ausführst, gilt Folgendes.
+- **Knowledge-Dateien werden aktualisiert** – Prozessanleitungen, Richtlinien und Vorlagen werden auf den neuesten Stand gebracht.
+- **Adoption-Dateien bleiben erhalten** – Deine Entscheidungen werden nie überschrieben.
+
+Das Registry-System für Assets stellt das sicher. Die Registry `knowledge` verwendet **mirror** (alles synchronisieren), die Registry `adoption` verwendet **add** (nur fehlende Dateien hinzufügen).
+
+## Warum pair auf Dateien setzt [#why-a-file-based-approach]
+
+pair verwendet aus folgenden Gründen einfache Markdown-Dateien anstelle einer Datenbank oder API.
+
+- **Versionskontrolle** – Du checkst deine Wissensbasis zusammen mit deinem Code in Git ein.
+- **Transparenz** – Menschen und KI können alle Richtlinien und Entscheidungen lesen.
+- **Portabilität** – Die Wissensbasis funktioniert mit jedem KI-Werkzeug, das Projektdateien lesen kann.
+- **Vergleichbarkeit** – Änderungen an Standards oder Entscheidungen sind im Code-Review sichtbar.
+- **Offline-Nutzung** – Du brauchst keinen externen Dienst.
+
+**Weiter:** [Skills](/docs/concepts/skills), die Aktionen, die auf der Wissensbasis aufbauen.

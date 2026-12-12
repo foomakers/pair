@@ -1,0 +1,117 @@
+---
+title: pi
+description: Esegui Pair su pi con individuazione automatica delle skill, gestione dell’attendibilità del progetto in modalità headless e pi come motore di pair-cli run.
+---
+
+pi (`@earendil-works/pi-coding-agent`) è un **harness**, ossia un ambiente configurato per eseguire
+il processo di Pair. È anche un **motore** che [`pair-cli run`](/docs/reference/cli/commands#run) può pilotare,
+il che rende possibile la delivery senza supervisione anche al di fuori di Claude Code.
+
+<Callout>
+  Questa è la guida alla configurazione per gli utenti. Le informazioni qui descritte vengono mantenute in un unico punto, nella guida del
+  [framework per gli harness degli agenti](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/technical-standards/ai-development/agent-harness/pi.md)
+  all’interno della Knowledge Base che gli agenti leggono. Quella guida è la fonte di riferimento e questa pagina
+  non ne è una seconda copia. Esegui `/pair-capability-setup-harness` per far configurare pi a Pair
+  anziché configurarlo a mano.
+</Callout>
+
+## Prerequisiti [#prerequisites]
+
+- pi installato e autenticato (`pi --help` funziona). `/pair-capability-setup-harness` con
+  `$harness: pi` propone l’installazione (o un aggiornamento per versioni precedenti alla `0.86.1`) e procede solo con la tua conferma,
+  anche su una macchina in cui Pair è stato installato molto prima di pi
+- Un progetto con Pair configurato (`pair-cli install` completato e `.pair/` presente)
+
+## Individuazione delle skill senza configurazione [#skill-discovery-nothing-to-wire]
+
+pi individua i file `.agents/skills/*/SKILL.md` risalendo dalla directory corrente fino alla radice del repository
+Git. Cerca anche in `.pi/skills/` per il progetto e in `~/.pi/agent/skills/` a livello globale. `pair
+install` distribuisce già le skill in `.agents/skills/`, quindi le skill di Pair sono visibili **senza
+configurazione**.
+
+Per caricare senza modifiche la directory delle skill di un altro harness, dichiarala nel file `.pi/settings.json` del progetto:
+
+```json
+{ "skills": ["../.claude/skills"] }
+```
+
+## Contesto del progetto [#project-context]
+
+pi carica **un solo** file di contesto per directory, con questo ordine di precedenza:
+`AGENTS.override.md > AGENTS.md > AGENTS.MD > CLAUDE.md > CLAUDE.MD`. Se un repository contiene sia
+`AGENTS.md` sia `CLAUDE.md`, pi non li carica mai entrambi dalla stessa directory. Ha la precedenza `AGENTS.md`.
+Non ci sono duplicati da eliminare e non serve una variante con contesto ridotto.
+
+Il file personale `~/.pi/agent/AGENTS.md` integra il contesto di ogni sessione in tutti i progetti. Tienilo presente
+prima di indagare sul comportamento inatteso di una sessione.
+
+## Esecuzione headless e attendibilità del progetto [#headless-execution-and-project-trust]
+
+`pi -p "<prompt>"` avvia una singola esecuzione non interattiva. `pi --mode json` produce un flusso di eventi JSONL
+(quello letto da `pair-cli run`).
+
+<Callout type="warn">
+  **In modalità headless, pi ignora senza avvisare le risorse locali di un progetto non attendibile**, inclusa
+la directory `.agents/skills` del progetto che altrimenti individuerebbe. Le modalità non interattive non chiedono mai di confermare l’attendibilità, quindi il progetto deve risultare attendibile *prima* dell’esecuzione. È preferibile registrare una decisione per directory in `~/.pi/agent/trust.json` (con il comando `/trust` di pi oppure con `/pair-capability-setup-harness`, che la configura solo per questo progetto).
+
+Impostare `defaultProjectTrust: "always"` a livello globale rende attendibile **qualsiasi** progetto che pi apra su quella macchina. Questa scelta estende notevolmente i rischi ed è appropriata solo su una macchina dedicata all’automazione.
+</Callout>
+
+`pair-cli run` non scrive mai nell’archivio delle decisioni di attendibilità. Se per il progetto manca una decisione in pi, l’esecuzione
+**fallisce con un errore esplicito** e indica come configurare l’attendibilità. `--approve-project-trust` permette di procedere
+comunque, tenendo presente che le risorse locali del progetto potrebbero essere ignorate.
+
+## Pilotare pi con `pair-cli run` [#driving-pi-with-pair-cli-run]
+
+Salva una configurazione del workflow in `.pair/adoption/tech/configurations/delivery-pi.yaml`:
+
+```yaml
+version: 1
+name: delivery-pi
+defaults: { engine: pi }
+```
+
+Selezionala esplicitamente. Sostituisci `212` con l’ID della scheda radice.
+
+```bash
+# Preview the card selection and parallelism
+pair-cli run delivery --engine pi --config delivery-pi --root 212 --dry-run
+
+# Run the selected cards
+pair-cli run delivery --engine pi --config delivery-pi --root 212
+```
+
+pi esegue i passaggi del workflow senza richieste di autorizzazione da parte del motore. La verifica dell’attendibilità del progetto resta attiva. Per usare questa configurazione come predefinita, aggiungila alla mappa dei motori di `delivery` in [Configurazioni dei workflow](/docs/reference/configuration#workflow-configurations-workflows).
+
+## Workflow in sessione con `pi-subagents` [#in-session-workflows-with-pi-subagents]
+
+Usa [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) per i workflow YAML quando nella sessione è disponibile lo strumento `subagent`.
+
+L’agente di base di pi non dispone di sottoagenti. Il pacchetto di terze parti [`pi-subagents`](https://github.com/nicobailon/pi-subagents) li aggiunge. Installalo solo su richiesta tramite `/pair-capability-setup-harness` (`$harness: pi`), che installa la versione fissata (`0.71.0`) a livello globale o nel progetto, a tua scelta. Un pacchetto locale viene caricato solo quando il progetto è attendibile. Senza il pacchetto, esegui il workflow da una shell con `pair-cli run <workflow> --card N`.
+
+## Funzionalità non supportate da pi [#what-pi-does-not-support]
+
+- **MCP**: per scelta progettuale, come indicato nella documentazione di pi. Un progetto che in `tech/automation.md` dichiara
+  `Requires: mcp` è **incompatibile** con pi e `/pair-capability-setup-harness` si ferma prima
+  di scrivere qualsiasi configurazione, evitando di lasciarla incompleta.
+- Sottoagenti, finestre di autorizzazione, modalità di pianificazione ed esecuzione di Bash in background sono volutamente assenti
+  dall’agente di base. Senza `pi-subagents` (vedi sopra), un processo esterno pilota pi per ogni fase
+  (`pair-cli run`, livello 2 di ADR-021) al posto di una primitiva di fan-out interna all’harness.
+- Sandbox integrata: pi viene eseguito con i tuoi permessi. L’isolamento per il lavoro senza supervisione (container, macchina virtuale)
+  è responsabilità dell’operatore.
+
+## Verificare il funzionamento [#verify-it-works]
+
+```bash
+pi -p "/pair-next"
+```
+
+**Risultato previsto**: pi legge `AGENTS.md`, trova le skill e indica l’azione successiva. Se ignora le skill
+del progetto, verifica prima di tutto l’attendibilità del progetto, perché di solito è questa la causa.
+
+## Risorse correlate [#related]
+
+- [Guida di riferimento a `pair-cli run`](/docs/reference/cli/commands#run): il driver, il suo ambito di azione e i suoi flag
+- [opencode](/docs/integrations/opencode): l’harness con supporto nativo per MCP dello stesso framework
+- [Aggiungere un harness](/docs/integrations/adding-a-harness): come integrare un nuovo motore in Pair
+- [Guida di riferimento alla configurazione](/docs/reference/configuration#execution-engine-engine): la chiave facoltativa `engine`

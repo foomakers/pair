@@ -225,12 +225,12 @@ Resolve each slot using the first binding declared for it in this order.
 3. Project per-slot override.
 4. Shipped `default` entry from the [capability inventory](#capability-slot-inventory).
 
-A map contributes a binding only for slots it explicitly lists. Without a selected map, skip that step. Select a named YAML map under `.pair/adoption/tech/capability-providers/` with `with.provider` on a workflow step ([#811](https://github.com/foomakers/pair/issues/811)).
+A map contributes a binding only for slots it explicitly lists. Without a selected map, skip that step. Select a named YAML map under `.pair/adoption/tech/capability-providers/` with `with.provider` on a review step ([#811](https://github.com/foomakers/pair/issues/811)).
 
 Compare declarations before invoking a candidate:
 
 1. Resolve the specified provider to a unique installed entry point and verify that it declares the exact slot and requested entry-point identity.
-2. Confirm that the provider supports the slot's `contractVersion`. Compare the port names and shapes for that version. Each required entry-point input must be available from the caller. Each required slot output must be guaranteed by the provider. The caller needs evidence for every required field, including constraints such as scope, provenance and write behavior.
+2. Confirm that the provider supports the slot's `contractVersion`. Compare the port names and shapes for that version. For a direct binding, the caller must supply each required provider input and the provider must guarantee each required slot output. A named review binding can map either boundary with a prompt. Check unmapped ports directly and validate the final slot outputs before handoff. The caller needs evidence for every required field, including constraints such as scope, provenance and write behavior.
 3. Confirm that the provider follows the declared failure semantics. A local adapter may translate inputs and normalize outputs at its own boundary. Evaluate its declaration and its mapping together.
 
 If the shipped default wins and its built-in entry point is absent, apply the slot's documented absence behavior. Reject an unknown slot, missing installed entry point, ambiguous declaration or incompatible explicit selection before invocation. Report the slot, provider, mismatch and remedy. After invocation, a provider failure or missing or invalid required output stops advancement through the slot. Apply these rules equally to the built-in and an explicit provider once invoked.
@@ -322,7 +322,7 @@ The adapter passes the supplied diff as its installed analyzer's change set, res
 
 | Case | Contract outcome |
 | --- | --- |
-| The project file exists and omits `review.assess-coupling` | With no invocation override, review uses the KB default. |
+| The project file exists and omits `review.assess-coupling` | With no invocation override or selected map entry, review uses the KB default. |
 | Shipped default wins, built-in absent | Step 2.6 renders **Architecture (Coupling) — not assessed** and continues to Step 2.7. |
 | Installed `local-coupling-adapter` declares only `contractVersions: [2]` | Identity matches but version 1 is unsupported. Reject before invocation. Install or adapt a version-1 provider, or clear the overrides for this slot to use the shipped default. |
 | Explicit adapter is missing | Reject the selection before invocation. Install the named adapter or correct the selection. |

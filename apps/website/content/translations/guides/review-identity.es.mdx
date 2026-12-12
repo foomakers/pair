@@ -1,0 +1,33 @@
+---
+title: Configurar una identidad de revisión y la aprobación automática de PR ligeras
+description: Ejecuta revisiones con una identidad dedicada y, si quieres, aprueba automáticamente las PR ligeras.
+---
+
+**Objetivo**: obtener veredictos de revisión nativos con la cuenta de un bot o una aplicación.
+
+## Requisitos previos [#prerequisites]
+
+- Obligatoriedad de la revisión configurada en `enabled`
+- Una aplicación de la plataforma de alojamiento o una cuenta de servicio que no abra PR
+
+## Pasos [#steps]
+
+1. **Crea la identidad**
+   - En la plataforma de alojamiento de código, concédele los permisos que indica la guía de la plataforma y guarda la credencial fuera del repositorio.
+2. **Declara la identidad**
+   - En el asistente, establece la identidad de revisión en `app` o `bot-user` en `way-of-working.md`.
+   - Con `/pair-assistant` (opcional, Claude Code), el asistente muestra el diff, valida los cambios y los guarda.
+3. **Configura el nombre de usuario (solo para bot-user)**
+   - En la plataforma de alojamiento de código, define la variable de repositorio `REVIEW_IDENTITY_LOGIN`.
+4. **Activa la aprobación de PR ligeras (opcional)**
+   - En el asistente, declara la familia `light` en `## Tag Projection` y restringe quién puede aplicar la etiqueta.
+
+## Verificación [#verify]
+
+- Se publica una revisión con la identidad configurada.
+- Una PR con la etiqueta `risk:red` sigue requiriendo la intervención de una segunda persona.
+
+## Recursos relacionados [#related]
+
+- [Identidad de revisión](/docs/concepts/review-identity)
+- [Flujo de estados de las PR](/docs/concepts/pr-state-flow)

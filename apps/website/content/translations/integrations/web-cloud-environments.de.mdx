@@ -1,0 +1,168 @@
+---
+title: Web- und Cloud-Umgebungen
+description: Wie du pair in Claude Code Web und ähnlichen Cloud-Entwicklungsumgebungen nutzt, was funktioniert, wo die einzige Einschränkung liegt und wie du sie umgehst.
+---
+
+pair vereint eine Wissensdatenbank und einen Skill-Katalog in deinem Repository. Beides ist unabhängig von deinem Laptop. Eine Cloud-Entwicklungsumgebung, die das Repository klont, liest daher dieselben Dateien unter `.pair/` und führt dieselben Skills aus wie deine lokale Sitzung. Diese Seite beschreibt [Claude Code im Web](https://docs.claude.com/en/docs/claude-code/claude-code-on-the-web).
+
+Einen echten Unterschied gibt es allerdings, und der ist beabsichtigt. **Es gibt keine Live-Vorschau des Entwicklungsservers**. Diese Seite erklärt, was geht und was nicht, damit du entscheiden kannst, was du wo ausführst.
+
+## Was funktioniert [#what-works]
+
+Die folgende Tabelle entstand ursprünglich als interne Machbarkeitseinschätzung. Sie beruhte auf fundierten Annahmen, eine praktische Erprobung stand noch aus.
+
+Inzwischen sind die Angaben **in der Praxis bestätigt**. In einer echten Claude Code Web-Sitzung wurde `qa/release-validation/CP10-web-cloud-environment.md` von Anfang bis Ende ausgeführt. Story [#414](https://github.com/foomakers/pair/issues/414) durchlief ohne lokales Terminal alle Schritte von `Ready` bis zum Merge von Pull Request [#454](https://github.com/foomakers/pair/pull/454). Jede Tabellenzeile beruht auf einer konkreten Beobachtung.
+
+Was dieser Durchlauf über die Einrichtung einer funktionsfähigen Sitzung gezeigt hat, erfährst du unter [pair in Claude Code Web verwenden](#using-pair-on-claude-code-web). Alle Nachweise findest du im [Ausführungsprotokoll](https://github.com/foomakers/pair/blob/main/qa/release-validation/CP10-web-cloud-environment.md#execution-log).
+
+| Funktion | Status | Hinweise |
+| ------------------------- | ------ | -------------------------------------------------------------------------------------------------- |
+| Skills erkennen | Funktioniert | Skills werden aus `.claude/skills/` im Repository gelesen. In dieses Verzeichnis schreibt auch `pair-cli install`. |
+| Skills ausführen | Funktioniert | Auch Skills, die **Dateien schreiben** (Adoptionsdateien, Entscheidungsprotokolle, Checkpoints) |
+| Wissensdatenbank lesen | Funktioniert | Die Dateien unter `.pair/knowledge/` und `.pair/adoption/` sind gewöhnliche Dateien im Repository. |
+| Git – Branches und Commits erstellen | Funktioniert | Die Umgebung hat eine eigene Git-Identität. |
+| Pull Requests | Funktioniert | Über den GitHub-Zugang der Umgebung kannst du eine komplette Story ohne lokales Terminal bearbeiten. In Claude Code Web läuft der Zugriff über ein GitHub-MCP-Tool (`gh` ist dort nicht installiert). So gelangst du von `Ready` bis zum offenen Pull Request. |
+| Tests und Builds ausführen | Funktioniert mit einer Ausnahme | Die üblichen `pnpm`-Skripte laufen in der Sitzung. Nur das Playwright-Testziel der Website lässt sich in dieser Sandbox nicht ausführen. Siehe [pair in Claude Code Web verwenden](#using-pair-on-claude-code-web). |
+| Entwicklungsserver innerhalb der Sitzung | Funktioniert | Der Server bindet sich an den Port und ist **innerhalb** der Sitzung erreichbar. |
+| Live-Vorschau des Entwicklungsservers von außen | **Nicht verfügbar** | Bewusst ausgeschlossen, siehe unten |
+
+## Was nicht funktioniert – Live-Vorschau des Entwicklungsservers [#what-does-not-work-a-live-dev-server-preview]
+
+Ein in der Sitzung gestarteter Entwicklungsserver ist **über das öffentliche Internet nicht erreichbar**. Du kannst ihn also nicht in deinem eigenen Browser öffnen und dich durch die laufende App klicken.
+
+Auf beiden Seiten ist das eine bewusste Entscheidung.
+
+Aufseiten der Umgebung laufen Cloud-Sitzungen in isolierten VMs, deren [Netzwerkzugriff standardmäßig eingeschränkt ist](https://docs.claude.com/en/docs/claude-code/claude-code-on-the-web#security-and-isolation). Der Port wird daher nicht freigegeben. **pair umgeht diese Einschränkung auch nicht mit einem Tunnel**. Weder die Dokumentation noch die Skripte sehen einen Reverse Proxy oder einen Dienst zur Portfreigabe vor.
+
+Bei einem öffentlich erreichbaren Port würde jedes spontan ausgeführte `pnpm dev` ungeprüften Code ohne Authentifizierung öffentlich bereitstellen, und zwar aus einer Sandbox, die deine Repository-Zugangsdaten enthält.
+
+Die Begründung findest du unter [Keine öffentliche Vorschau des Entwicklungsservers aus Cloud-Sitzungen](https://github.com/foomakers/pair/blob/main/.pair/adoption/decision-log/2026-08-20-no-public-dev-server-preview-from-cloud-sessions.md). Dort steht auch die Antwort auf die Frage, ob es künftig eine Vorschau-URL geben kann.
+
+<Callout type="warn">
+  Plane keine Arbeiten ein, bei denen jemand die laufende Benutzeroberfläche aus einer Cloud-Sitzung heraus visuell prüfen muss. Nutze dafür eine lokale Sitzung oder eine Vorschauumgebung, die deine eigene Pipeline bereitstellt. Die Entwicklungsumgebung selbst bietet diese Möglichkeit nicht.
+</Callout>
+
+## Die Alternative – die App im Headless-Modus steuern [#the-workaround-drive-the-app-headlessly]
+
+Der Entwicklungsserver ist **innerhalb** der Sitzung erreichbar, also auch für einen dort laufenden Headless-Browser. Playwright muss noch keine Projektabhängigkeit sein (`npx` ruft es bei Bedarf ab). Mit einer einzigen Befehlszeile erhältst du so einen Screenshot einer tatsächlich gerenderten Seite. Verwende dafür **deinen eigenen** Entwicklungsserver und Port.
+
+```bash
+# terminal 1 - inside the cloud session, using YOUR project's own dev command
+npm run dev   # or `pnpm dev` / `yarn dev` - whatever starts your app
+
+# terminal 2 - inside the same session; replace the URL with your app's own
+npx playwright screenshot http://localhost:3000 /tmp/preview.png
+```
+
+(In diesem Projekt startet `pnpm --filter @pair/website dev` den Entwicklungsserver, weil die Website von pair in einem Monorepo-Workspace liegt. Der Befehl gilt speziell für **dieses** Repository. Claude Code Web schreibt ihn nicht vor. Setze hier den Startbefehl deines Projekts ein.)
+
+Anstelle einer interaktiven Vorschau erhältst du eine PNG-Datei unter `/tmp/preview.png` (außerhalb des Repositorys, damit keine Binärdatei versehentlich im nächsten Commit landet). Damit kannst du prüfen, ob ein Layout gerendert wurde, eine Komponente eingebunden ist oder eine Regression sichtbar ist. Durch die App klicken kannst du dich damit nicht.
+
+<Callout type="warn">
+  **Führe bei einem Fehler des obigen Befehls kein `playwright install chromium` aus.** Ein Test in Claude Code Web am 20.08.2026 hat bestätigt, dass das CDN für Browser-Downloads nicht auf der Netzwerkfreigabeliste der Umgebung steht. Deshalb schlägt `playwright install` sofort mit `403` fehl. Die Installation ist ohnehin überflüssig, da Chromium **vorinstalliert** ist und `PLAYWRIGHT_BROWSERS_PATH` bereits darauf verweist.
+
+Scheitert der CLI-Befehl dagegen an einer **abweichenden Browserrevision**, kannst du mit dem folgenden Skript die Browser-Binärdatei direkt starten. Bei der einfachen `npx`-Variante oben ist dieses Problem sogar *wahrscheinlicher* als bei einer Projektabhängigkeit mit festgelegter Version. `npx` ruft die neueste Playwright-Version ab, die üblicherweise eine neuere mitgelieferte Browserrevision erwartet, als in der Sandbox vorinstalliert ist. Für das Skript muss sich allerdings `playwright` oder `@playwright/test` **als Projektabhängigkeit auflösen lassen** (`require()` kann bei einem reinen `npx`-Aufruf ohne lokale Installation keines der beiden Pakete auflösen).
+
+Fehlen deinem Projekt beide Pakete und tritt dieser Versionskonflikt auf, hilft auch das folgende Skript nicht weiter. Dann ist hier keine visuelle Prüfung möglich, wie im Hinweis nach dem Skript erläutert.
+
+  ```bash
+  node -e "
+  const { chromium } = require('@playwright/test');
+  (async () => {
+    const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_BROWSERS_PATH + '/chromium' });
+    const page = await browser.newPage();
+    await page.goto('http://localhost:3000/docs');
+    await page.screenshot({ path: '/tmp/preview.png' });
+    await browser.close();
+  })();
+  "
+  ```
+</Callout>
+
+<Callout type="info">
+  **Prüfe das in deiner eigenen Umgebung, bevor du dich darauf verlässt.** Ob sich ein Headless-Browser installieren und ausführen lässt, hängt von der jeweiligen Sandbox ab. Eine Lösung, die nur auf einem Entwicklungsrechner funktioniert, hilft in einer Cloud-Sitzung nicht weiter. Führe die obigen Befehle einmal aus. Falls weder die CLI noch das Skript einen Screenshot erzeugt, ist in dieser Umgebung keinerlei visuelle Prüfung möglich. Richte deine Planung nach diesem Ergebnis aus, auch wenn diese Seite etwas anderes erwarten lässt.
+</Callout>
+
+Für die vollständige End-to-End-Testsuite im Browser gilt dasselbe wie für einen einzelnen Screenshot. Sie greift innerhalb der Sitzung auf `localhost` zu und funktioniert daher überall dort, wo sich die Browser installieren lassen.
+
+## Voraussetzungen [#prerequisites]
+
+Die Umgebung stellt eigene Zugangsdaten bereit. Du musst keine ins Repository einfügen und pair fordert dich auch nie dazu auf. Folgende Punkte solltest du zu Beginn einer Sitzung einmal prüfen.
+
+| Prüfung | Was du damit feststellst |
+| -------------------------------------- | -------------------------------------------- |
+| `git config user.email` | Ob die Sitzung Commits erstellen kann |
+| Funktionierender GitHub-Zugang | Ob die Sitzung Pull Requests öffnen kann, siehe unten |
+| Liste der MCP-Server der Sitzung | Welche Integrationen verfügbar sind |
+
+<Callout type="warn">
+  **Der GitHub-Zugang funktioniert, wenn `gh auth status` mit Exit-Code 0 endet *oder* ein GitHub-MCP-Tool namentlich aufgeführt ist. Prüfe beide Möglichkeiten, nicht nur die erste.** Tests haben bestätigt, dass Claude Code Web die `gh`-CLI gar nicht mitliefert (`gh: command not found` ist kein Authentifizierungsfehler). Der GitHub-Zugriff erfolgt ausschließlich über die MCP-Tools `mcp__github__*`. Es wäre ein Fehler, die Voraussetzung allein wegen der fehlenden `gh`-Binärdatei als unerfüllt anzusehen. Prüfe zuerst den MCP-Zugang, bevor du von einem fehlenden Zugriff ausgehst.
+</Callout>
+
+<Callout type="warn">
+  **Nimm niemals ein Token in einen Commit auf.** Diese Prüfungen stellen lediglich fest, ob eine Authentifizierung *vorliegt*. Bei keiner davon schreibst du Zugangsdaten in eine Datei. Falls ein Skill das zu verlangen scheint, melde den Fehler. Füge deshalb keine geheimen Daten ins Repository ein.
+</Callout>
+
+Funktioniert weder `gh` noch ein GitHub-MCP-Tool, kannst du weiterhin alle Schritte bis einschließlich des Commits ausführen. Den Pull Request kannst du dann nicht öffnen. Halte an dieser Stelle an und erledige den letzten Schritt in einer authentifizierten Umgebung, statt zu improvisieren. Sind MCP-Server nicht verfügbar, funktionieren Skills, die über MCP auf ein Projektmanagement-Tool oder den Code-Host zugreifen, nur eingeschränkt. Die übrigen Skills bleiben davon unberührt.
+
+## pair in Claude Code Web verwenden [#using-pair-on-claude-code-web]
+
+Wie du eine Sitzung tatsächlich zum Laufen bringst, zeigt ein praktischer Durchlauf vom 20. und 21.08.2026. Die Benutzeroberfläche allein vermittelt davon nur ein unvollständiges Bild.
+
+**Erst wenn du eine Nachricht sendest, geht es los.** Beim Erstellen der Sitzung beginnt die Bereitstellung noch nicht. Erst mit deinem ersten Prompt wird der Container gestartet, das Repository geklont und das Einrichtungsskript ausgeführt. Du brauchst also vor der Eingabe nicht auf den Abschluss der Einrichtung zu warten. Der Prompt setzt sie erst in Gang.
+
+<Callout type="warn">
+  **Wenn die Fortschrittsanzeige der Bereitstellung beim ersten Schritt hängen bleibt, lade den Browser-Tab neu, statt zu warten. Die Desktop-App brauchst du dafür nicht.** Vier unabhängige Versuche mit unterschiedlichen Einstellungen für das Netzwerkvertrauen, Prompt-Inhalten und Clients haben das bestätigt. Der Container kann bereits vollständig eingerichtet und einsatzbereit sein, während die **Statusanzeige im Browser-Tab** ohne Fehlermeldung auf unbestimmte Zeit beim ersten Schritt stehen bleibt. Einfaches Neuladen desselben Tabs zeigte jedes Mal den tatsächlichen Stand an. Auch das Öffnen der Sitzung in der Desktop-App funktioniert, ist aber unnötig. Lade zuerst den Tab neu. Betrachte die Sitzung erst dann als tatsächlich `BLOCKED`, wenn auch danach kein Fortschritt zu sehen ist.
+</Callout>
+
+Die Vertrauensstufe des Netzwerks selbst war nicht Gegenstand des Tests. Bei jedem Versuch kam die Stufe **„Attendibili“** (vertrauenswürdig) zum Einsatz. Als *Ursache der festhängenden Fortschrittsanzeige* ließ sich die Einstellung ausschließen, da Änderungen daran keinen Unterschied machten. Ob eine niedrigere Vertrauensstufe auch bei `playwright install` den Fehler `403` aufgrund der [CDN-Freigabeliste](#the-workaround-drive-the-app-headlessly) beheben würde, wurde nicht getestet. Gehe nicht davon aus, dass eine höhere Vertrauensstufe diese spezielle Einschränkung aufhebt.
+
+**Die Sitzung startet möglicherweise nicht mit einem sauberen Stand von `main`.** Ist die Cloud-Umgebung auf einen bestimmten Branch eingestellt, beginnt eine neue Sitzung *dort*. Die Umgebung `pair` dieses Projekts folgt beispielsweise dem Branch, mit dem sie zuletzt geöffnet wurde, statt bei `origin/main` zu starten. Bevor du eine Story von Anfang bis Ende bearbeitest (siehe unten), prüfe Folgendes.
+
+```bash
+git merge-base HEAD origin/main
+git log --oneline -1 origin/main
+```
+
+Weichen die beiden Commits voneinander ab, enthält der aktuelle Branch Änderungen, die nichts mit der anstehenden Story zu tun haben. Erstelle zuerst einen neuen Branch auf Basis von `origin/main`, sonst enthält der Pull Request für die Story auch sachfremde Commits.
+
+**Bei einem Skill für eine bestimmte Story musst du `$story` ausdrücklich übergeben.** Aus dem automatisch erzeugten Branch-Namen einer Sitzung (`claude/adjective-noun-hash` statt `feature/#<id>-*`) lässt sich allein keine Story ermitteln. Ein Skill wie `/pair-capability-checkpoint` verzichtet zu Recht darauf, zu raten. Verwende daher
+
+```
+/pair-capability-checkpoint $mode=write $story=414
+```
+
+anstelle von
+
+```
+/pair-capability-checkpoint $mode=write
+```
+
+Der zweite Aufruf bricht mit „Cannot detect story context“ ab, ohne etwas zu schreiben. Dieses Verhalten ist beabsichtigt. Es überrascht allerdings leicht, wenn du davon ausgehst, dass der Sitzungsbranch wie ein lokaler `feature/`-Branch eine Story erkennen lässt.
+
+**Die vollständige lokale `quality-gate`-Prüfung kann bei einem Schritt scheitern, der in der CI funktioniert.** Das Playwright-Testziel für Komponententests von `pnpm --filter @pair/website
+test` braucht eine andere Browserrevision als die in dieser Sandbox vorinstallierte Chromium-Version. `playwright install` kann die passende Revision nicht herunterladen. Das ist dieselbe Einschränkung wie oben unter [Die Alternative](#the-workaround-drive-the-app-headlessly) beschrieben. Ein Pre-Push-Hook, der die vollständige Prüfung ausführt, blockiert deshalb den Push, selbst wenn alle anderen Prüfungen (Linting, Typen, Build, Unit-Tests, Formatierung, Smoke-Tests) erfolgreich sind. Tritt dieser Fall ein und hast du den Erfolg aller anderen Prüfungen bestätigt, ist es vertretbar, den Hook *aus diesem konkreten, nachvollziehbaren Grund* zu umgehen. Die CI in GitHub Actions hat im Gegensatz zu dieser Sandbox echten Netzwerkzugriff und führt die Playwright-Tests tatsächlich aus. Gib den Grund ausdrücklich an, statt den Hook stillschweigend zu überspringen.
+
+### Was hier weiterhin nicht funktioniert [#what-still-does-not-work-here]
+
+Alle folgenden Punkte wurden bei diesem Durchlauf direkt beobachtet. Ausführlichere Informationen findest du in den jeweils verlinkten Abschnitten.
+
+- **Keine Live-Vorschau des Entwicklungsservers**. Das ist beabsichtigt, siehe [Was nicht funktioniert](#what-does-not-work-a-live-dev-server-preview).
+- **`gh` ist gar nicht installiert.** Der GitHub-Zugriff erfolgt ausschließlich über ein GitHub-MCP-Tool, siehe [Voraussetzungen](#prerequisites).
+- **`playwright install` scheitert mit `403`**. Das CDN für Browser-Downloads steht nicht auf der Netzwerkfreigabeliste dieser Sandbox. Die Installation ist ohnehin überflüssig, weil Chromium vorinstalliert ist. Siehe [Die Alternative](#the-workaround-drive-the-app-headlessly).
+- **Das Playwright-Testziel der Website lässt sich hier nicht ausführen** (`pnpm --filter @pair/website test`). Die vorinstallierte Chromium-Revision entspricht nicht der von `playwright-core` in diesem Projekt erwarteten Revision. Eine passende Revision lässt sich in dieser Sandbox nicht installieren.
+- **Beim ersten Start des Entwicklungsservers fehlte in einem Durchlauf `node_modules`**, obwohl die Sitzung den Bereitstellungsschritt „Esegui script di configurazione“ („Einrichtungsskript ausführen“) als abgeschlossen gemeldet hatte. Führe in diesem Fall zuerst `pnpm install` und dann `pnpm dev` aus. Ob sich das Problem jedes Mal reproduzieren lässt, ist noch offen.
+
+## Selbst überprüfen [#verifying-it-yourself]
+
+Keine dieser Aussagen gilt auf Dauer garantiert, denn Cloud-Umgebungen ändern sich. Um die Angaben zu überprüfen, führt pair im Rahmen der Release-Validierung den kritischen Testpfad `qa/release-validation/CP10-web-cloud-environment.md` **innerhalb** einer Websitzung aus. Ein lokaler Durchlauf kann die Webumgebung nicht beobachten.
+
+Das [Ausführungsprotokoll](https://github.com/foomakers/pair/blob/main/qa/release-validation/CP10-web-cloud-environment.md#execution-log) dokumentiert den tatsächlichen Durchlauf, auf dem diese Seite beruht. Story [#414](https://github.com/foomakers/pair/issues/414) wurde vollständig bis zum Pull Request [#454](https://github.com/foomakers/pair/pull/454) bearbeitet, der nach zwei unabhängigen Reviews gemergt wurde. Das Protokoll enthält außerdem alle Fehler, die während des Durchlaufs entdeckt und behoben wurden.
+
+Wiederhole den Durchlauf bei jedem Release. Weichen die Beobachtungen von den Angaben auf dieser Seite ab, gelten die Beobachtungen.
+
+## Weiterführende Informationen [#related]
+
+- [Claude Code](/docs/integrations/claude-code) – pair für Claude Code installieren und konfigurieren
+- [Agentenintegration](/docs/concepts/agent-integration) – wie das Bridge-Muster jedes Tool erreicht
+- [Skills](/docs/concepts/skills) – was Skills sind und wie sie erkannt werden

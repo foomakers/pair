@@ -1,0 +1,109 @@
+---
+title: Habilidades
+description: Cómo funcionan las habilidades de agente en pair, el estándar abierto para estructurar instrucciones para asistentes de IA, las categorías de habilidades y su composición.
+---
+
+Las habilidades son instrucciones estructuradas que los asistentes de IA detectan y ejecutan. Siguen el estándar abierto [Agent Skills](https://agentskills.io), compatible con Claude Code, Cursor, VS Code Copilot y OpenAI Codex.
+
+La [base de conocimientos](/docs/concepts/knowledge-base) aporta contexto y las habilidades aportan **acciones**. Una habilidad indica a la IA exactamente cómo realizar una tarea concreta, desde crear un PRD hasta revisar una solicitud de incorporación de cambios (PR).
+
+## Cómo funcionan las habilidades [#how-skills-work]
+
+Cada habilidad es un archivo `SKILL.md` que define lo siguiente:
+
+- **Qué hace la habilidad**: propósito y alcance
+- **Cuándo usarla**: condiciones de activación
+- **Cómo ejecutarla**: instrucciones que la IA sigue paso a paso
+- **Qué habilidades integra**: otras habilidades que invoca durante la ejecución
+
+Cuando un desarrollador invoca una habilidad (por ejemplo, `/pair-process-implement`), la IA lee el archivo `SKILL.md` y sigue sus instrucciones al pie de la letra. La habilidad hace referencia a archivos de adopción, directrices y plantillas de la base de conocimientos para garantizar una ejecución uniforme.
+
+## Categorías de habilidades [#skill-categories]
+
+pair organiza las habilidades en familias: habilidades de [proceso](#process-skills), de [capacidad](#capability-skills) y de [flujo de trabajo](#workflow-skills), y una [habilidad de complemento](#plugin-skill).
+
+### Habilidades de proceso [#process-skills]
+
+Las habilidades de proceso guían a la IA por las fases del ciclo de vida. Siguen una secuencia definida y suelen integrar habilidades de capacidad:
+
+| Habilidad | Propósito |
+|-------|---------|
+| `/pair-process-brainstorm` | Descubrimiento: organizar los resultados de una exploración estructurada en un árbol de trabajo pendiente en estado de borrador |
+| `/pair-process-specify-prd` | Crear o actualizar un documento de requisitos del producto |
+| `/pair-process-bootstrap` | Coordinar toda la configuración del proyecto |
+| `/pair-process-plan-initiatives` | Crear iniciativas estratégicas priorizadas |
+| `/pair-process-plan-epics` | Desglosar las iniciativas en épicas |
+| `/pair-process-plan-stories` | Desglosar las épicas en historias de usuario |
+| `/pair-process-refine-story` | Añadir criterios de aceptación y análisis técnico |
+| `/pair-process-plan-tasks` | Crear tareas de implementación |
+| `/pair-process-implement` | Implementar una historia tarea por tarea |
+| `/pair-process-review` | Realizar una revisión estructurada del código |
+| `/pair-process-fix` | Corregir los problemas detectados al revisar una PR |
+
+### Habilidades de capacidad [#capability-skills]
+
+Las habilidades de capacidad realizan operaciones específicas y reutilizables. Se pueden invocar de forma independiente o integrar en habilidades de proceso:
+
+| Habilidad | Propósito |
+|-------|---------|
+| `/pair-capability-verify-quality` | Ejecutar controles de calidad sobre la base de código |
+| `/pair-capability-record-decision` | Registrar decisiones de arquitectura, de otros ámbitos o de dominio, o dejar constancia de un análisis técnico concluido |
+| `/pair-capability-assess-stack` | Evaluar y registrar nuevas dependencias |
+| `/pair-capability-verify-adoption` | Comprobar si el código cumple lo establecido en los archivos de adopción |
+| `/pair-capability-verify-done` | Comprobar los criterios de la definición de terminado |
+| `/pair-capability-write-issue` | Crear o actualizar incidencias en la herramienta de gestión de proyectos |
+| `/pair-capability-estimate` | Estimar el tamaño de una historia |
+
+### Habilidades de flujo de trabajo [#workflow-skills]
+
+`/pair-workflow-run <workflow> --card <id>` ejecuta en tu sesión un [flujo de trabajo YAML](/docs/process-lifecycle/delivery-workflow) identificado por su nombre sobre una tarjeta, o reanuda una ejecución guardada a partir de su identificador. Puedes ejecutar los mismos flujos desde una terminal con `pair-cli run <workflow>`. `/pair-capability-workflow` crea y explica flujos de trabajo.
+
+Más detalles en el [catálogo de habilidades](/docs/reference/skills-catalog#workflow-skills). Consulta cómo se organizan las capas en [Capas de habilidades](/docs/process-lifecycle/skill-layers).
+
+### Habilidad de complemento [#plugin-skill]
+
+`/pair-assistant` es la única habilidad de configuración inicial que incluye el complemento opcional de Claude Code. La CLI nunca instala esta habilidad en tu proyecto. La habilidad instala pair y lo configura. Consulta [Complemento de Claude Code y /pair-assistant](/docs/reference/pair-assistant).
+
+## Composición [#composition]
+
+Las habilidades integran otras habilidades para crear flujos de trabajo complejos. Por ejemplo, `/pair-process-implement` integra las siguientes:
+
+- `/pair-capability-verify-quality`: después de cada tarea, para verificar los controles de calidad
+- `/pair-capability-record-decision`: cuando se toma una nueva decisión de arquitectura
+- `/pair-capability-assess-stack`: cuando se incorpora una nueva dependencia
+- `/pair-capability-verify-adoption`: antes de hacer un commit, para comprobar el cumplimiento
+
+Por su parte, `/pair-process-review` integra las siguientes:
+
+- `/pair-capability-verify-quality`: para verificar los controles de calidad de la PR
+- `/pair-capability-verify-done`: para comprobar los criterios de la definición de terminado
+- `/pair-capability-analyze-debt`: para analizar la deuda técnica e informar sobre ella
+- `/pair-capability-record-decision`: si hay que registrar una decisión
+
+Así se relacionan las familias: las habilidades de proceso integran habilidades de capacidad, los pasos de los flujos de trabajo ejecutan habilidades de proceso y `/pair-assistant` delega en las habilidades del proyecto.
+
+Esta composición permite crear procesos complejos a partir de elementos simples y probados. Cada habilidad de capacidad funciona igual tanto si se invoca directamente como si se integra en una habilidad de proceso.
+
+## Proveedores de capacidades [#capability-providers]
+
+Al llegar a cada **punto de extensión** (por ejemplo, `review.assess-coupling`), la habilidad de proceso invoca a un proveedor. Por defecto, usa la habilidad de capacidad integrada, pero puedes vincular a ese punto cualquier habilidad o adaptador instalado. El orden de prioridad es el siguiente: un argumento de la invocación, un mapa de proveedores con nombre, `.pair/adoption/tech/capability-bindings.json` y el proveedor integrado. pair valida al proveedor instalado antes de la llamada y su resultado después. El resultado solo aporta información al proceso, que conserva el control de las aprobaciones y las verificaciones. Consulta la configuración en [Personalizar la base de conocimientos](/docs/guides/customize-for-your-team) y las claves en [Configuración de adopción](/docs/reference/adoption-settings#capability-providers).
+
+## Punto de entrada para el siguiente paso [#the-next-entry-point]
+
+Al inicio de cualquier sesión, `/pair-next` lee los archivos de adopción del proyecto y el estado de la herramienta de gestión de proyectos para recomendar la acción más pertinente. Te indica qué habilidad invocar según la etapa del ciclo de vida en que se encuentre el proyecto.
+
+## Distribución [#distribution]
+
+Las habilidades se almacenan en `.skills/` dentro de la base de conocimientos y se distribuyen a los directorios de las herramientas de IA:
+
+```text
+.claude/skills/pair-process-implement/SKILL.md    # Claude Code (canonical)
+.github/skills/pair-process-implement/SKILL.md    # GitHub Copilot (symlink)
+.cursor/skills/pair-process-implement/SKILL.md    # Cursor (symlink)
+```
+
+La copia canónica se guarda en `.claude/skills/`. Los destinos secundarios reciben enlaces simbólicos para que todas las herramientas de IA compartan las mismas definiciones de habilidades. La convención de nombres convierte la jerarquía de directorios en un nombre con prefijo: `process/implement` pasa a ser `pair-process-implement`.
+
+**Qué se distribuye y dónde.** `pair-cli install` y `update` escriben las habilidades de proceso, de capacidad y de flujo de trabajo en `.claude/skills/`. El [complemento del marketplace](/docs/reference/pair-assistant#what-the-plugin-installs) solo incluye `/pair-assistant`.
+
+**Siguiente:** [Archivos de adopción](/docs/concepts/adoption-files), las decisiones que toda habilidad lee primero.

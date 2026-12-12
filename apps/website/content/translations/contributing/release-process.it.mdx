@@ -1,0 +1,141 @@
+---
+title: Processo di rilascio
+description: Come funzionano i rilasci di pair, i changeset per ogni PR, l’avvio sui diversi canali e la pubblicazione degli artefatti.
+---
+
+I rilasci si avviano tramite GitHub Actions e [Changesets](https://github.com/changesets/changesets). Questa guida spiega come creare una release e cosa avviene dietro le quinte.
+
+## Panoramica [#overview]
+
+I rilasci **si avviano su richiesta, mai in seguito a un merge**. Ogni rilascio richiede due esecuzioni:
+
+1. **Prima esecuzione, `version.yml`**: il responsabile della manutenzione esegue `pnpm release <channel>`. Il workflow convalida i dati, assegna la versione e crea il tag.
+2. **Seconda esecuzione, `release.yml`**: esegue la build dal tag, pubblica gli artefatti e completa la pulizia.
+
+![Canali di rilascio pre, rc, final e rimozione delle versioni preliminari precedenti](/diagrams/release-channels.svg)
+
+*Figura: tutti i canali portano alla stessa release finale. Cambia il numero di versioni preliminari rimosse lungo il percorso.*
+
+**Esegui la build una volta sola, verifica e pubblica.** Changesets gestisce le versioni, la CI genera gli artefatti dal tag e GitHub Releases li distribuisce.
+
+## Ogni PR include un changeset [#every-pr-carries-a-changeset]
+
+`.changeset/<story-id>.md` riprende la descrizione della PR e indica l’incremento di versione. La CI respinge le PR prive di changeset, salvo quelle con l’etichetta `no-changeset`. Prima della versione 1.0, una modifica incompatibile con le versioni precedenti comporta un incremento `minor`.
+
+Se la modifica rende incompatibile la struttura di `.pair/adoption/` o `.pair/knowledge/`, prima del merge aggiungi una pagina di migrazione in [Migrazioni](/docs/migrations). Vedi [Scrivere pagine di migrazione](/docs/contributing/writing-migration-pages).
+
+## Creare una release [#creating-a-release]
+
+```bash
+pnpm release <pre|rc|final> [--version X.Y.Z] [--dry-run]
+```
+
+Il comando stampa il piano (versione, tag, pulizia) e avvia `version.yml`. La CI ripete la convalida con lo stesso modulo di gestione dello stato. Si può solo avanzare tra i canali (`pre` → `rc` → `final`, vedi il [diagramma dei canali](#overview)) ed è possibile saltarne alcuni. Per riutilizzare lo stesso canale servono nuovi commit su `main`. I duplicati vengono rifiutati.
+
+| Canale | Registro | Release su GitHub | Sito web |
+|---------|----------|----------------|---------|
+| `pre` / `rc` (`X.Y.Z-pre.N`) | GitHub Packages, solo tag (`main` invariato) | prerelease | nessun deploy |
+| `final` | npmjs.org, commit della versione + CHANGELOG su `main` | latest | deploy eseguito |
+
+Dopo la pubblicazione riuscita, viene eliminata la precedente versione pre/rc dello stesso canale. Con `final` (o al cambio della versione di base) vengono eliminate tutte le pre/rc di quella base, inclusi release, file allegati, tag e versione del pacchetto.
+
+Per installare una versione preliminare, usa un token con `read:packages` ed esegui `npm config set @foomakers:registry https://npm.pkg.github.com`.
+
+## Checklist di rilascio per il manifest del marketplace delle skill [#release-checklist-skill-marketplace-manifest]
+
+Il [canale del marketplace](/docs/integrations/claude-code#install-channels) si basa su due file gestiti a mano: `.claude-plugin/marketplace.json` nella radice del repository e `.claude-plugin/plugin.json` nella radice del plugin a cui punta il primo file (`packages/knowledge-hub/dataset/plugin`). Per scelta, **non vengono generati automaticamente**. Il plugin distribuisce solo i contenuti di inizializzazione, quindi l’aggiunta di una skill al catalogo distribuito non modifica più questi file:
+
+- In `plugin.json`, `skills` elenca una voce `./skills/<name>` per ogni directory in `skills/` nella radice del plugin, senza voci obsolete.
+- Il campo `source` della voce del marketplace continua a puntare alla radice del plugin. Se puntasse a `./`, verrebbe di nuovo distribuito l’intero repository, inclusa la directory `.pair/adoption/` di pair nella cache dei plugin di ogni utente.
+- `claude plugin validate .` termina con successo. L’avviso "no version specified" è previsto: il manifest non fissa una versione, così `/plugin update` recupera sempre il catalogo corrente. Non eseguire mai questa verifica con `--strict`: il flag trasforma l’avviso previsto in un errore bloccante e l’assenza di una versione fissa è intenzionale.
+- Solo skill in tutti e tre i punti modificati a mano. `plugin.json` contiene esclusivamente i metadati e `skills`. La voce del marketplace contiene i metadati e `source`/`category`/`tags`/`strict`, **senza `skills`** (a livello di voce, `skills` sostituisce senza preavviso l’intero catalogo del plugin). Il primo livello di `marketplace.json` contiene i metadati del marketplace e `owner`/`plugins`, mai `forceRemoveDeletedPlugins`, `allowCrossMarketplaceDependenciesOn` o `metadata.pluginRoot`.
+- Nella **radice del plugin** non devono esserci directory con il nome di una chiave di componente del manifest (`agents/`, `commands/`, `hooks/`, `monitors/`, …) né un file `.mcp.json`. L’unica eccezione è `skills/`: in quella radice costituisce il contenuto dichiarato, così il rilevamento automatico e il manifest coincidono senza entrare in conflitto. La radice del repository non fa più parte del contenuto da distribuire come tale.
+
+La verifica del catalogo in `packages/knowledge-hub/src/tools/claude-plugin-manifest.test.ts` (eseguita da `pnpm test`) fallisce quando il manifest non corrisponde ai contenuti di inizializzazione (`packages/knowledge-hub/dataset/plugin/skills/`) e indica esattamente quale voce aggiungere o rimuovere. In questo modo eventuali aggiornamenti dimenticati vengono individuati prima del rilascio.
+
+La stessa verifica applica la regola «solo skill» tramite un **elenco di chiavi consentite** per ciascun punto (quindi blocca anche `settings`, `dependencies`, `monitors`, `commands` e qualsiasi chiave introdotta da future revisioni dello schema). Verifica inoltre il contenuto della radice usando un elenco di percorsi *ricavato* dalle chiavi dei componenti dello schema, così le parti della regola relative al manifest e ai contenuti distribuiti restano sempre allineate.
+
+Entrambi i punti della checklist sono coperti da verifiche automatiche.
+
+## Workflow [#workflows]
+
+| Workflow | File | Attivazione | Scopo |
+|----------|------|---------|---------|
+| Version | `version.yml` | Su richiesta (`channel`, `version`) | Convalidare, assegnare la versione, creare il tag e avviare il rilascio |
+| Release | `release.yml` | Su richiesta (tag) | Eseguire la build dal tag, pubblicare e completare la pulizia |
+| Deploy Website (production) | `deploy-website.yml` | Su richiesta | Pubblicare le modifiche al sito senza una release |
+
+### Deploy del sito senza una release [#deploying-the-website-without-a-release]
+
+Per pubblicare le modifiche al sito senza creare una release, esegui `gh workflow run deploy-website.yml` (workflow `Deploy Website (production)`). Il workflow esegue il deploy solo da `main`, rifiuta qualsiasi altro riferimento e non crea tag, release o pacchetti.
+
+## Artefatti di rilascio [#release-artifacts]
+
+### CLI [#cli]
+
+| Artefatto | Descrizione |
+|----------|-------------|
+| `pair-cli-manual-{version}.zip` | Bundle autonomo della CLI (ncc, senza node_modules) |
+| `pair-cli-manual-{version}.zip.sha256` | Checksum SHA256 |
+| `pair-cli-{version}.tgz` | Pacchetto npm per npmjs.org |
+| `pair-cli-{version}.tgz.sha256` | Checksum del TGZ |
+
+### Knowledge Base [#knowledge-base]
+
+| Artefatto | Descrizione |
+|----------|-------------|
+| `knowledge-base-{version}.zip` | Dataset della KB con manifest |
+| `knowledge-base-{version}.zip.sha256` | Checksum SHA256 |
+
+Al primo avvio, la CLI scarica automaticamente la KB da GitHub Releases e la memorizza nella cache in `~/.pair/kb/{version}/`.
+
+## Avvio manuale [#manual-dispatch]
+
+Puoi avviare manualmente i workflow:
+
+```bash
+gh workflow run version.yml --ref main -f channel=final
+```
+
+## Convalida dopo il rilascio [#post-release-validation]
+
+Dopo la pubblicazione di una release, esegui la suite di test manuali per convalidare tutti gli artefatti:
+
+```text
+/pair-capability-execute-manual-tests
+```
+
+Il comando esegue i casi di test in `qa/release-validation/` sulla release pubblicata, sul sito, sui binari della CLI, sul dataset della KB e sui pacchetti del registro. Il report viene scritto in `.tmp/manual-test-reports/`.
+
+Se non esiste ancora una suite di test, creane prima una:
+
+```text
+/pair-capability-design-manual-tests
+```
+
+Per la procedura completa consulta il [tutorial sui test di rilascio](/docs/tutorials/release-testing).
+
+## Punti di controllo per la convalida delle release [#release-validation-checkpoints]
+
+I percorsi critici specifici di Pair si trovano in [`qa/release-validation/`](https://github.com/foomakers/pair/blob/main/qa/release-validation/README.md). Il README contiene le regole per ciascun canale (`$CHANNEL`).
+
+- **CP1**: pagina di ingresso del sito, navigazione principale, layout responsive, meta tag.
+- **CP2**: artefatti della CLI, download di ZIP e TGZ, checksum, `--version`, `--help`.
+- **CP3**: `install` e `update`, idempotenza, salvataggio della scelta di mantenere i file.
+- **CP4**: ZIP del dataset della KB, manifest, verify, info.
+- **CP5**: risposta 200 per ogni pagina della documentazione, coerenza delle versioni, link interni.
+- **CP6**: ricerca Orama, barra laterale, precedente/successivo, `llms.txt`, privacy.
+- **CP7**: visibilità su npmjs.org e installazione dal registro pubblico.
+- **CP8**: strutture di `pair-cli package`, metadati, convalida.
+- **CP9**: misurazione del tempo necessario per seguire la guida rapida (`$mode: quick` in meno di 10 minuti).
+- **CP10**: pair da Claude Code Web (verifica manuale nella sessione web).
+- **CP11**: pipeline di rilascio, simulazione, rifiuto dei duplicati, workflow avviabili solo su richiesta, pulizia (sola ispezione).
+- **CP12**: marketplace di Claude Code, aggiunta, installazione di `pair@pair`, `/pair-assistant` (verifica manuale in Claude Code).
+
+## Rollback [#rollback]
+
+Se devi annullare una release:
+
+1. Elimina la release e il tag dall’interfaccia di GitHub.
+2. Annulla il commit della versione finale su `main`.
+3. Aggiungi un changeset con la correzione e avvia un nuovo rilascio.

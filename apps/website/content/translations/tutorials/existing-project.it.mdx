@@ -1,0 +1,250 @@
+---
+title: Adottare pair in un progetto esistente
+description: Aggiungi pair a un progetto con codice esistente, ricava il PRD e i file di adozione dalla base di codice tramite reverse engineering, quindi perfezionali con l'assistenza dell'IA.
+---
+
+Una guida passo passo per gli sviluppatori che vogliono aggiungere pair a un progetto che dispone già di codice, dipendenze, CI/CD e convenzioni. Invece di partire da zero, l'IA analizza la base di codice e propone dei file di adozione che puoi esaminare e perfezionare. Il tutto in circa 30 minuti.
+
+## Prerequisiti [#prerequisites]
+
+Prima di iniziare, assicurati di avere:
+
+- Un **progetto esistente** con codice, un file `package.json` (o equivalente) e una cronologia Git
+- **Node.js** v18 o successiva
+- **pair-cli** installato ([opzioni di installazione](/docs/tutorials/first-project#1-install-pair-cli))
+- Un **terminale** aperto nella directory principale del progetto
+- Un **assistente IA per la programmazione** che supporti Agent Skills, come [Claude Code](https://claude.ai/), [GitHub Copilot](https://github.com/features/copilot), [Cursor](https://cursor.sh/) o simili
+
+## Cosa realizzerai [#what-youll-build]
+
+Al termine di questo tutorial avrai:
+
+- Una directory `.pair/` con la Knowledge Base completa
+- Un PRD ricavato dalla base di codice tramite reverse engineering e perfezionato con il tuo contributo
+- File di adozione (architettura, stack tecnologico, modalità di lavoro) che rispecchiano lo stato effettivo del progetto
+- Un progetto pronto per utilizzare tutte le skill di pair per la pianificazione, l'implementazione e la revisione
+
+## Tempo stimato [#estimated-time]
+
+~30 minuti.
+
+## Istruzioni passo passo [#step-by-step-instructions]
+
+<Callout type="info">
+  **In qualsiasi passaggio**, puoi eseguire `/pair-next` al posto di una skill specifica. pair legge lo stato del progetto e suggerisce l'azione più adatta, così non devi ricordare quale skill eseguire dopo.
+</Callout>
+
+### 1. Installa la Knowledge Base [#1-install-the-knowledge-base]
+
+Dalla directory principale del progetto:
+
+```bash
+pair-cli install
+```
+
+L'installazione si interrompe se una destinazione esiste già (`AGENTS.md`, `CLAUDE.md`, `.claude/skills`, `.pair/knowledge`). Il comando termina con codice 1 e il messaggio `Target '<path>' already exists`, senza scrivere nulla. Decidi prima come gestire ciascun file seguendo la procedura [Adottare pair in un repository esistente](/docs/guides/adopt-existing-repo). Puoi conservare il tuo `AGENTS.md` con `--skip-registries agents` (opzione salvata in `pair.config.json` e rispettata a ogni aggiornamento) oppure spostarlo altrove e lasciare che pair scriva il proprio. **Con `/pair-assistant` (facoltativo, Claude Code):** per ogni file ti chiede se vuoi conservarlo o sovrascriverlo ed esegue il comando appropriato dopo la tua conferma.
+
+Scegli quindi tra **solo installazione** e **installazione e adozione del progetto**. L'adozione corrisponde ai passaggi da 3 a 7 riportati di seguito.
+
+### 2. Avvia l'assistente IA [#2-start-your-ai-assistant]
+
+Apri il progetto nell'assistente IA per la programmazione. Se usi Claude Code:
+
+```bash
+claude
+```
+
+L'assistente rileva `.pair/` e carica la Knowledge Base.
+
+### 3. Ricava il contesto del progetto tramite reverse engineering [#3-reverse-engineer-the-project-context]
+
+Questo è il passaggio fondamentale. Incolla il prompt seguente nell'assistente IA, che analizzerà la base di codice e produrrà una **bozza** di tutti i file di adozione:
+
+```text
+Analyze this project's codebase and reverse-engineer the pair adoption files.
+
+Read the project structure, dependencies, configuration files, CI/CD pipelines,
+Git history, and code conventions. Then produce a structured analysis:
+
+## Phase 1: Codebase Analysis (do this silently)
+
+Examine:
+- package.json / requirements.txt / go.mod / Cargo.toml (dependencies, scripts)
+- Config files (tsconfig, eslint, prettier, .editorconfig, Dockerfile, etc.)
+- CI/CD (.github/workflows/, .gitlab-ci.yml, Jenkinsfile, etc.)
+- Git history (branching patterns, commit message conventions, recent activity)
+- Directory structure (architecture patterns, module organization)
+- Test setup (framework, coverage config, test file patterns)
+- README and existing documentation
+
+## Phase 2: Present findings (show me this)
+
+Present what you found in this format:
+
+### Product Context (for PRD)
+- What does this project do? (inferred from README, code, and structure)
+- Who are the users? (inferred from UI, API, docs)
+- What problem does it solve?
+- Current state: features, maturity, active areas of development
+
+### Architecture
+- Pattern: monolith / microservices / modular monolith / serverless
+- Key components and their relationships
+- Data storage and external services
+- API style (REST, GraphQL, gRPC, etc.)
+
+### Tech Stack
+- Language(s) and versions
+- Frameworks and libraries (with detected versions)
+- Testing framework and tools
+- Build tools and bundlers
+- CI/CD pipeline
+
+### Way of Working
+- Branching strategy (inferred from Git history)
+- Commit message convention (inferred from recent commits)
+- Code review process (inferred from PR templates, branch protection)
+- Quality gates (linting, testing, type checking commands)
+- Methodology clues (issue templates, project boards, sprint patterns)
+
+## Phase 3: Ask me to confirm
+
+After presenting findings, ask me:
+1. Is the product description accurate? What would you change?
+2. Are there architectural decisions not visible in the code?
+3. Any tech stack choices that are planned but not yet in the code?
+4. Does the way-of-working analysis match how your team actually works?
+
+Wait for my answers before generating any files.
+```
+
+L'IA leggerà l'intero progetto e presenterà un'analisi strutturata. **Esaminala con attenzione**. L'IA è in grado di individuare ciò che è presente nel codice, ma non può conoscere le tue intenzioni, le modifiche pianificate o gli accordi del team che non sono stati documentati.
+
+### 4. Perfeziona e correggi l'analisi [#4-refine-and-correct-the-analysis]
+
+L'IA ti chiederà di confermare o correggere i risultati dell'analisi. È il momento di:
+
+- **Correggere le ipotesi**: «Stiamo migrando da Express a Fastify» oppure «L'obiettivo di copertura dei test è l'80%, non il valore misurato attualmente»
+- **Aggiungere il contesto mancante**: «Usiamo anche Redis per la cache, ma si trova in un repository separato» oppure «La nostra API è pubblica e richiede una documentazione OpenAPI»
+- **Chiarire le intenzioni**: «Abbiamo in programma di aggiungere GraphQL, ma non è ancora presente nel codice» oppure «Il prossimo trimestre suddivideremo il monolite in servizi»
+- **Specificare le pratiche del team**: «Usiamo Kanban, non Scrum» oppure «Le PR richiedono 2 approvazioni»
+
+Prenditi il tempo necessario. Queste risposte influenzeranno tutte le sessioni future con l'IA.
+
+### 5. Genera il PRD [#5-generate-the-prd]
+
+Una volta confermata l'analisi, esegui la skill per il PRD (è ciò che suggerirebbe `/pair-next`):
+
+```text
+/pair-process-specify-prd
+```
+
+La skill usa come contesto l'analisi dei passaggi 3 e 4. Invece di chiederti tutto da zero, **precompila** le informazioni già note all'IA e ti pone domande solo sugli aspetti mancanti, sulla visione del prodotto, sulle metriche di successo, sui limiti dell'ambito e sui vincoli che non emergono dal codice.
+
+Esamina il PRD generato in `.pair/adoption/product/PRD.md`. Modifica tutto ciò che non rispecchia la realtà del prodotto.
+
+### 6. Esegui il bootstrap dei file di adozione [#6-bootstrap-the-adoption-files]
+
+Ora esegui il bootstrap (`/pair-next` sa che il PRD è completo e suggerisce questa azione):
+
+```text
+/pair-process-bootstrap
+```
+
+**Nell'assistente:** esegui il comando precedente. **Con `/pair-assistant` (facoltativo, Claude Code):** chiedigli di adottare il progetto. Passerà il controllo a `/pair-process-bootstrap` insieme alle informazioni raccolte ([come formulare la richiesta](/docs/reference/pair-assistant#how-to-ask)).
+
+Il bootstrap legge l'analisi dei passaggi 3 e 4 e il PRD del passaggio 5. Per ogni area di adozione, **propone decisioni in base a quanto rilevato** e ti chiede conferma:
+
+- **Architettura**: «Ho rilevato un monolite modulare con Express. Confermi?» → genera `.pair/adoption/tech/architecture.md`
+- **Stack tecnologico**: «Ho trovato TypeScript 5.3, React 18, Vitest 1.x, pnpm. Vuoi aggiungere qualcosa?» → genera `.pair/adoption/tech/tech-stack.md`
+- **Modalità di lavoro**: «Vedo una pipeline CI con GitHub Actions, commit convenzionali e protezione del branch main. Puoi confermare la metodologia che usate?» → genera `.pair/adoption/tech/way-of-working.md`
+
+Ogni file documenta lo stato effettivo del progetto, anziché valori predefiniti generici.
+
+### 7. Esamina i file generati [#7-review-the-generated-files]
+
+Dopo il bootstrap, controlla tutti i file di adozione generati:
+
+```text
+.pair/adoption/
+├── product/
+│   └── PRD.md              ← your product context
+└── tech/
+    ├── architecture.md      ← architecture pattern
+    ├── tech-stack.md        ← languages, frameworks, versions
+    └── way-of-working.md   ← methodology, quality gates, PM tool
+```
+
+Apri ciascun file e verifica che rispecchi la realtà. Se qualcosa non torna, modificalo direttamente. I file sono tuoi e l'IA rispetterà tutto ciò che scrivi.
+
+<Callout type="info">
+  I file di adozione usano la formula dichiarativa `[tool] is adopted for [purpose]`. In questo modo l'IA riconosce che un'affermazione rappresenta una decisione e non un suggerimento. Assicurati che le tue modifiche seguano questa formula.
+</Callout>
+
+### 8. Esegui il commit della configurazione di pair [#8-commit-the-pair-setup]
+
+Aggiungi tutto all'area di staging ed esegui il commit:
+
+```bash
+git add .pair/ AGENTS.md .claude/ .github/ .cursor/
+git commit -m "chore: add pair KB + adoption files from existing codebase"
+git push
+```
+
+D'ora in poi, a ogni sessione l'assistente IA leggerà i file di adozione e produrrà codice coerente con il progetto reale. Non dovrai più spiegare ogni volta lo stack, le convenzioni o l'architettura.
+
+### 9. Prosegui con il flusso di lavoro di pair [#9-continue-with-the-pair-workflow]
+
+Esegui `/pair-next` per scoprire come procedere:
+
+```text
+/pair-next
+```
+
+pair legge il PRD e i file di adozione e suggerisce l'azione successiva. Ecco i passaggi successivi più comuni per un progetto esistente:
+
+- **Pianifica le iniziative**: se hai una roadmap da scomporre
+- **Crea le user story**: se sai già cosa sviluppare a breve
+- **Avvia l'implementazione**: se hai un'attività specifica pronta per essere eseguita
+
+Ora puoi usare l'intero flusso di lavoro del ciclo di vita dello sviluppo software (SDLC). Pianificazione, refinement, implementazione e revisione si basano tutti sul contesto effettivo del progetto.
+
+## E per i progetti che non usano JavaScript? [#what-about-non-javascript-projects]
+
+Il prompt per il reverse engineering funziona con qualsiasi linguaggio. L'IA legge tutti i file presenti nel progetto, come `requirements.txt` (Python), `go.mod` (Go), `Cargo.toml` (Rust), `pom.xml` (Java) e così via.
+
+Per installare pair-cli nei progetti che non usano JS, consulta l'[opzione di installazione C](/docs/tutorials/first-project#1-install-pair-cli) (download manuale).
+
+## Risoluzione dei problemi [#troubleshooting]
+
+<Callout type="warn">
+  **L'IA identifica erroneamente l'architettura**: succede spesso nei progetti che combinano più pattern. Correggi l'analisi al passaggio 4, specificando quale pattern si applica a ciascun componente.
+</Callout>
+
+<Callout type="warn">
+  **L'IA non rileva alcune dipendenze**: se dipendenze importanti si trovano in sottopacchetti, immagini Docker o servizi esterni, indicale esplicitamente al passaggio 4. L'IA può vedere solo ciò che si trova nel repository corrente.
+</Callout>
+
+<Callout type="warn">
+  **Il PRD sembra troppo generico**: il PRD ricavato tramite reverse engineering è un punto di partenza. Esegui di nuovo `/pair-process-specify-prd` per perfezionare sezioni specifiche. La skill è idempotente e aggiorna i contenuti esistenti senza perdere quanto è già presente.
+</Callout>
+
+<Callout type="warn">
+  **Le versioni dello stack tecnologico non sono aggiornate**: l'IA legge `package-lock.json` e gli altri file di lock per individuare le versioni effettivamente installate, che potrebbero però essere precedenti a quelle che intendi usare. Correggile al passaggio 4 oppure modifica direttamente `tech-stack.md`.
+</Callout>
+
+## Cosa hai imparato [#what-youve-learned]
+
+- **Il reverse engineering** ricava il contesto del progetto dal codice, dalla configurazione e dalla cronologia Git, senza partire da zero
+- **Approccio in due fasi**: l'IA propone → tu esamini → l'IA genera i file. Nessun commit viene eseguito senza la tua conferma
+- **Il PRD ricavato dal codice esistente** documenta ciò che hai già realizzato e la tua visione per il futuro del prodotto
+- **Il bootstrap precompila** i file di adozione in base ai pattern rilevati. Devi solo confermare o correggere, senza scrivere tutto da zero
+- **I file di adozione rispecchiano la realtà**: contengono lo stack, l'architettura e le convenzioni effettivamente in uso, anziché valori predefiniti generici
+- **`/pair-next` si adatta** ai progetti esistenti e suggerisce azioni in base a ciò che è già presente
+
+## Passaggi successivi [#next-steps]
+
+- **[Concetti](/docs/concepts)**: scopri come interagiscono la Knowledge Base, le skill e i file di adozione
+- **[Guide](/docs/guides)**: configura gli stati delle schede, i quality gate, i modelli e la Knowledge Base per il tuo team
+- **[Tutorial sul primo progetto](/docs/tutorials/first-project)**: stai avviando un nuovo progetto da zero? Segui invece questo tutorial
+- **[Tutorial sulla configurazione del team](/docs/tutorials/team-setup)**: vuoi iniziare a usare pair con il tuo team?

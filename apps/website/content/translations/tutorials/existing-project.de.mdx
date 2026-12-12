@@ -1,0 +1,250 @@
+---
+title: pair in einem bestehenden Projekt einführen
+description: Füge pair zu einem bestehenden Projekt hinzu, leite das PRD und die Adoptionsdateien per Reverse Engineering aus deiner Codebasis ab und verfeinere sie anschließend mit KI-Unterstützung.
+---
+
+Eine Schritt-für-Schritt-Anleitung für Entwickler, die pair in einem Projekt einführen möchten, in dem bereits Code, Abhängigkeiten, CI/CD und Konventionen vorhanden sind. Statt bei null anzufangen, lässt du die KI deine Codebasis analysieren und Adoptionsdateien vorschlagen, die du anschließend prüfst und verfeinerst. Das dauert etwa 30 Minuten.
+
+## Voraussetzungen [#prerequisites]
+
+Stelle vor dem Start sicher, dass du Folgendes hast:
+
+- Ein **bestehendes Projekt** mit Code, einer `package.json` (oder einer vergleichbaren Datei) und einem Git-Verlauf
+- **Node.js** v18 oder höher
+- **pair-cli** installiert ([Installationsoptionen](/docs/tutorials/first-project#1-install-pair-cli))
+- Ein **Terminal** im Stammverzeichnis deines Projekts
+- Einen **KI-Coding-Assistenten**, der Agent Skills unterstützt, etwa [Claude Code](https://claude.ai/), [GitHub Copilot](https://github.com/features/copilot), [Cursor](https://cursor.sh/) oder einen vergleichbaren Assistenten
+
+## Was du erstellen wirst [#what-youll-build]
+
+Am Ende dieses Tutorials hast du:
+
+- Ein Verzeichnis `.pair/` mit der vollständigen Wissensbasis
+- Ein per Reverse Engineering aus deiner Codebasis abgeleitetes und mit deinen Angaben verfeinertes PRD
+- Adoptionsdateien (Architektur, Tech-Stack, Arbeitsweise), die dem tatsächlichen Stand deines Projekts entsprechen
+- Ein Projekt, in dem du alle Skills von pair für Planung, Implementierung und Review nutzen kannst
+
+## Geschätzter Zeitaufwand [#estimated-time]
+
+Ca. 30 Minuten.
+
+## Schritt-für-Schritt-Anleitung [#step-by-step-instructions]
+
+<Callout type="info">
+  **Bei jedem Schritt** kannst du statt eines bestimmten Skills `/pair-next` ausführen. pair liest den aktuellen Projektstand und schlägt die passende Aktion vor. So musst du dir nie merken, welcher Skill als Nächstes dran ist.
+</Callout>
+
+### 1. Wissensbasis installieren [#1-install-the-knowledge-base]
+
+Führe im Stammverzeichnis deines Projekts Folgendes aus:
+
+```bash
+pair-cli install
+```
+
+Wenn ein Ziel bereits existiert (`AGENTS.md`, `CLAUDE.md`, `.claude/skills`, `.pair/knowledge`), bricht die Installation mit dem Exit-Code 1 und der Meldung `Target '<path>' already exists` ab. Es wird nichts geschrieben. Entscheide zunächst anhand der Anleitung [pair in einem bestehenden Repository einführen](/docs/guides/adopt-existing-repo) für jede Datei, wie du vorgehen möchtest. Behalte deine eigene `AGENTS.md` mit `--skip-registries agents` (wird in `pair.config.json` gespeichert und bei jedem Update berücksichtigt) oder verschiebe sie an einen anderen Ort und lass pair eine eigene Datei schreiben. **Mit `/pair-assistant` (optional, Claude Code):** Der Assistent fragt dich für jede Datei, ob du sie behalten oder überschreiben möchtest, und führt nach deiner Zustimmung den passenden Befehl aus.
+
+Wähle anschließend zwischen **nur installieren** und **installieren und das Projekt für pair einrichten**. Die Einrichtung erfolgt in den Schritten 3 bis 7 unten.
+
+### 2. KI-Assistenten starten [#2-start-your-ai-assistant]
+
+Öffne das Projekt in deinem KI-Coding-Assistenten. Wenn du Claude Code verwendest:
+
+```bash
+claude
+```
+
+Der Assistent erkennt `.pair/` und lädt die Wissensbasis.
+
+### 3. Projektkontext per Reverse Engineering ermitteln [#3-reverse-engineer-the-project-context]
+
+Das ist der entscheidende Schritt. Füge den folgenden Prompt in deinen KI-Assistenten ein. Er analysiert deine Codebasis und erstellt einen **Entwurf** aller Adoptionsdateien:
+
+```text
+Analyze this project's codebase and reverse-engineer the pair adoption files.
+
+Read the project structure, dependencies, configuration files, CI/CD pipelines,
+Git history, and code conventions. Then produce a structured analysis:
+
+## Phase 1: Codebase Analysis (do this silently)
+
+Examine:
+- package.json / requirements.txt / go.mod / Cargo.toml (dependencies, scripts)
+- Config files (tsconfig, eslint, prettier, .editorconfig, Dockerfile, etc.)
+- CI/CD (.github/workflows/, .gitlab-ci.yml, Jenkinsfile, etc.)
+- Git history (branching patterns, commit message conventions, recent activity)
+- Directory structure (architecture patterns, module organization)
+- Test setup (framework, coverage config, test file patterns)
+- README and existing documentation
+
+## Phase 2: Present findings (show me this)
+
+Present what you found in this format:
+
+### Product Context (for PRD)
+- What does this project do? (inferred from README, code, and structure)
+- Who are the users? (inferred from UI, API, docs)
+- What problem does it solve?
+- Current state: features, maturity, active areas of development
+
+### Architecture
+- Pattern: monolith / microservices / modular monolith / serverless
+- Key components and their relationships
+- Data storage and external services
+- API style (REST, GraphQL, gRPC, etc.)
+
+### Tech Stack
+- Language(s) and versions
+- Frameworks and libraries (with detected versions)
+- Testing framework and tools
+- Build tools and bundlers
+- CI/CD pipeline
+
+### Way of Working
+- Branching strategy (inferred from Git history)
+- Commit message convention (inferred from recent commits)
+- Code review process (inferred from PR templates, branch protection)
+- Quality gates (linting, testing, type checking commands)
+- Methodology clues (issue templates, project boards, sprint patterns)
+
+## Phase 3: Ask me to confirm
+
+After presenting findings, ask me:
+1. Is the product description accurate? What would you change?
+2. Are there architectural decisions not visible in the code?
+3. Any tech stack choices that are planned but not yet in the code?
+4. Does the way-of-working analysis match how your team actually works?
+
+Wait for my answers before generating any files.
+```
+
+Die KI liest dein gesamtes Projekt und präsentiert eine strukturierte Analyse. **Prüfe sie sorgfältig**. Die KI erkennt gut, was im Code steht, kann aber deine Absichten, geplante Änderungen oder undokumentierte Teamvereinbarungen nicht kennen.
+
+### 4. Analyse verfeinern und korrigieren [#4-refine-and-correct-the-analysis]
+
+Die KI bittet dich, ihre Ergebnisse zu bestätigen oder zu korrigieren. Jetzt kannst du:
+
+- **Annahmen korrigieren**: „Wir migrieren von Express zu Fastify“ oder „Unser Ziel für die Testabdeckung liegt bei 80 % und weicht vom aktuell gemessenen Wert ab“
+- **Fehlenden Kontext ergänzen**: „Wir verwenden auch Redis für das Caching, aber das liegt in einem separaten Repository“ oder „Unsere API ist öffentlich und benötigt eine OpenAPI-Dokumentation“
+- **Absichten klarstellen**: „Wir planen, GraphQL hinzuzufügen, aber im Code ist es noch nicht enthalten“ oder „Der Monolith wird im nächsten Quartal in einzelne Dienste aufgeteilt“
+- **Teampraktiken angeben**: „Wir verwenden Kanban statt Scrum“ oder „PRs erfordern 2 Freigaben“
+
+Nimm dir dafür Zeit. Diese Antworten prägen jede zukünftige KI-Sitzung.
+
+### 5. PRD generieren [#5-generate-the-prd]
+
+Sobald die Analyse bestätigt ist, führe den PRD-Skill aus (`/pair-next` würde dir diesen Schritt vorschlagen):
+
+```text
+/pair-process-specify-prd
+```
+
+Der Skill verwendet die Analyse aus den Schritten 3 und 4 als Kontext. Statt dich alles von Grund auf zu fragen, **füllt er bereits bekannte Angaben vorab aus** und fragt nur nach Lücken, der Produktvision, Erfolgskennzahlen, den Grenzen des Projektumfangs und Rahmenbedingungen, die aus dem Code nicht ersichtlich sind.
+
+Prüfe das generierte PRD in `.pair/adoption/product/PRD.md`. Ändere alles, was den tatsächlichen Gegebenheiten deines Produkts nicht entspricht.
+
+### 6. Adoptionsdateien per Bootstrap erstellen [#6-bootstrap-the-adoption-files]
+
+Führe jetzt den Bootstrap aus (`/pair-next` erkennt, dass das PRD fertig ist, und schlägt diesen Schritt vor):
+
+```text
+/pair-process-bootstrap
+```
+
+**In deinem Assistenten:** Verwende den obigen Befehl. **Mit `/pair-assistant` (optional, Claude Code):** Bitte den Assistenten, das Projekt für pair einzurichten. Er übergibt die Aufgabe zusammen mit seinen Erkenntnissen an `/pair-process-bootstrap` ([so formulierst du die Anfrage](/docs/reference/pair-assistant#how-to-ask)).
+
+Der Bootstrap liest die Analyse aus den Schritten 3 und 4 sowie das PRD aus Schritt 5. Für jeden Adoptionsbereich **schlägt er auf Grundlage seiner Erkenntnisse Entscheidungen vor** und bittet dich um Bestätigung:
+
+- **Architektur**: „Ich habe einen modularen Monolithen mit Express erkannt. Bestätigst du das?“ → generiert `.pair/adoption/tech/architecture.md`
+- **Tech-Stack**: „Ich habe TypeScript 5.3, React 18, Vitest 1.x und pnpm gefunden. Möchtest du etwas ergänzen?“ → generiert `.pair/adoption/tech/tech-stack.md`
+- **Arbeitsweise**: „Ich sehe CI mit GitHub Actions, Conventional Commits und einen geschützten Hauptbranch. Kannst du eure Methodik bestätigen?“ → generiert `.pair/adoption/tech/way-of-working.md`
+
+Jede Datei hält den tatsächlichen Stand deines Projekts fest und verzichtet auf pauschale Standardvorgaben.
+
+### 7. Generierte Dateien prüfen [#7-review-the-generated-files]
+
+Prüfe nach dem Bootstrap alle generierten Adoptionsdateien:
+
+```text
+.pair/adoption/
+├── product/
+│   └── PRD.md              ← your product context
+└── tech/
+    ├── architecture.md      ← architecture pattern
+    ├── tech-stack.md        ← languages, frameworks, versions
+    └── way-of-working.md   ← methodology, quality gates, PM tool
+```
+
+Öffne jede Datei und prüfe, ob sie den tatsächlichen Gegebenheiten entspricht. Falls etwas nicht stimmt, bearbeite die Datei direkt. Es sind deine Dateien, und die KI berücksichtigt alles, was du darin festhältst.
+
+<Callout type="info">
+  Adoptionsdateien verwenden das Deklarationsmuster `[tool] is adopted for [purpose]`. So erkennt die KI, dass eine Aussage eine Entscheidung und kein Vorschlag ist. Achte darauf, dass deine Änderungen diesem Muster folgen.
+</Callout>
+
+### 8. pair-Einrichtung committen [#8-commit-the-pair-setup]
+
+Füge alles zur Staging-Area hinzu und erstelle einen Commit:
+
+```bash
+git add .pair/ AGENTS.md .claude/ .github/ .cursor/
+git commit -m "chore: add pair KB + adoption files from existing codebase"
+git push
+```
+
+Von nun an liest der KI-Assistent in jeder Sitzung deine Adoptionsdateien und erzeugt Code, der zu deinem Projekt passt. Du musst deinen Stack, deine Konventionen und deine Architektur nicht mehr jedes Mal erklären.
+
+### 9. Mit dem pair-Workflow fortfahren [#9-continue-with-the-pair-workflow]
+
+Führe `/pair-next` aus, um zu erfahren, was als Nächstes ansteht:
+
+```text
+/pair-next
+```
+
+pair liest dein PRD und deine Adoptionsdateien und schlägt die nächste Aktion vor. Typische nächste Schritte für ein bestehendes Projekt sind:
+
+- **Initiativen planen**: wenn du eine Roadmap in kleinere Einheiten aufteilen möchtest
+- **Storys erstellen**: wenn du bereits weißt, was du als Nächstes entwickeln möchtest
+- **Implementieren**: wenn eine konkrete Aufgabe zur Bearbeitung bereitsteht
+
+Jetzt steht dir der vollständige SDLC-Workflow mit Planung, Refinement, Implementierung und Review zur Verfügung. Alle Schritte basieren auf dem tatsächlichen Kontext deines Projekts.
+
+## Was ist mit Projekten ohne JavaScript? [#what-about-non-javascript-projects]
+
+Der Reverse-Engineering-Prompt funktioniert mit jeder Programmiersprache. Die KI liest die in deinem Projekt vorhandenen Dateien, etwa `requirements.txt` (Python), `go.mod` (Go), `Cargo.toml` (Rust), `pom.xml` (Java) usw.
+
+Informationen zur Installation von pair-cli in Projekten ohne JavaScript findest du unter [Installationsoption C](/docs/tutorials/first-project#1-install-pair-cli) (manueller Download).
+
+## Fehlerbehebung [#troubleshooting]
+
+<Callout type="warn">
+  **Die KI erkennt die Architektur falsch**: Das kommt bei Projekten mit unterschiedlichen Architekturmustern häufig vor. Korrigiere die Analyse in Schritt 4 und gib genau an, welches Muster für welche Komponente gilt.
+</Callout>
+
+<Callout type="warn">
+  **Die KI übersieht Abhängigkeiten**: Wenn sich wichtige Abhängigkeiten in Unterpaketen, Docker-Images oder externen Diensten befinden, erwähne sie ausdrücklich in Schritt 4. Die KI sieht nur, was im aktuellen Repository enthalten ist.
+</Callout>
+
+<Callout type="warn">
+  **Das PRD wirkt zu allgemein**: Das per Reverse Engineering erstellte PRD ist ein Ausgangspunkt. Führe `/pair-process-specify-prd` erneut aus, um bestimmte Abschnitte zu verfeinern. Der Skill ist idempotent. Er aktualisiert vorhandene Inhalte, ohne dass bereits erfasste Informationen verloren gehen.
+</Callout>
+
+<Callout type="warn">
+  **Die Versionen im Tech-Stack sind veraltet**: Die KI liest `package-lock.json` bzw. andere Lockdateien, um die tatsächlich installierten Versionen zu ermitteln. Diese können jedoch hinter deinen Zielversionen zurückliegen. Korrigiere die Angaben in Schritt 4 oder bearbeite `tech-stack.md` direkt.
+</Callout>
+
+## Was du gelernt hast [#what-youve-learned]
+
+- **Reverse Engineering** erschließt den Projektkontext aus Code, Konfiguration und Git-Verlauf, sodass du ihn nicht von Grund auf erfassen musst
+- **Zweiphasiger Ansatz**: Die KI macht Vorschläge → du prüfst sie → die KI generiert Dateien. Ohne deine Bestätigung wird nichts committet
+- **Ein PRD aus bestehendem Code** hält fest, was du bereits entwickelt hast, und ergänzt deine Produktvision für die Zukunft
+- **Der Bootstrap füllt Adoptionsdateien vorab aus** und nutzt dafür erkannte Muster. Du bestätigst oder korrigierst die Angaben, ohne alles von Grund auf schreiben zu müssen
+- **Adoptionsdateien spiegeln die Realität wider**: deinen tatsächlichen Stack, deine Architektur und deine Konventionen statt allgemeiner Standardvorgaben
+- **`/pair-next` passt sich an bestehende Projekte an** und schlägt Aktionen auf Grundlage dessen vor, was bereits vorhanden ist
+
+## Nächste Schritte [#next-steps]
+
+- **[Konzepte](/docs/concepts)**: Erfahre, wie Wissensbasis, Skills und Adoptionsdateien zusammenwirken
+- **[Anleitungen](/docs/guides)**: Konfiguriere Kartenstatus, Quality Gates, Vorlagen und die Wissensbasis für dein Team
+- **[Tutorial „Dein erstes Projekt“](/docs/tutorials/first-project)**: Du beginnst ein neues Projekt bei null? Dann folge stattdessen diesem Tutorial
+- **[Tutorial zur Teameinrichtung](/docs/tutorials/team-setup)**: Bereit, pair gemeinsam mit deinem Team zu nutzen?

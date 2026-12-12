@@ -1,0 +1,140 @@
+---
+title: "Iterazione: storie e task"
+description: "Prepara il lavoro per gli sprint di sviluppo, scomponi le epic in storie, affina i criteri di accettazione e crea i task di implementazione."
+---
+
+L'iterazione si svolge per ogni epic. Parti da un'epic che descrive una funzionalità e la scomponi in elementi di lavoro pronti per lo sprint: user story con criteri di accettazione e task di implementazione.
+
+## Passaggio 5: Scomporre le user story [#step-5-break-down-user-stories]
+
+Suddividi un'epic in user story verticali, ciascuna delle quali offre valore end-to-end.
+
+| | |
+| --- | --- |
+| **Skill (consigliata)** | `/pair-process-plan-stories` |
+| **Guida pratica** | [07: Come scomporre le user story](/docs/reference/guidelines-catalog) |
+| **Input** | Issue dell'epic nel tuo strumento di gestione dei progetti |
+| **Output** | Issue nel tuo strumento di gestione dei progetti (tipo: story) validate secondo i criteri INVEST |
+
+L'IA applica il **vertical slicing**: ogni storia copre una piccola porzione di funzionalità che va dall'interfaccia utente al database, anziché un singolo livello orizzontale. Le storie vengono validate secondo il framework INVEST:
+
+- **I**ndependent (indipendente): può essere sviluppata senza attendere altre storie
+- **N**egotiable (negoziabile): i dettagli sono aperti alla discussione
+- **V**aluable (di valore): offre qualcosa di utile all'utente
+- **E**stimable (stimabile): è abbastanza circoscritta da consentire una stima attendibile
+- **S**mall (piccola): può essere completata in un singolo sprint
+- **T**estable (verificabile): ha criteri chiari per stabilire se supera o meno la verifica
+
+Ancora prima di valutare le storie candidate, l'IA legge le decisioni registrate nel progetto (ADR, registro delle decisioni) e la mappa dei contesti, limitandosi agli aspetti interessati dall'epic. Se una candidata contraddice una decisione in vigore, viene riformulata o scartata. Ogni decisione che ha influito sul contenuto della storia generata viene **citata** nella storia stessa (`(per ADR-013)`, `(per context-map: macrostate)`). Se una candidata rimette effettivamente in discussione una decisione, nella proposta viene contrassegnata con `Revisits <id>` per evitare che la contraddizione passi inosservata. Il progetto è nuovo e non ci sono ancora decisioni? La generazione funziona esattamente come prima, vedi [File di adozione](/docs/concepts/adoption-files).
+
+Prima della creazione, ogni storia viene confrontata con quelle già collegate all'epic e proposta come **EXTEND #ID** o **CREATE**, seguendo lo stesso schema usato per la scomposizione delle epic (vedi [Pianificazione strategica](/docs/process-lifecycle/phases/strategic-planning#triage-against-the-existing-backlog)). La validazione INVEST continua ad applicarsi a ogni candidata CREATE. Nel caso di EXTEND, i criteri INVEST vengono verificati di nuovo sull'ambito complessivo risultante dall'unione.
+
+## Passaggio 6: Affinare una user story [#step-6-refine-a-user-story]
+
+Trasforma una storia abbozzata in una specifica pronta per lo sviluppo.
+
+| | |
+| --- | --- |
+| **Skill (consigliata)** | `/pair-process-refine-story` |
+| **Guida pratica** | [08: Come affinare una user story](/docs/reference/guidelines-catalog) |
+| **Input** | Issue della storia (stato: Draft, che sulla board corrisponde alla colonna `Todo`) |
+| **Output** | Storia aggiornata con criteri di accettazione, analisi tecnica e stima delle dimensioni (stato: Ready) |
+
+L'affinamento si apre con una **verifica vincolante dell'allineamento nella fase 0**: l'IA esegue `/pair-capability-grill` per raggiungere una comprensione condivisa di obiettivo, criteri di accettazione, casi limite, dipendenze, progettazione e rischi, ponendo una domanda alla volta. Nessuna sezione relativa alla preparazione allo sviluppo viene redatta finché tu e l'IA non concordate esplicitamente. La verifica è bloccante: una storia su cui manca l'accordo non passa mai allo stato Ready.
+
+Durante l'affinamento, l'IA legge lo stesso contesto di adozione usato per la scomposizione delle storie. I criteri di accettazione e l'approccio tecnico seguono e citano le decisioni già registrate. Se un approccio rimette in discussione una decisione, viene contrassegnato con `Revisits <id>` perché tu possa accettarlo o rifiutarlo.
+
+L'affinamento aggiunge quindi alla storia i seguenti elementi:
+
+### Criteri di accettazione (Given-When-Then) [#acceptance-criteria-given-when-then]
+
+```text
+Given the user is on the login page
+When they enter valid credentials and click "Sign in"
+Then they are redirected to the dashboard
+And their session is active for 24 hours
+```
+
+Ogni criterio di accettazione (AC) è verificabile: o è soddisfatto o non lo è.
+
+### Analisi tecnica [#technical-analysis]
+
+- Approccio all'implementazione (file da creare/modificare)
+- Punti di integrazione (API, servizi, database)
+- Rischi tecnici e misure di mitigazione
+- Dipendenze da altre storie o da sistemi esterni
+
+### Stima delle dimensioni della storia [#story-sizing]
+
+Le dimensioni sono espresse in story point secondo il metodo di stima del team. L'IA propone una stima basata sulla complessità e il team la convalida.
+
+### Matrice di classificazione [#classification-matrix]
+
+L'affinamento anticipa anche la classificazione: `/pair-capability-classify` assegna un punteggio alla storia secondo il modello di qualità (dimensioni di rischio e costo, con il grado di accoppiamento ricavato dalla mappatura dei sottodomini e dei contesti pertinenti) e scrive la matrice nella sezione `## Classification` della storia. Il livello di rischio è così noto prima ancora di scrivere una riga di codice, senza dover attendere la revisione.
+
+**Cosa vedi nella scheda.** Una sezione `## Classification` che riporta subito il livello risultante, seguito da una riga per ogni dimensione con il relativo valore, la fonte e una breve nota. Le righe sono racchiuse in un elemento `<details>` inizialmente chiuso per mantenere leggibile la scheda. Se il progetto prevede la propagazione dei tag, sulla scheda compare anche il tag `risk:*`. Le dimensioni e i livelli sono definiti in [Controlli di qualità basati sui tag](/docs/concepts/tag-driven-gates) e nel [Modello di qualità](/docs/reference/quality-model).
+
+**Cosa ti viene chiesto di confermare.** La classificazione è una proposta: durante l'affinamento ti viene presentata la matrice e puoi accettarla o correggere una dimensione che conosci meglio (per esempio, se sai che una storia coinvolge effettivamente un servizio critico). Il livello viene ricavato dall'ambito dichiarato della storia (se la storia non indica alcun componente distribuibile, si usano i valori predefiniti del progetto). Un ambito poco preciso è quindi il motivo più comune per correggere il livello in questa fase anziché durante la revisione.
+
+In seguito, durante la revisione, la classificazione viene ricalcolata in base al diff effettivo. Questo aspetto è trattato in [Esecuzione](/docs/process-lifecycle/phases/execution#what-your-prs-tier-changes).
+
+## Passaggio 7: Creare i task [#step-7-create-tasks]
+
+Scomponi una storia affinata in task di implementazione concreti.
+
+| | |
+| --- | --- |
+| **Skill (consigliata)** | `/pair-process-plan-tasks` |
+| **Guida pratica** | [09: Come creare i task](/docs/reference/guidelines-catalog) |
+| **Input** | Storia con criteri di accettazione e analisi (stato: Ready una volta creati i task) |
+| **Output** | Sezione di scomposizione in task aggiunta in fondo al corpo della storia |
+
+I task vengono documentati **direttamente nel corpo della storia**, senza creare issue separate. Ogni task include:
+
+- Approccio all'implementazione e file su cui intervenire
+- Criteri di accettazione associati agli AC della storia di appartenenza
+- Grafo delle dipendenze che mostra l'ordine di esecuzione dei task
+- Approccio TDD (per i task di sviluppo)
+
+### Tipi di task [#task-types]
+
+| Tipo | Approccio | Esempio |
+| --- | --- | --- |
+| Sviluppo | TDD: scrivere il test → implementare → eseguire il refactoring | "Implementare l'endpoint API di accesso" |
+| Documentazione | Implementazione diretta | "Scrivere la documentazione delle API" |
+| Configurazione | Seguire le linee guida per l'infrastruttura | "Configurare la pipeline CI" |
+
+### Tabella di copertura degli AC [#ac-coverage-table]
+
+Ogni criterio di accettazione è associato ad almeno un task:
+
+```text
+| AC   | Tasks   |
+| AC-1 | T-1     |
+| AC-2 | T-2     |
+| AC-3 | T-2, T-3|
+```
+
+Nessun AC senza task, nessun task senza AC.
+
+## Cosa ottieni al termine dell'iterazione [#what-you-have-after-iteration]
+
+```text
+PM Tool:
+├── Epic 1: Authentication & Registration
+│   ├── Story: User can register with email (Ready, 3 pts)
+│   │   ├── T-1: Registration API endpoint
+│   │   ├── T-2: Registration form UI
+│   │   ├── T-3: Email verification flow
+│   │   └── T-4: E2E tests
+│   ├── Story: User can log in (Ready, 2 pts)
+│   │   ├── T-1: Login API endpoint
+│   │   ├── T-2: Login form UI
+│   │   └── T-3: Session management
+│   └── Story: User can reset password (Ready, 3 pts)
+│       └── ...
+```
+
+Ogni storia è pronta per lo sviluppo: ha AC chiari, un approccio tecnico, una stima delle dimensioni e i relativi task.
+
+**Passaggio successivo:** [Esecuzione](/docs/process-lifecycle/phases/execution), implementare le storie e revisionare il codice.

@@ -1,0 +1,50 @@
+---
+title: Ein benutzerdefiniertes PM-Tool hinzufügen
+description: Erfahre, wie du pair mit einem bisher nicht unterstützten PM-Tool oder Code-Host verwendest, welche Funktionen ein Adapter bereitstellen muss und welche Schritte erforderlich sind. Mit Minimalbeispiel.
+---
+
+pair enthält Adapter für [GitHub Projects](/docs/pm-tools/github-projects), [Linear](/docs/pm-tools/linear), [Azure DevOps](/docs/pm-tools/azure-devops) und das [Dateisystem](/docs/pm-tools/filesystem). Ein anderes Tool deklarierst du in deinen Adoptionsdateien. Um darauf [Workflows](/docs/process-lifecycle/shipped-workflows) auszuführen, fügst du eine Adapterdatei hinzu.
+
+## Was ein Adapter bereitstellen muss [#what-an-adapter-must-provide]
+
+- **Statuszuordnung**: Die Status deines Boards werden unter `## State Mapping` den fünf kanonischen Makrostatus zugeordnet ([Kanonische Status](/docs/concepts/canonical-states), [Adoptionseinstellungen](/docs/reference/adoption-settings#techway-of-workingmd)). Ein ausgelassener Status wird ignoriert. Wird ein Element geschlossen, ohne erledigt zu sein, gilt es niemals als `Done`.
+- **Schnittstellenvertrag für das Schreiben und Lesen von Issues**: Skills erstellen und aktualisieren Karten über `/pair-capability-write-issue` und lesen sie anschließend wieder aus. Das Tool benötigt eine CLI oder API, mit der sich Karten erstellen, lesen, aktualisieren und kommentieren lassen.
+- **Trennung vom Code-Host**: Bei einem Tracker, der keine Repositorys hostet, wird ein separater `code-host` deklariert ([Code-Host und PM-Tool im Vergleich](/docs/concepts/code-host)).
+- **Adapter für PM-Tool und Code-Host**: Workflows ([Delivery-Workflow](/docs/process-lifecycle/delivery-workflow)) kommunizieren über acht Methoden mit dem Tool: `readCard`, `prHead`, `upsertComment`, `concludeCheck`, `setPrState`, `merge`, `closeAndCascade` und die abgeleitete Methode `cardHash`. Weitere Grundoperationen wie `assignCard` oder `setBoardState` sind optional. Benötigt eine Funktion eine fehlende Methode, schlägt sie mit einer Fehlermeldung fehl, die diese Methode nennt. Der Schnittstellenvertrag ist im [Leitfaden zur Adaptererweiterung](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/project-management-tool/host-adapter-extension-guide.md) in der Wissensdatenbank festgehalten.
+
+## Schritte [#steps]
+
+1. **Deklariere das Tool** in `.pair/adoption/tech/way-of-working.md` und zusätzlich den `code-host` unter `## Git Workflow`, falls das Tool keinen Code hostet.
+2. **Ordne deine Status** unter `## State Mapping` zu.
+3. **Dokumentiere das Tool** in einem Leitfaden namens `<id>-implementation.md` neben den mitgelieferten Leitfäden. Beschreibe die Einrichtung der CLI und die Funktionsweise der Authentifizierung (der Adapter speichert niemals Zugangsdaten).
+4. **Für Workflows** fügst du dem Skill `pair-capability-workflow` die Datei `scripts/host/<id>.mjs` mit den acht Methoden und Tests gegen eine Stub-CLI hinzu. Generiere anschließend die Spiegelkopien neu. Die Datei selbst dient als Registrierung. Für einen Tracker, der keinen Code hostet, ist die mitgelieferte Datei `filesystem.mjs` die maßgebliche Referenz. Sie implementiert ausschließlich PM-Methoden (`hostsCode: false`), lehnt sämtliche Pull-Request-Methoden ab und validiert Karten-IDs vor jedem Lesezugriff mit `parseCardRef`.
+
+Ohne Schritt 4 funktionieren die Skills weiterhin anhand des Leitfadens. Ein Workflow-Durchlauf hält mit `host-unsupported` an und nennt den fehlenden Adapter. Er greift niemals ersatzweise auf GitHub zurück.
+
+## Minimalbeispiel [#minimal-example]
+
+```markdown
+- `pm-tool`: `acme-tracker`
+
+## Git Workflow
+
+- `code-host`: `github`
+
+## State Mapping
+
+| Board State | Macrostate  |
+| ----------- | ----------- |
+| Backlog     | Draft       |
+| Ready       | Ready       |
+| Doing       | In Progress |
+| In QA       | Review      |
+| Shipped     | Done        |
+```
+
+**In deinem Assistenten:** Bearbeite die Datei wie oben gezeigt oder verwende `/pair-capability-setup-pm`. **Mit `/pair-assistant` (optional, Claude Code):** Bitte den Assistenten, das PM-Tool oder die Statuszuordnung festzulegen. Er delegiert die Aufgabe an `/pair-capability-setup-pm` ([So schreibt der Assistent Änderungen](/docs/reference/pair-assistant#how-it-writes)).
+
+## Weiterführende Informationen [#related]
+
+- [Kanonische Status](/docs/concepts/canonical-states)
+- [Adoptionseinstellungen](/docs/reference/adoption-settings)
+- [Überblick über PM-Tools](/docs/pm-tools)

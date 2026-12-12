@@ -1,0 +1,98 @@
+---
+title: Glossar
+description: Die Begriffe von pair an einem Ort erklärt – Karte, Makrostatus, Stufe, Gate, Harness, Engine, Eskalation, ADR, ADL, DDR, Brückendatei, Registry, Adoption-Datei und Wissensbasis.
+---
+
+Jeder Begriff ist hier einmal definiert und bei seiner ersten Verwendung im [Prozesslebenszyklus](/docs/process-lifecycle) verlinkt. Die Begriffe sind nach Themen gruppiert.
+
+## Arbeitselemente [#work-items]
+
+### Karte [#card]
+
+Jedes Arbeitselement auf deinem Board, also eine Initiative, ein Epic, eine Story oder ein Task. pair spricht von einer „Karte“, wenn der Typ keine Rolle spielt, etwa in „Der Delivery-Workflow bearbeitet eine Karte“.
+
+### Initiative, Epic, Story, Task [#initiative-epic-story-task]
+
+Die vier Kartentypen in absteigender Größe. Eine Initiative ist ein strategisches Ziel. Ein Epic umfasst mehrere Funktionen, die in wenigen Sprints ausgeliefert werden. Eine Story liefert einen einzelnen Nutzen für die Anwender. Ein Task ist ein einzelner Schritt innerhalb einer Story und steht direkt im Story-Text. Siehe [Phasen](/docs/process-lifecycle/phases).
+
+### Makrostatus [#macrostate]
+
+Einer der kanonischen Status von pair für Arbeitselemente (`Draft`, `Ready`, `In Progress`, `In Review`, `Done`, `Not planned`), unabhängig von den Spaltennamen deines Boards. Eine Tabelle unter `## State Mapping` ordnet deine Spalten diesen Status zu. Siehe [Kanonische Status](/docs/concepts/canonical-states).
+
+### Draft, Ready, Done [#draft-ready-done]
+
+Die drei zentralen Makrostatus des Lebenszyklus. Eine Karte bleibt im Status Draft, bis sie durch Refinement und Aufteilung in Tasks den Status Ready erreicht. Der Delivery-Workflow führt eine Karte von Ready zu Done. Siehe [Definition von Ready und Done](/docs/concepts/definition-of-ready-and-done).
+
+### Grill [#grill]
+
+Ein Interview mit `/pair-capability-grill`. Die KI stellt dir jeweils eine Frage, immer mit einer Empfehlung, bis ihr beide ein gemeinsames Verständnis bestätigt. Mit einem solchen Interview beginnt das Refinement.
+
+## Qualität und Risiko [#quality-and-risk]
+
+### Risikostufe [#risk-tier]
+
+Die grüne, gelbe oder rote Stufe, die das Qualitätsmodell aus der Klassifizierungsmatrix einer Story ableitet. Sie bestimmt, welche Gates ausgeführt werden, wie gründlich ein PR geprüft werden muss und welche Voraussetzungen für Review und Merge gelten. Siehe [Tag-gesteuerte Qualitätsprüfungen](/docs/concepts/tag-driven-gates).
+
+### Risiko-Tag [#risk-tag]
+
+Das Label `risk:green`, `risk:yellow` oder `risk:red`, das eine Karte und ihr PR erhalten, wenn die Tag-Projektion im Projekt aktiviert ist. „Chromatisch“ bedeutet dasselbe – die Stufe wird als Farbe angezeigt.
+
+### Klassifizierungsschritt [#classification-step]
+
+Ein Workflow-Schritt vom Typ `classify` klassifiziert eine Karte oder, wenn du einen PR übergibst, dessen Diff. Die Klassifizierung beim Review bestätigt oder erhöht die bestehende Risikostufe. Sie senkt sie nie. `refine-story` und `review` klassifizieren standardmäßig. Mit `with: { classify: false }` überspringst du die integrierte Klassifizierung. Eine Bedingung für ein Risiko-Label löst ohne vorherigen Klassifizierungsschritt eine Warnung aus. Ein vorhandenes Label kann die Bedingung trotzdem erfüllen.
+
+### Gate [#gate]
+
+Eine Prüfung, die ein PR bestehen muss, bevor es weitergeht. Je nach Stufe gehören dazu Linting, Typprüfung, Build, Unit-Tests und weitere Prüfungen.
+
+### Eskalation [#escalation]
+
+So läuft eine Eskalation ab, wenn die `escalate`-Regel eines Schritts den Lauf stoppt, weil der Schritt fehlgeschlagen oder blockiert ist oder eine Entscheidung erfordert. Der Lauf pausiert, pair meldet den Grund und ein Mensch übernimmt. Setze den Lauf fort, sobald die Ursache behoben ist.
+
+## Ablauf der Auslieferung [#delivery-mechanics]
+
+### Lebenszyklusmodi [#lifecycle-modes]
+
+Wer den Prozess steuert, hängt vom Modus ab. **Assistiert** führt dich pair mit KI durch jede Phase, einen Skill nach dem anderen. **Überwacht** automatisiert pair die Bearbeitung einer Karte von Anfang bis Ende. **Autonom** wendet pair einen Workflow auf alle Karten an, die einer Auswahl entsprechen (etwa die direkten Unterkarten einer Stammkarte oder Karten mit einem bestimmten Label). Die Modi entsprechen den Automatisierungsstufen 2, 3 und 4 beim Fahren. Siehe [Lebenszyklusmodi](/docs/process-lifecycle/lifecycle-modes).
+
+### Laufverzeichnis [#run-directory]
+
+Unter `.pair/working/runs/<run>/<card>/` speichert ein Workflow-Lauf seinen Zustand. Das Verzeichnis wird nur dann als Kontext geladen, wenn ein Skill es anfordert.
+
+## Werkzeuge [#tools]
+
+### Harness [#harness]
+
+Ein KI-Programmierwerkzeug, dessen Skill-Pfade, Authentifizierung, Modellanbieter und Headless-Modus für den Prozess von pair konfiguriert sind. Claude Code, Codex, pi und opencode sind Harnesses. Siehe [Harnesses und Engines](/docs/integrations/adding-a-harness).
+
+### Engine [#engine]
+
+Ein Prozess, den `pair-cli run` ohne menschliches Eingreifen Iteration für Iteration steuern kann, etwa `claude -p`, `codex`, `pi` oder `opencode`. Ein Harness ist meist auch eine Engine. Die Rollen sind voneinander unabhängig.
+
+### Konfigurationsstufe für Workflows [#workflow-configuration-tier]
+
+Ein Eintrag in `pair.config.json`, der anhand des Karten-Labels eine Workflow-Konfiguration im YAML-Format auswählt. Siehe [Workflow-Konfigurationen](/docs/reference/configuration#workflow-configurations-workflows).
+
+### Brückendatei [#bridge-file]
+
+Die Datei, über die ein Werkzeug `.pair/` findet, etwa `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/` oder `.github/agents/`. Alle verweisen auf dieselbe Wissensbasis. Siehe [Agentenintegration](/docs/concepts/agent-integration).
+
+### Registry [#registry]
+
+Eine benannte Gruppe von Dateien, die `pair-cli install` und `update` verwalten. Jede Gruppe hat eine Quelle, einen Zielpfad und ein Verhalten (`mirror`, `add`, `overwrite`). Die Gruppen heißen `project-config`, `knowledge`, `adoption`, `skills`, `agents`, `github`, `workflows` und `agent-definitions`. Siehe [Konfiguration](/docs/reference/configuration).
+
+## Wissen [#knowledge]
+
+### Wissensbasis [#knowledge-base]
+
+Die unter `.pair/knowledge/` installierten Richtlinien, Anleitungen und Vorlagen, die `pair-cli update` aktualisiert. Du kannst sie lesen, solltest sie aber nie direkt dort bearbeiten. Siehe [Wissensbasis](/docs/concepts/knowledge-base).
+
+### Adoption-Datei [#adoption-file]
+
+Eine Datei unter `.pair/adoption/`, die eine Projektentscheidung festhält, etwa `architecture.md`, `tech-stack.md`, `way-of-working.md`, `automation.md` oder `risk-matrix.md`. Adoption hat Vorrang vor der Wissensbasis und wird nie überschrieben. Siehe [Adoption-Dateien](/docs/concepts/adoption-files).
+
+### ADR, ADL, DDR [#adr-adl-ddr]
+
+Die drei Arten der Entscheidungsdokumentation. Ein **ADR** (Architecture Decision Record, `tech/adr/`) hält eine Architekturentscheidung samt Kontext und Folgen fest. Ein **ADL**-Eintrag (Entscheidungsprotokoll, `decision-log/`) dokumentiert eine Projektentscheidung außerhalb der Architektur. Ein **DDR** (Domain Decision Record) hält eine Entscheidung zum Domänenmodell fest. Alle drei erstellt `/pair-capability-record-decision`.
+
+**Weiter:** [KI-gestützter SDLC](/docs/concepts/ai-assisted-sdlc) als Einstieg in die Konzepte.

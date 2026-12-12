@@ -1,0 +1,162 @@
+---
+title: "Exécution : implémentation et revue"
+description: "La boucle de développement quotidienne : implémenter les stories en suivant des cycles TDD pour chaque tâche, puis effectuer la revue et la fusion."
+---
+
+L’exécution est la boucle de développement quotidienne. Vous prenez en charge une story affinée, vous l’implémentez tâche par tâche, vous créez une PR et vous la faites examiner et fusionner.
+
+## Étape 8 : implémentation [#step-8-implement]
+
+Développez une user story en exécutant ses tâches dans l’ordre.
+
+| | |
+| --- | --- |
+| **Skill (recommandé)** | `/pair-process-implement` |
+| **Guide pratique** | [10 : Comment implémenter une tâche](/docs/reference/guidelines-catalog) |
+| **Entrée** | Ticket de story avec ses tâches (statut : Ready) |
+| **Sortie** | Branche de fonctionnalité, commits, pull request |
+
+### Le cycle d’implémentation [#the-implementation-cycle]
+
+Pour chaque tâche, le skill suit un cycle strict en 5 étapes :
+
+```text
+1. Context ──── Load adoption files and technical decisions
+       │
+2. Branch ───── Create or switch to the feature branch
+       │
+3. Implement ── Write code (TDD for dev tasks, direct for docs/config)
+       │
+4. Quality ──── Run quality gates (lint, test, type check)
+       │
+5. Commit ───── Commit and update task checkbox in the story
+```
+
+### Rigueur du TDD (tâches de développement) [#tdd-discipline-development-tasks]
+
+L’IA applique strictement le TDD. Les tests et l’implémentation ne sont jamais modifiés au cours de la même session :
+
+1. **RED** : écrire un test qui échoue et définit le comportement attendu
+2. **GREEN** : écrire le minimum de code nécessaire pour que le test réussisse
+3. **REFACTOR** : améliorer la structure sans modifier le comportement
+
+Chaque nouveau fichier de module doit avoir un fichier de tests unitaires correspondant (relation 1:1). Les doublures de test en mémoire sont privilégiées par rapport aux mocks.
+
+### Stratégies de commit [#commit-strategies]
+
+| Stratégie | Quand l’utiliser | Déroulement |
+| --- | --- | --- |
+| **Un commit par tâche** | Stories comportant plusieurs tâches (recommandé) | Implémenter → obtenir la confirmation du développeur → créer le commit → passer à la tâche suivante |
+| **Un commit par story** | Stories comportant une seule tâche ou flux continu | Tout implémenter → obtenir la confirmation du développeur → créer un commit pour l’ensemble |
+
+Avec un commit par tâche, le développeur dispose d’un point de contrôle entre chaque tâche. L’IA présente un résumé et attend sa confirmation avant de créer le commit.
+
+### Suivi de la progression : des cases cochées et un seul commentaire [#progress-feedback-ticks-and-one-comment]
+
+À mesure que le skill exécute les tâches prévues, la story affiche sa propre progression. À la fin de chaque tâche, la case correspondante est cochée dans la section **Décomposition en tâches** de la story (repérage par ID de tâche, modification ligne par ligne, sans jamais réécrire une autre section) et le résultat est placé dans une file d’attente. À la fin de l’exécution, le contenu de la file est publié sous forme d’**un seul commentaire** avec un titre, une ligne par tâche et tout contenu plus long replié dans `<details>`.
+
+À raison d’un commentaire par itération d’exécution, même une exécution sans surveillance rend compte de chaque tâche sans transformer la story en fil de commentaires. Toute tâche qui a échoué ou qui a été ignorée est signalée dans le commentaire et sa case reste décochée. On distingue ainsi une story interrompue à mi-parcours d’une story terminée.
+
+Ce suivi sert uniquement à annoter la story et ne bloque jamais l’exécution. En cas d’échec du repérage, de modification simultanée du corps du ticket ou d’échec de l’écriture dans l’outil de suivi, une nouvelle tentative est effectuée. Si elle échoue, le problème est signalé dans le commentaire et l’exécution se poursuit.
+
+Ce principe s’applique également au composant d’écriture. L’opération de cochage est configurée avec `$on-failure: report`, de sorte qu’une erreur de l’outil de suivi est renvoyée comme un résultat à consigner sans interrompre le traitement de la story que l’opération se contente d’annoter.
+
+Trois règles assurent la sécurité de ces opérations. La directive fournie `task-progress-feedback.md` (installée dans votre projet sous `.pair/knowledge/guidelines/collaboration/project-management-tool/` et répertoriée dans le [catalogue des directives](/docs/reference/guidelines-catalog)) les énonce en détail. L’élément est repéré par **ID de tâche**, jamais par sa position ou son titre. Une **vérification du diff** garantit que l’écriture modifie exactement une ligne, à raison d’une case par écriture. Si cette condition n’est pas remplie, l’écriture est abandonnée avant l’envoi. En cas de conflit, le corps du ticket est relu et l’élément de nouveau repéré. La modification n’est jamais réappliquée à partir de l’instantané obsolète.
+
+### Phase de clôture : point de contrôle et PR [#closing-phase-checkpoint--pr]
+
+Une fois toutes les tâches terminées, la phase de clôture du skill sépare le passage de relais de la publication pour que la PR soit toujours préparée dans un contexte vierge :
+
+1. **Enregistrement d’un point de contrôle** (`/pair-capability-checkpoint` en mode écriture) : ce document de transition consigne la story, la branche, les tâches terminées, les décisions et les éléments restant à traiter. C’est ce document de passation qui sert de base à la PR, et non la mémoire de la session en cours.
+2. **Publication de la PR par un sous-agent qui reçoit uniquement le document de passation** : le skill lance un nouveau sous-agent anonyme dont le prompt se limite au point de contrôle. Le sous-agent reprend le travail à partir de ce document et exécute `/pair-capability-publish-pr`. Ce skill effectue le contrôle qualité, pousse la branche, crée ou met à jour une seule PR à partir du [modèle de PR](/docs/reference/guidelines-catalog), la relie à la story, copie les étiquettes de classification et la marque comme prête pour la revue.
+
+Si le lancement de sous-agents est indisponible, le skill passe en mode dégradé et exécute `/pair-capability-publish-pr` directement dans la même session (le point de contrôle est tout de même enregistré). Il signale ce fonctionnement en mode dégradé. Lorsque vous relancez `/pair-process-implement` sur une story interrompue, le skill lit le point de contrôle et reprend à la première tâche en attente. Les tâches terminées ne sont jamais répétées et `publish-pr` met à jour la PR existante au lieu d’en ouvrir une deuxième.
+
+### Ce que change le niveau de risque de votre PR [#what-your-prs-tier-changes]
+
+L’étiquette `risk:*` copiée de votre story sur la PR (voir la phase de clôture ci-dessus) détermine l’ampleur des opérations pour la suite du processus. Elle influe sur cinq aspects. Les liens renvoient aux modèles correspondants, dont le contenu n’est pas repris ici.
+
+1. **La revue réévalue la classification à partir du diff et peut uniquement relever le niveau (D17).** Le niveau défini lors de l’affinage constitue un minimum. Si le diff réel présente davantage de risques que ne le laissait entendre la story, la revue relève le niveau et le signale. Si le risque est moindre, le niveau reste inchangé. Un relèvement ne peut qu’élargir l’ensemble des opérations exécutées.
+2. **Les contrôles qualité s’adaptent au niveau.** Le contrôle avant fusion lit l’étiquette et exécute les vérifications requises pour ce niveau. La matrice figure dans [Contrôles qualité pilotés par les étiquettes](/docs/concepts/tag-driven-gates#the-matrix-when-tiering-is-enabled). En local, `/pair-capability-verify-quality` exécute les mêmes vérifications avant que vous ne poussiez vos modifications.
+3. **L’effort de revue s’adapte au niveau.** Vert : aucune attente de revue humaine, la revue de l’IA est fournie à titre informatif. Jaune : blocage jusqu’à l’approbation d’un réviseur, dans un délai d’un jour ouvré. Rouge : blocage jusqu’à une approbation explicite, dans un délai de deux jours ouvrés. Il s’agit des valeurs par défaut de la base de connaissances, que chaque projet peut redéfinir par niveau. Le tableau complet figure dans le [modèle de qualité](/docs/reference/quality-model#classification--tiers).
+4. **La PR passe par trois états** : `to-be-reviewed`, `ready-to-merge`, `not-approved`. Ils sont déterminés à partir du contrôle qualité, de la revue et du niveau de risque. Vous ne les définissez jamais manuellement. Voir [Transitions entre les états d’une PR](/docs/concepts/pr-state-flow).
+5. **Sans étiquette, le niveau est rouge.** Une PR pour laquelle aucune étiquette `risk:*` ne peut être interprétée est soumise aux contrôles du niveau 🔴. Toute la matrice est exécutée et un avertissement est émis. L’absence de classification ne réduit jamais le nombre de vérifications.
+
+## Étape 9 : revue de code [#step-9-code-review]
+
+Examinez une pull request en suivant un processus structuré en 6 phases.
+
+| | |
+| --- | --- |
+| **Skill (recommandé)** | `/pair-process-review` |
+| **Guide pratique** | [11 : Comment effectuer une revue de code](/docs/reference/guidelines-catalog) |
+| **Entrée** | Pull request |
+| **Sortie** | Décision de revue : approuver, demander des modifications ou rejeter |
+
+### Les phases de la revue [#the-review-phases]
+
+```text
+Phase 1 ── Validation ────── PR structure, linked story, classification (risk floor)
+       │
+Phase 2 ── Technical ─────── Code quality, security, cost, architecture (coupling)
+       │
+Phase 3 ── Adoption ──────── Libraries match tech-stack.md, patterns match architecture.md
+       │
+Phase 4 ── Completeness ──── All AC covered, all tasks done, DoD met
+       │
+Phase 5 ── Decision ──────── APPROVED, CHANGES REQUESTED, or REJECT
+       │
+Phase 6 ── Merge ─────────── Merge PR, update story/epic/initiative status
+```
+
+### Le corps de la revue commence par le verdict [#the-verdict-first-review-body]
+
+La revue est soumise au moyen de la **fonction de revue native de GitHub** (le verdict *est* l’action Approuver / Demander des modifications / Commenter). Aucun commentaire de revue distinct n’est publié. Le corps de la revue **commence par le verdict** pour que le lecteur comprenne le résultat en 30 secondes environ (D22) :
+
+- **En tête :** les étiquettes de classification (`risk:<tier>` · `cost:<class>`), la décision et une justification en une ligne. Si la classification établie lors de la revue diffère de celle définie lors de l’affinage de la story, une ligne **Classification modifiée** précise le changement. Elle n’apparaît qu’en cas de *relèvement* (la valeur retenue pour la revue constitue un minimum : la revue peut relever un niveau, jamais l’abaisser).
+- **Évaluations** (pour chacune, un verdict en une ligne et des détails repliés) : sécurité : validation des entrées, traitement des sorties, authentification, autorisation, vulnérabilités introduites (via `/pair-capability-assess-security`) ; classe de **coût** (via `/pair-capability-assess-cost`) ; équilibre entre **architecture et couplage** (via `/pair-capability-assess-coupling`) ; **correction de bug, test au rouge avant la correction**.
+- Lorsqu’une capacité n’est pas installée, sa section porte explicitement la mention **non évalué**. Elle n’est jamais omise sans explication.
+
+### Le test au rouge avant la correction d’un bug [#the-bug-fix-red-test]
+
+La règle impose d’écrire le test avant de corriger un bug (`AGENTS.md` § Procédure de résolution des bugs). C’est lors de la revue que son respect est vérifié, sans le tenir pour acquis. Pour une PR de **correction de bug**, le réviseur indique quel test reproduit le bug et comment le diff montre que ce test échoue avant la correction et réussit après. Une correction de bug sans test de reproduction ni justification consignée constitue une anomalie **majeure** : rien ne prouve que la correction résout le bug.
+
+Déterminer si la règle s’applique fait partie intégrante de la vérification. Pour une PR de **fonctionnalité**, rien n’impose d’écrire les tests en premier. Le verdict indique donc *sans objet, il ne s’agit pas d’une correction de bug* (mention écrite en toutes lettres, jamais omise). Si une correction est réellement impossible à tester (une coquille dans la documentation, un changement limité à la mise en forme), une justification explicite en une ligne suffit à clore la vérification sans bloquer la fusion. Le réviseur exerce son jugement en s’appuyant sur la consigne de la liste de contrôle. pair n’effectue aucune analyse automatisée de l’ordre des commits.
+
+### Application des règles relatives aux ADR [#adr-enforcement]
+
+Si la revue détecte une nouvelle bibliothèque absente de `tech-stack.md` ou un modèle d’architecture non consigné dans `architecture.md`, elle **bloque** la PR et demande une fiche de décision d’architecture (ADR) avant toute approbation. Chaque choix technique est ainsi délibéré et documenté.
+
+### Mise à jour en cascade des éléments parents [#parent-cascade]
+
+Après la fusion, le skill met à jour les statuts dans la hiérarchie :
+- Story → **Done**
+- Si toutes les stories de l’epic sont au statut Done → Epic → **Done**
+- Si toutes les epics de l’initiative sont au statut Done → Initiative → **Done**
+
+## La boucle complète [#the-complete-loop]
+
+```text
+/pair-next → suggests story to implement
+    │
+/pair-process-implement #story-id
+    │
+    ├── Task 1: RED → GREEN → REFACTOR → commit
+    ├── Task 2: RED → GREEN → REFACTOR → commit
+    ├── Task N: ... → commit
+    │
+    └── Closing: checkpoint (write) → fresh subagent resumes → publish-pr → PR ready
+    │
+/pair-process-review #pr-number
+    │
+    ├── Approved → merge → status cascade
+    └── Changes requested → fix → re-review
+    │
+/pair-next → suggests next story
+```
+
+Cette boucle se répète pour chaque story. `/pair-next` sait toujours quelle est la prochaine étape.
+
+Tous les skills mentionnés ici figurent dans le [catalogue des skills](/docs/reference/skills-catalog) et tous les guides pratiques dans le [catalogue des directives et des guides pratiques](/docs/reference/guidelines-catalog).
+
+**Suite :** [Workflow d’analyse et d’affinage](/docs/process-lifecycle/refinement-workflow), le premier workflow qui s’appuie sur ces phases.

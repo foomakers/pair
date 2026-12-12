@@ -1,0 +1,46 @@
+---
+title: Modelo de acoplamiento
+description: El modelo tridimensional de acoplamiento que sustenta la dimensión de equilibrio del acoplamiento de la matriz de clasificación, la intensidad de la integración, la distancia sociotécnica, la volatilidad y la regla de equilibrio.
+---
+
+El acoplamiento no es un defecto que deba reducirse a cero: un sistema sin acoplamiento no hace nada. Desde el punto de vista de la ingeniería, la pregunta nunca es «¿hay acoplamiento?», sino «¿está **equilibrado** este acoplamiento?». Este modelo responde a esa pregunta en tres dimensiones, en todos los niveles de abstracción, y sirve como fuente de criterios para la habilidad `/pair-capability-assess-coupling` y como material de consulta para `/pair-capability-assess-architecture`. Fuente: [`coupling-balance.md`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/architecture/design-patterns/coupling-balance.md).
+
+> Esta página ofrece una orientación general. Los niveles de puntuación, las condiciones que determinan la gravedad y la correspondencia con los patrones de DDD se encuentran en la guía enlazada arriba, que es la única fuente de referencia. Aquí no se reproduce ninguno de esos elementos.
+
+## Tres dimensiones, todas necesarias [#three-dimensions-all-three-required]
+
+| Dimensión | Pregunta | Cómo se restablece el equilibrio |
+| --- | --- | --- |
+| **Intensidad de la integración** | ¿Cuánto debe saber cada parte sobre la otra: detalles internos privados, comportamiento compartido, un modelo compartido o solo un contrato publicado? | Introducir un contrato reduce la intensidad sin mover nada |
+| **Distancia sociotécnica** | ¿Qué costo tiene modificar ambas partes *conjuntamente*, teniendo en cuenta la estructura del código, los límites entre equipos y el entorno de ejecución? | Ubicar las partes en un mismo lugar reduce la distancia y descomponerlas la aumenta |
+| **Volatilidad** | ¿Qué probabilidad hay de que el comportamiento acoplado cambie realmente, a juzgar por el dominio de negocio y no por el historial de commits? | No es una variable ajustable: actúa como multiplicador de las otras dos |
+
+Un dictamen basado en menos de tres dimensiones no constituye un dictamen sobre el acoplamiento: el modelo lo descarta por considerarlo una conjetura basada en la estructura.
+
+## La regla de equilibrio [#the-balance-rule]
+
+La intensidad y la distancia deben variar en direcciones **opuestas**. De ahí se derivan las dos configuraciones saludables: intensidad alta con distancia baja (los elementos estrechamente relacionados se mantienen cerca) o intensidad baja con distancia alta (los elementos poco relacionados se mantienen separados).
+
+Los dos desequilibrios constituyen los modos de fallo:
+
+- **Intensidad alta + distancia alta**: el caso patológico. Los componentes fuertemente acoplados que resulta costoso modificar en conjunto generan cambios en cascada de gran costo: cada modificación se propaga más allá del límite que debía contenerla.
+- **Intensidad baja + distancia baja**: baja cohesión. Se agrupan a la fuerza elementos que apenas guardan relación entre sí, por lo que la unidad carece de razón de ser y cambia por motivos que no guardan relación entre sí.
+
+**La volatilidad determina lo que está en juego.** Un desequilibrio en una relación estable es tolerable: rara vez se sufrirá su costo, por lo que restablecer el equilibrio puede costar más de lo que permite ahorrar. El modelo da la voz de alarma cuando ese mismo desequilibrio se presenta allí donde realmente se producen los cambios. Una volatilidad baja neutraliza un desequilibrio y una volatilidad alta lo agrava. Por tanto, la gravedad depende del desequilibrio *y* de la volatilidad, nunca de la estructura por sí sola, y un desequilibrio de baja volatilidad se registra como deuda arquitectónica en lugar de bloquear una fusión.
+
+El principio orientador es que **unos pocos hallazgos críticos son más útiles que muchos hallazgos menores**: un informe que lo señala todo no señala nada.
+
+## Dónde se aplica el dictamen [#where-the-verdict-lands]
+
+`/pair-capability-assess-coupling` aplica el modelo en dos modos:
+
+- **`$scope: diff`**: dictamen sobre las integraciones afectadas por un cambio, que sirve de base para la **dimensión de equilibrio del acoplamiento** de la matriz de clasificación (véase [Modelo de calidad](/docs/reference/quality-model)). Como cualquier otra dimensión, solo puede elevar el nivel de riesgo, nunca reducir uno que ya se haya elevado.
+- **`$scope: full`**: auditoría de toda la base de código que genera una clasificación de los hallazgos por prioridad y remite al proceso de gestión de la deuda técnica los desequilibrios que vale la pena corregir.
+
+El equilibrio del acoplamiento se calcula como parte de la clasificación y solo se representa mediante una etiqueta propia si el proyecto decide hacerlo visible. `risk:*` es la única familia de etiquetas habilitada de forma predeterminada.
+
+## Contenido relacionado [#related]
+
+- [Modelo de calidad](/docs/reference/quality-model): cómo se combina la dimensión de equilibrio del acoplamiento con las demás dimensiones de clasificación, los niveles y las etiquetas
+- [Catálogo de habilidades](/docs/reference/skills-catalog): comandos `assess-coupling` y `assess-architecture` y su composición
+- [Catálogo de guías y procedimientos](/docs/reference/guidelines-catalog): la categoría de patrones de diseño a la que pertenece este modelo

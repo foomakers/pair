@@ -1,0 +1,60 @@
+---
+title: Fasi
+description: Le quattro fasi e i nove passaggi del ciclo di vita di pair, le skill che li eseguono e i risultati di ogni fase.
+---
+
+Quattro fasi, nove passaggi. Per ogni passaggio sono disponibili una guida pratica nella Knowledge Base e una skill che lo esegue. Inizia dalla fase più adatta al tuo progetto: `/pair-next` ti indica quale.
+
+<Callout type="info" title="Gli elementi del processo, non una checklist da seguire manualmente">
+  Questa sezione descrive tutti gli elementi che compongono il processo di pair. Non è necessario conoscerli tutti né eseguire manualmente ogni passaggio, a meno che tu non voglia il massimo controllo.
+
+  pair include **skill per i flussi di lavoro e i cicli** che concatenano questi passaggi per te: il [flusso di affinamento](/docs/process-lifecycle/refinement-workflow) porta una scheda dall'idea allo stato Ready, mentre il [flusso di delivery](/docs/process-lifecycle/delivery-workflow) la porta dallo stato Ready a una pull request già sottoposta a revisione. Insieme alla [classificazione](/docs/guides/classify-risk), automatizzano gran parte del processo e richiedono il tuo intervento solo quando le regole che hai definito prevedono l'intervento umano.
+
+  **Come proseguire nella lettura:** esamina le fasi per capire come funziona pair, poi leggi le pagine dedicate ai flussi di lavoro per automatizzare il processo.
+</Callout>
+
+## Tre modalità per eseguire i passaggi [#three-ways-to-run-the-steps]
+
+I passaggi sono gli stessi in ogni modalità. Cambia chi ne dirige l'esecuzione.
+
+| Modalità | Chi dirige l'esecuzione | Quando intervieni | Cosa leggere |
+| --- | --- | --- | --- |
+| **Assistita** | pair ti guida in ogni fase con l'IA e tu esegui ogni skill | a ogni passaggio | le pagine delle fasi riportate di seguito |
+| **Supervisionata** | pair automatizza l'elaborazione di una scheda dall'inizio alla fine | ai checkpoint e in caso di escalation | [Flusso di affinamento](/docs/process-lifecycle/refinement-workflow), [Flusso di delivery](/docs/process-lifecycle/delivery-workflow) |
+| **Autonoma** | pair esegue un flusso di lavoro su ogni scheda che soddisfa i criteri di selezione (ad es. le schede figlie di un elemento radice o tutte le schede con una determinata etichetta) | solo quando un passaggio richiede un'escalation | [Modalità del ciclo di vita](/docs/process-lifecycle/lifecycle-modes) |
+
+Pensa all'automazione della guida nelle auto: prima l'assistenza alla guida, poi un'auto che percorre un tratto di strada sotto la tua supervisione, infine un'auto che si guida da sola all'interno di un'area definita. L'analogia è illustrata in dettaglio in [Modalità del ciclo di vita](/docs/process-lifecycle/lifecycle-modes). Puoi combinare le modalità: pianificare in modalità assistita, gestire la delivery in modalità supervisionata e lasciare che le schede a basso rischio vengano elaborate in modalità autonoma. Per i dettagli e il supporto offerto da ciascun assistente, vedi [Modalità del ciclo di vita](/docs/process-lifecycle/lifecycle-modes).
+
+## I passaggi [#the-steps]
+
+```text
+Discovery (optional, before Phase 1) ─── /pair-process-brainstorm
+
+Phase 1: Induction (one-time)
+  Step 1  Create PRD ─────────────── /pair-process-specify-prd
+  Step 2  Bootstrap project ──────── /pair-process-bootstrap
+  Step 3  Plan initiatives ───────── /pair-process-plan-initiatives
+
+Phase 2: Strategic planning (per initiative)
+  Step 4  Break down epics ───────── /pair-process-plan-epics
+
+Phase 3: Iteration (per epic)
+  Step 5  Break down stories ─────── /pair-process-plan-stories
+  Step 6  Refine stories ─────────── /pair-process-refine-story
+  Step 7  Create tasks ───────────── /pair-process-plan-tasks
+
+Phase 4: Execution (per story)
+  Step 8  Implement ──────────────── /pair-process-implement
+  Step 9  Code review ────────────── /pair-process-review
+```
+
+| Fase | Frequenza | Scheda | Risultato |
+| --- | --- | --- | --- |
+| [Avvio](/docs/process-lifecycle/phases/induction) | una sola volta | PRD | `.pair/adoption/` compilata, iniziative ordinate per priorità |
+| [Pianificazione strategica](/docs/process-lifecycle/phases/strategic-planning) | per ogni iniziativa | [Iniziativa](/docs/concepts/glossary#initiative-epic-story-task) | epic dimensionati per richiedere pochi sprint ciascuno |
+| [Iterazione](/docs/process-lifecycle/phases/iteration) | per ogni epic | Epic | storie in stato Ready con i relativi task |
+| [Esecuzione](/docs/process-lifecycle/phases/execution) | per ogni storia | Storia | una pull request integrata tramite merge |
+
+Puoi seguire i passaggi in due modi: con le **skill di processo** (consigliate: con un solo comando slash, l'IA esegue il processo strutturato, combina le skill di capability e aggiorna il tuo strumento di project management) oppure con le **guide pratiche** in `.pair/knowledge/how-to/` per eseguire manualmente lo stesso processo. Trovi entrambi nel [Catalogo delle skill](/docs/reference/skills-catalog) e nel [Catalogo delle linee guida e delle guide pratiche](/docs/reference/guidelines-catalog).
+
+**Passaggio successivo:** [Avvio](/docs/process-lifecycle/phases/induction), la configurazione iniziale da eseguire una sola volta. Dopo le quattro fasi, prosegui con il [flusso di affinamento](/docs/process-lifecycle/refinement-workflow) e il [flusso di delivery](/docs/process-lifecycle/delivery-workflow) per automatizzarle.

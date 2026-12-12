@@ -1,0 +1,30 @@
+---
+title: Evalúa la seguridad, el costo y el acoplamiento
+description: Ejecuta las habilidades de evaluación que solo devuelven resultados sobre las diferencias entre versiones o sobre todo el código.
+---
+
+**Objetivo**: obtener un dictamen sobre seguridad, costo o acoplamiento sin modificar ningún archivo del proyecto. Solo las auditorías y los informes de costos generan un archivo de informe.
+
+## Requisitos previos [#prerequisites]
+
+- Habilidades de pair instaladas
+
+## Pasos [#steps]
+
+1. **Seguridad**
+   - En tu asistente, usa `/pair-capability-assess-security $mode: review` para una PR o `$mode: audit` para un análisis puntual según OWASP.
+2. **Costo**
+   - En tu asistente, `/pair-capability-assess-cost` clasifica el costo de un cambio mediante un código de colores. Con `$mode: report` (o `$period`) obtienes un panel con los datos del período.
+3. **Acoplamiento**
+   - En tu asistente, usa `/pair-capability-assess-coupling $scope: diff` para una PR o `$scope: full` para una auditoría. Las revisiones pueden usar otro evaluador de acoplamiento instalado. Consulta [Sustituye un proveedor integrado](/docs/guides/customize-for-your-team).
+4. **Actúa según los hallazgos**
+   - Registra los hallazgos tolerables como deuda técnica y corrige los críticos antes de fusionar los cambios. La revisión ejecuta las mismas tres evaluaciones y muestra el dictamen de cada una en una línea.
+
+## Verificación [#verify]
+
+- Los informes se guardan en `.pair/working/reports/`, en los subdirectorios `security/` (auditoría), `architecture/` (acoplamiento completo) y `cost/` (modo de informe).
+
+## Contenido relacionado [#related]
+
+- [Catálogo de habilidades](/docs/reference/skills-catalog)
+- [Modelo de acoplamiento](/docs/reference/coupling-model)

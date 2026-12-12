@@ -1,0 +1,91 @@
+---
+title: Ajouter un environnement d’exécution
+description: Fonctionnement de la couche d’automatisation commune aux moteurs et étapes nécessaires pour en intégrer un nouveau.
+---
+
+La plupart des pages de cette section traitent de la **détection de la passerelle des compétences** : quel fichier l’outil lit-il
+(`AGENTS.md`, `.cursor/rules/`) pour trouver votre base de connaissances ? Cette page traite de la couche
+supérieure, **l’exécution dans l’environnement** : configuration, authentification, fournisseur de modèles, mode sans interface et
+mécanisme de relance de la boucle.
+
+## Passerelle, environnement d’exécution et moteur [#bridge-harness-engine]
+
+Ces trois termes se confondent facilement, mais désignent des choses différentes :
+
+| Terme | Définition | Exemple |
+| ---- | ---------- | ------- |
+| **Passerelle** | Fichier qui permet à un outil de découvrir `.pair/` | `AGENTS.md`, `.cursor/rules/` |
+| **Environnement d’exécution** | Environnement configuré pour exécuter le processus de pair, avec emplacements de configuration, chemins des compétences, authentification et fournisseur de modèles | Claude Code, [pi](/docs/integrations/pi), [opencode](/docs/integrations/opencode) |
+| **Moteur** | Processus que [`pair-cli run`](/docs/reference/cli/commands#run) peut piloter sans interface, une itération à la fois | `pi`, `opencode`, `claude -p` |
+
+Un environnement d’exécution sert généralement aussi de moteur, mais les rôles sont indépendants : vous pouvez travailler en mode interactif dans
+un environnement et en utiliser un autre pour les exécutions sans surveillance.
+
+## Trois modes de répartition du travail [#fan-out-has-three-realizations]
+
+Pour livrer sans surveillance, il faut pouvoir traiter de nombreuses cartes sans les accumuler dans un seul contexte.
+Voici les trois façons de procéder, par ordre de préférence
+([ADR-021](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-021-fan-out-three-realizations.md)) :
+
+1. **Dans l’environnement** : utilisez le mécanisme de répartition intégré (`Workflow` de Claude Code, sous-agents de Codex).
+   C’est la solution la moins coûteuse quand elle existe : aucun second exécutable ni contrat de flux.
+2. **Pilote externe** : `pair-cli run` lance un nouveau processus à chaque itération sur le moteur choisi et le relance
+   lorsque la compétence affiche le jeton de continuation. C’est la **solution de référence portable**, qui reste pertinente même
+   si des sous-agents sont disponibles : un processus distinct ne partage ni le contexte ni l’état des outils de son
+   prédécesseur et reste indépendant en cas de plantage. L’isolation est donc plus stricte qu’avec un sous-agent.
+3. **Mode dégradé** : une carte par appel, avec relance par une personne, une tâche de CI ou cron. À réserver aux
+   appelants qui ne disposent d’aucune des deux options précédentes.
+
+Quel que soit le mode utilisé, la logique du processus réside dans les compétences et les règles dans
+`.pair/adoption/tech/automation.md`. Le pilote décide *comment* lancer l’exécution, jamais *sur quoi* travailler.
+
+## Prendre en charge un nouvel environnement [#supporting-a-new-harness]
+
+Les deux niveaux sont indépendants : l’environnement est déjà utile dès le premier niveau.
+
+### Niveau 1 : intégrer l’environnement sans modifier le code de pair [#level-1-make-it-a-harness-no-pair-code-changes]
+
+1. **Vérifiez la détection des compétences.** Si l’outil lit `AGENTS.md` / `.agents/skills/` /
+   `.claude/skills/`, `pair-cli install` a déjà placé les compétences de pair là où il les cherche. Pour la plupart des outils,
+   aucune intervention n’est nécessaire.
+2. **Consignez ce que pair doit savoir sur l’outil** : emplacement des fichiers de configuration et possibilité de les
+   versionner, déclaration des chemins des compétences, ordre de priorité des fichiers de contexte, authentification (et compatibilité
+   avec la CI), voies d’accès (avec ou sans MCP), configuration du fournisseur de modèles, exécution sans interface et fonctionnalités
+   que l’outil ne prend explicitement *pas* en charge. C’est exactement le plan des guides propres à chaque environnement dans
+   [le cadre de référence des environnements d’agents](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/technical-standards/ai-development/agent-harness/README.md).
+   Ajoutez un fichier dans le même répertoire.
+3. **Déclarez l’environnement si votre projet en restreint le choix.** Dans `tech/automation.md`, la section `## Harness`
+   répertorie les environnements pris en charge par le projet (avec, éventuellement, `Requires: mcp`). En l’absence de cette section,
+   tous les environnements sont présumés compatibles.
+4. **Préparez l’environnement** avec `/pair-capability-setup-harness`, qui vérifie sa conformité à ces
+   déclarations *avant* d’écrire la moindre configuration.
+
+### Niveau 2 : intégrer le moteur par une petite modification localisée du code [#level-2-make-it-an-engine-a-small-contained-code-change]
+
+`pair-cli run` représente chaque moteur sous forme de **données** : une entrée par moteur indique son exécutable, les options du mode sans interface
+et du flux, les modalités de transmission d’un appel de compétence et d’une invite, les paramètres d’autonomie et de confiance
+accordée au projet, ainsi que l’événement **final** du flux. Pour ajouter un moteur, il suffit d’ajouter une entrée à cette table :
+aucune autre partie du pilote ne contient de conditions propres aux moteurs.
+
+Vous devez pouvoir répondre aux questions suivantes en vous appuyant sur des preuves plutôt que sur des hypothèses :
+
+- **Quelle commande lance une exécution unique sans interface** et quelle option produit du JSONL lisible par machine ?
+- **Quel événement marque la fin de l’exécution** et comment distinguer un échec d’une réussite ? `pair-cli run` lit
+  un événement final explicite et **jamais** le code de sortie : si le flux n’est pas reconnu, l’itération échoue
+  et la boucle s’arrête. Vérifiez ce comportement avec l’outil lui-même, sans vous limiter à sa documentation.
+- **Comment les confirmations sont-elles gérées** : existe-t-il une option dédiée ? Les workflows YAML lancent les étapes des agents sans surveillance. Documentez les autorisations du moteur dans ce mode.
+- **Une décision de confiance est-elle prise pour le projet** et où est-elle stockée ? Le pilote consulte ce stockage
+  sans jamais y écrire.
+
+<Callout>
+  Le choix de représenter la table des moteurs sous forme de données est délibéré : pour la déplacer ultérieurement dans la base de connaissances,
+  il suffira de changer de source sans remanier le code. En attendant, ajouter un moteur exige de modifier `apps/pair-cli`
+  et d’ouvrir une pull request. Ce compromis est volontaire et documenté, il ne s’agit pas d’un oubli.
+</Callout>
+
+## Voir aussi [#related]
+
+- [Référence de `pair-cli run`](/docs/reference/cli/commands#run)
+- [pi](/docs/integrations/pi) · [opencode](/docs/integrations/opencode) · [Claude Code](/docs/integrations/claude-code) · [Codex](/docs/integrations/codex)
+- [Référence de configuration](/docs/reference/configuration#execution-engine-engine) : la clé facultative `engine`
+- [Workflow de livraison](/docs/process-lifecycle/delivery-workflow) : le workflow de livraison YAML fourni

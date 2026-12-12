@@ -785,7 +785,7 @@ Diagnostics name the file, line and fix. Grammar and coherence errors exit `1`. 
 
 ## run
 
-**Via (optional, Claude Code):** `/pair-workflow-run` runs a workflow on a card or root.
+**Via a supported assistant session:** [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) runs a workflow on a card or delegates a delivery batch to the CLI.
 
 Run a YAML workflow on selected cards:
 
@@ -803,8 +803,7 @@ The execution engines are `pi`, `opencode`, `claude`, and `codex`. The `[workflo
 
 Run the shipped [refinement workflow](/docs/process-lifecycle/refinement-workflow) on an epic with `pair-cli run refinement --root 641 --parallel 3`. Pass a comma-separated list to `--card`, or use `--filter` to select open cards by label. `--status` and `--assignee` narrow that selection. Set `parallel` in the workflow configuration to change its default of one. `--parallel` overrides that value.
 
-A workflow is a YAML file of typed steps. A workflow name as the positional argument runs it on
-one card. Steps wait for their dependencies. Independent review or approval steps can run concurrently. The grammar and the step kinds are in the knowledge
+A workflow is a YAML file of typed steps. Pass its name or path as the positional argument, then select one or more cards. Steps wait for their dependencies. Independent review or approval steps can run concurrently. The grammar and the step kinds are in the knowledge
 base: `.pair/knowledge/guidelines/collaboration/automation/workflow-grammar.md` and
 `workflow-kinds.md`.
 
@@ -814,7 +813,7 @@ pair-cli run quick --card 627
 
 With no workflow name, `pair-cli run --card 627` runs `defaultWorkflow` from `pair.config.json`.
 Without it, the card runs the first workflow named under `workflows` (other than `default`) whose
-selection accepts it. If neither applies, the command lists the available workflows and runs nothing.
+selection accepts it. With no mapping, the command lists available workflows. A card excluded by the selection filter is reported as `not-applicable`.
 
 - **Which file.** The command uses an existing path first, then
   `.pair/adoption/tech/workflows/<name>.yaml`, then the knowledge-base default. Quick falls back
@@ -822,7 +821,7 @@ selection accepts it. If neither applies, the command lists the available workfl
 - **Validated first.** Form (version, keys, kinds, a non-empty `steps`) and coherence (installed
   skills, inputs, options, gate keys) are checked before anything is launched. An error names the
   file, the line and the fix, and the command exits `1`. `--dry-run` validates, prints the steps
-  and launches nothing. Use `pair-cli workflow validate <name-or-file>` to check the definition alone.
+  and launches nothing. Use `pair-cli workflow validate <name-or-file>` to check the definition and the resolved configuration without selecting cards.
 - **Agent steps** each run in the card worktree (`../pair-worktrees/<main-checkout-name>/<card>` by default; [`worktreeRoot`](/docs/reference/configuration#workflow-configurations-workflows) moves it). The step alias and
   workflow configuration can select its engine, model and effort. The CLI prints the resolved
   settings and the selected configuration. See [workflow configurations](/docs/reference/configuration#workflow-configurations-workflows)
@@ -869,6 +868,7 @@ With a workflow name the command takes `--card`, `--engine`, `--config`, `--conf
 and the output flags. Use `--config` for a workflow configuration and `--root`, `--filter` or
 `--parallel` for workflow batch selection as described above.
 
+- YAML workflow agent steps use unattended engine permissions with or without `--autonomous`. Workflow approvals and project-trust checks are independent.
 - **`--config <name|file>`** selects the [configuration](/docs/reference/configuration#named-yaml-workflow-configurations)
   (engine, model and effort per step). A value with a `/` or a `.yaml`/`.yml` suffix is a file path.
   Otherwise the CLI reads `.pair/adoption/tech/configurations/<name>.yaml`, then the knowledge-base
@@ -938,7 +938,7 @@ These options were removed. Passing one exits with `<flag> was removed. <replace
 `--skill <name>` and `--prompt <text>` are still listed by `--help`, but the command no longer runs a
 standalone skill or prompt: with a workflow name or `--card` they are refused, and on their own the
 command exits with `Select a YAML workflow with pair run <workflow> --card <id>, or configure defaultWorkflow.`
-Run the skill in your assistant instead.
+Run the skill in your assistant, or add the skill or prompt to a `generic` step in a YAML workflow.
 
 For workflow runs, `--cwd <dir>` sets the working directory. Use `--approve-project-trust` to authorize execution when the engine does not trust the project. Set `--iteration-timeout <seconds>` to limit each engine invocation or `--idle-timeout <seconds>` to stop it after that long without an event.
 

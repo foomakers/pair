@@ -1,0 +1,65 @@
+---
+title: Cycle de développement
+description: Découvrez la philosophie de Pair, les quatre phases du développement et le rôle des compétences et des workflows, de l’idée à la mise en production.
+---
+
+Pair explicite les méthodes de travail de l’équipe. Les personnes définissent le produit et les règles du projet. Chaque compétence guide une partie du travail. Les workflows versionnés structurent les passages de relais récurrents en étapes dont les contrôles et les décisions sont visibles. Les [fichiers d’adoption](/docs/concepts/adoption-files) de l’équipe adaptent la base de connaissances commune au projet.
+
+## Fonctionnement de Pair [#how-pair-works]
+
+Partez du produit et confirmez les priorités avant de coder. Affinez le besoin pour en faire une story assortie de critères d’acceptation et de tâches. Pour la livraison, prévoyez des contrôles proportionnés au risque, une revue indépendante et une étape d’approbation clairement définie. Une carte, une PR ou une exécution doit présenter les éléments dont un membre de l’équipe a besoin pour prendre le relais.
+
+Utilisez les compétences individuellement pour avancer pas à pas dans la conversation. Si vous connaissez les étapes et souhaitez que Pair les répète, gère les passages de relais ou planifie le traitement des cartes admissibles, utilisez un workflow YAML. Le cycle de développement s’applique aux deux approches.
+
+![Le cycle de développement en quatre phases, deux workflows et trois modes](/diagrams/lifecycle-overview.fr.svg)
+
+*Figure à lire de gauche à droite. Les phases forment le socle. Les deux workflows couvrent les deux dernières phases. Les trois modes changent qui pilote, jamais ce qui s’exécute.*
+
+## Les quatre composantes [#the-four-parts]
+
+- **Les phases** comprennent l’[initialisation](/docs/process-lifecycle/phases/induction) (configuration unique), la [planification stratégique](/docs/process-lifecycle/phases/strategic-planning), l’[itération](/docs/process-lifecycle/phases/iteration) et l’[exécution](/docs/process-lifecycle/phases/execution). Elles regroupent neuf étapes numérotées, chacune accompagnée d’un guide pratique et d’une compétence. Consultez les [phases](/docs/process-lifecycle/phases).
+- **Deux parcours dans le cycle de développement** se complètent. Le [workflow d’analyse et d’affinage](/docs/process-lifecycle/refinement-workflow) transforme une idée en [carte](/docs/concepts/glossary#card) à l’état Ready. Le [workflow de livraison](/docs/process-lifecycle/delivery-workflow) transforme une carte Ready en pull request approuvée après revue. Consultez le [catalogue des workflows fournis](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow) pour accéder aux définitions YAML.
+- **Trois modes** correspondent à différents degrés d’automatisation, comme pour la conduite automobile. En mode assisté, Pair vous guide à chaque phase. En mode supervisé, Pair automatise le traitement d’une carte de bout en bout. En mode autonome, Pair exécute le workflow sur les cartes qui répondent aux critères de sélection. Les phases et les workflows restent les mêmes. Seul le pilote change. Consultez les [modes du cycle de développement](/docs/process-lifecycle/lifecycle-modes).
+- **Les couches de compétences** s’organisent en trois niveaux, avec les compétences de base, puis les compétences de processus et enfin les compétences de workflow. Consultez les [couches de compétences](/docs/process-lifecycle/skill-layers).
+
+Avant la phase d’initialisation, vous pouvez commencer par `/pair-process-brainstorm`, un entretien exploratoire structuré qui transforme un thème en une arborescence d’epic et de stories à l’état Draft. Il ne modifie jamais le PRD.
+
+## Laissez /pair-next vous guider [#let-pair-next-guide-you]
+
+Inutile de mémoriser l’enchaînement des étapes. Lancez `/pair-next` à tout moment. Pair consulte l’état du projet (tickets ouverts, états des stories, avancement des tâches) et suggère la prochaine étape. Utilisez cette commande au début de chaque session, après chaque étape ou en cas de doute.
+
+```text
+/pair-next
+```
+
+## Par où commencer [#where-to-start]
+
+| Votre situation | Point de départ | Compétence |
+| --- | --- | --- |
+| Vous démarrez un nouveau projet | Étape 1, PRD | `/pair-process-specify-prd` |
+| Vous adoptez Pair sur un projet existant | Étape 2, configuration initiale | `/pair-process-bootstrap` |
+| Vous lancez une initiative ou un nouveau cycle de feuille de route | Étape 3, initiatives | `/pair-process-plan-initiatives` |
+| Vous planifiez un sprint | Étape 5, stories | `/pair-process-plan-stories` |
+| Vous prenez en charge le développement d’une story | Étape 8, implémentation | `/pair-process-implement` |
+| Vous effectuez la revue d’une PR | Étape 9, revue | `/pair-process-review` |
+
+## Le risque comme fil conducteur [#the-risk-driven-thread]
+
+Chaque story a un **niveau de risque** qui détermine les exigences de contrôle, de revue et de fusion de sa pull request. Lors de l’affinage, `/pair-capability-classify` renseigne la matrice et, si le projet répercute les étiquettes, l’étiquette `risk:*`. Ensuite, `publish-pr` reporte ce niveau sur la PR. Il détermine la rigueur du contrôle avant fusion et de la revue. La revue peut relever ce niveau, jamais l’abaisser. Les pages [Contrôles qualité pilotés par les étiquettes](/docs/concepts/tag-driven-gates) et [Modèle de qualité](/docs/reference/quality-model) décrivent le modèle. Pour l’activer, consultez le guide [Classer les stories et utiliser les étiquettes de risque](/docs/guides/classify-risk).
+
+## Pour aller plus loin [#what-to-read-next]
+
+| Votre objectif | Lecture conseillée |
+| --- | --- |
+| Configurer un projet | [Initialisation](/docs/process-lifecycle/phases/induction) |
+| Passer d’une idée à des stories Ready | [Workflow d’analyse et d’affinage](/docs/process-lifecycle/refinement-workflow), puis les tutoriels de [brainstorming](/docs/tutorials/brainstorming) et d’[affinage](/docs/tutorials/refinement) |
+| Passer d’une story Ready à une PR | [Workflow de livraison](/docs/process-lifecycle/delivery-workflow), puis [Livrer une carte](/docs/guides/deliver-a-card) |
+| Choisir le degré d’automatisation | [Modes du cycle de développement](/docs/process-lifecycle/lifecycle-modes), puis [Développement automatisé](/docs/tutorials/automated-development) |
+| Comprendre quelles compétences en pilotent d’autres | [Couches de compétences](/docs/process-lifecycle/skill-layers), puis [Catalogue des compétences](/docs/reference/skills-catalog) |
+| Automatiser une partie du cycle | [Workflows](/docs/workflows) pour l’architecture, la configuration, les commandes et les exemples |
+| Configurer les contrôles qualité | [Contrôles qualité](/docs/guides/quality-gates) pour les cibles, le registre et la CI |
+| Retrouver une commande | [Commandes de la CLI](/docs/reference/cli/commands) et [`/pair-assistant`](/docs/reference/pair-assistant) |
+
+Le [glossaire](/docs/concepts/glossary#card) rassemble les définitions des termes employés ici (carte, macroétat, environnement d’exécution, moteur, scellé, passage de relais).
+
+**Suite** — [Phases](/docs/process-lifecycle/phases), les neuf étapes et les résultats de chacune.

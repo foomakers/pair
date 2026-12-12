@@ -1,0 +1,81 @@
+---
+title: Argomenti di pair-next
+description: Restringi l'ambito del navigatore /pair-next con filtri facoltativi sul backlog.
+---
+
+`/pair-next` è il navigatore del progetto: legge i file di adozione e lo stato dello strumento di project management (PM) e consiglia la singola skill più pertinente da eseguire come passo successivo. Consulta [Skill](/docs/concepts/skills) per scoprire come funzionano le skill e [Stati canonici](/docs/concepts/canonical-states) per capire come gli elementi del backlog vengono ricondotti ai macrostati.
+
+Per impostazione predefinita, `/pair-next` prende in considerazione l'intero backlog. Due argomenti **facoltativi** restringono l'insieme degli elementi selezionabili, trasformando il navigatore nell'unità elementare parametrizzabile dell'automazione.
+
+> **Fonte:** `packages/knowledge-hub/dataset/.skills/next/SKILL.md`
+
+## Argomenti [#arguments]
+
+| Argomento   | Valore                                        | Effetto                                                          |
+| ---------- | -------------------------------------------- | -------------------------------------------------------------- |
+| `--root`   | l'ID di una issue (epic o story)                  | Limita la selezione al sottoalbero di quella issue nella gerarchia dello strumento di PM. |
+| `--filter` | un singolo tag o una singola etichetta (ad es. `ui`, `risk:red`)   | Limita la selezione alle issue che hanno esattamente quell'etichetta.         |
+
+Se non viene specificato nessuno dei due argomenti, il comportamento resta invariato: l'ambito comprende l'intero backlog.
+
+Entrambi gli argomenti **presuppongono un progetto già avviato** (file di adozione compilati, un backlog effettivo). In un progetto appena creato da un template non si specificano mai `--root`/`--filter`. In questo caso `/pair-next` esegue il rilevamento dei nuovi progetti e ti indirizza a `/pair-process-bootstrap`. Definire un ambito non ha senso finché non esiste un backlog a cui applicarlo.
+
+## `--root <issue-id>`: ambito del sottoalbero [#--root-issue-id-subtree-scope]
+
+`--root` limita la selezione alla issue indicata e a tutti i suoi discendenti, individuati tramite la **gerarchia padre/figlio dello strumento di PM** (sotto-issue / collegamenti al padre), mai tramite convenzioni sui titoli. Non viene mai proposto nulla al di fuori del sottoalbero.
+
+- **Epic come radice** → lavora a livello di epic esclusivamente sui figli dell'epic: per un'epic che non ha ancora user story figlie viene selezionata `/pair-process-plan-stories` (l'azione «pianifica i suoi figli»). Altrimenti si procede al perfezionamento o allo sviluppo di quelle story.
+- **Story come radice** → la story stessa è l'unità di lavoro ed è a pieno titolo una candidata alla selezione: per una story in stato Draft viene selezionata `/pair-process-refine-story`, per una in stato Ready viene selezionata `/pair-process-implement` (o `/pair-process-plan-tasks`). La selezione non esce mai dal sottoalbero della story.
+
+```bash
+/pair-next --root 204     # epic #204 and its stories; no stories yet → /pair-process-plan-stories
+/pair-next --root 249     # story #249 itself → /pair-process-refine-story (Draft) or /pair-process-implement (Ready)
+```
+
+## `--filter <tag>`: corrispondenza generica dei tag [#--filter-tag-generic-tag-match]
+
+`--filter` mantiene solo le issue che hanno l'etichetta indicata. Accetta **una singola stringa di etichetta**, non un'espressione booleana: non esiste una grammatica AND/OR/NOT e l'intero argomento viene confrontato letteralmente con le etichette di ogni issue. Il tag viene interpretato **in modo generico**: `/pair-next` non attribuisce alcun significato ai valori dei tag.
+
+Per `risk:red` si usa esattamente lo stesso predicato di uguaglianza tra stringhe usato per `team:ui`: il navigatore non contiene alcuna logica di classificazione, suddivisione in livelli o valutazione della gravità.
+
+Anche un'etichetta che sembra avere un namespace, come `tag:ui`, **non** ha alcuna semantica di namespace: l'intera stringa (compresi i due punti) costituisce un'unica etichetta opaca, confrontata per intero. Pertanto, il filtro originale di una story `--filter tag:ui` seleziona le issue con l'etichetta letterale `tag:ui`, esattamente come `ui` seleziona le issue con l'etichetta `ui`. Un filtro è una semplice query sulle etichette dello strumento di PM.
+
+```bash
+/pair-next --filter ui                    # only issues carrying the literal label "ui"
+/pair-next --root 204 --filter risk:red   # subtree of #204, intersected with risk:red
+```
+
+La combinazione dei due argomenti applica l'**intersezione**: `subtree ∩ matching tags`.
+
+## Stato di controllo: prima il macrostato, poi la Definition of Ready, mai i titoli [#control-state-macrostate-first-definition-of-ready-second-never-titles]
+
+Ogni decisione di `/pair-next` si basa su un'unica procedura di **risoluzione dello stato di controllo**. I suoi unici input sono il valore letterale dello stato dell'elemento sulla board, il corpo dell'elemento e la sezione facoltativa `## State Mapping` in `way-of-working.md`.
+
+| Situazione | Risoluzione |
+| --- | --- |
+| **Board con mappatura** | Il valore letterale viene cercato nella [mappatura degli stati](/docs/concepts/canonical-states) (senza distinzione tra maiuscole e minuscole) e la decisione sull'elemento si basa sul suo **macrostato**. I nomi degli stati della board non compaiono mai nella logica decisionale. |
+| **Nessuno stato indica che l'elemento è pronto** (ad es. `Todo` / `In Progress` / `Done`) | La mappatura degli stati non restituisce alcun `Ready`, quindi si determina se l'elemento è pronto esaminandone il **corpo** secondo la [Definition of Ready](/docs/concepts/definition-of-ready-and-done) canonica: criteri di accettazione (AC), stima e dipendenze, oppure la scomposizione in task riportata direttamente nel corpo che copre questi aspetti. Un elemento che non supera la verifica resta in `Draft` e i **criteri non soddisfatti vengono elencati per nome**. |
+| **Stato della board senza mappatura** | Viene segnalato come **esterno al processo** («sono ammessi stati senza mappatura»). Non viene mai considerato un errore e l'elemento non viene mai proposto. |
+| **Sezione `## State Mapping` del tutto assente** | Si presuppone l'uso dei nomi canonici dei macrostati. Uno stato canonico `Draft` resta `Draft`. |
+| **Segnali contrastanti** (lo stato indica `Ready`, la Definition of Ready non è soddisfatta) | L'elemento viene **segnalato** con l'elenco dei criteri non soddisfatti. Prevale lo stato mappato: viene emesso un avviso, senza mai bloccare l'elemento. |
+
+**I titoli non sono mai un segnale di controllo.** Un titolo che riporta «Draft» per un elemento in `Ready` o «Done» per un elemento aperto non cambia nulla: la decisione dipende dallo stato e dal corpo. Il titolo viene letto per un unico scopo: verificare, come previsto dalla Definition of Ready, che non sia un segnaposto del template.
+
+```text
+OUT-OF-PROCESS: #<id> - board state "<literal>" is unmapped (not an error; ignored for pair semantics)
+CONFLICT: #<id> - state says Ready, DoR fails: <failing criterion>, <failing criterion>
+```
+
+La skill pair-next installata esegue `control-state.mjs` sui file di adozione del progetto che la utilizza. `pair-cli run --card` carica quell'eseguibile tramite `card-readiness.ts`. Il pacchetto include anche lo stesso codice sorgente per i progetti in cui la skill non è installata. Entrambi i percorsi restituiscono gli stati canonici e gli avvisi con i relativi nomi prodotti dallo stesso risolutore.
+
+## Rivalutazione: la selezione non viene mai memorizzata nella cache [#re-evaluation-selection-is-never-cached]
+
+L'ambito **non conserva lo stato tra un passaggio e l'altro**. A ogni esecuzione (e a ogni passaggio di un'esecuzione in più passaggi) il navigatore interroga nuovamente lo strumento di PM e riapplica `--root` e `--filter` allo stato **corrente** della board. Se i tag di una issue cambiano tra un passaggio e l'altro (ad esempio, una revisione innalza il rischio da `risk:yellow` a `risk:red`), la selezione del passaggio successivo riflette immediatamente la modifica. `/pair-next` non riutilizza mai una selezione calcolata in un passaggio precedente.
+
+## Casi limite [#edge-cases]
+
+| Situazione                         | Comportamento                                                            |
+| --------------------------------- | ------------------------------------------------------------------- |
+| L'ID di `--root` non corrisponde ad alcuna issue      | ARRESTO con un messaggio chiaro (`root <id> not found`). Non viene proposta alcuna azione. |
+| `--root` corrisponde a una issue in stato Done | Segnala che la radice è già in stato Done e termina senza proporre alcun lavoro.       |
+| Il filtro (o il sottoalbero) non restituisce alcuna corrispondenza | Segnala `no matching issues` e termina normalmente: un risultato vuoto non è un errore. |

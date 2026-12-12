@@ -1,0 +1,132 @@
+---
+title: Grammatica YAML dei workflow
+description: Tutte le chiavi dei workflow e dei passaggi nella versione 1, con tipi, valori predefiniti, regole di instradamento e opzioni specifiche per tipo di passaggio.
+---
+
+Un workflow definisce quali passaggi eseguire e come dipendono gli uni dagli altri. Salva le definizioni del progetto in `.pair/adoption/tech/workflows/<name>.yaml`. Per le impostazioni del motore, del modello e del livello di impegno, consulta [Configurazione dell’esecuzione in YAML](/docs/reference/workflow-configuration-yaml). Per creare un workflow con una skill, consulta [Creare un workflow](/docs/guides/create-workflow).
+
+```yaml
+version: 1
+name: release-checks
+description: Check the release candidate on its card.
+aliases: { build: {}, judge: {} }
+select:
+  filter: { status: [Ready] }
+steps:
+  check-release:
+    kind: gate
+    with:
+      gates: [target:release]
+```
+
+Salva il file come `release-checks.yaml` e dichiara il target `release` nel [registro dei gate](/docs/guides/quality-gates). Convalida il workflow con `pair-cli workflow validate release-checks` e visualizza l’anteprima con `pair-cli run release-checks --card 123 --dry-run`.
+
+## Chiavi del file [#file-keys]
+
+Il parser usa YAML 1.2. Rifiuta chiavi duplicate, ancore, alias YAML, tag e chiavi sconosciute. La mappa `aliases` del workflow è una funzionalità di Pair.
+
+| Chiave | Tipo e valori consentiti | Significato |
+| --- | --- | --- |
+| `version` | Obbligatoria. Intero `1`. | Versione della grammatica. |
+| `name` | Obbligatoria. Stringa uguale al nome del file senza estensione. | Nome del workflow. |
+| `steps` | Obbligatoria. Mappa non vuota che associa gli ID dei passaggi ai rispettivi oggetti. | L’ordine nel file determina le dipendenze implicite. Ogni ID inizia con una lettera ASCII minuscola e prosegue con lettere minuscole, cifre o trattini. |
+| `description` | Stringa. | Breve descrizione per chi legge il file. |
+| `select` | Oggetto con `filter` e `order` facoltativi. | Seleziona e ordina le schede per l’esecuzione. |
+| `aliases` | Mappa che associa gli ID degli alias a oggetti con i campi stringa facoltativi `engine`, `model` ed `effort`. Gli ID seguono il formato degli ID dei passaggi. | Instradamento predefinito per i passaggi che fanno riferimento all’alias. |
+| `assign` | `me`, nome utente del tracker, `none` o `unassign`. | Assegnazione predefinita della scheda. `me` assegna all’utente corrente una scheda libera e salta le schede assegnate ad altri utenti. `none` lascia invariata l’assegnazione e `unassign` la rimuove. Se non viene determinata alcuna assegnazione, un passaggio di implementazione usa `me` per impostazione predefinita. |
+| `outputs` | Oggetto con campo obbligatorio `from`, che indica l’ID di un passaggio di questo workflow. | Seleziona il passaggio di cui rendere disponibili gli output quando si include il workflow. Per impostazione predefinita, li fornisce l’ultimo passaggio. |
+| `supervisor` | Oggetto con campi obbligatori `uses`, `mode` e `on`. | `uses` indica il nome di un workflow. `mode` accetta `on-demand` o `watch`. `on` elenca gli eventi di attivazione tra `blocked`, `needs-decision`, `failed`, `exhausted` e `stall`. Un workflow in modalità di monitoraggio deve eseguire in sequenza i passaggi di primo livello. [Comportamento del supervisore](/docs/workflows/supervisors) |
+| `telemetryDirectory` | Stringa da 1 a 63 caratteri. Inizia con una lettera ASCII o una cifra. I caratteri successivi possono includere anche punti, trattini bassi o trattini. | Indica il nome di una directory nell’area di conservazione dei dati di telemetria. Attiva separatamente la raccolta nella [configurazione dell’esecuzione](/docs/reference/workflow-configuration-yaml). |
+
+## Selezione e condizioni [#selection-and-conditions]
+
+| Campo | Tipo e comportamento |
+| --- | --- |
+| `select.filter.has` | Elenco di etichette del tracker. Almeno una deve essere presente. |
+| `select.filter.lacks` | Elenco di etichette del tracker. Almeno una deve essere assente. |
+| `select.filter.status` | Elenco dei macrostati adottati: `Draft`, `Ready`, `In Progress`, `Review`, `Done`. La scheda deve trovarsi in uno degli stati elencati. |
+| `select.filter.assignee` | Un solo nome utente del tracker. |
+| `select.order` | Elenco ordinato di valori scelti tra `priority`, `number`, `created`, `status`. Valore predefinito: `[priority, number]`. |
+| `when.has`, `when.lacks`, `when.status`, `when.assignee` | Elenchi di stringhe. Il passaggio verifica i dati attuali della scheda. Per l’assegnatario è sufficiente che il nome utente sia tra quelli elencati. Tutte le chiavi dichiarate devono trovare corrispondenza. |
+| `when.output` e `when.is` | Riferimento a un output, come `review.verdict` o `rounds/review.verdict`, ed elenco dei valori accettati. Usa questa forma separatamente dai filtri sulle schede. Il passaggio che produce l’output deve precedere quello che lo legge. Se il valore registrato non corrisponde, il passaggio viene saltato. |
+
+Una configurazione può sostituire indipendentemente il filtro di selezione e l’ordinamento del workflow. I filtri da riga di comando restringono la selezione risultante. `when` si applica a un singolo passaggio dopo la selezione delle schede. Un passaggio saltato non produce output. Quando è necessario che sia disponibile l’esito stesso, usa `<step>.status` di un passaggio precedente per determinare come proseguire.
+
+## Chiavi dei passaggi [#step-keys]
+
+| Chiave | Tipo e valori consentiti | Valore predefinito o effetto |
+| --- | --- | --- |
+| `kind` | Obbligatoria. Tipo fornito con Pair, `loop` o tipo definito nel progetto. | Definisce input, output, valori predefiniti e chiavi accettate in `with`. |
+| `skill` | Stringa. Nome esatto della skill, eventualmente qualificato con il nome del motore. | Usa il valore predefinito del tipo. Obbligatoria per `generic` senza `uses`. |
+| `args` | Mappa che associa i nomi degli argomenti a valori stringa. I nomi iniziano con una lettera e possono includere cifre, trattini bassi o trattini. | Passa argomenti testuali alla skill. |
+| `with` | Oggetto. | Viene convalidato in base al tipo di passaggio. Consulta le [opzioni per tipo di passaggio](#kind-options). |
+| `interactive` | Booleano. | Usa il valore predefinito del tipo. Un passaggio interattivo viene eseguito in una sessione dell’agente di programmazione. Il terminale resta in attesa in quella sessione. |
+| `context` | `fresh`, `handoff` o `resume`. | Il valore predefinito per la revisione è `fresh`. Per gli altri tipi di agente è `handoff`. `resume` riutilizza una sessione precedente compatibile o, in mancanza di questa, passa il contesto alla nuova sessione. |
+| `prompt` | Stringa letterale di massimo 300 parole. | Aggiunge istruzioni per l’agente, soggette al controllo dei prompt da parte dell’host. |
+| `prompt-at` | `before`, `with` o `after`. | Posiziona il prompt rispetto alla chiamata della skill. Valore predefinito: `after`. |
+| `alias` | Alias dichiarato nel workflow. | Applica impostazioni di esecuzione diverse a un passaggio dell’agente. |
+| `needs` | Elenco senza duplicati di ID di passaggi precedenti. | Ometti la chiave per indicare una dipendenza dal passaggio precedente, usa `[]` per non indicare alcuna dipendenza. I passaggi di revisione e approvazione in sola lettura possono sovrapporsi se le regole del worktree lo consentono. |
+| `when` | Oggetto condizione. | Valuta i [dati della scheda o un output precedente](#selection-and-conditions). Ometti la chiave per eseguire il passaggio senza condizioni. |
+| `uses` | Nome del workflow. | Espande il workflow incluso aggiungendo un prefisso agli ID. Le inclusioni possono essere annidate fino a tre livelli. Se il passaggio chiamante è tipizzato, verifica che il passaggio selezionato per gli output sia compatibile con il proprio tipo. |
+| `each` | `cards`. | Esegue un passaggio o un’inclusione di primo livello per ogni storia in stato Draft restituita da un passaggio precedente. Ogni scheda figlia ha un’esecuzione distinta. |
+| `gates` | Elenco di chiavi del registro, voci `target:<name>` o voci `command:<shell line>` definite dal progetto. | Esegue le convalide dopo il completamento con esito positivo di un passaggio eseguibile. In un passaggio `gate`, fornisce i comandi prima di quelli di `with.gates`. |
+| `timeout-minutes` | Intero da 1 a 35791. | Si applica a ogni tentativo di esecuzione del processo dell’agente nella CLI. Sostituisce il limite dell’esecuzione. |
+| `retries` | Intero non negativo. | Tentativi aggiuntivi della CLI in caso di errori del processo. Ometti la chiave per non riprovare e seguire il percorso predefinito in caso di errore. Il valore esplicito `0` attiva il percorso previsto per l’esaurimento dei tentativi. |
+| `state` | `Draft`, `Ready`, `In Progress`, `Review`, `Done` o `none`. | Sostituisce il cambio di stato sulla bacheca previsto dal tipo. `none` lo disattiva. `Ready` e `Done` si applicano in caso di esito positivo. |
+| `assign` | `me`, nome utente del tracker, `none` o `unassign`. | Sostituisce l’assegnazione del workflow per il passaggio. La configurazione di esecuzione può sostituire entrambe le assegnazioni. |
+| `on-failed` | `stop` o `continue`. | Forma abbreviata di primo livello per `escalate.failed`. Valore predefinito: `stop`. |
+| `escalate` | Associa `failed`, `blocked`, `needs-decision` o, solo per i cicli, `exhausted` a `stop`, `continue` o a un oggetto con `do` e una stringa `comment`. | A seconda dell’esito, `stop` termina l’esecuzione con un errore o la sospende. `continue` registra l’esito e prosegue. Puoi inserire il motivo dell’esito in un commento con `{reason}`. |
+| `on-resume` | Oggetto con due campi obbligatori: `reason` non vuoto né composto da soli spazi e `step` con l’ID di un passaggio precedente. | Se l’esecuzione fallisce per il motivo indicato, alla ripresa aggiorna il riferimento alla testa della PR e ripete l’esecuzione a partire da quel passaggio. |
+| `return` | Oggetto con campi obbligatori per un passaggio precedente `step`, un valore positivo `max` e `on-max: escalate` o `fail`. Il campo facoltativo `unchanged` indica un passaggio tra la destinazione e il punto di ritorno. | Ripete l’esecuzione a partire da un passaggio precedente per un numero limitato di volte. `unchanged` rileva le ripetizioni senza progressi. |
+| `until`, `max`, `on-max`, `steps` | Chiavi riservate ai cicli. | Consulta [Grammatica dei cicli](#loop-grammar). |
+
+## Grammatica dei cicli [#loop-grammar]
+
+Un ciclo richiede una mappa `steps` non vuota dei passaggi figli, un numero massimo positivo di iterazioni e una regola da applicare al raggiungimento del limite. I cicli non possono essere annidati.
+
+- **Formato breve.** `until` indica il passaggio figlio il cui esito `ok` conclude il ciclo. Dichiara `max` allo stesso livello, insieme a `on-max: escalate`, `on-max: fail` o `escalate.exhausted`. `escalate` sospende l’esecuzione e `fail` la termina con un errore. Per un errore definitivo usa solo `on-max: fail`.
+- **Formato con condizioni.** `until` è un oggetto che richiede `step`, `condition`, `max` e `on-max`. Il passaggio figlio indicato fornisce il risultato da osservare. Ogni condizione nell’elenco ordinato contiene `do: complete` o `do: escalate`, insieme a `when: { output, equals }` oppure a un `prompt` non vuoto né composto da soli spazi. `output` indica un singolo campo o lo `status` di quel passaggio figlio. `equals` accetta una stringa, un intero, un booleano o un valore nullo. Un prompt chiede all’agente configurato di esprimere un giudizio booleano. Prevale la prima condizione soddisfatta.
+- **Esecuzione.** Gli ID dei passaggi figli formano percorsi come `rounds/review`. Gli output disponibili provengono dal passaggio figlio osservato. Se il ciclo è sospeso perché ha esaurito le iterazioni, puoi aggiungerne altre con `--more-rounds`.
+
+## Opzioni per tipo di passaggio [#kind-options]
+
+Tutte le opzioni elencate sono facoltative. I valori di gravità sono `Critical`, `Major` e `Minor`, con le maiuscole indicate. I tipi di agente accettano i campi comuni agli agenti riportati nella [tabella dei passaggi](#step-keys).
+
+| Tipo | Opzione in `with` | Tipo, valore predefinito e significato |
+| --- | --- | --- |
+| `implement`, `plan-tasks`, `classify`, `brainstorm` | — | Nessuna opzione specifica per il tipo. |
+| `generic` | Chiavi definite dalla skill | Mappa a struttura libera passata direttamente alla skill indicata. |
+| `review` | `classify` | Booleano, valore predefinito `true`. Esegue la classificazione integrata. |
+| `review` | `publication` | `always` (predefinito), `first-and-approved` o `never`. Determina quali revisioni pubblicare. |
+| `review` | `blocking` | Gravità. Livello minimo di gravità che rende bloccante una segnalazione. Per impostazione predefinita usa la soglia minima del modello di revisione. |
+| `review` | `provider` | Mappa dei provider di funzionalità identificati da nomi nel formato degli ID dei passaggi. |
+| `fix` | `severity` | Livello minimo di gravità dei problemi da correggere. Valore predefinito: `Minor`. Se indicato esplicitamente, `findings` ha la precedenza. |
+| `fix` | `findings` | Elenco degli ID delle segnalazioni relative ai problemi da correggere. |
+| `fix` | `gates` | Elenco ordinato delle chiavi del Custom Gate Registry per i gate da eseguire prima del push. Per impostazione predefinita è vuoto. |
+| `fix` | `continue-on-gate-failure` | Booleano, valore predefinito `false`. Segnala i gate non superati e procede normalmente con il push. |
+| `gate` | `gates` | Elenco ordinato di chiavi del registro, `target:<name>` o `command:<shell line>`. |
+| `gate` | `checks` | Elenco di valori scelti tra `ci-green`, `head-unchanged`, `review-approved`, `prerequisites-done`, `base-current`. |
+| `gate` | `timeout-minutes` | Intero positivo, valore predefinito `30`. Tempo di attesa della CI per `ci-green`. |
+| `approval` | `question` | Stringa, valore predefinito `Approve this workflow to continue?`. |
+| `merge` | `method` | `squash` (predefinito), `merge` o `rebase`. |
+| `refine-story` | `mode` | `interactive` (predefinito) o `autonomous`. |
+| `refine-story` | `classify` | Booleano, valore predefinito `true`. Esegue la classificazione integrata. |
+
+`gate`, `approval` e `merge` vengono eseguiti sull’host. Per i contratti di input e output tipizzati, consulta il [catalogo dei tipi di passaggio](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-kinds.md).
+
+## Tipi definiti nel progetto [#project-kinds]
+
+Un file in `.pair/adoption/tech/kinds/<name>.yaml` definisce un tipo di agente che puoi indicare in `kind`.
+
+| Chiave | Tipo e comportamento |
+| --- | --- |
+| `version` | Obbligatoria. Intero `1`. |
+| `name` | Obbligatoria. Il nome coincide con quello del file, segue il formato degli ID dei passaggi ed è diverso dai nomi dei tipi forniti con Pair e da `loop`. |
+| `skill` | Obbligatoria. Nome della skill installata. |
+| `description` | Stringa facoltativa. |
+| `inputs`, `outputs`, `with` | Oggetti schema facoltativi per i campi di input, i campi dei risultati e le opzioni del tipo. |
+| `escalations` | Mappa facoltativa con istruzioni in formato stringa per `failed`, `blocked` o `needs-decision`. |
+
+Per questi oggetti schema Pair supporta `type`, `description`, `const`, `enum`, `anyOf`, `pattern`, `required`, `properties`, `additionalProperties`, `propertyNames`, `minProperties`, `minimum`, `maximum` e `items`.
+
+Per le definizioni leggibili dalle macchine, consulta la [documentazione di riferimento dello schema canonico](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-schema.md).

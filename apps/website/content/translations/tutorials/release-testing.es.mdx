@@ -1,0 +1,104 @@
+---
+title: Pruebas de versiones
+description: Diseña un conjunto de pruebas manuales con las habilidades de pair, ejecútalo en una versión y lee el informe de validación.
+---
+
+Guía paso a paso para validar versiones con las habilidades de pruebas manuales de pair. En unos 30 minutos, pasarás de no tener ningún caso de prueba a contar con un informe de validación de la versión. En las versiones posteriores podrás reutilizar el conjunto de pruebas.
+
+## Requisitos previos [#prerequisites]
+
+- `pair-cli` instalado y una base de conocimientos en `.pair/` dentro del proyecto
+- Una versión publicada para validar (una versión de GitHub Releases, un paquete npm o un sitio web desplegado)
+- Un asistente de programación con IA compatible con Agent Skills
+- Playwright para las pruebas en el navegador (opcional, puedes usar `curl` como alternativa)
+
+Dos habilidades se encargan del trabajo, ambas incluidas en la base de conocimientos estándar: `/pair-capability-design-manual-tests` genera los casos de prueba y `/pair-capability-execute-manual-tests` los ejecuta.
+
+## Qué vas a crear [#what-youll-build]
+
+- Un directorio `qa/release-validation/` con un archivo por cada ruta crítica
+- Casos de prueba para tu sitio web, CLI, conjunto de datos y registro
+- Un informe de validación con el resultado PASS o FAIL de cada caso de prueba
+
+## 1. Diseña el conjunto de pruebas [#1-design-the-suite]
+
+En tu asistente:
+
+```text
+/pair-capability-design-manual-tests
+```
+
+La habilidad lee tu PRD, los archivos de adopción, los comandos de la CLI, las rutas del sitio web y la configuración del registro, te muestra lo que encontró y te pide confirmación. A continuación, escribe un archivo `CP*.md` por cada ruta crítica y un `README.md`:
+
+```text
+qa/release-validation/
+├── README.md                           # variables, execution order, tool strategy
+├── CP1-website-critical-path.md        # landing page, navigation, meta tags
+├── CP2-cli-artifact-critical-path.md   # checksums, extraction, binary execution
+├── CP3-cli-install-update.md           # install, update, flags, errors
+├── CP4-kb-dataset.md                   # KB structure, validation, content
+├── CP5-website-docs-completeness.md    # every doc page returns 200
+└── ...
+```
+
+Si ya existe un conjunto de pruebas, la habilidad te ofrece las opciones de **regenerarlo**, **ampliarlo** (con pruebas nuevas para las funcionalidades nuevas) o **cancelar**.
+
+Cada caso de prueba tiene una prioridad, condiciones previas, pasos y un resultado esperado. Además, usa variables (`$VERSION`, `$BASE_URL`, `$WORKDIR`) para que puedas reutilizarlo sin cambios en versiones sucesivas:
+
+```markdown
+## MT-CP101: Landing page loads
+
+**Priority**: P0
+**Preconditions**: Website deployed to production
+
+### Steps
+
+1. Navigate to `$BASE_URL`
+2. Check HTTP status
+
+### Expected Result
+
+- HTTP 200
+- Page title contains "pair"
+```
+
+## 2. Revisa y personaliza [#2-review-and-customize]
+
+- **Agrega pruebas específicas del proyecto**: flujos que las heurísticas no pueden identificar.
+- **Ajusta las prioridades**: P0 impide la aprobación final. Reserva esta prioridad para los problemas que realmente la impidan.
+- **Elimina las rutas que no correspondan**: si no hay sitio web, elimina CP1/CP5/CP6.
+
+## 3. Ejecuta las pruebas [#3-execute]
+
+```text
+/pair-capability-execute-manual-tests
+```
+
+La habilidad localiza el conjunto de pruebas, obtiene `$VERSION` de la versión publicada y `$BASE_URL` de la configuración del despliegue, crea un `$WORKDIR` aislado, te pide que confirmes las variables, ejecuta todas las rutas críticas en orden (Playwright para las pruebas en el navegador, Bash para las pruebas de la CLI y comprobaciones HTTP para verificar el estado) y escribe un informe en `.tmp/manual-test-reports/`.
+
+Delimita el alcance de una ejecución con argumentos: `$scope=CP1,CP5,CP6` para probar solo el sitio web, `$priority=P0` para ejecutar solo las pruebas que pueden impedir la aprobación.
+
+## 4. Lee el informe [#4-read-the-report]
+
+`release-validation-{VERSION}-{DATE}.md` contiene una tabla de resumen por ruta (total, pruebas superadas, fallidas, omitidas y bloqueadas), un bloque por cada fallo (resultado real frente al esperado, evidencias y gravedad) y la lista de verificación para la aprobación final: todas las pruebas P0 superadas, ningún fallo crítico o grave sin resolver e informe revisado.
+
+| Gravedad | Acción |
+| --- | --- |
+| Crítica | Corregir antes de publicar la versión. Impide la aprobación final |
+| Grave | Corregir o documentar una solución alternativa. Hacer seguimiento mediante una incidencia |
+| Leve | Crear una incidencia para la próxima versión. No impide la aprobación |
+
+El informe sugiere un título de incidencia por cada fallo. Crea las incidencias en tu herramienta de gestión de proyectos.
+
+## 5. Mantén el conjunto de pruebas [#5-maintain-the-suite]
+
+Antes de cada publicación, si hay una funcionalidad nueva, ejecuta la habilidad de diseño en modo de ampliación. Si cambió una ruta o una página, actualiza el archivo correspondiente. Si hay un comando nuevo en la CLI, amplía CP3. Si usas un canal de versiones preliminares, configura `$CHANNEL` para que las pruebas del registro usen GitHub Packages y las rutas del sitio web se omitan o se ejecuten en una vista previa de la PR. Si un resultado esperado quedó desactualizado, actualízalo después de confirmar que el nuevo comportamiento es correcto.
+
+## Dónde encaja en el flujo de publicación [#where-it-sits-in-the-release-flow]
+
+Se integra el código, la CI ejecuta el control de calidad y las pruebas E2E, se publica la versión y, a continuación, `/pair-capability-execute-manual-tests` valida los artefactos publicados. PASS da por cerrado el proceso de publicación y FAIL genera incidencias. `/pair-process-review` puede ejecutar el conjunto de pruebas con `$scope=P0` como fase opcional posterior a la integración.
+
+## Próximos pasos [#next-steps]
+
+- [Proceso de publicación](/docs/contributing/release-process): cómo se automatiza la publicación de las propias versiones de pair
+- [Catálogo de habilidades](/docs/reference/skills-catalog): todas las habilidades, incluidas las dos que se usan aquí

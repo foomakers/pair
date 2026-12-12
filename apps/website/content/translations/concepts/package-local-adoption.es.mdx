@@ -1,0 +1,53 @@
+---
+title: Adopción local por paquete
+description: Configuración opcional que guarda las reglas de adopción en <pkg>/.pair/, convierte el archivo de adopción central en un enrutador y limita el contexto de las habilidades a los paquetes afectados por los cambios o la historia.
+---
+
+En un monorepo grande, un único archivo de adopción central acumula información difícil de consultar y cada habilidad lo carga por completo. La **configuración de adopción local por paquete** mantiene las reglas junto al código y permite que las habilidades carguen solo los paquetes que afectan. Su activación es opcional. Sin ella, todas las reglas se cargan desde `.pair/adoption/` y no se crea nada hasta que una persona aprueba la activación. Encontrarás los pasos en [Reglas locales por paquete en un monorepo](/docs/guides/monorepo-rules). Esta página explica el modelo.
+
+## Organización [#layout]
+
+```text
+.pair/adoption/tech/architecture.md   # global rules + router section
+apps/web/.pair/architecture.md        # rules for apps/web only
+apps/web/.pair/testing.md
+packages/ui/.pair/code-design.md
+```
+
+Los archivos locales siguen el patrón `<pkg>/.pair/<area>.md`, donde `<area>` es el nombre de un área de adopción central. Solo contienen reglas específicas del paquete. Las reglas globales permanecen en el archivo central. A este archivo se le añade una tabla `## Package-Local Adoption` que enumera los paquetes con contexto local y sus áreas.
+
+## Prioridad [#precedence]
+
+- **La regla local tiene prioridad en su paquete** cuando una regla central y una local tratan el mismo tema.
+- Las reglas globales siempre se cargan. Solo las locales se limitan al ámbito del paquete.
+- Si una regla existe tanto en el archivo central como en el local, `review` y `assess-*` informan del conflicto y nunca lo resuelven sin aviso.
+
+## Carga según el ámbito [#scoped-loading]
+
+| Habilidad | Ámbito | Qué se carga |
+| --- | --- | --- |
+| `review` | las diferencias de la PR (`git diff --name-only`) | reglas globales + `<pkg>/.pair/` de los paquetes afectados |
+| `assess-*` | las diferencias | lo mismo |
+| `refine-story` | los paquetes que menciona la historia | reglas globales + `<pkg>/.pair/` de los paquetes mencionados |
+
+Casos especiales: si un paquete afectado carece de un directorio `.pair/` local, solo se cargan las reglas globales, sin advertencias. Si una historia no menciona ningún paquete, solo se cargan los archivos centrales. Si falta el directorio de una fila del enrutador, se informa de la referencia rota y las reglas globales se cargan de todos modos.
+
+## La activación se propone y nunca es automática [#activation-is-proposed-never-automatic]
+
+Cuando `review`, `assess-*` o `refine-story` detectan complejidad, **proponen** la configuración mediante un plan de estructura inicial (qué paquetes incluir, qué reglas trasladar y qué enrutador añadir) y esperan la aprobación. Los umbrales se definen en la directriz de la base de conocimientos, fuera de las habilidades.
+
+| Indicador | Umbral predeterminado |
+| --- | --- |
+| Paquetes afectados con reglas específicas recurrentes en el archivo central | 3 o más |
+| Tamaño del archivo de adopción central | Más de 400 líneas |
+
+## Exclusión de los registros [#registry-exclusion]
+
+Los directorios `.pair/` locales forman parte del contenido del proyecto. `pair-cli install` y `update` nunca los modifican. `pair-cli validate-config` rechaza cualquier `target` de registro que apunte a un directorio `<pkg>/.pair` o a una ruta dentro de él. Es la misma protección que tiene el [área de trabajo](/docs/reference/configuration#working-area-override).
+
+## Referencias [#reference]
+
+- Directriz de la KB: [adopción local por paquete](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/package-local-adoption.md)
+- Convención de habilidades: [resolución del contexto según el ámbito](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/scoped-context-resolution.md)
+
+**Siguiente:** [Integración de agentes](/docs/concepts/agent-integration), cómo encuentran todas las herramientas de IA el mismo directorio `.pair/`.

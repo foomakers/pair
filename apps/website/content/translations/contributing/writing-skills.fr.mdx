@@ -1,0 +1,307 @@
+---
+title: Rédiger des compétences
+description: Comment créer des compétences Agent Skills pour pair, organiser les répertoires, structurer SKILL.md, composer les compétences, respecter les critères d’efficacité et réaliser les tests.
+---
+
+Les compétences Agent Skills sont des instructions structurées que les assistants de programmation IA repèrent et exécutent. Elles respectent la norme ouverte [Agent Skills](https://agentskills.io), prise en charge par Claude Code, Cursor, VS Code Copilot et OpenAI Codex.
+
+Ce guide comporte deux parties, le **fonctionnement** d’une compétence pair (structure, organisation, composition) et les **critères d’efficacité** qui assurent un déclenchement fiable et une exécution prévisible. L’objectif est que l’agent suive les mêmes étapes à chaque appel, sans nécessairement produire des résultats identiques. Tous les critères ci-dessous visent à garantir cette reproductibilité.
+
+## Types de compétences [#skill-types]
+
+| Type | Nombre | Rôle |
+|------|-------|---------|
+| **Processus** | 11 | Couvrir les phases du cycle de vie et orchestrer les compétences de capacité (par exemple, `/pair-process-implement`, `/pair-process-review`) |
+| **Capacité** | 37 | Constituer des unités élémentaires qui exécutent une seule opération ciblée (par exemple, `/pair-capability-verify-quality`, `/pair-capability-record-decision`) |
+| **Workflow** | 3 | Exécuter des workflows YAML ou contribuer à leur exécution (par exemple, `/pair-workflow-run`, les étapes de `fix-tdd`) |
+| **Suite** | 1 | `/pair-next` recommande l’action suivante |
+
+Les compétences de processus **combinent** des compétences de capacité. Ces dernières peuvent être appelées indépendamment.
+
+## Structure des répertoires [#directory-structure]
+
+Les compétences se trouvent dans le jeu de données de la base de connaissances et sont distribuées dans les répertoires des outils d’IA lors de l’installation :
+
+```text
+packages/knowledge-hub/dataset/
+├── .skills/
+│   ├── process/<name>/SKILL.md      # plus <name>.eval.yaml (never shipped)
+│   ├── capability/<name>/SKILL.md
+│   ├── workflow/<name>/SKILL.md
+│   └── next/SKILL.md
+└── .pair/knowledge/skills-guide.md  # Full skill catalog
+
+# After pair-cli install, skills are distributed to:
+.claude/skills/
+├── pair-process-implement/
+│   └── SKILL.md
+├── pair-capability-verify-quality/
+│   └── SKILL.md
+└── ...
+```
+
+Chaque compétence possède son propre répertoire nommé `<type>-<name>` (par exemple, `pair-process-implement`, `pair-capability-record-decision`).
+
+## Structure de SKILL.md [#skillmd-anatomy]
+
+Chaque compétence tient dans un seul fichier `SKILL.md` composé d’un en-tête YAML et de contenu Markdown :
+
+```markdown
+---
+name: pair-capability-example
+description: "Brief description of what this skill does."
+---
+
+# /pair-capability-example - Descriptive Title
+
+One-line summary of the skill's purpose.
+
+## Composed Skills
+
+| Skill | Type | Required |
+|-------|------|----------|
+| `/pair-capability-other` | Capability | Yes - when invoked |
+
+## Arguments
+
+| Argument | Required | Description |
+|----------|----------|-------------|
+| `$scope` | Yes | The scope to operate on |
+
+## Algorithm
+
+### Step 1: First Step
+
+1. **Check**: Is the precondition met?
+2. **Skip**: If yes, move to Step 2.
+3. **Act**: Perform the action.
+4. **Verify**: Confirm the result.
+
+### Step 2: Second Step
+...
+
+## Output Format
+
+Description of what the skill outputs.
+
+## HALT Conditions
+
+When the skill stops and why.
+
+## Idempotent Re-invocation
+
+How re-running the skill behaves safely.
+
+## Graceful Degradation
+
+What happens when dependencies are missing.
+```
+
+### Champs de l’en-tête [#frontmatter-fields]
+
+| Champ | Obligatoire | Description |
+|-------|----------|-------------|
+| `name` | Oui | Identifiant de la compétence, identique au nom du répertoire |
+| `description` | Oui | Description axée sur le déclenchement (utilisée par les outils d’IA pour repérer les compétences, voir [Description = déclencheur](#1-description--trigger)) |
+
+L’en-tête est soumis à des [contraintes](#8-constraints) strictes de taille et de portabilité.
+
+## Modèle de composition [#composition-model]
+
+Les compétences de processus orchestrent les compétences de capacité par une relation de **composition** :
+
+```text
+/pair-process-implement
+├── composes /pair-capability-verify-quality (required)
+├── composes /pair-capability-record-decision (required)
+├── composes /pair-capability-assess-stack (optional)
+└── composes /pair-capability-verify-adoption (optional)
+```
+
+Utilisez le [contrat du fournisseur](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#provider-contract) pour déclarer les entrées, les sorties et la compatibilité d’un appel ainsi que le comportement en l’absence du fournisseur. La compétence parente fournit des arguments tels que `$scope` et `$type`.
+
+Consultez la [configuration des fournisseurs de capacités](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md#capability-provider-configuration) pour en savoir plus sur la redéfinition du couplage des revues, la déclaration des fournisseurs installés et l’ordre de priorité des liaisons. Un workflow sélectionne une table de correspondance réutilisable avec `with.provider`. Chaque liaison peut déclarer `requestPrompt` et `resultPrompt` pour adapter la requête et le résultat à une compétence installée. Pair vérifie que le résultat respecte le contrat de l’emplacement prévu.
+
+## Conventions algorithmiques [#algorithm-conventions]
+
+Les compétences suivent toutes le même schéma :
+
+1. **Contrôler** : évaluer une condition préalable.
+2. **Passer** : si la condition est déjà remplie, passer à l’étape suivante.
+3. **Agir** : effectuer l’action.
+4. **Vérifier** : confirmer le résultat avant de poursuivre.
+
+Ce schéma garantit l’**idempotence**. Lors d’une nouvelle exécution, la compétence saute les étapes déjà terminées.
+
+### Conditions d’arrêt HALT [#halt-conditions]
+
+Les compétences définissent des conditions HALT explicites. Dans ces situations, la compétence s’arrête et attend une réponse du développeur pour éviter de poursuivre avec des informations incomplètes.
+
+## Compétences de configuration : mode guidé ou rapide [#setup-skills-guided-vs-quick]
+
+Toute compétence ou commande CLI qui recueille des données pour produire ou configurer un élément (métadonnées d’un paquet, décision d’adoption, ossature d’un projet) propose les deux mêmes modes. Le mode **guidé** demande une valeur à la fois et préremplit chaque champ avec une valeur par défaut pertinente. Le mode **rapide** accepte en une seule fois les valeurs par défaut adaptées à la base de connaissances, pour l’intégration continue, les scripts et les utilisateurs expérimentés.
+
+Il n’existe pas de mode par défaut universel. Chaque compétence ou commande déclare le sien (plutôt guidé pour une compétence de configuration destinée à une personne, plutôt rapide pour une commande CLI destinée aux scripts). Une indication explicite sélectionne l’autre mode. Le mode guidé exige toujours un TTY. Dans un environnement non interactif, son exécution est impossible. La commande échoue alors avec un message clair ou bascule en mode rapide, sans jamais rester bloquée.
+
+Les deux exemples déjà distribués ont des modes par défaut opposés. `pair-cli package` utilise le mode rapide par défaut et propose `--interactive` pour activer le mode guidé. La famille `assess-*` utilise le mode guidé par défaut (parcours C) et permet de passer en mode rapide en spécifiant `$choice`.
+
+Les deux modes lisent les **mêmes valeurs par défaut** déterminées selon un ordre de priorité unique (`explicit argument/flag > project state > saved/inferred preferences > hardcoded`). Le mode détermine uniquement si chaque valeur est confirmée ou acceptée telle quelle. C’est le fonctionnement de la commande `pair-cli package` avec son option `--interactive` associée à la résolution en cascade de `resolveDefaults()` (commune aux deux modes), ainsi que de la résolution en cascade de la famille `assess-*` (valeur imposée dans le parcours A = rapide, parcours C = guidé).
+
+Appliquez directement cette convention sans repenser les deux modes. Le fonctionnement complet, les exemples existants et les cas limites figurent dans la référence de la base de connaissances `.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/guided-quick-setup.md`.
+
+## Critères d’efficacité [#the-effectiveness-standard]
+
+Le respect de la structure ci-dessus rend une compétence *valide*, sans garantir son *efficacité*. Ces critères, consignés dans l’ADR-010, fixent les exigences de rédaction de toute nouvelle compétence et servent de liste de contrôle pour chaque modification. Chaque principe se termine par un **test de vérification** réalisable à partir du seul texte de la compétence.
+
+### 1. Description = déclencheur [#1-description--trigger]
+
+Le champ `description` de l’en-tête a deux fonctions. Il indique l’objectif de la compétence et énumère les **cas de déclenchement**, à savoir les situations distinctes qui doivent amener l’agent à la charger. Voici les règles à suivre :
+
+- **Un seul déclencheur par cas.** Deux propositions qui décrivent la même situation en termes différents correspondent toujours à un seul cas. « Évalue la pile technique… à utiliser lors du choix des technologies » exprime deux fois le même déclencheur. Fusionnez ces propositions pour ne conserver que le cas réellement couvert.
+- **Précisez brièvement comment appeler les capacités intégrées par composition.** Pour une capacité principalement déclenchée par d’autres compétences, remplacez la liste de prompts déclencheurs par une brève indication (« Intégrée à `/pair-process-refine-story` et `/pair-process-plan-tasks`. Appelez-la directement lorsque… »).
+- **Réservez les détails au corps du fichier.** Les détails de l’algorithme, la structure des étapes et le format de sortie se placent après l’en-tête. Chaque session recharge la description à chaque tour, ce qui cumule les coûts en jetons. C’est donc la partie du fichier à raccourcir en priorité et le plus possible.
+
+**Test de vérification :** associez chaque proposition de la description à un cas de déclenchement distinct. Fusionnez les propositions qui correspondent au même cas. Déplacez dans le corps du fichier toute proposition qui ne sert qu’*après* le chargement de la compétence.
+
+### 2. Hiérarchie de l’information [#2-information-hierarchy]
+
+Le contenu d’une compétence se répartit sur plusieurs niveaux selon le délai réel entre l’appel et l’utilisation de chaque information :
+
+1. **Étapes** : la suite d’actions écrite directement dans `SKILL.md`. Ce premier niveau est lu en premier et immédiatement mis en pratique.
+2. **Référence interne** : définitions, règles et tableaux conservés dans `SKILL.md` et consultés uniquement lorsqu’une étape l’exige.
+3. **Référence à la demande** : fichier `.md` du même répertoire, intégré grâce à un **renvoi contextuel**. C’est la formulation du renvoi qui détermine si le fichier sera effectivement chargé. La destination indiquée n’y change rien.
+
+La **divulgation progressive** (déplacement des informations de référence vers un fichier voisin) préserve la lisibilité du premier niveau. Quand les références s’accumulent autour des étapes, rien ne garantit que l’agent les lira et les suivra à chaque exécution. Le choix des informations à déporter dépend des **ramifications**, autrement dit du nombre de parcours qui y aboutissent réellement. Gardez sur place ce qui sert à chaque exécution. Dès que seule une partie des exécutions atteint un contenu, c’est le moment d’utiliser un renvoi. Si le renvoi ne fait pas apparaître des informations indispensables, commencez par le reformuler. Cette correction locale coûte peu. Ne réintégrez le contenu au fichier principal qu’après plusieurs reformulations infructueuses.
+
+**Test de vérification :** pour chaque bloc, demandez-vous « Est-ce nécessaire avant d’agir à chaque exécution ? » Si oui, gardez-le avec les étapes. S’il sert à la demande, conservez-le comme référence interne. Si seuls certains parcours y accèdent, placez-le dans un fichier voisin avec un renvoi précis.
+
+### 3. Critères d’achèvement [#3-completion-criteria]
+
+La phase **Vérifier** de chaque étape doit présenter deux qualités. D’abord, elle doit être *vérifiable*. L’état actuel doit permettre de déterminer clairement si l’étape a été exécutée, sans appréciation subjective.
+
+Ensuite, lorsque la rigueur compte vraiment, elle doit être *exhaustive*. Écrivez « chaque critère d’acceptation est associé à une tâche » et évitez les formulations vagues comme « la couverture semble raisonnable ».
+
+Un critère tel que « cohérence interne » ou « consignes chargées » est presque automatiquement satisfait. Cela favorise une **validation prématurée**. L’étape est marquée comme terminée parce que la terminer est devenu l’objectif, même si le travail de fond reste à faire.
+
+Lorsque la décision appartient à une personne et échappe à l’agent, prévoyez explicitement une étape d’approbation. Une autoévaluation subjective ne constitue pas un contrôle.
+
+**Test de vérification :** pour chaque phase de vérification, demandez-vous « Deux agents pourraient-ils être en désaccord sur le respect de ce critère ? » Si oui, reformulez le critère en condition observable ou en demande d’approbation explicite.
+
+### 4. Allègement systématique [#4-pruning-discipline]
+
+Pour garder une compétence concise, appliquez ces quatre tests à chaque modification, sans attendre une révision périodique :
+
+- **Un seul emplacement par idée** : choisissez une seule source faisant autorité pour chaque idée et faites-y renvoyer tout le reste. Un changement de comportement ne nécessitera ainsi qu’une seule modification. Une convention commune à de nombreuses compétences doit figurer dans une référence unique de la base de connaissances. Chaque compétence ne conserve que ses particularités. Même deux copies à jour constituent une erreur, car la prochaine modification les désynchronisera.
+- **Pertinence**, ligne par ligne : si vous supprimiez cette ligne, la compétence perdrait-elle un élément dont elle dépend réellement ?
+- **Absence d’effet**, phrase par phrase : retirez la phrase et demandez-vous si le comportement du modèle changerait. Dans le cas contraire, elle ne sert à rien. Supprimez-la entièrement. La retravailler ne ferait que raccourcir une phrase inutile.
+- **Accumulation** : spontanément, une compétence ne fait que s’allonger. Ajouter une règle semble peu risqué, alors qu’en supprimer une ancienne fait craindre de perturber le travail de quelqu’un. Personne ne planifie de révision pour supprimer les informations périmées, qui restent donc en place. Intégrez les suppressions à la modification en cours sans les reporter à une révision ultérieure.
+
+**Test de vérification :** vérifiez la pertinence et l’effet du texte dans chaque section modifiée. Recherchez dans le corpus l’idée que vous comptez ajouter. Si elle figure déjà quelque part, faites-y référence sans la répéter.
+
+### 5. Mots directeurs [#5-leading-words]
+
+Certains mots évoquent déjà un comportement bien défini grâce aux données vues par le modèle lors du préentraînement (*idempotent*, *scope*, *gate*, *halt*, *delta*). Appelons-les **mots directeurs**. Un seul peut remplacer toute une explication, car le modèle sait déjà ce que signifie *halt* sans que la phrase ait à le préciser. L’emplacement du mot détermine ce qu’il stabilise. Dans une étape, il assure la constance de l’action de l’agent à chaque exécution. Dans la description, il rend le déclenchement régulier, surtout si le même mot apparaît aussi dans les prompts de l’utilisateur et la documentation du projet.
+
+**Test de vérification :** repérez dans le fichier toutes les phrases qui tournent autour d’une même qualité. Soit elles se résument à un mot directeur récurrent, soit une raison explique pourquoi aucun mot appris lors du préentraînement ne suffit. Par exemple, « soyez rigoureux » n’incite pas le modèle à faire mieux que par défaut. Cette consigne n’apporte donc rien. Remplacez-la par un terme plus précis sans ajouter d’explications superflues.
+
+### 6. Formulation positive [#6-positive-phrasing]
+
+Énoncez le comportement attendu. Décrire le comportement indésirable le fait apparaître précisément dans le texte que l’agent va lire. Avec « ne sautez jamais l’étape de vérification », la dernière expression visible, *sauter l’étape de vérification*, entre en concurrence avec l’instruction censée l’empêcher. Réservez les interdictions aux cas où aucune consigne positive n’offre la même protection (un véritable garde-fou impératif). Même alors, indiquez juste à côté le comportement attendu pour donner à l’agent un autre point de repère.
+
+**Test de vérification :** tentez de reformuler positivement chaque négation ou interdiction (par exemple, remplacez « ne fusionnez jamais sans feu vert du contrôle qualité » par « fusionnez uniquement après le feu vert du contrôle qualité »). Conservez la négation uniquement si la reformulation fait perdre la protection et vérifiez que la consigne positive figure à côté.
+
+### 7. Regroupement [#7-co-location]
+
+Regroupez la définition d’un concept, ses règles et ses exceptions sous le titre de l’étape concernée, sans les laisser éparpillées au fil de la rédaction. Si une règle essentielle est enfouie dans une section de notes à des centaines de lignes de l’étape qu’elle encadre, l’agent risque de la remarquer une fois et de la manquer la suivante. La duplication répète une même idée à deux endroits. Un mauvais regroupement ne l’exprime qu’une fois, mais en fragments dispersés dans tout le document. Aucune lecture d’un seul passage ne donne alors une vue d’ensemble.
+
+**Test de vérification :** recherchez chaque concept essentiel dans la compétence. Si ses règles figurent sous plusieurs titres (hors renvois contextuels), regroupez-les sous le titre propre au concept.
+
+### 8. Contraintes [#8-constraints]
+
+À ces principes s’ajoutent des contraintes techniques impératives :
+
+- **Limites de taille** : la spécification limite séparément `name` à 64 caractères et `description` à 1 024 caractères. Pair impose une limite plus stricte de 1 024 caractères au total pour les deux champs.
+- **Portabilité** : selon la spécification [agentskills.io](https://agentskills.io), les champs de premier niveau de l’en-tête sont `name` et `description` (obligatoires), ainsi que `license`, `compatibility`, `metadata` et `allowed-tools` (facultatifs). Dans l’exemple de la spécification, les clés `version` et `author` figurent *sous* `metadata:`, en dessous du premier niveau. Les compétences Pair placent `version` et `author` au premier niveau. Cette **extension de Pair** est tolérée en plus des champs facultatifs de la spécification pour assurer la traçabilité (auteur de la compétence ou responsable de la dernière incrémentation de version), en attendant qu’une prochaine révision du corpus envisage de les déplacer sous `metadata:`. Les champs propres à un assistant (par exemple, `disable-model-invocation`) restent dans tous les cas exclus du jeu de données. Une compétence doit s’installer à l’identique sur Claude Code, Cursor, VS Code Copilot et Codex.
+- **Synchronisation du miroir** : modifiez toujours dans le même commit la copie du jeu de données (`packages/knowledge-hub/dataset/.skills/`) et le miroir installé (`.claude/skills/`). Modifiez le jeu de données, puis exécutez `pnpm mirrors:regenerate`.
+- **Les incrémentations de `version` suivent le comportement observable, indépendamment des retouches éditoriales** : incrémentez la version mineure (`0.5.0 → 0.6.0`) lorsqu’une compétence ajoute ou modifie un élément observable par l’appelant, comme un nouvel argument, un nouveau mode ou niveau d’exécution, l’ajout ou la suppression d’une phase, ou une modification de condition HALT. Incrémentez la version corrective (`0.6.0 → 0.6.1`) pour une correction du libellé de l’algorithme qui préserve le comportement. **Aucune incrémentation** pour les seules modifications de texte, de mise en forme, de liens ou de documentation. C’est pourquoi une révision visant à clarifier plusieurs compétences laisse leurs versions intactes. Les deux copies portent la même valeur. La transformation qui produit le miroir réécrit `name` et `description`, jamais `version`.
+
+**Test de vérification :** comptez les caractères de `name` et de `description` pour vérifier la limite cumulée. Comparez les champs de l’en-tête à la liste de premier niveau de la spécification augmentée de l’extension tolérée `version`/`author`. Tout autre champ enfreint la règle de portabilité. Confirmez que le commit touche les deux copies. Si le diff ajoute un argument, un mode ou une phase, vérifiez que `version` a changé.
+
+### 9. Évaluation [#9-evaluation]
+
+Reformuler une description revient à émettre une hypothèse. L’évaluation constitue l’expérience. Pour chaque famille de compétences, maintenez un jeu de prompts **avec et sans déclenchement attendu**. Certains doivent charger la compétence, d’autres, très proches, doivent éviter de la charger. Exécutez-les dans de nouvelles sessions. Le déclenchement se mesure à froid, donc l’historique de conversation invalide le résultat. Lors d’une reformulation, testez l’ancienne et la nouvelle description avec le même jeu et consignez les résultats avant et après. En cas de régression, annulez la reformulation et retravaillez la description en gardant l’évaluation intacte.
+
+**Test de vérification :** les résultats avant et après sont consignés pour chaque description reformulée. Chaque famille de compétences dispose de prompts de part et d’autre du seuil de déclenchement.
+
+## Liste de contrôle pour la revue [#review-checklist]
+
+Utilisez cette liste, à raison d’une ligne par principe, lors de la rédaction ou de la revue de toute modification d’une compétence :
+
+- [ ] Chaque proposition de la description correspond à un cas de déclenchement distinct (ou indique brièvement comment appeler une capacité intégrée par composition). La description exclut les détails du corps du fichier
+- [ ] Les étapes viennent en premier. Les références internes servent à la plupart des exécutions. Les informations propres à certains parcours sont accessibles par un renvoi précis
+- [ ] Chaque phase de vérification exclut toute appréciation subjective et couvre tous les cas lorsque la rigueur l’exige
+- [ ] Aucune idée n’est répétée dans une compétence ou entre compétences. Chaque ligne modifiée est pertinente et chaque phrase a un effet
+- [ ] Des mots directeurs expriment les concepts récurrents sans répéter les explications
+- [ ] Les interdictions se limitent aux garde-fous impératifs, chacune accompagnée de la consigne positive correspondante
+- [ ] Les règles de chaque concept sont regroupées sous un même titre, à côté de l’étape concernée
+- [ ] `name` ≤ 64 / `description` ≤ 1 024 caractères séparément (spécification), et ensemble ≤ 1 024 (limite plus stricte de Pair). L’en-tête contient uniquement les champs de la spécification et l’extension tolérée `version`/`author` (aucun champ propre à un assistant). Le jeu de données et le miroir figurent dans le même commit
+- [ ] `version` est incrémentée si et seulement si le comportement observable change (nouvel argument, mode ou phase → version mineure, simple reformulation → aucune incrémentation), avec une valeur identique dans les deux copies
+- [ ] Chaque reformulation de description s’accompagne des résultats d’évaluation du déclenchement avant et après
+
+## Rédiger une nouvelle compétence [#writing-a-new-skill]
+
+### 1. Choisir le type de compétence [#1-choose-the-skill-type]
+
+- **Processus** si elle orchestre plusieurs étapes du cycle de développement.
+- **Capacité** si elle exécute une seule opération ciblée.
+
+### 2. Créer le répertoire [#2-create-the-directory]
+
+```bash
+# In the KB dataset
+mkdir -p packages/knowledge-hub/dataset/.skills/<process|capability|workflow>/<skill-name>/
+```
+
+### 3. Rédiger le fichier SKILL.md [#3-write-the-skillmd]
+
+Suivez la structure ci-dessus et vérifiez que votre ébauche satisfait aux [critères d’efficacité](#the-effectiveness-standard). Principes clés :
+
+- **Soyez explicite** : les agents d’IA suivent les instructions à la lettre. Les ambiguïtés entraînent des comportements incorrects.
+- **Suivez le schéma Contrôler/Passer/Agir/Vérifier** : il garantit l’idempotence.
+- **Définissez les conditions HALT** : mieux vaut s’arrêter et demander des précisions que poursuivre sur une mauvaise piste.
+- **Documentez la composition** : énumérez toutes les compétences intégrées en indiquant si elles sont obligatoires ou facultatives.
+- **Prévoyez un mode dégradé** : précisez ce qui se passe en l’absence de dépendances facultatives.
+- **Validez la liste de contrôle** : cochez toutes les cases ci-dessus avant d’ouvrir la PR.
+
+### 4. Mettre à jour le guide des compétences [#4-update-the-skills-guide]
+
+Ajoutez votre compétence dans `packages/knowledge-hub/dataset/.pair/knowledge/skills-guide.md`, dans la section appropriée (Processus ou Capacité).
+
+### 5. Tester la compétence [#5-test-the-skill]
+
+1. Installez la base de connaissances localement en exécutant `pnpm mirrors:regenerate` (dans ce dépôt) ou `pair-cli install`.
+2. Évaluez le déclenchement avec des prompts qui doivent ou non déclencher la compétence dans de nouvelles sessions (voir [Évaluation](#9-evaluation)).
+3. Ajoutez ou mettez à jour l’évaluation comportementale `<skill-name>.eval.yaml` dans le dossier de la compétence. `pnpm evals --skill <name>` l’exécute avec un modèle réel. `pnpm evals --validate-only` vérifie la suite sans modèle (c’est la commande exécutée par le contrôle qualité). Les évaluations sont exclues de la distribution ([ADR-041](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-041-skill-evals-colocated-and-excluded-from-distribution.md)).
+4. Appelez la compétence avec la commande slash (par exemple, `/pair-capability-example`).
+5. Vérifiez que la compétence suit correctement son algorithme.
+6. Testez l’idempotence en rappelant la compétence et en vérifiant qu’elle saute les étapes terminées.
+7. Testez le mode dégradé en retirant les compétences facultatives intégrées et en vérifiant les avertissements émis.
+
+## Conventions de nommage [#naming-conventions]
+
+| Convention | Exemple |
+|-----------|---------|
+| Compétences de processus | `pair-process-<name>` (par exemple, `pair-process-implement`) |
+| Compétences de capacité | `pair-capability-<name>` (par exemple, `pair-capability-verify-quality`) |
+| Compétences de vérification | `pair-capability-verify-<aspect>`, verdict conforme ou non conforme (par exemple, `pair-capability-verify-quality`) |
+| Compétences d’évaluation | `pair-capability-assess-<topic>`, évaluer les options et proposer un choix d’adoption (par exemple, `pair-capability-assess-stack`) |
+| Compétences d’analyse | `pair-capability-analyze-<topic>`, analyser et rendre compte uniquement, sans jamais bloquer (par exemple, `pair-capability-analyze-debt`) |
+
+Distinguez bien ces trois verbes et réservez chacun à son rôle : **`verify-*`** = rendre un verdict de conformité, **`assess-*`** = évaluer les options et PROPOSER une décision d’adoption, **`analyze-*`** = analyser et RENDRE COMPTE uniquement (aucune décision, aucun blocage). Convention consignée dans l’ADL `2026-07-13-skill-naming-verb-taxonomy.md`.
+
+## Ressources [#resources]
+
+- [Spécification Agent Skills](https://agentskills.io) : la norme ouverte, y compris les champs de l’en-tête et les limites de taille.
+- [`writing-great-skills`](https://github.com/mattpocock/skills) : le modèle de référence à l’origine des critères d’efficacité (prévisibilité, hiérarchie de l’information, mots directeurs, allègement).
+- [Catalogue des compétences](/docs/reference/skills-catalog) : liste complète des 52 compétences de pair.
+- [Concept de compétence](/docs/concepts/skills) : la place des compétences dans l’écosystème pair.

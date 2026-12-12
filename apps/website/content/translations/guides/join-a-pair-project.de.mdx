@@ -1,0 +1,33 @@
+---
+title: In ein Projekt einsteigen, das bereits pair verwendet
+description: Deine ersten Schritte als neues Teammitglied in einem Repository, das bereits .pair/, Adoption-Dateien und Skills enthält.
+---
+
+**Ziel**: In einem Repository mit aktiviertem pair produktiv arbeiten, ohne Vorhandenes erneut zu installieren oder zu konfigurieren.
+
+## Voraussetzungen [#prerequisites]
+
+- Node.js 18+
+- Ein KI-Programmierassistent, der Agent Skills liest ([unterstützte Tools](/docs/integrations))
+
+## Schritte [#steps]
+
+1. **Repository abrufen**
+   - `.pair/adoption/`, die Brückendateien (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`) und in der Regel auch `.pair/knowledge/` und `.claude/skills/` sind bereits eingecheckt. Du musst im Projekt nichts installieren.
+2. **CLI installieren, falls die Projekt-Skills sie aufrufen**
+   - Mit pair-cli: `npm install -g @foomakers/pair-cli` (oder `pnpm add -g`), dann `pair-cli --version`. Verwende die von deinem Team festgelegte Version. Wenn `package.json` den Eintrag `@foomakers/pair-cli` enthält, verwende die dort angegebene Version mit `npx pair-cli`.
+3. **Assistenten im Repository starten**
+   - Er liest die Brückendatei für dein Tool, die auf `.pair/` verweist. Bitte ihn, die Architektur und Arbeitsweise des Projekts zu beschreiben. Die Antwort sollte auf `.pair/adoption/` basieren.
+4. **Nach dem nächsten Schritt fragen**
+   - In deinem Assistenten: `/pair-next` liest das Board und schlägt den nächsten Schritt vor. `/pair-process-implement <id>` übernimmt eine Story im Status Ready.
+
+## Überprüfung [#verify]
+
+- Eine neue Sitzung kennt den Technologie-Stack und den Befehl für das Quality Gate, ohne dass du sie angeben musst.
+- `/pair-next` schlägt einen Schritt vor, der zum Board passt.
+
+## Weiterführende Informationen [#related]
+
+- [Einrichtung überprüfen](/docs/getting-started/verify): die vollständige Checkliste
+- [Prozesslebenszyklus](/docs/process-lifecycle): der Ablauf, dem dein Team folgt
+- [Die Wissensdatenbank aktualisieren](/docs/guides/update-kb): wenn das Team auf ein neues pair-Release umsteigt

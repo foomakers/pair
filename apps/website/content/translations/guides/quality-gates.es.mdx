@@ -1,0 +1,76 @@
+---
+title: Controles de calidad
+description: Conoce las comprobaciones de Pair para incrementos, PR, revisiones y lanzamientos, y configura el registro, el flujo de trabajo y la CI.
+---
+
+Un control de calidad ejecuta una comprobación en un punto definido de la entrega. Pair guarda los comandos en los archivos de adopción del proyecto, hace referencia a ellos desde las habilidades o los flujos de trabajo y registra el resultado. La revisión, la aprobación humana y la integración son pasos independientes, cada uno con sus propias evidencias y permisos.
+
+## Elegir cuándo se ejecuta un control [#choose-when-a-gate-runs]
+
+| Objetivo | Cuándo usarlo | Comprobaciones habituales |
+| --- | --- | --- |
+| `increment` | Después de una tarea o un cambio pequeño. | Pruebas específicas, análisis con un linter y comprobaciones de tipos en los paquetes afectados. |
+| `pr` | Antes de publicar o integrar una pull request y, cuando corresponda, en el pipeline de la PR. | Pruebas más amplias, compilación, comprobaciones de conformidad y verificaciones automáticas. |
+| `review` | Para aportar las evidencias que necesita quien revisa los cambios. | Controles de calidad sobre el ámbito modificado y verificaciones específicas del proyecto. |
+| `release` | En una versión candidata o sobre los artefactos empaquetados en la CI de lanzamiento. | Pruebas básicas de funcionamiento, de extremo a extremo o de instalación, o comprobaciones de los artefactos. |
+
+Asigna cada comando al objetivo donde se necesite su resultado. Si la columna Target queda vacía, el comando se aplica a todos los objetivos. Evita repetir en otro control las comprobaciones que ya ejecuta un hook local en el mismo momento, salvo que necesites las evidencias en ambos lugares.
+
+## Pasos [#steps]
+
+### 1. Configurar los controles del proyecto [#1-set-up-project-gates]
+
+Pide a `/pair-capability-setup-gates` en tu asistente que examine el proyecto, proponga comandos del proyecto y comprobaciones de CI, y configure el registro y el pipeline. Si usas el complemento de Claude Code, pide a `/pair-assistant` que configure los controles de calidad y la protección de ramas. [Configuración de los controles de calidad](/docs/reference/quality-gates-configuration) describe las opciones que puedes activar, como las comprobaciones por nivel previas a la integración y el mecanismo que impide que disminuya la cobertura.
+
+### 2. Declarar comandos y objetivos [#2-declare-commands-and-targets]
+
+En `.pair/adoption/tech/way-of-working.md`, añade o actualiza la tabla de la sección `### Custom Gate Registry`. Usa comandos que existan en tu proyecto. Este ejemplo presupone que el paquete tiene cuatro scripts.
+
+```markdown
+| Order | Key            | Gate            | Command               | Scope Key | Target    | Required | Description       |
+| ----- | -------------- | --------------- | --------------------- | --------- | --------- | -------- | ----------------- |
+| 1     | gate-increment | Increment checks | `pnpm gate:increment` | quality   | increment | Yes      | Affected code     |
+| 2     | gate-pr        | PR checks        | `pnpm gate:pr`        | quality   | pr        | Yes      | Full PR checks    |
+| 3     | gate-review    | Review evidence  | `pnpm gate:review`    | quality   | review    | Yes      | Review evidence   |
+| 4     | gate-release   | Release checks   | `pnpm gate:release`   | testing   | release   | Yes      | Candidate checks  |
+```
+
+Una clave del registro selecciona una fila. Un objetivo selecciona las filas que coinciden en el orden del registro. Para las habilidades que invocan el ejecutor de controles, la tabla opcional `### Gate Targets` (`Skill | Targets`) cambia los objetivos de la habilidad que realiza la llamada. El siguiente flujo de trabajo selecciona explícitamente sus propios objetivos.
+
+### 3. Incorporar controles a un flujo de trabajo o una habilidad [#3-wire-gates-into-a-workflow-or-skill]
+
+```yaml
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    gates: [target:increment]
+  review:
+    kind: review
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    gates: [target:review]
+  checks:
+    kind: gate
+    with:
+      gates: [target:pr]
+      checks: [ci-green, head-unchanged]
+  approve:
+    kind: approval
+    escalate: { failed: stop, needs-decision: stop }
+  merge:
+    kind: merge
+```
+
+Este ejemplo asocia las comprobaciones de incremento y revisión a los pasos del agente que finalizan correctamente. Después, en un paso `gate` independiente, el sistema anfitrión ejecuta las comprobaciones del objetivo de PR y verifica los datos de la plataforma. Un flujo de trabajo puede usar `target:pr`, una clave como `gate-pr` o un comando del proyecto con el formato `command:<shell line>`. Coloca las comprobaciones en el punto donde deban detener la ejecución. Encontrarás ejemplos más completos en [Opciones del paso de control](/docs/process-lifecycle/shipped-workflows#building-blocks) y en la [secuencia de entrega incluida](/docs/process-lifecycle/shipped-workflows).
+
+Ejecuta `/pair-capability-verify-quality $target=pr` en el asistente para comprobar un solo objetivo sin iniciar un flujo de trabajo. Usa `$target=release` para las comprobaciones de lanzamiento del registro. Asegúrate de que la CI de lanzamiento siga comprobando el artefacto en sí. Consulta [Pruebas de lanzamiento](/docs/tutorials/release-testing).
+
+### 4. Conectar las comprobaciones de la PR, la aprobación y la integración [#4-connect-pr-checks-approval-and-merge]
+
+Configura las comprobaciones obligatorias en la plataforma de alojamiento de código. `ci-green` espera a que se completen las comprobaciones automáticas obligatorias del último commit de la PR. `head-unchanged` compara ese commit con la versión revisada. Un paso `approval` pausa la ejecución hasta que alguien con autorización decida sobre esa PR y ese commit. El paso de integración vuelve a verificar las evidencias necesarias. Según el flujo de trabajo, un nuevo commit puede exigir que se repitan la revisión, las comprobaciones y la aprobación. Consulta [Estados de la revisión y de la PR](/docs/concepts/pr-state-flow).
+
+## Verificación [#verify]
+
+Obtén una vista previa del flujo de trabajo con [dry-run](/docs/workflows/run#from-the-terminal) para verificar que se identifiquen los objetivos del registro. Provoca el fallo de una comprobación obligatoria y confirma que el siguiente paso espere o falle según la configuración. En una PR de prueba, confirma los contextos de CI obligatorios y verifica que la aprobación se refiera al mismo commit. Para comprobar un lanzamiento, ejecuta el objetivo de lanzamiento y verifica los artefactos reales en la CI de lanzamiento.
+
+[Configuración de los controles de calidad](/docs/reference/quality-gates-configuration) · [Controles basados en el riesgo](/docs/concepts/tag-driven-gates) · [Ejemplos de flujos de trabajo](/docs/workflows/examples#run-release-checks-without-publishing)

@@ -1,0 +1,34 @@
+---
+title: Paketspezifische Regeln in einem Monorepo
+description: Lege paketspezifische Adoption-Regeln direkt beim jeweiligen Paket ab. Die zentralen Dateien steuern weiterhin die Zuordnung.
+---
+
+**Ziel**: Für jedes Paket eigene Regeln zu Architektur, Tests oder Code-Design hinterlegen und Skills nur die Pakete laden lassen, die ein Diff oder eine Story betrifft.
+
+## Voraussetzungen [#prerequisites]
+
+- Ein Monorepo mit installiertem pair
+- Die zentralen Adoption-Dateien in `.pair/adoption/tech/`
+
+## Schritte [#steps]
+
+1. **Vorschlag abwarten oder anfordern**
+   - In deinem Assistenten: Skills aktivieren die lokale Überschreibung nie eigenständig. Wenn `review`, `assess-*` oder `refine-story` mindestens drei Pakete mit wiederkehrenden paketspezifischen Regeln oder eine zentrale Datei mit mehr als 400 Zeilen erkennen, schlagen sie einen Plan für die Grundstruktur vor und warten auf deine Freigabe. Der Plan nennt die Pakete, die zu verschiebenden Regeln und den hinzuzufügenden Router. Du kannst den Plan auch direkt anfordern.
+   - Mit `/pair-assistant` (optional, Claude Code): „Füge paketspezifische Regeln für apps/web hinzu.“
+2. **Router festlegen**
+   - In deinem Assistenten: Füge eine Tabelle `## Package-Local Adoption` in die zentrale Datei `tech/<area>.md` ein, mit einer Zeile pro Paket: `Package | Local context | Areas`, zum Beispiel `apps/web | apps/web/.pair/ | architecture, testing`.
+3. **Paketdateien erstellen**
+   - In deinem Assistenten: Erstelle für jedes aufgeführte Paket und jeden zugehörigen Bereich eine Datei `<pkg>/.pair/<area>.md`, die ausschließlich paketspezifische Regeln enthält. Globale Regeln bleiben zentral.
+   - Mit `/pair-assistant` (optional, Claude Code): Der Assistent zeigt jede Datei vor dem Schreiben an.
+4. **Regeln verschieben, nicht duplizieren**
+   - Wenn eine Regel sowohl zentral als auch lokal vorliegt, melden `review` und `assess-*` einen Konflikt und lösen ihn nie stillschweigend auf. Lösche die zentrale Kopie, sobald eine Regel lokal wird.
+
+## Überprüfung [#verify]
+
+- Ein Review eines Diffs in `apps/web` lädt die globalen Regeln sowie `apps/web/.pair/` und keine Inhalte anderer Pakete.
+- `pair-cli validate-config` läuft weiterhin erfolgreich durch. Lokale `.pair/`-Verzeichnisse gehören zum Projektinhalt und sind nie Ziel einer Registry.
+
+## Weiterführende Informationen [#related]
+
+- [Paketspezifische Adoption](/docs/concepts/package-local-adoption): Vorrang, gezieltes Laden und Schwellenwerte
+- [Adoption-Dateien](/docs/concepts/adoption-files)

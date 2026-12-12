@@ -1,0 +1,159 @@
+---
+title: Linear
+description: "Configurez pair pour gérer les éléments de travail avec Linear. Découvrez la configuration, la déclaration obligatoire de code-host, le modèle de correspondance et les étapes de la première exécution."
+---
+
+**Linear n’héberge aucun code.** Linear ne gère ni dépôts, ni branches, ni pull requests. Un projet Linear déclare donc toujours un **hébergeur de code** distinct (généralement GitHub). C’est la configuration de référence de pair avec deux outils. Consultez [Hébergeur de code et outil de gestion de projet](/docs/concepts/code-host) pour connaître la règle de routage et la convention de référencement croisé.
+
+## Pourquoi la prise en charge de Linear a changé la conception de pair [#why-linear-is-the-page-that-changed-pairs-design]
+
+Linear a remis en cause l’hypothèse sur laquelle reposait tout le reste de pair : le seul champ `pm-tool` suffisait à déterminer où effectuer les opérations sur le backlog et sur le code (la [présentation des outils de gestion de projet](/docs/pm-tools) retrace toute cette histoire). Linear ne couvre que le premier volet. Lui demander une pull request, c’est demander à un backlog de fournir quelque chose qu’il ne contient pas.
+
+La solution la plus évidente était la mauvaise. Linear propose une excellente application GitHub qui aurait assuré sans effort supplémentaire la liaison entre l’élément et la PR et transmis le statut de la PR à la carte. Cette solution a été **écartée** (voir l’[ADR-018](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-018-code-host-optional-wow-override.md)) pour deux raisons. D’abord, elle aurait rendu le framework dépendant d’une intégration propriétaire spécifique à chaque outil. Il aurait donc fallu adapter l’intégration à chaque nouvel outil de suivi, et les environnements isolés du réseau n’auraient pas pu satisfaire à cette exigence. Ensuite, elle duplique l’état dans deux systèmes. Tout va bien jusqu’à ce qu’une écriture échoue et qu’on ne sache plus quel système fait autorité pour rétablir la cohérence.
+
+pair a choisi une solution volontairement simple, qui explique la présentation de cette page :
+
+- **Un seul champ facultatif.** Déclarez `code-host` dans `## Git Workflow` pour que pair confie les opérations sur les tickets et les états à Linear et celles sur les branches, les PR et les revues à GitHub. Les projets qui utilisent déjà un seul outil n’ont rien à déclarer et fonctionnent exactement comme avant.
+- **Les références croisées sont en texte brut dans les deux sens.** Le corps de la PR contient `Refs: <issue-id>` et l’URL de la PR est publiée en **commentaire** sur le ticket Linear. Il faut toujours ajouter un commentaire, sans jamais modifier le corps du ticket, car une écriture dans ce champ écraserait les critères d’acceptation de la story. Tout outil disposant d’un champ de commentaire peut donc convenir.
+- **L’état de la PR (brouillon / prête / approuvée / fusionnée) n’est jamais recopié sur le tableau.** Les transitions entre macroétats ont toujours lieu dans Linear. Comme l’indique le tableau des changements de statut ci-dessous, le ticket passe à « In Review » à l’ouverture de la PR si l’équipe dispose de cet état (voir le tableau). C’est l’état propre à la pull request qui reste chez l’hébergeur de code. Repérez la ligne du tableau où la colonne Linear indique qu’il ne se passe rien : celle de la revue. Elle se déroule entièrement chez l’hébergeur de code. Ce « rien » est délibéré : chaque état est conservé à un seul endroit, ce qui évite tout besoin de réconciliation.
+- **Si un état manque dans Linear, pair le signale sans l’inventer.** Par défaut, les équipes Linear ne disposent pas de l’état « In Review ». Si vous demandez à une compétence d’attribuer cet état, elle en signale l’absence sans choisir de colonne par approximation.
+
+La suite de cette page présente la configuration qui découle de ce modèle. Elle inclut la seule section dont un guide consacré à un outil unique n’a pas besoin : `## Git Workflow`, où se déclare le `code-host`.
+
+## Configuration [#configuration]
+
+Ajoutez ces lignes à `.pair/adoption/tech/way-of-working.md` :
+
+```markdown
+- Linear is adopted for project management.
+  Team: <your-team-key>. Project: <your-project-name>.
+  Access: Linear MCP Server (fallback: GraphQL API).
+  See `.pair/knowledge/guidelines/collaboration/project-management-tool/linear-implementation.md` for usage.
+- `pm-tool`: `linear`
+- `linear-team`: `<your-team-key>`
+
+## State Mapping
+
+| Board State | Macrostate  |
+| ----------- | ----------- |
+| Backlog     | Draft       |
+| Todo        | Ready       |
+| In Progress | In Progress |
+| Done        | Done        |
+
+## Git Workflow
+
+- `code-host`: `github` - repository `<org>/<repo>`.
+- `base-branch`: `main`.
+```
+
+Linear gère les opérations sur les tickets et les états. L’hébergeur de code gère les branches, les PR, les revues et les fusions. La mention `Refs: <issue-id>` dans le corps de la PR et l’URL de la PR publiée en commentaire sur le ticket Linear relient les deux outils sans nécessiter d’intégration native.
+
+### Prérequis [#prerequisites]
+
+- Un compte Linear avec une équipe et un projet déjà créés
+- Une clé d’API Linear (Settings → Account → Security & access → Personal API keys)
+- Un mode d’accès : Linear MCP Server **ou** un accès direct à l’API GraphQL
+- Un hébergeur de code pour les dépôts, déclaré via `code-host`
+
+### Linear MCP Server [#linear-mcp-server]
+
+Les assistants IA de pair utilisent Linear MCP Server pour interagir avec Linear par programmation. Ils peuvent ainsi créer des tickets, mettre à jour les statuts et interroger l’état du projet pour les recommandations de `/pair-next`.
+
+Configurez le serveur MCP avec votre clé d’API Linear en suivant le guide de configuration de MCP de votre outil d’IA.
+
+<a id="unattended-loop-pair-cli-run"></a>
+
+## Workflows YAML sans intervention humaine [#unattended-yaml-workflows]
+
+Le [workflow de livraison](/docs/process-lifecycle/delivery-workflow) utilise Linear via l’adaptateur de gestion de projet `linear` (`scripts/host/linear.mjs`), qui appelle l’API GraphQL de Linear avec `curl`. L’hébergeur déclaré dans `code-host` gère les branches, les PR, les contrôles et la fusion.
+
+- **Jeton** : exportez `LINEAR_API_KEY` (une clé d’API personnelle) dans le shell qui exécute `pair-cli run`. La clé doit disposer des autorisations **Read** et **Write**. Une clé limitée à une équipe suffit. Les seules autorisations **Create issues** et **Create comments** ne suffisent pas : l’ajout d’étiquettes et la mise à jour des commentaires échouent avec le message `Invalid scope: write required`. Le shell lancé pour l’opération remplace la variable par sa valeur dans l’en-tête de la requête. pair ne lit jamais la clé. Elle ne figure jamais dans argv, n’est jamais affichée et n’est jamais consignée dans un document de passation. Si elle manque, l’exécution s’arrête avec le code `host-unconfigured` et indique `LINEAR_API_KEY`.
+- **Identifiants des cartes** : transmettez l’identifiant du ticket à la CLI, par exemple `pair-cli run delivery --card ENG-123`.
+- **Équipe** : `linear-team` désigne une seule équipe. Si un ticket appartient à une autre équipe, pair le refuse et indique les deux équipes. Les nouvelles cartes (décisions relatives au périmètre) sont créées dans l’équipe configurée.
+- **États** : les états du tableau sont ceux du workflow Linear de l’équipe, mis en correspondance via `## State Mapping`. Si un état Linear ne figure pas dans la table de correspondance (par exemple `Triage`), la carte reste en dehors du processus sans provoquer d’erreur. Si l’équipe ne dispose pas d’un état, pair le signale sans tenter de le deviner.
+- **Clôture** : lors de la fusion, le ticket passe à l’état correspondant à `Done`. Le ticket parent ne suit que lorsque tous les sous-tickets sont terminés.
+- **Limitation du débit** : après une seule nouvelle tentative à durée limitée, l’appel échoue avec le code `linear-rate-limited`.
+- **Références croisées** : le corps de la PR contient `Refs: ENG-123` et l’URL de la PR est publiée en commentaire sur le ticket.
+- **Lien natif (facultatif)** : uniquement si votre intégration Linear/GitHub est déjà configurée pour le dépôt de la PR, `/pair-capability-publish-pr` ajoute une ligne contenant un mot-clé spécial de Linear (`Fixes ENG-123`) et vérifie que l’URL exacte de la PR figure sur le ticket Linear. En l’absence d’intégration ou si la vérification échoue, les références croisées en texte brut sont conservées et le rapport indique `fallback`.
+- **Attribution** : l’attribution des cartes au démarrage (`assign-card`) est uniquement prise en charge sur GitHub. Sur Linear, cette opération renvoie un avertissement et l’exécution se poursuit. Attribuez vous-même le ticket.
+
+## Modèle de correspondance [#mapping-model]
+
+pair établit les correspondances suivantes entre sa hiérarchie des éléments de travail et les concepts de Linear :
+
+```text
+pair                    Linear
+────                    ──────
+Initiative          →   Project (or label-based grouping)
+Epic                →   Issue (parent)
+User Story          →   Sub-issue
+Task                →   Checklist item in story issue body
+```
+
+### Fonctionnement [#how-it-works]
+
+- Les **initiatives** correspondent à des projets Linear ou sont suivies à l’aide d’étiquettes, selon les préférences de l’équipe
+- Les **epics** sont des tickets Linear de premier niveau
+- Les **stories utilisateur** sont des sous-tickets de leur epic parente
+- Les **tâches** prennent la forme de cases à cocher dans la description du ticket de la story, sans ticket distinct
+- Le **suivi des statuts** s’appuie sur les états du workflow Linear (Backlog, Todo, In Progress, Done)
+
+### Changements de statut [#status-transitions]
+
+| Action de pair | Effet dans Linear | Effet chez l’hébergeur de code |
+|------------|--------------|------------------|
+| Commencer l’implémentation d’une story | Statut du ticket → « In Progress » | Création d’une branche de fonctionnalité |
+| Terminer une tâche | Case cochée dans la description du ticket | Commit sur la branche |
+| Créer une PR | URL de la PR publiée en commentaire sur le ticket et statut → « In Review » _(uniquement si l’équipe dispose de l’état In Review, absent par défaut dans les équipes Linear. Les compétences signalent cette absence sans tenter de deviner l’état à utiliser)_ | Ouverture de la PR avec `Refs: <issue-id>` |
+| Effectuer la revue | _(aucun effet : l’état de la revue n’est jamais recopié)_ | Soumission de la revue et contrôle des conditions de fusion |
+| Fusionner la PR | Statut du ticket → « Done » | Fusion de la PR et suppression de la branche |
+| Terminer toutes les stories d’une epic | Statut du ticket parent → « Done » | Sans objet |
+
+Les changements d’état ont toujours lieu dans Linear. Les états des PR (brouillon / prête / approuvée / fusionnée) sont conservés chez l’hébergeur de code et ne sont jamais recopiés dans Linear. Aucun état n’est donc dupliqué.
+
+### Étiquettes et propriétés [#labels-and-properties]
+
+pair utilise les fonctionnalités intégrées de Linear :
+
+| Fonctionnalité de Linear | Utilisation par pair |
+|---------------|-----------|
+| Priorité (Urgent/High/Medium/Low) | Correspondance avec P0/P1/P2 |
+| Étiquettes | Identification du type d’élément de travail |
+| Projets | Regroupement par initiative |
+| Cycles | Suivi des sprints (si vous utilisez Scrum) |
+
+## Exemple de première exécution [#first-run-example]
+
+Après avoir configuré `way-of-working.md`, lancez une compétence de processus :
+
+```bash
+/pair-process-plan-stories #42    # break epic #42 into stories
+```
+
+**Sortie attendue :**
+
+```text
+STORIES CREATED:
+├── LIN-101: As a user, I want to sign up so that I can access the platform
+├── LIN-102: As a user, I want to log in so that I can see my dashboard
+├── LIN-103: As a user, I want to reset my password so that I can recover access
+└── Epic LIN-42: 3 stories created, all set to "Backlog"
+```
+
+pair crée des sous-tickets Linear sous l’epic, définit leur priorité et les attribue à votre équipe.
+
+### Vérification de la configuration [#verifying-the-setup]
+
+1. Ouvrez le tableau de votre équipe Linear
+2. Vérifiez que les nouveaux tickets apparaissent dans « Backlog »
+3. Chaque sous-ticket doit faire référence à son epic parente
+4. La priorité et les étiquettes doivent correspondre à la configuration de pair
+
+## Voir aussi [#related]
+
+- [Hébergeur de code et outil de gestion de projet](/docs/concepts/code-host) : la configuration à deux outils, la règle de routage et la convention de référencement croisé
+- [États canoniques](/docs/concepts/canonical-states) : mise en correspondance des états du workflow Linear avec les macroétats
+- [Présentation des outils de gestion de projet](/docs/pm-tools) : choisir l’outil adapté
+- [Système de fichiers](/docs/pm-tools/filesystem) : solution sans dépendance à un outil de gestion de projet (le backlog se trouve dans votre dépôt et vous déclarez toujours un `code-host`)
+- [GitHub Projects](/docs/pm-tools/github-projects) : solution native de GitHub

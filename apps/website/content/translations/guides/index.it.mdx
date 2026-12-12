@@ -1,0 +1,46 @@
+---
+title: Guide
+description: Guide pratiche per singole attività, ciascuna con obiettivo, prerequisiti, procedura, verifica e collegamenti. Le skill si eseguono nell’assistente. pair-cli gestisce installazione, aggiornamento ed esecuzioni senza supervisione. Il plugin di Claude Code è facoltativo.
+---
+
+Ogni guida tratta una sola attività e ne presenta l’obiettivo, i prerequisiti, i passaggi numerati, le verifiche e gli approfondimenti. Per capire come si inseriscono queste attività nel processo, leggi prima [Ciclo di vita del processo](/docs/process-lifecycle).
+
+## Le tre modalità [#the-three-paths]
+
+Ogni passaggio indica la modalità da usare. Le tre diciture sono le stesse in tutta la documentazione.
+
+- **Nell’assistente**: richiami una skill con un comando che inizia con una barra in Claude Code, Codex, Cursor, pi, opencode o qualsiasi strumento che legga le Agent Skills. È la modalità predefinita per tutte le attività successive all’installazione, dal bootstrap alla pianificazione, al refinement, all’implementazione e alla revisione.
+- **Con pair-cli**: esegui direttamente in una shell un comando di `pair-cli` come `install`, `update`, `run`, `package`, `scaffold-kb` o `kb-*`. Usa questa modalità per l’installazione, gli aggiornamenti e le esecuzioni senza supervisione. Non esiste un comando CLI per richiamare una skill.
+- **Con `/pair-assistant` (facoltativo, Claude Code)**: usi l’unica skill inclusa nel plugin del marketplace di Claude Code. Esegue la CLI per te e scrive i file di adozione dopo averti mostrato il diff. Le guide la indicano solo quando è opportuno rivolgersi a questa skill. Le altre due modalità sono sempre indipendenti da essa.
+
+## Preparazione [#set-up]
+
+- [Installare tramite il marketplace di Claude Code](/docs/guides/install-via-marketplace)
+- [Adottare pair in un repository esistente](/docs/guides/adopt-existing-repo)
+- [Entrare in un progetto che usa già pair](/docs/guides/join-a-pair-project)
+- [Aggiornare la Knowledge Base](/docs/guides/update-kb)
+- [Configurare un altro harness](/docs/guides/configure-harness)
+
+## Knowledge Base [#knowledge-base]
+
+- [Personalizzare la Knowledge Base per il team](/docs/guides/customize-for-your-team)
+- [Personalizzare i modelli](/docs/guides/customize-templates)
+- [Regole specifiche dei pacchetti in un monorepo](/docs/guides/monorepo-rules)
+- [Gestire e pubblicare una Knowledge Base](/docs/guides/external-kb)
+
+## Configurazione [#configure]
+
+- [Stati delle schede e criteri DoR/DoD](/docs/guides/card-states)
+- [Classificare le storie e usare i tag di rischio](/docs/guides/classify-risk)
+- [Quality gate e protezione dai cali di copertura](/docs/guides/quality-gates)
+- [Identità del revisore e approvazione automatica delle PR light](/docs/guides/review-identity)
+- [Valutare sicurezza, costi e accoppiamento](/docs/guides/assess-security-cost-coupling)
+
+## Consegna [#deliver]
+
+- [Consegnare una scheda](/docs/guides/deliver-a-card)
+- [Consegnare più schede](/docs/guides/deliver-many-cards)
+- [Workflow](/docs/workflows) per la configurazione, l’esecuzione e gli esempi
+- [Misurare la consegna](/docs/guides/delivery-metrics)
+
+Nei [Tutorial](/docs/tutorials) trovi percorsi guidati più lunghi per imparare a usare pair. In [Impostazioni di adozione](/docs/reference/adoption-settings) trovi tutte le impostazioni.

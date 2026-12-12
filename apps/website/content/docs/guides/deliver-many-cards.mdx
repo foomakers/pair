@@ -10,10 +10,10 @@ Run `pair-cli run delivery --root <epic> --parallel 3` from the project checkout
 To name the cards instead, pass a list and a configuration:
 
 ```sh
-pair-cli run delivery --card 101,102,103 --parallel 3 --config codex-medium --autonomous
+pair-cli run delivery --card 101,102,103 --parallel 3 --config codex-medium
 ```
 
-If 102 depends on 101, the batch queues 102 when 101 closes and the other
+If 102 depends on 101, the batch queues 102 when 101 has a confirmed merge and the other
 prerequisites are satisfied. The parallel limit caps active work. A parked or
 waiting card leaves a slot available for another eligible card. The batch
 checks outstanding external prerequisites at its checkpoint interval

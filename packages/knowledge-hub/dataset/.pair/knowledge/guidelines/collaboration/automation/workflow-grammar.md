@@ -1,8 +1,8 @@
 # Workflow grammar — version 1
 
-A **workflow** is a YAML file of typed steps. `pair-cli run <workflow> --card <id>` runs its steps on one card, one at a time, in file order. The file is the process: what runs, in which order, with which skill and options.
+A **workflow** is a YAML file of typed steps. `pair-cli run <workflow> --card <id>` runs its steps on one card. By default each step waits for the previous one. Explicit `needs` dependencies let independent review and approval steps without gates overlap. The file is the process: what runs, in which order, with which skill and options.
 
-The step kinds are in [workflow-kinds.md](workflow-kinds.md). The workflow that ships with pair is in [workflow-quick.md](workflow-quick.md).
+The step kinds are in [workflow-kinds.md](workflow-kinds.md). For a shipped example, see [workflow-quick.md](workflow-quick.md).
 
 ## Where a workflow lives
 
@@ -60,7 +60,7 @@ per-slot adoption when set and otherwise inherits from the shipped `default`
 map, even when a shipped map has the same name as the project map.
 Leaving `with.provider` unset keeps the existing review resolution.
 
-Run `pair-cli run review-with-providers --dry-run` to see the selected map,
+Run `pair-cli run review-with-providers --card <id> --dry-run` to see the selected map,
 its file, and each slot's installed entry point and winning source.
 Pair stops before launch on an invalid selection. For a missing map, add the
 named file or select an existing map. Correct invalid YAML, duplicate entries,
@@ -73,15 +73,19 @@ and its mandatory quality gates.
 
 A binding can declare `requestPrompt` and `resultPrompt` independently. Each
 reference is a relative Markdown path beneath the selected map's directory.
-Preflight reads and pins the configured prompts before review starts. An
+Only the winning map entry supplies prompts. Preflight checks that each file
+is readable, nonempty UTF-8 Markdown and stays inside the map directory
+after symlinks resolve. It pins the text and SHA-256 revision before launch. An
 omitted stage leaves that boundary in the provider's native shape, which
 preflight checks against the slot contract.
 
 A `resultPrompt` on `review.assess-coupling` must return one finding per line
 in the form below. Review rejects any other line, and any finding whose
-integration has no changed endpoint in the reviewed diff. Without a
-`resultPrompt`, findings stay native Markdown, checked against the slot
-contract only.
+integration cannot be verified against the pinned diff and endpoint source.
+At least one endpoint must have changed. With only a `requestPrompt`, review
+preserves the exact native Markdown, including continuation lines, and
+independently verifies each finding against the same integration and
+changed-endpoint requirements. An unverifiable finding stops the handoff.
 
 ```text
 - **<critical|significant|tolerable>** `<path>` ↔ `<path>` · strength <intrusive|functional|model|contract> · distance <low|moderate|high> · volatility <low|medium|high>[ (estimated)] — <reason>
@@ -107,7 +111,8 @@ The result prompt translates the specialist's `report` into the coupling verdict
 and findings. Architecture (Coupling) records the slot version, selected map
 and source, installed identity, and SHA-256 revision of each prompt used.
 
-Use the `team-review` map or the shipped default for the direct built-in
+Reuse assessment evidence only for the same installed identity, reviewed head
+and prompt revisions. Use the shipped `team-review` map or the shipped default for the direct built-in
 control on the same diff. Review still applies its own gate and approval rules.
 
 ## Project kinds
@@ -171,7 +176,7 @@ steps:
 | `name`        | Yes      | The workflow name. It equals the file name without its extension.    |
 | `description` | No       | One line for people.                                                 |
 | `aliases`     | No       | Names the steps cite, each with its default `engine`, `model`, `effort`; a configuration sets them (see [workflow-configuration.md](workflow-configuration.md)). |
-| `steps`       | Yes      | A non-empty map of steps, by id. Execution order is the file order.  |
+| `steps`       | Yes      | A non-empty map of steps, by id. File order supplies the default dependencies.  |
 
 ### Step properties
 

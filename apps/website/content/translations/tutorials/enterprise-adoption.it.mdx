@@ -1,0 +1,279 @@
+---
+title: Adozione aziendale
+description: Crea una Knowledge Base a livello di organizzazione, strutturala per più team, pubblicala con lo script generato, definisci le politiche di governance e avvia il primo team.
+---
+
+Una guida strategica per gli enterprise architect che pianificano l'adozione di pair in tutta l'organizzazione. Progetterai una struttura della KB per più team, la pubblicherai per distribuirla e avvierai il primo team, il tutto in circa 60 minuti.
+
+## Prerequisiti [#prerequisites]
+
+Prima di iniziare, assicurati di avere:
+
+- Completato il tutorial [Configurazione del team](/docs/tutorials/team-setup) (o maturato un'esperienza equivalente con pair a livello di team)
+- Un **servizio di hosting Git** per il repository della KB (GitHub per il workflow di rilascio generato, qualsiasi servizio di hosting per la pubblicazione manuale) e un registro npm solo se scegli il canale npm
+- Un'**organizzazione** su GitHub (o equivalente) con almeno due team
+- **Accesso amministrativo** per creare repository e GitHub Projects a livello di organizzazione
+- **pair-cli** installato (`pair-cli --version` dovrebbe restituire una versione)
+- Un **assistente di programmazione basato sull'IA** che supporti Agent Skills
+
+## Cosa imparerai [#what-youll-learn]
+
+Al termine di questo tutorial saprai come:
+
+- Creare un repository della Knowledge Base a livello di organizzazione
+- Strutturare le linee guida in livelli condivisi e specifici per ciascun team
+- Definire modelli di file di adozione che guidino i team nella personalizzazione
+- Rilasciare la KB con lo script generato (in alternativa, con npm o un mirror)
+- Definire le politiche di governance (chi può modificare cosa, workflow di approvazione)
+- Avviare un team usando la KB pubblicata
+
+## Tempo stimato [#estimated-time]
+
+Circa 60 minuti.
+
+## Istruzioni passo passo [#step-by-step-instructions]
+
+<Callout type="info">
+  **In qualsiasi passaggio**, puoi eseguire `/pair-next` al posto di una skill specifica. pair legge lo stato del progetto e suggerisce l'azione appropriata, così non devi ricordare quale skill usare dopo.
+</Callout>
+
+### 1. Pianifica la struttura della KB [#1-plan-your-kb-structure]
+
+Prima di scrivere qualsiasi cosa, definisci l'ambito:
+
+| Decisione | Opzioni | Raccomandazione |
+|----------|---------|----------------|
+| **Ambito** | Intero SDLC / Aspetto specifico | Inizia dall'intero SDLC e restringi l'ambito in seguito |
+| **Livelli** | KB unica / Base + overlay | Base + overlay per la personalizzazione dall'organizzazione al team |
+| **Distribuzione** | Script di rilascio generato / npm / mirror interno | Lo script generato crea con un solo comando una release con versione che i team installano tramite tag |
+
+L'approccio consigliato prevede una **KB di base** con overlay specifici per i team:
+
+```text
+@your-org/pair-kb          ← org-wide base (shared standards)
+├── team-alpha overrides   ← via adoption files in team-alpha's repo
+└── team-beta overrides    ← via adoption files in team-beta's repo
+```
+
+I team installano la KB di base e la personalizzano tramite i file di adozione. È la stessa architettura a livelli del [tutorial sulla configurazione del team](/docs/tutorials/team-setup), con una base condivisa e sottoposta a controllo di versione.
+
+### 2. Crea il repository della KB dell'organizzazione [#2-create-the-org-kb-repository]
+
+Crea un nuovo repository per la Knowledge Base della tua organizzazione:
+
+```bash
+mkdir your-org-kb && cd your-org-kb
+git init
+```
+
+Installa pair per usare la KB predefinita come punto di partenza:
+
+```bash
+pair-cli install
+```
+
+<Callout type="info">
+  Se hai installato pair-cli come dipendenza di sviluppo anziché a livello globale, usa `npx pair-cli install`. Per i dettagli, consulta le [opzioni di installazione](/docs/tutorials/first-project#1-install-pair-cli).
+</Callout>
+
+Otterrai così l'intera struttura `.pair/` da modificare. La KB predefinita funge da struttura iniziale. Sostituiscine il contenuto con gli standard della tua organizzazione.
+
+### 3. Personalizza le linee guida per tutta l'organizzazione [#3-customize-org-wide-guidelines]
+
+Modifica il livello delle conoscenze (`.pair/knowledge/`) inserendo gli standard della tua organizzazione. Concentrati sulle linee guida che dovrebbero valere per tutti i team:
+
+**Progettazione del codice** (`.pair/knowledge/guidelines/code-design/`):
+```markdown
+# Code Design Standards
+
+- TypeScript strict mode is required for all projects.
+- All public APIs must have JSDoc documentation.
+- Maximum cyclomatic complexity is 10 per function.
+```
+
+**Sicurezza** (`.pair/knowledge/guidelines/security/`):
+```markdown
+# Security Standards
+
+- All secrets must be stored in environment variables, never in code.
+- Dependencies must be audited weekly with `npm audit`.
+- OWASP Top 10 compliance is required for all web applications.
+```
+
+**Architettura** (`.pair/knowledge/guidelines/architecture/`):
+```markdown
+# Architecture Standards
+
+- All services must expose health check endpoints.
+- Inter-service communication uses async messaging (events) by default.
+- Database-per-service pattern is adopted for data isolation.
+```
+
+<Callout type="info">
+  Usa lo schema di dichiarazione di adozione: `[thing] is adopted/required for [purpose]`. In questo modo indichi agli assistenti IA che l'affermazione esprime una decisione anziché un suggerimento.
+</Callout>
+
+### 4. Crea i modelli dei file di adozione [#4-create-adoption-file-templates]
+
+Ai team servono modelli di adozione vuoti ma strutturati. Questi li guidano nella personalizzazione senza richiedere la conoscenza dell'intera struttura delle directory.
+
+Crea i file modello in `.pair/adoption/tech/`:
+
+```markdown
+<!-- .pair/adoption/tech/tech-stack.md -->
+
+# Tech Stack
+
+<!-- Record your team's technology choices here.
+     Format: "[tool] is adopted for [purpose] ([tool] vX.Y)."
+
+     Sections to cover:
+     - Language and framework
+     - Testing framework
+     - CI/CD pipeline
+     - Package manager
+     - Database (if applicable)
+-->
+```
+
+```markdown
+<!-- .pair/adoption/tech/way-of-working.md -->
+
+# Way of Working
+
+<!-- Record your team's process choices here.
+
+     Sections to cover:
+     - Methodology (Scrum, Kanban, Lean)
+     - PM tool and configuration
+     - Quality gate command
+     - Commit strategy (per-task or per-story)
+     - Code review process
+-->
+```
+
+Questi modelli fungono da moduli guidati che i team compilano durante il processo di bootstrap.
+
+### 5. Definisci le politiche di governance [#5-define-governance-policies]
+
+Crea un documento di governance che definisca chi può modificare cosa:
+
+```markdown
+<!-- .pair/knowledge/guidelines/collaboration/governance.md -->
+
+# Knowledge Base Governance
+
+## Change Authority
+
+| Layer | Who can modify | Approval required |
+|-------|---------------|-------------------|
+| `.pair/knowledge/` (org KB) | KB maintainers | PR review by 2 maintainers |
+| `.pair/adoption/` (team overrides) | Team members | Team lead approval |
+| `.pair/adoption/tech/adr/` (ADRs) | Team members | Architect review |
+
+## Update Cadence
+
+- Org KB: monthly review cycle, semver releases
+- Team adoption: updated as needed, no formal cadence
+- ADRs: created when decisions are made, immutable after acceptance
+
+## Breaking Changes
+
+Major version bumps (X.0.0) require:
+1. Changelog entry explaining the breaking change
+2. Migration guide for affected teams
+3. 2-week notice period before enforcement
+```
+
+### 6. Prepara la struttura del repository e crea una release [#6-scaffold-the-repository-and-cut-a-release]
+
+Se hai iniziato manualmente, sposta ora i contenuti in un repository con la struttura generata. Se hai generato la struttura nel passaggio 2, disponi già dello script di rilascio:
+
+```bash
+pair-cli scaffold-kb ../acme-kb --name "Acme KB"
+# copy .pair/knowledge/ and .skills/ in, commit
+pair-cli kb-validate --layout source
+bash scripts/release.sh 1.0.0
+```
+
+Lo script richiama `pair-cli package`, scrive `dist/acme-kb-1.0.0.zip`, crea il tag `v1.0.0` e allega lo ZIP a una release di GitHub. Il push di un tag `v*` esegue lo stesso script in CI. I team installano tramite tag, quindi ogni release è immutabile e per il rollback si usa un tag diverso.
+
+### 7. Canali alternativi (facoltativo) [#7-alternative-channels-optional]
+
+I team che già scaricano pacchetti da un registro npm privato possono pubblicarvi lo stesso pacchetto (`pair-cli package --layout source`, seguito da `npm publish`, usando lo scope della tua organizzazione) e installarlo con `pair-cli install --source npm --url @your-org/pair-kb`. I team che lavorano in reti isolate ottengono lo ZIP della release tramite un mirror interno. Per tutti i canali e i vincoli delle installazioni offline, consulta [Origini di installazione](/docs/reference/cli/install-sources).
+
+### 8. Avvia il primo team [#8-onboard-the-first-team]
+
+Chiedi al primo team di installare la KB che hai pubblicato nel proprio progetto:
+
+```bash
+pair-cli install --source https://github.com/your-org/pair-kb.git#v1.0.0
+```
+
+Quindi esegui il workflow di configurazione del team:
+
+1. **Bootstrap**: esegui `/pair-next` (o direttamente `/pair-process-bootstrap`). L'IA usa come base la KB dell'organizzazione e il team compila i file di adozione
+2. **Personalizzazione**: modifica i file di adozione per sovrascrivere le impostazioni predefinite dell'organizzazione dove necessario
+3. **Commit**: esegui il push di `.pair/` nel repository del team
+4. **Verifica**: esegui `/pair-next` e verifica che l'assistente legga sia le linee guida dell'organizzazione sia le personalizzazioni del team
+
+Il team riceve come base gli standard della tua organizzazione. I suoi file di adozione si sovrappongono a questa base, consentendo personalizzazioni senza divergenze.
+
+### 9. Configura il workflow di aggiornamento [#9-set-up-the-update-workflow]
+
+Quando pubblichi una nuova versione della KB, i team scaricano gli aggiornamenti:
+
+```bash
+pair-cli update
+```
+
+Ecco cosa accade:
+1. Il contenuto di `.pair/knowledge/` viene sostituito con quello dell'ultima versione della KB dell'organizzazione
+2. `.pair/adoption/` rimane invariata, preservando le decisioni del team
+3. Le nuove linee guida compaiono automaticamente
+4. Le linee guida rimosse scompaiono
+
+<Callout type="info">
+  Usa il versionamento semantico per la KB. Usa le versioni patch (1.0.x) per correzioni e chiarimenti, le versioni minor (1.x.0) per le nuove linee guida e le versioni major (x.0.0) per le modifiche incompatibili che richiedono un intervento dei team.
+</Callout>
+
+### 10. Estendi l'adozione ad altri team [#10-scale-to-additional-teams]
+
+Per ogni nuovo team:
+
+1. **Installazione**: `pair-cli install --source https://github.com/your-org/pair-kb.git#v1.0.0`
+2. **Bootstrap**: esegui `/pair-next` (o direttamente `/pair-process-bootstrap`) per la configurazione specifica del team
+3. **Personalizzazione**: compila i modelli di adozione con le scelte del team
+4. **Verifica**: esegui `/pair-next` e verifica che l'assistente legga sia le linee guida dell'organizzazione sia le personalizzazioni del team
+
+Ogni team riceve la stessa base dell'organizzazione con il proprio livello di personalizzazione. L'assistente IA legge entrambi i livelli (standard dell'organizzazione e decisioni del team), producendo codice al tempo stesso conforme agli standard dell'organizzazione e adatto al team.
+
+## Risoluzione dei problemi [#troubleshooting]
+
+<Callout type="warn">
+  **npm publish restituisce l'errore 403**: verifica che il token disponga dello scope `write:packages` e che il nome del pacchetto corrisponda allo scope dell'organizzazione. Per GitHub Packages, il repository deve appartenere alla stessa organizzazione indicata nello scope del pacchetto.
+</Callout>
+
+<Callout type="warn">
+  **I team sovrascrivono standard dell'organizzazione che dovrebbero rispettare**: le politiche di governance hanno valore consultivo e pair non ne impone il rispetto a livello tecnico. Usa la revisione del codice e la skill `/pair-process-review` per individuare le personalizzazioni non conformi. Valuta l'aggiunta di controlli di qualità obbligatori a livello di organizzazione che verifichino la conformità dei file di adozione.
+</Callout>
+
+<Callout type="warn">
+  **L'aggiornamento della KB compromette i workflow dei team**: pubblica sempre un changelog per ogni versione. Per le versioni major, fornisci una guida alla migrazione e prevedi un periodo di preavviso. I team possono mantenere una versione specifica finché non sono pronti per l'aggiornamento.
+</Callout>
+
+## Cosa hai imparato [#what-youve-learned]
+
+- **Architettura con base e overlay**: la KB dell'organizzazione fornisce gli standard condivisi e i team li personalizzano tramite i file di adozione
+- **Release con controllo di versione**: `scripts/release.sh` crea una versione che i team installano e aggiornano tramite tag. npm rimane disponibile come canale alternativo
+- **Politiche di governance**: definisci chi può modificare cosa, con workflow di approvazione
+- **Modelli di adozione**: guida i team nella personalizzazione con modelli strutturati
+- **Workflow di aggiornamento**: `pair-cli update` sostituisce le conoscenze e conserva i file di adozione, senza richiedere un merge manuale
+- **Onboarding scalabile**: ogni nuovo team ottiene la stessa base con un solo comando
+
+## Passaggi successivi [#next-steps]
+
+- **[Gestire e pubblicare una Knowledge Base](/docs/guides/external-kb)**: la procedura con tutti i canali di distribuzione
+- **[Guida di riferimento alla struttura della KB](/docs/reference/kb-structure)**: struttura completa delle directory e funzione dei file
+- **[Contribuire](/docs/contributing)**: contribuisci al progetto pair condividendo i tuoi miglioramenti
+- **[Assistenza](/docs/support)**: FAQ e risoluzione dei problemi quando qualcosa non funziona

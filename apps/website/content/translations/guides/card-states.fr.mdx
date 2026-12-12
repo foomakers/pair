@@ -1,0 +1,35 @@
+---
+title: Configurer les états des cartes et les critères DoR/DoD
+description: Associez les colonnes du tableau aux macroétats de pair, définissez les critères de préparation et exécutez une partie du processus.
+---
+
+**Objectif** : permettre à pair de lire correctement votre tableau et de comprendre les états Ready et Done.
+
+## Prérequis [#prerequisites]
+
+- Un outil de gestion de projet configuré ([Outils de gestion de projet](/docs/pm-tools))
+- Accès à `.pair/adoption/tech/way-of-working.md`
+
+## Étapes [#steps]
+
+1. **Associez les états du tableau aux macroétats**
+   - Dans votre assistant, `/pair-capability-setup-pm` inscrit le tableau `## State Mapping` (`Board State | Macrostate`) dans `way-of-working.md`. Vous pouvez aussi l’ajouter à la main.
+   - Avec `/pair-assistant` (facultatif, Claude Code) : « Associe not-planned à Done ».
+2. **Passez en revue les critères de préparation et d’achèvement**
+   - Dans votre assistant, consultez les critères de la base de connaissances et ajoutez les exigences du projet par niveau à la matrice Review Tier Matrix dans `way-of-working.md`.
+   - Avec `/pair-assistant` (facultatif, Claude Code), demandez à afficher les critères DoR/DoD actuels et à proposer un diff.
+3. **Commencez simplement**
+   - Dans votre assistant : `/pair-process-bootstrap $mode: quick`.
+   - Avec `/pair-assistant` (facultatif, Claude Code), demandez une initialisation rapide.
+
+## Vérification [#verify]
+
+- Déplacer une carte sur le tableau modifie l’état indiqué par `/pair-next`.
+- Une PR liée à la carte la déplace dans la colonne `Review` à l’ouverture et dans `Done` à la fusion ([le tableau suit la pull request](/docs/concepts/canonical-states#the-board-follows-the-pull-request)).
+
+## Voir aussi [#related]
+
+- [États canoniques](/docs/concepts/canonical-states)
+- [Critères de préparation et d’achèvement](/docs/concepts/definition-of-ready-and-done)
+- [Paramètres d’adoption](/docs/reference/adoption-settings)
+- [Initialisation guidée ou rapide](/docs/getting-started/bootstrap-quick-mode)

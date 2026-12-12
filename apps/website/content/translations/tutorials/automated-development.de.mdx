@@ -1,0 +1,34 @@
+---
+title: Automatisierte Entwicklung
+description: Ausgewählte Karten mit einem Workflow umsetzen und ausliefern.
+---
+
+Konfiguriere eine Engine und einen Auslieferungsworkflow und führe dann Folgendes aus:
+
+```bash
+pair-cli run delivery --root 641 --parallel 3
+```
+
+Der Workflow wählt geeignete Karten aus, bearbeitet voneinander unabhängige Karten parallel und wartet, bis die vorausgesetzten Änderungen zusammengeführt wurden. Beim Freigabeschritt wird die betreffende Karte zurückgestellt. Die Zusammenfassung nennt die davon abhängigen Karten und den Befehl zum Fortsetzen. Verwende in deinem Assistenten `/pair-workflow-run delivery --root 641`. Ohne explizite Auswahl zeigt die CLI eine Vorschau der Karten an und fragt vor dem Start nach. Ohne Terminal startet sie keinen Lauf.
+
+Siehe [Mehrere Karten ausliefern](/docs/guides/deliver-many-cards) und [Workflow-Konfiguration](/docs/reference/configuration).
+
+## Workflow und Konfiguration auswählen [#choose-the-workflow-and-its-configuration]
+
+- **Welcher Workflow**: Gib seinen Namen an (`pair-cli run delivery ...`) oder lege `defaultWorkflow` in `pair.config.json` fest, um ihn ohne Namensangabe auszuführen. Die Workflow-Dateien liegen unter `.pair/adoption/tech/workflows/*.yaml` ([Workflow erstellen](/docs/guides/create-workflow)).
+- **Engine, Modell und Aufwand pro Schritt**: Wähle mit `--config <name>` eine Workflow-Konfiguration aus oder ordne ihr in `pair.config.json` unter `workflows.<name>.tiers` Kartenlabels zu ([Workflow-Konfigurationen](/docs/reference/configuration#workflow-configurations-workflows)).
+- **Welche Karten**: Mit `--root`, `--card` oder `--filter <label>` wählst du die Karten aus. Mit `--parallel` werden unabhängige Karten gleichzeitig bearbeitet.
+- **Wo der Workflow anhält**: Das legen die Workflow-Schritte fest. Die `escalate`-Regel eines Schritts unterbricht den Lauf, bis eine Person eingreift, und gibt den Befehl zum Fortsetzen aus ([Workflows delivery und full](/docs/process-lifecycle/shipped-workflows)).
+- **Welche Kosten angefallen sind**: Füge `--telemetry` hinzu, um Dauer und Tokenverbrauch pro Schritt aufzuzeichnen. `/pair-capability-analyze-workflow-runs` liest diese Daten aus.
+
+## Sicherheit: Wovor dich der Workflow schützt und wovor nicht [#safety-what-this-does-and-does-not-protect-you-from]
+
+Der mitgelieferte Workflow `delivery` stellt Folgendes sicher:
+
+- **Unabhängige Beurteilung**: Ein separater Review-Schritt entscheidet anstelle des für die Implementierung zuständigen Agenten, ob eine Korrektur erforderlich ist. Die PR-Gates werden nach der Implementierung und nach jeder Korrektur ausgeführt.
+- **Festgelegte HEAD-Stände**: Der Merge erfolgt nur, wenn die im Review geprüften, von den Gates geprüften und freigegebenen HEAD-Stände mit dem aktuellen HEAD des PR übereinstimmen. Hat sich HEAD verschoben, schlägt der Merge fehl.
+- **Freigabe durch einen Menschen**: Der Freigabeschritt wartet, bis ein autorisiertes Benutzerkonto diesen HEAD des PR mit `--approve`, einem nativen PR-Review oder einem Kartenkommentar freigibt.
+- **Begrenzte Läufe**: Die Review-Schleife endet nach drei Runden. Jedes Ergebnis außer einem Erfolg beendet die Bearbeitung der Karte oder stellt sie zurück, sofern der Workflow nicht `continue` vorgibt. Ein Supervisor kann einen erneuten Versuch starten oder die Karte zurückstellen. Er kann weder eine Freigabe erteilen noch einen Merge durchführen oder Review, Gates oder Freigabe überspringen.
+- **Bestätigung der Auswahl**: Die CLI bittet vor dem Start um Bestätigung, wenn die Auswahl nicht eingegrenzt wurde. Agentenschritte in YAML-Workflows laufen mit den Berechtigungen der Engine für den unbeaufsichtigten Betrieb.
+
+Der Workflow beurteilt die Produktabsicht nur anhand der Karte, des Reviews und deiner Gates. In einem selbst erstellten Workflow kannst du den Freigabeschritt weglassen. `pair-cli workflow validate <name-or-file>` warnt dann, dass für den Merge keine Freigabe vorgesehen ist, blockiert ihn aber nicht.

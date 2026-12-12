@@ -1,0 +1,81 @@
+---
+title: Arguments de pair-next
+description: Délimitez le périmètre du navigateur /pair-next à l’aide de filtres facultatifs sur le backlog.
+---
+
+`/pair-next` est le navigateur du projet. Il lit les fichiers d’adoption et l’état de l’outil de gestion de projet (PM), puis recommande la compétence la plus pertinente à exécuter ensuite. Consultez [Compétences](/docs/concepts/skills) pour comprendre le fonctionnement des compétences et [États canoniques](/docs/concepts/canonical-states) pour savoir comment les éléments du backlog sont associés à des macroétats.
+
+Par défaut, `/pair-next` prend en compte l’intégralité du backlog. Deux arguments **facultatifs** restreignent sa sélection et font du navigateur l’unité élémentaire paramétrable de l’automatisation.
+
+> **Source :** `packages/knowledge-hub/dataset/.skills/next/SKILL.md`
+
+## Arguments [#arguments]
+
+| Argument   | Valeur                                        | Effet                                                          |
+| ---------- | -------------------------------------------- | -------------------------------------------------------------- |
+| `--root`   | un identifiant de ticket (epic ou story)       | Limite la sélection au sous-arbre de ce ticket dans la hiérarchie de l’outil PM. |
+| `--filter` | une seule étiquette (p. ex. `ui`, `risk:red`) | Limite la sélection aux tickets portant exactement cette étiquette. |
+
+En l’absence des deux arguments, le comportement reste inchangé. Le périmètre couvre l’intégralité du backlog.
+
+Les deux arguments **supposent que le projet est déjà en place** (fichiers d’adoption renseignés, backlog réel). Sur un projet fraîchement créé à partir d’un modèle, vous ne passez jamais `--root`/`--filter`. `/pair-next` détecte alors qu’il s’agit d’un nouveau projet et vous oriente vers `/pair-process-bootstrap`. Définir un périmètre n’a de sens qu’une fois le backlog créé.
+
+## `--root <issue-id>` : périmètre du sous-arbre [#--root-issue-id-subtree-scope]
+
+`--root` limite la sélection au ticket indiqué et à tous ses descendants, identifiés à partir de la **hiérarchie parent/enfant de l’outil PM** (sous-tickets / liens vers les parents), jamais à partir de conventions de nommage des titres. Aucun élément extérieur au sous-arbre n’est proposé.
+
+- **Racine de type epic** → travail au niveau de l’epic, uniquement sur ses enfants. Si l’epic n’a pas encore de user stories enfants, l’action retenue est `/pair-process-plan-stories` (l’action « planifier ses enfants »). Sinon, les stories concernées sont affinées ou développées.
+- **Racine de type story** → la story constitue elle-même l’unité de travail et une candidate à part entière. Une story à l’état Draft conduit à `/pair-process-refine-story`, une story à l’état Ready à `/pair-process-implement` (ou `/pair-process-plan-tasks`). La sélection ne sort jamais du sous-arbre de cette story.
+
+```bash
+/pair-next --root 204     # epic #204 and its stories; no stories yet → /pair-process-plan-stories
+/pair-next --root 249     # story #249 itself → /pair-process-refine-story (Draft) or /pair-process-implement (Ready)
+```
+
+## `--filter <tag>` : correspondance générique d’une étiquette [#--filter-tag-generic-tag-match]
+
+`--filter` ne conserve que les tickets portant l’étiquette indiquée. Il accepte **une seule chaîne de caractères représentant une étiquette**, et non une expression booléenne. Il n’existe aucune syntaxe AND/OR/NOT. L’argument entier est comparé littéralement aux étiquettes de chaque ticket. L’étiquette est interprétée de manière **générique**. `/pair-next` n’attribue aucune signification aux valeurs des étiquettes.
+
+La correspondance de `risk:red` est évaluée à l’aide du même prédicat d’égalité de chaînes que celle de `team:ui`. Le navigateur ne contient aucune logique de classification, de répartition par niveau ou d’évaluation de la gravité.
+
+Une étiquette telle que `tag:ui`, dont la forme évoque un espace de noms, n’a **aucune** sémantique d’espace de noms. La chaîne entière (deux-points compris) constitue une seule étiquette opaque, comparée dans son intégralité. Ainsi, le filtre `--filter tag:ui` indiqué à l’origine dans une story sélectionne les tickets portant littéralement l’étiquette `tag:ui`, exactement comme `ui` sélectionne les tickets portant l’étiquette `ui`. Un filtre est une simple requête sur les étiquettes de l’outil PM.
+
+```bash
+/pair-next --filter ui                    # only issues carrying the literal label "ui"
+/pair-next --root 204 --filter risk:red   # subtree of #204, intersected with risk:red
+```
+
+La combinaison des deux arguments applique leur **intersection** : `subtree ∩ matching tags`.
+
+## État de contrôle : d’abord le macroétat, puis la Definition of Ready, jamais les titres [#control-state-macrostate-first-definition-of-ready-second-never-titles]
+
+Toutes les décisions de `/pair-next` reposent sur une seule procédure de **résolution de l’état de contrôle**. Ses seules entrées sont la valeur littérale de l’état de l’élément sur le tableau, le corps de l’élément et la section facultative `## State Mapping` de `way-of-working.md`.
+
+| Situation | Résolution |
+| --- | --- |
+| **Tableau doté d’une table de correspondance** | La valeur littérale est recherchée dans la [table de correspondance des états](/docs/concepts/canonical-states) (sans distinction de casse) et la décision concernant l’élément repose sur son **macroétat**. Les noms des états du tableau n’apparaissent jamais dans la logique de décision. |
+| **Aucun état n’indique que l’élément est prêt** (p. ex. `Todo` / `In Progress` / `Done`) | La correspondance des états ne fournit aucun état `Ready`. L’état de préparation est donc évalué à partir du **corps** de l’élément selon la [Definition of Ready](/docs/concepts/definition-of-ready-and-done) canonique, qui exige les critères d’acceptation (AC), l’estimation et les dépendances, ou une décomposition en tâches intégrée au corps qui couvre ces points. Un élément qui ne satisfait pas aux exigences reste à l’état `Draft` et **les critères non remplis sont énumérés par leur nom**. |
+| **État du tableau sans correspondance** | L’élément est signalé comme **hors processus** (« états sans correspondance autorisés »). Il ne provoque jamais d’erreur et n’est jamais proposé. |
+| **Absence totale de section `## State Mapping`** | Les noms canoniques des macroétats sont présumés utilisés. Un élément à l’état canonique `Draft` reste à l’état `Draft`. |
+| **Signaux contradictoires** (l’état indique `Ready`, la Definition of Ready n’est pas satisfaite) | L’élément est **signalé** avec la liste des critères non remplis. L’état issu de la correspondance prévaut. Il s’agit d’un avertissement, jamais d’un blocage. |
+
+**Les titres ne servent jamais de signal de contrôle.** Un titre indiquant « Draft » pour un élément à l’état `Ready`, ou « Done » pour un élément ouvert, ne change rien. L’état et le corps déterminent la décision. Le titre n’est lu que pour vérifier, conformément à la Definition of Ready, qu’il ne s’agit pas d’un texte de substitution provenant du modèle.
+
+```text
+OUT-OF-PROCESS: #<id> - board state "<literal>" is unmapped (not an error; ignored for pair semantics)
+CONFLICT: #<id> - state says Ready, DoR fails: <failing criterion>, <failing criterion>
+```
+
+La compétence pair-next installée exécute `control-state.mjs` sur les fichiers d’adoption du projet utilisateur. `pair-cli run --card` charge cet exécutable via `card-readiness.ts`. Son paquet embarque également le même code source pour les projets où la compétence n’est pas installée. Les deux modes d’exécution renvoient les états canoniques et les avertissements nommés issus du même résolveur.
+
+## Réévaluation : la sélection n’est jamais mise en cache [#re-evaluation-selection-is-never-cached]
+
+Le périmètre **ne conserve aucun état d’une étape à l’autre**. Chaque exécution (et chaque étape d’une exécution en plusieurs étapes) interroge à nouveau l’outil PM et réapplique `--root` et `--filter` à l’état **actuel** du tableau. Si les étiquettes d’un ticket changent entre deux étapes (par exemple, si une revue fait passer `risk:yellow` à `risk:red`), la sélection de l’étape suivante reflète immédiatement ce changement. `/pair-next` ne réutilise jamais une sélection calculée lors d’une étape précédente.
+
+## Cas limites [#edge-cases]
+
+| Situation                         | Comportement                                                            |
+| --------------------------------- | ------------------------------------------------------------------- |
+| L’identifiant `--root` ne correspond à aucun ticket | ARRÊT avec un message clair (`root <id> not found`). Aucune action n’est proposée. |
+| `--root` correspond à un ticket à l’état Done | Signaler que la racine est déjà à l’état Done et quitter sans proposer de travail. |
+| Le filtre (ou le sous-arbre) ne correspond à aucun ticket | Signaler `no matching issues` et quitter normalement. Un résultat vide ne constitue pas une erreur. |

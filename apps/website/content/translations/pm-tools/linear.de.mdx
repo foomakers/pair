@@ -1,0 +1,159 @@
+---
+title: Linear
+description: So konfigurierst du pair für die Verwaltung von Arbeitselementen mit Linear, einschließlich Einrichtung, erforderlicher code-host-Angabe, Zuordnungsmodell und Schritt-für-Schritt-Anleitung für den ersten Durchlauf.
+---
+
+**Linear hostet keinen Code.** Es verfügt weder über Repositorys noch über Branches oder Pull Requests. Daher gibt ein Linear-Projekt immer einen separaten **Code-Host** an (üblicherweise GitHub). Diese Konfiguration dient pair als Referenz für den Einsatz getrennter Tools. Die Routing-Regel und die Konvention für gegenseitige Verweise findest du unter [Code-Host und PM-Tool im Vergleich](/docs/concepts/code-host).
+
+## Warum die Seite zu Linear das Design von pair verändert hat [#why-linear-is-the-page-that-changed-pairs-design]
+
+Linear ist das Tool, das die Annahme widerlegt hat, auf der alles andere in pair aufgebaut war. Demnach sollte das eine Feld `pm-tool` sowohl für die Arbeit am Backlog als auch für die Arbeit am Code ausreichen (die [Übersicht über PM-Tools](/docs/pm-tools) erzählt die ganze Geschichte). Linear deckt genau eine dieser beiden Aufgaben ab. Wer Linear nach einem Pull Request fragt, verlangt von einem Backlog etwas, das es nicht hat.
+
+Die naheliegende Lösung erwies sich als die falsche. Linear bietet eine hervorragende GitHub-App, die ohne zusätzlichen Aufwand Arbeitselemente mit PRs verknüpft und den PR-Status auf die Karte übertragen hätte. Sie wurde aus zwei Gründen **abgelehnt** (siehe [ADR-018](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-018-code-host-optional-wow-override.md)). Erstens wäre eine proprietäre, toolspezifische Integration zur zwingenden Voraussetzung für das Framework geworden. Für jedes künftige Tracking-Tool wäre eine eigene Anpassung nötig gewesen, und vollständig vom Netz isolierte Umgebungen hätten diese Voraussetzung nicht erfüllen können. Zweitens würde der Zustand in zwei Systemen doppelt gespeichert. Das funktioniert, bis ein Schreibvorgang fehlschlägt und keine maßgebliche Quelle für den Abgleich feststeht.
+
+Die Lösung, für die sich pair entschieden hat, ist bewusst unspektakulär. Sie erklärt auch den Aufbau dieser Seite:
+
+- **Ein optionales Feld.** Gib `code-host` unter `## Git Workflow` an. Dann werden Vorgänge für Issues und Zustände an Linear und Vorgänge für Branches, PRs und Reviews an GitHub weitergeleitet. Projekte, die bereits mit einem einzigen Tool arbeiten, benötigen keine Angabe und verhalten sich genau wie zuvor.
+- **Die gegenseitigen Verweise bestehen in beiden Richtungen aus einfachem Text.** Im PR-Beschreibungstext steht `Refs: <issue-id>`. Die PR-URL wird als **Kommentar** zum Linear-Issue zurückgeschrieben. Das geschieht immer per Kommentar und niemals durch Bearbeiten der Beschreibung, da ein Schreibzugriff auf die Beschreibung die Akzeptanzkriterien der Story überschreiben würde. Jedes Tool mit einem Kommentarfeld kann mitmachen.
+- **Der PR-Status (Entwurf / bereit / genehmigt / gemergt) wird niemals auf das Board gespiegelt.** Übergänge zwischen Makrozuständen finden weiterhin in Linear statt. Wie die Tabelle der Statusübergänge weiter unten zeigt, wird das Issue beim Öffnen des PRs in Teams mit einem entsprechenden Zustand nach „In Review“ verschoben (siehe Tabelle). Der eigene Status des Pull Requests wird dagegen nie übertragen. Sieh dir dazu die Zeile „Review“ an, in deren Linear-Spalte steht, dass nichts passiert. Das Review findet vollständig auf dem Code-Host statt. Dieses „Nichts“ ist eine bewusste Entscheidung. Jeder Zustand wird an genau einer Stelle gespeichert, sodass kein Abgleich nötig ist.
+- **Wenn in Linear etwas fehlt, meldet pair das, statt etwas zu erfinden.** In der Standardkonfiguration haben Linear-Teams keinen Zustand „In Review“. Wird ein Skill aufgefordert, diesen Zustand zu setzen, weist er darauf hin, anstatt eine vermeintlich passende Spalte auszuwählen.
+
+Der Rest dieser Seite beschreibt die Konfiguration, die sich aus diesem Modell ergibt. Dazu gehört auch der eine Abschnitt, den eine Anleitung für ein einzelnes Tool nicht benötigt, nämlich `## Git Workflow`, unter dem der `code-host` angegeben wird.
+
+## Konfiguration [#configuration]
+
+Füge die folgenden Zeilen zu `.pair/adoption/tech/way-of-working.md` hinzu:
+
+```markdown
+- Linear is adopted for project management.
+  Team: <your-team-key>. Project: <your-project-name>.
+  Access: Linear MCP Server (fallback: GraphQL API).
+  See `.pair/knowledge/guidelines/collaboration/project-management-tool/linear-implementation.md` for usage.
+- `pm-tool`: `linear`
+- `linear-team`: `<your-team-key>`
+
+## State Mapping
+
+| Board State | Macrostate  |
+| ----------- | ----------- |
+| Backlog     | Draft       |
+| Todo        | Ready       |
+| In Progress | In Progress |
+| Done        | Done        |
+
+## Git Workflow
+
+- `code-host`: `github` - repository `<org>/<repo>`.
+- `base-branch`: `main`.
+```
+
+Vorgänge für Issues und Zustände gehen an Linear. Vorgänge für Branches, PRs, Reviews und Merges gehen an den Code-Host. Die Verknüpfung erfolgt über `Refs: <issue-id>` im PR-Beschreibungstext und die PR-URL, die als Kommentar zum Linear-Issue zurückgeschrieben wird. Eine native Integration ist dafür nicht erforderlich.
+
+### Voraussetzungen [#prerequisites]
+
+- Linear-Konto mit einem bereits erstellten Team und Projekt
+- Linear-API-Schlüssel (Einstellungen → Konto → Sicherheit und Zugriff → Persönliche API-Schlüssel)
+- Ein Zugriffsweg über den Linear MCP Server **oder** direkt über die GraphQL-API
+- Ein als `code-host` angegebener Code-Host für die Repositorys
+
+### Linear MCP Server [#linear-mcp-server]
+
+Die KI-Assistenten von pair nutzen den Linear MCP Server, um programmgesteuert mit Linear zu interagieren. Dadurch können sie Issues erstellen, Statusangaben aktualisieren und den Projektzustand für Empfehlungen von `/pair-next` abfragen.
+
+Konfiguriere den MCP-Server mit deinem Linear-API-Schlüssel gemäß der MCP-Einrichtungsanleitung deines KI-Tools.
+
+<a id="unattended-loop-pair-cli-run"></a>
+
+## Unbeaufsichtigte YAML-Workflows [#unattended-yaml-workflows]
+
+Der [Auslieferungsworkflow](/docs/process-lifecycle/delivery-workflow) nutzt Linear über den PM-Adapter `linear` (`scripts/host/linear.mjs`). Dieser ruft die GraphQL-API von Linear mit `curl` auf. Branches, PRs, Prüfungen und Merges gehen an den angegebenen `code-host`.
+
+- **Token** – Exportiere `LINEAR_API_KEY` (einen persönlichen API-Schlüssel) in der Shell, in der `pair-cli run` ausgeführt wird. Der Schlüssel benötigt die Berechtigungen **Read** und **Write**. Ein auf ein Team beschränkter Schlüssel reicht aus. **Create issues** und **Create comments** allein reichen nicht aus. Das Hinzufügen von Labels und das Aktualisieren von Kommentaren schlagen dann mit `Invalid scope: write required` fehl. Die gestartete Shell setzt den Wert der Variablen in den Anfrage-Header ein. pair liest den Schlüssel nie aus. Er ist nie ein argv-Element, wird nie ausgegeben und nie in eine Übergabe geschrieben. Fehlt er, hält der Durchlauf mit `host-unconfigured` an und nennt `LINEAR_API_KEY`.
+- **Karten-IDs** – Übergib der CLI die Issue-Kennung, zum Beispiel `pair-cli run delivery --card ENG-123`.
+- **Team** – `linear-team` legt genau ein Team fest. Ein Issue eines anderen Teams wird unter Angabe beider Teams abgelehnt. Neue Karten (Entscheidungen zum Umfang) werden in diesem Team erstellt.
+- **Zustände** – Die Board-Zustände entsprechen den Linear-Workflow-Zuständen des Teams und werden über `## State Mapping` zugeordnet. Bei einem Linear-Zustand, der in der Zuordnung nicht aufgeführt ist (z. B. `Triage`), bleibt die Karte außerhalb des Prozesses. Das ist niemals ein Fehler. Fehlt dem Team ein Zustand, wird dies gemeldet und niemals ein Zustand erraten.
+- **Abschluss** – Beim Merge wechselt das Issue in den Zustand, der `Done` zugeordnet ist. Das übergeordnete Issue folgt erst, wenn alle untergeordneten Issues abgeschlossen sind.
+- **Ratenbegrenzung** – Nach einem einzigen begrenzten Wiederholungsversuch schlägt der Aufruf mit `linear-rate-limited` fehl.
+- **Gegenseitige Verweise** – Im PR-Beschreibungstext steht `Refs: ENG-123`. Die PR-URL wird als Kommentar zum Issue hinzugefügt.
+- **Native Verknüpfung (optional)** – Nur wenn deine Linear/GitHub-Integration bereits für das Repository des PRs konfiguriert ist, fügt `/pair-capability-publish-pr` eine Zeile mit einem Linear-Schlüsselwort (`Fixes ENG-123`) hinzu und bestätigt die exakte PR-URL im Linear-Issue. Ohne die Integration oder wenn sich die Verknüpfung nicht bestätigen lässt, bleiben die Textverweise bestehen, und der Bericht meldet `fallback`.
+- **Zuweisung** – Die Kartenzuweisung beim Start (`assign-card`) ist nur für GitHub implementiert. Bei Linear gibt sie eine Warnung zurück, und der Durchlauf wird fortgesetzt. Weise das Issue selbst zu.
+
+## Zuordnungsmodell [#mapping-model]
+
+pair ordnet seine Arbeitshierarchie den Konzepten von Linear zu:
+
+```text
+pair                    Linear
+────                    ──────
+Initiative          →   Project (or label-based grouping)
+Epic                →   Issue (parent)
+User Story          →   Sub-issue
+Task                →   Checklist item in story issue body
+```
+
+### Funktionsweise [#how-it-works]
+
+- **Initiativen** werden je nach Präferenz des Teams Linear-Projekten zugeordnet oder über Labels nachverfolgt
+- **Epics** sind Linear-Issues auf oberster Ebene
+- **User Storys** sind untergeordnete Issues des jeweiligen Epics
+- **Aufgaben** sind Einträge mit Kontrollkästchen in der Beschreibung des Story-Issues und keine eigenständigen Issues
+- **Die Statusverfolgung** erfolgt über die Workflow-Zustände von Linear (Backlog, Todo, In Progress, Done)
+
+### Statusübergänge [#status-transitions]
+
+| Aktion in pair | Auswirkung in Linear | Auswirkung auf dem Code-Host |
+|------------|--------------|------------------|
+| Mit der Implementierung einer Story beginnen | Issue-Status → „In Progress“ | Feature-Branch wird erstellt |
+| Eine Aufgabe abschließen | Kontrollkästchen in der Issue-Beschreibung wird aktiviert | Commit auf dem Branch |
+| PR erstellen | PR-URL wird als Kommentar zum Issue hinzugefügt. Status → „In Review“ _(nur wenn das Team einen Zustand „In Review“ hat. Bei Linear-Teams fehlt er standardmäßig, und die Skills melden die Lücke, statt einen Zustand zu erraten)_ | PR wird mit `Refs: <issue-id>` geöffnet |
+| Review | _(nichts, da der Review-Status niemals gespiegelt wird)_ | Review wird eingereicht. Hier wird geprüft, ob der Merge zulässig ist |
+| PR mergen | Issue-Status → „Done“ | PR wird gemergt, Branch wird gelöscht |
+| Alle Storys eines Epics abgeschlossen | Status des übergeordneten Issues → „Done“ | entfällt |
+
+Zustandsübergänge finden immer in Linear statt. Die PR-Zustände (Entwurf / bereit / genehmigt / gemergt) liegen auf dem Code-Host und werden niemals nach Linear gespiegelt. So wird kein Zustand doppelt gespeichert.
+
+### Labels und Eigenschaften [#labels-and-properties]
+
+pair nutzt die integrierten Funktionen von Linear:
+
+| Linear-Funktion | Verwendung in pair |
+|---------------|-----------|
+| Priorität (Dringend/Hoch/Mittel/Niedrig) | Zuordnung zu P0/P1/P2 |
+| Labels | Kennzeichnung des Arbeitselementtyps |
+| Projekte | Gruppierung nach Initiativen |
+| Zyklen | Sprint-Verfolgung (bei Verwendung von Scrum) |
+
+## Beispiel für den ersten Durchlauf [#first-run-example]
+
+Führe nach der Konfiguration von `way-of-working.md` einen Prozess-Skill aus:
+
+```bash
+/pair-process-plan-stories #42    # break epic #42 into stories
+```
+
+**Erwartete Ausgabe:**
+
+```text
+STORIES CREATED:
+├── LIN-101: As a user, I want to sign up so that I can access the platform
+├── LIN-102: As a user, I want to log in so that I can see my dashboard
+├── LIN-103: As a user, I want to reset my password so that I can recover access
+└── Epic LIN-42: 3 stories created, all set to "Backlog"
+```
+
+pair erstellt in Linear untergeordnete Issues für das Epic, legt die Priorität fest und weist die Issues deinem Team zu.
+
+### Einrichtung überprüfen [#verifying-the-setup]
+
+1. Öffne das Board deines Linear-Teams
+2. Überprüfe, ob die neuen Issues unter „Backlog“ erscheinen
+3. Jedes untergeordnete Issue sollte auf sein übergeordnetes Epic verweisen
+4. Priorität und Labels sollten mit der Konfiguration von pair übereinstimmen
+
+## Weiterführende Informationen [#related]
+
+- [Code-Host und PM-Tool im Vergleich](/docs/concepts/code-host) – Konfiguration mit getrennten Tools, Routing-Regel und Konvention für gegenseitige Verweise
+- [Kanonische Zustände](/docs/concepts/canonical-states) – Zuordnung der Linear-Workflow-Zustände zu Makrozuständen
+- [Übersicht über PM-Tools](/docs/pm-tools) – das richtige Tool auswählen
+- [Dateisystem](/docs/pm-tools/filesystem) – Alternative ohne Abhängigkeit von einem PM-Tool (Backlog in deinem Repository, weiterhin mit Angabe eines `code-host`)
+- [GitHub Projects](/docs/pm-tools/github-projects) – native GitHub-Option

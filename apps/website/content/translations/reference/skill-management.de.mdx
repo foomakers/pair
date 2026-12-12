@@ -1,0 +1,280 @@
+---
+title: Skill-Verwaltung
+description: Wie pair Skills auflöst, transformiert und umbenennt, einschließlich Pfadauflösung, Transformationspipeline und Namenskonventionen.
+---
+
+pair-Skills sind SKILL.md-Dateien, die in der Knowledge Base liegen und auf die Verzeichnisse von KI-Tools verteilt werden. Diese Seite erläutert die drei Mechanismen, die das ermöglichen: **Auflösung**, **Transformation** und **Umbenennung**.
+
+## Skill-Auflösung [#skill-resolution]
+
+### Das Problem [#the-problem]
+
+Skills werden in einer nach Kategorien gegliederten Verzeichnisstruktur erstellt (`capability/verify-quality/SKILL.md`), KI-Tools erwarten sie jedoch in einem flachen Zielverzeichnis (`.claude/skills/`). Die CLI muss die richtigen Quelldateien finden und den richtigen Zielen zuordnen.
+
+### Funktionsweise [#how-it-works]
+
+Die Auflösung erfolgt **registrierungsbasiert**, ohne die Dateien zur Laufzeit zu durchsuchen. In `config.json` sind das Quellverzeichnis, die Zielverzeichnisse und die Transformationsregeln deklariert:
+
+```json
+{
+  "skills": {
+    "source": ".skills",
+    "targets": [
+      { "path": ".claude/skills/", "mode": "canonical" },
+      { "path": ".github/skills/", "mode": "symlink" }
+    ]
+  }
+}
+```
+
+### Quelltypen [#source-types]
+
+Skills stammen aus drei Quellen:
+
+| Quelle | Speicherort | Beispiel |
+| ------ | -------- | ------- |
+| **Installierte KB** | Verzeichnis `.skills/` des KB-Datensatzes | `.skills/capability/verify-quality/SKILL.md` |
+| **Lokale Überschreibung** | Verzeichnis `.pair/` des Projekts | Vom Team hinzugefügte benutzerdefinierte Skills |
+| **Zusammengesetzt** | In einer anderen SKILL.md referenziert | `/pair-capability-verify-quality` wird von `/pair-process-implement` aufgerufen |
+
+### Auflösungsreihenfolge [#resolution-order]
+
+1. Die CLI liest `config.json`, um den Registrierungseintrag für Skills zu finden
+2. Sie durchsucht das Quellverzeichnis (`.skills/`) nach allen `SKILL.md`-Dateien
+3. Sie wendet die Namenstransformationen an (Abflachung + Präfix)
+4. Sie kopiert die Dateien an das kanonische Ziel (`.claude/skills/`)
+5. Sie erstellt symbolische Links für sekundäre Ziele (`.github/skills/`, `.cursor/skills/` usw.)
+
+## Transformationspipeline [#transformation-pipeline]
+
+### Das Problem [#the-problem-1]
+
+Eine unverarbeitete `SKILL.md`-Datei enthält relative Links, Kurzformen von Skill-Namen und kategoriebasierte Pfade. Nach der Installation müssen diese in einer flachen Verzeichnisstruktur funktionieren, in der alle Skills auf derselben Ebene liegen.
+
+### Pipeline-Phasen [#pipeline-stages]
+
+Die Pipeline wird bei `pair-cli install` und `pair-cli update` ausgeführt:
+
+**Phase 1: Kopieren mit Namenstransformationen**
+
+```text
+Source:  .skills/capability/verify-quality/SKILL.md
+Target:  .claude/skills/pair-capability-verify-quality/SKILL.md
+```
+
+**Phase 2: Frontmatter synchronisieren**
+
+```yaml
+# Before (source)
+name: verify-quality
+
+# After (installed)
+name: pair-capability-verify-quality
+```
+
+**Phase 3: Links umschreiben**
+
+```markdown
+<!-- Before: relative link in category structure -->
+See [record-decision](../../capability/record-decision/SKILL.md)
+
+<!-- After: sibling link in flat structure -->
+See [record-decision](../pair-capability-record-decision/SKILL.md)
+```
+
+**Phase 4: Skill-Referenzen umschreiben**
+
+```markdown
+<!-- Before -->
+Composes /verify-quality and /record-decision.
+
+<!-- After -->
+Composes /pair-capability-verify-quality and /pair-capability-record-decision.
+```
+
+**Phase 5: Verteilung auf mehrere Ziele**
+
+```text
+.claude/skills/pair-capability-verify-quality/  (canonical - physical copy)
+.github/skills/pair-capability-verify-quality/  (symlink → .claude/skills/...)
+.cursor/skills/pair-capability-verify-quality/  (symlink → .claude/skills/...)
+```
+
+**Phase 6: Registrierungsübergreifende Übernahme**
+
+Nach der Installation aller Registrierungen werden auch Skill-Referenzen in Dateien umgeschrieben, die selbst keine Skills sind (z. B. AGENTS.md):
+
+```markdown
+<!-- AGENTS.md before -->
+Run /next to get started.
+
+<!-- AGENTS.md after -->
+Run /pair-next to get started.
+```
+
+### Konkretes Beispiel [#concrete-example]
+
+Hier siehst du einen vollständigen Vorher-Nachher-Vergleich für den Skill `implement`:
+
+**Vorher (Quelle):**
+
+```text
+Path: .skills/process/implement/SKILL.md
+Frontmatter: name: implement
+Body: Composes /verify-quality and /record-decision.
+Link: See [verify-quality](../../capability/verify-quality/SKILL.md)
+```
+
+**Nachher (installiert):**
+
+```text
+Path: .claude/skills/pair-process-implement/SKILL.md
+Frontmatter: name: pair-process-implement
+Body: Composes /pair-capability-verify-quality and /pair-capability-record-decision.
+Link: See [verify-quality](../pair-capability-verify-quality/SKILL.md)
+```
+
+## Konventionen für die Umbenennung [#renaming-conventions]
+
+### Das Problem [#the-problem-2]
+
+KI-Tools rufen Skills über ihren Verzeichnisnamen auf (z. B. `/implement`). Ohne Namensräume könnten Skill-Namen mit Befehlen anderer Tools kollidieren. Das vorangestellte Präfix `pair-` und die Kategorie sorgen für eindeutige, leicht auffindbare Namen.
+
+### Namensregeln [#naming-rules]
+
+Die Transformation ist deterministisch: **`{prefix}-{category}-{skill-name}`**
+
+Mit der Standardkonfiguration (`prefix: "pair"`, `flatten: true`):
+
+| Quellpfad | Installiertes Verzeichnis | Slash-Befehl |
+| ----------- | ------------------- | ------------- |
+| `next/` (oberste Ebene) | `pair-next/` | `/pair-next` |
+| `process/implement/` | `pair-process-implement/` | `/pair-process-implement` |
+| `process/review/` | `pair-process-review/` | `/pair-process-review` |
+| `capability/verify-quality/` | `pair-capability-verify-quality/` | `/pair-capability-verify-quality` |
+| `capability/record-decision/` | `pair-capability-record-decision/` | `/pair-capability-record-decision` |
+| `process/review/references/` (Unterverzeichnis eines Skills) | `pair-process-review/references/` | keiner, enthält Inhalte und ist kein Skill |
+
+### Kollisionserkennung [#collision-detection]
+
+Wenn zwei unterschiedliche Quellpfade nach der Abflachung denselben Installationsnamen ergeben (z. B. wenn `a/b/` und `a-b/` beide zu `a-b/` werden), bricht die Installation sofort mit einer ausdrücklichen Fehlermeldung ab, die die Kollision aufführt. So wird verhindert, dass ein Skill den anderen unbemerkt überschreibt.
+
+### Drei Namensraumpräfixe [#three-namespace-prefixes]
+
+| Präfix | Anzahl | Zweck |
+| ------ | ----- | ------- |
+| `pair-` | 1 | Skills auf oberster Ebene (nur `next`) |
+| `pair-process-` | 9 | Skills zur Workflow-Orchestrierung |
+| `pair-capability-` | 25 | Skills für atomare Operationen |
+
+### Transformationsfunktionen [#transform-functions]
+
+Die Namenstransformation wendet nacheinander zwei Funktionen an:
+
+1. **Abflachen**: `/` durch `-` ersetzen, begrenzt auf die Eintragstiefe der Registrierung (`flattenDepth: 2` für Skills, siehe [Konfiguration](/docs/reference/configuration))
+   - `capability/verify-quality` → `capability-verify-quality`
+   - `process/review/references` → `process-review/references` (das eigene Unterverzeichnis eines Skills bleibt erhalten und wird nicht auf dieselbe Ebene wie der Skill verschoben)
+
+2. **Präfix voranstellen**: Das Präfix mit `-` als Trennzeichen voranstellen (nur beim Segment auf oberster Ebene)
+   - `capability-verify-quality` → `pair-capability-verify-quality`
+   - `process-review/references` → `pair-process-review/references`
+
+```typescript
+// Flatten: joins the first `flattenDepth` segments with '-' and preserves the
+// rest as a real sub-path. Omit flattenDepth to join every separator.
+function flattenPath(dirName: string, flattenDepth?: number): string {
+  const segments = dirName.split('/')
+  if (flattenDepth === undefined || segments.length <= flattenDepth) {
+    return segments.join('-')
+  }
+  return [segments.slice(0, flattenDepth).join('-'), ...segments.slice(flattenDepth)].join('/')
+}
+
+// Prefix: prepends prefix with '-' separator
+function prefixPath(dirName: string, prefix: string): string {
+  return `${prefix}-${dirName}`
+}
+```
+
+### Regeln zum Umschreiben von Referenzen [#reference-rewriting-rules]
+
+Skill-Referenzen (Slash-Befehle in Markdown) werden anhand von Treffern umgeschrieben, bei denen die Begrenzungen berücksichtigt werden:
+
+- Nur Referenzen mit einem vorangestellten `/` werden umgeschrieben (z. B. `/next`, aber nicht `next`)
+- Die längsten Treffer werden zuerst verarbeitet, um teilweise Ersetzungen zu vermeiden
+- Als Begrenzungen gelten Zeilenanfang und -ende, Leerraum, Backticks, Anführungszeichen, runde Klammern und senkrechte Striche
+
+**Beispiele:**
+
+| Eingabe | Ausgabe |
+| ----- | ------ |
+| `` `/next` `` | `` `/pair-next` `` |
+| `Composes /verify-quality and /record-decision.` | `Composes /pair-capability-verify-quality and /pair-capability-record-decision.` |
+| `invoke /implement immediately` | `invoke /pair-process-implement immediately` |
+| `name: pair-next` (kein vorangestellter Schrägstrich) | `name: pair-next` (unverändert) |
+| `path/next/page` (mitten im Pfad) | `path/next/page` (unverändert) |
+
+### Abgegrenzte Codeblöcke werden übersprungen [#fenced-code-blocks-are-skipped]
+
+Das Umschreiben erfolgt zeilenweise und berücksichtigt dabei die Grenzen von Codeblöcken (` ``` ` oder `~~~`). Inhalte innerhalb solcher Blöcke bleiben unverändert. Ein als Beispieltext angeführter Skill-Name ist kein tatsächlicher Aufruf. Inline-Code in einfachen Backticks (`` `/next` ``) wird weiterhin umgeschrieben. Ausgenommen sind nur *Blöcke*, die mit drei Backticks oder Tilden abgegrenzt sind.
+
+```text
+Run `/next` to start.                    <- rewritten (inline code span)
+[fenced code block containing "/next"]   <- left as-is
+Then run /implement.                     <- rewritten (prose)
+```
+
+Beim Umschreiben relativer Links (Phase 3) ergibt sich dieses Verhalten automatisch. Die Funktion durchläuft einen echten Markdown-AST, sodass Links innerhalb abgegrenzter Codeblöcke oder von Inline-Code von vornherein nicht als Links extrahiert werden.
+
+## Idempotente Updates und Präfixänderungen [#idempotent-updates-and-prefix-changes]
+
+### Das Problem [#the-problem-3]
+
+`pair-cli update` leitet die Inhalte der Skills bei jedem Lauf erneut aus der Quelle ab. Eine Umbenennung (z. B. eine Präfixänderung in `pair.config.json`) erzeugt daher immer die korrekten *neuen* Skill-Dateien. Zwei Arten von Inhalten werden jedoch **nicht** bei jedem Lauf erneut aus der Quelle abgeleitet:
+
+- Dateien, die mit dem Verhalten `add` kopiert werden (z. B. Adoption-Dokumente): Sobald sie existieren, werden sie nie überschrieben. Eine veraltete Referenz, die bei einer früheren Installation eingefügt wurde (`/pair-next`), wird daher bei einem einfachen Kopier- und Umschreibevorgang nie wieder berücksichtigt.
+- Alle Inhalte, die ein früherer Lauf mit dem *alten* Präfix geschrieben hat, wenn die aktuelle Konfiguration nur noch das *neue* kennt.
+
+Auf den Versuch, das alte Präfix durch Zeichenfolgenabgleich zu erraten (`"pair-"` → `"foo-"`), wird ausdrücklich verzichtet. Dabei käme es zu falsch positiven Treffern bei anderen Inhalten, die zufällig mit derselben Zeichenfolge beginnen.
+
+### Die Lösung: Eine gespeicherte Zuordnung [#the-fix-a-recorded-mapping]
+
+Jede Installation und jedes Update schreibt ein kleines Manifest (`.pair/.skill-name-map.json`), das die Zuordnung `{shortName: installedName}` des aktuellen Laufs festhält. Der nächste Lauf liest das Manifest ein und berechnet für jeden Skill, dessen Installationsname sich geändert hat, eine exakte Zuordnung vom alten zum neuen Namen (`oldInstalledName -> newInstalledName`). Beim Abgleich der Registrierungen für andere Inhalte als Skills wendet er diese Zuordnung zusätzlich zum regulären Umschreiben der Kurznamen an. Anschließend wird das Manifest mit der aktuellen Zuordnung neu geschrieben.
+
+Deshalb liefert `install -> update -> update` bytegenau identische Ergebnisse. Eine Änderung von `prefix` zwischen zwei Läufen bewirkt daher wie vorgesehen Folgendes:
+
+- Das alte abgeflachte Verzeichnis (z. B. `pair-catalog-next/`) wird entfernt, sodass es nicht verwaist neben dem neuen verbleibt.
+- Bereits installierte Referenzen (einschließlich derjenigen in Dateien mit dem Verhalten `add`) werden auf den neuen Namen umgeschrieben.
+
+### Entfernte oder deaktivierte Skills [#removed-or-disabled-skills]
+
+Verschwindet ein Skill zwischen zwei Läufen aus der Quellregistrierung, gibt es für seinen alten Installationsnamen kein gültiges neues Ziel. Alle verbleibenden Aufrufe von `/oldName` bleiben exakt unverändert. Der Installations- bzw. Update-Bericht protokolliert eine Warnung, damit die Aufrufe manuell bereinigt werden können.
+
+### Externe KBs [#external-kbs]
+
+Unabhängig von der Herkunft des Datensatzes läuft dieselbe Pipeline zum Aufbau der Registrierung, zum Umschreiben und zur Manifestverwaltung durch. Der Datensatz kann aus der offiziellen KB, einer projektspezifischen Überschreibung oder einer über `--source` installierten externen KB stammen. Eine Umstrukturierung auf der Quellseite ist weder erforderlich noch wird sie unterstützt. Die verschachtelte Struktur `.skills/<type>/<name>/` wird in allen Fällen identisch abgeflacht, mit Präfixen versehen und umgeschrieben.
+
+## Windows-Kompatibilität [#windows-compatibility]
+
+Unter Windows wird für Ziele symbolischer Links auf den Modus `copy` zurückgegriffen, da symbolische Links nicht zuverlässig unterstützt werden. Sekundäre Ziele (`.github/skills/`, `.cursor/skills/`) erhalten daher eigenständige Kopien anstelle symbolischer Links.
+
+## Migrationshinweise [#migration-notes]
+
+### map-subdomains, map-contexts: process → capability [#map-subdomains-map-contexts-process--capability]
+
+Die beiden Skills wurden neu klassifiziert, damit jeder Planungs- oder Refinement-Skill sie für einen bestimmten Umfang aufrufen kann und sie nicht nur als eigenständiger Schritt im Lebenszyklus verfügbar sind:
+
+| | Vorher | Nachher |
+| --- | --- | --- |
+| Quellpfad | `.skills/process/map-subdomains/`, `.skills/process/map-contexts/` | `.skills/capability/map-subdomains/`, `.skills/capability/map-contexts/` |
+| Installierter Befehl | `/pair-process-map-subdomains`, `/pair-process-map-contexts` | `/pair-capability-map-subdomains`, `/pair-capability-map-contexts` |
+| `$scope` | Optional (standardmäßig `all` oder alternativ `single`) | Erforderlich, vom Aufrufer bearbeitete Elemente/Bereiche. `all` ist ausschließlich für Bootstrap vorgesehen |
+| Keine DDD-Artefakte | Prüfung der Voraussetzungen führt zu HALT | Rückgriff auf „Systembereiche“ (Dienste/Module): kein HALT |
+
+In `apps/pair-cli` ist keine Codeänderung erforderlich. Die Registrierung `skills` (`config.json`) ist kategorieunabhängig. Wird ein Skill im Datensatz zwischen `process/` und `capability/` verschoben, berücksichtigt die Transformation zur Abflachung und Präfixvergabe dies automatisch beim nächsten `pair-cli install`/`pair-cli update`.
+
+## Weiterführende Informationen [#related]
+
+- [Skill-Katalog](/docs/reference/skills-catalog): Alle 52 pair-Skills
+- [Konfigurationsreferenz](/docs/reference/configuration): Registrierungseinstellungen in config.json
+- [Referenz zur KB-Struktur](/docs/reference/kb-structure): Verzeichnisstruktur

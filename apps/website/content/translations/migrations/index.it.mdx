@@ -1,0 +1,36 @@
+---
+title: Migrazioni
+description: Guide alla migrazione tra versioni della struttura dei file di adozione e della base di conoscenza di pair, con un prompt da copiare e incollare per ogni modifica incompatibile.
+---
+
+Per ogni release di pair che modifica la struttura di `.pair/adoption/` o `.pair/knowledge/` trovi qui una pagina di migrazione. Queste pagine contengono l’intera procedura di migrazione. Nessuna skill di pair include logica di migrazione.
+
+## Come funziona questa sezione [#how-this-section-works]
+
+- **Una pagina per ogni passaggio di versione.** Ogni pagina riguarda una sola release con modifiche incompatibili (ad esempio `v0.4 → v0.5`).
+- **Passaggi in sequenza.** Sei indietro di diverse versioni? Segui le pagine in ordine. La sequenza copre tutte le versioni pubblicate con modifiche incompatibili.
+- **Se manca la pagina, non serve alcuna migrazione.** Se una release non compare nell’elenco seguente, la struttura dei file di adozione e della base di conoscenza (KB) è rimasta invariata.
+- **I prompt sono pronti da copiare e incollare e funzionano con qualsiasi agente.** Incolla il prompt in un qualsiasi agente di programmazione basato sull’IA (Claude Code, Cursor, Copilot, Codex o simili) che opera nel progetto. L’agente modifica solo i file in `.pair/`.
+- **I prompt sono idempotenti.** Puoi rieseguire un prompt senza rischi. Riconosce ciò che è già stato migrato e riprende il lavoro senza duplicarlo.
+
+## Individuare la versione in uso [#detect-your-version]
+
+Prima di scegliere la pagina da cui iniziare:
+
+- Se hai ancora il pacchetto o l’archivio ZIP da cui hai installato la KB, esegui `pair-cli kb-info <package-path>` per leggere i metadati della versione.
+- Altrimenti, cerca gli elementi strutturali che la migrazione avrebbe aggiunto. Ad esempio, esiste `.pair/adoption/product/context-map.md`? Esiste `.pair/working/`? Se mancano, devi ancora eseguire la migrazione per il relativo passaggio di versione.
+
+In alternativa, esegui `pair-cli kb-info` (senza il percorso del pacchetto). Il comando confronta la versione installata della KB con quella corrente e, se differiscono, mostra il riferimento alla pagina di migrazione.
+
+## Pagine di migrazione [#migration-pages]
+
+| Passaggio di versione | Cosa cambia |
+| --- | --- |
+| [v0.4 → v0.5](/docs/migrations/v0.4-to-v0.5) | Stati canonici del backlog (incluse le vecchie bacheche con `Refined`), ridenominazione di map-subdomains/map-contexts, **`pair-cli update` ora elimina i file installati che la KB non distribuisce più** (la pagina si amplia man mano che vengono integrate altre storie relative a questo passaggio) |
+| [v0.5 → v0.6](/docs/migrations/v0.5-to-v0.6) | Il registro dei controlli personalizzati acquisisce una colonna `Target` (increment, pr, review, release). Ogni destinazione ha script di controllo dedicati. I workflow e le configurazioni YAML sostituiscono il vecchio ciclo di consegna, i relativi flag e `workflowProfiles` |
+
+## Risorse correlate [#related]
+
+- [Scrivere pagine di migrazione](/docs/contributing/writing-migration-pages): lo schema Cosa cambia / Prompt / Verifica per chi cura la documentazione e scrive una nuova pagina
+- [Guida di riferimento alla struttura della KB](/docs/reference/kb-structure): organizzazione attuale della directory `.pair/`
+- [Comandi della CLI](/docs/reference/cli/commands): `kb-info` e altri comandi di pair-cli

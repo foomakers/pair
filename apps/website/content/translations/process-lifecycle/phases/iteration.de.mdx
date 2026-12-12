@@ -1,0 +1,140 @@
+---
+title: "Iteration: Storys und Aufgaben"
+description: "Bereite die Arbeit für Entwicklungssprints vor, zerlege Epics in Storys, verfeinere Akzeptanzkriterien und erstelle Implementierungsaufgaben."
+---
+
+Die Iteration erfolgt pro Epic. Du zerlegst ein Epic auf Feature-Ebene in sprintreife Arbeitspakete: User Storys mit Akzeptanzkriterien und Implementierungsaufgaben.
+
+## Schritt 5: User Storys aufteilen [#step-5-break-down-user-stories]
+
+Gliedere ein Epic in vertikale User Storys, die jeweils einen durchgängigen Mehrwert bieten.
+
+| | |
+| --- | --- |
+| **Skill (empfohlen)** | `/pair-process-plan-stories` |
+| **Anleitung** | [07: So teilst du User Storys auf](/docs/reference/guidelines-catalog) |
+| **Eingabe** | Epic-Issue aus deinem PM-Tool |
+| **Ausgabe** | Issues in deinem PM-Tool (Typ: Story), die anhand der INVEST-Kriterien validiert wurden |
+
+Die KI wendet **Vertical Slicing** an: Jede Story liefert einen schmalen Funktionsumfang von der Benutzeroberfläche bis zur Datenbank statt einer horizontalen Schicht. Die Storys werden anhand des INVEST-Frameworks validiert:
+
+- **I**ndependent (unabhängig): kann entwickelt werden, ohne auf andere Storys warten zu müssen
+- **N**egotiable (verhandelbar): Details stehen zur Diskussion
+- **V**aluable (wertvoll): bietet dem Nutzer einen konkreten Nutzen
+- **E**stimable (schätzbar): klein genug für eine zuverlässige Schätzung
+- **S**mall (klein): passt in einen einzelnen Sprint
+- **T**estable (testbar): hat eindeutige Kriterien für Bestehen oder Nichtbestehen
+
+Noch vor der ersten Bewertung der Kandidaten liest die KI die dokumentierten Projektentscheidungen (ADRs, Entscheidungsprotokoll) und die Context Map des Projekts. Dabei beschränkt sie sich auf die vom Epic betroffenen Bereiche. Widerspricht ein Kandidat einer geltenden Entscheidung, wird er überarbeitet oder verworfen. Wo eine Entscheidung die generierte Story beeinflusst hat, wird sie in der Story **zitiert** (`(per ADR-013)`, `(per context-map: macrostate)`). Stellt ein Kandidat eine Entscheidung tatsächlich erneut zur Diskussion, wird er im Vorschlag mit `Revisits <id>` gekennzeichnet, statt ihr stillschweigend zu widersprechen. Neues Projekt ohne bisherige Entscheidungen? Die Generierung funktioniert genau wie bisher, siehe [Adoptionsdateien](/docs/concepts/adoption-files).
+
+Bevor eine Story erstellt wird, wird sie mit den bereits mit dem Epic verknüpften Storys abgeglichen und als **EXTEND #ID** oder **CREATE** vorgeschlagen. Das Verfahren entspricht dem bei der Aufteilung in Epics (siehe [Strategische Planung](/docs/process-lifecycle/phases/strategic-planning#triage-against-the-existing-backlog)). Die INVEST-Validierung gilt weiterhin für jeden CREATE-Kandidaten. Bei EXTEND wird der zusammengeführte Umfang erneut anhand von INVEST validiert.
+
+## Schritt 6: Eine User Story verfeinern [#step-6-refine-a-user-story]
+
+Verwandle eine grob formulierte Story in eine entwicklungsreife Spezifikation.
+
+| | |
+| --- | --- |
+| **Skill (empfohlen)** | `/pair-process-refine-story` |
+| **Anleitung** | [08: So verfeinerst du eine User Story](/docs/reference/guidelines-catalog) |
+| **Eingabe** | Story-Issue (Status: Draft, die konkrete Board-Spalte ist `Todo`) |
+| **Ausgabe** | Story mit aktualisierten Akzeptanzkriterien, technischer Analyse und Aufwandsschätzung (Status: Ready) |
+
+Das Refinement beginnt mit einer **verbindlichen Abstimmung in Phase 0**: Die KI stellt mit `/pair-capability-grill` Frage für Frage ein gemeinsames Verständnis her (Ziel, Akzeptanzkriterien, Grenzfälle, Abhängigkeiten, Design und Risiken). Erst wenn du und die KI ausdrücklich übereinstimmt, wird ein Abschnitt zur Entwicklungsreife ausgearbeitet. Diese Abstimmung ist zwingend erforderlich: Eine nicht abgestimmte Story erreicht niemals den Status Ready.
+
+Beim Refinement wird derselbe Adoptionskontext wie bei der Aufteilung in Storys eingelesen. Die Akzeptanzkriterien und der technische Ansatz folgen den bereits dokumentierten Entscheidungen und zitieren sie. Ein Ansatz, der eine Entscheidung erneut zur Diskussion stellt, wird mit `Revisits <id>` gekennzeichnet, damit du ihn annehmen oder ablehnen kannst.
+
+Anschließend wird die Story beim Refinement um folgende Inhalte ergänzt:
+
+### Akzeptanzkriterien (Given-When-Then) [#acceptance-criteria-given-when-then]
+
+```text
+Given the user is on the login page
+When they enter valid credentials and click "Sign in"
+Then they are redirected to the dashboard
+And their session is active for 24 hours
+```
+
+Jedes Akzeptanzkriterium (AC) ist testbar: Es ist entweder erfüllt oder nicht erfüllt.
+
+### Technische Analyse [#technical-analysis]
+
+- Implementierungsansatz (zu erstellende oder zu ändernde Dateien)
+- Integrationspunkte (APIs, Dienste, Datenbanken)
+- Technische Risiken und Maßnahmen zur Risikominderung
+- Abhängigkeiten von anderen Storys oder externen Systemen
+
+### Aufwandsschätzung für die Story [#story-sizing]
+
+Story Points gemäß der Schätzmethode des Teams. Die KI schlägt anhand der Komplexität eine Größe vor, die das Team anschließend validiert.
+
+### Klassifizierungsmatrix [#classification-matrix]
+
+Das Refinement zieht auch die Klassifizierung vor: `/pair-capability-classify` bewertet die Story anhand des Qualitätsmodells (Risiko- und Kostendimensionen, wobei die Kopplung aus der Zuordnung der relevanten Subdomänen und Kontexte abgeleitet wird) und schreibt die Matrix in den Abschnitt `## Classification` der Story. Damit ist die Risikostufe bereits vor der ersten Codezeile bekannt und wird nicht erst beim Review sichtbar.
+
+**Was du auf der Karte siehst.** Im Abschnitt `## Classification` steht zuerst die ermittelte Stufe. Danach folgt für jede Dimension eine Zeile mit ihrem Wert, dessen Herkunft und einer kurzen Anmerkung. Diese Zeilen sind unter einem `<details>`-Element eingeklappt, damit die Karte übersichtlich bleibt. Wenn das Projekt Tags auf die Karten überträgt, trägt die Karte auch das Tag `risk:*`. Die Dimensionen und Stufen selbst sind unter [Tag-gesteuerte Quality Gates](/docs/concepts/tag-driven-gates) und im [Qualitätsmodell](/docs/reference/quality-model) definiert.
+
+**Was du bestätigen sollst.** Die Klassifizierung ist ein Vorschlag. Beim Refinement wird dir die Matrix vorgelegt, und du akzeptierst sie oder korrigierst eine Dimension, die du besser beurteilen kannst (etwa wenn eine Story tatsächlich einen kritischen Dienst betrifft). Die Stufe wird aus dem angegebenen Umfang der Story abgeleitet. Nennt eine Story keine bereitstellbare Einheit, gelten die Standardwerte des Projekts. Ein ungenau beschriebener Umfang ist daher der häufigste Grund, die Einstufung bereits hier statt erst beim Review zu korrigieren.
+
+Beim späteren Review erfolgt eine erneute Klassifizierung anhand des tatsächlichen Diffs. Dieser Teil ist unter [Ausführung](/docs/process-lifecycle/phases/execution#what-your-prs-tier-changes) beschrieben.
+
+## Schritt 7: Aufgaben erstellen [#step-7-create-tasks]
+
+Zerlege eine verfeinerte Story in konkrete Implementierungsaufgaben.
+
+| | |
+| --- | --- |
+| **Skill (empfohlen)** | `/pair-process-plan-tasks` |
+| **Anleitung** | [09: So erstellst du Aufgaben](/docs/reference/guidelines-catalog) |
+| **Eingabe** | Story mit Akzeptanzkriterien und Analyse (Status: Ready, sobald Aufgaben vorhanden sind) |
+| **Ausgabe** | An die Story-Beschreibung angehängter Abschnitt zur Aufgabenaufteilung |
+
+Aufgaben werden **direkt in der Story-Beschreibung** dokumentiert, nicht als separate Issues. Jede Aufgabe enthält:
+
+- Implementierungsansatz und betroffene Dateien
+- Akzeptanzkriterien mit Zuordnung zu den ACs der übergeordneten Story
+- Abhängigkeitsgraph, der die Reihenfolge der Aufgaben zeigt
+- TDD-Ansatz (für Entwicklungsaufgaben)
+
+### Aufgabentypen [#task-types]
+
+| Typ | Vorgehensweise | Beispiel |
+| --- | --- | --- |
+| Entwicklung | TDD: Test schreiben → implementieren → refaktorieren | „API-Endpunkt für die Anmeldung implementieren“ |
+| Dokumentation | Direkte Umsetzung | „API-Dokumentation schreiben“ |
+| Konfiguration | Infrastrukturrichtlinien befolgen | „CI-Pipeline konfigurieren“ |
+
+### Tabelle zur AC-Abdeckung [#ac-coverage-table]
+
+Jedes Akzeptanzkriterium ist mindestens einer Aufgabe zugeordnet:
+
+```text
+| AC   | Tasks   |
+| AC-1 | T-1     |
+| AC-2 | T-2     |
+| AC-3 | T-2, T-3|
+```
+
+Keine ACs ohne zugehörige Aufgaben, keine Aufgaben ohne zugehörige ACs.
+
+## Was du nach der Iteration hast [#what-you-have-after-iteration]
+
+```text
+PM Tool:
+├── Epic 1: Authentication & Registration
+│   ├── Story: User can register with email (Ready, 3 pts)
+│   │   ├── T-1: Registration API endpoint
+│   │   ├── T-2: Registration form UI
+│   │   ├── T-3: Email verification flow
+│   │   └── T-4: E2E tests
+│   ├── Story: User can log in (Ready, 2 pts)
+│   │   ├── T-1: Login API endpoint
+│   │   ├── T-2: Login form UI
+│   │   └── T-3: Session management
+│   └── Story: User can reset password (Ready, 3 pts)
+│       └── ...
+```
+
+Jede Story ist entwicklungsreif: Sie hat klare ACs, einen technischen Ansatz, eine Aufwandsschätzung und Aufgaben.
+
+**Weiter:** [Ausführung](/docs/process-lifecycle/phases/execution), Storys implementieren und Code prüfen.

@@ -1,0 +1,50 @@
+---
+title: Ajouter un outil de gestion de projet personnalisé
+description: Comment utiliser pair avec un outil de gestion de projet ou une plateforme d’hébergement du code qu’il ne prend pas encore en charge, les fonctionnalités requises d’un adaptateur, les étapes à suivre et un exemple minimal.
+---
+
+pair fournit des adaptateurs pour [GitHub Projects](/docs/pm-tools/github-projects), [Linear](/docs/pm-tools/linear), [Azure DevOps](/docs/pm-tools/azure-devops) et le [système de fichiers](/docs/pm-tools/filesystem). Pour utiliser un autre outil, déclarez-le dans vos fichiers d’adoption et, pour y exécuter des [workflows](/docs/process-lifecycle/shipped-workflows), ajoutez un fichier d’adaptateur.
+
+## Ce qu’un adaptateur doit fournir [#what-an-adapter-must-provide]
+
+- **Correspondance des états** : les états de votre tableau sont associés aux cinq macro-états canoniques dans `## State Mapping` ([états canoniques](/docs/concepts/canonical-states), [paramètres d’adoption](/docs/reference/adoption-settings#techway-of-workingmd)). Tout état omis est ignoré. Une clôture sans achèvement ne correspond jamais à `Done`.
+- **Contrat d’écriture et de lecture des tickets** : les compétences créent et mettent à jour les cartes via `/pair-capability-write-issue`, puis les relisent. L’outil doit disposer d’une CLI ou d’une API permettant de créer, de lire, de mettre à jour et de commenter une carte.
+- **Séparation de l’hébergement du code** : un outil de suivi qui n’héberge aucun dépôt déclare un `code-host` distinct ([Plateforme d’hébergement du code et outil de gestion de projet](/docs/concepts/code-host)).
+- **Adaptateur de gestion de projet et d’hébergement du code** : les workflows ([Workflow de livraison](/docs/process-lifecycle/delivery-workflow)) communiquent avec l’outil au moyen de huit méthodes, `readCard`, `prHead`, `upsertComment`, `concludeCheck`, `setPrState`, `merge`, `closeAndCascade` et la méthode dérivée `cardHash`. Les primitives supplémentaires, telles que `assignCard` ou `setBoardState`, sont facultatives. Si une fonctionnalité nécessite une primitive absente, elle échoue avec une erreur qui indique le nom de la méthode. Le contrat est défini dans le [guide d’extension des adaptateurs](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/project-management-tool/host-adapter-extension-guide.md) de la base de connaissances.
+
+## Étapes [#steps]
+
+1. **Déclarez l’outil** dans `.pair/adoption/tech/way-of-working.md`, ainsi que le `code-host` sous `## Git Workflow` si l’outil n’héberge pas de code.
+2. **Établissez la correspondance de vos états** dans `## State Mapping`.
+3. **Documentez l’outil** dans un guide `<id>-implementation.md` placé à côté des guides fournis. Décrivez la configuration de la CLI et le fonctionnement de l’authentification (l’adaptateur ne stocke jamais d’informations d’identification).
+4. **Pour les workflows**, ajoutez `scripts/host/<id>.mjs` à la compétence `pair-capability-workflow`, avec les huit méthodes et des tests utilisant un simulacre de CLI, puis régénérez les miroirs. La présence du fichier suffit à enregistrer l’adaptateur. Pour un outil de suivi qui n’héberge pas de code, le fichier `filesystem.mjs` fourni est l’implémentation de référence. Il ne propose que les méthodes de gestion de projet (`hostsCode: false`), refuse toute méthode relative aux pull requests et valide les identifiants de carte avec `parseCardRef` avant toute lecture.
+
+Sans l’étape 4, les compétences fonctionnent toujours à l’aide du guide. L’exécution d’un workflow s’arrête avec `host-unsupported` en indiquant le nom de l’adaptateur manquant, sans jamais se rabattre sur GitHub.
+
+## Exemple minimal [#minimal-example]
+
+```markdown
+- `pm-tool`: `acme-tracker`
+
+## Git Workflow
+
+- `code-host`: `github`
+
+## State Mapping
+
+| Board State | Macrostate  |
+| ----------- | ----------- |
+| Backlog     | Draft       |
+| Ready       | Ready       |
+| Doing       | In Progress |
+| In QA       | Review      |
+| Shipped     | Done        |
+```
+
+**Dans votre assistant :** modifiez le fichier comme indiqué ci-dessus ou utilisez `/pair-capability-setup-pm`. **Avec `/pair-assistant` (facultatif, Claude Code) :** demandez-lui de définir l’outil de gestion de projet ou la correspondance des états. Il délègue cette tâche à `/pair-capability-setup-pm` ([fonctionnement de l’écriture](/docs/reference/pair-assistant#how-it-writes)).
+
+## Voir aussi [#related]
+
+- [États canoniques](/docs/concepts/canonical-states)
+- [Paramètres d’adoption](/docs/reference/adoption-settings)
+- [Présentation des outils de gestion de projet](/docs/pm-tools)

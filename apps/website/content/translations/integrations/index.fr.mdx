@@ -1,0 +1,138 @@
+---
+title: Outils de développement assisté par IA
+description: Configurez pair pour votre assistant de programmation IA, qu’il s’agisse de Claude Code, Cursor, GitHub Copilot, Windsurf ou Codex.
+---
+
+pair fonctionne avec tout assistant de programmation IA capable de lire les fichiers du projet. Chaque outil a son propre format de configuration, mais tous accèdent à la même source de référence : votre répertoire `.pair/`.
+
+## Principe de la passerelle [#the-bridge-pattern]
+
+pair installe des **fichiers passerelles** qui permettent à chaque outil d’IA de découvrir votre base de connaissances et vos fichiers d’adoption selon ses propres conventions :
+
+```text
+AGENTS.md              → Claude Code, Codex, and any AGENTS.md-compatible tool
+CLAUDE.md              → Claude Code
+.github/agents/        → GitHub Copilot
+.cursor/rules/         → Cursor
+.windsurf/rules/       → Windsurf
+.agents/skills/        → Codex
+.agent/skills/         → generic Agent Skills discovery path
+```
+
+Tous les fichiers passerelles pointent vers `.pair/`. Une seule source de référence, plusieurs points d’entrée. Lorsque vous mettez à jour vos fichiers d’adoption ou installez de nouvelles compétences, chaque outil d’IA prend automatiquement en compte les changements.
+
+## Norme ouverte Agent Skills [#agent-skills-open-standard]
+
+Les compétences de pair suivent la norme ouverte [Agent Skills](https://agentskills.io) plutôt qu’un format propriétaire. Tout outil d’IA compatible avec Agent Skills peut détecter et lancer les compétences de processus et de capacité de pair. Vous ne dépendez donc pas d’un seul assistant : votre équipe peut utiliser différents outils tout en suivant les mêmes normes.
+
+### Coexistence avec d’autres compétences [#coexistence-with-other-skills]
+
+Les compétences de pair coexistent avec vos compétences personnalisées ou celles d’autres outils. Le paramètre `prefix` de `config.json` (par défaut : `"pair"`) donne un espace de noms à toutes les compétences installées, par exemple `pair-process-implement` et `pair-capability-verify-quality`. Vos propres compétences et celles d’autres sources utilisent des préfixes différents (ou aucun préfixe), ce qui évite les conflits de noms :
+
+```text
+.claude/skills/
+├── pair-process-implement/       ← pair skill (prefix: "pair")
+├── pair-capability-verify-quality/
+├── acme-deploy-staging/          ← another tool (prefix: "acme")
+└── my-custom-skill/              ← your own skill (no prefix)
+```
+
+## Outils pris en charge [#supported-tools]
+
+| Outil | Fichier passerelle | Appel des compétences |
+|------|------------|-----------------|
+| [Claude Code](/docs/integrations/claude-code) | `AGENTS.md` + `CLAUDE.md` | Commandes de type `/skill-name` |
+| [Codex](/docs/integrations/codex) | `AGENTS.md` + `.agents/skills/` | Commandes de type `/skill-name` |
+| [Cursor](/docs/integrations/cursor) | `.cursor/rules/` | Détection des fichiers de compétences |
+| [GitHub Copilot](/docs/integrations/github-copilot) | `.github/agents/` | Mode agent |
+| [opencode](/docs/integrations/opencode) | `AGENTS.md` + `.claude/skills/` | Détection des compétences, `opencode run` |
+| [pi](/docs/integrations/pi) | `AGENTS.md` + `.agents/skills/` | Détection des compétences, `pi -p` |
+| [Windsurf](/docs/integrations/windsurf) | `.windsurf/rules/` | Détection des fichiers de compétences |
+
+Choisissez votre outil et suivez le guide de configuration. L’opération prend quelques minutes.
+
+Vous travaillez dans un environnement de développement cloud plutôt que dans un terminal local ? Consultez [Environnements web et cloud](/docs/integrations/web-cloud-environments) pour découvrir ce qui reste valable et la seule exception.
+
+### Passerelles et environnements d’exécution [#bridges-vs-harnesses]
+
+Le tableau ci-dessus traite de la **détection de la passerelle des compétences** : quel fichier l’outil lit-il pour trouver votre répertoire `.pair/` ?
+
+Il existe une deuxième couche distincte : un **environnement d’exécution** est un outil configuré pour *exécuter* le processus de pair (emplacements de configuration, authentification, fournisseur de modèles, mode sans interface). Un **moteur** est un processus que [`pair-cli run`](/docs/reference/cli/commands#run) peut piloter une itération à la fois pour assurer la livraison sans surveillance.
+
+Si vous configurez une automatisation plutôt qu’un éditeur, commencez par [Ajouter un environnement d’exécution](/docs/integrations/adding-a-harness). Cette page explique les trois modes de répartition du travail et les démarches nécessaires pour intégrer un nouveau moteur.
+
+### Autres outils compatibles avec AGENTS.md [#other-agentsmd-compatible-tools]
+
+De plus en plus d’outils d’IA adoptent la convention `AGENTS.md`. Tout outil qui lit `AGENTS.md` à la racine du dépôt fonctionne d’emblée avec pair, sans passerelle dédiée. pair distribue aussi les compétences dans `.agent/skills/`, un chemin de détection générique. Si votre outil prend en charge la norme [Agent Skills](https://agentskills.io) et lit cet emplacement, il trouvera automatiquement les compétences de pair.
+
+## Distribution des compétences et config.json [#skill-distribution--configjson]
+
+pair distribue les compétences à **tous les outils d’IA simultanément** depuis une source unique. Le fichier `config.json` de la base de connaissances pilote la distribution :
+
+### Fonctionnement [#how-it-works]
+
+```text
+KB source (.skills/)
+    ↓ flatten + prefix transforms
+.claude/skills/              (canonical - physical copies)
+    ↓ symlinks
+.github/skills/              → .claude/skills/
+.cursor/skills/              → .claude/skills/
+.windsurf/skills/            → .claude/skills/
+.agent/skills/               → .claude/skills/
+.agents/skills/              → .claude/skills/
+```
+
+1. La **cible de référence** (`.claude/skills/`) reçoit des copies physiques de toutes les compétences
+2. Les **cibles secondaires** reçoivent des liens symboliques relatifs vers la copie de référence
+3. Sous Windows, des copies intégrales remplacent automatiquement les liens symboliques en cas d’indisponibilité
+
+### Modes de distribution [#distribution-modes]
+
+| Mode | Comportement | Utilisation |
+|------|----------|----------|
+| `canonical` | Copie physique, source de référence | `.claude/skills/` |
+| `symlink` | Lien symbolique relatif vers la copie de référence | `.github/skills/`, `.cursor/skills/`, etc. |
+| `copy` | Copie indépendante avec transformations facultatives | `CLAUDE.md` (issu de la transformation de `AGENTS.md`) |
+
+### Pipeline de transformation [#transform-pipeline]
+
+Dans la base de connaissances, les compétences sont classées par catégorie. pair les transforme lors de l’installation :
+
+```text
+Source:      .skills/process/implement/SKILL.md
+Flatten:     process/implement → process-implement
+Prefix:      process-implement → pair-process-implement
+Installed:   .claude/skills/pair-process-implement/SKILL.md
+Symlinked:   .github/skills/pair-process-implement/ → .claude/...
+```
+
+La transformation réécrit aussi les références internes : les liens entre compétences et les noms des commandes précédées d’une barre oblique sont mis à jour pour correspondre aux noms obtenus après mise à plat et ajout des préfixes.
+
+### Personnaliser la distribution [#customizing-distribution]
+
+Dans `config.json`, le registre `skills` contrôle l’ensemble de la distribution :
+
+```json
+"skills": {
+  "source": ".skills",
+  "flatten": true,
+  "prefix": "pair",
+  "targets": [
+    { "path": ".claude/skills/", "mode": "canonical" },
+    { "path": ".github/skills/", "mode": "symlink" },
+    { "path": ".cursor/skills/", "mode": "symlink" },
+    { "path": ".windsurf/skills/", "mode": "symlink" }
+  ]
+}
+```
+
+Par défaut, pair distribue les compétences à tous les principaux outils d’IA (Claude Code, Cursor, GitHub Copilot, Windsurf, Codex). Pour limiter la prise en charge à certains outils dans votre projet, ajoutez ou retirez des cibles dans le tableau `skills.targets`. Le même principe s’applique au registre `agents` pour les fichiers passerelles. Votre dépôt reste ainsi ordonné et ne contient que les répertoires des outils réellement utilisés par votre équipe.
+
+## Voir aussi [#related]
+
+- [Exécuter un workflow dans une session](/docs/guides/run-workflow-in-session) avec un environnement d’exécution proposant des sous-agents
+- [Concept d’intégration des agents](/docs/concepts/agent-integration) : fonctionnement détaillé du principe de la passerelle
+- [Concept de compétence](/docs/concepts/skills) : définition et fonctionnement des compétences
+- [Environnements web et cloud](/docs/integrations/web-cloud-environments) : exécuter pair depuis Claude Code Web et d’autres sessions cloud similaires
+- [Outils de gestion de projet](/docs/pm-tools) : intégrations avec les outils de gestion de projet

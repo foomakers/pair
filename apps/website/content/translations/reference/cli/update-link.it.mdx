@@ -1,0 +1,79 @@
+---
+title: update-link
+description: Convalida, correzione e normalizzazione dei link Markdown all'interno della Knowledge Base installata, con le opzioni, l'output e le operazioni eseguite in ogni fase.
+---
+
+`pair-cli update-link` convalida i link all'interno di `.pair/` verificandoli rispetto al file system, corregge quelli che può e li normalizza usando percorsi relativi (impostazione predefinita) o assoluti. Eseguilo dopo `pair-cli update`, dopo aver spostato il progetto o ogni volta che la verifica di un link non va a buon fine.
+
+## Sintassi [#syntax]
+
+```bash
+pair-cli update-link [options]
+```
+
+| Opzione | Effetto | Valore predefinito |
+| --- | --- | --- |
+| `--relative` | converte ogni link in un percorso relativo | implicita |
+| `--absolute` | converte ogni link in un percorso assoluto | disattivata |
+| `--dry-run` | indica cosa cambierebbe senza modificare nulla | `false` |
+| `--log-level <level>` | `trace`, `debug`, `info`, `warn`, `error` | `info` |
+
+`--dry-run` può essere combinato con entrambe le modalità di gestione dei percorsi: `pair-cli update-link --absolute --dry-run`.
+
+## Operazioni eseguite dal comando [#what-a-run-does]
+
+1. **Rilevamento**: individua la KB installata in `.pair/`.
+2. **Convalida**: verifica ogni link Markdown rispetto allo stato attuale del file system.
+3. **Correzione**: corregge i link interrotti per i quali è possibile individuare una destinazione.
+4. **Adeguamento**: riscrive i percorsi se il progetto è stato spostato.
+5. **Conversione**: applica la modalità relativa o assoluta.
+6. **Resoconto**: stampa il riepilogo riportato di seguito.
+
+Tipi di link: relativi (`./docs/file.md`), assoluti (`/path/to/file.md`), ancore (`#section`, preservate). Gli URL esterni e i link `mailto:` vengono ignorati.
+
+Sicurezza: prima di qualsiasi modifica viene salvato un backup in `.pair/backups/`, le scritture sono atomiche e in caso di errore critico viene ripristinato il backup. Usa `--dry-run` per visualizzare prima un'anteprima.
+
+## Output [#output]
+
+```text
+Link Update Summary:
+
+Total links processed: 127
+Files modified: 23
+
+Links by category:
+  broken to fixed: 5
+  relative to absolute: 45
+  absolute to relative: 67
+  path adjusted: 10
+
+Remaining issues:
+  File: docs/guide.md (line 42)
+  Error: Target file not found: /missing/file.md
+```
+
+Una simulazione stampa lo stesso riepilogo sotto l'intestazione `DRY RUN MODE - No files will be modified`. I problemi rimanenti sono link che il comando non è riuscito a risolvere. Correggili manualmente e riesegui il comando.
+
+## Errori comuni [#common-failures]
+
+| Messaggio | Causa | Soluzione |
+| --- | --- | --- |
+| `No KB installed` | `.pair/` assente nel progetto | esegui prima `pair-cli install` |
+| errori di autorizzazione | file non scrivibili | `chmod -R u+w .pair/` |
+| rilevamento della radice non riuscito | directory esterna a un repository Git, `package.json` assente, `.pair/` assente | esegui il comando dalla radice del progetto |
+| link ancora interrotti | la destinazione non esiste in alcuna posizione | usa `--log-level debug` per visualizzare ogni link, poi correggili manualmente |
+
+## In CI [#in-ci]
+
+```yaml
+- run: npm install -g @foomakers/pair-cli
+- run: pair-cli install
+- run: pair-cli update-link --dry-run
+```
+
+Se l'elenco "Remaining issues" non è vuoto, occorre intervenire. La simulazione di per sé non causa mai il fallimento del job.
+
+## Risorse correlate [#related]
+
+- [Aggiornare la Knowledge Base](/docs/guides/update-kb): la procedura di cui fa parte questo comando
+- [Comandi della CLI](/docs/reference/cli/commands): tutti i comandi e le opzioni

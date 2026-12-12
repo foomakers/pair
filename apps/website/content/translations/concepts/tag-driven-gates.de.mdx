@@ -1,0 +1,72 @@
+---
+title: Tag-gesteuerte Quality Gates
+description: Eine optionale Optimierung vor dem Merge passt den CI-Aufwand anhand vorhandener Klassifizierungs-Tags an die Risikostufe jedes PR an. Die CI klassifiziert nie selbst. Standardmäßig ist die Optimierung deaktiviert und jeder PR durchläuft alle Prüfungen.
+---
+
+Standardmäßig führt das Quality Gate von pair vor dem Merge **bei jedem PR sämtliche Prüfungen** aus, darunter Basisprüfungen, Unit-, Integrations- und E2E-Tests sowie die Prüfung der Testabdeckung. Hinzu kommt immer ein Scan auf Secrets. Diese sichere Voreinstellung gewährleistet für jede Änderung dieselbe vollständige Prüfung.
+
+**Die Tag-gesteuerte (stufenabhängige) Prüfung ist eine optionale Optimierung dieses Verfahrens.** Ist sie aktiviert, führt das Gate bei riskanteren Änderungen mehr Prüfungen aus und bei sicheren weniger. Es *reduziert* die Prüfungen bei risikoarmen PRs zugunsten der Geschwindigkeit. Da dadurch die Prüfabdeckung sinkt, bleibt die Funktion deaktiviert, bis ein Projekt sie mit `Pre-merge tiering: enabled` in seiner `way-of-working.md` einschaltet. Ohne dieses Flag erzeugt `setup-gates` die Pipeline mit allen Prüfungen und die folgende Matrix gilt nicht.
+
+Bei **aktivierter** Abstufung bestimmt das Gate das Risiko **nicht** selbst. Es liest das bereits am Pull Request vorhandene Tag `risk:*` und wendet eine feste Matrix an. Die Klassifizierung erfolgt einmalig im Vorfeld. Die CI übernimmt nur das Ergebnis.
+
+## Die Matrix bei aktivierter Abstufung [#the-matrix-when-tiering-is-enabled]
+
+| Stufe | Prüfungen des Gates |
+| --- | --- |
+| 🟢 `risk:green` | Installation + Linting + Typprüfung + Build |
+| 🟡 `risk:yellow` | + Unit-Tests |
+| 🔴 `risk:red` | + Integrationstests + E2E-Tests |
+
+Unabhängig von der Matrix laufen auf **jeder** Stufe zwei Prüfungen:
+
+- **Installation + Linting + Typprüfung + Build**: Die Basisprüfungen laufen immer.
+- **Deterministischer Scan auf Secrets** (standardmäßig mit gitleaks): Ein Secret bleibt ein Secret, egal wie klein die Änderung ist. Der Scan ist an keine Stufe gebunden und wird nie übersprungen.
+
+## Woher die Stufe kommt [#where-the-tier-comes-from]
+
+Die Klassifizierung beim Refinement legt die Stufe fest. Beim Review wird sie bestätigt oder erhöht und anschließend als Label `risk:green|yellow|red` am PR hinterlegt. Die Pipeline liest ausschließlich dieses Label. Sie untersucht weder den Diff noch Dateipfade oder den Umfang der Änderung. So bleibt die CI einfach und überprüfbar. Wenn du die generierte Pipeline-Konfiguration mit grep durchsuchst, findest du darin keinerlei Klassifizierungslogik.
+
+Unter [Kanonische Zustände](/docs/concepts/canonical-states) erfährst du, wie der Zustand eines Arbeitselements ermittelt wird. [Definition of Ready und Definition of Done](/docs/concepts/definition-of-ready-and-done) zeigt, wo die Klassifizierung im Ablauf stattfindet.
+
+## Sicherheitsregel für fehlende Tags – Rot [#fail-safe-no-tag-means-red]
+
+Hat ein PR **kein** `risk:*`-Tag oder ist das Tag unbekannt oder fehlerhaft, behandelt das Gate den PR als 🔴 und führt die vollständige Matrix aus. Fehlt die Klassifizierung, werden niemals Prüfungen übersprungen. Stattdessen laufen alle Prüfungen und am PR erscheint eine Warnung. Die Tags werden zu Beginn jedes Laufs neu gelesen. Eine Neuklassifizierung eines PR (etwa eine höhere Stufe beim Review) kann die Matrix gegenüber einem früheren Lauf daher nur **erweitern**, nie einschränken.
+
+## Fehlende erforderliche Testsuiten führen zu einer klaren Fehlermeldung [#missing-a-required-suite-fails-loudly]
+
+Fehlt im Repository eine für die Stufe erforderliche Testsuite (etwa bei einem 🔴 PR ohne E2E-Suite), **schlägt das Gate ausdrücklich mit dem Fehler „suite missing“ fehl**. Es lässt eine Stufe, deren Prüfungen nicht laufen konnten, nie stillschweigend passieren.
+
+## Lokale Prüfung vor dem Push (lokal = CI) [#checking-locally-before-you-push-local--ci]
+
+Die Funktion `verify-quality` führt vor dem Push auf deinem Rechner **dieselben Prüfungen aus wie das Gate für die Stufe dieses Arbeitselements**. Sie ermittelt das `risk:*`-Tag aus dem Pull Request oder vor der Veröffentlichung aus der Story-Karte und wendet über denselben mitgelieferten Resolver wie das CI-Gate exakt dieselbe Matrix an. Bei einer 🟢 grünen Änderung laufen lokal also nur Linting + Typprüfung + Build (keine unnötigen Prüfungen), bei einer 🔴 roten Änderung alle Prüfungen (kein überraschend rotes Gate).
+
+Die Funktion klassifiziert nie selbst. Wie die Pipeline liest sie nur das Tag und die Matrix. Die drei Garantien für übereinstimmendes Verhalten gelten unverändert:
+
+- **Im Zweifel Rot**: Kein ermittelbares `risk:*`-Tag ⇒ Auch lokal laufen alle Prüfungen. Der Bericht weist ausdrücklich darauf hin.
+- **Klare Meldung bei fehlender Suite**: Fehlt im Repository eine für die Stufe erforderliche Suite, erscheint `suite missing: CI will fail`. Die lokale Prüfung gilt nie stillschweigend als bestanden.
+- **Aktivierung bleibt optional**: Bei deaktivierter Abstufung (Standard) führt `verify-quality` genau wie die CI alle Prüfungen aus.
+
+## Schutz der Testabdeckung (optional, standardmäßig deaktiviert) [#coverage-guardrail-opt-in-off-by-default]
+
+Ein **Vergleich mit einem Referenzwert** kann vor sinkender Testabdeckung schützen. Dazu dient ein Job in derselben Pipeline ohne separaten CI-Mechanismus. Wie die Abstufung ist dieser Schutz **optional und standardmäßig deaktiviert**. Ein Projekt aktiviert ihn mit `Coverage guardrail: enabled` in seiner `way-of-working.md`. Auch `setup-gates` fragt bei der geführten Einrichtung danach (Vorgabe **Nein**). Ohne das Flag wird kein Job für die Testabdeckung erzeugt. Ist der Schutz aktiv, scheitert ein PR am Gate, wenn die Testabdeckung **unter den eingecheckten Referenzwert** fällt. Bleibt sie gleich oder steigt sie, besteht der PR die Prüfung. Der Schutz verhindert Rückschritte, ohne bei jedem PR einen festen Prozentsatz zu verlangen. Eine ältere Codebasis scheitert daher am ersten Tag nie an einer Abdeckung von 0.
+
+- **Referenzwert und Zielwerte pro Typ stehen in den Adoption-Dateien** (`tech/coverage-baseline.md`, beim Aktivieren des Schutzes erstellt). Es gibt sinnvolle Standardwerte mit unterschiedlichen Zielen für Backend, Frontend und gemeinsame Bibliotheken. Ein bestimmtes Messwerkzeug ist nicht erforderlich. Das Gate liest den Prozentsatz, den die eingesetzten Testwerkzeuge ausgeben.
+- **Ein Mensch checkt den Referenzwert ein.** Der Schutz greift erst, wenn eine Zeile `baseline.<type>` in der Konfiguration eingecheckt ist. Ohne eingecheckten Wert oder bei fehlendem oder beschädigtem Eintrag läuft das Gate **nur im Bootstrap-Modus**. Es schlägt im CI-Protokoll einen Referenzwert vor und besteht die Prüfung, ohne ihn zu speichern. Da ein CI-Checkout nur vorübergehend existiert, schreibt das Gate den Wert nie selbst. Zur Aktivierung übernimmt ein Mensch die vorgeschlagene Zeile in die versionierte Konfiguration und checkt sie ein. (Das automatische Zurückschreiben per Commit wird separat verfolgt.)
+- **Wer den Schutz einrichtet, wendet die Konfiguration `exclude` selbst an** und zwar im eigenen Werkzeug zur Messung der Testabdeckung. Das Gate liest sie nicht. Sie dokumentiert lediglich, welche tatsächlich nicht testbaren Bereiche ausgeschlossen werden sollen.
+- **Keine gemessene Testabdeckung** löst eine Sicherheitsreaktion aus. Bei 🔴 Rot blockiert das Gate, bei niedrigeren Stufen warnt es. Es lässt den PR nie kommentarlos passieren.
+
+## Nach dem Merge nur Build und Deployment [#post-merge-is-build--deploy-only]
+
+Nach dem Merge eines PR in den Hauptbranch läuft das Gate nicht erneut, da die Prüfung bereits bestanden ist. Die Staging-Pipeline führt nach dem Merge **nur Build und Deployment** aus. Das Gate ist der deterministische erste Filter vor dem Merge. Das Review beginnt erst bei grünem Gate. Der [PR-Statusablauf](/docs/concepts/pr-state-flow) beschreibt die nächsten Schritte (das Review als Pflichtprüfung und die Zusammenführung der Ergebnisse zur Entscheidung über die Merge-Fähigkeit des PR).
+
+## Optionale Einrichtung [#setting-it-up-opt-in]
+
+Die stufenabhängige Prüfung ist **standardmäßig deaktiviert**. Zur Aktivierung setzt du `Pre-merge tiering: enabled` in der `way-of-working.md` deines Projekts. Auch `setup-gates` fragt bei der geführten Einrichtung danach (Vorgabe **Nein**). Bei aktiviertem Flag erzeugt die Funktion `setup-gates` von `pair` die stufenabhängige Pipeline für deinen Stack und richtet die erforderlichen Statusprüfungen so ein, dass ein rotes Gate den Merge blockiert. Du musst die Stufenlogik nicht selbst schreiben. Sie wird aus der Matrix des Qualitätsmodells generiert, einschließlich des Schritts zum Lesen der Tags und des immer ausgeführten Jobs zum Scannen auf Secrets. Bleibt das Flag deaktiviert (Standard), erzeugt `setup-gates` die vollständige Pipeline, in der jeder PR alle Testsuiten durchläuft.
+
+## Verwandte Themen [#related]
+
+- [Risikoeinstufung im gesamten Prozess](/docs/process-lifecycle#the-risk-driven-thread): Wo Klassifizierung, Gates und Review im Arbeitsalltag vorkommen
+- [Quality Gates und Konfiguration](/docs/reference/quality-gates-configuration): Der gemeinsame Katalog aller optionalen Einstellungen einschließlich Abstufung und Schutz der Testabdeckung sowie der immer aktiven Funktionen (Scan auf Secrets)
+- [Qualitätsmodell](/docs/reference/quality-model): Wie die Klassifizierung die vom Gate gelesene Stufe `risk:*` ergibt
+
+**Weiter:** [PR-Statusablauf](/docs/concepts/pr-state-flow) zeigt, wie Gate und Review den Zustand eines Pull Requests verändern.

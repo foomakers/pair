@@ -1,0 +1,168 @@
+---
+title: Environnements web et cloud
+description: Découvrez comment utiliser pair dans Claude Code Web et les environnements de développement cloud similaires, ce qui fonctionne, la seule fonction indisponible et la solution de contournement.
+---
+
+pair réunit une base de connaissances et un catalogue de compétences dans votre dépôt. Rien ne le lie à un ordinateur portable. Un environnement de développement cloud qui clone le dépôt, comme [Claude Code sur le web](https://docs.claude.com/en/docs/claude-code/claude-code-on-the-web) présenté ici, lit donc les mêmes fichiers `.pair/` et exécute les mêmes compétences que votre session locale.
+
+Une seule différence réelle tient à un choix délibéré plutôt qu’à une lacune. **Aucun aperçu en direct du serveur de développement n’est disponible**. Cette page détaille les possibilités et les limites pour vous aider à choisir où exécuter chaque tâche.
+
+## Ce qui fonctionne [#what-works]
+
+À l’origine, le tableau ci-dessous était une étude de faisabilité interne fondée sur des hypothèses éclairées, sans essai réel.
+
+Il repose désormais sur **des vérifications concrètes**. Nous avons exécuté `qa/release-validation/CP10-web-cloud-environment.md` de bout en bout dans une véritable session Claude Code Web. Sans terminal local, la story [#414](https://github.com/foomakers/pair/issues/414) est passée de l’état `Ready` à la fusion de la pull request [#454](https://github.com/foomakers/pair/pull/454). Chaque ligne correspond à une observation directe.
+
+Consultez [Utiliser pair dans Claude Code Web](#using-pair-on-claude-code-web) pour découvrir les enseignements de cet essai sur la mise en route d’une session et le [journal d’exécution](https://github.com/foomakers/pair/blob/main/qa/release-validation/CP10-web-cloud-environment.md#execution-log) pour en consulter tous les éléments de preuve.
+
+| Fonctionnalité | État | Remarques |
+| ------------------------- | ------ | -------------------------------------------------------------------------------------------------- |
+| Détection des compétences | Fonctionne | Les compétences sont lues dans le répertoire `.claude/skills/` du dépôt, celui où écrit `pair-cli install` |
+| Exécution des compétences | Fonctionne | Y compris les compétences qui **écrivent des fichiers** (fichiers d’adoption, comptes rendus de décision, points de contrôle) |
+| Lecture de la base de connaissances | Fonctionne | Les fichiers de `.pair/knowledge/` et `.pair/adoption/` sont des fichiers ordinaires du dépôt |
+| Git, création de branches et de commits | Fonctionne | L’environnement dispose de sa propre identité Git |
+| Pull requests | Fonctionne | Grâce au mode d’accès à GitHub de l’environnement, un outil MCP GitHub dans Claude Code Web (où `gh` est absent), une story peut passer de `Ready` à l’ouverture d’une pull request sans terminal local |
+| Exécution des tests et des builds | Fonctionne à une exception près | Les scripts `pnpm` habituels s’exécutent dans la session, sauf la cible de tests Playwright du site web, incompatible avec ce bac à sable. Voir [Utiliser pair dans Claude Code Web](#using-pair-on-claude-code-web) |
+| Serveur de développement dans la session | Fonctionne | Le serveur se met en écoute et reste accessible **depuis la session** |
+| Aperçu en direct du serveur de développement depuis l’extérieur | **Indisponible** | Exclusion délibérée, voir ci-dessous |
+
+## Ce qui ne fonctionne pas, l’aperçu en direct du serveur de développement [#what-does-not-work-a-live-dev-server-preview]
+
+Un serveur de développement lancé dans la session **n’est pas exposé sur l’Internet public**. Vous ne pouvez donc pas l’ouvrir dans votre navigateur pour parcourir l’application en cours d’exécution.
+
+Des deux côtés, ce comportement résulte d’une décision délibérée.
+
+Côté environnement, les sessions cloud s’exécutent dans des machines virtuelles isolées dont [l’accès réseau est limité par défaut](https://docs.claude.com/en/docs/claude-code/claude-code-on-the-web#security-and-isolation). Aucun mécanisme ne publie donc le port. De son côté, **pair ne contourne pas cette restriction par un tunnel**. Ni la documentation ni les scripts ne proposent de proxy inverse ou de service de partage de port.
+
+Avec un port accessible à tous, chaque commande `pnpm dev` lancée ponctuellement déploierait publiquement du code non vérifié, sans authentification, depuis un bac à sable qui contient vos identifiants d’accès au dépôt.
+
+La décision [Aucun aperçu public du serveur de développement depuis les sessions cloud](https://github.com/foomakers/pair/blob/main/.pair/adoption/decision-log/2026-08-20-no-public-dev-server-preview-from-cloud-sessions.md) consigne ce raisonnement et répond à toute demande ultérieure d’URL d’aperçu.
+
+<Callout type="warn">
+  Ne prévoyez pas de tâches qui nécessitent qu’une personne examine visuellement une interface en fonctionnement depuis une session cloud. Pour examiner l’application en cours d’exécution, utilisez une session locale ou un environnement de prévisualisation déployé par votre propre pipeline. L’environnement de développement ne fournit pas cet aperçu.
+</Callout>
+
+## Solution de contournement pour piloter l’application sans interface graphique [#the-workaround-drive-the-app-headlessly]
+
+Le serveur de développement est accessible **dans la session**. Un navigateur sans interface graphique lancé dans cette même session peut donc y accéder. Playwright n’a pas besoin de figurer au préalable parmi les dépendances du projet (`npx` le récupère à la demande). Une seule ligne suffit pour capturer le rendu réel d’une page en ciblant **votre propre** serveur de développement et son port.
+
+```bash
+# terminal 1 - inside the cloud session, using YOUR project's own dev command
+npm run dev   # or `pnpm dev` / `yarn dev` - whatever starts your app
+
+# terminal 2 - inside the same session; replace the URL with your app's own
+npx playwright screenshot http://localhost:3000 /tmp/preview.png
+```
+
+(Dans ce projet, la commande de démarrage du serveur est `pnpm --filter @pair/website dev`, car le site de pair se trouve dans un espace de travail d’un monorepo. Cette commande est propre à **ce** dépôt. Claude Code Web ne l’impose pas. Remplacez-la par celle qui démarre votre projet.)
+
+Vous obtenez un fichier PNG dans `/tmp/preview.png` (hors du dépôt pour éviter d’inclure par inadvertance un fichier binaire dans votre prochain commit) à la place d’un aperçu interactif. Vous pouvez ainsi vérifier le rendu de la mise en page, le montage d’un composant ou la présence d’une régression visible, sans pouvoir naviguer par clics.
+
+<Callout type="warn">
+  **N’exécutez pas `playwright install chromium` si la commande ci-dessus échoue.** Vérification effectuée dans Claude Code Web le 20 août 2026. Le CDN de téléchargement des navigateurs ne figure pas dans la liste des destinations réseau autorisées. La commande `playwright install` échoue donc immédiatement avec une erreur `403`. Elle est de toute façon inutile, car Chromium est **préinstallé** et `PLAYWRIGHT_BROWSERS_PATH` pointe déjà vers lui.
+
+Si la commande CLI échoue en raison d’une **incompatibilité de révision du navigateur**, la solution de repli ci-dessous permet de lancer directement le binaire. La commande simple avec `npx` ci-dessus est même *plus* exposée à ce problème qu’une dépendance du projet à version fixe. En effet, `npx` récupère la dernière version de Playwright, qui attend généralement une révision du navigateur fourni plus récente que celle préinstallée dans le bac à sable. La solution de repli exige toutefois que `playwright` ou `@playwright/test` **puisse être résolu comme dépendance du projet** (sans installation locale, `require()` ne trouve aucun des deux lors d’un simple appel à `npx`).
+
+Si votre projet ne contient aucune de ces dépendances et rencontre cette incompatibilité, le script de repli ci-dessous sera lui aussi inutile. Il faut alors considérer qu’aucune vérification visuelle n’est possible ici, comme l’explique l’encadré suivant.
+
+  ```bash
+  node -e "
+  const { chromium } = require('@playwright/test');
+  (async () => {
+    const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_BROWSERS_PATH + '/chromium' });
+    const page = await browser.newPage();
+    await page.goto('http://localhost:3000/docs');
+    await page.screenshot({ path: '/tmp/preview.png' });
+    await browser.close();
+  })();
+  "
+  ```
+</Callout>
+
+<Callout type="info">
+  **Vérifiez que cette méthode fonctionne dans votre environnement avant de vous y fier.** La possibilité d’installer et d’exécuter un navigateur sans interface graphique dépend du bac à sable utilisé. Une solution qui fonctionne uniquement sur un poste de développement ne vous aidera pas dans une session cloud. Exécutez une fois les commandes ci-dessus. Si ni la CLI ni le script de repli ne produisent de capture d’écran, aucune vérification visuelle n’est possible dans cet environnement. Planifiez votre travail en fonction de ce constat, même si cette page indique le contraire.
+</Callout>
+
+Le même principe s’applique à la suite complète de tests de bout en bout dans le navigateur, au-delà d’une simple capture d’écran. Elle cible `localhost` dans la session et fonctionne donc partout où les navigateurs peuvent être installés.
+
+## Prérequis [#prerequisites]
+
+L’environnement fournit ses propres identifiants. Vous n’avez aucun identifiant à coller dans le dépôt et pair ne vous le demande jamais. Voici les vérifications à effectuer une fois en début de session.
+
+| Vérification | Ce qu’elle confirme |
+| -------------------------------------- | -------------------------------------------- |
+| `git config user.email` | La session peut créer des commits |
+| Un moyen d’accès opérationnel à GitHub | La session peut ouvrir des pull requests, voir ci-dessous |
+| La liste des serveurs MCP de la session | Les intégrations disponibles |
+
+<Callout type="warn">
+  **L’accès à GitHub fonctionne si `gh auth status` renvoie le code de sortie 0 *ou* si un outil MCP GitHub est présent et identifié par son nom. Vérifiez les deux possibilités.** Nous avons vérifié que Claude Code Web ne fournit pas du tout la CLI `gh` (`gh: command not found` indique une commande introuvable, sans rapport avec l’authentification). L’accès à GitHub passe exclusivement par les outils MCP `mcp__github__*`. Conclure qu’un prérequis manque sur la seule foi de l’absence du binaire `gh` est une erreur. Vérifiez l’accès via MCP avant de conclure que GitHub est inaccessible.
+</Callout>
+
+<Callout type="warn">
+  **N’incluez jamais de jeton dans un commit.** Ces vérifications consistent à confirmer la *présence* d’une authentification. Aucune ne nécessite d’écrire un identifiant dans un fichier. Si une compétence semble l’exiger, signalez ce bug et gardez le secret hors du dépôt.
+</Callout>
+
+Si ni `gh` ni un outil MCP GitHub ne fonctionne, toutes les étapes jusqu’au commit inclus restent possibles. L’étape de la pull request échouera. Arrêtez-vous là et terminez depuis un environnement authentifié, sans improviser. Si les serveurs MCP sont indisponibles, les compétences qui passent par MCP pour accéder à un outil de gestion de projet ou à la plateforme d’hébergement du code perdent les fonctionnalités correspondantes. Les autres restent intactes.
+
+## Utiliser pair dans Claude Code Web [#using-pair-on-claude-code-web]
+
+Voici comment rendre une session opérationnelle en pratique, d’après un essai réel des 20 et 21 août 2026. L’interface peut laisser penser que les étapes se déroulent autrement.
+
+**Rien ne démarre avant l’envoi d’un message.** La création de la session ne déclenche pas le provisionnement. Le démarrage du conteneur, le clonage et l’exécution du script de configuration attendent tous l’envoi de votre première requête. Inutile d’attendre la fin du processus pour écrire, puisque c’est votre requête qui le déclenche.
+
+<Callout type="warn">
+  **Si l’indicateur de provisionnement reste bloqué à la première étape, rechargez immédiatement l’onglet du navigateur. L’application de bureau est inutile.** Quatre essais indépendants, en faisant varier la confiance accordée au réseau, le contenu de la requête et le client, ont confirmé que le conteneur peut être entièrement provisionné et prêt alors que **l’indicateur d’état de l’onglet du navigateur** reste indéfiniment à la première étape, sans erreur. Un simple rechargement du même onglet a rétabli l’état réel à chaque fois. Ouvrir la session dans l’application de bureau fonctionne aussi, mais commencez par recharger l’onglet. Ne considérez la session comme réellement `BLOCKED` que si elle n’affiche toujours aucune progression après rechargement.
+</Callout>
+
+Le niveau de confiance du réseau lui-même ne faisait pas l’objet du test. Chaque essai utilisait le niveau **« Attendibili »** (réseaux de confiance). Seul son rôle comme *cause du blocage de l’indicateur* a été écarté, car le modifier n’a rien changé sur ce point. Nous n’avons pas testé si un niveau de confiance moindre aiderait aussi `playwright install` d’éviter l’erreur `403` liée à [la liste des CDN autorisés](#the-workaround-drive-the-app-headlessly). Ne présumez pas qu’augmenter le niveau de confiance lève cette restriction précise.
+
+**La session peut démarrer sur une autre base qu’une branche `main` vierge de modifications.** Si l’environnement cloud est configuré pour une branche particulière (par exemple, l’environnement `pair` de ce projet suit la dernière branche utilisée pour l’ouvrir), une nouvelle session démarre *sur cette branche* et non sur `origin/main`. Avant de traiter une story de bout en bout (voir ci-dessous), effectuez cette vérification.
+
+```bash
+git merge-base HEAD origin/main
+git log --oneline -1 origin/main
+```
+
+Si les deux commits diffèrent, l’historique de la branche actuelle contient des changements étrangers à la story que vous allez implémenter. Créez d’abord une branche à partir de `origin/main`, sinon la pull request de la story inclura des commits sans rapport avec elle.
+
+**Une compétence limitée à une story exige que vous lui passiez explicitement `$story`.** Le nom de branche généré automatiquement pour la session (`claude/adjective-noun-hash` au lieu de `feature/#<id>-*`) ne permet pas à lui seul d’identifier une story. Une compétence comme `/pair-capability-checkpoint` refuse à juste titre de la deviner. Utilisez donc
+
+```
+/pair-capability-checkpoint $mode=write $story=414
+```
+
+plutôt que
+
+```
+/pair-capability-checkpoint $mode=write
+```
+
+qui s’arrête avec le message « Cannot detect story context » sans rien écrire. Ce comportement est intentionnel. Il est facile de s’y heurter si vous supposez que la branche de session identifie une story comme le ferait une branche locale `feature/`.
+
+**Une étape du `quality-gate` local complet peut échouer alors qu’elle réussit en CI.** La cible de tests de composants Playwright de `pnpm --filter @pair/website
+test` nécessite une autre révision que celle de Chromium préinstallée dans ce bac à sable. La commande `playwright install` ne peut pas la télécharger, comme expliqué plus haut dans [la solution de contournement](#the-workaround-drive-the-app-headlessly). Un hook pre-push qui exécute tous les contrôles bloquera l’envoi même si tous les autres contrôles réussissent (lint, types, build, tests unitaires, formatage, tests de fumée). Si vous rencontrez ce problème et avez confirmé la réussite de tous les autres contrôles, il est défendable de contourner le hook pour *cette raison précise et bien comprise*. La CI de GitHub Actions dispose d’un véritable accès réseau qui manque à ce bac à sable et exécutera effectivement les tests Playwright. Indiquez explicitement pourquoi vous contournez le hook.
+
+### Ce qui ne fonctionne toujours pas ici [#what-still-does-not-work-here]
+
+Nous avons directement observé chaque point ci-dessous pendant cet essai. Les liens renvoient à des explications plus détaillées.
+
+- **Aucun aperçu en direct du serveur de développement**, par choix. Voir [Ce qui ne fonctionne pas](#what-does-not-work-a-live-dev-server-preview).
+- **`gh` est totalement absent.** L’accès à GitHub passe exclusivement par un outil MCP GitHub. Voir [Prérequis](#prerequisites).
+- **`playwright install` échoue avec une erreur `403`** car le CDN de téléchargement des navigateurs ne figure pas dans la liste des destinations réseau autorisées du bac à sable. Cette installation est de toute façon inutile (Chromium est préinstallé). Voir [la solution de contournement](#the-workaround-drive-the-app-headlessly).
+- **La cible de tests Playwright du site web ne peut pas s’exécuter ici** (`pnpm --filter @pair/website test`). La révision de Chromium préinstallée diffère de celle qu’attend le module `playwright-core` du projet et il est impossible d’installer la révision correspondante dans ce bac à sable.
+- **`node_modules` était absent au premier démarrage du serveur de développement** lors d’un essai, alors que la session indiquait que l’étape de provisionnement « Esegui script di configurazione » (« Exécuter le script de configuration ») était terminée. Si cela se produit, exécutez `pnpm install` avant `pnpm dev`. La reproductibilité systématique du problème reste à confirmer.
+
+## Vérifier par vous-même [#verifying-it-yourself]
+
+Aucune de ces observations n’est garantie dans la durée, car les environnements cloud évoluent. Pour vérifier ces affirmations, pair inclut dans sa suite de validation des versions un parcours critique, `qa/release-validation/CP10-web-cloud-environment.md`, à exécuter **depuis une session web**. Une exécution locale ne permet pas d’observer un environnement web.
+
+Son [journal d’exécution](https://github.com/foomakers/pair/blob/main/qa/release-validation/CP10-web-cloud-environment.md#execution-log) retrace l’essai réel sur lequel repose cette page. La story [#414](https://github.com/foomakers/pair/issues/414) a été traitée de bout en bout jusqu’à la pull request [#454](https://github.com/foomakers/pair/pull/454), qui a fait l’objet de deux revues indépendantes avant sa fusion. Le journal recense aussi tous les défauts détectés et corrigés en cours de route.
+
+Répétez ce parcours à chaque version. En cas de divergence avec cette page, les observations priment.
+
+## Voir aussi [#related]
+
+- [Claude Code](/docs/integrations/claude-code) — Installer et configurer pair pour Claude Code
+- [Intégration des agents](/docs/concepts/agent-integration) — Comment le patron de conception Pont permet de connecter chaque outil
+- [Compétences](/docs/concepts/skills) — Définition et détection des compétences

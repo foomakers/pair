@@ -1,0 +1,132 @@
+---
+title: Workflow YAML grammar
+description: Every workflow and step key in version 1, with types, defaults, routing and kind-specific options.
+---
+
+A workflow defines which steps run and how they depend on each other. Put project definitions in `.pair/adoption/tech/workflows/<name>.yaml`. For engine, model and effort settings, see [Execution configuration YAML](/docs/reference/workflow-configuration-yaml). To build a workflow with a skill, see [Create a workflow](/docs/guides/create-workflow).
+
+```yaml
+version: 1
+name: release-checks
+description: Check the release candidate on its card.
+aliases: { build: {}, judge: {} }
+select:
+  filter: { status: [Ready] }
+steps:
+  check-release:
+    kind: gate
+    with:
+      gates: [target:release]
+```
+
+Save as `release-checks.yaml` and declare the `release` target in your [gate registry](/docs/guides/quality-gates). Validate with `pair-cli workflow validate release-checks` and preview with `pair-cli run release-checks --card 123 --dry-run`.
+
+## File keys
+
+The parser uses YAML 1.2. It rejects duplicate keys, anchors, YAML aliases, tags and unknown keys. The workflow's `aliases` mapping is a Pair feature.
+
+| Key | Type and allowed values | Meaning |
+| --- | --- | --- |
+| `version` | Required. Integer `1`. | Grammar version. |
+| `name` | Required. String equal to the filename without its extension. | Workflow name. |
+| `steps` | Required. Non-empty mapping of step IDs to step objects. | File order supplies implicit dependencies. Each ID begins with a lowercase ASCII letter and continues with lowercase letters, digits or hyphens. |
+| `description` | String. | Human-readable summary. |
+| `select` | Object with optional `filter` and `order`. | Selects and sorts cards for the run. |
+| `aliases` | Mapping of alias IDs to objects with optional string fields `engine`, `model` and `effort`. IDs follow the step ID format. | Default routing for steps that cite the alias. |
+| `assign` | `me`, a tracker login, `none` or `unassign`. | Default card assignment. `me` claims an unassigned card and skips one held by another login. `none` leaves assignment alone and `unassign` clears it. An implementation step defaults to `me` when no assignment is resolved. |
+| `outputs` | Object with required `from`, a step ID in this workflow. | Selects the step whose outputs an include exposes. The last step supplies them by default. |
+| `supervisor` | Object with required `uses`, `mode` and `on`. | `uses` names a workflow. `mode` is `on-demand` or `watch`. `on` lists `blocked`, `needs-decision`, `failed`, `exhausted` or `stall` triggers. A watch workflow must serialize top-level steps. [Supervisor behavior](/docs/workflows/supervisors) |
+| `telemetryDirectory` | String of 1–63 characters. Starts with an ASCII letter or digit. Remaining characters can also include dots, underscores or hyphens. | Names a directory below the retained telemetry area. Enable collection separately in the [execution configuration](/docs/reference/workflow-configuration-yaml). |
+
+## Selection and conditions
+
+| Field | Type and behavior |
+| --- | --- |
+| `select.filter.has` | List of tracker labels. At least one must be present. |
+| `select.filter.lacks` | List of tracker labels. At least one must be absent. |
+| `select.filter.status` | List of adopted macrostates `Draft`, `Ready`, `In Progress`, `Review`, `Done`. A card must match one. |
+| `select.filter.assignee` | One tracker login. |
+| `select.order` | Ordered list drawn from `priority`, `number`, `created`, `status`. Defaults to `[priority, number]`. |
+| `when.has`, `when.lacks`, `when.status`, `when.assignee` | Lists of strings. The step checks current card facts. Assignee matching accepts any listed login. All declared keys must match. |
+| `when.output` and `when.is` | Output reference such as `review.verdict` or `rounds/review.verdict`, and the list of accepted values. Use this form separately from card filters. The producer must precede the reader. A recorded mismatch skips the step. |
+
+A configuration can replace the workflow's selection filter and order independently. Command-line filters narrow the resulting selection. `when` applies to an individual step after card selection. A skipped step produces no outputs. Route on an earlier `<step>.status` when the outcome itself needs to be present.
+
+## Step keys
+
+| Key | Type and allowed values | Default or effect |
+| --- | --- | --- |
+| `kind` | Required. Shipped kind, `loop` or project kind. | Defines inputs, outputs, defaults and accepted `with` keys. |
+| `skill` | String. Exact skill name, optionally engine-qualified. | Uses the kind's default. Required for `generic` without `uses`. |
+| `args` | Map of argument names to string values. Names start with a letter and may include digits, underscores or hyphens. | Passes text arguments to the skill. |
+| `with` | Object. | Validated against the step kind. See [kind options](#kind-options). |
+| `interactive` | Boolean. | Uses the kind's default. An interactive step runs in a coding-agent session. The terminal parks there. |
+| `context` | `fresh`, `handoff` or `resume`. | Review defaults to `fresh`. Other agent kinds default to `handoff`. `resume` reuses a compatible prior session or falls back to handoff. |
+| `prompt` | Literal string up to 300 words. | Adds instructions for the agent, subject to the host's prompt check. |
+| `prompt-at` | `before`, `with` or `after`. | Places the prompt relative to the skill invocation. Default `after`. |
+| `alias` | Declared workflow alias. | Routes an agent step to different execution settings. |
+| `needs` | List of unique earlier step IDs. | Omit for the previous step, use `[]` for no dependency. Read-only review and approval steps can overlap under the worktree rules. |
+| `when` | Condition object. | Evaluates [card facts or an earlier output](#selection-and-conditions). Omit to run unconditionally. |
+| `uses` | Workflow name. | Expands the included workflow with prefixed IDs. Includes can nest up to three levels. A typed caller checks the selected output step against its kind. |
+| `each` | `cards`. | Fans out a top-level step or include over Draft stories returned by an earlier step. Each child card gets its own run. |
+| `gates` | List of registry keys, `target:<name>` or project-owned `command:<shell line>` entries. | After a successful executable step, runs validations. On a `gate` step, supplies commands ahead of `with.gates`. |
+| `timeout-minutes` | Integer 1–35791. | Per agent process attempt in the CLI. Overrides the run cap. |
+| `retries` | Nonnegative integer. | Additional CLI attempts on process faults. Omit for zero retries and the default failure routing. Explicit `0` uses the retry exhaustion routing. |
+| `state` | `Draft`, `Ready`, `In Progress`, `Review`, `Done` or `none`. | Overrides the kind's board transition. `none` disables it. `Ready` and `Done` apply on success. |
+| `assign` | `me`, tracker login, `none` or `unassign`. | Overrides workflow assignment for the step. Execution configuration can override both. |
+| `on-failed` | `stop` or `continue`. | Top-level shorthand for `escalate.failed`. Default `stop`. |
+| `escalate` | Maps `failed`, `blocked`, `needs-decision` or loop-only `exhausted` to `stop`, `continue` or an object with `do` and string `comment`. | `stop` fails or parks according to the outcome. `continue` records it and moves on. A comment can interpolate the outcome reason with `{reason}`. |
+| `on-resume` | Object with required nonblank `reason` and earlier `step` ID. | After the named failure reason, refreshes the PR head and replays from that step on resume. |
+| `return` | Object with required earlier `step`, positive `max`, and `on-max: escalate` or `fail`. Optional `unchanged` names a step between target and return. | Replays from an earlier step with a bounded budget. `unchanged` detects a replay without progress. |
+| `until`, `max`, `on-max`, `steps` | Loop-only keys. | See [Loop grammar](#loop-grammar). |
+
+## Loop grammar
+
+A loop requires a non-empty `steps` child map, a positive round limit and an exhaustion policy. Loops cannot nest.
+
+- **Short format.** `until` names the child whose `ok` completes the loop. Declare `max` next to it, with `on-max: escalate`, `on-max: fail` or `escalate.exhausted`. `escalate` parks, and `fail` fails. A hard failure uses `on-max: fail` on its own.
+- **Condition format.** `until` is an object requiring `step`, `condition`, `max` and `on-max`. The named child supplies the observed result. Each ordered condition has `do: complete` or `do: escalate`, plus either `when: { output, equals }` or a nonblank `prompt`. `output` names one field or `status` of that child. `equals` accepts a string, integer, boolean or null. A prompt asks the configured agent for a boolean judgment. The first matching condition wins.
+- **Execution.** Child IDs form paths such as `rounds/review`. Exposed outputs come from the observed child. A parked, exhausted loop can get more rounds using `--more-rounds`.
+
+## Kind options
+
+All listed options are optional. Severity values are `Critical`, `Major` and `Minor` with that capitalization. Agent kinds accept the common agent fields in the [step table](#step-keys).
+
+| Kind | Option under `with` | Type, default and meaning |
+| --- | --- | --- |
+| `implement`, `plan-tasks`, `classify`, `brainstorm` | None | No kind-specific options. |
+| `generic` | Skill-defined keys | An open mapping passed through to the named skill. |
+| `review` | `classify` | Boolean, default `true`. Runs embedded classification. |
+| `review` | `publication` | `always` (default), `first-and-approved` or `never`. Controls which reviews are published. |
+| `review` | `blocking` | Severity. Lowest blocking finding severity. Defaults to the review template's floor. |
+| `review` | `provider` | Named capability provider map, using the step ID format. |
+| `fix` | `severity` | Lowest severity to fix. Default `Minor`. Explicit `findings` takes precedence. |
+| `fix` | `findings` | List of finding IDs to fix. |
+| `fix` | `gates` | Ordered list of Custom Gate Registry keys to run before pushing. Defaults to empty. |
+| `fix` | `continue-on-gate-failure` | Boolean, default `false`. Report red gates and continue to the normal push. |
+| `gate` | `gates` | Ordered list of registry keys, `target:<name>` or `command:<shell line>`. |
+| `gate` | `checks` | List drawn from `ci-green`, `head-unchanged`, `review-approved`, `prerequisites-done`, `base-current`. |
+| `gate` | `timeout-minutes` | Positive integer, default `30`. CI wait for `ci-green`. |
+| `approval` | `question` | String, default `Approve this workflow to continue?`. |
+| `merge` | `method` | `squash` (default), `merge` or `rebase`. |
+| `refine-story` | `mode` | `interactive` (default) or `autonomous`. |
+| `refine-story` | `classify` | Boolean, default `true`. Runs embedded classification. |
+
+`gate`, `approval` and `merge` run on the host. For typed input and output contracts, see the [step kind catalog](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-kinds.md).
+
+## Project kinds
+
+A file in `.pair/adoption/tech/kinds/<name>.yaml` defines an agent kind you can cite under `kind`.
+
+| Key | Type and behavior |
+| --- | --- |
+| `version` | Required. Integer `1`. |
+| `name` | Required. Matches the filename, uses the step ID format and is distinct from shipped kinds and `loop`. |
+| `skill` | Required. Name of the installed skill. |
+| `description` | Optional string. |
+| `inputs`, `outputs`, `with` | Optional schema objects for input fields, result fields and kind options. |
+| `escalations` | Optional map with string guidance for `failed`, `blocked` or `needs-decision`. |
+
+For these schema objects Pair supports `type`, `description`, `const`, `enum`, `anyOf`, `pattern`, `required`, `properties`, `additionalProperties`, `propertyNames`, `minProperties`, `minimum`, `maximum` and `items`.
+
+See the [canonical schema reference](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-schema.md) for machine-readable definitions.

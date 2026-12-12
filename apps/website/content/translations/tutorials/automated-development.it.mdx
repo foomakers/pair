@@ -1,0 +1,34 @@
+---
+title: Sviluppo automatizzato
+description: Completa le schede selezionate con un workflow.
+---
+
+Configura un motore e un workflow di delivery, quindi esegui:
+
+```bash
+pair-cli run delivery --root 641 --parallel 3
+```
+
+Il workflow seleziona le schede idonee, esegue in parallelo quelle indipendenti e attende il merge dei prerequisiti. La fase di approvazione mette in pausa la scheda interessata. Il riepilogo indica le schede che dipendono da essa e il comando per riprendere l'esecuzione. Nel tuo assistente usa `/pair-workflow-run delivery --root 641`. In assenza di una selezione, la CLI mostra un'anteprima delle schede e chiede conferma prima dell'avvio. Senza un terminale non avvia nulla.
+
+Consulta [Completa più schede](/docs/guides/deliver-many-cards) e [Configurazione del workflow](/docs/reference/configuration).
+
+## Scegli il workflow e la relativa configurazione [#choose-the-workflow-and-its-configuration]
+
+- **Quale workflow**: specificane il nome (`pair-cli run delivery ...`) oppure imposta `defaultWorkflow` in `pair.config.json` per eseguirlo senza indicarne il nome. I file dei workflow si trovano in `.pair/adoption/tech/workflows/*.yaml` ([Crea un workflow](/docs/guides/create-workflow)).
+- **Motore, modello e livello di elaborazione per ogni passaggio**: seleziona una configurazione del workflow con `--config <name>` oppure associa le etichette delle schede a una configurazione in `workflows.<name>.tiers` nel file `pair.config.json` ([Configurazioni dei workflow](/docs/reference/configuration#workflow-configurations-workflows)).
+- **Quali schede**: selezionale con `--root`, `--card` o `--filter <label>`. `--parallel` esegue contemporaneamente le schede indipendenti.
+- **Dove si interrompe**: lo stabiliscono i passaggi del workflow. La regola `escalate` di un passaggio mette in pausa l'esecuzione in attesa dell'intervento di una persona e mostra il comando per riprenderla ([Workflow delivery e full](/docs/process-lifecycle/shipped-workflows)).
+- **Quanto è costata l'esecuzione**: aggiungi `--telemetry` per registrare la durata e i token di ogni passaggio. `/pair-capability-analyze-workflow-runs` legge questi dati.
+
+## Sicurezza: quali protezioni offre e quali no [#safety-what-this-does-and-does-not-protect-you-from]
+
+Il workflow `delivery` incluso applica i seguenti controlli:
+
+- **Valutazione indipendente**: spetta a un passaggio di revisione, anziché all'agente che implementa la modifica, decidere se occorre una correzione. I controlli obbligatori della PR vengono eseguiti dopo l'implementazione e dopo ogni correzione.
+- **Commit di testa vincolati**: il merge viene eseguito solo quando i commit di testa sottoposti a revisione, verificati dai controlli e approvati coincidono con il commit di testa della PR. Se quest'ultimo cambia, il merge non riesce.
+- **Approvazione umana**: il passaggio di approvazione rimane in pausa finché un utente autorizzato non approva quel commit di testa della PR tramite `--approve`, una revisione nativa della PR o un commento sulla scheda.
+- **Limiti di esecuzione**: il ciclo di revisione si interrompe dopo tre iterazioni e ogni esito diverso dal successo interrompe o mette in pausa l'esecuzione della scheda, salvo che il workflow specifichi `continue`. Un supervisore può riprovare o mettere in pausa l'esecuzione, ma non può mai approvare, eseguire il merge o saltare la revisione, i controlli o l'approvazione.
+- **Conferma della selezione**: la CLI chiede conferma prima di avviare l'esecuzione di una selezione senza limiti di ambito. I passaggi dei workflow YAML affidati agli agenti vengono eseguiti con le autorizzazioni del motore per l'esecuzione non presidiata.
+
+Il workflow non valuta le intenzioni relative al prodotto oltre quanto indicato dalla scheda, dalla revisione e dai controlli che hai definito. In un workflow scritto da te puoi omettere il passaggio di approvazione. In tal caso, `pair-cli workflow validate <name-or-file>` segnala che il merge è privo di approvazione, ma non lo blocca.

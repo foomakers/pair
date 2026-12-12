@@ -1,0 +1,109 @@
+---
+title: Skill
+description: Come funzionano le Agent Skills in pair, lo standard aperto per le istruzioni strutturate degli assistenti IA, le categorie di skill e la loro composizione.
+---
+
+Le skill sono istruzioni strutturate che gli assistenti IA individuano ed eseguono. Seguono lo standard aperto [Agent Skills](https://agentskills.io), supportato da Claude Code, Cursor, VS Code Copilot e OpenAI Codex.
+
+La [Knowledge Base](/docs/concepts/knowledge-base) fornisce il contesto, le skill definiscono le **azioni**. Una skill indica all’IA esattamente come svolgere un’attività specifica, dalla creazione di un PRD alla revisione di una pull request.
+
+## Come funzionano le skill [#how-skills-work]
+
+Ogni skill è un file `SKILL.md` che definisce:
+
+- **Cosa fa la skill**: scopo e ambito
+- **Quando usarla**: condizioni di attivazione
+- **Come eseguirla**: istruzioni che l’IA segue passo dopo passo
+- **Quali skill combina**: altre skill che richiama durante l’esecuzione
+
+Quando uno sviluppatore richiama una skill (ad esempio `/pair-process-implement`), l’IA legge il file `SKILL.md` e ne segue alla lettera le istruzioni. La skill fa riferimento ai file di adozione, alle linee guida e ai modelli della Knowledge Base per garantire un’esecuzione coerente.
+
+## Categorie di skill [#skill-categories]
+
+pair raggruppa le skill in famiglie: skill di [processo](#process-skills) e di [capacità](#capability-skills), skill di [workflow](#workflow-skills) e una [skill del plugin](#plugin-skill).
+
+### Skill di processo [#process-skills]
+
+Le skill di processo guidano l’IA attraverso le fasi del ciclo di vita. Seguono una sequenza definita e spesso combinano più skill di capacità:
+
+| Skill | Scopo |
+|-------|---------|
+| `/pair-process-brainstorm` | Discovery: organizzare i risultati dell’esplorazione strutturata in un albero del backlog in stato Draft |
+| `/pair-process-specify-prd` | Creare o aggiornare un documento dei requisiti di prodotto |
+| `/pair-process-bootstrap` | Coordinare l’intera configurazione del progetto |
+| `/pair-process-plan-initiatives` | Creare iniziative strategiche ordinate per priorità |
+| `/pair-process-plan-epics` | Suddividere le iniziative in epic |
+| `/pair-process-plan-stories` | Suddividere le epic in user story |
+| `/pair-process-refine-story` | Aggiungere criteri di accettazione e analisi tecnica |
+| `/pair-process-plan-tasks` | Creare i task di implementazione |
+| `/pair-process-implement` | Implementare una storia un task alla volta |
+| `/pair-process-review` | Eseguire una revisione strutturata del codice |
+| `/pair-process-fix` | Correggere i problemi emersi dalla revisione di una pull request |
+
+### Skill di capacità [#capability-skills]
+
+Le skill di capacità eseguono operazioni specifiche e riutilizzabili. Puoi richiamarle singolarmente oppure combinarle tramite le skill di processo:
+
+| Skill | Scopo |
+|-------|---------|
+| `/pair-capability-verify-quality` | Eseguire i controlli di qualità sul codice del progetto |
+| `/pair-capability-record-decision` | Registrare decisioni architetturali, non architetturali o di dominio oppure documentare un’analisi tecnica completata |
+| `/pair-capability-assess-stack` | Valutare e registrare nuove dipendenze |
+| `/pair-capability-verify-adoption` | Verificare che il codice rispetti i file di adozione |
+| `/pair-capability-verify-done` | Verificare i criteri della Definition of Done |
+| `/pair-capability-write-issue` | Creare o aggiornare le issue nello strumento di gestione del progetto |
+| `/pair-capability-estimate` | Stimare le dimensioni di una storia |
+
+### Skill di workflow [#workflow-skills]
+
+`/pair-workflow-run <workflow> --card <id>` esegue sulla scheda indicata, nella sessione corrente, un [workflow YAML](/docs/process-lifecycle/delivery-workflow) specificato per nome oppure riprende un’esecuzione salvata tramite ID. Puoi eseguire gli stessi workflow dalla shell con `pair-cli run <workflow>`. `/pair-capability-workflow` crea e spiega i workflow.
+
+Per i dettagli consulta il [catalogo delle skill](/docs/reference/skills-catalog#workflow-skills). Per capire come si articolano i livelli, vedi [Livelli delle skill](/docs/process-lifecycle/skill-layers).
+
+### Skill del plugin [#plugin-skill]
+
+`/pair-assistant` è l’unica skill di inizializzazione inclusa nel plugin facoltativo per Claude Code. La CLI non la installa mai nel progetto. È la skill a installare e configurare pair. Vedi [Plugin per Claude Code e /pair-assistant](/docs/reference/pair-assistant).
+
+## Composizione [#composition]
+
+Le skill combinano altre skill per costruire workflow complessi. Ad esempio, `/pair-process-implement` richiama:
+
+- `/pair-capability-verify-quality`: dopo ogni task, per verificare i controlli di qualità
+- `/pair-capability-record-decision`: quando si prende una nuova decisione architetturale
+- `/pair-capability-assess-stack`: quando si introduce una nuova dipendenza
+- `/pair-capability-verify-adoption`: prima del commit, per verificare la conformità
+
+A sua volta, `/pair-process-review` richiama:
+
+- `/pair-capability-verify-quality`: per verificare i controlli di qualità sulla PR
+- `/pair-capability-verify-done`: per verificare i criteri della Definition of Done
+- `/pair-capability-analyze-debt`: per analizzare e segnalare il debito tecnico
+- `/pair-capability-record-decision`: se occorre registrare una decisione
+
+Le famiglie interagiscono così: le skill di processo combinano skill di capacità, i passaggi dei workflow eseguono skill di processo e `/pair-assistant` delega alle skill del progetto.
+
+La composizione permette di costruire processi complessi a partire da elementi semplici e collaudati. Ogni skill di capacità funziona allo stesso modo sia quando la richiami direttamente sia quando la integra una skill di processo.
+
+## Provider di capacità [#capability-providers]
+
+Ogni volta che raggiunge uno **slot** (ad esempio `review.assess-coupling`), una skill di processo richiama un provider: per impostazione predefinita la skill di capacità integrata, oppure una skill o un adattatore installato che associ allo slot. L’ordine di precedenza è il seguente: argomento della chiamata, mappa dei provider identificata per nome, `.pair/adoption/tech/capability-bindings.json`, provider integrato. pair convalida il provider installato prima della chiamata e il risultato dopo la chiamata. Il risultato serve solo a orientare il processo, che mantiene il controllo sulle approvazioni e sui controlli obbligatori. Per la configurazione vedi [Personalizzare la Knowledge Base](/docs/guides/customize-for-your-team), per le chiavi vedi [Impostazioni di adozione](/docs/reference/adoption-settings#capability-providers).
+
+## Da dove ripartire [#the-next-entry-point]
+
+All’inizio di ogni sessione, esegui `/pair-next` per leggere i file di adozione del progetto e lo stato dello strumento di gestione del progetto e ottenere un suggerimento sull’azione più pertinente. Il comando indica quale skill richiamare in base alla fase del ciclo di vita in cui si trova il progetto.
+
+## Distribuzione [#distribution]
+
+Le skill sono archiviate in `.skills/` nella KB e distribuite nelle directory degli strumenti IA:
+
+```text
+.claude/skills/pair-process-implement/SKILL.md    # Claude Code (canonical)
+.github/skills/pair-process-implement/SKILL.md    # GitHub Copilot (symlink)
+.cursor/skills/pair-process-implement/SKILL.md    # Cursor (symlink)
+```
+
+La copia di riferimento va in `.claude/skills/`. Le destinazioni secondarie ricevono collegamenti simbolici, così tutti gli strumenti IA condividono le stesse definizioni delle skill. La convenzione di denominazione appiattisce la struttura delle directory e aggiunge un prefisso: `process/implement` diventa `pair-process-implement`.
+
+**Cosa viene distribuito e dove.** `pair-cli install` e `update` scrivono le skill di processo, di capacità e di workflow in `.claude/skills/`. Il [plugin del marketplace](/docs/reference/pair-assistant#what-the-plugin-installs) include solo `/pair-assistant`.
+
+**Passaggio successivo:** [File di adozione](/docs/concepts/adoption-files), le decisioni che ogni skill legge per prime.

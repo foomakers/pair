@@ -1,0 +1,64 @@
+---
+title: Quality Gates und Konfiguration
+description: Ein zentraler Katalog aller optional aktivierbaren Qualitätseinstellungen mit Funktion, Standardzustand, Adoptionsflag oder -mechanismus, Aktivierungsanleitung und zugehöriger Dokumentationsseite sowie einer Übersicht über obligatorische und immer aktive Mechanismen.
+---
+
+Die meisten Qualitätsmechanismen von pair werden **explizit aktiviert**. In der Standardkonfiguration von Framework und Datensatz sind sie **deaktiviert**, und jedes Projekt aktiviert sie bewusst. Diese Seite ist der zentrale **Katalog** dieser Einstellungen (hier findest du alle verfügbaren Einstellungen, ihren Standardzustand und die jeweilige Aktivierungsanleitung) und enthält eine klar abgegrenzte Liste der **obligatorischen / immer aktiven** Mechanismen.
+
+Diese Seite dient als **Verzeichnis und verzichtet auf wiederholte Erklärungen**. Jede Zeile verlinkt direkt auf die zuständige Konzept-, Referenz- oder Richtlinienseite mit weiterführenden Informationen. Die Texte dieser Seiten werden hier nicht wiederholt. Sollte sich ein Standardwert oder ein Flag ändern, bleibt die jeweils zuständige Seite die maßgebliche Quelle, auf die dieser Katalog verweist.
+
+## Optional aktivierbare Qualitätseinstellungen [#opt-in-quality-configuration]
+
+Jede Zeile folgt demselben einheitlichen Schema **Funktion · Standardzustand · Adoptionsflag / -mechanismus · Aktivierung · zugehörige Seite**. Die folgenden Standardwerte sind die **Standardwerte von Framework und Datensatz** (die Einstellungen einer Neuinstallation mit `pair-cli install`). Projektspezifische Entscheidungen bleiben dabei unberücksichtigt, siehe [Framework-Standardwerte und die von pair selbst aktivierten Optionen](#framework-defaults-vs-pairs-own-opt-ins).
+
+| Einstellung | Funktion | Standard | Adoptionsflag / -mechanismus | Aktivierung | Zugehörige Seite |
+| --- | --- | --- | --- | --- | --- |
+| **Stufenabhängige Prüfungen vor dem Merge** | Stufenabhängiges Pre-Merge-Gate, das den CI-Aufwand ausschließlich anhand des Tags an die `risk:*`-Stufe jedes PR anpasst und bei risikoarmen PRs weniger Prüfungen ausführt | `disabled`: Für jeden PR werden sämtliche Prüfungen ausgeführt | Zeile `Pre-merge tiering:` in `tech/way-of-working.md` | In `way-of-working.md` die Einstellung `Pre-merge tiering: enabled` setzen und anschließend `/pair-capability-setup-gates` ausführen, um die Pipeline neu zu generieren | [Tag-gesteuerte Quality Gates](/docs/concepts/tag-driven-gates) |
+| **Schutz vor sinkender Testabdeckung** | Job zur Prüfung auf Regressionen gegenüber einem Referenzwert innerhalb derselben Pipeline. Ein PR fällt durch, wenn seine Testabdeckung unter einen von einem Menschen eingecheckten Referenzwert sinkt (gleichbleibende oder höhere Abdeckung besteht die Prüfung) | `disabled`: Es wird kein Job für die Testabdeckung generiert | Zeile `Coverage guardrail:` in `tech/way-of-working.md`, Referenzwert in `tech/coverage-baseline.md` | In `way-of-working.md` die Einstellung `Coverage guardrail: enabled` setzen und anschließend `/pair-capability-setup-gates` ausführen. Der Skill erstellt das Grundgerüst von `tech/coverage-baseline.md` aus der KB-Vorlage (Zielwerte je Typ, Referenzwerte bleiben zunächst offen) und bindet den Job für die Testabdeckung ein. Der Schutzmechanismus gibt nur Hinweise aus, bis der Maintainer den oder die gemessenen `baseline.<type>`-Werte in dieser Datei eincheckt (diese Werte werden immer von Menschen eingetragen) | [Schutz vor sinkender Testabdeckung](/docs/concepts/tag-driven-gates#coverage-guardrail-opt-in-off-by-default) |
+| **Vorlagen überschreiben** | Jede mitgelieferte Workflow-Vorlage (Commit, PR, Story, …) lässt sich durch eine eigene Kopie ersetzen. Eine einfache Prüfung auf das Vorhandensein der Datei gibt der eigenen Vorlage Vorrang | KB-Standardvorlage (keine Überschreibung) | Vorhandensein einer Datei `.pair/adoption/tech/templates/<name>-template.md`, deren Name mit einem mitgelieferten KB-Dateinamen übereinstimmt | Die KB-Vorlage nach `.pair/adoption/tech/templates/` kopieren und bearbeiten. Der gesamte Mechanismus beruht allein darauf, dass die Datei auf dem Datenträger vorhanden ist | [Vorlagen anpassen](/docs/guides/customize-templates) |
+| **Tag-Projektion** | Legt fest, welche Familien von Klassifizierungs-Tags auf Karten/PRs ausgegeben werden. Die Matrix wird immer berechnet, die Projektion bestimmt, was als Label sichtbar wird | `risk` wird beim ersten Durchlauf von `classify` vorgeschlagen, `cost` und alle anderen sind deaktiviert | Abschnitt `## Tag Projection` (Liste `Active:`) in `tech/risk-matrix.md` | Die Familie zur Liste `Active:` hinzufügen (z. B. `cost` ergänzen). Bei deiner Bestätigung trägt `classify` die `risk`-Deklaration beim ersten Durchlauf für dich ein | [Qualitätsmodell: Tag-Projektion](/docs/reference/quality-model#tag-projection) |
+| **Kritikalitätstabelle / Überschreibungen** | Projektspezifische Abweichungen vom Qualitätsmodell. Dazu gehören die Zuordnung von Service/Domäne → Kritikalität Hoch/Mittel/Niedrig, Anpassungen der Schwellenwerte, Überschreibungen der Reviewer-Anzahl / des SLA je Stufe und Überschreibungen für die Auswertung einzelner Dimensionen. Derzeit gibt es `business-impact.trivial-diff: green`. Damit wird die Dimension Geschäftsauswirkungen bei einem objektiv trivialen Diff unabhängig von der betroffenen Subdomäne als grün eingestuft. Als trivial gelten reine Dokumentationsänderungen (ausgenommen Markdown-Dateien, nach denen ein Agent handelt, also Skill-/Workflow-Dateien, Dateien mit Agentenanweisungen und eigene Richtliniendateien unter `tech/`) oder Änderungen, die ausschließlich Kommentare, Leerraum oder die Formatierung durch einen Formatter betreffen | Nicht vorhanden: Die KB-Standardwerte gelten uneingeschränkt | Abschnitte `## Criticality Table` und/oder `## Overrides` in `tech/risk-matrix.md` | Die Abschnitte manuell in `tech/risk-matrix.md` ergänzen (z. B. `tier.red.reviewers: 2` oder `business-impact.trivial-diff: green`) oder die Fragen in Phase 3.6 von `bootstrap` beantworten. Diese Phase schlägt anhand deines Domänenmodells Einträge für die Kritikalitätstabelle vor und schreibt nur, was du bestätigst. Bei den Überschreibungen fragt Phase 3.6 nur nach Schwellenwerten und Reviewern/SLA, daher wird `business-impact.trivial-diff` derzeit **manuell eingetragen**. Jeder Abschnitt ist unabhängig und setzt keinen der anderen voraus | [Qualitätsmodell: Projektspezifische Überschreibungen](/docs/reference/quality-model#project-overrides-techrisk-matrixmd) |
+
+> **Sonderfall: Einstellung ohne eigene Dokumentationsseite.** Wenn eine Einstellung noch keine eigene Seite hat, verweist ihre Zeile auf die am besten passende vorhandene Seite (das Konzept oder das Qualitätsmodell), damit der Link nicht ins Leere führt. Sobald eine eigene Seite veröffentlicht wird, wird der Link hier angepasst.
+
+## Framework-Standardwerte und die von pair selbst aktivierten Optionen [#framework-defaults-vs-pairs-own-opt-ins]
+
+Die Spalte **Standard** oben gibt immer den **Standardwert von Framework und Datensatz** an, also den mit der KB-Vorlage ausgelieferten Wert. Jedes Projekt (einschließlich pair selbst) kann jede dieser Optionen aktivieren. Diese Entscheidung auf Projektebene ändert den Framework-Standardwert **nicht**.
+
+Ein konkretes Beispiel ist der Schutz vor sinkender Testabdeckung, den pair **im eigenen Projekt einsetzt**. In der eigenen Datei `tech/way-of-working.md` setzt pair `Coverage guardrail: enabled` und bindet einen CI-Job ein. Der Framework-Standardwert **bleibt `disabled`**. Bei einer Neuinstallation mit `pair-cli install` ist der Schutzmechanismus deaktiviert. Ein Standardwert hier beschreibt also den Auslieferungszustand und lässt keine Rückschlüsse darauf zu, was pair im eigenen Repository ausführt.
+
+## Was NICHT optional ist (obligatorisch / immer aktiv) [#what-is-not-optional-mandatory--always-on]
+
+Diese Mechanismen erfordern keine explizite Aktivierung. Die ersten beiden sind **ausnahmslos immer aktiv**. Sie werden unabhängig von Adoptionsflags und Risikostufen ausgeführt. Der dritte ist **standardmäßig aktiv** und wird durch die stufenabhängigen Prüfungen vor dem Merge **abgelöst**, sobald diese aktiviert werden (genau dadurch werden nicht mehr bei jedem PR sämtliche Prüfungen ausgeführt). Alle drei sind hier aufgeführt, um die Grenze zwischen optional aktivierbaren und immer aktiven Mechanismen eindeutig zu machen.
+
+| Mechanismus | Zustand | Warum er nicht auf einzelne Stufen beschränkt ist |
+| --- | --- | --- |
+| **Deterministischer Scan auf Secrets** (standardmäßig gitleaks, R6.5/D24) | Bei jedem PR immer aktiv | Ein Secret bleibt ein Secret, egal wie klein die Änderung ist. Der Scan wird niemals übersprungen, ist niemals auf eine Stufe beschränkt und ist unabhängig von `Pre-merge tiering` |
+| **Basis-Pipeline** (Installation + Linting + Typprüfung + Build) | Wird auf jeder Stufe ausgeführt | Sie bildet das Mindestmaß an Verifikation. Die Stufenzuordnung kann darüber hinaus nur Prüfungen _hinzufügen_, die Basis bleibt immer erhalten |
+| **Vollständiger Prüfumfang als Standard** | Standardmäßig aktiv, **wird bei Aktivierung von `Pre-merge tiering` abgelöst** | Mit `Pre-merge tiering: disabled` (dem Standardwert) werden bei jedem PR sämtliche Prüfungen ausgeführt. Die Stufenzuordnung ist eine darauf aufbauende Optimierung, die den Prüfumfang _eingrenzt_. Der deaktivierte Zustand bietet somit die Sicherheit einer vollständigen Verifikation. Anders als bei den beiden Zeilen oben gilt dies nicht uneingeschränkt. Die Aktivierung der Stufenzuordnung grenzt die pro PR ausgeführten Prüfungen ein |
+
+Der Scan auf Secrets ist eine eigenständige deterministische CI-Schicht, getrennt von `assess-security` (einer Klassifizierung auf Grundlage einer fachlichen Einschätzung). Unter [Tag-gesteuerte Quality Gates](/docs/concepts/tag-driven-gates) erfährst du, wie die immer aktiven Jobs mit der Stufenmatrix zusammenwirken. Das [Qualitätsmodell](/docs/reference/quality-model) beschreibt die Säulen der Klassifizierung, aus denen sich das Tag `risk:*` ergibt.
+
+## Leitlinien zur Testqualität (kein Gate, kein Flag) [#test-quality-guidance-no-gate-no-flag]
+
+Die KB enthält Leitlinien zum Schreiben und Verschlanken von Tests. Sie erzwingt keine Vorgaben. Deine Adoptionsdateien (`.pair/adoption/tech/`) haben Vorrang vor den dort festgelegten Schwellenwerten, Zeitbudgets und Tools.
+
+| Was | Wo | Wirkung |
+| --- | --- | --- |
+| Regeln unter `## Testing` | Die installierte `AGENTS.md` | Tests überprüfen das spezifizierte Verhalten. Testabdeckung ist niemals ein Ziel. Zeitbudget für Unit-Tests von 100 ms pro Test und 60 s pro Testsuite |
+| Leitlinie für verhaltensorientierte Tests | `.pair/knowledge/guidelines/testing/test-strategy/behavior-first-tests.md` | Auswahl, Erstellung, Überprüfung und Bereinigung von Tests (Klassen U1 bis U8) |
+| `## Test plan` in der User-Story-Vorlage | `user-story-template.md` | Verhalten, Akzeptanzkriterium, Teststufe und Äquivalenzklassen werden vor der Implementierung festgehalten, wenn die Story Produktionscode betrifft |
+| Leitlinie für schnelle Tests | `.pair/knowledge/guidelines/testing/test-strategy/fast-tests.md` | Laufzeiten von Tests und Pre-Push-Prüfungen messen, nach Dauer ordnen und verkürzen |
+| `/pair-capability-analyze-test-speed`, `/pair-capability-analyze-test-prune` | [Skill-Katalog](/docs/reference/skills-catalog#analysis-capabilities) | Analysen auf Abruf, die ausschließlich Berichte erstellen. Sie rufen `pnpm test-audit:*`-Skripte auf, die dein Projekt bereitstellen muss |
+
+## Diesen Katalog aktuell halten [#keeping-this-catalog-current]
+
+Diese Seite ist das **zentrale Verzeichnis** der optional aktivierbaren Qualitätseinstellungen. Wenn eine neue solche Einstellung ausgeliefert wird, gehört das Ergänzen ihrer Zeile in diesem Katalog (mit dem vollständigen einheitlichen Schema und einem Link zur zugehörigen Seite) zur Definition of Done des Features. So veraltet der Katalog nicht unbemerkt.
+
+## Weiterführende Informationen [#related]
+
+- [Tag-gesteuerte Quality Gates](/docs/concepts/tag-driven-gates): Funktionsweise der stufenabhängigen Prüfungen vor dem Merge und des Schutzes vor sinkender Testabdeckung sowie die immer aktiven Jobs
+- [Qualitätsmodell](/docs/reference/quality-model): Tag-Projektion, Stufen und projektspezifische Abweichungen in `tech/risk-matrix.md`
+- [Vorlagen anpassen](/docs/guides/customize-templates): Überschreiben von Vorlagen durch das Vorhandensein einer Datei
+- [Die Wissensdatenbank für dein Team anpassen](/docs/guides/customize-for-your-team): Wie Adoptionsdateien Richtlinien und Gates überschreiben
+- [Konfiguration](/docs/reference/configuration): Registry und Zieloptionen in `config.json`

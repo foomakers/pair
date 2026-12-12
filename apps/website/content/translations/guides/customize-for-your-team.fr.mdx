@@ -1,0 +1,90 @@
+---
+title: Personnaliser la base de connaissances pour votre équipe
+description: Redéfinissez les directives, configurez les contrôles qualité et consignez vos décisions dans les fichiers d’adoption pour conserver vos modifications à chaque mise à jour de pair-cli.
+---
+
+**Objectif** : adapter pair aux technologies, au processus et aux contrôles de votre équipe tout en continuant à récupérer les mises à jour en amont.
+
+## Prérequis [#prerequisites]
+
+- Un projet avec pair activé ([Démarrage rapide](/docs/getting-started/quickstart))
+- Initialisation terminée, avec vos premières décisions dans `.pair/adoption/tech/`
+
+## Fonctionnement [#how-it-works]
+
+`.pair/` comporte deux couches. `.pair/knowledge/` contient la base de connaissances, que `pair-cli update` remplace. Ne la modifiez jamais. `.pair/adoption/` vous appartient et n’est jamais écrasé. **L’adoption est toujours prioritaire** : lorsque les deux couches traitent du même sujet, l’IA lit d’abord le fichier d’adoption. Il suffit donc de consigner une décision pour remplacer toute valeur par défaut.
+
+| Élément à modifier | Fichier à modifier |
+| --- | --- |
+| framework de test, langage, bibliothèque | `tech/tech-stack.md` |
+| modèle d’architecture | `tech/architecture.md` |
+| méthodologie, contrôles qualité, revue obligatoire, outil de gestion de projet | `tech/way-of-working.md` |
+| niveaux de classification, projection des étiquettes | `tech/risk-matrix.md` |
+| hooks de publication des PR, environnement d’exécution | `tech/automation.md` |
+| directive absente de la base de connaissances | nouveau fichier sous `.pair/adoption/tech/` |
+| décision à justifier | ADR dans `tech/adr/` |
+
+## Étapes [#steps]
+
+1. **Repérez le réglage par défaut à modifier**
+   - Dans votre assistant, exécutez `ls .pair/knowledge/guidelines/` et lisez le fichier concerné, ou demandez à l’assistant quelle directive s’applique.
+2. **Consignez la décision dans le fichier d’adoption**
+   - Dans votre assistant, indiquez la décision adoptée, par exemple dans `tech/tech-stack.md` : `- jest is adopted as the testing framework (jest v29.x).` La prochaine session utilisera Jest et ignorera le choix par défaut de la base de connaissances.
+   - Avec `/pair-assistant` (facultatif, Claude Code), précisez le réglage (« rends la revue obligatoire », « ajoute un hook avant publication »). L’assistant affiche le diff, valide les modifications et les écrit via `/pair-capability-record-decision`.
+3. **Ajustez les contrôles**
+   - Dans votre assistant, définissez dans `tech/way-of-working.md` la commande de contrôle qualité et, pour ajouter des contrôles, un tableau `### Custom Gate Registry` (`Order | Gate | Command | Required`). Les contrôles par niveau et le seuil de couverture qui ne peut qu’augmenter font l’objet d’un guide dédié : [Contrôles qualité](/docs/guides/quality-gates).
+4. **Décidez si la revue peut bloquer la fusion**
+   - Dans votre assistant, ajoutez `- **Review enforcement**: enabled` à `way-of-working.md` pour rendre les contrôles `pair-review` et `pair-explicit-approval` obligatoires, puis activez manuellement la protection des branches (droits d’administration requis). La valeur initiale est `disabled` : la revue publie son verdict et son étiquette d’état sans bloquer la fusion. Dans un dépôt individuel, une PR au rouge exige l’approbation d’une personne autre que l’auteur. N’activez donc cette option que si vous disposez d’un second compte ou si le contrôle d’approbation explicite reste facultatif. Pour en savoir plus, consultez [Transitions d’état des PR](/docs/concepts/pr-state-flow).
+5. **Remplacez un fournisseur intégré (facultatif)**
+   - Dans votre assistant, chaque emplacement du processus (par exemple `review.assess-coupling`) appelle une compétence intégrée pour la fonctionnalité concernée, sauf si vous y associez une compétence ou un adaptateur installé. Pour tout le projet, utilisez `.pair/adoption/tech/capability-bindings.json` avec l’identifiant exact du fournisseur installé :
+
+     ```json
+     { "bindings": { "review.assess-coupling": { "entryPoint": "local-coupling-adapter" } } }
+     ```
+
+   - Pour une seule revue : `/pair-process-review $pr=123 $coupling-provider=specialists:coupling`. Cette commande prime sur le fichier.
+   - Pour définir une table de correspondance nommée pour les workflows, utilisez `.pair/adoption/tech/capability-providers/team-review.yaml` (qui remplace la table fournie du même nom). Une étape `review` la sélectionne avec `with: { provider: team-review }`, comme dans les workflows fournis `review-with-providers` et `review-and-gate-with-providers` :
+
+     ```yaml
+     version: 1
+     bindings:
+       review.assess-coupling: { entryPoint: local-coupling-adapter }
+     ```
+
+     La table répertorie uniquement les emplacements modifiés. Pour les autres, pair consulte `capability-bindings.json` puis la table `default` fournie.
+   - Avec pair-cli, `pair-cli run review-with-providers --card <id> --dry-run` affiche la table sélectionnée et, pour chaque emplacement, le point d’entrée et la source retenue.
+   - pair valide le fournisseur installé (son fichier `capability-provider.json`) avant l’appel et son résultat après l’appel. L’étape s’arrête si la table manque, si le YAML est invalide, si un emplacement est inconnu, si un fournisseur explicitement demandé est indisponible ou si le résultat est invalide. Le résultat sert uniquement de preuve. Il ne vaut jamais approbation et n’assouplit aucun contrôle. Pour les clés, consultez [Paramètres d’adoption](/docs/reference/adoption-settings#capability-providers).
+6. **Consignez les décisions importantes**
+   - Dans votre assistant, `/pair-capability-record-decision` crée un ADR (architecture) ou une entrée ADL (tout le reste). Les futurs membres de l’équipe et assistants pourront ainsi connaître les décisions et leurs motifs.
+7. **Créez un commit et partagez-le**
+   - `git add .pair/adoption && git commit`. Chaque membre de l’équipe reçoit la décision en récupérant les modifications. Chaque assistant s’adapte dès la session suivante.
+
+## Définir les correspondances des entrées et résultats de revue [#map-review-inputs-and-results]
+
+Si un spécialiste utilise une interface différente, enregistrez une table sous `.pair/adoption/tech/capability-providers/` et sélectionnez-la avec `with: { provider: mapped-coupling }`.
+
+```yaml
+version: 1
+bindings:
+  review.assess-coupling:
+    entryPoint: fixture-review-coupling
+    requestPrompt: coupling/request-v1.md
+    resultPrompt: coupling/result-v1.md
+```
+
+Utilisez le point d’entrée installé. Copiez les [exemples de prompts](https://github.com/foomakers/pair/tree/main/.pair/adoption/tech/capability-providers/coupling) à côté de la table et adaptez-les à la déclaration du spécialiste. Vous pouvez omettre l’un ou l’autre des prompts. Dans la section **Architecture (couplage)** de la revue, vérifiez les versions du fournisseur et des prompts.
+
+## Vérification [#verify]
+
+- `pair-cli kb-validate` réussit et `pair-cli update-link --dry-run` ne signale aucun lien rompu.
+- Après `pair-cli update`, `git diff .pair/adoption/` ne renvoie rien et les nouvelles directives apparaissent sous `.pair/knowledge/`.
+- Une nouvelle session respecte la décision (demandez à l’assistant quel framework de test le projet utilise).
+- Si un fournisseur est associé, la revue indique le fournisseur retenu et la source de l’association (`--dry-run` les affiche avant l’exécution).
+
+## Voir aussi [#related]
+
+- [Paramètres d’adoption](/docs/reference/adoption-settings) : toutes les sections et clés configurables avec leurs valeurs par défaut
+- [Évaluer la sécurité, le coût et le couplage](/docs/guides/assess-security-cost-coupling) : les évaluations intégrées qu’un fournisseur peut remplacer
+- [Fichiers d’adoption](/docs/concepts/adoption-files) : les informations consignées dans chaque fichier
+- [Classer les stories et utiliser les étiquettes de risque](/docs/guides/classify-risk), [États des cartes et critères DoR/DoD](/docs/guides/card-states), [Personnaliser les modèles](/docs/guides/customize-templates)
+- [Gérer et publier sa propre base de connaissances](/docs/guides/external-kb) : quand regrouper les personnalisations dans une base de connaissances à l’échelle de l’organisation

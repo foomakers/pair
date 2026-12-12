@@ -1,0 +1,162 @@
+---
+title: "Umsetzung: Implementierung und Review"
+description: "Der tägliche Entwicklungszyklus, in dem du Stories in TDD-Zyklen pro Aufgabe implementierst, anschließend prüfst und mergst."
+---
+
+Die Umsetzung ist der tägliche Entwicklungszyklus. Du übernimmst eine im Refinement ausgearbeitete Story, implementierst sie Aufgabe für Aufgabe, erstellst einen PR und lässt ihn prüfen und mergen.
+
+## Schritt 8: Implementieren [#step-8-implement]
+
+Entwickle eine User Story, indem du ihre Aufgaben der Reihe nach bearbeitest.
+
+| | |
+| --- | --- |
+| **Skill (empfohlen)** | `/pair-process-implement` |
+| **Anleitung** | [10: Eine Aufgabe implementieren](/docs/reference/guidelines-catalog) |
+| **Eingabe** | Story-Issue mit Aufgaben (Status: Ready) |
+| **Ausgabe** | Feature-Branch, Commits, Pull Request |
+
+### Der Implementierungszyklus [#the-implementation-cycle]
+
+Für jede Aufgabe hält sich der Skill strikt an einen Zyklus aus fünf Schritten:
+
+```text
+1. Context ──── Load adoption files and technical decisions
+       │
+2. Branch ───── Create or switch to the feature branch
+       │
+3. Implement ── Write code (TDD for dev tasks, direct for docs/config)
+       │
+4. Quality ──── Run quality gates (lint, test, type check)
+       │
+5. Commit ───── Commit and update task checkbox in the story
+```
+
+### TDD-Disziplin (Entwicklungsaufgaben) [#tdd-discipline-development-tasks]
+
+Die KI hält sich strikt an TDD. Tests und Implementierung werden nie in derselben Sitzung geändert:
+
+1. **RED**: Einen fehlschlagenden Test schreiben, der das erwartete Verhalten definiert
+2. **GREEN**: So wenig Code wie nötig schreiben, damit der Test besteht
+3. **REFACTOR**: Die Struktur verbessern, ohne das Verhalten zu ändern
+
+Zu jeder neuen Moduldatei muss es eine entsprechende Unit-Test-Datei geben (1:1-Zuordnung). Anstelle von Mocks kommen vorzugsweise In-Memory-Test-Doubles zum Einsatz.
+
+### Commit-Strategien [#commit-strategies]
+
+| Strategie | Einsatzbereich | Ablauf |
+| --- | --- | --- |
+| **Ein Commit pro Aufgabe** | Stories mit mehreren Aufgaben (empfohlen) | Implementieren → Bestätigung vom Entwickler einholen → committen → nächste Aufgabe |
+| **Ein Commit pro Story** | Stories mit einer Aufgabe oder kontinuierlicher Arbeitsablauf | Alles implementieren → Bestätigung vom Entwickler einholen → alles committen |
+
+Bei einem Commit pro Aufgabe erhält der Entwickler zwischen den einzelnen Aufgaben einen Kontrollpunkt. Die KI präsentiert eine Zusammenfassung und wartet vor dem Commit auf die Bestätigung.
+
+### Fortschrittsmeldungen: Häkchen und ein Kommentar [#progress-feedback-ticks-and-one-comment]
+
+Während der Skill die Aufgabenliste abarbeitet, zeigt die Story selbst ihren Fortschritt an. Sobald eine Aufgabe abgeschlossen ist, wird der entsprechende Checklistenpunkt im Abschnitt **Aufgabenaufteilung** der Story abgehakt (anhand der Aufgaben-ID ermittelt und zeilenweise aktualisiert, ohne jemals einen anderen Abschnitt neu zu schreiben). Das Ergebnis wird in eine Warteschlange aufgenommen. Am Ende des Durchlaufs wird der gesamte Inhalt der Warteschlange als **ein einziger Kommentar** veröffentlicht. Er enthält eine Überschrift und eine Zeile pro Aufgabe. Längere Inhalte werden in `<details>` eingeklappt.
+
+Pro Durchlaufiteration gibt es einen Kommentar. So meldet ein unbeaufsichtigter Durchlauf den Fortschritt für jede einzelne Aufgabe, ohne die Story in einen Kommentarfeed zu verwandeln. Fehlgeschlagene oder übersprungene Aufgaben werden im Kommentar vermerkt und bleiben in der Checkliste offen. Dadurch lässt sich eine auf halbem Weg abgebrochene Story von einer vollständig abgeschlossenen unterscheiden.
+
+Die Rückmeldung dient ausschließlich der Dokumentation und ist nie ein Gate. Wenn die Suche nach dem Eintrag keine Übereinstimmung ergibt, der Beschreibungstext gleichzeitig bearbeitet wurde oder ein Schreibvorgang im Tracker erfolglos bleibt, erfolgt ein weiterer Versuch. Danach wird das Problem im Kommentar gemeldet und der Durchlauf fortgesetzt.
+
+Das gilt auch für die Schreibkomponente. Der Schritt zum Setzen des Häkchens ist mit `$on-failure: report` eingebunden. Ein Tracker-Fehler wird dadurch als zu dokumentierendes Ergebnis zurückgegeben, ohne die Bearbeitung der Story anzuhalten, deren Fortschritt der Schritt lediglich vermerkt.
+
+Drei Regeln sorgen für die nötige Sicherheit. Die mitgelieferte Richtlinie `task-progress-feedback.md` (in deinem Projekt unter `.pair/knowledge/guidelines/collaboration/project-management-tool/` installiert und im [Richtlinienkatalog](/docs/reference/guidelines-catalog) aufgeführt) beschreibt sie vollständig. Der Eintrag wird anhand der **Aufgaben-ID** ermittelt, niemals anhand seiner Position oder seines Titels. Vor dem Schreiben wird **anhand des Diffs geprüft**, ob sich genau eine Zeile ändert, mit genau einem Kontrollkästchen pro Schreibvorgang. Andernfalls wird der Schreibvorgang verworfen, ohne die Änderung zu senden. Bei einem Konflikt wird der Beschreibungstext erneut gelesen und der Eintrag neu ermittelt. Die Änderung wird nie erneut auf Basis des veralteten Stands angewendet.
+
+### Abschlussphase: Checkpoint + PR [#closing-phase-checkpoint--pr]
+
+Sobald alle Aufgaben abgeschlossen sind, trennt der Skill in der Abschlussphase die Übergabe von der Veröffentlichung, damit der PR immer in einem frischen Kontext erstellt wird:
+
+1. **Schreibt einen Checkpoint** (`/pair-capability-checkpoint` im Schreibmodus): Dieses Übergabeartefakt hält die Story, den Branch, die abgeschlossenen Aufgaben, die Entscheidungen und die verbleibenden To-dos fest. Der PR wird auf Grundlage dieses Übergabedokuments erstellt, unabhängig vom Gedächtnis der aktuellen Sitzung.
+2. **Veröffentlicht den PR über einen Subagenten, der ausschließlich die Übergabe erhält**: Der Skill startet einen neuen, anonymen Subagenten, dessen gesamter Prompt aus dem Checkpoint besteht. Der Subagent setzt die Arbeit auf dieser Grundlage fort und führt `/pair-capability-publish-pr` aus. Dieser Skill führt das Quality Gate aus, pusht den Branch, erstellt oder aktualisiert anhand der [PR-Vorlage](/docs/reference/guidelines-catalog) genau einen PR, verknüpft ihn mit der Story, übernimmt die Klassifizierungs-Tags und markiert ihn als bereit für das Review.
+
+Wenn keine Subagenten gestartet werden können, führt der Skill `/pair-capability-publish-pr` ersatzweise direkt in derselben Sitzung aus und weist auf diese Einschränkung hin. Der Checkpoint wird trotzdem geschrieben. Wenn du `/pair-process-implement` für eine unterbrochene Story erneut aufrufst, liest der Skill den Checkpoint und setzt die Arbeit bei der ersten offenen Aufgabe fort. Abgeschlossene Aufgaben werden nie wiederholt, und `publish-pr` aktualisiert den vorhandenen PR, ohne einen zweiten zu öffnen.
+
+### Was sich durch die Risikostufe deines PRs ändert [#what-your-prs-tier-changes]
+
+Das von deiner Story auf den PR übertragene Tag `risk:*` (siehe Abschlussphase oben) bestimmt den Umfang des weiteren Ablaufs. Fünf Aspekte ändern sich damit. Das jeweils zugrunde liegende Modell ist verlinkt und wird hier nicht erneut beschrieben.
+
+1. **Beim Review wird die Einstufung anhand des Diffs neu bewertet. Sie darf nur erhöht, nie gesenkt werden (D17).** Die Stufe aus dem Refinement bildet die Untergrenze. Wenn der tatsächliche Diff riskanter ist, als die Story vermuten ließ, wird die Stufe beim Review erhöht und die Änderung ausdrücklich vermerkt. Ist das Risiko geringer, bleibt die Stufe unverändert. Eine Erhöhung kann den Umfang der ausgeführten Prüfungen ausschließlich erweitern.
+2. **Der Umfang der Gates richtet sich nach der Stufe.** Das Pre-Merge-Gate liest das Tag und führt die für diese Stufe erforderlichen Prüfungen aus. Die Matrix findest du unter [Tag-gesteuerte Quality Gates](/docs/concepts/tag-driven-gates#the-matrix-when-tiering-is-enabled). Lokal führt `/pair-capability-verify-quality` vor dem Push dieselben Prüfungen aus.
+3. **Der Review-Aufwand richtet sich nach der Stufe.** Grün: Keine Wartezeit auf ein menschliches Review, das KI-Review dient der Information. Gelb: Gesperrt bis zur Freigabe durch einen Reviewer innerhalb eines Arbeitstags. Rot: Gesperrt bis zur ausdrücklichen Freigabe innerhalb von zwei Arbeitstagen. Das sind die Standardvorgaben der Wissensbasis, die ein Projekt für jede Stufe überschreiben kann. Die vollständige Tabelle findest du im [Qualitätsmodell](/docs/reference/quality-model#classification--tiers).
+4. **Der PR durchläuft drei Status**: `to-be-reviewed`, `ready-to-merge`, `not-approved`. Sie werden aus Gate, Review und Risikostufe abgeleitet. Du setzt sie nie von Hand. Siehe [PR-Statusablauf](/docs/concepts/pr-state-flow).
+5. **Ohne Tag gilt Rot.** Ein PR ohne auswertbares `risk:*`-Tag wird beim Gate als 🔴 behandelt und durchläuft unter Ausgabe einer Warnung die vollständige Matrix. Eine fehlende Klassifizierung führt nie zu weniger Prüfungen.
+
+## Schritt 9: Code-Review [#step-9-code-review]
+
+Prüfe einen Pull Request in einem strukturierten Prozess mit sechs Phasen.
+
+| | |
+| --- | --- |
+| **Skill (empfohlen)** | `/pair-process-review` |
+| **Anleitung** | [11: Ein Code-Review durchführen](/docs/reference/guidelines-catalog) |
+| **Eingabe** | Pull Request |
+| **Ausgabe** | Review-Entscheidung: freigeben, Änderungen anfordern oder ablehnen |
+
+### Die Review-Phasen [#the-review-phases]
+
+```text
+Phase 1 ── Validation ────── PR structure, linked story, classification (risk floor)
+       │
+Phase 2 ── Technical ─────── Code quality, security, cost, architecture (coupling)
+       │
+Phase 3 ── Adoption ──────── Libraries match tech-stack.md, patterns match architecture.md
+       │
+Phase 4 ── Completeness ──── All AC covered, all tasks done, DoD met
+       │
+Phase 5 ── Decision ──────── APPROVED, CHANGES REQUESTED, or REJECT
+       │
+Phase 6 ── Merge ─────────── Merge PR, update story/epic/initiative status
+```
+
+### Der Review-Text mit vorangestelltem Urteil [#the-verdict-first-review-body]
+
+Das Review wird als **natives GitHub-Review** eingereicht (das Urteil *ist* die Aktion Approve / Request Changes / Comment). Es gibt keinen separaten Review-Kommentar. Im Text **steht das Urteil an erster Stelle**, damit Leser das Ergebnis in etwa 30 Sekunden erfassen können (D22):
+
+- **Ganz oben:** Klassifizierungs-Tags (`risk:<tier>` · `cost:<class>`), die Entscheidung und eine einzeilige Begründung. Weicht die Klassifizierung beim Review von der Einstufung der Story beim Refinement ab, weist eine Zeile mit **Klassifizierung geändert** auf die Änderung hin. Dieser Hinweis erscheint ausschließlich bei einer Änderung *nach oben* (für das Review gilt eine Untergrenze: Die Stufe darf erhöht, aber nie gesenkt werden).
+- **Bewertungen** (jeweils ein einzeiliges Urteil mit eingeklappten Details): Sicherheit: Eingabevalidierung, Ausgabeverarbeitung, Authentifizierung, Autorisierung, neu eingeführte Schwachstellen (aus `/pair-capability-assess-security`); **Kostenklasse** (aus `/pair-capability-assess-cost`); **Verhältnis von Architektur und Kopplung** (aus `/pair-capability-assess-coupling`); **Fehlerbehebung, roter Test vor der Korrektur**.
+- Wenn eine Capability nicht installiert ist, steht in ihrem Abschnitt ausdrücklich **nicht bewertet**. Der Abschnitt wird nie stillschweigend weggelassen.
+
+### Der rote Test bei der Fehlerbehebung [#the-bug-fix-red-test]
+
+Bei der Fehlerbehebung ist der Test-first-Ansatz vorgeschrieben (`AGENTS.md` § Workflow zur Fehlerbehebung). Im Review wird die Einhaltung dieser Vorgabe ausdrücklich überprüft. Bei einem **Bugfix**-PR nennt der Reviewer den Test, der den Fehler reproduziert, und erläutert, wie der Diff zeigt, dass der Test vor der Korrektur fehlschlägt und danach besteht. Eine Fehlerbehebung ohne reproduzierenden Test und ohne dokumentierte Begründung gilt als Befund der Schwereklasse **Major**. Es fehlt der Nachweis, dass die Korrektur den Fehler behebt.
+
+Die Prüfung der Voraussetzungen ist die halbe Arbeit. Für einen **Feature**-PR besteht keine Test-first-Pflicht. Das Urteil lautet daher *nicht zutreffend, keine Fehlerbehebung* (immer ausgeschrieben, nie weggelassen). Bei einer tatsächlich nicht testbaren Korrektur (einem Tippfehler in der Dokumentation oder einer reinen Formatierungsänderung) genügt eine ausdrückliche einzeilige Begründung, um die Prüfung abzuschließen, ohne den Merge zu blockieren. Der Reviewer trifft diese Entscheidung mithilfe des Hinweises in der Checkliste. pair analysiert die Reihenfolge der Commits nicht automatisch.
+
+### Durchsetzung der ADR-Pflicht [#adr-enforcement]
+
+Wenn das Review eine neue Bibliothek erkennt, die nicht in `tech-stack.md` aufgeführt ist, oder ein Architekturmuster, das nicht in `architecture.md` dokumentiert ist, **blockiert** es die Freigabe und fordert zunächst einen Architecture Decision Record an. So wird sichergestellt, dass jede technische Entscheidung bewusst getroffen und dokumentiert wird.
+
+### Statusaktualisierung übergeordneter Elemente [#parent-cascade]
+
+Nach dem Merge aktualisiert der Skill die Status in der Hierarchie:
+- Story → **Done**
+- Wenn alle Stories im Epic den Status Done haben → Epic → **Done**
+- Wenn alle Epics der Initiative den Status Done haben → Initiative → **Done**
+
+## Der vollständige Zyklus [#the-complete-loop]
+
+```text
+/pair-next → suggests story to implement
+    │
+/pair-process-implement #story-id
+    │
+    ├── Task 1: RED → GREEN → REFACTOR → commit
+    ├── Task 2: RED → GREEN → REFACTOR → commit
+    ├── Task N: ... → commit
+    │
+    └── Closing: checkpoint (write) → fresh subagent resumes → publish-pr → PR ready
+    │
+/pair-process-review #pr-number
+    │
+    ├── Approved → merge → status cascade
+    └── Changes requested → fix → re-review
+    │
+/pair-next → suggests next story
+```
+
+Dieser Zyklus wiederholt sich für jede Story. `/pair-next` weiß immer, was als Nächstes ansteht.
+
+Alle hier genannten Skills findest du im [Skill-Katalog](/docs/reference/skills-catalog), alle Anleitungen im [Katalog der Richtlinien und Anleitungen](/docs/reference/guidelines-catalog).
+
+**Weiter:** [Workflow für Analyse und Refinement](/docs/process-lifecycle/refinement-workflow), der erste Workflow, der auf den Phasen aufbaut.

@@ -1,0 +1,91 @@
+---
+title: Cursor
+description: Configura pair con Cursor, configura .cursor/rules, descubre habilidades y sigue el patrón de puente.
+---
+
+## Requisitos previos [#prerequisites]
+
+- [Cursor](https://cursor.com) instalado
+- Un proyecto con pair habilitado (`pair-cli install` completado y directorio `.pair/` existente)
+- Node.js 18+
+
+## Configurar el archivo del agente [#configure-agent-file]
+
+Cursor lee las reglas del proyecto en `.cursor/rules/`, en la raíz del repositorio. pair genera estos archivos puente durante `pair-cli install`.
+
+### .cursor/rules/ [#cursorrules]
+
+pair crea archivos de reglas en `.cursor/rules/` que indican a Cursor dónde encontrar tu directorio `.pair/`:
+
+```text
+your-project/
+├── .cursor/
+│   ├── rules/             ← Cursor reads these automatically
+│   └── skills/            ← symlinks to .claude/skills/
+├── .pair/
+│   ├── knowledge/
+│   └── adoption/
+└── ...
+```
+
+El archivo de reglas contiene la misma información que `AGENTS.md` (selección de tareas, comandos esenciales, referencias clave y reglas rápidas) con el formato que establecen las convenciones de Cursor.
+
+### El patrón de puente [#the-bridge-pattern]
+
+`.cursor/rules/` apunta a `.pair/`, la única fuente de información autorizada. Cuando actualizas los archivos de adopción o instalas nuevas habilidades, Cursor detecta los cambios al inicio de la siguiente sesión.
+
+```text
+.cursor/rules/  ──→ .pair/knowledge/   (guidelines)
+                ──→ .pair/adoption/    (your decisions)
+```
+
+## Usar habilidades [#use-skills]
+
+Las habilidades están disponibles en `.cursor/skills/` como enlaces simbólicos a las copias canónicas de `.claude/skills/`. Cursor detecta estos archivos y puede seguir las instrucciones estructuradas cuando haces referencia a ellos.
+
+Para invocar una habilidad, pídele a Cursor que siga las instrucciones de la habilidad:
+
+```text
+Follow the instructions in .cursor/skills/pair-process-implement/SKILL.md to implement story #42
+```
+
+### Habilidades comunes [#common-skills]
+
+| Habilidad | Finalidad |
+|-------|---------|
+| `pair-next` | Determinar la siguiente acción según el estado del proyecto |
+| `pair-process-implement` | Implementar una historia tarea por tarea |
+| `pair-process-review` | Realizar una revisión estructurada del código |
+| `pair-process-refine-story` | Refinar una historia con criterios de aceptación |
+
+Para ver la lista completa, consulta el [Catálogo de habilidades](/docs/reference/skills-catalog).
+
+## Consejos para el flujo de trabajo [#workflow-tips]
+
+### Reglas de Cursor y archivos de adopción [#cursor-rules-and-adoption-files]
+
+Las reglas de Cursor sirven de punto de entrada, pero el contexto se encuentra en `.pair/adoption/`. Al leer las reglas, Cursor descubre tus decisiones de arquitectura, las tecnologías que usas y tu proceso de desarrollo. Así adapta sus respuestas a tu proyecto.
+
+### Equipos con varios agentes [#multi-agent-teams]
+
+Si tu equipo usa tanto Cursor como Claude Code (u otras herramientas), el patrón de puente garantiza que todos sigan los mismos estándares. El directorio `.pair/` es la única fuente de información autorizada y `.cursor/rules/` es solo uno de los puntos de entrada.
+
+### Habilidades como enlaces simbólicos [#skills-as-symlinks]
+
+Las habilidades de `.cursor/skills/` son enlaces simbólicos a `.claude/skills/`. Así, `pair-cli update` actualiza todas las herramientas a la vez sin necesidad de sincronización manual. En Windows, pair usa copias completas si los enlaces simbólicos no están disponibles.
+
+## Verificar el funcionamiento [#verify-it-works]
+
+Abre Cursor en tu proyecto con pair habilitado y pregúntale:
+
+```text
+Read the pair rules in .cursor/rules/ and tell me what project I'm working on
+```
+
+**Resultado esperado**: Cursor lee las reglas, sigue las referencias a `.pair/adoption/` y describe el contexto de tu proyecto (tecnologías, arquitectura y elementos de trabajo actuales). Si no encuentra las reglas, comprueba que `pair-cli install` haya finalizado correctamente.
+
+## Recursos relacionados [#related]
+
+- [Concepto de integración de agentes](/docs/concepts/agent-integration)
+- [Catálogo de habilidades](/docs/reference/skills-catalog)
+- [Referencia de la CLI](/docs/reference/cli/commands)

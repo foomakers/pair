@@ -1,0 +1,28 @@
+---
+title: Ejecutar un flujo de trabajo en una sesión
+description: Inicia o reanuda un flujo de trabajo en YAML desde una sesión de programación.
+---
+
+## Pasos [#steps]
+
+En una sesión de programación con subagentes, abre un flujo de trabajo para una tarjeta con `/pair-workflow-run quick --card 627`. Añade `--config <name-or-file>` para elegir una configuración para una nueva ejecución. Antes de empezar, la habilidad muestra el flujo de trabajo, la tarjeta, la configuración, la lista de pasos y el identificador de ejecución. Para una épica, `/pair-workflow-run delivery --root <epic>` ejecuta `pair-cli run delivery --root <epic>`, que se encarga de la selección, la programación y las aprobaciones ([Entregar varias tarjetas](/docs/guides/deliver-many-cards)).
+
+Cada paso ordinario se ejecuta en su propio subagente dentro del árbol de trabajo de la tarjeta. Un paso con `interactive: true` se ejecuta en la conversación actual y puede pedirte información. Lo mismo ocurre con los pasos `brainstorm` y los pasos `refine-story` sin `mode: autonomous`. Pair ejecuta los controles y los pasos de integración a través del sistema anfitrión configurado. Cuando un paso de aprobación quede en pausa, revisa la pregunta, la PR y su último commit antes de responder `approve` o `reject:<note>`. Pair verifica la identidad autenticada en la plataforma de alojamiento de código y vincula la respuesta a ese commit de la PR.
+
+### Reanudar una ejecución [#resume-a-run]
+
+Usa `/pair-workflow-run <run-id>` en el proyecto. Al alternar entre la sesión y `pair-cli run`, la ejecución conserva el flujo de trabajo, la configuración, los pasos y el árbol de trabajo guardados. Si la terminal llega a un paso interactivo, la ejecución se pausa y se muestra el comando para continuar en la sesión. Un bloqueo activo identifica el controlador que está usando la ejecución.
+
+Usa el comando de terminal que muestra la habilidad cuando la sesión carezca de una función para iniciar subagentes o un paso solicite otro motor. Si solo falta el modelo o el nivel de esfuerzo configurado, la habilidad indica qué ajustes de sesión usará antes de iniciar el paso.
+
+La sesión muestra una advertencia cuando un paso declara `timeout-minutes` o `retries`. Solo `pair-cli run` aplica los límites de tiempo y los reintentos del proceso. Cuando la sesión toma el control, conserva los diagnósticos que ya registró la terminal.
+
+### Ejecutar con la herramienta Workflow de Claude [#run-in-claudes-workflow-tool]
+
+En Claude Code, la herramienta Workflow ejecuta cualquier flujo de trabajo con el script genérico `pair-workflow-run`. Recibe los argumentos `{"workflow": "<name>", "cards": ["627"], "parallel": 2}` y, opcionalmente, `"config": "<name>"`. Un pequeño agente intermediario de Bash ejecuta el script compartido del flujo de trabajo para `start`, `next`, `record` y `stop`. A cada paso listo para ejecutarse se le asigna un agente con la etiqueta `#<card> <step-id>`. Si omites `parallel`, se lee `## Max Parallelism` del `policyText` que pases (el contenido literal del archivo de adopción). Si falta ese valor, se usa 1. Los pasos interactivos, las aprobaciones pendientes y los pasos que requieren otro motor dejan la tarjeta en pausa y muestran el comando de `pair-cli run` o de la sesión para reanudarla. La ejecución se reanuda desde el mismo estado que usan `pair-cli run` y la habilidad de sesión. Cada paso ejecutado registra `claude-workflow` como sistema anfitrión.
+
+## Verificación [#verify]
+
+La habilidad informa del inicio y el resultado de cada paso y luego indica el estado final y cómo reanudar una ejecución en pausa o fallida. Para ver los detalles, consulta `.pair/working/runs/<run-id>/state.json` y los resultados de los pasos en ese directorio. Si la copia fija de la configuración habilita la telemetría, `<working_path>/telemetry/<run-id>--<instance-id>.jsonl` registra el consumo medido cuando el sistema anfitrión lo proporciona. En caso contrario, lo estima a partir del texto intercambiado.
+
+[Crear un flujo de trabajo](/docs/guides/create-workflow) · [Catálogo de habilidades](/docs/reference/skills-catalog) · [Comandos de la CLI](/docs/reference/cli/commands)

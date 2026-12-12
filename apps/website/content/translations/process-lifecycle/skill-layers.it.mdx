@@ -1,0 +1,22 @@
+---
+title: Livelli delle skill
+description: Come si articolano le skill di pair, con le skill di capacità alla base, le skill di processo al centro e le skill di workflow e brainstorming al vertice, e quali skill ne richiamano altre.
+---
+
+Le skill di pair si articolano su tre livelli. Una skill può richiamare solo skill di livello inferiore, mai superiore, così ogni livello resta verificabile in modo indipendente. Parti dal livello con la granularità più adatta al grado di controllo che desideri. Tutte le skill necessarie dei livelli inferiori vengono richiamate automaticamente.
+
+1. Le **skill di capacità** eseguono una singola operazione riutilizzabile: verificare la qualità, registrare una decisione, scrivere un'issue, porre domande di approfondimento, classificare. Vedi [Skill di capacità](/docs/concepts/skills#capability-skills).
+2. Le **skill di processo** eseguono un singolo passaggio del ciclo di vita e combinano più capacità. Vedi [Skill di processo](/docs/concepts/skills#process-skills).
+3. Le **skill di workflow e brainstorming** coordinano più passaggi. Vedi [Skill di workflow](/docs/concepts/skills#workflow-skills).
+
+## Cosa coordina ogni skill dei livelli superiori [#what-each-upper-layer-skill-drives]
+
+| Skill | Cosa coordina |
+| --- | --- |
+| `/pair-workflow-run` (`pair-cli run <workflow>`) | i passaggi di un workflow YAML: `/pair-process-implement`, `/pair-process-review`, `/pair-process-fix`, `/pair-process-refine-story`, `/pair-process-plan-tasks` |
+| `/pair-process-brainstorm` | `/pair-capability-grill`, `/pair-process-plan-epics`, `/pair-process-plan-stories` |
+| `/pair-next` | suggerisce una skill di processo senza eseguirne alcuna |
+
+Di solito parti dal livello più alto (`/pair-next`, `/pair-workflow-run`) e lasci che la skill richiami quelle dei livelli inferiori. Se desideri maggiore controllo, scendi di un livello ed esegui manualmente una skill di processo oppure una singola capacità. Per consultare l'elenco completo delle skill, con i rispettivi comandi e le skill che combinano, vedi il [Catalogo delle skill](/docs/reference/skills-catalog).
+
+**Passaggio successivo:** [Catalogo delle skill](/docs/reference/skills-catalog), tutte le skill e le altre skill che ciascuna combina.

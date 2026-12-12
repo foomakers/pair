@@ -1,0 +1,76 @@
+---
+title: "Initialisation : mode guidé ou rapide"
+description: Initialisez les fichiers d’adoption de votre projet en une seule fois avec les valeurs par défaut préconisées par la base de connaissances, sans répondre à tout le questionnaire.
+---
+
+L’initialisation propose deux niveaux de configuration à partir d’un seul point d’entrée. Le mode **guidé** (par défaut) vous interroge décision par décision. Le mode **rapide** reprend les mêmes valeurs par défaut sans vous interroger, ce qui permet de passer d’un projet vide à une première story exploitable en quelques minutes.
+
+Cette page traite de la compétence `/pair-process-bootstrap`. Pour installer d’abord la CLI et la base de connaissances, consultez le [guide de démarrage rapide](/docs/getting-started/quickstart).
+
+## Quel niveau choisir ? [#which-depth-do-you-want]
+
+| | Guidé (par défaut) | Rapide |
+|---|---|---|
+| **Questions posées** | Chaque décision, une à la fois | Uniquement les décisions sans valeur par défaut sûre |
+| **Idéal pour** | Une première configuration ou un projet dont l’orientation reste ouverte | Un utilisateur expérimenté, une exploration technique ou une configuration en CI ou par script |
+| **Durée** | Le temps de la conversation | Quelques minutes |
+| **Fichiers écrits** | Fichiers d’adoption | Les mêmes fichiers d’adoption |
+
+Le mode rapide **s’ajoute à l’existant**. Il offre un second niveau dans la même compétence, sans créer de compétence distincte ni remplacer le mode guidé. Si vous omettez l’argument, le questionnaire habituel se déroule exactement comme avant.
+
+## Lancer l’initialisation [#run-it]
+
+```text
+/pair-process-bootstrap $mode: quick
+```
+
+**Dans votre assistant :** utilisez la commande ci-dessus. **Avec `/pair-assistant` (facultatif, Claude Code) :** demandez-lui d’adopter le projet. Il lance l’installation, puis passe le relais à `/pair-process-bootstrap` ([comment formuler la demande](/docs/reference/pair-assistant#how-to-ask)).
+
+**Un seul prérequis** : un fichier `.pair/adoption/product/PRD.md` renseigné. La phase 0 de l’initialisation est bloquante dans les deux modes. En l’absence de PRD, elle fait appel à `/pair-process-specify-prd`, une session complète de rédaction interactive qui n’utilise aucune valeur par défaut et n’entre pas dans le décompte ci-dessous. Rédigez d’abord le PRD, puis lancez le mode rapide.
+
+Une fois le PRD en place, attendez-vous à deux questions au maximum :
+
+- **Quel outil de gestion de projet ?** Le choix relève de l’organisation et non de la technique. Il est donc impossible de déduire une valeur par défaut sûre. La question est omise si votre fichier `way-of-working.md` en indique déjà un.
+- **Quelle pile technique ?** En général, l’agent la détermine directement à partir de `package.json`, des fichiers de verrouillage et de la configuration. Il ne pose la question que si le dépôt est véritablement vide, sans rien à lire.
+
+Un troisième cas, plus rare, peut donner lieu à une question. La compétence `/pair-capability-map-contexts`, appelée à la phase 3.5, s’arrête lorsqu’une relation est à la fois déséquilibrée et instable et qu’aucune mesure d’atténuation ni acceptation explicite n’est proposée. Le mode rapide conserve délibérément ce contrôle. Mieux vaut une question supplémentaire que de consigner un risque de couplage que personne n’a évalué.
+
+
+Pour tout le reste (catégorisation du projet, décisions par section sur l’architecture, l’infrastructure et les méthodes de travail, sections sur les tests et l’IA dérivées de votre pile, documents d’adoption et pipeline standard de contrôle qualité), l’agent applique les valeurs par défaut et vous communique les résultats sans vous interroger.
+
+Les compétences `assess-*` appelées lors de l’initialisation n’ajoutent pas non plus de demandes de confirmation. En mode rapide, les valeurs déterminées sont acceptées telles quelles et répertoriées dans le récapitulatif final, sans confirmation individuelle pour chacune des huit compétences.
+
+À la fin, le récapitulatif indique le mode exécuté et le nombre de questions posées :
+
+```text
+BOOTSTRAP COMPLETE:
+├── Mode:            quick - 1 question asked
+├── PRD:             verified
+├── Categorization:  Type B - .pair/adoption/decision-log/...
+...
+```
+
+## Aucun résultat n’est propre au mode rapide [#nothing-about-the-output-is-quick-mode]
+
+Chaque fichier écrit en mode rapide est un fichier d’adoption ordinaire, à l’emplacement et au format habituels : `.pair/adoption/tech/*.md`, registre des contrôles dans `way-of-working.md`, ADR et ADL dans le journal des décisions. Aucun fichier, marqueur ou format n’est réservé au mode rapide.
+
+Si une valeur par défaut ne vous convient pas, vous restez libre de modifier le fichier à la main ou de relancer la phase concernée. La modification persiste comme toute autre décision adoptée. Vous pouvez revenir sur chaque valeur par défaut acceptée.
+
+Si le projet est déjà configuré, sa configuration est **confirmée sans être écrasée**. Dans les deux modes, chaque phase vérifie d’abord ses propres résultats.
+
+## Origine des valeurs par défaut [#where-the-defaults-come-from]
+
+Le mode rapide suit l’ordre de résolution de la convention commune de configuration guidée ou rapide, déjà utilisée par `pair-cli package` et les compétences `assess-*`. La priorité va du niveau le plus élevé au plus faible :
+
+1. **Argument explicite** : tout ce que vous avez précisé lors de l’appel
+2. **État du projet** : ce qui figure déjà sur le disque, à l’exception du journal des décisions, notamment `.pair/adoption/tech/**`, `.pair/adoption/product/**`, le PRD, `package.json`, les fichiers de verrouillage, les workflows de CI et `git config`
+3. **Préférences enregistrées** : décisions consignées lors d’une exécution précédente dans `.pair/adoption/decision-log/`
+4. **Solution de repli** : le tableau _Valeurs par défaut du mode rapide par type de projet_ dans la liste de contrôle d’initialisation de la base de connaissances (jamais ses exemples détaillés)
+
+La compétence d’initialisation indique simplement quelles décisions lui fournit chaque niveau. Cette correspondance, décision par décision, figure à côté de la compétence dans `quick-mode-defaults.md` (`.claude/skills/pair-process-bootstrap/quick-mode-defaults.md` une fois la base de connaissances installée).
+
+## En CI ou dans une session non interactive [#in-ci-or-a-non-interactive-session]
+
+Le mode guidé nécessite un terminal. Sans TTY, l’initialisation émet un avertissement et passe en mode rapide pour éviter d’attendre indéfiniment une réponse impossible à fournir. Si une décision qui nécessite encore une réponse reste indéterminée, l’exécution s’arrête et indique quelle donnée fournir explicitement, sans tenter de la deviner.
+
+**Étape suivante :** consultez [En solo, en équipe ou en organisation](/docs/getting-started/choose-your-path), puis [vérifiez la configuration](/docs/getting-started/verify) que le mode rapide vient de produire.

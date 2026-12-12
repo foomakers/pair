@@ -1,0 +1,87 @@
+---
+title: Modèle de qualité
+description: La source unique des règles de qualité par défaut, le principe des 3 couches, les 3 piliers, les dimensions de classification, les exigences par niveau, la projection des étiquettes et les écarts d’adoption de la matrice des risques.
+---
+
+Le modèle de qualité est la source unique des règles de qualité par défaut dans la base de connaissances (KB) de pair. `classify`, `assess-cost`, `assess-security`, la revue de code, les contrôles qualité et `bootstrap` déterminent tous leur comportement à partir de ce seul document. Aucun critère n’est défini ailleurs. Source : [`quality-model.md`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/quality-assurance/quality-model.md).
+
+> **Ordre de résolution** de chaque règle ci-dessous : **Argument > Adoption > Valeur par défaut de la KB**. Un écart d’adoption mal formé est considéré comme absent. Les compétences émettent un avertissement et se rabattent sur les valeurs par défaut de la KB.
+
+## Principe des trois couches [#three-layer-principle]
+
+| Couche | Rôle | Exemples |
+| --- | --- | --- |
+| **Documentation** | Règles rédigées une seule fois | Ce document + les recommandations propres à chaque pilier |
+| **Compétence** | Applique les règles à la demande | `classify`, `assess-cost`, `assess-security`, revue de code |
+| **Automatisation** | Exploite les étiquettes de manière déterministe, sans porter de jugement | Contrôles de CI, `pair-next --filter` |
+
+La classification de la qualité intervient dès l’affinage (avant même que le code existe) et pas uniquement lors de la revue (approche « shift-left »). La matrice est construite deux fois, d’abord à partir du contexte de la story lors de l’affinage, puis à partir du diff lors de la revue. L’automatisation ne définit jamais ses propres critères. Elle se contente de lire les étiquettes.
+
+## Trois piliers [#three-pillars]
+
+| Pilier | Périmètre | Famille d’étiquettes (si exposée) |
+| --- | --- | --- |
+| **Coût** | Exposition financière liée au développement et à l’exploitation de la modification | `cost:*`, sur activation |
+| **Sécurité** | Vulnérabilités, conformité, sécurité dès la conception | Alimente `risk:*` et les analyses déterministes en CI |
+| **Livraison** | Exactitude, performances, accessibilité (a11y), observabilité, documentation, planification, architecture, publication, métriques d’IA | `risk:*` : valeur par défaut de la KB |
+
+Chaque thème de qualité relève de l’un de ces trois piliers et renvoie aux recommandations existantes qui le concernent. Il n’y a pas de page d’état dédiée à chaque thème.
+
+## Classification et niveaux [#classification--tiers]
+
+Pour l’**impact métier**, déterminez lors de l’affinage de quel sous-domaine relève le comportement proposé et, lors de la revue, de quel sous-domaine relève le comportement modifié dans le diff. Si un paquet couvre plusieurs sous-domaines, retenez l’impact le plus élevé parmi les sous-domaines concernés. La criticité du service reste liée à l’unité déployable. La dérogation facultative pour les diffs triviaux est décrite dans la section [Dérogations propres au projet](#project-overrides-techrisk-matrixmd).
+
+La matrice compilée comporte une ligne par dimension : criticité du service ou du domaine, risque lié à la modification ou au diff, impact métier, pertinence pour la sécurité et [équilibre du couplage](/docs/reference/coupling-model). Chaque dimension prend la valeur verte, jaune ou rouge. Le **niveau de risque correspond au maximum des dimensions évaluées** et ne redescend jamais une fois relevé lors de la revue. Le coût fait l’objet d’un suivi distinct sous la forme d’une classe à part entière, toujours calculée et inscrite dans la matrice. Il n’est projeté sous forme d’étiquette `cost:green|yellow|orange|red` que si le projet choisit de l’exposer (voir la section Projection des étiquettes ci-dessous).
+
+| Niveau | Fusion | Relecteurs | SLA | Approbation |
+| --- | --- | --- | --- | --- |
+| 🟢 Vert | Fusion par l’auteur dès que les contrôles qualité sont au vert | 0 (revue par IA à titre informatif) | Sans objet | Aucune |
+| 🟡 Jaune | Bloquée jusqu’à la revue | 1 relecteur | 1 jour ouvré | Approbation du relecteur |
+| 🔴 Rouge | Bloquée jusqu’à la revue et à l’approbation | 1 relecteur | 2 jours ouvrés | Approbation explicite |
+
+Les nombres de relecteurs et les SLA ci-dessus sont les valeurs par défaut de la KB et peuvent être modifiés. Vous pouvez redéfinir l’un ou l’autre par niveau dans la section Overrides de `tech/risk-matrix.md` (par exemple `tier.red.reviewers: 2`). Une PR sans étiquettes de classification est traitée comme 🔴 (par mesure de sécurité).
+
+## Suivi des coûts : prévisions et réalité [#cost-monitoring-predicted-vs-real]
+
+Le pilier Coût est évalué deux fois par modification (lors de l’affinage, puis de la revue) et fait ensuite l’objet d’un suivi. Le **mode rapport** de `assess-cost` prend en entrée une période (`YYYY-MM`, une semaine ISO ou une plage explicite) et affiche, pour chaque PR **fusionnée**, la classe *prévue* lors de l’affinage à côté de la classe *réelle* déduite du diff fusionné. Il signale les **écarts** en présentant d’abord les sous-estimations (par exemple, vert prévu, rouge réel).
+
+Les PR **fermées sans fusion sont exclues** et comptabilisées comme telles dans la synthèse : pas de diff fusionné ⇒ pas de classe réelle à comparer à la prévision. Les PR classées avant la toute première évaluation des coûts sont conservées avec la mention « aucune prévision, classe réelle uniquement ». La dimension de correspondance avec le déploiement indique « non disponible » sauf si le projet déclare des données de télémétrie de déploiement ou de facturation.
+
+Le résultat prend la forme d’un **tableau de bord consolidé** unique dans l’espace de travail (`.pair/working/reports/cost/<period-key>-cost-panel.md`), avec la synthèse en tête et les détails par PR repliés. Une nouvelle exécution sur la même période met à jour le tableau de bord sur place, à une exception près : **la couverture ne diminue jamais**. Si une nouvelle exécution traite moins de PR que le tableau de bord déjà enregistré sur disque, elle conserve ce dernier et signale le déficit dans sa sortie. Une exécution partielle ne peut donc pas écraser des chiffres plus complets.
+
+Consultez la section [Structure de la KB](/docs/reference/kb-structure#working-operational-area-d14) pour connaître la convention commune aux tableaux de bord. En l’absence de données de coût sur la période (coût jamais évalué ou étiquette `cost` non activée), le tableau de bord l’indique explicitement sans provoquer d’échec.
+
+## Projection des étiquettes [#tag-projection]
+
+Les étiquettes sont une **projection chromatique** de la matrice. `risk:green|yellow|red` est la seule famille d’étiquettes que la KB nomme et propose par défaut. Lors de sa première exécution, `classify` vous propose de l’activer et écrit la déclaration dès votre confirmation. Vous bénéficiez ainsi d’un étiquetage pertinent sans même avoir à connaître l’existence du schéma.
+
+Tous les autres paramètres calculés par le modèle (classe de coût, pertinence pour la sécurité, impact métier, équilibre du couplage) peuvent être exposés sous forme d’étiquettes distinctes. La KB n’en présélectionne aucun. Vous êtes entièrement libre de choisir lesquels ajouter à la déclaration et à quel moment, ou de n’en ajouter aucun.
+
+Il n’existe pas d’étiquette dédiée à l’« éligibilité ». Les cartes retenues lors d’une exécution dépendent d’un **filtre que vous appliquez aux étiquettes de classification** (`--filter <label>` avec `pair-cli run`, `pair-next --filter`). La correspondance avec les étiquettes de la carte se fait par simple égalité de chaînes de caractères.
+
+Il n’existe pas de syntaxe AND/OR/NOT. Avec `--filter risk:green`, aucune carte `risk:yellow` ou `risk:red` n’est sélectionnée.
+
+## Dérogations propres au projet : `tech/risk-matrix.md` [#project-overrides-techrisk-matrixmd]
+
+Ce fichier facultatif peut comporter jusqu’à trois sections indépendantes, dont aucune n’implique la présence des autres (les dérogations relatives à la résolution des dimensions sont rédigées à la main, voir ci-dessous) :
+
+- **Projection des étiquettes** (étiquettes actives, généralement la première section dont se dote un projet, puisque `classify` la propose).
+- Un **tableau de criticité** (service/domaine → élevée/moyenne/faible).
+- Des **dérogations**, des ajustements de seuils, des dérogations facultatives par niveau pour le nombre de relecteurs ou le SLA (par exemple `tier.red.reviewers: 2`), ainsi que des dérogations relatives à la résolution des dimensions qui modifient la manière de déterminer la valeur d’une dimension plutôt que son seuil (actuellement, si `business-impact.trivial-diff: green` est déclaré, un diff objectivement trivial donne un impact métier vert, quel que soit le sous-domaine touché. En l’absence de cette déclaration, la valeur de cette dimension est déterminée comme d’habitude à partir de la classe du sous-domaine).
+
+Le tableau de criticité, les ajustements de seuils et les dérogations relatives aux relecteurs et aux SLA sont proposés lors de la phase 3.6 de `bootstrap`. Cette phase propose les lignes de criticité à partir de votre modèle de domaine et n’écrit que ce que vous confirmez. La rédaction manuelle reste tout aussi valable.
+
+Les dérogations relatives à la résolution des dimensions sont actuellement **rédigées à la main**. La phase 3.6 ne pose aucune question à leur sujet et ne propose qu’une seule fois de configurer `## Overrides`. Répondre aux autres questions ne vous amènera donc pas à celle-ci.
+
+La clé de chaque ligne de criticité correspond à l’unité déployable à laquelle le diff est rattaché, à savoir celle dont relèvent les fichiers touchés (paquet de l’espace de travail, application ou périmètre défini par un chemin de premier niveau). Une modification qui en touche plusieurs prend la criticité **la plus élevée** parmi celles-ci. Par prudence, toute unité déployable absente du tableau est considérée comme ayant une criticité élevée.
+
+Lors de l’affinage, avant qu’un diff n’existe, la même clé est déduite du périmètre déclaré de la story. Si la story ne mentionne aucune unité déployable, la valeur par défaut prévue en l’absence du fichier s’applique. Si le fichier est entièrement absent, toutes les valeurs par défaut de la KB s’appliquent et aucune étiquette n’est émise. Cela ne provoque aucun échec.
+
+Consultez le schéma complet dans [`quality-model.md`, §5–§6](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/quality-assurance/quality-model.md#6-techrisk-matrixmd--adoption-delta) et un exemple renseigné dans [`risk-matrix-example.md`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/assets/risk-matrix-example.md).
+
+## Voir aussi [#related]
+
+- [Contrôles qualité et configuration](/docs/reference/quality-gates-configuration) : le catalogue commun de tous les paramètres à activer au choix (projection des étiquettes, dérogations de criticité, définition des niveaux, couverture) et des fonctionnalités toujours actives
+- [Catalogue des recommandations](/docs/reference/guidelines-catalog) : la place du modèle de qualité parmi les 9 autres catégories de recommandations
+- [Personnaliser la base de connaissances pour votre équipe](/docs/guides/customize-for-your-team) : comment redéfinir les recommandations à l’aide des fichiers d’adoption
+- [Structure de la KB](/docs/reference/kb-structure) : organisation des répertoires, différences entre `knowledge/` et `adoption/`

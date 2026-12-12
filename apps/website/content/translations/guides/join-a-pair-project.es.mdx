@@ -1,0 +1,33 @@
+---
+title: Incorporarse a un proyecto que ya usa pair
+description: Qué hacer el primer día como nuevo integrante de un equipo cuyo repositorio ya contiene .pair/, archivos de adopción y habilidades.
+---
+
+**Objetivo**: empezar a trabajar en un repositorio con pair habilitado sin volver a instalar ni configurar lo que ya está disponible.
+
+## Requisitos previos [#prerequisites]
+
+- Node.js 18 o posterior
+- Un asistente de programación con IA que lea Agent Skills ([herramientas compatibles](/docs/integrations))
+
+## Pasos [#steps]
+
+1. **Descarga el repositorio**
+   - El repositorio incluye `.pair/adoption/`, los archivos de enlace (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`) y, por lo general, `.pair/knowledge/` y `.claude/skills/`. No necesitas instalar nada en el proyecto.
+2. **Instala la CLI si las habilidades del proyecto la invocan**
+   - Con pair-cli, ejecuta `npm install -g @foomakers/pair-cli` (o `pnpm add -g`) y luego `pair-cli --version`. Usa la versión que fijó tu equipo. Si `package.json` incluye `@foomakers/pair-cli`, usa esa versión con `npx pair-cli`.
+3. **Inicia el asistente en el repositorio**
+   - El asistente lee el archivo de enlace de tu herramienta, que apunta a `.pair/`. Pídele que describa la arquitectura y la forma de trabajo del proyecto. La respuesta debería basarse en `.pair/adoption/`.
+4. **Pregunta qué hacer**
+   - En el asistente, ejecuta `/pair-next`. Este comando lee el tablero y sugiere el siguiente paso. Con `/pair-process-implement <id>` puedes empezar a trabajar en una historia en estado Ready.
+
+## Verificación [#verify]
+
+- Una sesión nueva conoce las tecnologías del proyecto y el comando de control de calidad sin que tengas que indicárselos.
+- `/pair-next` propone un paso acorde con el tablero.
+
+## Recursos relacionados [#related]
+
+- [Verificar la configuración](/docs/getting-started/verify) incluye la lista de comprobación completa
+- [Ciclo de vida del proceso](/docs/process-lifecycle) describe el flujo que sigue tu equipo
+- [Actualizar la base de conocimientos](/docs/guides/update-kb) explica qué hacer cuando el equipo adopta una nueva versión de pair

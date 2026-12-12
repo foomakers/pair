@@ -1,0 +1,95 @@
+---
+title: Identidad específica de revisión
+description: Quién escribe los resultados de la revisión en la plataforma de código mediante el token de sesión predeterminado o una identidad específica configurada por el proyecto, y la única fila condicionada por la adopción que permite fusionar una PR ligera sin intervención humana.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+El [flujo de estados de una PR](/docs/concepts/pr-state-flow) determina **cuál** es el estado de una solicitud de incorporación de cambios. Esta página explica **quién actúa**, es decir, qué credencial se usa para escribir el dictamen de revisión, la comprobación `pair-review` y el comentario de auditoría en la plataforma de código.
+
+De forma predeterminada, no se usa ninguna identidad especial. El flujo escribe con el **token de sesión** (de quien lo ejecuta) y la comprobación es un estado de commit. Cuando la cuenta de la sesión revisa una PR ajena, el dictamen se expresa mediante la acción nativa de la plataforma (aprobar o solicitar cambios). Solo cuando la cuenta que ejecuta el flujo creó la PR, la plataforma rechaza la acción y el dictamen se registra como una revisión en forma de comentario que comienza con el token del dictamen. Este comportamiento funciona y es el predeterminado. Nada de lo que sigue es obligatorio para usar pair.
+
+Si el proyecto necesita más opciones, puede configurar una **identidad específica de revisión** mediante la instalación de una aplicación de la plataforma de código o una cuenta de máquina. El flujo pasa a realizar las operaciones de escritura en la plataforma con esa identidad.
+
+## Tres modos y ninguno más [#three-modes-and-no-fourth]
+
+| Modo | Cuándo se aplica | Qué sucede |
+| --- | --- | --- |
+| `session` | sin configuración, **modo predeterminado** | Se mantiene el comportamiento actual: token de sesión, `pair-review` como estado de commit y dictamen nativo, salvo en una PR propia, donde la plataforma lo rechaza y el dictamen se expresa como una revisión en forma de comentario. No es un error ni se informa de una degradación. |
+| `identity` | identidad configurada y utilizable | La identidad realiza las escrituras en la plataforma. Un dictamen que bloquea la fusión se convierte en un **REQUEST_CHANGES nativo**: como el revisor ya no es el autor, la plataforma acepta el evento real. Un dictamen **favorable** solo se convierte en un APPROVE nativo cuando lo autoriza la fila de cambios ligeros descrita más adelante. En los demás casos se publica una revisión en forma de comentario. Una identidad de aplicación publica `pair-review` como una **ejecución de comprobación** en lugar de un estado de commit. Los registros de la propia plataforma permiten atribuir cada acción a la identidad. |
+| `halt` | identidad configurada pero inutilizable, credencial inválida, falta de permisos o estado operativo desconocido | El flujo **se detiene** e indica dónde consultar la guía de configuración de la plataforma. |
+
+<Callout type="warn">
+  **Si la identidad falla, nunca se recurre al usuario de la sesión.** Si un proyecto indica «revisar con esta
+  identidad» y la credencial no funciona, el flujo se detiene para evitar que la revisión se registre sin aviso
+  a nombre de la persona cuyo token estaba cargado. Atribuir una revisión a alguien que no la hizo es peor
+  que dejarla sin hacer. Evitar esas atribuciones incorrectas es precisamente la razón de ser de una
+  identidad específica.
+</Callout>
+
+**En cada ejecución se comprueba si la identidad es utilizable, sin reutilizar el resultado de la configuración inicial.** El estado operativo se comprueba en dos momentos distintos. Antes de *cada* revisión y publicación se ejecutan pruebas de bajo costo que no dejan rastros (si la credencial permite autenticarse, si su ámbito incluye este repositorio y si los permisos necesarios se pueden verificar sin escribir). Las pruebas que deben escribir algo para demostrar que existe un permiso de escritura se ejecutan **una sola vez, durante la configuración**, porque dejan rastros imposibles de eliminar en una PR real. Una sola regla cubre lo que no se puede demostrar mediante lectura durante la ejecución. Si se produce un error de permisos *durante la escritura*, el flujo se detiene e identifica el elemento que falló. Nunca se reintenta con el token de sesión ni se publica una comprobación que dé a entender que se registró una revisión que no llegó a publicarse.
+
+**La identidad no debe ser una cuenta que abra PR.** Las plataformas rechazan las acciones de revisión en las PR propias. Por eso, una identidad que también sea autora no puede emitir el dictamen como revisión nativa. Solo queda la opción del comentario, que impide obtener la aprobación de la fila de cambios ligeros. Esto afecta a una configuración habitual: un pipeline desatendido que ya se ejecuta con una credencial y designa a esa misma cuenta como identidad de revisión. Se aplica a **ambas** modalidades (una aplicación abre PR con el nombre de usuario de su propio bot, igual que un usuario de máquina). Por eso, en cada ejecución se compara la identidad con el autor de la PR y, si coinciden, el flujo se detiene antes de escribir nada. Configura una identidad aparte.
+
+**Si ya hay PR abiertas, resuélvelas antes de activar la identidad.** La comprobación obligatoria `pair-review` tiene dos formas (una identidad de aplicación la publica como ejecución de comprobación y los demás modos como estado de commit). La forma se determina dos veces durante la vida de una PR, al publicarla y al revisarla. Si cambias la configuración entre ambos momentos, un mismo contexto obligatorio acaba con dos registros independientes y el flujo solo volverá a actualizar uno de ellos. Si la plataforma respeta el registro obsoleto, bloqueará la fusión sin que el flujo pueda desbloquearla. Fusiona o cierra las PR abiertas antes de cambiar de modo o sigue el paso de sustitución de la guía de la plataforma. Cada contexto obligatorio debe tener un único emisor.
+
+La resolución se realiza mediante una única proyección incluida en pair e independiente de la plataforma (`review-identity.sh`). Así, la habilidad de publicación y la de revisión siempre coinciden en quién actúa en una misma PR. La modalidad de identidad, los permisos que se deben conceder y la ubicación de la credencial dependen de la plataforma de código y se detallan en su guía de implementación.
+
+## Qué se mantiene igual [#what-it-does-not-change]
+
+La aprobación de una identidad **sigue sin satisfacer el requisito de aprobación humana explícita 🔴**. `pair-explicit-approval` cuenta las aprobaciones de cuentas que cumplen `user.type == "User"` y excluye la identidad de revisión mediante dos cláusulas distintas, porque cada modalidad corresponde a un tipo de cuenta diferente:
+
+| Modalidad de identidad | Tipo de cuenta en la API de revisiones | Qué la excluye |
+| --- | --- | --- |
+| Instalación de aplicación | `"Bot"` | La cláusula de tipo de cuenta. Es automática y no requiere configuración. |
+| Cuenta de **usuario** de máquina | `"User"`: un usuario común | Su **nombre de usuario**. Debes configurarlo como **variable de repositorio** (`REVIEW_IDENTITY_LOGIN`). El trabajo de control lo lee desde allí, así que exportarlo en el shell o en el entorno de CI no activa la cláusula. Hasta que se configure la variable, la aprobación de esa cuenta supera el control 🔴 igual que la de una persona. |
+
+<Callout type="warn">
+  **La API no considera «Bot» a un usuario de máquina.** Solo una aplicación de la plataforma figura como `"Bot"`. Si usas
+  la modalidad de cuenta de bot, la exclusión por nombre de usuario es la única protección. Por eso, el flujo vuelve
+  a leer la variable de repositorio en cada ejecución y considera **inutilizable** una identidad cuyo nombre de usuario
+  no esté configurado allí (o si la variable identifica a otra cuenta). El flujo se detiene para evitar que la revisión
+  se ejecute con el control 🔴 abierto sin aviso.
+</Callout>
+
+La identidad queda excluida del control humano por diseño. Permite emitir un dictamen nativo y auditar las acciones por identidad, pero no firmar en nombre de una persona. Una PR `risk:red` sigue necesitando **la cuenta de otra persona**, igual que antes. Ambos mecanismos coexisten: la identidad firma la revisión ordinaria y una persona firma la del nivel 🔴.
+
+## Aprobación automática ligera (desactivada salvo declaración expresa) [#light-auto-approval-off-unless-you-declare-it]
+
+Una fila opcional se apoya en la identidad. Cuando se cumplen **las cuatro** condiciones siguientes, la identidad envía la revisión favorable y la PR se puede fusionar sin intervención humana:
+
+1. la adopción del proyecto declara la familia `light` en `## Tag Projection`,
+2. la PR lleva la etiqueta `light`,
+3. su nivel es **inferior a 🔴** y
+4. el estado ya es `ready-to-merge` (controles en verde y dictamen favorable).
+
+<Callout>
+  **La adopción determina si se activa el mecanismo. La etiqueta por sí sola no basta.** Aplicar manualmente una etiqueta `light`
+  en un proyecto que no declara una proyección `light` no activa nada. Esto evita el abuso más evidente (etiquetar
+  una PR para conseguir su aprobación) y explica por qué la declaración es una de las cuatro condiciones
+  y no una simple comodidad.
+</Callout>
+
+<Callout type="warn">
+  **Una vez declarada la familia, `light` se convierte en una etiqueta que autoriza la fusión.** La protección anterior
+se mantiene en los proyectos que nunca activaron esta opción. Si un proyecto la activó y exige una revisión favorable para fusionar, nada verifica *quién* aplicó la etiqueta. Cualquier persona que pueda etiquetar PR puede etiquetar la suya y la revisión favorable de la identidad satisface entonces ese requisito sin que intervenga otra persona.
+
+Declarar la familia implica controlar el acceso a la etiqueta. Aplícala mediante la clasificación, restringe y audita su aplicación manual y trátala como un permiso en lugar de una indicación. El nivel 🔴 no se ve afectado porque `light` no tiene efecto en él.
+</Callout>
+
+Conviene dejar claras cuatro propiedades:
+
+- **Sin criterios propios.** Aquí nada calcula qué tan «ligero» es un cambio. La fila lee una etiqueta generada previamente por la clasificación, una declaración de adopción, el nivel y el estado. Nunca examina el cambio.
+- **Es un mecanismo complementario.** La tabla de síntesis de estados permanece intacta y esta fila usa su resultado. Una PR verde o amarilla sigue llegando a `ready-to-merge` de la misma manera y una persona sigue pulsando el botón de fusión, salvo que esta fila haya aportado la aprobación exigida por la plataforma.
+- **Es el único mecanismo que autoriza la revisión favorable de la identidad como aprobación.** Fuera de esta fila, el dictamen favorable de la identidad se publica como una revisión en forma de comentario. Así, la identidad nunca satisface en nombre del proyecto la regla de aprobaciones obligatorias de la plataforma. Sin esta distinción, las cuatro condiciones no controlarían nada, ya que cualquier revisión favorable satisfaría por sí sola la regla de la plataforma.
+- **Prevalece la opción más restrictiva.** `light` no tiene efecto en una PR 🔴 (ni en una PR sin etiqueta, que por seguridad se trata como 🔴).
+
+En cada revisión, la identidad escribe un comentario de auditoría que indica la etiqueta, la declaración, el nivel y el estado, tanto para la aprobación autorizada como para el dictamen favorable que *no* se autorizó como aprobación y para el bloqueo. Así se puede reconstruir el motivo consultando únicamente la PR.
+
+## Temas relacionados [#related]
+
+- [Flujo de estados de una PR](/docs/concepts/pr-state-flow): los estados, las comprobaciones obligatorias y la regla 🔴 que se amplía en esta página
+- [Controles de calidad según las etiquetas](/docs/concepts/tag-driven-gates): de dónde procede la etiqueta `risk:*` que lee el flujo
+- [Modelo de calidad](/docs/reference/quality-model): los requisitos por nivel, incluida la aprobación explícita 🔴
+
+**Siguiente:** [Adopción local por paquete](/docs/concepts/package-local-adoption), reglas junto al código en un monorepo.

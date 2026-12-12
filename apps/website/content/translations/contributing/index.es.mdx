@@ -1,0 +1,58 @@
+---
+title: Cómo contribuir
+description: Cómo contribuir a pair con código, documentación, habilidades e informes de errores.
+---
+
+¡Gracias por tu interés en contribuir a pair! Esta guía reúne todo lo que necesitas para empezar a colaborar.
+
+## Formas de contribuir [#ways-to-contribute]
+
+Puedes ayudar a mejorar pair de varias maneras:
+
+- **Código**: corrige errores, añade funciones o mejora las existentes en cualquier parte del monorepositorio.
+- **Documentación**: mejora la documentación, corrige erratas, añade ejemplos o escribe guías.
+- **Habilidades**: crea nuevas habilidades de agente que amplíen el flujo de desarrollo asistido por IA.
+- **Base de conocimientos**: añade o mejora directrices, plantillas y archivos de guías prácticas.
+- **Informes de errores**: abre una [incidencia](https://github.com/foomakers/pair/issues) con los pasos para reproducir el error.
+- **Solicitudes de funciones**: propón ideas en [GitHub Discussions](https://github.com/foomakers/pair/discussions).
+
+## Primeros pasos [#getting-started]
+
+<Cards>
+  <Card title="Configuración del entorno de desarrollo" href="/docs/contributing/development-setup">
+    Clona el repositorio, instala las dependencias, ejecuta las pruebas y configura tu entorno local.
+  </Card>
+  <Card title="Arquitectura" href="/docs/contributing/architecture">
+    Conoce la estructura del monorepositorio, los paquetes principales y el flujo de datos.
+  </Card>
+  <Card title="Creación de habilidades" href="/docs/contributing/writing-skills">
+    Crea nuevas habilidades de agente siguiendo el estándar abierto.
+  </Card>
+  <Card title="Redacción de directrices" href="/docs/contributing/writing-guidelines">
+    Añade contenido a la base de conocimientos, incluidas directrices, plantillas y guías prácticas.
+  </Card>
+  <Card title="Proceso de publicación" href="/docs/contributing/release-process">
+    Descubre cómo funcionan la gestión de versiones, los changesets y las publicaciones automatizadas.
+  </Card>
+  <Card title="Cómo añadir un entorno de ejecución o una herramienta de gestión de proyectos" href="/docs/integrations/adding-a-harness">
+    Incorpora un motor para ejecuciones desatendidas o un nuevo sistema de seguimiento mediante la interfaz de adaptadores del entorno anfitrión.
+  </Card>
+</Cards>
+
+Añadir un sistema de seguimiento o un servicio de alojamiento de código también es una forma de contribuir. En [Herramienta personalizada de gestión de proyectos](/docs/pm-tools/custom) se explica cómo escribir el único archivo de adaptador necesario.
+
+## Proceso de las solicitudes de incorporación de cambios [#pull-request-process]
+
+1. **Crea un fork y una rama**: crea una rama de funcionalidad a partir de `main` (por ejemplo, `feature/#123-description`).
+2. **Realiza los cambios**: sigue la guía de [configuración del entorno de desarrollo](/docs/contributing/development-setup).
+3. **Ejecuta el control de calidad**: ejecuta `pnpm quality-gate` antes de enviar los cambios.
+4. **Abre una PR**: incluye una referencia a la incidencia relacionada. Completa la plantilla de la PR.
+5. **Revisión**: un responsable del mantenimiento revisará tu PR. Atiende sus comentarios.
+6. **Fusión**: una vez aprobada, la PR se fusiona con `main` en un único commit.
+
+## Qué se espera [#expectations]
+
+- **Tiempo de respuesta**: procuramos revisar las PR en unos días hábiles. Las PR más grandes pueden tardar más.
+- **Calidad del código**: todas las contribuciones deben superar el control de calidad (análisis estático, pruebas, comprobación de tipos y formato).
+- **Respeto**: trata a todas las personas que colaboran con amabilidad y profesionalismo.
+- **PR pequeñas**: da preferencia a las PR pequeñas y centradas en un objetivo frente a las grandes. Son más fáciles de revisar y fusionar.

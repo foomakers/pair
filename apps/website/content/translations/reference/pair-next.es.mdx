@@ -1,0 +1,81 @@
+---
+title: Argumentos de pair-next
+description: Delimita el alcance del navegador /pair-next con filtros opcionales del backlog.
+---
+
+`/pair-next` es el navegador del proyecto. Lee los archivos de adopción y el estado de la herramienta de gestión de proyectos (PM) y recomienda la habilidad más pertinente para ejecutar a continuación. Consulta [Habilidades](/docs/concepts/skills) para conocer su funcionamiento y [Estados canónicos](/docs/concepts/canonical-states) para saber cómo se determina el macroestado de los elementos del backlog.
+
+De forma predeterminada, `/pair-next` considera todo el backlog. Dos argumentos **opcionales** delimitan lo que puede seleccionar y convierten el navegador en la unidad básica parametrizable de la automatización.
+
+> **Fuente:** `packages/knowledge-hub/dataset/.skills/next/SKILL.md`
+
+## Argumentos [#arguments]
+
+| Argumento  | Valor                                        | Efecto                                                          |
+| ---------- | -------------------------------------------- | -------------------------------------------------------------- |
+| `--root`   | el identificador de una incidencia (épica o historia) | Restringe la selección al subárbol de esa incidencia en la jerarquía de PM. |
+| `--filter` | una sola etiqueta (p. ej., `ui`, `risk:red`) | Restringe la selección a las incidencias que tienen esa etiqueta exacta. |
+
+Si se omiten ambos argumentos, el comportamiento no cambia y el alcance abarca todo el backlog.
+
+Ambos argumentos **presuponen que el proyecto ya está establecido** (archivos de adopción con contenido y un backlog real). En un proyecto recién creado a partir de una plantilla, nunca se pasan `--root` ni `--filter`. En ese caso, `/pair-next` ejecuta su mecanismo de detección de proyectos nuevos y te dirige a `/pair-process-bootstrap`. Delimitar el alcance solo tiene sentido cuando ya existe un backlog.
+
+## `--root <issue-id>`: alcance del subárbol [#--root-issue-id-subtree-scope]
+
+`--root` limita la selección a la incidencia indicada y a todos sus descendientes, que se determinan mediante la **jerarquía de elementos primarios y secundarios de la herramienta de PM** (subincidencias y enlaces a elementos primarios), nunca mediante convenciones de títulos. Nunca se propone nada que esté fuera del subárbol.
+
+- **Épica como raíz** → se trabaja a nivel de épica únicamente con sus elementos secundarios. Si la épica aún no tiene historias de usuario como elementos secundarios, se selecciona `/pair-process-plan-stories` (la acción de «planificar sus elementos secundarios»). En caso contrario, se refinan o desarrollan esas historias.
+- **Historia como raíz** → la propia historia es la unidad de trabajo y una candidata de pleno derecho. Para una historia en estado Draft se selecciona `/pair-process-refine-story` y para una en estado Ready, `/pair-process-implement` (o `/pair-process-plan-tasks`). El alcance de su subárbol nunca se extiende más allá de la historia.
+
+```bash
+/pair-next --root 204     # epic #204 and its stories; no stories yet → /pair-process-plan-stories
+/pair-next --root 249     # story #249 itself → /pair-process-refine-story (Draft) or /pair-process-implement (Ready)
+```
+
+## `--filter <tag>`: coincidencia genérica de etiquetas [#--filter-tag-generic-tag-match]
+
+`--filter` conserva únicamente las incidencias que tienen la etiqueta indicada. Acepta **una sola cadena de texto como etiqueta**, no una expresión booleana. No existe una sintaxis AND/OR/NOT. El argumento completo se compara literalmente con las etiquetas de cada incidencia. La etiqueta se interpreta **de forma genérica**. `/pair-next` no atribuye significado alguno a ningún valor de etiqueta.
+
+Para comparar `risk:red` se utiliza exactamente el mismo predicado de igualdad de cadenas que para `team:ui`. El navegador no contiene lógica de clasificación, asignación de niveles ni evaluación de gravedad.
+
+Una etiqueta que parece incluir un espacio de nombres, como `tag:ui`, **tampoco** tiene semántica de espacio de nombres. La cadena completa (incluidos los dos puntos) constituye una sola etiqueta opaca que se compara en su totalidad. Por tanto, el filtro original `--filter tag:ui` de una historia selecciona las incidencias etiquetadas literalmente con `tag:ui`, del mismo modo que `ui` selecciona las incidencias etiquetadas con `ui`. Un filtro es una simple consulta de etiquetas en la herramienta de PM.
+
+```bash
+/pair-next --filter ui                    # only issues carrying the literal label "ui"
+/pair-next --root 204 --filter risk:red   # subtree of #204, intersected with risk:red
+```
+
+Al combinar ambos argumentos, se aplica la **intersección**: `subtree ∩ matching tags`.
+
+## Estado de control: primero el macroestado, después la Definition of Ready y nunca los títulos [#control-state-macrostate-first-definition-of-ready-second-never-titles]
+
+Todas las decisiones de `/pair-next` se basan en un único procedimiento de **resolución del estado de control**. Sus únicas entradas son el valor literal del estado del elemento en el tablero, el cuerpo del elemento y la sección opcional `## State Mapping` de `way-of-working.md`.
+
+| Situación | Resolución |
+| --- | --- |
+| **Tablero con asignación de estados** | Se busca el valor literal en la [asignación de estados](/docs/concepts/canonical-states) (sin distinguir entre mayúsculas y minúsculas) y se toma la decisión sobre el elemento según su **macroestado**. Los nombres de los estados del tablero nunca aparecen en la lógica de decisión. |
+| **Ningún estado indica que el elemento está listo** (p. ej., `Todo` / `In Progress` / `Done`) | La asignación de estados no proporciona un estado `Ready`, por lo que se determina si el elemento está listo a partir del **cuerpo**, mediante la [Definition of Ready](/docs/concepts/definition-of-ready-and-done) canónica: criterios de aceptación (AC), estimación y dependencias, o el desglose de tareas incluido en el cuerpo que cubre esos aspectos. Si el elemento no cumple los requisitos, permanece en `Draft` y **se enumeran por nombre los criterios incumplidos**. |
+| **Estado del tablero sin asignación** | Se informa de que está **fuera del proceso** («se permiten estados sin asignación»). Nunca se considera un error ni se propone el elemento. |
+| **Ausencia total de `## State Mapping`** | Se presuponen los nombres de los macroestados canónicos. Un `Draft` canónico permanece en `Draft`. |
+| **Señales contradictorias** (el estado indica `Ready`, pero no se cumple la Definition of Ready) | El elemento **se marca** y se enumeran los criterios incumplidos. Prevalece el estado asignado. Se emite una advertencia, nunca se bloquea el elemento. |
+
+**Los títulos nunca sirven como señal de control.** Que el título de un elemento en estado `Ready` diga «Draft» o que el de un elemento abierto diga «Done» no cambia nada. La decisión depende del estado y del cuerpo. El título se lee con un único propósito: comprobar, como exige la Definition of Ready, que no sea un marcador de posición de la plantilla.
+
+```text
+OUT-OF-PROCESS: #<id> - board state "<literal>" is unmapped (not an error; ignored for pair semantics)
+CONFLICT: #<id> - state says Ready, DoR fails: <failing criterion>, <failing criterion>
+```
+
+La habilidad pair-next instalada ejecuta `control-state.mjs` con la configuración de adopción del proyecto que la utiliza. `pair-cli run --card` carga ese ejecutable mediante `card-readiness.ts`. Su paquete también incluye el mismo código fuente para los proyectos que no tienen instalada la habilidad. Ambas vías devuelven estados canónicos y advertencias identificadas por nombre mediante el mismo mecanismo de resolución.
+
+## Reevaluación: la selección nunca se almacena en caché [#re-evaluation-selection-is-never-cached]
+
+El alcance **no conserva estado entre pasos**. Cada ejecución (y cada paso de una ejecución de varios pasos) vuelve a consultar la herramienta de PM y a aplicar `--root` y `--filter` al estado **actual** del tablero. Si las etiquetas de una incidencia cambian entre pasos (por ejemplo, si una revisión eleva el riesgo de `risk:yellow` a `risk:red`), la selección del paso siguiente refleja el cambio de inmediato. `/pair-next` nunca reutiliza una selección calculada en un paso anterior.
+
+## Casos límite [#edge-cases]
+
+| Situación                         | Comportamiento                                                            |
+| --------------------------------- | ------------------------------------------------------------------- |
+| No se encuentra el identificador de `--root` | DETENER la ejecución con un mensaje claro (`root <id> not found`) y no proponer ninguna acción. |
+| `--root` corresponde a una incidencia en estado Done | Informar de que la raíz ya está en estado Done y salir sin proponer trabajo. |
+| El filtro (o el subárbol) no devuelve coincidencias | Informar de `no matching issues` y salir con normalidad. Un resultado vacío no es un error. |

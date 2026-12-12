@@ -1,0 +1,108 @@
+---
+title: États canoniques et correspondance des états
+description: Comment les compétences de pair déterminent l’état des éléments de travail quel que soit le vocabulaire du tableau, sans coder en dur les noms propres à chaque tableau.
+---
+
+Pour déterminer l’état des éléments de travail, les compétences de pair s’appuient sur **5 macroétats canoniques**, jamais sur des libellés propres à un tableau comme « Todo » ou « In Review ». Chaque tableau (GitHub Projects, Jira, Linear ou simple Kanban à 3 colonnes) associe ses noms de colonnes à ces 5 macroétats. Les compétences fonctionnent donc de la même façon quels que soient les noms de vos colonnes.
+
+## Les 5 macroétats [#the-5-macrostates]
+
+```text
+Draft → Ready → In Progress → Review → Done
+```
+
+| Macroétat | Signification |
+| --------------- | ---------------------------------------------------------------- |
+| **Draft** | Brouillon à affiner, critères d’acceptation ou analyse technique manquants |
+| **Ready** | Conforme à la Definition of Ready, peut intégrer un sprint ou les travaux en cours (WIP) |
+| **In Progress** | Mise en œuvre en cours |
+| **Review** | Mise en œuvre terminée, en attente de revue de code ou d’approbation de la PR |
+| **Done** | Élément livré et accepté |
+
+Le workflow `refinement` fourni fait passer une carte de Draft à Ready après la planification des tâches. Exécuté seul, `/pair-process-refine-story` peut lui-même attribuer l’état Ready. Pendant la livraison, la mise en œuvre fait passer la carte à In Progress, la pull request passe par Review et l’étape de fusion clôt la carte à l’état Done.
+
+## Aucune configuration par défaut [#zero-configuration-by-default]
+
+Si votre tableau utilise déjà ces 5 noms, vous n’avez rien à configurer. Les compétences déterminent l’état en comparant directement le nom de la colonne aux noms canoniques.
+
+Si votre tableau utilise d’autres noms, ce qui est fréquent et vaut même pour la configuration GitHub Projects recommandée par pair (`Todo`, `Refined`, `In Progress`, `Review`, `Done`), ajoutez une section `## State Mapping` à `way-of-working.md` :
+
+```markdown
+## State Mapping
+
+| Board State | Macrostate  |
+| ------------ | ----------- |
+| Todo         | Draft       |
+| Refined      | Ready       |
+| In Progress  | In Progress |
+| Review       | Review      |
+| Done         | Done        |
+```
+
+La correspondance est de type **n-m** : plusieurs états du tableau peuvent correspondre au même macroétat (par exemple, `Icebox` et `Backlog` peuvent tous deux correspondre à `Draft`), mais un état du tableau ne correspond jamais à plusieurs macroétats. Les états sans entrée sont simplement ignorés, sans erreur.
+
+## Les tableaux minimalistes fonctionnent aussi [#minimal-boards-work-too]
+
+Un tableau à 3 colonnes (`Todo`, `In Progress`, `Done`) ne comporte aucune colonne dédiée aux éléments « affinés mais pas encore commencés ». pair n’en exige pas. Le mécanisme de secours qui évalue si une carte est prête se déclenche lorsque la correspondance ne prévoit **dans sa structure** aucune cible `Ready` : aucun état du tableau n’est associé à `Ready` dans toute la table. Une simple ambiguïté sur un élément particulier ne suffit pas à le déclencher, car un état présent dans la table donne toujours un résultat déterministe. Dans ce cas de figure, les compétences examinent le contenu de l’élément plutôt que le nom de la colonne. L’élément comporte-t-il des critères d’acceptation ? Une analyse technique ? Si oui, elles le considèrent comme `Ready`.
+
+## Adaptation à votre tableau [#customizing-for-your-board]
+
+Prenons un cas réel de correspondance n-m. Le backlog d’une équipe comporte deux colonnes `Icebox` et `Backlog` (toutes deux avant l’affinage), une seule colonne `Ready for Dev` et aucune colonne `Review` distincte (les PR sont fusionnées directement depuis `In Progress`).
+
+```markdown
+## State Mapping
+
+| Board State   | Macrostate  |
+| -------------- | ----------- |
+| Icebox         | Draft       |
+| Backlog        | Draft       |
+| Ready for Dev  | Ready       |
+| In Progress    | In Progress |
+| Done           | Done        |
+```
+
+Quelques remarques sur cet exemple :
+
+- **Icebox et Backlog correspondent tous deux à Draft** : c’est la règle n-m en pratique. Plusieurs états du tableau correspondent à un seul macroétat, jamais l’inverse.
+- **Aucun état du tableau ne correspond à Review** : c’est tout à fait valable, car chaque macroétat n’a pas besoin d’une colonne associée. Une compétence qui doit *écrire* Review s’arrête et signale la correspondance manquante (elle ne devine jamais). Une compétence qui se contente de *lire* l’état ne détermine simplement jamais qu’un élément est à l’état Review, ce qui reflète la pratique de l’équipe qui fusionne directement depuis `In Progress`.
+- **À l’écriture, la première colonne indiquée l’emporte** : si plusieurs colonnes correspondent au macroétat cible, la compétence qui écrit ce macroétat utilise la première colonne correspondante de la table.
+
+Pour définir vos propres correspondances, répertoriez tous les états du tableau, associez chacun à l’unique macroétat qu’il représente et excluez entièrement de la table les états qui sortent réellement du cycle de vie de pair (par exemple `Won't Do` et `Duplicate`). Les états sans correspondance sont ignorés, sans erreur.
+
+## Utilisation par les compétences [#how-skills-use-it]
+
+- **Lecture de l’état** : la compétence recherche l’état de l’élément sur le tableau dans la table de correspondance. Valeur trouvée → utiliser le macroétat associé. Valeur introuvable parce que la section est absente ou ne contient aucune entrée correspondante → comparer directement au nom canonique. État toujours indéterminé → l’élément est exclu des traitements fondés sur l’état, sans erreur.
+- **Écriture de l’état** : la compétence détermine l’état du tableau correspondant au macroétat cible en prenant le premier état indiqué pour ce macroétat dans la table de correspondance. Aucune correspondance nécessaire → écrire directement le nom canonique. Aucun état du tableau ne correspond au macroétat cible → la compétence s’arrête et signale la lacune au lieu de deviner.
+
+Grâce à cette règle de résolution, `/pair-capability-write-issue` et `/pair-next` (et, progressivement, le reste du catalogue de compétences) ne contiennent aucun nom d’état de tableau codé en dur.
+
+## Le tableau suit la pull request [#the-board-follows-the-pull-request]
+
+L’état de la carte se déduit des pull requests qui y font référence, à l’aide de la même section `## State Mapping` :
+
+| État de la PR liée | État du ticket | Résultat de la synchronisation du tableau |
+| --- | --- | --- |
+| fusionnée | ouvert ou fermé | `Done`. Clore le ticket comme terminé, cocher les cases de la Definition of Done et synchroniser l’epic parente. |
+| ouverte | ouvert | `Review` |
+| fermée sans fusion | ouvert | Clore sans marquer comme terminé. Écrire `Not planned` si cet état a été adopté. |
+| ouverte ou fermée sans fusion | fermé | Écrire `Not planned` si cet état a été adopté. |
+| aucune | fermé comme terminé | `Done` |
+| aucune | fermé pour une autre raison | Écrire `Not planned` si cet état a été adopté. |
+| aucune | ouvert | Si le statut manque sur le tableau, l’initialiser à `Draft`. Conserver tout statut existant. |
+
+- **Toutes les PR liées comptent**, y compris celles qui n’ont pas déclenché la synchronisation. Une PR remplacée et fermée sans fusion ne détermine jamais l’état tant qu’une autre PR liée est ouverte ou fusionnée.
+- **L’absence de l’état `Review` est ignorée sans erreur.** L’écriture dans une colonne `Not planned` du tableau n’a lieu que si `way-of-working.md` en désigne une avec `` `not-planned-state`: `<column>` ``.
+- **Un état sans correspondance ou illisible est signalé comme une lacune**, jamais deviné.
+- **Déclenchement sur GitHub** : le workflow `pair-board-sync` fourni s’exécute à l’ouverture, à la réouverture, au passage en revue (ready-for-review) et à la fermeture d’une PR, ainsi qu’à la création de tickets de type story. Il n’agit que sur les PR du même dépôt dont l’expéditeur dispose de l’autorisation `write`, `maintain` ou `admin` et dont les liens (mot-clé de fermeture, branche `#N` ou ligne `Refs:` unique) désignent exactement une carte. Des liens ambigus ou absents n’entraînent aucun changement.
+- **Correction des écarts** : `board-audit.mjs` (dans `pair-capability-workflow`) signale les cartes dont l’état sur le tableau ne concorde pas avec celui de leurs PR. `--apply` corrige ces écarts. Un lien de PR ambigu est signalé sans donner lieu à une écriture.
+
+`/pair-capability-publish-pr` effectue lui-même cette transition à l’ouverture de la PR. La carte passe donc à `Review` sans attendre le workflow. Effets selon l’outil : [GitHub Projects](/docs/pm-tools/github-projects), [Linear](/docs/pm-tools/linear), [Azure DevOps](/docs/pm-tools/azure-devops), [système de fichiers](/docs/pm-tools/filesystem).
+
+## Ressources connexes [#related]
+
+- [Fichiers d’adoption](/docs/concepts/adoption-files) : `way-of-working.md` contient la section `State Mapping`
+- [GitHub Projects](/docs/pm-tools/github-projects) : configuration du tableau de pair et correspondances associées
+- [Migration vers la version 0.5](/docs/migrations/v0.4-to-v0.5) : passage d’un projet existant aux états canoniques
+- Schéma complet, algorithme de résolution et exemples détaillés : `.pair/knowledge/guidelines/collaboration/project-management-tool/canonical-states.md` dans votre base de connaissances installée
+
+**Suite :** [Definition of Ready et Definition of Done](/docs/concepts/definition-of-ready-and-done), les conditions pour qu’une carte soit Ready.

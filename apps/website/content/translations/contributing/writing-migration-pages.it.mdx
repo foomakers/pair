@@ -1,0 +1,81 @@
+---
+title: Scrivere pagine di migrazione
+description: Come scrivere una nuova pagina di migrazione per pair seguendo lo schema Modifiche / Prompt / Verifica, con una pagina per ogni passaggio di versione.
+---
+
+Ogni versione di pair che modifica la struttura di `.pair/adoption/` o `.pair/knowledge/` include una pagina di migrazione in [Migrazioni](/docs/migrations). È l’*unico* posto in cui si trova la logica di migrazione. Nessuna skill di pair la contiene (puoi verificarlo con grep cercando la logica di migrazione in `packages/knowledge-hub/dataset/.skills` senza ottenere risultati).
+
+## Quando scrivere una pagina [#when-to-write-one]
+
+- **Modifica strutturale incompatibile** → pagina obbligatoria. Inseriscila nella checklist di rilascio. Nessuna modifica incompatibile alla struttura di adozione o della KB può essere pubblicata senza una pagina.
+- **Nessuna modifica strutturale** → nessuna pagina. L’[indice delle migrazioni](/docs/migrations) ometterà quella versione. L’assenza di una pagina significa «nulla da migrare».
+
+## Struttura della pagina – Modifiche / Prompt / Verifica [#page-structure-changed--prompt--verify]
+
+Ogni pagina di migrazione contiene esattamente tre sezioni, in quest’ordine:
+
+| Sezione | Scopo |
+| --- | --- |
+| **Modifiche** | Descrivi in termini semplici le modifiche strutturali, come nuovi file o directory, sezioni rinominate e nuovi campi facoltativi per l’adozione. Qui non va inserito il testo del prompt. |
+| **Prompt** | Un unico blocco da copiare e incollare che qualsiasi agente IA di programmazione possa eseguire senza modifiche. Deve essere indipendente dall’agente, idempotente e limitato a `.pair/adoption/` e `.pair/working/` nel progetto che *usa* pair. |
+| **Verifica** | Una checklist che il lettore (o lo stesso agente) completa dopo aver eseguito il prompt. Includi una verifica dell’idempotenza. Una nuova esecuzione non dovrebbe apportare altre modifiche. |
+
+### Requisiti del prompt [#prompt-requirements]
+
+- **Pronto da copiare e incollare.** Usa un unico blocco di codice delimitato, senza segnaposto che il lettore debba compilare alla cieca. Se un valore dipende dal progetto, spiega all’agente come ricavarlo senza chiedere all’utente di modificare prima il prompt.
+- **Indipendente dall’agente.** Evita comandi slash o invocazioni di skill specifici di pair. Scrivi istruzioni semplici che qualsiasi agente di programmazione possa seguire leggendo e scrivendo file.
+- **Idempotente.** Indica esplicitamente nel prompt che prima di ogni passaggio occorre verificare se sia già stato completato. Deve essere sicuro ripetere l’esecuzione.
+- **Ambito limitato.** Intervieni solo sui file di adozione e della KB nel progetto che usa pair (`.pair/adoption/`, `.pair/working/`). Non modificare mai `.pair/knowledge/` (gestita a monte e comunque sovrascritta da `pair-cli update`), i file delle skill o il codice applicativo.
+- **Ripresa senza duplicazioni.** Se un’esecuzione precedente si è interrotta o ha applicato solo alcune modifiche, il prompt rileva lo stato parziale e completa il lavoro senza ricominciare né scrivere due volte gli stessi dati.
+
+## Modello [#template]
+
+Copia questa struttura per creare una nuova pagina:
+
+````mdx
+---
+title: "vX.Y → vA.B: <one-line summary of what changed>"
+description: Migration prompt for <what changed>.
+---
+
+Structural background: [<link to the epic/issue driving the change>](...)
+
+## Changed
+
+### <Change 1 title>
+
+<What changed, why, before/after if it helps.>
+
+## Prompt
+
+Copy-paste this into any AI coding agent with write access to your project. It
+only touches `.pair/adoption/` and `.pair/working/` - never `.pair/knowledge/`,
+skill files, or application code. Safe to re-run.
+
+```text
+<Numbered, idempotent, agent-agnostic instructions.>
+```
+
+## Verify
+
+- [ ] <Checklist item per change>
+- [ ] Re-running the prompt makes no further changes
+
+## Related
+
+- [Migrations index](/docs/migrations)
+````
+
+## Checklist di pubblicazione [#publishing-checklist]
+
+1. Aggiungi la pagina in `apps/website/content/docs/migrations/<vX.Y-to-vA.B>.mdx`.
+2. Aggiungi il nome del file all’array `pages` in `apps/website/content/docs/migrations/meta.json`, rispettando l’ordine delle versioni.
+3. Aggiorna la sezione «Pagine di migrazione pubblicate» in `apps/website/content/docs/migrations/index.mdx`. Se è la prima pagina pubblicata, sostituisci la nota «Nessuna pagina ancora pubblicata» con una tabella `Version jump | What changed` e aggiungi la tua riga. Se la tabella esiste già, aggiungi la riga alla tabella.
+4. Prima di pubblicare, esegui il prompt dall’inizio alla fine su un progetto di prova con la struttura precedente (due volte per confermare l’idempotenza).
+5. Verifica con grep che nessuna skill contenga logica di migrazione. Cerca la logica specifica della migrazione in `packages/knowledge-hub/dataset/.skills`. La ricerca non dovrebbe restituire risultati.
+
+## Risorse correlate [#related]
+
+- [Indice delle migrazioni](/docs/migrations)
+- [Guida di riferimento alla struttura della KB](/docs/reference/kb-structure)
+- [Scrivere skill](/docs/contributing/writing-skills), la guida equivalente per le skill

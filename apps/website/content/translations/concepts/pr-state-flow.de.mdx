@@ -1,0 +1,119 @@
+---
+title: PR-Statusablauf (Gate ≠ Review)
+description: Wie pair aus automatischen Prüfungen, einer fachlichen Bewertung und der Risikostufe einen PR-Status ableitet und den Merge durch verpflichtende Prüfungen beim Code-Host verbindlich sperrt.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout'
+
+Ein Pull Request hat in pair genau **drei** mögliche Status. Niemand trägt sie von Hand ein. Der Status ergibt sich aus dem **Zusammenspiel** der bereits am Pull Request vorliegenden Signale – dem Ergebnis des CI-Gates, dem Review-Urteil, der Stufe `risk:*` und der Frage, ob ein Mensch ausdrücklich zugestimmt hat.
+
+```text
+to-be-reviewed → ready-to-merge
+               ↘ not-approved
+```
+
+| PR-Status | Bedeutung | Merge möglich |
+| --- | --- | --- |
+| **to-be-reviewed** | Gates noch nicht grün, Review noch nicht eingereicht (oder abgestürzt) oder 🔴 PR wartet noch auf ausdrückliche menschliche Freigabe | Nein |
+| **ready-to-merge** | Gates grün, Review positiv und (bei 🔴) menschliche Freigabe für den aktuellen Head vorhanden | Ja. Ein Mensch führt den Merge durch, außer der Workflow definiert einen Freigabe- und Merge-Schritt. Dieser prüft die Signale unmittelbar vorher erneut und führt den Merge nach denselben Kriterien ohne Abstriche aus. |
+| **not-approved** | Im Review wurden Änderungen angefordert. Die Befunde gehen zurück an die Person, die den PR erstellt hat. | Nein |
+
+## Zwei klar getrennte Prüfinstanzen [#two-enforcers-that-never-blur]
+
+| Prüfinstanz | Funktionsweise | Ermessensspielraum |
+| --- | --- | --- |
+| **Gate** – CI-Prüfungen | Deterministisches Ergebnis, bestanden oder fehlgeschlagen | **Keinerlei Ermessensentscheidung** |
+| **Review** – der Prozess-Skill `review` | Urteil über die Änderung | **Keinerlei mechanische Prüfungen** – der Skill liest die Gate-Ergebnisse und führt die Prüfungen nie erneut aus |
+
+**Das Gate kommt zuerst.** Solange eine mechanische Prüfung rot ist, kann das Review weiterhin Befunde melden, aber den Merge nicht freigeben. Ein rotes Gate führt unabhängig vom Urteil nie zu `ready-to-merge`. Das Gate beantwortet die Frage „Lässt sich der Code bauen und besteht er die Prüfungen?“, das Review die Frage „Sollte es diese Änderung geben?“.
+
+## Das Review ist eine verbindliche Prüfung [#the-review-is-a-required-check-not-a-convention]
+
+Beim Erstellen des PR registriert `publish-pr` die Prüfung **`pair-review`** als ausstehend. Auf GitHub ist das ein *Commit-Status*, den ein gewöhnliches Agenten-Token schreiben kann (die Checks API ist GitHub Apps vorbehalten). Der Branch-Schutz akzeptiert ihn ebenso als erforderlichen Kontext. Der Skill überträgt das Review einem Subagenten mit frischem Kontext, der nichts aus der Sitzung übernimmt, in der die Änderung entstanden ist. Da `pair-review` auf dem geschützten Branch eine **erforderliche Statusprüfung** ist, ist der Merge von der ersten Sekunde an gesperrt.
+
+- Review mit Freigabe ⇒ Prüfung `success`
+- Änderungen angefordert ⇒ Prüfung `failure`
+- Review nie gestartet, abgestürzt oder Zeitlimit überschritten ⇒ Prüfung bleibt **pending** und sperrt den Merge genauso wie eine fehlgeschlagene Prüfung
+
+Damit lässt sich das Review nicht überspringen und ein abgestürztes Review kann nie unbemerkt einen Merge zulassen.
+
+Eine zweite erforderliche Prüfung, **`pair-explicit-approval`**, setzt die zusätzliche Anforderung der Stufe 🔴 durch. Ein **Mensch, der den PR nicht selbst erstellt hat**, muss den aktuellen Head-Commit freigeben (das KI-Review zählt nicht und ein Bot kann diese Freigabe nicht ersetzen). Bei 🟢 und 🟡 ist die Prüfung automatisch bestanden, sodass sie PRs mit geringerem Risiko nie verzögert.
+
+Da es sich um eine *Autorisierungsprüfung* handelt, sind zwei Eigenschaften der Implementierung unverzichtbar. Die Jobvorlage in der Anleitung für den Host enthält beide.
+
+- **Die Prüfung verwendet den Code des Zielbranches**, nie den des Pull Requests selbst. Sonst könnte ein PR die Prüfung umschreiben, die ihn autorisiert, und sich selbst die 🔴-Freigabe erteilen.
+- **Das Urteil ist an den Head-Commit des PR gebunden**, und zwar bei jeder Neubewertung, auch bei der durch die Freigabe selbst ausgelösten. Ein anderswo gespeichertes Urteil würde einen 🔴 PR auch *nach* der menschlichen Freigabe gesperrt lassen.
+- **Die Quelle des Status ist festgelegt und veröffentlicht zuerst „pending“**. Alle mit Push-Zugriff können einen Statuskontext schreiben. Daher legt der geschützte Branch fest, *wer* ihn erfüllen darf (`checks[].app_id`). Der Job markiert den Kontext vor der Auswertung als ausstehend, damit ein abgebrochener Lauf kein veraltetes `success` aus einer niedrigeren Stufe hinterlassen kann.
+
+<Callout type="info">
+  **Die beiden Prüfungen sind bewusst unterschiedlich streng.** `pair-explicit-approval` prüft die *Autorisierung*.
+  `pair-review` schützt vor *Versehen*. Der prüfende Agent veröffentlicht den Status mit seinen eigenen
+  Zugangsdaten, sodass alle mit Push-Zugriff ihn setzen könnten. Die Prüfung garantiert, dass ein nie gestartetes
+  oder abgestürztes Review den Merge gesperrt lässt. Sie garantiert keine unabhängige Freigabe.
+  Die Identität zu überprüfen ist Aufgabe der anderen Prüfung.
+</Callout>
+
+Der Subagent mit frischem Kontext erhält für das Review einen klar begrenzten Auftrag. Er soll das Urteil und die Prüfergebnisse liefern und **niemals mergen**. Der Merge bleibt auf jeder Stufe einem Menschen vorbehalten.
+
+<Callout type="warn">
+  **Ein 🔴-Merge erfordert ein zweites menschliches Konto oder das Token für alleinige Maintainer.** GitHub lehnt die
+Freigabe durch die Person ab, die den PR erstellt hat. In einem Repository mit nur einem Maintainer kann daher kein 🔴 PR `pair-explicit-approval` *über den Review-Weg* erfüllen.
+
+Alternativ gibt es ein Freigabe-Token. Der Maintainer postet `/approve <head-sha>` im PR. Der Job akzeptiert es erst, nachdem er das handelnde Konto serverseitig ermittelt hat (ein menschliches Konto, keine App, dessen *Repository-Berechtigung* er über die Collaborators API als `admin`/`maintain`/`write` abfragt) und das Token an den aktuellen Head gebunden hat. Ein Force-Push macht es damit ungültig.
+
+`author_association` dient nur als Vorfilter. `MEMBER` bedeutet „Mitglied der Organisation, der das Repository gehört“ und sagt nichts über den Push-Zugriff hier aus. Bei 🟡 gibt es diese Einschränkung nicht. Das Review von pair selbst *ist* die vom Qualitätsmodell geforderte Freigabe durch einen Reviewer.
+</Callout>
+
+<Callout type="warn">
+  **Das Token muss ausdrücklich aktiviert werden und ist kein einfacher Weg zur Selbstfreigabe.** Setze die Repository-Variable
+`PAIR_SOLO_APPROVAL_TOKEN` nur dort auf `true` (Groß- und Kleinschreibung spielen beim Vergleich keine Rolle), wo tatsächlich kein zweiter Mensch für das Repository verfügbar ist. Erst diese Angabe lässt das eigene Token des PR-Autors zählen.
+
+Lässt du die Variable ungesetzt (die Standardeinstellung und für jedes Repository mit mehreren Personen die richtige Wahl), gilt für das Token derselbe Ausschluss wie beim Review. Wer einen 🔴 PR erstellt hat, kann ihn nie selbst freigeben. Hast du vergessen, die Variable zu setzen, und das Token trotzdem gepostet?
+
+Der veröffentlichte Status nennt den Grund ausdrücklich (`token posted by the PR author; set PAIR_SOLO_APPROVAL_TOKEN=true if this repo has one human`), statt dich aufzufordern, das gerade gepostete Token erneut zu posten.
+</Callout>
+
+<Callout type="info">
+  **Das Token belegt eine ausdrückliche menschliche Bestätigung, aber kein unabhängiges Review.** In einem
+Repository mit nur einem Konto gibt es kein Vier-Augen-Prinzip. So zu tun, als gäbe es das, würde die Stufe 🔴 zur Formalität machen. Das Token sorgt für eine bewusste Entscheidung (eine eigene, ausdrückliche Handlung), Nachvollziehbarkeit (wer, wann, für welche Head-SHA) und den Verfall der Freigabe bei Änderungen.
+
+Es ist **nicht** fälschungssicher, solange der Agent mit den Zugangsdaten des Maintainers arbeitet (für den Host sind beide derselbe Akteur). Das lässt sich erst mit einer eigenen Agentenidentität als **GitHub App oder Bot-Konto** erreichen ([pair#218](https://github.com/foomakers/pair/issues/218)). Ein maschinell genutztes *Benutzerkonto* mit PAT erscheint der Prüflogik als Mensch und bringt daher keinen Schutzgewinn.
+
+Steht ein zweiter Mensch zur Verfügung, bleibt das Review der bevorzugte Weg. Die Anforderung der Stufe bleibt unverändert. Das Token bietet eine weitere Möglichkeit, sie ohne Abstriche zu erfüllen ([pair#398](https://github.com/foomakers/pair/issues/398)).
+</Callout>
+
+## Labels zeigen den Status an, Prüfungen entscheiden [#labels-are-a-view-checks-are-the-authority]
+
+Der Ablauf hält am PR genau ein Label `pr-state:*` aktuell, damit Menschen und Automatisierungen schnell filtern können. Dieses Label erlaubt nie einen Merge. Der Branch-Schutz wertet die erforderlichen Prüfungen aus und ignoriert Labels vollständig. Auch ein bearbeitetes oder gefälschtes Label ändert nichts daran, ob ein Merge möglich ist. Widersprechen sich Label und Prüfungen, gelten die Prüfungen und die nächste Auswertung setzt das Label neu.
+
+## Risikostufen, sichere Voreinstellungen und getrennte Klassifizierung [#tiers-fail-safe-and-no-criteria-in-the-flow]
+
+Anzahl der Reviewer, SLA, Umfang der Checkliste und die Regel zur ausdrücklichen Freigabe bei 🔴 stammen zentral aus dem [Qualitätsmodell](/docs/reference/quality-model). Du kannst sie in Adoption überschreiben. Der Ablauf liest ausschließlich das Label `risk:*` des PR. **Er enthält keine Klassifizierungskriterien** (er untersucht weder Diff noch Pfade noch Änderungsumfang). Fehlt die Stufenangabe, ist sie unbekannt oder fehlerhaft formatiert, gilt 🔴. Eine fehlende Klassifizierung verlangt also immer *mehr*, nämlich die umfangreichste Prüfmatrix **und** eine ausdrückliche menschliche Freigabe.
+
+## Änderungen im laufenden Prozess [#things-that-change-mid-flight]
+
+- **Hochstufung während des Reviews** (🟡 → 🔴) – Die Anforderungen werden anhand der neuen Stufe erneut ausgewertet und der Merge wird bis zur menschlichen Freigabe **wieder gesperrt**. Stufen können nur steigen, daher lockert eine Neubewertung nie die Anforderungen.
+- **Force-Push nach der Freigabe** – Prüfungen und Reviews gelten pro Head-Commit. Für den neuen Head fehlt daher die Review-Prüfung und der Merge ist gesperrt. Der erneute Lauf **muss ausgelöst werden**. Starte das Review erneut (oder füge einen `synchronize`-Job hinzu, der die ausstehende Prüfung neu registriert). Im Zweifel bleibt der Merge gesperrt, sodass in der Zwischenzeit nichts durchrutscht. Veraltete menschliche Freigaben werden ebenfalls verworfen.
+- **Absturz des Review-Subagenten** – Die ausstehende Prüfung hält den Merge gesperrt und der PR erhält einen Kommentar mit dem Befehl für den erneuten Lauf.
+- **Host ohne API für erforderliche Prüfungen** – Im dokumentierten **eingeschränkten Modus** wird der Status weiterhin berechnet und als Label gesetzt. Bis du den Branch-Schutz manuell einrichtest, haben die Vorgaben jedoch nur empfehlenden Charakter. `setup-gates` weist auf diese Lücke hin, statt eine verbindliche Durchsetzung vorzutäuschen.
+
+## Was der PR für Reviewer enthält [#what-the-pr-carries-for-the-reviewer]
+
+`/pair-capability-publish-pr` erstellt die Beschreibung anhand der PR-Vorlage. Neben der Zusammenfassung helfen drei optionale Bestandteile beim Review. Sie erscheinen jeweils nur, wenn sie zutreffen.
+
+- **Link zum geplanten Ablauf.** Enthält die Story einen Abschnitt `## Planned Flow` (ein eingeklapptes Diagramm einer Entscheidung, die das Ergebnis eines Akzeptanzkriteriums verändert, siehe [Refinement](/docs/tutorials/refinement#4-check-the-planned-flow)), verlinkt der PR darauf. Auf GitHub führt der Link zum Abschnittsanker. Ist der Plan oder der Link nicht verfügbar, entfällt der Link. Weicht die Implementierung ab, wird der dokumentierte Plan nie umgeschrieben.
+- **Ablaufübersicht.** Für eine einzelne geänderte Entscheidung, einen Übergang oder eine Übergabe kann der PR einen gekennzeichneten Abschnitt **Ablaufübersicht** enthalten. Darin steht ein eingeklapptes Diagramm **Implementierter Ablauf** mit den SHAs von Base und Head sowie einem auf eine bestimmte Revision festgelegten Quellennachweis für jeden Pfeil. Kanten ohne Beleg im geänderten Quellcode entfallen. Das Veröffentlichungswerkzeug bearbeitet die Beschreibung nie selbst. Beim Erstellen erzeugt es den Abschnitt, beim Aktualisieren zeigt es dir die vorgeschlagene Änderung und du wendest sie an. Wird die Entfernung einer veralteten Übersicht vorgeschlagen, wird auf deren veralteten Stand hingewiesen. Eine ältere Übersicht behält ihre ursprünglichen SHAs.
+- **UI-Screenshots.** Betrifft der Diff die Benutzeroberfläche, enthält der Abschnitt `Screenshots` Vorher- und Nachher-Bilder mit den SHAs der jeweiligen Aufnahmestände. Lässt sich eines der Bilder nicht abrufen, bleibt an seiner Stelle die Markierung `TODO: attach before/after` mit der Begründung stehen. Bei Änderungen ohne UI-Bezug entfällt der Abschnitt `Screenshots`. Eine erneute Veröffentlichung zeigt die Änderung nur als Vorschau. Ein identischer Abschnitt bleibt unberührt.
+
+`/pair-process-review` vergleicht den geplanten Ablauf der Story in einem eigenen Schritt mit der Ablaufübersicht im PR. Die Übersicht zählt nur, wenn ihre Base der Spitze des Zielbranches entspricht und ihr Head der geprüfte Head ist. Jede Verzweigung wird anhand des Diffs für genau diesen Head geprüft. Wo die Belege es zulassen, wird eine Übereinstimmung oder Abweichung festgehalten. Ein fehlender Plan sowie eine fehlende oder veraltete Übersicht werden als Lücke benannt. Ohne Beleg bleibt das Ergebnis offen.
+
+## Verwandte Themen [#related]
+
+- [Risiko als roter Faden](/docs/process-lifecycle#the-risk-driven-thread) – Was die PR-Status in jeder Phase für die Entwicklung bedeuten
+- [Eigene Review-Identität](/docs/concepts/review-identity) – Wer beim Code-Host die Schreibvorgänge des Ablaufs ausführt und welche Tabellenzeile die über Adoption aktivierte automatische Freigabe für leichte Reviews regelt
+- [Tag-gesteuerte Qualitätsprüfungen](/docs/concepts/tag-driven-gates) – Die Gates im Ablauf (der erste Filter)
+- [Kanonische Status](/docs/concepts/canonical-states) – Die Makrostatus der Arbeitselemente, denen ein PR zugeordnet ist (`Review`)
+- [Qualitätsmodell](/docs/reference/quality-model) – Die Anforderungen je Stufe, die dieser Ablauf ausliest
+- [Qualitätsprüfungen und Konfiguration](/docs/reference/quality-gates-configuration) – Was immer aktiv ist und was du ausdrücklich aktivieren musst
+
+**Weiter:** [Review-Identität](/docs/concepts/review-identity) erklärt, wer das Review unterzeichnet.

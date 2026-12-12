@@ -1,0 +1,109 @@
+---
+title: Compétences
+description: Fonctionnement des compétences Agent Skills dans pair, norme ouverte pour les instructions structurées destinées aux assistants IA, catégories de compétences et composition.
+---
+
+Les compétences sont des instructions structurées que les assistants IA découvrent et exécutent. Elles suivent la norme ouverte [Agent Skills](https://agentskills.io), prise en charge par Claude Code, Cursor, VS Code Copilot et OpenAI Codex.
+
+La [base de connaissances](/docs/concepts/knowledge-base) fournit le contexte et les compétences définissent les **actions**. Une compétence indique précisément à l’IA comment accomplir une tâche donnée, de la création d’un PRD à la revue d’une pull request.
+
+## Fonctionnement des compétences [#how-skills-work]
+
+Chaque compétence prend la forme d’un fichier `SKILL.md` qui définit les éléments suivants :
+
+- **Rôle** : objectif et périmètre
+- **Conditions d’utilisation** : critères de déclenchement
+- **Mode d’exécution** : instructions que l’IA suit étape par étape
+- **Composition** : autres compétences appelées pendant l’exécution
+
+Lorsqu’un développeur appelle une compétence (par exemple `/pair-process-implement`), l’IA lit le fichier `SKILL.md` et suit scrupuleusement ses instructions. La compétence fait référence aux fichiers d’adoption, aux directives et aux modèles de la base de connaissances pour garantir une exécution cohérente.
+
+## Catégories de compétences [#skill-categories]
+
+pair regroupe les compétences par famille : compétences de [processus](#process-skills), compétences [fonctionnelles](#capability-skills), compétences de [workflow](#workflow-skills) et une [compétence de plugin](#plugin-skill).
+
+### Compétences de processus [#process-skills]
+
+Les compétences de processus guident l’IA à travers les phases du cycle de vie. Elles suivent une séquence définie et combinent souvent des compétences fonctionnelles :
+
+| Compétence | Objectif |
+|-------|---------|
+| `/pair-process-brainstorm` | Structurer l’exploration initiale pour créer une arborescence de backlog à l’état de brouillon |
+| `/pair-process-specify-prd` | Créer ou mettre à jour un document d’exigences produit |
+| `/pair-process-bootstrap` | Orchestrer la configuration complète du projet |
+| `/pair-process-plan-initiatives` | Créer des initiatives stratégiques classées par priorité |
+| `/pair-process-plan-epics` | Décomposer les initiatives en epics |
+| `/pair-process-plan-stories` | Décomposer les epics en user stories |
+| `/pair-process-refine-story` | Ajouter des critères d’acceptation et une analyse technique |
+| `/pair-process-plan-tasks` | Créer des tâches d’implémentation |
+| `/pair-process-implement` | Implémenter une story tâche par tâche |
+| `/pair-process-review` | Effectuer une revue de code structurée |
+| `/pair-process-fix` | Corriger les problèmes relevés lors de la revue d’une pull request |
+
+### Compétences fonctionnelles [#capability-skills]
+
+Les compétences fonctionnelles effectuent des opérations précises et réutilisables. On peut les appeler indépendamment ou les combiner dans des compétences de processus :
+
+| Compétence | Objectif |
+|-------|---------|
+| `/pair-capability-verify-quality` | Exécuter les contrôles qualité sur la base de code |
+| `/pair-capability-record-decision` | Consigner les décisions d’architecture, les autres décisions techniques ou les décisions métier, ou enregistrer une analyse technique terminée |
+| `/pair-capability-assess-stack` | Évaluer et enregistrer de nouvelles dépendances |
+| `/pair-capability-verify-adoption` | Vérifier la conformité du code aux fichiers d’adoption |
+| `/pair-capability-verify-done` | Vérifier les critères de la Definition of Done |
+| `/pair-capability-write-issue` | Créer ou mettre à jour des tickets dans l’outil de gestion de projet |
+| `/pair-capability-estimate` | Estimer la taille d’une story |
+
+### Compétences de workflow [#workflow-skills]
+
+`/pair-workflow-run <workflow> --card <id>` exécute un [workflow YAML](/docs/process-lifecycle/delivery-workflow) nommé sur une carte dans votre session ou reprend une exécution enregistrée à partir de son identifiant. Les mêmes workflows s’exécutent depuis un shell avec `pair-cli run <workflow>`. `/pair-capability-workflow` crée et explique les workflows.
+
+Pour en savoir plus, consultez le [catalogue des compétences](/docs/reference/skills-catalog#workflow-skills). Pour comprendre l’articulation des couches, consultez [Couches de compétences](/docs/process-lifecycle/skill-layers).
+
+### Compétence de plugin [#plugin-skill]
+
+`/pair-assistant` est l’unique compétence d’amorçage fournie par le plugin facultatif Claude Code. La CLI ne l’installe jamais dans votre projet. C’est cette compétence qui installe et configure pair. Voir [Plugin Claude Code et /pair-assistant](/docs/reference/pair-assistant).
+
+## Composition [#composition]
+
+Les compétences combinent d’autres compétences pour construire des workflows complexes. Par exemple, `/pair-process-implement` combine les compétences suivantes :
+
+- `/pair-capability-verify-quality` : après chaque tâche, pour vérifier les critères de qualité
+- `/pair-capability-record-decision` : lorsqu’une nouvelle décision d’architecture est prise
+- `/pair-capability-assess-stack` : lors de l’ajout d’une dépendance
+- `/pair-capability-verify-adoption` : avant le commit, pour vérifier la conformité
+
+De son côté, `/pair-process-review` combine les compétences suivantes :
+
+- `/pair-capability-verify-quality` : pour effectuer les contrôles qualité sur la PR
+- `/pair-capability-verify-done` : pour vérifier les critères de la Definition of Done
+- `/pair-capability-analyze-debt` : pour analyser et signaler la dette technique
+- `/pair-capability-record-decision` : si une décision doit être consignée
+
+Les familles interagissent entre elles. Les compétences de processus combinent des compétences fonctionnelles, les étapes de workflow exécutent des compétences de processus et `/pair-assistant` délègue les tâches aux compétences du projet.
+
+Cette composition permet de bâtir des processus complexes à partir d’éléments simples et testés. Chaque compétence fonctionnelle se comporte de la même façon, qu’on l’appelle directement ou qu’on l’intègre à une compétence de processus.
+
+## Fournisseurs de fonctionnalités [#capability-providers]
+
+À chaque **point d’extension** atteint (par exemple `review.assess-coupling`), une compétence de processus appelle un fournisseur. Il s’agit par défaut de la compétence fonctionnelle intégrée, ou de toute compétence ou tout adaptateur installé que vous associez à ce point. L’ordre de priorité est le suivant : argument d’appel, table de correspondance nommée des fournisseurs, `.pair/adoption/tech/capability-bindings.json`, fournisseur intégré. pair valide le fournisseur installé avant l’appel et son résultat après l’appel. Ce résultat sert uniquement à éclairer le processus, qui conserve la maîtrise des approbations et des contrôles. Pour la configuration, consultez [Personnaliser la base de connaissances](/docs/guides/customize-for-your-team). Les clés figurent dans les [paramètres d’adoption](/docs/reference/adoption-settings#capability-providers).
+
+## Point d’entrée pour la prochaine action [#the-next-entry-point]
+
+Au début de chaque session, la commande `/pair-next` lit les fichiers d’adoption du projet et l’état de l’outil de gestion de projet pour recommander l’action la plus pertinente. Elle indique quelle compétence appeler selon l’avancement du projet dans son cycle de vie.
+
+## Distribution [#distribution]
+
+Les compétences sont stockées dans `.skills/` au sein de la base de connaissances et distribuées dans les répertoires des outils d’IA :
+
+```text
+.claude/skills/pair-process-implement/SKILL.md    # Claude Code (canonical)
+.github/skills/pair-process-implement/SKILL.md    # GitHub Copilot (symlink)
+.cursor/skills/pair-process-implement/SKILL.md    # Cursor (symlink)
+```
+
+La copie de référence est placée dans `.claude/skills/`. Les destinations secondaires reçoivent des liens symboliques afin que tous les outils d’IA partagent les mêmes définitions de compétences. La convention de nommage aplatit l’arborescence et ajoute un préfixe : `process/implement` devient `pair-process-implement`.
+
+**Répartition des compétences.** `pair-cli install` et `update` écrivent les compétences de processus, les compétences fonctionnelles et les compétences de workflow dans `.claude/skills/`. Le [plugin de la marketplace](/docs/reference/pair-assistant#what-the-plugin-installs) fournit uniquement `/pair-assistant`.
+
+**Suite :** [Fichiers d’adoption](/docs/concepts/adoption-files), les décisions que chaque compétence lit en premier.

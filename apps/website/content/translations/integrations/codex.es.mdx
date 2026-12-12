@@ -1,0 +1,107 @@
+---
+title: Codex
+description: Configura pair con OpenAI Codex, configura AGENTS.md, descubre habilidades y sigue el patrón de puente.
+---
+
+## Requisitos previos [#prerequisites]
+
+- [CLI de OpenAI Codex](https://github.com/openai/codex) instalada y autenticada
+- Un proyecto con pair habilitado (`pair-cli install` completado y directorio `.pair/` existente)
+- Node.js 18+
+
+## Configurar el archivo del agente [#configure-agent-file]
+
+Codex lee `AGENTS.md` en la raíz del repositorio. Es el mismo archivo puente universal que usa Claude Code. pair lo genera durante `pair-cli install`.
+
+### AGENTS.md [#agentsmd]
+
+Codex detecta y lee automáticamente `AGENTS.md` al entrar en un repositorio. El archivo contiene:
+
+- Algoritmo de selección de tareas (qué guía práctica seguir)
+- Comandos esenciales (`pnpm install`, `pnpm test`, `pnpm lint`)
+- Referencias clave a los archivos de adopción y las directrices
+- Reglas rápidas (pruebas, commits y comprobaciones de adopción)
+
+```text
+your-project/
+├── AGENTS.md              ← Codex reads this automatically
+├── .agents/
+│   └── skills/            ← skill symlinks (→ .claude/skills/)
+├── .pair/
+│   ├── knowledge/         ← upstream guidelines (don't edit)
+│   └── adoption/          ← your project decisions
+└── ...
+```
+
+No hace falta ninguna configuración adicional. Codex y Claude Code comparten el mismo punto de entrada. Las habilidades se distribuyen en `.agents/skills/` como enlaces simbólicos al directorio canónico `.claude/skills/`.
+
+### El patrón de puente [#the-bridge-pattern]
+
+`AGENTS.md` apunta a `.pair/`, la única fuente de información autorizada:
+
+```text
+AGENTS.md ──→ .pair/knowledge/   (guidelines)
+          ──→ .pair/adoption/    (your decisions)
+```
+
+## Usar habilidades [#use-skills]
+
+En Codex, las habilidades se invocan mediante comandos que empiezan con una barra, igual que en Claude Code:
+
+```bash
+/pair-next                    # what should I work on?
+/pair-process-implement #42   # implement story #42
+/pair-process-review          # review current PR
+```
+
+Codex detecta las habilidades en `.agents/skills/` (con enlaces simbólicos a la ubicación canónica `.claude/skills/`). Como Codex admite el estándar abierto [Agent Skills](https://agentskills.io), puede leer y ejecutar directamente los archivos SKILL.md de pair.
+
+### Habilidades comunes [#common-skills]
+
+| Habilidad | Finalidad |
+|-------|---------|
+| `/pair-next` | Determinar la siguiente acción según el estado del proyecto |
+| `/pair-process-implement` | Implementar una historia tarea por tarea |
+| `/pair-process-review` | Realizar una revisión estructurada del código |
+| `/pair-process-refine-story` | Refinar una historia con criterios de aceptación |
+
+Para ver la lista completa, consulta el [Catálogo de habilidades](/docs/reference/skills-catalog).
+
+## Consejos para el flujo de trabajo [#workflow-tips]
+
+### Ejecución en un entorno aislado [#sandboxed-execution]
+
+En una sesión interactiva de Codex, las habilidades de Pair usan la configuración de aislamiento y aprobaciones de la sesión.
+
+### Punto de entrada compartido con Claude Code [#shared-entry-point-with-claude-code]
+
+Como tanto Codex como Claude Code leen `AGENTS.md`, los equipos pueden cambiar de herramienta sin modificar la configuración. El contexto del proyecto, los archivos de adopción y las habilidades siguen siendo idénticos.
+
+### Equipos con varios agentes [#multi-agent-teams]
+
+Codex lee `AGENTS.md`, Cursor lee `.cursor/rules/` y Copilot lee `.github/agents/`. Todos apuntan al mismo directorio `.pair/`. La herramienta de IA es un detalle de implementación y los estándares se mantienen uniformes.
+
+### Ejecutar flujos de trabajo YAML en Codex [#running-yaml-workflows-on-codex]
+
+`pair-cli run <workflow> --engine codex` inicia los pasos de agente con `codex exec`. Para los pasos de los flujos de trabajo YAML, Pair pasa `--dangerously-bypass-approvals-and-sandbox`, por lo que el proceso usa los permisos de la cuenta que lo ejecuta en el sistema anfitrión. Usa un contenedor o una máquina virtual si necesitas aislamiento. Los pasos de aprobación del flujo de trabajo siguen vigentes.
+
+- **Canal de resultados**: el resultado final de la etapa se lee del último mensaje del flujo de datos. Si ese mensaje no es el JSON del resultado, se lee del archivo que escribió `codex exec --output-last-message`. Si no hay JSON en ninguna de las dos ubicaciones, la etapa falla y muestra el final de la respuesta.
+- **Restricciones del rol**: la lista de herramientas permitidas del rol (`tools:`) se indica en el prompt (codex no obliga a respetarla).
+- **Aislamiento (opcional)**: define `PAIR_CODEX_HOME=<dir>` para ejecutar codex con su propio `CODEX_HOME` y evitar que se carguen tus habilidades y servidores MCP personales. El directorio debe contener un archivo `auth.json` (`CODEX_HOME=<dir> codex login`). Si falta, la etapa falla con un mensaje de error claro y nunca recurre a tu directorio personal. Si no defines la variable, codex carga tu configuración de `~/.codex`. Los errores de habilidades externas o servidores MCP configurados allí provienen de esa configuración y no del repositorio.
+
+## Verificar el funcionamiento [#verify-it-works]
+
+Abre Codex en tu proyecto con pair habilitado y ejecuta:
+
+```bash
+/pair-next
+```
+
+**Resultado esperado**: Codex lee `AGENTS.md`, sigue las referencias a tus archivos de adopción y sugiere la siguiente acción. Si no encuentra `AGENTS.md`, comprueba que `pair-cli install` haya finalizado correctamente.
+
+## Recursos relacionados [#related]
+
+- [Ejecutar un flujo de trabajo en una sesión](/docs/guides/run-workflow-in-session) cuando Codex ofrece subagentes
+- [Concepto de integración de agentes](/docs/concepts/agent-integration)
+- [Catálogo de habilidades](/docs/reference/skills-catalog)
+- [Referencia de la CLI](/docs/reference/cli/commands)

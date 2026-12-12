@@ -1,0 +1,447 @@
+---
+title: Risoluzione dei problemi
+description: Una pagina dedicata ai problemi di installazione e configurazione, alla diagnostica rapida, ai problemi comuni e alle soluzioni passo passo per pair-cli.
+---
+
+Problemi di installazione o configurazione? Questa pagina raccoglie tutti i problemi noti e le relative soluzioni, dagli errori di autorizzazione alle installazioni danneggiate.
+
+## Diagnostica rapida [#quick-diagnostics]
+
+Prima di esaminare i singoli problemi, esegui questi comandi per raccogliere informazioni diagnostiche:
+
+```bash
+# Check your environment
+node --version        # Should be 18 or higher
+pnpm --version       # Should be installed
+pair-cli --version   # Current pair-cli version (if installed)
+
+# Check installation location
+which pair-cli       # Should show installation path
+npm list -g @foomakers/pair-cli  # Global npm installation check
+```
+
+## Soluzioni rapide [#quick-fixes]
+
+| Problema             | Soluzione rapida                            |
+| -------------------- | ------------------------------------------- |
+| Permesso negato      | Usa nvm o correggi il prefisso di npm       |
+| Comando non trovato  | Controlla PATH o usa `npx pair-cli`         |
+| Versione di Node     | `nvm use 18`                                |
+| Rete bloccata        | Usa l'installazione manuale                  |
+| File non creati      | Controlla i permessi della directory        |
+
+## Problemi di autorizzazione [#permission-issues]
+
+### Problema: errori `EACCES` o di permesso negato durante l'installazione [#problem-eacces-or-permission-denied-errors-during-installation]
+
+**Soluzione consigliata: usa un gestore delle versioni di Node (nvm).** Installa Node nella tua directory home, quindi le installazioni globali non richiedono mai privilegi elevati (e allo stesso tempo risolve i problemi di versione di Node):
+
+```bash
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+source ~/.bashrc
+nvm install 18
+nvm use 18
+npm install -g @foomakers/pair-cli
+```
+
+**Alternative** se non puoi usare nvm:
+
+```bash
+# Option 2: Point npm's global prefix at a user-writable directory
+npm config set prefix ~/.npm-global
+echo 'export PATH=~/.npm-global/bin:$PATH' >> ~/.profile
+source ~/.profile
+npm install -g @foomakers/pair-cli
+
+# Option 3: Use pnpm (avoids permission issues)
+npm install -g pnpm
+pnpm add -g @foomakers/pair-cli
+
+# Option 4: Install locally in the project
+pnpm add -D @foomakers/pair-cli
+# Use with: pnpm dlx pair-cli
+```
+
+Evita `sudo npm install -g`: nasconde il problema di fondo e crea file di proprietà di root che compromettono le installazioni successive.
+
+**Su Windows:**
+
+```cmd
+# Run PowerShell as Administrator, then:
+npm install -g @foomakers/pair-cli
+```
+
+### Problema: impossibile scrivere in `/usr/local/lib/node_modules` [#problem-cant-write-to-usrlocallibnode_modules]
+
+La causa è la stessa: il prefisso globale di npm punta a una directory di sistema. Usa nvm (soluzione consigliata, descritta sopra) oppure sposta il prefisso:
+
+```bash
+mkdir ~/.npm-global
+npm config set prefix '~/.npm-global'
+echo 'export PATH=~/.npm-global/bin:$PATH' >> ~/.profile
+source ~/.profile
+
+npm install -g @foomakers/pair-cli
+```
+
+## Problemi di versione di Node [#node-version-issues]
+
+### Problema: `Unsupported Node.js version` o errori di compatibilità [#problem-unsupported-nodejs-version-or-compatibility-errors]
+
+**Controlla la versione di Node:**
+
+```bash
+node --version
+# Must be 18.0.0 or higher
+```
+
+**Soluzione con Node Version Manager (consigliata):**
+
+```bash
+# Install nvm (if not already installed)
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+source ~/.bashrc
+
+# Install and use Node 18+
+nvm install 18
+nvm use 18
+nvm alias default 18
+
+# Verify
+node --version
+npm install -g @foomakers/pair-cli
+```
+
+**Soluzione con Volta (alternativa):**
+
+```bash
+# Install volta
+curl https://get.volta.sh | bash
+source ~/.bashrc
+
+# Install Node 18
+volta install node@18
+volta install npm
+
+# Verify and install
+node --version
+npm install -g @foomakers/pair-cli
+```
+
+### Problema: conflitti tra più versioni di Node [#problem-multiple-node-versions-causing-conflicts]
+
+```bash
+# Clean up and start fresh
+npm uninstall -g @foomakers/pair-cli
+nvm use 18  # or your preferred version
+npm cache clean --force
+npm install -g @foomakers/pair-cli
+```
+
+## Problemi con pnpm [#pnpm-issues]
+
+### Problema: comando `pnpm` non trovato [#problem-pnpm-command-not-found]
+
+**Installa pnpm:**
+
+```bash
+# Via npm
+npm install -g pnpm
+
+# Via Homebrew (macOS)
+brew install pnpm
+
+# Via curl (Unix)
+curl -fsSL https://get.pnpm.io/install.sh | sh
+```
+
+### Problema: store di pnpm danneggiato o problemi di cache [#problem-pnpm-store-corruption-or-cache-issues]
+
+**Esegui la pulizia e reinstalla:**
+
+```bash
+# Clear pnpm store and cache
+pnpm store prune
+pnpm cache clear
+
+# Remove existing installation
+pnpm remove -g @foomakers/pair-cli
+
+# Reinstall fresh
+pnpm add -g @foomakers/pair-cli
+```
+
+### Problema: `ERR_PNPM_STORE_BROKEN` o store danneggiato [#problem-err_pnpm_store_broken-or-store-corruption]
+
+**Reimposta completamente pnpm:**
+
+```bash
+# Remove the store
+rm -rf ~/.pnpm-store
+rm -rf ~/.pnpm-state
+
+# Reinstall pnpm and pair-cli
+npm install -g pnpm
+pnpm add -g @foomakers/pair-cli
+```
+
+## Comando non trovato e problemi con PATH [#command-not-found--path-issues]
+
+### Problema: comando `pair-cli` non trovato dopo l'installazione [#problem-pair-cli-command-not-found-after-installation]
+
+**Verifica il percorso di installazione:**
+
+```bash
+# Check if installed
+npm list -g @foomakers/pair-cli
+pnpm list -g @foomakers/pair-cli
+
+# Check PATH
+echo $PATH
+which pair-cli
+```
+
+**Risolvi i problemi con PATH:**
+
+```bash
+# Add npm global bin to PATH
+npm config get prefix  # Note the output path
+echo 'export PATH="$(npm config get prefix)/bin:$PATH"' >> ~/.profile
+source ~/.profile
+
+# If using nvm, ensure the right Node version is active
+nvm current
+nvm use 18
+
+# Restart terminal or source profile
+source ~/.bashrc  # or ~/.zshrc
+
+# For local installs, use npx
+npx pair-cli --version
+```
+
+### Problema: il comando esiste ma non viene eseguito [#problem-command-exists-but-fails-to-run]
+
+**Procedura per una reinstallazione pulita:**
+
+```bash
+# 1. Remove completely
+npm uninstall -g @foomakers/pair-cli
+# or
+pnpm remove -g @foomakers/pair-cli
+
+# 2. Clear caches
+npm cache clean --force
+# or
+pnpm store prune
+
+# 3. Clear global node_modules (careful!)
+rm -rf ~/.npm/_global/node_modules/@pair
+# or similar path for your system
+
+# 4. Reinstall fresh
+npm install -g @foomakers/pair-cli
+```
+
+### Problema: conflitti di versione o errore "comando non trovato" dopo l'aggiornamento [#problem-version-conflicts-or-command-not-found-after-update]
+
+**Pulizia deterministica:**
+
+```bash
+# 1. Find all pair-cli installations
+find /usr/local -name "*pair-cli*" 2>/dev/null
+find ~/.npm -name "*pair-cli*" 2>/dev/null
+find ~/.pnpm -name "*pair-cli*" 2>/dev/null
+
+# 2. Remove all found instances
+# (Review the list first, then remove manually)
+
+# 3. Clean install
+npm install -g @foomakers/pair-cli
+
+# 4. Verify
+pair-cli --version
+which pair-cli
+```
+
+## Errori di compilazione dei moduli nativi [#native-build-failures]
+
+### Problema: errori di `node-gyp` o compilazione dei moduli nativi non riuscita [#problem-node-gyp-errors-or-native-module-build-failures]
+
+**Su macOS:**
+
+```bash
+# Install Xcode Command Line Tools
+xcode-select --install
+
+# Clear and reinstall
+npm uninstall -g @foomakers/pair-cli
+npm install -g @foomakers/pair-cli
+```
+
+**Su Linux (Ubuntu/Debian):**
+
+```bash
+# Install build tools
+sudo apt update
+sudo apt install build-essential python3-dev python3-distutils
+
+# Clear and reinstall
+npm uninstall -g @foomakers/pair-cli
+npm install -g @foomakers/pair-cli
+```
+
+**Su Linux (CentOS/RHEL/Fedora):**
+
+```bash
+# Install development tools
+sudo yum groupinstall "Development Tools"
+# or for newer versions:
+sudo dnf groupinstall "Development Tools"
+
+# Clear and reinstall
+npm uninstall -g @foomakers/pair-cli
+npm install -g @foomakers/pair-cli
+```
+
+**Su Windows:**
+
+```bash
+# Install Windows Build Tools
+npm install -g windows-build-tools
+```
+
+## Installazioni offline o con restrizioni di rete [#offlinenetwork-restricted-installs]
+
+### Problema: accesso a Internet assente o npm bloccato dal firewall aziendale [#problem-no-internet-access-or-corporate-firewall-blocks-npm]
+
+**Usa gli artefatti per l'installazione manuale:**
+
+1. Scarica da [GitHub Releases](https://github.com/foomakers/pair/releases/latest):
+
+   - `pair-cli-manual-X.Y.Z.zip` per l'installazione manuale
+
+2. Estrai e usa:
+
+```bash
+# Extract the ZIP file
+unzip pair-cli-manual-X.Y.Z.zip
+cd pair-cli-manual-X.Y.Z
+
+# Run directly (no installation needed)
+./bin/pair-cli --version
+./bin/pair-cli --help
+
+# Optional: Add to PATH
+echo 'export PATH=$HOME/pair-cli-manual-X.Y.Z/bin:$PATH' >> ~/.profile
+source ~/.profile
+```
+
+Su Windows, esegui `pair-cli.cmd` dall'archivio estratto al posto di `pair-cli` (usa Git Bash o WSL se riscontri problemi con i caratteri di fine riga o i percorsi).
+
+### Problema: il proxy aziendale blocca le installazioni [#problem-corporate-proxy-blocking-installs]
+
+```bash
+# Configure npm for corporate proxy
+npm config set proxy http://proxy.company.com:8080
+npm config set https-proxy http://proxy.company.com:8080
+npm config set registry https://registry.npmjs.org/
+
+# If authentication required:
+npm config set proxy http://username:password@proxy.company.com:8080
+
+# Install through proxy
+npm install -g @foomakers/pair-cli
+```
+
+## Problemi durante l'esecuzione [#runtime-issues]
+
+### Problema: `pair-cli install` non riesce e restituisce "permission denied" [#problem-pair-cli-install-fails-with-permission-denied]
+
+**Soluzione:** assicurati di avere i permessi di scrittura nella directory di destinazione.
+
+```bash
+# Check permissions
+ls -la .
+
+# Fix permissions if needed
+chmod 755 .
+
+# Or run in a directory you own
+mkdir ~/my-project
+cd ~/my-project
+pair-cli install
+```
+
+### Problema: `pair-cli install` viene eseguito ma non crea alcun file [#problem-pair-cli-install-runs-but-no-files-are-created]
+
+**Soluzioni:**
+
+```bash
+# Check current directory
+pwd
+
+# Ensure you have write permissions
+touch test.txt && rm test.txt
+
+# Try with debug-level logging (if available)
+pair-cli install --log-level debug
+
+# Check if assets are available
+pair-cli install --list-targets
+```
+
+### Problema: le risorse installate sembrano obsolete [#problem-installed-assets-seem-outdated]
+
+**Soluzione:** aggiorna all'ultima versione.
+
+```bash
+# Update all assets
+pair-cli update
+
+# Or reinstall
+pair-cli install --force  # if available
+```
+
+## Come ottenere ulteriore assistenza [#getting-additional-help]
+
+Se queste soluzioni non risolvono il problema:
+
+1. **Controlla le segnalazioni esistenti**: [GitHub Issues](https://github.com/foomakers/pair/issues)
+2. **Chiedi alla community**: [GitHub Discussions](https://github.com/foomakers/pair/discussions)
+3. **Apri una nuova segnalazione**: includi l'output di questi comandi diagnostici:
+
+```bash
+# System information
+uname -a                    # OS and architecture
+node --version             # Node.js version
+npm --version              # npm version
+pnpm --version             # pnpm version (if installed)
+
+# pair-cli specific
+pair-cli --version         # pair-cli version
+which pair-cli             # Installation location
+npm list -g @foomakers/pair-cli # Installation details
+
+# Environment
+echo $PATH                 # PATH variable
+npm config get prefix     # npm global prefix
+npm config list           # npm configuration
+```
+
+**Includi nella segnalazione**: sistema operativo e relativa versione, versioni di Node.js e npm/pnpm, messaggio di errore completo e procedure che hai già provato.
+
+**Non includere**: percorsi personali contenenti nomi utente, chiavi API o token, credenziali del proxy aziendale.
+
+## Prevenzione [#prevention]
+
+- Usa sempre Node 18 o versioni successive (gestito con nvm) e pnpm
+- Esegui l'installazione globale con Node gestito da nvm oppure quella locale con `pnpm dlx`
+- Esegui prima una prova in una directory pulita
+- Mantieni aggiornato pair-cli: `npm update -g @foomakers/pair-cli`
+
+## Risorse correlate [#related]
+
+- [FAQ](/docs/support/general-faq): domande sul processo, sui linguaggi, sugli strumenti e sulla personalizzazione
+- [Guida introduttiva](/docs/getting-started/quickstart): i passaggi di installazione a cui fanno riferimento queste soluzioni
+- [Verifica la configurazione](/docs/getting-started/verify): la lista di controllo da seguire dopo aver applicato una soluzione

@@ -1,0 +1,53 @@
+---
+title: Adoption propre à chaque package
+description: L’option qui regroupe les règles d’adoption dans &lt;pkg&gt;/.pair/, transforme le fichier d’adoption central en routeur et limite le contexte des compétences aux packages concernés par un diff ou une story.
+---
+
+Dans un grand monorepo, le fichier d’adoption central finit par devenir difficile à lire et chaque compétence le charge intégralement. **L’adoption propre à chaque package** conserve les règles près du code et permet aux compétences de charger uniquement les packages concernés. Cette option nécessite une activation explicite. Par défaut, toutes les règles sont chargées depuis `.pair/adoption/` et rien n’est créé sans approbation humaine. Le guide [Règles propres à chaque package dans un monorepo](/docs/guides/monorepo-rules) décrit la procédure. Cette page explique le modèle.
+
+## Organisation [#layout]
+
+```text
+.pair/adoption/tech/architecture.md   # global rules + router section
+apps/web/.pair/architecture.md        # rules for apps/web only
+apps/web/.pair/testing.md
+packages/ui/.pair/code-design.md
+```
+
+Les fichiers locaux suivent le schéma `<pkg>/.pair/<area>.md`, où `<area>` désigne un domaine d’adoption central. Ils contiennent uniquement les règles propres au package. Les règles globales restent centralisées. Un tableau `## Package-Local Adoption` est ajouté au fichier central pour répertorier les packages disposant d’un contexte local et leurs domaines.
+
+## Priorité [#precedence]
+
+- **La règle locale prime pour son package** lorsqu’une règle centrale et une règle locale traitent du même sujet.
+- Les règles globales sont toujours chargées. Seules les règles locales dépendent du périmètre.
+- Si une règle existe à la fois au niveau central et au niveau local, `review` et `assess-*` signalent un conflit sans jamais le résoudre en silence.
+
+## Chargement selon le périmètre [#scoped-loading]
+
+| Compétence | Périmètre | Éléments chargés |
+| --- | --- | --- |
+| `review` | Le diff de la PR (`git diff --name-only`) | Règles globales + `<pkg>/.pair/` des packages modifiés |
+| `assess-*` | Le diff | Les mêmes éléments |
+| `refine-story` | Les packages mentionnés dans la story | Règles globales + `<pkg>/.pair/` des packages mentionnés |
+
+Quelques cas particuliers se présentent. Pour un package modifié sans répertoire local `.pair/`, seules les règles globales sont chargées, sans avertissement. Pour une story qui ne mentionne aucun package, seuls les fichiers centraux sont chargés. Si le répertoire indiqué dans une ligne du routeur est absent, cette référence est signalée comme orpheline et les règles globales sont tout de même chargées.
+
+## Activation sur proposition, jamais automatique [#activation-is-proposed-never-automatic]
+
+Lorsque `review`, `assess-*` ou `refine-story` détectent une complexité élevée, ces compétences **proposent** un plan de mise en place de l’option (packages concernés, règles à déplacer, routeur à ajouter) et attendent une approbation. La directive de la base de connaissances définit les seuils en dehors des compétences.
+
+| Indicateur | Seuil par défaut |
+| --- | --- |
+| Packages modifiés dont les règles spécifiques reviennent à plusieurs reprises dans le fichier central | Au moins 3 |
+| Taille du fichier d’adoption central | Plus de 400 lignes |
+
+## Exclusion des registres [#registry-exclusion]
+
+Les répertoires locaux `.pair/` font partie du projet. Les commandes `pair-cli install` et `update` n’y touchent jamais et `pair-cli validate-config` refuse toute valeur de registre `target` qui désigne un répertoire `<pkg>/.pair` ou un chemin à l’intérieur de celui-ci. L’[espace de travail](/docs/reference/configuration#working-area-override) bénéficie de la même protection.
+
+## Références [#reference]
+
+- Directive de la base de connaissances — [Adoption propre à chaque package](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/package-local-adoption.md)
+- Convention des compétences — [Résolution du contexte selon le périmètre](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/scoped-context-resolution.md)
+
+**Suite** — [Intégration des agents](/docs/concepts/agent-integration), comment tous les outils d’IA trouvent le même répertoire `.pair/`.

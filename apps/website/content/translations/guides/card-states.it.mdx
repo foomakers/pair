@@ -1,0 +1,35 @@
+---
+title: Configurare gli stati delle schede e i criteri DoR/DoD
+description: Associa le colonne della bacheca ai macrostati di pair, definisci i criteri di preparazione ed esegui solo una parte del processo.
+---
+
+**Obiettivo**: fare in modo che pair interpreti correttamente la bacheca e sappia cosa significano Ready e Done.
+
+## Prerequisiti [#prerequisites]
+
+- Uno strumento di gestione dei progetti già configurato ([Strumenti di gestione dei progetti](/docs/pm-tools))
+- Accesso a `.pair/adoption/tech/way-of-working.md`
+
+## Procedura [#steps]
+
+1. **Associa gli stati della bacheca ai macrostati**
+   - Nell’assistente, `/pair-capability-setup-pm` scrive la tabella `## State Mapping` (`Board State | Macrostate`) in `way-of-working.md`. Puoi anche aggiungerla a mano.
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi «Associa not-planned a Done».
+2. **Rivedi la Definition of Ready e la Definition of Done**
+   - Nell’assistente, leggi i criteri nella Knowledge Base e aggiungi i requisiti del progetto per ciascun livello alla Review Tier Matrix in `way-of-working.md`.
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi di mostrare le DoR/DoD attuali e di proporre un diff.
+3. **Inizia con la modalità rapida**
+   - Nell’assistente, esegui `/pair-process-bootstrap $mode: quick`.
+   - Con `/pair-assistant` (facoltativo, Claude Code), chiedi un bootstrap rapido.
+
+## Verifica [#verify]
+
+- Quando sposti una scheda sulla bacheca, cambia lo stato indicato da `/pair-next`.
+- Quando apri una PR collegata alla scheda, la scheda passa alla colonna `Review`. Al merge passa a `Done` ([la bacheca segue la pull request](/docs/concepts/canonical-states#the-board-follows-the-pull-request)).
+
+## Vedi anche [#related]
+
+- [Stati canonici](/docs/concepts/canonical-states)
+- [Definition of Ready e Definition of Done](/docs/concepts/definition-of-ready-and-done)
+- [Impostazioni di adozione](/docs/reference/adoption-settings)
+- [Bootstrap guidato o rapido](/docs/getting-started/bootstrap-quick-mode)

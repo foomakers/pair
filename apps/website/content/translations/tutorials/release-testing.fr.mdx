@@ -1,0 +1,104 @@
+---
+title: Tests de validation des versions
+description: Concevez une suite de tests manuels avec les compétences de pair, exécutez-la sur une version et consultez le rapport de validation.
+---
+
+Ce tutoriel vous guide dans la validation des versions à l'aide des compétences de test manuel de pair. En partant de zéro, vous obtiendrez un rapport de validation de version en 30 minutes environ. Vous pourrez réutiliser la suite pour les versions suivantes.
+
+## Prérequis [#prerequisites]
+
+- `pair-cli` installé et une base de connaissances `.pair/` dans le projet
+- Une version publiée à valider (GitHub Release, paquet npm ou site web déployé)
+- Un assistant de programmation IA compatible avec Agent Skills
+- Playwright pour les tests dans le navigateur (facultatif, `curl` peut servir de solution de repli)
+
+Deux compétences, toutes deux incluses dans la base de connaissances standard, se chargent du travail : `/pair-capability-design-manual-tests` génère les cas de test et `/pair-capability-execute-manual-tests` les exécute.
+
+## Ce que vous allez créer [#what-youll-build]
+
+- Un répertoire `qa/release-validation/` contenant un fichier par parcours critique
+- Des cas de test pour votre site web, votre CLI, votre jeu de données et votre registre
+- Un rapport de validation indiquant PASS ou FAIL pour chaque cas de test
+
+## 1. Concevoir la suite [#1-design-the-suite]
+
+Dans votre assistant :
+
+```text
+/pair-capability-design-manual-tests
+```
+
+La compétence lit votre PRD, vos fichiers d'adoption, les commandes de la CLI, les routes du site web et la configuration du registre. Elle vous présente ses résultats, vous demande de les confirmer, puis écrit un fichier `CP*.md` par parcours critique ainsi qu'un fichier `README.md` :
+
+```text
+qa/release-validation/
+├── README.md                           # variables, execution order, tool strategy
+├── CP1-website-critical-path.md        # landing page, navigation, meta tags
+├── CP2-cli-artifact-critical-path.md   # checksums, extraction, binary execution
+├── CP3-cli-install-update.md           # install, update, flags, errors
+├── CP4-kb-dataset.md                   # KB structure, validation, content
+├── CP5-website-docs-completeness.md    # every doc page returns 200
+└── ...
+```
+
+Si une suite existe déjà, la compétence vous propose de la **régénérer**, de la **compléter** (nouveaux tests pour les nouvelles fonctionnalités) ou d'**annuler**.
+
+Chaque cas de test comporte une priorité, des préconditions, des étapes et un résultat attendu. Il utilise des variables (`$VERSION`, `$BASE_URL`, `$WORKDIR`) pour rester valable d'une version à l'autre sans modification :
+
+```markdown
+## MT-CP101: Landing page loads
+
+**Priority**: P0
+**Preconditions**: Website deployed to production
+
+### Steps
+
+1. Navigate to `$BASE_URL`
+2. Check HTTP status
+
+### Expected Result
+
+- HTTP 200
+- Page title contains "pair"
+```
+
+## 2. Examiner et personnaliser [#2-review-and-customize]
+
+- **Ajoutez des tests propres au projet** : les parcours que les heuristiques ne peuvent pas connaître.
+- **Ajustez les priorités** : P0 empêche l'approbation finale. Réservez cette priorité aux véritables points bloquants.
+- **Supprimez les parcours sans objet** : si vous n'avez pas de site web, supprimez CP1/CP5/CP6.
+
+## 3. Exécuter les tests [#3-execute]
+
+```text
+/pair-capability-execute-manual-tests
+```
+
+La compétence localise la suite, déduit `$VERSION` de la version publiée et `$BASE_URL` de la configuration de déploiement, crée un répertoire `$WORKDIR` isolé, vous demande de confirmer les variables, exécute chaque parcours critique dans l'ordre (Playwright pour les tests dans le navigateur, Bash pour les tests de la CLI, vérifications HTTP pour les codes d'état), puis écrit un rapport dans `.tmp/manual-test-reports/`.
+
+Délimitez le périmètre d'une exécution à l'aide d'arguments : `$scope=CP1,CP5,CP6` pour le site web uniquement, `$priority=P0` pour les points bloquants uniquement.
+
+## 4. Lire le rapport [#4-read-the-report]
+
+`release-validation-{VERSION}-{DATE}.md` contient un tableau récapitulatif par parcours (total, réussis, échoués, ignorés, bloqués), un bloc par échec (résultat obtenu et résultat attendu, éléments de preuve, gravité) et la liste de contrôle pour l'approbation finale : tous les tests P0 ont réussi, aucun échec critique ou majeur ne reste à résoudre et le rapport a été examiné.
+
+| Gravité | Action |
+| --- | --- |
+| Critique | Corriger avant la publication. Empêche l'approbation finale |
+| Majeure | Corriger ou documenter une solution de contournement. Faire le suivi dans un ticket |
+| Mineure | Créer un ticket pour la prochaine version. Ne bloque pas la publication |
+
+Le rapport suggère un titre de ticket pour chaque échec. Créez ces tickets dans votre outil de gestion de projet.
+
+## 5. Maintenir la suite [#5-maintain-the-suite]
+
+Avant chaque publication, si vous avez ajouté une fonctionnalité, exécutez la compétence de conception en mode extension. Si une route ou une page a changé, mettez à jour le fichier correspondant. Pour une nouvelle commande de la CLI, complétez CP3. Pour un canal de préversion, définissez `$CHANNEL` afin que les tests du registre ciblent GitHub Packages et que les parcours du site web soient ignorés ou exécutés sur un aperçu de PR. Si un résultat attendu ne correspond plus au comportement observé, mettez-le à jour après avoir confirmé que le nouveau comportement est correct.
+
+## Place des tests dans le processus de publication [#where-it-sits-in-the-release-flow]
+
+Le code est fusionné, la CI exécute les contrôles qualité et les tests E2E, la version est publiée, puis `/pair-capability-execute-manual-tests` valide les artefacts publiés. Le résultat PASS clôt la publication. Le résultat FAIL entraîne la création de tickets. `/pair-process-review` peut exécuter la suite avec `$scope=P0` lors de sa phase facultative après fusion.
+
+## Étapes suivantes [#next-steps]
+
+- [Processus de publication](/docs/contributing/release-process) : comment les publications de pair sont automatisées
+- [Catalogue des compétences](/docs/reference/skills-catalog) : toutes les compétences, dont les deux utilisées ici

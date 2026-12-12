@@ -1,0 +1,34 @@
+---
+title: Desarrollo automatizado
+description: Entrega las tarjetas seleccionadas mediante un flujo de trabajo.
+---
+
+Configura un motor y un flujo de trabajo de entrega y, a continuación, ejecuta:
+
+```bash
+pair-cli run delivery --root 641 --parallel 3
+```
+
+El flujo de trabajo selecciona las tarjetas que cumplen los requisitos, ejecuta las tarjetas independientes en paralelo y espera a que se fusionen los cambios de las tarjetas que son requisitos previos. El paso de aprobación deja en espera la tarjeta correspondiente. El resumen identifica las tarjetas dependientes y el comando para reanudar la ejecución. En tu asistente, usa `/pair-workflow-run delivery --root 641`. Si no especificas una selección, la CLI muestra una vista previa de las tarjetas y pide confirmación antes de iniciar la ejecución. Si no hay una terminal, no inicia nada.
+
+Consulta [Entrega varias tarjetas](/docs/guides/deliver-many-cards) y [Configuración del flujo de trabajo](/docs/reference/configuration).
+
+## Elige el flujo de trabajo y su configuración [#choose-the-workflow-and-its-configuration]
+
+- **Qué flujo de trabajo usar**: especifica su nombre (`pair-cli run delivery ...`) o establece `defaultWorkflow` en `pair.config.json` para ejecutarlo sin indicar un nombre. Los archivos de flujo de trabajo se encuentran en `.pair/adoption/tech/workflows/*.yaml` ([Crea un flujo de trabajo](/docs/guides/create-workflow)).
+- **Motor, modelo y nivel de esfuerzo por paso**: selecciona una configuración de flujo de trabajo con `--config <name>` o asigna las etiquetas de las tarjetas a una configuración en `workflows.<name>.tiers` de `pair.config.json` ([Configuraciones de flujos de trabajo](/docs/reference/configuration#workflow-configurations-workflows)).
+- **Qué tarjetas seleccionar**: selecciónalas con `--root`, `--card` o `--filter <label>`. `--parallel` ejecuta las tarjetas independientes a la vez.
+- **Dónde se detiene**: lo determinan los pasos del flujo de trabajo. La regla `escalate` de un paso deja la ejecución en espera de la intervención de una persona y muestra el comando para reanudarla ([Flujos de trabajo de entrega y completos](/docs/process-lifecycle/shipped-workflows)).
+- **Cuánto costó**: agrega `--telemetry` para registrar la duración y los tokens de cada paso. `/pair-capability-analyze-workflow-runs` lee esos datos.
+
+## Seguridad: de qué te protege y de qué no [#safety-what-this-does-and-does-not-protect-you-from]
+
+El flujo de trabajo `delivery` incluido aplica los siguientes controles:
+
+- **Evaluación independiente**: un paso de revisión decide si se necesita una corrección, independientemente del agente que realiza la implementación. Los controles de la PR se ejecutan después de la implementación y de cada corrección.
+- **Revisiones HEAD fijas**: la fusión solo se ejecuta cuando las revisiones HEAD que se revisaron, superaron los controles y recibieron aprobación coinciden con la revisión HEAD de la PR. Si esta cambia, la fusión falla.
+- **Aprobación humana**: el paso de aprobación queda en espera hasta que una cuenta autorizada apruebe esa revisión HEAD de la PR mediante `--approve`, una revisión nativa de la PR o un comentario en la tarjeta.
+- **Ejecuciones limitadas**: el ciclo de revisión se detiene después de tres rondas y cualquier resultado que no sea satisfactorio detiene la tarjeta o la deja en espera, salvo que el flujo de trabajo indique `continue`. Un supervisor puede volver a intentarlo o dejar la tarjeta en espera, pero nunca puede aprobar, fusionar ni omitir la revisión, los controles o la aprobación.
+- **Confirmación de la selección**: la CLI pide confirmación antes de iniciar una selección sin un alcance definido. Los pasos de agente de los flujos de trabajo YAML se ejecutan con los permisos del motor para la ejecución desatendida.
+
+El flujo de trabajo no evalúa la intención del producto más allá de lo que indican la tarjeta, la revisión y tus controles. Puedes omitir el paso de aprobación en un flujo de trabajo que escribas. En ese caso, `pair-cli workflow validate <name-or-file>` advierte que la fusión carece de aprobación, pero no la bloquea.

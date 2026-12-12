@@ -1,0 +1,87 @@
+---
+title: Modello di qualità
+description: La fonte unica delle regole di qualità predefinite, il principio dei 3 livelli, i 3 pilastri, le dimensioni di classificazione, i requisiti per fascia di rischio, la proiezione dei tag e il delta di adozione della matrice dei rischi.
+---
+
+Il modello di qualità è la fonte unica delle regole di qualità predefinite nella Knowledge Base di pair. `classify`, `assess-cost`, `assess-security`, la revisione del codice, i quality gate e il bootstrap determinano il proprio comportamento a partire da questo unico documento. Nessun criterio è definito altrove. Fonte: [`quality-model.md`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/quality-assurance/quality-model.md).
+
+> **Ordine di risoluzione** per tutte le regole seguenti: **Argomento > Adozione > Valore predefinito della KB**. Un delta di adozione malformato viene considerato assente. Le skill emettono un avviso e ripiegano sui valori predefiniti della KB.
+
+## Principio dei tre livelli [#three-layer-principle]
+
+| Livello | Ruolo | Esempi |
+| --- | --- | --- |
+| **Documentazione** | Regole scritte una sola volta | questo documento + linee guida dei pilastri |
+| **Skill** | Applica le regole su richiesta | `classify`, `assess-cost`, `assess-security`, revisione del codice |
+| **Automazione** | Utilizza i tag in modo deterministico, senza valutazioni discrezionali | gate della CI, `pair-next --filter` |
+
+La classificazione della qualità avviene già durante il refinement (prima che esista il codice), oltre che in fase di revisione (shift-left). La matrice viene costruita due volte, prima a partire dal contesto della story durante il refinement, poi dal diff durante la revisione. L'automazione non definisce mai criteri propri e si limita a leggere i tag.
+
+## Tre pilastri [#three-pillars]
+
+| Pilastro | Ambito | Famiglia di tag (se esposta) |
+| --- | --- | --- |
+| **Costi** | Esposizione finanziaria legata all'implementazione e all'esecuzione della modifica | `cost:*`, attivazione facoltativa |
+| **Sicurezza** | Vulnerabilità, conformità, sicurezza fin dalla progettazione | alimenta `risk:*` e le scansioni deterministiche della CI |
+| **Delivery** | Correttezza, prestazioni, a11y, osservabilità, documentazione, pianificazione, architettura, rilascio, metriche AI | `risk:*`, valore predefinito della KB |
+
+Ogni tema relativo alla qualità rientra in uno di questi tre pilastri e rimanda alla rispettiva linea guida esistente. Non è prevista una pagina di stato dedicata per ciascun tema.
+
+## Classificazione e fasce di rischio [#classification--tiers]
+
+Per determinare l'**impatto sul business**, durante il refinement individua il sottodominio responsabile del comportamento proposto e durante la revisione quello responsabile del comportamento modificato nel diff. Se un pacchetto comprende più sottodomini, usa l'impatto più elevato tra quelli interessati. La criticità del servizio continua a dipendere dall'unità di deployment. L'override facoltativo per i diff banali è descritto in [Override di progetto](#project-overrides-techrisk-matrixmd).
+
+La matrice compilata contiene una riga per ciascuna dimensione: criticità del servizio/dominio, rischio della modifica/del diff, impatto sul business, rilevanza per la sicurezza ed [equilibrio dell'accoppiamento](/docs/reference/coupling-model). A ogni dimensione viene assegnato un colore tra verde, giallo e rosso. La **fascia di rischio corrisponde al valore massimo tra le dimensioni valutate** e, una volta innalzata in fase di revisione, non viene mai abbassata. I costi vengono monitorati separatamente con una classe dedicata, sempre calcolata e registrata nella matrice. La classe viene proiettata come tag `cost:green|yellow|orange|red` solo se il progetto sceglie di esporla (vedi Proiezione dei tag più avanti).
+
+| Fascia | Merge | Revisori | SLA | Approvazione |
+| --- | --- | --- | --- | --- |
+| 🟢 Verde | Merge autonomo se i controlli dei gate sono verdi | 0 (revisione AI a titolo informativo) | n/d | nessuna |
+| 🟡 Gialla | Bloccato fino alla revisione | 1 revisore | 1 giorno lavorativo | approvazione del revisore |
+| 🔴 Rossa | Bloccato fino alla revisione e all'approvazione | 1 revisore | 2 giorni lavorativi | approvazione esplicita |
+
+Il numero di revisori e gli SLA indicati sopra sono valori predefiniti della KB, non regole fisse. Puoi ridefinire entrambi per ciascuna fascia nella sezione Overrides di `tech/risk-matrix.md` (ad es. `tier.red.reviewers: 2`). Una PR priva di tag di classificazione viene trattata come 🔴 (fail-safe).
+
+## Monitoraggio dei costi: previsioni e dati effettivi [#cost-monitoring-predicted-vs-real]
+
+Il pilastro Costi viene valutato due volte per ogni modifica (durante il refinement e poi durante la revisione) e successivamente monitorato. La **modalità report** di `assess-cost` accetta un periodo (`YYYY-MM`, una settimana ISO o un intervallo esplicito) e, per ogni PR **di cui è stato eseguito il merge**, affianca la classe *prevista* in fase di refinement alla classe *effettiva* ricavata dal diff integrato, segnalando gli **scostamenti** (prima le sottostime, ad esempio verde previsto e rosso effettivo).
+
+Le PR **chiuse senza merge vengono escluse** e conteggiate come tali nel riepilogo iniziale: nessun diff integrato ⇒ nessuna classe effettiva da confrontare. Le PR classificate prima che si iniziasse a valutare i costi vengono mantenute con l'indicazione «nessuna previsione, solo dati effettivi» anziché essere scartate. La dimensione relativa alla corrispondenza con il deployment riporta «non disponibile», a meno che il progetto non dichiari la telemetria di deployment/fatturazione.
+
+Il risultato è un unico **pannello consolidato** nell'area di lavoro (`.pair/working/reports/cost/<period-key>-cost-panel.md`), con il riepilogo in apertura e i dettagli di ciascuna PR inizialmente compressi. Quando si ripete l'esecuzione per lo stesso periodo, il pannello viene aggiornato sul posto, con un'eccezione: **la copertura non diminuisce mai**. Se una nuova esecuzione elabora meno PR di quelle già incluse nel pannello su disco, conserva quel pannello e segnala la differenza nell'output dell'esecuzione. In questo modo un'esecuzione parziale non può sovrascrivere dati più completi.
+
+Per la convenzione condivisa relativa ai pannelli, vedi [Struttura della KB](/docs/reference/kb-structure#working-operational-area-d14). Se per il periodo non sono disponibili dati sui costi (costi mai valutati o tag `cost` non attivato), il pannello lo indica esplicitamente senza generare errori.
+
+## Proiezione dei tag [#tag-projection]
+
+I tag sono una **proiezione cromatica** della matrice. `risk:green|yellow|red` è l'unica famiglia di tag a cui la KB assegna un nome e che propone per impostazione predefinita. Alla prima esecuzione, `classify` chiede di attivarla e scrive la dichiarazione dopo la conferma, così da applicare tag appropriati anche senza sapere che esiste uno schema.
+
+Ogni altro parametro calcolato dal modello (classe di costo, rilevanza per la sicurezza, impatto sul business, equilibrio dell'accoppiamento) può essere esposto come tag dedicato, ma la KB non ne preseleziona nessuno. Spetta interamente a te decidere quali esporre, se lo desideri, e aggiungerli alla dichiarazione quando vuoi.
+
+Non esiste un tag dedicato all'«idoneità». Le schede selezionate durante un'esecuzione dipendono da un **filtro che applichi ai tag di classificazione** (`--filter <label>` in `pair-cli run`, `pair-next --filter`), confrontato con le etichette della scheda mediante una semplice verifica di uguaglianza tra stringhe.
+
+Non è prevista una sintassi AND/OR/NOT. Con `--filter risk:green` non viene selezionata alcuna scheda `risk:yellow` o `risk:red`.
+
+## Override di progetto: `tech/risk-matrix.md` [#project-overrides-techrisk-matrixmd]
+
+File facoltativo con un massimo di tre sezioni indipendenti, nessuna delle quali implica la presenza delle altre (gli override per la risoluzione delle dimensioni si scrivono a mano, vedi sotto):
+
+- **Proiezione dei tag** (quali tag sono attivi, in genere la prima sezione che un progetto si ritrova ad avere, dato che `classify` la propone).
+- Una **tabella delle criticità** (servizio/dominio → Alta/Media/Bassa).
+- **Override**, modifiche alle soglie, override facoltativi del numero di revisori e degli SLA per fascia (ad es. `tier.red.reviewers: 2`) e override per la risoluzione delle dimensioni che modificano il modo in cui si determina il valore di una dimensione anziché la posizione della sua soglia (attualmente `business-impact.trivial-diff: green`, che, se dichiarato, assegna a un diff oggettivamente banale un impatto sul business verde indipendentemente dal sottodominio interessato. Se assente, il valore della dimensione viene determinato come di consueto dalla classe del sottodominio).
+
+La fase 3.6 di `bootstrap` propone la tabella delle criticità, le modifiche alle soglie e gli override per revisori/SLA. Ricava le righe della tabella delle criticità dal modello di dominio e scrive solo ciò che confermi. La compilazione manuale è altrettanto valida.
+
+Attualmente gli override per la risoluzione delle dimensioni **si scrivono a mano**. La fase 3.6 non pone domande al riguardo e propone la sezione `## Overrides` una sola volta, quindi rispondere alle altre domande non fa sì che venga posta anche questa.
+
+Le righe della tabella delle criticità hanno come chiave l'unità di deployment individuata a partire dal diff, ossia quella a cui appartengono i file interessati (pacchetto del workspace, app o ambito definito da un percorso di primo livello). Una modifica che interessa più unità assume la criticità **più elevata** tra quelle coinvolte. A ogni unità di deployment non elencata viene attribuita per prudenza una criticità Alta.
+
+Durante il refinement, prima che esista un diff, la stessa chiave viene ricavata dall'ambito dichiarato della story. Se la story non indica alcuna unità di deployment, si applica il valore predefinito previsto in assenza del file. Se il file manca del tutto, si applicano integralmente i valori predefiniti della KB e non viene emesso alcun tag. Non si verifica alcun errore.
+
+Consulta lo schema completo in [`quality-model.md` §5–§6](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/quality-assurance/quality-model.md#6-techrisk-matrixmd--adoption-delta) e un esempio compilato in [`risk-matrix-example.md`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/assets/risk-matrix-example.md).
+
+## Argomenti correlati [#related]
+
+- [Quality gate e configurazione](/docs/reference/quality-gates-configuration): il catalogo unificato di tutte le impostazioni facoltative (proiezione dei tag, override delle criticità, suddivisione in fasce, copertura) e delle funzionalità sempre attive
+- [Catalogo delle linee guida](/docs/reference/guidelines-catalog): la collocazione del modello di qualità rispetto alle altre 9 categorie di linee guida
+- [Personalizzare la Knowledge Base per il proprio team](/docs/guides/customize-for-your-team): come ridefinire le linee guida tramite i file di adozione
+- [Struttura della KB](/docs/reference/kb-structure): organizzazione delle directory, differenze tra `knowledge/` e `adoption/`

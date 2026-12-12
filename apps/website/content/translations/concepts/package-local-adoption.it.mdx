@@ -1,0 +1,53 @@
+---
+title: Adozione locale al pacchetto
+description: 'La configurazione facoltativa che colloca le regole di adozione in <pkg>/.pair/, trasforma il file di adozione centrale in un indice di instradamento e limita il contesto delle skill ai pacchetti interessati da un diff o da una storia.'
+---
+
+In un monorepo di grandi dimensioni, un unico file di adozione centrale diventa difficile da consultare e ogni skill lo carica per intero. La **configurazione di adozione locale al pacchetto** mantiene le regole accanto al codice a cui si applicano e permette alle skill di caricare solo i pacchetti interessati. L’attivazione è facoltativa. Senza questa configurazione, tutte le regole vengono caricate da `.pair/adoption/` e non viene creato nulla finché una persona non approva l’attivazione. Trovi la procedura in [Regole locali ai pacchetti in un monorepo](/docs/guides/monorepo-rules). Questa pagina illustra il modello.
+
+## Struttura [#layout]
+
+```text
+.pair/adoption/tech/architecture.md   # global rules + router section
+apps/web/.pair/architecture.md        # rules for apps/web only
+apps/web/.pair/testing.md
+packages/ui/.pair/code-design.md
+```
+
+I file locali seguono lo schema `<pkg>/.pair/<area>.md`, dove `<area>` è il nome di un’area di adozione centrale. Contengono solo le regole specifiche del pacchetto. Le regole globali restano nel file centrale. A quest’ultimo viene aggiunta un’unica tabella `## Package-Local Adoption` che elenca i pacchetti con un contesto locale e le rispettive aree.
+
+## Precedenza [#precedence]
+
+- **La regola locale ha la precedenza per il proprio pacchetto** quando una regola centrale e una locale riguardano lo stesso argomento.
+- Le regole globali vengono sempre caricate. Solo le regole locali ai pacchetti sono limitate all’ambito interessato.
+- Se una regola è presente sia a livello centrale sia a livello locale, `review` e `assess-*` segnalano un conflitto. Il conflitto non viene mai risolto senza segnalarlo.
+
+## Caricamento in base all’ambito [#scoped-loading]
+
+| Skill | Ambito | Contenuti caricati |
+| --- | --- | --- |
+| `review` | Il diff della PR (`git diff --name-only`) | Regole globali + `<pkg>/.pair/` dei pacchetti interessati |
+| `assess-*` | Il diff | Gli stessi contenuti |
+| `refine-story` | I pacchetti a cui fa riferimento la storia | Regole globali + `<pkg>/.pair/` dei pacchetti citati |
+
+Ci sono alcuni casi particolari. Se un pacchetto interessato non ha una directory `.pair/` locale, vengono caricate solo le regole globali, senza avvisi. Se una storia non fa riferimento ad alcun pacchetto, vengono caricati solo i file centrali. Se manca la directory indicata in una riga della tabella di instradamento, viene segnalato un riferimento non valido e le regole globali vengono caricate comunque.
+
+## L’attivazione viene proposta e non è mai automatica [#activation-is-proposed-never-automatic]
+
+Quando rilevano una situazione complessa, `review`, `assess-*` o `refine-story` **propongono** la configurazione locale presentando un piano per creare la struttura iniziale (pacchetti interessati, regole da spostare e tabella di instradamento da aggiungere) e attendono l’approvazione. Le soglie sono definite nella linea guida della Knowledge Base e non nelle skill.
+
+| Indicatore | Soglia predefinita |
+| --- | --- |
+| Pacchetti interessati con regole specifiche ricorrenti nel file centrale | 3 o più |
+| Dimensioni del file di adozione centrale | Più di 400 righe |
+
+## Esclusione dai registri [#registry-exclusion]
+
+Le directory `.pair/` locali fanno parte dei contenuti del progetto. `pair-cli install` e `update` non le modificano mai e `pair-cli validate-config` rifiuta qualsiasi `target` di registro che coincida con una directory `<pkg>/.pair` o si trovi al suo interno. La stessa protezione si applica all’[area di lavoro](/docs/reference/configuration#working-area-override).
+
+## Riferimenti [#reference]
+
+- Linea guida della KB sull’[adozione locale al pacchetto](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/package-local-adoption.md)
+- Convenzione delle skill sulla [risoluzione del contesto in base all’ambito](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/scoped-context-resolution.md)
+
+**A seguire:** [Integrazione degli agenti](/docs/concepts/agent-integration), come ogni strumento di IA individua la stessa directory `.pair/`.

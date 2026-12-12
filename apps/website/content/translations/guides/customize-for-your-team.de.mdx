@@ -1,0 +1,90 @@
+---
+title: Die Wissensdatenbank an dein Team anpassen
+description: Überschreibe Richtlinien, lege Quality Gates fest und dokumentiere Entscheidungen in Adoption-Dateien, damit deine Änderungen bei jedem Update mit pair-cli erhalten bleiben.
+---
+
+**Ziel**: pair an den Technologie-Stack, den Prozess und die Gates deines Teams anpassen und weiterhin Updates aus dem Upstream übernehmen können.
+
+## Voraussetzungen [#prerequisites]
+
+- Ein Projekt mit aktiviertem pair ([Schnellstart](/docs/getting-started/quickstart))
+- Abgeschlossener Bootstrap, sodass `.pair/adoption/tech/` deine ersten Entscheidungen enthält
+
+## Funktionsweise [#how-it-works]
+
+`.pair/` hat zwei Ebenen. `.pair/knowledge/` enthält die Wissensdatenbank (KB), die `pair-cli update` ersetzt. Bearbeite sie nie direkt. `.pair/adoption/` gehört dir und wird nie überschrieben. **Adoption hat immer Vorrang**: Wenn beide Ebenen Vorgaben zum selben Thema enthalten, liest die KI zuerst die Adoption-Datei. Du kannst also jede Standardvorgabe überschreiben, indem du eine Entscheidung dokumentierst.
+
+| Gewünschte Änderung | Zu bearbeitende Datei |
+| --- | --- |
+| Testframework, Sprache, Bibliothek | `tech/tech-stack.md` |
+| Architekturmuster | `tech/architecture.md` |
+| Methodik, Quality Gates, Durchsetzung von Reviews, PM-Tool | `tech/way-of-working.md` |
+| Klassifizierungsstufen, Tag-Projektion | `tech/risk-matrix.md` |
+| Hooks für die PR-Veröffentlichung, Harness | `tech/automation.md` |
+| Eine Richtlinie, die in der KB fehlt | Eine neue Datei unter `.pair/adoption/tech/` |
+| Eine Entscheidung, die eine Begründung erfordert | Ein ADR in `tech/adr/` |
+
+## Schritte [#steps]
+
+1. **Die zu ändernde Standardvorgabe finden**
+   - In deinem Assistenten: Führe `ls .pair/knowledge/guidelines/` aus und lies die Datei oder frage den Assistenten, welche Richtlinie für das Thema gilt.
+2. **Entscheidung in der Adoption-Datei festhalten**
+   - In deinem Assistenten: Halte die Entscheidung als verbindlich fest, etwa in `tech/tech-stack.md`: `- jest is adopted as the testing framework (jest v29.x).` Die nächste Sitzung verwendet Jest und ignoriert die KB-Standardvorgabe.
+   - Mit `/pair-assistant` (optional, Claude Code): Nenne die Einstellung („Mach das Review zu einer Pflichtprüfung“, „Füge einen Pre-Publish-Hook hinzu“). Der Assistent zeigt den Diff an, validiert die Änderung und schreibt sie über `/pair-capability-record-decision`.
+3. **Gates anpassen**
+   - In deinem Assistenten: Lege in `tech/way-of-working.md` den Befehl für das Quality Gate fest und erstelle für weitere Gates bei Bedarf eine Tabelle `### Custom Gate Registry` (`Order | Gate | Command | Required`). Für gestufte Gates und die automatisch steigende Mindestabdeckung gibt es eine eigene Anleitung unter [Quality Gates](/docs/guides/quality-gates).
+4. **Entscheiden, ob das Review einen Merge blockieren darf**
+   - In deinem Assistenten: Mit `- **Review enforcement**: enabled` in `way-of-working.md` werden `pair-review` und `pair-explicit-approval` zu Pflichtprüfungen. Aktiviere anschließend den Branch-Schutz von Hand (Adminrechte erforderlich). Die Standardeinstellung ist `disabled`. Das Review veröffentlicht sein Urteil und das Statuslabel, ein Merge bleibt jederzeit möglich. In einem Repository mit nur einer Person braucht ein roter PR die Freigabe einer anderen Person als der, die ihn erstellt hat. Aktiviere die Einstellung daher nur mit einem zweiten Konto oder wenn die Prüfung auf explizite Freigabe optional bleibt. Einzelheiten unter [Statusübergänge bei PRs](/docs/concepts/pr-state-flow).
+5. **Einen integrierten Provider ersetzen (optional)**
+   - In deinem Assistenten: Jeder Prozess-Slot (z. B. `review.assess-coupling`) ruft einen integrierten Capability-Skill auf, sofern du ihm keinen installierten Skill oder Adapter zuweist. Für das gesamte Projekt verwendest du in `.pair/adoption/tech/capability-bindings.json` die exakte Kennung des installierten Providers:
+
+     ```json
+     { "bindings": { "review.assess-coupling": { "entryPoint": "local-coupling-adapter" } } }
+     ```
+
+   - Für ein einzelnes Review: `/pair-process-review $pr=123 $coupling-provider=specialists:coupling`. Diese Angabe hat Vorrang vor der Datei.
+   - Als benannte Zuordnung für Workflows: `.pair/adoption/tech/capability-providers/team-review.yaml` (überschreibt die mitgelieferte gleichnamige Zuordnung). Ein `review`-Schritt wählt sie mit `with: { provider: team-review }` aus, wie in den mitgelieferten Workflows `review-with-providers` und `review-and-gate-with-providers`:
+
+     ```yaml
+     version: 1
+     bindings:
+       review.assess-coupling: { entryPoint: local-coupling-adapter }
+     ```
+
+     Die Zuordnung führt nur die Slots auf, die sie ändert. Für die übrigen gilt zuerst `capability-bindings.json`, dann die mitgelieferte Zuordnung `default`.
+   - Mit pair-cli: `pair-cli run review-with-providers --card <id> --dry-run` gibt die gewählte Zuordnung und für jeden Slot den Einstiegspunkt sowie die maßgebliche Quelle aus.
+   - pair validiert vor dem Aufruf den installierten Provider (seine Datei `capability-provider.json`) und danach sein Ergebnis. Der Schritt bricht ab, wenn eine Zuordnung fehlt, das YAML ungültig ist, ein Slot unbekannt ist, ein explizit angegebener Provider nicht verfügbar ist oder ein ungültiges Ergebnis vorliegt. Das Ergebnis eines Providers dient nur als Nachweis. Es erteilt nie eine Freigabe und lockert keine Gate-Anforderungen. Die Schlüssel findest du unter [Projekteinstellungen](/docs/reference/adoption-settings#capability-providers).
+6. **Wichtige Entscheidungen dokumentieren**
+   - In deinem Assistenten: `/pair-capability-record-decision` schreibt bei Architekturentscheidungen ein ADR und in allen anderen Fällen einen ADL-Eintrag. So erfahren künftige Teammitglieder und Assistenten auch, warum eine Entscheidung getroffen wurde.
+7. **Änderungen committen und teilen**
+   - `git add .pair/adoption && git commit`. Alle Teammitglieder erhalten die Entscheidung beim nächsten Pull. Jeder Assistent passt sich in der nächsten Sitzung an.
+
+## Eingaben und Ergebnisse für Reviews zuordnen [#map-review-inputs-and-results]
+
+Speichere für einen Spezialisten mit einer anderen Schnittstelle eine Zuordnung unter `.pair/adoption/tech/capability-providers/` und wähle sie mit `with: { provider: mapped-coupling }` aus.
+
+```yaml
+version: 1
+bindings:
+  review.assess-coupling:
+    entryPoint: fixture-review-coupling
+    requestPrompt: coupling/request-v1.md
+    resultPrompt: coupling/result-v1.md
+```
+
+Verwende den installierten Einstiegspunkt. Kopiere die [Beispielprompts](https://github.com/foomakers/pair/tree/main/.pair/adoption/tech/capability-providers/coupling) ins Verzeichnis der Zuordnung und passe sie an die Deklaration des Spezialisten an. Beide Prompts sind optional. Prüfe im Review-Abschnitt **Architektur (Kopplung)** die Revisionen des Providers und der Prompts.
+
+## Überprüfung [#verify]
+
+- `pair-cli kb-validate` läuft erfolgreich durch und `pair-cli update-link --dry-run` meldet keine defekten Links.
+- Nach `pair-cli update` bleibt die Ausgabe von `git diff .pair/adoption/` leer und die neuen Richtlinien erscheinen unter `.pair/knowledge/`.
+- Eine neue Sitzung berücksichtigt die Entscheidung (frage den Assistenten, welches Testframework das Projekt verwendet).
+- Bei einem zugewiesenen Provider nennt das Review den maßgeblichen Provider und die Quelle der Zuweisung (`--dry-run` zeigt beides vor der Ausführung an).
+
+## Weiterführende Informationen [#related]
+
+- [Projekteinstellungen](/docs/reference/adoption-settings): alle konfigurierbaren Abschnitte und Schlüssel mit Standardwerten
+- [Sicherheit, Kosten und Kopplung bewerten](/docs/guides/assess-security-cost-coupling): die integrierten Bewertungen, die ein Provider ersetzen kann
+- [Adoption-Dateien](/docs/concepts/adoption-files): was die einzelnen Dateien festhalten
+- [Storys klassifizieren und Risiko-Tags verwenden](/docs/guides/classify-risk), [Kartenstatus und DoR/DoD](/docs/guides/card-states), [Vorlagen anpassen](/docs/guides/customize-templates)
+- [Eine eigene Wissensdatenbank pflegen und veröffentlichen](/docs/guides/external-kb): wann aus den Anpassungen eine organisationsweite KB werden sollte

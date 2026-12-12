@@ -1,0 +1,79 @@
+---
+title: update-link
+description: Markdown-Links in der installierten Wissensdatenbank validieren, reparieren und normalisieren, einschließlich Optionen, Ausgabe und Funktion der einzelnen Durchläufe.
+---
+
+`pair-cli update-link` validiert die Links in `.pair/` anhand des Dateisystems, repariert sie nach Möglichkeit und normalisiert sie zu relativen (Standard) oder absoluten Pfaden. Führe den Befehl nach `pair-cli update`, nach dem Verschieben des Projekts oder immer dann aus, wenn eine Linkprüfung fehlschlägt.
+
+## Syntax [#syntax]
+
+```bash
+pair-cli update-link [options]
+```
+
+| Option | Wirkung | Standardwert |
+| --- | --- | --- |
+| `--relative` | jeden Link in einen relativen Pfad umwandeln | implizit |
+| `--absolute` | jeden Link in einen absoluten Pfad umwandeln | deaktiviert |
+| `--dry-run` | geplante Änderungen anzeigen, ohne etwas zu ändern | `false` |
+| `--log-level <level>` | `trace`, `debug`, `info`, `warn`, `error` | `info` |
+
+`--dry-run` lässt sich mit beiden Pfadmodi kombinieren: `pair-cli update-link --absolute --dry-run`.
+
+## Ablauf eines Durchlaufs [#what-a-run-does]
+
+1. **Erkennen**: Ermittelt den Speicherort der installierten KB unter `.pair/`.
+2. **Validieren**: Prüft jeden Markdown-Link anhand des aktuellen Dateisystems.
+3. **Reparieren**: Repariert fehlerhafte Links, sofern sich ein Ziel finden lässt.
+4. **Anpassen**: Schreibt die Pfade für ein verschobenes Projekt um.
+5. **Konvertieren**: Wendet den relativen oder absoluten Pfadmodus an.
+6. **Berichten**: Gibt die folgende Zusammenfassung aus.
+
+Linktypen: relative Pfade (`./docs/file.md`), absolute Pfade (`/path/to/file.md`), Anker (`#section`, bleiben erhalten). Externe URLs und `mailto:`-Links werden übersprungen.
+
+Sicherheit: Vor jeder Änderung wird eine Sicherungskopie unter `.pair/backups/` angelegt. Schreibvorgänge erfolgen atomar und bei einem kritischen Fehler wird die Sicherungskopie wiederhergestellt. Mit `--dry-run` kannst du die geplanten Änderungen vorab ansehen.
+
+## Ausgabe [#output]
+
+```text
+Link Update Summary:
+
+Total links processed: 127
+Files modified: 23
+
+Links by category:
+  broken to fixed: 5
+  relative to absolute: 45
+  absolute to relative: 67
+  path adjusted: 10
+
+Remaining issues:
+  File: docs/guide.md (line 42)
+  Error: Target file not found: /missing/file.md
+```
+
+Ein Probelauf gibt dieselbe Zusammenfassung unter dem Hinweis `DRY RUN MODE - No files will be modified` aus. Bei den verbleibenden Problemen handelt es sich um Links, die der Befehl nicht auflösen konnte. Repariere sie manuell und führe den Befehl erneut aus.
+
+## Häufige Fehler [#common-failures]
+
+| Meldung | Ursache | Behebung |
+| --- | --- | --- |
+| `No KB installed` | kein `.pair/` im Projekt | zuerst `pair-cli install` ausführen |
+| Berechtigungsfehler | Dateien nicht beschreibbar | `chmod -R u+w .pair/` |
+| Erkennung des Stammverzeichnisses schlägt fehl | außerhalb eines Git-Repositorys, keine `package.json`, kein `.pair/` | vom Stammverzeichnis des Projekts aus ausführen |
+| Links weiterhin fehlerhaft | Ziel ist nirgends vorhanden | mit `--log-level debug` alle betroffenen Links anzeigen und anschließend manuell reparieren |
+
+## In der CI [#in-ci]
+
+```yaml
+- run: npm install -g @foomakers/pair-cli
+- run: pair-cli install
+- run: pair-cli update-link --dry-run
+```
+
+Eine nicht leere Liste unter „Remaining issues“ zeigt Handlungsbedarf an. Der Probelauf selbst lässt den Job niemals fehlschlagen.
+
+## Weiterführende Informationen [#related]
+
+- [Wissensdatenbank aktualisieren](/docs/guides/update-kb): die Anleitung, zu der dieser Befehl gehört
+- [CLI-Befehle](/docs/reference/cli/commands): alle Befehle und Optionen

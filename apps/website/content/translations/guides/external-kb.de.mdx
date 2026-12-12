@@ -1,0 +1,57 @@
+---
+title: Eine eigene Wissensdatenbank pflegen und veröffentlichen
+description: Erstelle das Grundgerüst für das Repository der Wissensdatenbank deiner Organisation, verfasse Richtlinien und Skills, veröffentliche die KB mit dem generierten Skript und installiere sie in jedem Projekt. Alternativ kannst du npm oder ein GitHub-Release-ZIP verwenden.
+---
+
+**Ziel**: Eine eigene Wissensdatenbank für deine Organisation, die du in Versionen veröffentlichst und die jedes Team mit einem einzigen Befehl installiert. Die Teams nehmen Anpassungen weiterhin über ihre eigenen Adoption-Dateien vor. Deine Standards erreichen sie über Releases, ohne dass sie selbst Dateien von Hand bearbeiten müssen.
+
+## Voraussetzungen [#prerequisites]
+
+- Installiertes `pair-cli` und ein Git-Host für das KB-Repository
+- Eine Entscheidung über den Umfang: der gesamte SDLC oder ein einzelnes Thema (Sicherheitsstandards, API-Design)
+
+## Schritte [#steps]
+
+1. **Grundgerüst des Repositorys erstellen**
+   - Mit pair-cli: `pair-cli scaffold-kb ../acme-kb --name "Acme KB"` erstellt ein Repository, das ausschließlich dazu dient, Wissen und Skills zu speichern, zu paketieren und zu veröffentlichen. Es enthält `.pair/knowledge/`, `.skills/`, `pair.config.json` (die von dieser KB mitgelieferten Registrys), `scripts/release.sh`, einen `release.yml`-Workflow für den Host `github`, `README.md` und `.gitignore`. Das Verzeichnis `.pair/adoption/` fehlt bewusst. Adoption beschreibt ein konfiguriertes Projekt, eine KB enthält Wissen. Optionen (`--host`, `--force`): [CLI-Referenz](/docs/reference/cli/commands#scaffold-kb).
+   - Mit `/pair-assistant` (optional, Claude Code): Bitte um „ein eigenes Repository für die Wissensdatenbank“.
+2. **Inhalte verfassen**
+   - Lege Richtlinien und Anleitungen unter `.pair/knowledge/` ab, mit einem Thema pro Datei. Formuliere sie als verbindliche Entscheidungen. `vitest is adopted as the testing framework (vitest v3.x).` signalisiert einem Assistenten, dass es sich um eine verbindliche Regel handelt. Als Ausgangspunkt kannst du auch die KB von pair forken (`pair-cli install` ausführen, dann bearbeiten).
+   - Lege Skills als `.skills/<name>/SKILL.md` mit `name` und `description` im Frontmatter an. Der `prefix` in `pair.config.json` (`acme-kb`) gibt ihnen bei der Installation einen eigenen Namensraum, sodass es zwischen zwei KBs nie zu Namenskonflikten kommt.
+   - Weitere Verknüpfungen sind nicht nötig. Die generierten Registrys decken bereits beide Pfade ab.
+3. **Validieren**
+   - Mit pair-cli: `pair-cli kb-validate --layout source`, dann `pair-cli kb-info`.
+   - Mit `/pair-assistant` (optional, Claude Code): Bitte darum, „die KB auf eine korrekte Struktur zu prüfen“.
+4. **Release erstellen** (Standardkanal)
+   - Mit pair-cli: `bash scripts/release.sh 1.0.0`. Das Skript ruft `pair-cli package` auf, schreibt `dist/acme-kb-1.0.0.zip`, setzt auf dem Host `github` das Tag `v1.0.0` und hängt die ZIP-Datei an ein GitHub-Release an. Beim Push eines `v*`-Tags läuft dasselbe Skript in der CI. Es verwendet fest die pair-cli-Version, die das Grundgerüst des Repositorys erstellt hat. Dadurch erfolgt die Paketierung auch bei einem Release in sechs Monaten auf dieselbe Weise (mit `PAIR_CLI="npx --yes @foomakers/pair-cli@latest" bash scripts/release.sh 1.0.0` wechselst du bewusst zur neuesten Version). Ohne `gh`, außerhalb des Repository-Stammverzeichnisses oder mit `--host generic` endet das Skript nach der Paketierung und zeigt dir den Speicherort der ZIP-Datei an.
+5. **KB in einem Projekt installieren**
+   - Mit pair-cli: `pair-cli install --source https://github.com/acme/acme-kb.git#v1.0.0` (alternativ ein lokaler Klon mit `--offline` oder die ZIP-Datei des Releases). Die CLI liest die KB-eigene `pair.config.json`. Dabei wird nichts in das nutzende Projekt kopiert. Registrys, die die KB nicht mitliefert (`adoption`, `github`), werden ohne Fehler übersprungen und namentlich aufgeführt. Für spätere Updates: `pair-cli update --source <the same>`.
+   - Mit `/pair-assistant` (optional, Claude Code): „Installiere die KB von dieser URL.“
+6. **Versionen vergeben**
+   - Verwende semantische Versionierung: Patch für Klarstellungen, Minor für neue Richtlinien oder Skills, Major für eine geänderte Struktur oder entfernte Dateien. Führe ein Änderungsprotokoll im Repository. Die Teams entscheiden, wann sie aktualisieren. `pair-cli update` ersetzt `.pair/knowledge/` und lässt ihr Verzeichnis `.pair/adoption/` unberührt.
+
+## Alternative Kanäle [#alternative-channels]
+
+| Kanal | Einsatzfall | Installation durch die Teams |
+| --- | --- | --- |
+| **Generiertes Release-Skript** (Standard) | Du hostest die KB auf GitHub oder einem beliebigen Git-Host, auf dem die ZIP-Datei an ein Release angehängt ist | `pair-cli install --source <git-url>#<tag>` |
+| **npm-Paket** | Deine Teams beziehen bereits Pakete aus einer privaten npm-Registry und möchten Versionsbereiche im `npm`-Stil verwenden | `pair-cli package --layout source`, `npm publish`, dann `pair-cli install --source npm --url @acme/pair-kb` |
+| **GitHub-Release-ZIP oder interner Mirror** | Abgeschottete Umgebungen oder Umgebungen, die nur Mirrors zulassen | `pair-cli install --source https://mirror.acme.com/acme-kb-1.0.0.zip` oder `--offline` mit einer kopierten ZIP-Datei |
+
+Alle Varianten von `--source` und die Einschränkungen im Offlinebetrieb findest du unter [Installationsquellen](/docs/reference/cli/install-sources). Organisationsbezogene Metadaten für ein Paket (`--org`, `--compliance`, `--distribution`) beschreibt [`pair-cli package`](/docs/reference/cli/commands#package).
+
+## Überprüfung [#verify]
+
+- `pair-cli kb-info` zeigt in einem Projekt, das deine KB nutzt, deren Namen und Version an.
+- `pair-cli install --source <kb>` meldet in einem Testprojekt, dass die Registrys für Wissen und Skills installiert und die übrigen übersprungen wurden.
+- In einem Projekt, das die KB nutzt, bleibt `.pair/adoption/` nach `pair-cli update` unverändert.
+
+## Bekannte Einschränkung [#known-limitation]
+
+Wenn du `prefix` in der Registry `skills` änderst, bleiben die alten Verzeichnisse installiert. Bei `overwrite`-Registrys entfällt die Bereinigung, die bei `mirror`-Registrys erfolgt. Lösche nach einer Präfixänderung in jedem Projekt, das die KB nutzt, die Verzeichnisse `<old-prefix>-*` unter `.claude/skills/` von Hand.
+
+## Weiterführende Informationen [#related]
+
+- [Unternehmensweite Einführung](/docs/tutorials/enterprise-adoption): Schritt-für-Schritt-Anleitung einschließlich Governance und Einarbeitung des ersten Teams
+- [Die Wissensdatenbank an dein Team anpassen](/docs/guides/customize-for-your-team): was die Teams, die die KB nutzen, selbst tun
+- [KB-Struktur](/docs/reference/kb-structure): die vollständige Verzeichnisstruktur
