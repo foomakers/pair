@@ -1,0 +1,28 @@
+---
+title: Workflows
+description: Understand Pair's workflow architecture, then choose, author, configure, run and supervise a workflow.
+---
+
+A workflow is a versioned YAML definition of how Pair moves a card through a part of the [process lifecycle](/docs/process-lifecycle). Use [skills](/docs/process-lifecycle/skill-layers) directly when you want to guide each decision. Use a workflow when you want repeatable sequencing, checks, checkpoints or parallel work across cards.
+
+## How a run works
+
+| Layer | What it owns |
+| --- | --- |
+| [Project adoption](/docs/concepts/adoption-files) | Your way of working, quality gates, tracker mapping, workflows and execution settings. |
+| Workflow YAML | Card selection, step kinds and dependencies, conditions, included workflows, limits and escalation. Project workflows live in `.pair/adoption/tech/workflows/`. |
+| Skills and step contracts | Skills do the work. The step kind defines the inputs it receives and the results Pair accepts. A workflow can use the default skill for a kind or name another installed skill that satisfies its contract. |
+| Interpreter and host | The interpreter validates the definition and decides which steps are ready. The host starts agents in the card worktree, confirms results and runs deterministic steps such as gates, approval and merge. |
+| Run state | Pair freezes the workflow and configuration for each run. Checkpoints, results and handoffs stay with the run so it can resume at the step that needs attention. |
+
+A delivery run might implement, review, fix findings, run checks, ask for approval and then merge. `needs` determines dependencies, `when` controls whether a step applies, and `uses` includes another workflow. A bounded loop can repeat review and fix. The [building blocks](/docs/process-lifecycle/shipped-workflows#building-blocks) describe the YAML keys. [Quality gates](/docs/guides/quality-gates) explains which checks run and when.
+
+## Work with a workflow
+
+1. [Choose a shipped workflow](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow) such as `discovery`, `refinement`, `quick`, `delivery` or `full`.
+2. [Create, customize or explain it](/docs/guides/create-workflow) with `/pair-capability-workflow`, or edit the YAML yourself.
+3. [Configure execution](/docs/workflows/configure) for your engines, models, card selection, concurrency and telemetry.
+4. [Run and resume](/docs/workflows/run) with `pair-cli run` from a shell or `/pair-workflow-run` inside a supported coding agent.
+5. [Configure a supervisor](/docs/workflows/supervisors) when the host should diagnose a stalled or failed run before following its escalation rule.
+
+Use [workflow examples by lifecycle stage](/docs/workflows/examples) to pick a starting point. The [workflow-building tutorial](/docs/tutorials/workflow-recipes) includes a single run with two coding agents. Use [Workflow telemetry](/docs/workflows/telemetry) to compare settings and review outcomes.

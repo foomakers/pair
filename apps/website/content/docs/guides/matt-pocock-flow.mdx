@@ -16,13 +16,13 @@ This is an example workflow, not a shipped one. Copy [`pocock-feature.yaml`](htt
 
 2. Run `setup-matt-pocock-skills` by hand once: tracker, labels, docs location.
 3. Ask `/pair-capability-workflow` to create the workflow from a description of the flow. See [Create a workflow](/docs/guides/create-workflow).
-4. Validate and launch:
+4. Preview the workflow from a shell:
 
    ```sh
-   pair-cli run pocock-feature --card <card>
+   pair-cli run pocock-feature --card <card> --dry-run
    ```
 
-   Or run `/pair-workflow-run pocock-feature --card <card>` in a session. See [Run a workflow in a session](/docs/guides/run-workflow-in-session).
+   Launch with `/pair-workflow-run pocock-feature --card <card>` in a [supported session](/docs/guides/run-workflow-in-session). The first two steps need the conversation and park in a shell run.
 
 ## The workflow
 
@@ -90,7 +90,7 @@ The four typed kinds (`refine-story`, `plan-tasks`, `implement`, `review`) run M
 ## Differences from the video
 
 - **Stacked PRs**: the video splits the result into stacked PRs. pair delivers one PR per story, so the workflow does not map this. Stacked PRs are out of scope of this guide.
-- **`brainstorm` kind**: it does not exist yet, so the first step is `generic` with `interactive: true`. Story #703 adds it and updates this step.
+- **Grilling**: the first step runs the external `grill-with-docs` skill as an interactive `generic` step. Pair's shipped `discovery` workflow uses the `brainstorm` kind to produce Draft cards.
 - **Review and fix loop**: the video has none. To add one, wrap `review` in `rounds`. See [Create a workflow](/docs/guides/create-workflow).
 
 ## Verify

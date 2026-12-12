@@ -1,0 +1,89 @@
+---
+title: Exemples de workflows par étape du cycle de développement
+description: Choisissez parmi les workflows fournis et les exemples prêts à copier pour l’exploration, l’affinage, l’implémentation, la revue, la reprise, l’approbation et les contrôles de publication.
+---
+
+Remplacez les identifiants de carte par ceux de votre projet. Pour simuler une commande shell, ajoutez `--dry-run`. [Choisissez une configuration d’exécution](/docs/workflows/configure) si la configuration par défaut du projet est incompatible avec un workflow.
+
+## Partir d’un workflow fourni [#start-with-a-shipped-workflow]
+
+| Étape du cycle | Exemple | Résultat |
+| --- | --- | --- |
+| Définir un produit ou adopter Pair | Utilisez `/pair-process-specify-prd` ou `/pair-process-bootstrap` dans votre assistant. | Accord sur le produit et consignation des décisions d’adoption du projet. Consultez [Initialisation](/docs/process-lifecycle/phases/induction). |
+| Planifier des initiatives, des epics ou des stories | Commencez par `/pair-next` dans l’assistant et suivez la compétence de planification adaptée. | Constitution interactive du backlog. Consultez [Planification stratégique](/docs/process-lifecycle/phases/strategic-planning) et [Itération](/docs/process-lifecycle/phases/iteration). |
+| Explorer un thème avec une personne | `/pair-workflow-run discovery --card 200` | Brainstorming interactif, puis affinage de chaque story Draft obtenue. Consultez l’[exemple de configuration de l’exploration](/docs/process-lifecycle/refinement-workflow#supervised) si la configuration par défaut contient des alias sans rapport avec ce workflow. |
+| Affiner une story Draft | `pair-cli run refinement --card 123` | Affinage, classification et planification des tâches. Une décision produit à prendre met l’exécution en attente. |
+| Affiner les stories Draft d’une epic | `pair-cli run refinement --root 200 --filter "user story" --parallel 3` | Affinage par lots des enfants directs admissibles. |
+| Implémenter et effectuer une revue avec un workflow court | `pair-cli run quick --card 123` | Ouverture d’une PR, revue, corrections éventuelles et contrôles de la PR. |
+| Effectuer une revue avec la table de correspondance des fournisseurs de l’équipe | `pair-cli run review-with-providers --card 123` | Implémentation et revue avec la table de correspondance des fournisseurs `team-review`. Utilisez `review-and-gate-with-providers` pour ajouter le contrôle de la PR. |
+| Livrer une carte Ready jusqu’à la fusion | `pair-cli run delivery --card 123` | Implémentation, alternance de revues et de corrections jusqu’à résolution des problèmes, contrôles, demande d’approbation et fusion. |
+| Affiner et livrer en une seule exécution | `pair-cli run full --card 123 --config codex-full` | Enchaînement de l’affinage et de la livraison d’une carte Draft. Utilisez `claude-full` pour Claude. |
+| Livrer des cartes indépendantes en parallèle | `pair-cli run delivery --card 123,124,125 --parallel 2` | Traitement simultané de deux cartes dans le respect des prérequis, des contrôles et des attentes d’approbation. |
+
+Le [catalogue des workflows fournis](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow) donne accès aux fichiers YAML sources. Il répertorie aussi `fix-tdd` et `supervisor`, inclus dans d’autres workflows. Le [workflow de Matt Pocock](/docs/guides/matt-pocock-flow) montre comment adapter des compétences externes.
+
+Pour passer du YAML à une exécution avec plusieurs moteurs, suis le [tutoriel de création de workflows](/docs/tutorials/workflow-recipes).
+
+## Composer un workflow pour votre équipe [#compose-a-workflow-for-your-team]
+
+Enregistrez chaque workflow personnalisé dans `.pair/adoption/tech/workflows/<name>.yaml` en utilisant son nom déclaré. Validez-le avec `pair-cli workflow validate <name>` et prévisualisez-le sur une carte réelle avant de le lancer. Les exemples qui utilisent peu d’alias peuvent nécessiter une [configuration](/docs/workflows/configure) qui ne mentionne que les alias déclarés.
+
+### Affiner une story avec un entretien en direct [#refine-a-story-with-a-live-interview]
+
+Enregistrez cet exemple sous le nom `guided-refinement.yaml`. L’entretien se déroule dans la session en cours. Une étape de classification distincte précède la planification des tâches, qui fait passer la carte à l’état Ready.
+
+```yaml
+version: 1
+name: guided-refinement
+select: { filter: { status: [Draft] } }
+aliases:
+  build: {}
+  judge: {}
+steps:
+  refine:
+    kind: refine-story
+    interactive: true
+    alias: judge
+    state: none
+    with: { mode: interactive, classify: false }
+    escalate: { failed: stop, needs-decision: stop }
+  classify:
+    kind: classify
+    alias: judge
+    escalate: { failed: stop, blocked: stop }
+  tasks:
+    kind: plan-tasks
+    alias: build
+    escalate: { failed: stop, needs-decision: stop }
+```
+
+Ouvrez le workflow avec `/pair-workflow-run guided-refinement --card 123`. L’aperçu de la CLI affiche le workflow. Une exécution depuis la CLI se met en attente avant l’étape interactive.
+
+### Examiner, corriger et approuver une PR [#review-fix-and-approve-a-pr]
+
+- Partez de la [boucle de revue et de correction](/docs/process-lifecycle/shipped-workflows#review-and-fix-an-existing-pr) si la carte a déjà une PR.
+- Utilisez [Quick avec un point d’approbation](/docs/guides/create-workflow#example-add-an-approval-to-quick) si une personne doit décider si la PR est prête pour une fusion manuelle.
+- Partez de [Converge](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/converge.yaml) pour limiter le nombre de tours de revue et prévoir une dernière tentative de correction une fois la limite atteinte. Examinez cette dernière correction avant la fusion.
+- Utilisez [Escalating](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/escalating.yaml) pour confier une implémentation en échec à un modèle plus performant.
+
+### Mettre la livraison en attente si une étape ne progresse plus ou se bloque [#park-a-delivery-run-on-a-stalled-or-blocked-step]
+
+Utilisez [Recoverable Quick](/docs/workflows/supervisors#enable-on-demand-supervision) pour appeler un superviseur en cas d’événement `blocked` ou `stall`. Le superviseur peut recommander une mesure de reprise autorisée. L’hôte enregistre la directive et applique la règle de passage de relais du workflow si la reprise est impossible.
+
+### Exécuter les contrôles de publication sans publier [#run-release-checks-without-publishing]
+
+Utilisez [la cible de publication](/docs/guides/quality-gates#choose-when-a-gate-runs) depuis votre assistant avec `/pair-capability-verify-quality $target=release`. Pour une exécution sur l’hôte limitée à une carte, enregistrez cet exemple sous le nom `release-checks.yaml` après avoir configuré au moins un contrôle de publication dans le registre.
+
+```yaml
+version: 1
+name: release-checks
+aliases:
+  build: {}
+  judge: {}
+steps:
+  verify-release:
+    kind: gate
+    with: { gates: [target:release] }
+```
+
+Lancez `pair-cli run release-checks --card 123 --dry-run` pour valider la sélection, puis retirez `--dry-run` pour exécuter les commandes dans l’arbre de travail de la carte. Pour vérifier l’artefact empaqueté, configurez séparément la CI de publication afin qu’elle cible la version candidate. Consultez [Tests de publication](/docs/tutorials/release-testing).

@@ -1,0 +1,59 @@
+---
+title: Telemetría de los flujos de trabajo
+description: Consulta los registros de ejecución guardados y usa el tiempo, el consumo de tokens, los resultados y la convergencia de las revisiones para mejorar la configuración de los flujos de trabajo.
+---
+
+Pair puede registrar qué paso se ejecutó, cómo terminó, qué motor y modelo se usaron, cuánto tiempo tardó y cuántos tokens consumió. Usa estos datos para modificar un aspecto concreto de la configuración de ejecución y comprueba después si el cambio mejoró la entrega.
+
+## Arquitectura y almacenamiento [#architecture-and-storage]
+
+1. **El entorno de ejecución informa del consumo.** La CLI usa las mediciones del motor seleccionado. El entorno de una sesión puede registrar el consumo medido cuando dispone de esos datos. En caso contrario, puede estimar los tokens de entrada y salida a partir del texto intercambiado.
+2. **Pair guarda un archivo de registros en formato JSON Lines.** Activa la telemetría con `--telemetry` o con `telemetry: true` en la configuración del flujo de trabajo. De forma predeterminada está desactivada. La opción `--no-telemetry` de la CLI tiene prioridad sobre el archivo de configuración para una sola invocación. Si falla la escritura, Pair informa del error y la ejecución puede continuar.
+3. **El estado de la ejecución se guarda por separado.** El archivo de telemetría se guarda en `<working_path>/telemetry/<run-id>--<instance-id>.jsonl`. El valor predeterminado de `working_path` es `.pair/working`. El directorio de ejecución contiene el archivo de bloqueo, las copias fijas del flujo y de su configuración, los resultados y los registros de actividad. Al reanudar la ejecución se sigue usando el mismo archivo de telemetría. Al reiniciarla se crea una instancia nueva y se conserva el archivo anterior. La telemetría sigue disponible después de limpiar los archivos de ejecución.
+4. **El analizador consulta el historial.** Lee los archivos de telemetría guardados y los registros antiguos, descarta las copias que identifica con certeza como duplicados de una misma instancia y distingue cada reinicio. Si configuras `telemetryDirectory`, los archivos del flujo se guardan en un subdirectorio. Las sesiones de lluvia de ideas de tema libre pueden generar un archivo de telemetría sin una tarjeta asociada.
+
+En [Formato de la telemetría y migración del historial](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/collaboration/automation/workflow-telemetry.md) se describen el esquema, la importación de registros antiguos, la trazabilidad de los datos y la verificación.
+
+## Interpreta los registros [#read-the-records]
+
+| Registro o campo | Qué indica |
+| --- | --- |
+| `schema`, `run`, `workflow`, `card` | La versión del formato y los identificadores del trabajo realizado. El nombre del archivo guardado permite distinguir las instancias de ejecución. |
+| `type: step` | Una ejecución de un paso con `step`, `kind`, `uses`, `host`, los valores efectivos de `engine`, `model` y `effort`, la hora de inicio y la duración. Los resultados incluyen el estado, el número de intento, la ronda si corresponde y las evidencias de diagnóstico o revisión disponibles. |
+| `type: run` | Un registro de cierre con el estado, el número de pasos, la duración acumulada y el total de tokens. Si la ejecución se reanuda, un mismo archivo puede contener varios cierres. La duración es la suma de los tiempos de trabajo, por lo que los pasos en paralelo, las pausas y la espera de aprobación humana pueden hacer que difiera del tiempo real transcurrido. |
+| `type: supervisor` | El tiempo y los tokens que consume la supervisión automática, si la hay. La recuperación y los reintentos pueden suponer trabajo adicional incluso si la ejecución termina con éxito. |
+| `tokens.read`, `tokens.cached`, `tokens.written` | Tokens de entrada nuevos, de entrada en caché y de salida. Cada valor indica su origen. |
+
+`measured` indica que el dato procede del consumo registrado por el motor. Un valor `estimated` a partir del texto representa un límite inferior porque excluye la lectura de archivos, las llamadas a herramientas y el razonamiento. `unknown` indica que faltan datos y puede aparecer como valor nulo. Si un total incluye una estimación, el total también es una estimación. Si faltan ejecuciones, el total indica cuáles. El coste solo se calcula si hay una tabla de precios con tarifas por millón de tokens para el modelo y la categoría de tokens utilizados.
+
+Este ejemplo muestra la estructura del registro de un paso.
+
+```json
+{"type":"step","schema":2,"run":"cross-agent-pr-124","workflow":"cross-agent-pr","card":"124","step":"rounds/review","kind":"review","uses":"pair-process-review","host":"pair-run","engine":"claude","model":"claude-opus-5-5","effort":"high","startedAt":"2026-01-01T10:00:00Z","durationMs":8431,"tokens":{"read":{"value":1800,"source":"measured"},"cached":{"value":null,"source":"unknown"},"written":{"value":360,"source":"measured"}},"status":"ok","attempt":1,"round":1}
+```
+
+## Consulta al analizador [#ask-the-analyzer]
+
+Ejecuta la habilidad en tu asistente. Empieza por una sola tarjeta o un solo flujo de trabajo para poder explicar los datos de entrada y el resultado.
+
+```text
+/pair-capability-analyze-workflow-runs $question=time $card=124
+/pair-capability-analyze-workflow-runs $question=passes $card=124
+/pair-capability-analyze-workflow-runs $question=compare $card=124
+/pair-capability-analyze-workflow-runs $question=convergence $workflow=cross-agent-pr
+```
+
+Usa `cost` para obtener el total de tokens y proporciona una tabla de precios para calcular el importe en la moneda correspondiente. Usa `trend` para obtener la mediana y el rango por flujo de trabajo o tipo de paso. Con `$report=true` puedes guardar un informe en `reports/workflow-runs/` dentro del área de trabajo. El script determinista del analizador calcula los valores. La habilidad explica el resultado e indica cuándo el analizador rechaza una comparación porque las cifras tienen orígenes incompatibles o faltan datos. En [Mide la entrega](/docs/guides/delivery-metrics) encontrarás instrucciones breves de configuración.
+
+Si la habilidad está instalada en `.claude/skills/`, puedes ejecutar el analizador directamente desde la copia local del proyecto. El siguiente comando usa la misma implementación determinista que la habilidad.
+
+```bash
+node .claude/skills/pair-capability-analyze-workflow-runs/scripts/analyze.mjs convergence --workflow cross-agent-pr
+```
+
+## Optimiza una configuración [#optimize-a-configuration]
+
+1. **Registra los valores de referencia.** Mantén condiciones comparables para el flujo de trabajo, el entorno que ejecuta el motor, los criterios de aceptación, los controles de calidad y las reglas de revisión. Usa casos de prueba equivalentes o un conjunto de datos de prueba que puedas restablecer para evitar reutilizar una tarjeta ya entregada al repetir el experimento. La telemetría proporciona los tiempos de trabajo. Registra por separado el tiempo total de principio a fin si incluye esperas de intervención humana.
+2. **Identifica un cuello de botella concreto.** Usa `time` para detectar pasos lentos, `passes` para consultar los reintentos y `convergence` para ver las rondas de revisión y cómo aumenta el número de problemas detectados. Una primera revisión económica puede acabar costando más si exige correcciones adicionales o se descubren más problemas después.
+3. **Cambia un solo parámetro.** Por ejemplo, crea dos configuraciones a partir del [ejemplo con varios agentes](/docs/tutorials/workflow-recipes#build-a-pr-with-codex-and-review-it-with-claude). Usa una como referencia y cambia el nivel de esfuerzo de revisión en la otra. Mantén sin cambios la implementación, los datos de entrada de las pruebas y las reglas de aprobación. Usa `--dry-run` para confirmar el nuevo valor que se aplicará. Ejecuta el flujo con la telemetría activada en tarjetas de prueba equivalentes.
+4. **Compara los resultados y el coste en conjunto.** Compara mediciones entre sí o estimaciones entre sí en condiciones equivalentes. Antes de adoptar una configuración más económica, ten en cuenta si se superaron los controles, la calidad de la revisión, la convergencia y el resultado final. Usa varias tarjetas representativas y documenta el motivo del cambio. Cuando puedas reproducir el resultado, establece la configuración preferida en los [ajustes de adopción del proyecto](/docs/workflows/configure#select-the-default).

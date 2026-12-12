@@ -1,0 +1,49 @@
+---
+title: Flujo de trabajo de análisis y refinamiento
+description: Convierte una idea en historias Draft con discovery y luego refina y planifica el trabajo con el flujo de refinamiento incluido.
+---
+
+El **flujo de trabajo de análisis y refinamiento** es el primero de los dos flujos del [ciclo de vida](/docs/process-lifecycle). Termina donde empieza el [flujo de trabajo de entrega](/docs/process-lifecycle/delivery-workflow), cuando una historia alcanza el [macroestado](/docs/concepts/glossary#macrostate) `Ready`.
+
+Pair incluye `discovery` para convertir un tema en historias Draft y refinarlas, y `refinement` para llevar una tarjeta Draft existente a Ready. `discovery` empieza con una lluvia de ideas interactiva. `refinement` ejecuta el refinamiento, la clasificación y la planificación de tareas.
+
+## El recorrido asistido [#the-assisted-path]
+
+| Paso | Habilidad | Resultado |
+| --- | --- | --- |
+| Lluvia de ideas | `/pair-process-brainstorm`, con una entrevista de `/pair-capability-grill` | Un árbol de épicas e historias Draft a partir de un tema |
+| Historias | `/pair-process-plan-stories`, que clasifica cada propuesta (EXTEND o CREATE) | Historias Draft que cumplen los criterios INVEST |
+| Refinamiento | `/pair-process-refine-story` | Criterios de aceptación, análisis, estimación del tamaño, `## Assumptions` y `## Open Questions` |
+| Desglose | `/pair-process-plan-tasks` | Tareas, grafo de dependencias y cobertura de los criterios de aceptación. La tarjeta pasa a Ready |
+
+El refinamiento interactivo comienza con una **fase 0 de sincronización** en la que `/pair-capability-grill` hace una pregunta a la vez hasta que tú y la IA llegan a un acuerdo ([entrevista](/docs/concepts/glossary#grill)). La habilidad registra los supuestos y las preguntas pendientes en la tarjeta. Consulta los detalles en [Iteración](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
+
+## Según el modo [#per-mode]
+
+### Asistido [#assisted]
+
+Ejecutas cada habilidad manualmente y lees cada resultado. Usa este modo mientras aprendes a usar Pair o para trabajos de alto riesgo. Consulta los tutoriales de [lluvia de ideas](/docs/tutorials/brainstorming) y [refinamiento](/docs/tutorials/refinement).
+
+### Supervisado [#supervised]
+
+Para conversar en tiempo real sobre una tarjeta Draft existente, ejecuta `/pair-process-refine-story` y `/pair-process-plan-tasks` en tu sesión. El flujo de trabajo `refinement` incluido usa `mode: autonomous`. Refina la tarjeta, la clasifica y luego planifica las tareas. Se detiene si quedan decisiones de producto pendientes.
+
+Para empezar con un tema, ejecuta `/pair-workflow-run discovery --card <root>` en una [sesión interactiva compatible](/docs/guides/run-workflow-in-session). El paso `brainstorm` se ejecuta en la conversación y devuelve los identificadores de las historias Draft para `refinement`. Si lo ejecutas desde una terminal, la ejecución se pausa en el paso interactivo `brainstorm`.
+
+Si la configuración predeterminada del proyecto incluye alias que `discovery` no declara, pasa `--config <name-or-file>` con una configuración para `discovery`. Basta con que contenga `version`, `name` y `defaults.engine`. Consulta [Configuraciones de flujos de trabajo](/docs/reference/configuration#named-yaml-workflow-configurations).
+
+### Autónomo [#autonomous]
+
+Ejecuta el flujo de trabajo `refinement` incluido desde una terminal. El ejecutable instalado es `pair-cli`. Añade `--dry-run` al final para ver la selección sin iniciar ningún paso.
+
+```bash
+pair-cli run refinement --root 641 --parallel 3
+pair-cli run refinement --card 12,15,9
+pair-cli run refinement --filter "user story" --status Draft
+```
+
+El flujo de trabajo incluido selecciona tarjetas Draft, registra en `## Assumptions` las respuestas respaldadas por evidencias, asigna el nivel de riesgo en un paso `classify` independiente y pasa la tarjeta a Ready cuando se confirma el desglose en tareas. Si surge una pregunta de producto, la tarjeta afectada queda en pausa y conserva el estado Draft. Repite el comando después de responder en el sistema de seguimiento. Se omiten las tarjetas completadas.
+
+Con `--root`, el flujo de trabajo considera las tarjetas que dependen directamente de la raíz y excluye las cerradas. Añade `--filter "user story"` si la raíz también contiene otros tipos de tarjetas Draft. Tanto el flujo de trabajo como la configuración pueden declarar `select.filter` y `select.order`. La configuración sustituye cada clave que declare y los filtros de la línea de comandos restringen el resultado. Los requisitos previos seleccionados deben completarse antes de iniciar las tarjetas que dependen de ellos. Los resultados se muestran en pantalla y se guardan en `summary.json` dentro del directorio de ejecución de la selección.
+
+**A continuación** [Flujo de trabajo de entrega](/docs/process-lifecycle/delivery-workflow), de una tarjeta Ready a una PR aprobada en la revisión.

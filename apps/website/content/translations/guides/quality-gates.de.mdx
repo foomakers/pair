@@ -1,0 +1,76 @@
+---
+title: Qualitäts-Gates
+description: Lerne die Prüfungen von Pair für Inkremente, PRs, Reviews und Releases kennen und konfiguriere anschließend Registry, Workflow und CI.
+---
+
+Ein Qualitäts-Gate führt an einem festgelegten Punkt der Delivery eine Prüfung aus. Pair speichert die Befehle in den projektspezifischen Anpassungsdateien, verweist aus Skills oder Workflows darauf und protokolliert das Ergebnis. Review, menschliche Freigabe und Merge sind getrennte Schritte mit jeweils eigenen Nachweisen und Zuständigkeiten.
+
+## Festlegen, wann ein Gate läuft [#choose-when-a-gate-runs]
+
+| Ziel | Einsatzzeitpunkt | Typische Prüfungen |
+| --- | --- | --- |
+| `increment` | Nach einer Aufgabe oder kleineren Änderung. | Gezielte Tests, Linting und Typprüfungen für betroffene Pakete. |
+| `pr` | Vor dem Veröffentlichen oder Mergen eines Pull Requests und gegebenenfalls in der PR-Pipeline. | Umfangreichere Tests, Build, Konformitätsprüfungen und automatisierte Routineprüfungen. |
+| `review` | Wenn Nachweise für das Review benötigt werden. | Qualitätsprüfungen für den geänderten Bereich und projektspezifische Prüfungen. |
+| `release` | Bei einem Release-Kandidaten oder für paketierte Artefakte in der Release-CI. | Smoke-Tests, End-to-End-Tests, Installations- oder Artefaktprüfungen. |
+
+Ordne jeden Befehl dem Ziel zu, für das sein Ergebnis benötigt wird. Ein leeres Feld Target gilt für alle Ziele. Läuft eine Prüfung bereits in einem lokalen Hook, führe sie zum selben Zeitpunkt nur dann zusätzlich in einem Gate aus, wenn du den Nachweis an beiden Stellen brauchst.
+
+## Schritte [#steps]
+
+### 1. Projekt-Gates einrichten [#1-set-up-project-gates]
+
+Bitte `/pair-capability-setup-gates` in deinem Assistenten, das Projekt zu untersuchen, Projektbefehle und CI-Prüfungen vorzuschlagen und Registry und Pipeline zu konfigurieren. Im Claude Code-Plugin bittest du `/pair-assistant`, Qualitäts-Gates und Branch-Schutz einzurichten. Unter [Qualitäts-Gates konfigurieren](/docs/reference/quality-gates-configuration) findest du optionale Funktionen wie abgestufte Pre-Merge-Prüfungen und einen Schutz vor sinkender Testabdeckung.
+
+### 2. Befehle und Ziele deklarieren [#2-declare-commands-and-targets]
+
+Ergänze oder aktualisiere in `.pair/adoption/tech/way-of-working.md` die Tabelle unter `### Custom Gate Registry`. Verwende Befehle, die in deinem Projekt vorhanden sind. Dieses Beispiel setzt vier Paketskripte voraus.
+
+```markdown
+| Order | Key            | Gate            | Command               | Scope Key | Target    | Required | Description       |
+| ----- | -------------- | --------------- | --------------------- | --------- | --------- | -------- | ----------------- |
+| 1     | gate-increment | Increment checks | `pnpm gate:increment` | quality   | increment | Yes      | Affected code     |
+| 2     | gate-pr        | PR checks        | `pnpm gate:pr`        | quality   | pr        | Yes      | Full PR checks    |
+| 3     | gate-review    | Review evidence  | `pnpm gate:review`    | quality   | review    | Yes      | Review evidence   |
+| 4     | gate-release   | Release checks   | `pnpm gate:release`   | testing   | release   | Yes      | Candidate checks  |
+```
+
+Ein Registry-Schlüssel wählt eine einzelne Zeile aus. Ein Ziel wählt alle passenden Zeilen in der Reihenfolge der Registry aus. Für Skills, die den Gate-Runner aufrufen, kannst du über die optionale Tabelle `### Gate Targets` (`Skill | Targets`) die Ziele des aufrufenden Skills ändern. Der folgende Workflow wählt seine Ziele explizit selbst aus.
+
+### 3. Gates in einen Workflow oder Skill einbinden [#3-wire-gates-into-a-workflow-or-skill]
+
+```yaml
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    gates: [target:increment]
+  review:
+    kind: review
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    gates: [target:review]
+  checks:
+    kind: gate
+    with:
+      gates: [target:pr]
+      checks: [ci-green, head-unchanged]
+  approve:
+    kind: approval
+    escalate: { failed: stop, needs-decision: stop }
+  merge:
+    kind: merge
+```
+
+Dieses Beispiel knüpft die Inkrement- und Review-Prüfungen an erfolgreich abgeschlossene Agentenschritte. Anschließend führt der Host im separaten Schritt `gate` das PR-Ziel aus und überprüft die Angaben der Plattform. Ein Workflow kann `target:pr`, einen Schlüssel wie `gate-pr` oder einen projektspezifischen Befehl im Format `command:<shell line>` verwenden. Füge die Prüfungen dort ein, wo sie den Lauf anhalten sollen. Ausführlichere Beispiele findest du unter [Optionen für Gate-Schritte](/docs/process-lifecycle/shipped-workflows#building-blocks) und im [mitgelieferten Delivery-Ablauf](/docs/process-lifecycle/shipped-workflows).
+
+Führe im Assistenten `/pair-capability-verify-quality $target=pr` aus, um ein einzelnes Ziel zu prüfen, ohne einen Workflow zu starten. Verwende `$target=release` für die Release-Prüfungen der Registry. Prüfe das Artefakt selbst weiterhin in der Release-CI. Siehe [Release-Tests](/docs/tutorials/release-testing).
+
+### 4. PR-Prüfungen, Freigabe und Merge verknüpfen [#4-connect-pr-checks-approval-and-merge]
+
+Konfiguriere die erforderlichen Prüfungen auf dem Code-Host. `ci-green` wartet auf die erforderlichen automatisierten Routineprüfungen für den aktuellen PR-Head. `head-unchanged` vergleicht diesen Head mit der im Review geprüften Revision. Ein Schritt vom Typ `approval` wartet auf die Entscheidung einer berechtigten Person zu diesem PR und Head. Der Merge-Schritt prüft die erforderlichen Nachweise erneut. Je nach Workflow kann ein neuer Head ein erneutes Review, neue Prüfungen und eine erneute Freigabe erfordern. Siehe [Review- und PR-Status](/docs/concepts/pr-state-flow).
+
+## Ergebnis prüfen [#verify]
+
+Prüfe in einem [Probelauf](/docs/workflows/run#from-the-terminal) des Workflows, ob sich die Registry-Ziele auflösen lassen. Lass eine Pflichtprüfung gezielt fehlschlagen und vergewissere dich, dass der nächste Schritt wie konfiguriert wartet oder fehlschlägt. Prüfe an einem Test-PR die erforderlichen CI-Kontexte und stelle sicher, dass sich die Freigabe auf denselben Head bezieht. Um ein Release zu prüfen, führe das Release-Ziel aus und überprüfe die tatsächlichen Artefakte in der Release-CI.
+
+[Qualitäts-Gates konfigurieren](/docs/reference/quality-gates-configuration) · [Risikobasierte Gates](/docs/concepts/tag-driven-gates) · [Workflow-Beispiele](/docs/workflows/examples#run-release-checks-without-publishing)

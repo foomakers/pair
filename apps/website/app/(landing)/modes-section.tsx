@@ -1,3 +1,5 @@
+import type { LandingProps } from './copy'
+import { localePath } from '../../lib/locale'
 import { Button } from '@pair/brand'
 import { URLS } from './constants'
 
@@ -41,51 +43,48 @@ function Wheel({ hands, level }: { hands: Mode['hands']; level: number }) {
   )
 }
 
-const MODES: Mode[] = [
-  {
-    name: 'Assisted',
-    hands: 'on',
-    icon: 'Assisted: hands on the wheel',
-    analogy: 'You drive, pair helps.',
-    description: 'pair guides every phase with AI. You run each skill and approve each step.',
-    scope: 'each step',
-    human: 'You: every step',
-    level: 1,
-  },
-  {
-    name: 'Supervised',
-    hands: 'ready',
-    icon: 'Supervised: hands ready, just off the wheel',
-    analogy: 'pair drives one stretch, you take over when asked.',
-    description:
-      'pair automates one card end to end, from Ready to a review-approved PR, and stops at a checkpoint or an escalation.',
-    scope: 'one card, end to end',
-    human: 'You: at checkpoints and escalations',
-    level: 2,
-  },
-  {
-    name: 'Autonomous',
-    hands: 'off',
-    icon: 'Autonomous: hands off, the wheel drives',
-    analogy: 'pair drives inside the area you define.',
-    description:
-      'pair watches the backlog and processes every card matching a criterion you set, for example risk:green, and hands a card back when a human is needed.',
-    scope: 'the backlog, filtered by your criterion',
-    human: 'You: only on escalation',
-    level: 3,
-  },
-]
+export function ModesSection({ t, locale }: LandingProps) {
+  const MODES: Mode[] = [
+    {
+      name: t.modesName1,
+      hands: 'on',
+      icon: t.modesIcon1,
+      analogy: t.modesAnalogy1,
+      description: t.modesDescription1,
+      scope: t.modesScope1,
+      human: t.modesHuman1,
+      level: 1,
+    },
+    {
+      name: t.modesName2,
+      hands: 'ready',
+      icon: t.modesIcon2,
+      analogy: t.modesAnalogy2,
+      description: t.modesDescription2,
+      scope: t.modesScope2,
+      human: t.modesHuman2,
+      level: 2,
+    },
+    {
+      name: t.modesName3,
+      hands: 'off',
+      icon: t.modesIcon3,
+      analogy: t.modesAnalogy3,
+      description: t.modesDescription3,
+      scope: t.modesScope3,
+      human: t.modesHuman3,
+      level: 3,
+    },
+  ]
 
-export function ModesSection() {
   return (
-    <section aria-label='Three modes' className='px-6 py-20 md:py-28'>
+    <section aria-label={t.modesLabel} className='px-6 py-20 md:py-28'>
       <div className='mx-auto max-w-6xl'>
         <h2 className='mb-4 text-center font-sans text-3xl font-extrabold md:text-5xl'>
-          Assisted, Supervised, <span className='gradient-text'>Autonomous.</span>
+          {t.assistedSupervised} <span className='gradient-text'>{t.autonomous}</span>
         </h2>
         <p className='mx-auto mb-16 max-w-xl text-center text-pair-text-muted-light dark:text-pair-text-muted-dark'>
-          Three modes, like the levels of driving automation. Same phases, same gates. Raise the
-          level as trust grows.
+          {t.modesIntro}
         </p>
         <div className='grid gap-8 md:grid-cols-3'>
           {MODES.map(mode => (
@@ -109,11 +108,15 @@ export function ModesSection() {
                     />
                   ))}
                 </div>
-                <span className='sr-only'>Automation level {mode.level} of 3</span>
+                <span className='sr-only'>
+                  {t.level} {mode.level} {t.of} 3
+                </span>
               </div>
               <h3 className='mb-1 font-sans text-xl font-bold'>{mode.name}</h3>
               <p className='mb-1 text-sm font-medium'>{mode.analogy}</p>
-              <p className='text-xs font-semibold uppercase tracking-wide'>Scope: {mode.scope}</p>
+              <p className='text-xs font-semibold uppercase tracking-wide'>
+                {t.scope} {mode.scope}
+              </p>
               <p className='mb-4 text-xs font-semibold uppercase tracking-wide'>{mode.human}</p>
               <p className='text-sm text-pair-text-muted-light dark:text-pair-text-muted-dark'>
                 {mode.description}
@@ -121,16 +124,14 @@ export function ModesSection() {
             </div>
           ))}
         </div>
-        <p className='mx-auto mt-10 max-w-xl text-center text-sm font-medium'>
-          Safe by default: nothing merges unattended until you declare it.
-        </p>
+        <p className='mx-auto mt-10 max-w-xl text-center text-sm font-medium'>{t.safeDefault}</p>
         <div className='mt-8 text-center'>
           <Button
             as='a'
             variant='outline'
-            href={URLS.LIFECYCLE_MODES}
+            href={localePath(URLS.LIFECYCLE_MODES, locale)}
             className='inline-flex min-h-[48px] items-center justify-center rounded-xl px-8 py-3 text-base'>
-            Choose your mode
+            {t.chooseYourMode}
           </Button>
         </div>
       </div>

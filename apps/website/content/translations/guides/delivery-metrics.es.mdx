@@ -1,0 +1,35 @@
+---
+title: Mide la entrega
+description: Registra la telemetría de los flujos de trabajo y consulta el coste, el tiempo y el número de pasadas por tarjeta o ejecución.
+---
+
+**Objetivo** · Averigua cuántos tokens consumió una tarjeta o una ejecución del flujo de trabajo, a qué se dedicó el tiempo y cuántas pasadas necesitó cada paso.
+
+## Requisitos previos [#prerequisites]
+
+- Un flujo de trabajo en YAML que ejecutes con `pair-cli run <workflow>`
+
+## Pasos [#steps]
+
+1. **Activa la telemetría**
+   - En pair-cli, ejecuta `pair-cli run <workflow> --card <id> --telemetry` o establece `telemetry: true` en la [configuración](/docs/reference/configuration#named-yaml-workflow-configurations) de la ejecución. La opción `--no-telemetry` desactiva la telemetría para una sola ejecución.
+2. **Deja que la ejecución genere su archivo de telemetría**
+   - Cada instancia de ejecución escribe en `<working_path>/telemetry/<run-id>--<instance-id>.jsonl` un registro por cada ejecución de un paso y otro por cada cierre. Al reanudar la ejecución se añaden registros al mismo archivo. Al reiniciarla se abre uno nuevo. El archivo se conserva después de limpiar el directorio de ejecución.
+3. **Solicita las cifras**
+   - En tu asistente, usa `/pair-capability-analyze-workflow-runs` para consultar el coste, el tiempo, el número de pasadas, una comparación entre dos ejecuciones o una tendencia. Cada recuento de tokens indica su origen (`measured`, `estimated` o `unknown`). Para calcular el coste debes proporcionar una tabla de precios. Si no lo haces, aparecerá «sin calcular».
+4. **Usa los datos en la retrospectiva**
+   - Elige un paso o una configuración que quieras cambiar, aplica el cambio, vuelve a ejecutar el flujo y compara los resultados.
+
+## Conserva la telemetría de ejecuciones anteriores [#keep-telemetry-from-older-runs]
+
+Antes de limpiar los directorios de ejecuciones antiguas, haz una copia de seguridad del área de trabajo y comprueba la copia restaurada. Ejecuta `telemetry inventory` para obtener una vista previa de los archivos de telemetría y después ejecuta `telemetry import` dos veces. La segunda importación debería indicar `imported: 0`. Ejecuta `telemetry verify` y conserva los directorios de origen que se hayan omitido o que hayan quedado sin verificar. Consulta los comandos y las comprobaciones de la copia de seguridad en las [instrucciones de migración y verificación](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/collaboration/automation/workflow-telemetry.md#migrate-and-verify-history).
+
+## Verificación [#verify]
+
+- Comprueba que exista un archivo `.jsonl` de la ejecución en `<working_path>/telemetry/`.
+
+## Recursos relacionados [#related]
+
+- [Arquitectura de la telemetría de los flujos de trabajo y experimentos de configuración](/docs/workflows/telemetry)
+- [Comando run](/docs/reference/cli/commands#run)
+- [Catálogo de habilidades](/docs/reference/skills-catalog)

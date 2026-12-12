@@ -1,0 +1,76 @@
+---
+title: Contrôles qualité
+description: Découvrez les contrôles de Pair pour les incréments, les PR, les revues et les versions, puis configurez le registre, le workflow et la CI.
+---
+
+Un contrôle qualité effectue une vérification à un moment précis de la livraison. Pair conserve les commandes dans les fichiers d’adoption du projet, les référence dans les compétences ou les workflows et enregistre le résultat. La revue, l’approbation humaine et la fusion sont des étapes distinctes. Chacune a ses propres justificatifs et ses propres règles d’autorisation.
+
+## Choisir quand exécuter un contrôle [#choose-when-a-gate-runs]
+
+| Cible | Quand l’utiliser | Contrôles courants |
+| --- | --- | --- |
+| `increment` | Après une tâche ou une petite modification. | Tests ciblés, lint et vérification des types pour les paquets concernés. |
+| `pr` | Avant de publier ou de fusionner une pull request et, le cas échéant, dans le pipeline de la PR. | Tests plus étendus, compilation, conformité et vérifications automatiques. |
+| `review` | Pour fournir les éléments nécessaires à la personne chargée de la revue. | Contrôles qualité sur le périmètre modifié et vérifications propres au projet. |
+| `release` | Sur une version candidate ou sur les artefacts empaquetés dans la CI de publication. | Tests de bon fonctionnement, de bout en bout ou d’installation, vérification des artefacts. |
+
+Affectez chaque commande à la cible qui a besoin de son résultat. Un champ Target vide s’applique à toutes les cibles. Si un hook local exécute déjà une vérification, évitez de la répéter au même moment dans un autre contrôle, sauf si vous avez besoin du justificatif aux deux endroits.
+
+## Étapes [#steps]
+
+### 1. Configurer les contrôles du projet [#1-set-up-project-gates]
+
+Dans votre assistant, demandez à `/pair-capability-setup-gates` d’examiner le projet, de proposer des commandes propres au projet et des contrôles de CI, puis de configurer le registre et le pipeline. Pour le plugin Claude Code, demandez à `/pair-assistant` de configurer les contrôles qualité et la protection des branches. La page [Configuration des contrôles qualité](/docs/reference/quality-gates-configuration) décrit les options à activer, comme les contrôles avant fusion par niveau de risque et le mécanisme qui empêche la couverture de baisser.
+
+### 2. Déclarer les commandes et les cibles [#2-declare-commands-and-targets]
+
+Dans `.pair/adoption/tech/way-of-working.md`, ajoutez ou actualisez le tableau sous `### Custom Gate Registry`. Utilisez des commandes disponibles dans votre projet. Cet exemple suppose que le paquet définit quatre scripts.
+
+```markdown
+| Order | Key            | Gate            | Command               | Scope Key | Target    | Required | Description       |
+| ----- | -------------- | --------------- | --------------------- | --------- | --------- | -------- | ----------------- |
+| 1     | gate-increment | Increment checks | `pnpm gate:increment` | quality   | increment | Yes      | Affected code     |
+| 2     | gate-pr        | PR checks        | `pnpm gate:pr`        | quality   | pr        | Yes      | Full PR checks    |
+| 3     | gate-review    | Review evidence  | `pnpm gate:review`    | quality   | review    | Yes      | Review evidence   |
+| 4     | gate-release   | Release checks   | `pnpm gate:release`   | testing   | release   | Yes      | Candidate checks  |
+```
+
+Une clé du registre sélectionne une ligne. Une cible sélectionne les lignes correspondantes dans l’ordre du registre. Pour les compétences qui appellent l’exécuteur de contrôles, le tableau facultatif `### Gate Targets` (`Skill | Targets`) modifie les cibles de la compétence appelante. Le workflow ci-dessous sélectionne explicitement ses propres cibles.
+
+### 3. Intégrer les contrôles à un workflow ou à une compétence [#3-wire-gates-into-a-workflow-or-skill]
+
+```yaml
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    gates: [target:increment]
+  review:
+    kind: review
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    gates: [target:review]
+  checks:
+    kind: gate
+    with:
+      gates: [target:pr]
+      checks: [ci-green, head-unchanged]
+  approve:
+    kind: approval
+    escalate: { failed: stop, needs-decision: stop }
+  merge:
+    kind: merge
+```
+
+Cet exemple associe les contrôles d’incrément et de revue aux étapes que l’agent termine avec succès. L’hôte exécute ensuite la cible de la PR et vérifie les données de la plateforme dans une étape `gate` distincte. Un workflow peut utiliser `target:pr`, une clé comme `gate-pr` ou une commande `command:<shell line>` définie par le projet. Placez les contrôles là où ils doivent interrompre l’exécution. Consultez les [options de l’étape de contrôle](/docs/process-lifecycle/shipped-workflows#building-blocks) et la [séquence de livraison fournie](/docs/process-lifecycle/shipped-workflows) pour des exemples plus complets.
+
+Lancez `/pair-capability-verify-quality $target=pr` dans l’assistant pour vérifier une cible sans démarrer de workflow. Utilisez `$target=release` pour les contrôles de publication du registre. Veillez à ce que la CI de publication continue de tester l’artefact lui-même. Consultez [Tests de publication](/docs/tutorials/release-testing).
+
+### 4. Relier les contrôles de la PR, l’approbation et la fusion [#4-connect-pr-checks-approval-and-merge]
+
+Configurez les contrôles obligatoires sur la plateforme d’hébergement du code. Le contrôle `ci-green` attend la fin des vérifications automatiques obligatoires sur le dernier commit de la PR. Le contrôle `head-unchanged` compare ce commit à la révision examinée. Une étape `approval` attend la décision d’une personne habilitée pour cette PR et ce commit. L’étape de fusion vérifie de nouveau les justificatifs requis. Selon le workflow, un nouveau commit peut imposer de répéter la revue, les contrôles et l’approbation. Consultez les [états de la revue et de la PR](/docs/concepts/pr-state-flow).
+
+## Vérification [#verify]
+
+Prévisualisez le workflow avec [une simulation](/docs/workflows/run#from-the-terminal) pour vérifier que les cibles du registre sont bien résolues. Provoquez l’échec d’un contrôle obligatoire et vérifiez que l’étape suivante attend ou échoue conformément à la configuration. Sur une PR de test, vérifiez les contextes de CI obligatoires et assurez-vous que l’approbation désigne le même commit. Pour contrôler une version, exécutez la cible de publication et vérifiez les artefacts réels dans la CI de publication.
+
+[Configuration des contrôles qualité](/docs/reference/quality-gates-configuration) · [Contrôles selon le risque](/docs/concepts/tag-driven-gates) · [Exemples de workflows](/docs/workflows/examples#run-release-checks-without-publishing)

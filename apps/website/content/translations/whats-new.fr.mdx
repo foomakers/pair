@@ -1,0 +1,39 @@
+---
+title: Nouveautés
+description: Notes de version de la v0.6 avec des flux YAML et des instructions de revue versionnées.
+---
+
+## v0.6
+
+Depuis v0.4, effectuez d’abord la [migration vers v0.5](/docs/migrations/v0.4-to-v0.5). Après la mise à jour, suivez la [migration de v0.5 vers v0.6](/docs/migrations/v0.5-to-v0.6).
+
+Le site est disponible en anglais, italien, espagnol, français et allemand. Changez de langue depuis l’accueil ou la documentation. La présentation, le [démarrage rapide](/docs/getting-started/quickstart), les notes de version et les principaux guides sur le processus, les [flux de travail](/docs/workflows) et les contrôles qualité sont traduits. Les pages en attente de traduction affichent le texte anglais.
+
+## Flux YAML modifiables
+
+Chaque exécution suit un [flux YAML](/docs/guides/create-workflow) dans l’arbre de travail de la carte. Cet exemple lance la livraison de la carte 42.
+
+```bash
+pair-cli run delivery --card 42
+```
+
+- `pair-cli run --card 42` lance ou reprend le `defaultWorkflow` de `pair.config.json` ou, à défaut, un flux associé à la carte. Il remplace l’ancien cycle. La CLI ignore `workflowProfiles`. Pour les options supprimées comme `--preset` et `--merge`, elle explique le passage à un flux nommé et à `--config`.
+- Les [neuf définitions](/docs/process-lifecycle/shipped-workflows) de `.pair/adoption/tech/workflows/` comprennent `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` et deux exemples de correspondances de fournisseurs.
+- `/pair-capability-workflow` crée un flux à partir d’une description. Réutilisez-le avec `uses`, ajoutez des types d’étapes dans `.pair/adoption/tech/kinds/` et vérifiez le fichier sans l’exécuter avec `pair-cli workflow validate <name-or-file>`.
+
+## Exécution et contrôles
+
+- Chaque étape attend la précédente. Avec `needs: []`, les revues ou approbations indépendantes sans contrôle bloquant peuvent se chevaucher. Dans la CLI, `timeout-minutes` et `retries` limitent la durée et permettent de réessayer dans le même arbre de travail.
+- `loop` répète revue et correction jusqu’à `max` cycles. `--more-rounds` en ajoute. `gate`, `approval` et `merge` agissent sans agent sur le commit vérifié de la PR. Une PR en retard est réalignée avant fusion.
+- Les résultats sont `ok`, `failed`, `blocked` ou `needs-decision`. `when` choisit le chemin selon un résultat précédent et `escalate` tranche entre `continue` et `stop`.
+- [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) traite les étapes interactives dans la conversation et délègue le reste aux sous-agents. Reprenez dans la conversation ou le terminal.
+- La [configuration](/docs/reference/configuration) fixe moteur, modèle et effort par étape. Priorité à `--config`, puis à `tiers` selon le risque, aux paramètres du flux et enfin aux valeurs par défaut.
+- La réalisation attribue les cartes libres à l’exécutant, robots compris, et ignore celles des autres. Réglez chaque étape avec `assign`.
+
+## Télémétrie et revue
+
+- [`--telemetry`](/docs/guides/delivery-metrics) conserve un journal JSONL par exécution après nettoyage. La reprise complète le même fichier. `--no-telemetry` désactive la collecte. `/pair-capability-analyze-workflow-runs` lit les journaux.
+- `/pair-capability-supervise` diagnostique les blocages à la demande. `supervisor: { mode: watch }` surveille toute l’exécution.
+- Choisissez un [fournisseur](/docs/reference/adoption-settings) par projet ou revue. Une [correspondance avec des instructions versionnées](/docs/guides/customize-for-your-team#map-review-inputs-and-results) adapte demandes et résultats. pair vérifie les fichiers avant le lancement et valide les résultats avant transmission. Le rapport de couplage identifie la compétence et les versions des instructions. Utilisez `requestPrompt`, `resultPrompt` ou les deux.
+- Les [PR](/docs/concepts/pr-state-flow) documentent décisions et transitions avec des liens vers le code. Les changements d’interface incluent des captures avant et après et une commande de reproduction.
+- Le réalignement accepte des listes de fichiers ignorés de plus de 1 Mio. Pour un paquet couvrant plusieurs sous-domaines, le [modèle qualité](/docs/reference/quality-model) retient l’impact métier maximal parmi les domaines concernés.

@@ -1,0 +1,79 @@
+---
+title: Modi des Lebenszyklus
+description: Wie du den Pair-Lebenszyklus in den Modi Assisted, Supervised und Autonomous durchläufst, welche Assistenten sie unterstützen und wann sich welcher Modus eignet.
+---
+
+Die Phasen und die beiden Workflows ([Analyse und Refinement](/docs/process-lifecycle/refinement-workflow), [Delivery](/docs/process-lifecycle/delivery-workflow)) sind in allen Modi gleich. Der Unterschied liegt darin, **wer steuert**.
+
+- **Assisted** – Pair führt dich mit KI-Unterstützung Skill für Skill durch jede Phase des Prozesses.
+- **Supervised** – Pair automatisiert die Arbeit an einer einzelnen Karte von Anfang bis Ende.
+- **Autonomous** – Pair führt selbstständig einen Workflow für jede Karte aus, die deinen Auswahlkriterien entspricht (etwa die Unterkarten einer Stammkarte oder Karten mit einem über `--filter` angegebenen Label).
+
+Wähle den Modus pro Projekt oder pro Karte.
+
+<Callout type="info" title="Ein Vergleich mit dem automatisierten Fahren">
+  Die drei Modi orientieren sich an den Automatisierungsstufen beim Autofahren.
+
+  - **Assisted** entspricht der Fahrassistenz (Stufe 2). Du fährst, das Auto hilft dir, Spur und Abstand zu halten. In Pair startest du jeden Skill selbst. Die KI erledigt die Arbeit innerhalb des Skills.
+  - **Supervised** entspricht dem bedingt automatisierten Fahren (Stufe 3). Das Auto fährt eine Strecke selbstständig und fordert dich auf, das Steuer zu übernehmen, wenn es mit einer Situation überfordert ist. In Pair bearbeitet ein Workflow eine Karte von Anfang bis Ende und hält an einem Kontrollpunkt oder bei einer [Eskalation](/docs/concepts/glossary#escalation) an.
+  - **Autonomous** entspricht dem hochautomatisierten Fahren (Stufe 4). Das Auto fährt innerhalb eines festgelegten Gebiets selbstständig und hält am Straßenrand an, wenn es das Gebiet verlässt. In Pair bearbeitet der Workflow jede Karte innerhalb des von dir festgelegten Rahmens (deine Auswahl und die Workflow-Schritte). Er gibt dir eine Karte zurück, wenn ein Schritt eine menschliche Entscheidung erfordert.
+
+  Wie beim Autofahren kannst du mit wachsendem Vertrauen die Stufe erhöhen. Beginne mit Assisted, wechsle zu Supervised und lass Karten mit geringem Risiko im Modus Autonomous bearbeiten.
+</Callout>
+
+## Assisted [#assisted]
+
+**Pair führt dich mit KI-Unterstützung durch jede Phase. Du startest jeden Schritt selbst.** Für PRD, Bootstrap, Planung, Refinement, Implementierung und Review rufst du jeweils einen Skill in der Reihenfolge der [Phasen](/docs/process-lifecycle/phases) auf. Nutze diesen Modus, wenn du Pair kennenlernst, an einem neuen oder risikoreichen Projekt arbeitest oder jede Entscheidung lesen und freigeben möchtest.
+
+## Supervised [#supervised]
+
+**Pair automatisiert die Arbeit an einer einzelnen Karte von Anfang bis Ende. Du startest den Lauf und prüfst das Ergebnis.** Bei einer manuellen Mehrfachauswahl geschieht dasselbe für mehrere von dir angegebene Karten.
+
+- **Refinement** startest du mit `pair-cli run refinement --card <id>` oder mit mehreren IDs (`--card 12,15,9`). Bei offenen Produktfragen pausiert die Bearbeitung der betroffenen Karte.
+- **Delivery** startest du mit `/pair-workflow-run delivery --card <id>` in deinem Assistenten oder `pair-cli run delivery --card <id>` in einer Shell. Der Workflow übernimmt Implementierung, Review und Korrekturen, führt die Prüfungen aus und wartet vor dem Merge auf deine Freigabe. Ansonsten hält er bei einer [Eskalation](/docs/concepts/glossary#escalation) oder am Ende des Laufs an.
+
+Nutze diesen Modus, wenn das Projekt eingerichtet und das Backlog bekannt ist und du eine unabhängige Prüfung möchtest, ohne jede Phase manuell zu starten. Siehe die Anleitung [Eine Karte umsetzen](/docs/guides/deliver-a-card).
+
+## Autonomous [#autonomous]
+
+**Pair führt für jede Karte deiner Auswahl die von dir festgelegten Workflow-Schritte aus.**
+
+- **Auswahl** über `--root <epic>`, `--card <ids>` oder `--filter <label>`. Mit `--parallel` lässt du unabhängige Karten gleichzeitig bearbeiten.
+- **Schritte** im Workflow bestimmen, wie weit eine Karte kommt. `refinement` endet bei Ready, `delivery` umfasst Review, Freigabe und Merge. Bei einer Eskalation oder einem Freigabeschritt geht die Karte zurück an einen Menschen.
+- **Vorschau** – Ohne `--card`, `--root` oder `--filter` zeigt die CLI die Auswahl an und bittet um Bestätigung.
+
+Nutze diesen Modus, wenn du der Klassifizierung und den Gates vertraust und das Backlog überwiegend risikoarme Karten enthält. Lies vor dem ersten unbeaufsichtigten Lauf, [wovor dich die Automatisierung schützt und wo ihre Grenzen liegen](/docs/tutorials/automated-development#safety-what-this-does-and-does-not-protect-you-from). Eine Anleitung findest du unter [Automatisierte Entwicklung](/docs/tutorials/automated-development).
+
+## Modi nach Assistent [#modes-by-assistant]
+
+Für Assisted genügt ein Tool, das Skills lesen kann. Supervised in einer Sitzung (`/pair-workflow-run`) erfordert einen [Harness](/docs/concepts/glossary#harness). In der Shell benötigt `pair-cli run` eine Engine. Auch Autonomous erfordert eine Engine.
+
+| Modus | Claude Code | Codex | pi | opencode | Cursor | GitHub Copilot | Windsurf |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Assisted | ja | ja | ja | ja | ja | ja | ja |
+| Supervised in einer Sitzung (`/pair-workflow-run`) | ja | ja | ja | nein | nein | nein | nein |
+| Supervised und Autonomous in einer Shell (`pair-cli run`) | ja (`claude -p`) | ja | ja | ja | nein | nein | nein |
+
+Wie Harness und Engine zusammenspielen, erfährst du unter [Harnesses und Engines](/docs/integrations/adding-a-harness). Die Einrichtung der einzelnen Tools beschreibt [KI-Tools für die Entwicklung](/docs/integrations).
+
+## Modi nach Workflow [#modes-by-workflow]
+
+| Modus | Workflow | Auslöser | Ausführung | Haltepunkt | Konfiguration |
+| --- | --- | --- | --- | --- | --- |
+| Assisted | Refinement | du, pro Skill | `/pair-process-brainstorm`, `-plan-stories`, `-refine-story`, `-plan-tasks` | nach jedem Skill | keine |
+| Assisted | Delivery | du, pro Skill | `/pair-process-implement`, `/pair-process-review` | nach jedem Skill | keine |
+| Supervised | Refinement | du, pro Karte | `pair-cli run refinement --card <id>` | Ready oder ausstehende Produktentscheidung | Workflow-Datei |
+| Supervised | Delivery | du, pro Karte | `pair-cli run delivery --card <id>` oder `/pair-workflow-run delivery --card <id>` | Eskalation, Freigabe oder Abschluss | Workflow-Datei |
+| Autonomous | Refinement, Delivery | die Auswahl | `pair-cli run <workflow> --root <id> --parallel <n>` | Eskalation, Freigabe oder Abschluss | Workflow-Datei, `--config` |
+
+## Welcher Modus passt? [#which-to-use]
+
+| Situation | Modus |
+| --- | --- |
+| Erste Schritte mit Pair, neues Projekt oder hohes Risiko | Assisted |
+| Du kennst das Backlog, möchtest eine Karte vollständig bearbeiten lassen und das Ergebnis prüfen | Supervised |
+| Bewährte Gates erlauben die unbeaufsichtigte Bearbeitung bestimmter Karten (grüne Risikostufe, UI usw.) | Autonomous |
+
+Die Modi lassen sich kombinieren. Plane mit Assisted, setze Karten mit Supervised um und überlasse die grünen Karten dem Modus Autonomous. Wie du den Workflow schreibst, zeigt die Anleitung [Einen Workflow erstellen](/docs/guides/create-workflow).
+
+**Weiter zu** [Skill-Ebenen](/docs/process-lifecycle/skill-layers). Dort erfährst du, welcher Skill welchen anderen steuert.

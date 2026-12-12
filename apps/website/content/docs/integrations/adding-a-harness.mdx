@@ -73,8 +73,7 @@ What you must be able to answer, with evidence rather than assumption:
 - **Which event ends a run**, and how is a failure distinguishable from a success? `pair-cli run` reads
   an explicit terminal event and **never** the exit code: an unrecognised stream is a failed
   iteration, and the loop stops. Verify this against the real tool, not its docs alone.
-- **How are confirmations expressed**: a flag, or not at all? A tool with no confirmation mechanism
-  is not treated as "safely confirming": the driver requires an explicit `--autonomous` for it.
+- **How are confirmations expressed**: a flag, or none? YAML workflows launch agent steps in unattended mode. Document the engine's permissions in this mode.
 - **Is there a project-trust decision**, and where does it live? The driver reads such a store and
   never writes it.
 

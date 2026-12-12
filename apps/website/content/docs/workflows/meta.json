@@ -1,0 +1,13 @@
+{
+  "title": "Workflows",
+  "pages": [
+    "[Shipped workflows](/docs/process-lifecycle/shipped-workflows)",
+    "[Create and customize](/docs/guides/create-workflow)",
+    "configure",
+    "run",
+    "[Coding-agent sessions](/docs/guides/run-workflow-in-session)",
+    "supervisors",
+    "telemetry",
+    "examples"
+  ]
+}

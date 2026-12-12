@@ -1,0 +1,100 @@
+---
+title: Workflows fournis et exemples
+description: Choisissez un workflow, parcourez les fichiers YAML fournis avec Pair et découvrez comment les étendre à travers des exemples.
+---
+
+`delivery` prend en charge une carte Ready de l’implémentation à la fusion, en passant par la revue, les corrections, les contrôles et l’approbation.
+
+```bash
+pair-cli run delivery --card 123 --telemetry
+```
+
+| Étape | Fonctionnement |
+| --- | --- |
+| `implement` | `/pair-process-implement` ouvre la PR, puis les contrôles de la PR (`target:pr`) s’exécutent. |
+| `rounds` | La boucle enchaîne `review` et `fix` jusqu’à ce qu’une revue renvoie `ok`, dans la limite de trois tours. Une demande de modifications déclenche la correction. À la limite, l’exécution se met en attente. L’option `--more-rounds <n>` accorde des tours supplémentaires. |
+| `checks` | L’hôte exécute les contrôles de la PR, `ci-green` (CI obligatoire sur le dernier commit de la PR), `head-unchanged` (le dernier commit est celui qui a fait l’objet de la revue) et `base-current` (la politique du dépôt impose-t-elle une mise à jour de la base ?). |
+| `align` | Cette étape ne s’exécute que si la base doit être mise à jour. `/pair-capability-align-pr` actualise la branche de la PR. Si le dernier commit change, retour à `rounds`, sinon retour à `checks`. Après trois retours, l’exécution échoue. |
+| `approve` | L’exécution se met en attente avec la question `Merge this PR?` et publie sur la carte le numéro de la PR et son dernier commit. |
+| `merge` | La fusion par squash n’a lieu que si les commits examinés, contrôlés et approuvés correspondent tous au dernier commit de la PR. La carte est ensuite clôturée (Done). |
+
+Pour répondre à une demande d’approbation en attente, utilisez `pair-cli run delivery --card 123 --approve 123` ou `--card 123 --reject "<reason>"`, effectuez une revue native de la PR sur ce commit ou publiez le commentaire `/approve #<pr> <sha>` sur la carte. Un échec ou une décision nécessitant une intervention humaine interrompt l’exécution. Reprenez-la une fois le problème résolu.
+
+`full` réunit les workflows fournis `refinement` et `delivery` (`uses:`) en une seule exécution sur une carte Draft.
+
+```bash
+pair-cli run full --card 123 --telemetry
+```
+
+L’affinage peut se mettre en attente d’une décision produit. La livraison commence une fois l’affinage terminé. Lancez `pair-cli run --help` pour afficher les options de sélection et de reprise.
+
+## Tous les workflows fournis [#every-shipped-workflow]
+
+Un fichier de projet de même nom dans `.pair/adoption/tech/workflows/` remplace le fichier fourni.
+
+| Workflow | Sélection par défaut | Étapes |
+| --- | --- | --- |
+| [`quick`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/quick.yaml) | Les cartes indiquées | Implémentation, revue, correction uniquement si la revue demande des modifications, contrôle de la PR |
+| [`delivery`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/delivery.yaml) | Cartes Ready, par priorité puis par numéro | Voir la description ci-dessus |
+| [`full`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/full.yaml) | Cartes Draft | `refinement`, puis `delivery` |
+| [`refinement`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/refinement.yaml) | Cartes Draft, par priorité puis par numéro | Affinage, classification, découpage en tâches ([Workflow d’analyse et d’affinage](/docs/process-lifecycle/refinement-workflow)) |
+| [`discovery`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/discovery.yaml) | La carte racine indiquée (`--card`) | Brainstorming interactif sur la racine, puis `refinement` sur chaque story Draft obtenue |
+| [`fix-tdd`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/fix-tdd.yaml) | Inclus dans une étape de correction (`uses: fix-tdd`) | Écriture d’un test en échec pour chaque anomalie de comportement relevée, vérification de l’échec avant correction, correction, puis contrôle `seal-check` qui échoue si un test scellé a changé |
+| [`review-with-providers`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/review-with-providers.yaml) | Les cartes indiquées | Implémentation, revue avec la table de correspondance des fournisseurs `team-review` |
+| [`review-and-gate-with-providers`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/review-and-gate-with-providers.yaml) | Les cartes indiquées | Mêmes étapes, puis contrôles de la PR |
+| [`supervisor`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/supervisor.yaml) | Désigné par `supervisor.uses` dans un workflow | Diagnostic d’une exécution interrompue au moyen de directives validées par l’hôte |
+
+Pour un exemple détaillé, consultez [Ajouter une approbation à Quick](/docs/guides/create-workflow#example-add-an-approval-to-quick) ou [Adapter le workflow de Matt Pocock](/docs/guides/matt-pocock-flow).
+
+## Examiner et corriger une PR existante [#review-and-fix-an-existing-pr]
+
+Un workflow personnalisé peut reprendre l’implémentation de la carte, puis examiner et corriger sa PR. L’étape d’implémentation transmet à la boucle de revue le numéro et le dernier commit de la PR.
+
+```yaml
+version: 1
+name: review-fix
+aliases:
+  build: { effort: medium }
+  judge: { effort: medium }
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  rounds:
+    kind: loop
+    until: review
+    max: 3
+    escalate: { exhausted: stop }
+    steps:
+      review:
+        kind: review
+        escalate: { failed: continue, blocked: stop, needs-decision: stop }
+      fix:
+        kind: fix
+        escalate: { failed: stop, blocked: stop, needs-decision: stop }
+```
+
+## Éléments de base [#building-blocks]
+
+Un workflow est un fichier YAML composé d’étapes typées. La commande `pair-cli workflow validate <name-or-file>` le valide sans rien lancer.
+
+| Clé | Effet |
+| --- | --- |
+| `kind` | `implement`, `review`, `fix`, `generic`, `gate`, `approval`, `merge`, `refine-story`, `plan-tasks`, `classify`, `brainstorm`, `loop` ou un type propre au projet défini dans `.pair/adoption/tech/kinds/<name>.yaml`. Les étapes `gate`, `approval` et `merge` s’exécutent sur l’hôte, sans agent. |
+| `skill`, `args` | Compétence exécutée par l’étape (y compris une compétence du dépôt, de l’utilisateur ou d’un plugin) et ses arguments textuels. Obligatoires pour `generic`. |
+| `uses` | Insère un autre workflow à la place de l’étape, jusqu’à trois niveaux d’imbrication. |
+| `when` | Exécute l’étape uniquement si la carte répond aux critères (`has`, `lacks`, `status`, `assignee`) ou si une sortie antérieure correspond (`output: review.verdict`, `is: [changes-requested]`). Sinon, l’étape prend l’état `skipped`. |
+| `needs` | Étapes dont celle-ci attend la fin (par défaut, l’étape précédente). Utilisez `needs: []` pour supprimer toute dépendance. Les étapes `review` et `approval` indépendantes sans `gates` peuvent se chevaucher. |
+| `gates` | Clés du registre, `target:<name>` ou `command:<shell line>` que l’hôte exécute lorsque l’étape se termine avec le résultat `ok`. Un seul contrôle en échec fait échouer l’étape. |
+| `escalate`, `on-failed` | Définit `stop` ou `continue` pour chaque résultat (`failed`, `blocked`, `needs-decision` et `exhausted` pour une boucle). La forme longue `{ do, comment }` ajoute aussi un commentaire sur la carte. |
+| `with.provider` | Sélectionne une table de correspondance nommée pour une étape de revue. [Adapter un spécialiste installé avec des prompts versionnés](/docs/guides/customize-for-your-team#map-review-inputs-and-results). |
+| `context` | Contexte initial d’une étape exécutée par un agent. Avec `fresh`, seules les entrées structurées sont fournies (par défaut pour la revue). Avec `handoff`, la note de passage de relais de l’étape précédente s’y ajoute (par défaut pour les autres types d’agents). Avec `resume`, le moteur poursuit la session précédente de l’agent si possible, sinon il revient à `handoff`. |
+| `prompt`, `prompt-at` | Instructions littérales de 300 mots maximum pour une étape exécutée par un agent, placées avant (`before`), avec (`with`) ou après (`after`, par défaut) l’appel de la compétence. |
+| `timeout-minutes`, `retries` | Durée maximale du processus de l’agent et nombre de tentatives supplémentaires en cas d’incident (délai dépassé, plantage, résultat absent ou invalide). Seul `pair-cli run` applique ces limites. |
+| `interactive` | Exécute l’étape dans la conversation de la session. Une exécution sans interface se met en attente à cette étape. |
+| `each: cards` | Exécute l’étape une fois par carte produite par une étape antérieure. |
+| `supervisor` | Au premier niveau, `{ uses: supervisor, mode: on-demand or watch, on: [...] }` lance un workflow de supervision en cas de résultat `blocked`, `needs-decision`, `failed`, `exhausted` ou `stall` avant de passer le relais (`on-demand`), ou pendant toute l’exécution (`watch`). Le superviseur peut réessayer, attendre, mettre en pause, arrêter le processus ou solliciter une personne. Il ne peut jamais approuver, fusionner ni contourner la revue, les contrôles ou l’approbation. |
+
+La base de connaissances décrit la grammaire complète et les types d’étapes dans `.pair/knowledge/guidelines/collaboration/automation/workflow-grammar.md` et `workflow-kinds.md`.
+
+**Suite** — [Créer un workflow](/docs/guides/create-workflow), puis [Configurations des workflows](/docs/reference/configuration#named-yaml-workflow-configurations) pour définir le moteur, le modèle et le niveau d’effort de chaque étape.

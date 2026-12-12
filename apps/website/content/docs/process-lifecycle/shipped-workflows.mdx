@@ -1,6 +1,6 @@
 ---
-title: Delivery and full workflows
-description: Run the shipped delivery and full workflows on a card, and see every workflow pair ships.
+title: Shipped workflows and examples
+description: Choose a workflow, browse the YAML Pair ships, and see examples of how to extend it.
 ---
 
 `delivery` takes a Ready card through implementation, review and fixes, checks, approval and merge:
@@ -34,15 +34,17 @@ A project file with the same name under `.pair/adoption/tech/workflows/` replace
 
 | Workflow | Selects by default | Steps |
 | --- | --- | --- |
-| `quick` | the cards you name | implement, review, fix only when the review requests changes, PR gate |
-| `delivery` | Ready cards, by priority then number | as above |
-| `full` | Draft cards | `refinement`, then `delivery` |
-| `refinement` | Draft cards, by priority then number | refine, classify, task breakdown ([Analysis and refinement workflow](/docs/process-lifecycle/refinement-workflow)) |
-| `discovery` | the root card you name (`--card`) | brainstorm on the root (interactive), then `refinement` on each Draft story it produced |
-| `fix-tdd` | included by a fix step (`uses: fix-tdd`) | write a failing test per behavioural finding, check it fails before the fix, fix, then a `seal-check` gate fails if a sealed test changed |
-| `review-with-providers` | the cards you name | implement, review with the `team-review` provider map |
-| `review-and-gate-with-providers` | the cards you name | the same, then the PR gates |
-| `supervisor` | named by a workflow's `supervisor.uses` | diagnoses an interrupted run through host-validated directives |
+| [`quick`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/quick.yaml) | the cards you name | implement, review, fix only when the review requests changes, PR gate |
+| [`delivery`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/delivery.yaml) | Ready cards, by priority then number | as above |
+| [`full`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/full.yaml) | Draft cards | `refinement`, then `delivery` |
+| [`refinement`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/refinement.yaml) | Draft cards, by priority then number | refine, classify, task breakdown ([Analysis and refinement workflow](/docs/process-lifecycle/refinement-workflow)) |
+| [`discovery`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/discovery.yaml) | the root card you name (`--card`) | brainstorm on the root (interactive), then `refinement` on each Draft story it produced |
+| [`fix-tdd`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/fix-tdd.yaml) | included by a fix step (`uses: fix-tdd`) | write a failing test per behavioural finding, check it fails before the fix, fix, then a `seal-check` gate fails if a sealed test changed |
+| [`review-with-providers`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/review-with-providers.yaml) | the cards you name | implement, review with the `team-review` provider map |
+| [`review-and-gate-with-providers`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/review-and-gate-with-providers.yaml) | the cards you name | the same, then the PR gates |
+| [`supervisor`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/supervisor.yaml) | named by a workflow's `supervisor.uses` | diagnoses an interrupted run through host-validated directives |
+
+For a walkthrough, see [add an approval to Quick](/docs/guides/create-workflow#example-add-an-approval-to-quick) or [adapt the Matt Pocock workflow](/docs/guides/matt-pocock-flow).
 
 ## Review and fix an existing PR
 
@@ -82,9 +84,10 @@ A workflow is a YAML file of typed steps; `pair-cli workflow validate <name-or-f
 | `skill`, `args` | The skill the step runs, including a repository, user or plugin skill, and its text arguments. Required for `generic`. |
 | `uses` | Includes another workflow in place of the step, up to three levels deep. |
 | `when` | Runs the step only when the card matches (`has`, `lacks`, `status`, `assignee`) or an earlier output matches (`output: review.verdict`, `is: [changes-requested]`); otherwise the step is `skipped`. |
-| `needs` | The earlier steps this one waits for (default: the previous step). Steps with no `needs` between them run at once; only `review` and `approval` steps without `gates` may overlap. |
+| `needs` | The earlier steps this one waits for (default: the previous step). Use `needs: []` for no dependencies. Independent `review` and `approval` steps without `gates` may overlap. |
 | `gates` | Registry keys, `target:<name>` or `command:<shell line>` the host runs after the step ends `ok`; a red one fails the step. |
 | `escalate`, `on-failed` | `stop` or `continue` per outcome (`failed`, `blocked`, `needs-decision`, and `exhausted` for a loop); the long form `{ do, comment }` also comments on the card. |
+| `with.provider` | Select a named map for a review step. [Adapt an installed specialist with versioned prompts](/docs/guides/customize-for-your-team#map-review-inputs-and-results). |
 | `context` | What an agent step starts from: `fresh` (structured inputs only, the default for review), `handoff` (adds the previous step's handoff note, the default for other agent kinds) or `resume` (continues the previous agent session when the engine can; otherwise falls back to `handoff`). |
 | `prompt`, `prompt-at` | Literal instructions for an agent step, up to 300 words, placed `before`, `with` or `after` (default) the skill invocation. |
 | `timeout-minutes`, `retries` | Agent process time cap, and extra attempts after a process fault (timeout, crash, missing or invalid result). Enforced by `pair-cli run` only. |

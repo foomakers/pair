@@ -63,23 +63,25 @@ anyway, knowing project-local resources may be ignored.
 
 ## Driving pi with `pair-cli run`
 
+Save a workflow configuration at `.pair/adoption/tech/configurations/delivery-pi.yaml`:
+
+```yaml
+version: 1
+name: delivery-pi
+defaults: { engine: pi }
+```
+
+Select it explicitly. Replace `212` with your root card ID.
+
 ```bash
-# One iteration, resolution printed, nothing spawned
-pair-cli run --engine pi --root 212 --dry-run
+# Preview the card selection and parallelism
+pair-cli run delivery --engine pi --config delivery-pi --root 212 --dry-run
 
-# Unattended within a narrow perimeter
-pair-cli run delivery --engine pi --root 212
+# Run the selected cards
+pair-cli run delivery --engine pi --config delivery-pi --root 212
 ```
 
-pi has **no permission prompts** by design, so it cannot run with confirmations active. `pair-cli run`
-therefore requires `--autonomous` explicitly for pi rather than pretending confirmations exist:
-running unattended is a decision you take, not one the driver takes for you.
-
-To make pi the project's default engine, declare it in `pair.config.json`:
-
-```json
-{ "engine": { "id": "pi" } }
-```
+pi runs workflow steps without engine permission prompts. The project-trust check still applies. To use this configuration by default, add it to the `delivery` engine map in [Workflow configurations](/docs/reference/configuration#workflow-configurations-workflows).
 
 ## In-Session Workflows with `pi-subagents`
 

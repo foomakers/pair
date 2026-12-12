@@ -1,0 +1,48 @@
+---
+title: Lancer et reprendre des workflows
+description: Exécutez des workflows Pair depuis un shell ou un agent de développement, vérifiez une simulation et reprenez la même exécution.
+---
+
+Utilisez le terminal pour les traitements par lots et les étapes qu’un agent exécute sans surveillance. Pour les étapes qui nécessitent un dialogue, comme le brainstorming de `discovery`, utilisez une session compatible avec un agent de développement. Les deux approches utilisent le workflow et la configuration adoptés par le projet.
+
+## Depuis le terminal [#from-the-terminal]
+
+Lancez les commandes depuis la copie de travail du projet. Remplacez les identifiants des exemples par ceux des cartes de votre outil de suivi.
+
+```bash
+pair-cli workflow validate delivery
+pair-cli run delivery --card 123 --dry-run
+pair-cli run delivery --card 123
+```
+
+La commande installée est `pair-cli`. La validation vérifie la définition et la configuration effective. Pour une seule carte, la simulation donne un aperçu des étapes et paramètres prévus. Pour un lot, elle affiche la sélection et le degré de parallélisme. Ces commandes ne lancent aucun agent.
+
+| Sélection | Exemple |
+| --- | --- |
+| Cartes par identifiant | `pair-cli run delivery --card 123,124` |
+| Enfants directs d’une epic ou d’une racine | `pair-cli run delivery --root 200 --parallel 3` |
+| Stories Draft par étiquette | `pair-cli run refinement --filter "user story" --status Draft` |
+
+Le sélecteur du workflow reste actif. Sans `--card`, `--root` ni `--filter`, la CLI affiche un aperçu de la sélection et attend une confirmation dans le terminal avant de démarrer. Les étapes confiées aux agents utilisent les autorisations du moteur pour l’exécution sans surveillance. Pair continue d’appliquer les contrôles et les approbations du workflow. La [référence de la CLI](/docs/reference/cli/commands#run) détaille toutes les options et le comportement en cas d’erreur.
+
+## Dans un agent de développement [#inside-a-coding-agent]
+
+```text
+/pair-workflow-run quick --card 123 --config codex-medium
+```
+
+Utilisez une [session compatible avec accès aux sous-agents](/docs/guides/run-workflow-in-session). Choisissez une configuration compatible avec le moteur de la session. La compétence affiche le workflow, l’identifiant d’exécution et les étapes. Pour une livraison par lot, `/pair-workflow-run delivery --root 200` délègue la sélection et la planification à l’exécuteur du terminal. Pour concevoir ou examiner un workflow, utilisez [la compétence de création de workflows](/docs/guides/create-workflow#steps).
+
+## Reprendre, répondre ou réessayer [#resume-answer-or-retry]
+
+Lorsqu’une exécution se met en attente, elle en indique la raison. Résolvez le problème et reprenez la même exécution. Pour spécifier un identifiant d’exécution, reprenez le workflow et la carte indiqués dans le récapitulatif.
+
+```bash
+pair-cli run delivery --card 123 --run-id delivery-123
+```
+
+Dans une session compatible, utilisez `/pair-workflow-run delivery-123`. Si une exécution dans le terminal se met en attente avant une étape interactive, utilisez la commande de session affichée. L’hôte doit avoir accès à la copie de travail principale, à l’arbre de travail et à l’exécution enregistrée. Un verrou actif empêche un deuxième hôte de prendre la main en même temps. Consultez les [possibilités et limites des sessions](/docs/guides/run-workflow-in-session#resume-a-run).
+
+Pour une approbation de fusion en attente, vérifiez d’abord la question, la PR et son dernier commit. En session, répondez `approve` ou `reject:<note>`. Dans le terminal, utilisez la commande correspondante avec `--approve` ou `--reject` décrite dans la [référence de la CLI](/docs/reference/cli/commands#run). Une boucle qui a atteint sa limite peut accepter `--more-rounds` lorsqu’elle se met en attente. L’option explicite `--restart` archive l’exécution existante et reprend depuis le début.
+
+**Suite** — [Superviser l’exécution des workflows](/docs/workflows/supervisors).

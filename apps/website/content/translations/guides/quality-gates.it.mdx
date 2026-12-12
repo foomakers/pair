@@ -1,0 +1,76 @@
+---
+title: Gate di qualità
+description: Scopri i controlli di Pair per incrementi, PR, revisioni e rilasci, poi configura il registro, il workflow e la CI.
+---
+
+Un gate di qualità esegue un controllo in un momento preciso della consegna. Pair conserva i comandi nei file di adozione del progetto, li richiama dalle skill o dai workflow e ne registra il risultato. La revisione, l’approvazione umana e il merge sono passaggi distinti, ciascuno con i propri riscontri e le proprie autorizzazioni.
+
+## Scegliere quando eseguire un gate [#choose-when-a-gate-runs]
+
+| Target | Quando usarlo | Controlli tipici |
+| --- | --- | --- |
+| `increment` | Dopo un’attività o una piccola modifica. | Test mirati, lint e controlli dei tipi sui pacchetti interessati. |
+| `pr` | Prima di pubblicare una pull request o di eseguirne il merge e, se previsto, nella pipeline della PR. | Test più estesi, build, verifiche di conformità e controlli automatici. |
+| `review` | Per fornire i riscontri necessari a chi esamina il codice. | Controlli di qualità sulle parti modificate e verifiche specifiche del progetto. |
+| `release` | Su una release candidate o sugli artefatti già impacchettati nella CI di rilascio. | Smoke test, test end-to-end, verifiche dell’installazione o degli artefatti. |
+
+Assegna ogni comando al target che ne richiede il risultato. Se lasci vuota la colonna Target, il comando si applica a tutti i target. Evita di ripetere in un secondo gate i controlli che un hook locale esegue già nello stesso momento, a meno che il risultato non serva in entrambi i punti.
+
+## Procedura [#steps]
+
+### 1. Configurare i gate del progetto [#1-set-up-project-gates]
+
+Nell’assistente, chiedi a `/pair-capability-setup-gates` di esaminare il progetto, proporre comandi di progetto e controlli CI e configurare il registro e la pipeline. Per il plugin di Claude Code, chiedi a `/pair-assistant` di configurare i gate di qualità e la protezione dei branch. [Configurazione dei gate di qualità](/docs/reference/quality-gates-configuration) descrive le opzioni da attivare esplicitamente, come i controlli per livello prima del merge e il meccanismo che impedisce alla copertura dei test di diminuire.
+
+### 2. Dichiarare comandi e target [#2-declare-commands-and-targets]
+
+In `.pair/adoption/tech/way-of-working.md`, aggiungi o aggiorna la tabella sotto `### Custom Gate Registry`. Usa comandi presenti nel progetto. Questo esempio presuppone che il pacchetto definisca quattro script.
+
+```markdown
+| Order | Key            | Gate            | Command               | Scope Key | Target    | Required | Description       |
+| ----- | -------------- | --------------- | --------------------- | --------- | --------- | -------- | ----------------- |
+| 1     | gate-increment | Increment checks | `pnpm gate:increment` | quality   | increment | Yes      | Affected code     |
+| 2     | gate-pr        | PR checks        | `pnpm gate:pr`        | quality   | pr        | Yes      | Full PR checks    |
+| 3     | gate-review    | Review evidence  | `pnpm gate:review`    | quality   | review    | Yes      | Review evidence   |
+| 4     | gate-release   | Release checks   | `pnpm gate:release`   | testing   | release   | Yes      | Candidate checks  |
+```
+
+Una chiave del registro seleziona una riga. Un target seleziona le righe corrispondenti nell’ordine del registro. Per le skill che richiamano l’esecutore dei gate, la tabella facoltativa `### Gate Targets` (`Skill | Targets`) modifica i target della skill chiamante. Il workflow seguente seleziona esplicitamente i propri target.
+
+### 3. Collegare i gate a un workflow o a una skill [#3-wire-gates-into-a-workflow-or-skill]
+
+```yaml
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    gates: [target:increment]
+  review:
+    kind: review
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+    gates: [target:review]
+  checks:
+    kind: gate
+    with:
+      gates: [target:pr]
+      checks: [ci-green, head-unchanged]
+  approve:
+    kind: approval
+    escalate: { failed: stop, needs-decision: stop }
+  merge:
+    kind: merge
+```
+
+In questo esempio i controlli di incremento e revisione sono associati ai passaggi che gli agenti completano con successo. L’host esegue quindi il target della PR e verifica i dati della piattaforma nel passaggio separato `gate`. Un workflow può usare `target:pr`, una chiave come `gate-pr` o un comando di progetto `command:<shell line>`. Inserisci i controlli nel punto in cui devono poter interrompere l’esecuzione. Per esempi più completi consulta [Opzioni del passaggio gate](/docs/process-lifecycle/shipped-workflows#building-blocks) e la [sequenza di consegna inclusa in Pair](/docs/process-lifecycle/shipped-workflows).
+
+Esegui `/pair-capability-verify-quality $target=pr` nell’assistente per verificare un singolo target senza avviare un workflow. Usa `$target=release` per i controlli di rilascio del registro. Mantieni nella CI di rilascio anche i test sull’artefatto stesso. Vedi [Test di rilascio](/docs/tutorials/release-testing).
+
+### 4. Collegare controlli della PR, approvazione e merge [#4-connect-pr-checks-approval-and-merge]
+
+Configura i controlli obbligatori sulla piattaforma che ospita il codice. `ci-green` attende i controlli automatici obbligatori sul commit di testa corrente della PR. `head-unchanged` confronta quel commit con la versione esaminata. Un passaggio `approval` sospende l’esecuzione in attesa che una persona autorizzata decida su quella PR e su quel commit di testa. Il passaggio di merge verifica di nuovo i riscontri richiesti. Se cambia il commit di testa, il workflow può richiedere di ripetere revisione, controlli e approvazione. Vedi [Revisione e stati della PR](/docs/concepts/pr-state-flow).
+
+## Verifica [#verify]
+
+Visualizza l’anteprima del workflow con [dry-run](/docs/workflows/run#from-the-terminal) per verificare che i target del registro vengano risolti. Fai fallire un controllo obbligatorio e verifica che il passaggio successivo resti in attesa o fallisca come previsto dalla configurazione. Su una PR di prova, verifica i contesti CI obbligatori e controlla che l’approvazione indichi lo stesso commit di testa. Per verificare un rilascio, esegui il target di rilascio e verifica gli artefatti effettivi nella CI di rilascio.
+
+[Configurazione dei gate di qualità](/docs/reference/quality-gates-configuration) · [Gate basati sul rischio](/docs/concepts/tag-driven-gates) · [Esempi di workflow](/docs/workflows/examples#run-release-checks-without-publishing)

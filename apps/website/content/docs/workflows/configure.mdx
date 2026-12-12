@@ -1,0 +1,55 @@
+---
+title: Configure workflow execution
+description: Choose models and engines, set defaults, and validate the effective configuration of a Pair workflow.
+---
+
+Keep the process in `.pair/adoption/tech/workflows/<name>.yaml` and execution settings in `.pair/adoption/tech/configurations/<name>.yaml`. For example, the same `quick` definition can use one model for implementation and another for review.
+
+## Configure with a skill
+
+Ask `/pair-capability-workflow` in `configure` mode to set up an existing workflow. Describe which engine or model to use for each alias, plus any per-step exceptions or parallelism. The skill validates the proposed file and mapping before saving. Use its `explain` mode to inspect the effective steps and settings. See [Create and customize](/docs/guides/create-workflow#steps).
+
+## Configure by hand
+
+Save this copyable example as `.pair/adoption/tech/configurations/quick-team.yaml`. The shipped `quick` workflow declares the `build` and `judge` aliases and has a `review` step.
+
+```yaml
+version: 1
+name: quick-team
+defaults: { engine: codex, effort: medium }
+aliases:
+  judge: { effort: high }
+steps:
+  review: { effort: medium }
+parallel: 2
+telemetry: true
+```
+
+This example uses the engine's default model. To choose another, add a model ID to `defaults`, an alias or a step entry. For each field Pair resolves the step override, configuration alias, workflow alias default, then configuration defaults. Here the explicit review setting wins. Configuration aliases must exist in the selected workflow.
+
+```bash
+pair-cli run quick --card 123 --config quick-team --dry-run
+```
+
+The preview shows resolved settings for each step. An unknown alias or a conflicting engine is a configuration error. A model that passes local validation can still fail when the engine starts.
+
+## Select the default
+
+Merge this example into your project's `pair.config.json`:
+
+```json
+{
+  "defaultWorkflow": "quick",
+  "workflows": {
+    "quick": {
+      "configuration": { "codex": "quick-team" }
+    }
+  }
+}
+```
+
+Use `pair-cli run --card 123 --engine codex --dry-run` to check the default. For a named workflow, explicit `--config` takes precedence. Without it, applicable label tiers and workflow mappings determine the configuration, then Pair falls back to the resolved engine. See [Workflow configuration resolution](/docs/reference/configuration#workflow-configurations-workflows) for the full precedence, label tiers and engine maps.
+
+A run resumes with its saved configuration. To apply a deliberate change, use CLI `--reconfigure` with `--config` or `--config-override`. Completed steps keep their results. The [configuration reference](/docs/reference/configuration#named-yaml-workflow-configurations) lists all fields, including selection, assignment, loops, telemetry and supervisor budgets.
+
+**Next:** [Run and resume workflows](/docs/workflows/run).

@@ -142,7 +142,7 @@
 - `$BASE_URL/docs/guides/review-identity`
 - `$BASE_URL/docs/guides/update-kb`
 
-**Tutorials** (10 pages):
+**Tutorials** (11 pages):
 
 - `$BASE_URL/docs/tutorials`
 - `$BASE_URL/docs/tutorials/automated-development`
@@ -154,6 +154,7 @@
 - `$BASE_URL/docs/tutorials/release-testing`
 - `$BASE_URL/docs/tutorials/share-ai-artifacts`
 - `$BASE_URL/docs/tutorials/team-setup`
+- `$BASE_URL/docs/tutorials/workflow-recipes`
 
 **Contributing** (7 pages):
 
@@ -165,15 +166,24 @@
 - `$BASE_URL/docs/contributing/writing-migration-pages`
 - `$BASE_URL/docs/contributing/writing-skills`
 
+**Workflows** (6 pages):
+
+- `$BASE_URL/docs/workflows`
+- `$BASE_URL/docs/workflows/configure`
+- `$BASE_URL/docs/workflows/examples`
+- `$BASE_URL/docs/workflows/run`
+- `$BASE_URL/docs/workflows/supervisors`
+- `$BASE_URL/docs/workflows/telemetry`
+
 ### Expected Result
 
-- All 112 URLs return HTTP 200
+- All 119 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 112 pages
+- Total: 119 pages
 
 ---
 
@@ -211,6 +221,28 @@
 
 - Title contains "Welcome" or equivalent
 - Has navigation or links to major doc sections
+
+---
+
+## MT-CP504: Localized documentation
+
+**Priority**: P1
+**Preconditions**: Website or prerelease preview deployed at `$BASE_URL`
+**Category**: Website
+
+### Steps
+
+1. Open the landing page and use the language selector to visit English, Italian, Spanish, French and German.
+2. In each language, open the docs index, quickstart and What's New. Confirm the latter lists `v0.6.0-pre.3` as the v0.6 prerelease under test.
+3. Switch languages from quickstart and confirm the same page opens in the new language.
+4. From each non-English locale, visit a page without a translation and use a sidebar or body link to continue.
+5. Search for a heading on a translated docs page and open the result.
+
+### Expected Result
+
+- The landing page, navigation and core docs use the selected language. Existing English URLs still work.
+- Pages without a translation show English content and identify the fallback. Links keep the selected locale.
+- Search opens a result in the selected locale.
 
 ---
 

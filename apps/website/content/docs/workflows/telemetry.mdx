@@ -1,0 +1,59 @@
+---
+title: Workflow telemetry
+description: Read retained run ledgers and use time, tokens, outcomes and review convergence to improve workflow configurations.
+---
+
+Pair can record which step ran, how it ended, the engine and model used, and time and token usage. Use this evidence to change a specific part of an execution configuration, then check whether the change improved delivery.
+
+## Architecture and storage
+
+1. **The execution host reports usage.** The CLI consumes measurement supplied by the selected engine. A session host can record measured usage when it has it and estimate input and output from exchanged text when it does not.
+2. **Pair writes a retained JSON Lines ledger.** Turn it on with `--telemetry` or `telemetry: true` in the workflow configuration. It is off by default. CLI `--no-telemetry` overrides the file for one invocation. A write failure is reported and the run can continue.
+3. **Run state is independent.** The ledger is `<working_path>/telemetry/<run-id>--<instance-id>.jsonl`. `working_path` defaults to `.pair/working`. The run directory holds the lock, frozen workflow and configuration, results and logs. A resume keeps the ledger. A restart allocates a new instance and preserves the previous ledger. Cleaning up the execution files leaves the retained telemetry available.
+4. **The analyzer reads histories.** It reads retained ledgers and legacy records, deduplicates proven copies by instance, and keeps restarts distinct. Configured `telemetryDirectory` places a workflow's ledgers under a child directory. Free-theme brainstorming can record a ledger without a card.
+
+[Telemetry format and history migration](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/collaboration/automation/workflow-telemetry.md) documents the schema, legacy import, lineage and verification.
+
+## Read the records
+
+| Record or field | What it tells you |
+| --- | --- |
+| `schema`, `run`, `workflow`, `card` | Format version and the identity of the work. The retained filename lets you distinguish run instances. |
+| `type: step` | A step execution with `step`, `kind`, `uses`, `host`, the effective `engine`, `model` and `effort`, start time and duration. Step outcomes include status, attempt, round where applicable, and diagnostic or review evidence when present. |
+| `type: run` | A closing record with status, step count and rolled-up duration and tokens. A ledger can include multiple endings across resumes. The duration is a sum of work durations, so parallel steps, pauses and human approval can make it differ from elapsed clock time. |
+| `type: supervisor` | Time and tokens for automatic supervision when present. Recovery and retries can add work even when the final outcome is successful. |
+| `tokens.read`, `tokens.cached`, `tokens.written` | Fresh input, cached input and output. Every value includes its source. |
+
+`measured` comes from the engine's recorded usage. `estimated` from text is a lower bound that leaves out file reads, tool calls and reasoning. `unknown` is missing evidence and can appear as a null value. A total with an estimate is an estimate. A total with missing executions identifies them. Cost is calculated only with a price table that supplies per-million rates for the actual model and token category.
+
+An illustrative step record has this shape:
+
+```json
+{"type":"step","schema":2,"run":"cross-agent-pr-124","workflow":"cross-agent-pr","card":"124","step":"rounds/review","kind":"review","uses":"pair-process-review","host":"pair-run","engine":"claude","model":"claude-opus-5-5","effort":"high","startedAt":"2026-01-01T10:00:00Z","durationMs":8431,"tokens":{"read":{"value":1800,"source":"measured"},"cached":{"value":null,"source":"unknown"},"written":{"value":360,"source":"measured"}},"status":"ok","attempt":1,"round":1}
+```
+
+## Ask the analyzer
+
+Run the skill in your assistant. Start with one card or a workflow so you can explain the inputs and the outcome.
+
+```text
+/pair-capability-analyze-workflow-runs $question=time $card=124
+/pair-capability-analyze-workflow-runs $question=passes $card=124
+/pair-capability-analyze-workflow-runs $question=compare $card=124
+/pair-capability-analyze-workflow-runs $question=convergence $workflow=cross-agent-pr
+```
+
+Use `cost` for token totals and provide a price table for currency. Use `trend` for a median and range by workflow or step kind, and `$report=true` to save a report under the working area's `reports/workflow-runs/`. The deterministic analyzer script computes the values. The skill explains the result and reports refusals to compare figures with incompatible origins or missing evidence. See [Measure delivery](/docs/guides/delivery-metrics) for a short setup recipe.
+
+If the skill is installed under `.claude/skills/`, you can run its analyzer directly from the project checkout. The command below uses the same deterministic implementation as the skill.
+
+```bash
+node .claude/skills/pair-capability-analyze-workflow-runs/scripts/analyze.mjs convergence --workflow cross-agent-pr
+```
+
+## Optimize a configuration
+
+1. **Record a baseline.** Keep the workflow, engine host, acceptance criteria, gates and review rules comparable. Use equivalent test cases or a resettable fixture so repeating the experiment does not reuse an already delivered card. Telemetry supplies the work durations. Track separately any end-to-end time that includes human waiting.
+2. **Find a specific bottleneck.** Use `time` to see slow steps, `passes` to see retries and `convergence` to see review rounds and finding growth. A cheap first review may cost more overall if it leads to extra fixes or further findings.
+3. **Change one setting.** For example, copy the [multi-agent example](/docs/tutorials/workflow-recipes#build-a-pr-with-codex-and-review-it-with-claude) into a baseline configuration and a second configuration with a different review effort. Keep implementation, test inputs and approval rules fixed. Use `--dry-run` to confirm the new resolved setting. Run with telemetry enabled on equivalent test cards.
+4. **Compare outcomes and cost together.** Compare like-for-like measured values or like-for-like estimates. Account for gate success, review quality, convergence and final outcome before adopting a cheaper setting. Use more than one representative card and record the reason for the change. Set the preferred configuration in [project adoption](/docs/workflows/configure#select-the-default) when the outcome is repeatable.

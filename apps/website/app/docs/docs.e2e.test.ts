@@ -994,7 +994,14 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/tutorials/release-testing',
     '/docs/tutorials/share-ai-artifacts',
     '/docs/tutorials/team-setup',
+    '/docs/tutorials/workflow-recipes',
     '/docs/whats-new',
+    '/docs/workflows',
+    '/docs/workflows/configure',
+    '/docs/workflows/examples',
+    '/docs/workflows/run',
+    '/docs/workflows/supervisors',
+    '/docs/workflows/telemetry',
   ]
 
   const circular: string[] = []

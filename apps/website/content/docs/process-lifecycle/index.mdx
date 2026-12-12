@@ -1,9 +1,15 @@
 ---
 title: Process Lifecycle
-description: The flow for developing with pair, four phases, two workflows, three modes and the skills that drive them, with links to configuration and commands.
+description: Pair’s philosophy, the four phases of development, and how skills and workflows carry work from idea to release.
 ---
 
-The lifecycle is the spine of working with pair. Four [phases](/docs/process-lifecycle/phases) take a product from idea to merged code; two workflows run on top of them; three modes decide who drives; a stack of skills does the work. Every page in this section links out to the guide that configures a thing and the reference that documents its commands.
+Pair makes the team's way of working explicit. People decide the product and the project rules. Skills guide one part of that work. Versioned workflows turn repeated handoffs into steps with visible checks and decisions. The team's [adoption files](/docs/concepts/adoption-files) adapt the shared Knowledge Base to the project.
+
+## How Pair works
+
+Start with the product and confirm what matters before coding. Refine the work into a story with acceptance criteria and tasks. Deliver it with checks proportionate to risk, an independent review and a clear approval point. A card, PR or run should show the evidence a teammate needs to pick up the work.
+
+Work with individual skills when you need the conversation step by step. Use a YAML workflow when you know the steps and want Pair to repeat them, handle handoffs or schedule eligible cards. The lifecycle applies to both paths.
 
 ![The process lifecycle: four phases, two workflows, three modes](/diagrams/lifecycle-overview.svg)
 
@@ -12,9 +18,9 @@ The lifecycle is the spine of working with pair. Four [phases](/docs/process-lif
 ## The four parts
 
 - **Phases**: [induction](/docs/process-lifecycle/phases/induction) (one-time setup), [strategic planning](/docs/process-lifecycle/phases/strategic-planning), [iteration](/docs/process-lifecycle/phases/iteration) and [execution](/docs/process-lifecycle/phases/execution). Nine numbered steps, each with a how-to guide and a skill. See [Phases](/docs/process-lifecycle/phases).
-- **Two workflows**: the [analysis and refinement workflow](/docs/process-lifecycle/refinement-workflow) turns an idea into a Ready [card](/docs/concepts/glossary#card); the [delivery workflow](/docs/process-lifecycle/delivery-workflow) turns a Ready card into a review-approved pull request. [Delivery workflow](/docs/process-lifecycle/delivery-workflow).
-- **Three modes**: Assisted (pair guides you through every phase), Supervised (pair automates one card end to end) and Autonomous (pair watches the backlog and processes every card matching your criterion), like the levels of driving automation in cars. Same phases, same workflows; what changes is who drives. See [Lifecycle modes](/docs/process-lifecycle/lifecycle-modes).
-- **Skill layers**: capability skills at the bottom, process skills in the middle, workflow, loop and batch skills on top. See [Skill layers](/docs/process-lifecycle/skill-layers).
+- **Two paths through the lifecycle**: the [analysis and refinement workflow](/docs/process-lifecycle/refinement-workflow) turns an idea into a Ready [card](/docs/concepts/glossary#card); the [delivery workflow](/docs/process-lifecycle/delivery-workflow) turns a Ready card into a review-approved pull request. See the [shipped catalog](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow) for the actual YAML definitions.
+- **Three modes**: Assisted (pair guides you through every phase), Supervised (pair automates one card end to end) and Autonomous (pair runs the workflow on the cards that match the selection), like the levels of driving automation in cars. Same phases, same workflows; what changes is who drives. See [Lifecycle modes](/docs/process-lifecycle/lifecycle-modes).
+- **Skill layers**: capability skills at the bottom, process skills in the middle, workflow skills on top. See [Skill layers](/docs/process-lifecycle/skill-layers).
 
 Ahead of the phases sits one optional entry point, before Induction: `/pair-process-brainstorm`, a structured discovery interview that turns a theme into a Draft epic and story tree. It never modifies the PRD.
 
@@ -50,7 +56,8 @@ Every story carries a **risk tier**, and the tier decides how much gate, review 
 | Go from Ready story to PR | [Delivery workflow](/docs/process-lifecycle/delivery-workflow), then [Deliver a card](/docs/guides/deliver-a-card) |
 | Choose how much to automate | [Lifecycle modes](/docs/process-lifecycle/lifecycle-modes), then [Automated development](/docs/tutorials/automated-development) |
 | Know which skill drives which | [Skill layers](/docs/process-lifecycle/skill-layers), then the [Skills catalog](/docs/reference/skills-catalog) |
-| Configure behaviour | [Guides](/docs/guides) for the recipe, [Adoption settings](/docs/reference/adoption-settings) for every key |
+| Automate part of the lifecycle | [Workflows](/docs/workflows) for architecture, configuration, commands and examples |
+| Configure quality checks | [Quality gates](/docs/guides/quality-gates) for targets, registry and CI |
 | Look up commands | [CLI commands](/docs/reference/cli/commands) and [`/pair-assistant`](/docs/reference/pair-assistant) |
 
 Terms you will meet here (card, macrostate, harness, engine, seal, handoff) are defined once in the [glossary](/docs/concepts/glossary#card).

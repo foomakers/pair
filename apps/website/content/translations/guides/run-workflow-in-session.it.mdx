@@ -1,0 +1,28 @@
+---
+title: Eseguire un workflow in una sessione
+description: Avvia o riprendi un workflow YAML da una sessione di sviluppo.
+---
+
+## Procedura [#steps]
+
+In una sessione di sviluppo con sottoagenti, apri un workflow su una card con `/pair-workflow-run quick --card 627`. Aggiungi `--config <name-or-file>` per selezionare una configurazione per una nuova esecuzione. Prima dell’avvio, la skill mostra il workflow, la card, la configurazione, l’elenco dei passaggi e l’ID dell’esecuzione. Per un’epica, `/pair-workflow-run delivery --root <epic>` esegue `pair-cli run delivery --root <epic>`, che gestisce selezione, pianificazione e approvazioni ([Consegnare più card](/docs/guides/deliver-many-cards)).
+
+Ogni passaggio ordinario viene eseguito da un sottoagente dedicato nel worktree della card. Un passaggio con `interactive: true` si svolge nella conversazione corrente e può chiedere informazioni. Lo stesso vale per i passaggi `brainstorm` e per quelli `refine-story` senza `mode: autonomous`. Pair esegue i gate e i passaggi di merge tramite l’host configurato. Quando un passaggio di approvazione sospende l’esecuzione, controlla la domanda, la PR e il commit di testa prima di rispondere `approve` o `reject:<note>`. Pair verifica l’identità autenticata sulla piattaforma che ospita il codice e associa la risposta a quel commit di testa della PR.
+
+### Riprendere un’esecuzione [#resume-a-run]
+
+Usa `/pair-workflow-run <run-id>` nel progetto. Quando passi dalla sessione a `pair-cli run` o viceversa, l’esecuzione conserva il workflow, la configurazione, i passaggi e il worktree salvati. Se dal terminale si raggiunge un passaggio interattivo, l’esecuzione si sospende e viene mostrato il comando da usare nella sessione. Un lock attivo identifica chi sta gestendo l’esecuzione.
+
+Usa il comando da terminale mostrato dalla skill quando la sessione non dispone di una primitiva per i sottoagenti o un passaggio richiede un altro motore. Se a mancare è solo il modello o il livello di impegno configurato, prima di avviare il passaggio la skill indica quali impostazioni della sessione userà.
+
+La sessione mostra un avviso quando un passaggio dichiara `timeout-minutes` o `retries`. Solo `pair-cli run` applica i timeout dei processi e gestisce i nuovi tentativi. Quando la sessione assume il controllo, conserva le diagnosi già registrate dal terminale.
+
+### Eseguire il workflow nello strumento Workflow di Claude [#run-in-claudes-workflow-tool]
+
+In Claude Code, lo strumento Workflow esegue qualsiasi workflow con lo script generico `pair-workflow-run` (argomenti `{"workflow": "<name>", "cards": ["627"], "parallel": 2}` e, facoltativamente, `"config": "<name>"`). Un piccolo agente Bash di collegamento esegue lo script condiviso del workflow per `start`, `next`, `record` e `stop`. A ogni passaggio pronto corrisponde un agente con etichetta `#<card> <step-id>`. Se ometti `parallel`, il valore viene letto da `## Max Parallelism` nel `policyText` che fornisci (il contenuto integrale del file di adozione), altrimenti si usa 1 in assenza di tale valore. I passaggi interattivi, le approvazioni in sospeso e i passaggi destinati a un altro motore sospendono la card e mostrano il comando `pair-cli run` o quello di sessione per riprendere il lavoro. L’esecuzione riparte dallo stesso stato usato da `pair-cli run` e dalla skill di sessione. Ogni passaggio eseguito registra `claude-workflow` come host.
+
+## Verifica [#verify]
+
+La skill segnala l’inizio e l’esito di ogni passaggio, poi lo stato finale e le istruzioni per riprendere un’esecuzione sospesa o fallita. Per i dettagli consulta `.pair/working/runs/<run-id>/state.json` e i risultati dei passaggi nella stessa directory. Se la configurazione salvata all’avvio abilita la telemetria, `<working_path>/telemetry/<run-id>--<instance-id>.jsonl` registra i consumi misurati quando l’host li fornisce, altrimenti riporta una stima basata sul testo scambiato.
+
+[Creare un workflow](/docs/guides/create-workflow) · [Catalogo delle skill](/docs/reference/skills-catalog) · [Comandi della CLI](/docs/reference/cli/commands)

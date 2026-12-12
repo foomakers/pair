@@ -1,0 +1,30 @@
+---
+title: Flujos de trabajo
+description: Conoce la arquitectura de los flujos de trabajo de Pair y aprende a elegir, crear, configurar, ejecutar y supervisar un flujo de trabajo.
+---
+
+Un flujo de trabajo es una definición versionada en YAML que describe cómo hace avanzar Pair una tarjeta por una parte del [ciclo de vida del proceso](/docs/process-lifecycle). Usa las [habilidades](/docs/process-lifecycle/skill-layers) directamente cuando quieras guiar cada decisión. Usa un flujo de trabajo cuando necesites repetir una secuencia de pasos, realizar comprobaciones, establecer puntos de control o trabajar en varias tarjetas en paralelo.
+
+## Cómo funciona una ejecución [#how-a-run-works]
+
+| Capa | Responsabilidades |
+| --- | --- |
+| [Adopción en el proyecto](/docs/concepts/adoption-files) | Tu forma de trabajar, los controles de calidad, las correspondencias con el sistema de seguimiento, los flujos de trabajo y los ajustes de ejecución. |
+| YAML del flujo de trabajo | Selección de tarjetas, tipos de pasos y dependencias, condiciones, flujos de trabajo incluidos, límites y reglas para escalar problemas. Los flujos de trabajo del proyecto se guardan en `.pair/adoption/tech/workflows/`. |
+| Habilidades y contratos de los pasos | Las habilidades realizan el trabajo. El tipo de paso define las entradas que recibe y los resultados que acepta Pair. Un flujo de trabajo puede usar la habilidad predeterminada de un tipo o indicar el nombre de otra habilidad instalada que cumpla su contrato. |
+| Intérprete y sistema anfitrión | El intérprete valida la definición y determina qué pasos están listos. El sistema anfitrión inicia agentes en el árbol de trabajo de la tarjeta, confirma los resultados y ejecuta pasos deterministas como los controles, la aprobación y la integración. |
+| Estado de la ejecución | Pair guarda una copia fija del flujo de trabajo y de la configuración para cada ejecución. Los puntos de control, los resultados y los traspasos se conservan junto con la ejecución para poder reanudarla en el paso que requiere atención. |
+
+Una ejecución de entrega puede implementar los cambios, revisarlos, corregir los problemas detectados, ejecutar comprobaciones, solicitar aprobación y finalmente integrar los cambios. `needs` determina las dependencias, `when` controla si corresponde ejecutar un paso y `uses` incluye otro flujo de trabajo. Un bucle con un límite de rondas permite repetir la revisión y la corrección. Consulta [Componentes básicos](/docs/process-lifecycle/shipped-workflows#building-blocks) para conocer las claves de YAML y [Controles de calidad](/docs/guides/quality-gates) para saber qué comprobaciones se ejecutan y cuándo.
+
+## Cómo usar un flujo de trabajo [#work-with-a-workflow]
+
+1. [Elige un flujo de trabajo incluido](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow), como `discovery`, `refinement`, `quick`, `delivery` o `full`.
+2. [Créalo, personalízalo o pide una explicación](/docs/guides/create-workflow) con `/pair-capability-workflow`, o edita el YAML manualmente.
+3. [Configura la ejecución](/docs/workflows/configure) para definir los motores, los modelos, la selección de tarjetas, la concurrencia y la telemetría.
+4. [Ejecuta y reanuda el flujo de trabajo](/docs/workflows/run) con `pair-cli run` desde una terminal o con `/pair-workflow-run` en un agente de programación compatible.
+5. [Configura un supervisor](/docs/workflows/supervisors) cuando el sistema anfitrión deba diagnosticar una ejecución estancada o fallida antes de aplicar la regla para escalar el problema.
+
+Consulta los [ejemplos de flujos de trabajo por etapa del ciclo de vida](/docs/workflows/examples) para elegir un punto de partida para tu proyecto.
+
+El [tutorial para construir flujos de trabajo](/docs/tutorials/workflow-recipes) muestra una sola ejecución con dos agentes de código. La [guía de telemetría](/docs/workflows/telemetry) explica cómo comparar configuraciones y resultados de revisión.

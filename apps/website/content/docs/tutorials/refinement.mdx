@@ -15,7 +15,7 @@ description: Take one user story from Draft to Ready, grill sync, refine, plan t
 
 Then the skill writes Given-When-Then acceptance criteria, the technical analysis, a [classification](/docs/reference/quality-model) and a size, and moves the card toward Ready. Detail: [Iteration](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
 
-**With pair-cli:** `pair-cli run refinement --card 88` refines alone and stops at Ready, before implementation.
+**With pair-cli:** `pair-cli run refinement --card 88` runs refinement, classification and task planning in one workflow. When it reaches Ready, continue to [step 3](#3-read-assumptions-and-open-questions).
 
 ## 2. Plan tasks
 
@@ -32,7 +32,7 @@ Two sections on the card record what the interview could not settle:
 - **Assumptions**: a question, the answer the AI chose, and what would overturn it. Skim them; reject any you disagree with.
 - **Open Questions**: unresolved items. Resolve or accept each before delivery.
 
-When `pair-cli run refinement` refines alone, these sections are your review surface.
+If the workflow parks for a product decision, answer it on the card and rerun the same command.
 
 ## 4. Check the Planned Flow
 

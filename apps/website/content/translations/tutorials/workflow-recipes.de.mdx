@@ -1,0 +1,104 @@
+---
+title: Workflows für den Entwicklungsalltag erstellen
+description: Erstelle einen Workflow, kombiniere verschiedene Coding-Agenten und Modelle in einem Lauf und prüfe einen Release-Kandidaten.
+---
+
+Erstelle drei Workflows nach demselben Muster. Lege das gewünschte Ergebnis fest, definiere die Schritte und weise eine Ausführungskonfiguration zu. Prüfe vor dem Start die Vorschau. Verwende eine Testkarte und stelle sicher, dass dein Projekt über die erforderlichen Skills und Gates verfügt. Ersetze die Karten-IDs aus den Beispielen durch IDs aus deinem Tracker.
+
+## Eine Story für die Entwicklung vorbereiten [#prepare-a-story-before-development]
+
+Bitte `/pair-capability-workflow`, einen Workflow namens `prepare-story` zu erstellen, der Storys im Status Draft auswählt und den mitgelieferten Workflow `refinement` ausführt. Halte die Auslieferung davon getrennt. So könnte die vorgeschlagene Definition aussehen.
+
+```yaml
+version: 1
+name: prepare-story
+select: { filter: { status: [Draft] } }
+aliases:
+  build: {}
+  judge: {}
+steps:
+  prepare:
+    kind: generic
+    uses: refinement
+```
+
+Speichere die Definition unter `.pair/adoption/tech/workflows/prepare-story.yaml`, validiere sie und rufe die Vorschau auf.
+
+```bash
+pair-cli workflow validate prepare-story
+pair-cli run prepare-story --card 123 --dry-run
+```
+
+Die Vorschau zeigt die einzelnen Schritte für Refinement, Klassifizierung und Aufgabenplanung. Im tatsächlichen Lauf erreicht die Story den Status Ready, sobald die erforderlichen Nachweise vorliegen. Steht eine Produktentscheidung aus, pausiert der Lauf. Für ein Live-Interview kannst du das [geführte Refinement](/docs/workflows/examples#refine-a-story-with-a-live-interview) als Ausgangspunkt nehmen und es mit `/pair-workflow-run` in deinem Assistenten öffnen.
+
+## Einen PR mit Codex erstellen und von Claude prüfen lassen [#build-a-pr-with-codex-and-review-it-with-claude]
+
+Speichere den Workflow unter `.pair/adoption/tech/workflows/cross-agent-pr.yaml`. Innerhalb eines Laufs wird derselbe PR geöffnet und aktualisiert. Codex implementiert die Änderungen und nimmt Korrekturen vor. Claude prüft sie in einem neuen Kontext. Der Host prüft anschließend den aktuellen Head-Commit und bittet vor dem manuellen Merge um Freigabe.
+
+```yaml
+version: 1
+name: cross-agent-pr
+select: { filter: { status: [Ready] } }
+aliases:
+  build: {}
+  judge: {}
+steps:
+  implement:
+    kind: implement
+    alias: build
+    gates: [target:increment]
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  rounds:
+    kind: loop
+    until: review
+    max: 3
+    escalate: { exhausted: stop }
+    steps:
+      review:
+        kind: review
+        alias: judge
+        context: fresh
+        escalate: { failed: continue, blocked: stop, needs-decision: stop }
+      fix:
+        kind: fix
+        alias: build
+        when: { output: rounds/review.verdict, is: [changes-requested] }
+        escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  checks:
+    kind: gate
+    with:
+      gates: [target:pr]
+      checks: [ci-green, head-unchanged]
+  approve:
+    kind: approval
+    with: { question: Is this PR ready for a manual merge? }
+    escalate: { failed: stop, needs-decision: stop }
+```
+
+Speichere diese Ausführungskonfiguration unter `.pair/adoption/tech/configurations/cross-agent-team.yaml`. Trage die IDs der Modelle ein, die dir mit deinen Konten zur Verfügung stehen, und installiere die passenden Skills für beide Engines. Die abweichende Einstellung für `rounds/fix` wählt ein anderes Codex-Modell als im Implementierungsschritt.
+
+```yaml
+version: 1
+name: cross-agent-team
+defaults: { engine: codex, model: gpt-6.1-terra, effort: medium }
+aliases:
+  judge: { engine: claude, model: claude-opus-5-5, effort: high }
+steps:
+  rounds/fix: { engine: codex, model: gpt-6.2-sol, effort: high }
+telemetry: true
+```
+
+```bash
+pair-cli run cross-agent-pr --card 124 --config cross-agent-team --dry-run
+pair-cli run cross-agent-pr --card 124 --config cross-agent-team
+```
+
+Die Vorschau sollte für `implement` Codex anzeigen, für `rounds/review` Claude und für `rounds/fix` die Codex-Konfiguration mit höherem Rechenaufwand. Im tatsächlichen Lauf entscheiden das Schleifenergebnis und die Nachweise der Gates darüber, ob der Workflow um Freigabe bitten kann. Ein Wechsel der Engine allein garantiert kein Review. Behalte den neuen Kontext für das Review und die Prüfungen des Head-Commits bei. Verwende für den gesamten Lauf mit mehreren Engines die CLI. Eine [Sitzung mit einem Coding-Agenten](/docs/guides/run-workflow-in-session) kann pausieren, wenn der nächste Schritt eine andere Engine erfordert.
+
+## Release-Prüfungen separat ausführen [#run-release-checks-separately]
+
+Wenn du für die Karte eines Release-Kandidaten Smoke- und End-to-End-Tests durchführen möchtest, konfiguriere in der [Gate-Registry](/docs/guides/quality-gates#2-declare-commands-and-targets) das Ziel `release`. Nimm dann das [Beispiel für Release-Prüfungen](/docs/workflows/examples#run-release-checks-without-publishing) als Grundlage und bitte den Skill zum Erstellen von Workflows, die Prüfungen hinzuzufügen, die dein Team an dieser Stelle durchführt. Sieh dir die Vorschau an, führe den Workflow im Worktree der entsprechenden Karte aus und prüfe die Ausgabe der Gates. Die Release-CI prüft das gepackte Artefakt separat.
+
+## Läufe vergleichen [#compare-the-runs]
+
+Zeichne Telemetriedaten für vergleichbare Karten auf und ändere jeweils nur eine Einstellung. Vergleiche die Anzahl der Überarbeitungsrunden, die Ergebnisse der Gates und den Zeitaufwand, bevor du entscheidest, ob sich die Kosten für ein anderes Review-Modell lohnen. Die [Anleitung zur Telemetrie](/docs/workflows/telemetry#optimize-a-configuration) zeigt dir, wie du diese Werte mit `/pair-capability-analyze-workflow-runs` ermittelst.

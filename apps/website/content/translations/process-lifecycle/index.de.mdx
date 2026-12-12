@@ -1,0 +1,65 @@
+---
+title: Prozesslebenszyklus
+description: Die Grundidee von Pair, die vier Entwicklungsphasen und der Weg von der Idee bis zum Release mit Skills und Workflows.
+---
+
+Pair macht sichtbar, wie das Team arbeitet. Menschen entscheiden über das Produkt und die Projektregeln. Jeder Skill führt durch einen Teil der Arbeit. Versionierte Workflows bilden wiederkehrende Übergaben als Schritte ab und machen Prüfungen und Entscheidungen nachvollziehbar. Mit den [Anpassungsdateien](/docs/concepts/adoption-files) stimmt das Team die gemeinsame Wissensbasis auf das Projekt ab.
+
+## So funktioniert Pair [#how-pair-works]
+
+Geh vom Produkt aus und kläre vor dem Programmieren, worauf es ankommt. Arbeite die Idee zu einer Story mit Akzeptanzkriterien und Aufgaben aus. Setze sie mit risikogerechten Prüfungen, einem unabhängigen Review und einem klar definierten Freigabezeitpunkt um. Eine Karte, ein PR oder ein Lauf sollte alle Nachweise enthalten, die jemand aus dem Team braucht, um die Arbeit zu übernehmen.
+
+Arbeite mit einzelnen Skills, wenn du jeden Schritt im Gespräch durchgehen möchtest. Nutze einen YAML-Workflow, wenn die Schritte feststehen und Pair sie wiederholen, Übergaben übernehmen oder passende Karten einplanen soll. Der Lebenszyklus gilt für beide Vorgehensweisen.
+
+![Prozesslebenszyklus mit vier Phasen, zwei Workflows und drei Modi](/diagrams/lifecycle-overview.de.svg)
+
+*Lies die Abbildung von links nach rechts. Die Phasen bilden die Grundlage. Die beiden Workflows setzen auf den letzten beiden Phasen auf. Die drei Modi bestimmen, wer die Steuerung übernimmt. Der Ablauf bleibt gleich.*
+
+## Die vier Bestandteile [#the-four-parts]
+
+- Die vier **Phasen** umfassen die [Einführung](/docs/process-lifecycle/phases/induction) (einmalige Einrichtung), die [strategische Planung](/docs/process-lifecycle/phases/strategic-planning), die [Iteration](/docs/process-lifecycle/phases/iteration) und die [Umsetzung](/docs/process-lifecycle/phases/execution). Sie gliedern sich in neun nummerierte Schritte mit jeweils einer Anleitung und einem Skill. Siehe [Phasen](/docs/process-lifecycle/phases).
+- **Zwei Wege durch den Lebenszyklus** führen von der Idee zum Pull Request. Der [Workflow für Analyse und Refinement](/docs/process-lifecycle/refinement-workflow) macht aus einer Idee eine [Karte](/docs/concepts/glossary#card) im Status Ready. Der [Delivery-Workflow](/docs/process-lifecycle/delivery-workflow) führt von dort zu einem im Review freigegebenen Pull Request. Die YAML-Definitionen findest du im [Katalog der mitgelieferten Workflows](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow).
+- **Drei Modi** ähneln den Automatisierungsstufen beim Autofahren. Im Modus Assisted führt Pair dich durch jede Phase, im Modus Supervised bearbeitet Pair eine Karte von Anfang bis Ende automatisch und im Modus Autonomous führt Pair den Workflow für alle Karten aus, die den Auswahlkriterien entsprechen. Phasen und Workflows bleiben gleich. Was sich ändert, ist, wer steuert. Siehe [Modi des Lebenszyklus](/docs/process-lifecycle/lifecycle-modes).
+- Die **Skill-Ebenen** gliedern sich von unten nach oben in Capability-Skills, Prozess-Skills und Workflow-Skills. Siehe [Skill-Ebenen](/docs/process-lifecycle/skill-layers).
+
+Noch vor der Einführung gibt es einen optionalen Einstieg. Mit `/pair-process-brainstorm` entwickelst du in einem strukturierten Interview aus einem Thema einen Baum aus Epic und Storys im Status Draft. Das PRD bleibt dabei immer unverändert.
+
+## Lass dich von /pair-next leiten [#let-pair-next-guide-you]
+
+Du musst dir die Reihenfolge nicht merken. Du kannst jederzeit `/pair-next` ausführen. Pair liest den Projektstand (offene Issues, Status der Storys, Fortschritt bei den Aufgaben) und schlägt den nächsten Schritt vor. Nutze den Befehl zu Beginn jeder Sitzung, nach Abschluss eines Schritts oder wenn du unsicher bist.
+
+```text
+/pair-next
+```
+
+## Wo du einsteigst [#where-to-start]
+
+| Was du vorhast | Einstieg | Skill |
+| --- | --- | --- |
+| Ein ganz neues Projekt starten | Schritt 1, PRD | `/pair-process-specify-prd` |
+| Pair in einem bestehenden Projekt einführen | Schritt 2, Bootstrap | `/pair-process-bootstrap` |
+| Eine neue Initiative oder einen Roadmap-Zyklus starten | Schritt 3, Initiativen | `/pair-process-plan-initiatives` |
+| Einen Sprint planen | Schritt 5, Storys | `/pair-process-plan-stories` |
+| Die Umsetzung einer Story übernehmen | Schritt 8, Implementierung | `/pair-process-implement` |
+| Einen PR prüfen | Schritt 9, Review | `/pair-process-review` |
+
+## Wie das Risiko den Ablauf bestimmt [#the-risk-driven-thread]
+
+Jede Story hat eine **Risikostufe**. Sie bestimmt, wie aufwendig Gate, Review und Merge für den Pull Request ausfallen. Die Einstufung erfolgt beim Refinement. `/pair-capability-classify` schreibt die Matrix und, wenn das Projekt die Einstufung als Tag abbildet, das Tag `risk:*`. `publish-pr` überträgt die Stufe auf den PR. Sie bestimmt den Umfang des Pre-Merge-Gates und des Reviews. Im Review darf die Stufe nur erhöht werden. Das Modell ist unter [Tag-gesteuerte Qualitäts-Gates](/docs/concepts/tag-driven-gates) und [Qualitätsmodell](/docs/reference/quality-model) beschrieben. Wie du es aktivierst, zeigt die Anleitung [Storys klassifizieren und Risiko-Tags verwenden](/docs/guides/classify-risk).
+
+## Weiterführende Informationen [#what-to-read-next]
+
+| Dein Ziel | Lektüre |
+| --- | --- |
+| Ein Projekt einrichten | [Einführung](/docs/process-lifecycle/phases/induction) |
+| Von der Idee zu Storys im Status Ready gelangen | [Workflow für Analyse und Refinement](/docs/process-lifecycle/refinement-workflow), dann die Tutorials zu [Brainstorming](/docs/tutorials/brainstorming) und [Refinement](/docs/tutorials/refinement) |
+| Von einer Story im Status Ready zum PR gelangen | [Delivery-Workflow](/docs/process-lifecycle/delivery-workflow), dann [Eine Karte umsetzen](/docs/guides/deliver-a-card) |
+| Den Automatisierungsgrad wählen | [Modi des Lebenszyklus](/docs/process-lifecycle/lifecycle-modes), dann [Automatisierte Entwicklung](/docs/tutorials/automated-development) |
+| Verstehen, welcher Skill welchen anderen steuert | [Skill-Ebenen](/docs/process-lifecycle/skill-layers), dann der [Skill-Katalog](/docs/reference/skills-catalog) |
+| Einen Teil des Lebenszyklus automatisieren | [Workflows](/docs/workflows) mit Architektur, Konfiguration, Befehlen und Beispielen |
+| Qualitätsprüfungen konfigurieren | [Qualitäts-Gates](/docs/guides/quality-gates) zu Zielen, Registry und CI |
+| Befehle nachschlagen | [CLI-Befehle](/docs/reference/cli/commands) und [`/pair-assistant`](/docs/reference/pair-assistant) |
+
+Die hier verwendeten Begriffe (Karte, Makrostatus, Harness, Engine, Versiegelung, Übergabe) sind zentral im [Glossar](/docs/concepts/glossary#card) definiert.
+
+**Weiter zu** [Phasen](/docs/process-lifecycle/phases) mit den neun Schritten und ihren jeweiligen Ergebnissen.

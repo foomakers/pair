@@ -1,0 +1,30 @@
+---
+title: Workflows
+description: Lerne die Workflow-Architektur von Pair kennen und erfahre, wie du einen Workflow auswählst, erstellst, konfigurierst, ausführst und überwachst.
+---
+
+Ein Workflow ist eine versionierte YAML-Definition, die festlegt, wie Pair eine Karte durch einen Teil des [Prozesslebenszyklus](/docs/process-lifecycle) führt. Nutze [Skills](/docs/process-lifecycle/skill-layers) direkt, wenn du jede Entscheidung selbst steuern möchtest. Ein Workflow eignet sich für wiederholbare Abläufe, Prüfungen, Kontrollpunkte oder die parallele Arbeit an mehreren Karten.
+
+## So funktioniert ein Lauf [#how-a-run-works]
+
+| Ebene | Zuständigkeit |
+| --- | --- |
+| [Projektanpassungen](/docs/concepts/adoption-files) | Deine Arbeitsweise, Qualitäts-Gates, Tracker-Zuordnung, Workflows und Ausführungseinstellungen. |
+| Workflow-YAML | Kartenauswahl, Schritttypen und Abhängigkeiten, Bedingungen, eingebundene Workflows, Grenzen und Eskalation. Projekt-Workflows liegen unter `.pair/adoption/tech/workflows/`. |
+| Skills und Schnittstellen der Schritte | Skills erledigen die Arbeit. Der Schritttyp legt fest, welche Eingaben ein Skill erhält und welche Ergebnisse Pair akzeptiert. Ein Workflow kann den Standard-Skill für einen Typ verwenden oder einen anderen installierten Skill angeben, der dessen Vorgaben erfüllt. |
+| Interpreter und Host | Der Interpreter validiert die Definition und entscheidet, welche Schritte startbereit sind. Der Host startet Agenten im Worktree der Karte, bestätigt Ergebnisse und führt deterministische Schritte wie Gates, Freigabe und Merge aus. |
+| Zustand des Laufs | Pair schreibt Workflow und Konfiguration für jeden Lauf fest. Kontrollpunkte, Ergebnisse und Übergaben bleiben beim Lauf gespeichert. So lässt er sich an dem Schritt fortsetzen, der Aufmerksamkeit erfordert. |
+
+Ein Delivery-Lauf kann beispielsweise eine Karte umsetzen, ein Review durchführen, die festgestellten Probleme beheben, Prüfungen ausführen, um Freigabe bitten und anschließend den Merge durchführen. `needs` legt Abhängigkeiten fest, `when` steuert, ob ein Schritt anzuwenden ist, und `uses` bindet einen anderen Workflow ein. Eine begrenzte Schleife kann Review und Korrektur wiederholen. Die [Bausteine](/docs/process-lifecycle/shipped-workflows#building-blocks) beschreiben die YAML-Schlüssel. Unter [Qualitäts-Gates](/docs/guides/quality-gates) erfährst du, welche Prüfungen wann laufen.
+
+## Mit einem Workflow arbeiten [#work-with-a-workflow]
+
+1. [Wähle einen mitgelieferten Workflow](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow) wie `discovery`, `refinement`, `quick`, `delivery` oder `full`.
+2. [Erstelle einen Workflow, passe ihn an oder lass ihn dir erklären](/docs/guides/create-workflow). Nutze dafür `/pair-capability-workflow` oder bearbeite das YAML selbst.
+3. [Konfiguriere die Ausführung](/docs/workflows/configure) für deine Engines, Modelle, Kartenauswahl, Parallelität und Telemetrie.
+4. [Starte den Lauf oder setze ihn fort](/docs/workflows/run), mit `pair-cli run` in einer Shell oder `/pair-workflow-run` in einem unterstützten Coding-Agenten.
+5. [Konfiguriere einen Supervisor](/docs/workflows/supervisors), wenn der Host bei einem festgefahrenen oder fehlgeschlagenen Lauf die Ursache ermitteln soll, bevor er die Eskalationsregel anwendet.
+
+Die [Workflow-Beispiele nach Phase des Lebenszyklus](/docs/workflows/examples) helfen dir, einen Einstieg für dein Projekt zu finden.
+
+Das [Tutorial zum Erstellen von Workflows](/docs/tutorials/workflow-recipes) zeigt einen einzigen Lauf mit zwei Coding-Agenten. Die [Telemetrie-Anleitung](/docs/workflows/telemetry) erklärt, wie du Konfigurationen und Review-Ergebnisse vergleichst.

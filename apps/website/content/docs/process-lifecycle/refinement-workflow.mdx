@@ -1,11 +1,13 @@
 ---
 title: Analysis and refinement workflow
-description: How an idea becomes a Ready story with pair, brainstorm, stories, refine, breakdown, in Assisted, Supervised and Autonomous modes.
+description: Turn an idea into Draft stories with discovery, then refine and plan work with the shipped refinement workflow.
 ---
 
 The **analysis and refinement workflow** is the first of the two [lifecycle](/docs/process-lifecycle) workflows. It ends where the [delivery workflow](/docs/process-lifecycle/delivery-workflow) begins: at a story in the `Ready` [macrostate](/docs/concepts/glossary#macrostate).
 
-## The four steps
+Pair ships `discovery` for turning a theme into Draft stories and refining them, and `refinement` for taking an existing Draft card to Ready. `discovery` opens with an interactive brainstorm. `refinement` runs refinement, classification and task planning.
+
+## The assisted path
 
 | Step | Skill | Result |
 | --- | --- | --- |
@@ -14,7 +16,7 @@ The **analysis and refinement workflow** is the first of the two [lifecycle](/do
 | Refine | `/pair-process-refine-story` | acceptance criteria, analysis, sizing, `## Assumptions` and `## Open Questions` |
 | Breakdown | `/pair-process-plan-tasks` | tasks, dependency graph, AC coverage; the card becomes Ready |
 
-Refinement opens with a **sync phase 0**: `/pair-capability-grill` asks one question at a time until you and the AI agree ([grill](/docs/concepts/glossary#grill)). Whatever the AI had to assume, or could not resolve, is written to the card as Assumptions and Open Questions. Detail: [Iteration](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
+Interactive refinement opens with a **sync phase 0**: `/pair-capability-grill` asks one question at a time until you and the AI agree ([grill](/docs/concepts/glossary#grill)). The skill records assumptions and unresolved questions on the card. Detail: [Iteration](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
 
 ## Per mode
 
@@ -24,11 +26,15 @@ You run each skill by hand and read each output. Use it while learning pair or f
 
 ### Supervised
 
-Run the refinement and task-breakdown skills in a session for a card that needs a live discussion. The `refine-story` kind defaults to interactive mode and parks when launched headlessly.
+For a live discussion on an existing Draft card, run `/pair-process-refine-story` and `/pair-process-plan-tasks` in your session. The shipped `refinement` workflow instead sets `mode: autonomous`: it refines the card, classifies it, then plans tasks. It stops for unresolved product decisions.
 
-To start from a theme, run the shipped `discovery` workflow on a root card in your session: `/pair-workflow-run discovery --card <root>`. Its `brainstorm` step runs in the conversation; the shipped `refinement` workflow then runs once on each Draft story it produced.
+To start from a theme, run `/pair-workflow-run discovery --card <root>` in a [supported interactive session](/docs/guides/run-workflow-in-session). The `brainstorm` step runs in the conversation and returns the Draft story IDs for `refinement`. A shell run parks at the interactive `brainstorm` step.
+
+If the project's default configuration supplies aliases that `discovery` does not declare, pass `--config <name-or-file>` with a configuration for `discovery`. A configuration containing just `version`, `name` and `defaults.engine` is enough. See [Workflow configurations](/docs/reference/configuration#named-yaml-workflow-configurations).
 
 ### Autonomous
+
+Run the shipped `refinement` workflow from a shell. The installed executable is `pair-cli`. Append `--dry-run` to preview a selection without launching any steps.
 
 ```bash
 pair-cli run refinement --root 641 --parallel 3
@@ -38,6 +44,6 @@ pair-cli run refinement --filter "user story" --status Draft
 
 The shipped workflow selects Draft cards, records evidence-backed answers in `## Assumptions`, assigns the risk tier in a separate `classify` step, and moves the card to Ready after its task breakdown is confirmed. A product question parks the affected card and leaves it Draft. Repeat the command after answering the question on the tracker. Completed cards are skipped.
 
-With `--root`, the workflow reads the root's open direct children. The workflow and configuration can each declare `select.filter` and `select.order`. The configuration replaces either key it declares, and command-line filters narrow the result. Selected prerequisites must finish before their dependents can start. Run outcomes are printed and saved to `summary.json` under the selection's run directory.
+With `--root`, the workflow considers the root's direct children and excludes closed cards. Add `--filter "user story"` if the root also has other kinds of Draft cards. The workflow and configuration can each declare `select.filter` and `select.order`. The configuration replaces either key it declares, and command-line filters narrow the result. Selected prerequisites must finish before their dependents can start. Run outcomes are printed and saved to `summary.json` under the selection's run directory.
 
 **Next:** [Delivery workflow](/docs/process-lifecycle/delivery-workflow), from Ready card to review-approved PR.

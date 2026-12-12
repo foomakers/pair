@@ -28,17 +28,17 @@ Process skills guide the AI through lifecycle phases. They follow a defined sequ
 
 | Skill | Purpose |
 |-------|---------|
-| `/brainstorm` | Discovery: structured discovery into a Draft backlog tree |
-| `/specify-prd` | Create or update a Product Requirements Document |
-| `/bootstrap` | Orchestrate full project setup |
-| `/plan-initiatives` | Create prioritized strategic initiatives |
-| `/plan-epics` | Break initiatives into epics |
-| `/plan-stories` | Break epics into user stories |
-| `/refine-story` | Add acceptance criteria and technical analysis |
-| `/plan-tasks` | Create implementation tasks |
-| `/implement` | Implement a story task-by-task |
-| `/review` | Perform structured code review |
-| `/fix` | Fix the findings of a pull request review |
+| `/pair-process-brainstorm` | Discovery: structured discovery into a Draft backlog tree |
+| `/pair-process-specify-prd` | Create or update a Product Requirements Document |
+| `/pair-process-bootstrap` | Orchestrate full project setup |
+| `/pair-process-plan-initiatives` | Create prioritized strategic initiatives |
+| `/pair-process-plan-epics` | Break initiatives into epics |
+| `/pair-process-plan-stories` | Break epics into user stories |
+| `/pair-process-refine-story` | Add acceptance criteria and technical analysis |
+| `/pair-process-plan-tasks` | Create implementation tasks |
+| `/pair-process-implement` | Implement a story task-by-task |
+| `/pair-process-review` | Perform structured code review |
+| `/pair-process-fix` | Fix the findings of a pull request review |
 
 ### Capability Skills
 
@@ -46,13 +46,13 @@ Capability skills perform specific, reusable operations. They are invoked indepe
 
 | Skill | Purpose |
 |-------|---------|
-| `/verify-quality` | Run quality gates against the codebase |
-| `/record-decision` | Record architectural, non-architectural, or domain decisions, or log a completed technical analysis |
-| `/assess-stack` | Evaluate and register new dependencies |
-| `/verify-adoption` | Check code against adoption file compliance |
-| `/verify-done` | Check Definition of Done criteria |
-| `/write-issue` | Create or update issues in the PM tool |
-| `/estimate` | Estimate story size |
+| `/pair-capability-verify-quality` | Run quality gates against the codebase |
+| `/pair-capability-record-decision` | Record architectural, non-architectural, or domain decisions, or log a completed technical analysis |
+| `/pair-capability-assess-stack` | Evaluate and register new dependencies |
+| `/pair-capability-verify-adoption` | Check code against adoption file compliance |
+| `/pair-capability-verify-done` | Check Definition of Done criteria |
+| `/pair-capability-write-issue` | Create or update issues in the PM tool |
+| `/pair-capability-estimate` | Estimate story size |
 
 ### Workflow Skills
 
@@ -66,19 +66,19 @@ Detail: [Skills Catalog](/docs/reference/skills-catalog#workflow-skills). How th
 
 ## Composition
 
-Skills compose other skills to build complex workflows. For example, `/implement` composes:
+Skills compose other skills to build complex workflows. For example, `/pair-process-implement` composes:
 
-- `/verify-quality`: after each task, to check quality gates
-- `/record-decision`: when a new architectural decision is made
-- `/assess-stack`: when a new dependency is introduced
-- `/verify-adoption`: before committing, to check compliance
+- `/pair-capability-verify-quality`: after each task, to check quality gates
+- `/pair-capability-record-decision`: when a new architectural decision is made
+- `/pair-capability-assess-stack`: when a new dependency is introduced
+- `/pair-capability-verify-adoption`: before committing, to check compliance
 
-And `/review` composes:
+And `/pair-process-review` composes:
 
-- `/verify-quality`: to check quality gates on the PR
-- `/verify-done`: to check Definition of Done criteria
-- `/analyze-debt`: to analyze and report technical debt
-- `/record-decision`: if a decision needs recording
+- `/pair-capability-verify-quality`: to check quality gates on the PR
+- `/pair-capability-verify-done`: to check Definition of Done criteria
+- `/pair-capability-analyze-debt`: to analyze and report technical debt
+- `/pair-capability-record-decision`: if a decision needs recording
 
 Across families: process skills compose capability skills; workflow steps run process skills; `/pair-assistant` delegates to the project's skills.
 
@@ -88,9 +88,9 @@ This composition means complex processes are built from simple, tested parts. Ea
 
 At each reached **slot** (for example `review.assess-coupling`) a process skill invokes a provider: by default the built-in capability skill, or any installed skill or adapter you bind to that slot. The choice, in order: an invocation argument, a named provider map, `.pair/adoption/tech/capability-bindings.json`, the built-in. pair validates the installed provider before the call and its result after it, and a provider result only informs the process: approvals and gates stay with the process. Configure it in [Customize the Knowledge Base](/docs/guides/customize-for-your-team); keys in [Adoption settings](/docs/reference/adoption-settings#capability-providers).
 
-## The `/next` Entry Point
+## The next entry point
 
-At the start of any session, running `/next` reads the project's adoption files and PM tool state to recommend the most relevant action. It tells you which skill to invoke based on where your project is in the lifecycle.
+At the start of any session, running `/pair-next` reads the project's adoption files and PM tool state to recommend the most relevant action. It tells you which skill to invoke based on where your project is in the lifecycle.
 
 ## Distribution
 

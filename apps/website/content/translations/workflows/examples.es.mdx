@@ -1,0 +1,89 @@
+---
+title: Ejemplos de flujos de trabajo por etapa del ciclo de vida
+description: Elige entre flujos de trabajo incluidos y ejemplos que puedes copiar para la exploración, el refinamiento, la implementación, la revisión, la recuperación, la aprobación y las comprobaciones de lanzamiento.
+---
+
+Sustituye los identificadores de las tarjetas por los de tu proyecto. Para obtener una vista previa de un comando de terminal, añade `--dry-run` al final. [Elige una configuración de ejecución](/docs/workflows/configure) si la predeterminada del proyecto es incompatible con un flujo de trabajo.
+
+## Empezar con un flujo de trabajo incluido [#start-with-a-shipped-workflow]
+
+| Momento del ciclo de vida | Ejemplo | Resultado |
+| --- | --- | --- |
+| Definir un producto o adoptar Pair | Usa `/pair-process-specify-prd` o `/pair-process-bootstrap` en tu asistente. | Se llega a un acuerdo sobre el producto y se registran las decisiones de adopción del proyecto. Consulta [Incorporación](/docs/process-lifecycle/phases/induction). |
+| Planificar iniciativas, épicas o historias | Empieza con `/pair-next` en el asistente y sigue las indicaciones de la habilidad de planificación correspondiente. | Se crea la lista de trabajo pendiente de forma interactiva. Consulta [Planificación estratégica](/docs/process-lifecycle/phases/strategic-planning) e [Iteración](/docs/process-lifecycle/phases/iteration). |
+| Explorar un tema con una persona | `/pair-workflow-run discovery --card 200` | Se realiza una lluvia de ideas interactiva y se refina cada historia Draft que se obtiene. Consulta el [ejemplo de configuración de discovery](/docs/process-lifecycle/refinement-workflow#supervised) si la configuración predeterminada contiene alias ajenos al flujo. |
+| Refinar una historia Draft | `pair-cli run refinement --card 123` | Se refina y clasifica la historia y se planifican las tareas. Si hace falta una decisión de producto, la ejecución queda en pausa. |
+| Refinar historias Draft de una épica | `pair-cli run refinement --root 200 --filter "user story" --parallel 3` | Se refinan por lotes las tarjetas hijas directas que cumplen los requisitos. |
+| Implementar y revisar con un flujo de trabajo breve | `pair-cli run quick --card 123` | Se abre una PR, se revisa, se corrige si hace falta y se ejecutan los controles de la PR. |
+| Revisar con un mapa de proveedores del equipo | `pair-cli run review-with-providers --card 123` | Se implementan los cambios y se revisan con el mapa de proveedores `team-review`. Usa `review-and-gate-with-providers` para añadir el control de la PR. |
+| Entregar una tarjeta Ready hasta completar la integración | `pair-cli run delivery --card 123` | Se implementan los cambios, se repiten la revisión y las correcciones hasta resolver los problemas, se ejecutan las comprobaciones, se solicita aprobación y se integran los cambios. |
+| Refinar y entregar en una sola ejecución | `pair-cli run full --card 123 --config codex-full` | Se combinan el refinamiento y la entrega de una tarjeta Draft. Usa `claude-full` para Claude. |
+| Entregar tarjetas independientes de forma simultánea | `pair-cli run delivery --card 123,124,125 --parallel 2` | Se mantienen dos tarjetas activas y se respetan los requisitos previos, los controles y las esperas de aprobación. |
+
+El [catálogo incluido](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow) contiene enlaces a los archivos YAML originales. También enumera `fix-tdd` y `supervisor`, que se incluyen en otros flujos de trabajo. El [flujo de trabajo de Matt Pocock](/docs/guides/matt-pocock-flow) muestra cómo adaptar habilidades externas.
+
+Para pasar del YAML a una ejecución con varios motores, consulta el [tutorial para construir flujos de trabajo](/docs/tutorials/workflow-recipes).
+
+## Crear un flujo de trabajo para tu equipo [#compose-a-workflow-for-your-team]
+
+Guarda cada flujo de trabajo personalizado en `.pair/adoption/tech/workflows/<name>.yaml` con el nombre que declara. Valídalo con `pair-cli workflow validate <name>` y obtén una vista previa con una tarjeta real antes de iniciarlo. Los ejemplos con pocos alias pueden necesitar una [configuración](/docs/workflows/configure) que solo mencione los alias que declaran.
+
+### Refinar una historia con una entrevista en tiempo real [#refine-a-story-with-a-live-interview]
+
+Guarda el ejemplo como `guided-refinement.yaml`. La entrevista se realiza en la sesión actual. La clasificación se ejecuta en un paso independiente antes de que la planificación de tareas cambie el estado a Ready.
+
+```yaml
+version: 1
+name: guided-refinement
+select: { filter: { status: [Draft] } }
+aliases:
+  build: {}
+  judge: {}
+steps:
+  refine:
+    kind: refine-story
+    interactive: true
+    alias: judge
+    state: none
+    with: { mode: interactive, classify: false }
+    escalate: { failed: stop, needs-decision: stop }
+  classify:
+    kind: classify
+    alias: judge
+    escalate: { failed: stop, blocked: stop }
+  tasks:
+    kind: plan-tasks
+    alias: build
+    escalate: { failed: stop, needs-decision: stop }
+```
+
+Ábrelo con `/pair-workflow-run guided-refinement --card 123`. La vista previa de la CLI muestra el flujo de trabajo. Si lo ejecutas desde la CLI, la ejecución se pausa antes del paso interactivo.
+
+### Revisar, corregir y aprobar una PR [#review-fix-and-approve-a-pr]
+
+- Si la tarjeta ya tiene una PR, empieza por el [bucle de revisión y corrección](/docs/process-lifecycle/shipped-workflows#review-and-fix-an-existing-pr).
+- Usa [Quick con un punto de aprobación](/docs/guides/create-workflow#example-add-an-approval-to-quick) cuando una persona deba decidir si la PR está lista para la integración manual.
+- Empieza por [Converge](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/converge.yaml) si necesitas un bucle de revisión con un límite de rondas y un último intento de corrección una vez agotadas. Revisa esa última corrección antes de integrar los cambios.
+- Usa [Escalating](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/escalating.yaml) para derivar una implementación fallida a un modelo más potente.
+
+### Pausar una ejecución de entrega si un paso se estanca o se bloquea [#park-a-delivery-run-on-a-stalled-or-blocked-step]
+
+Usa [Quick con recuperación](/docs/workflows/supervisors#enable-on-demand-supervision) para invocar a un supervisor ante `blocked` o `stall`. El supervisor puede recomendar una acción de recuperación permitida. El sistema anfitrión registra la directiva y, si no se puede proceder con la recuperación, aplica la regla del flujo de trabajo para escalar el problema.
+
+### Ejecutar comprobaciones de lanzamiento sin publicar [#run-release-checks-without-publishing]
+
+Usa [el objetivo de lanzamiento](/docs/guides/quality-gates#choose-when-a-gate-runs) desde tu asistente con `/pair-capability-verify-quality $target=release`. Para que el sistema anfitrión limite la ejecución a una tarjeta, configura al menos un control de lanzamiento en el registro y luego guarda este ejemplo como `release-checks.yaml`.
+
+```yaml
+version: 1
+name: release-checks
+aliases:
+  build: {}
+  judge: {}
+steps:
+  verify-release:
+    kind: gate
+    with: { gates: [target:release] }
+```
+
+Ejecuta `pair-cli run release-checks --card 123 --dry-run` para validar la selección y luego omite `--dry-run` para ejecutar los comandos en el árbol de trabajo de la tarjeta. Cuando necesites comprobar el artefacto empaquetado, configura por separado la CI de lanzamiento para que use la versión candidata. Consulta [Pruebas de lanzamiento](/docs/tutorials/release-testing).

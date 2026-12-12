@@ -1,28 +1,71 @@
 ---
-title: Create a workflow
-description: Describe, configure and explain workflows with pair.
+title: Customize a workflow
+description: Override or extend a shipped workflow, configure engines and models, and validate the result before running it.
 ---
+
+Start with the [shipped workflow closest to your goal](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow). The catalog links to the YAML for all nine workflows.
 
 ## Steps
 
+Use this guide to change the workflow definition. To execute a saved workflow, follow [Run and resume workflows](/docs/workflows/run).
+
+### Use the workflow skill
+
 Ask `/pair-capability-workflow` to create a workflow from a description. It discovers the current grammar, step kinds and available files, proposes YAML and explains it in words. For example, ask for a variant of `quick` that omits the fix step. The skill validates a temporary copy and asks before saving it to `.pair/adoption/tech/workflows/`.
 
-Use `configure` to choose engines and models for a workflow and update its configuration mapping. Use `explain` to see each step, its skill, engine and model, included steps, and human approval points.
+| Skill mode | Example request |
+| --- | --- |
+| `create` | “Start from Quick and add a checkpoint before manual merge. Save it as quick-with-approval.” |
+| `configure` | “Use Codex for Quick, set the review effort to high and explain which settings will take effect.” See [Configure workflow execution](/docs/workflows/configure). |
+| `explain` | “Explain Delivery. Show the expanded steps, selected settings, gates, escalation and where a person must answer.” |
 
-To adapt a shipped workflow by hand:
+### Edit YAML by hand
+
+Use the workflow YAML for steps and the configuration YAML for execution settings.
 
 | Change | How |
 | --- | --- |
 | Override | Save `.pair/adoption/tech/workflows/<name>.yaml` with the shipped name; it replaces the shipped file. |
 | Extend | Write a workflow with a step `uses: <name>` and add steps before or after it. |
-| Remove | Copy the shipped workflow under its name and delete the step. |
+| Change or remove a step | Copy the shipped YAML to a new name, update its `name` field, then edit the step and any dependencies or conditions that refer to it. Keep the original name to apply the change to new runs launched under that name. Saved runs resume with their frozen workflow. |
+| Change engines, models, effort or parallelism | Save a [workflow configuration](/docs/reference/configuration#named-yaml-workflow-configurations) under `.pair/adoption/tech/configurations/` and select it with `--config <name-or-file>`. |
 
-The keys are listed in [Building blocks](/docs/process-lifecycle/shipped-workflows#building-blocks). Check a file with `pair-cli workflow validate <name-or-file>`, then [run the workflow in a session](/docs/guides/run-workflow-in-session) or with `pair-cli run <workflow> --card <id>`.
+The keys are listed in [Building blocks](/docs/process-lifecycle/shipped-workflows#building-blocks).
+
+## Example: add an approval to Quick
+
+Save this as `.pair/adoption/tech/workflows/quick-with-approval.yaml`. It runs `quick` and then asks whether the PR is ready for manual merge.
+
+```yaml
+version: 1
+name: quick-with-approval
+aliases:
+  build: {}
+  judge: {}
+steps:
+  quick:
+    kind: generic
+    uses: quick
+  approve:
+    kind: approval
+    escalate: { failed: stop, needs-decision: stop }
+    with:
+      question: Is this PR ready for a manual merge?
+```
+
+Replace `123` with one of your card IDs:
+
+```bash
+pair-cli workflow validate quick-with-approval
+pair-cli run quick-with-approval --card 123 --dry-run
+```
+
+To launch it, remove `--dry-run` or [run it in your assistant](/docs/guides/run-workflow-in-session).
 
 ## Verify
 
 The skill uses installed skills only. It explains requests the grammar cannot express and describes the nearest alternative. It shows warnings and diffs before asking for approval, never writes invalid files, and creates project overrides instead of editing shipped files.
 
-`pair-cli workflow validate` names the file, line and fix for each error and exits `1`; warnings do not change the exit code. `pair-cli run <workflow> --card <id> --dry-run` prints the resolved file and the expanded steps and launches nothing.
+`pair-cli workflow validate <name-or-file>` names the file, line and fix for each error and exits `1`; warnings do not change the exit code. `pair-cli run <workflow> --card <id> --dry-run` prints the resolved file and the expanded steps and launches nothing.
 
 See the [Matt Pocock flow](/docs/guides/matt-pocock-flow) for a worked example.

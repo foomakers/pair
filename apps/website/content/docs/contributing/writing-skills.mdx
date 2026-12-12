@@ -11,8 +11,8 @@ This guide has two parts: the **mechanics** of a pair skill (structure, anatomy,
 
 | Type | Count | Purpose |
 |------|-------|---------|
-| **Process** | 11 | Lifecycle phases, orchestrate capability skills (e.g., `/implement`, `/review`) |
-| **Capability** | 37 | Atomic units, perform a single focused operation (e.g., `/verify-quality`, `/record-decision`) |
+| **Process** | 11 | Lifecycle phases, orchestrate capability skills (e.g., `/pair-process-implement`, `/pair-process-review`) |
+| **Capability** | 37 | Atomic units, perform a single focused operation (e.g., `/pair-capability-verify-quality`, `/pair-capability-record-decision`) |
 | **Workflow** | 3 | Run or support YAML workflows (e.g., `/pair-workflow-run`, the `fix-tdd` stages) |
 | **Next** | 1 | `/pair-next`, recommends the next action |
 
@@ -158,7 +158,7 @@ Conformance to the anatomy above makes a skill *valid*; it does not make it *eff
 The frontmatter `description` carries a dual burden: it identifies the skill's purpose, and it enumerates the **trigger branches**: the distinct situations that should cause an agent to load it. Rules:
 
 - **A branch earns exactly one trigger.** Two clauses naming the same situation in different words still describe one branch, "evaluates the tech stack … use when choosing technologies" is a single trigger stated twice, not two. Merge such pairs down to the one branch they actually cover.
-- **Reach clause for composed capabilities.** A capability that fires mostly through composition by other skills carries a lean reach clause ("Composed by `/refine-story` and `/plan-tasks`; invoke directly when …") instead of a prompt-trigger list.
+- **Reach clause for composed capabilities.** A capability that fires mostly through composition by other skills carries a lean reach clause ("Composed by `/pair-process-refine-story` and `/pair-process-plan-tasks`; invoke directly when …") instead of a prompt-trigger list.
 - **Body identity stays in the body.** Algorithm detail, step structure, and output format belong below the frontmatter. Since every session reloads the description on every turn, its token cost compounds, which is exactly why it deserves the most aggressive trimming of anything in the file.
 
 **How to check:** map every description clause to a distinct trigger branch; two clauses on one branch collapse into one. Any clause that only matters *after* the skill is loaded moves to the body.

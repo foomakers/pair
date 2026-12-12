@@ -14,6 +14,10 @@ test('renders hero with claim, sub-head and Quickstart CTA', async ({ mount }) =
   const cta = hero.locator(`a[href="${QUICKSTART}"]`)
   await expect(cta).toBeVisible()
   await expect(cta).toContainText('Get started')
+
+  const github = component.locator('header').getByRole('link', { name: 'View pair on GitHub' })
+  await expect(github).toBeVisible()
+  await expect(github).toHaveAttribute('href', 'https://github.com/foomakers/pair')
 })
 
 // AC-1: install command inline, Claude Code plugin marked optional
@@ -35,11 +39,11 @@ test('renders PairLogo in hero', async ({ mount }) => {
 })
 
 // AC-2: What's new banner
-test("renders the v0.5.1 banner linking to What's new", async ({ mount }) => {
+test("renders the v0.6.0-pre.3 banner linking to What's new", async ({ mount }) => {
   const component = await mount(<HomePage />)
   const banner = component.locator('section[aria-label="What is new"]')
   await expect(banner).toBeVisible()
-  await expect(banner).toContainText('v0.5.1')
+  await expect(banner).toContainText('v0.6.0-pre.3')
   await expect(banner.locator('a[href="/docs/whats-new"]')).toBeVisible()
 })
 

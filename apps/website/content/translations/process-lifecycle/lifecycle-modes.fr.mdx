@@ -1,0 +1,79 @@
+---
+title: Modes du cycle de développement
+description: Découvrez les modes assisté, supervisé et autonome du cycle de développement de Pair, les assistants compatibles et les situations adaptées à chacun.
+---
+
+Les phases et les deux workflows ([analyse et affinage](/docs/process-lifecycle/refinement-workflow), [livraison](/docs/process-lifecycle/delivery-workflow)) sont identiques dans tous les modes. Ce qui change, c’est **qui pilote**.
+
+- **Mode assisté** — Pair s’appuie sur l’IA pour vous guider à chaque phase du processus, une compétence à la fois.
+- **Mode supervisé** — Pair automatise le traitement d’une seule carte de bout en bout.
+- **Mode autonome** — Pair applique seul un workflow à toutes les cartes retenues par une sélection (par exemple les enfants d’une carte racine ou les cartes portant l’étiquette indiquée par `--filter`).
+
+Choisissez le mode par projet ou par carte.
+
+<Callout type="info" title="Pensez à la conduite automatisée">
+  Les trois modes reprennent les niveaux d’automatisation de la conduite automobile.
+
+  - Le **mode assisté** correspond à l’assistance à la conduite (niveau 2). Vous conduisez, la voiture vous aide à rester dans votre voie et à maintenir les distances. Dans Pair, vous lancez chaque compétence et l’IA réalise le travail correspondant.
+  - Le **mode supervisé** correspond à l’automatisation conditionnelle (niveau 3). La voiture parcourt seule un tronçon de route et vous demande de reprendre le volant face à une situation qu’elle ne sait pas gérer. Dans Pair, un workflow traite une carte de bout en bout et s’arrête à un point de contrôle ou lorsqu’il [passe le relais](/docs/concepts/glossary#escalation).
+  - Le **mode autonome** correspond à une automatisation poussée (niveau 4). La voiture conduit seule dans une zone délimitée et se range sur le côté si elle en sort. Dans Pair, le workflow traite toutes les cartes du périmètre que vous définissez (votre sélection et les étapes du workflow) et vous rend la main sur une carte dès qu’une étape nécessite une décision humaine.
+
+  Comme en voiture, augmentez le niveau à mesure que vous gagnez en confiance. Commencez en mode assisté, passez au mode supervisé et confiez les cartes à faible risque au mode autonome.
+</Callout>
+
+## Mode assisté [#assisted]
+
+**Pair vous guide à chaque phase grâce à l’IA. Vous lancez chaque étape.** À chaque activité correspond une compétence que vous appelez dans l’ordre des [phases](/docs/process-lifecycle/phases), de la rédaction du PRD à la revue en passant par la configuration initiale, la planification, l’affinage et l’implémentation. Utilisez ce mode pour découvrir Pair, sur un projet nouveau ou à haut risque, ou pour lire et approuver chaque décision.
+
+## Mode supervisé [#supervised]
+
+**Pair automatise le traitement d’une seule carte de bout en bout. Vous lancez le traitement et examinez le résultat.** Pour un lot constitué manuellement, le même principe s’applique aux différentes cartes que vous désignez.
+
+- **Affinage** — Lancez `pair-cli run refinement --card <id>` ou indiquez plusieurs identifiants (`--card 12,15,9`). Les questions produit en suspens mettent la carte concernée en attente.
+- **Livraison** — Lancez `/pair-workflow-run delivery --card <id>` dans votre assistant ou `pair-cli run delivery --card <id>` depuis un shell. Le workflow enchaîne implémentation, revue et corrections, exécute les contrôles et attend votre approbation avant la fusion. En dehors de cette pause, il s’arrête lors d’un [passage de relais](/docs/concepts/glossary#escalation) ou à la fin du traitement.
+
+Utilisez ce mode lorsque le projet est configuré, que le backlog est connu et que vous souhaitez une vérification indépendante sans lancer chaque étape manuellement. Consultez le guide [Livrer une carte](/docs/guides/deliver-a-card).
+
+## Mode autonome [#autonomous]
+
+**Pair applique un workflow à chaque carte retenue par votre sélection, dans les limites des étapes déclarées.**
+
+- **Sélection** — Utilisez `--root <epic>`, `--card <ids>` ou `--filter <label>`, avec `--parallel` pour traiter simultanément les cartes indépendantes.
+- **Étapes** — Le workflow détermine jusqu’où va chaque carte (`refinement` s’arrête à l’état Ready, `delivery` inclut la revue, l’approbation et la fusion). Un passage de relais ou une étape d’approbation rend la main à une personne pour la carte concernée.
+- **Aperçu** — En l’absence de `--card`, `--root` ou `--filter`, la CLI affiche la sélection et demande confirmation.
+
+Utilisez ce mode lorsque vous avez confiance dans la classification et les contrôles et que le backlog contient surtout des cartes à faible risque. Lisez [les protections offertes et leurs limites](/docs/tutorials/automated-development#safety-what-this-does-and-does-not-protect-you-from) avant la première exécution sans surveillance. Consultez le tutoriel [Développement automatisé](/docs/tutorials/automated-development).
+
+## Modes par assistant [#modes-by-assistant]
+
+Le mode assisté exige seulement un outil capable de lire les compétences. En session, le mode supervisé (`/pair-workflow-run`) nécessite un [environnement d’exécution](/docs/concepts/glossary#harness). Depuis un shell, `pair-cli run` nécessite un moteur. Le mode autonome exige un moteur.
+
+| Mode | Claude Code | Codex | pi | opencode | Cursor | GitHub Copilot | Windsurf |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Assisté | oui | oui | oui | oui | oui | oui | oui |
+| Supervisé en session (`/pair-workflow-run`) | oui | oui | oui | non | non | non | non |
+| Supervisé et autonome depuis un shell (`pair-cli run`) | oui (`claude -p`) | oui | oui | oui | non | non | non |
+
+La page [Environnements d’exécution et moteurs](/docs/integrations/adding-a-harness) explique le rôle de cette couche. Consultez [Outils de développement avec IA](/docs/integrations) pour configurer chaque outil.
+
+## Modes par workflow [#modes-by-workflow]
+
+| Mode | Workflow | Déclencheur | Commandes exécutées | Point d’arrêt | Configuration |
+| --- | --- | --- | --- | --- | --- |
+| Assisté | Affinage | Vous, par compétence | `/pair-process-brainstorm`, `-plan-stories`, `-refine-story`, `-plan-tasks` | Après chaque compétence | Aucune |
+| Assisté | Livraison | Vous, par compétence | `/pair-process-implement`, `/pair-process-review` | Après chaque compétence | Aucune |
+| Supervisé | Affinage | Vous, par carte | `pair-cli run refinement --card <id>` | État Ready ou décision produit en attente | Fichier du workflow |
+| Supervisé | Livraison | Vous, par carte | `pair-cli run delivery --card <id>` ou `/pair-workflow-run delivery --card <id>` | Passage de relais, approbation ou fin | Fichier du workflow |
+| Autonome | Affinage, livraison | La sélection | `pair-cli run <workflow> --root <id> --parallel <n>` | Passage de relais, approbation ou fin | Fichier du workflow, `--config` |
+
+## Quel mode choisir ? [#which-to-use]
+
+| Situation | Mode |
+| --- | --- |
+| Découverte de Pair, nouveau projet, travail à haut risque | Assisté |
+| Backlog connu, souhait de traiter une carte de bout en bout puis d’examiner le résultat | Supervisé |
+| Contrôles éprouvés, catégorie de cartes (risque vert, interface utilisateur…) pouvant être traitées sans surveillance | Autonome |
+
+Vous pouvez combiner les modes. Planifiez en mode assisté, livrez en mode supervisé et confiez les cartes vertes au mode autonome. Pour rédiger le workflow, consultez le guide [Créer un workflow](/docs/guides/create-workflow).
+
+**Suite** — [Couches de compétences](/docs/process-lifecycle/skill-layers), pour comprendre quelles compétences en pilotent d’autres.

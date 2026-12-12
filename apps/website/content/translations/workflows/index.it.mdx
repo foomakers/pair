@@ -1,0 +1,30 @@
+---
+title: Workflow
+description: Scopri l’architettura dei workflow di Pair e impara a scegliere, scrivere, configurare, eseguire e supervisionare un workflow.
+---
+
+Un workflow è una definizione YAML sotto controllo di versione che descrive come Pair fa avanzare una card lungo una parte del [ciclo di vita del processo](/docs/process-lifecycle). Usa direttamente le [skill](/docs/process-lifecycle/skill-layers) quando vuoi guidare ogni decisione. Usa un workflow quando ti servono sequenze ripetibili, verifiche, punti di controllo o lavoro in parallelo su più card.
+
+## Come funziona un’esecuzione [#how-a-run-works]
+
+| Livello | Responsabilità |
+| --- | --- |
+| [Adozione nel progetto](/docs/concepts/adoption-files) | Metodo di lavoro, gate di qualità, mappatura del sistema di tracciamento, workflow e impostazioni di esecuzione. |
+| YAML del workflow | Selezione delle card, tipi di passaggio e dipendenze, condizioni, workflow inclusi, limiti ed escalation. I workflow del progetto si trovano in `.pair/adoption/tech/workflows/`. |
+| Skill e contratti dei passaggi | Le skill svolgono il lavoro. Il tipo di passaggio definisce gli input che riceve e i risultati che Pair accetta. Un workflow può usare la skill predefinita per un tipo o specificare un’altra skill installata che ne rispetti il contratto. |
+| Interprete e host | L’interprete convalida la definizione e stabilisce quali passaggi sono pronti. L’host avvia gli agenti nel worktree della card, conferma i risultati ed esegue i passaggi deterministici come gate, approvazione e merge. |
+| Stato dell’esecuzione | Per ogni esecuzione Pair conserva una copia immutabile del workflow e della configurazione. I punti di controllo, i risultati e i passaggi di consegne restano associati all’esecuzione, che può così riprendere dal passaggio che richiede attenzione. |
+
+Un’esecuzione di consegna può comprendere implementazione, revisione, correzione dei problemi rilevati, controlli, richiesta di approvazione e infine merge. `needs` determina le dipendenze, `when` stabilisce se un passaggio si applica e `uses` include un altro workflow. Un ciclo con un limite di iterazioni può ripetere revisione e correzione. La sezione [Elementi di base](/docs/process-lifecycle/shipped-workflows#building-blocks) descrive le chiavi YAML. La guida [Gate di qualità](/docs/guides/quality-gates) spiega quali controlli vengono eseguiti e quando.
+
+## Lavorare con un workflow [#work-with-a-workflow]
+
+1. [Scegli un workflow incluso](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow) come `discovery`, `refinement`, `quick`, `delivery` o `full`.
+2. [Crealo, personalizzalo o chiedi una spiegazione](/docs/guides/create-workflow) con `/pair-capability-workflow`, oppure modifica direttamente lo YAML.
+3. [Configura l’esecuzione](/docs/workflows/configure) scegliendo motori, modelli, selezione delle card, concorrenza e telemetria.
+4. [Avvia e riprendi l’esecuzione](/docs/workflows/run) con `pair-cli run` da shell o `/pair-workflow-run` in un agente di sviluppo supportato.
+5. [Configura un supervisore](/docs/workflows/supervisors) se vuoi che l’host diagnostichi un’esecuzione in stallo o fallita prima di applicare la regola di escalation.
+
+Consulta gli [esempi di workflow per fase del ciclo di vita](/docs/workflows/examples) per scegliere un punto di partenza per il progetto.
+
+Il [tutorial di costruzione dei workflow](/docs/tutorials/workflow-recipes) mostra un'unica esecuzione con due coding agent. La [guida alla telemetria](/docs/workflows/telemetry) spiega come confrontare configurazioni ed esiti della review.

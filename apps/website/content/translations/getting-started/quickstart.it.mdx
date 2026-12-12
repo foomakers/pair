@@ -1,0 +1,66 @@
+---
+title: Guida rapida
+description: Installa pair-cli e la base di conoscenza ed esegui la prima skill in cinque minuti.
+---
+
+Alla fine avrai una cartella `.pair/` leggibile dall’assistente e avrai eseguito `/pair-next`.
+
+## Prerequisiti [#prerequisites]
+
+- Node.js 18 o successivo con npm o pnpm.
+- Un terminale su macOS, Linux o Windows con WSL2 o Git Bash.
+- Un [assistente IA](/docs/integrations) compatibile con Agent Skills.
+
+## Installa pair-cli [#install-pair-cli]
+
+```bash
+npm install -g @foomakers/pair-cli
+# oppure
+pnpm add -g @foomakers/pair-cli
+```
+
+```bash
+pair-cli --version
+```
+
+Dovresti vedere `X.Y.Z`. Per una rete isolata, scarica `pair-cli-manual-X.Y.Z.zip` da [GitHub Releases](https://github.com/foomakers/pair/releases), estrailo ed esegui `./pair-cli` dalla cartella.
+
+Per usare i flussi YAML descritti qui, [installa l’anteprima di v0.6](/docs/migrations/v0.5-to-v0.6#install-the-v06-preview). I comandi npm qui sopra installano la versione stabile.
+
+## Installa la base di conoscenza [#install-the-knowledge-base]
+
+Dalla radice del progetto esegui
+
+```bash
+pair-cli install
+```
+
+Il comando crea `.pair/knowledge/` per guide e modelli, `.pair/adoption/` per le decisioni, le skill in `.claude/skills/` e i file `AGENTS.md` e `CLAUDE.md` che indirizzano gli assistenti a `.pair/`.
+
+Se uno di questi due file esiste, l’installazione si ferma. Conservali con `pair-cli install --skip-registries agents` o segui la [guida per repository esistenti](/docs/guides/adopt-existing-repo).
+
+## Esegui la prima skill [#run-your-first-skill]
+
+Apri il progetto nell’assistente ed esegui
+
+```text
+/pair-next
+```
+
+Con i file di adozione vuoti, la skill ti guida nel PRD e nella configurazione iniziale. Ti chiede quale strumento usi per gestire il progetto (`filesystem` non richiede account). A ogni sessione suggerisce il passo successivo.
+
+## Plugin Claude Code facoltativo [#with-the-claude-code-plugin-optional]
+
+```text
+/plugin marketplace add foomakers/pair
+/plugin install pair@pair
+/pair-assistant
+```
+
+In alternativa alla CLI, [`/pair-assistant`](/docs/reference/pair-assistant) installa pair-cli, avvia l’installazione, chiede se conservare o sovrascrivere i file esistenti e passa a `/pair-next`.
+
+## Aggiornamenti [#keep-it-current]
+
+`pair-cli update` [aggiorna la base di conoscenza](/docs/guides/update-kb) e le skill senza modificare `.pair/adoption/`.
+
+Prosegui con la [configurazione guidata o rapida](/docs/getting-started/bootstrap-quick-mode), [scegli il percorso](/docs/getting-started/choose-your-path) e scopri il [ciclo di sviluppo](/docs/process-lifecycle).

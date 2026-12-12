@@ -1,0 +1,28 @@
+---
+title: Exécuter un workflow en session
+description: Lancez ou reprenez un workflow YAML depuis une session de développement.
+---
+
+## Étapes [#steps]
+
+Dans une session de développement avec des sous-agents, ouvrez un workflow sur une carte avec `/pair-workflow-run quick --card 627`. Ajoutez `--config <name-or-file>` pour choisir une configuration lors d’une nouvelle exécution. Avant le démarrage, la compétence affiche le workflow, la carte, la configuration, la liste des étapes et l’identifiant d’exécution. Pour une epic, `/pair-workflow-run delivery --root <epic>` lance `pair-cli run delivery --root <epic>`, qui gère la sélection, la planification et les approbations ([Livrer plusieurs cartes](/docs/guides/deliver-many-cards)).
+
+Une étape ordinaire s’exécute dans son propre sous-agent, dans l’arbre de travail de la carte. Une étape avec `interactive: true` se déroule dans la conversation en cours et peut solliciter votre intervention. Il en va de même des étapes `brainstorm` et des étapes `refine-story` sans `mode: autonomous`. Pair exécute les contrôles et les étapes de fusion par l’intermédiaire de l’hôte configuré. Lorsqu’une étape attend votre approbation, vérifiez la question, la PR et son dernier commit avant de répondre `approve` ou `reject:<note>`. Pair vérifie l’identité authentifiée sur la plateforme d’hébergement du code et associe la réponse à ce commit de la PR.
+
+### Reprendre une exécution [#resume-a-run]
+
+Utilisez `/pair-workflow-run <run-id>` dans le projet. L’exécution conserve le workflow, la configuration, les étapes et l’arbre de travail enregistrés lorsque vous passez de la session à `pair-cli run` ou inversement. Si le terminal atteint une étape interactive, l’exécution se met en attente et affiche la commande à lancer en session. Un verrou actif identifie le pilote qui contrôle l’exécution.
+
+Utilisez la commande de terminal affichée par la compétence si la session ne permet pas de lancer de sous-agent ou si une étape demande un autre moteur. Si seul le modèle ou le niveau d’effort configuré est indisponible, la compétence indique les paramètres de session qu’elle utilisera avant de lancer l’étape.
+
+La session affiche un avertissement lorsqu’une étape déclare `timeout-minutes` ou `retries`. Seul `pair-cli run` applique les délais d’expiration des processus et les nouvelles tentatives. La reprise en session conserve les diagnostics déjà enregistrés par le terminal.
+
+### Utiliser l’outil Workflow de Claude [#run-in-claudes-workflow-tool]
+
+Dans Claude Code, l’outil Workflow exécute tout workflow avec le script générique `pair-workflow-run` et les arguments `{"workflow": "<name>", "cards": ["627"], "parallel": 2}`, avec `"config": "<name>"` en option. Un petit agent Bash sert de relais et lance le script commun aux workflows pour `start`, `next`, `record` et `stop`. Chaque étape prête dispose d’un agent identifié par `#<card> <step-id>`. Si vous omettez `parallel`, le script lit `## Max Parallelism` dans le paramètre `policyText` que vous transmettez (le contenu intégral du fichier d’adoption), ou utilise 1 par défaut. Les étapes interactives, les approbations en attente et les étapes destinées à un autre moteur mettent la carte en attente et affichent la commande `pair-cli run` ou la commande de session permettant de reprendre. L’exécution reprend au même point qu’avec `pair-cli run` et la compétence de session. Chaque étape exécutée enregistre `claude-workflow` comme hôte.
+
+## Vérification [#verify]
+
+La compétence signale le début et le résultat de chaque étape, puis l’état final et la procédure de reprise en cas de mise en attente ou d’échec. Pour plus de détails, consultez `.pair/working/runs/<run-id>/state.json` et les résultats des étapes dans ce répertoire. Si la configuration figée active la télémétrie, `<working_path>/telemetry/<run-id>--<instance-id>.jsonl` consigne la consommation mesurée lorsque l’hôte la fournit. Sinon, il enregistre une estimation fondée sur le texte échangé.
+
+[Créer un workflow](/docs/guides/create-workflow) · [Catalogue des compétences](/docs/reference/skills-catalog) · [Commandes de la CLI](/docs/reference/cli/commands)

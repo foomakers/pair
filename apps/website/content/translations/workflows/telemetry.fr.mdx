@@ -1,0 +1,59 @@
+---
+title: Télémétrie des workflows
+description: Consultez les journaux d’exécution conservés et utilisez les durées, la consommation de tokens, les résultats et la convergence des revues pour améliorer la configuration des workflows.
+---
+
+Pair peut enregistrer l’étape exécutée, son résultat, le moteur et le modèle utilisés, la durée et la consommation de tokens. Appuyez-vous sur ces données pour modifier un élément précis de la configuration d’exécution, puis vérifiez si ce changement a amélioré la livraison.
+
+## Architecture et stockage [#architecture-and-storage]
+
+1. **L’hôte d’exécution indique la consommation.** La CLI utilise les mesures fournies par le moteur sélectionné. L’hôte d’une session peut enregistrer la consommation mesurée lorsqu’il dispose de ces données. À défaut, il peut estimer les volumes en entrée et en sortie à partir du texte échangé.
+2. **Pair écrit et conserve un journal au format JSON Lines.** La télémétrie est désactivée par défaut. Activez-la avec `--telemetry` ou en définissant `telemetry: true` dans la configuration du workflow. Dans la CLI, l’option `--no-telemetry` prime sur le fichier pour un seul appel. En cas d’échec de l’écriture, Pair signale l’erreur et l’exécution peut se poursuivre.
+3. **L’état de l’exécution est indépendant du journal.** Le journal se trouve dans `<working_path>/telemetry/<run-id>--<instance-id>.jsonl`. Par défaut, `working_path` vaut `.pair/working`. Le répertoire d’exécution contient le verrou, les versions figées du workflow et de sa configuration, les résultats et les logs. Une reprise conserve le même journal. Un redémarrage crée une nouvelle instance et préserve le journal précédent. Les données de télémétrie restent disponibles après le nettoyage des fichiers d’exécution.
+4. **L’analyseur lit les historiques.** Il parcourt les journaux conservés et les anciens enregistrements, élimine les doublons avérés pour chaque instance et distingue les redémarrages. Si vous définissez `telemetryDirectory`, Pair place les journaux du workflow dans un sous-répertoire. Une séance de recherche d’idées sur un thème libre peut donner lieu à un journal sans carte associée.
+
+Le document [Format de la télémétrie et migration de l’historique](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/collaboration/automation/workflow-telemetry.md) décrit le schéma, l’import des anciennes données, leur filiation et les vérifications.
+
+## Lire les enregistrements [#read-the-records]
+
+| Enregistrement ou champ | Informations fournies |
+| --- | --- |
+| `schema`, `run`, `workflow`, `card` | Version du format et identification du travail effectué. Le nom du fichier conservé permet de distinguer les instances d’exécution. |
+| `type: step` | Exécution d’une étape avec les champs `step`, `kind`, `uses` et `host`, les valeurs effectives de `engine`, `model` et `effort`, l’heure de début et la durée. Le résultat indique le statut, le numéro de tentative et, le cas échéant, le numéro du cycle et les éléments de diagnostic ou de revue disponibles. |
+| `type: run` | Enregistrement de fin d’exécution indiquant le statut, le nombre d’étapes, la durée cumulée et le total des tokens. En cas de reprises, un journal peut contenir plusieurs enregistrements de fin. La durée correspond à la somme des durées de travail. Les étapes parallèles, les pauses et les délais d’approbation humaine peuvent donc créer un écart avec le temps réellement écoulé. |
+| `type: supervisor` | Durée et consommation de tokens de la supervision automatique, le cas échéant. Les opérations de récupération et les nouvelles tentatives peuvent entraîner du travail supplémentaire même si l’exécution aboutit. |
+| `tokens.read`, `tokens.cached`, `tokens.written` | Tokens d’entrée hors cache, tokens d’entrée en cache et tokens de sortie. Chaque valeur indique sa provenance. |
+
+`measured` correspond à la consommation enregistrée par le moteur. La valeur `estimated`, calculée à partir du texte, constitue une borne inférieure qui exclut les lectures de fichiers, les appels d’outils et le raisonnement. La mention `unknown` indique que les données manquent et peut s’accompagner d’une valeur nulle. Un total qui inclut une estimation reste une estimation. Si des exécutions manquent, le total précise lesquelles. Le calcul du coût nécessite une grille tarifaire qui indique les prix par million de tokens pour le modèle et la catégorie de tokens effectivement utilisés.
+
+Voici un exemple d’enregistrement d’étape.
+
+```json
+{"type":"step","schema":2,"run":"cross-agent-pr-124","workflow":"cross-agent-pr","card":"124","step":"rounds/review","kind":"review","uses":"pair-process-review","host":"pair-run","engine":"claude","model":"claude-opus-5-5","effort":"high","startedAt":"2026-01-01T10:00:00Z","durationMs":8431,"tokens":{"read":{"value":1800,"source":"measured"},"cached":{"value":null,"source":"unknown"},"written":{"value":360,"source":"measured"}},"status":"ok","attempt":1,"round":1}
+```
+
+## Interroger l’analyseur [#ask-the-analyzer]
+
+Lancez la compétence dans votre assistant. Commencez par une seule carte ou un seul workflow pour pouvoir expliquer les données d’entrée et le résultat.
+
+```text
+/pair-capability-analyze-workflow-runs $question=time $card=124
+/pair-capability-analyze-workflow-runs $question=passes $card=124
+/pair-capability-analyze-workflow-runs $question=compare $card=124
+/pair-capability-analyze-workflow-runs $question=convergence $workflow=cross-agent-pr
+```
+
+Utilisez `cost` pour obtenir les totaux de tokens et fournissez une grille tarifaire pour obtenir les montants en devise. Utilisez `trend` pour connaître la médiane et la plage de valeurs par workflow ou par type d’étape, et `$report=true` pour enregistrer un rapport dans le répertoire `reports/workflow-runs/` de l’espace de travail. Le script déterministe de l’analyseur calcule les valeurs. La compétence explique le résultat et signale les comparaisons refusées lorsque les chiffres ont des provenances incompatibles ou que des données manquent. Pour une configuration rapide, consultez le guide [Mesurer les performances de livraison](/docs/guides/delivery-metrics).
+
+Si la compétence est installée dans `.claude/skills/`, vous pouvez lancer son analyseur directement depuis la copie locale du projet. La commande suivante utilise la même implémentation déterministe que la compétence.
+
+```bash
+node .claude/skills/pair-capability-analyze-workflow-runs/scripts/analyze.mjs convergence --workflow cross-agent-pr
+```
+
+## Optimiser une configuration [#optimize-a-configuration]
+
+1. **Établissez une référence.** Veillez à ce que le workflow, l’hôte du moteur, les critères d’acceptation, les contrôles qualité et les règles de revue restent comparables. Utilisez des cas de test équivalents ou un jeu de données réinitialisable pour éviter de réutiliser une carte déjà livrée lorsque vous répétez l’expérience. La télémétrie fournit les durées de travail. Mesurez séparément la durée de bout en bout si elle inclut des temps d’attente liés aux interventions humaines.
+2. **Repérez un goulot d’étranglement précis.** Utilisez `time` pour identifier les étapes lentes, `passes` pour repérer les nouvelles tentatives et `convergence` pour suivre les cycles de revue et l’augmentation du nombre de problèmes relevés. Une première revue peu coûteuse peut faire grimper la facture globale si elle entraîne des corrections supplémentaires ou si d’autres problèmes apparaissent ensuite.
+3. **Modifiez un seul paramètre.** Par exemple, créez deux copies de l’[exemple multi-agent](/docs/tutorials/workflow-recipes#build-a-pr-with-codex-and-review-it-with-claude). Utilisez la première comme configuration de référence et modifiez le niveau d’effort de la revue dans la seconde. Gardez les mêmes paramètres d’implémentation, données de test et règles d’approbation. Vérifiez avec `--dry-run` que le nouveau réglage est bien pris en compte. Lancez les exécutions sur des cartes de test équivalentes avec la télémétrie activée.
+4. **Comparez les résultats et les coûts ensemble.** Comparez les mesures entre elles ou les estimations entre elles, à conditions équivalentes. Avant d’adopter un réglage moins coûteux, tenez compte de la réussite des contrôles qualité, de la qualité des revues, de leur convergence et du résultat final. Utilisez plusieurs cartes représentatives et consignez la raison du changement. Une fois les résultats reproductibles, définissez la configuration retenue dans les [paramètres d’adoption du projet](/docs/workflows/configure#select-the-default).

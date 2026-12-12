@@ -1,0 +1,104 @@
+---
+title: Build workflows for everyday development
+description: Compose a workflow, use different coding agents and models in one run, and verify a release candidate.
+---
+
+Build three workflows with the same pattern. Choose the outcome, define the steps, attach an execution configuration and preview the result before launching it. Use a test card and confirm your project has the required skills and gates. Replace example card IDs with IDs in your tracker.
+
+## Prepare a story before development
+
+Ask `/pair-capability-workflow` to create a workflow called `prepare-story` that selects Draft stories and runs the shipped `refinement` workflow. Keep delivery separate. The proposed definition can look like this:
+
+```yaml
+version: 1
+name: prepare-story
+select: { filter: { status: [Draft] } }
+aliases:
+  build: {}
+  judge: {}
+steps:
+  prepare:
+    kind: generic
+    uses: refinement
+```
+
+Save as `.pair/adoption/tech/workflows/prepare-story.yaml`, then validate and preview.
+
+```bash
+pair-cli workflow validate prepare-story
+pair-cli run prepare-story --card 123 --dry-run
+```
+
+The preview expands the refinement, classification and task-planning steps. A real run reaches Ready once it has the required evidence or parks at a product decision. For a live interview, start from [guided refinement](/docs/workflows/examples#refine-a-story-with-a-live-interview) and open it with `/pair-workflow-run` in your assistant.
+
+## Build a PR with Codex and review it with Claude
+
+Save the workflow as `.pair/adoption/tech/workflows/cross-agent-pr.yaml`. One run opens and updates the same PR. Codex implements and fixes, Claude reviews in a fresh context, and the host checks the resulting head and asks for approval before manual merge.
+
+```yaml
+version: 1
+name: cross-agent-pr
+select: { filter: { status: [Ready] } }
+aliases:
+  build: {}
+  judge: {}
+steps:
+  implement:
+    kind: implement
+    alias: build
+    gates: [target:increment]
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  rounds:
+    kind: loop
+    until: review
+    max: 3
+    escalate: { exhausted: stop }
+    steps:
+      review:
+        kind: review
+        alias: judge
+        context: fresh
+        escalate: { failed: continue, blocked: stop, needs-decision: stop }
+      fix:
+        kind: fix
+        alias: build
+        when: { output: rounds/review.verdict, is: [changes-requested] }
+        escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  checks:
+    kind: gate
+    with:
+      gates: [target:pr]
+      checks: [ci-green, head-unchanged]
+  approve:
+    kind: approval
+    with: { question: Is this PR ready for a manual merge? }
+    escalate: { failed: stop, needs-decision: stop }
+```
+
+Save this execution configuration as `.pair/adoption/tech/configurations/cross-agent-team.yaml`. Set model IDs available on your accounts and install the relevant skills for both engines. The `rounds/fix` override selects a different Codex model from the implementation step.
+
+```yaml
+version: 1
+name: cross-agent-team
+defaults: { engine: codex, model: gpt-6.1-terra, effort: medium }
+aliases:
+  judge: { engine: claude, model: claude-opus-5-5, effort: high }
+steps:
+  rounds/fix: { engine: codex, model: gpt-6.2-sol, effort: high }
+telemetry: true
+```
+
+```bash
+pair-cli run cross-agent-pr --card 124 --config cross-agent-team --dry-run
+pair-cli run cross-agent-pr --card 124 --config cross-agent-team
+```
+
+The preview should report Codex for `implement`, Claude for `rounds/review`, and the higher-effort Codex configuration for `rounds/fix`. The real run uses the loop result and gate evidence to decide whether it can ask for approval. Changing engines alone is not a review guarantee. Keep the fresh review context and the head checks. Use the CLI for the whole mixed-engine run. A [coding-agent session](/docs/guides/run-workflow-in-session) can park when the next step requires a different engine.
+
+## Run release checks separately
+
+If you want smoke and end-to-end checks on a candidate card, configure a `release` target in the [gate registry](/docs/guides/quality-gates#2-declare-commands-and-targets). Then start from the [release-checks recipe](/docs/workflows/examples#run-release-checks-without-publishing) and ask the workflow authoring skill to add the checks your team runs at that point. Preview it, run it against the appropriate card worktree and inspect the gate output. Release CI verifies the packaged artifact separately.
+
+## Compare the runs
+
+Record telemetry for equivalent cards and change only one setting at a time. Compare revision rounds, gate outcomes and time before deciding whether a different review model is worth the cost. The [telemetry guide](/docs/workflows/telemetry#optimize-a-configuration) shows how to measure this with `/pair-capability-analyze-workflow-runs`.

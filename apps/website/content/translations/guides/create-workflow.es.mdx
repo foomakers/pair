@@ -1,0 +1,71 @@
+---
+title: Personalizar un flujo de trabajo
+description: Sustituye o amplía un flujo de trabajo incluido, configura los motores y modelos y valida el resultado antes de ejecutarlo.
+---
+
+Empieza por el [flujo de trabajo incluido que más se acerque a tu objetivo](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow). El catálogo contiene enlaces a los archivos YAML de los nueve flujos de trabajo.
+
+## Pasos [#steps]
+
+Usa esta guía para cambiar la definición del flujo de trabajo. Para ejecutar un flujo de trabajo guardado, sigue la guía [Ejecutar y reanudar flujos de trabajo](/docs/workflows/run).
+
+### Usar la habilidad de flujos de trabajo [#use-the-workflow-skill]
+
+Pide a `/pair-capability-workflow` que cree un flujo de trabajo a partir de una descripción. La habilidad identifica la gramática vigente, los tipos de pasos y los archivos disponibles, propone una definición en YAML y explica cómo funciona. Por ejemplo, pídele una variante de `quick` que omita el paso de corrección. La habilidad valida una copia temporal y pide confirmación antes de guardarla en `.pair/adoption/tech/workflows/`.
+
+| Modo de la habilidad | Ejemplo de solicitud |
+| --- | --- |
+| `create` | «Toma Quick como base y añade un punto de control antes de la integración manual. Guárdalo como quick-with-approval». |
+| `configure` | «Usa Codex para Quick, establece un nivel de esfuerzo alto para la revisión y explica qué ajustes se aplicarán». Consulta [Configurar la ejecución de flujos de trabajo](/docs/workflows/configure). |
+| `explain` | «Explica cómo funciona Delivery. Muestra los pasos desglosados, los ajustes seleccionados, los controles, cómo se escalan los problemas y en qué puntos debe responder una persona». |
+
+### Editar el YAML manualmente [#edit-yaml-by-hand]
+
+Usa el archivo YAML del flujo de trabajo para definir los pasos y el de configuración para los ajustes de ejecución.
+
+| Cambio | Cómo hacerlo |
+| --- | --- |
+| Sustituir | Guarda `.pair/adoption/tech/workflows/<name>.yaml` con el nombre original para sustituir el archivo incluido. |
+| Ampliar | Escribe un flujo de trabajo con un paso `uses: <name>` y añade pasos antes o después. |
+| Cambiar o eliminar un paso | Copia el YAML incluido con otro nombre, actualiza el campo `name` y edita el paso y las dependencias o condiciones que hagan referencia a él. Conserva el nombre original para aplicar el cambio a las nuevas ejecuciones que se inicien con ese nombre. Las ejecuciones guardadas se reanudan con la copia fija de su flujo de trabajo. |
+| Cambiar motores, modelos, esfuerzo o paralelismo | Guarda una [configuración de flujo de trabajo](/docs/reference/configuration#named-yaml-workflow-configurations) en `.pair/adoption/tech/configurations/` y selecciónala con `--config <name-or-file>`. |
+
+Consulta la lista de claves en [Componentes básicos](/docs/process-lifecycle/shipped-workflows#building-blocks).
+
+## Ejemplo de cómo añadir una aprobación a Quick [#example-add-an-approval-to-quick]
+
+Guarda lo siguiente como `.pair/adoption/tech/workflows/quick-with-approval.yaml`. Este flujo ejecuta `quick` y luego pregunta si la PR está lista para la integración manual.
+
+```yaml
+version: 1
+name: quick-with-approval
+aliases:
+  build: {}
+  judge: {}
+steps:
+  quick:
+    kind: generic
+    uses: quick
+  approve:
+    kind: approval
+    escalate: { failed: stop, needs-decision: stop }
+    with:
+      question: Is this PR ready for a manual merge?
+```
+
+Sustituye `123` por el identificador de una de tus tarjetas.
+
+```bash
+pair-cli workflow validate quick-with-approval
+pair-cli run quick-with-approval --card 123 --dry-run
+```
+
+Para iniciarlo, quita `--dry-run` o [ejecútalo en tu asistente](/docs/guides/run-workflow-in-session).
+
+## Verificación [#verify]
+
+La habilidad solo usa habilidades instaladas. Explica qué solicitudes no se pueden expresar con la gramática y describe la alternativa más cercana. Muestra las advertencias y las diferencias antes de pedir aprobación, nunca escribe archivos inválidos y crea archivos de sustitución en el proyecto sin modificar los originales incluidos.
+
+Por cada error, `pair-cli workflow validate <name-or-file>` indica el archivo, la línea y la corrección necesaria, y termina con el código `1`. Las advertencias no cambian el código de salida. `pair-cli run <workflow> --card <id> --dry-run` muestra el archivo seleccionado y los pasos desglosados sin iniciar la ejecución.
+
+Consulta el [flujo de trabajo de Matt Pocock](/docs/guides/matt-pocock-flow) para ver un ejemplo desarrollado paso a paso.

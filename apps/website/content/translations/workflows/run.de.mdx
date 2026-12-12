@@ -1,0 +1,48 @@
+---
+title: Workflows ausführen und fortsetzen
+description: Führe Pair-Workflows in einer Shell oder einem Coding-Agenten aus, prüfe einen Probelauf und setze denselben Lauf fort.
+---
+
+Nutze das Terminal für die Stapelverarbeitung und unbeaufsichtigte Agentenschritte. Für Schritte, die ein Gespräch erfordern, etwa das Brainstorming in `discovery`, nutze eine Sitzung mit einem unterstützten Coding-Agenten. Beide Wege verwenden den im Projekt festgelegten Workflow und die zugehörige Konfiguration.
+
+## Im Terminal [#from-the-terminal]
+
+Führe die Befehle im Projekt-Checkout aus. Ersetze die Beispiel-IDs durch Karten-IDs aus deinem Tracker.
+
+```bash
+pair-cli workflow validate delivery
+pair-cli run delivery --card 123 --dry-run
+pair-cli run delivery --card 123
+```
+
+Der installierte Befehl heißt `pair-cli`. Die Validierung prüft die Definition und die aufgelöste Konfiguration. Für eine einzelne Karte zeigt ein Probelauf die erwarteten Schritte und Einstellungen an, für mehrere Karten die Auswahl und die Parallelität. Validierung und Probeläufe starten keine Agenten.
+
+| Auswahl | Beispiel |
+| --- | --- |
+| Karten-IDs | `pair-cli run delivery --card 123,124` |
+| Direkte Unterkarten eines Epics oder einer Stammkarte | `pair-cli run delivery --root 200 --parallel 3` |
+| Storys im Status Draft nach Label | `pair-cli run refinement --filter "user story" --status Draft` |
+
+Die Auswahlkriterien des Workflows gelten weiterhin. Ohne `--card`, `--root` oder `--filter` zeigt die CLI eine Vorschau der Auswahl und verlangt vor dem Start eine Bestätigung im Terminal. Agentenschritte im Workflow laufen mit den Berechtigungen der Engine für den unbeaufsichtigten Betrieb. Pair wendet weiterhin die Gates und Freigaben des Workflows an. Alle Optionen und das Verhalten bei Fehlern findest du in der [CLI-Referenz](/docs/reference/cli/commands#run).
+
+## In einem Coding-Agenten [#inside-a-coding-agent]
+
+```text
+/pair-workflow-run quick --card 123 --config codex-medium
+```
+
+Nutze eine [unterstützte Sitzung mit Zugriff auf Subagenten](/docs/guides/run-workflow-in-session). Wähle eine mit der Sitzungs-Engine kompatible Konfiguration. Der Skill zeigt den Workflow, die Lauf-ID und die Schritte an. Für mehrere Karten überträgt `/pair-workflow-run delivery --root 200` die Auswahl und Zeitplanung an den Terminal-Runner. Um einen Workflow zu entwerfen oder zu untersuchen, verwende den [Skill zum Erstellen von Workflows](/docs/guides/create-workflow#steps).
+
+## Fortsetzen, antworten oder erneut versuchen [#resume-answer-or-retry]
+
+Ein pausierter Lauf meldet, warum er angehalten hat. Behebe die Ursache und setze denselben Lauf fort. Wenn du eine Lauf-ID explizit angibst, verwende den Workflow und die Karte aus der Zusammenfassung des Laufs.
+
+```bash
+pair-cli run delivery --card 123 --run-id delivery-123
+```
+
+Verwende in einer kompatiblen Sitzung `/pair-workflow-run delivery-123`. Pausiert ein Terminal-Lauf vor einem interaktiven Schritt, verwende den ausgegebenen Sitzungsbefehl. Der Host muss auf den Haupt-Checkout, den Worktree und den gespeicherten Lauf zugreifen können. Eine aktive Sperre verhindert, dass ein zweiter Host gleichzeitig den Lauf übernimmt. Siehe [Möglichkeiten und Grenzen der Sitzung](/docs/guides/run-workflow-in-session#resume-a-run).
+
+Wartet der Lauf auf eine Merge-Freigabe, prüfe zuerst die Frage, den PR und den Head. Antworte in der Sitzung mit `approve` oder `reject:<note>`. Im Terminal verwendest du den passenden Befehl mit `--approve` oder `--reject` aus der [CLI-Referenz](/docs/reference/cli/commands#run). Pausiert eine Schleife nach Erreichen ihres Limits, kannst du je nach Workflow mit `--more-rounds` weitere Runden zulassen. Ein explizites `--restart` archiviert den bestehenden Lauf und startet von vorn.
+
+**Weiter zu** [Workflow-Läufe überwachen](/docs/workflows/supervisors).

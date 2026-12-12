@@ -1,0 +1,48 @@
+---
+title: Eseguire e riprendere i workflow
+description: Esegui i workflow di Pair da shell o da un agente di sviluppo, verifica l’anteprima e riprendi la stessa esecuzione.
+---
+
+Usa il terminale per le esecuzioni in batch e per i passaggi che gli agenti eseguono senza supervisione. Usa una sessione con un agente di sviluppo supportato per i passaggi che richiedono una conversazione, come il brainstorming di `discovery`. Entrambi i percorsi usano il workflow e la configurazione adottati dal progetto.
+
+## Dal terminale [#from-the-terminal]
+
+Esegui i comandi dalla copia locale del progetto. Sostituisci gli ID di esempio con quelli delle card nel tuo sistema di tracciamento.
+
+```bash
+pair-cli workflow validate delivery
+pair-cli run delivery --card 123 --dry-run
+pair-cli run delivery --card 123
+```
+
+Il comando installato è `pair-cli`. La convalida verifica la definizione e la configurazione effettiva. La simulazione su una singola card mostra i passaggi e le impostazioni previsti. Quella in batch mostra la selezione e il parallelismo. Questi comandi non avviano agenti.
+
+| Selezione | Esempio |
+| --- | --- |
+| ID delle card | `pair-cli run delivery --card 123,124` |
+| Card figlie dirette di un’epica o di una radice | `pair-cli run delivery --root 200 --parallel 3` |
+| Storie Draft per etichetta | `pair-cli run refinement --filter "user story" --status Draft` |
+
+Il selettore del workflow resta attivo. Senza `--card`, `--root` o `--filter`, la CLI mostra un’anteprima della selezione e richiede conferma nel terminale per partire. I passaggi affidati agli agenti usano le autorizzazioni del motore per l’esecuzione senza supervisione. Pair applica comunque i gate e le approvazioni del workflow. Per tutte le opzioni e la gestione degli errori consulta il [riferimento della CLI](/docs/reference/cli/commands#run).
+
+## In un agente di sviluppo [#inside-a-coding-agent]
+
+```text
+/pair-workflow-run quick --card 123 --config codex-medium
+```
+
+Usa una [sessione supportata con accesso ai sottoagenti](/docs/guides/run-workflow-in-session). Scegli una configurazione compatibile con il motore della sessione. La skill mostra il workflow, l’ID dell’esecuzione e i passaggi. Per una consegna in batch, `/pair-workflow-run delivery --root 200` delega la selezione e la pianificazione all’esecutore da terminale. Per progettare o esaminare un workflow usa [la skill di creazione](/docs/guides/create-workflow#steps).
+
+## Riprendere, rispondere o riprovare [#resume-answer-or-retry]
+
+Un’esecuzione sospesa indica il motivo dell’arresto. Risolvi il problema e riprendi la stessa esecuzione. Se specifichi un ID di esecuzione, riutilizza il workflow e la card indicati nel relativo riepilogo.
+
+```bash
+pair-cli run delivery --card 123 --run-id delivery-123
+```
+
+In una sessione compatibile usa `/pair-workflow-run delivery-123`. Se un’esecuzione da terminale si sospende prima di un passaggio interattivo, usa il comando di sessione mostrato. L’host deve poter accedere alla copia principale del progetto, al worktree e all’esecuzione salvata. Un lock attivo sull’esecuzione impedisce a un secondo host di assumerne il controllo contemporaneamente. Vedi [Funzionalità e limiti della sessione](/docs/guides/run-workflow-in-session#resume-a-run).
+
+Se l’esecuzione attende l’approvazione del merge, verifica prima la domanda, la PR e il commit di testa. Nella sessione rispondi `approve` o `reject:<note>`. Dal terminale usa il comando corrispondente con `--approve` o `--reject` indicato nel [riferimento della CLI](/docs/reference/cli/commands#run). Un ciclo sospeso per esaurimento delle iterazioni può accettare `--more-rounds`. Specificando `--restart` archivi l’esecuzione esistente e ricominci da capo.
+
+**Prosegui con** [Supervisionare le esecuzioni dei workflow](/docs/workflows/supervisors).

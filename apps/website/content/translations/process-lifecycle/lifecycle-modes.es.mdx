@@ -1,0 +1,79 @@
+---
+title: Modos del ciclo de vida
+description: Los tres modos de ejecutar el ciclo de vida de Pair (asistido, supervisado y autónomo), qué asistentes admiten cada uno y cuándo usarlos.
+---
+
+Las fases y los dos flujos de trabajo ([análisis y refinamiento](/docs/process-lifecycle/refinement-workflow) y [entrega](/docs/process-lifecycle/delivery-workflow)) son los mismos en todos los modos. Lo que cambia es **quién lleva el control**.
+
+- **Asistido**. Pair te guía con IA en cada fase del proceso, una habilidad a la vez.
+- **Supervisado**. Pair automatiza el trabajo de una sola tarjeta de principio a fin.
+- **Autónomo**. Pair aplica por su cuenta un flujo de trabajo a cada tarjeta seleccionada (por ejemplo, las tarjetas hijas de una tarjeta raíz o las que coincidan con una etiqueta indicada mediante `--filter`).
+
+Elige el modo por proyecto o por tarjeta.
+
+<Callout type="info" title="Piensa en la automatización de la conducción">
+  Los tres modos siguen los niveles de automatización de la conducción de los automóviles.
+
+  - El modo **asistido** equivale a la asistencia a la conducción (nivel 2). Tú conduces y el vehículo te ayuda a mantener el carril y la distancia. En Pair, tú ejecutas cada habilidad y la IA hace el trabajo correspondiente.
+  - El modo **supervisado** equivale a la automatización condicional (nivel 3). El vehículo conduce solo durante un tramo y te pide que tomes el volante cuando encuentra algo que no puede resolver. En Pair, un flujo de trabajo procesa una tarjeta de principio a fin y se detiene en un punto de control o cuando se [escala un problema](/docs/concepts/glossary#escalation).
+  - El modo **autónomo** equivale a un alto grado de automatización (nivel 4). El vehículo conduce solo dentro de una zona definida y se detiene a un lado de la vía al salir de ella. En Pair, el flujo de trabajo procesa cada tarjeta dentro de los límites que defines (la selección y los pasos del flujo) y te devuelve la tarjeta cuando un paso requiere una decisión humana.
+
+  Como al conducir, puedes subir de nivel a medida que ganas confianza. Empieza en modo asistido, pasa al supervisado y deja las tarjetas de bajo riesgo para el modo autónomo.
+</Callout>
+
+## Asistido [#assisted]
+
+**Pair te guía con IA en cada fase y tú ejecutas cada paso.** El PRD, la configuración inicial, la planificación, el refinamiento, la implementación y la revisión tienen cada uno una habilidad que invocas en el orden indicado por las [fases](/docs/process-lifecycle/phases). Usa este modo mientras aprendes a usar Pair, en un proyecto nuevo o de alto riesgo, o cuando quieras leer y aprobar cada decisión.
+
+## Supervisado [#supervised]
+
+**Pair automatiza el trabajo de una tarjeta de principio a fin. Tú inicias la ejecución y revisas el resultado.** Si eliges un lote manualmente, se hace lo mismo con las tarjetas que indiques.
+
+- **Refinamiento**. Ejecuta `pair-cli run refinement --card <id>` o indica varios identificadores (`--card 12,15,9`). Las preguntas de producto pendientes dejan en pausa la tarjeta afectada.
+- **Entrega**. Ejecuta `/pair-workflow-run delivery --card <id>` en tu asistente o `pair-cli run delivery --card <id>` desde una terminal. El flujo de trabajo implementa, revisa y corrige, ejecuta las comprobaciones y espera tu aprobación antes de integrar los cambios. Fuera de esa pausa, se detiene cuando se [escala un problema](/docs/concepts/glossary#escalation) o al finalizar.
+
+Usa este modo cuando el proyecto ya esté configurado, conozcas el trabajo pendiente y quieras una verificación independiente sin ejecutar cada etapa manualmente. Consulta la guía [Entregar una tarjeta](/docs/guides/deliver-a-card).
+
+## Autónomo [#autonomous]
+
+**Pair aplica un flujo de trabajo a cada tarjeta seleccionada y se limita a los pasos que declares.**
+
+- **Selección**. Usa `--root <epic>`, `--card <ids>` o `--filter <label>` y añade `--parallel` para procesar a la vez tarjetas independientes.
+- **Pasos**. El flujo de trabajo determina hasta dónde avanza cada tarjeta (`refinement` se detiene en Ready y `delivery` incluye la revisión, la aprobación y la integración). Si se escala un problema o se llega a un paso de aprobación, la tarjeta vuelve a manos de una persona.
+- **Vista previa**. Si omites `--card`, `--root` y `--filter`, la CLI muestra la selección y pide confirmación.
+
+Usa este modo cuando confíes en la clasificación y los controles, y la mayoría de las tareas pendientes sean de bajo riesgo. Antes de la primera ejecución sin supervisión, lee [qué riesgos cubre y cuáles quedan fuera](/docs/tutorials/automated-development#safety-what-this-does-and-does-not-protect-you-from). Consulta el tutorial [Desarrollo automatizado](/docs/tutorials/automated-development).
+
+## Modos por asistente [#modes-by-assistant]
+
+El modo asistido solo necesita una herramienta capaz de leer habilidades. En una sesión, el modo supervisado (`/pair-workflow-run`) necesita un [entorno de ejecución](/docs/concepts/glossary#harness). Desde una terminal, `pair-cli run` necesita un motor. El modo autónomo también requiere un motor.
+
+| Modo | Claude Code | Codex | pi | opencode | Cursor | GitHub Copilot | Windsurf |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Asistido | sí | sí | sí | sí | sí | sí | sí |
+| Supervisado, en una sesión (`/pair-workflow-run`) | sí | sí | sí | no | no | no | no |
+| Supervisado y autónomo, desde una terminal (`pair-cli run`) | sí (`claude -p`) | sí | sí | sí | no | no | no |
+
+Consulta [Entornos de ejecución y motores](/docs/integrations/adding-a-harness) para conocer esta capa y [Herramientas de programación con IA](/docs/integrations) para configurar cada herramienta.
+
+## Modos por flujo de trabajo [#modes-by-workflow]
+
+| Modo | Flujo de trabajo | Quién lo inicia | Qué se ejecuta | Dónde se detiene | Configuración |
+| --- | --- | --- | --- | --- | --- |
+| Asistido | Refinamiento | Tú, por habilidad | `/pair-process-brainstorm`, `-plan-stories`, `-refine-story`, `-plan-tasks` | Después de cada habilidad | Ninguna |
+| Asistido | Entrega | Tú, por habilidad | `/pair-process-implement`, `/pair-process-review` | Después de cada habilidad | Ninguna |
+| Supervisado | Refinamiento | Tú, por tarjeta | `pair-cli run refinement --card <id>` | En Ready o ante una decisión de producto pendiente | Archivo del flujo de trabajo |
+| Supervisado | Entrega | Tú, por tarjeta | `pair-cli run delivery --card <id>` o `/pair-workflow-run delivery --card <id>` | Al escalar un problema, solicitar aprobación o terminar | Archivo del flujo de trabajo |
+| Autónomo | Refinamiento, entrega | La selección | `pair-cli run <workflow> --root <id> --parallel <n>` | Al escalar un problema, solicitar aprobación o terminar | Archivo del flujo de trabajo, `--config` |
+
+## Qué modo elegir [#which-to-use]
+
+| Situación | Modo |
+| --- | --- |
+| Estás aprendiendo a usar Pair, el proyecto es nuevo o el trabajo es de alto riesgo | Asistido |
+| Conoces el trabajo pendiente y quieres procesar una tarjeta de principio a fin y revisar el resultado | Supervisado |
+| Los controles están consolidados y un grupo de tarjetas (riesgo verde, interfaz de usuario, etc.) puede procesarse sin supervisión | Autónomo |
+
+Puedes combinar los modos. Planifica en modo asistido, entrega en modo supervisado y deja las tarjetas verdes para el modo autónomo. Para escribir el flujo de trabajo, consulta [Crear un flujo de trabajo](/docs/guides/create-workflow).
+
+**A continuación** [Capas de habilidades](/docs/process-lifecycle/skill-layers), donde verás qué habilidad dirige a cuál.

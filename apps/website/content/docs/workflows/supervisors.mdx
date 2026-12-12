@@ -1,0 +1,43 @@
+---
+title: Supervise workflow runs
+description: Configure on-demand or watch supervision, set recovery budgets, and inspect intervention history.
+---
+
+A supervisor is an agent workflow that diagnoses a run and asks the host to take a permitted recovery action. This is separate from the [Supervised lifecycle mode](/docs/process-lifecycle/lifecycle-modes#supervised), where a person starts a workflow and checks its result.
+
+## Choose a supervision mode
+
+| Mode | When it runs | When to use it |
+| --- | --- | --- |
+| `on-demand` | On a configured `blocked`, `needs-decision`, `failed`, `exhausted` or `stall` event, before ordinary escalation. | Diagnose specific problems while leaving healthy steps alone. It can ask an authorized person to resolve a decision. |
+| `watch` | One supervisor follows supported events for the lifetime of a run. | Watch a sequential workflow. Pair validates that top-level steps form a dependency chain. Watch can recommend recovery or park the run. Route questions that need an answer through a normal escalation or approval step. |
+
+Use the **CLI host** with an engine that supports the supervisor MCP tools. A coding-agent session can run the workflow's ordinary steps. Use the CLI when automatic supervision is required.
+
+## Enable on-demand supervision
+
+Add this top-level property to a project workflow, or save the complete example below as `.pair/adoption/tech/workflows/recoverable-quick.yaml`.
+
+```yaml
+version: 1
+name: recoverable-quick
+aliases:
+  build: {}
+  judge: {}
+supervisor: { uses: supervisor, mode: on-demand, on: [blocked, stall] }
+steps:
+  quick:
+    kind: generic
+    uses: quick
+```
+
+The shipped `supervisor` invokes `/pair-capability-supervise` with the event and history. You can ask [the workflow authoring skill](/docs/guides/create-workflow#steps) to add this block or explain where it intervenes. Set supervisor model, effort, retry budget and intervention limits under `supervisor` in the [named execution configuration](/docs/reference/configuration#named-yaml-workflow-configurations).
+
+```bash
+pair-cli workflow validate recoverable-quick
+pair-cli run recoverable-quick --card 123 --config codex-medium --dry-run
+```
+
+The host validates every directive, including retries, waiting, parking and requests for a human decision. Review, gates, approval and merge keep their own contracts and authority. If supervision cannot resolve a problem, ordinary escalation applies. Inspect run artifacts and supervisor notes to see the diagnosis, applied or refused action, and next step. A supervisor run contributes to [telemetry](/docs/reference/cli/commands#run) when it is enabled.
+
+**Next:** [Workflow examples by lifecycle stage](/docs/workflows/examples).

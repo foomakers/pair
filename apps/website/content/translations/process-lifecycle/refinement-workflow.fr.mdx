@@ -1,0 +1,49 @@
+---
+title: Workflow d’analyse et d’affinage
+description: Transformez une idée en stories Draft pendant l’exploration, puis affinez et planifiez le travail avec le workflow d’affinage fourni.
+---
+
+Le **workflow d’analyse et d’affinage** est le premier des deux workflows du [cycle de développement](/docs/process-lifecycle). Il se termine là où commence le [workflow de livraison](/docs/process-lifecycle/delivery-workflow), lorsqu’une story atteint le [macroétat](/docs/concepts/glossary#macrostate) `Ready`.
+
+Pair fournit `discovery` pour transformer un thème en stories Draft et les affiner, et `refinement` pour faire passer une carte Draft existante à l’état Ready. Le workflow `discovery` commence par un brainstorming interactif. Le workflow `refinement` enchaîne affinage, classification et planification des tâches.
+
+## Parcours assisté [#the-assisted-path]
+
+| Étape | Compétence | Résultat |
+| --- | --- | --- |
+| Brainstorming | `/pair-process-brainstorm`, avec un entretien mené par `/pair-capability-grill` | Un thème décliné en une arborescence d’epic et de stories à l’état Draft |
+| Stories | `/pair-process-plan-stories`, qui trie chaque proposition (EXTEND ou CREATE) | Stories Draft conformes aux critères INVEST |
+| Affinage | `/pair-process-refine-story` | Critères d’acceptation, analyse, estimation, `## Assumptions` et `## Open Questions` |
+| Découpage | `/pair-process-plan-tasks` | Tâches, graphe des dépendances et couverture des critères d’acceptation. La carte passe à l’état Ready |
+
+L’affinage interactif commence par une **phase 0 de synchronisation**. La compétence `/pair-capability-grill` pose une question à la fois jusqu’à ce que vous et l’IA soyez d’accord ([grill](/docs/concepts/glossary#grill)). Elle consigne les hypothèses et les questions en suspens sur la carte. Pour en savoir plus, consultez [Itération](/docs/process-lifecycle/phases/iteration#step-6-refine-a-user-story).
+
+## Fonctionnement par mode [#per-mode]
+
+### Mode assisté [#assisted]
+
+Vous lancez chaque compétence manuellement et lisez chaque résultat. Ce mode convient à la découverte de Pair et aux travaux à haut risque. Consultez les tutoriels [Brainstorming](/docs/tutorials/brainstorming) et [Affinage](/docs/tutorials/refinement).
+
+### Mode supervisé [#supervised]
+
+Pour discuter en direct d’une carte Draft existante, lancez `/pair-process-refine-story` et `/pair-process-plan-tasks` dans votre session. Le workflow `refinement` fourni définit quant à lui `mode: autonomous`. Il affine la carte, la classe, puis planifie les tâches. Il s’arrête si des décisions produit restent à prendre.
+
+Pour partir d’un thème, lancez `/pair-workflow-run discovery --card <root>` dans une [session interactive prise en charge](/docs/guides/run-workflow-in-session). L’étape `brainstorm` se déroule dans la conversation et renvoie les identifiants des stories Draft à `refinement`. Depuis un shell, l’exécution se met en attente à l’étape interactive `brainstorm`.
+
+Si la configuration par défaut du projet fournit des alias que `discovery` ne déclare pas, passez `--config <name-or-file>` avec une configuration pour `discovery`. Une configuration limitée à `version`, `name` et `defaults.engine` suffit. Consultez [Configurations des workflows](/docs/reference/configuration#named-yaml-workflow-configurations).
+
+### Mode autonome [#autonomous]
+
+Lancez le workflow `refinement` fourni depuis un shell. L’exécutable installé se nomme `pair-cli`. Ajoutez `--dry-run` pour prévisualiser la sélection sans lancer d’étape.
+
+```bash
+pair-cli run refinement --root 641 --parallel 3
+pair-cli run refinement --card 12,15,9
+pair-cli run refinement --filter "user story" --status Draft
+```
+
+Le workflow fourni sélectionne les cartes Draft, consigne dans `## Assumptions` les réponses étayées par des éléments concrets, attribue le niveau de risque lors d’une étape `classify` distincte et fait passer la carte à l’état Ready après confirmation du découpage en tâches. Une question produit met la carte concernée en attente à l’état Draft. Relancez la commande après avoir répondu dans l’outil de suivi. Le workflow ignore les cartes terminées.
+
+Avec `--root`, le workflow examine les enfants directs de la racine et exclut les cartes clôturées. Ajoutez `--filter "user story"` si la racine contient aussi d’autres types de cartes Draft. Le workflow et la configuration peuvent chacun déclarer `select.filter` et `select.order`. Pour chaque clé déclarée, la configuration remplace la valeur du workflow. Les filtres de la ligne de commande restreignent le résultat. Le traitement des prérequis sélectionnés doit se terminer avant que celui des cartes qui en dépendent puisse commencer. Les résultats s’affichent et sont enregistrés dans `summary.json` dans le répertoire d’exécution de la sélection.
+
+**Suite** — [Workflow de livraison](/docs/process-lifecycle/delivery-workflow), de la carte Ready à la PR approuvée après revue.

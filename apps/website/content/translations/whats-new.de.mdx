@@ -1,0 +1,39 @@
+---
+title: Neuigkeiten
+description: Versionshinweise zu v0.6 mit YAML-Abläufen und versionierten Prüfprompts.
+---
+
+## v0.6
+
+Wenn du v0.4 nutzt, [migriere zuerst auf v0.5](/docs/migrations/v0.4-to-v0.5). Folge nach dem Update der [Anleitung von v0.5 auf v0.6](/docs/migrations/v0.5-to-v0.6).
+
+Die Website ist auf Englisch, Italienisch, Spanisch, Französisch und Deutsch verfügbar. Auf der Startseite und in der Dokumentation kannst du die Sprache wechseln. Übersicht, [Schnellstart](/docs/getting-started/quickstart), Versionshinweise und die wichtigsten Anleitungen zu Prozess, [Workflows](/docs/workflows) und Qualitätsprüfungen sind übersetzt. Seiten, deren Übersetzung noch aussteht, zeigen den englischen Text.
+
+## Anpassbare YAML-Abläufe
+
+Jeder Lauf nutzt einen [YAML-Ablauf](/docs/guides/create-workflow) im Arbeitsbaum der Karte. Dieses Beispiel startet die Auslieferung für Karte 42.
+
+```bash
+pair-cli run delivery --card 42
+```
+
+- `pair-cli run --card 42` startet oder setzt den `defaultWorkflow` aus `pair.config.json` fort. Fehlt er, greift eine passende Zuordnung. Dies ersetzt den alten Zyklus. Die CLI ignoriert `workflowProfiles` und zeigt bei entfernten Optionen wie `--preset` und `--merge` den Wechsel zu benannten Abläufen und `--config` an.
+- Die [neun Definitionen](/docs/process-lifecycle/shipped-workflows) in `.pair/adoption/tech/workflows/` umfassen `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` und zwei Beispiele für Anbieterzuordnungen.
+- `/pair-capability-workflow` erstellt einen Ablauf aus einer Beschreibung. Nutze ihn mit `uses` erneut, ergänze Schritttypen in `.pair/adoption/tech/kinds/` und prüfe die Datei ohne Ausführung mit `pair-cli workflow validate <name-or-file>`.
+
+## Ausführung und Prüfungen
+
+- Jeder Schritt wartet auf den vorherigen. Mit `needs: []` können unabhängige Prüfungen oder Freigaben ohne Sperren parallel laufen. In der CLI begrenzen `timeout-minutes` und `retries` Laufzeit und Wiederholungen im selben Arbeitsbaum.
+- `loop` wiederholt Prüfung und Korrektur bis zu `max` Runden. `--more-rounds` erlaubt weitere. `gate`, `approval` und `merge` arbeiten ohne Agent am geprüften PR-Commit. Veraltete PRs werden vor dem Merge abgeglichen.
+- Ergebnisse sind `ok`, `failed`, `blocked` oder `needs-decision`. `when` wählt den Pfad anhand eines früheren Ergebnisses und `escalate` entscheidet zwischen `continue` und `stop`.
+- [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) führt interaktive Schritte im Chat aus und delegiert die übrigen an Unteragenten. Setze den Lauf im Chat oder Terminal fort.
+- Die [Konfiguration](/docs/reference/configuration) legt Engine, Modell und Aufwand pro Schritt fest. Vorrang hat `--config`, danach folgen `tiers` nach Risiko, die Ablaufeinstellungen und die Standardwerte.
+- Die Umsetzung weist freie Karten dem ausführenden Konto einschließlich Bots zu und überspringt fremde Karten. Steuere dies pro Schritt mit `assign`.
+
+## Telemetrie und Prüfung
+
+- [`--telemetry`](/docs/guides/delivery-metrics) behält ein JSONL-Protokoll pro Lauf nach dem Aufräumen. Beim Fortsetzen wächst dieselbe Datei. `--no-telemetry` deaktiviert die Erfassung. `/pair-capability-analyze-workflow-runs` liest die Protokolle.
+- `/pair-capability-supervise` untersucht Blockaden auf Anfrage. `supervisor: { mode: watch }` überwacht den gesamten Lauf.
+- Wähle einen [Anbieter](/docs/reference/adoption-settings) pro Projekt oder Prüfung. Eine [Zuordnung mit versionierten Prompts](/docs/guides/customize-for-your-team#map-review-inputs-and-results) passt Anfragen und Ergebnisse an. pair prüft Dateien vor dem Start und Ergebnisse vor der Übergabe. Der Kopplungsbericht nennt Skill und Prompt-Versionen. Verwende `requestPrompt`, `resultPrompt` oder beides.
+- [PRs](/docs/concepts/pr-state-flow) dokumentieren Entscheidungen und Übergänge mit Codeverweisen. Änderungen der Oberfläche enthalten Vorher- und Nachherbilder sowie einen Befehl zum Nachstellen.
+- Der Abgleich verarbeitet Listen ignorierter Dateien über 1 MiB. Bei Paketen mit mehreren Subdomänen zählt im [Qualitätsmodell](/docs/reference/quality-model) die höchste geschäftliche Auswirkung der betroffenen Bereiche.

@@ -1,0 +1,48 @@
+---
+title: Run and resume workflows
+description: Run Pair workflows from a shell or a coding agent, validate a dry run and resume the same run.
+---
+
+Use the terminal for batch runs and unattended agent steps. Use a supported coding-agent session for steps that need the conversation, such as the brainstorming step of `discovery`. Both paths use the project's adopted workflow and configuration.
+
+## From the terminal
+
+Run from the project checkout. Replace the example IDs with cards in your tracker.
+
+```bash
+pair-cli workflow validate delivery
+pair-cli run delivery --card 123 --dry-run
+pair-cli run delivery --card 123
+```
+
+The installed command is `pair-cli`. Validation checks the definition and resolved configuration. Single-card dry-run previews the expected steps and settings. A batch dry-run previews the selection and parallelism. These commands start no agents.
+
+| To select | Example |
+| --- | --- |
+| Card IDs | `pair-cli run delivery --card 123,124` |
+| The direct children of an epic or root | `pair-cli run delivery --root 200 --parallel 3` |
+| Draft stories by label | `pair-cli run refinement --filter "user story" --status Draft` |
+
+The workflow's selector still applies. Without `--card`, `--root` or `--filter`, the CLI previews a selection and needs terminal confirmation to start. Workflow agent steps run with the engine's unattended permissions. Pair still applies the workflow's gates and approvals. Full flags and error behavior are in the [CLI reference](/docs/reference/cli/commands#run).
+
+## Inside a coding agent
+
+```text
+/pair-workflow-run quick --card 123 --config codex-medium
+```
+
+Use a [supported session with subagent access](/docs/guides/run-workflow-in-session). Choose a configuration compatible with the session engine. The skill displays the workflow, run ID and steps. For a delivery batch, `/pair-workflow-run delivery --root 200` delegates selection and scheduling to the terminal runner. To design or inspect a workflow, use [the authoring skill](/docs/guides/create-workflow#steps).
+
+## Resume, answer or retry
+
+A parked run reports why it stopped. Resolve the cause and resume the same run. For an explicit run ID, reuse the workflow and card from its summary:
+
+```bash
+pair-cli run delivery --card 123 --run-id delivery-123
+```
+
+In a compatible session, use `/pair-workflow-run delivery-123`. If a terminal run parks before an interactive step, use the session command it prints. The host must be able to access the main checkout, worktree and saved run. An active run lock prevents a second host taking over at the same time. See [session capabilities and limits](/docs/guides/run-workflow-in-session#resume-a-run).
+
+For a parked merge approval, first confirm the question, PR and head. In the session answer `approve` or `reject:<note>`. For the terminal path use the matching `--approve` or `--reject` command from the [CLI reference](/docs/reference/cli/commands#run). An exhausted loop may accept `--more-rounds` when it parks. An explicit `--restart` archives the existing run and starts over.
+
+**Next:** [Supervise workflow runs](/docs/workflows/supervisors).

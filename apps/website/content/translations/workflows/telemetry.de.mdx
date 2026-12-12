@@ -1,0 +1,59 @@
+---
+title: Workflow-Telemetrie
+description: Werte gespeicherte Laufprotokolle aus und verbessere Workflow-Konfigurationen anhand von Zeitaufwand, Token-Verbrauch, Ergebnissen und der Konvergenz von Reviews.
+---
+
+Pair kann aufzeichnen, welcher Schritt ausgeführt wurde, wie er endete, welche Engine und welches Modell zum Einsatz kamen, wie lange er dauerte und wie viele Tokens er verbrauchte. Passe anhand dieser Daten gezielt einen Teil der Ausführungskonfiguration an und prüfe anschließend, ob die Änderung die Auslieferung verbessert hat.
+
+## Architektur und Speicherung [#architecture-and-storage]
+
+1. **Der Ausführungshost meldet den Verbrauch.** Die CLI übernimmt die Messwerte der ausgewählten Engine. Ein Sitzungshost kann gemessene Verbrauchswerte aufzeichnen, sofern sie vorliegen. Andernfalls kann er den Umfang der Ein- und Ausgabe anhand der ausgetauschten Texte schätzen.
+2. **Pair speichert ein dauerhaftes Protokoll im Format JSON Lines.** Aktiviere die standardmäßig ausgeschaltete Telemetrie mit `--telemetry` oder mit `telemetry: true` in der Workflow-Konfiguration. Die CLI-Option `--no-telemetry` überschreibt die Einstellung aus der Datei für einen Aufruf. Bei einem Schreibfehler erhältst du eine Meldung und der Lauf kann fortgesetzt werden.
+3. **Der Zustand des Laufs bleibt unabhängig vom Protokoll.** Das Protokoll liegt unter `<working_path>/telemetry/<run-id>--<instance-id>.jsonl`. Der Standardwert für `working_path` ist `.pair/working`. Das Laufverzeichnis enthält die Sperre, den Workflow und die Konfiguration in der beim Start festgelegten Fassung sowie Ergebnisse und Logs. Beim Fortsetzen verwendet Pair dasselbe Protokoll weiter. Bei einem Neustart legt Pair eine neue Instanz an und behält das bisherige Protokoll bei. Auch nach dem Aufräumen der Ausführungsdateien bleiben die Telemetriedaten verfügbar.
+4. **Das Analysetool wertet den Verlauf aus.** Es liest gespeicherte Protokolle und Datensätze im alten Format, entfernt nachweisliche Duplikate pro Instanz und behandelt Neustarts getrennt. Wenn du `telemetryDirectory` konfigurierst, legt Pair die Protokolle eines Workflows in einem Unterverzeichnis ab. Beim Brainstorming mit freier Themenwahl lässt sich auch ohne Karte ein Protokoll aufzeichnen.
+
+Unter [Telemetrieformat und Migration des Verlaufs](https://github.com/foomakers/pair/blob/main/.pair/knowledge/guidelines/collaboration/automation/workflow-telemetry.md) findest du Informationen zum Schema, zum Import älterer Daten, zur Datenherkunft und zur Verifizierung.
+
+## Datensätze lesen [#read-the-records]
+
+| Datensatz oder Feld | Bedeutung |
+| --- | --- |
+| `schema`, `run`, `workflow`, `card` | Formatversion und Angaben zur Identifikation der Arbeit. Am Dateinamen des gespeicherten Protokolls kannst du die einzelnen Laufinstanzen unterscheiden. |
+| `type: step` | Ausführung eines Schritts mit `step`, `kind`, `uses`, `host`, den tatsächlich verwendeten Werten für `engine`, `model` und `effort` sowie Startzeit und Dauer. Das Ergebnis enthält den Status, die Nummer des Versuchs, gegebenenfalls die Runde und, sofern vorhanden, Diagnose- oder Review-Nachweise. |
+| `type: run` | Abschlussdatensatz mit Status, Anzahl der Schritte, Gesamtdauer und Gesamtverbrauch an Tokens. Wird ein Lauf fortgesetzt, kann sein Protokoll mehrere Abschlussdatensätze enthalten. Die Dauer ist die Summe der Arbeitszeiten. Durch parallele Schritte, Pausen und manuelle Freigaben kann sie von der tatsächlich verstrichenen Zeit abweichen. |
+| `type: supervisor` | Zeitaufwand und Token-Verbrauch für die automatische Überwachung, sofern sie zum Einsatz kommt. Wiederherstellung und erneute Versuche können auch bei einem erfolgreichen Abschluss zusätzlichen Aufwand verursachen. |
+| `tokens.read`, `tokens.cached`, `tokens.written` | Neue Eingabe, zwischengespeicherte Eingabe und Ausgabe. Zu jedem Wert ist die Quelle angegeben. |
+
+`measured` steht für den von der Engine gemessenen Verbrauch. Ein aus Text abgeleiteter Wert mit `estimated` ist eine Untergrenze, da er das Lesen von Dateien, Tool-Aufrufe und Reasoning ausklammert. `unknown` bedeutet, dass Daten fehlen, und kann als Nullwert erscheinen. Enthält eine Summe einen Schätzwert, gilt sie insgesamt als Schätzung. Fehlen Ausführungen in der Summe, werden sie ausgewiesen. Für die Kostenberechnung ist eine Preistabelle erforderlich, die für das tatsächlich verwendete Modell und die jeweilige Token-Kategorie den Preis pro Million Tokens angibt.
+
+So kann ein Datensatz für einen Schritt aussehen.
+
+```json
+{"type":"step","schema":2,"run":"cross-agent-pr-124","workflow":"cross-agent-pr","card":"124","step":"rounds/review","kind":"review","uses":"pair-process-review","host":"pair-run","engine":"claude","model":"claude-opus-5-5","effort":"high","startedAt":"2026-01-01T10:00:00Z","durationMs":8431,"tokens":{"read":{"value":1800,"source":"measured"},"cached":{"value":null,"source":"unknown"},"written":{"value":360,"source":"measured"}},"status":"ok","attempt":1,"round":1}
+```
+
+## Das Analysetool befragen [#ask-the-analyzer]
+
+Führe den Skill in deinem Assistenten aus. Beginne mit einer einzelnen Karte oder einem Workflow, damit du die Eingaben und das Ergebnis nachvollziehen kannst.
+
+```text
+/pair-capability-analyze-workflow-runs $question=time $card=124
+/pair-capability-analyze-workflow-runs $question=passes $card=124
+/pair-capability-analyze-workflow-runs $question=compare $card=124
+/pair-capability-analyze-workflow-runs $question=convergence $workflow=cross-agent-pr
+```
+
+Mit `cost` erhältst du die Token-Summen. Für Geldbeträge musst du eine Preistabelle bereitstellen. Mit `trend` erhältst du Median und Spannweite je Workflow oder Schritttyp. Mit `$report=true` speicherst du einen Bericht im Arbeitsbereich unter `reports/workflow-runs/`. Das deterministische Analyseskript berechnet die Werte. Der Skill erläutert das Ergebnis und meldet, wenn er einen Vergleich ablehnt, weil die Zahlen aus unvereinbaren Quellen stammen oder Nachweise fehlen. Eine kurze Anleitung zur Einrichtung findest du unter [Auslieferung messen](/docs/guides/delivery-metrics).
+
+Wenn der Skill unter `.claude/skills/` installiert ist, kannst du das Analysetool direkt aus dem ausgecheckten Projekt starten. Der folgende Befehl verwendet dieselbe deterministische Implementierung wie der Skill.
+
+```bash
+node .claude/skills/pair-capability-analyze-workflow-runs/scripts/analyze.mjs convergence --workflow cross-agent-pr
+```
+
+## Eine Konfiguration optimieren [#optimize-a-configuration]
+
+1. **Erfasse Ausgangswerte.** Achte darauf, dass Workflow, Engine-Host, Akzeptanzkriterien, Gates und Review-Regeln vergleichbar bleiben. Verwende gleichwertige Testfälle oder eine zurücksetzbare Testumgebung, damit du bei einer Wiederholung des Experiments keine bereits ausgelieferte Karte erneut verwendest. Die Telemetrie liefert die Arbeitszeiten. Erfasse die Gesamtdauer einschließlich der Wartezeit auf menschliche Rückmeldungen separat.
+2. **Ermittle einen konkreten Engpass.** Mit `time` erkennst du langsame Schritte, mit `passes` wiederholte Versuche und mit `convergence` die Review-Runden und die Zunahme der Befunde. Ein günstiges erstes Review kann insgesamt teurer werden, wenn es zusätzliche Korrekturen oder weitere Befunde nach sich zieht.
+3. **Ändere eine Einstellung.** Erstelle zum Beispiel aus dem [Beispiel mit mehreren Agenten](/docs/tutorials/workflow-recipes#build-a-pr-with-codex-and-review-it-with-claude) eine Ausgangskonfiguration und eine zweite Konfiguration mit einem anderen Rechenaufwand für das Review. Lass Implementierung, Testeingaben und Freigaberegeln unverändert. Prüfe mit `--dry-run`, ob die neue Einstellung tatsächlich greift. Führe den Workflow mit aktivierter Telemetrie für gleichwertige Testkarten aus.
+4. **Vergleiche Ergebnisse und Kosten gemeinsam.** Vergleiche nur gleichartige Messwerte miteinander und verfahre bei Schätzwerten ebenso. Berücksichtige vor dem Wechsel zu einer günstigeren Einstellung, ob die Gates bestanden wurden, wie gut die Reviews waren, wie sie konvergierten und welches Endergebnis erzielt wurde. Verwende mehrere repräsentative Karten und dokumentiere den Grund für die Änderung. Sobald sich das Ergebnis reproduzieren lässt, lege die bevorzugte Konfiguration in den [Adoptionseinstellungen des Projekts](/docs/workflows/configure#select-the-default) fest.

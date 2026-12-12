@@ -1,12 +1,12 @@
-import { DocsLayout } from 'fumadocs-ui/layouts/docs'
-import { source } from '@/lib/source'
-import { PairLogo } from '@pair/brand'
+import { Documentation } from '@/components/docs-layout'
+import SiteLayout from '../site-layout'
 import type { ReactNode } from 'react'
 
+export { metadata } from '../site-layout'
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <DocsLayout tree={source.pageTree} nav={{ title: <PairLogo variant='navbar' /> }}>
-      {children}
-    </DocsLayout>
+    <SiteLayout>
+      <Documentation locale='en'>{children}</Documentation>
+    </SiteLayout>
   )
 }
