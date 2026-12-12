@@ -23,7 +23,7 @@ for (const { code, prefix, section } of languages) {
     ).toBeVisible()
 
     await page.goto(`${prefix}/docs/whats-new`)
-    await expect(page.locator('main h1')).toContainText('v0.6.0-pre.1')
+    await expect(page.locator('main h1')).toContainText('v0.6.0-pre.2')
   })
 }
 
