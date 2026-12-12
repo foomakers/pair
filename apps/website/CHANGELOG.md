@@ -1,5 +1,25 @@
 # @pair/website
 
+## 0.6.0-pre.3
+
+### Minor Changes
+
+- [#731](https://github.com/foomakers/pair/pull/731) [`fd51a6e`](https://github.com/foomakers/pair/commit/fd51a6e0a8c3f2ebb8795668c9cd7ad83d49ed13) Thanks [@rucka](https://github.com/rucka)! - Add workflow authoring skill and grammar discovery commands.
+
+- [#826](https://github.com/foomakers/pair/pull/826) [`9b45ffa`](https://github.com/foomakers/pair/commit/9b45ffad4c5f19735957e650b50504c972edeb37) Thanks [@rucka](https://github.com/rucka)! - Add English, Italian, Spanish, French and German support to the Pair landing page and documentation. Translate the landing page, docs home, quickstart and What’s New for v0.6. Mark English fallback content on pages without a translation.
+
+### Patch Changes
+
+- [`3337880`](https://github.com/foomakers/pair/commit/33378806b960855cd2f19e45b07df0c485818b5b) - `FileSystemService` gains `appendFile` and the sync primitives migrated code needs (+ in-memory double). Ordinary `fs` use in pair-cli, website, dev-tools and knowledge-hub tools now goes through it. New root gate `direct-fs:check`: every direct `fs` dependency needs an exact-path reasoned-exception entry in `docs/engineering/direct-fs-inventory.json`; unlisted, stale, unresolved or `deferred-migration` entries fail.
+
+- [`90d4e64`](https://github.com/foomakers/pair/commit/90d4e64e0f09ed793ce722bf54402f5d0288e3fe) Thanks [@rucka](https://github.com/rucka)! - Docs guide and example workflow for the Matt Pocock skills flow; the docs test keeps the page equal to the example file.
+
+- [`3dc2c3c`](https://github.com/foomakers/pair/commit/3dc2c3c4258b8514d75bee9547511dbd6e71c835) Thanks [@rucka](https://github.com/rucka)! - Declare workflow escalation with `continue`, `stop` and optional card comments. Route steps using earlier statuses, inspect fired rules in telemetry, and validate a workflow with `pair-cli workflow validate`. Includes updated workflow templates, references and examples.
+
+- Updated dependencies [[`7c0ed20`](https://github.com/foomakers/pair/commit/7c0ed2063de43270c8175c722a55378bdf040e6b), [`3337880`](https://github.com/foomakers/pair/commit/33378806b960855cd2f19e45b07df0c485818b5b), [`c48707b`](https://github.com/foomakers/pair/commit/c48707b58a3c53176e0a4cf2698f7980a16e6274)]:
+  - @pair/content-ops@0.6.0-pre.3
+  - @pair/brand@0.6.0-pre.3
+
 ## 0.5.2
 
 ### Patch Changes

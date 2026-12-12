@@ -125,7 +125,7 @@ All 96 measured commands in this table exited 0 with zero diagnostics.
   sources. Both the normal declaration build and a forced
   `dts-bundle-generator` failure produced executable ZIPs. The smoke
   asserted that `package.json#types` agrees with the actual declaration
-  file. CLI development, built JS, and both ZIP wrappers report `0.5.2`.
+  file. CLI development, built JS, and both ZIP wrappers report `0.6.0-pre.3`.
 - The retained TypeScript ESLint compatibility plugin resolves 5.4.5
   locally within `@pair/oxlint-config`. `vite-tsconfig-paths` also advertises
   an older optional compiler peer via `tsconfck`. The actual Vite, Vitest

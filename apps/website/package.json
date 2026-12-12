@@ -1,6 +1,6 @@
 {
   "name": "@pair/website",
-  "version": "0.5.2",
+  "version": "0.6.0-pre.3",
   "private": true,
   "description": "Pair documentation and landing page website",
   "type": "module",

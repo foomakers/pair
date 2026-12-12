@@ -1,5 +1,21 @@
 # @pair/content-ops
 
+## 0.6.0-pre.3
+
+### Minor Changes
+
+- [`3337880`](https://github.com/foomakers/pair/commit/33378806b960855cd2f19e45b07df0c485818b5b) - `FileSystemService` gains `appendFile` and the sync primitives migrated code needs (+ in-memory double). Ordinary `fs` use in pair-cli, website, dev-tools and knowledge-hub tools now goes through it. New root gate `direct-fs:check`: every direct `fs` dependency needs an exact-path reasoned-exception entry in `docs/engineering/direct-fs-inventory.json`; unlisted, stale, unresolved or `deferred-migration` entries fail.
+
+### Patch Changes
+
+- [`7c0ed20`](https://github.com/foomakers/pair/commit/7c0ed2063de43270c8175c722a55378bdf040e6b) Thanks [@rucka](https://github.com/rucka)! - Workflow profiles now resolve per-stage engines, models, effort and context across `pair run` and in-session skills. `run.defaults` and `run.agents` provide general and per-engine defaults beneath profile settings; runner commands and arguments are passed literally.
+
+  Default profiles may be selected per execution engine. Host-gap remedies preserve the selected profile and compatible engine settings.
+
+  Fresh dataset installs include six Claude/Codex profiles and seed per-engine medium defaults. Existing project config and customized profiles are preserved on install/update.
+
+- [#794](https://github.com/foomakers/pair/pull/794) [`c48707b`](https://github.com/foomakers/pair/commit/c48707b58a3c53176e0a4cf2698f7980a16e6274) Thanks [@rucka](https://github.com/rucka)! - Skill evals (`*.eval.*`) are excluded from packaging via the registry `exclude` glob; oxlint rejects evals/tests outside the skill folder ([#792](https://github.com/foomakers/pair/issues/792)).
+
 ## 0.5.2
 
 ## 0.5.1

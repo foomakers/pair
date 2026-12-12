@@ -1,6 +1,6 @@
 {
   "name": "@pair/workflows",
-  "version": "0.5.2",
+  "version": "0.6.0-pre.3",
   "description": "Workflows described in YAML: grammar, validator, step kinds, the next/record engine and the dispatch message. Launches nothing itself; a host does.",
   "private": true,
   "main": "dist/index.js",

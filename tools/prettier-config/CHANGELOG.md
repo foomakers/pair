@@ -1,5 +1,7 @@
 # @pair/prettier-config
 
+## 0.6.0-pre.3
+
 ## 0.5.2
 
 ## 0.5.1

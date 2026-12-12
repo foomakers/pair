@@ -12,7 +12,7 @@
   <img alt="pair demo" src="apps/website/public/demo.gif" width="100%">
 </a>
 
-**[v0.6.0-pre.1 preview](apps/website/content/docs/whats-new.mdx)** — first prerelease candidate after v0.5.2, currently unreleased. See the [migration from v0.5](apps/website/content/docs/migrations/v0.5-to-v0.6.mdx) before upgrading.
+**[v0.6.0-pre.1 preview](apps/website/content/docs/whats-new.mdx)** — first prerelease candidate after v0.6.0-pre.3, currently unreleased. See the [migration from v0.5](apps/website/content/docs/migrations/v0.5-to-v0.6.mdx) before upgrading.
 
 ## Quick Start
 

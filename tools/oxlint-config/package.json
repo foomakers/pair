@@ -1,6 +1,6 @@
 {
   "name": "@pair/oxlint-config",
-  "version": "0.5.2",
+  "version": "0.6.0-pre.3",
   "description": "Shared Oxlint policy and commands for the Pair monorepo",
   "license": "MIT",
   "bin": {
