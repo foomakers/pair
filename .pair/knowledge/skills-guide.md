@@ -257,7 +257,7 @@ For a single review, specify an installed entry point in the invocation. This wi
 
 An explicit malformed binding, unresolved entry point or incompatible contract stops before invocation. A missing or invalid required output stops the process at that slot. See [#801](https://github.com/foomakers/pair/issues/801) for compatibility and failure cases. The [#802 pilot](https://github.com/foomakers/pair/issues/802) exercises a pinned external coupling skill and the built-in on the same diff. [ADR-042](https://github.com/foomakers/pair/blob/main/.pair/adoption/tech/adr/adr-042-capability-provider-contracts.md) defines the terms and process ownership.
 
-Optional request and result prompts for adapters are tracked in [#812](https://github.com/foomakers/pair/issues/812).
+[Named YAML maps](guidelines/collaboration/automation/workflow-grammar.md#share-review-providers-across-workflows) let a review choose bindings by name. Each binding can use [versioned request and result prompts](guidelines/collaboration/automation/workflow-grammar.md#configure-versioned-prompt-mappings) to adapt the installed specialist's native interface.
 
 ### Review coupling walkthrough
 

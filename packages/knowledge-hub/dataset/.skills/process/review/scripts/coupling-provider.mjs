@@ -132,10 +132,23 @@ function containsDetailsTag(markdown) {
   return containsDetailsOutsideSpans(markdown.slice(start))
 }
 
-export function renderCouplingAssessment(binding, assessment) {
+function renderMappingEvidence({ slot, contractVersion, providerMap, installedSkill, prompts }) {
+  return [
+    `- **Contract:** \`${slot}\` v${contractVersion}`,
+    `- **Map:** \`${providerMap.name}\` (${providerMap.source})`,
+    `- **Installed skill:** \`${installedSkill}\``,
+    ...Object.entries(prompts).map(([stage, { path, revision }]) => {
+      const reference = JSON.stringify(path).slice(1, -1).replaceAll('`', '\\u0060')
+      return `- **${stage} prompt:** \`${reference}\` · \`${revision}\``
+    }),
+  ]
+}
+
+export function renderCouplingAssessment(binding, assessment, { context, evidence } = {}) {
   const { verdict, findings } = validateProviderResult(
     { ...binding, slot },
     { status: 'ok', outputs: assessment },
+    context,
   )
   const { entryPoint, source } = binding
   if (containsDetailsTag(findings)) {
@@ -153,6 +166,7 @@ export function renderCouplingAssessment(binding, assessment) {
     '',
     `- **Provider:** \`${entryPoint}\``,
     `- **Source:** ${source}`,
+    ...(evidence ? renderMappingEvidence(evidence) : []),
     ...(findings.trim() ? ['', findings] : []),
     '',
     '</details>',
@@ -168,7 +182,8 @@ runProviderCli(
     },
     validate: ({ projectRoot, binding, installed }) =>
       validateCouplingProvider(binding, installed, projectRoot),
-    render: ({ binding, assessment }) => renderCouplingAssessment(binding, assessment),
+    render: ({ binding, assessment, context, evidence }) =>
+      renderCouplingAssessment(binding, assessment, { context, evidence }),
   },
   slot,
 )
