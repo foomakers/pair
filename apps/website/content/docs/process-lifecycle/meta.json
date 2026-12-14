@@ -1,10 +1,4 @@
 {
   "title": "Process Lifecycle",
-  "pages": [
-    "phases",
-    "refinement-workflow",
-    "delivery-workflow",
-    "lifecycle-modes",
-    "skill-layers"
-  ]
+  "pages": ["phases", "refinement-workflow", "delivery-workflow", "lifecycle-modes", "skill-layers"]
 }
