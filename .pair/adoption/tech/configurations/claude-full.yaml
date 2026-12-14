@@ -1,5 +1,6 @@
 version: 1
 name: claude-full
+telemetry: true
 defaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }
 aliases:
   include-72-65-66-69-6e-65-6d-65-6e-74-2f-62-75-69-6c-64:
