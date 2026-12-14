@@ -780,6 +780,10 @@ function closedOptions(
   }
 }
 
+// #830: a card with an unfinished run keeps its place whatever its status.
+const pastStatusIf = <S extends object>(resumable: boolean, state: S) =>
+  resumable ? { ...state, pastStatus: true } : state
+
 function plannedOutcome(
   input: BatchRequest,
   resolved: BatchDefinition,
@@ -798,7 +802,7 @@ function plannedOutcome(
   const { request } = input
   const { select, name } = resolved.workflow
   const runId = batchRunId(request, name)
-  return (card: WorkflowCard): BatchOutcome | undefined => {
+  return (card: WorkflowCard, resumable = false): BatchOutcome | undefined => {
     let cardSelection = configured
     if (tiered && !card.closed && card.error === undefined) {
       const outcome = batchConfiguration(input, resolved, runId, card)
@@ -813,7 +817,7 @@ function plannedOutcome(
     return restartOutcome(
       card,
       effectiveSelection(select, cardSelection, flags),
-      stateFor(card, cardSelection),
+      pastStatusIf(resumable, stateFor(card, cardSelection)),
       request.restart === true && parked.has(card.id),
     )
   }
@@ -840,7 +844,7 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const candidates = selectCards(cards, effectiveSelection(select, configured).order, card => {
     const live = resumedRun(request, card, stateFor(card, configured).run)
     if (live) resumed.set(card.id, live)
-    return closed.get(card.id) ?? (live ? live.outcome : outcomeOf(card))
+    return closed.get(card.id) ?? live?.outcome ?? outcomeOf(card, live !== undefined)
   })
   const ordered = await resumeFirst(candidates, resumed, input.config.dryRun)
   return {
