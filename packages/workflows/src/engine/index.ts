@@ -7,6 +7,14 @@ export { next } from './next'
 export { record, recordContextFallback, replaySupervisorDirective, stageSuccess } from './record'
 export { checkpointCanResume, explicitEscalation, stepSettled, stoppedApproval } from './settle'
 export { start } from './start'
+export {
+  AUTO_RESUME_RETRIES,
+  CREDITS_COOL_OFF_MS,
+  autoResume,
+  chargeAutoResume,
+  unfinishedRun,
+  type ResumeVerdict,
+} from './auto-resume'
 export { completedRun, pendingBoardStatus, priorRefinement, stoppedLoop } from './status'
 export {
   ensureInstance,

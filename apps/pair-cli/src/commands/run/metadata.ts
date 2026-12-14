@@ -21,6 +21,11 @@ export const runCommandMetadata = {
         'US-652: with a workflow name, archive the run directory and start the run over (a complete run is otherwise left as it is)',
     },
     {
+      flags: '--no-resume',
+      description:
+        '#830: with a workflow name and no --card, leave unfinished runs alone and select new cards only (default: they resume first, Review, In Progress, Ready, Draft)',
+    },
+    {
       flags: '--more-rounds <n>',
       description:
         'Grant n rounds to a parked loop. An active batch resumes it after its checkpoint poll (PAIR_CHECKPOINT_POLL_SECONDS, default 30)',

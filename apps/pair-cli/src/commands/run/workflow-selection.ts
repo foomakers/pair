@@ -1,4 +1,9 @@
-import { pendingBoardStatus, type CardFacts, type effectiveSelection } from '@pair/workflows'
+import {
+  pendingBoardStatus,
+  unfinishedRun,
+  type CardFacts,
+  type effectiveSelection,
+} from '@pair/workflows'
 import { workflowOperation, workflowScripts } from './workflow-facts'
 import type { FileSystemService } from '@pair/content-ops'
 import type { Config } from '#registry'
@@ -61,6 +66,8 @@ export function matchesWorkflowCard(
 ): boolean {
   if (card.closed) return false
   if (accepts(card)) return true
+  // #830: an unfinished run resumes whatever the card's status; the filter only picks new cards.
+  if (run && unfinishedRun(run, { card: card.id, workflow: run.workflow })) return true
   const pending = run && pendingWorkflowCard(card, run)
   return pending !== undefined && accepts(pending)
 }
