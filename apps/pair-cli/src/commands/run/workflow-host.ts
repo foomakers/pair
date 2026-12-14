@@ -62,6 +62,7 @@ import {
   start,
   stepSettled,
   stoppedApproval,
+  unfinishedRun,
   stoppedLoop,
   untilOnMax,
   untilStep,
@@ -2893,11 +2894,11 @@ async function acceptsCard(
   const run = request.restart
     ? undefined
     : { files: fs, dir: runDir, workflow: resolved.workflow.name, main: resolved.main }
-  const saved = savedWorkflow(request, runDir, fs)
-  const parked =
-    saved?.state.workflow.name === resolved.workflow.name &&
-    stoppedApproval(saved.workflow, saved.state) !== undefined
-  const accepts = parked
+  // #830: an unfinished run keeps its place whatever its status; label filters still apply.
+  const resumable =
+    run !== undefined &&
+    unfinishedRun(run, { card: request.card, workflow: resolved.workflow.name }) !== undefined
+  const accepts = resumable
     ? (facts: Parameters<typeof selection.accepts>[0]) =>
         selection.accepts(facts) || selection.needsStatus(facts)
     : selection.accepts

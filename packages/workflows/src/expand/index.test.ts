@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { expand } from '.'
-import { assignmentFor } from '../grammar'
+import { expand, expandedWorkflowSource } from '.'
+import { assignmentFor, parseWorkflow } from '../grammar'
 import { next, record, start } from '../engine'
 import { createMemoryFiles } from '../engine/memory-files'
 
@@ -70,6 +70,31 @@ describe('caller-options', () => {
       expect(result.workflow?.steps[1]).toMatchObject({
         id: 'call/gate',
         'on-resume': { reason: 'head-changed', step: 'call/review' },
+      })
+    })
+
+    it('freezes an included return route and reads it back (#830)', () => {
+      const root = {
+        file: 'root.yaml',
+        text: 'version: 1\nname: root\nsteps:\n  call: { kind: generic, uses: shared }\n',
+      }
+      const shared = {
+        file: 'shared.yaml',
+        text: `version: 1
+name: shared
+steps:
+  review: { kind: review }
+  gate: { kind: gate }
+  align: { kind: generic, skill: x, return: { step: review, max: 1, on-max: fail, unchanged: gate } }
+`,
+      }
+      const { workflow } = expand(root, name => (name === 'shared' ? shared : undefined))
+      const frozen = expandedWorkflowSource(workflow!, root)
+      const reread = parseWorkflow(frozen.text, frozen.file, true)
+      expect(reread.errors).toEqual([])
+      expect(reread.workflow?.steps[2]).toMatchObject({
+        id: 'call/align',
+        return: { step: 'call/review', unchanged: 'call/gate' },
       })
     })
 

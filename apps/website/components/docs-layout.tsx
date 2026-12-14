@@ -13,7 +13,7 @@ export function Documentation({ children, locale }: { children: ReactNode; local
 
   function localizeName(name: Node['name'], slug?: string): Node['name'] {
     const key = slug ?? (typeof name === 'string' ? name : undefined)
-    return key ? sections?.[key] ?? name : name
+    return key ? (sections?.[key] ?? name) : name
   }
 
   function localizeNode(node: Node): Node {

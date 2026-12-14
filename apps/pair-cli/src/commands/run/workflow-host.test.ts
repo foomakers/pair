@@ -2820,3 +2820,83 @@ describe('delivery alignment host contract (#752)', () => {
     expect(calls.map(call => call.action)).not.toContain('merge')
   })
 })
+
+describe('#830 resume interrupted runs', () => {
+  const card = (id: string, status: string) => ({
+    id,
+    title: id,
+    body: '',
+    labels: [],
+    assignees: [],
+    status,
+    boardState: status,
+    closed: false,
+    prerequisites: [],
+  })
+
+  async function stalledBatch(reason: 'no-result' | 'needs-decision') {
+    write(
+      '.pair/adoption/tech/workflows/delivery.yaml',
+      'version: 1\nname: delivery\nselect: { filter: { status: [Ready] } }\nsteps:\n  implement: { kind: implement }\n',
+    )
+    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+    hostProcess.mockImplementation(async () => success('{}'))
+    const stopped =
+      reason === 'no-result'
+        ? () => undefined
+        : () => fenced({ status: 'needs-decision', summary: 'which?' })
+    let cards: Record<string, string> = { '1': 'Ready', '2': 'Ready', '3': 'Ready', '4': 'Ready' }
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: Object.entries(cards).map(([id, status]) => card(id, status)),
+    })
+    for (const id of ['1', '2', '4'])
+      await handleRunCommand(
+        parseRunCommand({ cwd: project, card: id }, ['delivery']),
+        fs,
+        deps({ ...OK, 'pair-process-implement': stopped }, { readSelection }),
+      )
+    cards = { '1': 'Draft', '2': 'Review', '3': 'Ready', '4': 'In Progress' }
+    return readSelection
+  }
+
+  it('AC1 AC2 AC5 resumes unfinished runs outside the filter, Review before In Progress before Draft, then new cards', async () => {
+    const readSelection = await stalledBatch('no-result')
+    const order: string[] = []
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, root: '1' }, ['delivery']),
+      fs,
+      deps(
+        {
+          ...OK,
+          'pair-process-implement': input => (order.push(input.cwd.split('/').pop()!), IMPLEMENTED),
+        },
+        { readSelection },
+      ),
+    )
+    for (const id of ['1', '2', '4']) expect(states(`delivery-${id}`)['implement']).toBe('ok')
+    expect(states('delivery-3')['implement']).toBe('ok')
+    expect(order).toEqual(['2', '4', '1', '3'])
+  })
+
+  it('AC3 --no-resume leaves unfinished runs alone', async () => {
+    const readSelection = await stalledBatch('no-result')
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, root: '1', resume: false }, ['delivery']),
+      fs,
+      deps(OK, { readSelection }),
+    )
+    expect(states('delivery-2')['implement']).not.toBe('ok')
+    expect(states('delivery-3')['implement']).toBe('ok')
+  })
+
+  it('AC7 a needs-decision stop stays stopped', async () => {
+    const readSelection = await stalledBatch('needs-decision')
+    await handleRunCommand(
+      parseRunCommand({ cwd: project, root: '1' }, ['delivery']),
+      fs,
+      deps(OK, { readSelection }),
+    )
+    expect(states('delivery-2')['implement']).toBe('needs-decision')
+  })
+})

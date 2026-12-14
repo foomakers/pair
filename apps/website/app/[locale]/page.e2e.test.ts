@@ -24,7 +24,9 @@ for (const { code, prefix, section, whatsNew } of languages) {
 
     await page.goto(`${prefix}/docs/whats-new`)
     await expect(page.locator('main h1')).toHaveText(whatsNew)
-    await expect(page.locator('main h2').getByRole('link', { name: 'v0.6', exact: true })).toBeVisible()
+    await expect(
+      page.locator('main h2').getByRole('link', { name: 'v0.6', exact: true }),
+    ).toBeVisible()
 
     await page.goto(`${prefix}/docs/workflows/run#from-the-terminal`)
     await expect(page.locator('main div.prose[lang]')).toHaveAttribute('lang', code)
