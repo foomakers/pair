@@ -1,12 +1,12 @@
 {
   "base": "a453ad7f5996d73d87b8bd61c78b16dd43c26e2b",
-  "scanned": 1087,
-  "files": 146,
+  "scanned": 1088,
+  "files": 147,
   "distinctContents": 262,
   "dispositionCounts": {
     "standalone-script": 33,
     "type-contract": 13,
-    "os-guarantee": 36,
+    "os-guarantee": 37,
     "in-flight-churn": 19,
     "repo-contract": 49,
     "boundary-adapter": 1
@@ -2391,6 +2391,23 @@
       "reason": "The installed standalone command reads project sources, streams stdin and passes a native run-files port to the interpreter.",
       "decision": "Keep direct filesystem access in the session boundary adapter.",
       "testCategory": "installed-script-smoke"
+    },
+    {
+      "path": "packages/workflows/src/cli/session.test.ts",
+      "hash": "2759d3a8c700a50e0e3a3156a64859bb2849c247b41152fa3b9ba02afb86b78a",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/workflows/src/cli/session.test.ts",
+      "observedOperations": ["mkdtempSync", "rmSync"],
+      "reason": "Test creates a real temp dir so run-state persistence is exercised on disk.",
+      "decision": "Exact-path exception.",
+      "testCategory": "real lock integration"
     },
     {
       "path": "packages/workflows/src/cli/supervisor/bridge.test.ts",
