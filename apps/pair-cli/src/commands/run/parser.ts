@@ -81,6 +81,8 @@ export interface RunWorkflowRequest {
   readonly runId?: string
   /** `--restart`: archive the run directory and start over. */
   readonly restart: boolean
+  /** `--no-resume`: leave unfinished runs alone and select new cards only. */
+  readonly noResume?: boolean
   /** `--config <name|file>`: the configuration (engine, model, effort per step) of the run. */
   readonly config?: string
   /** `--config-override '<json>'`: deep-merged over the configuration. */
@@ -188,6 +190,8 @@ interface ParseRunOptions {
   workflowConfig?: string
   /** US-652: `--restart` — only with a workflow name. */
   restart?: boolean
+  /** #830: `--no-resume` (commander sets `resume: false`). */
+  resume?: boolean
   /** US-672: `--config`, `--config-override`, `--reconfigure` — only with a workflow name. */
   config?: string
   configOverride?: string
@@ -712,6 +716,7 @@ function workflowRequest(workflow: string, options: ParseRunOptions) {
     name: workflow,
     ...(runId !== undefined && { runId }),
     restart: options.restart === true,
+    ...(options.resume === false && { noResume: true }),
     ...configurationOf(options),
     ...(moreRounds !== undefined && { moreRounds }),
   }

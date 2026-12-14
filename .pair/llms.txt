@@ -63,6 +63,7 @@
 - [ADR-040: Project kinds as adoption files](.pair/adoption/tech/adr/adr-040-project-kinds-as-adoption-files.md)
 - [ADR-041: Skill evals are colocated in the skill folder and excluded from distribution](.pair/adoption/tech/adr/adr-041-skill-evals-colocated-and-excluded-from-distribution.md)
 - [ADR-042: Version process capability contracts](.pair/adoption/tech/adr/adr-042-capability-provider-contracts.md)
+- [ADR-043: Workflow selection and resume semantics](.pair/adoption/tech/adr/adr-043-workflow-selection-and-resume-semantics.md)
 - [Architecture](.pair/adoption/tech/architecture.md)
 - [Automation Policy — this project's delta](.pair/adoption/tech/automation.md)
 - [Bounded Context Catalog (Grouped)](.pair/adoption/tech/boundedcontext/README.md)

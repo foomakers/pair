@@ -166,6 +166,8 @@ export interface RunStateFile {
   readonly replay?: StepReplay
   readonly returns?: Readonly<Record<string, number>>
   readonly unchangedReturns?: Readonly<Record<string, boolean>>
+  /** #830: automatic resumes per stopped step (budget AUTO_RESUME_RETRIES). */
+  readonly autoResumes?: Readonly<Record<string, number>>
   readonly prRisk?: { readonly pr: number; readonly head: string; readonly tier: string }
 }
 

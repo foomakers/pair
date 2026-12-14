@@ -28,6 +28,7 @@ import { availableWorkflowNames, checkWorkflow, locateWorkflow } from './workflo
 import { formatError } from '@pair/workflows'
 import { inPooledCard } from './pooled-card'
 import { createConsoleSink, routeConsoleTo, type ConsoleSink } from './run-renderer'
+import { resumedRun, resumeFirst, type Resumed } from './workflow-resume'
 import { acquireRunLock } from './run-lock'
 import {
   batchWaitDirectory,
@@ -779,6 +780,49 @@ function closedOptions(
   }
 }
 
+// #830: a card with an unfinished run keeps its place whatever its status.
+const pastStatusIf = <S extends object>(resumable: boolean, state: S) =>
+  resumable ? { ...state, pastStatus: true } : state
+
+function plannedOutcome(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  {
+    tiered,
+    configured,
+    flags,
+    scope: { stateFor, parked },
+  }: {
+    tiered: boolean
+    configured: CardSelection | undefined
+    flags: Filter
+    scope: ReturnType<typeof selectionScope>
+  },
+) {
+  const { request } = input
+  const { select, name } = resolved.workflow
+  const runId = batchRunId(request, name)
+  return (card: WorkflowCard, resumable = false): BatchOutcome | undefined => {
+    let cardSelection = configured
+    if (tiered && !card.closed && card.error === undefined) {
+      const outcome = batchConfiguration(input, resolved, runId, card)
+      if (outcome.errors.length > 0) {
+        const invocation = effectiveSelection(undefined, undefined, flags)
+        const scope = selectionOutcome(card, invocation, stateFor(card, undefined))
+        if (scope?.outcome === 'not-applicable') return scope
+        return { id: card.id, outcome: 'failed', reason: outcome.errors.join(' · ') }
+      }
+      cardSelection = outcome.plan?.configuration.select
+    }
+    return restartOutcome(
+      card,
+      effectiveSelection(select, cardSelection, flags),
+      pastStatusIf(resumable, stateFor(card, cardSelection)),
+      request.restart === true && parked.has(card.id),
+    )
+  }
+}
+
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
   const { request } = input
   const { cards, assignee, readDependencies, readClosed, readMerged } = await readBatchCards(
@@ -791,34 +835,21 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const base = tiered ? batchConfiguration(input, resolved, runId).plan : resolved.configuration
   const configured = base?.configuration.select
   const flags = flagsOf(request, assignee)
-  const invocationSelection = effectiveSelection(undefined, undefined, flags)
   const scope = selectionScope(input, resolved, configured, flags)
   const { stateFor, summary, members, parked, retained } = scope
   const options = closedOptions(input, resolved, configured, readMerged)
   const closed = await closedMemberOutcomes(cards, parked, stateFor, options)
+  const resumed = new Map<string, Resumed>()
+  const outcomeOf = plannedOutcome(input, resolved, { tiered, configured, flags, scope })
   const candidates = selectCards(cards, effectiveSelection(select, configured).order, card => {
-    const retained = closed.get(card.id)
-    if (retained) return retained
-    let cardSelection = configured
-    if (tiered && !card.closed && card.error === undefined) {
-      const outcome = batchConfiguration(input, resolved, runId, card)
-      if (outcome.errors.length > 0) {
-        const scope = selectionOutcome(card, invocationSelection, stateFor(card, undefined))
-        if (scope?.outcome === 'not-applicable') return scope
-        return { id: card.id, outcome: 'failed', reason: outcome.errors.join(' · ') }
-      }
-      cardSelection = outcome.plan?.configuration.select
-    }
-    return restartOutcome(
-      card,
-      effectiveSelection(select, cardSelection, flags),
-      stateFor(card, cardSelection),
-      request.restart === true && parked.has(card.id),
-    )
+    const live = resumedRun(request, card, stateFor(card, configured).run)
+    if (live) resumed.set(card.id, live)
+    return closed.get(card.id) ?? live?.outcome ?? outcomeOf(card, live !== undefined)
   })
+  const ordered = await resumeFirst(candidates, resumed, input.config.dryRun)
   return {
-    ...candidates,
-    selected: await loadDependencies(candidates, readDependencies),
+    ...ordered,
+    selected: await loadDependencies(ordered, readDependencies),
     readDependencies,
     readClosed,
     readMerged,

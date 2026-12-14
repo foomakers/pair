@@ -156,6 +156,27 @@ function checkSelection(
     throw new Error(`not-applicable: card ${view.id} does not match the selection filter`)
 }
 
+// #830: an unfinished run resumes whatever the card's status; the status filter only picks new cards.
+function withoutStatus<T extends { select?: { filter?: object } }>(subject: T): T {
+  const { select } = subject
+  if (select?.filter === undefined) return subject
+  return { ...subject, select: { ...select, filter: { ...select.filter, status: undefined } } }
+}
+
+function checkResumeSelection(
+  project: Project,
+  scripts: string,
+  view: Card,
+  subject: Parameters<typeof checkSelection>[3],
+) {
+  const { workflow, configuration } = subject
+  checkSelection(project, scripts, view, {
+    ...subject,
+    workflow: withoutStatus(workflow),
+    configuration: configuration && withoutStatus(configuration),
+  })
+}
+
 function acceptsBoardStatus(
   project: Project,
   facts: Card,
@@ -275,7 +296,7 @@ async function resumeSaved(
     runWorkflowOperation(runHostProcess, () => scripts, project.main, { action, card, data })
   if (view.closed)
     return closeSession(project.main, run, { state, saved, host: input.host }, operation)
-  checkSelection(project, scripts, view, { workflow: saved, configuration, run })
+  checkResumeSelection(project, scripts, view, { workflow: saved, configuration, run })
   const replay = await refreshReplayInputs({ workflow: saved, state }, operation)
   const worktree = await prepareSessionWorktree(project, scripts, card, view)
   if (replay) await prepareReplayHead(worktree, replay.inputs.head, runHostProcess)

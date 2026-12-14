@@ -127,6 +127,7 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/workflows/src/cli/telemetry-import.ts', // #797 atomic publication of retained evidence
   'packages/workflows/src/cli/telemetry-inventory.ts', // #797 bounded, no-follow reads of operator sources
   'packages/workflows/src/cli/supervisor/mcp.ts', // #737 standalone IPC socket permissions and cleanup
+  'packages/workflows/src/cli/session.test.ts', // #830 real run-state on temp dir
   'packages/workflows/src/cli/supervisor/bridge.test.ts', // #737 real socket permissions and cleanup
   'packages/workflows/src/cli/workflow.ts', // #711 seal-check reads sealed tests
   'packages/workflows/test/contracts/bundle.test.ts',
