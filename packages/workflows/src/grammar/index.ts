@@ -439,6 +439,14 @@ export const expandedStepSchema: JsonSchema = {
       ...stepSchema.properties?.['on-resume'],
       properties: { reason, step: { type: 'string', pattern: expandedId } },
     },
+    return: {
+      ...stepSchema.properties?.['return'],
+      properties: {
+        ...(stepSchema.properties?.['return'] as JsonSchema).properties,
+        step: { type: 'string', pattern: expandedId },
+        unchanged: { type: 'string', pattern: expandedId },
+      },
+    },
     until: untilSchema(expandedId),
     steps: { ...stepSchema.properties?.['steps'], propertyNames: { pattern: expandedId } },
   },

@@ -1871,7 +1871,6 @@ it.each(
     [
       { filter: 'has: [release]', status: 'Draft', labels: '' },
       { filter: 'lacks: [paused]', status: 'Draft', labels: 'release, paused' },
-      { filter: 'status: [Draft]', status: 'Ready', labels: 'release' },
     ].map(change => ({ source, ...change })),
   ),
 )('R754-02 / AC-4: rejects resume outside the saved $source filter $filter', row => {
