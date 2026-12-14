@@ -1,8 +1,4 @@
-import {
-  pendingBoardStatus,
-  type CardFacts,
-  type effectiveSelection,
-} from '@pair/workflows'
+import { pendingBoardStatus, type CardFacts, type effectiveSelection } from '@pair/workflows'
 import { workflowOperation, workflowScripts } from './workflow-facts'
 import type { FileSystemService } from '@pair/content-ops'
 import type { Config } from '#registry'
