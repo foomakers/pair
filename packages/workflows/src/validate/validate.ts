@@ -61,7 +61,11 @@ export function validatePlan(
   kinds = useKinds(deps),
 ): Validation {
   const locate = originLocator(parsed)
-  const files = resolvePromptFiles(plan, 'origins' in parsed ? (parsed.origins as Parameters<typeof resolvePromptFiles>[1]) : undefined, deps)
+  const files = resolvePromptFiles(
+    plan,
+    'origins' in parsed ? (parsed.origins as Parameters<typeof resolvePromptFiles>[1]) : undefined,
+    deps,
+  )
   if (files.errors.length > 0) return { errors: files.errors.map(locate), warnings: [] }
   const { workflow } = files
   const unknown = kindErrors(workflow, deps, kinds.errors())

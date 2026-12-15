@@ -6,9 +6,7 @@
       "description": "Implement, review, check, approve and merge one card.",
       "select": {
         "filter": {
-          "status": [
-            "Ready"
-          ]
+          "status": ["Ready"]
         }
       },
       "aliases": {
@@ -75,9 +73,7 @@
           },
           "when": {
             "output": "review-rounds.status",
-            "is": [
-              "exhausted"
-            ]
+            "is": ["exhausted"]
           },
           "escalate": {
             "failed": "stop",
@@ -93,14 +89,8 @@
             "step": "review-rounds"
           },
           "with": {
-            "gates": [
-              "target:pr"
-            ],
-            "checks": [
-              "ci-green",
-              "head-unchanged",
-              "base-current"
-            ]
+            "gates": ["target:pr"],
+            "checks": ["ci-green", "head-unchanged", "base-current"]
           },
           "id": "gate"
         },
@@ -109,9 +99,7 @@
           "skill": "pair-capability-align-pr",
           "when": {
             "output": "gate.result",
-            "is": [
-              "update-required"
-            ]
+            "is": ["update-required"]
           },
           "return": {
             "step": "review-rounds",
@@ -369,17 +357,13 @@
             "needs-decision": "stop"
           },
           "alias": "build",
-          "gates": [
-            "target:increment"
-          ],
+          "gates": ["target:increment"],
           "id": "fix"
         },
         {
           "kind": "gate",
           "with": {
-            "gates": [
-              "seal-check"
-            ]
+            "gates": ["seal-check"]
           },
           "id": "seal"
         }
@@ -439,9 +423,7 @@
       "description": "Refine a card, then deliver it.",
       "select": {
         "filter": {
-          "status": [
-            "Draft"
-          ]
+          "status": ["Draft"]
         }
       },
       "aliases": {
@@ -541,9 +523,7 @@
           },
           "when": {
             "output": "delivery/review-rounds.status",
-            "is": [
-              "exhausted"
-            ]
+            "is": ["exhausted"]
           },
           "escalate": {
             "failed": "stop",
@@ -559,14 +539,8 @@
             "step": "delivery/review-rounds"
           },
           "with": {
-            "gates": [
-              "target:pr"
-            ],
-            "checks": [
-              "ci-green",
-              "head-unchanged",
-              "base-current"
-            ]
+            "gates": ["target:pr"],
+            "checks": ["ci-green", "head-unchanged", "base-current"]
           },
           "id": "delivery/gate"
         },
@@ -575,9 +549,7 @@
           "skill": "pair-capability-align-pr",
           "when": {
             "output": "delivery/gate.result",
-            "is": [
-              "update-required"
-            ]
+            "is": ["update-required"]
           },
           "return": {
             "step": "delivery/review-rounds",
@@ -661,9 +633,7 @@
             "needs-decision": "stop"
           },
           "alias": "build",
-          "gates": [
-            "target:increment"
-          ],
+          "gates": ["target:increment"],
           "id": "implement"
         },
         {
@@ -684,23 +654,17 @@
             "needs-decision": "stop"
           },
           "alias": "build",
-          "gates": [
-            "target:increment"
-          ],
+          "gates": ["target:increment"],
           "when": {
             "output": "review.verdict",
-            "is": [
-              "changes-requested"
-            ]
+            "is": ["changes-requested"]
           },
           "id": "fix"
         },
         {
           "kind": "gate",
           "with": {
-            "gates": [
-              "target:pr"
-            ]
+            "gates": ["target:pr"]
           },
           "id": "gate"
         }
@@ -761,14 +725,9 @@
       "description": "Refine a card and break it into tasks.",
       "select": {
         "filter": {
-          "status": [
-            "Draft"
-          ]
+          "status": ["Draft"]
         },
-        "order": [
-          "priority",
-          "number"
-        ]
+        "order": ["priority", "number"]
       },
       "aliases": {
         "build": {},
@@ -880,9 +839,7 @@
         {
           "kind": "gate",
           "with": {
-            "gates": [
-              "target:pr"
-            ]
+            "gates": ["target:pr"]
           },
           "id": "gate"
         }
