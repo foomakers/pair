@@ -16,7 +16,7 @@ import { isSafeText, workflowDefinition, workflowList, type Project } from './se
 import { validateWorkflow } from './workflow-diagnostics'
 import { telemetryCommand } from './telemetry-command'
 import { checkSeal } from '../seal'
-import { selectCards } from './workflow-select'
+import { selectFromFlags } from './workflow-select'
 
 const diagnostics = {
   list: { count: 0, flags: [] },
@@ -114,11 +114,12 @@ function usageOf(value: string | undefined): Usage | undefined {
 }
 
 function operate(
-  command: 'next' | 'record' | 'renew' | 'stop',
+  command: 'select' | 'next' | 'record' | 'renew' | 'stop',
   project: Project,
   [target = '', step = '']: string[],
   values: Options,
 ) {
+  if (command === 'select') return selectFromFlags(project, target, values, required)
   const run = sessionRun(project.main, target)
   const lease = required('lease', values.lease)
   if (command === 'next')
@@ -201,21 +202,6 @@ async function main([name = '', ...args]: string[]) {
   if (isDiagnostic(command))
     return inspect(command, { cwd, main: diagnosticMain(cwd), scriptDir }, target, values)
   const project = { cwd, main: sessionMain(cwd), scriptDir }
-  if (command === 'select') {
-    if (values.card !== undefined) throw new Error('--root cannot be combined with --card')
-    const parallel = values.parallel === undefined ? undefined : Number(values.parallel)
-    if (parallel !== undefined && !(Number.isInteger(parallel) && parallel > 0))
-      throw new Error('--parallel must be a positive integer')
-    return selectCards(project, {
-      workflow: target,
-      root: required('root', values.root),
-      engine: required('engine', values.engine),
-      config: values.config,
-      status: values.status,
-      parallel,
-      noResume: values['no-resume'],
-    })
-  }
   if (command === 'start')
     return openSession(project, {
       workflow: target,

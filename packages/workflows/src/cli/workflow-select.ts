@@ -50,16 +50,31 @@ function statusFlag(value: string | undefined) {
   return status === undefined ? {} : { status }
 }
 
-/** Session twin of `pair-cli run <workflow> --root`: same filter, order and blocked-by graph. */
-export async function selectCards(project: Project, input: SelectInput) {
-  const definition = workflowDefinition(project, input.workflow, input.engine)
-  const { workflow } = definition
-  const scripts = workflowScripts(project)
-  const operate = (action: string, data: unknown) =>
-    runWorkflowOperation(runHostProcess, () => scripts, project.main, { action, card: '', data })
-  const { cards: rows } = (await operate('workflow-cards', { root: input.root })) as {
-    cards: Row[]
-  }
+const exclusion = (
+  row: Row,
+  run: 'new' | 'done' | 'unfinished',
+  input: SelectInput,
+  accepted: boolean,
+) => {
+  if (row.error !== undefined || row.title === undefined) return row.error ?? 'card unreadable'
+  if (row.closed) return 'card closed'
+  if (run === 'done') return 'workflow already complete'
+  // #830: an unfinished run resumes whatever the card's status
+  if (run === 'unfinished') return input.noResume ? 'unfinished run (--no-resume)' : undefined
+  return accepted ? undefined : 'selection filter'
+}
+
+/** ADR-043: unfinished runs first, Review before In Progress, Ready, Draft. */
+const resumeFirst = <T extends { resume: boolean; status?: CardState }>(ordered: T[]) => {
+  const rank = (card: T) => (card.status === undefined ? -1 : CARD_STATES.indexOf(card.status))
+  return [
+    ...ordered.filter(card => card.resume).sort((a, b) => rank(b) - rank(a)),
+    ...ordered.filter(card => !card.resume),
+  ]
+}
+
+function pick(project: Project, input: SelectInput, rows: Row[]) {
+  const { workflow } = workflowDefinition(project, input.workflow, input.engine)
   const configuration = workflowConfiguration(project, {
     workflow: workflow.name,
     engine: input.engine,
@@ -73,33 +88,18 @@ export async function selectCards(project: Project, input: SelectInput) {
   )
   const authority = controlStateScript(project)
   const excluded: { id: string; reason: string }[] = []
-  const runOf = (id: string) => sessionRun(project.main, `${workflow.name}-${id}`)
   const state = (id: string) => {
-    const run = runOf(id)
+    const run = sessionRun(project.main, `${workflow.name}-${id}`)
     if (!run.files.existsSync(join(run.dir, STATE_FILE))) return 'new'
     return completedRun({ files: run.files, dir: run.dir }, { card: id, workflow: workflow.name })
       ? 'done'
       : 'unfinished'
   }
   const kept = rows.flatMap(row => {
-    if (row.error !== undefined || row.title === undefined) {
-      excluded.push({ id: row.id, reason: row.error ?? 'card unreadable' })
-      return []
-    }
     const run = state(row.id)
     const status = sessionCardStatus(authority, project.main, row as never) as CardState | null
     const facts: CardFacts = { ...row, ...(status && { status }) }
-    const reason = row.closed
-      ? 'card closed'
-      : run === 'done'
-        ? 'workflow already complete'
-        : run === 'unfinished'
-          ? input.noResume
-            ? 'unfinished run (--no-resume)'
-            : undefined // #830: an unfinished run resumes whatever the card's status
-          : selection.accepts(facts)
-            ? undefined
-            : 'selection filter'
+    const reason = exclusion(row, run, input, selection.accepts(facts))
     if (reason !== undefined) {
       excluded.push({ id: row.id, reason })
       return []
@@ -108,48 +108,47 @@ export async function selectCards(project: Project, input: SelectInput) {
     return [
       {
         id: row.id,
-        title: row.title,
+        title: row.title ?? '',
         ...(status && { status }),
         ...(priority !== undefined && { priority }),
         resume: run === 'unfinished',
       },
     ]
   })
-  const ordered = orderCards(kept, selection.order)
-  const rank = (card: { status?: CardState }) =>
-    card.status === undefined ? -1 : CARD_STATES.indexOf(card.status)
-  // ADR-043: unfinished runs first, Review before In Progress, Ready, Draft.
-  const resumeFirst = [
-    ...ordered.filter(card => card.resume).sort((a, b) => rank(b) - rank(a)),
-    ...ordered.filter(card => !card.resume),
-  ]
-  const deps = resumeFirst.length
+  return { name: workflow.name, excluded, cards: resumeFirst(orderCards(kept, selection.order)) }
+}
+
+/** Session twin of `pair-cli run <workflow> --root`: same filter, order and blocked-by graph. */
+export async function selectCards(project: Project, input: SelectInput) {
+  const scripts = workflowScripts(project)
+  const operate = (action: string, data: unknown) =>
+    runWorkflowOperation(runHostProcess, () => scripts, project.main, { action, card: '', data })
+  const { cards: rows } = (await operate('workflow-cards', { root: input.root })) as {
+    cards: Row[]
+  }
+  const { name, excluded, cards } = pick(project, input, rows)
+  const deps = cards.length
     ? ((await operate('workflow-dependencies', {
-        cards: resumeFirst.map(card => card.id).join(','),
-      })) as {
-        id: string
-        prerequisites: string[]
-        error?: string
-      }[])
+        cards: cards.map(card => card.id).join(','),
+      })) as { id: string; prerequisites: string[]; error?: string }[])
     : []
   const facts = new Map(deps.map(row => [row.id, row]))
-  const withDeps = resumeFirst.map(card => ({
+  const withDeps = cards.map(card => ({
     ...card,
     prerequisites: facts.get(card.id)?.prerequisites ?? [],
   }))
   const graph = dependencyGraph(withDeps)
   const selected = new Set(withDeps.map(card => card.id))
-  const parallel = input.parallel ?? 1
   return {
-    workflow: workflow.name,
+    workflow: name,
     root: input.root,
     mode: 'in-session',
-    parallel,
+    parallel: input.parallel ?? 1,
     cards: withDeps.map(card => ({
       id: card.id,
       title: card.title,
       ...(card.status && { status: card.status }),
-      runId: `${workflow.name}-${card.id}`,
+      runId: `${name}-${card.id}`,
       resume: card.resume,
       blockedBy: blockedBy(card, selected, () => false),
       outside: graph.get(card.id)?.outside ?? [],
@@ -158,4 +157,29 @@ export async function selectCards(project: Project, input: SelectInput) {
     excluded,
     ...(withDeps.length === 0 && { message: 'none selected' }),
   }
+}
+
+/** Flag validation for the `select` command. */
+export function selectFromFlags(
+  project: Project,
+  workflow: string,
+  values: Partial<Record<'card' | 'root' | 'engine' | 'config' | 'status' | 'parallel', string>> & {
+    'no-resume'?: boolean
+  },
+  required: (name: string, value: string | undefined) => string,
+) {
+  if (values['card'] !== undefined) throw new Error('--root cannot be combined with --card')
+  const parallel = values['parallel'] === undefined ? undefined : Number(values['parallel'])
+  if (parallel !== undefined && !(Number.isInteger(parallel) && parallel > 0))
+    throw new Error('--parallel must be a positive integer')
+  const text = (key: keyof typeof values) => values[key] as string | undefined
+  return selectCards(project, {
+    workflow,
+    root: required('root', text('root')),
+    engine: required('engine', text('engine')),
+    config: text('config'),
+    status: text('status'),
+    parallel,
+    noResume: values['no-resume'] === true,
+  })
 }

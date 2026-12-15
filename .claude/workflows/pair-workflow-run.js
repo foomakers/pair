@@ -22,12 +22,19 @@ function parseArgs(raw) {
   const cards = a.cards ?? (a.card === undefined ? undefined : [a.card])
   if (!Array.isArray(cards) || cards.length === 0 || !cards.every(isCard))
     throw new Error('args.cards must be a non-empty list of ids matching ^[0-9]+$')
-  if (a.config !== undefined && !isToken(a.config)) throw new Error('args.config is not a safe name')
+  if (a.config !== undefined && !isToken(a.config))
+    throw new Error('args.config is not a safe name')
   if (a.parallel !== undefined && !(Number.isInteger(a.parallel) && a.parallel >= 1))
     throw new Error('args.parallel must be an integer >= 1')
   if (a.policyText !== undefined && typeof a.policyText !== 'string')
     throw new Error('args.policyText must be a string')
-  return { workflow: a.workflow, cards: [...new Set(cards)], config: a.config, parallel: a.parallel, policyText: a.policyText }
+  return {
+    workflow: a.workflow,
+    cards: [...new Set(cards)],
+    config: a.config,
+    parallel: a.parallel,
+    policyText: a.policyText,
+  }
 }
 
 // ponytail: global ceiling only — the per-tier override lines of `## Max Parallelism` are pair-cli's.
@@ -83,7 +90,13 @@ function relayPrompt(command, stdin) {
 async function relay(label, cmd, stdin) {
   const prompt = relayPrompt(`${SCRIPT} ${cmd}`, stdin)
   for (let attempt = 0; attempt < 2; attempt++) {
-    const reply = await agent(prompt, { label, model: 'haiku', effort: 'low', schema: RELAY_SCHEMA, phase: 'Run' }).catch(() => null)
+    const reply = await agent(prompt, {
+      label,
+      model: 'haiku',
+      effort: 'low',
+      schema: RELAY_SCHEMA,
+      phase: 'Run',
+    }).catch(() => null)
     if (!reply || typeof reply.exit !== 'number' || typeof reply.stdout !== 'string') continue
     if (reply.exit !== 0) return { error: String(reply.stderr || reply.stdout).trim() }
     try {
@@ -138,13 +151,25 @@ async function runCard(card) {
     if (!nx) return stopWith('failed', 'relay-failed', runId)
     if (nx.error) return end('failed', nx.error)
     const { run, ready = [], approval } = nx.json
-    if (approval) return end('parked', `needs-human: approval pending — resume in a session or with ${resumeCommand(card, runId)}`)
+    if (approval)
+      return end(
+        'parked',
+        `needs-human: approval pending — resume in a session or with ${resumeCommand(card, runId)}`,
+      )
     if (run === 'done') return end('done')
     if (run === 'failed' || run === 'parked') return end(run, why(nx.json, run))
     const human = ready.find(s => s.interactive === true)
-    if (human) return end('parked', `needs-human: ${human.id} is interactive — resume in a session or with ${resumeCommand(card, runId)}`)
+    if (human)
+      return end(
+        'parked',
+        `needs-human: ${human.id} is interactive — resume in a session or with ${resumeCommand(card, runId)}`,
+      )
     const other = ready.find(s => (s.settings?.engine ?? ENGINE) !== ENGINE)
-    if (other) return end('parked', `engine ${other.settings.engine} needed by ${other.id}: run ${resumeCommand(card, runId)}`)
+    if (other)
+      return end(
+        'parked',
+        `engine ${other.settings.engine} needed by ${other.id}: run ${resumeCommand(card, runId)}`,
+      )
 
     const results = await parallel(
       ready.map(step => async () => {
@@ -159,7 +184,11 @@ async function runCard(card) {
           log(`${tag} ${note}`)
         }
         const final = await agent(step.message, opts).catch(() => null)
-        return { step, final: typeof final === 'string' ? final : final == null ? '' : JSON.stringify(final), usable }
+        return {
+          step,
+          final: typeof final === 'string' ? final : final == null ? '' : JSON.stringify(final),
+          usable,
+        }
       }),
     )
     for (const r of results) {
@@ -167,16 +196,32 @@ async function runCard(card) {
       // Usage is never passed: the script estimates it when telemetry is on and no count is reported.
       const flags = `--attempt ${step.attempt}${usable && step.settings?.model ? ` --model ${step.settings.model}` : ''}`
       if (!isToken(step.id)) return end('failed', 'relay-failed: unsafe step id')
-      const rec = await relay(`${tag} record ${step.id}`, `record ${runId} ${step.id} --lease ${lease} ${flags} --result -`, final)
-      if (!rec) return stopWith('failed', `relay-failed: ${step.id} stays running; the next host re-runs it`, runId)
+      const rec = await relay(
+        `${tag} record ${step.id}`,
+        `record ${runId} ${step.id} --lease ${lease} ${flags} --result -`,
+        final,
+      )
+      if (!rec)
+        return stopWith(
+          'failed',
+          `relay-failed: ${step.id} stays running; the next host re-runs it`,
+          runId,
+        )
       if (rec.error) return end('failed', rec.error)
     }
   }
 }
 
-log(`pair-workflow-run: ${PARSED.workflow} on ${PARSED.cards.map(c => `#${c}`).join(' ')} (parallel ${CAP})`)
-const cardResults = await pool(PARSED.cards.map(card => () => runCard(card)), CAP)
-const summary = cardResults.map((r, i) => r ?? { card: PARSED.cards[i], state: 'failed', reason: 'wrapper-error' })
+log(
+  `pair-workflow-run: ${PARSED.workflow} on ${PARSED.cards.map(c => `#${c}`).join(' ')} (parallel ${CAP})`,
+)
+const cardResults = await pool(
+  PARSED.cards.map(card => () => runCard(card)),
+  CAP,
+)
+const summary = cardResults.map(
+  (r, i) => r ?? { card: PARSED.cards[i], state: 'failed', reason: 'wrapper-error' },
+)
 return {
   workflow: PARSED.workflow,
   cards: summary.map(r => ({ ...r, ...(r.notes?.length ? {} : { notes: undefined }) })),
