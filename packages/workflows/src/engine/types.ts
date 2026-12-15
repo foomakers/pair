@@ -10,6 +10,7 @@ import {
   type Workflow,
 } from '../grammar'
 import { type StepResult, type StepStatus } from '../kinds'
+import type { JsonSchema } from '../schema'
 import { type CardFacts, type Filter } from '../select'
 import type { WatchEvent } from './watch'
 
@@ -215,6 +216,8 @@ export interface StepLaunch {
   /** Validation the host runs after the step ends `ok`. */
   readonly gates?: readonly string[]
   readonly inputs: Readonly<Record<string, unknown>>
+  /** What the step declares in `inputs` and `outputs`, on top of its kind's contract. */
+  readonly contract?: { readonly inputs?: JsonSchema; readonly outputs?: JsonSchema }
   readonly timeoutMinutes?: number
   readonly retries?: number
   readonly riskFloor?: string

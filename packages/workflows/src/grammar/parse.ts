@@ -1,5 +1,5 @@
 import { isAlias, isMap, isNode, isScalar, isSeq, LineCounter, parseDocument, visit } from 'yaml'
-import { violations, type Path } from '../schema'
+import { subsetViolations, violations, type JsonSchema, type Path } from '../schema'
 import {
   paramDeclarationErrors,
   resolveParams,
@@ -93,8 +93,10 @@ function syntaxErrors(
   return errors
 }
 
-type RawStep = Omit<Step, 'id' | 'steps' | 'prompt'> & {
+type RawStep = Omit<Step, 'id' | 'steps' | 'prompt' | 'inputs' | 'outputs'> & {
   prompt?: string | { text?: string; file?: string; at?: PromptPosition }
+  inputs?: Record<string, unknown>
+  outputs?: Record<string, unknown>
   steps?: Record<string, RawStep>
 }
 
@@ -107,15 +109,94 @@ const normalizePrompt = (raw: NonNullable<RawStep['prompt']>): Prompt =>
         at: raw.at ?? 'after',
       }
 
-const parseStep = ([id, raw]: [string, RawStep]): Step => {
-  const { steps, prompt, ...rest } = raw
-  return {
-    ...rest,
-    id,
-    ...(prompt !== undefined && { prompt: normalizePrompt(prompt) }),
-    ...(steps !== undefined && { steps: Object.entries(steps).map(parseStep) }),
+const PRIMITIVES = ['string', 'integer', 'boolean']
+
+const isPlain = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** A field, `type`, `[a, b]` or a schema of its own, as its schema; a list is an `enum`, checked with the rest. */
+const shorthand = (value: unknown): JsonSchema | { problem: string; fix: string } =>
+  Array.isArray(value)
+    ? { enum: value }
+    : isPlain(value)
+      ? (value as JsonSchema)
+      : typeof value === 'string' && PRIMITIVES.includes(value)
+        ? ({ type: value } as JsonSchema)
+        : {
+            problem: `${JSON.stringify(value)} is not a type`,
+            fix: `write one of ${PRIMITIVES.join(', ')}, a list of allowed values or a schema`,
+          }
+
+/**
+ * What a step declares under `inputs` or `outputs` — shorthand fields (`name: type`, `name: [a, b]`,
+ * all required) or a JSON Schema object — as the one JSON Schema object the package validates with.
+ */
+export function normalizeDeclared(
+  raw: Record<string, unknown>,
+  source: Pick<Workflow, 'file' | 'lines'>,
+  path: Path,
+): { readonly schema?: JsonSchema; readonly errors: readonly WorkflowError[] } {
+  const at = (found: { path: Path; problem: string; fix: string }, skip = 0) =>
+    errorAt(source, [...path, ...found.path.slice(skip)], found)
+  if (isPlain(raw['properties']) || raw['type'] === 'object') {
+    const required = Array.isArray(raw['required']) ? raw['required'] : []
+    const errors = [
+      ...subsetViolations(raw).map(found => at(found)),
+      ...required
+        .filter((name, index) => required.indexOf(name) !== index)
+        .map(name =>
+          at({
+            path: ['required'],
+            problem: `duplicate name '${String(name)}'`,
+            fix: 'list each name once',
+          }),
+        ),
+      ...(raw['type'] === undefined || raw['type'] === 'object'
+        ? []
+        : [
+            at({
+              path: ['type'],
+              problem: 'a declaration is an object schema',
+              fix: 'write type: object',
+            }),
+          ]),
+    ]
+    return errors.length > 0
+      ? { errors }
+      : { schema: { ...raw, type: 'object' } as JsonSchema, errors }
   }
+  const fields = Object.entries(raw).map(([name, value]) => [name, shorthand(value)] as const)
+  const bad = fields.flatMap(([name, one]) =>
+    'problem' in one ? [at({ path: [name], problem: one.problem, fix: one.fix })] : [],
+  )
+  const schema: JsonSchema = {
+    type: 'object',
+    properties: Object.fromEntries(fields) as Record<string, JsonSchema>,
+    required: fields.map(([name]) => name),
+  }
+  const errors = [
+    ...bad,
+    ...(bad.length > 0 ? [] : subsetViolations(schema).map(found => at(found, 1))),
+  ]
+  return errors.length > 0 ? { errors } : { schema, errors }
 }
+
+const parseStep =
+  (source: Pick<Workflow, 'file' | 'lines'>, parent: Path) =>
+  ([id, raw]: [string, RawStep]): Step => {
+    const { steps, prompt, inputs, outputs, ...rest } = raw
+    const path = [...parent, 'steps', id]
+    const declared = (key: 'inputs' | 'outputs', value: RawStep['inputs']) =>
+      value === undefined ? {} : { [key]: normalizeDeclared(value, source, [...path, key]).schema }
+    return {
+      ...rest,
+      id,
+      ...(prompt !== undefined && { prompt: normalizePrompt(prompt) }),
+      ...declared('inputs', inputs),
+      ...declared('outputs', outputs),
+      ...(steps !== undefined && { steps: Object.entries(steps).map(parseStep(source, path)) }),
+    }
+  }
 
 /** A YAML source read under the package's strict rules: its value and the line of every key, or the syntax errors. */
 export type StrictSource =
@@ -322,9 +403,15 @@ export function parseWorkflow(
   const longPrompts = stepsWithPaths.flatMap(([path, step]) =>
     promptShapeErrors({ file, lines }, path, step.prompt, expanded),
   )
-  const steps = Object.entries(value.steps).map(parseStep)
+  const steps = Object.entries(value.steps).map(parseStep({ file, lines }, []))
   const watch = watchConcurrencyErrors(value.supervisor?.mode, steps, { file, lines })
-  const late = [...undeclared, ...longPrompts, ...watch]
+  const declared = stepsWithPaths.flatMap(([path, step]) =>
+    (['inputs', 'outputs'] as const).flatMap(key => {
+      const raw = step[key]
+      return raw === undefined ? [] : normalizeDeclared(raw, { file, lines }, [...path, key]).errors
+    }),
+  )
+  const late = [...undeclared, ...longPrompts, ...declared, ...watch]
   if (late.length > 0) return { errors: late }
 
   return { workflow: { ...value, steps, file, lines }, errors: [] }

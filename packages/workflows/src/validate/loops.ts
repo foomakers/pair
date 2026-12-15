@@ -103,6 +103,8 @@ export function loopOwnErrors(
     'gates',
     'on-resume',
     'return',
+    'inputs',
+    'outputs',
     ...AGENT_ONLY,
   ] as const)
     if (step[key] !== undefined)

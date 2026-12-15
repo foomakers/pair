@@ -18,7 +18,7 @@ import {
   isCreditExhausted,
   type Diagnosis,
 } from '../diagnosis'
-import { kindByName, kindOf, settle, type StepResult } from '../kinds'
+import { kindByName, settle, stepKind, type StepResult } from '../kinds'
 import { recordLocked, serialized } from './lock'
 import type { AgentReply, Confirmation, RecordResult, WorkflowHost } from './types'
 
@@ -227,7 +227,7 @@ export async function recordResult(
   if (
     step.confirmState !== undefined &&
     host.confirmState &&
-    settle(kindOf(step.kind), result).status === 'ok'
+    settle(stepKind(step.kind, step.contract), result).status === 'ok'
   ) {
     await serialized(run, () => stageSuccess(run, step.id, result, identity))
     try {

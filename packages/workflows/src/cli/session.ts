@@ -42,7 +42,7 @@ import {
   type StepEvent,
   type WorkflowHost,
 } from '../host'
-import { skillForStep, kindByName, kindOf } from '../kinds'
+import { skillForStep, kindByName, kindOf, stepKind } from '../kinds'
 import { effectiveSelection, type CardFacts } from '../select'
 import { reopenRun, type Usage } from '../telemetry'
 import { prepareReplayHead } from '../worktree'
@@ -445,7 +445,7 @@ function sessionLaunch(
 }
 
 const sessionMessage = (launch: StepLaunch, engine: string, worktree: string | undefined) =>
-  buildMessage(launch, kindOf(launch.kind), {
+  buildMessage(launch, stepKind(launch.kind, launch.contract), {
     style: engine === 'claude' ? 'slash' : 'instruction',
     isSafeText,
     worktree,

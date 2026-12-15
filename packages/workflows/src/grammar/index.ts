@@ -305,6 +305,16 @@ export const stepSchema: JsonSchema = {
       description:
         'Runs the step only when the card matches (`has`, `lacks`, `status`, `assignee`; AND between keys, any-of inside a list), or when `output` of an earlier step is one of `is`. Else the step is `skipped`.',
     },
+    inputs: {
+      type: 'object',
+      description:
+        'Data the step reads: `<step>.<field>[.<nested>]` or a launch argument, each with a type (`string`, `integer`, `boolean`) or a list of allowed values; or a JSON Schema object. Fields listed in the shorthand are required.',
+    },
+    outputs: {
+      type: 'object',
+      description:
+        "Fields the step returns besides its kind's, in the same forms as `inputs`. A name equal to a kind field or to `status`, `summary`, `reason`, `handoff` is refused.",
+    },
     uses: {
       type: 'string',
       description: 'An included workflow whose steps replace this entry.',
@@ -549,6 +559,10 @@ export interface Step {
   readonly 'each-group'?: string
   readonly context?: ContextMode
   readonly prompt?: Prompt
+  /** The data the step reads, as a JSON Schema object: keys are `<step>.<field>[.<nested>]` or launch arguments. */
+  readonly inputs?: JsonSchema
+  /** The fields the step returns besides its kind's, as a JSON Schema object. */
+  readonly outputs?: JsonSchema
   /** An included workflow. */
   readonly uses?: string
   readonly with?: Readonly<Record<string, unknown>>

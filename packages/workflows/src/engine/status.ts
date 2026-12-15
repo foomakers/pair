@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { readResult } from '../dispatch'
 import { addressedSteps, cardStateOf, type Step, type Workflow } from '../grammar'
-import { kindOf, type StepResult } from '../kinds'
+import { stepKind, type StepResult } from '../kinds'
 import { finalState, haltFor, processPause, retryContinuedFailure, stepSettled } from './settle'
 import { frozenWorkflow, readState, requireState, resultDir } from './store'
 import type { RunDirectory, RunStateFile, StepRecord } from './types'
@@ -73,7 +73,7 @@ export function pendingTransitionResult(
   if (cardStateOf(step)?.state !== 'Ready' || !legacyReadyFailure(saved)) return undefined
   const log = join(resultDir(run, step.id, undefined), 'output.log')
   if (!run.files.existsSync(log)) return undefined
-  const result = readResult(run.files.readFileSync(log), kindOf(step.kind))
+  const result = readResult(run.files.readFileSync(log), stepKind(step.kind, step))
   return result.status === 'ok' ? result : undefined
 }
 

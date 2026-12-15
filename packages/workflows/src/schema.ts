@@ -22,6 +22,25 @@ export interface JsonSchema {
 
 export type Path = readonly (string | number)[]
 
+/** The keywords and types of the subset: what a workflow may declare for the data of a step. */
+export const SCHEMA_KEYWORDS = [
+  'type',
+  'description',
+  'const',
+  'enum',
+  'anyOf',
+  'pattern',
+  'required',
+  'properties',
+  'additionalProperties',
+  'propertyNames',
+  'minProperties',
+  'minimum',
+  'maximum',
+  'items',
+] as const
+export const SCHEMA_TYPES = ['object', 'array', 'string', 'integer', 'boolean'] as const
+
 /** One way `value` departs from a schema: where, what was found against what was expected, and the remedy. */
 export interface Violation {
   readonly path: Path
@@ -160,6 +179,99 @@ export function violations(schema: JsonSchema, value: unknown, path: Path = []):
   if (typeof value === 'object' && value !== null)
     return objectViolations(schema, value as Record<string, unknown>, path)
   return []
+}
+
+const isMap = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** The type a schema declares: `type`, else the one of its `enum` values. */
+export const declaredType = (schema: JsonSchema): string | undefined =>
+  schema.type ?? (schema.enum?.[0] === undefined ? undefined : typeOf(schema.enum[0]))
+
+const SCALARS = ['string', 'integer', 'boolean']
+
+/** The keyword, type and `enum` violations of one schema, nested schemas apart. */
+function ownSubsetViolations(schema: Record<string, unknown>, path: Path): Violation[] {
+  const at = (key: string) => [...path, key]
+  const keywords = Object.keys(schema)
+    .filter(key => !(SCHEMA_KEYWORDS as readonly string[]).includes(key))
+    .map(key => ({
+      path: at(key),
+      problem: `keyword '${key}' is not supported`,
+      fix: `use one of ${SCHEMA_KEYWORDS.join(', ')}`,
+    }))
+  const type = schema['type']
+  const badType =
+    type !== undefined && !(SCHEMA_TYPES as readonly unknown[]).includes(type)
+      ? [
+          {
+            path: at('type'),
+            problem: `type ${show(type)} is not supported`,
+            fix: `use one of ${SCHEMA_TYPES.join(', ')}`,
+          },
+        ]
+      : []
+  const values = schema['enum']
+  const kinds = Array.isArray(values) ? new Set(values.map(typeOf)) : new Set<string>()
+  const badList =
+    Array.isArray(values) &&
+    (values.length === 0 || kinds.size > 1 || ![...kinds].every(one => SCALARS.includes(one)))
+      ? [
+          {
+            path: at('enum'),
+            problem:
+              values.length === 0 ? 'enum is empty' : 'enum mixes types or holds a non-scalar',
+            fix: 'list at least one string, integer or boolean, all of one type',
+          },
+        ]
+      : []
+  return [...keywords, ...badType, ...badList]
+}
+
+/** Every way a declared schema leaves the subset: unknown keyword or type, empty or mixed `enum`. */
+export function subsetViolations(schema: unknown, path: Path = []): Violation[] {
+  if (!isMap(schema))
+    return [{ path, problem: 'a schema must be a map', fix: 'write a JSON Schema object' }]
+  const members = isMap(schema['properties']) ? Object.entries(schema['properties']) : []
+  const alternatives = Array.isArray(schema['anyOf']) ? (schema['anyOf'] as unknown[]) : []
+  const nested: [unknown, Path][] = [
+    ...members.map(([key, one]): [unknown, Path] => [one, [...path, 'properties', key]]),
+    ...alternatives.map((one, index): [unknown, Path] => [one, [...path, 'anyOf', index]]),
+    ...(['items', 'additionalProperties'] as const)
+      .filter(key => schema[key] !== undefined && (key === 'items' || isMap(schema[key])))
+      .map((key): [unknown, Path] => [schema[key], [...path, key]]),
+  ]
+  return [
+    ...ownSubsetViolations(schema, path),
+    ...nested.flatMap(([one, at]) => subsetViolations(one, at)),
+  ]
+}
+
+/**
+ * The schema at `path` through the declared `properties` of `schema` (optional fields included), or
+ * why it cannot be reached: the one resolver of every reference to a step's data.
+ */
+export function schemaAt(
+  schema: JsonSchema,
+  path: readonly string[],
+): JsonSchema | { readonly problem: string; readonly fix: string } {
+  let current = schema
+  for (const [index, key] of path.entries()) {
+    const here = path.slice(0, index).join('.')
+    if (current.properties === undefined)
+      return {
+        problem: `'${here}' is not an object, it has no field '${key}'`,
+        fix: `stop the path at '${here}'`,
+      }
+    const next = Object.hasOwn(current.properties, key) ? current.properties[key] : undefined
+    if (next === undefined)
+      return {
+        problem: `no field '${key}'${here === '' ? '' : ` in '${here}'`}`,
+        fix: `use one of ${Object.keys(current.properties).join(', ') || '(none declared)'}`,
+      }
+    current = next
+  }
+  return current
 }
 
 /** Every string inside a JSON value, keys of maps included, each with its path: what a safety check reads. */
