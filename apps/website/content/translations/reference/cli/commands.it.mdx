@@ -959,7 +959,7 @@ Opzioni disponibili per tutti i comandi:
 
 <Callout type="warn">
   **`--no-kb` torna ad avere effetto e ora è incompatibile con `--url`.** Il flag salta il controllo preliminare della KB
-che `install` e `update` eseguono prima di avviare le rispettive operazioni, quindi non viene scaricato nulla e il comando prosegue con la KB già presente su disco, qualunque essa sia. Il flag era **privo di effetto** in tutte le versioni fino alla 0.5.2 inclusa. Solo il controllo preliminare lo utilizzava e una condizione di guardia nell'hook `preAction` terminava l'esecuzione dell'hook prima di raggiungere quel controllo a ogni invocazione.
+che `install` e `update` eseguono prima di avviare le rispettive operazioni, quindi non viene scaricato nulla e il comando prosegue con la KB già presente su disco, qualunque essa sia. Il flag era **privo di effetto** in tutte le versioni fino alla 0.6.0-pre.4 inclusa. Solo il controllo preliminare lo utilizzava e una condizione di guardia nell'hook `preAction` terminava l'esecuzione dell'hook prima di raggiungere quel controllo a ogni invocazione.
 
 Il ripristino del flag ha due conseguenze, entrambe visibili all'utente. `pair-cli install --no-kb` non scarica più alcuna KB e la combinazione di `--url <source>` con `--no-kb` viene ora **rifiutata** (`Cannot use --url and --no-kb together`), mentre in precedenza veniva accettata e ignorata senza alcun avviso. Specificare un'origine e rifiutarsi di scaricarne il contenuto è una contraddizione.
 

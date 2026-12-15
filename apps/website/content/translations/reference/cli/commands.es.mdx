@@ -957,7 +957,7 @@ Opciones disponibles para todos los comandos:
 
 <Callout type="warn">
   **`--no-kb` vuelve a tener efecto y ahora es incompatible con `--url`.** Esta opción omite la comprobación
-previa de la KB que realizan `install` y `update` antes de iniciar sus tareas, por lo que no se descarga nada y el comando continúa con la KB que ya esté en el disco. La opción **no tenía ningún efecto** en todas las versiones hasta la 0.5.2 inclusive. Solo se utilizaba en esa comprobación previa y, en cada invocación, una condición de control en el hook `preAction` hacía que la ejecución del hook terminara antes de llegar a la comprobación.
+previa de la KB que realizan `install` y `update` antes de iniciar sus tareas, por lo que no se descarga nada y el comando continúa con la KB que ya esté en el disco. La opción **no tenía ningún efecto** en todas las versiones hasta la 0.6.0-pre.4 inclusive. Solo se utilizaba en esa comprobación previa y, en cada invocación, una condición de control en el hook `preAction` hacía que la ejecución del hook terminara antes de llegar a la comprobación.
 
 La reactivación de esta opción tiene dos consecuencias visibles para el usuario. `pair-cli install --no-kb` ya no descarga una KB y ahora **se rechaza** la combinación de `--url <source>` con `--no-kb` (`Cannot use --url and --no-kb together`), que antes se aceptaba y se ignoraba sin aviso. Es contradictorio especificar una fuente y rechazar la descarga de su contenido.
 

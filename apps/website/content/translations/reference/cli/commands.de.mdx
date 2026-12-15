@@ -1006,7 +1006,7 @@ Optionen, die für alle Befehle verfügbar sind:
 
 <Callout type="warn">
   **`--no-kb` ist wieder wirksam und steht jetzt in Konflikt mit `--url`.** Das Flag überspringt die KB-Vorabprüfung,
-die `install` und `update` vor ihrer eigentlichen Arbeit durchführen. Dadurch wird nichts abgerufen und der Befehl verwendet die bereits auf dem Datenträger vorhandene KB. In allen Versionen bis einschließlich 0.5.2 war das Flag **wirkungslos**. Nur die Vorabprüfung wertete es aus, und eine Schutzbedingung im `preAction`-Hook beendete bei jedem Aufruf die Ausführung des Hooks vor dieser Prüfung.
+die `install` und `update` vor ihrer eigentlichen Arbeit durchführen. Dadurch wird nichts abgerufen und der Befehl verwendet die bereits auf dem Datenträger vorhandene KB. In allen Versionen bis einschließlich 0.6.0-pre.4 war das Flag **wirkungslos**. Nur die Vorabprüfung wertete es aus, und eine Schutzbedingung im `preAction`-Hook beendete bei jedem Aufruf die Ausführung des Hooks vor dieser Prüfung.
 
 Die Reaktivierung hat zwei für Benutzer sichtbare Auswirkungen. `pair-cli install --no-kb` lädt keine KB mehr herunter, und die Kombination aus `--url <source>` und `--no-kb` wird jetzt **abgelehnt** (`Cannot use --url and --no-kb together`). Zuvor wurde diese Kombination akzeptiert und stillschweigend ignoriert. Es ist widersprüchlich, eine Quelle anzugeben und gleichzeitig deren Abruf zu untersagen.
 

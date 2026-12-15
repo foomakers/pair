@@ -35,7 +35,7 @@ export interface CliOptions {
 
 Le contrôle préalable de la KB (`bootstrapEnvironment`), qui s’exécute avant `install` et
 `update`, lit `kb`. La valeur `false` désactive la récupération préalable, et la combinaison de `false` et d’une `url` est rejetée par
-`validateCliOptions`. Ces deux mécanismes étaient inopérants jusqu’à la version 0.5.2 incluse. Le contrôle préalable était inaccessible, si bien que
+`validateCliOptions`. Ces deux mécanismes étaient inopérants jusqu’à la version 0.6.0-pre.4 incluse. Le contrôle préalable était inaccessible, si bien que
 `pair-cli install --no-kb` installait tout de même une KB et que le conflit n’était jamais détecté. Consultez la
 [note sur `--no-kb` dans la référence de la CLI](/docs/reference/cli/commands).
 
