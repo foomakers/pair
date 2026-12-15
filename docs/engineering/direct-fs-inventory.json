@@ -2493,6 +2493,23 @@
       "testCategory": "real-filesystem"
     },
     {
+      "path": "packages/workflows/src/cli/workflow-select.test.ts",
+      "hash": "",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/workflows/src/cli/workflow-select.test.ts",
+      "observedOperations": ["mkdtempSync", "rmSync"],
+      "reason": "Test creates a real temp dir so run-state persistence is exercised on disk.",
+      "decision": "Exact-path exception.",
+      "testCategory": "real lock integration"
+    },
+    {
       "path": "packages/workflows/src/cli/workflow.ts",
       "hash": "d2000a288184aba672686d81e868a5501c40e92f9fc2efb16fc92b8a75087501",
       "dependencies": [
