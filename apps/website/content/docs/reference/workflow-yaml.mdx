@@ -23,7 +23,7 @@ Save as `release-checks.yaml` and declare the `release` target in your [gate reg
 
 ## File keys
 
-The parser uses YAML 1.2. It rejects duplicate keys, anchors, YAML aliases, tags and unknown keys. The workflow's `aliases` mapping is a Pair feature.
+The parser uses YAML 1.2. It rejects duplicate keys, anchors, YAML aliases, tags and unknown keys; the refusal of an anchor, alias or tag reads `unsupported construct`. The parser only builds the plan. Validation, scheduling, `next`, `record` and resume read the plan, and a resumed run reads its frozen `workflow.yaml`, never the edited source. The workflow's `aliases` mapping is a Pair feature.
 
 | Key | Type and allowed values | Meaning |
 | --- | --- | --- |

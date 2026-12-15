@@ -1,4 +1,5 @@
-import { parseWorkflow, type WorkflowError } from '../grammar'
+import { type Workflow, type WorkflowError } from '../grammar'
+import { parseWorkflow } from '../grammar/parse'
 import { expand } from '../expand'
 import { projectKindFinder, useProjectKinds } from '../kinds'
 import { contextWarnings } from './context-warnings'
@@ -25,13 +26,18 @@ export function originLocator(parsed: object) {
   }
 }
 
+const useKinds = (deps: ValidationDeps) => {
+  const kinds = projectKindFinder(deps.projectKind ?? (() => undefined), deps.isSafeText)
+  useProjectKinds(kinds.find)
+  return kinds
+}
+
 /**
  * The one validator: form (the grammar) then coherence (skills, inputs, options, gate keys).
  * `pair run <workflow>` calls it before any launch, and `--dry-run` calls nothing else.
  */
 export function validate(text: string, file: string, deps: ValidationDeps): Validation {
-  const kinds = projectKindFinder(deps.projectKind ?? (() => undefined), deps.isSafeText)
-  useProjectKinds(kinds.find)
+  const kinds = useKinds(deps)
   const parsed = deps.resolveWorkflow
     ? expand(
         { text, file },
@@ -40,37 +46,51 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
       )
     : parseWorkflow(text, file)
   if (parsed.workflow === undefined) return { errors: parsed.errors, warnings: [] }
-  const workflow = parsed.workflow
+  return validatePlan(parsed.workflow, deps, parsed, kinds)
+}
+
+/**
+ * The semantic checks of any plan, whatever syntax built it: errors name the file and line the plan
+ * carries. `parsed` adds the include origins of an expanded source.
+ */
+export function validatePlan(
+  workflow: Workflow,
+  deps: ValidationDeps,
+  parsed: object = {},
+  kinds = useKinds(deps),
+): Validation {
   const locate = originLocator(parsed)
-  const unknown = kindErrors(parsed.workflow, deps, kinds.errors())
+  const unknown = kindErrors(workflow, deps, kinds.errors())
   const errors =
     unknown.length > 0
       ? unknown.map(locate)
       : [
-          ...coherenceErrors(parsed.workflow, deps),
-          ...resumeRouteErrors(parsed.workflow),
-          ...supervisorErrors(parsed.workflow, deps),
-          ...needsErrors(parsed.workflow),
+          ...coherenceErrors(workflow, deps),
+          ...resumeRouteErrors(workflow),
+          ...supervisorErrors(workflow, deps),
+          ...needsErrors(workflow),
         ].map(locate)
   return errors.length > 0
     ? { errors, warnings: [] }
     : {
-        workflow: parsed.workflow,
+        workflow,
         errors: [],
         ...(deps.deferSkillProbe && {
           checkSkills: (context: WorkflowSkillContext) => [
-            ...('includeClashes' in parsed
-              ? parsed.includeClashes(name => context.skillExists(name, context.engine))
+            ...('includeClashes' in parsed && typeof parsed.includeClashes === 'function'
+              ? (parsed.includeClashes as (exists: (name: string) => boolean) => WorkflowError[])(
+                  name => context.skillExists(name, context.engine),
+                )
               : []),
             ...checkWorkflowSkills(workflow, context).map(locate),
           ],
         }),
         warnings: [
-          ...warnings(parsed.workflow),
-          ...riskWarnings(parsed.workflow),
-          ...escalationWarnings(parsed.workflow, deps.canCommentOnCard),
-          ...mergeWarnings(parsed.workflow),
-          ...contextWarnings(parsed.workflow, deps.resume),
+          ...warnings(workflow),
+          ...riskWarnings(workflow),
+          ...escalationWarnings(workflow, deps.canCommentOnCard),
+          ...mergeWarnings(workflow),
+          ...contextWarnings(workflow, deps.resume),
         ].map(locate),
       }
 }
