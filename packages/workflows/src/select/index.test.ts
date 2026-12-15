@@ -1,6 +1,6 @@
 import { matches } from '.'
 import { parseConfiguration } from '../configuration'
-import { parseWorkflow } from '../grammar'
+import { parseWorkflow } from '../grammar/parse'
 import { effectiveSelection, orderCards } from './'
 
 const card = { labels: ['risk:red', 'cost:green'], status: 'Review', assignee: 'ann' }

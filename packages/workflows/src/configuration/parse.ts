@@ -1,6 +1,7 @@
 import { basename, extname } from 'node:path'
 import { stringify } from 'yaml'
-import { errorAt, nameError, parseStrict, type Lines, type WorkflowError } from '../grammar'
+import { errorAt, nameError, type Lines, type WorkflowError } from '../grammar'
+import { parseStrict } from '../grammar/parse'
 import { violations } from '../schema'
 import { configurationSchemaV1, frozenConfigurationSchema, type Configuration } from './schema'
 

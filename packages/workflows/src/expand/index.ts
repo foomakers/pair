@@ -1,11 +1,5 @@
-import {
-  errorAt,
-  parseWorkflow,
-  untilStep,
-  type Step,
-  type Workflow,
-  type WorkflowError,
-} from '../grammar'
+import { errorAt, untilStep, type Step, type Workflow, type WorkflowError } from '../grammar'
+import { parseWorkflow } from '../grammar/parse'
 import { findKind } from '../kinds'
 
 export interface WorkflowSource {

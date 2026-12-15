@@ -1,4 +1,5 @@
-import { parseWorkflow, type Workflow, type WorkflowError } from '../grammar'
+import { type Workflow, type WorkflowError } from '../grammar'
+import { parseWorkflow } from '../grammar/parse'
 import { expand } from '../expand'
 import { projectKindFinder, useProjectKinds } from '../kinds'
 import { contextWarnings } from './context-warnings'
@@ -26,21 +27,18 @@ export function originLocator(parsed: object) {
   }
 }
 
-const warningsOf = (workflow: Workflow, deps: ValidationDeps) => [
-  ...warnings(workflow),
-  ...riskWarnings(workflow),
-  ...escalationWarnings(workflow, deps.canCommentOnCard),
-  ...mergeWarnings(workflow),
-  ...contextWarnings(workflow, deps.resume),
-]
+const useKinds = (deps: ValidationDeps) => {
+  const kinds = projectKindFinder(deps.projectKind ?? (() => undefined), deps.isSafeText)
+  useProjectKinds(kinds.find)
+  return kinds
+}
 
 /**
  * The one validator: form (the grammar) then coherence (skills, inputs, options, gate keys).
  * `pair run <workflow>` calls it before any launch, and `--dry-run` calls nothing else.
  */
 export function validate(text: string, file: string, deps: ValidationDeps): Validation {
-  const kinds = projectKindFinder(deps.projectKind ?? (() => undefined), deps.isSafeText)
-  useProjectKinds(kinds.find)
+  const kinds = useKinds(deps)
   const parsed = deps.resolveWorkflow
     ? expand(
         { text, file },
@@ -49,10 +47,23 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
       )
     : parseWorkflow(text, file)
   if (parsed.workflow === undefined) return { errors: parsed.errors, warnings: [] }
+  return validatePlan(parsed.workflow, deps, parsed, kinds)
+}
+
+/**
+ * The semantic checks of any plan, whatever syntax built it: errors name the file and line the plan
+ * carries. `parsed` adds the include origins of an expanded source.
+ */
+export function validatePlan(
+  plan: Workflow,
+  deps: ValidationDeps,
+  parsed: object = {},
+  kinds = useKinds(deps),
+): Validation {
   const locate = originLocator(parsed)
   const files = resolvePromptFiles(
-    parsed.workflow,
-    'origins' in parsed ? parsed.origins : undefined,
+    plan,
+    'origins' in parsed ? (parsed.origins as Parameters<typeof resolvePromptFiles>[1]) : undefined,
     deps,
   )
   if (files.errors.length > 0) return { errors: files.errors.map(locate), warnings: [] }
@@ -74,12 +85,20 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
         errors: [],
         ...(deps.deferSkillProbe && {
           checkSkills: (context: WorkflowSkillContext) => [
-            ...('includeClashes' in parsed
-              ? parsed.includeClashes(name => context.skillExists(name, context.engine))
+            ...('includeClashes' in parsed && typeof parsed.includeClashes === 'function'
+              ? (parsed.includeClashes as (exists: (name: string) => boolean) => WorkflowError[])(
+                  name => context.skillExists(name, context.engine),
+                )
               : []),
             ...checkWorkflowSkills(workflow, context).map(locate),
           ],
         }),
-        warnings: warningsOf(workflow, deps).map(locate),
+        warnings: [
+          ...warnings(workflow),
+          ...riskWarnings(workflow),
+          ...escalationWarnings(workflow, deps.canCommentOnCard),
+          ...mergeWarnings(workflow),
+          ...contextWarnings(workflow, deps.resume),
+        ].map(locate),
       }
 }

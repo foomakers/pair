@@ -34,6 +34,8 @@ export interface RunFiles {
 export interface RunDirectory {
   readonly files: RunFiles
   readonly dir: string
+  /** A validated plan the host already holds: scheduling uses it instead of reading the frozen copy. */
+  readonly plan?: Workflow
   /** Standalone ledger directory resolved by the host. */
   readonly telemetryRoot?: string
   /** Observes explicit escalation and loop exhaustion after the engine saves the outcome. */

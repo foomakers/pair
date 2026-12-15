@@ -1,4 +1,5 @@
-import { validate, type ValidationDeps } from '.'
+import { validate, validatePlan, type ValidationDeps } from '.'
+import { type Workflow } from '../grammar'
 import { expect, it, describe } from 'vitest'
 
 const deps: ValidationDeps = {
@@ -576,5 +577,43 @@ describe('include-origin', () => {
     )
     expect(result.errors).toHaveLength(1)
     expect(result.errors[0]).toMatchObject({ file: 'shared.yaml', line: 6 })
+  })
+})
+
+describe('validating a plan', () => {
+  it('rejects an unknown step reference naming the location the plan carries (AC2)', () => {
+    const plan: Workflow = {
+      version: 1,
+      name: 'quick',
+      file: 'quick.yaml',
+      lines: { '["steps","review","needs"]': 7 },
+      steps: [
+        { id: 'implement', kind: 'implement' },
+        { id: 'review', kind: 'review', needs: ['ghost'] },
+      ],
+    }
+    const { workflow, errors } = validatePlan(plan, deps)
+    expect(workflow).toBeUndefined()
+    expect(errors.filter(error => error.key === 'steps.review.needs')).toEqual([
+      {
+        file: 'quick.yaml',
+        line: 7,
+        key: 'steps.review.needs',
+        problem: "'ghost' is not a step before this one",
+        fix: 'name only earlier steps in needs',
+      },
+    ])
+  })
+
+  it('refuses a construct the plan cannot express as unsupported (AC3)', () => {
+    const { workflow, errors } = validate(
+      'version: 1\nname: quick\nsteps:\n  implement: &a\n    kind: implement\n',
+      'quick.yaml',
+      deps,
+    )
+    expect(workflow).toBeUndefined()
+    expect(errors.map(error => error.problem)).toEqual([
+      'unsupported construct: anchor &a is not allowed',
+    ])
   })
 })

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
-import { firstWordBeyond, parseWorkflow, type KindName, type Step, type Workflow } from '../grammar'
+import { firstWordBeyond, type KindName, type Step, type Workflow } from '../grammar'
+import { parsePlan } from './plan-source'
 import { MAX_HANDOFF_WORDS, type StepResult } from '../kinds'
 import { migrateTelemetryStatuses } from '../telemetry/legacy-status'
 import { historicalInstance, isLegacyLedgerName } from '../telemetry/history-format'
@@ -177,14 +178,14 @@ export async function escalationCommentTarget(
   return { card, marker: `<!-- pair:workflow-escalation ${key} -->` }
 }
 
-/** The frozen copy, parsed. It was valid when `start` froze it. */
+/** The run's plan: the one the host holds, else the frozen copy, parsed. It was valid when `start` froze it. */
 export function frozenWorkflow(run: RunDirectory): Workflow {
+  if (run.plan !== undefined) return run.plan
   const path = join(run.dir, FROZEN_WORKFLOW)
   const text = run.files.readFileSync(path)
-  const { workflow, errors } = parseWorkflow(
+  const { workflow, errors } = parsePlan(
     text,
     join(run.dir, `${requireState(run).workflow.name}.yaml`),
-    true,
   )
   if (workflow === undefined)
     throw new Error(`run-state-unreadable: ${path}: ${errors[0]?.problem ?? 'invalid'}`)

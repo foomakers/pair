@@ -82,6 +82,13 @@ export async function copyFanoutFiles(parent: RunDirectory, child: RunDirectory,
     )
 }
 
+/** The child shares the parent's files and plan. */
+const childRun = (parent: RunDirectory, name: string): RunDirectory => ({
+  files: parent.files,
+  dir: join(dirname(parent.dir), name),
+  ...(parent.plan !== undefined && { plan: parent.plan }),
+})
+
 /** Open a durable child run for one card and one fan-out step. */
 export async function openFanoutRun(
   parent: RunDirectory,
@@ -92,7 +99,7 @@ export async function openFanoutRun(
     throw new Error(`card-invalid: ${card}`)
   const state = requireState(parent)
   const workflow = frozenWorkflow(parent)
-  const child = { files: parent.files, dir: join(dirname(parent.dir), `${workflow.name}-${card}`) }
+  const child = childRun(parent, `${workflow.name}-${card}`)
   const text = parent.files.readFileSync(join(parent.dir, FROZEN_WORKFLOW))
   if (parent.files.existsSync(join(child.dir, STATE_FILE))) {
     const saved = requireState(child)
