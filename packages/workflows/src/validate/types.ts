@@ -24,6 +24,10 @@ export interface ValidationDeps {
   readonly projectKindNames?: readonly string[]
   /** The inputs the launch provides (`card`). */
   readonly launchInputs: readonly string[]
+  /** The project root: files a workflow declares must stay inside it. */
+  readonly projectRoot?: string
+  /** The text of a file, or `undefined` when it does not exist. */
+  readonly readFile?: (path: string) => string | undefined
   /** The host's prompt-safety check: every text of the file that reaches an agent passes it. */
   readonly isSafeText: (value: string) => boolean
   /** Whether the host can write escalation comments on the card, queried only when needed. */

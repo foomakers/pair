@@ -188,8 +188,7 @@ describe('workflow instructions (#698 AC-6)', () => {
       const step = {
         ...implement,
         context: 'handoff',
-        prompt,
-        ...(promptAt === undefined ? {} : { promptAt }),
+        prompt: { text: prompt, at: promptAt ?? 'after' },
         handoff,
       } as const
       const message = buildMessage(step, kindByName.implement, options)
@@ -219,9 +218,9 @@ describe('workflow instructions (#698 AC-6)', () => {
       const step = {
         ...implement,
         context: 'handoff',
-        prompt,
+        prompt: { text: prompt, at: 'after' },
         handoff,
-        [field]: 'One bad`token.',
+        [field]: field === 'prompt' ? { text: 'One bad`token.', at: 'after' } : 'One bad`token.',
       } as const
       expect(() => buildMessage(step, kindByName.implement, options)).toThrow(/^unsafe-value: /)
     },

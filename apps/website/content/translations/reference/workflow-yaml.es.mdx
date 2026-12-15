@@ -62,8 +62,8 @@ Una configuración puede sustituir por separado el filtro de selección y el ord
 | `with` | Objeto. | Se valida según el tipo de paso. Consulta las [opciones por tipo](#kind-options). |
 | `interactive` | Booleano. | Usa el valor predeterminado del tipo de paso. Un paso interactivo se ejecuta en una sesión del agente de programación. La terminal queda en espera en esa sesión. |
 | `context` | `fresh`, `handoff` o `resume`. | El valor predeterminado para las revisiones es `fresh`. Los demás tipos de agente usan `handoff` de forma predeterminada. `resume` reutiliza una sesión anterior compatible o, si no la hay, recurre a la transferencia de contexto. |
-| `prompt` | Cadena literal de hasta 300 palabras. | Añade instrucciones para el agente, sujetas a la comprobación de instrucciones del entorno anfitrión. |
-| `prompt-at` | `before`, `with` o `after`. | Sitúa las instrucciones con respecto a la invocación de la habilidad. Valor predeterminado: `after`. |
+| `prompt` | Cadena literal de hasta 300 palabras. (`{text, at}` / `{file, at}`) | Añade instrucciones para el agente, sujetas a la comprobación de instrucciones del entorno anfitrión. |
+| `prompt.at` | `before`, `with` o `after`. | Sitúa las instrucciones con respecto a la invocación de la habilidad. Valor predeterminado: `after`. |
 | `alias` | Alias declarado en el flujo de trabajo. | Aplica otros ajustes de ejecución a un paso de agente. |
 | `needs` | Lista sin duplicados de identificadores de pasos anteriores. | Omite la clave para depender del paso anterior o usa `[]` para no tener dependencias. Los pasos de revisión y aprobación de solo lectura pueden solaparse según las reglas del árbol de trabajo. |
 | `when` | Objeto de condición. | Evalúa [los datos de la tarjeta o una salida anterior](#selection-and-conditions). Omite la clave para ejecutar el paso sin condiciones. |

@@ -62,8 +62,8 @@ Una configurazione può sostituire indipendentemente il filtro di selezione e l�
 | `with` | Oggetto. | Viene convalidato in base al tipo di passaggio. Consulta le [opzioni per tipo di passaggio](#kind-options). |
 | `interactive` | Booleano. | Usa il valore predefinito del tipo. Un passaggio interattivo viene eseguito in una sessione dell’agente di programmazione. Il terminale resta in attesa in quella sessione. |
 | `context` | `fresh`, `handoff` o `resume`. | Il valore predefinito per la revisione è `fresh`. Per gli altri tipi di agente è `handoff`. `resume` riutilizza una sessione precedente compatibile o, in mancanza di questa, passa il contesto alla nuova sessione. |
-| `prompt` | Stringa letterale di massimo 300 parole. | Aggiunge istruzioni per l’agente, soggette al controllo dei prompt da parte dell’host. |
-| `prompt-at` | `before`, `with` o `after`. | Posiziona il prompt rispetto alla chiamata della skill. Valore predefinito: `after`. |
+| `prompt` | Stringa letterale di massimo 300 parole. (`{text, at}` / `{file, at}`) | Aggiunge istruzioni per l’agente, soggette al controllo dei prompt da parte dell’host. |
+| `prompt.at` | `before`, `with` o `after`. | Posiziona il prompt rispetto alla chiamata della skill. Valore predefinito: `after`. |
 | `alias` | Alias dichiarato nel workflow. | Applica impostazioni di esecuzione diverse a un passaggio dell’agente. |
 | `needs` | Elenco senza duplicati di ID di passaggi precedenti. | Ometti la chiave per indicare una dipendenza dal passaggio precedente, usa `[]` per non indicare alcuna dipendenza. I passaggi di revisione e approvazione in sola lettura possono sovrapporsi se le regole del worktree lo consentono. |
 | `when` | Oggetto condizione. | Valuta i [dati della scheda o un output precedente](#selection-and-conditions). Ometti la chiave per eseguire il passaggio senza condizioni. |
