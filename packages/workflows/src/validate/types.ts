@@ -2,6 +2,7 @@ import { type Step, type Workflow, type WorkflowError } from '../grammar'
 import type { Configuration } from '../configuration/schema'
 import { type WorkflowSource } from '../expand'
 import { type KindFile } from '../kinds'
+import { type ParamSources } from '../params'
 import { type ResumeFacts } from './context-warnings'
 
 /** What the validator asks of its caller: the package reads no skill directory and no adoption file itself. */
@@ -22,6 +23,8 @@ export interface ValidationDeps {
   readonly projectKind?: (name: string) => KindFile | undefined
   /** The names of the files in `.pair/adoption/tech/kinds/`. */
   readonly projectKindNames?: readonly string[]
+  /** Values for the workflow's `params`: `--param` and `--params-file`. */
+  readonly params?: ParamSources
   /** The inputs the launch provides (`card`). */
   readonly launchInputs: readonly string[]
   /** The project root: files a workflow declares must stay inside it. */

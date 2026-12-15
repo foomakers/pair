@@ -139,8 +139,8 @@ import { isSafePromptText } from './prompt-safety'
 import {
   KINDS_DIR,
   WAY_OF_WORKING,
-  checkWorkflow,
   locateWorkflow,
+  checkRequestedWorkflow,
   readKindFile,
   reportValidation,
   workflowSkillContext,
@@ -462,7 +462,12 @@ export function resolveWorkflowDefinition(
     (config.dryRun || !resume
       ? undefined
       : resumeWorkflow(fs, request, source, { main, sources })) ??
-    checkWorkflow(fs, project, { cwd, main, sources, kinds, engine: engine.engine.id }, source)
+    checkRequestedWorkflow(
+      fs,
+      project,
+      { cwd, main, sources, kinds, engine: engine.engine.id, request },
+      source,
+    )
   reportResolvedWorkflow(config, source.file, checked)
   if (checked.workflow === undefined) return undefined
   const workflow = checked.workflow

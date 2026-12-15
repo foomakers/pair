@@ -44,8 +44,9 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
         { text, file },
         deps.resolveWorkflow,
         deps.deferSkillProbe ? undefined : deps.skillExists,
+        deps.params,
       )
-    : parseWorkflow(text, file)
+    : parseWorkflow(text, file, false, { sources: deps.params ?? {} })
   if (parsed.workflow === undefined) return { errors: parsed.errors, warnings: [] }
   return validatePlan(parsed.workflow, deps, parsed, kinds)
 }
