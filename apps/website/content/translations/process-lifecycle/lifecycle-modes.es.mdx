@@ -38,7 +38,7 @@ Usa este modo cuando el proyecto ya esté configurado, conozcas el trabajo pendi
 
 **Pair aplica un flujo de trabajo a cada tarjeta seleccionada y se limita a los pasos que declares.**
 
-- **Selección**. Usa `--root <epic>`, `--card <ids>` o `--filter <label>` y añade `--parallel` para procesar a la vez tarjetas independientes.
+- **Selección**. Usa `--root <epic>`, `--card <ids>` o `--filter <label>` y añade `--parallel` para procesar a la vez tarjetas independientes. `--root` funciona con todos los flujos de trabajo; `/pair-workflow-run <workflow> --root <id> --in-session` aplica la misma selección en tu sesión.
 - **Pasos**. El flujo de trabajo determina hasta dónde avanza cada tarjeta (`refinement` se detiene en Ready y `delivery` incluye la revisión, la aprobación y la integración). Si se escala un problema o se llega a un paso de aprobación, la tarjeta vuelve a manos de una persona.
 - **Vista previa**. Si omites `--card`, `--root` y `--filter`, la CLI muestra la selección y pide confirmación.
 
@@ -64,7 +64,7 @@ Consulta [Entornos de ejecución y motores](/docs/integrations/adding-a-harness)
 | Asistido | Entrega | Tú, por habilidad | `/pair-process-implement`, `/pair-process-review` | Después de cada habilidad | Ninguna |
 | Supervisado | Refinamiento | Tú, por tarjeta | `pair-cli run refinement --card <id>` | En Ready o ante una decisión de producto pendiente | Archivo del flujo de trabajo |
 | Supervisado | Entrega | Tú, por tarjeta | `pair-cli run delivery --card <id>` o `/pair-workflow-run delivery --card <id>` | Al escalar un problema, solicitar aprobación o terminar | Archivo del flujo de trabajo |
-| Autónomo | Refinamiento, entrega | La selección | `pair-cli run <workflow> --root <id> --parallel <n>` | Al escalar un problema, solicitar aprobación o terminar | Archivo del flujo de trabajo, `--config` |
+| Autónomo | Refinamiento, entrega | La selección | `pair-cli run <workflow> --root <id> --parallel <n>` o `/pair-workflow-run <workflow> --root <id> --in-session` | Al escalar un problema, solicitar aprobación o terminar | Archivo del flujo de trabajo, `--config` |
 
 ## Qué modo elegir [#which-to-use]
 

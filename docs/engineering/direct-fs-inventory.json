@@ -6,7 +6,7 @@
   "dispositionCounts": {
     "standalone-script": 33,
     "type-contract": 13,
-    "os-guarantee": 37,
+    "os-guarantee": 38,
     "in-flight-churn": 19,
     "repo-contract": 49,
     "boundary-adapter": 1
@@ -2491,6 +2491,23 @@
       "reason": "Opens descriptors without following links and bounds reads from the opened file before ZIP processing.",
       "decision": "Keep bounded descriptor reads at the installed telemetry host boundary.",
       "testCategory": "real-filesystem"
+    },
+    {
+      "path": "packages/workflows/src/cli/workflow-select.test.ts",
+      "hash": "",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/workflows/src/cli/workflow-select.test.ts",
+      "observedOperations": ["mkdtempSync", "rmSync"],
+      "reason": "Test creates a real temp dir so run-state persistence is exercised on disk.",
+      "decision": "Exact-path exception.",
+      "testCategory": "real lock integration"
     },
     {
       "path": "packages/workflows/src/cli/workflow.ts",

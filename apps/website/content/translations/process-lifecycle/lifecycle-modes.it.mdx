@@ -38,7 +38,7 @@ Usa questa modalità quando il progetto è configurato, conosci il backlog e vuo
 
 **Pair applica un workflow a ogni card selezionata, attenendosi ai passaggi che dichiari.**
 
-- **Selezione**. Usa `--root <epic>`, `--card <ids>` o `--filter <label>`, aggiungendo `--parallel` per elaborare insieme le card indipendenti.
+- **Selezione**. Usa `--root <epic>`, `--card <ids>` o `--filter <label>`, aggiungendo `--parallel` per elaborare insieme le card indipendenti. `--root` funziona con tutti i workflow; `/pair-workflow-run <workflow> --root <id> --in-session` applica la stessa selezione nella tua sessione.
 - **Passaggi**. Il workflow stabilisce fino a che punto procede una card (`refinement` si ferma a Ready, `delivery` comprende revisione, approvazione e merge). Un’escalation o un passaggio di approvazione restituisce il controllo della card a una persona.
 - **Anteprima**. Senza `--card`, `--root` o `--filter` la CLI mostra la selezione e chiede conferma.
 
@@ -64,7 +64,7 @@ Per capire come funzionano harness e motori vedi [Harness e motori](/docs/integr
 | Assistita | Consegna | tu, per ogni skill | `/pair-process-implement`, `/pair-process-review` | dopo ogni skill | nessuna |
 | Supervisionata | Affinamento | tu, per ogni card | `pair-cli run refinement --card <id>` | a Ready o in attesa di una decisione sul prodotto | file del workflow |
 | Supervisionata | Consegna | tu, per ogni card | `pair-cli run delivery --card <id>` o `/pair-workflow-run delivery --card <id>` | in caso di escalation, all’approvazione o alla fine | file del workflow |
-| Autonoma | Affinamento, consegna | la selezione | `pair-cli run <workflow> --root <id> --parallel <n>` | in caso di escalation, all’approvazione o alla fine | file del workflow, `--config` |
+| Autonoma | Affinamento, consegna | la selezione | `pair-cli run <workflow> --root <id> --parallel <n>` oppure `/pair-workflow-run <workflow> --root <id> --in-session` | in caso di escalation, all’approvazione o alla fine | file del workflow, `--config` |
 
 ## Quale modalità scegliere [#which-to-use]
 

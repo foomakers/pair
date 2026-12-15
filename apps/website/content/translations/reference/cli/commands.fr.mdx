@@ -784,7 +784,7 @@ Les diagnostics indiquent le fichier, la ligne et la correction à apporter. Les
 
 ## run [#run]
 
-**Depuis une session d’assistant prise en charge :** [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) exécute un workflow sur une carte ou délègue un lot de livraison à la CLI.
+**Depuis une session d’assistant prise en charge :** [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) exécute un workflow sur une carte ou sur toutes les cartes d’une racine : `--root` fonctionne avec tous les workflows, soit via `pair-cli run`, soit avec `--in-session` pour un sous-agent par carte sans `pair-cli`.
 
 Exécutez un workflow YAML sur les cartes sélectionnées :
 
@@ -792,6 +792,8 @@ Exécutez un workflow YAML sur les cartes sélectionnées :
 pair-cli run delivery --card 217
 pair-cli run delivery --root 641 --parallel 3
 ```
+
+`--root` fonctionne avec tous les workflows. Dans une session sans `pair-cli`, `/pair-workflow-run <workflow> --root <id> --in-session` applique la même sélection, le même ordre et les mêmes prérequis.
 
 Une racine sélectionne les cartes à l’aide du sélecteur du workflow. Les cartes indépendantes s’exécutent en parallèle. Les cartes prérequises doivent être fusionnées avant le démarrage de celles qui en dépendent. Une demande d’approbation met la carte en attente et le récapitulatif indique les cartes dépendantes en attente ainsi que la procédure de reprise. En l’absence de sélection, la CLI affiche un aperçu des cartes et demande confirmation. Sans terminal, elle ne lance rien. `defaultWorkflow` dans `pair.config.json` détermine le workflow à utiliser lorsque son nom est omis. Exécutez `pair-cli run --help` pour afficher les options de la version installée.
 

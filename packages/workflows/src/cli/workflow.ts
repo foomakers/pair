@@ -16,6 +16,7 @@ import { isSafeText, workflowDefinition, workflowList, type Project } from './se
 import { validateWorkflow } from './workflow-diagnostics'
 import { telemetryCommand } from './telemetry-command'
 import { checkSeal } from '../seal'
+import { selectFromFlags } from './workflow-select'
 
 const diagnostics = {
   list: { count: 0, flags: [] },
@@ -28,6 +29,10 @@ const commands = {
   kinds: { count: 0, flags: [] },
   'seal-check': { count: 1, flags: [] },
   ...diagnostics,
+  select: {
+    count: 1,
+    flags: ['root', 'card', 'engine', 'config', 'status', 'parallel', 'no-resume'],
+  },
   start: { count: 1, flags: ['card', 'engine', 'config', 'host', 'restart'] },
   resume: { count: 1, flags: ['engine', 'host'] },
   next: { count: 1, flags: ['lease', 'answer', 'fallback-handoff'] },
@@ -38,6 +43,10 @@ const commands = {
 
 const options = {
   card: { type: 'string' },
+  root: { type: 'string' },
+  status: { type: 'string' },
+  parallel: { type: 'string' },
+  'no-resume': { type: 'boolean' },
   engine: { type: 'string' },
   host: { type: 'string' },
   config: { type: 'string' },
@@ -53,10 +62,11 @@ const options = {
 } as const
 
 type Options = Partial<
-  Record<Exclude<keyof typeof options, 'fallback-handoff' | 'restart'>, string>
+  Record<Exclude<keyof typeof options, 'fallback-handoff' | 'restart' | 'no-resume'>, string>
 > & {
   'fallback-handoff'?: boolean
   restart?: boolean
+  'no-resume'?: boolean
 }
 
 type Command = keyof typeof commands
@@ -104,11 +114,12 @@ function usageOf(value: string | undefined): Usage | undefined {
 }
 
 function operate(
-  command: 'next' | 'record' | 'renew' | 'stop',
+  command: 'select' | 'next' | 'record' | 'renew' | 'stop',
   project: Project,
   [target = '', step = '']: string[],
   values: Options,
 ) {
+  if (command === 'select') return selectFromFlags(project, target, values, required)
   const run = sessionRun(project.main, target)
   const lease = required('lease', values.lease)
   if (command === 'next')

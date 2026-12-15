@@ -785,7 +785,7 @@ Diagnostics name the file, line and fix. Grammar and coherence errors exit `1`. 
 
 ## run
 
-**Via a supported assistant session:** [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) runs a workflow on a card or delegates a delivery batch to the CLI.
+**Via a supported assistant session:** [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) runs a workflow on a card, or on every card under a root: `--root` works with every workflow, forwarding to `pair-cli run`, or with `--in-session` running one subagent per card without `pair-cli`.
 
 Run a YAML workflow on selected cards:
 
@@ -794,7 +794,7 @@ pair-cli run delivery --card 217
 pair-cli run delivery --root 641 --parallel 3
 ```
 
-A root selects cards through the workflow's selector. Independent cards run in parallel; prerequisites must merge before their dependents start. Approval parks a card and the summary identifies waiting dependents and how to resume. Without a selection, the CLI previews cards and asks for confirmation; without a terminal it launches nothing. `defaultWorkflow` in `pair.config.json` selects the workflow when its name is omitted. Run `pair-cli run --help` for the installed options.
+A root selects cards through the workflow's selector. Independent cards run in parallel; prerequisites must merge before their dependents start. Approval parks a card and the summary identifies waiting dependents and how to resume. Without a selection, the CLI previews cards and asks for confirmation; without a terminal it launches nothing. `defaultWorkflow` in `pair.config.json` selects the workflow when its name is omitted. `--root` works with every workflow. In a session without `pair-cli`, `/pair-workflow-run <workflow> --root <id> --in-session` applies the same selection, order and prerequisites. Run `pair-cli run --help` for the installed options.
 
 The execution engines are `pi`, `opencode`, `claude`, and `codex`. The `[workflow]` argument selects a workflow.
 
