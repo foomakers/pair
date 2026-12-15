@@ -1,3 +1,4 @@
+import { parseParamArgs } from '@pair/workflows'
 import { MAX_TIMEOUT_SECONDS } from '../../config/engine-block'
 import { ENGINE_IDS, isEngineId, type EngineId } from './engines'
 import { idSafetyFailure, isSafeId, isSafePromptText, promptSafetyFailure } from './prompt-safety'
@@ -89,6 +90,10 @@ export interface RunWorkflowRequest {
   readonly configOverride?: string
   /** `--reconfigure`: replace the run's frozen configuration. */
   readonly reconfigure?: true
+  /** `--param name=value`: values for the workflow's `params`; they win over `--params-file`. */
+  readonly params?: Readonly<Record<string, string>>
+  /** `--params-file <path>`: a JSON or YAML map of param values. */
+  readonly paramsFile?: string
   readonly moreRounds?: number
   readonly flagAnswer?: WorkflowFlagAnswer
 }
@@ -196,6 +201,9 @@ interface ParseRunOptions {
   config?: string
   configOverride?: string
   reconfigure?: boolean
+  /** `--param`, `--params-file` — only with a workflow name. */
+  param?: string | string[]
+  paramsFile?: string
   moreRounds?: string | number
   approve?: string
   reject?: string
@@ -563,12 +571,24 @@ function refuseStrayConfiguration(options: ParseRunOptions): void {
     ['config', '--config'],
     ['configOverride', '--config-override'],
     ['reconfigure', '--reconfigure'],
+    ['param', '--param'],
+    ['paramsFile', '--params-file'],
   ])
   if (stray.length > 0)
     throw new Error(
       `${stray.join(' and ')} need a workflow name: they configure \`pair-cli run <workflow> --card <id>\`; ` +
         'the delivery cycle takes --profile and --workflow-config',
     )
+}
+
+/** `--param` and `--params-file` of a workflow run. */
+function paramsOf(options: ParseRunOptions): Pick<RunWorkflowRequest, 'params' | 'paramsFile'> {
+  const paramsFile = optionalText(options.paramsFile, '--params-file')
+  const args = options.param === undefined ? [] : [options.param].flat()
+  return {
+    ...(args.length > 0 && { params: parseParamArgs(args) }),
+    ...(paramsFile !== undefined && { paramsFile }),
+  }
 }
 
 /** The configuration flags of a workflow run, checked together. */
@@ -679,7 +699,7 @@ function assertWorkflowFlags(workflow: string, options: ParseRunOptions): void {
   if (foreign.length > 0)
     throw new Error(
       `${foreign.join(', ')} cannot be combined with a workflow name: \`pair-cli run ${workflow}\` takes ` +
-        '--card, --engine, --config, --config-override, --reconfigure, --run-id, --restart, --dry-run, --cwd, the timeouts and the output flags.',
+        '--card, --engine, --config, --config-override, --reconfigure, --param, --params-file, --run-id, --restart, --dry-run, --cwd, the timeouts and the output flags.',
     )
 }
 
@@ -718,6 +738,7 @@ function workflowRequest(workflow: string, options: ParseRunOptions) {
     restart: options.restart === true,
     ...(options.resume === false && { noResume: true }),
     ...configurationOf(options),
+    ...paramsOf(options),
     ...(moreRounds !== undefined && { moreRounds }),
   }
 }

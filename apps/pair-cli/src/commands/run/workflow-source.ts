@@ -4,6 +4,7 @@ import type { FileSystemService } from '@pair/content-ops'
 import {
   errorAt,
   formatError,
+  parseParamsFile,
   parseStrict,
   readGateRegistry,
   readGateTargets,
@@ -11,7 +12,9 @@ import {
   validate,
   violations,
   type JsonSchema,
+  type ParamSources,
   type Validation,
+  type WorkflowError,
   type WorkflowSkillContext,
 } from '@pair/workflows'
 import type { Config } from '#registry'
@@ -262,6 +265,45 @@ function kindDependencies(
   }
 }
 
+/** The `--param` and `--params-file` values of a request; a file that cannot be read or parsed is an error naming it. */
+export function paramSources(
+  fs: FileSystemService,
+  cwd: string,
+  request: { readonly params?: Readonly<Record<string, string>>; readonly paramsFile?: string },
+): { sources: ParamSources; errors: WorkflowError[] } {
+  const cli = request.params
+  if (request.paramsFile === undefined) return { sources: { ...(cli && { cli }) }, errors: [] }
+  const file = resolve(cwd, request.paramsFile)
+  if (!isFile(fs, file))
+    return {
+      sources: {},
+      errors: [
+        {
+          file,
+          line: 1,
+          key: '',
+          problem: 'params file not found',
+          fix: 'pass the path of a JSON or YAML file',
+        },
+      ],
+    }
+  const { values, errors } = parseParamsFile(fs.readFileSync(file), file)
+  return { sources: { ...(cli && { cli }), ...(values && { file: values }) }, errors }
+}
+
+/** `checkWorkflow` with the request's `--param` and `--params-file` values; an unreadable file is the error. */
+export function checkRequestedWorkflow(
+  fs: FileSystemService,
+  project: Config,
+  at: Parameters<typeof checkWorkflow>[2] & { request: Parameters<typeof paramSources>[2] },
+  source: { text: string; file: string },
+): Validation {
+  const given = paramSources(fs, at.cwd, at.request)
+  return given.errors.length > 0
+    ? { errors: given.errors, warnings: [] }
+    : checkWorkflow(fs, project, { ...at, params: given.sources }, source)
+}
+
 export function checkWorkflow(
   fs: FileSystemService,
   project: Config,
@@ -271,9 +313,12 @@ export function checkWorkflow(
     sources,
     kinds,
     engine,
+    params,
   }: {
     cwd: string
     main: string
+    /** The values of the workflow's `params`. */
+    params?: ParamSources
     sources?: Record<string, string>
     /** Receives the project kind files the workflow cites. */
     kinds?: Record<string, Located>
@@ -292,6 +337,7 @@ export function checkWorkflow(
     gateKeys: Object.keys(readGateRegistry(registryText)),
     gateTargets: Object.keys(readGateTargets(registryText)),
     launchInputs: ['card'],
+    ...(params && { params }),
     isSafeText: isSafePromptText,
     canCommentOnCard: () => canCommentOnCard(() => workflowScripts(fs, project, cwd), cwd),
     availableWorkflows: availableWorkflowNames(fs, main),

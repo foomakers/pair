@@ -1,5 +1,6 @@
 import { errorAt, untilStep, type Step, type Workflow, type WorkflowError } from '../grammar'
-import { parseWorkflow } from '../grammar/parse'
+import { parseWorkflow, type ParamBinding } from '../grammar/parse'
+import type { ParamSources } from '../params'
 import { findKind } from '../kinds'
 
 export interface WorkflowSource {
@@ -9,12 +10,15 @@ export interface WorkflowSource {
 
 /** Freeze the validated expansion in the same format for every host. */
 export function expandedWorkflowSource(workflow: Workflow, source: WorkflowSource): WorkflowSource {
-  const expanded = workflow.steps.some(
-    step =>
-      step.id.includes('/') ||
-      step.prompt?.file !== undefined ||
-      step.steps?.some(child => child.id.includes('/') || child.prompt?.file !== undefined),
-  )
+  const expanded =
+    workflow.params !== undefined ||
+    /\$\$\{|\$\{params\./.test(source.text) ||
+    workflow.steps.some(
+      step =>
+        step.id.includes('/') ||
+        step.prompt?.file !== undefined ||
+        step.steps?.some(child => child.id.includes('/') || child.prompt?.file !== undefined),
+    )
   if (!expanded) return source
   const entries = (steps: Workflow['steps']): Record<string, unknown> =>
     Object.fromEntries(
@@ -88,13 +92,12 @@ function firstChild(child: Step, step: Step, id: string) {
   }
 }
 
-function forwardOptions(context: StepContext, selected: Step, included: Workflow): Step[] {
+function forwardOptions(context: StepContext, included: Workflow): Step[] {
   const { step, id } = context
   const assign = step.assign ?? included.assign
   return included.steps.map((child, index) => ({
     ...child,
     ...(index === 0 && { ...firstChild(child, step, id) }),
-    ...(child === selected && step.with && { with: { ...child.with, ...step.with } }),
     ...(index === included.steps.length - 1 &&
       step['on-failed'] && { 'on-failed': step['on-failed'] }),
     ...(child.assign === undefined &&
@@ -114,9 +117,7 @@ function compatibleOutput(step: Step, selected: Step): boolean {
   const required = callerKind?.outputs.required ?? []
   const compatible =
     outputKind && required.every(field => (outputKind.outputs.required ?? []).includes(field))
-  return Boolean(
-    (step.kind === 'generic' || compatible) && (!step.with || selected.kind === step.kind),
-  )
+  return Boolean(step.kind === 'generic' || compatible)
 }
 
 function includeSteps(state: ExpansionState, context: StepContext, included: Workflow): Step[] {
@@ -135,7 +136,7 @@ function includeSteps(state: ExpansionState, context: StepContext, included: Wor
     return []
   }
   state.outputSteps[id] = selected.id
-  return forwardOptions(context, selected, included)
+  return forwardOptions(context, included)
 }
 
 function expandLoop(state: ExpansionState, context: StepContext, chain: readonly string[]): Step {
@@ -249,17 +250,31 @@ function expandStep(state: ExpansionState, context: StepContext, chain: readonly
     )
     return []
   }
-  const included = visit(state, target, `${id}/`, [...chain, target.file])
+  const included = visit(state, target, {
+    prefix: `${id}/`,
+    chain: [...chain, target.file],
+    binding: includeBinding(workflow, step),
+  })
   return included ? includeSteps(state, context, included) : []
+}
+
+/** An include's `with` binds the callee's params; a refusal is reported at the caller's `with`. */
+function includeBinding(workflow: Workflow, step: Step): ParamBinding {
+  return {
+    sources: { file: step.with ?? {} },
+    where: name => ({
+      source: workflow,
+      path: ['steps', step.id, 'with', ...(name ? [name] : [])],
+    }),
+  }
 }
 
 function visit(
   state: ExpansionState,
   input: WorkflowSource,
-  prefix: string,
-  chain: readonly string[],
+  { prefix, chain, binding }: { prefix: string; chain: readonly string[]; binding?: ParamBinding },
 ): Workflow | undefined {
-  const parsed = parseWorkflow(input.text, input.file)
+  const parsed = parseWorkflow(input.text, input.file, false, binding)
   if (!parsed.workflow) {
     state.errors.push(...parsed.errors)
     return undefined
@@ -305,6 +320,7 @@ export function expand(
   source: WorkflowSource,
   resolve: (name: string) => WorkflowSource | undefined,
   skillExists?: (name: string) => boolean,
+  params: ParamSources = {},
 ): Expansion {
   const state: ExpansionState = {
     errors: [],
@@ -315,7 +331,11 @@ export function expand(
     skillExists,
     includes: [],
   }
-  const workflow = visit(state, source, '', [source.file])
+  const workflow = visit(state, source, {
+    prefix: '',
+    chain: [source.file],
+    binding: { sources: params },
+  })
   const expandedSteps = workflow?.steps ?? []
   const bind = (step: Step): Step => {
     const output = step.when?.output

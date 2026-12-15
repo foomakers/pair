@@ -121,6 +121,10 @@ These schemas come from the workflow validator.
         "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(?:\\[bot\\])?$",
         "description": "Use `me` for the runner, a login, `none` to keep the assignee, or `unassign` to clear it."
       },
+      "params": {
+        "type": "object",
+        "description": "Typed parameters (string, number, boolean) with an optional default; one without a default is required. Written `${params.<name>}` in text, options, conditions, `uses`, skill and file paths; `$${` is a literal `${`."
+      },
       "supervisor": {
         "type": "object",
         "required": [
