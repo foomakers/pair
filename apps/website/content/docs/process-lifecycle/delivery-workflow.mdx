@@ -22,6 +22,6 @@ Same three modes as the [refinement workflow](/docs/process-lifecycle/refinement
 
 - **Assisted**: not the workflow. You run `/pair-process-implement` and `/pair-process-review` yourself, task by task.
 - **Supervised**: you trigger it on one card (`pair-cli run delivery --card <id>`, or `/pair-workflow-run delivery --card <id>` in your assistant). It stops for you at an escalation or when it finishes.
-- **Multiple cards**: `pair-cli run delivery --root <epic> --parallel 3` schedules eligible cards. See [Deliver multiple cards](/docs/guides/deliver-many-cards).
+- **Multiple cards**: `pair-cli run delivery --root <epic> --parallel 3` schedules eligible cards. See [Deliver multiple cards](/docs/guides/deliver-many-cards). `/pair-workflow-run delivery --root <epic> --in-session` does the same inside your session.
 
 **Next:** [Deliver a card](/docs/guides/deliver-a-card), step by step.

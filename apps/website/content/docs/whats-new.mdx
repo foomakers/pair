@@ -88,4 +88,6 @@ What v0.5 (v0.5.1 and v0.5.2) changes compared with v0.4.3.
 
 18. **Add pair to an existing repository without losing your files.** Installing keeps your own `AGENTS.md` and `CLAUDE.md` if you ask it to, and updates back up files before replacing them. [Adopt pair in an existing repo](/docs/guides/adopt-existing-repo)
 
+19. **Run any workflow over a root from your session.** `/pair-workflow-run <workflow> --root <id>` works for every workflow and runs `pair-cli run`; add `--in-session` to run one subagent per card with the same selection and order, without `pair-cli`. [Deliver multiple cards](/docs/guides/deliver-many-cards)
+
 Next: [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6).

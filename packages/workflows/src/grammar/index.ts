@@ -235,6 +235,35 @@ const untilSchema = (pattern: string): JsonSchema => ({
   ],
 })
 
+const promptObjectSchema: JsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    text: { type: 'string', pattern: '\\S' },
+    file: { type: 'string', pattern: '\\S' },
+    at: {
+      enum: PROMPT_POSITIONS,
+      description: 'Placement relative to the skill invocation. Defaults to `after`.',
+    },
+  },
+}
+
+export const scriptSchema: JsonSchema = {
+  anyOf: [
+    { type: 'string' },
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['file'],
+      properties: {
+        file: { type: 'string', pattern: '\\S' },
+        args: { type: 'array', items: { type: 'string' } },
+        timeout: { type: 'integer', minimum: 1 },
+      },
+    },
+  ],
+}
+
 export const stepSchema: JsonSchema = {
   type: 'object',
   required: ['kind'],
@@ -268,12 +297,8 @@ export const stepSchema: JsonSchema = {
         'How the step receives context from its predecessor. Defaults to the kind contract.',
     },
     prompt: {
-      type: 'string',
-      description: `Literal instructions for the step, up to ${MAX_PROMPT_WORDS} words.`,
-    },
-    'prompt-at': {
-      enum: PROMPT_POSITIONS,
-      description: 'Placement of the prompt relative to the skill invocation. Defaults to `after`.',
+      anyOf: [{ type: 'string' }, promptObjectSchema],
+      description: `Instructions for the step, up to ${MAX_PROMPT_WORDS} words: literal text, {text, at} or {file, at}; at is before, with or after (default) the skill invocation.`,
     },
     when: {
       ...whenSchema,
@@ -494,6 +519,20 @@ export interface WorkflowError {
   readonly fix: string
 }
 
+/** A prompt in its one normalized form; validation resolves `file` into `text`. */
+export interface Prompt {
+  readonly text?: string
+  readonly file?: string
+  readonly at: PromptPosition
+}
+
+/** An executable script in its one normalized form. */
+export interface Script {
+  readonly file: string
+  readonly args: readonly string[]
+  readonly timeout?: number
+}
+
 export interface Step {
   readonly id: string
   readonly kind: KindName | 'loop'
@@ -504,8 +543,7 @@ export interface Step {
   /** Internal boundary of an expanded fan-out include. */
   readonly 'each-group'?: string
   readonly context?: ContextMode
-  readonly prompt?: string
-  readonly 'prompt-at'?: PromptPosition
+  readonly prompt?: Prompt
   /** An included workflow. */
   readonly uses?: string
   readonly with?: Readonly<Record<string, unknown>>
@@ -558,7 +596,6 @@ export const untilStep = (step: Step) =>
   typeof step.until === 'string' ? step.until : step.until?.step
 
 export const untilMax = (step: Step) => (typeof step.until === 'object' ? step.until.max : step.max)
-
 export const untilOnMax = (step: Step) =>
   typeof step.until === 'object' ? step.until['on-max'] : step['on-max']
 
@@ -658,7 +695,6 @@ export const formatError = (error: WorkflowError): string =>
   `${error.file}:${String(error.line)}: ${error.key === '' ? '' : `${error.key}: `}${error.problem} — fix: ${error.fix}`
 
 export type Lines = Readonly<Record<string, number>>
-
 /** The line of `path`, or of its nearest ancestor present in the file. */
 function lineAt(lines: Lines, path: Path): number {
   for (let length = path.length; length > 0; length--) {

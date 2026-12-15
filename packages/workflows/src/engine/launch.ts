@@ -40,8 +40,9 @@ export const agentOptionsOf = (step: Step) => ({
   ...(step['timeout-minutes'] !== undefined && { timeoutMinutes: step['timeout-minutes'] }),
   ...(step.retries !== undefined && { retries: step.retries }),
   ...(step.context !== undefined && { context: step.context }),
-  ...(step.prompt !== undefined && { prompt: step.prompt }),
-  ...(step['prompt-at'] !== undefined && { promptAt: step['prompt-at'] }),
+  ...(step.prompt?.text !== undefined && {
+    prompt: { text: step.prompt.text, at: step.prompt.at },
+  }),
 })
 
 export const boardStatesOf = (step: Step) => {
@@ -79,7 +80,10 @@ export const withSupervisorPrompt = (candidate: StepLaunch, saved?: StepRecord):
   saved?.supervisorPrompt
     ? {
         ...candidate,
-        prompt: [candidate.prompt, saved.supervisorPrompt].filter(Boolean).join('\n\n'),
+        prompt: {
+          text: [candidate.prompt?.text, saved.supervisorPrompt].filter(Boolean).join('\n\n'),
+          at: candidate.prompt?.at ?? 'after',
+        },
       }
     : candidate
 

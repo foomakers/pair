@@ -38,7 +38,7 @@ Nutze diesen Modus, wenn das Projekt eingerichtet und das Backlog bekannt ist un
 
 **Pair führt für jede Karte deiner Auswahl die von dir festgelegten Workflow-Schritte aus.**
 
-- **Auswahl** über `--root <epic>`, `--card <ids>` oder `--filter <label>`. Mit `--parallel` lässt du unabhängige Karten gleichzeitig bearbeiten.
+- **Auswahl** über `--root <epic>`, `--card <ids>` oder `--filter <label>`. Mit `--parallel` lässt du unabhängige Karten gleichzeitig bearbeiten. `--root` funktioniert mit jedem Workflow; `/pair-workflow-run <workflow> --root <id> --in-session` wendet dieselbe Auswahl in deiner Sitzung an.
 - **Schritte** im Workflow bestimmen, wie weit eine Karte kommt. `refinement` endet bei Ready, `delivery` umfasst Review, Freigabe und Merge. Bei einer Eskalation oder einem Freigabeschritt geht die Karte zurück an einen Menschen.
 - **Vorschau** – Ohne `--card`, `--root` oder `--filter` zeigt die CLI die Auswahl an und bittet um Bestätigung.
 
@@ -64,7 +64,7 @@ Wie Harness und Engine zusammenspielen, erfährst du unter [Harnesses und Engine
 | Assisted | Delivery | du, pro Skill | `/pair-process-implement`, `/pair-process-review` | nach jedem Skill | keine |
 | Supervised | Refinement | du, pro Karte | `pair-cli run refinement --card <id>` | Ready oder ausstehende Produktentscheidung | Workflow-Datei |
 | Supervised | Delivery | du, pro Karte | `pair-cli run delivery --card <id>` oder `/pair-workflow-run delivery --card <id>` | Eskalation, Freigabe oder Abschluss | Workflow-Datei |
-| Autonomous | Refinement, Delivery | die Auswahl | `pair-cli run <workflow> --root <id> --parallel <n>` | Eskalation, Freigabe oder Abschluss | Workflow-Datei, `--config` |
+| Autonomous | Refinement, Delivery | die Auswahl | `pair-cli run <workflow> --root <id> --parallel <n>` oder `/pair-workflow-run <workflow> --root <id> --in-session` | Eskalation, Freigabe oder Abschluss | Workflow-Datei, `--config` |
 
 ## Welcher Modus passt? [#which-to-use]
 

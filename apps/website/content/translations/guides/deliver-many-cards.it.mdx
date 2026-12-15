@@ -5,7 +5,9 @@ description: Esegui un workflow di consegna su un’epica.
 
 ## Procedura [#steps]
 
-Esegui `pair-cli run delivery --root <epic> --parallel 3` dalla copia locale del progetto oppure chiedi all’assistente di eseguire `/pair-workflow-run delivery --root <epic>`. La skill esegue lo stesso comando `pair-cli` e ne riporta il risultato.
+Esegui `pair-cli run delivery --root <epic> --parallel 3` dalla copia locale del progetto oppure chiedi all’assistente di eseguire `/pair-workflow-run delivery --root <epic>`. La skill esegue lo stesso comando `pair-cli` e ne riporta il risultato. `--root` funziona con tutti i workflow (`refinement`, `full`, `quick`, `discovery`, `fix-tdd`, un file personalizzato).
+
+Senza `pair-cli`, `/pair-workflow-run delivery --root <epic> --in-session --parallel 3` seleziona le stesse card nello stesso ordine, esegue un sottoagente per card e attende il tuo `approve` o `reject:<note>` a ogni approvazione. Parte con card selezionate, ordine, modalità e ID delle esecuzioni, e termina con stato, motivo e comando di ripresa (`/pair-workflow-run <run-id>`) di ogni card. Le esecuzioni non terminate riprendono per prime; `--no-resume` le salta.
 
 Se preferisci indicare le singole schede, passa un elenco e una configurazione.
 

@@ -27,6 +27,7 @@ pair-cli run delivery --card 42
 - `loop` ripete revisione e correzione fino a `max` cicli. `--more-rounds` ne concede altri. `gate`, `approval` e `merge` operano senza agente sul commit verificato della PR. Una PR obsoleta viene riallineata prima dell’integrazione.
 - Gli esiti sono `ok`, `failed`, `blocked` o `needs-decision`. `when` seleziona il percorso in base a un esito precedente e `escalate` sceglie tra `continue` e `stop`.
 - [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) gestisce i passaggi interattivi in chat e delega gli altri ai sottoagenti. Puoi riprendere in chat o nel terminale.
+- `/pair-workflow-run <workflow> --root <id>` funziona con qualsiasi workflow ed esegue `pair-cli run`. Con `--in-session` esegue un sottoagente per card con la stessa selezione e ordine, senza `pair-cli`. [Consegnare più card](/docs/guides/deliver-many-cards)
 - La [configurazione](/docs/reference/configuration) sceglie motore, modello e impegno per passaggio. Hanno priorità `--config`, poi `tiers` per rischio, quindi le impostazioni del flusso e infine quelle predefinite.
 - L’implementazione assegna le schede libere a chi le esegue, inclusi i bot, e salta quelle altrui. Regola il comportamento con `assign`.
 

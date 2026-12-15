@@ -8,10 +8,14 @@ import {
   firstWordBeyond,
   MAX_PROMPT_WORDS,
   nameError,
+  scriptSchema,
   stepSchema,
   workflowSchemaV1,
   type Lines,
   type ParsedWorkflow,
+  type Prompt,
+  type PromptPosition,
+  type Script,
   type Step,
   type Workflow,
   type WorkflowError,
@@ -81,13 +85,26 @@ function syntaxErrors(
   return errors
 }
 
-type RawStep = Omit<Step, 'id' | 'steps'> & { steps?: Record<string, RawStep> }
+type RawStep = Omit<Step, 'id' | 'steps' | 'prompt'> & {
+  prompt?: string | { text?: string; file?: string; at?: PromptPosition }
+  steps?: Record<string, RawStep>
+}
+
+const normalizePrompt = (raw: NonNullable<RawStep['prompt']>): Prompt =>
+  typeof raw === 'string'
+    ? { text: raw, at: 'after' }
+    : {
+        ...(raw.text !== undefined && { text: raw.text }),
+        ...(raw.file !== undefined && { file: raw.file }),
+        at: raw.at ?? 'after',
+      }
 
 const parseStep = ([id, raw]: [string, RawStep]): Step => {
-  const { steps, ...rest } = raw
+  const { steps, prompt, ...rest } = raw
   return {
     ...rest,
     id,
+    ...(prompt !== undefined && { prompt: normalizePrompt(prompt) }),
     ...(steps !== undefined && { steps: Object.entries(steps).map(parseStep) }),
   }
 }
@@ -110,18 +127,65 @@ export function parseStrict(text: string, file: string): StrictSource {
   return { value: doc.toJS(), lines: collectLines(doc.contents, [], counter), errors: [] }
 }
 
-function promptLengthErrors(
+/** The word limit of a prompt text, wherever it was read: the declaration or a file. */
+export function promptLengthErrors(
   source: Pick<Workflow, 'file' | 'lines'>,
   path: Path,
-  prompt: string | undefined,
+  prompt: string,
 ): WorkflowError[] {
-  if (prompt === undefined || firstWordBeyond(prompt, MAX_PROMPT_WORDS) === undefined) return []
+  if (firstWordBeyond(prompt, MAX_PROMPT_WORDS) === undefined) return []
   return [
-    errorAt(source, [...path, 'prompt'], {
+    errorAt(source, path, {
       problem: `prompt exceeds ${MAX_PROMPT_WORDS} words`,
       fix: `shorten it to at most ${MAX_PROMPT_WORDS} words`,
     }),
   ]
+}
+
+function promptShapeErrors(
+  source: Pick<Workflow, 'file' | 'lines'>,
+  path: Path,
+  raw: RawStep['prompt'],
+  expanded: boolean,
+): WorkflowError[] {
+  if (raw === undefined) return []
+  const at = [...path, 'prompt']
+  if (typeof raw === 'string') return promptLengthErrors(source, at, raw)
+  if (!expanded && raw.text !== undefined && raw.file !== undefined)
+    return [
+      errorAt(source, at, {
+        problem: 'prompt has both text and file',
+        fix: 'keep one of text or file',
+      }),
+    ]
+  if (raw.text === undefined && raw.file === undefined)
+    return [
+      errorAt(source, at, { problem: 'prompt has neither text nor file', fix: 'add text or file' }),
+    ]
+  return raw.text === undefined ? [] : promptLengthErrors(source, [...at, 'text'], raw.text)
+}
+
+/** A script as a path string or `{file, args, timeout}`, in its one normalized form. */
+export function normalizeScript(
+  raw: unknown,
+  source: Pick<Workflow, 'file' | 'lines'>,
+  path: Path,
+): { readonly script?: Script; readonly errors: readonly WorkflowError[] } {
+  const found = violations(scriptSchema, raw).map(one =>
+    errorAt(source, [...path, ...one.path], one),
+  )
+  if (found.length > 0) return { errors: found }
+  const { file, args = [], timeout } = typeof raw === 'string' ? { file: raw } : (raw as Script)
+  if (/\s/.test(file))
+    return {
+      errors: [
+        errorAt(source, typeof raw === 'string' ? path : [...path, 'file'], {
+          problem: 'inline scripts are not supported',
+          fix: 'move it to a file',
+        }),
+      ],
+    }
+  return { script: { file, args, ...(timeout !== undefined && { timeout }) }, errors: [] }
 }
 
 /** The first two top-level steps neither of which waits for the other: they run concurrently (#705). */
@@ -147,27 +211,53 @@ function watchConcurrencyErrors(
   ]
 }
 
+type RawWorkflow = Omit<Workflow, 'steps' | 'file' | 'lines'> & { steps: Record<string, RawStep> }
+
+/** `prompt-at` was replaced by `prompt.at`: name the replacement instead of the generic unknown key. */
+const legacyPromptAt = (source: Pick<Workflow, 'file' | 'lines'>, path: Path, step: unknown) =>
+  typeof step === 'object' && step !== null && 'prompt-at' in step
+    ? [
+        errorAt(source, [...path, 'prompt-at'], {
+          problem: 'prompt-at is no longer supported',
+          fix: 'use prompt.at',
+        }),
+      ]
+    : []
+
+function formErrors(
+  value: RawWorkflow,
+  source: Pick<Workflow, 'file' | 'lines'>,
+  expanded: boolean,
+): WorkflowError[] {
+  const stepSchemaOf = expanded ? expandedStepSchema : stepSchema
+  const known = (found: { readonly path: Path }) => found.path.at(-1) !== 'prompt-at'
+  return [
+    ...violations(expanded ? expandedWorkflowSchema : workflowSchemaV1, value)
+      .filter(known)
+      .map(found => errorAt(source, found.path, found)),
+    ...nameError(value, source.file, source.lines),
+    ...Object.entries(value.steps ?? {}).flatMap(([id, step]) => [
+      ...legacyPromptAt(source, ['steps', id], step),
+      ...Object.entries(step?.steps ?? {}).flatMap(([childId, child]) => {
+        const path = ['steps', id, 'steps', childId]
+        return [
+          ...legacyPromptAt(source, path, child),
+          ...violations(stepSchemaOf, child)
+            .filter(known)
+            .map(found => errorAt(source, [...path, ...found.path], found)),
+        ]
+      }),
+    ]),
+  ]
+}
+
 /** Parses one workflow file: a typed `Workflow`, or every error found, each with file, line, key and fix. */
 export function parseWorkflow(text: string, file: string, expanded = false): ParsedWorkflow {
   const source = parseStrict(text, file)
   if (source.lines === undefined) return { errors: source.errors }
   const { lines } = source
-  const value = source.value as Omit<Workflow, 'steps' | 'file' | 'lines'> & {
-    steps: Record<string, RawStep>
-  }
-  const errors = [
-    ...violations(expanded ? expandedWorkflowSchema : workflowSchemaV1, value).map(found =>
-      errorAt({ file, lines }, found.path, found),
-    ),
-    ...nameError(value, file, lines),
-    ...Object.entries(value?.steps ?? {}).flatMap(([id, step]) =>
-      Object.entries(step?.steps ?? {}).flatMap(([childId, child]) =>
-        violations(expanded ? expandedStepSchema : stepSchema, child).map(found =>
-          errorAt({ file, lines }, ['steps', id, 'steps', childId, ...found.path], found),
-        ),
-      ),
-    ),
-  ]
+  const value = source.value as RawWorkflow
+  const errors = formErrors(value, { file, lines }, expanded)
   if (errors.length > 0) return { errors }
   const stepsWithPaths = Object.entries(value.steps).flatMap(([id, step]) => [
     [['steps', id], step] as const,
@@ -186,7 +276,7 @@ export function parseWorkflow(text: string, file: string, expanded = false): Par
       }),
     )
   const longPrompts = stepsWithPaths.flatMap(([path, step]) =>
-    promptLengthErrors({ file, lines }, path, step.prompt),
+    promptShapeErrors({ file, lines }, path, step.prompt, expanded),
   )
   const steps = Object.entries(value.steps).map(parseStep)
   const watch = watchConcurrencyErrors(value.supervisor?.mode, steps, { file, lines })

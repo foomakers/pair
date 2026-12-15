@@ -45,7 +45,7 @@ describe('#737 AC-9 default supervisor dataset', () => {
     expect(supervisor).toBeDefined()
     if (!supervisor) return
     const result = validate(supervisor.text, supervisor.file, deps)
-    const prompts = result.workflow?.steps.map(step => step.prompt ?? '').join('\n') ?? ''
+    const prompts = result.workflow?.steps.map(step => step.prompt?.text ?? '').join('\n') ?? ''
     expect(prompts).toMatch(pattern)
   })
 })

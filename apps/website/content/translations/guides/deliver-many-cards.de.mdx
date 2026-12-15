@@ -5,7 +5,9 @@ description: Führe einen Delivery-Workflow für ein ganzes Epic aus.
 
 ## Schritte [#steps]
 
-Führe im ausgecheckten Projekt `pair-cli run delivery --root <epic> --parallel 3` aus oder bitte deinen Assistenten, `/pair-workflow-run delivery --root <epic>` auszuführen. Der Skill führt denselben `pair-cli`-Befehl aus und meldet das Ergebnis.
+Führe im ausgecheckten Projekt `pair-cli run delivery --root <epic> --parallel 3` aus oder bitte deinen Assistenten, `/pair-workflow-run delivery --root <epic>` auszuführen. Der Skill führt denselben `pair-cli`-Befehl aus und meldet das Ergebnis. `--root` funktioniert mit jedem Workflow (`refinement`, `full`, `quick`, `discovery`, `fix-tdd`, eine eigene Datei).
+
+Ohne `pair-cli` wählt `/pair-workflow-run delivery --root <epic> --in-session --parallel 3` dieselben Karten in derselben Reihenfolge aus, startet pro Karte einen Subagenten und wartet bei jeder Freigabe auf dein `approve` oder `reject:<note>`. Zu Beginn zeigt es Karten, Reihenfolge, Modus und Lauf-IDs, am Ende Status, Grund und Fortsetzungsbefehl (`/pair-workflow-run <run-id>`) jeder Karte. Unfertige Läufe werden zuerst fortgesetzt; `--no-resume` überspringt sie.
 
 Um die Karten einzeln anzugeben, übergib eine Liste und eine Konfiguration:
 

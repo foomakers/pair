@@ -7,6 +7,7 @@ import { escalationWarnings } from './escalation-warnings'
 import { coherenceErrors, resumeRouteErrors } from './coherence'
 import { kindErrors, supervisorErrors } from './kinds'
 import { needsErrors } from './needs'
+import { resolvePromptFiles } from './prompt-files'
 import { checkWorkflowSkills } from './skills'
 import type { Validation, ValidationDeps, WorkflowSkillContext } from './types'
 import { mergeWarnings, riskWarnings, warnings } from './warnings'
@@ -54,12 +55,15 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
  * carries. `parsed` adds the include origins of an expanded source.
  */
 export function validatePlan(
-  workflow: Workflow,
+  plan: Workflow,
   deps: ValidationDeps,
   parsed: object = {},
   kinds = useKinds(deps),
 ): Validation {
   const locate = originLocator(parsed)
+  const files = resolvePromptFiles(plan, 'origins' in parsed ? (parsed.origins as Parameters<typeof resolvePromptFiles>[1]) : undefined, deps)
+  if (files.errors.length > 0) return { errors: files.errors.map(locate), warnings: [] }
+  const { workflow } = files
   const unknown = kindErrors(workflow, deps, kinds.errors())
   const errors =
     unknown.length > 0

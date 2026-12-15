@@ -22,6 +22,6 @@ Les trois modes sont les mêmes que pour le [workflow d’affinage](/docs/proces
 
 - **Mode assisté** — Vous lancez vous-même `/pair-process-implement` et `/pair-process-review`, tâche par tâche, sans exécuter le workflow.
 - **Mode supervisé** — Vous lancez le workflow sur une carte (`pair-cli run delivery --card <id>` ou `/pair-workflow-run delivery --card <id>` dans votre assistant). Il s’arrête lorsqu’il vous passe le relais ou que le traitement est terminé.
-- **Plusieurs cartes** — La commande `pair-cli run delivery --root <epic> --parallel 3` planifie le traitement des cartes admissibles. Consultez [Livrer plusieurs cartes](/docs/guides/deliver-many-cards).
+- **Plusieurs cartes** — La commande `pair-cli run delivery --root <epic> --parallel 3` planifie le traitement des cartes admissibles. Consultez [Livrer plusieurs cartes](/docs/guides/deliver-many-cards). `/pair-workflow-run delivery --root <epic> --in-session` fait de même dans votre session.
 
 **Suite** — [Livrer une carte](/docs/guides/deliver-a-card), étape par étape.

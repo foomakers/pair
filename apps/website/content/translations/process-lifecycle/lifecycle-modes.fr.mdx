@@ -38,7 +38,7 @@ Utilisez ce mode lorsque le projet est configuré, que le backlog est connu et q
 
 **Pair applique un workflow à chaque carte retenue par votre sélection, dans les limites des étapes déclarées.**
 
-- **Sélection** — Utilisez `--root <epic>`, `--card <ids>` ou `--filter <label>`, avec `--parallel` pour traiter simultanément les cartes indépendantes.
+- **Sélection** — Utilisez `--root <epic>`, `--card <ids>` ou `--filter <label>`, avec `--parallel` pour traiter simultanément les cartes indépendantes. `--root` fonctionne avec tous les workflows ; `/pair-workflow-run <workflow> --root <id> --in-session` applique la même sélection dans votre session.
 - **Étapes** — Le workflow détermine jusqu’où va chaque carte (`refinement` s’arrête à l’état Ready, `delivery` inclut la revue, l’approbation et la fusion). Un passage de relais ou une étape d’approbation rend la main à une personne pour la carte concernée.
 - **Aperçu** — En l’absence de `--card`, `--root` ou `--filter`, la CLI affiche la sélection et demande confirmation.
 
@@ -64,7 +64,7 @@ La page [Environnements d’exécution et moteurs](/docs/integrations/adding-a-h
 | Assisté | Livraison | Vous, par compétence | `/pair-process-implement`, `/pair-process-review` | Après chaque compétence | Aucune |
 | Supervisé | Affinage | Vous, par carte | `pair-cli run refinement --card <id>` | État Ready ou décision produit en attente | Fichier du workflow |
 | Supervisé | Livraison | Vous, par carte | `pair-cli run delivery --card <id>` ou `/pair-workflow-run delivery --card <id>` | Passage de relais, approbation ou fin | Fichier du workflow |
-| Autonome | Affinage, livraison | La sélection | `pair-cli run <workflow> --root <id> --parallel <n>` | Passage de relais, approbation ou fin | Fichier du workflow, `--config` |
+| Autonome | Affinage, livraison | La sélection | `pair-cli run <workflow> --root <id> --parallel <n>` ou `/pair-workflow-run <workflow> --root <id> --in-session` | Passage de relais, approbation ou fin | Fichier du workflow, `--config` |
 
 ## Quel mode choisir ? [#which-to-use]
 

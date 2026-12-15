@@ -6,6 +6,7 @@ import {
   ENGINE_CREDITS_EXHAUSTED,
   checkpointCanResume,
   completedRun,
+  blockedBy,
   dependencyGraph,
   effectiveSelection,
   effectiveConfiguration,
@@ -127,10 +128,10 @@ function trackDependencies(
     },
     updating: () => updating > 0,
     error: (id: string) => errors.get(id),
-    blocked: (id: string) =>
-      facts
-        .get(id)
-        ?.prerequisites.filter(dep => selected.has(dep) && !isCompleted(prior.get(dep))) ?? [],
+    blocked: (id: string) => {
+      const card = facts.get(id)
+      return card ? blockedBy(card, selected, dep => isCompleted(prior.get(dep))) : []
+    },
     outside: (id: string) => facts.get(id)?.prerequisites.filter(dep => !selected.has(dep)),
     afterCompletion: () => {
       if (read === undefined || pending.size === 0) return refresh

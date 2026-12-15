@@ -1,5 +1,5 @@
 import { cardStateOf, formatError } from '.'
-import { parseWorkflow } from './parse'
+import { normalizeScript, parseWorkflow } from './parse'
 
 const QUICK = `version: 1
 name: quick
@@ -96,13 +96,60 @@ describe('step context and prompt (#698 AC-1, AC-2, AC-4, AC-6, AC-7)', () => {
     ])
   })
 
-  it.each(['before', 'with', 'after'])('reads prompt-at: %s with literal prompt text', position => {
-    const prompt = 'Review {card} and {{ head }}.'
+  it.each(['before', 'with', 'after'])('reads prompt.at: %s with literal prompt text', position => {
+    const text = 'Review {card} and {{ head }}.'
     const { workflow, errors } = parseReview(
-      `prompt: ${JSON.stringify(prompt)}\n    prompt-at: ${position}`,
+      `prompt: { text: ${JSON.stringify(text)}, at: ${position} }`,
     )
     expect(errors).toEqual([])
-    expect(workflow?.steps[1]).toMatchObject({ prompt, 'prompt-at': position })
+    expect(workflow?.steps[1]).toMatchObject({ prompt: { text, at: position } })
+  })
+
+  it.each([
+    ['literal', 'prompt: Check tests', { text: 'Check tests', at: 'after' }],
+    [
+      'multiline literal',
+      'prompt: |-\n      Check\n      tests',
+      { text: 'Check\ntests', at: 'after' },
+    ],
+    ['text object', 'prompt: { text: Check tests }', { text: 'Check tests', at: 'after' }],
+    ['file object', 'prompt: { file: p.md, at: with }', { file: 'p.md', at: 'with' }],
+  ])('normalizes a %s prompt (#836 AC-1, AC-2)', (_form, source, prompt) => {
+    const { workflow, errors } = parseReview(source)
+    expect(errors).toEqual([])
+    expect(workflow?.steps[1]?.prompt).toEqual(prompt)
+  })
+
+  it.each([
+    [
+      'both text and file',
+      'prompt: { text: a, file: p.md }',
+      'steps.review.prompt',
+      'both text and file',
+    ],
+    [
+      'neither text nor file',
+      'prompt: { at: before }',
+      'steps.review.prompt',
+      'neither text nor file',
+    ],
+    ['an unknown key', 'prompt: { text: a, role: x }', 'steps.review.prompt.role', 'unknown'],
+    ['whitespace-only text', 'prompt: { text: "  " }', 'steps.review.prompt.text', ''],
+    ['prompt-at', 'prompt: a\n    prompt-at: before', 'steps.review.prompt-at', 'prompt-at'],
+  ])('refuses %s in a prompt (#836 AC-4, AC-7)', (_name, source, key, problem) => {
+    const { errors } = parseReview(source)
+    expect(errors).toEqual([
+      expect.objectContaining({
+        file,
+        line: 11 + (source.includes('\n') ? 1 : 0),
+        key,
+        problem: expect.stringContaining(problem),
+      }),
+    ])
+  })
+
+  it('names the replacement of prompt-at', () => {
+    expect(parseReview('prompt-at: before').errors[0]?.fix).toBe('use prompt.at')
   })
 
   const maxPrompt = `${'check '.repeat(299)}tests`
@@ -110,7 +157,7 @@ describe('step context and prompt (#698 AC-1, AC-2, AC-4, AC-6, AC-7)', () => {
   it('accepts a prompt of 300 words without a placement', () => {
     const { workflow, errors } = parseReview(`prompt: "${maxPrompt}"`)
     expect(errors).toEqual([])
-    expect(workflow?.steps[1]).toMatchObject({ prompt: maxPrompt })
+    expect(workflow?.steps[1]).toMatchObject({ prompt: { text: maxPrompt, at: 'after' } })
   })
 
   it('refuses a prompt of 301 words with a positioned limit error', () => {
@@ -198,7 +245,6 @@ describe('escalate grammar (#728 T-5)', () => {
     })
   })
 })
-
 describe('workflow assignment (#723 AC-6)', () => {
   const ASSIGNMENT = `version: 1
 name: quick
@@ -476,7 +522,6 @@ describe('parseWorkflow (AC-2)', () => {
     ])
   })
 })
-
 describe('supervisor grammar (#737 AC-1)', () => {
   it('accepts an on-demand supervisor and preserves its declaration', () => {
     const declaration = { uses: 'supervisor', mode: 'on-demand', on: ['blocked', 'failed'] }
@@ -554,5 +599,38 @@ describe('needs grammar (#705 AC-2, AC-7)', () => {
     expect(errors).toEqual([
       expect.objectContaining({ key: expect.stringMatching(/^steps\.review\.needs/) }),
     ])
+  })
+})
+
+describe('script declarations (#836 AC-5, AC-6)', () => {
+  const source = { file: 'w.yaml', lines: {} }
+
+  it.each([
+    ['path string', 'scripts/check.sh', { file: 'scripts/check.sh', args: [] }],
+    ['object', { file: 'scripts/check.sh' }, { file: 'scripts/check.sh', args: [] }],
+    [
+      'object with options',
+      { file: 'c.sh', args: ['-v'], timeout: 5 },
+      { file: 'c.sh', args: ['-v'], timeout: 5 },
+    ],
+  ])('normalizes a %s', (_form, raw, script) => {
+    expect(normalizeScript(raw, source, ['script'])).toEqual({ script, errors: [] })
+  })
+
+  it.each([
+    ['a multiline script', 'echo a\necho b', 'inline scripts are not supported'],
+    ['a command string', 'pnpm test --silent', 'inline scripts are not supported'],
+    ['an inline object file', { file: 'pnpm test' }, 'inline scripts are not supported'],
+    ['a zero timeout', { file: 'c.sh', timeout: 0 }, ''],
+    ['an unknown key', { file: 'c.sh', shell: 'sh' }, 'unknown'],
+  ])('refuses %s', (_name, raw, problem) => {
+    const { script, errors } = normalizeScript(raw, source, ['script'])
+    expect(script).toBeUndefined()
+    expect(errors).toHaveLength(1)
+    expect(errors[0]?.problem).toContain(problem)
+  })
+
+  it('tells where to move an inline script', () => {
+    expect(normalizeScript('a b', source, ['script']).errors[0]?.fix).toBe('move it to a file')
   })
 })
