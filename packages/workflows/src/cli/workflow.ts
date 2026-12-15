@@ -16,6 +16,7 @@ import { isSafeText, workflowDefinition, workflowList, type Project } from './se
 import { validateWorkflow } from './workflow-diagnostics'
 import { telemetryCommand } from './telemetry-command'
 import { checkSeal } from '../seal'
+import { selectCards } from './workflow-select'
 
 const diagnostics = {
   list: { count: 0, flags: [] },
@@ -28,6 +29,10 @@ const commands = {
   kinds: { count: 0, flags: [] },
   'seal-check': { count: 1, flags: [] },
   ...diagnostics,
+  select: {
+    count: 1,
+    flags: ['root', 'card', 'engine', 'config', 'status', 'parallel', 'no-resume'],
+  },
   start: { count: 1, flags: ['card', 'engine', 'config', 'host', 'restart'] },
   resume: { count: 1, flags: ['engine', 'host'] },
   next: { count: 1, flags: ['lease', 'answer', 'fallback-handoff'] },
@@ -38,6 +43,10 @@ const commands = {
 
 const options = {
   card: { type: 'string' },
+  root: { type: 'string' },
+  status: { type: 'string' },
+  parallel: { type: 'string' },
+  'no-resume': { type: 'boolean' },
   engine: { type: 'string' },
   host: { type: 'string' },
   config: { type: 'string' },
@@ -53,10 +62,11 @@ const options = {
 } as const
 
 type Options = Partial<
-  Record<Exclude<keyof typeof options, 'fallback-handoff' | 'restart'>, string>
+  Record<Exclude<keyof typeof options, 'fallback-handoff' | 'restart' | 'no-resume'>, string>
 > & {
   'fallback-handoff'?: boolean
   restart?: boolean
+  'no-resume'?: boolean
 }
 
 type Command = keyof typeof commands
@@ -191,6 +201,21 @@ async function main([name = '', ...args]: string[]) {
   if (isDiagnostic(command))
     return inspect(command, { cwd, main: diagnosticMain(cwd), scriptDir }, target, values)
   const project = { cwd, main: sessionMain(cwd), scriptDir }
+  if (command === 'select') {
+    if (values.card !== undefined) throw new Error('--root cannot be combined with --card')
+    const parallel = values.parallel === undefined ? undefined : Number(values.parallel)
+    if (parallel !== undefined && !(Number.isInteger(parallel) && parallel > 0))
+      throw new Error('--parallel must be a positive integer')
+    return selectCards(project, {
+      workflow: target,
+      root: required('root', values.root),
+      engine: required('engine', values.engine),
+      config: values.config,
+      status: values.status,
+      parallel,
+      noResume: values['no-resume'],
+    })
+  }
   if (command === 'start')
     return openSession(project, {
       workflow: target,
