@@ -116,8 +116,11 @@ export async function selectCards(project: Project, input: SelectInput) {
     ]
   })
   const ordered = orderCards(kept, selection.order)
+  const rank = (card: { status?: CardState }) =>
+    card.status === undefined ? -1 : CARD_STATES.indexOf(card.status)
+  // ADR-043: unfinished runs first, Review before In Progress, Ready, Draft.
   const resumeFirst = [
-    ...ordered.filter(card => card.resume),
+    ...ordered.filter(card => card.resume).sort((a, b) => rank(b) - rank(a)),
     ...ordered.filter(card => !card.resume),
   ]
   const deps = resumeFirst.length

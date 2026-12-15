@@ -38,7 +38,7 @@ Use it when the project is set up, the backlog is known, and you want independen
 
 **pair applies a workflow to every card your selection picks, inside the steps you declare.**
 
-- **Selection**: `--root <epic>`, `--card <ids>` or `--filter <label>`, with `--parallel` to run independent cards together.
+- **Selection**: `--root <epic>`, `--card <ids>` or `--filter <label>`, with `--parallel` to run independent cards together. `--root` works with every workflow; `/pair-workflow-run <workflow> --root <id> --in-session` runs the same selection in your session.
 - **Steps**: the workflow decides how far a card goes (`refinement` stops at Ready, `delivery` goes through review, approval and merge); an escalation or an approval step hands a card back to a human.
 - **Preview**: without `--card`, `--root` or `--filter` the CLI shows the selection and asks for confirmation.
 
@@ -64,7 +64,7 @@ The harness and engine layer is explained in [Harnesses and engines](/docs/integ
 | Assisted | Delivery | you, per skill | `/pair-process-implement`, `/pair-process-review` | after each skill | none |
 | Supervised | Refinement | you, per card | `pair-cli run refinement --card <id>` | Ready, or a parked product decision | workflow file |
 | Supervised | Delivery | you, per card | `pair-cli run delivery --card <id>` or `/pair-workflow-run delivery --card <id>` | escalation, approval, or done | workflow file |
-| Autonomous | Refinement, Delivery | the selection | `pair-cli run <workflow> --root <id> --parallel <n>` | escalation, approval, or done | workflow file, `--config` |
+| Autonomous | Refinement, Delivery | the selection | `pair-cli run <workflow> --root <id> --parallel <n>` or `/pair-workflow-run <workflow> --root <id> --in-session` | escalation, approval, or done | workflow file, `--config` |
 
 ## Which to use
 

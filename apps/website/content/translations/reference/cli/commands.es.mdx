@@ -784,7 +784,7 @@ Los diagnósticos indican el archivo, la línea y la solución. Los errores de g
 
 ## run [#run]
 
-**Desde una sesión de un asistente compatible:** [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) ejecuta un flujo de trabajo en una tarjeta o delega un lote de entregas a la CLI.
+**Desde una sesión de un asistente compatible:** [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) ejecuta un flujo de trabajo en una tarjeta o en todas las tarjetas de una raíz: `--root` funciona con todos los flujos de trabajo, ya sea mediante `pair-cli run` o con `--in-session` para un subagente por tarjeta sin `pair-cli`.
 
 Ejecuta un flujo de trabajo YAML en las tarjetas seleccionadas:
 
@@ -792,6 +792,8 @@ Ejecuta un flujo de trabajo YAML en las tarjetas seleccionadas:
 pair-cli run delivery --card 217
 pair-cli run delivery --root 641 --parallel 3
 ```
+
+`--root` funciona con todos los flujos de trabajo. En una sesión sin `pair-cli`, `/pair-workflow-run <workflow> --root <id> --in-session` aplica la misma selección, orden y requisitos previos.
 
 Una tarjeta raíz selecciona tarjetas mediante el selector del flujo de trabajo. Las tarjetas independientes se procesan en paralelo. Las tarjetas que son requisitos previos deben fusionarse antes de que comience el procesamiento de las que dependen de ellas. Cuando se requiere aprobación, la tarjeta queda en espera y el resumen indica qué tarjetas dependientes están esperando y cómo reanudar la ejecución. Si no se especifica una selección, la CLI muestra una vista previa de las tarjetas y solicita confirmación. Si no hay una terminal, no inicia ninguna ejecución. `defaultWorkflow` en `pair.config.json` determina el flujo de trabajo cuando se omite su nombre. Ejecuta `pair-cli run --help` para consultar las opciones de la versión instalada.
 

@@ -5,7 +5,7 @@ description: Start or resume a YAML workflow from a coding session.
 
 ## Steps
 
-In a coding session with subagents, open a workflow on a card with `/pair-workflow-run quick --card 627`. Add `--config <name-or-file>` to select a configuration for a fresh run. The skill shows the workflow, card, configuration, step list, and run ID before execution. For an epic, `/pair-workflow-run delivery --root <epic>` runs `pair-cli run delivery --root <epic>`, which owns selection, scheduling and approvals ([Deliver multiple cards](/docs/guides/deliver-many-cards)).
+In a coding session with subagents, open a workflow on a card with `/pair-workflow-run quick --card 627`. Add `--config <name-or-file>` to select a configuration for a fresh run. The skill shows the workflow, card, configuration, step list, and run ID before execution. For every card under a root, `/pair-workflow-run <workflow> --root <epic>` works with any workflow and runs `pair-cli run <workflow> --root <epic>`, which owns selection, scheduling and approvals. Add `--in-session` to run one subagent per card in this session, without `pair-cli` ([Deliver multiple cards](/docs/guides/deliver-many-cards)).
 
 An ordinary step runs in its own subagent in the card worktree. A step with `interactive: true` runs in the current conversation and can ask for input; so do `brainstorm` steps and `refine-story` steps without `mode: autonomous`. Pair executes gates and merge steps through the configured host. When an approval step parks, check its question, PR, and head before replying `approve` or `reject:<note>`. Pair checks the authenticated code-host identity and binds the answer to that PR head.
 
