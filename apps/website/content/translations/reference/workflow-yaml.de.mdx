@@ -62,8 +62,8 @@ Eine Konfiguration kann den Auswahlfilter und die Sortierung des Workflows unabh
 | `with` | Objekt. | Wird anhand des Schritttyps validiert. Siehe [Optionen nach Schritttyp](#kind-options). |
 | `interactive` | Boolescher Wert. | Verwendet den Standardwert des Schritttyps. Ein interaktiver Schritt läuft in einer Sitzung mit einem Coding-Agenten. Das Terminal wartet in dieser Sitzung. |
 | `context` | `fresh`, `handoff` oder `resume`. | Für Reviews gilt standardmäßig `fresh`, für andere Agententypen `handoff`. `resume` verwendet eine kompatible frühere Sitzung erneut oder greift auf eine Übergabe zurück. |
-| `prompt` | Wörtliche Zeichenfolge mit bis zu 300 Wörtern. | Fügt Anweisungen für den Agenten hinzu, die der Prompt-Prüfung des Hosts unterliegen. |
-| `prompt-at` | `before`, `with` oder `after`. | Legt die Position des Prompts relativ zum Skill-Aufruf fest. Standardwert `after`. |
+| `prompt` | Wörtliche Zeichenfolge mit bis zu 300 Wörtern. (`{text, at}` / `{file, at}`) | Fügt Anweisungen für den Agenten hinzu, die der Prompt-Prüfung des Hosts unterliegen. |
+| `prompt.at` | `before`, `with` oder `after`. | Legt die Position des Prompts relativ zum Skill-Aufruf fest. Standardwert `after`. |
 | `alias` | Im Workflow deklarierter Alias. | Weist einem Agentenschritt andere Ausführungseinstellungen zu. |
 | `needs` | Liste früherer Schritt-IDs ohne Duplikate. | Lass das Feld für eine Abhängigkeit vom vorherigen Schritt weg. Verwende `[]`, wenn keine Abhängigkeit besteht. Schreibgeschützte Review- und Freigabeschritte können sich gemäß den Worktree-Regeln zeitlich überschneiden. |
 | `when` | Bedingungsobjekt. | Wertet [Kartendaten oder eine frühere Ausgabe](#selection-and-conditions) aus. Lass das Feld für eine bedingungslose Ausführung weg. |

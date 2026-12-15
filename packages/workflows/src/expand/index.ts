@@ -16,7 +16,10 @@ export interface WorkflowSource {
 /** Freeze the validated expansion in the same format for every host. */
 export function expandedWorkflowSource(workflow: Workflow, source: WorkflowSource): WorkflowSource {
   const expanded = workflow.steps.some(
-    step => step.id.includes('/') || step.steps?.some(child => child.id.includes('/')),
+    step =>
+      step.id.includes('/') ||
+      step.prompt?.file !== undefined ||
+      step.steps?.some(child => child.id.includes('/') || child.prompt?.file !== undefined),
   )
   if (!expanded) return source
   const entries = (steps: Workflow['steps']): Record<string, unknown> =>
@@ -204,7 +207,6 @@ const INCLUDE_FORBIDDEN_KEYS = [
   'interactive',
   'context',
   'prompt',
-  'prompt-at',
   'args',
   'when',
   'gates',

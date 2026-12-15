@@ -62,8 +62,8 @@ Une configuration peut remplacer indépendamment le filtre de sélection et l’
 | `with` | Objet. | Validé selon le type d’étape. Voir les [options par type d’étape](#kind-options). |
 | `interactive` | Booléen. | Utilise la valeur par défaut du type d’étape. Une étape interactive s’exécute dans une session d’agent de programmation. Le terminal reste en attente dans cette session. |
 | `context` | `fresh`, `handoff` ou `resume`. | La revue utilise `fresh` par défaut. Les autres types d’agents utilisent `handoff` par défaut. La valeur `resume` réutilise une session antérieure compatible ou, à défaut, passe le relais. |
-| `prompt` | Chaîne littérale de 300 mots au maximum. | Ajoute des instructions destinées à l’agent, sous réserve de la vérification du prompt par l’hôte. |
-| `prompt-at` | `before`, `with` ou `after`. | Détermine à quel moment transmettre le prompt par rapport à l’appel de la compétence. Valeur par défaut : `after`. |
+| `prompt` | Chaîne littérale de 300 mots au maximum. (`{text, at}` / `{file, at}`) | Ajoute des instructions destinées à l’agent, sous réserve de la vérification du prompt par l’hôte. |
+| `prompt.at` | `before`, `with` ou `after`. | Détermine à quel moment transmettre le prompt par rapport à l’appel de la compétence. Valeur par défaut : `after`. |
 | `alias` | Alias déclaré dans le workflow. | Applique d’autres paramètres d’exécution à une étape d’agent. |
 | `needs` | Liste d’identifiants distincts d’étapes antérieures. | Omettez cette clé pour dépendre de l’étape précédente ou utilisez `[]` pour ne définir aucune dépendance. Les étapes de revue et d’approbation en lecture seule peuvent s’exécuter simultanément selon les règles de l’arbre de travail. |
 | `when` | Objet de condition. | Évalue les [propriétés de la carte ou une sortie antérieure](#selection-and-conditions). Omettez cette clé pour exécuter l’étape sans condition. |

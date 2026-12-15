@@ -55,11 +55,11 @@ describe('step prompts (#698 AC-7, AC-9 and approved design §4)', () => {
     QUICK.replace('kind: review', `kind: review\n    ${options}`)
 
   it.each([
-    ['placement without a prompt', 'prompt-at: before', 'steps.review.prompt-at', /prompt/i],
+    ['prompt-at', 'prompt-at: before', 'steps.review.prompt-at', /no longer supported/i],
     [
       'unknown placement',
-      'prompt: Check tests\n    prompt-at: last',
-      'steps.review.prompt-at',
+      'prompt: { text: Check tests, at: last }',
+      'steps.review.prompt.at',
       /unknown/i,
     ],
     [
@@ -79,13 +79,12 @@ describe('step prompts (#698 AC-7, AC-9 and approved design §4)', () => {
   it('accepts safe multiline prose with placement', () => {
     const { workflow, errors } = check(
       withPromptOptions(
-        'prompt-at: before\n    prompt: |-\n      Check tests\n      Report failures',
+        'prompt:\n      at: before\n      text: |-\n        Check tests\n        Report failures',
       ),
     )
     expect(errors).toEqual([])
     expect(workflow?.steps[1]).toMatchObject({
-      prompt: 'Check tests\nReport failures',
-      'prompt-at': 'before',
+      prompt: { text: 'Check tests\nReport failures', at: 'before' },
     })
   })
 })

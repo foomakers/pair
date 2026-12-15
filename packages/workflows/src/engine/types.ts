@@ -204,8 +204,7 @@ export interface StepLaunch {
   /** Resolved by `next`; a caller constructing a launch can omit it for an ordinary step. */
   readonly interactive?: boolean
   readonly context?: ContextMode
-  readonly prompt?: string
-  readonly promptAt?: PromptPosition
+  readonly prompt?: { readonly text: string; readonly at: PromptPosition }
   readonly handoff?: string
   readonly previousAgent?: StepExecutionIdentity
   readonly interrupted?: true
