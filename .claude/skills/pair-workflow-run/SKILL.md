@@ -9,6 +9,8 @@ author: Foomakers
 
 ## Arguments
 
+To deliver the ready cards of an epic, use `/pair-workflow-run delivery --root <epic>` (default mode runs `pair-cli run delivery --root <epic>`). To run the cycle on a card, use `/pair-workflow-run delivery --card <card>`.
+
 Use `/pair-workflow-run <workflow> --root <id>` for any workflow (`delivery`, `refinement`, `full`, `quick`, `discovery`, `fix-tdd`, a custom file) to run every selected card under a backlog root. Use `/pair-workflow-run <workflow> --card <card> [--config <name-or-file>]` for one card, or `/pair-workflow-run <run-id>` to resume.
 
 | Argument | Description |
