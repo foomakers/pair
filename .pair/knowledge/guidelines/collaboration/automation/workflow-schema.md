@@ -205,16 +205,34 @@ These schemas come from the workflow validator.
               "description": "How the step receives context from its predecessor. Defaults to the kind contract."
             },
             "prompt": {
-              "type": "string",
-              "description": "Literal instructions for the step, up to 300 words."
-            },
-            "prompt-at": {
-              "enum": [
-                "before",
-                "with",
-                "after"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "file": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "at": {
+                      "enum": [
+                        "before",
+                        "with",
+                        "after"
+                      ],
+                      "description": "Placement relative to the skill invocation. Defaults to `after`."
+                    }
+                  }
+                }
               ],
-              "description": "Placement of the prompt relative to the skill invocation. Defaults to `after`."
+              "description": "Instructions for the step, up to 300 words: literal text, {text, at} or {file, at}; at is before, with or after (default) the skill invocation."
             },
             "when": {
               "type": "object",

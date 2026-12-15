@@ -103,14 +103,7 @@ export const failedEscalationErrors: Check = (workflow, step, _deps, path) => {
     : []
 }
 
-export const AGENT_ONLY = [
-  'timeout-minutes',
-  'retries',
-  'context',
-  'prompt',
-  'prompt-at',
-  'args',
-] as const
+export const AGENT_ONLY = ['timeout-minutes', 'retries', 'context', 'prompt', 'args'] as const
 
 export const hostOptionErrors: Check = (workflow, step, _deps, path) =>
   step.kind !== 'loop' && kindOf(step.kind).host === true
@@ -124,16 +117,8 @@ export const hostOptionErrors: Check = (workflow, step, _deps, path) =>
 
 export const promptErrors: Check = (workflow, step, deps, path) => {
   if (step.kind === 'loop' || kindOf(step.kind).host === true) return []
-  if (step.prompt === undefined)
-    return step['prompt-at'] === undefined
-      ? []
-      : [
-          errorAt(workflow, [...path, 'prompt-at'], {
-            problem: 'prompt-at requires a prompt',
-            fix: 'add a prompt or remove prompt-at',
-          }),
-        ]
-  return isSafeProse(step.prompt, deps.isSafeText)
+  if (step.prompt?.text === undefined) return []
+  return isSafeProse(step.prompt.text, deps.isSafeText)
     ? []
     : [
         errorAt(workflow, [...path, 'prompt'], {

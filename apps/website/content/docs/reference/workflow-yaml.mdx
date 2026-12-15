@@ -62,8 +62,8 @@ A configuration can replace the workflow's selection filter and order independen
 | `with` | Object. | Validated against the step kind. See [kind options](#kind-options). |
 | `interactive` | Boolean. | Uses the kind's default. An interactive step runs in a coding-agent session. The terminal parks there. |
 | `context` | `fresh`, `handoff` or `resume`. | Review defaults to `fresh`. Other agent kinds default to `handoff`. `resume` reuses a compatible prior session or falls back to handoff. |
-| `prompt` | Literal string up to 300 words. | Adds instructions for the agent, subject to the host's prompt check. |
-| `prompt-at` | `before`, `with` or `after`. | Places the prompt relative to the skill invocation. Default `after`. |
+| `prompt` | Literal string, or `{text, at}` / `{file, at}` with exactly one of `text` and `file`. Up to 300 words. | Adds instructions for the agent, subject to the host's prompt check. `file` is relative to the declaring workflow and stays inside the project. |
+| `prompt.at` | `before`, `with` or `after`. | Places the prompt relative to the skill invocation. Default `after`. |
 | `alias` | Declared workflow alias. | Routes an agent step to different execution settings. |
 | `needs` | List of unique earlier step IDs. | Omit for the previous step, use `[]` for no dependency. Read-only review and approval steps can overlap under the worktree rules. |
 | `when` | Condition object. | Evaluates [card facts or an earlier output](#selection-and-conditions). Omit to run unconditionally. |

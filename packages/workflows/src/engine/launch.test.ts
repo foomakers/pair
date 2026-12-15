@@ -92,7 +92,7 @@ describe('engine: step context (#698 AC-1/AC-2/AC-6)', () => {
     const prompt = 'Document ${card} literally.'
     const text = QUICK.replace(
       'kind: implement',
-      `kind: implement\n    prompt: ${prompt}\n    prompt-at: before`,
+      `kind: implement\n    prompt: { text: ${JSON.stringify(prompt)}, at: before }`,
     )
     await start(run, { ...SOURCE, text }, { card: '627' })
 
@@ -198,7 +198,6 @@ describe('skill-args', () => {
         'Run the vendor:example skill. Arguments: spec=docs/spec.md mode=strict',
       )
     })
-
     it.each(['slash', 'instruction'] as const)(
       'preserves argument boundaries around embedded key=value text in the %s invocation',
       style => {

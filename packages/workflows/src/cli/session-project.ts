@@ -181,6 +181,13 @@ export function workflowDefinition(project: Project, name: string, engine?: stri
     gateTargets: Object.keys(readGateTargets(adoption)),
     launchInputs: ['card'],
     isSafeText,
+    projectRoot: project.main,
+    readFile: path => {
+      if (!isFile(path)) return undefined
+      const text = readText(path)
+      digests[path] = hashOf(text).slice('sha256:'.length)
+      return text
+    },
     canCommentOnCard: () => canCommentOnCard(() => workflowScripts(project), project.main),
     availableWorkflows: directories(project, 'workflows').flatMap(({ directory }) =>
       yamlFiles(directory).map(workflowName),
@@ -198,7 +205,6 @@ export function workflowDefinition(project: Project, name: string, engine?: stri
     checkSkills: checked.checkSkills,
   }
 }
-
 export function checkSessionWorkflowSkills(
   project: Project,
   workflow: Workflow,

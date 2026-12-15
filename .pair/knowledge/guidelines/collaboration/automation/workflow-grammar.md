@@ -186,8 +186,8 @@ steps:
 | `skill` | The exact skill name used by the engine, optionally qualified by a plugin. | The kind's default. Required for a `generic` step without an include. | Agent steps. Host kinds execute directly. | `skill: pair-process-review` |
 | `interactive` | Boolean. | The kind's default. Ordinary agent kinds default to `false`. | A skill step with `true` runs in the session conversation. The terminal parks and prints the session resume command. | `interactive: true` |
 | `context` | `fresh`, `handoff` or `resume`. | `fresh` for review, `handoff` for other agent kinds. | Agent steps, including loop children. Structured inputs are always available. | `context: fresh` |
-| `prompt` | Literal text up to 300 words. | Absent. | Agent steps, including loop children. | `prompt: Check the release notes.` |
-| `prompt-at` | `before`, `with` or `after`. | `after`. | Agent steps that declare a prompt. | `prompt-at: before` |
+| `prompt` | Literal text, or `{text, at}` / `{file, at}` with exactly one of `text` and `file`. Up to 300 words. A literal equals `{text: <same>, at: after}`. | Absent. | Agent steps, including loop children. | `prompt: Check the release notes.` |
+| `prompt.at` | `before`, `with` or `after`: where the prompt goes relative to the skill invocation. | `after`. | Object prompts. | `prompt: {file: prompts/review.md, at: before}` |
 | `args` | Map of argument names to short plain-text values. | Absent. | Agent steps. | `args: { spec: docs/spec.md, mode: strict }` |
 | `when` | Object with card filters (`has`, `lacks`, `status`, `assignee`) or an earlier `output` and an `is` list. | Run unconditionally. | Executable steps other than a loop's `until` child. A mismatch skips the step. | `when: { output: implement.status, is: [failed] }` |
 | `each` | `cards`. | Absent. | A top-level step after a step that returns `cards`; refused inside a `loop`. The host runs the step, or the included workflow, once per produced Draft story, each as its own run through the batch scheduler. Epics and non-Draft cards are `not-applicable`; no cards skips the step. | `each: cards` |
@@ -360,7 +360,7 @@ steps:
 
 Validation warns when resume is known to be unavailable or a review uses context other than `fresh`. Every agent can return an optional `handoff` string. The engine saves it as Markdown, including for failed results, and truncates it after 800 words with a note.
 
-A prompt belongs in the workflow. The text stays literal and passes the host's prompt-safety check, as does any handoff added to the message. `prompt-at: before` puts instructions before the invocation, `with` joins them to the invocation line, and `after` puts them after the invocation and its inputs and options. The handoff follows those instructions. The kind's result contract always comes last.
+A prompt belongs in the workflow. The text stays literal and passes the host's prompt-safety check, as does any handoff added to the message. `file` resolves relative to the workflow file that declares it, so an included workflow reads its own files, and must stay inside the project root. `prompt-at` is not supported: use `prompt.at`. `at: before` puts instructions before the invocation, `with` joins them to the invocation line, and `after` puts them after the invocation and its inputs and options. The handoff follows those instructions. The kind's result contract always comes last.
 
 ## Agent timeouts and retries
 
@@ -397,7 +397,6 @@ The top-level keys apply to agent steps only. A host-run `gate` can still set `w
 | `skipped` | Engine | `when` did not match. The run continues and the step produces no outputs. |
 
 A step returns `ok` or the non-success outcomes declared by its [kind](workflow-kinds.md). The engine refuses agent results of `exhausted`, `skipped` or the retired `needs-human` spelling. First runtime reads migrate stored `needs-human` statuses in run state and telemetry to `needs-decision`.
-
 Use `<step>.status` in `when` to read an earlier outcome. This also accepts the status of a completed loop. A skipped producer leaves the status absent, so its reader is skipped. To retry with a stronger model, add a later step with another alias and guard it with the earlier failure status.
 
 ```yaml

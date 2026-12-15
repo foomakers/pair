@@ -80,7 +80,7 @@ function checkMessageText(step: StepLaunch, isSafeText: MessageOptions['isSafeTe
       `unsafe-value: ${JSON.stringify(unsafe)} cannot be handed to an agent`,
     )
   for (const field of ['prompt', 'handoff'] as const) {
-    const prose = step[field]
+    const prose = field === 'prompt' ? step.prompt?.text : step.handoff
     if (prose !== undefined && !isSafeProse(prose, isSafeText))
       throw new UnsafeMessageError(`unsafe-value: step ${field} cannot be handed to an agent`)
   }
@@ -88,10 +88,7 @@ function checkMessageText(step: StepLaunch, isSafeText: MessageOptions['isSafeTe
 
 const WORKFLOW_INSTRUCTIONS = 'Workflow instructions for this step:'
 
-function invocationLines(
-  { uses, args, prompt, promptAt }: StepLaunch,
-  style: InvocationStyle,
-): string[] {
+function invocationLines({ uses, args, prompt }: StepLaunch, style: InvocationStyle): string[] {
   const pairs = Object.entries(args ?? {})
     .map(([name, value]) => `${name}=${/[\s"'\\]/.test(value) ? JSON.stringify(value) : value}`)
     .join(' ')
@@ -99,8 +96,8 @@ function invocationLines(
     style === 'slash'
       ? `/${uses}${pairs ? ` ${pairs}` : ''}`
       : `Run the ${uses} skill.${pairs ? ` Arguments: ${pairs}` : ''}`
-  if (prompt && promptAt === 'before') return [WORKFLOW_INSTRUCTIONS, prompt, '', invocation]
-  if (prompt && promptAt === 'with') return [`${invocation} ${WORKFLOW_INSTRUCTIONS} ${prompt}`]
+  if (prompt?.at === 'before') return [WORKFLOW_INSTRUCTIONS, prompt.text, '', invocation]
+  if (prompt?.at === 'with') return [`${invocation} ${WORKFLOW_INSTRUCTIONS} ${prompt.text}`]
   return [invocation]
 }
 
@@ -121,7 +118,7 @@ function stepOptions(step: StepLaunch, kind: StepKind): Readonly<Record<string, 
  */
 export function buildMessage(step: StepLaunch, kind: StepKind, options: MessageOptions): string {
   checkMessageText(step, options.isSafeText)
-  const { prompt, handoff, promptAt = 'after' } = step
+  const { prompt, handoff } = step
   const instructions = [
     ...(step.interactive === true ? [] : ['Execution mode: unattended.']),
     ...(kind.handoff === undefined ? [] : [`Handoff: ${kind.handoff}.`]),
@@ -134,7 +131,7 @@ export function buildMessage(step: StepLaunch, kind: StepKind, options: MessageO
     ...section('Inputs', step.inputs),
     ...section('Options', stepOptions(step, kind)),
     ...(instructions.length === 0 ? [] : ['', ...instructions]),
-    ...(prompt && promptAt === 'after' ? ['', WORKFLOW_INSTRUCTIONS, prompt] : []),
+    ...(prompt?.at === 'after' ? ['', WORKFLOW_INSTRUCTIONS, prompt.text] : []),
     ...(handoff ? ['', 'Previous step handoff:', handoff] : []),
     '',
     resultBlock(kind),
