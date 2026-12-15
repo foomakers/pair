@@ -146,6 +146,21 @@ describe('parseRunCommand: a workflow name (US-652)', () => {
     )
   })
 
+  it('#840: carries --param and --params-file; refuses them without a workflow', () => {
+    expect(
+      parseRunCommand({ card: '627', param: ['a=1', 'b=x=y'], paramsFile: 'p.yaml' }, ['quick'])
+        .workflow,
+    ).toEqual({
+      name: 'quick',
+      card: '627',
+      restart: false,
+      params: { a: '1', b: 'x=y' },
+      paramsFile: 'p.yaml',
+    })
+    expect(() => parseRunCommand({ card: '627', param: ['a=1'] })).toThrow(/need a workflow name/)
+    expect(() => parseRunCommand({ card: '627', param: ['a'] }, ['quick'])).toThrow(/name=value/)
+  })
+
   it('AC-7: leaves `--card` alone on the delivery cycle, with no workflow', () => {
     const config = parseRunCommand({ card: '627' })
     expect(config.workflow).toBeUndefined()

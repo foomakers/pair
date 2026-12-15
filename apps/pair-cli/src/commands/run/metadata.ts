@@ -49,6 +49,16 @@ export const runCommandMetadata = {
         'US-672: with a workflow name, a JSON object deep-merged over the configuration, validated like a file and recorded in the run',
     },
     {
+      flags: '--param <name=value...>',
+      description:
+        'With a workflow name, a value for a declared workflow param, coerced to its declared type; repeatable. Wins over --params-file and the default; an unknown name or a value of the wrong type is refused before launch',
+    },
+    {
+      flags: '--params-file <path>',
+      description:
+        'With a workflow name, a JSON or YAML map of workflow param values; overridden by --param, overrides defaults',
+    },
+    {
       flags: '--reconfigure',
       description:
         "US-672: with a workflow name and --config and/or --config-override, replace the run's frozen configuration; steps already ok are not run again",

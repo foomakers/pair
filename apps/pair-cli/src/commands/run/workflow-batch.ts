@@ -338,6 +338,8 @@ function summaryDirectory(
         status: request.status,
         configuration: request.config,
         override: request.configOverride,
+        params: request.params,
+        paramsFile: request.paramsFile,
         runId: request.runId,
         statusScope,
       }),
@@ -886,6 +888,24 @@ function workflowArgument(name: string, quoted: string): [string[], string[]] {
   return name.startsWith('-') ? [[], ['--', quoted]] : [[quoted], []]
 }
 
+/** The `--param` and `--params-file` options a request was launched with. */
+const paramOptions = ({ params = {}, paramsFile }: BatchRequest['request']): [string, string][] => [
+  ...Object.entries(params).map(([name, value]): [string, string] => [
+    '--param',
+    `${name}=${value}`,
+  ]),
+  ...(paramsFile === undefined ? [] : [['--params-file', paramsFile] as [string, string]]),
+]
+
+const configFlags = (config: BatchRequest['config']): string[] => [
+  ...(config.telemetry === undefined ? [] : [config.telemetry ? '--telemetry' : '--no-telemetry']),
+  ...(config.approveProjectTrust ? ['--approve-project-trust'] : []),
+  ...(config.approveIneligible ? ['--approve-ineligible'] : []),
+  ...(config.output ? [`--${config.output}`] : []),
+  ...(config.verbose ? ['--verbose'] : []),
+  ...(config.noColor ? ['--no-color'] : []),
+]
+
 function resumeCommand({ config, request }: BatchRequest): string {
   const quote = (value: string) =>
     /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
@@ -903,17 +923,13 @@ function resumeCommand({ config, request }: BatchRequest): string {
   option('--run-id', request.runId)
   option('--config', request.config)
   option('--config-override', request.configOverride)
+  for (const [flag, value] of paramOptions(request)) option(flag, value)
   if (request.reconfigure) args.push('--reconfigure')
   option('--cwd', config.cwd)
   option('--engine', config.engine)
   option('--iteration-timeout', config.iterationTimeoutSeconds)
   option('--idle-timeout', config.idleTimeoutSeconds)
-  if (config.telemetry !== undefined) args.push(config.telemetry ? '--telemetry' : '--no-telemetry')
-  if (config.approveProjectTrust) args.push('--approve-project-trust')
-  if (config.approveIneligible) args.push('--approve-ineligible')
-  if (config.output) args.push(`--${config.output}`)
-  if (config.verbose) args.push('--verbose')
-  if (config.noColor) args.push('--no-color')
+  args.push(...configFlags(config))
   args.push(...after)
   return args.join(' ')
 }

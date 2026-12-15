@@ -1,6 +1,14 @@
 import { isAlias, isMap, isNode, isScalar, isSeq, LineCounter, parseDocument, visit } from 'yaml'
 import { subsetViolations, violations, type JsonSchema, type Path } from '../schema'
 import {
+  paramDeclarationErrors,
+  resolveParams,
+  substituteParams,
+  type BindAt,
+  type ParamDeclarations,
+  type ParamSources,
+} from '../params'
+import {
   ancestorsOf,
   errorAt,
   expandedStepSchema,
@@ -332,12 +340,48 @@ function formErrors(
   ]
 }
 
+/** The values a workflow's params take, and where a refusal about them is reported. */
+export interface ParamBinding {
+  readonly sources: ParamSources
+  readonly where?: (name?: string) => BindAt
+}
+
+/** Resolve the params and substitute their markers before any validation. */
+function bindParams(
+  raw: unknown,
+  source: Pick<Workflow, 'file' | 'lines'>,
+  binding: ParamBinding | undefined,
+): { value: unknown; errors: WorkflowError[] } {
+  const declared = (raw as { params?: unknown } | null)?.params
+  const errors = paramDeclarationErrors(declared, source)
+  if (errors.length > 0) return { value: raw, errors }
+  const where =
+    binding?.where ??
+    ((name?: string) => ({ source, path: name === undefined ? ['params'] : ['params', name] }))
+  const resolved = resolveParams(
+    (declared ?? {}) as ParamDeclarations,
+    binding?.sources ?? {},
+    where,
+  )
+  if (resolved.errors.length > 0) return { value: raw, errors: resolved.errors }
+  return substituteParams(raw, resolved.values, source)
+}
+
 /** Parses one workflow file: a typed `Workflow`, or every error found, each with file, line, key and fix. */
-export function parseWorkflow(text: string, file: string, expanded = false): ParsedWorkflow {
+export function parseWorkflow(
+  text: string,
+  file: string,
+  expanded = false,
+  binding?: ParamBinding,
+): ParsedWorkflow {
   const source = parseStrict(text, file)
   if (source.lines === undefined) return { errors: source.errors }
   const { lines } = source
-  const value = source.value as RawWorkflow
+  const bound = expanded
+    ? { value: source.value, errors: [] }
+    : bindParams(source.value, { file, lines }, binding)
+  if (bound.errors.length > 0) return { errors: bound.errors }
+  const value = bound.value as RawWorkflow
   const errors = formErrors(value, { file, lines }, expanded)
   if (errors.length > 0) return { errors }
   const stepsWithPaths = Object.entries(value.steps).flatMap(([id, step]) => [

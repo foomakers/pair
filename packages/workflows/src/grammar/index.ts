@@ -431,6 +431,11 @@ export const workflowSchemaV1: JsonSchema = {
       description: 'The aliases the steps cite, each with its default engine, model and effort.',
     },
     assign: assignmentSchema,
+    params: {
+      type: 'object',
+      description:
+        'Typed parameters (string, number, boolean) with an optional default; one without a default is required. Written `${params.<name>}` in text, options, conditions, `uses`, skill and file paths; `$${` is a literal `${`.',
+    },
     supervisor: {
       type: 'object',
       required: ['uses', 'mode', 'on'],
@@ -623,6 +628,8 @@ export interface Workflow {
   /** The declared aliases, each with its defaults. */
   readonly aliases?: Readonly<Record<string, Entry>>
   readonly assign?: Assignment
+  /** The declared params; their markers are already substituted. */
+  readonly params?: Readonly<Record<string, { readonly type: string; readonly default?: unknown }>>
   readonly supervisor?: {
     readonly uses: string
     readonly mode: string

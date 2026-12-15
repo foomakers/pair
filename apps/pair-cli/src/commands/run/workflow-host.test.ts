@@ -692,6 +692,52 @@ describe('validation before any launch (AC-2, AC-3)', () => {
     expect(launched.map(one => skillOf(one.promptText))).toEqual([skill])
   })
 
+  describe('workflow params (#840)', () => {
+    const lib = (extra = '') =>
+      `version: 1\nname: lib\nparams:\n  skill: { type: string }\n${extra}steps:\n  work: { kind: generic, skill: "\${params.skill}" }\n`
+    const root =
+      'version: 1\nname: root\nsteps:\n  go: { kind: generic, uses: lib, with: { skill: pair-process-implement } }\n'
+    const dir = '.pair/adoption/tech/workflows/'
+    const preview = async (name: string, options: Record<string, unknown>) => {
+      lines.length = 0
+      const exit = await run([name], OK, { dryRun: true, ...options })
+      return { exit, out: lines.join('\n') }
+    }
+
+    it('an include and the equivalent --param launch expand to the same step', async () => {
+      write(dir + 'lib.yaml', lib())
+      write(dir + 'root.yaml', root)
+      const viaCli = await preview('lib', { param: ['skill=pair-process-implement'] })
+      const viaInclude = await preview('root', {})
+      expect(viaCli.exit).toBe(0)
+      expect(viaInclude.exit).toBe(0)
+      expect(viaCli.out).toContain('work: generic skill=pair-process-implement')
+      expect(viaInclude.out).toContain('go/work: generic skill=pair-process-implement')
+    })
+
+    it('--params-file feeds params and --param wins over it', async () => {
+      write(dir + 'lib.yaml', lib())
+      write('p.json', '{"skill": "nope-skill"}')
+      const viaFile = await preview('lib', {
+        paramsFile: 'p.json',
+        param: ['skill=pair-process-implement'],
+      })
+      expect(viaFile.out).toContain('work: generic skill=pair-process-implement')
+    })
+
+    it.each([
+      ['a missing required param', {}, "missing required param 'skill'"],
+      ['an unknown param', { param: ['skill=x', 'other=1'] }, "unknown param 'other'"],
+      ['a missing params file', { paramsFile: 'absent.json' }, 'params file not found'],
+    ])('refuses %s before launch', async (_name, options, problem) => {
+      write(dir + 'lib.yaml', lib())
+      const { exit, out } = await preview('lib', options)
+      expect(exit).toBe(1)
+      expect(out).toContain(problem)
+      expect(launched).toEqual([])
+    })
+  })
+
   it('--dry-run refuses an invalid workflow', async () => {
     write('.pair/adoption/tech/workflows/quick.yaml', QUICK.replace('version: 1', 'version: 2'))
     expect(await run(['quick'], OK, { dryRun: true })).toBe(1)

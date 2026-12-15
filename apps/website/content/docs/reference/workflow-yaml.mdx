@@ -34,6 +34,7 @@ The parser uses YAML 1.2. It rejects duplicate keys, anchors, YAML aliases, tags
 | `select` | Object with optional `filter` and `order`. | Selects and sorts cards for the run. |
 | `aliases` | Mapping of alias IDs to objects with optional string fields `engine`, `model` and `effort`. IDs follow the step ID format. | Default routing for steps that cite the alias. |
 | `assign` | `me`, a tracker login, `none` or `unassign`. | Default card assignment. `me` claims an unassigned card and skips one held by another login. `none` leaves assignment alone and `unassign` clears it. An implementation step defaults to `me` when no assignment is resolved. |
+| `params` | Mapping of names to `{type, default}`; `type` is `string`, `number` or `boolean`. | Typed parameters. A param without `default` is required. `${params.<name>}` is replaced before validation in text, `with`, `when`, `uses`, `skill` and file paths, never in step IDs, `kind` or keys; `$${` writes a literal `${`. Values come from an include's `with`, `--param name=value`, `--params-file` or the default, in that CLI > file > default order. |
 | `outputs` | Object with required `from`, a step ID in this workflow. | Selects the step whose outputs an include exposes. The last step supplies them by default. |
 | `supervisor` | Object with required `uses`, `mode` and `on`. | `uses` names a workflow. `mode` is `on-demand` or `watch`. `on` lists `blocked`, `needs-decision`, `failed`, `exhausted` or `stall` triggers. A watch workflow must serialize top-level steps. [Supervisor behavior](/docs/workflows/supervisors) |
 | `telemetryDirectory` | String of 1–63 characters. Starts with an ASCII letter or digit. Remaining characters can also include dots, underscores or hyphens. | Names a directory below the retained telemetry area. Enable collection separately in the [execution configuration](/docs/reference/workflow-configuration-yaml). |
@@ -67,7 +68,7 @@ A configuration can replace the workflow's selection filter and order independen
 | `alias` | Declared workflow alias. | Routes an agent step to different execution settings. |
 | `needs` | List of unique earlier step IDs. | Omit for the previous step, use `[]` for no dependency. Read-only review and approval steps can overlap under the worktree rules. |
 | `when` | Condition object. | Evaluates [card facts or an earlier output](#selection-and-conditions). Omit to run unconditionally. |
-| `uses` | Workflow name. | Expands the included workflow with prefixed IDs. Includes can nest up to three levels. A typed caller checks the selected output step against its kind. |
+| `uses` | Workflow name. | Expands the included workflow with prefixed IDs; `with` binds its `params`. Includes can nest up to three levels. A typed caller checks the selected output step against its kind. |
 | `each` | `cards`. | Fans out a top-level step or include over Draft stories returned by an earlier step. Each child card gets its own run. |
 | `gates` | List of registry keys, `target:<name>` or project-owned `command:<shell line>` entries. | After a successful executable step, runs validations. On a `gate` step, supplies commands ahead of `with.gates`. |
 | `timeout-minutes` | Integer 1–35791. | Per agent process attempt in the CLI. Overrides the run cap. |
