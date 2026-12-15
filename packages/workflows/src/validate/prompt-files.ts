@@ -1,12 +1,6 @@
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
-import {
-  errorAt,
-  promptLengthErrors,
-  type Prompt,
-  type Step,
-  type Workflow,
-  type WorkflowError,
-} from '../grammar'
+import { errorAt, type Prompt, type Step, type Workflow, type WorkflowError } from '../grammar'
+import { promptLengthErrors } from '../grammar/parse'
 import type { ValidationDeps } from './types'
 
 type Origins = Readonly<Record<string, { readonly file: string }>>

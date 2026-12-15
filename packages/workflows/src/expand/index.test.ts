@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { expand, expandedWorkflowSource } from '.'
-import { assignmentFor, parseWorkflow } from '../grammar'
+import { assignmentFor } from '../grammar'
+import { parseWorkflow } from '../grammar/parse'
 import { next, record, start } from '../engine'
 import { createMemoryFiles } from '../engine/memory-files'
 
@@ -315,7 +316,7 @@ steps:
   })
 
   it('accepts nested output addresses only in frozen workflows (INC-08)', async () => {
-    const { parseWorkflow } = await import('../grammar')
+    const { parseWorkflow } = await import('../grammar/parse')
     const text = `version: 1
 name: root
 steps:

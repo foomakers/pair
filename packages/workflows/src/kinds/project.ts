@@ -3,12 +3,12 @@ import {
   errorAt,
   nameError,
   KIND_NAMES,
-  parseStrict,
   skillNameSchema,
   STEP_ID,
   type Lines,
   type WorkflowError,
 } from '../grammar'
+import { parseStrict } from '../grammar/parse'
 import { violations, textsOf, type JsonSchema, type Path } from '../schema'
 import type { StepKind } from './kind'
 

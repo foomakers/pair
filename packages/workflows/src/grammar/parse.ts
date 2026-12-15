@@ -1,0 +1,287 @@
+import { isAlias, isMap, isNode, isScalar, isSeq, LineCounter, parseDocument, visit } from 'yaml'
+import { violations, type Path } from '../schema'
+import {
+  ancestorsOf,
+  errorAt,
+  expandedStepSchema,
+  expandedWorkflowSchema,
+  firstWordBeyond,
+  MAX_PROMPT_WORDS,
+  nameError,
+  scriptSchema,
+  stepSchema,
+  workflowSchemaV1,
+  type Lines,
+  type ParsedWorkflow,
+  type Prompt,
+  type PromptPosition,
+  type Script,
+  type Step,
+  type Workflow,
+  type WorkflowError,
+} from '.'
+
+/** The Pair YAML parser: the edge that turns source text into a plan. Scheduling, next and record never import it. */
+
+function collectLines(node: unknown, path: Path, counter: LineCounter): Record<string, number> {
+  const at = (child: unknown): number =>
+    isNode(child) && child.range ? counter.linePos(child.range[0]).line : 1
+  if (isMap(node))
+    return Object.assign(
+      {},
+      ...node.items.map(pair => {
+        const here = [...path, String(isScalar(pair.key) ? pair.key.value : pair.key)]
+        return { [JSON.stringify(here)]: at(pair.key), ...collectLines(pair.value, here, counter) }
+      }),
+    ) as Record<string, number>
+  if (isSeq(node))
+    return Object.assign(
+      {},
+      ...node.items.map((item, index) => ({
+        [JSON.stringify([...path, index])]: at(item),
+        ...collectLines(item, [...path, index], counter),
+      })),
+    ) as Record<string, number>
+  return {}
+}
+
+const SYNTAX_FIX: Readonly<Record<string, string>> = {
+  DUPLICATE_KEY: 'remove or rename the second key',
+  MULTIPLE_DOCS: 'keep one document per file',
+}
+
+/** YAML 1.2 only, declarative only: a syntax error, a duplicate key, an anchor, an alias or a tag refuses the file. */
+function syntaxErrors(
+  doc: ReturnType<typeof parseDocument>,
+  file: string,
+  counter: LineCounter,
+): WorkflowError[] {
+  const errors: WorkflowError[] = doc.errors.map(error => ({
+    file,
+    line: error.linePos?.[0].line ?? 1,
+    key: '',
+    problem: (error.message.split('\n')[0] ?? '').replace(/ at line \d+, column \d+:?$/, ''),
+    fix: SYNTAX_FIX[error.code] ?? 'correct the YAML syntax',
+  }))
+  const refuse = (offset: number, problem: string) =>
+    errors.push({
+      file,
+      line: counter.linePos(offset).line,
+      key: '',
+      problem,
+      fix: 'write the value in full, as plain YAML',
+    })
+  visit(doc, {
+    Node(_key, node) {
+      const start = node.range?.[0] ?? 0
+      if (isAlias(node))
+        refuse(start, `unsupported construct: alias *${node.source} is not allowed`)
+      else if (node.anchor !== undefined)
+        refuse(start, `unsupported construct: anchor &${node.anchor} is not allowed`)
+      else if (node.tag !== undefined)
+        refuse(start, `unsupported construct: tag ${node.tag} is not allowed`)
+    },
+  })
+  return errors
+}
+
+type RawStep = Omit<Step, 'id' | 'steps' | 'prompt'> & {
+  prompt?: string | { text?: string; file?: string; at?: PromptPosition }
+  steps?: Record<string, RawStep>
+}
+
+const normalizePrompt = (raw: NonNullable<RawStep['prompt']>): Prompt =>
+  typeof raw === 'string'
+    ? { text: raw, at: 'after' }
+    : {
+        ...(raw.text !== undefined && { text: raw.text }),
+        ...(raw.file !== undefined && { file: raw.file }),
+        at: raw.at ?? 'after',
+      }
+
+const parseStep = ([id, raw]: [string, RawStep]): Step => {
+  const { steps, prompt, ...rest } = raw
+  return {
+    ...rest,
+    id,
+    ...(prompt !== undefined && { prompt: normalizePrompt(prompt) }),
+    ...(steps !== undefined && { steps: Object.entries(steps).map(parseStep) }),
+  }
+}
+
+/** A YAML source read under the package's strict rules: its value and the line of every key, or the syntax errors. */
+export type StrictSource =
+  | { readonly value: unknown; readonly lines: Lines; readonly errors: readonly [] }
+  | {
+      readonly value?: undefined
+      readonly lines?: undefined
+      readonly errors: readonly WorkflowError[]
+    }
+
+/** YAML 1.2, no anchors, tags or duplicate keys: the one reading every file of the package shares. */
+export function parseStrict(text: string, file: string): StrictSource {
+  const counter = new LineCounter()
+  const doc = parseDocument(text, { version: '1.2', lineCounter: counter, merge: false })
+  const syntax = syntaxErrors(doc, file, counter)
+  if (syntax.length > 0) return { errors: syntax }
+  return { value: doc.toJS(), lines: collectLines(doc.contents, [], counter), errors: [] }
+}
+
+/** The word limit of a prompt text, wherever it was read: the declaration or a file. */
+export function promptLengthErrors(
+  source: Pick<Workflow, 'file' | 'lines'>,
+  path: Path,
+  prompt: string,
+): WorkflowError[] {
+  if (firstWordBeyond(prompt, MAX_PROMPT_WORDS) === undefined) return []
+  return [
+    errorAt(source, path, {
+      problem: `prompt exceeds ${MAX_PROMPT_WORDS} words`,
+      fix: `shorten it to at most ${MAX_PROMPT_WORDS} words`,
+    }),
+  ]
+}
+
+function promptShapeErrors(
+  source: Pick<Workflow, 'file' | 'lines'>,
+  path: Path,
+  raw: RawStep['prompt'],
+  expanded: boolean,
+): WorkflowError[] {
+  if (raw === undefined) return []
+  const at = [...path, 'prompt']
+  if (typeof raw === 'string') return promptLengthErrors(source, at, raw)
+  if (!expanded && raw.text !== undefined && raw.file !== undefined)
+    return [
+      errorAt(source, at, {
+        problem: 'prompt has both text and file',
+        fix: 'keep one of text or file',
+      }),
+    ]
+  if (raw.text === undefined && raw.file === undefined)
+    return [
+      errorAt(source, at, { problem: 'prompt has neither text nor file', fix: 'add text or file' }),
+    ]
+  return raw.text === undefined ? [] : promptLengthErrors(source, [...at, 'text'], raw.text)
+}
+
+/** A script as a path string or `{file, args, timeout}`, in its one normalized form. */
+export function normalizeScript(
+  raw: unknown,
+  source: Pick<Workflow, 'file' | 'lines'>,
+  path: Path,
+): { readonly script?: Script; readonly errors: readonly WorkflowError[] } {
+  const found = violations(scriptSchema, raw).map(one =>
+    errorAt(source, [...path, ...one.path], one),
+  )
+  if (found.length > 0) return { errors: found }
+  const { file, args = [], timeout } = typeof raw === 'string' ? { file: raw } : (raw as Script)
+  if (/\s/.test(file))
+    return {
+      errors: [
+        errorAt(source, typeof raw === 'string' ? path : [...path, 'file'], {
+          problem: 'inline scripts are not supported',
+          fix: 'move it to a file',
+        }),
+      ],
+    }
+  return { script: { file, args, ...(timeout !== undefined && { timeout }) }, errors: [] }
+}
+
+/** The first two top-level steps neither of which waits for the other: they run concurrently (#705). */
+function unorderedPair(steps: readonly Step[]): readonly [string, string] | undefined {
+  for (const [i, a] of steps.entries())
+    for (const b of steps.slice(i + 1))
+      if (!ancestorsOf(a, steps).has(b.id) && !ancestorsOf(b, steps).has(a.id)) return [a.id, b.id]
+  return undefined
+}
+
+function watchConcurrencyErrors(
+  mode: string | undefined,
+  steps: readonly Step[],
+  source: Pick<Workflow, 'file' | 'lines'>,
+): WorkflowError[] {
+  const pair = mode === 'watch' ? unorderedPair(steps) : undefined
+  if (pair === undefined) return []
+  return [
+    errorAt(source, ['supervisor', 'mode'], {
+      problem: `mode watch supports one step at a time, but '${pair[0]}' and '${pair[1]}' can run together`,
+      fix: 'chain them with needs, or use mode on-demand',
+    }),
+  ]
+}
+
+type RawWorkflow = Omit<Workflow, 'steps' | 'file' | 'lines'> & { steps: Record<string, RawStep> }
+
+/** `prompt-at` was replaced by `prompt.at`: name the replacement instead of the generic unknown key. */
+const legacyPromptAt = (source: Pick<Workflow, 'file' | 'lines'>, path: Path, step: unknown) =>
+  typeof step === 'object' && step !== null && 'prompt-at' in step
+    ? [
+        errorAt(source, [...path, 'prompt-at'], {
+          problem: 'prompt-at is no longer supported',
+          fix: 'use prompt.at',
+        }),
+      ]
+    : []
+
+function formErrors(
+  value: RawWorkflow,
+  source: Pick<Workflow, 'file' | 'lines'>,
+  expanded: boolean,
+): WorkflowError[] {
+  const stepSchemaOf = expanded ? expandedStepSchema : stepSchema
+  const known = (found: { readonly path: Path }) => found.path.at(-1) !== 'prompt-at'
+  return [
+    ...violations(expanded ? expandedWorkflowSchema : workflowSchemaV1, value)
+      .filter(known)
+      .map(found => errorAt(source, found.path, found)),
+    ...nameError(value, source.file, source.lines),
+    ...Object.entries(value.steps ?? {}).flatMap(([id, step]) => [
+      ...legacyPromptAt(source, ['steps', id], step),
+      ...Object.entries(step?.steps ?? {}).flatMap(([childId, child]) => {
+        const path = ['steps', id, 'steps', childId]
+        return [
+          ...legacyPromptAt(source, path, child),
+          ...violations(stepSchemaOf, child)
+            .filter(known)
+            .map(found => errorAt(source, [...path, ...found.path], found)),
+        ]
+      }),
+    ]),
+  ]
+}
+
+/** Parses one workflow file: a typed `Workflow`, or every error found, each with file, line, key and fix. */
+export function parseWorkflow(text: string, file: string, expanded = false): ParsedWorkflow {
+  const source = parseStrict(text, file)
+  if (source.lines === undefined) return { errors: source.errors }
+  const { lines } = source
+  const value = source.value as RawWorkflow
+  const errors = formErrors(value, { file, lines }, expanded)
+  if (errors.length > 0) return { errors }
+  const stepsWithPaths = Object.entries(value.steps).flatMap(([id, step]) => [
+    [['steps', id], step] as const,
+    ...Object.entries(step.steps ?? {}).map(
+      ([childId, child]) => [['steps', id, 'steps', childId], child] as const,
+    ),
+  ])
+  const undeclared = stepsWithPaths
+    .filter(
+      ([, step]) => step.alias !== undefined && !Object.hasOwn(value.aliases ?? {}, step.alias),
+    )
+    .map(([path, step]) =>
+      errorAt({ file, lines }, [...path, 'alias'], {
+        problem: `alias '${String(step.alias)}' is not declared in aliases`,
+        fix: `declare ${String(step.alias)} under aliases, or cite a declared alias`,
+      }),
+    )
+  const longPrompts = stepsWithPaths.flatMap(([path, step]) =>
+    promptShapeErrors({ file, lines }, path, step.prompt, expanded),
+  )
+  const steps = Object.entries(value.steps).map(parseStep)
+  const watch = watchConcurrencyErrors(value.supervisor?.mode, steps, { file, lines })
+  const late = [...undeclared, ...longPrompts, ...watch]
+  if (late.length > 0) return { errors: late }
+
+  return { workflow: { ...value, steps, file, lines }, errors: [] }
+}

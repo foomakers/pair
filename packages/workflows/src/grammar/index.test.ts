@@ -1,4 +1,5 @@
-import { cardStateOf, formatError, normalizeScript, parseWorkflow } from '.'
+import { cardStateOf, formatError } from '.'
+import { normalizeScript, parseWorkflow } from './parse'
 
 const QUICK = `version: 1
 name: quick
@@ -388,17 +389,22 @@ describe('parseWorkflow (AC-2)', () => {
     [
       'an anchor',
       seeded('gates: [quality-gate]', 'gates: &g [quality-gate]'),
-      { line: 8, key: '', problem: 'anchor &g is not allowed', fix: PLAIN },
+      { line: 8, key: '', problem: 'unsupported construct: anchor &g is not allowed', fix: PLAIN },
     ],
     [
       'an alias',
       seeded('    kind: review', '    kind: review\n    with: *g'),
-      { line: 11, key: '', problem: 'alias *g is not allowed', fix: PLAIN },
+      { line: 11, key: '', problem: 'unsupported construct: alias *g is not allowed', fix: PLAIN },
     ],
     [
       'a tag',
       seeded('name: quick', 'name: !!str quick'),
-      { line: 2, key: '', problem: 'tag tag:yaml.org,2002:str is not allowed', fix: PLAIN },
+      {
+        line: 2,
+        key: '',
+        problem: 'unsupported construct: tag tag:yaml.org,2002:str is not allowed',
+        fix: PLAIN,
+      },
     ],
     [
       'a name that differs from the file name',

@@ -1,5 +1,6 @@
 export * from './schema'
 export * from './grammar'
+export * from './grammar/parse'
 export * from './kinds'
 export * from './validate'
 export { expandedWorkflowSource } from './expand'

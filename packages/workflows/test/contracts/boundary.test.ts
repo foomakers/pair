@@ -120,4 +120,18 @@ describe('workflow core boundary (#696 AC-6)', () => {
     expect(Object.keys(sources)).toContain('../../src/index.ts')
     expect(violations).toEqual([])
   })
+
+  it('keeps the YAML parser at the edge: scheduling, next and record read a plan (#847 AC-1)', () => {
+    const sources = import.meta.glob(['../../src/engine/*.ts', '../../src/host/*.ts'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>
+    const offenders = Object.entries(sources)
+      .filter(([path]) => !path.endsWith('.test.ts') && !path.endsWith('/plan-source.ts'))
+      .filter(([, source]) => /from '(?:\.\.\/grammar\/parse|yaml)'/.test(source))
+      .map(([path]) => path)
+    expect(Object.keys(sources).length).toBeGreaterThan(10)
+    expect(offenders).toEqual([])
+  })
 })

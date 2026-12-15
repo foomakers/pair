@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
-import { parseWorkflow, type Workflow } from '../grammar'
+import { type Workflow } from '../grammar'
 import { historicalInstance, isLegacyLedgerName, readLedger } from '../telemetry/history-format'
+import { startPlan } from './plan-source'
 import { configurationRecord, loopMax } from './configuration'
 import { resume, returnedLoop } from './resume'
 import { hashOf, legacyLedgerPath, readState, writeAtomic, writeState } from './store'
@@ -119,7 +120,7 @@ export async function start(
   if (existing !== undefined) return resume(run, existing, source, options)
   if (options.moreRounds !== undefined)
     throw new Error('more-rounds-invalid: no parked loop exists')
-  const { workflow, errors } = parseWorkflow(source.text, source.file, true)
+  const { workflow, errors } = startPlan(run, source.text, source.file)
   if (workflow === undefined)
     throw new Error(`workflow-invalid: ${errors[0]?.problem ?? source.file}`)
   if (run.files.existsSync(join(run.dir, STATE_FILE))) await archive(run, options.now ?? new Date())
