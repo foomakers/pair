@@ -5,7 +5,9 @@ description: Exécutez un workflow de livraison sur une epic.
 
 ## Étapes [#steps]
 
-Exécutez `pair-cli run delivery --root <epic> --parallel 3` depuis la copie de travail du projet ou demandez à votre assistant de lancer `/pair-workflow-run delivery --root <epic>`. La compétence exécute la même commande `pair-cli` et en indique le résultat.
+Exécutez `pair-cli run delivery --root <epic> --parallel 3` depuis la copie de travail du projet ou demandez à votre assistant de lancer `/pair-workflow-run delivery --root <epic>`. La compétence exécute la même commande `pair-cli` et en indique le résultat. `--root` fonctionne avec tous les workflows (`refinement`, `full`, `quick`, `discovery`, `fix-tdd`, un fichier personnalisé).
+
+Sans `pair-cli`, `/pair-workflow-run delivery --root <epic> --in-session --parallel 3` sélectionne les mêmes cartes dans le même ordre, lance un sous-agent par carte et attend votre `approve` ou `reject:<note>` à chaque approbation. Il commence par les cartes sélectionnées, l’ordre, le mode et les identifiants d’exécution, et finit par l’état, la raison et la commande de reprise (`/pair-workflow-run <run-id>`) de chaque carte. Les exécutions inachevées reprennent d’abord ; `--no-resume` les ignore.
 
 Pour désigner directement les cartes, passez une liste et une configuration :
 

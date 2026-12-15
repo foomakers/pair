@@ -9,20 +9,38 @@ author: Foomakers
 
 ## Arguments
 
-For a request to deliver the ready cards of an epic, use `/pair-workflow-run delivery --root <epic>`. Run `pair-cli run delivery --root <epic>` from the project checkout (forward an explicitly requested `--parallel <n>`). The CLI owns selection, dependency scheduling, approvals and the summary; report its result. Do not enumerate cards or dispatch them independently in the session.
+To deliver the ready cards of an epic, use `/pair-workflow-run delivery --root <epic>` (default mode runs `pair-cli run delivery --root <epic>`). To run the cycle on a card, use `/pair-workflow-run delivery --card <card>`.
 
-For a request to run the cycle on a card, use `/pair-workflow-run delivery --card <card>`.
-
-Use `/pair-workflow-run <workflow> --card <card> [--config <name-or-file>]` to open a workflow on a card, or `/pair-workflow-run <run-id>` to resume.
+Use `/pair-workflow-run <workflow> --root <id>` for any workflow (`delivery`, `refinement`, `full`, `quick`, `discovery`, `fix-tdd`, a custom file) to run every selected card under a backlog root. Use `/pair-workflow-run <workflow> --card <card> [--config <name-or-file>]` for one card, or `/pair-workflow-run <run-id>` to resume.
 
 | Argument | Description |
 | -------- | ----------- |
 | `<workflow>` | Workflow name or YAML file path |
-| `--card <card>` | Card identifier |
+| `--card <card>` | Card identifier. Refused with `--root` |
+| `--root <id>` | Backlog root; runs every card it selects |
+| `--in-session` | With `--root`: one subagent run per card in this session, no `pair-cli` |
+| `--parallel <n>` | With `--root`: at most n cards at once (default 1) |
+| `--engine <name>` | With `--root` in default mode: forwarded to `pair-cli run` |
+| `--no-resume` | With `--root`: select new cards only, skip unfinished runs |
 | `--config <name-or-file>` | Optional configuration name or file path for a fresh run |
 | `<run-id>` | Saved run identifier |
 
 The workflow and card entry also resumes a matching saved run. Resumes use the frozen workflow and configuration.
+
+## 0. Batch over a root (`--root`)
+
+`--root` with `--card` is refused, as in `pair-cli run`.
+
+**Default mode.** Run `pair-cli run <workflow> --root <id>` from the project checkout, forwarding any explicitly given `--parallel`, `--config`, `--engine` and `--no-resume`. The CLI owns selection, dependency scheduling, approvals, resume and the summary; report its result. Do not enumerate or dispatch cards in the session.
+
+**`--in-session`.** No `pair-cli` call. Probe for a subagent primitive as in section 1; if none, stop and show the `pair-cli run <workflow> --root <id>` command.
+
+1. Select: `node "$WORKFLOW_SCRIPT" select <workflow> --root <id> --engine <session-engine> [--config <c>] [--status <s>] [--parallel <n>] [--no-resume]`. It applies the same status filter, `order` and blocked-by graph as `pair-cli run` (shared `@pair/workflows` code), puts unfinished runs first (ADR-043) and returns `cards` (`id`, `runId`, `resume`, `blockedBy`, `outside`), `excluded` and `parallel`.
+2. Start summary: list the selected cards in order, mode (`in-session`), `--parallel` and each run ID. With no cards, report "none selected" and stop (ok).
+3. Run each card with sections 1 to 3 below (`start`, or `resume` when `resume` is true), one subagent per step, one run per card in its own card worktree. Start a card only when every id in its `blockedBy` finished done; keep at most `parallel` cards running; renew every active lease. Other independent cards continue when one parks or fails.
+4. A card whose blocker is parked or failed is reported as blocked and not started.
+5. Approval steps: only an explicit user `approve` or `reject:<note>` answers one. Never approve automatically; an unanswered card parks and resumes by run ID.
+6. Final report, per card: state (done, parked, failed, awaiting approval, blocked), reason and the resume command `/pair-workflow-run <run-id>`.
 
 ## 1. Check the session and open the run
 

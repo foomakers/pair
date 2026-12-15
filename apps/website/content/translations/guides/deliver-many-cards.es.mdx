@@ -5,7 +5,9 @@ description: Ejecuta un flujo de entrega para una épica.
 
 ## Pasos [#steps]
 
-Ejecuta `pair-cli run delivery --root <epic> --parallel 3` desde la copia de trabajo del proyecto o pide al asistente que ejecute `/pair-workflow-run delivery --root <epic>`. La habilidad ejecuta ese mismo comando de `pair-cli` e informa del resultado.
+Ejecuta `pair-cli run delivery --root <epic> --parallel 3` desde la copia de trabajo del proyecto o pide al asistente que ejecute `/pair-workflow-run delivery --root <epic>`. La habilidad ejecuta ese mismo comando de `pair-cli` e informa del resultado. `--root` funciona con todos los flujos de trabajo (`refinement`, `full`, `quick`, `discovery`, `fix-tdd`, un archivo propio).
+
+Sin `pair-cli`, `/pair-workflow-run delivery --root <epic> --in-session --parallel 3` selecciona las mismas tarjetas en el mismo orden, ejecuta un subagente por tarjeta y espera tu `approve` o `reject:<note>` en cada aprobación. Empieza con las tarjetas seleccionadas, el orden, el modo y los identificadores de ejecución, y termina con el estado, el motivo y el comando para reanudar (`/pair-workflow-run <run-id>`) de cada tarjeta. Las ejecuciones sin terminar se reanudan primero; `--no-resume` las omite.
 
 Para indicar las tarjetas directamente, pasa una lista y una configuración:
 

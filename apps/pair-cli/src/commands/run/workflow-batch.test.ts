@@ -326,3 +326,28 @@ it('keeps a recoverable gate waiting without using a slot and retries it when re
     vi.useRealTimers()
   }
 })
+
+describe.each(['darwin', 'linux'] as const)('platform %s: dependency blocking (#849)', platform => {
+  it('does not launch a dependent card whose prerequisite failed', async () => {
+    const original = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { ...original, value: platform })
+    try {
+      const launches: string[] = []
+      await scheduleWorkflowCards(
+        [
+          { id: '1', prerequisites: [] },
+          { id: '2', prerequisites: ['1'] },
+        ],
+        { limit: 2 },
+        new Map(),
+        async ({ id }) => {
+          launches.push(id)
+          return { id, outcome: 'failed' }
+        },
+      )
+      expect(launches).toEqual(['1'])
+    } finally {
+      Object.defineProperty(process, 'platform', original)
+    }
+  })
+})

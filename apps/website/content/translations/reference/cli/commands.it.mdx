@@ -786,7 +786,7 @@ I messaggi di diagnostica indicano il file, la riga e la correzione da apportare
 
 ## run [#run]
 
-**Tramite una sessione di un assistente supportato:** [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) esegue un workflow su una scheda o delega alla CLI un gruppo di schede da consegnare.
+**Tramite una sessione di un assistente supportato:** [`/pair-workflow-run`](/docs/guides/run-workflow-in-session) esegue un workflow su una scheda o su tutte le card sotto una radice: `--root` funziona con tutti i workflow, tramite `pair-cli run` oppure con `--in-session` con un sottoagente per card senza `pair-cli`.
 
 Esegui un workflow YAML sulle schede selezionate:
 
@@ -794,6 +794,8 @@ Esegui un workflow YAML sulle schede selezionate:
 pair-cli run delivery --card 217
 pair-cli run delivery --root 641 --parallel 3
 ```
+
+`--root` funziona con tutti i workflow. In una sessione senza `pair-cli`, `/pair-workflow-run <workflow> --root <id> --in-session` applica la stessa selezione, ordine e prerequisiti.
 
 Una radice seleziona le schede tramite il selettore del workflow. Le schede indipendenti vengono elaborate in parallelo. Il merge delle schede che costituiscono prerequisiti deve essere completato prima che inizi l'elaborazione delle schede dipendenti. La richiesta di approvazione mette in pausa una scheda e il riepilogo indica quali schede dipendenti sono in attesa e come riprendere l'esecuzione. In assenza di una selezione, la CLI mostra un'anteprima delle schede e chiede conferma. In assenza di un terminale, non avvia nulla. `defaultWorkflow` in `pair.config.json` determina il workflow da usare quando se ne omette il nome. Esegui `pair-cli run --help` per visualizzare le opzioni disponibili nella versione installata.
 

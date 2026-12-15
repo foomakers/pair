@@ -22,6 +22,6 @@ Sono le stesse tre modalità del [workflow di affinamento](/docs/process-lifecyc
 
 - **Assistita**. Procedi senza workflow. Esegui direttamente `/pair-process-implement` e `/pair-process-review` per ogni attività.
 - **Supervisionata**. Avvii il workflow su una card (`pair-cli run delivery --card <id>` oppure `/pair-workflow-run delivery --card <id>` nell’assistente). Il controllo torna a te in caso di escalation o al termine dell’esecuzione.
-- **Più card**. `pair-cli run delivery --root <epic> --parallel 3` pianifica l’esecuzione delle card idonee. Vedi [Consegnare più card](/docs/guides/deliver-many-cards).
+- **Più card**. `pair-cli run delivery --root <epic> --parallel 3` pianifica l’esecuzione delle card idonee. Vedi [Consegnare più card](/docs/guides/deliver-many-cards). `/pair-workflow-run delivery --root <epic> --in-session` fa lo stesso nella tua sessione.
 
 **Prosegui con** [Consegnare una card](/docs/guides/deliver-a-card), passo per passo.
