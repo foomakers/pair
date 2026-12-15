@@ -82,6 +82,11 @@ describe('markers (AC-4, AC-5, AC-6)', () => {
   it.each([
     ['kind', '  a: { kind: "${params.s}", skill: x }'],
     ['step id', '  "a-${params.s}": { kind: generic, skill: x }'],
+    ['kind of a step named with', '  with: { kind: "${params.s}", skill: x }'],
+    [
+      'needs of a step named prompt',
+      '  b: { kind: generic, skill: x }\n  prompt: { kind: generic, skill: x, needs: ["${params.s}"] }',
+    ],
     [
       'needs',
       '  b: { kind: generic, skill: x }\n  a: { kind: generic, skill: x, needs: ["${params.s}"] }',

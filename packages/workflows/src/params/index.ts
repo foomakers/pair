@@ -206,7 +206,14 @@ export function substituteParams(
         const declaration = path.length === 0 && key === 'params'
         return [
           key,
-          declaration ? member : walk(member, [...path, key], fixed || (STATIC_KEYS.has(key) && !path.some(k => FREE_KEYS.has(String(k))))),
+          declaration
+            ? member
+            : walk(
+                member,
+                [...path, key],
+                fixed ||
+                  (STATIC_KEYS.has(key) && !path.slice(2).some(k => FREE_KEYS.has(String(k)))),
+              ),
         ]
       }),
     )
