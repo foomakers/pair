@@ -41,6 +41,9 @@ const STATIC_KEYS = new Set([
   'supervisor',
 ])
 
+/** Keys whose subtree is free-form data: STATIC_KEYS do not apply below them. */
+const FREE_KEYS = new Set(['with', 'prompt', 'params'])
+
 const matches = (type: ParamType, value: unknown) =>
   typeof value === type && (type !== 'number' || Number.isFinite(value))
 
@@ -203,7 +206,7 @@ export function substituteParams(
         const declaration = path.length === 0 && key === 'params'
         return [
           key,
-          declaration ? member : walk(member, [...path, key], fixed || STATIC_KEYS.has(key)),
+          declaration ? member : walk(member, [...path, key], fixed || (STATIC_KEYS.has(key) && !path.some(k => FREE_KEYS.has(String(k))))),
         ]
       }),
     )

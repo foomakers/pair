@@ -89,6 +89,12 @@ describe('markers (AC-4, AC-5, AC-6)', () => {
   ])('rejects a marker in %s', (_name, steps) =>
     expect(problems(text(decl, steps))[0]).toContain('static-only'),
   )
+  it('allows a marker under a nested key named like a static key', () => {
+    const w = parse(
+      text(decl, '  a: { kind: generic, skill: x, prompt: { text: "hi", name: "${params.s}" } }'),
+    )
+    expect(w.errors.filter(e => e.problem.includes('static-only'))).toEqual([])
+  })
   it('turns $${ into a literal and does not interpolate it', () => {
     const w = parse(
       text(decl, '  a: { kind: generic, skill: x, prompt: "cost $${params.n}" }'),
