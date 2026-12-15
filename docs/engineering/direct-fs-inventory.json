@@ -6,7 +6,7 @@
   "dispositionCounts": {
     "standalone-script": 33,
     "type-contract": 13,
-    "os-guarantee": 37,
+    "os-guarantee": 38,
     "in-flight-churn": 19,
     "repo-contract": 49,
     "boundary-adapter": 1
