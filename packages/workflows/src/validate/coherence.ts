@@ -7,7 +7,8 @@ import {
   type Workflow,
   type WorkflowError,
 } from '../grammar'
-import { fieldsOf, kindOf } from '../kinds'
+import { COMMON_FIELDS, fieldsOf, kindOf, stepKind } from '../kinds'
+import { declaredType, schemaAt, type JsonSchema } from '../schema'
 import { CHECKS } from './checks'
 import { LOOP_ONLY, loopChildErrors, loopOwnErrors } from './loops'
 import type { CheckStep, Scope, ValidationDeps } from './types'
@@ -27,7 +28,7 @@ export function outputErrors(
     return at(`'${id}' is not a step before this one`, 'name an earlier step')
   if (name === 'status') return []
   if (target.kind === 'loop') return at(`loop '${id}' has no output '${name}'`, 'use status')
-  const declared = fieldsOf(kindOf(target.kind).outputs)
+  const declared = fieldsOf(stepKind(target.kind, target).outputs)
   return declared.includes(name)
     ? []
     : at(`step '${id}' has no output '${name}'`, `use one of ${declared.join(', ')}`)
@@ -57,6 +58,71 @@ export function whenErrors(
   return errors
 }
 
+/** A declared output may not take the name of a field of its kind or a common result field. */
+export function collisionErrors(
+  workflow: Workflow,
+  step: Step & { kind: KindName },
+  path: readonly string[],
+): WorkflowError[] {
+  const own = fieldsOf(kindOf(step.kind).outputs)
+  return fieldsOf(step.outputs ?? {}).flatMap(name => {
+    const taken = own.includes(name)
+      ? `the '${name}' output of kind '${step.kind}'`
+      : COMMON_FIELDS.includes(name)
+        ? `the common result field '${name}'`
+        : undefined
+    return taken === undefined
+      ? []
+      : [
+          errorAt(workflow, [...path, 'outputs', name], {
+            problem: `output '${name}' collides with ${taken}`,
+            fix: `rename the output '${name}'`,
+          }),
+        ]
+  })
+}
+
+/** Every declared input resolves through the declared outputs of an earlier step, with the type it expects. */
+export function inputErrors(
+  { workflow, available }: Scope,
+  step: Step,
+  path: readonly string[],
+  earlier: ReadonlySet<string>,
+): WorkflowError[] {
+  const full = workflow.lines[JSON.stringify([...path, 'inputs', 'properties'])] !== undefined
+  return Object.entries(step.inputs?.properties ?? {}).flatMap(([name, expected]) => {
+    const at = (problem: string, fix: string) => [
+      errorAt(workflow, [...path, 'inputs', ...(full ? ['properties'] : []), name], {
+        problem: `input '${name}': ${problem}`,
+        fix,
+      }),
+    ]
+    const [id = '', ...rest] = name.split('.')
+    if (rest.length === 0)
+      return available.has(name)
+        ? []
+        : at(
+            'neither a launch argument nor an output of an earlier step',
+            'bind it to <step>.<field> or a launch argument',
+          )
+    const target = addressedSteps(workflow).find(one => one.id === id)
+    if (!earlier.has(id) || target === undefined)
+      return at(`'${id}' is not a step before this one`, 'name an earlier step')
+    if (target.kind === 'loop') return at(`loop '${id}' has no outputs`, 'name a step inside it')
+    const found = schemaAt(stepKind(target.kind, target).outputs, rest)
+    if ('problem' in found) return at(`step '${id}' ${found.problem}`, found.fix)
+    const mismatch = typeMismatch(`step '${id}' returns ${rest.join('.')}`, found, expected)
+    return mismatch === undefined ? [] : at(mismatch.problem, mismatch.fix)
+  })
+}
+
+const typeMismatch = (what: string, found: JsonSchema, expected: JsonSchema) => {
+  const [has, wants] = [declaredType(found), declaredType(expected)]
+  return has === undefined || wants === undefined || has === wants
+    ? undefined
+    : { problem: `${what} as ${has}, expected ${wants}`, fix: `declare the input as ${has}` }
+}
+
 export function plainStepErrors(
   scope: Scope,
   step: Step & { kind: KindName },
@@ -83,12 +149,15 @@ export function plainStepErrors(
           : `put a step that returns '${input}' before it`,
       }),
     )
-  fieldsOf(kind.outputs).forEach(output =>
+  const inputs = inputErrors(scope, step, path, earlier)
+  fieldsOf(stepKind(step.kind, step).outputs).forEach(output =>
     step.when === undefined ? available.add(output) : available.has(output) || optional.add(output),
   )
   return [
     ...misplaced,
     ...unmet,
+    ...inputs,
+    ...collisionErrors(workflow, step, path),
     ...whenErrors(scope, step, path, earlier),
     ...CHECKS.flatMap(check => check(workflow, step, deps, path)),
   ]
@@ -170,7 +239,7 @@ export function coherenceErrors(workflow: Workflow, deps: ValidationDeps): Workf
   return workflow.steps.flatMap(step => {
     const path = ['steps', step.id]
     const errors = [...eachErrors(workflow, step, path, cardsProduced), ...checkStep(step, path)]
-    if (step.kind !== 'loop' && fieldsOf(kindOf(step.kind).outputs).includes('cards'))
+    if (step.kind !== 'loop' && fieldsOf(stepKind(step.kind, step).outputs).includes('cards'))
       cardsProduced = true
     return errors
   })

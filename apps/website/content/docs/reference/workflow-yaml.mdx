@@ -79,7 +79,29 @@ A configuration can replace the workflow's selection filter and order independen
 | `escalate` | Maps `failed`, `blocked`, `needs-decision` or loop-only `exhausted` to `stop`, `continue` or an object with `do` and string `comment`. | `stop` fails or parks according to the outcome. `continue` records it and moves on. A comment can interpolate the outcome reason with `{reason}`. |
 | `on-resume` | Object with required nonblank `reason` and earlier `step` ID. | After the named failure reason, refreshes the PR head and replays from that step on resume. |
 | `return` | Object with required earlier `step`, positive `max`, and `on-max: escalate` or `fail`. Optional `unchanged` names a step between target and return. | Replays from an earlier step with a bounded budget. `unchanged` detects a replay without progress. |
+| `inputs`, `outputs` | Fields as `name: type` (`string`, `integer`, `boolean`), `name: [a, b]` (an `enum`), or a JSON Schema object. | See [Step data](#step-data). Not allowed on a loop. |
 | `until`, `max`, `on-max`, `steps` | Loop-only keys. | See [Loop grammar](#loop-grammar). |
+
+## Step data
+
+A step declares the data it exchanges with `inputs` and `outputs`. The standard context stays available without declaration.
+
+```yaml
+steps:
+  scan:
+    kind: generic
+    outputs:
+      severity: [low, high]
+  act:
+    kind: generic
+    inputs:
+      scan.severity: string
+```
+
+- Shorthand fields are required and normalize to a JSON Schema object: a type to `type`, a list to `enum` (one scalar type, not empty). Write a JSON Schema object for optional or nested fields.
+- An input key is `<step>.<field>[.<nested>]` or a launch argument. It must resolve through the declared outputs of an earlier step, with the same `type`. An optional field is accepted; at run time an absent value is missing, never a default, and a required input with a missing value fails the step before launch.
+- Outputs extend the kind's: a name equal to a kind output or to `status`, `summary`, `reason`, `handoff` is refused. A result with a missing required field, a value outside an `enum` or a wrong type is `failed` with reason `invalid-result` and `<path>: <problem>`; nothing is stored under the step.
+- Schemas use the keywords `type`, `description`, `const`, `enum`, `anyOf`, `pattern`, `required`, `properties`, `additionalProperties`, `propertyNames`, `minProperties`, `minimum`, `maximum`, `items`; any other is refused.
 
 ## Loop grammar
 

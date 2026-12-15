@@ -1,5 +1,5 @@
 import { type KindName, type Step } from '../grammar'
-import { kindOf, settle, type StepKind, type StepResult, type StepStatus } from '../kinds'
+import { settle, stepKind, type StepKind, type StepResult, type StepStatus } from '../kinds'
 import { advanceLoop, observeExhaustion, shouldAdvanceLoop, stopKilledLoop } from './loop'
 import { mergeOutputs, resultOutputs } from './outputs'
 import {
@@ -257,7 +257,7 @@ export async function record(
   const previous = state.steps[stepId]
   checkAttempt(stepId, previous, options.attempt)
   const { step, outer, childId } = launchable(run, stepId)
-  const kind = kindOf(step.kind)
+  const kind = stepKind(step.kind, step)
   const settled = settledStepResult(step, result, state, kind)
   const round = childId === undefined ? undefined : loopRound(state, outer)
   await writeResult(run, resultDir(run, stepId, round), settled, options.output)
