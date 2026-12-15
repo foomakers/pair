@@ -1,4 +1,4 @@
-import { parseWorkflow, type WorkflowError } from '../grammar'
+import { parseWorkflow, type Workflow, type WorkflowError } from '../grammar'
 import { expand } from '../expand'
 import { projectKindFinder, useProjectKinds } from '../kinds'
 import { contextWarnings } from './context-warnings'
@@ -6,6 +6,7 @@ import { escalationWarnings } from './escalation-warnings'
 import { coherenceErrors, resumeRouteErrors } from './coherence'
 import { kindErrors, supervisorErrors } from './kinds'
 import { needsErrors } from './needs'
+import { resolvePromptFiles } from './prompt-files'
 import { checkWorkflowSkills } from './skills'
 import type { Validation, ValidationDeps, WorkflowSkillContext } from './types'
 import { mergeWarnings, riskWarnings, warnings } from './warnings'
@@ -25,6 +26,14 @@ export function originLocator(parsed: object) {
   }
 }
 
+const warningsOf = (workflow: Workflow, deps: ValidationDeps) => [
+  ...warnings(workflow),
+  ...riskWarnings(workflow),
+  ...escalationWarnings(workflow, deps.canCommentOnCard),
+  ...mergeWarnings(workflow),
+  ...contextWarnings(workflow, deps.resume),
+]
+
 /**
  * The one validator: form (the grammar) then coherence (skills, inputs, options, gate keys).
  * `pair run <workflow>` calls it before any launch, and `--dry-run` calls nothing else.
@@ -40,22 +49,28 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
       )
     : parseWorkflow(text, file)
   if (parsed.workflow === undefined) return { errors: parsed.errors, warnings: [] }
-  const workflow = parsed.workflow
   const locate = originLocator(parsed)
-  const unknown = kindErrors(parsed.workflow, deps, kinds.errors())
+  const files = resolvePromptFiles(
+    parsed.workflow,
+    'origins' in parsed ? parsed.origins : undefined,
+    deps,
+  )
+  if (files.errors.length > 0) return { errors: files.errors.map(locate), warnings: [] }
+  const { workflow } = files
+  const unknown = kindErrors(workflow, deps, kinds.errors())
   const errors =
     unknown.length > 0
       ? unknown.map(locate)
       : [
-          ...coherenceErrors(parsed.workflow, deps),
-          ...resumeRouteErrors(parsed.workflow),
-          ...supervisorErrors(parsed.workflow, deps),
-          ...needsErrors(parsed.workflow),
+          ...coherenceErrors(workflow, deps),
+          ...resumeRouteErrors(workflow),
+          ...supervisorErrors(workflow, deps),
+          ...needsErrors(workflow),
         ].map(locate)
   return errors.length > 0
     ? { errors, warnings: [] }
     : {
-        workflow: parsed.workflow,
+        workflow,
         errors: [],
         ...(deps.deferSkillProbe && {
           checkSkills: (context: WorkflowSkillContext) => [
@@ -65,12 +80,6 @@ export function validate(text: string, file: string, deps: ValidationDeps): Vali
             ...checkWorkflowSkills(workflow, context).map(locate),
           ],
         }),
-        warnings: [
-          ...warnings(parsed.workflow),
-          ...riskWarnings(parsed.workflow),
-          ...escalationWarnings(parsed.workflow, deps.canCommentOnCard),
-          ...mergeWarnings(parsed.workflow),
-          ...contextWarnings(parsed.workflow, deps.resume),
-        ].map(locate),
+        warnings: warningsOf(workflow, deps).map(locate),
       }
 }
