@@ -4,7 +4,7 @@ import { interactiveOf, kindOf } from '../kinds'
 import { assignmentOf } from './configuration'
 import { chargeFix, chargeReturn, exhaustedFault } from './fault'
 import { exhaustLoop, observeExhaustion } from './loop'
-import { inputsBefore, mergeOutputs } from './outputs'
+import { declaredInputs, inputsBefore, mergeOutputs } from './outputs'
 import {
   fallbackOf,
   haltFor,
@@ -186,7 +186,15 @@ export async function nextInLoop(
         loopPredecessor(state, step, child) ??
         (round === 1 ? linearPredecessor(workflow, state, step) : undefined),
     ),
-    inputs: pick(mergeOutputs(inputsBefore(step, workflow.steps, state), state.latest), child.kind),
+    inputs: {
+      ...pick(mergeOutputs(inputsBefore(step, workflow.steps, state), state.latest), child.kind),
+      ...declaredInputs(
+        child,
+        state,
+        mergeOutputs(inputsBefore(step, workflow.steps, state), state.latest),
+      ),
+    },
+    ...contractOf(child),
     attempt,
     round,
     ...replayLaunch(state),
@@ -257,6 +265,17 @@ export function linearContext(
   return { ...previousAgent, ...(handoff.trim() !== '' && { handoff }) }
 }
 
+/** The `inputs` and `outputs` a step declares, carried to whoever checks its launch and result. */
+const contractOf = (step: Step): Pick<StepLaunch, 'contract'> =>
+  step.inputs === undefined && step.outputs === undefined
+    ? {}
+    : {
+        contract: {
+          ...(step.inputs && { inputs: step.inputs }),
+          ...(step.outputs && { outputs: step.outputs }),
+        },
+      }
+
 export function fanoutOf(
   state: RunStateFile,
   workflow: Workflow,
@@ -302,7 +321,11 @@ export function plainLaunch(
     ...assignmentOf(workflow, step, run),
     ...(run !== undefined &&
       linearContext(run, step, () => linearPredecessor(workflow, state, step))),
-    inputs: pick(inputsBefore(step, workflow.steps, state), step.kind),
+    inputs: {
+      ...pick(inputsBefore(step, workflow.steps, state), step.kind),
+      ...declaredInputs(step, state, inputsBefore(step, workflow.steps, state)),
+    },
+    ...contractOf(step),
     attempt,
     ...(replayAttempt !== undefined && { replayAttempt }),
   }

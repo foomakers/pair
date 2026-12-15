@@ -1,5 +1,5 @@
 import type { KindName, ShippedKindName, Step, WorkflowError } from '../grammar'
-import { violations } from '../schema'
+import { violations, type JsonSchema } from '../schema'
 import { approval } from './approval'
 import { classify } from './classify'
 import { brainstorm } from './brainstorm'
@@ -107,6 +107,33 @@ export function interactiveOf({
     kind !== 'loop' &&
     (interactive ?? (kind === undefined ? false : kindOf(kind).defaultInteractive))
   )
+}
+
+/** The fields every result carries, which a declared output may not take. */
+export const COMMON_FIELDS: readonly string[] = Object.keys(COMMON_RESULT.properties ?? {})
+
+const extended = (base: JsonSchema, more?: JsonSchema): JsonSchema =>
+  more === undefined
+    ? base
+    : {
+        ...base,
+        properties: { ...base.properties, ...more.properties },
+        required: [...(base.required ?? []), ...(more.required ?? [])],
+      }
+
+/** The contract of a step of kind `name`: the kind's, extended by the `inputs` and `outputs` the step declares. */
+export const stepKind = (
+  name: KindName,
+  declared: { readonly inputs?: JsonSchema; readonly outputs?: JsonSchema } = {},
+): StepKind => {
+  const kind = kindOf(name)
+  return declared.inputs === undefined && declared.outputs === undefined
+    ? kind
+    : {
+        ...kind,
+        inputs: extended(kind.inputs, declared.inputs),
+        outputs: extended(kind.outputs, declared.outputs),
+      }
 }
 
 /** The names of the fields a kind declares in `inputs` or `outputs`. */

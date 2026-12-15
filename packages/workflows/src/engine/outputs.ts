@@ -97,6 +97,35 @@ export function workflowInputs(state: RunStateFile, workflow: Workflow, step: St
   return step.kind === 'loop' ? mergeOutputs(inputs, state.latest) : inputs
 }
 
+const valueAt = (value: unknown, path: readonly string[]): unknown =>
+  path.reduce<unknown>(
+    (here, key) =>
+      typeof here === 'object' && here !== null && Object.hasOwn(here, key)
+        ? (here as Record<string, unknown>)[key]
+        : undefined,
+    value,
+  )
+
+/**
+ * The values of the inputs a step declares, by their declared name: `<step>.<field>[.<nested>]` reads
+ * the outputs stored under that step, a bare name the launch arguments and earlier outputs. An absent
+ * value is missing, never a default.
+ */
+export function declaredInputs(
+  step: Step,
+  state: RunStateFile,
+  produced: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const found = Object.keys(step.inputs?.properties ?? {}).map(name => {
+    const [id = '', ...path] = name.split('.')
+    return [
+      name,
+      path.length === 0 ? produced[name] : valueAt(state.steps[id]?.outputs, path),
+    ] as const
+  })
+  return Object.fromEntries(found.filter(([, value]) => value !== undefined))
+}
+
 export function resultOutputs(outputs: Parameters<typeof fieldsOf>[0], settled: StepResult) {
   return Object.fromEntries(
     fieldsOf(outputs)

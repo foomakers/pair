@@ -6,10 +6,9 @@ import {
   type StepLaunch,
   type StepExecutionIdentity,
 } from '../engine'
-import { type KindName } from '../grammar'
 import { violations } from '../schema'
 import { type FaultAttempt } from '../diagnosis'
-import { kindOf, type StepResult } from '../kinds'
+import { kindOf, stepKind, type StepKind, type StepResult } from '../kinds'
 import { recordLocked, serialized } from './lock'
 import {
   confirmed,
@@ -31,7 +30,7 @@ import type {
 
 /** The input failure, if any, before a local or delegated launch. */
 export function stepInputFailure(step: StepLaunch): StepResult | undefined {
-  const missing = violations(kindOf(step.kind).inputs, step.inputs)
+  const missing = violations(stepKind(step.kind, step.contract).inputs, step.inputs)
   if (missing.length === 0) return undefined
   return {
     status: 'failed',
@@ -133,7 +132,7 @@ export function settleAgentStep(
   step: StepLaunch,
   { final, ...execution }: { final: string } & StepExecutionIdentity,
 ): Promise<StepExecutionResult> {
-  const { result } = checkAgentResult(final, kindOf(step.kind))
+  const { result } = checkAgentResult(final, stepKind(step.kind, step.contract))
   return settleParsedResult(host, run, step, { final, execution, result })
 }
 
@@ -165,12 +164,12 @@ export async function settleParsedResult(
 
 export function replyOf(
   launched: Exclude<AgentLaunchResult, { sessionMissing: true }>,
-  kind: KindName,
+  kind: StepKind,
   elapsedMs: number,
 ): AgentReply {
   if ('fault' in launched) return launched
   const { final, process } = launched
-  const { valid, result } = checkAgentResult(final, kindOf(kind))
+  const { valid, result } = checkAgentResult(final, kind)
   if (valid) return { result, final }
   return {
     fault: {
@@ -219,7 +218,7 @@ export async function launchInContext(
     try {
       const launch = { ...step }
       if (sessionId !== undefined) delete launch.handoff
-      exchange.sent = buildMessage(launch, kindOf(step.kind), {
+      exchange.sent = buildMessage(launch, stepKind(step.kind, step.contract), {
         ...host,
         style: host.styleOf?.(step.id) ?? host.style,
       })
@@ -260,7 +259,7 @@ export async function launchWithRetries(
     exchange.model = launched.model
     exchange.identity = { engine: launched.settings?.engine, sessionId: launched.sessionId }
     exchange.final = 'final' in launched ? launched.final : ''
-    const reply = replyOf(launched, step.kind, Date.now() - start)
+    const reply = replyOf(launched, stepKind(step.kind, step.contract), Date.now() - start)
     if (!('fault' in reply)) return reply
     const origin = faultOrigin(exchange.origin, launched)
     const next = await serialized(run, () => recordFault(run, step, reply.fault, origin))

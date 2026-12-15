@@ -435,3 +435,133 @@ describe('#703 T-2: each cards', () => {
     expect(errors).toContainEqual(expect.objectContaining({ key: 'steps.refine.each' }))
   })
 })
+
+const SCAN = `  scan:
+    kind: generic
+    skill: my-skill
+    outputs:
+      severity: [low, high]
+      meta:
+        type: object
+        required: [count]
+        properties:
+          count: { type: integer }
+          tag: { type: string }
+`
+
+const checkSteps = (steps: string) =>
+  validate(`version: 1\nname: wf\nsteps:\n${steps}`, 'wf.yaml', deps)
+const act = (declaration: string) =>
+  checkSteps(`${SCAN}  act:\n    kind: generic\n    skill: my-skill\n${declaration}`)
+
+describe('#837 step inputs and outputs: declaration (AC-1, AC-7)', () => {
+  it('normalizes shorthand to a JSON Schema whose fields are required, lists to enum', () => {
+    const { workflow, errors } = checkSteps(
+      '  scan:\n    kind: generic\n    skill: my-skill\n    outputs: { severity: [low, high], count: integer, ok: boolean }\n',
+    )
+    expect(errors).toEqual([])
+    expect(workflow?.steps[0]?.outputs).toEqual({
+      type: 'object',
+      properties: {
+        severity: { enum: ['low', 'high'] },
+        count: { type: 'integer' },
+        ok: { type: 'boolean' },
+      },
+      required: ['severity', 'count', 'ok'],
+    })
+  })
+
+  it.each([
+    ['an unknown type', 'outputs: { x: number }', '"number" is not a type'],
+    ['an empty enum', 'outputs: { x: [] }', 'enum is empty'],
+    ['a mixed enum', 'outputs: { x: [a, 1] }', 'enum mixes types'],
+    [
+      'a keyword outside the subset',
+      'outputs: { type: object, properties: { x: { type: string, format: date } } }',
+      "keyword 'format' is not supported",
+    ],
+    [
+      'a duplicate required name',
+      'outputs: { type: object, required: [x, x], properties: { x: { type: string } } }',
+      "duplicate name 'x'",
+    ],
+  ])('refuses %s with file, line, key and fix', (_name, declaration, problem) => {
+    const { errors } = checkSteps(
+      `  scan:\n    kind: generic\n    skill: my-skill\n    ${declaration}\n`,
+    )
+    expect(errors).toEqual([
+      expect.objectContaining({
+        file: 'wf.yaml',
+        line: expect.any(Number),
+        key: expect.stringContaining('steps.scan.outputs'),
+        problem: expect.stringContaining(problem),
+        fix: expect.any(String),
+      }),
+    ])
+  })
+
+  it('refuses outputs on a loop', () => {
+    const { errors } = checkSteps(
+      '  scan: { kind: generic, skill: my-skill }\n  each:\n    kind: loop\n    until: scan\n    max: 2\n    on-max: fail\n    outputs: { x: string }\n    steps:\n      scan: { kind: generic, skill: my-skill }\n',
+    )
+    expect(errors.map(one => one.problem)).toContain('outputs is not allowed on a loop')
+  })
+})
+
+describe('#837 step inputs: references (AC-2, AC-3)', () => {
+  it.each([
+    ['a declared field', '    inputs: { scan.severity: string }'],
+    ['an optional nested field', '    inputs: { scan.meta.tag: string }'],
+    ['a required nested field', '    inputs: { scan.meta.count: integer }'],
+    ['a launch argument', '    inputs: { card: string }'],
+    ['an enum of the producer', '    inputs: { scan.severity: [low, high] }'],
+  ])('accepts %s', (_name, declaration) => {
+    expect(act(declaration).errors).toEqual([])
+  })
+
+  it.each([
+    ['an unknown step', 'inputs: { ghost.x: string }', "'ghost' is not a step before this one"],
+    ['an unknown field', 'inputs: { scan.nope: string }', "no field 'nope'"],
+    [
+      'a type mismatch',
+      'inputs: { scan.meta.count: string }',
+      'returns meta.count as integer, expected string',
+    ],
+    [
+      'a non-object traversal',
+      'inputs: { scan.severity.x: string }',
+      "'severity' is not an object",
+    ],
+    ['an unknown launch argument', 'inputs: { pr: integer }', 'neither a launch argument'],
+  ])('refuses %s naming step and key', (_name, declaration, problem) => {
+    expect(act(`    ${declaration}`).errors).toEqual([
+      expect.objectContaining({
+        key: expect.stringMatching(/^steps\.act\.inputs\./),
+        problem: expect.stringContaining(problem),
+        fix: expect.any(String),
+      }),
+    ])
+  })
+})
+
+describe('#837 step outputs: extend the kind (AC-4)', () => {
+  it.each([
+    ['a kind field', 'result', "collides with the 'result' output of kind 'generic'"],
+    ['a common field', 'status', "collides with the common result field 'status'"],
+  ])('refuses an output equal to %s, naming both', (_name, field, problem) => {
+    const { errors } = checkSteps(
+      `  scan:\n    kind: generic\n    skill: my-skill\n    outputs: { ${field}: string }\n`,
+    )
+    expect(errors).toEqual([
+      expect.objectContaining({
+        key: `steps.scan.outputs.${field}`,
+        problem: expect.stringContaining(`output '${field}' ${problem}`),
+      }),
+    ])
+  })
+
+  it('lets `when.output` read a declared output', () => {
+    const when = '    when: { output: scan.severity, is: [high] }\n'
+    expect(act(when).errors).toEqual([])
+  })
+})
