@@ -50,14 +50,13 @@ describe('caller-options', () => {
   }
 
   describe('include caller contract (AC-2, AC-3)', () => {
-    it('forwards options to the selected output and failure routing to the last step', () => {
+    it('forwards failure routing to the last step', () => {
       const result = run(
-        'kind: fix, with: { gates: [quality-gate] }, on-failed: stop',
+        'kind: fix, on-failed: stop',
         '  work: { kind: fix }\n  finish: { kind: generic, skill: finish }',
         'outputs: { from: work }',
       )
       expect(result.errors).toEqual([])
-      expect(result.workflow?.steps[0]?.with).toEqual({ gates: ['quality-gate'] })
       expect(result.workflow?.steps[1]?.['on-failed']).toBe('stop')
     })
 

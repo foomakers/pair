@@ -192,7 +192,7 @@ steps:
 | `when` | Object with card filters (`has`, `lacks`, `status`, `assignee`) or an earlier `output` and an `is` list. | Run unconditionally. | Executable steps other than a loop's `until` child. A mismatch skips the step. | `when: { output: implement.status, is: [failed] }` |
 | `each` | `cards`. | Absent. | A top-level step after a step that returns `cards`; refused inside a `loop`. The host runs the step, or the included workflow, once per produced Draft story, each as its own run through the batch scheduler. Epics and non-Draft cards are `not-applicable`; no cards skips the step. | `each: cards` |
 | `uses` | String naming an included workflow. | Absent. | A typed or generic include call. The included steps replace the call in file order. | `uses: shared` |
-| `with` | Object of kind-specific options. | Empty object and kind defaults. | Executable steps. On an include, options apply to the selected output step of the same kind. | `with: { question: 'Merge this PR?' }` |
+| `with` | Object of kind-specific options. | Empty object and kind defaults. | Executable steps. On an include, the bindings of the callee's `params`. | `with: { question: 'Merge this PR?' }` |
 | `gates` | List of gate keys, `target:<name>` values or project-owned `command:<shell line>` entries. | Empty. | Post-success checks for executable steps. On `gate`, it supplies the gate's commands and takes precedence over `with.gates`. | `gates: [target:increment]` |
 | `timeout-minutes` | Integer from 1 to 35791. | Run cap from `--iteration-timeout`, when set. | Agent processes launched by `pair-cli run`, including loop children. The step value overrides the run cap per attempt. | `timeout-minutes: 15` |
 | `retries` | Nonnegative integer. | No retries and existing failure routing. | Agent processes launched by `pair-cli run`, including loop children. | `retries: 2` |
@@ -254,7 +254,34 @@ steps:
     on-failed: stop
 ```
 
-The expanded IDs are `fix/repair`, then `fix/check`. `outputs.from` selects `repair`. Without it the last step supplies outputs. A typed caller requires the selected step to supply its kind's outputs. `with` applies to the selected step when it has the caller's kind, and `on-failed` applies to the last step. Declare `interactive`, `when`, `gates`, `state`, `on-resume`, `escalate`, `timeout-minutes` and `retries` on included steps.
+The expanded IDs are `fix/repair`, then `fix/check`. `outputs.from` selects `repair`. Without it the last step supplies outputs. A typed caller requires the selected step to supply its kind's outputs. `with` binds the included workflow's `params` (see Params below), and `on-failed` applies to the last step. Declare `interactive`, `when`, `gates`, `state`, `on-resume`, `escalate`, `timeout-minutes` and `retries` on included steps.
+
+### Params
+
+A workflow declares typed parameters, so one file serves many launches:
+
+```yaml
+params:
+  provider: { type: string, default: team-review }
+  rounds: { type: number }
+  strict: { type: boolean, default: false }
+```
+
+Types are `string`, `number` and `boolean`. A param without `default` is required. A marker `${params.<name>}` is replaced before validation, so the engine never sees one. A marker that is the whole value keeps the param's type; inside longer text it is stringified. Markers work in text, options (`with`), conditions (`when`), `uses`, `skill` and file paths. They are refused in step IDs, `kind`, keys and step references (`needs`, `alias`, `until`, `return`, `on-resume`). `$${` writes a literal `${`; an unescaped marker naming an undeclared param is an error.
+
+Values come from, in order: `--param name=value` (coerced to the declared type), `--params-file <path>` (JSON or YAML map, types must match), the default. An unknown name, a value of the wrong type or a missing required param fails before launch. An include binds only its own workflow's params with `with`; params do not leak into nested includes:
+
+```yaml
+# caller: pair run caller --card 1 --dry-run
+steps:
+  review:
+    kind: generic
+    uses: reviewing
+    with: { provider: team-review, rounds: 2 }
+# the same expansion: pair run reviewing --card 1 --dry-run --param provider=team-review --param rounds=2
+```
+
+`--dry-run` prints the expanded steps for both forms. Runtime expressions and presets are not supported.
 
 Includes may nest up to three levels; cycles, unknown names and workflow/skill name clashes fail validation. An include may introduce a loop outside a loop, but loops cannot nest, including through an include. Configuration can target expanded IDs such as `fix/repair`. `--dry-run` shows the expanded order; a run freezes it and warns on resume if an included source changes.
 

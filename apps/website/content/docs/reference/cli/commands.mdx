@@ -864,7 +864,7 @@ selection accepts it. With no mapping, the command lists available workflows. A 
 | Card not found or closed        | Refused before any launch                                                         |
 
 With a workflow name the command takes `--card`, `--engine`, `--config`, `--config-override`,
-`--reconfigure`, `--more-rounds`, `--run-id`, `--restart`, `--dry-run`, `--approve`, `--reject`,
+`--param`, `--params-file`, `--reconfigure`, `--more-rounds`, `--run-id`, `--restart`, `--dry-run`, `--approve`, `--reject`,
 `--cwd`, `--autonomous`, `--approve-project-trust`, `--telemetry` / `--no-telemetry`, the timeouts
 and the output flags. Use `--config` for a workflow configuration and `--root`, `--filter` or
 `--parallel` for workflow batch selection as described above.
@@ -883,6 +883,10 @@ and the output flags. Use `--config` for a workflow configuration and `--root`, 
   with no choice, every step runs on the resolved engine and its default model.
 - **`--config-override <json>`** deep-merges a JSON object over the selected configuration. The
   result is validated like a file and recorded in the run.
+- **`--param <name=value>`** (repeatable) sets a declared workflow param, coerced to its declared type;
+  **`--params-file <path>`** reads a JSON or YAML map of values. Precedence: `--param`, then the file,
+  then the default. An unknown name, a wrong type or a missing required param is refused before launch.
+  `--dry-run` shows the expanded workflow, identical to the equivalent include.
 - **`--reconfigure`**, with `--config` and/or `--config-override`, replaces the run's frozen
   `configuration.yaml`; steps already `ok` do not run again.
 - **`--engine <id>`** picks the engine's entry of a configuration map. A configuration whose
