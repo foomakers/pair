@@ -963,7 +963,7 @@ steps:
       fs.mkdirSync(join(target, '..'), { recursive: true })
       fs.writeFileSync(target, content)
     }
-    const rootSource = source.replace('skill: my-skill', 'uses: refinement')
+    const rootSource = source.replace('kind: generic, skill: my-skill', 'uses: refinement')
     write('.pair/adoption/tech/workflows/discovery-test.yaml', rootSource)
     write(
       '.pair/adoption/tech/workflows/refinement.yaml',
