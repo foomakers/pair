@@ -127,6 +127,16 @@ try {
     result = workflowDependencies(host, JSON.parse(raw).cards)
   } else if (action === 'workflow-pr-head') {
     result = { head: host.code.prHead({ pr: card }) }
+  } else if (action === 'label-card') {
+    const { add = [], remove = [] } = JSON.parse(raw)
+    result = { added: [], removed: [], error: null }
+    for (const [key, labels, write] of [['removed', remove, label => host.pm.unlabelCard({ id: card, label })], ['added', add, label => host.pm.labelCard({ id: card, label })]])
+      for (const label of labels) {
+        if (result.error) break
+        const done = write(label)
+        if (done?.error || done?.confirmed === false) result.error = done.error ?? `label ${label} not confirmed`
+        else result[key].push(label)
+      }
   } else if (action === 'pr-labels') {
     result = prLabelsView({ ref: card, host })
   } else if (action === 'linked-pr') {

@@ -173,6 +173,22 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 - **Non-ok returns**
   - None.
 
+## labels
+
+- **Default skill**: none: the host runs it, no agent
+- **Default interactive**: `false`
+- **Inputs**
+  - `card`: `string` — The card whose labels change.
+- **Outputs**, required when `status` is `ok`
+  - `added`: `array of string` — The labels the step added.
+  - `removed`: `array of string` — The labels the step removed.
+- **Options** (`with`)
+  - `add`: `array of string` — Labels to add.
+  - `remove`: `array of string` — Labels to remove.
+  - `replace`: `object` — Prefix to labels: every label starting `<prefix>:` is removed, the listed ones (each starting with it) are added.
+- **Non-ok returns**
+  - None.
+
 ## refine-story
 
 - **Default skill**: `pair-process-refine-story`
