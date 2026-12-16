@@ -1,4 +1,5 @@
 import {
+  decisionOf,
   escalationCommentTarget,
   faultsOf,
   findingCountsOf,
@@ -7,6 +8,7 @@ import {
   type RunDirectory,
   type RunEndStatus,
   type RunState,
+  type SkippedStep,
   type StepLaunch,
   type Started,
 } from '../engine'
@@ -22,6 +24,7 @@ import {
   recordMissingFaultSteps,
   recoveredExecution,
   recordStep,
+  skippedExecution,
   type StepExecution,
 } from '../telemetry'
 import { execute } from './execute'
@@ -113,6 +116,18 @@ export function closeWithFaults(run: RunDirectory, status: RunEndStatus, now: ()
   return faults.length === 0 ? closeRun(run, status) : recordMissingFaultSteps(run, faults, status)
 }
 
+/** One decision row for each step passed over by its `when`; the clock is read only for those. */
+async function recordSkipped(
+  run: ObservedRun,
+  host: TelemetryOptions['host'],
+  now: () => Date,
+  steps: readonly SkippedStep[],
+) {
+  for (const one of steps)
+    if (one.decision !== undefined)
+      await recordStep(run, skippedExecution({ ...one, decision: one.decision }, host, now()))
+}
+
 /**
  * The run's telemetry, when it is on. It never fails a run: the first write error is reported, and
  * the run goes on without it.
@@ -145,6 +160,8 @@ export function telemetryWriter(run: ObservedRun, telemetry: TelemetryOptions) {
     reconcile: (terminal?: RunEndStatus) =>
       safe(() => recordMissingFaultSteps(run, recoverableFaults(run, now), terminal)),
     step,
+    skipped: (steps: readonly SkippedStep[]) =>
+      safe(() => recordSkipped(run, telemetry.host, now, steps)),
     exhausted: (launch: StepLaunch, fault: FaultAttempt, result: StepExecutionResult) =>
       safe(() => recordExhaustedTelemetry(run, { launch, fault }, result, now())),
     execution: (
@@ -182,8 +199,19 @@ export function telemetryExecution(
       findingCounts: findingCountsOf(run, launch.id, launch.round),
     }),
     ...escalationOf(run.outcomes.find(outcome => outcome.id === launch.id)),
+    ...decisionField(run, launch),
   }
 }
+
+/** The stored `when` decision of this execution, read from run state, never recomputed. */
+const decisionField = (run: RunDirectory, launch: StepLaunch) => {
+  const decision = decisionOf(run, launch.id, launch.round, launch.attempt)
+  return decision === undefined ? {} : { decision }
+}
+
+/** Records the steps a `next` result passed over by their `when`. */
+export const noteSkipped = (writer: Writer, found: { readonly skipped?: readonly SkippedStep[] }) =>
+  writer?.skipped(found.skipped ?? [])
 
 export type Writer = ReturnType<typeof telemetryWriter> | undefined
 

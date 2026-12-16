@@ -231,12 +231,37 @@ function combine(kind: 'all' | 'any', verdicts: readonly Verdict[]): Verdict {
   return found ?? { value: !decisive, reason: verdicts.map(one => one.reason).join('; ') }
 }
 
-/** Kleene logic over the leaves: a missing value is unknown, and the negation of unknown stays unknown. */
-export async function judge(when: When, leaf: (node: When) => Promise<Verdict>): Promise<Verdict> {
-  if (when.not !== undefined) return negate(await judge(when.not, leaf))
-  const kind = when.all ? 'all' : when.any ? 'any' : undefined
-  if (kind === undefined) return leaf(when)
-  const verdicts: Verdict[] = []
-  for (const one of when[kind] ?? []) verdicts.push(await judge(one, leaf))
-  return combine(kind, verdicts)
+/** A judged condition: the verdict of each node, so a decision can show every leaf. */
+export interface Trace {
+  readonly verdict: Verdict
+  readonly node: When
+  readonly op?: 'all' | 'any' | 'not'
+  readonly items?: readonly Trace[]
 }
+
+/** Kleene logic over the leaves: a missing value is unknown, and the negation of unknown stays unknown. */
+export async function judgeTrace(
+  when: When,
+  leaf: (node: When) => Promise<Verdict>,
+): Promise<Trace> {
+  if (when.not !== undefined) {
+    const inner = await judgeTrace(when.not, leaf)
+    return { verdict: negate(inner.verdict), node: when, op: 'not', items: [inner] }
+  }
+  const kind = when.all ? 'all' : when.any ? 'any' : undefined
+  if (kind === undefined) return { verdict: await leaf(when), node: when }
+  const items: Trace[] = []
+  for (const one of when[kind] ?? []) items.push(await judgeTrace(one, leaf))
+  return {
+    verdict: combine(
+      kind,
+      items.map(one => one.verdict),
+    ),
+    node: when,
+    op: kind,
+    items,
+  }
+}
+
+export const judge = async (when: When, leaf: (node: When) => Promise<Verdict>) =>
+  (await judgeTrace(when, leaf)).verdict
