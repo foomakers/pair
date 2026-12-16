@@ -4004,10 +4004,7 @@ Design: not required
       const withCheck = route === 'single card'
       let text = fs.readFileSync(file)
       if (withCheck) {
-        text = text.replace(
-          '  tasks:',
-          '  check: { kind: generic, skill: my-skill }\n  tasks:',
-        )
+        text = text.replace('  tasks:', '  check: { kind: generic, skill: my-skill }\n  tasks:')
         fs.writeFileSync(file, text)
       }
       const result = { status: 'ok', summary: 'Prepared', boardStatus: 'Todo' }
