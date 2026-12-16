@@ -31,7 +31,7 @@ const noSkillErrors: Check = (workflow, step, _deps, path) =>
 
 export const skillErrors: Check = (workflow, step, deps, path) => {
   if (step.uses !== undefined) return unknownUses(workflow, step, deps, path)
-  if (step.kind === 'loop' || kindOf(step.kind).host === true) return []
+  if (step.kind === 'loop' || step.entry || kindOf(step.kind).host === true) return []
   const skill = step.skill ?? kindOf(step.kind).defaultSkill
   if (skill === undefined) return noSkillErrors(workflow, step, deps, path)
   if (deps.deferSkillProbe) return []
@@ -84,7 +84,7 @@ export function checkWorkflowSkills(
   { configuration, engine, skillExists, defaultSkill, isSafeText }: WorkflowSkillContext,
 ): WorkflowError[] {
   const check = (step: Step, path: readonly string[], id: string): WorkflowError[] => {
-    if (step.kind === 'loop' || kindOf(step.kind).host === true) return []
+    if (step.kind === 'loop' || step.entry || kindOf(step.kind).host === true) return []
     const { engine: stepEngine, skill: override } = configuration
       ? settingsFor(configuration, { ...step, id }, workflow.aliases)
       : { engine, skill: undefined }

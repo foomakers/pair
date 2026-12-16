@@ -484,7 +484,7 @@ it('R764-04: expands an include with a Codex-only skill', () => {
   )
   write(
     '.pair/adoption/tech/workflows/nested.yaml',
-    'version: 1\nname: nested\nsteps:\n  included: { kind: generic, uses: quick }\n',
+    'version: 1\nname: nested\nsteps:\n  included: { uses: quick }\n',
   )
 
   expect(JSON.parse(successful(['validate', 'nested', '--engine', 'codex']))).toMatchObject({
@@ -510,7 +510,7 @@ it.each(['validate', 'start'])('R764-06: %s rejects a Codex skill and workflow c
     `.pair/adoption/tech/workflows/${name}.yaml`,
     `version: 1\nname: ${name}\nsteps:\n  draft: { kind: generic, skill: pair-fixture-draft }\n`,
   )
-  write(workflowFile, namedWorkflow(`  included: { kind: generic, uses: ${name} }\n`))
+  write(workflowFile, namedWorkflow(`  included: { uses: ${name} }\n`))
 
   expect(JSON.parse(successful(['expand', 'quick']))).toMatchObject({
     steps: [{ id: 'included/draft' }],
@@ -533,7 +533,7 @@ it.each(['caller', 'worktree'])(
       `.pair/adoption/tech/workflows/${name}.yaml`,
       `version: 1\nname: ${name}\nsteps:\n  draft: { kind: generic, skill: pair-fixture-draft }\n`,
     )
-    write(workflowFile, namedWorkflow(`  included: { kind: generic, uses: ${name} }\n`))
+    write(workflowFile, namedWorkflow(`  included: { uses: ${name} }\n`))
     const args = ['start', 'quick', '--card', card, '--engine', 'claude']
 
     if (where === 'worktree') {

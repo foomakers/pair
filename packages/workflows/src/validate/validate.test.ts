@@ -70,9 +70,9 @@ describe('validate (AC-3, AC-5)', () => {
     ],
     [
       '`uses` with a skill name',
-      QUICK.replace('kind: review', 'kind: review\n    uses: my-skill'),
+      QUICK.replace('kind: review', 'uses: my-skill'),
       {
-        line: 9,
+        line: 8,
         key: 'steps.review.uses',
         problem: "'uses' does not name a skill: 'my-skill'",
         fix: 'write skill: my-skill',
@@ -212,12 +212,12 @@ describe('review provider selector (#811 T-1, AC-2 and AC-5)', () => {
 describe('include-limits', () => {
   const include = (name: string, target: string) => ({
     file: `${name}.yaml`,
-    text: `version: 1\nname: ${name}\nsteps:\n  use: { kind: generic, uses: ${target} }\n`,
+    text: `version: 1\nname: ${name}\nsteps:\n  use: { uses: ${target} }\n`,
   })
 
   it('rejects a workflow and skill sharing an include name (AC-4)', () => {
     const result = validate(
-      'version: 1\nname: root\nsteps:\n  use: { kind: generic, uses: shared }\n',
+      'version: 1\nname: root\nsteps:\n  use: { uses: shared }\n',
       'root.yaml',
       {
         skillExists: name => name === 'shared' || name === 'worker',
@@ -276,7 +276,7 @@ describe('include-loader', () => {
     'rebases return targets in included workflow %s (#752 AC1)',
     name => {
       const sources: Record<string, string> = {
-        outer: 'version: 1\nname: outer\nsteps:\n  nested: { kind: generic, uses: shared }\n',
+        outer: 'version: 1\nname: outer\nsteps:\n  nested: { uses: shared }\n',
         shared: `version: 1
 name: shared
 steps:
@@ -289,7 +289,7 @@ steps:
 `,
       }
       const result = validate(
-        `version: 1\nname: root\nsteps:\n  use: { kind: generic, uses: ${name} }\n`,
+        `version: 1\nname: root\nsteps:\n  use: { uses: ${name} }\n`,
         'root.yaml',
         {
           skillExists: skill => skill === 'example',
@@ -314,7 +314,7 @@ steps:
 name: root
 steps:
   before: { kind: generic, skill: example }
-  shared: { kind: generic, uses: shared }
+  shared: { uses: shared }
   after: { kind: generic, skill: example }
 `
     const deps = {
@@ -337,7 +337,7 @@ steps:
 
   it('rebases output references inside an include (INC-02, AC-1)', () => {
     const result = validate(
-      'version: 1\nname: root\nsteps:\n  use: { kind: generic, uses: shared }\n',
+      'version: 1\nname: root\nsteps:\n  use: { uses: shared }\n',
       'root.yaml',
       {
         skillExists: name => name !== 'shared',
@@ -359,9 +359,9 @@ steps:
     expect(result.workflow?.steps[1]?.when?.output).toBe('use/judge.pr')
   })
 
-  it('rejects conditions on include callers (INC-03, AC-1)', () => {
+  it('accepts a condition on an include and expands it to an entry step (#841 AC-2)', () => {
     const result = validate(
-      'version: 1\nname: root\nsteps:\n  use: { kind: generic, uses: shared, when: { output: prior.pr, is: [yes] } }\n',
+      'version: 1\nname: root\nsteps:\n  use: { uses: shared, when: { has: [ready] } }\n',
       'root.yaml',
       {
         skillExists: name => name !== 'shared',
@@ -374,16 +374,16 @@ steps:
         }),
       },
     )
-    expect(
-      result.errors.some(
-        error => error.problem.includes('when') && error.problem.includes('include'),
-      ),
-    ).toBe(true)
+    expect(result.errors).toEqual([])
+    expect(result.workflow?.steps.map(step => [step.id, step.entry, step.group])).toEqual([
+      ['use', true, undefined],
+      ['use/work', undefined, 'use'],
+    ])
   })
 
   it('rejects unknown workflow names on host steps (INC-04, AC-4)', () => {
     const result = validate(
-      'version: 1\nname: root\nsteps:\n  gate: { kind: gate, uses: missing, with: { checks: [head-unchanged] } }\n',
+      'version: 1\nname: root\nsteps:\n  gate: { uses: missing, with: { checks: [head-unchanged] } }\n',
       'root.yaml',
       {
         skillExists: () => false,
@@ -410,7 +410,7 @@ describe('include-loop', () => {
   const loop = (child: string) =>
     `  rounds:\n    kind: loop\n    until: work\n    max: 2\n    on-max: fail\n    steps:\n      work: ${child}`
   const leaf = '{ kind: generic, skill: ok }'
-  const include = '{ kind: generic, uses: shared }'
+  const include = '{ uses: shared }'
 
   function check(root: ReturnType<typeof source>, shared: ReturnType<typeof source>) {
     return validate(root.text, root.file, {
@@ -459,7 +459,7 @@ describe('include-loop', () => {
 
   it('expands nested multi-step includes in loop order and targets the final step (#699 AC-8)', () => {
     const root = source('root', loop(include))
-    const shared = source('shared', `  first: ${leaf}\n  inner: { kind: generic, uses: nested }`)
+    const shared = source('shared', `  first: ${leaf}\n  inner: { uses: nested }`)
     const nested = source('nested', `  one: ${leaf}\n  two: ${leaf}`)
     const result = validate(root.text, root.file, {
       skillExists: name => name === 'ok',
@@ -478,7 +478,7 @@ describe('include-loop', () => {
   })
 
   it('keeps source locations distinct when loop and outer includes use the same child ID (#699 AC-8)', () => {
-    const root = source('root', `  work: { kind: generic, uses: outer }\n${loop(include)}`)
+    const root = source('root', `  work: { uses: outer }\n${loop(include)}`)
     const outer = source('outer', '  task: { kind: generic, skill: missing-outer }')
     const shared = source('shared', '  task: { kind: generic, skill: missing-inner }')
     const result = validate(root.text, root.file, {
@@ -507,7 +507,7 @@ describe('include-loop', () => {
   it('binds included loop children by full address without shadowing top-level callers (INC-02)', () => {
     const root = source(
       'root',
-      `  reuse: { kind: implement, uses: outer }
+      `  reuse: { uses: outer }
   after: { kind: implement, when: { output: reuse.pr, is: [1] } }
   rounds:
     kind: loop
@@ -515,7 +515,7 @@ describe('include-loop', () => {
     max: 2
     on-max: fail
     steps:
-      reuse: { kind: implement, uses: shared }
+      reuse: { uses: shared }
       next: { kind: implement, when: { output: rounds/reuse.pr, is: [1] } }
       done: { kind: implement }`,
     )
@@ -540,7 +540,7 @@ describe('include-loop', () => {
   })
 
   it('validates a loop condition in an included workflow (INC-02)', () => {
-    const root = source('root', '  reuse: { kind: generic, uses: shared }')
+    const root = source('root', '  reuse: { uses: shared }')
     const shared = source(
       'shared',
       `  rounds:
@@ -562,7 +562,7 @@ describe('include-loop', () => {
 describe('include-origin', () => {
   it('reports validation errors at the included source line (AC-1)', () => {
     const result = validate(
-      'version: 1\nname: root\nsteps:\n  shared: { kind: generic, uses: shared }\n',
+      'version: 1\nname: root\nsteps:\n  shared: { uses: shared }\n',
       'root.yaml',
       {
         skillExists: () => false,
