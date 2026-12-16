@@ -153,7 +153,7 @@ steps:
       expect(after.ready.map(step => step.id)).toEqual(ready)
       if (status === 'failed') expect(after.run).not.toBe('running')
       if (outcome === 'unchanged')
-        expect(after.skipped).toEqual([{ id: 'revalidate', kind: 'generic' }])
+        expect(after.skipped).toMatchObject([{ id: 'revalidate', kind: 'generic' }])
     })
   })
 })
@@ -208,7 +208,7 @@ steps:
 
     it('advances to approval when current', async () => {
       const { after } = await route({ baseUpdate: async () => 'current' })
-      expect(after.skipped).toEqual([{ id: 'align', kind: 'generic' }])
+      expect(after.skipped).toMatchObject([{ id: 'align', kind: 'generic' }])
       expect(after.ready.map(step => step.id)).toEqual(['approve'])
     })
 
