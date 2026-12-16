@@ -1,5 +1,13 @@
 import { type KindName, type Step, type When, type Workflow } from '../grammar'
-import { cardFilter, judge, operatorOf, splitRef, type Verdict } from '../grammar/when'
+import { cardFilter, judgeTrace, operatorOf, splitRef, type Verdict } from '../grammar/when'
+import {
+  cardFact,
+  decisionFor,
+  decisionTree,
+  outputFact,
+  type DecisionNode,
+  type WhenDecision,
+} from './decision'
 import { effectiveSelection, matches, type CardFacts } from '../select'
 import { exhaustedFault } from './fault'
 import { launchControl, nextInLoop, plainLaunch, reserveLaunch } from './launch'
@@ -80,6 +88,7 @@ export interface StepContext {
 export async function launchStep(context: StepContext, step: Step): ReturnType<typeof next> {
   const { run, card, state, workflow, check, approval, inFlight, pending, skipped } = context
   const condition = await checkWhen(run, { state, workflow }, step, card)
+  if (condition?.passed) return launchStep({ ...context, state: condition.state! }, step)
   if (condition?.error !== undefined)
     return {
       ready: [],
@@ -249,11 +258,28 @@ export async function whenFailure(
   card: ReadCardFacts | undefined,
   tier: string | undefined,
 ): Promise<{ reason: string; unavailable?: true } | undefined> {
+  return (await whenVerdict(when, state, card, tier))?.failure
+}
+
+/** The tree of a judged `when` and the failure that skips the step, if any. */
+export async function whenVerdict(
+  when: When | undefined,
+  state: RunStateFile,
+  card: ReadCardFacts | undefined,
+  tier: string | undefined,
+): Promise<{ tree: DecisionNode; failure?: { reason: string; unavailable?: true } } | undefined> {
   if (when === undefined) return undefined
   let unavailable: string | undefined
-  const verdict = await judge(when, async node => {
-    if (node.output !== undefined) return outputVerdict(node, state)
+  const leafFacts = new Map<When, Pick<DecisionNode, 'card' | 'output'>>()
+  const trace = await judgeTrace(when, async node => {
+    if (node.output !== undefined) {
+      const producer = state.steps[splitRef(node.output).id]
+      const why = producer?.state === 'skipped' ? 'producer skipped' : 'field absent'
+      leafFacts.set(node, { output: outputFact(node.output, outputValue(node.output, state), why) })
+      return outputVerdict(node, state)
+    }
     const filter = cardFilter(node)
+    leafFacts.set(node, { card: cardFact(filter) })
     if (card === undefined) return { value: true, reason: 'no card facts' }
     const facts = await card(filter)
     if (
@@ -267,10 +293,16 @@ export async function whenFailure(
       ? { value: true, reason: 'card matches' }
       : { value: false, reason: 'card does not match ' + JSON.stringify(filter) }
   })
-  if (verdict.value === true) return undefined
-  return verdict.value === undefined && unavailable !== undefined
-    ? { reason: unavailable, unavailable: true }
-    : { reason: verdict.reason }
+  const { verdict } = trace
+  const tree = decisionTree(trace, leafFacts)
+  if (verdict.value === true) return { tree }
+  return {
+    tree,
+    failure:
+      verdict.value === undefined && unavailable !== undefined
+        ? { reason: unavailable, unavailable: true }
+        : { reason: verdict.reason },
+  }
 }
 
 export function withPrRisk(facts: CardFacts, tier: string | undefined): CardFacts {
@@ -290,39 +322,79 @@ export function riskTierFor(state: RunStateFile, workflow: Workflow, step: Step)
   return risk.pr === inputs['pr'] && risk.head === inputs['head'] ? risk.tier : undefined
 }
 
-/** Persists a known mismatch. An unavailable fact leaves the step eligible for retry. */
+/** Where a `when` is judged: the step or loop child, its loop round and its execution number. */
+function whenSlot(state: RunStateFile, step: Step) {
+  const child = step.kind === 'loop' ? loopChild(state, step).child : undefined
+  const target = child ?? step
+  const id = child === undefined ? step.id : `${step.id}/${child.id}`
+  const saved = state.steps[id]
+  const round = state.loops?.[step.id]?.round
+  // The running execution is the one being decided again (a resume); otherwise the next one.
+  const attempt = Math.max(1, (saved?.executions ?? 0) + (saved?.state === 'running' ? 0 : 1))
+  return { target, id, saved, round, attempt }
+}
+
+/** The state with this decision added, replacing one of the same round and attempt (append-only). */
+function withDecision(state: RunStateFile, decision: WhenDecision): RunStateFile {
+  const kept = (state.decisions?.[decision.id] ?? []).filter(
+    one => one.round !== decision.round || one.attempt !== decision.attempt,
+  )
+  return { ...state, decisions: { ...state.decisions, [decision.id]: [...kept, decision] } }
+}
+
+/** Persists a decision. A known mismatch skips the step; an unavailable fact leaves it eligible for retry. */
 export async function checkWhen(
   run: RunDirectory,
   { state, workflow }: { state: RunStateFile; workflow: Workflow },
   step: Step,
   card: ReadCardFacts | undefined,
-): Promise<{ step: SkippedStep; error?: string } | undefined> {
-  const inLoop = step.kind === 'loop'
-  const child = inLoop ? loopChild(state, step).child : undefined
-  const target = child ?? step
-  const id = inLoop ? `${step.id}/${target.id}` : step.id
-  const saved = state.steps[id]
+): Promise<{ step: SkippedStep; error?: string; passed?: true; state?: RunStateFile } | undefined> {
+  const { target, id, saved, round, attempt } = whenSlot(state, step)
   if (awaitingTransition(saved) || exhaustedFault(saved, target.retries)) return undefined
-  const failure = await whenFailure(target.when, state, card, riskTierFor(state, workflow, step))
-  if (failure === undefined) return undefined
+  // A decision already stored for this attempt is read back, never recomputed (resume).
+  if (decisionFor(state.decisions, id, round, attempt)?.outcome === 'true') return undefined
+  const judged = await whenVerdict(target.when, state, card, riskTierFor(state, workflow, step))
+  if (judged === undefined) return undefined
+  const { failure, tree } = judged
   const checked = { id, kind: target.kind as KindName }
-  if (failure.unavailable) return { step: checked, error: failure.reason }
+  if (failure?.unavailable) return { step: checked, error: failure.reason }
+  const decision: WhenDecision = {
+    id,
+    ...(round !== undefined && { round }),
+    attempt,
+    outcome: tree.result,
+    tree,
+  }
+  const decided = withDecision(state, decision)
+  if (failure === undefined) {
+    await writeState(run, decided)
+    return { step: checked, state: decided, passed: true }
+  }
   const entry: StepRecord = {
     state: 'skipped',
-    ...executionHistory(state.steps[id]),
+    ...executionHistory(saved),
     summary: 'skipped: when did not match',
     reason: failure.reason,
   }
+  await skipStep(run, decided, { step, target, id, entry })
+  return { step: { ...checked, decision } }
+}
+
+async function skipStep(
+  run: RunDirectory,
+  state: RunStateFile,
+  { step, target, id, entry }: { step: Step; target: Step; id: string; entry: StepRecord },
+) {
   const recorded = { ...state.steps, [id]: entry }
-  const progress: Progress = inLoop
-    ? await advanceLoop(
-        { state, outer: step, child: target, status: 'ok', outputs: {} },
-        recorded,
-        run.evaluateUntil,
-      )
-    : { steps: recorded, loops: state.loops }
+  const progress: Progress =
+    step.kind === 'loop'
+      ? await advanceLoop(
+          { state, outer: step, child: target, status: 'ok', outputs: {} },
+          recorded,
+          run.evaluateUntil,
+        )
+      : { steps: recorded, loops: state.loops }
   await saveCheckedProgress(run, state, progress)
-  return { step: checked }
 }
 
 export async function saveCheckedProgress(

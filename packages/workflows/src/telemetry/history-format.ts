@@ -56,6 +56,9 @@ export interface HistoricalRow {
   durationMs: number
   step?: string
   reconstructed?: boolean | string
+  /** The `when` decision of a step row (declared scalars only) and its one-line explanation. */
+  decision?: unknown
+  explain?: string
 }
 
 function readRow(line: string, index: number, cardless: boolean): HistoricalRow {

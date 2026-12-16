@@ -121,7 +121,9 @@ steps:
     ).toBe('done')
     const records = telemetryOf(host)
     expect(
-      records.filter(record => record.type === 'step').map(record => [record.step, record.round]),
+      records
+        .filter(record => record.type === 'step' && record.status !== 'skipped')
+        .map(record => [record.step, record.round]),
     ).toEqual([
       ['implement', undefined],
       ['rounds/review', 1],
@@ -171,11 +173,11 @@ steps:
     expect(launched.map(one => one.step)).toEqual(['implement', 'rounds/review'])
     expect(statesOf(host)).toMatchObject({ rounds: 'exhausted', fallback: 'pending' })
     const records = telemetryOf(host)
-    expect(records.filter(record => record.type === 'step').map(record => record.step)).toEqual([
-      'implement',
-      'rounds/review',
-      'rounds',
-    ])
+    expect(
+      records
+        .filter(record => record.type === 'step' && record.status !== 'skipped')
+        .map(record => record.step),
+    ).toEqual(['implement', 'rounds/review', 'rounds'])
     expect(records.at(-2)).toMatchObject({
       status: 'exhausted',
       escalate: { status: 'exhausted', do: 'continue' },

@@ -118,6 +118,10 @@ Prices are never invented or downloaded. Without a row for the model, tokens are
 3. Keep the four reports. Inventory is the dry run. The second import should show `imported: 0`. Verify that `skipped` is zero for the sources to be parked. Review every live, unreadable, conflicting or mismatched entry and keep its execution tree accessible until it verifies. Verification reconciles the source checksum, byte length, record count and lineage against the retained file.
 4. Compare existing `records.jsonl`, `session.jsonl` and other standalone telemetry with the restored backup. Run the analyzer and save a report for the planned closed-card selection. Keep the verified backup and source ledgers available through validation.
 
+## Routing decisions
+
+A step with a `when` records why it ran or was skipped, in `state.json` under `decisions` (by step id, append-only) and, with telemetry on, as an optional `decision` field of its `step` row (a step passed over by `when` gets a `skipped` row with no tokens, not counted in the run totals). It holds the loop `round`, the `attempt`, the outcome (`true`, `false` or `unknown`) and the predicate tree with each leaf's result. An output leaf names the producer, the field and the value seen, or `missing` with the reason (`producer skipped`, `field absent`). Only declared card keys and declared scalar outputs are recorded; strings are cut at 80 characters with an `…` marker. Decisions are read back on resume, never recomputed. The monitor (skip detail) and `analyze.mjs decisions` show the same one-line text. The field is additive: no schema bump.
+
 ## Park closed-card execution files
 
 1. Confirm the card is closed and the run has no active lock. Collect its execution directories from the main checkout. Leave open-card directories accessible for resume.

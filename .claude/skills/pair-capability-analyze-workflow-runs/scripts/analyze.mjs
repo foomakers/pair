@@ -14,7 +14,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const QUESTIONS = ['cost', 'time', 'passes', 'compare', 'trend', 'convergence']
+const QUESTIONS = ['cost', 'time', 'passes', 'compare', 'trend', 'convergence', 'decisions']
 const TOKENS = ['read', 'cached', 'written']
 const NOT_CALCULATED = 'not calculated'
 const unknown = { value: null, source: 'unknown' }
@@ -294,7 +294,11 @@ const convergence = runs => {
   return { cards, meanRounds: loops.length ? total(loops.map(card => card.loopRounds)) / loops.length : null }
 }
 
-const ANSWERS = { cost, time, passes, compare, trend, convergence }
+/** Why each `when` step ran or was skipped: the engine's own one-line explanation, same text as the monitor. */
+const decisions = runs => runs.flatMap(({ run, instance, card, workflow, steps }) =>
+  steps.filter(step => step.explain).map(step => ({ run, instance, card, workflow, step: step.step, attempt: step.attempt, round: step.round ?? null, explain: step.explain })))
+
+const ANSWERS = { cost, time, passes, compare, trend, convergence, decisions }
 
 function notesOf(runs) {
   const sessions = runs.filter(one => one.steps.some(step => step.host === 'session')).map(one => one.run)
@@ -318,7 +322,7 @@ function main(argv) {
   const by = arg('--by')
   if (!QUESTIONS.includes(question) || (by !== undefined && by !== 'card' && by !== 'workflow')) {
     console.error(
-      `usage: analyze.mjs <${QUESTIONS.filter(one => one !== 'convergence').join('|')}> (also: convergence) [--working <dir>] [--runs <dir>] [--run <id>] [--card <id>] [--workflow <name>] [--prices <file.json>] [--by card|workflow]`,
+      `usage: analyze.mjs <${QUESTIONS.filter(one => one !== 'convergence').join('|')}> (also: convergence, decisions) [--working <dir>] [--runs <dir>] [--run <id>] [--card <id>] [--workflow <name>] [--prices <file.json>] [--by card|workflow]`,
     )
     return 2
   }

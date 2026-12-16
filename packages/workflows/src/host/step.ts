@@ -1,6 +1,7 @@
 import {
   next,
   skipEmptyFanout,
+  skipReason,
   type RunDirectory,
   type SkippedStep,
   type StepLaunch,
@@ -56,8 +57,14 @@ export async function advanceStep(
       inFlight: options.inFlight,
     }),
   )
-  for (const { id, kind } of found.skipped ?? [])
-    host.report?.({ step: id, kind, state: 'skipped', summary: 'skipped: when did not match' })
+  for (const { id, kind, decision } of found.skipped ?? [])
+    host.report?.({
+      step: id,
+      kind,
+      state: 'skipped',
+      summary: 'skipped: when did not match',
+      ...(decision !== undefined && { detail: skipReason(decision) }),
+    })
   if (await skipEmptyAny(host, run, found.ready)) return advanceStep(host, run, canStart, options)
   return reportStop(host, found)
 }
