@@ -4,6 +4,7 @@ import type { HostProcess } from '../worktree/host-process'
 import { approvalPlatform, approvalRunner } from './workflow-approval'
 import { stepFacts, type HostOperation } from './workflow-facts'
 import { hostGateRunners } from './workflow-kinds'
+import { workflowLabels } from './workflow-labels'
 import { workflowMerge } from './workflow-merge'
 
 export function hostSteps(input: {
@@ -25,11 +26,17 @@ export function hostSteps(input: {
   const call = (action: string, card: string, data?: unknown) => operation({ action, card, data })
   const approve = approvalRunner(run, approvalPlatform(call, channel), reply, onPark)
   const merge = workflowMerge(call, main)
+  const labels = workflowLabels(call)
   return {
     async perform(step: StepLaunch): Promise<StepResult> {
-      if (step.kind !== 'approval' && step.kind !== 'merge') return gate(step)
+      if (step.kind !== 'approval' && step.kind !== 'merge' && step.kind !== 'labels')
+        return gate(step)
       try {
-        return await (step.kind === 'approval' ? approve(step) : merge(step))
+        return await (step.kind === 'approval'
+          ? approve(step)
+          : step.kind === 'labels'
+            ? labels(step)
+            : merge(step))
       } catch (error) {
         return {
           status: 'failed',
