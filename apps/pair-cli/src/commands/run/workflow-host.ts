@@ -75,6 +75,10 @@ import {
   type RunOutcome,
   type StepResult,
   type StepFaults,
+  edgeLines,
+  loadScenario,
+  simulate,
+  workflowEdges,
   type Started,
   type StartOptions,
   type ResultFacts,
@@ -2798,7 +2802,38 @@ function printReviewProviders(providers: ReviewProviders | undefined): void {
   }
 }
 
-function printWorkflowPreview(resolved: Resolved): number {
+async function printSimulation(
+  resolved: Resolved,
+  path: string,
+  fs: FileSystemService,
+  cwd: string,
+): Promise<number> {
+  const file = resolve(cwd, path)
+  const fail = (errors: readonly string[]) => {
+    errors.forEach(error => console.log('  Error: ' + error))
+    return 1
+  }
+  if (!fs.existsSync(file)) return fail(['mock outputs file not found: ' + file])
+  const scenario = loadScenario(fs.readFileSync(file))
+  if ('errors' in scenario) return fail(scenario.errors!)
+  const outcome = await simulate(resolved.workflow, scenario.mocks)
+  if (outcome.errors !== undefined) return fail(outcome.errors)
+  console.log('  Simulation:')
+  outcome.steps.forEach(({ id, verdict, reason, rounds }) =>
+    console.log(
+      `    ${id}: ${verdict}${rounds === undefined ? '' : ` (${rounds} rounds)`}${reason ? ` — ${reason}` : ''}`,
+    ),
+  )
+  console.log('  Simulated: nothing was launched.')
+  return 0
+}
+
+async function printWorkflowPreview(
+  resolved: Resolved,
+  request: WorkflowRunRequest,
+  fs: FileSystemService,
+  config: RunCommandConfig,
+): Promise<number> {
   printResumeWarnings(resolved, resolved.configuration?.configuration)
   if (resolved.cardLabels !== undefined && resolved.configuration !== undefined) {
     const { configuration, source } = resolved.configuration
@@ -2820,6 +2855,15 @@ function printWorkflowPreview(resolved: Resolved): number {
     )
     printReviewProviders(resolved.reviewProviders?.get(step.id))
   })
+  console.log('  Edges:')
+  edgeLines(workflowEdges(resolved.workflow.steps)).forEach(line => console.log('    ' + line))
+  if (request.mockOutputs !== undefined)
+    return printSimulation(
+      resolved,
+      request.mockOutputs,
+      fs,
+      resolve(config.cwd ?? fs.currentWorkingDirectory()),
+    )
   console.log('  Dry run: the workflow is valid; nothing was launched.')
   return 0
 }
@@ -2956,7 +3000,7 @@ export async function handleWorkflowRun(
   const resolved = configureWorkflowRun(config, request, services, { ...definition, cardLabels })
   if (resolved === undefined) return 1
   if (config.verbose || config.dryRun) printPlan(resolved.workflow)
-  if (config.dryRun) return printWorkflowPreview(resolved)
+  if (config.dryRun) return printWorkflowPreview(resolved, request, services.fs, config)
   const granted = await grantToWatchingBatch(resolved, request, services.fs)
   if (granted !== undefined) return granted
   const opened = await openCard({ config, resolved }, request, services, card)
