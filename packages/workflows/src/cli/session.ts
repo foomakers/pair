@@ -815,6 +815,7 @@ async function advanceSession(
   const selection = await selectSessionStep(input, host, canStart, { packet, events })
   if (selection.result !== undefined) return { result: selection.result }
   const { selected, prepared } = selection
+  await writer?.skipped(selected.skipped ?? [])
   const launchStartedAt = writer?.now().getTime()
   await flushOutcomes(host, run, writer)
   const step = prepared ?? selected.ready[0]

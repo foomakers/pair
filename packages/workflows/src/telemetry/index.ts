@@ -14,6 +14,8 @@ import {
   type RunEndStatus,
   type StepLaunch,
   type FindingCounts,
+  type WhenDecision,
+  skipReason,
 } from '../engine'
 import { TELEMETRY_DIRECTORY_PATTERN, type EscalationAction, type KindName } from '../grammar'
 import type { StepStatus } from '../kinds'
@@ -99,6 +101,8 @@ export interface StepTelemetry extends LedgerIdentity {
   readonly attempt: number
   readonly round?: number
   readonly findingCounts?: FindingCounts | undefined
+  /** Why the step ran or was skipped: the `when` decision, declared scalars only (ADR-033 allow-list). */
+  readonly decision?: WhenDecision
 }
 
 /** A sum of entries: an estimate when any summed entry is one. */
@@ -158,7 +162,31 @@ export interface StepExecution {
   readonly diagnosis?: Diagnosis
   readonly escalate?: EscalationTelemetry
   readonly findingCounts?: FindingCounts | undefined
+  readonly decision?: WhenDecision | undefined
 }
+
+/** A step passed over by its `when`: one row, no tokens, the decision that skipped it. */
+export const skippedExecution = (
+  skipped: { id: string; kind: KindName; decision: WhenDecision },
+  host: TelemetryHost,
+  at: Date,
+): StepExecution => ({
+  step: {
+    id: skipped.id,
+    kind: skipped.kind,
+    uses: '',
+    attempt: skipped.decision.attempt,
+    ...(skipped.decision.round !== undefined && { round: skipped.decision.round }),
+  },
+  host,
+  settings: { engine: 'pair' },
+  startedAt: at,
+  durationMs: 0,
+  tokens: { read: UNKNOWN, cached: UNKNOWN, written: UNKNOWN },
+  status: 'skipped',
+  reason: skipReason(skipped.decision),
+  decision: skipped.decision,
+})
 
 export function retainedLedgerName(run: string, instance: string | undefined): string {
   if (
@@ -393,7 +421,7 @@ export async function recordSupervisor(
 }
 
 function stepRecord(identity: LedgerIdentity, execution: StepExecution): StepTelemetry {
-  const { step, settings, tokens, reason, escalate, diagnosis, findingCounts } = execution
+  const { step, settings, tokens, reason, escalate, diagnosis, findingCounts, decision } = execution
   const isEstimate = Object.values(tokens).some(entry => entry.source === 'estimated')
   return {
     type: 'step',
@@ -417,6 +445,7 @@ function stepRecord(identity: LedgerIdentity, execution: StepExecution): StepTel
     attempt: step.attempt,
     ...(step.round !== undefined && { round: step.round }),
     ...(findingCounts !== undefined && { findingCounts }),
+    ...(decision !== undefined && { decision }),
   }
 }
 
@@ -525,7 +554,12 @@ function closingRecord(
   steps: readonly (StepTelemetry | SupervisorTelemetry)[],
   status: RunTelemetry['status'],
 ): RunTelemetry {
-  const executions = steps.filter(step => step.type !== 'step' || step.kind !== 'loop')
+  // A step passed over by its `when` is a decision row, not an execution.
+  const executions = steps.filter(
+    step =>
+      step.type !== 'step' ||
+      (step.kind !== 'loop' && !(step.status === 'skipped' && step.decision !== undefined)),
+  )
   return {
     type: 'run',
     schema: TELEMETRY_SCHEMA,
