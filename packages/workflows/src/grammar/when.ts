@@ -50,7 +50,9 @@ export const operatorOf = (node: When): Operator | undefined =>
   OPERATORS.find(operator => Object.hasOwn(node, operator))
 
 export const cardFilter = (node: When): Pick<When, (typeof CARD_FIELDS)[number]> =>
-  Object.fromEntries(CARD_FIELDS.filter(key => node[key] !== undefined).map(key => [key, node[key]]))
+  Object.fromEntries(
+    CARD_FIELDS.filter(key => node[key] !== undefined).map(key => [key, node[key]]),
+  )
 
 export const splitRef = (ref: string): { id: string; path: readonly string[] } => {
   const dot = ref.indexOf('.')
