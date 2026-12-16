@@ -494,7 +494,7 @@ These schemas come from the workflow validator.
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9-]*$"
               },
-              "description": "The earlier steps this one waits for. Absent: the previous step in file order. `[]`: no dependency."
+              "description": "The earlier steps this one waits for. Absent: the previous step in file order. `[]`: drops only that implicit wait; steps read through `inputs` or `when` are always waited for."
             },
             "alias": {
               "type": "string",

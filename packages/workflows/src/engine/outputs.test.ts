@@ -1,3 +1,6 @@
+import type { Step } from '../grammar'
+import { inputsBefore } from './outputs'
+import type { RunStateFile } from './types'
 import { next, record, start, type RunDirectory } from '.'
 import { stepInputFailure } from '../host/execute'
 import { createMemoryFiles } from './memory-files'
@@ -73,5 +76,35 @@ describe('#837 step results and inputs at run time (AC-3, AC-5, AC-6)', () => {
       reason: 'invalid-input',
       detail: expect.stringContaining("missing key 'scan.meta.count'"),
     })
+  })
+})
+
+describe('#839 outputs by step id', () => {
+  it('AC-6: a resumed run does not re-run a settled step and feeds its stored outputs forward', async () => {
+    const run = open()
+    await start(run, SOURCE, { card: '1' })
+    await next(run)
+    await record(run, 'scan', { ...OK, severity: 'high', meta: { count: 3 } })
+    await start(run, SOURCE, { card: '1' })
+    const { ready } = await next(run)
+    expect(ready.map(step => step.id)).toEqual(['act'])
+    expect(ready[0]?.inputs).toMatchObject({ 'scan.severity': 'high', 'scan.meta.count': 3 })
+  })
+
+  it('AC-1/AC-4: a step reads the stored outputs of a step it references even with needs []', () => {
+    const steps = [
+      { id: 'scan', kind: 'generic' },
+      { id: 'mid', kind: 'generic' },
+      { id: 'act', kind: 'generic', needs: [], inputs: { properties: { 'scan.severity': {} } } },
+    ] as unknown as Step[]
+    const act = steps.find(step => step.id === 'act')!
+    const state = {
+      card: '1',
+      steps: {
+        scan: { state: 'ok', outputs: { severity: 'high' } },
+        mid: { state: 'ok', outputs: { noise: 1 } },
+      },
+    } as unknown as RunStateFile
+    expect(inputsBefore(act, steps, state)).toEqual({ card: '1', severity: 'high' })
   })
 })
