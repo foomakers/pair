@@ -164,7 +164,7 @@ Gate 2 runs a **subset** in CI: the `smoke` job in `ci.yml` runs `run-all.sh --c
 | 3     | gate-review    | Review gate    | `pnpm gate:review`  | quality   | review    | Yes      | changed packages vs main, plus conformance and docs checks |
 | 4     | gate-release   | Release gate   | `pnpm gate:release` | testing   | release   | Yes      | smoke tests and Playwright E2E                       |
 | 5     | seal-check     | Seal check     | `node .claude/skills/pair-capability-workflow/scripts/workflow.mjs seal-check .pair/working/fix-tdd-seal.json` | quality | seal | No | sealed fix-tdd tests unchanged (shipped `fix-tdd` workflow) |
-| 6     | gate-skill-evals | Local skill evals | `pnpm evals --changed --max-cost-usd 10` | testing | pr | Yes | evaluate changed canonical skills with local Claude authentication; skip when no suite is affected |
+| 6     | gate-skill-evals | Local skill evals | `pnpm evals --changed --max-cost-usd 40` | testing | pr | Yes | evaluate changed canonical skills with local Claude authentication; skip when no suite is affected |
 
 ---
 
