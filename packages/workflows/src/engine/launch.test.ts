@@ -157,7 +157,7 @@ describe('skill-args', () => {
     })
 
     it('rejects args on a workflow include before launch', () => {
-      const include = 'kind: generic, uses: shared'
+      const include = 'uses: shared'
       const includeDeps = {
         ...deps,
         skillExists: (name: string) => name === 'vendor:example',

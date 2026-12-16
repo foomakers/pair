@@ -88,7 +88,11 @@ export async function launchStep(context: StepContext, step: Step): ReturnType<t
       ...seen([...skipped]),
     }
   if (condition !== undefined)
-    return next(run, card, [...skipped, condition.step], { check, approval, inFlight })
+    return next(run, card, condition.entered ? [...skipped] : [...skipped, condition.step], {
+      check,
+      approval,
+      inFlight,
+    })
   const exhausted = await stopExhaustedReturn(run, state, step)
   if (exhausted !== undefined) return { ready: [], run: exhausted, ...seen([...skipped]) }
   const launched = await launchNext(run, { state, check, approval }, workflow, step)
@@ -290,39 +294,71 @@ export function riskTierFor(state: RunStateFile, workflow: Workflow, step: Step)
   return risk.pr === inputs['pr'] && risk.head === inputs['head'] ? risk.tier : undefined
 }
 
+/** A group whose entry was skipped skips every member, and every inner entry, unevaluated. */
+const groupSkipped = (state: RunStateFile, loop: string | undefined, { group }: Step) =>
+  group !== undefined &&
+  state.steps[loop === undefined ? group : `${loop}/${group}`]?.state === 'skipped'
+
+async function conditionFailure(
+  { state, workflow }: { state: RunStateFile; workflow: Workflow },
+  step: Step,
+  target: Step,
+  card: ReadCardFacts | undefined,
+) {
+  return groupSkipped(state, step.kind === 'loop' ? step.id : undefined, target)
+    ? { reason: `include ${target.group} did not match` }
+    : await whenFailure(target.when, state, card, riskTierFor(state, workflow, step))
+}
+
+/** A mismatch skips the step; a true condition settles an include's entry step `ok`. */
+const checkedRecord = (
+  previous: StepRecord | undefined,
+  failure: { reason: string } | undefined,
+): StepRecord =>
+  failure === undefined
+    ? { state: 'ok', ...executionHistory(previous), summary: 'include entered' }
+    : {
+        state: 'skipped',
+        ...executionHistory(previous),
+        summary: 'skipped: when did not match',
+        reason: failure.reason,
+      }
+
+/** A step waiting for a transition or out of retries keeps its record. */
+const unchecked = (saved: StepRecord | undefined, { retries }: Step) =>
+  awaitingTransition(saved) || exhaustedFault(saved, retries)
+
+/** A loop child that was passed over or entered closes its turn like a finished step. */
+const checkedProgress = (
+  run: RunDirectory,
+  state: RunStateFile,
+  [outer, child]: [Step, Step],
+  recorded: Record<string, StepRecord>,
+): Promise<Progress> | Progress =>
+  outer.kind === 'loop'
+    ? advanceLoop({ state, outer, child, status: 'ok', outputs: {} }, recorded, run.evaluateUntil)
+    : { steps: recorded, loops: state.loops }
+
 /** Persists a known mismatch. An unavailable fact leaves the step eligible for retry. */
 export async function checkWhen(
   run: RunDirectory,
   { state, workflow }: { state: RunStateFile; workflow: Workflow },
   step: Step,
   card: ReadCardFacts | undefined,
-): Promise<{ step: SkippedStep; error?: string } | undefined> {
+): Promise<{ step: SkippedStep; error?: string; entered?: true } | undefined> {
   const inLoop = step.kind === 'loop'
   const child = inLoop ? loopChild(state, step).child : undefined
   const target = child ?? step
   const id = inLoop ? `${step.id}/${target.id}` : step.id
   const saved = state.steps[id]
-  if (awaitingTransition(saved) || exhaustedFault(saved, target.retries)) return undefined
-  const failure = await whenFailure(target.when, state, card, riskTierFor(state, workflow, step))
-  if (failure === undefined) return undefined
+  if (unchecked(saved, target)) return undefined
+  const failure = await conditionFailure({ state, workflow }, step, target, card)
+  if (failure === undefined && !target.entry) return undefined
   const checked = { id, kind: target.kind as KindName }
-  if (failure.unavailable) return { step: checked, error: failure.reason }
-  const entry: StepRecord = {
-    state: 'skipped',
-    ...executionHistory(state.steps[id]),
-    summary: 'skipped: when did not match',
-    reason: failure.reason,
-  }
-  const recorded = { ...state.steps, [id]: entry }
-  const progress: Progress = inLoop
-    ? await advanceLoop(
-        { state, outer: step, child: target, status: 'ok', outputs: {} },
-        recorded,
-        run.evaluateUntil,
-      )
-    : { steps: recorded, loops: state.loops }
-  await saveCheckedProgress(run, state, progress)
-  return { step: checked }
+  if (failure?.unavailable) return { step: checked, error: failure.reason }
+  const recorded = { ...state.steps, [id]: checkedRecord(state.steps[id], failure) }
+  await saveCheckedProgress(run, state, await checkedProgress(run, state, [step, target], recorded))
+  return { step: checked, ...(failure === undefined && { entered: true as const }) }
 }
 
 export async function saveCheckedProgress(

@@ -14,9 +14,9 @@ describe('workflow includes (AC-1)', () => {
   it('expands recursively in order and retains source positions', () => {
     const root = source(
       'root',
-      '  before: { kind: generic, skill: x }\n  fix: { kind: generic, uses: shared }\n  after: { kind: generic, skill: x }',
+      '  before: { kind: generic, skill: x }\n  fix: { uses: shared }\n  after: { kind: generic, skill: x }',
     )
-    const shared = source('shared', '  inner: { kind: generic, uses: nested }')
+    const shared = source('shared', '  inner: { uses: nested }')
     const nested = source('nested', '  work: { kind: generic, skill: x }')
     const result = expand(root, name => ({ shared, nested })[name])
     expect(result.errors).toEqual([])
@@ -31,7 +31,7 @@ describe('workflow includes (AC-1)', () => {
 
 describe('include limits (AC-4)', () => {
   it('reports the include chain for a cycle', () => {
-    const root = source('root', '  again: { kind: generic, uses: root }')
+    const root = source('root', '  again: { uses: root }')
     expect(expand(root, () => root).errors[0]?.problem).toContain('root.yaml')
   })
 })
@@ -40,7 +40,7 @@ describe('caller-options', () => {
   const run = (caller: string, steps: string, outputs = '') => {
     const root = {
       file: 'root.yaml',
-      text: `version: 1\nname: root\nsteps:\n  call: { ${caller}, uses: shared }\n`,
+      text: `version: 1\nname: root\nsteps:\n  call: { uses: shared${caller ? `, ${caller}` : ''} }\n`,
     }
     const shared = {
       file: 'shared.yaml',
@@ -52,7 +52,7 @@ describe('caller-options', () => {
   describe('include caller contract (AC-2, AC-3)', () => {
     it('forwards failure routing to the last step', () => {
       const result = run(
-        'kind: fix, on-failed: stop',
+        'on-failed: stop',
         '  work: { kind: fix }\n  finish: { kind: generic, skill: finish }',
         'outputs: { from: work }',
       )
@@ -62,7 +62,7 @@ describe('caller-options', () => {
 
     it('rebases the resume route of an included workflow (#726)', () => {
       const result = run(
-        'kind: generic',
+        '',
         `  review: { kind: review }
   gate: { kind: gate, on-resume: { reason: head-changed, step: review } }`,
       )
@@ -76,7 +76,7 @@ describe('caller-options', () => {
     it('freezes an included return route and reads it back (#830)', () => {
       const root = {
         file: 'root.yaml',
-        text: 'version: 1\nname: root\nsteps:\n  call: { kind: generic, uses: shared }\n',
+        text: 'version: 1\nname: root\nsteps:\n  call: { uses: shared }\n',
       }
       const shared = {
         file: 'shared.yaml',
@@ -99,17 +99,7 @@ steps:
     })
 
     it('accepts the last step as the default output', () => {
-      expect(run('kind: fix', '  work: { kind: fix }').errors).toEqual([])
-    })
-
-    it('rejects an incompatible selected output for a typed caller', () => {
-      expect(run('kind: fix', '  work: { kind: generic, skill: x }').errors.length).toBeGreaterThan(
-        0,
-      )
-    })
-
-    it('allows a generic caller with an incompatible output', () => {
-      expect(run('kind: generic', '  work: { kind: fix }').errors).toEqual([])
+      expect(run('', '  work: { kind: fix }').errors).toEqual([])
     })
 
     it.each([
@@ -120,14 +110,7 @@ steps:
       'state: none',
       'on-resume: { reason: head-moved, step: prior }',
     ])('rejects caller %s', option => {
-      expect(run(`kind: fix, ${option}`, '  work: { kind: fix }').errors.length).toBeGreaterThan(0)
-    })
-
-    it('rejects with when the selected step has a different kind', () => {
-      expect(
-        run('kind: fix, with: { gates: [quality-gate] }', '  work: { kind: generic, skill: x }')
-          .errors.length,
-      ).toBeGreaterThan(0)
+      expect(run(option, '  work: { kind: fix }').errors.length).toBeGreaterThan(0)
     })
   })
 
@@ -142,7 +125,7 @@ steps:
 name: root
 assign: mallory
 steps:
-  call: { kind: generic, uses: shared${override} }
+  call: { uses: shared${override} }
 `,
       }
       const shared = {
@@ -172,7 +155,7 @@ steps:
 name: discovery
 steps:
   discover: { kind: brainstorm }
-  refine: { kind: generic, uses: refinement, each: cards }
+  refine: { uses: refinement, each: cards }
 `,
     }
     const refinement = {
@@ -234,7 +217,7 @@ describe('needs', () => {
     it('prefixes included needs like their ids', () => {
       const root = source(
         'root',
-        '  before: { kind: generic, skill: x }\n  fix: { kind: generic, uses: shared, needs: [before] }',
+        '  before: { kind: generic, skill: x }\n  fix: { uses: shared, needs: [before] }',
       )
       const result = expand(root, name => ({ shared: SHARED })[name])
       expect(result.errors).toEqual([])
@@ -248,7 +231,7 @@ describe('needs', () => {
     it('gives the first included steps the caller needs, and leaves the rest as declared', () => {
       const root = source(
         'root',
-        '  a: { kind: generic, skill: x }\n  b: { kind: generic, skill: x }\n  fix: { kind: generic, uses: shared, needs: [a] }',
+        '  a: { kind: generic, skill: x }\n  b: { kind: generic, skill: x }\n  fix: { uses: shared, needs: [a] }',
       )
       const result = expand(root, name => ({ shared: SHARED })[name])
       expect(needsOf(result.workflow?.steps ?? [])['fix/first']).toEqual(['a'])
@@ -258,7 +241,7 @@ describe('needs', () => {
     it('lets needs naming the caller wait for all its expanded steps', () => {
       const root = source(
         'root',
-        '  fix: { kind: generic, uses: shared }\n  after: { kind: generic, skill: x, needs: [fix] }',
+        '  fix: { uses: shared }\n  after: { kind: generic, skill: x, needs: [fix] }',
       )
       const result = expand(root, name => ({ shared: SHARED })[name])
       expect(needsOf(result.workflow?.steps ?? [])['after']).toEqual(
@@ -271,9 +254,9 @@ describe('needs', () => {
 describe('nested-output', () => {
   it('selects the output of a nested include (AC-2)', () => {
     const sources: Record<string, string> = {
-      root: 'version: 1\nname: root\nsteps:\n  outer: { kind: fix, uses: shared }\n',
+      root: 'version: 1\nname: root\nsteps:\n  outer: { uses: shared }\n',
       shared:
-        'version: 1\nname: shared\noutputs: { from: inner }\nsteps:\n  inner: { kind: fix, uses: leaf }\n',
+        'version: 1\nname: shared\noutputs: { from: inner }\nsteps:\n  inner: { uses: leaf }\n',
       leaf: 'version: 1\nname: leaf\nsteps:\n  work: { kind: fix }\n',
     }
     const result = expand({ file: 'root.yaml', text: sources.root! }, name =>
@@ -288,7 +271,7 @@ describe('nested-output', () => {
       root: `version: 1
 name: root
 steps:
-  repair: { kind: fix, uses: shared }
+  repair: { uses: shared }
   after: { kind: fix, when: { output: repair.pr, is: [1] } }
 `,
       shared: `version: 1
@@ -328,11 +311,11 @@ steps:
 })
 
 describe('output-contract', () => {
-  const run = (caller: string, output: string) =>
+  const run = (output: string) =>
     expand(
       {
         file: 'root.yaml',
-        text: `version: 1\nname: root\nsteps:\n  call: { kind: ${caller}, uses: shared }\n`,
+        text: `version: 1\nname: root\nsteps:\n  call: { uses: shared }\n`,
       },
       () => ({
         file: 'shared.yaml',
@@ -341,11 +324,11 @@ describe('output-contract', () => {
     )
 
   it('rejects a missing selected output for a generic caller (AC-2)', () => {
-    expect(run('generic', 'outputs: { from: missing }').errors.length).toBeGreaterThan(0)
+    expect(run('outputs: { from: missing }').errors.length).toBeGreaterThan(0)
   })
 
-  it('accepts a different output kind that covers the caller outputs (AC-2)', () => {
-    expect(run('gate', '').errors).toEqual([])
+  it('selects the last included step by default (AC-2)', () => {
+    expect(run('').errors).toEqual([])
   })
 })
 

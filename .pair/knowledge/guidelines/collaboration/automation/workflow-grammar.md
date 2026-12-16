@@ -192,7 +192,7 @@ steps:
 | `args` | Map of argument names to short plain-text values. | Absent. | Agent steps. | `args: { spec: docs/spec.md, mode: strict }` |
 | `when` | A condition: `all` or `any` (non-empty lists), `not`, card filters (`has`, `lacks`, `status`, `assignee`; AND between keys), or an earlier `output` (`<step>.<field>[.<nested>]` or `status`) with one operator: `is` (value or list), `gt`, `gte`, `lt`, `lte` (numbers), `exists` (boolean). Nest to any depth. | Run unconditionally. | Executable steps other than a loop's `until` child. Only a true condition runs the step; false and unknown skip it. A missing output (producer skipped, optional field absent) is unknown; `not` of unknown stays unknown; `exists` is never unknown. Operators are checked against the output's declared type before launch. | `when: { output: implement.status, is: [failed] }` |
 | `each` | `cards`. | Absent. | A top-level step after a step that returns `cards`; refused inside a `loop`. The host runs the step, or the included workflow, once per produced Draft story, each as its own run through the batch scheduler. Epics and non-Draft cards are `not-applicable`; no cards skips the step. | `each: cards` |
-| `uses` | String naming an included workflow. | Absent. | A typed or generic include call. The included steps replace the call in file order. | `uses: shared` |
+| `uses` | String naming an included workflow. | Absent. | An include call, written instead of `kind` and never with it: a step with both or neither is refused. The included steps replace the call in file order. A `when` on it is decided once for the whole group: only `true` runs it, false or unknown skips every included step, which then exposes no outputs and satisfies its dependents. `with` binds only params the included workflow declares. | `uses: shared` |
 | `with` | Object of kind-specific options. | Empty object and kind defaults. | Executable steps. On an include, the bindings of the callee's `params`. | `with: { question: 'Merge this PR?' }` |
 | `gates` | List of gate keys, `target:<name>` values or project-owned `command:<shell line>` entries. | Empty. | Post-success checks for executable steps. On `gate`, it supplies the gate's commands and takes precedence over `with.gates`. | `gates: [target:increment]` |
 | `timeout-minutes` | Integer from 1 to 35791. | Run cap from `--iteration-timeout`, when set. | Agent processes launched by `pair-cli run`, including loop children. The step value overrides the run cap per attempt. | `timeout-minutes: 15` |
@@ -228,7 +228,7 @@ The engine formats the invocation from `skill` and `args`. Put kind options in `
 
 ### Include a workflow
 
-A `uses` step expands before validation and execution. For example, `shared.yaml` selects the output step:
+A `uses` step expands before validation and execution. Steps of the included workflow are named `<include>/<step>`, so one file can be included twice under different ids. With `when` the include also gets an entry step named after it, which records the decision once in the run state; resume reuses it, and in a loop it is decided again each round. An include under a skipped outer include is skipped without evaluating its own `when`. For example, `shared.yaml` selects the output step:
 
 ```yaml
 version: 1
@@ -276,7 +276,6 @@ Values come from, in order: `--param name=value` (coerced to the declared type),
 # caller: pair run caller --card 1 --dry-run
 steps:
   review:
-    kind: generic
     uses: reviewing
     with: { provider: team-review, rounds: 2 }
 # the same expansion: pair run reviewing --card 1 --dry-run --param provider=team-review --param rounds=2

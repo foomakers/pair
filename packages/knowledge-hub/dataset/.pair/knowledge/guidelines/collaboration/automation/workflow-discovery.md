@@ -9,7 +9,6 @@ steps:
   brainstorm:
     kind: brainstorm
   refine:
-    kind: generic
     uses: refinement
     each: cards
 ```

@@ -296,9 +296,8 @@
         "[\"steps\",\"brainstorm\",\"escalate\",\"blocked\"]": 7,
         "[\"steps\",\"brainstorm\",\"escalate\",\"needs-decision\"]": 7,
         "[\"steps\",\"refine\"]": 8,
-        "[\"steps\",\"refine\",\"kind\"]": 9,
-        "[\"steps\",\"refine\",\"uses\"]": 10,
-        "[\"steps\",\"refine\",\"each\"]": 11
+        "[\"steps\",\"refine\",\"uses\"]": 9,
+        "[\"steps\",\"refine\",\"each\"]": 10
       },
       "aliases": {
         "include-72-65-66-69-6e-65-2f-62-75-69-6c-64": {},
@@ -584,11 +583,9 @@
         "[\"aliases\",\"judge\"]": 8,
         "[\"steps\"]": 9,
         "[\"steps\",\"refinement\"]": 10,
-        "[\"steps\",\"refinement\",\"kind\"]": 11,
-        "[\"steps\",\"refinement\",\"uses\"]": 12,
-        "[\"steps\",\"delivery\"]": 13,
-        "[\"steps\",\"delivery\",\"kind\"]": 14,
-        "[\"steps\",\"delivery\",\"uses\"]": 15
+        "[\"steps\",\"refinement\",\"uses\"]": 11,
+        "[\"steps\",\"delivery\"]": 12,
+        "[\"steps\",\"delivery\",\"uses\"]": 13
       }
     },
     "errors": []

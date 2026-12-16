@@ -58,7 +58,8 @@ describe('simulate', () => {
   })
 
   it('treats a card condition as unknown (AC-5)', async () => {
-    const text = 'version: 1\nname: w\nsteps:\n  a: { kind: classify, skill: s, outputs: { type: object, properties: { v: { type: string } } }, when: { has: [risk:red] } }\n'
+    const text =
+      'version: 1\nname: w\nsteps:\n  a: { kind: classify, skill: s, outputs: { type: object, properties: { v: { type: string } } }, when: { has: [risk:red] } }\n'
     expect(await verdicts(text, {})).toEqual({ a: 'unknown' })
   })
 
@@ -100,7 +101,9 @@ steps:
   after: { kind: classify, skill: s, outputs: { type: object, properties: { v: { type: string } } }, when: { output: rounds/work.done, is: true } }
 `
     it('exposes the last round to consumers', async () => {
-      const out = await simulate(plan(LOOP).workflow!, { 'rounds/work': [{ done: false }, { done: true }] })
+      const out = await simulate(plan(LOOP).workflow!, {
+        'rounds/work': [{ done: false }, { done: true }],
+      })
       expect(out.steps?.find(s => s.id === 'rounds/work')?.rounds).toBe(2)
       expect(out.steps?.find(s => s.id === 'after')?.verdict).toBe('run')
     })

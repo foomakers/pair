@@ -31,7 +31,9 @@ export function loadScenario(
   } catch (error) {
     return { errors: ['scenario is not JSON: ' + (error as Error).message] }
   }
-  return isMap(parsed) ? { mocks: parsed } : { errors: ['scenario must be a JSON object of step ids'] }
+  return isMap(parsed)
+    ? { mocks: parsed }
+    : { errors: ['scenario must be a JSON object of step ids'] }
 }
 
 /** Every dependency edge as a line: `from -> to (explicit|inferred|implicit)`. */
@@ -45,7 +47,9 @@ function checkMock(label: string, step: Step, mock: unknown, errors: string[]) {
     ...(step.outputs && { outputs: step.outputs }),
   }).outputs
   for (const one of violations(schema, mock))
-    errors.push("mock for '" + label + "': " + (one.path.join('.') || 'result') + ': ' + one.problem)
+    errors.push(
+      "mock for '" + label + "': " + (one.path.join('.') || 'result') + ': ' + one.problem,
+    )
 }
 
 interface Mocked {
