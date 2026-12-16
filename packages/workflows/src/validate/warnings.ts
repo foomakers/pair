@@ -7,6 +7,7 @@ import {
   type Workflow,
   type WorkflowError,
 } from '../grammar'
+import { labelsOf } from '../grammar/when'
 
 /** `on-failed: continue` on the last step: nothing consumes the failure. */
 export function warnings(workflow: Workflow): WorkflowError[] {
@@ -27,9 +28,7 @@ export const classifies = (step: Step): boolean =>
 export function riskWarnings(workflow: Workflow): WorkflowError[] {
   let classified = false
   return addressedSteps(workflow).flatMap(step => {
-    const risk = [...(step.when?.has ?? []), ...(step.when?.lacks ?? [])].some(label =>
-      label.startsWith('risk:'),
-    )
+    const risk = labelsOf(step.when).some(label => label.startsWith('risk:'))
     const path = step.id.split('/').flatMap(id => ['steps', id])
     const found =
       risk && !classified

@@ -1,0 +1,2 @@
+# #838: minified workflow bundle, `CARD_KEYS=[...]` matched generic-api-key; renamed in the next commit
+9a9395424ec570114c81d8d1648ddf36a07bef79:packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/workflow.mjs:generic-api-key:93

@@ -350,7 +350,7 @@ steps:
 name: shared
 steps:
   judge: { kind: implement }
-  work: { kind: generic, skill: example, when: { output: judge.pr, is: [yes] } }
+  work: { kind: generic, skill: example, when: { output: judge.pr, is: [1] } }
 `,
         }),
       },

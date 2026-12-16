@@ -1,4 +1,5 @@
 import { addressedSteps, errorAt, type Step, type Workflow, type WorkflowError } from '../grammar'
+import { leaves, operatorOf } from '../grammar/when'
 import { kindOf } from '../kinds'
 
 function possibleStatuses(step: Step): ReadonlySet<string> {
@@ -16,20 +17,27 @@ function statusWarnings(
   path: readonly string[],
   producers: ReadonlyMap<string, Step>,
 ): WorkflowError[] {
-  const [id = '', output] = step.when?.output?.split('.') ?? []
-  const producer = producers.get(id)
-  if (output !== 'status' || producer === undefined) return []
-  const possible = possibleStatuses(producer)
-  return (step.when?.is ?? []).flatMap((status, index) =>
-    typeof status === 'string' && possible.has(status)
-      ? []
-      : [
-          errorAt(workflow, [...path, 'when', 'is', index], {
-            problem: `step '${id}' cannot expose status ${JSON.stringify(status)}`,
-            fix: `use one of ${[...possible].join(', ')}`,
-          }),
-        ],
-  )
+  return leaves(step.when).flatMap(({ node, path: leaf }) => {
+    const [id = '', output] = node.output?.split('.') ?? []
+    const producer = producers.get(id)
+    if (output !== 'status' || producer === undefined || operatorOf(node) !== 'is') return []
+    const possible = possibleStatuses(producer)
+    const values = Array.isArray(node.is) ? node.is : [node.is]
+    return values.flatMap((status, index) =>
+      typeof status === 'string' && possible.has(status)
+        ? []
+        : [
+            errorAt(
+              workflow,
+              [...path, 'when', ...leaf, 'is', ...(Array.isArray(node.is) ? [index] : [])],
+              {
+                problem: `step '${id}' cannot expose status ${JSON.stringify(status)}`,
+                fix: `use one of ${[...possible].join(', ')}`,
+              },
+            ),
+          ],
+    )
+  })
 }
 
 function ruleWarnings(
