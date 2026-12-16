@@ -1,10 +1,10 @@
 import type { StepKind } from './kind'
 
+/** Classifies work with the one source the step declares: a script, a prompt or a skill. */
 export const classify: StepKind = {
   name: 'classify',
   defaultInteractive: false,
   defaultContext: 'handoff',
-  defaultSkill: 'pair-capability-classify',
   inputs: {
     type: 'object',
     required: ['card'],
@@ -15,11 +15,11 @@ export const classify: StepKind = {
   },
   outputs: {
     type: 'object',
-    required: ['tier'],
-    properties: {
-      tier: { enum: ['green', 'yellow', 'red'], description: 'The assigned risk tier.' },
-    },
+    description: 'The fields the step declares under `outputs`, stored under the step id.',
   },
   with: { type: 'object', additionalProperties: false, properties: {} },
-  returns: { blocked: 'A required fact, permission or resource is unavailable.' },
+  returns: {
+    failed: 'The classifier reports unsuccessful work.',
+    blocked: 'A required fact, permission or resource is unavailable.',
+  },
 }

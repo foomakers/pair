@@ -12,7 +12,7 @@ Replace the card IDs with IDs in your project. To preview a shell command, appen
 | Define a product or adopt Pair | Use `/pair-process-specify-prd` or `/pair-process-bootstrap` in your assistant. | Align on the product and record the project's adoption decisions. See [Induction](/docs/process-lifecycle/phases/induction). |
 | Plan initiatives, epics or stories | Start with `/pair-next` in the assistant and follow the relevant planning skill. | Build the backlog interactively. See [Strategic planning](/docs/process-lifecycle/phases/strategic-planning) and [Iteration](/docs/process-lifecycle/phases/iteration). |
 | Explore a theme with a person | `/pair-workflow-run discovery --card 200` | Brainstorm interactively and run refinement on each Draft story the brainstorm returns. See the [discovery configuration example](/docs/process-lifecycle/refinement-workflow#supervised) if the default configuration has unrelated aliases. |
-| Refine one Draft story | `pair-cli run refinement --card 123` | Refine, classify and plan tasks. A product decision parks the run. |
+| Refine one Draft story | `pair-cli run refinement --card 123` | Refine (with its embedded risk classification) and plan tasks. A product decision parks the run. |
 | Refine Draft stories under an epic | `pair-cli run refinement --root 200 --filter "user story" --parallel 3` | Refine eligible direct children in batches. |
 | Implement and review with a small workflow | `pair-cli run quick --card 123` | Open a PR, review and fix as needed, and run PR gates. |
 | Review with a team provider map | `pair-cli run review-with-providers --card 123` | Implement and run a review using the `team-review` provider map. Use `review-and-gate-with-providers` to add the PR gate. |
@@ -45,12 +45,8 @@ steps:
     interactive: true
     alias: judge
     state: none
-    with: { mode: interactive, classify: false }
+    with: { mode: interactive }
     escalate: { failed: stop, needs-decision: stop }
-  classify:
-    kind: classify
-    alias: judge
-    escalate: { failed: stop, blocked: stop }
   tasks:
     kind: plan-tasks
     alias: build

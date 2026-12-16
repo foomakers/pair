@@ -278,15 +278,20 @@ describe('retries', () => {
       },
     )
 
-    it.each([crash, malformed])(
-      'relaunches with the identical message and next attempt (AC-2)',
-      async fault => {
-        const test = startTest(work(', retries: 1'), [fault, ok])
-        expect((await test.run()).run).toBe('done')
-        expect(test.sent.map(attempt => attempt.attempt)).toEqual([1, 2])
-        expect(test.sent[1]?.message).toBe(test.sent[0]?.message)
-      },
-    )
+    it('relaunches a crashed agent with the identical message and next attempt (AC-2)', async () => {
+      const test = startTest(work(', retries: 1'), [crash, ok])
+      expect((await test.run()).run).toBe('done')
+      expect(test.sent.map(attempt => attempt.attempt)).toEqual([1, 2])
+      expect(test.sent[1]?.message).toBe(test.sent[0]?.message)
+    })
+
+    it('relaunches an invalid result with its validation detail appended (#835 AC-6)', async () => {
+      const test = startTest(work(', retries: 1'), [malformed, ok])
+      expect((await test.run()).run).toBe('done')
+      expect(test.sent.map(attempt => attempt.attempt)).toEqual([1, 2])
+      expect(test.sent[1]?.message).toContain('no fenced json block')
+      expect(test.sent[1]?.message).not.toContain('no JSON')
+    })
 
     it.each([
       [crash, 'parked', 'blocked', 'fault'],

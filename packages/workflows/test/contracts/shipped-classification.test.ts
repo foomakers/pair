@@ -30,12 +30,11 @@ describe.each(copies)('#713 AC-6 shipped workflows: %s', copy => {
     expect(result.warnings).toEqual([])
   })
 
-  it('places classification after refinement and disables the embedded classification', () => {
+  it('keeps refinement on its embedded classification until classify-risk lands (#835 AC-8)', () => {
     const { steps } = parse(source(copy, 'refinement').text)
     const ordered = Object.values(steps) as Array<{ kind: string; with?: { classify?: boolean } }>
-    const refine = ordered.findIndex(step => step.kind === 'refine-story')
-    expect(ordered[refine].with?.classify).toBe(false)
-    expect(ordered[refine + 1]?.kind).toBe('classify')
+    expect(ordered.find(step => step.kind === 'refine-story')?.with?.classify).not.toBe(false)
+    expect(ordered.some(step => step.kind === 'classify')).toBe(false)
   })
 
   it('classifies the implemented PR and every reviewed head', () => {

@@ -4,6 +4,33 @@ import { violations } from '../schema'
 import { validate } from '../validate'
 import { kindByName } from '.'
 
+describe('#835 classify step sources (AC-2)', () => {
+  const check = (step: string) =>
+    validate(`version: 1\nname: test\nsteps:\n  work: { kind: classify${step} }\n`, 'test.yaml', {
+      skillExists: () => true,
+      gateKeys: [],
+      launchInputs: ['card'],
+      isSafeText: () => true,
+    }).errors.map(error => error.problem)
+
+  const out = ', outputs: { tier: string }'
+  it.each([
+    [`, script: ./c.sh${out}`],
+    [`, prompt: Classify it${out}`],
+    [`, skill: classifier${out}`],
+  ])('accepts exactly one source: %s', step => {
+    expect(check(step)).toEqual([])
+  })
+
+  it.each([
+    [out, 'declares no source'],
+    [`, script: ./c.sh, prompt: Classify it${out}`, 'declares several sources (script, prompt)'],
+    [', script: ./c.sh', 'declares no outputs'],
+  ])('refuses %s naming the step', (step, problem) => {
+    expect(check(step)).toEqual([expect.stringContaining(`classify step 'work' ${problem}`)])
+  })
+})
+
 describe('#713 classification option (AC-3, AC-4, AC-7)', () => {
   it.each([
     ['review', true],

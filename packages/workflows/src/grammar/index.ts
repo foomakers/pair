@@ -258,7 +258,11 @@ export const scriptSchema: JsonSchema = {
       properties: {
         file: { type: 'string', pattern: '\\S' },
         args: { type: 'array', items: { type: 'string' } },
-        timeout: { type: 'integer', minimum: 1 },
+        timeout: {
+          type: 'integer',
+          minimum: 1,
+          description: 'Seconds the script may run. Default 600.',
+        },
       },
     },
   ],
@@ -304,6 +308,11 @@ export const stepSchema: JsonSchema = {
       ...whenSchema,
       description:
         'Runs the step only when the card matches (`has`, `lacks`, `status`, `assignee`; AND between keys, any-of inside a list), or when `output` of an earlier step is one of `is`. Else the step is `skipped`.',
+    },
+    script: {
+      ...scriptSchema,
+      description:
+        'A script the host runs instead of an agent: a path or {file, args, timeout}. It receives JSON {context, inputs} on stdin and prints one JSON object of outputs on stdout.',
     },
     inputs: {
       type: 'object',
@@ -559,6 +568,8 @@ export interface Step {
   readonly 'each-group'?: string
   readonly context?: ContextMode
   readonly prompt?: Prompt
+  /** A script the host runs in place of an agent. */
+  readonly script?: Script
   /** The data the step reads, as a JSON Schema object: keys are `<step>.<field>[.<nested>]` or launch arguments. */
   readonly inputs?: JsonSchema
   /** The fields the step returns besides its kind's, as a JSON Schema object. */

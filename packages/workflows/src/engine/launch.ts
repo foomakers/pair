@@ -43,6 +43,7 @@ export const agentOptionsOf = (step: Step) => ({
   ...(step.prompt?.text !== undefined && {
     prompt: { text: step.prompt.text, at: step.prompt.at },
   }),
+  ...(step.script !== undefined && { script: step.script }),
 })
 
 export const boardStatesOf = (step: Step) => {

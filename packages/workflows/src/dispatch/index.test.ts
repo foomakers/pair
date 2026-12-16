@@ -18,23 +18,34 @@ const implement: StepLaunch = {
 const BLOCKED_CASE = 'The checkout is unavailable.'
 const blockedOnly = { ...kindByName.generic, returns: { blocked: BLOCKED_CASE } }
 
-// #713 AC-1: classification uses story context for a card and review context for a PR.
-describe('classify launch context', () => {
-  it.each([
-    [{ card: '713' }, 'refinement', '713'],
-    [{ card: '713', pr: 42 }, 'review', '42'],
-  ])('selects the context and target for %j', (inputs, context, target) => {
-    const step: StepLaunch = {
-      id: 'classify',
-      kind: 'classify',
-      uses: 'pair-capability-classify',
-      with: {},
-      inputs,
-      attempt: 1,
-    }
+describe('classify launch message (#835)', () => {
+  const step: StepLaunch = {
+    id: 'classify',
+    kind: 'classify',
+    uses: '',
+    prompt: { text: 'Classify the card', at: 'after' },
+    with: {},
+    inputs: { card: '835' },
+    attempt: 1,
+  }
+
+  it('sends a prompt-only step its prompt as the instruction, with no invocation', () => {
     const message = buildMessage(step, kindByName.classify, { style: 'slash', ...safe })
-    expect(message).toContain(`context: ${context}`)
-    expect(message).toContain(`target: ${target}`)
+    expect(message).toContain('Classify the card')
+    expect(message).not.toMatch(/^\/\s*$/m)
+  })
+
+  it('carries the validation detail of the rejected result on a retry', () => {
+    const message = buildMessage(
+      { ...step, feedback: 'tier: must be green' },
+      kindByName.classify,
+      {
+        style: 'slash',
+        ...safe,
+      },
+    )
+    expect(message).toContain('previous result was rejected')
+    expect(message).toContain('tier: must be green')
   })
 })
 

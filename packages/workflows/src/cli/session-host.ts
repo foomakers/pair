@@ -83,16 +83,8 @@ function resultFacts(
       if (step.kind === 'brainstorm') return brainstormFacts(step, result, operation)
       if (step.kind === 'implement')
         return { head: sessionPrHead(scripts, main, Number(result['pr'])) }
-      if (step.kind === 'classify' && step.inputs['pr'] !== undefined) {
-        const family = riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
-        return {
-          pr: { labels: sessionPrLabels(scripts, main, Number(step.inputs['pr'])) },
-          ...(family !== undefined && { riskTagFamily: family }),
-        }
-      }
       const view = cardView()
-      if (step.kind !== 'classify' && view.boardError !== undefined)
-        throw new Error(view.boardError)
+      if (view.boardError !== undefined) throw new Error(view.boardError)
       if (step.pendingSuccess !== undefined)
         mapping = (await operation({
           action: 'board-mapping',

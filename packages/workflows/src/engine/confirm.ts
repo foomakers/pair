@@ -4,7 +4,6 @@ import { matches } from '../select'
 
 export interface ResultFacts {
   readonly classify?: boolean
-  readonly riskFloor?: string | undefined
   readonly root?: string
   readonly cards?: readonly { readonly id: string; readonly ancestors: readonly string[] }[]
   readonly head?: string
@@ -19,11 +18,7 @@ export interface ResultFacts {
 }
 
 export const hasResultFacts = (kind: KindName): boolean =>
-  kind === 'implement' ||
-  kind === 'refine-story' ||
-  kind === 'plan-tasks' ||
-  kind === 'classify' ||
-  kind === 'brainstorm'
+  kind === 'implement' || kind === 'refine-story' || kind === 'plan-tasks' || kind === 'brainstorm'
 
 export const unconfirmed = (detail: string): StepResult => ({
   status: 'failed',
@@ -32,14 +27,8 @@ export const unconfirmed = (detail: string): StepResult => ({
   detail,
 })
 
-export function confirmResult(
-  kind: KindName,
-  result: StepResult,
-  facts: ResultFacts,
-  prTarget = false,
-): StepResult {
+export function confirmResult(kind: KindName, result: StepResult, facts: ResultFacts): StepResult {
   if (result.status !== 'ok' || !hasResultFacts(kind)) return result
-  if (kind === 'classify') return confirmClassification(result, facts, prTarget)
   if (kind === 'implement') return confirmHead(result, facts.head)
   if (kind === 'brainstorm') return confirmCards(result, facts)
   return confirmCardKind(kind, result, facts)
@@ -80,25 +69,6 @@ function confirmHead(result: StepResult, head: string | undefined): StepResult {
   return head !== undefined && head === result['head']
     ? result
     : mismatch('PR head', result['head'], head)
-}
-
-const belowRiskFloor = (tier: unknown, floor: string | undefined) =>
-  RISK_TIERS.indexOf(String(tier)) < RISK_TIERS.indexOf(floor ?? '')
-
-function confirmClassification(
-  result: StepResult,
-  facts: ResultFacts,
-  prTarget: boolean,
-): StepResult {
-  const floor = prTarget ? facts.riskFloor : undefined
-  if (belowRiskFloor(result['tier'], floor)) return mismatch('risk floor', floor, result['tier'])
-  const labels = (prTarget ? facts.pr : facts.card)?.labels
-  const family = facts.riskTagFamily === undefined ? 'risk' : facts.riskTagFamily
-  const observed =
-    family === null ? [] : (labels ?? []).filter(label => label.startsWith(`${family}:`))
-  return observed.length === 1 && observed[0] === `${family}:${result['tier']}`
-    ? result
-    : mismatch('riskTag', `${family}:${result['tier']}`, labels)
 }
 
 function confirmRefinement(

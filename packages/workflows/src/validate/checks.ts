@@ -22,6 +22,30 @@ export const withErrors: Check = (workflow, step, _deps, path) => {
   return errors
 }
 
+/** A classify step declares exactly one source (script, prompt or skill) and the outputs it returns. */
+export const classifySourceErrors: Check = (workflow, step, _deps, path) => {
+  if (step.kind !== 'classify') return []
+  const sources = (['script', 'prompt', 'skill'] as const).filter(key => step[key] !== undefined)
+  return [
+    ...(sources.length === 1
+      ? []
+      : [
+          errorAt(workflow, path, {
+            problem: `classify step '${step.id}' declares ${sources.length === 0 ? 'no source' : `several sources (${sources.join(', ')})`}`,
+            fix: 'declare exactly one of script, prompt or skill',
+          }),
+        ]),
+    ...(fieldsOf(step.outputs ?? {}).length > 0
+      ? []
+      : [
+          errorAt(workflow, path, {
+            problem: `classify step '${step.id}' declares no outputs`,
+            fix: 'add outputs with the fields the step returns',
+          }),
+        ]),
+  ]
+}
+
 export const reservedOutputs: Check = (workflow, step, _deps, path) =>
   step.kind !== 'loop' && fieldsOf(kindOf(step.kind).outputs).includes('status')
     ? [
@@ -139,6 +163,7 @@ export const CHECKS: readonly Check[] = [
         ]
       : [],
   skillErrors,
+  classifySourceErrors,
   withErrors,
   reservedOutputs,
   gateErrors,

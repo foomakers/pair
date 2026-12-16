@@ -22,8 +22,7 @@ export function warnings(workflow: Workflow): WorkflowError[] {
 }
 
 export const classifies = (step: Step): boolean =>
-  step.kind === 'classify' ||
-  ((step.kind === 'review' || step.kind === 'refine-story') && step.with?.['classify'] !== false)
+  (step.kind === 'review' || step.kind === 'refine-story') && step.with?.['classify'] !== false
 
 export function riskWarnings(workflow: Workflow): WorkflowError[] {
   let classified = false
