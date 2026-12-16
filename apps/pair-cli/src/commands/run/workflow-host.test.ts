@@ -696,7 +696,7 @@ describe('validation before any launch (AC-2, AC-3)', () => {
     const lib = (extra = '') =>
       `version: 1\nname: lib\nparams:\n  skill: { type: string }\n${extra}steps:\n  work: { kind: generic, skill: "\${params.skill}" }\n`
     const root =
-      'version: 1\nname: root\nsteps:\n  go: { kind: generic, uses: lib, with: { skill: pair-process-implement } }\n'
+      'version: 1\nname: root\nsteps:\n  go: { uses: lib, with: { skill: pair-process-implement } }\n'
     const dir = '.pair/adoption/tech/workflows/'
     const preview = async (name: string, options: Record<string, unknown>) => {
       lines.length = 0

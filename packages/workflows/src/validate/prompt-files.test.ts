@@ -41,7 +41,7 @@ describe('prompt files (#836 AC-3, AC-7)', () => {
 
   it('reads an included file relative to the included workflow, not the includer', () => {
     const { workflow, errors } = validate(
-      'version: 1\nname: quick\nsteps:\n  lib: { kind: generic, uses: lib }\n',
+      'version: 1\nname: quick\nsteps:\n  lib: { uses: lib }\n',
       '/p/workflows/quick.yaml',
       deps,
     )
@@ -69,7 +69,7 @@ describe('prompt files (#836 AC-3, AC-7)', () => {
 
   it('names the included file when its own prompt file is missing', () => {
     const { errors } = validate(
-      'version: 1\nname: quick\nsteps:\n  lib: { kind: generic, uses: lib }\n',
+      'version: 1\nname: quick\nsteps:\n  lib: { uses: lib }\n',
       '/p/workflows/quick.yaml',
       { ...deps, readFile: () => undefined },
     )

@@ -93,7 +93,8 @@ function syntaxErrors(
   return errors
 }
 
-type RawStep = Omit<Step, 'id' | 'steps' | 'prompt' | 'script' | 'inputs' | 'outputs'> & {
+type RawStep = Omit<Step, 'id' | 'kind' | 'steps' | 'prompt' | 'script' | 'inputs' | 'outputs'> & {
+  kind?: Step['kind']
   script?: unknown
   prompt?: string | { text?: string; file?: string; at?: PromptPosition }
   inputs?: Record<string, unknown>
@@ -191,6 +192,7 @@ const parseStep =
       value === undefined ? {} : { [key]: normalizeDeclared(value, source, [...path, key]).schema }
     return {
       ...rest,
+      kind: rest.kind ?? 'generic',
       id,
       ...(prompt !== undefined && { prompt: normalizePrompt(prompt) }),
       ...(script !== undefined && {
@@ -333,6 +335,34 @@ const legacyPromptAt = (source: Pick<Workflow, 'file' | 'lines'>, path: Path, st
       ]
     : []
 
+/** A step is either a typed step (`kind`) or an include (`uses`), never both and never neither. */
+function kindOrUsesErrors(
+  value: RawWorkflow,
+  source: Pick<Workflow, 'file' | 'lines'>,
+): WorkflowError[] {
+  const check = (path: Path, step: RawStep | undefined) => {
+    if (typeof step !== 'object' || step === null) return []
+    const both = step.kind !== undefined && step.uses !== undefined
+    const neither = step.kind === undefined && step.uses === undefined
+    return both || neither
+      ? [
+          errorAt(source, path, {
+            problem: both
+              ? "a step declares both 'kind' and 'uses'"
+              : "a step declares neither 'kind' nor 'uses'",
+            fix: "write 'kind' for a step or 'uses' for an included workflow, not both",
+          }),
+        ]
+      : []
+  }
+  return Object.entries(value.steps ?? {}).flatMap(([id, step]) => [
+    ...check(['steps', id], step),
+    ...Object.entries(step?.steps ?? {}).flatMap(([childId, child]) =>
+      check(['steps', id, 'steps', childId], child),
+    ),
+  ])
+}
+
 function formErrors(
   value: RawWorkflow,
   source: Pick<Workflow, 'file' | 'lines'>,
@@ -345,6 +375,7 @@ function formErrors(
       .filter(known)
       .map(found => errorAt(source, found.path, found)),
     ...nameError(value, source.file, source.lines),
+    ...(expanded ? [] : kindOrUsesErrors(value, source)),
     ...Object.entries(value.steps ?? {}).flatMap(([id, step]) => [
       ...legacyPromptAt(source, ['steps', id], step),
       ...Object.entries(step?.steps ?? {}).flatMap(([childId, child]) => {

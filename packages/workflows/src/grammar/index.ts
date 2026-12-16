@@ -247,14 +247,13 @@ export const scriptSchema: JsonSchema = {
 
 export const stepSchema: JsonSchema = {
   type: 'object',
-  required: ['kind'],
   additionalProperties: false,
   properties: {
     kind: {
       type: 'string',
       pattern: STEP_ID,
       description:
-        'What the step does and what it returns: a shipped kind, `loop`, or a project kind.',
+        'What the step does and what it returns: a shipped kind, `loop`, or a project kind. Exactly one of `kind` and `uses`.',
     },
     skill: {
       ...skillNameSchema,
@@ -303,7 +302,8 @@ export const stepSchema: JsonSchema = {
     },
     uses: {
       type: 'string',
-      description: 'An included workflow whose steps replace this entry.',
+      description:
+        'An included workflow whose steps replace this entry; write it instead of `kind`, never with it. `when` on an include is decided once for the whole group: only `true` runs it, false or unknown skips every included step.',
     },
     with: { type: 'object', description: 'Options of the step; the kind declares the keys.' },
     gates: {
@@ -448,10 +448,13 @@ export const workflowSchemaV1: JsonSchema = {
 const expandedId = `${STEP_ID.slice(0, -1)}(/[a-z][a-z0-9-]*)*$`
 export const expandedStepSchema: JsonSchema = {
   ...stepSchema,
+  required: ['kind'],
   properties: {
     ...stepSchema.properties,
     'assign-source': text,
     'each-group': { type: 'string', pattern: expandedId },
+    entry: { type: 'boolean' },
+    group: { type: 'string', pattern: expandedId },
     needs: { type: 'array', items: { type: 'string', pattern: expandedId } },
     'on-resume': {
       ...stepSchema.properties?.['on-resume'],
@@ -580,6 +583,10 @@ export interface Step {
   readonly each?: 'cards'
   /** Internal boundary of an expanded fan-out include. */
   readonly 'each-group'?: string
+  /** Internal: the decision step of a conditional include, settled `ok` when its `when` is true. */
+  readonly entry?: boolean
+  /** Internal: the entry step of the conditional include this step belongs to. */
+  readonly group?: string
   readonly context?: ContextMode
   readonly prompt?: Prompt
   /** A script the host runs in place of an agent. */

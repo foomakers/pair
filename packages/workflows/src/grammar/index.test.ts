@@ -429,7 +429,12 @@ describe('parseWorkflow (AC-2)', () => {
     [
       'a step with no kind',
       seeded('    kind: review\n', '    skill: my-skill\n'),
-      { line: 9, key: 'steps.review', problem: "missing key 'kind'", fix: "add 'kind'" },
+      {
+        line: 9,
+        key: 'steps.review',
+        problem: "a step declares neither 'kind' nor 'uses'",
+        fix: "write 'kind' for a step or 'uses' for an included workflow, not both",
+      },
     ],
     [
       'a `skill` that is not a skill name',
