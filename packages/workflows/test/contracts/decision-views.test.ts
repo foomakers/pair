@@ -37,7 +37,11 @@ describe('decision views (#845 AC-4)', () => {
       }),
       report: event => void events.push(event),
     }
-    await start({ files: host.files, dir: DIR }, { text: TEXT, file: 'quick.yaml' }, { card: '845' })
+    await start(
+      { files: host.files, dir: DIR },
+      { text: TEXT, file: 'quick.yaml' },
+      { card: '845' },
+    )
     await runSteps(host, DIR, { host: 'pair-run', settings: () => ({ engine: 'claude' }) })
     const rows = host.files
       .readFileSync(`${DIR}/telemetry.jsonl`)
