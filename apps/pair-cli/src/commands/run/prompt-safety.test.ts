@@ -135,7 +135,7 @@ describe('workflow-quick-shipped-controls', () => {
         commands: {
           implement: ['pnpm gate:increment'],
           fix: ['pnpm gate:increment'],
-          gate: ['pnpm gate:pr', 'pnpm evals --changed --max-cost-usd 10'],
+          gate: ['pnpm gate:pr', 'pnpm evals --changed --max-cost-usd 40'],
         },
       },
       {

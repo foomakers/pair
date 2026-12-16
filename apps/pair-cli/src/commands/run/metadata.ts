@@ -5,6 +5,7 @@ export const runCommandMetadata = {
   examples: [
     'pair-cli run refinement --card 217                    # refine, classify and plan tasks for a Draft card',
     'pair-cli run quick --card 627 --dry-run                # validate and print the steps without launching them',
+    'pair-cli run quick --card 627 --dry-run --mock-outputs scenario.json  # simulate which steps run, are skipped or unknown',
     'pair-cli run delivery --root 66 --parallel 3           # run up to 3 independent cards at once',
     'pair-cli run delivery --card 521 --more-rounds 1       # grant one more round to a parked loop',
   ],
@@ -57,6 +58,11 @@ export const runCommandMetadata = {
       flags: '--params-file <path>',
       description:
         'With a workflow name, a JSON or YAML map of workflow param values; overridden by --param, overrides defaults',
+    },
+    {
+      flags: '--mock-outputs <path>',
+      description:
+        'With a workflow name and --dry-run, a JSON map of step ids to mocked results (a loop step: an array, one element per round); prints which steps would run, be skipped or stay unknown, launching nothing',
     },
     {
       flags: '--reconfigure',

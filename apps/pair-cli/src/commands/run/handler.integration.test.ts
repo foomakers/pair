@@ -1121,7 +1121,7 @@ steps:
     fs.writeFileSync(join(project, path), content)
   }
 
-  const dryRun = (wayOfWorking: string, quick = QUICK) => {
+  const dryRun = (wayOfWorking: string, quick = QUICK, extra: { mockOutputs?: string } = {}) => {
     write('.pair/adoption/tech/way-of-working.md', wayOfWorking)
     write('.pair/adoption/tech/workflows/quick.yaml', quick)
     const workflow: WorkflowHostDependencies = {
@@ -1137,7 +1137,7 @@ steps:
       engineAvailable: () => true,
     }
     return handleRunCommand(
-      parseRunCommand({ card: '627', cwd: project, dryRun: true }, ['quick']),
+      parseRunCommand({ card: '627', cwd: project, dryRun: true, ...extra }, ['quick']),
       fs,
       { workflow },
     )
@@ -1201,6 +1201,52 @@ steps:
       expect(await dryRun(wayOfWorking)).toBe(0)
 
       expect(lines).toContain('  Dry run: the workflow is valid; nothing was launched.')
+    })
+  })
+
+  describe('pair run quick --dry-run --mock-outputs: simulated routing (#844 AC-3, AC-7, AC-8)', () => {
+    const OUT = 'outputs: { type: object, properties: { v: { type: string } } }'
+    const ROUTED = `version: 1
+name: quick
+steps:
+  size:
+    kind: classify
+    skill: pair-process-implement
+    outputs:
+      type: object
+      required: [size]
+      properties:
+        size: { type: string, enum: [small, large] }
+  fast: { kind: classify, skill: pair-process-implement, ${OUT}, when: { output: size.size, is: small } }
+  standard: { kind: classify, skill: pair-process-implement, ${OUT}, when: { output: size.size, is: large } }
+`
+    const simulate = async (scenario: string) => {
+      write('scenario.json', scenario)
+      const code = await dryRun('', ROUTED, { mockOutputs: 'scenario.json' })
+      return { code, text: lines.join('\n') }
+    }
+
+    it.each([
+      ['fast', 'small', 'fast: run', 'standard: skipped'],
+      ['standard', 'large', 'standard: run', 'fast: skipped'],
+    ])('the %s scenario activates its own path, launching nothing', async (_n, size, on, off) => {
+      const { code, text } = await simulate(JSON.stringify({ size: { size } }))
+      expect(code).toBe(0)
+      expect(text).toContain(on)
+      expect(text).toContain(off)
+      expect(text).toContain('size -> fast (inferred)')
+    })
+
+    it('an invalid mock fails naming step and field', async () => {
+      const { code, text } = await simulate(JSON.stringify({ size: { size: 'huge' } }))
+      expect(code).toBe(1)
+      expect(text).toMatch(/mock for 'size': size: /)
+    })
+
+    it('an empty scenario leaves conditional steps unknown', async () => {
+      const { code, text } = await simulate('{}')
+      expect(code).toBe(0)
+      expect(text).toContain('fast: unknown')
     })
   })
 

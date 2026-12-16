@@ -94,6 +94,8 @@ export interface RunWorkflowRequest {
   readonly params?: Readonly<Record<string, string>>
   /** `--params-file <path>`: a JSON or YAML map of param values. */
   readonly paramsFile?: string
+  /** `--mock-outputs <path>`: with `--dry-run`, a JSON map of step ids to mocked results to simulate. */
+  readonly mockOutputs?: string
   readonly moreRounds?: number
   readonly flagAnswer?: WorkflowFlagAnswer
 }
@@ -204,6 +206,8 @@ interface ParseRunOptions {
   /** `--param`, `--params-file` — only with a workflow name. */
   param?: string | string[]
   paramsFile?: string
+  /** `--mock-outputs` — only with a workflow name and `--dry-run`. */
+  mockOutputs?: string
   moreRounds?: string | number
   approve?: string
   reject?: string
@@ -573,6 +577,7 @@ function refuseStrayConfiguration(options: ParseRunOptions): void {
     ['reconfigure', '--reconfigure'],
     ['param', '--param'],
     ['paramsFile', '--params-file'],
+    ['mockOutputs', '--mock-outputs'],
   ])
   if (stray.length > 0)
     throw new Error(
@@ -589,6 +594,14 @@ function paramsOf(options: ParseRunOptions): Pick<RunWorkflowRequest, 'params' |
     ...(args.length > 0 && { params: parseParamArgs(args) }),
     ...(paramsFile !== undefined && { paramsFile }),
   }
+}
+
+/** `--mock-outputs` simulates a preview: it needs `--dry-run`. */
+function mockOf(options: ParseRunOptions): Pick<RunWorkflowRequest, 'mockOutputs'> {
+  const mockOutputs = optionalText(options.mockOutputs, '--mock-outputs')
+  if (mockOutputs !== undefined && options.dryRun !== true)
+    throw new Error('--mock-outputs simulates a preview: add --dry-run')
+  return mockOutputs === undefined ? {} : { mockOutputs }
 }
 
 /** The configuration flags of a workflow run, checked together. */
@@ -699,7 +712,7 @@ function assertWorkflowFlags(workflow: string, options: ParseRunOptions): void {
   if (foreign.length > 0)
     throw new Error(
       `${foreign.join(', ')} cannot be combined with a workflow name: \`pair-cli run ${workflow}\` takes ` +
-        '--card, --engine, --config, --config-override, --reconfigure, --param, --params-file, --run-id, --restart, --dry-run, --cwd, the timeouts and the output flags.',
+        '--card, --engine, --config, --config-override, --reconfigure, --param, --params-file, --mock-outputs, --run-id, --restart, --dry-run, --cwd, the timeouts and the output flags.',
     )
 }
 
@@ -739,6 +752,7 @@ function workflowRequest(workflow: string, options: ParseRunOptions) {
     ...(options.resume === false && { noResume: true }),
     ...configurationOf(options),
     ...paramsOf(options),
+    ...mockOf(options),
     ...(moreRounds !== undefined && { moreRounds }),
   }
 }
