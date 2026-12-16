@@ -130,7 +130,7 @@ describe('include bindings (AC-2, AC-7)', () => {
   }
   const root = (inc: string) => ({
     file: 'root.yaml',
-    text: `version: 1\nname: root\nparams:\n  k: { type: string, default: real }\nsteps:\n  go:\n    kind: generic\n    uses: callee\n${inc}`,
+    text: `version: 1\nname: root\nparams:\n  k: { type: string, default: real }\nsteps:\n  go:\n    uses: callee\n${inc}`,
   })
   const run = (inc: string) => expand(root(inc), name => (name === 'callee' ? callee : undefined))
 

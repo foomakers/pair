@@ -199,7 +199,7 @@ steps:
     const { code, launches } = await customized(
       {
         '.pair/adoption/tech/workflows/mine.yaml':
-          'version: 1\nname: mine\nsteps:\n  before: { kind: generic, skill: my-skill }\n  inner: { kind: generic, uses: shared }\n  after: { kind: generic, skill: my-skill }\n',
+          'version: 1\nname: mine\nsteps:\n  before: { kind: generic, skill: my-skill }\n  inner: { uses: shared }\n  after: { kind: generic, skill: my-skill }\n',
         '.pair/adoption/tech/workflows/shared.yaml':
           'version: 1\nname: shared\nsteps:\n  work: { kind: generic, skill: my-skill }\n',
       },
@@ -234,8 +234,8 @@ describe('workflow-include.integration', () => {
         write(
           '.pair/adoption/tech/workflows/root.yaml',
           loop
-            ? 'version: 1\nname: root\nsteps:\n  repeat:\n    kind: loop\n    until: shared\n    max: 1\n    on-max: fail\n    steps:\n      shared: { kind: generic, uses: shared }\n'
-            : 'version: 1\nname: root\nsteps:\n  shared: { kind: generic, uses: shared }\n',
+            ? 'version: 1\nname: root\nsteps:\n  repeat:\n    kind: loop\n    until: shared\n    max: 1\n    on-max: fail\n    steps:\n      shared: { uses: shared }\n'
+            : 'version: 1\nname: root\nsteps:\n  shared: { uses: shared }\n',
         )
         write(
           '.pair/adoption/tech/workflows/shared.yaml',
@@ -300,7 +300,7 @@ describe('workflow-include-configuration.integration', () => {
       write('.claude/skills/my-skill/SKILL.md', '# skill\n')
       write(
         '.pair/adoption/tech/workflows/root.yaml',
-        'version: 1\nname: root\nsteps:\n  shared: { kind: generic, uses: shared }\n',
+        'version: 1\nname: root\nsteps:\n  shared: { uses: shared }\n',
       )
       write(
         '.pair/adoption/tech/workflows/shared.yaml',
@@ -362,7 +362,7 @@ describe('workflow-include-preview.integration', () => {
       write('.claude/skills/my-skill/SKILL.md', '# skill\n')
       write(
         '.pair/adoption/tech/workflows/root.yaml',
-        'version: 1\nname: root\nsteps:\n  first: { kind: generic, skill: my-skill }\n  shared: { kind: generic, uses: shared }\n  last: { kind: generic, skill: my-skill }\n',
+        'version: 1\nname: root\nsteps:\n  first: { kind: generic, skill: my-skill }\n  shared: { uses: shared }\n  last: { kind: generic, skill: my-skill }\n',
       )
       write(
         '.pair/adoption/tech/workflows/shared.yaml',
@@ -428,7 +428,7 @@ describe('workflow-include-restart.integration', () => {
       write('.claude/skills/my-skill/SKILL.md', '# skill\n')
       write(
         '.pair/adoption/tech/workflows/root.yaml',
-        'version: 1\nname: root\nsteps:\n  shared: { kind: generic, uses: shared }\n',
+        'version: 1\nname: root\nsteps:\n  shared: { uses: shared }\n',
       )
       write(
         '.pair/adoption/tech/workflows/shared.yaml',
@@ -484,7 +484,7 @@ describe('workflow-include-resume.integration', () => {
       write('.claude/skills/my-skill/SKILL.md', '# skill\n')
       write(
         '.pair/adoption/tech/workflows/root.yaml',
-        'version: 1\nname: root\nsteps:\n  shared: { kind: generic, uses: shared }\n',
+        'version: 1\nname: root\nsteps:\n  shared: { uses: shared }\n',
       )
       write(
         '.pair/adoption/tech/workflows/shared.yaml',
@@ -548,7 +548,7 @@ describe('workflow-include-root-resume.integration', () => {
         write('.claude/skills/my-skill/SKILL.md', '# skill\n')
         write(
           '.pair/adoption/tech/workflows/root.yaml',
-          'version: 1\nname: root\nsteps:\n  shared: { kind: generic, uses: shared }\n',
+          'version: 1\nname: root\nsteps:\n  shared: { uses: shared }\n',
         )
         write(
           '.pair/adoption/tech/workflows/shared.yaml',
@@ -586,7 +586,7 @@ describe('workflow-include-root-resume.integration', () => {
         if (rootOnly)
           write(
             '.pair/adoption/tech/workflows/root.yaml',
-            'version: 1\nname: root\nsteps:\n  renamed: { kind: generic, uses: shared }\n',
+            'version: 1\nname: root\nsteps:\n  renamed: { uses: shared }\n',
           )
         if (!rootOnly) write('.pair/adoption/tech/workflows/shared.yaml', 'invalid: [')
         if (!rootOnly) {
@@ -699,7 +699,7 @@ describe('workflow-include-sources.integration', () => {
       write('.claude/skills/my-skill/SKILL.md', '# skill\n')
       write(
         '.pair/adoption/tech/workflows/root.yaml',
-        'version: 1\nname: root\nsteps:\n  shared: { kind: generic, uses: shared }\n',
+        'version: 1\nname: root\nsteps:\n  shared: { uses: shared }\n',
       )
       write(
         '.pair/adoption/tech/workflows/shared.yaml',

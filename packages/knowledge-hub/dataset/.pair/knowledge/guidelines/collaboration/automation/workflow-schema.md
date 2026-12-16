@@ -165,15 +165,12 @@ These schemas come from the workflow validator.
         },
         "additionalProperties": {
           "type": "object",
-          "required": [
-            "kind"
-          ],
           "additionalProperties": false,
           "properties": {
             "kind": {
               "type": "string",
               "pattern": "^[a-z][a-z0-9-]*$",
-              "description": "What the step does and what it returns: a shipped kind, `loop`, or a project kind."
+              "description": "What the step does and what it returns: a shipped kind, `loop`, or a project kind. Exactly one of `kind` and `uses`."
             },
             "skill": {
               "type": "string",
@@ -285,7 +282,7 @@ These schemas come from the workflow validator.
             },
             "uses": {
               "type": "string",
-              "description": "An included workflow whose steps replace this entry."
+              "description": "An included workflow whose steps replace this entry; write it instead of `kind`, never with it. `when` on an include is decided once for the whole group: only `true` runs it, false or unknown skips every included step."
             },
             "with": {
               "type": "object",

@@ -13,7 +13,7 @@ const shipped = join(
 const fixTdd = { file: 'fix-tdd.yaml', text: readFileSync(shipped, 'utf8') }
 const caller = {
   file: 'caller.yaml',
-  text: 'version: 1\nname: caller\nsteps:\n  fix: { kind: fix, uses: fix-tdd }\n',
+  text: 'version: 1\nname: caller\nsteps:\n  fix: { uses: fix-tdd }\n',
 }
 
 describe('fix-tdd include (#711 AC-1)', () => {

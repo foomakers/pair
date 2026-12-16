@@ -2,7 +2,6 @@ import { errorAt, untilStep, type Step, type Workflow, type WorkflowError } from
 import { mapOutputs } from '../grammar/when'
 import { parseWorkflow, type ParamBinding } from '../grammar/parse'
 import type { ParamSources } from '../params'
-import { findKind } from '../kinds'
 
 export interface WorkflowSource {
   readonly text: string
@@ -112,13 +111,27 @@ function forwardOptions(context: StepContext, included: Workflow): Step[] {
   }))
 }
 
-function compatibleOutput(step: Step, selected: Step): boolean {
-  const callerKind = step.kind === 'loop' ? undefined : findKind(step.kind)
-  const outputKind = selected && selected.kind !== 'loop' ? findKind(selected.kind) : undefined
-  const required = callerKind?.outputs.required ?? []
-  const compatible =
-    outputKind && required.every(field => (outputKind.outputs.required ?? []).includes(field))
-  return Boolean(step.kind === 'generic' || compatible)
+/**
+ * A conditional include decides once: an `entry` step carries the condition and settles `ok` when
+ * it is true, `skipped` otherwise; every step of the include belongs to its group and waits for it.
+ */
+function groupSteps({ step, id }: StepContext, steps: Step[]): Step[] {
+  const prefix = id.slice(0, id.length - step.id.length)
+  const entry: Step = {
+    id,
+    kind: 'generic',
+    entry: true,
+    when: mapOutputs(step.when!, ref => `${prefix}${ref}`),
+    ...(step.needs && { needs: step.needs }),
+  }
+  const members = steps.map(child => ({
+    ...child,
+    ...(child.group === undefined && {
+      group: id,
+      ...(child.needs && { needs: [...child.needs, id] }),
+    }),
+  }))
+  return [entry, ...members]
 }
 
 function includeSteps(state: ExpansionState, context: StepContext, included: Workflow): Step[] {
@@ -127,17 +140,18 @@ function includeSteps(state: ExpansionState, context: StepContext, included: Wor
   const selected = outputId
     ? included.steps.find(candidate => candidate.id === (state.outputSteps[outputId] ?? outputId))
     : included.steps.at(-1)
-  if (!selected || !compatibleOutput(step, selected)) {
+  if (!selected) {
     state.errors.push(
       errorAt(workflow, ['steps', step.id], {
-        problem: 'include output is missing or incompatible with the caller',
-        fix: 'select a compatible output step and use matching kinds for with',
+        problem: 'include output is missing',
+        fix: 'select an existing output step',
       }),
     )
     return []
   }
   state.outputSteps[id] = selected.id
-  return forwardOptions(context, included)
+  const steps = forwardOptions(context, included)
+  return step.when ? groupSteps(context, steps) : steps
 }
 
 function expandLoop(state: ExpansionState, context: StepContext, chain: readonly string[]): Step {
@@ -160,7 +174,12 @@ function expandLoop(state: ExpansionState, context: StepContext, chain: readonly
           state.origins[`steps.${id}.steps.${localId}${key.slice(source.length)}`] = origin
       }
     }
-    return expanded.map(result => ({ ...result, id: result.id.slice(id.length + 1) }))
+    const local = (ref: string) => (ref.startsWith(`${id}/`) ? ref.slice(id.length + 1) : ref)
+    return expanded.map(result => ({
+      ...result,
+      id: local(result.id),
+      ...(result.group && { group: local(result.group) }),
+    }))
   })
   const target = untilStep(step)
   const until = [...children]
@@ -203,7 +222,6 @@ const INCLUDE_FORBIDDEN_KEYS = [
   'context',
   'prompt',
   'args',
-  'when',
   'gates',
   'state',
   'on-resume',
@@ -212,6 +230,23 @@ const INCLUDE_FORBIDDEN_KEYS = [
   'retries',
 ] as const
 
+function unsupportedOption(step: Step) {
+  const key = INCLUDE_FORBIDDEN_KEYS.find(one => step[one] !== undefined)
+  if (key)
+    return {
+      key,
+      problem: `${key} is not supported on an include`,
+      fix: `move ${key} into the included workflow`,
+    }
+  return step.when && step.each
+    ? {
+        key: 'when',
+        problem: 'when is not supported on an include that runs for each card',
+        fix: 'put the condition on a step inside the included workflow',
+      }
+    : undefined
+}
+
 function expandStep(state: ExpansionState, context: StepContext, chain: readonly string[]): Step[] {
   const { workflow, step, id } = context
   const target = step.uses === undefined ? undefined : state.resolve(step.uses)
@@ -219,14 +254,9 @@ function expandStep(state: ExpansionState, context: StepContext, chain: readonly
     recordOrigins(state.origins, workflow, step, id)
     return [expandLoop(state, { ...context, step: rebaseStep(step, id) }, chain)]
   }
-  const unsupported = INCLUDE_FORBIDDEN_KEYS.find(key => step[key] !== undefined)
+  const unsupported = unsupportedOption(step)
   if (unsupported) {
-    state.errors.push(
-      errorAt(workflow, ['steps', step.id, unsupported], {
-        problem: `${unsupported} is not supported on an include`,
-        fix: `move ${unsupported} into the included workflow`,
-      }),
-    )
+    state.errors.push(errorAt(workflow, ['steps', step.id, unsupported.key], unsupported))
     return []
   }
   const name = step.uses!
@@ -306,12 +336,19 @@ function visit(
 const bindNeedsOf = (step: Step, steps: readonly Step[]): Step =>
   step.needs === undefined
     ? step
-    : { ...step, needs: step.needs.flatMap(need => includedIds(need, steps)) }
+    : {
+        ...step,
+        needs: step.needs.flatMap(need =>
+          need === step.group ? [need] : includedIds(need, steps),
+        ),
+      }
 
 /** A `needs` naming an include waits for every step the include expanded to. */
 function includedIds(need: string, steps: readonly Step[]): string[] {
-  if (steps.some(step => step.id === need)) return [need]
-  const expanded = steps.filter(step => step.id.startsWith(`${need}/`)).map(step => step.id)
+  if (steps.some(step => step.id === need && !step.entry)) return [need]
+  const expanded = steps
+    .filter(step => step.id === need || step.id.startsWith(`${need}/`))
+    .map(step => step.id)
   return expanded.length > 0 ? expanded : [need]
 }
 
