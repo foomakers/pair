@@ -75,13 +75,53 @@ describe('needs', () => {
         ),
       ).toEqual(expect.arrayContaining([expect.stringMatching(/review-a.*review-b.*board state/)]))
     })
+  })
 
-    it('refuses when.output naming a step the step does not need', () => {
+  describe('#839 inferred dependencies', () => {
+    const edgesOf = (steps: string) =>
+      validate(wf(steps), 'fan.yaml', deps).edges?.map(e => `${e.from}>${e.to}:${e.source}`)
+    const READER = `${IMPLEMENT}  review-a: { kind: review, needs: [implement] }
+  fix: { kind: fix, needs: [implement], when: { output: review-a.verdict, is: [approved] } }
+`
+
+    it('AC-1/AC-7: unions needs with the step read by when, deduplicating as explicit', () => {
+      expect(edgesOf(READER)).toEqual([
+        'implement>review-a:explicit',
+        'implement>fix:explicit',
+        'review-a>fix:inferred',
+      ])
+    })
+
+    it('AC-1: a step with no needs also waits for the previous step (implicit)', () => {
+      expect(edgesOf(`${IMPLEMENT}  review-a: { kind: review }\n`)).toEqual([
+        'implement>review-a:implicit',
+      ])
+    })
+
+    it('AC-2: needs [] drops only the implicit wait, keeps the inferred edge', () => {
       expect(
-        problems(
-          `${IMPLEMENT}  review-a: { kind: review, needs: [implement] }\n  fix: { kind: fix, needs: [implement], when: { output: review-a.verdict, is: [approved] } }\n`,
+        edgesOf(
+          `${IMPLEMENT}  review-a: { kind: review, needs: [implement] }\n  review-b: { kind: review, needs: [], when: { output: review-a.verdict, is: [approved] } }\n`,
         ),
-      ).toEqual(expect.arrayContaining([expect.stringMatching(/review-a.*not needed/)]))
+      ).toEqual(['implement>review-a:explicit', 'review-a>review-b:inferred'])
+    })
+
+    it.each([
+      ['itself', 'a: { kind: review, when: { output: a.verdict, is: [approved] } }', 'a -> a'],
+      [
+        'two steps',
+        'a: { kind: review, needs: [b] }\n  b: { kind: review, needs: [a] }',
+        'a -> b -> a',
+      ],
+      [
+        'three steps via an inferred edge',
+        'a: { kind: review, needs: [c] }\n  b: { kind: review, needs: [a] }\n  c: { kind: review, needs: [], when: { output: b.verdict, is: [approved] } }',
+        'a -> c -> b -> a',
+      ],
+    ])('AC-3: refuses a cycle of %s naming its steps', (_name, steps, cycle) => {
+      expect(problems(`  ${steps}\n`)).toEqual(
+        expect.arrayContaining([`dependency cycle: ${cycle}`]),
+      )
     })
   })
 

@@ -1,4 +1,4 @@
-import { type Step, type Workflow, type WorkflowError } from '../grammar'
+import { type Edge, type Step, type Workflow, type WorkflowError } from '../grammar'
 import type { Configuration } from '../configuration/schema'
 import { type WorkflowSource } from '../expand'
 import { type KindFile } from '../kinds'
@@ -42,6 +42,8 @@ export interface ValidationDeps {
 export interface Validation {
   /** Present only when there is no error. */
   readonly workflow?: Workflow
+  /** Every dependency edge of the workflow with its source; present only when there is no error. */
+  readonly edges?: readonly Edge[]
   readonly errors: readonly WorkflowError[]
   /** Never refuse a workflow. */
   readonly warnings: readonly WorkflowError[]

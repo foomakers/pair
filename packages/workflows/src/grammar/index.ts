@@ -360,7 +360,7 @@ export const stepSchema: JsonSchema = {
       type: 'array',
       items: { type: 'string', pattern: STEP_ID },
       description:
-        'The earlier steps this one waits for. Absent: the previous step in file order. `[]`: no dependency.',
+        'The earlier steps this one waits for. Absent: the previous step in file order. `[]`: drops only that implicit wait; steps read through `inputs` or `when` are always waited for.',
     },
     alias: { type: 'string', description: 'The alias, declared in `aliases`, the step runs with.' },
     state: {
@@ -482,13 +482,57 @@ export const expandedWorkflowSchema: JsonSchema = {
   },
 }
 
-/** The top-level steps a step waits for: its `needs`, else the previous step in file order. */
-export function dependenciesOf(step: Step, steps: readonly Step[]): readonly string[] {
-  if (step.needs !== undefined) return step.needs
+/** Where a dependency comes from: declared in `needs`, read from `inputs`/`when`, or the previous step. */
+export type EdgeSource = 'explicit' | 'inferred' | 'implicit'
+
+export interface Edge {
+  readonly from: string
+  readonly to: string
+  readonly source: EdgeSource
+}
+
+const referencedStep = (name: string) => name.split('.')[0]?.split('/')[0] ?? ''
+
+/** Step ids a step reads through `<step>.<field>` inputs and `when.output`, loop children included. */
+const referencedSteps = (step: Step): string[] => [
+  ...Object.keys(step.inputs?.properties ?? {})
+    .filter(name => name.includes('.'))
+    .map(referencedStep),
+  ...(step.when?.output === undefined ? [] : [referencedStep(step.when.output)]),
+  ...(step.steps ?? []).flatMap(referencedSteps).filter(id => id !== step.id),
+]
+
+/**
+ * The top-level steps a step waits for, each once: `needs` (explicit), the steps it reads
+ * (inferred), and the previous step in file order unless `needs` is set (implicit). A step found
+ * several ways keeps the strongest source.
+ */
+export function edgesOf(step: Step, steps: readonly Step[]): readonly Edge[] {
+  const known = new Set(steps.map(one => one.id))
   // Matched by id: callers may hold a step parsed from another copy of the same workflow.
   const index = steps.findIndex(one => one.id === step.id)
-  return index > 0 ? [steps[index - 1]?.id ?? ''] : []
+  const found: [string, EdgeSource][] = [
+    ...(step.needs ?? []).map((id): [string, EdgeSource] => [id, 'explicit']),
+    ...referencedSteps(step)
+      .filter(id => known.has(id))
+      .map((id): [string, EdgeSource] => [id, 'inferred']),
+    ...(step.needs === undefined && index > 0
+      ? [[steps[index - 1]?.id ?? '', 'implicit'] as [string, EdgeSource]]
+      : []),
+  ]
+  const edges = new Map<string, Edge>()
+  for (const [from, source] of found)
+    if (!edges.has(from)) edges.set(from, { from, to: step.id, source })
+  return [...edges.values()]
 }
+
+/** Every edge of a workflow's top-level steps. */
+export const workflowEdges = (steps: readonly Step[]): readonly Edge[] =>
+  steps.flatMap(step => edgesOf(step, steps))
+
+/** The top-level steps a step waits for. */
+export const dependenciesOf = (step: Step, steps: readonly Step[]): readonly string[] =>
+  edgesOf(step, steps).map(edge => edge.from)
 
 /** The top-level steps a step transitively waits for. */
 export function ancestorsOf(step: Step, steps: readonly Step[]): ReadonlySet<string> {
