@@ -550,6 +550,7 @@ const needsHost = (step: StepLaunch) =>
   step.each !== undefined ||
   step.exhaustedFault !== undefined ||
   kindOf(step.kind).host === true ||
+  step.script !== undefined ||
   step.pendingSuccess !== undefined ||
   stepInputFailure(step) !== undefined
 

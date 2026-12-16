@@ -10,6 +10,7 @@ import { violations } from '../schema'
 import { type FaultAttempt } from '../diagnosis'
 import { kindOf, stepKind, type StepKind, type StepResult } from '../kinds'
 import { recordLocked, serialized } from './lock'
+import { scriptOutcome, scriptStdin } from './script'
 import {
   confirmed,
   exhaustedReturnFault,
@@ -74,18 +75,8 @@ export async function execute(
   const kind = kindOf(step.kind)
   const failure = stepInputFailure(step)
   if (failure !== undefined) return recordLocked(run, step.id, failure)
-  if (kind.host === true) {
-    exchange.sent = JSON.stringify(step.with)
-    const result: StepResult =
-      host.perform === undefined
-        ? {
-            status: 'failed',
-            reason: 'no-executor',
-            summary: `the host cannot run a ${step.kind} step`,
-          }
-        : await gated(host, step, (await host.perform(step)) as StepResult)
-    return recordResult(host, run, step, { result })
-  }
+  if (step.script !== undefined) return executeScript(host, run, exchange, onRetry)
+  if (kind.host === true) return executeHostKind(host, run, exchange)
   if (step.kind === 'refine-story' && step.with['mode'] !== 'autonomous')
     return recordLocked(run, step.id, {
       status: 'needs-decision',
@@ -94,6 +85,59 @@ export async function execute(
         'Run pair-process-refine-story in an interactive session or configure autonomous refinement.',
     })
   return executeAgent(host, run, exchange, onRetry)
+}
+
+async function executeHostKind(
+  host: WorkflowHost,
+  run: RunDirectory,
+  exchange: Exchange,
+): Promise<StepExecutionResult> {
+  const { step } = exchange
+  exchange.sent = JSON.stringify(step.with)
+  const result: StepResult =
+    host.perform === undefined
+      ? {
+          status: 'failed',
+          reason: 'no-executor',
+          summary: `the host cannot run a ${step.kind} step`,
+        }
+      : await gated(host, step, (await host.perform(step)) as StepResult)
+  return recordResult(host, run, step, { result })
+}
+
+/** Runs the step's script, retrying a failed run like an agent fault; the script reruns as it is. */
+export async function executeScript(
+  host: WorkflowHost,
+  run: RunDirectory,
+  exchange: Exchange,
+  onRetry?: OnRetry,
+): Promise<StepExecutionResult> {
+  if (host.runScript === undefined)
+    return recordLocked(run, exchange.step.id, {
+      status: 'failed',
+      reason: 'no-executor',
+      summary: 'the host cannot run a script',
+    })
+  for (;;) {
+    const { step } = exchange
+    exchange.sent = scriptStdin(step)
+    const ran = await host.runScript(step, exchange.sent)
+    exchange.final = ran.stderr
+    const { result, fault } = scriptOutcome(step, ran)
+    if (fault === undefined)
+      return recordResult(host, run, step, {
+        result: await gated(host, step, result),
+        output: ran.stderr,
+      })
+    const next = await serialized(run, () => recordFault(run, step, fault))
+    if (next === undefined)
+      return recordWithCondition(host, run, step, {
+        result,
+        options: { output: ran.stderr, host: host.id, attempt: step.attempt },
+      })
+    await onRetry?.(result)
+    exchange.step = next
+  }
 }
 
 export async function executeAgent(
@@ -216,7 +260,10 @@ export async function launchInContext(
     delete exchange.usage
     const { sessionId } = context
     try {
-      const launch = { ...step }
+      const launch = {
+        ...step,
+        ...(exchange.feedback !== undefined && { feedback: exchange.feedback }),
+      }
       if (sessionId !== undefined) delete launch.handoff
       exchange.sent = buildMessage(launch, stepKind(step.kind, step.contract), {
         ...host,
@@ -264,6 +311,9 @@ export async function launchWithRetries(
     const origin = faultOrigin(exchange.origin, launched)
     const next = await serialized(run, () => recordFault(run, step, reply.fault, origin))
     exchange.diagnosis = reply.fault
+    // The agent gets the per-field detail of a rejected result, never its raw output.
+    if (reply.fault.kind === 'invalid-result') exchange.feedback = reply.fault.detail
+    else delete exchange.feedback
     if (next === undefined) return reply
     await onRetry?.(faultResult(step.retries, reply))
     exchange.step = next

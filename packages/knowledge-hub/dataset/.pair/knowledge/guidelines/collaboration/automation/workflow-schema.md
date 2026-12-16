@@ -243,6 +243,38 @@ These schemas come from the workflow validator.
               "minProperties": 1,
               "description": "Runs the step only when the condition is true; false or unknown skips it. A condition is `all`/`any` (lists), `not`, card keys (`has`, `lacks`, `status`, `assignee`; AND between keys, any-of inside a list), or `output` of an earlier step with one operator (`is`, `gt`, `gte`, `lt`, `lte`, `exists`). A missing output is unknown."
             },
+            "script": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "file"
+                  ],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "timeout": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Seconds the script may run. Default 600."
+                    }
+                  }
+                }
+              ],
+              "description": "A script the host runs instead of an agent: a path or {file, args, timeout}. It receives JSON {context, inputs} on stdin and prints one JSON object of outputs on stdout."
+            },
             "inputs": {
               "type": "object",
               "description": "Data the step reads: `<step>.<field>[.<nested>]` or a launch argument, each with a type (`string`, `integer`, `boolean`) or a list of allowed values; or a JSON Schema object. Fields listed in the shorthand are required."

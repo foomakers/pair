@@ -437,7 +437,7 @@ describe('workflow-quick-shipped-controls', () => {
     )
   })
 
-  it('the shipped workflow fails at fix after review produces no verdict (#726 AC-6)', async () => {
+  it('the shipped workflow skips fix and fails at gate after review produces no verdict (#726 AC-6)', async () => {
     const run = { files: createMemoryFiles(), dir: '/runs/726' }
     const head = 'a'.repeat(40)
     await start(run, { text: read(DATASET, QUICK), file: QUICK }, { card: '726' })
@@ -476,7 +476,7 @@ describe('workflow-quick-shipped-controls', () => {
       },
       run.dir,
     )
-    expect(outcome).toMatchObject({ run: 'failed', last: { step: 'fix', reason: 'invalid-input' } })
+    expect(outcome).toMatchObject({ run: 'failed', last: { step: 'gate', reason: 'no-executor' } })
     expect(launched).toEqual(['implement', 'review'])
   })
 })

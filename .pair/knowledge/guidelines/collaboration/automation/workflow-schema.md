@@ -240,42 +240,40 @@ These schemas come from the workflow validator.
             },
             "when": {
               "type": "object",
-              "additionalProperties": false,
               "minProperties": 1,
-              "properties": {
-                "has": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
+              "description": "Runs the step only when the condition is true; false or unknown skips it. A condition is `all`/`any` (lists), `not`, card keys (`has`, `lacks`, `status`, `assignee`; AND between keys, any-of inside a list), or `output` of an earlier step with one operator (`is`, `gt`, `gte`, `lt`, `lte`, `exists`). A missing output is unknown."
+            },
+            "script": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "file"
+                  ],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "timeout": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Seconds the script may run. Default 600."
+                    }
                   }
-                },
-                "lacks": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "status": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "assignee": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "output": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?\\.[A-Za-z][A-Za-z0-9]*$"
-                },
-                "is": {
-                  "type": "array"
                 }
-              },
-              "description": "Runs the step only when the card matches (`has`, `lacks`, `status`, `assignee`; AND between keys, any-of inside a list), or when `output` of an earlier step is one of `is`. Else the step is `skipped`."
+              ],
+              "description": "A script the host runs instead of an agent: a path or {file, args, timeout}. It receives JSON {context, inputs} on stdin and prints one JSON object of outputs on stdout."
             },
             "inputs": {
               "type": "object",
