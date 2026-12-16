@@ -14,6 +14,7 @@ import {
   executeMetered,
   flushOutcomes,
   observeRun,
+  noteSkipped,
   telemetryWriter,
 } from './metrics'
 import { advanceStep, endStep, startStep } from './step'
@@ -126,6 +127,7 @@ export async function runSteps(
   let last: StepEvent | undefined
   for (;;) {
     const found = await advanceStep(host, run, undefined, { inFlight: flight.keys() })
+    await noteSkipped(writer, found)
     await flushOutcomes(host, run, writer)
     found.ready.forEach(flight.start)
     if (flight.size() === 0) return ended(run, found.state, found.event ?? last, writer)

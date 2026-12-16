@@ -1,4 +1,5 @@
 import { type FaultAttempt } from '../diagnosis'
+import type { WhenDecision } from './decision'
 import {
   type CardState,
   type ContextMode,
@@ -172,6 +173,8 @@ export interface RunStateFile {
   readonly unchangedReturns?: Readonly<Record<string, boolean>>
   /** #830: automatic resumes per stopped step (budget AUTO_RESUME_RETRIES). */
   readonly autoResumes?: Readonly<Record<string, number>>
+  /** Why each `when` step ran or was skipped, per step, round and attempt; append-only. */
+  readonly decisions?: Readonly<Record<string, readonly WhenDecision[]>>
   readonly prRisk?: { readonly pr: number; readonly head: string; readonly tier: string }
 }
 
@@ -299,6 +302,7 @@ export interface NextLaunch {
 export interface SkippedStep {
   readonly id: string
   readonly kind: KindName
+  readonly decision?: WhenDecision
 }
 
 export type ContextSource = StepExecutionIdentity & Pick<Step, 'id' | 'kind'> & { round?: number }

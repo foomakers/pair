@@ -372,7 +372,7 @@ steps:
       await next(run, labels())
       await record(run, 'implement', IMPLEMENTED)
       const after = await next(run, labels('risk:green'))
-      expect(after.skipped).toEqual([{ id: 'approve', kind: 'approval' }])
+      expect(after.skipped).toMatchObject([{ id: 'approve', kind: 'approval' }])
       expect(after.ready.map(s => s.id)).toEqual(['review'])
       expect(states(run).approve).toBe('skipped')
     })
@@ -419,7 +419,7 @@ steps:
         reason: 'crash',
       })
       expect(after.ready).toEqual([])
-      expect(after.skipped).toEqual([{ id: 'fix', kind: 'fix' }])
+      expect(after.skipped).toMatchObject([{ id: 'fix', kind: 'fix' }])
     })
     it('runs the step when the output is in the list', async () => {
       const { after } = await afterReview({
@@ -524,7 +524,7 @@ steps:
         reason: 'blocking',
       })
       const after = await next(run, labels())
-      expect(after.skipped).toEqual([{ id: 'rounds/fix', kind: 'fix' }])
+      expect(after.skipped).toMatchObject([{ id: 'rounds/fix', kind: 'fix' }])
       expect(after.ready.map(s => s.id)).toEqual(['rounds/review'])
     })
   })

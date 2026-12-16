@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { formatDecision, type WhenDecision } from '../engine'
 import { isTelemetryDirectory } from '../telemetry'
 import {
   MAX_LEDGER_BYTES,
@@ -9,6 +10,11 @@ import {
 import { readEvidence, verifiesSource } from './telemetry-import'
 import { readBounded, type HistoryInventory } from './telemetry-inventory'
 import { sessionFiles } from './session-files'
+/** A step row with a decision also carries the shared one-line explanation the monitor shows. */
+export const explained = (row: HistoricalRow): HistoricalRow =>
+  row.type === 'step' && 'decision' in row
+    ? { ...row, explain: formatDecision(row.decision as WhenDecision) }
+    : row
 
 type History = { instance: string; rows: HistoricalRow[]; bytes: Buffer; copies: string[] }
 
@@ -120,7 +126,10 @@ export function readHistory(inventory: HistoryInventory, root?: string, only?: s
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([, history]) => history)
   return {
-    instances: distinctCopies(entries).map(({ instance, rows }) => ({ instance, rows })),
+    instances: distinctCopies(entries).map(({ instance, rows }) => ({
+      instance,
+      rows: rows.map(explained),
+    })),
     issues,
   }
 }
