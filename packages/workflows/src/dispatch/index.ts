@@ -79,8 +79,8 @@ function checkMessageText(step: StepLaunch, isSafeText: MessageOptions['isSafeTe
     throw new UnsafeMessageError(
       `unsafe-value: ${JSON.stringify(unsafe)} cannot be handed to an agent`,
     )
-  for (const field of ['prompt', 'handoff'] as const) {
-    const prose = field === 'prompt' ? step.prompt?.text : step.handoff
+  for (const field of ['prompt', 'handoff', 'feedback'] as const) {
+    const prose = field === 'prompt' ? step.prompt?.text : step[field]
     if (prose !== undefined && !isSafeProse(prose, isSafeText))
       throw new UnsafeMessageError(`unsafe-value: step ${field} cannot be handed to an agent`)
   }
@@ -88,7 +88,11 @@ function checkMessageText(step: StepLaunch, isSafeText: MessageOptions['isSafeTe
 
 const WORKFLOW_INSTRUCTIONS = 'Workflow instructions for this step:'
 
-function invocationLines({ uses, args, prompt }: StepLaunch, style: InvocationStyle): string[] {
+// A prompt-only step has no skill to invoke: the prompt is the instruction.
+const invocationLines = (step: StepLaunch, style: InvocationStyle): string[] =>
+  step.uses === '' ? [WORKFLOW_INSTRUCTIONS, step.prompt?.text ?? ''] : skillLines(step, style)
+
+function skillLines({ uses, args, prompt }: StepLaunch, style: InvocationStyle): string[] {
   const pairs = Object.entries(args ?? {})
     .map(([name, value]) => `${name}=${/[\s"'\\]/.test(value) ? JSON.stringify(value) : value}`)
     .join(' ')
@@ -99,17 +103,6 @@ function invocationLines({ uses, args, prompt }: StepLaunch, style: InvocationSt
   if (prompt?.at === 'before') return [WORKFLOW_INSTRUCTIONS, prompt.text, '', invocation]
   if (prompt?.at === 'with') return [`${invocation} ${WORKFLOW_INSTRUCTIONS} ${prompt.text}`]
   return [invocation]
-}
-
-function stepOptions(step: StepLaunch, kind: StepKind): Readonly<Record<string, unknown>> {
-  if (kind.name !== 'classify') return step.with
-  const pr = step.inputs['pr']
-  return {
-    ...step.with,
-    context: pr === undefined ? 'refinement' : 'review',
-    target: pr ?? step.inputs['card'],
-    ...(step.riskFloor !== undefined && { riskFloor: step.riskFloor }),
-  }
 }
 
 /**
@@ -129,9 +122,12 @@ export function buildMessage(step: StepLaunch, kind: StepKind, options: MessageO
       ? []
       : [`Use ${JSON.stringify(options.worktree)} as the working directory for this step.`]),
     ...section('Inputs', step.inputs),
-    ...section('Options', stepOptions(step, kind)),
+    ...section('Options', step.with),
     ...(instructions.length === 0 ? [] : ['', ...instructions]),
-    ...(prompt?.at === 'after' ? ['', WORKFLOW_INSTRUCTIONS, prompt.text] : []),
+    ...(prompt?.at === 'after' && step.uses !== '' ? ['', WORKFLOW_INSTRUCTIONS, prompt.text] : []),
+    ...(step.feedback === undefined
+      ? []
+      : ['', 'Your previous result was rejected. Fix these and answer again:', step.feedback]),
     ...(handoff ? ['', 'Previous step handoff:', handoff] : []),
     '',
     resultBlock(kind),

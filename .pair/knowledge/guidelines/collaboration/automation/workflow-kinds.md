@@ -223,17 +223,18 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 
 ## classify
 
-- **Default skill**: `pair-capability-classify`
+- **Default skill**: none: `skill` is required
 - **Default interactive**: `false`
 - **Default context**: `handoff`
 - **Inputs**
   - `card`: `string` — The card to classify.
   - `pr`: `integer` — The pull request to classify.
-- **Outputs**, required when `status` is `ok`
-  - `tier`: `"green" | "yellow" | "red"` — The assigned risk tier.
+- **Outputs**
+  - The fields the step declares under `outputs`, stored under the step id.
 - **Options** (`with`)
   - None.
 - **Non-ok returns**
+  - `failed`: The classifier reports unsuccessful work.
   - `blocked`: A required fact, permission or resource is unavailable.
 
 ## brainstorm

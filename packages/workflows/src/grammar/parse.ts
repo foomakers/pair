@@ -93,7 +93,8 @@ function syntaxErrors(
   return errors
 }
 
-type RawStep = Omit<Step, 'id' | 'steps' | 'prompt' | 'inputs' | 'outputs'> & {
+type RawStep = Omit<Step, 'id' | 'steps' | 'prompt' | 'script' | 'inputs' | 'outputs'> & {
+  script?: unknown
   prompt?: string | { text?: string; file?: string; at?: PromptPosition }
   inputs?: Record<string, unknown>
   outputs?: Record<string, unknown>
@@ -184,7 +185,7 @@ export function normalizeDeclared(
 const parseStep =
   (source: Pick<Workflow, 'file' | 'lines'>, parent: Path) =>
   ([id, raw]: [string, RawStep]): Step => {
-    const { steps, prompt, inputs, outputs, ...rest } = raw
+    const { steps, prompt, inputs, outputs, script, ...rest } = raw
     const path = [...parent, 'steps', id]
     const declared = (key: 'inputs' | 'outputs', value: RawStep['inputs']) =>
       value === undefined ? {} : { [key]: normalizeDeclared(value, source, [...path, key]).schema }
@@ -192,6 +193,9 @@ const parseStep =
       ...rest,
       id,
       ...(prompt !== undefined && { prompt: normalizePrompt(prompt) }),
+      ...(script !== undefined && {
+        script: normalizeScript(script, source, [...path, 'script']).script,
+      }),
       ...declared('inputs', inputs),
       ...declared('outputs', outputs),
       ...(steps !== undefined && { steps: Object.entries(steps).map(parseStep(source, path)) }),
@@ -275,6 +279,22 @@ export function normalizeScript(
       ],
     }
   return { script: { file, args, ...(timeout !== undefined && { timeout }) }, errors: [] }
+}
+
+/** What a step declares under `inputs`, `outputs` and `script` that its schema cannot check. */
+function declarationErrors(
+  steps: readonly (readonly [Path, RawStep])[],
+  source: Pick<Workflow, 'file' | 'lines'>,
+): readonly WorkflowError[] {
+  return steps.flatMap(([path, step]) => [
+    ...(['inputs', 'outputs'] as const).flatMap(key => {
+      const raw = step[key]
+      return raw === undefined ? [] : normalizeDeclared(raw, source, [...path, key]).errors
+    }),
+    ...(step.script === undefined
+      ? []
+      : normalizeScript(step.script, source, [...path, 'script']).errors),
+  ])
 }
 
 /** The first two top-level steps neither of which waits for the other: they run concurrently (#705). */
@@ -405,13 +425,12 @@ export function parseWorkflow(
   )
   const steps = Object.entries(value.steps).map(parseStep({ file, lines }, []))
   const watch = watchConcurrencyErrors(value.supervisor?.mode, steps, { file, lines })
-  const declared = stepsWithPaths.flatMap(([path, step]) =>
-    (['inputs', 'outputs'] as const).flatMap(key => {
-      const raw = step[key]
-      return raw === undefined ? [] : normalizeDeclared(raw, { file, lines }, [...path, key]).errors
-    }),
-  )
-  const late = [...undeclared, ...longPrompts, ...declared, ...watch]
+  const late = [
+    ...undeclared,
+    ...longPrompts,
+    ...declarationErrors(stepsWithPaths, { file, lines }),
+    ...watch,
+  ]
   if (late.length > 0) return { errors: late }
 
   return { workflow: { ...value, steps, file, lines }, errors: [] }

@@ -7,6 +7,7 @@ export interface HostProcessResult {
   stdout: string
   stderr: string
   error?: Error
+  timedOut?: true
 }
 
 function killHostGroup(child: ChildProcess): void {
@@ -18,7 +19,17 @@ function killHostGroup(child: ChildProcess): void {
   }
 }
 
-type ProcessOptions = { timeout?: number; onStdout?: (chunk: string) => void }
+class HostTimeout extends Error {}
+
+const finished = (status: number | null, stdout: string, stderr: string, error?: Error) => ({
+  status,
+  stdout,
+  stderr,
+  ...(error ? { error } : {}),
+  ...(error instanceof HostTimeout ? { timedOut: true as const } : {}),
+})
+
+type ProcessOptions = { timeout?: number; onStdout?: (chunk: string) => void; input?: string }
 export type HostProcess = (
   bin: string,
   args: readonly string[],
@@ -38,14 +49,15 @@ export async function runHostProcess(
   cwd: string,
   options: ProcessOptions & ProcessHooks = {},
 ): Promise<HostProcessResult> {
-  const { timeout = 30_000, onStdout, track, onStderr } = options
+  const { timeout = 30_000, onStdout, track, onStderr, input } = options
   return await new Promise(resolve => {
     const child = spawn(bin, args, {
       cwd,
       detached: process.platform !== 'win32',
       env: { ...process.env, PAIR_HOST_GROUP_MANAGED: '1' },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     })
+    child.stdin.on('error', () => undefined).end(input)
     track?.(child)
     let stdout = ''
     let stderr = ''
@@ -60,7 +72,7 @@ export async function runHostProcess(
     const timer =
       timeout > 0
         ? setTimeout(() => {
-            error = new Error(`host command timed out after ${String(timeout)}ms`)
+            error = new HostTimeout(`host command timed out after ${String(timeout)}ms`)
             killHostGroup(child)
           }, timeout)
         : undefined
@@ -71,7 +83,7 @@ export async function runHostProcess(
     child.once('close', status => {
       clearTimeout(timer)
       onStderr?.(stderr)
-      resolve({ status, stdout, stderr, ...(error ? { error } : {}) })
+      resolve(finished(status, stdout, stderr, error))
     })
   })
 }

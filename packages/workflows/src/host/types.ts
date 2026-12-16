@@ -17,6 +17,7 @@ import {
   type StepFaults,
 } from '../diagnosis'
 import type { CardFacts, Filter } from '../select'
+import type { ScriptRun } from './script'
 import { type StepResult, type StepStatus } from '../kinds'
 import { type TelemetryHost, type Usage } from '../telemetry'
 
@@ -90,6 +91,8 @@ export interface WorkflowHost {
   fanout?(step: StepLaunch, run: RunDirectory): Promise<StepResult>
   /** Runs a step of a host kind (`gate`, `approval`, `merge`): the result it returns, no agent. */
   perform?(step: StepLaunch): Promise<unknown>
+  /** Runs the `script` of a step with `stdin` in the card worktree. */
+  runScript?(step: StepLaunch, stdin: string): Promise<ScriptRun>
   /** Runs the `gates` of a step that ended `ok`: `undefined` when all pass, else the failed result. */
   runGates?(entries: readonly string[], step: StepLaunch): Promise<StepResult | undefined>
   /** The result's observable platform facts. */
@@ -139,6 +142,8 @@ export interface Exchange {
   final: string
   usage?: Usage | undefined
   diagnosis?: Diagnosis
+  /** The validation detail of the rejected result, for the retry prompt. */
+  feedback?: string
   model?: string | undefined
   identity?: StepExecutionIdentity
 }

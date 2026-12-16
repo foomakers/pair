@@ -18,17 +18,22 @@ export const unknownUses: Check = (workflow, step, deps, path) => {
   ]
 }
 
+// A classify step may run a script or a prompt instead; its source check reports a missing source.
+const noSkillErrors: Check = (workflow, step, _deps, path) =>
+  step.kind === 'classify'
+    ? []
+    : [
+        errorAt(workflow, path, {
+          problem: `a ${step.kind} step has no default skill`,
+          fix: "add 'skill' with the skill to run",
+        }),
+      ]
+
 export const skillErrors: Check = (workflow, step, deps, path) => {
   if (step.uses !== undefined) return unknownUses(workflow, step, deps, path)
   if (step.kind === 'loop' || kindOf(step.kind).host === true) return []
   const skill = step.skill ?? kindOf(step.kind).defaultSkill
-  if (skill === undefined)
-    return [
-      errorAt(workflow, path, {
-        problem: `a ${step.kind} step has no default skill`,
-        fix: "add 'skill' with the skill to run",
-      }),
-    ]
+  if (skill === undefined) return noSkillErrors(workflow, step, deps, path)
   if (deps.deferSkillProbe) return []
   const exists =
     step.skill === undefined ? (deps.defaultSkillExists ?? deps.skillExists) : deps.skillExists

@@ -23,7 +23,6 @@ it('ships delivery and full with the approved expansion (#700 AC-1, AC-2, AC-6)'
   expect(result.errors).toEqual([])
   expect(result.workflow?.steps.map(step => step.id)).toEqual([
     'refinement/refine',
-    'refinement/classify',
     'refinement/tasks',
     'delivery/implement',
     'delivery/rounds',
