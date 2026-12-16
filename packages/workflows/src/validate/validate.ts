@@ -1,4 +1,4 @@
-import { type Workflow, type WorkflowError } from '../grammar'
+import { type Workflow, type WorkflowError, workflowEdges } from '../grammar'
 import { parseWorkflow } from '../grammar/parse'
 import { expand } from '../expand'
 import { projectKindFinder, useProjectKinds } from '../kinds'
@@ -83,6 +83,7 @@ export function validatePlan(
     ? { errors, warnings: [] }
     : {
         workflow,
+        edges: workflowEdges(workflow.steps),
         errors: [],
         ...(deps.deferSkillProbe && {
           checkSkills: (context: WorkflowSkillContext) => [

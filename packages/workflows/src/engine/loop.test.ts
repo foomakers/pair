@@ -1,3 +1,4 @@
+import { closeRound } from './loop'
 import { findingCountsOf, hashOf, next, record, start, type RunDirectory } from '.'
 import { createMemoryFiles } from './memory-files'
 
@@ -681,3 +682,23 @@ steps:
     },
   )
 })
+
+describe('#839 loop round reset', () => {
+  it('AC-5: a new loop round drops the body outputs and keeps the history of executions', () => {
+    const outer = {
+      id: 'rounds',
+      kind: 'loop',
+      steps: [{ id: 'check', kind: 'generic' }],
+    } as never
+    const progress = closeRound(
+      { state: { latest: {} }, outer, outputs: {} } as never,
+      {
+        steps: { 'rounds/check': { state: 'ok', outputs: { verdict: 'x' }, executions: 2 } },
+        loops: { rounds: { round: 1, max: 3 } },
+      } as never,
+    )
+    expect(progress.steps['rounds/check']).toEqual({ state: 'pending', executions: 2 })
+    expect(progress.loops?.['rounds']?.round).toBe(2)
+  })
+})
+

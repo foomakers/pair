@@ -1,5 +1,6 @@
 import {
   ancestorsOf,
+  dependenciesOf,
   cardStateOf,
   errorAt,
   type Step,
@@ -41,22 +42,8 @@ export function needsRefErrors(workflow: Workflow): WorkflowError[] {
           fix: 'remove needs from the loop step',
         }),
       )
-    return [...unknown, ...repeated, ...inLoop, ...unneededOutput(workflow, step, index)]
+    return [...unknown, ...repeated, ...inLoop]
   })
-}
-
-/** A `when.output` naming an earlier step the step does not need. */
-export function unneededOutput(workflow: Workflow, step: Step, index: number): WorkflowError[] {
-  const output = step.when?.output?.split('.')[0]?.split('/')[0]
-  const earlier = workflow.steps.slice(0, index).map(one => one.id)
-  if (output === undefined || !earlier.includes(output)) return []
-  if (ancestorsOf(step, workflow.steps).has(output)) return []
-  return [
-    errorAt(workflow, ['steps', step.id, 'when', 'output'], {
-      problem: `'${output}' is not needed by this step`,
-      fix: 'add it to needs',
-    }),
-  ]
 }
 
 /** Steps that can run at once (neither needs the other) may not both write the worktree or set different board states. */
@@ -91,6 +78,35 @@ export function concurrentErrors(workflow: Workflow): WorkflowError[] {
   )
 }
 
+/** Dependencies, explicit or inferred, may not form a cycle. Each cycle is reported once. */
+export function cycleErrors(workflow: Workflow): WorkflowError[] {
+  const { steps } = workflow
+  const reported = new Set<string>()
+  const errors: WorkflowError[] = []
+  const visit = (step: Step, path: string[]) => {
+    const at = path.indexOf(step.id)
+    if (at >= 0) {
+      const cycle = path.slice(at)
+      const key = [...cycle].sort().join(',')
+      if (reported.has(key)) return
+      reported.add(key)
+      errors.push(
+        errorAt(workflow, ['steps', cycle[0] ?? step.id], {
+          problem: `dependency cycle: ${[...cycle, step.id].join(' -> ')}`,
+          fix: 'remove a needs entry or an input or when reference from the cycle',
+        }),
+      )
+      return
+    }
+    for (const id of dependenciesOf(step, steps)) {
+      const next = steps.find(one => one.id === id)
+      if (next !== undefined) visit(next, [...path, step.id])
+    }
+  }
+  steps.forEach(step => visit(step, []))
+  return errors
+}
+
 export function needsErrors(workflow: Workflow): WorkflowError[] {
-  return [...needsRefErrors(workflow), ...concurrentErrors(workflow)]
+  return [...needsRefErrors(workflow), ...cycleErrors(workflow), ...concurrentErrors(workflow)]
 }
