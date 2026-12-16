@@ -4,37 +4,109 @@ import {
   untilStep,
   type KindName,
   type Step,
+  type When,
   type Workflow,
   type WorkflowError,
 } from '../grammar'
 import { COMMON_FIELDS, fieldsOf, kindOf, stepKind } from '../kinds'
-import { declaredType, schemaAt, type JsonSchema } from '../schema'
+import { declaredType, schemaAt, type JsonSchema, type Path } from '../schema'
+import { leaves, operatorOf, shapeProblems, splitRef, whenPath } from '../grammar/when'
 import { CHECKS } from './checks'
 import { LOOP_ONLY, loopChildErrors, loopOwnErrors } from './loops'
 import type { CheckStep, Scope, ValidationDeps } from './types'
 
-export function outputErrors(
-  workflow: Workflow,
-  output: string,
-  path: readonly string[],
-  earlier: ReadonlySet<string>,
-): WorkflowError[] {
-  const [id = '', name = ''] = output.split('.')
+type Resolved =
+  | { readonly schema: JsonSchema | undefined }
+  | { readonly problem: string; readonly fix: string }
+
+/** The schema a `when.output` reference reads; none for the status of a step. */
+function resolveOutput(workflow: Workflow, ref: string, earlier: ReadonlySet<string>): Resolved {
+  const { id, path } = splitRef(ref)
   const target = addressedSteps(workflow).find(one => one.id === id)
-  const at = (problem: string, fix: string) => [
-    errorAt(workflow, [...path, 'when', 'output'], { problem, fix }),
-  ]
   if (!earlier.has(id) || target === undefined)
-    return at(`'${id}' is not a step before this one`, 'name an earlier step')
-  if (name === 'status') return []
-  if (target.kind === 'loop') return at(`loop '${id}' has no output '${name}'`, 'use status')
-  const declared = fieldsOf(stepKind(target.kind, target).outputs)
-  return declared.includes(name)
-    ? []
-    : at(`step '${id}' has no output '${name}'`, `use one of ${declared.join(', ')}`)
+    return { problem: "'" + id + "' is not a step before this one", fix: 'name an earlier step' }
+  const [name = ''] = path
+  if (path.length === 1 && name === 'status') return { schema: undefined }
+  if (target.kind === 'loop')
+    return { problem: "loop '" + id + "' has no output '" + name + "'", fix: 'use status' }
+  const outputs = stepKind(target.kind, target).outputs
+  const declared = fieldsOf(outputs)
+  if (!declared.includes(name))
+    return {
+      problem: "step '" + id + "' has no output '" + name + "'",
+      fix: 'use one of ' + declared.join(', '),
+    }
+  const found = schemaAt(outputs, path)
+  return 'problem' in found
+    ? { problem: "step '" + id + "' " + found.problem, fix: found.fix }
+    : { schema: found }
 }
 
-/** `when.output` reads the status or a declared output of an earlier step (`id` or `loop/id`). */
+const valueType = (value: unknown) =>
+  typeof value === 'number'
+    ? Number.isInteger(value)
+      ? 'integer'
+      : 'number'
+    : value === null
+      ? 'null'
+      : typeof value
+
+type Problem = { readonly problem: string; readonly fix: string }
+
+function numberErrors(node: When, schema: JsonSchema | undefined, label: string): Problem[] {
+  const type = schema && declaredType(schema)
+  if (type === 'integer') return []
+  const operator = operatorOf(node)
+  return [
+    {
+      problem:
+        label +
+        ": '" +
+        operator +
+        "' needs a number but " +
+        node.output +
+        ' is ' +
+        (schema === undefined ? 'a status' : (type ?? 'untyped')),
+      fix: "compare an integer output, or use 'is'",
+    },
+  ]
+}
+
+function valueErrors(node: When, schema: JsonSchema | undefined, label: string): Problem[] {
+  const type = schema && declaredType(schema)
+  const allowed = schema?.enum
+  const miss = (value: unknown): Problem[] =>
+    allowed !== undefined
+      ? [
+          {
+            problem: label + ': ' + JSON.stringify(value) + ' is not one of ' + allowed.join(', '),
+            fix: 'use one of ' + allowed.join(', '),
+          },
+        ]
+      : [
+          {
+            problem:
+              label + ': ' + JSON.stringify(value) + ' is not ' + type + ' (' + node.output + ')',
+            fix: 'write a value of type ' + type,
+          },
+        ]
+  return (Array.isArray(node.is) ? node.is : [node.is]).flatMap(value => {
+    const fits =
+      allowed !== undefined
+        ? allowed.includes(value)
+        : type === undefined || valueType(value) === type
+    return fits ? [] : miss(value)
+  })
+}
+
+/** Each operator against the type the output declares. */
+function operatorErrors(node: When, schema: JsonSchema | undefined, label: string): Problem[] {
+  const operator = operatorOf(node)
+  if (operator === 'is') return valueErrors(node, schema, label)
+  return operator === undefined || operator === 'exists' ? [] : numberErrors(node, schema, label)
+}
+
+/** A `when` is well formed at any depth; each `output` reads the status or a declared output of an earlier step. */
 export function whenErrors(
   { workflow }: Scope,
   step: Step,
@@ -43,19 +115,32 @@ export function whenErrors(
 ): WorkflowError[] {
   const { when } = step
   if (when === undefined) return []
-  const at = (key: string, problem: string, fix: string) =>
-    errorAt(workflow, [...path, 'when', key], { problem, fix })
-  const errors: WorkflowError[] = []
-  if ((when.output === undefined) !== (when.is === undefined))
-    errors.push(
-      at(
-        when.output === undefined ? 'is' : 'output',
-        "'output' and 'is' go together",
-        "write both 'output' and 'is'",
-      ),
+  const at = (at: Path, problem: string, fix: string) =>
+    errorAt(workflow, [...path, 'when', ...at], { problem, fix })
+  const shape = shapeProblems(when)
+  if (shape.length > 0)
+    return shape.map(one => at(one.path, whenPath(one.path) + ': ' + one.problem, one.fix))
+  return leaves(when).flatMap(({ node, path: leaf }) => {
+    if (node.output === undefined) return []
+    const ref = node.output
+    const found = resolveOutput(workflow, ref, earlier)
+    const outputAt = [...leaf, 'output']
+    if ('problem' in found)
+      return [
+        at(
+          outputAt,
+          leaf.length === 0
+            ? found.problem
+            : whenPath(outputAt) + ' (' + ref + '): ' + found.problem,
+          found.fix,
+        ),
+      ]
+    const operator = operatorOf(node) as string
+    const label = whenPath([...leaf, operator]) + ' (' + ref + ')'
+    return operatorErrors(node, found.schema, label).map(one =>
+      at([...leaf, operator], one.problem, one.fix),
     )
-  if (when.output !== undefined) errors.push(...outputErrors(workflow, when.output, path, earlier))
-  return errors
+  })
 }
 
 /** A declared output may not take the name of a field of its kind or a common result field. */
@@ -81,7 +166,6 @@ export function collisionErrors(
         ]
   })
 }
-
 /** Every declared input resolves through the declared outputs of an earlier step, with the type it expects. */
 export function inputErrors(
   { workflow, available }: Scope,
@@ -162,7 +246,6 @@ export function plainStepErrors(
     ...CHECKS.flatMap(check => check(workflow, step, deps, path)),
   ]
 }
-
 export function eachErrors(
   workflow: Workflow,
   step: Step,

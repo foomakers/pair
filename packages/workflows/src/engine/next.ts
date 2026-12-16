@@ -1,4 +1,5 @@
 import { type KindName, type Step, type When, type Workflow } from '../grammar'
+import { cardFilter, judge, operatorOf, splitRef, type Verdict } from '../grammar/when'
 import { effectiveSelection, matches, type CardFacts } from '../select'
 import { exhaustedFault } from './fault'
 import { launchControl, nextInLoop, plainLaunch, reserveLaunch } from './launch'
@@ -199,24 +200,49 @@ export async function stopExhaustedReturn(
   return outcome === 'blocked' ? 'parked' : 'failed'
 }
 
-/** Missing ordinary outputs match, but status conditions require a recorded outcome. */
-export function outputMismatch(
-  output: string,
-  is: readonly unknown[] | undefined,
-  state: RunStateFile,
-): string | undefined {
-  const [stepId, name] = output.split('.') as [string, string]
-  const producer = state.steps[stepId]
-  const status = producer?.state
-  if (name === 'status' && [undefined, 'pending', 'running', 'skipped'].includes(status))
-    return `${output} has no outcome`
-  const value = name === 'status' ? status : producer?.outputs?.[name]
-  return value === undefined || is?.includes(value)
-    ? undefined
-    : `${output} is ${JSON.stringify(value)}`
+const BOUNDS = {
+  gt: (value: number, bound: number) => value > bound,
+  gte: (value: number, bound: number) => value >= bound,
+  lt: (value: number, bound: number) => value < bound,
+  lte: (value: number, bound: number) => value <= bound,
 }
 
-/** The mismatch or unavailable fact preventing `when` from matching. */
+/** What an output reference reads: the status of a step, or a declared output; absent when missing. */
+function outputValue(ref: string, state: RunStateFile) {
+  const { id, path } = splitRef(ref)
+  const producer = state.steps[id]
+  if (path.length === 1 && path[0] === 'status') {
+    const status = producer?.state
+    const settled = status !== undefined && !['pending', 'running', 'skipped'].includes(status)
+    return { value: status, present: settled, none: ' has no outcome' }
+  }
+  const value = path.reduce<unknown>(
+    (at, key) =>
+      typeof at === 'object' && at !== null ? (at as Record<string, unknown>)[key] : undefined,
+    producer?.outputs,
+  )
+  return { value, present: value !== undefined, none: ' has no value' }
+}
+
+/** The verdict of one output predicate: a missing value (producer skipped or field absent) is unknown. */
+function outputVerdict(node: When, state: RunStateFile): Verdict {
+  const ref = node.output!
+  const { value, present, none } = outputValue(ref, state)
+  const operator = operatorOf(node)!
+  if (operator === 'exists')
+    return { value: present === node.exists, reason: ref + (present ? ' has a value' : none) }
+  if (!present) return { value: undefined, reason: ref + none }
+  const reason = ref + ' is ' + JSON.stringify(value)
+  if (operator === 'is')
+    return { value: (Array.isArray(node.is) ? node.is : [node.is]).includes(value), reason }
+  return {
+    value:
+      typeof value === 'number' ? BOUNDS[operator](value, node[operator] as number) : undefined,
+    reason,
+  }
+}
+
+/** The mismatch or unavailable fact preventing `when` from being true: false and unknown both skip. */
 export async function whenFailure(
   when: When | undefined,
   state: RunStateFile,
@@ -224,21 +250,27 @@ export async function whenFailure(
   tier: string | undefined,
 ): Promise<{ reason: string; unavailable?: true } | undefined> {
   if (when === undefined) return undefined
-  const { output, is, ...filter } = when
-  const outputReason = output === undefined ? undefined : outputMismatch(output, is, state)
-  if (Object.keys(filter).length > 0 && card !== undefined) {
+  let unavailable: string | undefined
+  const verdict = await judge(when, async node => {
+    if (node.output !== undefined) return outputVerdict(node, state)
+    const filter = cardFilter(node)
+    if (card === undefined) return { value: true, reason: 'no card facts' }
     const facts = await card(filter)
     if (
       facts.statusError !== undefined &&
       effectiveSelection(undefined, undefined, filter).needsStatus(facts)
-    )
-      return outputReason === undefined
-        ? { reason: facts.statusError, unavailable: true }
-        : { reason: outputReason }
-    if (!matches(filter, withPrRisk(facts, tier)))
-      return { reason: `card does not match ${JSON.stringify(filter)}` }
-  }
-  return outputReason === undefined ? undefined : { reason: outputReason }
+    ) {
+      unavailable ??= facts.statusError
+      return { value: undefined, reason: facts.statusError }
+    }
+    return matches(filter, withPrRisk(facts, tier))
+      ? { value: true, reason: 'card matches' }
+      : { value: false, reason: 'card does not match ' + JSON.stringify(filter) }
+  })
+  if (verdict.value === true) return undefined
+  return verdict.value === undefined && unavailable !== undefined
+    ? { reason: unavailable, unavailable: true }
+    : { reason: verdict.reason }
 }
 
 export function withPrRisk(facts: CardFacts, tier: string | undefined): CardFacts {

@@ -1,4 +1,5 @@
 import { errorAt, untilStep, type Step, type Workflow, type WorkflowError } from '../grammar'
+import { mapOutputs } from '../grammar/when'
 import { parseWorkflow, type ParamBinding } from '../grammar/parse'
 import type { ParamSources } from '../params'
 import { findKind } from '../kinds'
@@ -184,8 +185,7 @@ function rebaseStep(step: Step, id: string): Step {
   return {
     ...step,
     ...(prefix && prefixedNeeds(step, prefix)),
-    ...(step.when?.output &&
-      prefix && { when: { ...step.when, output: `${prefix}${step.when.output}` } }),
+    ...(step.when && prefix && { when: mapOutputs(step.when, ref => `${prefix}${ref}`) }),
     ...(route && prefix && { 'on-resume': { ...route, step: `${prefix}${route.step}` } }),
     ...(step.return &&
       prefix && {
@@ -338,13 +338,14 @@ export function expand(
   })
   const expandedSteps = workflow?.steps ?? []
   const bind = (step: Step): Step => {
-    const output = step.when?.output
-    const dot = output?.lastIndexOf('.') ?? -1
-    const producer = dot < 0 ? undefined : output?.slice(0, dot)
-    const selected = producer && state.outputSteps[producer]
+    const select = (ref: string) => {
+      const dot = ref.indexOf('.')
+      const selected = state.outputSteps[ref.slice(0, dot)]
+      return selected ? `${selected}${ref.slice(dot)}` : ref
+    }
     return {
       ...step,
-      ...(selected && { when: { ...step.when, output: `${selected}${output?.slice(dot)}` } }),
+      ...(step.when && { when: mapOutputs(step.when, select) }),
       ...(step.steps && { steps: step.steps.map(bind) }),
     }
   }
