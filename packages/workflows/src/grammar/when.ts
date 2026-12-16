@@ -4,7 +4,7 @@ import type { Path } from '../schema'
 
 export const OPERATORS = ['is', 'gt', 'gte', 'lt', 'lte', 'exists'] as const
 export type Operator = (typeof OPERATORS)[number]
-export const CARD_KEYS = ['has', 'lacks', 'status', 'assignee'] as const
+export const CARD_FIELDS = ['has', 'lacks', 'status', 'assignee'] as const
 const COMBINATORS = ['all', 'any', 'not'] as const
 
 /**
@@ -49,8 +49,8 @@ export const whenPath = (path: Path): string =>
 export const operatorOf = (node: When): Operator | undefined =>
   OPERATORS.find(operator => Object.hasOwn(node, operator))
 
-export const cardFilter = (node: When): Pick<When, (typeof CARD_KEYS)[number]> =>
-  Object.fromEntries(CARD_KEYS.filter(key => node[key] !== undefined).map(key => [key, node[key]]))
+export const cardFilter = (node: When): Pick<When, (typeof CARD_FIELDS)[number]> =>
+  Object.fromEntries(CARD_FIELDS.filter(key => node[key] !== undefined).map(key => [key, node[key]]))
 
 export const splitRef = (ref: string): { id: string; path: readonly string[] } => {
   const dot = ref.indexOf('.')
@@ -74,7 +74,7 @@ export function leaves(when: unknown, path: Path = []): Leaf[] {
     }),
     ...(node.not === undefined ? [] : leaves(node.not, [...path, 'not'])),
   ]
-  const own = node.output !== undefined || CARD_KEYS.some(key => node[key] !== undefined)
+  const own = node.output !== undefined || CARD_FIELDS.some(key => node[key] !== undefined)
   return [...(own ? [{ node, path }] : []), ...nested]
 }
 
@@ -106,7 +106,7 @@ const FORMS = 'write all, any, not, card keys or output with an operator'
 const isIn = (list: readonly string[]) => (key: string) => list.includes(key)
 const isCombinator = isIn(COMBINATORS)
 const isOperator = isIn(OPERATORS)
-const isCard = isIn(CARD_KEYS)
+const isCard = isIn(CARD_FIELDS)
 const scalar = (value: unknown) =>
   value === null || ['string', 'number', 'boolean'].includes(typeof value)
 
@@ -196,7 +196,7 @@ function cardProblems(when: Record<string, unknown>, path: Path): WhenProblem[] 
 export function shapeProblems(when: unknown, path: Path = []): WhenProblem[] {
   if (!isMap(when)) return bad(path, 'a condition is a mapping', FORMS)
   const keys = Object.keys(when)
-  const known = [...COMBINATORS, ...CARD_KEYS, 'output', ...OPERATORS]
+  const known = [...COMBINATORS, ...CARD_FIELDS, 'output', ...OPERATORS]
   const unknown = keys.find(key => !known.includes(key))
   if (unknown !== undefined)
     return bad(path, "unknown key '" + unknown + "'", 'use one of ' + known.join(', '), [
