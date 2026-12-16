@@ -75,14 +75,11 @@ describe('needs', () => {
         ),
       ).toEqual(expect.arrayContaining([expect.stringMatching(/review-a.*review-b.*board state/)]))
     })
-
   })
 
   describe('#839 inferred dependencies', () => {
     const edgesOf = (steps: string) =>
-      validate(wf(steps), 'fan.yaml', deps).edges?.map(
-        e => `${e.from}>${e.to}:${e.source}`,
-      )
+      validate(wf(steps), 'fan.yaml', deps).edges?.map(e => `${e.from}>${e.to}:${e.source}`)
     const READER = `${IMPLEMENT}  review-a: { kind: review, needs: [implement] }
   fix: { kind: fix, needs: [implement], when: { output: review-a.verdict, is: [approved] } }
 `

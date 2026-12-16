@@ -80,6 +80,17 @@ describe('#837 step results and inputs at run time (AC-3, AC-5, AC-6)', () => {
 })
 
 describe('#839 outputs by step id', () => {
+  it('AC-6: a resumed run does not re-run a settled step and feeds its stored outputs forward', async () => {
+    const run = open()
+    await start(run, SOURCE, { card: '1' })
+    await next(run)
+    await record(run, 'scan', { ...OK, severity: 'high', meta: { count: 3 } })
+    await start(run, SOURCE, { card: '1' })
+    const { ready } = await next(run)
+    expect(ready.map(step => step.id)).toEqual(['act'])
+    expect(ready[0]?.inputs).toMatchObject({ 'scan.severity': 'high', 'scan.meta.count': 3 })
+  })
+
   it('AC-1/AC-4: a step reads the stored outputs of a step it references even with needs []', () => {
     const steps = [
       { id: 'scan', kind: 'generic' },

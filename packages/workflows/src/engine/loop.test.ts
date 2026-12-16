@@ -701,4 +701,3 @@ describe('#839 loop round reset', () => {
     expect(progress.loops?.['rounds']?.round).toBe(2)
   })
 })
-

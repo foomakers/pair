@@ -412,13 +412,14 @@ steps:
       expect(after).toMatchObject({ run: 'done', skipped: [{ id: 'fix', kind: 'fix' }] })
       expect(states(run).fix).toBe('skipped')
     })
-    it('runs the step when the producer failed and returned no such output', async () => {
+    it('skips the step when the producer failed and returned no such output (unknown, AC-4/5)', async () => {
       const { after } = await afterReview({
         status: 'failed',
         summary: 'crashed',
         reason: 'crash',
       })
-      expect(after.ready.map(s => s.id)).toEqual(['fix'])
+      expect(after.ready).toEqual([])
+      expect(after.skipped).toEqual([{ id: 'fix', kind: 'fix' }])
     })
     it('runs the step when the output is in the list', async () => {
       const { after } = await afterReview({

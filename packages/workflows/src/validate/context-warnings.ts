@@ -6,6 +6,7 @@ import {
   type Workflow,
   type WorkflowError,
 } from '../grammar'
+import { operatorOf } from '../grammar/when'
 import { kindOf } from '../kinds'
 
 export interface ResumeFacts {
@@ -67,10 +68,20 @@ function matchesNonUntil(exit: LoopExit, step: Step, values: readonly unknown[])
 /** An unknown condition leaves both running and skipping possible. */
 function runsOnExit(when: When | undefined, exit: LoopExit | undefined): boolean | undefined {
   if (when === undefined) return true
-  if (exit === undefined) return undefined
-  const { output, is, ...cardFilter } = when
-  const match = matchesExit(exit, output, is ?? [])
-  return match === true && Object.keys(cardFilter).length > 0 ? undefined : match
+  return exit === undefined ? undefined : exitVerdict(when, exit)
+}
+
+/** Kleene over the conditions the exit decides; card facts and negations stay unknown. */
+function exitVerdict(when: When, exit: LoopExit): boolean | undefined {
+  const kind = when.all ? 'all' : when.any ? 'any' : undefined
+  if (kind !== undefined) {
+    const results = (when[kind] ?? []).map(one => exitVerdict(one, exit))
+    const decisive = kind === 'any'
+    if (results.includes(decisive)) return decisive
+    return results.includes(undefined) ? undefined : !decisive
+  }
+  if (when.output === undefined || operatorOf(when) !== 'is') return undefined
+  return matchesExit(exit, when.output, Array.isArray(when.is) ? when.is : [when.is])
 }
 
 interface RoundEnding {
