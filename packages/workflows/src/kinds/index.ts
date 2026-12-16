@@ -8,6 +8,7 @@ import { gate } from './gate'
 import { generic } from './generic'
 import { implement } from './implement'
 import { agentResultSchema, COMMON_RESULT, type StepKind, type StepStatus } from './kind'
+import { labels } from './labels'
 import { merge } from './merge'
 import { loadProjectKind } from './project'
 import { refineStory, planTasks } from './refinement'
@@ -32,6 +33,7 @@ export const kindByName: Readonly<Record<ShippedKindName, StepKind>> = {
   gate,
   approval,
   merge,
+  labels,
   'refine-story': refineStory,
   'plan-tasks': planTasks,
   classify,

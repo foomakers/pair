@@ -1,6 +1,7 @@
 import { errorAt, escalationAction } from '../grammar'
 import { isSafeProse } from '../dispatch'
 import { fieldsOf, kindOf } from '../kinds'
+import { labelOps, labels, planLabels } from '../kinds/labels'
 import { textsOf, violations } from '../schema'
 import { skillErrors } from './skills'
 import type { Check } from './types'
@@ -20,6 +21,21 @@ export const withErrors: Check = (workflow, step, _deps, path) => {
       }),
     )
   return errors
+}
+
+/** Conflicts among the literal operations of a `labels` step; bound values are checked when it runs. */
+export const labelsErrors: Check = (workflow, step, _deps, path) => {
+  if (step.kind !== 'labels' || violations(labels.with, step.with ?? {}).length > 0) return []
+  const known = Object.keys(step.inputs?.properties ?? {})
+  const plan = planLabels([], labelOps(step.with ?? {}, known).ops)
+  return 'conflicts' in plan
+    ? plan.conflicts.map(problem =>
+        errorAt(workflow, [...path, 'with'], {
+          problem: `invalid-inputs: ${problem}`,
+          fix: 'make add, remove and replace disjoint, each replace value under its prefix',
+        }),
+      )
+    : []
 }
 
 export const reservedOutputs: Check = (workflow, step, _deps, path) =>
@@ -140,6 +156,7 @@ export const CHECKS: readonly Check[] = [
       : [],
   skillErrors,
   withErrors,
+  labelsErrors,
   reservedOutputs,
   gateErrors,
   gateNeedsWork,

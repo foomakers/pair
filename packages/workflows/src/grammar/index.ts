@@ -12,6 +12,7 @@ export const KIND_NAMES = [
   'gate',
   'approval',
   'merge',
+  'labels',
   'refine-story',
   'plan-tasks',
   'classify',
