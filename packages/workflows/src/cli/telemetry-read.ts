@@ -11,7 +11,7 @@ import { readEvidence, verifiesSource } from './telemetry-import'
 import { readBounded, type HistoryInventory } from './telemetry-inventory'
 import { sessionFiles } from './session-files'
 /** A step row with a decision also carries the shared one-line explanation the monitor shows. */
-const explained = (row: HistoricalRow): HistoricalRow =>
+export const explained = (row: HistoricalRow): HistoricalRow =>
   row.type === 'step' && 'decision' in row
     ? { ...row, explain: formatDecision(row.decision as WhenDecision) }
     : row

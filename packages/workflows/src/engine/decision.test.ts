@@ -1,4 +1,5 @@
-import { next, record, start, type RunDirectory } from '.'
+import { expand, expandedWorkflowSource } from '../expand'
+import { next, recordFault, record, start, type RunDirectory } from '.'
 import { decisionFor, formatDecision, skipReason, type WhenDecision } from './decision'
 import { createMemoryFiles } from './memory-files'
 
@@ -96,6 +97,64 @@ describe('when decisions (#845)', () => {
     const again = await next(run, labels())
     expect(again.ready.map(one => one.id)).toEqual(['fix'])
     expect(decisions(run).fix).toEqual(before)
+  })
+
+  it('keeps each retry attempt decision in order (AC-6)', async () => {
+    const run = open()
+    await start(
+      run,
+      {
+        text: FLAT.replace('kind: fix\n', 'kind: fix\n    retries: 1\n'),
+        file: 'workflows/quick.yaml',
+      },
+      { card: '845' },
+    )
+    await next(run)
+    await record(run, 'implement', implemented())
+    await next(run)
+    await record(run, 'review', {
+      ...reviewed('changes-requested'),
+      status: 'failed',
+      reason: 'blocking',
+    })
+    const fix = (await next(run, labels())).ready[0]!
+    await recordFault(run, fix, {
+      kind: 'crash',
+      detail: 'x',
+      exitCode: 1,
+      signal: null,
+      elapsedMs: 1,
+      stderrTail: [],
+    })
+    const retry = await next(run, labels())
+    expect(retry.ready.map(one => one.id)).toEqual(['fix'])
+    expect(decisions(run).fix?.map(one => [one.attempt, one.outcome])).toEqual([
+      [1, 'true'],
+      [2, 'true'],
+    ])
+  })
+
+  it('names the include and its deciding condition on every skipped member (AC-3)', async () => {
+    const shared = {
+      file: 'shared.yaml',
+      text: 'version: 1\nname: shared\nsteps:\n  first: { kind: generic, skill: x }\n  second: { kind: generic, skill: x, needs: [first] }\n',
+    }
+    const root = {
+      file: 'root.yaml',
+      text: 'version: 1\nname: root\nsteps:\n  g: { uses: shared, when: { has: [off] } }\n',
+    }
+    const expanded = expand(root, () => shared)
+    const run = open()
+    await start(run, expandedWorkflowSource(expanded.workflow!, root), { card: '845' })
+    const result = await next(run, labels('on'))
+    expect(result.skipped?.map(one => one.id)).toEqual(['g', 'g/first', 'g/second'])
+    const state = JSON.parse(run.files.readFileSync(`${DIR}/state.json`))
+    expect(decisions(run)['g']).toHaveLength(1)
+    expect(decisions(run)['g/first']).toBeUndefined()
+    expect(state.steps['g/first'].reason).toBe(
+      `include g did not match: ${skipReason(decisions(run)['g']![0]!)}`,
+    )
+    expect(state.steps['g/second'].reason).toContain('when false')
   })
 
   it('keeps a decision per loop round (AC-5)', async () => {

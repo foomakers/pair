@@ -1,7 +1,7 @@
 import {
+  formatDecision,
   next,
   skipEmptyFanout,
-  skipReason,
   type RunDirectory,
   type SkippedStep,
   type StepLaunch,
@@ -63,7 +63,7 @@ export async function advanceStep(
       kind,
       state: 'skipped',
       summary: 'skipped: when did not match',
-      ...(decision !== undefined && { detail: skipReason(decision) }),
+      ...(decision !== undefined && { detail: formatDecision(decision) }),
     })
   if (await skipEmptyAny(host, run, found.ready)) return advanceStep(host, run, canStart, options)
   return reportStop(host, found)

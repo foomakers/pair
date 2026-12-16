@@ -347,19 +347,14 @@ function withDecision(state: RunStateFile, decision: WhenDecision): RunStateFile
   return { ...state, decisions: { ...state.decisions, [decision.id]: [...kept, decision] } }
 }
 
-/** The include whose entry was skipped, when this step belongs to it: its members skip unevaluated. */
-function skippedInclude(
-  state: RunStateFile,
-  workflow: Workflow,
-  loop: string | undefined,
-  { group }: Step,
-) {
+/** Why a member of a skipped include is skipped unevaluated: the include id and its decision. */
+function includeSkip(state: RunStateFile, loop: string | undefined, { group }: Step) {
   if (group === undefined) return undefined
-  const key = (id: string) => (loop === undefined ? id : `${loop}/${id}`)
-  if (state.steps[key(group)]?.state !== 'skipped') return undefined
-  const entry = workflow.steps.find(one => one.entry && one.group === group)
-  const last = entry && state.decisions?.[key(entry.id)]?.at(-1)
-  return { group, last }
+  const key = loop === undefined ? group : `${loop}/${group}`
+  if (state.steps[key]?.state !== 'skipped') return undefined
+  const decision = state.decisions?.[key]?.at(-1)
+  const why = decision === undefined ? '' : ': ' + skipReason(decision)
+  return { reason: `include ${group} did not match${why}`, decision }
 }
 
 /** A step waiting for a transition or out of retries keeps its record. */
@@ -375,9 +370,65 @@ async function closeTurn(
 ) {
   const progress: Progress =
     outer.kind === 'loop'
-      ? await advanceLoop({ state, outer, child, status: 'ok', outputs: {} }, steps, run.evaluateUntil)
+      ? await advanceLoop(
+          { state, outer, child, status: 'ok', outputs: {} },
+          steps,
+          run.evaluateUntil,
+        )
       : { steps, loops: state.loops }
   await saveCheckedProgress(run, state, progress)
+}
+
+type Slot = ReturnType<typeof whenSlot> & { step: Step }
+type Skip = { reason: string; decision?: WhenDecision | undefined }
+
+/** Settles the step: `ok` when it enters an include, `skipped` with its reason otherwise. */
+async function settle(run: RunDirectory, from: RunStateFile, slot: Slot, skip?: Skip) {
+  const { step, target, id, saved } = slot
+  const record: StepRecord = skip
+    ? {
+        state: 'skipped',
+        ...executionHistory(saved),
+        summary: 'skipped: when did not match',
+        reason: skip.reason,
+      }
+    : { state: 'ok', ...executionHistory(saved), summary: 'include entered' }
+  await closeTurn(run, from, [step, target], { ...from.steps, [id]: record })
+  const checked = { id, kind: target.kind as KindName }
+  return skip
+    ? { step: { ...checked, ...(skip.decision && { decision: skip.decision }) } }
+    : { step: checked, entered: true as const }
+}
+
+/** The decision judged for this attempt: the tree of the condition and where it was judged. */
+const decide = ({ id, round, attempt }: Slot, tree: DecisionNode): WhenDecision => ({
+  id,
+  ...(round !== undefined && { round }),
+  attempt,
+  outcome: tree.result,
+  tree,
+})
+
+/** A true decision already stored for this attempt is read back, never recomputed (resume). */
+const storedTrue = (state: RunStateFile, { id, round, attempt, target }: Slot) =>
+  !target.entry && decisionFor(state.decisions, id, round, attempt)?.outcome === 'true'
+
+/** Records the judged decision, then skips, enters an include, or lets the step launch. */
+async function conclude(
+  run: RunDirectory,
+  state: RunStateFile,
+  slot: Slot,
+  { failure, tree }: NonNullable<Awaited<ReturnType<typeof whenVerdict>>>,
+) {
+  const { id, target } = slot
+  const checked = { id, kind: target.kind as KindName }
+  if (failure?.unavailable) return { step: checked, error: failure.reason }
+  const decision = decide(slot, tree)
+  const decided = withDecision(state, decision)
+  if (failure) return settle(run, decided, slot, { reason: failure.reason, decision })
+  if (target.entry) return settle(run, decided, slot)
+  await writeState(run, decided)
+  return { step: checked, state: decided, passed: true as const }
 }
 
 /**
@@ -394,50 +445,17 @@ export async function checkWhen(
   | { step: SkippedStep; error?: string; passed?: true; entered?: true; state?: RunStateFile }
   | undefined
 > {
-  const { target, id, saved, round, attempt } = whenSlot(state, step)
+  const slot = { ...whenSlot(state, step), step }
+  const { target, saved } = slot
   if (unchecked(saved, target)) return undefined
-  const checked = { id, kind: target.kind as KindName }
-  const skipped = (from: RunStateFile, reason: string, decision?: WhenDecision) =>
-    closeTurn(run, from, [step, target], {
-      ...from.steps,
-      [id]: {
-        state: 'skipped',
-        ...executionHistory(saved),
-        summary: 'skipped: when did not match',
-        reason,
-      },
-    }).then(() => ({ step: { ...checked, ...(decision && { decision }) } }))
-  const entered = (from: RunStateFile) =>
-    closeTurn(run, from, [step, target], {
-      ...from.steps,
-      [id]: { state: 'ok', ...executionHistory(saved), summary: 'include entered' },
-    }).then(() => ({ step: checked, entered: true as const }))
-  const include = skippedInclude(state, workflow, step.kind === 'loop' ? step.id : undefined, target)
-  if (include !== undefined)
-    return skipped(
-      state,
-      `include ${include.group} did not match${include.last ? ': ' + skipReason(include.last) : ''}`,
-      include.last,
-    )
+  const member = includeSkip(state, step.kind === 'loop' ? step.id : undefined, target)
+  if (member) return settle(run, state, slot, member)
   // A decision already stored for this attempt is read back, never recomputed (resume).
-  if (decisionFor(state.decisions, id, round, attempt)?.outcome === 'true' && !target.entry)
-    return undefined
+  if (storedTrue(state, slot)) return undefined
   const judged = await whenVerdict(target.when, state, card, riskTierFor(state, workflow, step))
-  if (judged === undefined) return target.entry && saved?.state !== 'ok' ? entered(state) : undefined
-  const { failure, tree } = judged
-  if (failure?.unavailable) return { step: checked, error: failure.reason }
-  const decision: WhenDecision = {
-    id,
-    ...(round !== undefined && { round }),
-    attempt,
-    outcome: tree.result,
-    tree,
-  }
-  const decided = withDecision(state, decision)
-  if (failure !== undefined) return skipped(decided, failure.reason, decision)
-  if (target.entry) return entered(decided)
-  await writeState(run, decided)
-  return { step: checked, state: decided, passed: true }
+  if (judged === undefined)
+    return target.entry && saved?.state !== 'ok' ? settle(run, state, slot) : undefined
+  return conclude(run, state, slot, judged)
 }
 
 export async function saveCheckedProgress(
