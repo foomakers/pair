@@ -189,7 +189,7 @@ steps:
 | `prompt` | Literal text, or `{text, at}` / `{file, at}` with exactly one of `text` and `file`. Up to 300 words. A literal equals `{text: <same>, at: after}`. | Absent. | Agent steps, including loop children. | `prompt: Check the release notes.` |
 | `prompt.at` | `before`, `with` or `after`: where the prompt goes relative to the skill invocation. | `after`. | Object prompts. | `prompt: {file: prompts/review.md, at: before}` |
 | `args` | Map of argument names to short plain-text values. | Absent. | Agent steps. | `args: { spec: docs/spec.md, mode: strict }` |
-| `when` | Object with card filters (`has`, `lacks`, `status`, `assignee`) or an earlier `output` and an `is` list. | Run unconditionally. | Executable steps other than a loop's `until` child. A mismatch skips the step. | `when: { output: implement.status, is: [failed] }` |
+| `when` | A condition: `all` or `any` (non-empty lists), `not`, card filters (`has`, `lacks`, `status`, `assignee`; AND between keys), or an earlier `output` (`<step>.<field>[.<nested>]` or `status`) with one operator: `is` (value or list), `gt`, `gte`, `lt`, `lte` (numbers), `exists` (boolean). Nest to any depth. | Run unconditionally. | Executable steps other than a loop's `until` child. Only a true condition runs the step; false and unknown skip it. A missing output (producer skipped, optional field absent) is unknown; `not` of unknown stays unknown; `exists` is never unknown. Operators are checked against the output's declared type before launch. | `when: { output: implement.status, is: [failed] }` |
 | `each` | `cards`. | Absent. | A top-level step after a step that returns `cards`; refused inside a `loop`. The host runs the step, or the included workflow, once per produced Draft story, each as its own run through the batch scheduler. Epics and non-Draft cards are `not-applicable`; no cards skips the step. | `each: cards` |
 | `uses` | String naming an included workflow. | Absent. | A typed or generic include call. The included steps replace the call in file order. | `uses: shared` |
 | `with` | Object of kind-specific options. | Empty object and kind defaults. | Executable steps. On an include, the bindings of the callee's `params`. | `with: { question: 'Merge this PR?' }` |
@@ -527,7 +527,7 @@ pair-cli workflow validate quick
 | Coherence | Every input of a step is a launch argument (`--card`) or an output of an earlier step.            |
 | Coherence | Every key under `with` is declared by the kind.                                                   |
 | Coherence | Gate keys and `target:<name>` resolve through the Custom Gate Registry. Project-owned inline commands use `command:<shell line>`. |
-| Coherence | A `gate` has `gates` or `checks`. `when.output` names an earlier step with the named output or `status`. A loop and its `until` child cannot use `when`. |
+| Coherence | A `gate` has `gates` or `checks`. Every `when.output` names an earlier step with the named output or `status`, and its operator fits the declared type; errors carry the predicate path, such as `when.all[1].not.gt (scan.severity)`. A loop and its `until` child cannot use `when`. |
 | Coherence | Escalation keys and actions must be known. Explicit rules and shorthands must agree. |
 | Coherence | Text under `args` and `with` must be short plain text without backticks, `$(` or line breaks.                 |
 

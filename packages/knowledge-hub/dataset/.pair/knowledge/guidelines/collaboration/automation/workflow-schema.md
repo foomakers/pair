@@ -240,42 +240,8 @@ These schemas come from the workflow validator.
             },
             "when": {
               "type": "object",
-              "additionalProperties": false,
               "minProperties": 1,
-              "properties": {
-                "has": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "lacks": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "status": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "assignee": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "output": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?\\.[A-Za-z][A-Za-z0-9]*$"
-                },
-                "is": {
-                  "type": "array"
-                }
-              },
-              "description": "Runs the step only when the card matches (`has`, `lacks`, `status`, `assignee`; AND between keys, any-of inside a list), or when `output` of an earlier step is one of `is`. Else the step is `skipped`."
+              "description": "Runs the step only when the condition is true; false or unknown skips it. A condition is `all`/`any` (lists), `not`, card keys (`has`, `lacks`, `status`, `assignee`; AND between keys, any-of inside a list), or `output` of an earlier step with one operator (`is`, `gt`, `gte`, `lt`, `lte`, `exists`). A missing output is unknown."
             },
             "inputs": {
               "type": "object",

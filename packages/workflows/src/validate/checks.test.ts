@@ -394,7 +394,7 @@ ${approval}  merge: { kind: merge }
         problems(
           '  implement: { kind: implement }\n  review: { kind: review, when: { output: implement.pr } }\n',
         ),
-      ).toEqual(["'output' and 'is' go together"])
+      ).toEqual(['when.output: output has no operator'])
     })
     it('refuses a later step that needs an output only a skippable step produces', () => {
       const steps = `  implement: { kind: implement, when: { has: [x] } }

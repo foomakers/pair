@@ -49,7 +49,8 @@ The parser uses YAML 1.2. It rejects duplicate keys, anchors, YAML aliases, tags
 | `select.filter.assignee` | One tracker login. |
 | `select.order` | Ordered list drawn from `priority`, `number`, `created`, `status`. Defaults to `[priority, number]`. |
 | `when.has`, `when.lacks`, `when.status`, `when.assignee` | Lists of strings. The step checks current card facts. Assignee matching accepts any listed login. All declared keys must match. |
-| `when.output` and `when.is` | Output reference such as `review.verdict` or `rounds/review.verdict`, and the list of accepted values. Use this form separately from card filters. The producer must precede the reader. A recorded mismatch skips the step. |
+| `when.output` with one operator | Output reference such as `review.verdict` or `rounds/review.verdict` with `is` (value or list), `gt`, `gte`, `lt`, `lte` or `exists`. Operators are checked against the declared output type. The producer must precede the reader. A missing value is unknown and skips the step; `exists` is never unknown. |
+| `when.all`, `when.any`, `when.not` | Combine card filters and output predicates to any depth. Only a true result runs the step; `not` of unknown stays unknown. Do not mix a combinator or an output with card keys in one entry. |
 
 A configuration can replace the workflow's selection filter and order independently. Command-line filters narrow the resulting selection. `when` applies to an individual step after card selection. A skipped step produces no outputs. Route on an earlier `<step>.status` when the outcome itself needs to be present.
 

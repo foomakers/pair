@@ -2,6 +2,9 @@ import { basename, extname } from 'node:path'
 import { STEP_STATUSES } from '../kinds/kind'
 import { ORDER_KEYS, type CardSelection } from '../select'
 import { type JsonSchema, type Path } from '../schema'
+import { type When, whenSchema } from './when'
+
+export { type When, whenSchema }
 
 /** The step kinds of grammar v1. A kind's contract lives in `kinds/`. */
 export const KIND_NAMES = [
@@ -103,19 +106,6 @@ export const entrySchema: JsonSchema = {
   properties: { engine: text, model: text, effort: text },
 }
 
-/** The card facts a `when` reads, same form as `select.filter`; or the output of an earlier step. */
-export interface When {
-  readonly has?: readonly string[]
-  readonly lacks?: readonly string[]
-  readonly status?: readonly string[]
-  readonly assignee?: readonly string[]
-  /** `<step>.<name>`: an output of an earlier step, matched against `is`. */
-  readonly output?: string
-  readonly is?: readonly unknown[]
-}
-
-/** `<step>.<name>` or `<loop>/<step>.<name>`. */
-const OUTPUT_REF = '^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?\\.[A-Za-z][A-Za-z0-9]*$'
 const names = { type: 'array', items: text } as const
 export const selectSchema: JsonSchema = {
   type: 'object',
@@ -136,20 +126,6 @@ export const selectSchema: JsonSchema = {
 }
 
 const reason = { type: 'string', pattern: '\\S' } as const
-export const whenSchema: JsonSchema = {
-  type: 'object',
-  additionalProperties: false,
-  minProperties: 1,
-  properties: {
-    has: names,
-    lacks: names,
-    status: names,
-    assignee: names,
-    output: { type: 'string', pattern: OUTPUT_REF },
-    is: { type: 'array' },
-  },
-}
-
 const ESCALATION_STATUSES = [
   ...STEP_STATUSES.filter(status => status !== 'ok'),
   'exhausted',
@@ -304,7 +280,7 @@ export const stepSchema: JsonSchema = {
     when: {
       ...whenSchema,
       description:
-        'Runs the step only when the card matches (`has`, `lacks`, `status`, `assignee`; AND between keys, any-of inside a list), or when `output` of an earlier step is one of `is`. Else the step is `skipped`.',
+        'Runs the step only when the condition is true; false or unknown skips it. A condition is `all`/`any` (lists), `not`, card keys (`has`, `lacks`, `status`, `assignee`; AND between keys, any-of inside a list), or `output` of an earlier step with one operator (`is`, `gt`, `gte`, `lt`, `lte`, `exists`). A missing output is unknown.',
     },
     inputs: {
       type: 'object',
@@ -468,13 +444,6 @@ export const expandedStepSchema: JsonSchema = {
     'assign-source': text,
     'each-group': { type: 'string', pattern: expandedId },
     needs: { type: 'array', items: { type: 'string', pattern: expandedId } },
-    when: {
-      ...whenSchema,
-      properties: {
-        ...whenSchema.properties,
-        output: { type: 'string', pattern: `${expandedId.slice(0, -1)}\\.[A-Za-z][A-Za-z0-9]*$` },
-      },
-    },
     'on-resume': {
       ...stepSchema.properties?.['on-resume'],
       properties: { reason, step: { type: 'string', pattern: expandedId } },

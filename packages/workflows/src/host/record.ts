@@ -12,6 +12,7 @@ import {
 } from '../engine'
 import { confirmResult, hasResultFacts, unconfirmed, type ResultFacts } from '../engine/confirm'
 import { addressedSteps } from '../grammar'
+import { labelsOf } from '../grammar/when'
 import {
   ENGINE_CREDITS_EXHAUSTED,
   LOOP_CONDITION_FAULT,
@@ -155,7 +156,7 @@ export function reviewRiskLabels(run: RunDirectory, step: StepLaunch, completes:
         (i > index || (!completes && inLoop && one.id.startsWith(outerId + '/'))) &&
         (!completes || !one.id.startsWith(outerId + '/')),
     )
-    .flatMap(one => [...(one.when?.has ?? []), ...(one.when?.lacks ?? [])])
+    .flatMap(one => labelsOf(one.when))
 }
 
 export async function hasReviewRiskLabels(

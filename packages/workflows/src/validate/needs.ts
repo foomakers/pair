@@ -6,6 +6,7 @@ import {
   type Workflow,
   type WorkflowError,
 } from '../grammar'
+import { leaves } from '../grammar/when'
 
 /** A step that changes the worktree: anything but a read-only review or approval, or a step with gates. */
 export const writesWorktree = (step: Step): boolean =>
@@ -47,16 +48,18 @@ export function needsRefErrors(workflow: Workflow): WorkflowError[] {
 
 /** A `when.output` naming an earlier step the step does not need. */
 export function unneededOutput(workflow: Workflow, step: Step, index: number): WorkflowError[] {
-  const output = step.when?.output?.split('.')[0]?.split('/')[0]
   const earlier = workflow.steps.slice(0, index).map(one => one.id)
-  if (output === undefined || !earlier.includes(output)) return []
-  if (ancestorsOf(step, workflow.steps).has(output)) return []
-  return [
-    errorAt(workflow, ['steps', step.id, 'when', 'output'], {
-      problem: `'${output}' is not needed by this step`,
-      fix: 'add it to needs',
-    }),
-  ]
+  return leaves(step.when).flatMap(({ node, path }) => {
+    const output = node.output?.split('.')[0]?.split('/')[0]
+    if (output === undefined || !earlier.includes(output)) return []
+    if (ancestorsOf(step, workflow.steps).has(output)) return []
+    return [
+      errorAt(workflow, ['steps', step.id, 'when', ...path, 'output'], {
+        problem: `'${output}' is not needed by this step`,
+        fix: 'add it to needs',
+      }),
+    ]
+  })
 }
 
 /** Steps that can run at once (neither needs the other) may not both write the worktree or set different board states. */
