@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { validate } from '../../src/validate'
-it('validates the nine shipped workflows into the plans recorded before the plan boundary (AC5)', () => {
+it('validates the shipped workflows into the plans recorded before the plan boundary (AC5)', () => {
   const dir = join(__dirname, '../../../../.pair/adoption/tech/workflows')
   const out: Record<string, unknown> = {}
   for (const f of readdirSync(dir)

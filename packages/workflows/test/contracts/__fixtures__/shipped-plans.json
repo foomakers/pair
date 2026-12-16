@@ -1,4 +1,110 @@
 {
+  "classify-risk": {
+    "workflow": {
+      "version": 1,
+      "name": "classify-risk",
+      "description": "Assess the risk tier of a card or its PR and publish it as the risk label.",
+      "params": {
+        "mode": {
+          "type": "string",
+          "default": "initial"
+        }
+      },
+      "outputs": {
+        "from": "assess"
+      },
+      "steps": [
+        {
+          "kind": "classify",
+          "skill": "pair-capability-classify",
+          "escalate": {
+            "failed": "stop",
+            "blocked": "stop"
+          },
+          "args": {
+            "mode": "initial"
+          },
+          "id": "assess",
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "assessed": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "kept": {
+                "type": "boolean"
+              }
+            },
+            "required": ["tier", "assessed", "kept"]
+          }
+        },
+        {
+          "kind": "labels",
+          "with": {
+            "replace": {
+              "risk": ["tier"]
+            }
+          },
+          "id": "publish",
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "type": "string"
+              }
+            },
+            "required": ["tier"]
+          }
+        }
+      ],
+      "file": "<workflows>/classify-risk.yaml",
+      "lines": {
+        "[\"version\"]": 1,
+        "[\"name\"]": 2,
+        "[\"description\"]": 3,
+        "[\"params\"]": 4,
+        "[\"params\",\"mode\"]": 6,
+        "[\"params\",\"mode\",\"type\"]": 6,
+        "[\"params\",\"mode\",\"default\"]": 6,
+        "[\"outputs\"]": 7,
+        "[\"outputs\",\"from\"]": 8,
+        "[\"steps\"]": 9,
+        "[\"steps\",\"assess\"]": 10,
+        "[\"steps\",\"assess\",\"kind\"]": 11,
+        "[\"steps\",\"assess\",\"skill\"]": 12,
+        "[\"steps\",\"assess\",\"escalate\"]": 13,
+        "[\"steps\",\"assess\",\"escalate\",\"failed\"]": 13,
+        "[\"steps\",\"assess\",\"escalate\",\"blocked\"]": 13,
+        "[\"steps\",\"assess\",\"args\"]": 14,
+        "[\"steps\",\"assess\",\"args\",\"mode\"]": 14,
+        "[\"steps\",\"assess\",\"outputs\"]": 15,
+        "[\"steps\",\"assess\",\"outputs\",\"tier\"]": 17,
+        "[\"steps\",\"assess\",\"outputs\",\"tier\",0]": 17,
+        "[\"steps\",\"assess\",\"outputs\",\"tier\",1]": 17,
+        "[\"steps\",\"assess\",\"outputs\",\"tier\",2]": 17,
+        "[\"steps\",\"assess\",\"outputs\",\"tier\",3]": 17,
+        "[\"steps\",\"assess\",\"outputs\",\"assessed\"]": 18,
+        "[\"steps\",\"assess\",\"outputs\",\"assessed\",0]": 18,
+        "[\"steps\",\"assess\",\"outputs\",\"assessed\",1]": 18,
+        "[\"steps\",\"assess\",\"outputs\",\"assessed\",2]": 18,
+        "[\"steps\",\"assess\",\"outputs\",\"assessed\",3]": 18,
+        "[\"steps\",\"assess\",\"outputs\",\"kept\"]": 19,
+        "[\"steps\",\"publish\"]": 20,
+        "[\"steps\",\"publish\",\"kind\"]": 21,
+        "[\"steps\",\"publish\",\"inputs\"]": 22,
+        "[\"steps\",\"publish\",\"inputs\",\"tier\"]": 22,
+        "[\"steps\",\"publish\",\"with\"]": 23,
+        "[\"steps\",\"publish\",\"with\",\"replace\"]": 23,
+        "[\"steps\",\"publish\",\"with\",\"replace\",\"risk\"]": 23,
+        "[\"steps\",\"publish\",\"with\",\"replace\",\"risk\",0]": 23
+      },
+      "aliases": {}
+    },
+    "errors": []
+  },
   "delivery": {
     "workflow": {
       "version": 1,
@@ -27,6 +133,51 @@
             "needs-decision": "stop"
           },
           "id": "implement"
+        },
+        {
+          "kind": "classify",
+          "skill": "pair-capability-classify",
+          "escalate": {
+            "failed": "stop",
+            "blocked": "stop"
+          },
+          "args": {
+            "mode": "reassess"
+          },
+          "id": "classify/assess",
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "assessed": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "kept": {
+                "type": "boolean"
+              }
+            },
+            "required": ["tier", "assessed", "kept"]
+          }
+        },
+        {
+          "kind": "labels",
+          "with": {
+            "replace": {
+              "risk": ["tier"]
+            }
+          },
+          "id": "classify/publish",
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "type": "string"
+              }
+            },
+            "required": ["tier"]
+          }
         },
         {
           "kind": "loop",
@@ -160,87 +311,91 @@
         "[\"steps\",\"implement\",\"escalate\",\"failed\"]": 13,
         "[\"steps\",\"implement\",\"escalate\",\"blocked\"]": 13,
         "[\"steps\",\"implement\",\"escalate\",\"needs-decision\"]": 13,
-        "[\"steps\",\"review-rounds\"]": 14,
-        "[\"steps\",\"review-rounds\",\"kind\"]": 15,
-        "[\"steps\",\"review-rounds\",\"until\"]": 16,
-        "[\"steps\",\"review-rounds\",\"max\"]": 17,
-        "[\"steps\",\"review-rounds\",\"escalate\"]": 18,
-        "[\"steps\",\"review-rounds\",\"escalate\",\"exhausted\"]": 18,
-        "[\"steps\",\"review-rounds\",\"steps\"]": 19,
-        "[\"steps\",\"review-rounds\",\"steps\",\"review\"]": 20,
-        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"kind\"]": 21,
-        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"alias\"]": 22,
-        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"with\"]": 23,
-        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"with\",\"publication\"]": 23,
-        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"escalate\"]": 24,
-        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"escalate\",\"failed\"]": 24,
-        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"escalate\",\"blocked\"]": 24,
-        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"escalate\",\"needs-decision\"]": 24,
-        "[\"steps\",\"review-rounds\",\"steps\",\"fix\"]": 25,
-        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"kind\"]": 26,
-        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"escalate\"]": 27,
-        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"escalate\",\"failed\"]": 27,
-        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"escalate\",\"blocked\"]": 27,
-        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"escalate\",\"needs-decision\"]": 27,
-        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"alias\"]": 28,
-        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"with\"]": 29,
-        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"with\",\"continue-on-gate-failure\"]": 29,
-        "[\"steps\",\"final-review\"]": 30,
-        "[\"steps\",\"final-review\",\"kind\"]": 31,
-        "[\"steps\",\"final-review\",\"alias\"]": 32,
-        "[\"steps\",\"final-review\",\"with\"]": 33,
-        "[\"steps\",\"final-review\",\"with\",\"publication\"]": 33,
-        "[\"steps\",\"final-review\",\"when\"]": 34,
-        "[\"steps\",\"final-review\",\"when\",\"output\"]": 34,
-        "[\"steps\",\"final-review\",\"when\",\"is\"]": 34,
-        "[\"steps\",\"final-review\",\"when\",\"is\",0]": 34,
-        "[\"steps\",\"final-review\",\"escalate\"]": 35,
-        "[\"steps\",\"final-review\",\"escalate\",\"failed\"]": 35,
-        "[\"steps\",\"final-review\",\"escalate\",\"blocked\"]": 35,
-        "[\"steps\",\"final-review\",\"escalate\",\"needs-decision\"]": 35,
-        "[\"steps\",\"gate\"]": 36,
-        "[\"steps\",\"gate\",\"kind\"]": 37,
-        "[\"steps\",\"gate\",\"on-resume\"]": 38,
-        "[\"steps\",\"gate\",\"on-resume\",\"reason\"]": 38,
-        "[\"steps\",\"gate\",\"on-resume\",\"step\"]": 38,
-        "[\"steps\",\"gate\",\"with\"]": 39,
-        "[\"steps\",\"gate\",\"with\",\"gates\"]": 40,
-        "[\"steps\",\"gate\",\"with\",\"gates\",0]": 40,
-        "[\"steps\",\"gate\",\"with\",\"checks\"]": 41,
-        "[\"steps\",\"gate\",\"with\",\"checks\",0]": 41,
-        "[\"steps\",\"gate\",\"with\",\"checks\",1]": 41,
-        "[\"steps\",\"gate\",\"with\",\"checks\",2]": 41,
-        "[\"steps\",\"align\"]": 42,
-        "[\"steps\",\"align\",\"kind\"]": 43,
-        "[\"steps\",\"align\",\"skill\"]": 44,
-        "[\"steps\",\"align\",\"when\"]": 45,
-        "[\"steps\",\"align\",\"when\",\"output\"]": 45,
-        "[\"steps\",\"align\",\"when\",\"is\"]": 45,
-        "[\"steps\",\"align\",\"when\",\"is\",0]": 45,
-        "[\"steps\",\"align\",\"return\"]": 46,
-        "[\"steps\",\"align\",\"return\",\"step\"]": 46,
-        "[\"steps\",\"align\",\"return\",\"max\"]": 46,
-        "[\"steps\",\"align\",\"return\",\"on-max\"]": 46,
-        "[\"steps\",\"align\",\"return\",\"unchanged\"]": 46,
-        "[\"steps\",\"align\",\"escalate\"]": 47,
-        "[\"steps\",\"align\",\"escalate\",\"failed\"]": 47,
-        "[\"steps\",\"align\",\"escalate\",\"blocked\"]": 47,
-        "[\"steps\",\"align\",\"escalate\",\"needs-decision\"]": 47,
-        "[\"steps\",\"approval\"]": 48,
-        "[\"steps\",\"approval\",\"kind\"]": 49,
-        "[\"steps\",\"approval\",\"escalate\"]": 50,
-        "[\"steps\",\"approval\",\"escalate\",\"failed\"]": 50,
-        "[\"steps\",\"approval\",\"escalate\",\"needs-decision\"]": 50,
-        "[\"steps\",\"approval\",\"on-resume\"]": 51,
-        "[\"steps\",\"approval\",\"on-resume\",\"reason\"]": 51,
-        "[\"steps\",\"approval\",\"on-resume\",\"step\"]": 51,
-        "[\"steps\",\"approval\",\"with\"]": 52,
-        "[\"steps\",\"approval\",\"with\",\"question\"]": 52,
-        "[\"steps\",\"merge\"]": 53,
-        "[\"steps\",\"merge\",\"kind\"]": 54,
-        "[\"steps\",\"merge\",\"on-resume\"]": 55,
-        "[\"steps\",\"merge\",\"on-resume\",\"reason\"]": 55,
-        "[\"steps\",\"merge\",\"on-resume\",\"step\"]": 55
+        "[\"steps\",\"classify\"]": 14,
+        "[\"steps\",\"classify\",\"uses\"]": 15,
+        "[\"steps\",\"classify\",\"with\"]": 16,
+        "[\"steps\",\"classify\",\"with\",\"mode\"]": 16,
+        "[\"steps\",\"review-rounds\"]": 17,
+        "[\"steps\",\"review-rounds\",\"kind\"]": 18,
+        "[\"steps\",\"review-rounds\",\"until\"]": 19,
+        "[\"steps\",\"review-rounds\",\"max\"]": 20,
+        "[\"steps\",\"review-rounds\",\"escalate\"]": 21,
+        "[\"steps\",\"review-rounds\",\"escalate\",\"exhausted\"]": 21,
+        "[\"steps\",\"review-rounds\",\"steps\"]": 22,
+        "[\"steps\",\"review-rounds\",\"steps\",\"review\"]": 23,
+        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"kind\"]": 24,
+        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"alias\"]": 25,
+        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"with\"]": 26,
+        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"with\",\"publication\"]": 26,
+        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"escalate\"]": 27,
+        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"escalate\",\"failed\"]": 27,
+        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"escalate\",\"blocked\"]": 27,
+        "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"escalate\",\"needs-decision\"]": 27,
+        "[\"steps\",\"review-rounds\",\"steps\",\"fix\"]": 28,
+        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"kind\"]": 29,
+        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"escalate\"]": 30,
+        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"escalate\",\"failed\"]": 30,
+        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"escalate\",\"blocked\"]": 30,
+        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"escalate\",\"needs-decision\"]": 30,
+        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"alias\"]": 31,
+        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"with\"]": 32,
+        "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"with\",\"continue-on-gate-failure\"]": 32,
+        "[\"steps\",\"final-review\"]": 33,
+        "[\"steps\",\"final-review\",\"kind\"]": 34,
+        "[\"steps\",\"final-review\",\"alias\"]": 35,
+        "[\"steps\",\"final-review\",\"with\"]": 36,
+        "[\"steps\",\"final-review\",\"with\",\"publication\"]": 36,
+        "[\"steps\",\"final-review\",\"when\"]": 37,
+        "[\"steps\",\"final-review\",\"when\",\"output\"]": 37,
+        "[\"steps\",\"final-review\",\"when\",\"is\"]": 37,
+        "[\"steps\",\"final-review\",\"when\",\"is\",0]": 37,
+        "[\"steps\",\"final-review\",\"escalate\"]": 38,
+        "[\"steps\",\"final-review\",\"escalate\",\"failed\"]": 38,
+        "[\"steps\",\"final-review\",\"escalate\",\"blocked\"]": 38,
+        "[\"steps\",\"final-review\",\"escalate\",\"needs-decision\"]": 38,
+        "[\"steps\",\"gate\"]": 39,
+        "[\"steps\",\"gate\",\"kind\"]": 40,
+        "[\"steps\",\"gate\",\"on-resume\"]": 41,
+        "[\"steps\",\"gate\",\"on-resume\",\"reason\"]": 41,
+        "[\"steps\",\"gate\",\"on-resume\",\"step\"]": 41,
+        "[\"steps\",\"gate\",\"with\"]": 42,
+        "[\"steps\",\"gate\",\"with\",\"gates\"]": 43,
+        "[\"steps\",\"gate\",\"with\",\"gates\",0]": 43,
+        "[\"steps\",\"gate\",\"with\",\"checks\"]": 44,
+        "[\"steps\",\"gate\",\"with\",\"checks\",0]": 44,
+        "[\"steps\",\"gate\",\"with\",\"checks\",1]": 44,
+        "[\"steps\",\"gate\",\"with\",\"checks\",2]": 44,
+        "[\"steps\",\"align\"]": 45,
+        "[\"steps\",\"align\",\"kind\"]": 46,
+        "[\"steps\",\"align\",\"skill\"]": 47,
+        "[\"steps\",\"align\",\"when\"]": 48,
+        "[\"steps\",\"align\",\"when\",\"output\"]": 48,
+        "[\"steps\",\"align\",\"when\",\"is\"]": 48,
+        "[\"steps\",\"align\",\"when\",\"is\",0]": 48,
+        "[\"steps\",\"align\",\"return\"]": 49,
+        "[\"steps\",\"align\",\"return\",\"step\"]": 49,
+        "[\"steps\",\"align\",\"return\",\"max\"]": 49,
+        "[\"steps\",\"align\",\"return\",\"on-max\"]": 49,
+        "[\"steps\",\"align\",\"return\",\"unchanged\"]": 49,
+        "[\"steps\",\"align\",\"escalate\"]": 50,
+        "[\"steps\",\"align\",\"escalate\",\"failed\"]": 50,
+        "[\"steps\",\"align\",\"escalate\",\"blocked\"]": 50,
+        "[\"steps\",\"align\",\"escalate\",\"needs-decision\"]": 50,
+        "[\"steps\",\"approval\"]": 51,
+        "[\"steps\",\"approval\",\"kind\"]": 52,
+        "[\"steps\",\"approval\",\"escalate\"]": 53,
+        "[\"steps\",\"approval\",\"escalate\",\"failed\"]": 53,
+        "[\"steps\",\"approval\",\"escalate\",\"needs-decision\"]": 53,
+        "[\"steps\",\"approval\",\"on-resume\"]": 54,
+        "[\"steps\",\"approval\",\"on-resume\",\"reason\"]": 54,
+        "[\"steps\",\"approval\",\"on-resume\",\"step\"]": 54,
+        "[\"steps\",\"approval\",\"with\"]": 55,
+        "[\"steps\",\"approval\",\"with\",\"question\"]": 55,
+        "[\"steps\",\"merge\"]": 56,
+        "[\"steps\",\"merge\",\"kind\"]": 57,
+        "[\"steps\",\"merge\",\"on-resume\"]": 58,
+        "[\"steps\",\"merge\",\"on-resume\",\"reason\"]": 58,
+        "[\"steps\",\"merge\",\"on-resume\",\"step\"]": 58
       }
     },
     "errors": []
@@ -273,6 +428,51 @@
           "id": "refine/refine",
           "each": "cards",
           "each-group": "refine"
+        },
+        {
+          "kind": "classify",
+          "skill": "pair-capability-classify",
+          "escalate": {
+            "failed": "stop",
+            "blocked": "stop"
+          },
+          "args": {
+            "mode": "initial"
+          },
+          "id": "refine/classify/assess",
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "assessed": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "kept": {
+                "type": "boolean"
+              }
+            },
+            "required": ["tier", "assessed", "kept"]
+          }
+        },
+        {
+          "kind": "labels",
+          "with": {
+            "replace": {
+              "risk": ["tier"]
+            }
+          },
+          "id": "refine/classify/publish",
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "type": "string"
+              }
+            },
+            "required": ["tier"]
+          }
         },
         {
           "kind": "plan-tasks",
@@ -442,6 +642,51 @@
           "id": "refinement/refine"
         },
         {
+          "kind": "classify",
+          "skill": "pair-capability-classify",
+          "escalate": {
+            "failed": "stop",
+            "blocked": "stop"
+          },
+          "args": {
+            "mode": "initial"
+          },
+          "id": "refinement/classify/assess",
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "assessed": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "kept": {
+                "type": "boolean"
+              }
+            },
+            "required": ["tier", "assessed", "kept"]
+          }
+        },
+        {
+          "kind": "labels",
+          "with": {
+            "replace": {
+              "risk": ["tier"]
+            }
+          },
+          "id": "refinement/classify/publish",
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "type": "string"
+              }
+            },
+            "required": ["tier"]
+          }
+        },
+        {
           "kind": "plan-tasks",
           "escalate": {
             "needs-decision": "stop"
@@ -458,6 +703,51 @@
             "needs-decision": "stop"
           },
           "id": "delivery/implement"
+        },
+        {
+          "kind": "classify",
+          "skill": "pair-capability-classify",
+          "escalate": {
+            "failed": "stop",
+            "blocked": "stop"
+          },
+          "args": {
+            "mode": "reassess"
+          },
+          "id": "delivery/classify/assess",
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "assessed": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "kept": {
+                "type": "boolean"
+              }
+            },
+            "required": ["tier", "assessed", "kept"]
+          }
+        },
+        {
+          "kind": "labels",
+          "with": {
+            "replace": {
+              "risk": ["tier"]
+            }
+          },
+          "id": "delivery/classify/publish",
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "type": "string"
+              }
+            },
+            "required": ["tier"]
+          }
         },
         {
           "kind": "loop",
@@ -616,6 +906,51 @@
           "id": "implement"
         },
         {
+          "kind": "classify",
+          "skill": "pair-capability-classify",
+          "escalate": {
+            "failed": "stop",
+            "blocked": "stop"
+          },
+          "args": {
+            "mode": "reassess"
+          },
+          "id": "classify/assess",
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "assessed": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "kept": {
+                "type": "boolean"
+              }
+            },
+            "required": ["tier", "assessed", "kept"]
+          }
+        },
+        {
+          "kind": "labels",
+          "with": {
+            "replace": {
+              "risk": ["tier"]
+            }
+          },
+          "id": "classify/publish",
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "type": "string"
+              }
+            },
+            "required": ["tier"]
+          }
+        },
+        {
           "kind": "review",
           "alias": "judge",
           "on-failed": "continue",
@@ -668,31 +1003,35 @@
         "[\"steps\",\"implement\",\"alias\"]": 12,
         "[\"steps\",\"implement\",\"gates\"]": 13,
         "[\"steps\",\"implement\",\"gates\",0]": 13,
-        "[\"steps\",\"review\"]": 14,
-        "[\"steps\",\"review\",\"kind\"]": 15,
-        "[\"steps\",\"review\",\"alias\"]": 16,
-        "[\"steps\",\"review\",\"on-failed\"]": 17,
-        "[\"steps\",\"review\",\"escalate\"]": 18,
-        "[\"steps\",\"review\",\"escalate\",\"blocked\"]": 18,
-        "[\"steps\",\"review\",\"escalate\",\"needs-decision\"]": 18,
-        "[\"steps\",\"fix\"]": 19,
-        "[\"steps\",\"fix\",\"kind\"]": 20,
-        "[\"steps\",\"fix\",\"escalate\"]": 21,
-        "[\"steps\",\"fix\",\"escalate\",\"failed\"]": 21,
-        "[\"steps\",\"fix\",\"escalate\",\"blocked\"]": 21,
-        "[\"steps\",\"fix\",\"escalate\",\"needs-decision\"]": 21,
-        "[\"steps\",\"fix\",\"alias\"]": 22,
-        "[\"steps\",\"fix\",\"gates\"]": 23,
-        "[\"steps\",\"fix\",\"gates\",0]": 23,
-        "[\"steps\",\"fix\",\"when\"]": 24,
-        "[\"steps\",\"fix\",\"when\",\"output\"]": 24,
-        "[\"steps\",\"fix\",\"when\",\"is\"]": 24,
-        "[\"steps\",\"fix\",\"when\",\"is\",0]": 24,
-        "[\"steps\",\"gate\"]": 25,
-        "[\"steps\",\"gate\",\"kind\"]": 26,
-        "[\"steps\",\"gate\",\"with\"]": 27,
-        "[\"steps\",\"gate\",\"with\",\"gates\"]": 27,
-        "[\"steps\",\"gate\",\"with\",\"gates\",0]": 27
+        "[\"steps\",\"classify\"]": 14,
+        "[\"steps\",\"classify\",\"uses\"]": 15,
+        "[\"steps\",\"classify\",\"with\"]": 16,
+        "[\"steps\",\"classify\",\"with\",\"mode\"]": 16,
+        "[\"steps\",\"review\"]": 17,
+        "[\"steps\",\"review\",\"kind\"]": 18,
+        "[\"steps\",\"review\",\"alias\"]": 19,
+        "[\"steps\",\"review\",\"on-failed\"]": 20,
+        "[\"steps\",\"review\",\"escalate\"]": 21,
+        "[\"steps\",\"review\",\"escalate\",\"blocked\"]": 21,
+        "[\"steps\",\"review\",\"escalate\",\"needs-decision\"]": 21,
+        "[\"steps\",\"fix\"]": 22,
+        "[\"steps\",\"fix\",\"kind\"]": 23,
+        "[\"steps\",\"fix\",\"escalate\"]": 24,
+        "[\"steps\",\"fix\",\"escalate\",\"failed\"]": 24,
+        "[\"steps\",\"fix\",\"escalate\",\"blocked\"]": 24,
+        "[\"steps\",\"fix\",\"escalate\",\"needs-decision\"]": 24,
+        "[\"steps\",\"fix\",\"alias\"]": 25,
+        "[\"steps\",\"fix\",\"gates\"]": 26,
+        "[\"steps\",\"fix\",\"gates\",0]": 26,
+        "[\"steps\",\"fix\",\"when\"]": 27,
+        "[\"steps\",\"fix\",\"when\",\"output\"]": 27,
+        "[\"steps\",\"fix\",\"when\",\"is\"]": 27,
+        "[\"steps\",\"fix\",\"when\",\"is\",0]": 27,
+        "[\"steps\",\"gate\"]": 28,
+        "[\"steps\",\"gate\",\"kind\"]": 29,
+        "[\"steps\",\"gate\",\"with\"]": 30,
+        "[\"steps\",\"gate\",\"with\",\"gates\"]": 30,
+        "[\"steps\",\"gate\",\"with\",\"gates\",0]": 30
       }
     },
     "errors": []
@@ -724,6 +1063,51 @@
             "mode": "autonomous"
           },
           "id": "refine"
+        },
+        {
+          "kind": "classify",
+          "skill": "pair-capability-classify",
+          "escalate": {
+            "failed": "stop",
+            "blocked": "stop"
+          },
+          "args": {
+            "mode": "initial"
+          },
+          "id": "classify/assess",
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "assessed": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "kept": {
+                "type": "boolean"
+              }
+            },
+            "required": ["tier", "assessed", "kept"]
+          }
+        },
+        {
+          "kind": "labels",
+          "with": {
+            "replace": {
+              "risk": ["tier"]
+            }
+          },
+          "id": "classify/publish",
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "type": "string"
+              }
+            },
+            "required": ["tier"]
+          }
         },
         {
           "kind": "plan-tasks",
@@ -758,11 +1142,15 @@
         "[\"steps\",\"refine\",\"state\"]": 16,
         "[\"steps\",\"refine\",\"with\"]": 17,
         "[\"steps\",\"refine\",\"with\",\"mode\"]": 17,
-        "[\"steps\",\"tasks\"]": 18,
-        "[\"steps\",\"tasks\",\"kind\"]": 19,
-        "[\"steps\",\"tasks\",\"escalate\"]": 20,
-        "[\"steps\",\"tasks\",\"escalate\",\"needs-decision\"]": 20,
-        "[\"steps\",\"tasks\",\"alias\"]": 21
+        "[\"steps\",\"classify\"]": 18,
+        "[\"steps\",\"classify\",\"uses\"]": 19,
+        "[\"steps\",\"classify\",\"with\"]": 20,
+        "[\"steps\",\"classify\",\"with\",\"mode\"]": 20,
+        "[\"steps\",\"tasks\"]": 21,
+        "[\"steps\",\"tasks\",\"kind\"]": 22,
+        "[\"steps\",\"tasks\",\"escalate\"]": 23,
+        "[\"steps\",\"tasks\",\"escalate\",\"needs-decision\"]": 23,
+        "[\"steps\",\"tasks\",\"alias\"]": 24
       }
     },
     "errors": []
@@ -786,6 +1174,51 @@
             "needs-decision": "stop"
           },
           "id": "implement"
+        },
+        {
+          "kind": "classify",
+          "skill": "pair-capability-classify",
+          "escalate": {
+            "failed": "stop",
+            "blocked": "stop"
+          },
+          "args": {
+            "mode": "reassess"
+          },
+          "id": "classify/assess",
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "assessed": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "kept": {
+                "type": "boolean"
+              }
+            },
+            "required": ["tier", "assessed", "kept"]
+          }
+        },
+        {
+          "kind": "labels",
+          "with": {
+            "replace": {
+              "risk": ["tier"]
+            }
+          },
+          "id": "classify/publish",
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "type": "string"
+              }
+            },
+            "required": ["tier"]
+          }
         },
         {
           "kind": "review",
@@ -824,20 +1257,24 @@
         "[\"steps\",\"implement\",\"escalate\",\"failed\"]": 11,
         "[\"steps\",\"implement\",\"escalate\",\"blocked\"]": 11,
         "[\"steps\",\"implement\",\"escalate\",\"needs-decision\"]": 11,
-        "[\"steps\",\"review\"]": 12,
-        "[\"steps\",\"review\",\"kind\"]": 13,
-        "[\"steps\",\"review\",\"alias\"]": 14,
-        "[\"steps\",\"review\",\"escalate\"]": 15,
-        "[\"steps\",\"review\",\"escalate\",\"failed\"]": 15,
-        "[\"steps\",\"review\",\"escalate\",\"blocked\"]": 15,
-        "[\"steps\",\"review\",\"escalate\",\"needs-decision\"]": 15,
-        "[\"steps\",\"review\",\"with\"]": 16,
-        "[\"steps\",\"review\",\"with\",\"provider\"]": 16,
-        "[\"steps\",\"gate\"]": 17,
-        "[\"steps\",\"gate\",\"kind\"]": 18,
-        "[\"steps\",\"gate\",\"with\"]": 19,
-        "[\"steps\",\"gate\",\"with\",\"gates\"]": 19,
-        "[\"steps\",\"gate\",\"with\",\"gates\",0]": 19
+        "[\"steps\",\"classify\"]": 12,
+        "[\"steps\",\"classify\",\"uses\"]": 13,
+        "[\"steps\",\"classify\",\"with\"]": 14,
+        "[\"steps\",\"classify\",\"with\",\"mode\"]": 14,
+        "[\"steps\",\"review\"]": 15,
+        "[\"steps\",\"review\",\"kind\"]": 16,
+        "[\"steps\",\"review\",\"alias\"]": 17,
+        "[\"steps\",\"review\",\"escalate\"]": 18,
+        "[\"steps\",\"review\",\"escalate\",\"failed\"]": 18,
+        "[\"steps\",\"review\",\"escalate\",\"blocked\"]": 18,
+        "[\"steps\",\"review\",\"escalate\",\"needs-decision\"]": 18,
+        "[\"steps\",\"review\",\"with\"]": 19,
+        "[\"steps\",\"review\",\"with\",\"provider\"]": 19,
+        "[\"steps\",\"gate\"]": 20,
+        "[\"steps\",\"gate\",\"kind\"]": 21,
+        "[\"steps\",\"gate\",\"with\"]": 22,
+        "[\"steps\",\"gate\",\"with\",\"gates\"]": 22,
+        "[\"steps\",\"gate\",\"with\",\"gates\",0]": 22
       }
     },
     "errors": []
@@ -861,6 +1298,51 @@
             "needs-decision": "stop"
           },
           "id": "implement"
+        },
+        {
+          "kind": "classify",
+          "skill": "pair-capability-classify",
+          "escalate": {
+            "failed": "stop",
+            "blocked": "stop"
+          },
+          "args": {
+            "mode": "reassess"
+          },
+          "id": "classify/assess",
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "assessed": {
+                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+              },
+              "kept": {
+                "type": "boolean"
+              }
+            },
+            "required": ["tier", "assessed", "kept"]
+          }
+        },
+        {
+          "kind": "labels",
+          "with": {
+            "replace": {
+              "risk": ["tier"]
+            }
+          },
+          "id": "classify/publish",
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "type": "string"
+              }
+            },
+            "required": ["tier"]
+          }
         },
         {
           "kind": "review",
@@ -892,15 +1374,19 @@
         "[\"steps\",\"implement\",\"escalate\",\"failed\"]": 11,
         "[\"steps\",\"implement\",\"escalate\",\"blocked\"]": 11,
         "[\"steps\",\"implement\",\"escalate\",\"needs-decision\"]": 11,
-        "[\"steps\",\"review\"]": 12,
-        "[\"steps\",\"review\",\"kind\"]": 13,
-        "[\"steps\",\"review\",\"alias\"]": 14,
-        "[\"steps\",\"review\",\"escalate\"]": 15,
-        "[\"steps\",\"review\",\"escalate\",\"failed\"]": 15,
-        "[\"steps\",\"review\",\"escalate\",\"blocked\"]": 15,
-        "[\"steps\",\"review\",\"escalate\",\"needs-decision\"]": 15,
-        "[\"steps\",\"review\",\"with\"]": 16,
-        "[\"steps\",\"review\",\"with\",\"provider\"]": 16
+        "[\"steps\",\"classify\"]": 12,
+        "[\"steps\",\"classify\",\"uses\"]": 13,
+        "[\"steps\",\"classify\",\"with\"]": 14,
+        "[\"steps\",\"classify\",\"with\",\"mode\"]": 14,
+        "[\"steps\",\"review\"]": 15,
+        "[\"steps\",\"review\",\"kind\"]": 16,
+        "[\"steps\",\"review\",\"alias\"]": 17,
+        "[\"steps\",\"review\",\"escalate\"]": 18,
+        "[\"steps\",\"review\",\"escalate\",\"failed\"]": 18,
+        "[\"steps\",\"review\",\"escalate\",\"blocked\"]": 18,
+        "[\"steps\",\"review\",\"escalate\",\"needs-decision\"]": 18,
+        "[\"steps\",\"review\",\"with\"]": 19,
+        "[\"steps\",\"review\",\"with\",\"provider\"]": 19
       }
     },
     "errors": []

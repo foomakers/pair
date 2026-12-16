@@ -7,8 +7,7 @@ import { skillErrors } from './skills'
 import type { Check } from './types'
 
 export const withErrors: Check = (workflow, step, _deps, path) => {
-  const disallowedClassify =
-    step.kind !== 'review' && step.kind !== 'refine-story' && step.with?.['classify'] !== undefined
+  const disallowedClassify = step.with?.['classify'] !== undefined
   const found = step.kind === 'loop' ? [] : violations(kindOf(step.kind).with, step.with ?? {})
   const errors = found
     .filter(one => !(disallowedClassify && one.path.length === 1 && one.path[0] === 'classify'))
@@ -16,8 +15,8 @@ export const withErrors: Check = (workflow, step, _deps, path) => {
   if (disallowedClassify)
     errors.push(
       errorAt(workflow, [...path, 'with', 'classify'], {
-        problem: "'classify' is only allowed on review and refine-story steps",
-        fix: 'remove it or use a review or refine-story step',
+        problem: `step '${step.id}' sets with.classify; steps no longer classify inside the step`,
+        fix: 'remove it and add a step with uses: classify-risk',
       }),
     )
   return errors

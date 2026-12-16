@@ -16,12 +16,12 @@ description: Classify a story, project the result as risk tags and let tiers sca
    - In your assistant: add `risk` under `## Tag Projection` in `tech/risk-matrix.md`. `/pair-capability-classify` offers to write it the first time it runs.
    - With `/pair-assistant` (optional, Claude Code): "enable risk tags".
 2. **Classify during refinement**
-   - In your assistant: `/pair-process-refine-story`; it calls `/pair-capability-classify` and writes the matrix onto the card.
+   - In a workflow: include the shipped `classify-risk` workflow (`uses: classify-risk`); it runs `/pair-capability-classify` and publishes the `risk:` label. The shipped refinement workflow does this for you.
 3. **Tune the matrix (optional)**
    - In your assistant: add a Criticality Table or Overrides in `risk-matrix.md`.
    - With `/pair-assistant` (optional, Claude Code): shows the diff, then writes.
 4. **Let the tier flow**
-   - `publish-pr` copies the tag to the PR; the gate runs the checks for that tier; the review may raise the tier, never lower it.
+   - `publish-pr` copies the tag to the PR; the gate runs the checks for that tier; a workflow that includes `classify-risk` with `mode: reassess` may raise the tier, never lower it.
 
 ## Verify
 

@@ -11,6 +11,9 @@ steps:
     kind: implement
     alias: build
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  classify:
+    uses: classify-risk
+    with: { mode: reassess }
   review-rounds:
     kind: loop
     until: review

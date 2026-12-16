@@ -2199,7 +2199,8 @@ it.each([
     let notices = 0
     let gates = 0
     const delivery = '.pair/adoption/tech/workflows/delivery.yaml'
-    const definition = deliveryDefinition as string
+    // these host contracts drive alignment and merge, not classification
+    const definition = (deliveryDefinition as string).replace(/ {2}classify:\n(?: {4}.*\n)+/, '')
     write(
       delivery,
       scenario === 'no-route' ? definition.replace(/^ {4}on-resume:.*\n/gm, '') : definition,
@@ -2670,7 +2671,8 @@ describe('delivery alignment host contract (#752)', () => {
   const baseRef = 'refs/heads/main'
 
   const setup = (envelope: Record<string, unknown>, publish = false, finalHead = nextHead) => {
-    const definition = deliveryDefinition as string
+    // these host contracts drive alignment and merge, not classification
+    const definition = (deliveryDefinition as string).replace(/ {2}classify:\n(?: {4}.*\n)+/, '')
     write('.pair/adoption/tech/workflows/delivery.yaml', definition)
     write('.claude/skills/pair-capability-workflow/SKILL.md', '# Host bridge')
     write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')

@@ -5,6 +5,7 @@ import { createMemoryFiles } from '../../src/engine/memory-files'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { validate } from '../../src/validate'
+import { expandedWorkflowSource } from '../../src/expand'
 import { resolve as resolveTestDir } from 'node:path'
 
 const TEST_DIR = resolveTestDir(__dirname, '..')
@@ -13,7 +14,7 @@ it('ships delivery and full with the approved expansion (#700 AC-1, AC-2, AC-6)'
   const dir = resolve(TEST_DIR, '../../knowledge-hub/dataset/.pair/adoption/tech/workflows')
   const source = (name: string) => readFileSync(resolve(dir, `${name}.yaml`), 'utf8')
   const result = validate(source('full'), 'full.yaml', {
-    skillExists: name => name !== 'refinement' && name !== 'delivery',
+    skillExists: name => !['refinement', 'delivery', 'classify-risk'].includes(name),
     gateKeys: ['gate-pr', 'target:pr'],
     launchInputs: ['card'],
     isSafeText: () => true,
@@ -23,8 +24,12 @@ it('ships delivery and full with the approved expansion (#700 AC-1, AC-2, AC-6)'
   expect(result.errors).toEqual([])
   expect(result.workflow?.steps.map(step => step.id)).toEqual([
     'refinement/refine',
+    'refinement/classify/assess',
+    'refinement/classify/publish',
     'refinement/tasks',
     'delivery/implement',
+    'delivery/classify/assess',
+    'delivery/classify/publish',
     'delivery/rounds',
     'delivery/final-review',
     'delivery/checks',
@@ -49,10 +54,14 @@ it.each([
   const { stepFacts } = await import('../../src/cli/workflow-facts')
   const dir = resolve(TEST_DIR, '../../knowledge-hub/dataset/.pair/adoption/tech/workflows')
   const result = validate(readFileSync(resolve(dir, 'delivery.yaml'), 'utf8'), 'delivery.yaml', {
-    skillExists: () => true,
+    skillExists: name => name !== 'classify-risk',
     gateKeys: ['target:pr'],
     launchInputs: ['card'],
     isSafeText: () => true,
+    resolveWorkflow: name => ({
+      file: `${name}.yaml`,
+      text: readFileSync(resolve(dir, `${name}.yaml`), 'utf8'),
+    }),
   })
   expect(result.workflow?.steps.map(step => step.id).slice(-4)).toEqual([
     'checks',
@@ -112,6 +121,25 @@ it.each([
   if (reason === undefined) expect(index).toBe(2)
 })
 
+/** Records the `classify-risk` include the shipped workflows run after implement. */
+async function recordClassify(run: Parameters<typeof next>[0]) {
+  if ((await next(run)).ready[0]?.id !== 'classify/assess') return
+  await record(run, 'classify/assess', {
+    status: 'ok',
+    summary: 'assessed',
+    tier: 'risk:green',
+    assessed: 'risk:green',
+    kept: false,
+  })
+  expect((await next(run)).ready[0]?.id).toBe('classify/publish')
+  await record(run, 'classify/publish', {
+    status: 'ok',
+    summary: 'published',
+    added: [],
+    removed: [],
+  })
+}
+
 it.each(['approved', 'changes-requested'] as const)(
   'reviews the last allowed fix before stopping or gating: %s (#700 AC-9)',
   async verdict => {
@@ -127,7 +155,18 @@ it.each(['approved', 'changes-requested'] as const)(
     const head = 'a'.repeat(40)
     const fixedHead = 'b'.repeat(40)
     const findings = [{ id: 'a', severity: 'Major', title: 'gap', blocking: true, origin: 'new' }]
-    await start(run, { text, file: 'delivery.yaml' }, { card: '700' })
+    const delivery = { text, file: 'delivery.yaml' }
+    const { workflow } = validate(text, delivery.file, {
+      skillExists: name => name !== 'classify-risk',
+      gateKeys: ['target:pr'],
+      launchInputs: ['card'],
+      isSafeText: () => true,
+      resolveWorkflow: name => ({
+        file: `${name}.yaml`,
+        text: readFileSync(resolve(path, '..', `${name}.yaml`), 'utf8'),
+      }),
+    })
+    await start(run, expandedWorkflowSource(workflow!, delivery), { card: '700' })
     expect((await next(run)).ready[0]?.id).toBe('implement')
     await record(run, 'implement', {
       status: 'ok',
@@ -136,6 +175,7 @@ it.each(['approved', 'changes-requested'] as const)(
       pr: 12,
       head,
     })
+    await recordClassify(run)
     for (let round = 0; round < 3; round++) {
       expect((await next(run)).ready[0]?.id).toBe('rounds/review')
       await record(run, 'rounds/review', {
@@ -201,7 +241,7 @@ it('full default configurations match expanded aliases (R763-01, #700 AC-2)', as
   const source = (name: string) =>
     readFileSync(resolve(root, `adoption/tech/workflows/${name}.yaml`), 'utf8')
   const workflow = validate(source('full'), 'full.yaml', {
-    skillExists: name => name !== 'refinement' && name !== 'delivery',
+    skillExists: name => !['refinement', 'delivery', 'classify-risk'].includes(name),
     gateKeys: ['gate-pr', 'target:pr'],
     launchInputs: ['card'],
     isSafeText: () => true,
@@ -279,15 +319,22 @@ const sources = [
 const H = 'a'.repeat(40)
 const H2 = 'b'.repeat(40)
 const validation = {
-  skillExists: () => true,
+  skillExists: (name: string) => name !== 'classify-risk',
   gateKeys: ['target:pr'],
   launchInputs: ['card'],
   isSafeText: () => true,
+  resolveWorkflow: (name: string) => ({
+    file: `${name}.yaml`,
+    text: readFileSync(resolve(root, `adoption/tech/workflows/${name}.yaml`), 'utf8'),
+  }),
 }
 
 describe.each(sources)('delivery alignment: %s (#752)', path => {
   const text = readFileSync(resolve(root, path), 'utf8')
-  const source = { file: 'delivery.yaml', text }
+  const source = expandedWorkflowSource(validate(text, 'delivery.yaml', validation).workflow!, {
+    file: 'delivery.yaml',
+    text,
+  })
   const workflow = () => {
     const result = validate(text, source.file, validation)
     expect(result.errors).toEqual([])
@@ -306,6 +353,7 @@ describe.each(sources)('delivery alignment: %s (#752)', path => {
       branch: 'feature/US-752-x',
       head: H,
     })
+    await recordClassify(run)
     const review = (await next(run)).ready[0]!
     expect(review.kind).toBe('review')
     await record(run, review.id, {

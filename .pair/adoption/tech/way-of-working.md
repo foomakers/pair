@@ -151,7 +151,7 @@ The temporary exclusion manifest is removed (#742 T-6). Retained real-boundary c
 
 ### Workflow classification
 
-Workflow `classify` steps classify cards or PR diffs; review classification never lowers an existing tier. `refine-story` and `review` classify by default and accept `with: { classify: false }`. A risk-label condition without an earlier potential classifier warns without blocking execution; existing labels can still match. See [decision record](../decision-log/2026-11-28-workflow-classification.md).
+Workflow `classify` steps classify cards or PR diffs; review classification never lowers an existing tier. `refine-story` and `review` do not classify; `with.classify` is a validation error. Include the shipped `classify-risk` workflow (`uses: classify-risk`, `with: { mode: initial | reassess }`): `assess` then a `labels` step that replaces the `risk:` prefix; `reassess` never lowers the existing tier. A project file `.pair/adoption/tech/workflows/classify-risk.yaml` replaces it. A risk-label condition without an earlier `classify-risk` include (or other `labels` step replacing `risk`) warns without blocking execution. See [decision record](../decision-log/2026-12-16-workflow-classify-risk-library.md), superseding [2026-11-28](../decision-log/2026-11-28-workflow-classification.md).
 
 ### Custom Gate Registry
 

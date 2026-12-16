@@ -62,7 +62,6 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `findings`: `array of { id: string, severity: string, title: string, blocking: boolean, origin: "new" | "carried" }` — Every finding. The step is `failed` when at least one is blocking.
 - **Rule**: The status is "failed", never "ok", when at least one finding is blocking or the verdict is "changes-requested".
 - **Options** (`with`)
-  - `classify`: `boolean` — Run embedded classification. Default: true.
   - `publication`: `"always" | "first-and-approved" | "never"` — Publish every review, the first and approved reviews, or none. Default: always.
   - `blocking`: `"Critical" | "Major" | "Minor"` — The lowest severity that makes a finding blocking. Default: the review template's blocking floor.
   - `provider`: `string matching ^[a-z][a-z0-9-]*$` — Select a named capability provider map for review.
@@ -198,11 +197,9 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `card`: `string` — The card to prepare.
 - **Outputs**, required when `status` is `ok`
   - `boardStatus`: `string` — The current literal board status read from the card before the host transitions it.
-  - `riskTag`: `string`, optional — The risk label on the card; required when classification is enabled.
   - `openQuestions`: `array of string`
 - **Options** (`with`)
   - `mode`: `"interactive" | "autonomous"`
-  - `classify`: `boolean` — Run embedded classification. Default: true.
 - **Non-ok returns**
   - `needs-decision`: A question requires a product decision.
 

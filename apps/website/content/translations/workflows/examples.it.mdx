@@ -45,7 +45,7 @@ steps:
     interactive: true
     alias: judge
     state: none
-    with: { mode: interactive, classify: false }
+    with: { mode: interactive }
     escalate: { failed: stop, needs-decision: stop }
   classify:
     kind: classify
