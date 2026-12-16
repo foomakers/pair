@@ -128,4 +128,3 @@ A step with a `when` records why it ran or was skipped, in `state.json` under `d
 2. Create `<working_path>/.parking/<archive>.zip` with paths relative to the execution root. Test the ZIP, extract it into a temporary directory and compare each selected tree. Record the archive checksum and its path mapping. The project's default `.pair/working/.parking/` is Git-ignored.
 3. Remove only the verified execution trees. Read the analyzer report again with the same options and compare it with the earlier report. Resume an open fixture to confirm its state is still accessible.
 4. To recover, extract into a temporary directory, validate the archive checksum and move the execution tree back to its original path when that path is free. Preserve the retained telemetry and its lineage directory.
-

@@ -8,8 +8,6 @@ aliases:
   judge: {}
 steps:
   refinement:
-    kind: generic
     uses: refinement
   delivery:
-    kind: generic
     uses: delivery

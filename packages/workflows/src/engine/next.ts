@@ -5,6 +5,7 @@ import {
   decisionFor,
   decisionTree,
   outputFact,
+  skipReason,
   type DecisionNode,
   type WhenDecision,
 } from './decision'
@@ -97,7 +98,11 @@ export async function launchStep(context: StepContext, step: Step): ReturnType<t
       ...seen([...skipped]),
     }
   if (condition !== undefined)
-    return next(run, card, [...skipped, condition.step], { check, approval, inFlight })
+    return next(run, card, condition.entered ? [...skipped] : [...skipped, condition.step], {
+      check,
+      approval,
+      inFlight,
+    })
   const exhausted = await stopExhaustedReturn(run, state, step)
   if (exhausted !== undefined) return { ready: [], run: exhausted, ...seen([...skipped]) }
   const launched = await launchNext(run, { state, check, approval }, workflow, step)
@@ -342,21 +347,84 @@ function withDecision(state: RunStateFile, decision: WhenDecision): RunStateFile
   return { ...state, decisions: { ...state.decisions, [decision.id]: [...kept, decision] } }
 }
 
-/** Persists a decision. A known mismatch skips the step; an unavailable fact leaves it eligible for retry. */
+/** The include whose entry was skipped, when this step belongs to it: its members skip unevaluated. */
+function skippedInclude(
+  state: RunStateFile,
+  workflow: Workflow,
+  loop: string | undefined,
+  { group }: Step,
+) {
+  if (group === undefined) return undefined
+  const key = (id: string) => (loop === undefined ? id : `${loop}/${id}`)
+  if (state.steps[key(group)]?.state !== 'skipped') return undefined
+  const entry = workflow.steps.find(one => one.entry && one.group === group)
+  const last = entry && state.decisions?.[key(entry.id)]?.at(-1)
+  return { group, last }
+}
+
+/** A step waiting for a transition or out of retries keeps its record. */
+const unchecked = (saved: StepRecord | undefined, { retries }: Step) =>
+  awaitingTransition(saved) || exhaustedFault(saved, retries)
+
+/** A loop child that was passed over or entered closes its turn like a finished step. */
+async function closeTurn(
+  run: RunDirectory,
+  state: RunStateFile,
+  [outer, child]: [Step, Step],
+  steps: Record<string, StepRecord>,
+) {
+  const progress: Progress =
+    outer.kind === 'loop'
+      ? await advanceLoop({ state, outer, child, status: 'ok', outputs: {} }, steps, run.evaluateUntil)
+      : { steps, loops: state.loops }
+  await saveCheckedProgress(run, state, progress)
+}
+
+/**
+ * Judges a step's `when` and records the decision. A mismatch skips the step (an include's members
+ * with it); a true condition settles an include's entry step `ok`. An unavailable fact leaves it
+ * eligible for retry.
+ */
 export async function checkWhen(
   run: RunDirectory,
   { state, workflow }: { state: RunStateFile; workflow: Workflow },
   step: Step,
   card: ReadCardFacts | undefined,
-): Promise<{ step: SkippedStep; error?: string; passed?: true; state?: RunStateFile } | undefined> {
+): Promise<
+  | { step: SkippedStep; error?: string; passed?: true; entered?: true; state?: RunStateFile }
+  | undefined
+> {
   const { target, id, saved, round, attempt } = whenSlot(state, step)
-  if (awaitingTransition(saved) || exhaustedFault(saved, target.retries)) return undefined
-  // A decision already stored for this attempt is read back, never recomputed (resume).
-  if (decisionFor(state.decisions, id, round, attempt)?.outcome === 'true') return undefined
-  const judged = await whenVerdict(target.when, state, card, riskTierFor(state, workflow, step))
-  if (judged === undefined) return undefined
-  const { failure, tree } = judged
+  if (unchecked(saved, target)) return undefined
   const checked = { id, kind: target.kind as KindName }
+  const skipped = (from: RunStateFile, reason: string, decision?: WhenDecision) =>
+    closeTurn(run, from, [step, target], {
+      ...from.steps,
+      [id]: {
+        state: 'skipped',
+        ...executionHistory(saved),
+        summary: 'skipped: when did not match',
+        reason,
+      },
+    }).then(() => ({ step: { ...checked, ...(decision && { decision }) } }))
+  const entered = (from: RunStateFile) =>
+    closeTurn(run, from, [step, target], {
+      ...from.steps,
+      [id]: { state: 'ok', ...executionHistory(saved), summary: 'include entered' },
+    }).then(() => ({ step: checked, entered: true as const }))
+  const include = skippedInclude(state, workflow, step.kind === 'loop' ? step.id : undefined, target)
+  if (include !== undefined)
+    return skipped(
+      state,
+      `include ${include.group} did not match${include.last ? ': ' + skipReason(include.last) : ''}`,
+      include.last,
+    )
+  // A decision already stored for this attempt is read back, never recomputed (resume).
+  if (decisionFor(state.decisions, id, round, attempt)?.outcome === 'true' && !target.entry)
+    return undefined
+  const judged = await whenVerdict(target.when, state, card, riskTierFor(state, workflow, step))
+  if (judged === undefined) return target.entry && saved?.state !== 'ok' ? entered(state) : undefined
+  const { failure, tree } = judged
   if (failure?.unavailable) return { step: checked, error: failure.reason }
   const decision: WhenDecision = {
     id,
@@ -366,35 +434,10 @@ export async function checkWhen(
     tree,
   }
   const decided = withDecision(state, decision)
-  if (failure === undefined) {
-    await writeState(run, decided)
-    return { step: checked, state: decided, passed: true }
-  }
-  const entry: StepRecord = {
-    state: 'skipped',
-    ...executionHistory(saved),
-    summary: 'skipped: when did not match',
-    reason: failure.reason,
-  }
-  await skipStep(run, decided, { step, target, id, entry })
-  return { step: { ...checked, decision } }
-}
-
-async function skipStep(
-  run: RunDirectory,
-  state: RunStateFile,
-  { step, target, id, entry }: { step: Step; target: Step; id: string; entry: StepRecord },
-) {
-  const recorded = { ...state.steps, [id]: entry }
-  const progress: Progress =
-    step.kind === 'loop'
-      ? await advanceLoop(
-          { state, outer: step, child: target, status: 'ok', outputs: {} },
-          recorded,
-          run.evaluateUntil,
-        )
-      : { steps: recorded, loops: state.loops }
-  await saveCheckedProgress(run, state, progress)
+  if (failure !== undefined) return skipped(decided, failure.reason, decision)
+  if (target.entry) return entered(decided)
+  await writeState(run, decided)
+  return { step: checked, state: decided, passed: true }
 }
 
 export async function saveCheckedProgress(
