@@ -131,16 +131,6 @@ export function implementationLaunch(host: WorkflowHost, step: StepLaunch): Step
   }
 }
 
-export async function classificationLaunch(
-  host: WorkflowHost,
-  step: StepLaunch,
-): Promise<StepLaunch> {
-  const pr = step.inputs['pr']
-  if (step.kind !== 'classify' || typeof pr !== 'number' || !host.readPrRiskFloor) return step
-  const riskFloor = await host.readPrRiskFloor(pr)
-  return riskFloor === undefined ? step : { ...step, riskFloor }
-}
-
 export async function startStep(host: WorkflowHost, step: StepLaunch): Promise<StepLaunch> {
   if (step.exhaustedFault !== undefined) return step
   const implementing = step.kind === 'implement' && step.pendingSuccess === undefined
@@ -155,7 +145,7 @@ export async function startStep(host: WorkflowHost, step: StepLaunch): Promise<S
       }),
     })
   } else await emitStep(host, starting(step))
-  return classificationLaunch(host, launch)
+  return launch
 }
 
 export async function endStep(

@@ -109,8 +109,8 @@ export function withClassifiedPrRisk(
     reviewTier,
   }: { kind: { name: KindName }; result: StepResult; reviewTier?: string | undefined },
 ): RunStateFile {
-  if (kind.name !== 'classify' && kind.name !== 'review') return state
-  const tier = kind.name === 'review' ? reviewTier : result['tier']
+  if (kind.name !== 'review') return state
+  const tier = reviewTier
   if (outer === undefined || typeof tier !== 'string') return state
   if (!eligibleRiskResult(kind.name, result)) return state
   if (!['green', 'yellow', 'red'].includes(tier)) return state

@@ -6,6 +6,7 @@ import {
   type KindName,
   type PromptPosition,
   type ResolvedAssignment,
+  type Script,
   type Step,
   type Workflow,
 } from '../grammar'
@@ -208,6 +209,10 @@ export interface StepLaunch {
   readonly interactive?: boolean
   readonly context?: ContextMode
   readonly prompt?: { readonly text: string; readonly at: PromptPosition }
+  /** A script the host runs in place of an agent. */
+  readonly script?: Script
+  /** Why the previous attempt's result was rejected, for the retry prompt. */
+  readonly feedback?: string
   readonly handoff?: string
   readonly previousAgent?: StepExecutionIdentity
   readonly interrupted?: true
@@ -220,7 +225,6 @@ export interface StepLaunch {
   readonly contract?: { readonly inputs?: JsonSchema; readonly outputs?: JsonSchema }
   readonly timeoutMinutes?: number
   readonly retries?: number
-  readonly riskFloor?: string
   /** The number of this execution of the step in the run: 1 the first time. */
   readonly attempt: number
   readonly round?: number

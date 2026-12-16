@@ -416,7 +416,7 @@ ${approval}  merge: { kind: merge }
     const condition = (operator: string, label = 'risk:red') =>
       `  guarded: { kind: gate, with: { checks: [head-unchanged] }, when: { ${operator}: [${label}] } }\n`
     const classifier = (kind: string, option = '') =>
-      `  classifier: { kind: ${kind}${option}, escalate: { ${allStops} } }\n`
+      `  classifier: { kind: ${kind}${kind === 'classify' ? ', script: ./c.sh, outputs: { tier: string }' : ''}${option}, escalate: { ${allStops} } }\n`
 
     it.each(['has', 'lacks'])(
       'warns without an earlier classifier for %s, without blocking',
@@ -457,8 +457,13 @@ ${approval}  merge: { kind: merge }
       )
     })
 
+    it('warns after classify: it writes no label (#835 AC-7)', () => {
+      const result = validateRisk(classifier('classify') + condition('has'))
+      expect(result.errors).toEqual([])
+      expect(result.warnings).toContainEqual(expect.objectContaining({ key: 'steps.guarded.when' }))
+    })
+
     it.each([
-      ['classify', ''],
       ['review', ''],
       ['review', ', with: { classify: true }'],
       ['refine-story', ''],
