@@ -864,7 +864,7 @@ selection accepts it. With no mapping, the command lists available workflows. A 
 | Card not found or closed        | Refused before any launch                                                         |
 
 With a workflow name the command takes `--card`, `--engine`, `--config`, `--config-override`,
-`--param`, `--params-file`, `--reconfigure`, `--more-rounds`, `--run-id`, `--restart`, `--dry-run`, `--approve`, `--reject`,
+`--param`, `--params-file`, `--mock-outputs`, `--reconfigure`, `--more-rounds`, `--run-id`, `--restart`, `--dry-run`, `--approve`, `--reject`,
 `--cwd`, `--autonomous`, `--approve-project-trust`, `--telemetry` / `--no-telemetry`, the timeouts
 and the output flags. Use `--config` for a workflow configuration and `--root`, `--filter` or
 `--parallel` for workflow batch selection as described above.
@@ -886,7 +886,8 @@ and the output flags. Use `--config` for a workflow configuration and `--root`, 
 - **`--param <name=value>`** (repeatable) sets a declared workflow param, coerced to its declared type;
   **`--params-file <path>`** reads a JSON or YAML map of values. Precedence: `--param`, then the file,
   then the default. An unknown name, a wrong type or a missing required param is refused before launch.
-  `--dry-run` shows the expanded workflow, identical to the equivalent include.
+  `--dry-run` shows the expanded workflow, identical to the equivalent include, and each dependency edge with its source (`explicit`, `inferred`, `implicit`).
+- **`--mock-outputs <path>`** (with `--dry-run`) reads a JSON map of step ids to mocked results and simulates the routing: each step is reported `run`, `skipped` (with the deciding values) or `unknown`. A mock is checked against the step's outputs; a loop step takes an array, one element per round (at most the loop's maximum). A missing mock or card fact is `unknown` and never activates a path, even under `not`. Nothing is launched.
 - **`--reconfigure`**, with `--config` and/or `--config-override`, replaces the run's frozen
   `configuration.yaml`; steps already `ok` do not run again.
 - **`--engine <id>`** picks the engine's entry of a configuration map. A configuration whose

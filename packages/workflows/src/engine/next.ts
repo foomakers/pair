@@ -225,7 +225,7 @@ function outputValue(ref: string, state: RunStateFile) {
 }
 
 /** The verdict of one output predicate: a missing value (producer skipped or field absent) is unknown. */
-function outputVerdict(node: When, state: RunStateFile): Verdict {
+export function outputVerdict(node: When, state: RunStateFile): Verdict {
   const ref = node.output!
   const { value, present, none } = outputValue(ref, state)
   const operator = operatorOf(node)!
