@@ -91,7 +91,19 @@ function deps(skills: Record<string, FakeSkill>, over: Partial<WorkflowHostDepen
         model: input.model,
         effort: input.effort,
       })
-      const text = (skills[skillOf(input.promptText)] as FakeSkill)()
+      const skill = skillOf(input.promptText)
+      const text = (
+        skill === 'pair-capability-classify'
+          ? () =>
+              fenced({
+                status: 'ok',
+                summary: 'Classified',
+                tier: 'risk:green',
+                assessed: 'risk:green',
+                kept: false,
+              })
+          : (skills[skill] as FakeSkill)
+      )()
       if (text !== undefined)
         input.onEvent?.(
           input.engine.id === 'codex'
@@ -141,11 +153,32 @@ beforeEach(() => {
     'pair-process-implement',
     'pair-process-review',
     'pair-process-fix',
+    'pair-capability-classify',
     'my-skill',
   ])
     write(`.claude/skills/${skill}/SKILL.md`, `# ${skill}\n`)
   write('.pair/adoption/tech/way-of-working.md', REGISTRY)
   write('.pair/adoption/tech/workflows/quick.yaml', QUICK)
+  // a project classify-risk without the host labels step: these runs verify review providers
+  write(
+    '.pair/adoption/tech/workflows/classify-risk.yaml',
+    `version: 1
+name: classify-risk
+params:
+  mode: { type: string, default: initial }
+outputs:
+  from: assess
+steps:
+  assess:
+    kind: classify
+    skill: pair-capability-classify
+    args: { mode: "\${params.mode}" }
+    outputs:
+      tier: [risk:green, risk:yellow, risk:orange, risk:red]
+      assessed: [risk:green, risk:yellow, risk:orange, risk:red]
+      kept: boolean
+`,
+  )
   const keep = (...args: unknown[]) => void lines.push(args.join(' '))
   vi.spyOn(console, 'log').mockImplementation(keep)
   vi.spyOn(console, 'error').mockImplementation(keep)
