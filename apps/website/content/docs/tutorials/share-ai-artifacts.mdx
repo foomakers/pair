@@ -130,7 +130,7 @@ The CLI shallow-clones the repository at the tag, reads the config you pass, and
 
 **Private repos over HTTPS** (CI, no SSH keys): set `PAIR_GIT_TOKEN`.
 
-```yaml
+```yaml non-workflow
 - name: Install AI artifacts
   env:
     PAIR_GIT_TOKEN: ${{ secrets.ARTIFACTS_TOKEN }}

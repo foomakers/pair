@@ -12,6 +12,8 @@
     "coupling-model",
     "quality-gates-configuration",
     "workflow-yaml",
+    "workflow-kinds",
+    "workflow-library",
     "workflow-configuration-yaml",
     "skill-management",
     "kb-structure",

@@ -1,0 +1,420 @@
+---
+title: Workflow step kinds
+description: Inputs, outputs, defaults and options for shipped workflow step kinds.
+---
+
+
+A step of a [workflow file](/docs/reference/workflow-yaml) has a `kind`. The kind says which skill runs by default, what the step receives, which options it accepts under `with`, and what it must return.
+
+Agent steps can select an [installed skill](/docs/reference/workflow-yaml#step-keys) with `skill` and pass it text arguments with `args`. The selected skill returns the result required by the step kind.
+
+The kinds below are the shipped ones. A project adds agent kinds as data files, described in [Project kinds](/docs/reference/workflow-yaml#project-kinds).
+
+## The result every step returns
+
+The agent ends its turn with one JSON object in a fenced `json` block. Whatever the kind, it carries:
+
+- `status`: `"ok" | "failed" | "blocked" | "needs-decision"`
+- `summary`: `string`: One line: what the step did.
+- `reason`: `string`, optional: Why, when the status is not `ok`.
+- `handoff`: `string`, optional: Markdown for the next step, saved as `handoff.md` and truncated after 800 words.
+
+An agent can return `ok` and the statuses listed for its kind below.
+The `returns` contract describes when each non-success outcome applies. The workflow decides what happens next through [`escalate`](/docs/reference/workflow-yaml#step-keys). The engine produces `exhausted` and `skipped`.
+
+Agent processes launched by `pair-cli run` can set top-level `timeout-minutes` (a positive integer that overrides the run timeout) and `retries` (a nonnegative integer, default 0). Host-run kinds reject these keys. The session host warns before dispatch and executes its attempt once.
+
+An invalid final result makes the step `failed` with reason `invalid-result` after retries are exhausted. Other process faults end a step that declares `retries` as `blocked` with reason `fault`. Without `retries`, those faults keep the existing `failed` / `no-result` route.
+
+An input is satisfied by a launch argument (`--card`) or by an output of an earlier step with the same name. Inputs are required unless marked optional. An absent `with` is an empty object. Agent steps may override `skill`, `interactive` and `context`; `args` and `prompt` are optional. Host kinds (`gate`, `approval`, `merge`, `labels`) execute without an agent: skill, agent context, prompt, args, alias, process timeout and retries do not apply. See [step keys](/docs/reference/workflow-yaml#step-keys) for shared routing and overrides.
+
+## implement
+
+- **Default skill**: `pair-process-implement`
+- **Default interactive**: `false`
+- **Default context**: `handoff`
+- **Handoff**: `published-pr`
+- **Inputs**
+  - `card`: `string`: The card to implement.
+- **Outputs**, required when `status` is `ok`
+  - `branch`: `string matching ^[A-Za-z0-9][A-Za-z0-9._/-]*$`: The branch the work is on.
+  - `pr`: `integer`: The number of the pull request.
+  - `head`: `string matching ^[0-9a-f]{40}$`: The pushed head, a 40-hex sha.
+- **Options** (`with`)
+  - None.
+- **Non-ok returns**
+  - `failed`: Implementation or verification fails, including a red quality gate whose fix is outside the card.
+  - `blocked`: A required fact, permission or resource is unavailable.
+  - `needs-decision`: A decision the card does not record blocks every remaining task.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-implement
+steps:
+  example: { kind: implement }
+```
+
+## review
+
+- **Default skill**: `pair-process-review`
+- **Default interactive**: `false`
+- **Default context**: `fresh`
+- **Inputs**
+  - `card`: `string`: The card the pull request delivers.
+  - `pr`: `integer`: The pull request to review.
+  - `head`: `string`: The head to review.
+  - `findings`: `array of any value`, optional: Findings from the previous review.
+- **Outputs**, required when `status` is `ok` or `failed`
+  - `verdict`: `"approved" | "changes-requested"`
+  - `reportPath`: `string`: Local report for this PR and reviewed head.
+  - `reviewedHead`: `string matching ^[0-9a-f]{40}$`: The head the verdict is about, a 40-hex sha.
+  - `findings`: `array of { id: string, severity: string, title: string, blocking: boolean, origin: "new" | "carried" }`: Every finding. The step is `failed` when at least one is blocking.
+- **Rule**: The status is "failed", never "ok", when at least one finding is blocking or the verdict is "changes-requested".
+- **Options** (`with`)
+  - `publication`: `"always" | "first-and-approved" | "never"`: Publish every review, the first and approved reviews, or none. Default: always.
+  - `blocking`: `"Critical" | "Major" | "Minor"`: The lowest severity that makes a finding blocking. Default: the review template's blocking floor.
+  - `provider`: `string matching ^[a-z][a-z0-9-]*$`: Select a named capability provider map for review.
+- **Non-ok returns**
+  - `failed`: A finding is blocking, the verdict is changes-requested, or a required review check fails.
+  - `blocked`: The pull request head moved during review or required review evidence is unavailable.
+  - `needs-decision`: The verdict needs a decision only a person can take.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-review
+steps:
+  example: { kind: review }
+```
+
+## fix
+
+- **Default skill**: `pair-process-fix`
+- **Default interactive**: `false`
+- **Default context**: `handoff`
+- **Inputs**
+  - `card`: `string`: The card the pull request delivers.
+  - `pr`: `integer`: The pull request to fix.
+  - `head`: `string`: The current PR head to fix.
+  - `reviewedHead`: `string`, optional: The head the findings and report are about. Defaults to head.
+  - `reportPath`: `string`, optional: Local review report for the reviewed head.
+  - `findings`: `array of object`: The review findings: `id`, `severity`, `title`, `blocking`.
+- **Outputs**, required when `status` is `ok` or `failed`
+  - `head`: `string matching ^[0-9a-f]{40}$`: The head after the push, or the input head when nothing changed.
+  - `resolutions`: `array of { id: string, status: "resolved" | "not-resolved", reason: string }`: One per finding in scope.
+  - `gateFailures`: `array of { gate: string, reason: string }`, optional: Failed gates reported when continuation is enabled.
+- **Rule**: When a resolution is "not-resolved", choose "failed", "blocked" or "needs-decision" according to the reason.
+- **Options** (`with`)
+  - `severity`: `"Critical" | "Major" | "Minor"`: The lowest severity to fix. Default `Minor`, the review's blocking floor. Ignored when `findings` is given.
+  - `findings`: `array of string`: Finding ids. When present only these are fixed.
+  - `gates`: `array of string`: Keys of the Custom Gate Registry, run in order before the push. Absent or `[]` = none.
+  - `continue-on-gate-failure`: `boolean`: Report failed gates and continue to the normal push. Default: false.
+- **Non-ok returns**
+  - `failed`: A technical finding remains unresolved, a required gate is red or the push fails.
+  - `blocked`: A remaining finding requires a fact, permission or resource that is unavailable.
+  - `needs-decision`: A remaining finding needs a human decision, such as when it contradicts an acceptance criterion of the card.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-fix
+steps:
+  example: { kind: fix }
+```
+
+## generic
+
+- **Default skill**: none: `skill` is required
+- **Default interactive**: `false`
+- **Default context**: `handoff`
+- **Inputs**
+  - Whatever the launch and the earlier steps produced.
+- **Outputs**
+  - `result`: `string`, optional
+- **Options** (`with`)
+  - A free object, passed to the skill as written.
+- **Non-ok returns**
+  - `failed`: The named skill reports unsuccessful work.
+  - `blocked`: The named skill lacks a fact, permission or resource it needs.
+  - `needs-decision`: The named skill needs a human to make a choice.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-generic
+steps:
+  example: { kind: generic, skill: pair-capability-verify-quality }
+```
+
+## gate
+
+- **Default skill**: none: the host runs it, no agent
+- **Default interactive**: `false`
+- **Inputs**
+  - `card`: `string`: The card.
+  - `pr`: `integer`, optional: The pull request, for the checks that read it.
+  - `head`: `string`, optional: The head the earlier steps produced.
+  - `reviewedHead`: `string`, optional: The head verified by the review step.
+- **Outputs**
+  - `result`: `"update-required" | "current"`, optional: Whether repository policy requires updating the base.
+  - `gatedHead`: `string matching ^[0-9a-f]{40}$`, optional: Head verified by a passing head-unchanged check, when present.
+- **Options** (`with`)
+  - `gates`: `array of string`: Entries run in the card worktree, in order: a key of the Custom Gate Registry, `target:<name>` (the registry rows of that target) or `command:<shell line>`.
+  - `checks`: `array of "ci-green" | "head-unchanged" | "review-approved" | "prerequisites-done" | "base-current"`: Ready-made checks: ci-green, head-unchanged, review-approved, prerequisites-done, base-current.
+  - `timeout-minutes`: `integer`: How long `ci-green` waits. Default 30.
+- **Non-ok returns**
+  - None declared; the host determines execution failures.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-gate
+steps:
+  example: { kind: gate, with: { gates: [target:pr] } }
+```
+
+## approval
+
+- **Default skill**: none: the host runs it, no agent
+- **Default interactive**: `false`
+- **Inputs**
+  - `card`: `string`: The card.
+  - `reviewedHead`: `string`, optional: The head verified by a preceding review.
+  - `gatedHead`: `string`, optional: The head verified by a preceding gate.
+  - `pr`: `integer`, optional: The pull request, whose native reviews count.
+- **Outputs**
+  - `approvedBy`: `string`, optional: The login that approved.
+  - `approvedHead`: `string matching ^[0-9a-f]{40}$`, optional: The head that was approved.
+  - `approvedPr`: `integer`, optional: The PR that was approved.
+- **Options** (`with`)
+  - `question`: `string`: What is asked of the approver.
+- **Non-ok returns**
+  - `failed`: An authorized login rejects the request.
+  - `needs-decision`: An authorized login has yet to approve or reject.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-approval
+steps:
+  example: { kind: approval }
+```
+
+## merge
+
+- **Default skill**: none: the host runs it, no agent
+- **Default interactive**: `false`
+- **Inputs**
+  - `card`: `string`: The card, closed after the merge.
+  - `pr`: `integer`: The pull request to merge.
+  - `head`: `string`: The head the PR must still have.
+  - `reviewedHead`: `string`, optional: The head verified by the review step.
+  - `gatedHead`: `string`, optional: The head that passed the gate.
+  - `approvedHead`: `string`, optional: The head authorized by the approval step.
+  - `approvedPr`: `integer`, optional: The PR authorized by the approval step.
+  - `approvedBy`: `string`, optional: The authorized approver.
+- **Outputs**, required when `status` is `ok`
+  - `merged`: `boolean`: Whether the PR is merged.
+  - `mergeCommit`: `string`: The merge commit sha.
+- **Options** (`with`)
+  - `method`: `"squash" | "merge" | "rebase"`: Merge method. Default `squash`.
+- **Non-ok returns**
+  - None declared; the host determines execution failures.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-merge
+steps:
+  example: { kind: merge }
+```
+
+## labels
+
+- **Default skill**: none: the host runs it, no agent
+- **Default interactive**: `false`
+- **Inputs**
+  - `card`: `string`: The workflow card.
+  - `pr`: `integer`, optional: The PR whose labels change when target is pr.
+- **Outputs**, required when `status` is `ok`
+  - `added`: `array of string`: The labels the step added.
+  - `removed`: `array of string`: The labels the step removed.
+- **Options** (`with`)
+  - `target`: `string`: Label destination: card (default), pr, or a declared input holding either.
+  - `add`: `array of string`: Labels to add.
+  - `remove`: `array of string`: Labels to remove.
+  - `replace`: `object`: Prefix to labels: every label starting `<prefix>:` is removed, the listed ones (each starting with it) are added.
+- **Non-ok returns**
+  - None declared; the host determines execution failures.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-labels
+steps:
+  example: { kind: labels, with: { add: [example] } }
+```
+
+## refine-story
+
+- **Default skill**: `pair-process-refine-story`
+- **Default interactive**: `false`
+- **Default context**: `handoff`
+- **Inputs**
+  - `card`: `string`: The card to prepare.
+- **Outputs**, required when `status` is `ok`
+  - `boardStatus`: `string`: The current literal board status read from the card before the host transitions it.
+  - `openQuestions`: `array of string`
+- **Options** (`with`)
+  - `mode`: `"interactive" | "autonomous"`, optional; no kind default
+- **Non-ok returns**
+  - `needs-decision`: A question requires a product decision.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-refine-story
+steps:
+  example: { kind: refine-story }
+```
+
+## plan-tasks
+
+- **Default skill**: `pair-process-plan-tasks`
+- **Default interactive**: `false`
+- **Default context**: `handoff`
+- **Inputs**
+  - `card`: `string`: The card to prepare.
+- **Outputs**, required when `status` is `ok`
+  - `boardStatus`: `string`: The current literal board status read from the card before the host transitions it.
+  - `tasks`: `integer` (minimum 1)
+- **Options** (`with`)
+  - None.
+- **Non-ok returns**
+  - `needs-decision`: The task breakdown needs a product decision.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-plan-tasks
+steps:
+  example: { kind: plan-tasks }
+```
+
+## classify
+
+A classifier must declare `outputs` and exactly one source: `skill`, `prompt`, or `script`. A script is run by the host rather than an agent.
+
+- **Default skill**: none; provide `skill`, `prompt` or `script`
+- **Default interactive**: `false`
+- **Default context**: `handoff`
+- **Inputs**
+  - `card`: `string`: The card to classify.
+  - `pr`: `integer`, optional: The pull request to classify.
+  - `head`: `string`, optional: The pull request head to classify.
+- **Outputs**
+  - The fields the step declares under `outputs`, stored under the step id.
+- **Options** (`with`)
+  - None.
+- **Non-ok returns**
+  - `failed`: The classifier reports unsuccessful work.
+  - `blocked`: A required fact, permission or resource is unavailable.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-classify
+steps:
+  example:
+    kind: classify
+    prompt: Classify this card as low or high.
+    outputs: { level: [low, high] }
+```
+
+## brainstorm
+
+- **Default skill**: `pair-process-brainstorm`
+- **Default interactive**: `true`
+- **Default context**: `handoff`
+- **Inputs**
+  - `card`: `string`: The root card for discovery.
+- **Outputs**, required when `status` is `ok`
+  - `cards`: `array of string`
+- **Options** (`with`)
+  - None.
+- **Non-ok returns**
+  - `failed`: Brainstorming fails.
+  - `blocked`: A required fact, permission or resource is unavailable.
+  - `needs-decision`: A product decision is needed.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-brainstorm
+steps:
+  example: { kind: brainstorm }
+```
+
+## loop
+
+A loop is a control structure with no skill, `with`, agent context or independent input schema. Children receive normal inputs and produce their own outputs. The loop exposes `status` and retains the last `until` child's outputs on exhaustion.
+
+- **Parameters**: `steps` is a non-empty ordered child map; `until` names a child; `max` is a positive round limit. For short-form `until`, supply `on-max: escalate | fail` or `escalate.exhausted`. Object-form `until` requires `on-max`, even when `escalate.exhausted` is set. Run configuration may override `max`.
+- **Object form**: `until: { step, condition, max, on-max }` supports ordered `when` output comparisons or `prompt` clauses with `complete` or `escalate` actions. The first match wins.
+- **Routing**: in the short form, the `until` child's `ok` ends the loop; its failed result can feed later children. Other failures spend the round; blocked or decision outcomes park unless continued. Exhaustion produces `exhausted`; `--more-rounds` extends a parked loop.
+- **Not applicable**: nested loops and `each` inside a loop are invalid; `when` cannot be used on the loop or its `until` child. Set agent overrides on children.
+
+```yaml
+version: 1
+name: example-loop
+steps:
+  rounds:
+    kind: loop
+    until: review
+    max: 3
+    escalate: { exhausted: stop }
+    steps:
+      review: { kind: review }
+      fix: { kind: fix }
+```
+
+See [loop grammar](/docs/reference/workflow-yaml) for conditions and escalation.
+
+## Syntax example
+
+This file shows one declaration for each shipped kind. It is a syntax reference, not a delivery workflow: it has no safe review or gate sequence for merging. Use the [shipped delivery workflow](/docs/process-lifecycle/delivery-workflow) for real work.
+
+```yaml
+version: 1
+name: kinds-demo
+aliases: { build: {}, judge: {} }
+steps:
+  implementation: { kind: implement }
+  review: { kind: review }
+  fix: { kind: fix }
+  generic: { kind: generic, skill: pair-capability-verify-quality }
+  gate: { kind: gate, with: { gates: [target:pr] } }
+  approval: { kind: approval }
+  merge: { kind: merge }
+  labels: { kind: labels, with: { add: [example] } }
+  refine: { kind: refine-story }
+  tasks: { kind: plan-tasks }
+  classify:
+    kind: classify
+    prompt: Classify this card as low or high.
+    outputs: { level: [low, high] }
+  brainstorm: { kind: brainstorm }
+```

@@ -45,7 +45,7 @@ description: Override guidelines, set quality gates and record decisions in adop
    - For one review: `/pair-process-review $pr=123 $coupling-provider=specialists:coupling`; this wins over the file.
    - As a named map for workflows: `.pair/adoption/tech/capability-providers/team-review.yaml` (overrides the shipped map of that name), selected by a `review` step with `with: { provider: team-review }` (the shipped `review-with-providers` and `review-and-gate-with-providers` do):
 
-     ```yaml
+     ```yaml non-workflow
      version: 1
      bindings:
        review.assess-coupling: { entryPoint: local-coupling-adapter }
@@ -63,7 +63,7 @@ description: Override guidelines, set quality gates and record decisions in adop
 
 For a specialist with a different interface, save a map under `.pair/adoption/tech/capability-providers/` and select it with `with: { provider: mapped-coupling }`.
 
-```yaml
+```yaml non-workflow
 version: 1
 bindings:
   review.assess-coupling:

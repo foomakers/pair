@@ -1,0 +1,169 @@
+---
+title: Shipped workflow library
+description: Reusable workflows shipped with Pair, their parameters and selected outputs.
+---
+
+Include a shipped workflow with `uses`; its steps expand under the include ID. Pair looks for a project override under `.pair/adoption/tech/workflows/<name>.yaml` before using the shipped definition. A skipped include produces no outputs. Unless a workflow declares `outputs.from`, its last step supplies the include's outputs. The selected step's [kind contract](/docs/reference/workflow-kinds) describes its fields.
+
+Each entry below is a workflow composition, not a step kind. Pass a card at launch; the included steps receive their required card, PR and head context as applicable. Only `classify-risk` declares a parameter; the others do not accept include parameters. The `with` of an include binds declared parameters, not options for an internal step. Conditions, dependencies and other step fields apply as described in the [grammar](/docs/reference/workflow-yaml).
+
+| Name | Purpose | Parameters | Selected output |
+| --- | --- | --- | --- |
+| `classify-risk` | Assess and publish a risk label; reassessment never lowers risk. | `mode`: string, `initial` by default; `reassess` for a PR. | `assess`: `tier`, `assessed`, `kept`, `labelTarget`. |
+| `delivery` | Implement, review and fix, check, approve and merge a card. | None. | Last step: `merge`. |
+| `discovery` | Brainstorm a root card and refine its Draft stories. | None. | Last step: `refine` include. |
+| `fix-tdd` | Prepare and validate failing regressions, fix findings, and check the seal. | None. | `fix`: `head`, `resolutions`, optional `gateFailures`. |
+| `full` | Refine a card, then deliver it. | None. | Last step: `delivery` include. |
+| `quick` | Implement, classify, review, fix findings and run the PR gate. | None. | Last step: `gate`. |
+| `refinement` | Refine a story, classify it and plan tasks. | None. | Last step: `tasks` (`boardStatus`, `tasks`). |
+| `review-and-gate-with-providers` | Implement, review with the team provider map and run the PR gate. | None. | Last step: `gate`. |
+| `review-with-providers` | Implement and review with the team provider map. | None. | Last step: `review` (`verdict`, `reportPath`, `reviewedHead`, `findings`). |
+| `supervisor` | Diagnose an interrupted workflow and direct the host. | None. | Last step: `diagnose`. |
+
+### Composition details
+
+The inputs below are supplied at launch or by earlier steps by name; they are not include parameters. Each composition uses the common override path above. To alter its internal options, copy its YAML there; `with` on the include cannot change them. Fields not mentioned in an entry are not declared by that composition; kind defaults still apply. The selected output is available only if its step runs successfully under its kind contract.
+
+- **`classify-risk`**: Input: card; reassessment also uses PR context. `mode` defaults to `initial`; `reassess` assesses the PR diff and retains the higher existing tier. `assess` returns `tier`, `assessed`, `kept` and `labelTarget`; `publish` replaces the risk label on that target. The output comes from `assess`, not `publish`. No aliases or selection filter are declared.
+- **`delivery`**: Input: card (standalone selection filters `Ready`); implementation supplies PR and head. Build and judge aliases have no declared options. Up to three review rounds reassess risk, review and fix. Exhaustion stops the loop; final reassessment and review are declared conditional on an exhausted status. The PR gate checks `ci-green`, `head-unchanged`, and `base-current`; alignment can return to review up to three times. Approval precedes merge. Output: `merge` kind result. No include parameters.
+- **`discovery`**: Input: root card. Brainstorm produces `cards`; `refinement` runs for each. Output: the final `refine` include result. No parameters, aliases or selection filter are declared.
+- **`fix-tdd`**: Input: card, PR, head and review findings/report context from the caller. Prepare failing tests, validate them at base, fix with `target:increment`, then run `seal-check`. Build defaults to medium effort. Output is selected from `fix`: `head`, `resolutions`, and optional `gateFailures`, not the seal result. It is an optional fix-step include, not a default selected by `quick`. No include parameters or selection filter.
+- **`full`**: Input: card (standalone selection filters `Draft`). Runs `refinement` then `delivery`; their outputs provide subsequent context. Output: `delivery` include result, ultimately `merge`. No aliases or include parameters are declared.
+- **`quick`**: Input: card; implementation supplies PR and head. Build defaults to medium and judge to high effort. Implementation and conditional fix use `target:increment`; risk is reassessed, review failure continues, and fix runs only for `changes-requested`. The final gate runs `target:pr`; its result is the output. No include parameters or selection filter.
+- **`refinement`**: Input: card (standalone selection filters `Draft`, ordered by priority then number). Refine runs in autonomous mode with `state: none`, then initial risk classification and task planning run. Output: `tasks` step (`boardStatus`, `tasks`). Build and judge aliases have no declared options. No include parameters.
+- **`review-and-gate-with-providers`**: Input: card; implementation supplies PR and head. Risk is reassessed, review uses provider map `team-review`, then the gate runs `target:pr`. Output: gate result. Build and judge aliases have no declared options; configure the provider map separately. No include parameters or selection filter.
+- **`review-with-providers`**: Input: card; implementation supplies PR and head. Risk is reassessed and review uses provider map `team-review`. Output: review's `verdict`, `reportPath`, `reviewedHead`, and `findings`. Build and judge aliases have no declared options; configure the provider map separately. No include parameters, selection filter or gate.
+- **`supervisor`**: Input: host event and history. The `diagnose` generic step uses `pair-capability-supervise` to direct the host within the prompt's guardrails. Output: generic step result, with optional `result`. No include parameters, aliases or selection filter; card, PR and head are not required launch inputs for diagnosis.
+
+### Include examples
+
+Each example uses the launch card and expands the named definition. Inputs and outputs of the expanded steps are described in the [kind contracts](/docs/reference/workflow-kinds); dependencies provide later steps with earlier outputs. `fix-tdd` expects review findings, PR and head context from its caller. Provider examples require the `team-review` provider configuration. `supervisor` expects the host event and history.
+
+An include accepts only declared parameters under `with`: `mode` for `classify-risk`; `with` parameters are inapplicable to the other entries. To change internal steps, provide a project workflow override; include parameters do not override internal kind options. Common include fields and their constraints are in the [grammar](/docs/reference/workflow-yaml#step-keys).
+
+**classify-risk**
+
+```yaml
+version: 1
+name: example-classify-risk
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: classify-risk
+    with: { mode: initial }
+```
+
+**delivery**
+
+```yaml
+version: 1
+name: example-delivery
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: delivery
+```
+
+**discovery**
+
+```yaml
+version: 1
+name: example-discovery
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: discovery
+```
+
+**fix-tdd**
+
+```yaml
+version: 1
+name: example-fix-tdd
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: fix-tdd
+```
+
+**full**
+
+```yaml
+version: 1
+name: example-full
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: full
+```
+
+**quick**
+
+```yaml
+version: 1
+name: example-quick
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: quick
+```
+
+**refinement**
+
+```yaml
+version: 1
+name: example-refinement
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: refinement
+```
+
+**review-and-gate-with-providers**
+
+```yaml
+version: 1
+name: example-review-and-gate-with-providers
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: review-and-gate-with-providers
+```
+
+**review-with-providers**
+
+```yaml
+version: 1
+name: example-review-with-providers
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: review-with-providers
+```
+
+**supervisor**
+
+```yaml
+version: 1
+name: example-supervisor
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: supervisor
+```
+
+Use any name from the table in a step by replacing `classify-risk` below with the selected name and removing `with` unless that entry declares parameters. The `risk-check` example is complete:
+
+```yaml
+version: 1
+name: risk-check
+aliases: { build: {}, judge: {} }
+steps:
+  risk:
+    uses: classify-risk
+    with: { mode: initial }
+```
+
+Save this as `risk-check.yaml` under `.pair/adoption/tech/workflows/`. Preview expansion and dependencies with `pair-cli run risk-check --card 123 --dry-run`; omit `--dry-run` only when ready to run it. `risk/assess` and `risk/publish` are the expanded steps. Set `mode: reassess` to classify a PR diff; an assessed tier below the existing label is kept as the existing tier.
+
+The [shipped definitions](https://github.com/foomakers/pair/tree/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows) show each workflow's exact steps, defaults and escalation rules. They may be copied into the project override directory for customization.

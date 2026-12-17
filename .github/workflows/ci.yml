@@ -186,7 +186,7 @@ jobs:
           pnpm --filter @pair/brand exec playwright install --with-deps chromium
           pnpm --filter @pair/website exec playwright install --with-deps chromium
       - name: Run tests
-        run: pnpm test
+        run: pnpm turbo test --concurrency=1
       - name: Run pair-cli integration and e2e lanes
         run: pnpm --filter @pair/pair-cli test:integration && pnpm --filter @pair/pair-cli test:e2e
       - name: Run standalone regression replays

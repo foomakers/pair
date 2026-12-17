@@ -44,7 +44,7 @@ The parser uses YAML 1.2. It rejects duplicate keys, anchors, YAML aliases, tags
 | Field | Type and behavior |
 | --- | --- |
 | `select.filter.has` | List of tracker labels. At least one must be present. |
-| `select.filter.lacks` | List of tracker labels. At least one must be absent. |
+| `select.filter.lacks` | List of tracker labels. None may be present on the card. |
 | `select.filter.status` | List of adopted macrostates `Draft`, `Ready`, `In Progress`, `Review`, `Done`. A card must match one. |
 | `select.filter.assignee` | One tracker login. |
 | `select.order` | Ordered list drawn from `priority`, `number`, `created`, `status`. Defaults to `[priority, number]`. |
@@ -58,8 +58,9 @@ A configuration can replace the workflow's selection filter and order independen
 
 | Key | Type and allowed values | Default or effect |
 | --- | --- | --- |
-| `kind` | Required. Shipped kind, `loop` or project kind. | Defines inputs, outputs, defaults and accepted `with` keys. |
+| `kind` | Shipped kind, `loop` or project kind; exactly one of `kind` and `uses`. | Defines inputs, outputs, defaults and accepted `with` keys. |
 | `skill` | String. Exact skill name, optionally engine-qualified. | Uses the kind's default. Required for `generic` without `uses`. |
+| `script` | Path, or `{file, args, timeout}` with timeout in seconds (default 600). | A `classify` step selects exactly one of `script`, `prompt` or `skill` and declares `outputs`. The script reads JSON `{context, inputs}` on stdin and writes one JSON output object to stdout; logs go to stderr. Nonzero exit, timeout or invalid output fails the step. |
 | `args` | Map of argument names to string values. Names start with a letter and may include digits, underscores or hyphens. | Passes text arguments to the skill. |
 | `with` | Object. | Validated against the step kind. See [kind options](#kind-options). |
 | `interactive` | Boolean. | Uses the kind's default. An interactive step runs in a coding-agent session. The terminal parks there. |
@@ -69,7 +70,7 @@ A configuration can replace the workflow's selection filter and order independen
 | `alias` | Declared workflow alias. | Routes an agent step to different execution settings. |
 | `needs` | List of unique earlier step IDs. | Omit for the previous step, use `[]` for no dependency. Read-only review and approval steps can overlap under the worktree rules. |
 | `when` | Condition object. | Evaluates [card facts or an earlier output](#selection-and-conditions). Omit to run unconditionally. |
-| `uses` | Workflow name. | Expands the included workflow with prefixed IDs; `with` binds its `params`. Includes can nest up to three levels. A typed caller checks the selected output step against its kind. |
+| `uses` | Workflow name. | Expands the included workflow with prefixed IDs; `with` binds its `params`. Includes can nest up to three levels. |
 | `each` | `cards`. | Fans out a top-level step or include over Draft stories returned by an earlier step. Each child card gets its own run. |
 | `gates` | List of registry keys, `target:<name>` or project-owned `command:<shell line>` entries. | After a successful executable step, runs validations. On a `gate` step, supplies commands ahead of `with.gates`. |
 | `timeout-minutes` | Integer 1–35791. | Per agent process attempt in the CLI. Overrides the run cap. |
@@ -87,7 +88,7 @@ A configuration can replace the workflow's selection filter and order independen
 
 A step declares the data it exchanges with `inputs` and `outputs`. The standard context stays available without declaration.
 
-```yaml
+```yaml partial
 steps:
   scan:
     kind: generic
@@ -120,7 +121,6 @@ All listed options are optional. Severity values are `Critical`, `Major` and `Mi
 | --- | --- | --- |
 | `implement`, `plan-tasks`, `classify`, `brainstorm` | None | No kind-specific options. |
 | `generic` | Skill-defined keys | An open mapping passed through to the named skill. |
-| `review` | `classify` | Boolean, default `true`. Runs embedded classification. |
 | `review` | `publication` | `always` (default), `first-and-approved` or `never`. Controls which reviews are published. |
 | `review` | `blocking` | Severity. Lowest blocking finding severity. Defaults to the review template's floor. |
 | `review` | `provider` | Named capability provider map, using the step ID format. |
@@ -133,10 +133,27 @@ All listed options are optional. Severity values are `Critical`, `Major` and `Mi
 | `gate` | `timeout-minutes` | Positive integer, default `30`. CI wait for `ci-green`. |
 | `approval` | `question` | String, default `Approve this workflow to continue?`. |
 | `merge` | `method` | `squash` (default), `merge` or `rebase`. |
+| `labels` | `target` | `card` (default), `pr` or a declared input containing either. |
+| `labels` | `add`, `remove` | Lists of label strings to add or remove. |
+| `labels` | `replace` | Map of label prefixes to replacement labels; each label must start with the prefix and a colon. |
 | `refine-story` | `mode` | `interactive` (default) or `autonomous`. |
-| `refine-story` | `classify` | Boolean, default `true`. Runs embedded classification. |
 
-`gate`, `approval` and `merge` run on the host. For typed input and output contracts, see the [step kind catalog](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-kinds.md).
+`gate`, `approval`, `merge` and `labels` run on the host. A `classify` step with `script` also runs on the host. For typed input and output contracts, see the [step kind catalog](/docs/reference/workflow-kinds).
+
+See the [shipped workflow library](/docs/reference/workflow-library) for all reusable compositions.
+
+## Reusable risk classification
+
+`refine-story` and `review` do not classify risk; `with.classify` is rejected. Include the shipped `classify-risk` workflow to assess and publish a risk label:
+
+```yaml partial
+steps:
+  classify:
+    uses: classify-risk
+    with: { mode: initial }
+```
+
+`mode` defaults to `initial`, which sets the assessed tier. Use `reassess` for a PR diff; it keeps the higher of the existing and assessed tiers, never lowering risk. The include exposes `tier`, `assessed`, `kept` and `labelTarget` from its `assess` step; its `publish` step writes the label. An override at `.pair/adoption/tech/workflows/classify-risk.yaml` replaces the shipped library entry.
 
 ## Project kinds
 
