@@ -1,0 +1,37 @@
+---
+title: Shipped workflow library
+description: Reusable workflows shipped with Pair, their parameters and selected outputs.
+---
+
+Include a shipped workflow with `uses`; its steps expand under the include ID. Pair looks for a project override under `.pair/adoption/tech/workflows/<name>.yaml` before using the shipped definition. A skipped include produces no outputs. Unless a workflow declares `outputs.from`, its last step supplies the include's outputs. The selected step's [kind contract](/docs/reference/workflow-kinds) describes its fields.
+
+Each entry below is a workflow composition, not a step kind. Pass a card at launch; the included steps receive their required card, PR and head context as applicable. Only `classify-risk` declares a parameter; the others do not accept include parameters. The `with` of an include binds declared parameters, not options for an internal step. Conditions, dependencies and other step fields apply as described in the [grammar](/docs/reference/workflow-yaml).
+
+| Name | Purpose | Parameters | Selected output |
+| --- | --- | --- | --- |
+| `classify-risk` | Assess and publish a risk label; reassessment never lowers risk. | `mode`: string, `initial` by default; `reassess` for a PR. | `assess`: `tier`, `assessed`, `kept`, `labelTarget`. |
+| `delivery` | Implement, review and fix, check, approve and merge a card. | None. | Last step: `merge`. |
+| `discovery` | Brainstorm a root card and refine its Draft stories. | None. | Last step: `refine` include. |
+| `fix-tdd` | Prepare and validate failing regressions, fix findings, and check the seal. | None. | `fix`: `head`, `resolutions`, optional `gateFailures`. |
+| `full` | Refine a card, then deliver it. | None. | Last step: `delivery` include. |
+| `quick` | Implement, classify, review, fix findings and run the PR gate. | None. | Last step: `gate`. |
+| `refinement` | Refine a story, classify it and plan tasks. | None. | Last step: `tasks` (`boardStatus`, `tasks`). |
+| `review-and-gate-with-providers` | Implement, review with the team provider map and run the PR gate. | None. | Last step: `gate`. |
+| `review-with-providers` | Implement and review with the team provider map. | None. | Last step: `review` (`verdict`, `reportPath`, `reviewedHead`, `findings`). |
+| `supervisor` | Diagnose an interrupted workflow and direct the host. | None. | Last step: `diagnose`. |
+
+Use any name from the table in a step by replacing `classify-risk` below with the selected name and removing `with` unless that entry declares parameters. The `risk-check` example is complete:
+
+```yaml
+version: 1
+name: risk-check
+aliases: { build: {}, judge: {} }
+steps:
+  risk:
+    uses: classify-risk
+    with: { mode: initial }
+```
+
+Save this as `risk-check.yaml` under `.pair/adoption/tech/workflows/`. Preview expansion and dependencies with `pair-cli run risk-check --card 123 --dry-run`; omit `--dry-run` only when ready to run it. `risk/assess` and `risk/publish` are the expanded steps. Set `mode: reassess` to classify a PR diff; an assessed tier below the existing label is kept as the existing tier.
+
+The [shipped definitions](https://github.com/foomakers/pair/tree/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows) show each workflow's exact steps, defaults and escalation rules. They may be copied into the project override directory for customization.

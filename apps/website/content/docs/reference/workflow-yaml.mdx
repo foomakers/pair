@@ -60,6 +60,7 @@ A configuration can replace the workflow's selection filter and order independen
 | --- | --- | --- |
 | `kind` | Shipped kind, `loop` or project kind; exactly one of `kind` and `uses`. | Defines inputs, outputs, defaults and accepted `with` keys. |
 | `skill` | String. Exact skill name, optionally engine-qualified. | Uses the kind's default. Required for `generic` without `uses`. |
+| `script` | Path, or `{file, args, timeout}` with timeout in seconds (default 600). | A `classify` step selects exactly one of `script`, `prompt` or `skill` and declares `outputs`. The script reads JSON `{context, inputs}` on stdin and writes one JSON output object to stdout; logs go to stderr. Nonzero exit, timeout or invalid output fails the step. |
 | `args` | Map of argument names to string values. Names start with a letter and may include digits, underscores or hyphens. | Passes text arguments to the skill. |
 | `with` | Object. | Validated against the step kind. See [kind options](#kind-options). |
 | `interactive` | Boolean. | Uses the kind's default. An interactive step runs in a coding-agent session. The terminal parks there. |
@@ -132,9 +133,14 @@ All listed options are optional. Severity values are `Critical`, `Major` and `Mi
 | `gate` | `timeout-minutes` | Positive integer, default `30`. CI wait for `ci-green`. |
 | `approval` | `question` | String, default `Approve this workflow to continue?`. |
 | `merge` | `method` | `squash` (default), `merge` or `rebase`. |
+| `labels` | `target` | `card` (default), `pr` or a declared input containing either. |
+| `labels` | `add`, `remove` | Lists of label strings to add or remove. |
+| `labels` | `replace` | Map of label prefixes to replacement labels; each label must start with the prefix and a colon. |
 | `refine-story` | `mode` | `interactive` (default) or `autonomous`. |
 
-`gate`, `approval` and `merge` run on the host. For typed input and output contracts, see the [step kind catalog](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-kinds.md).
+`gate`, `approval`, `merge` and `labels` run on the host. A `classify` step with `script` also runs on the host. For typed input and output contracts, see the [step kind catalog](/docs/reference/workflow-kinds).
+
+See the [shipped workflow library](/docs/reference/workflow-library) for all reusable compositions.
 
 ## Reusable risk classification
 

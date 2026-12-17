@@ -182,7 +182,7 @@ steps:
 
 | Key | Type and values | Default | Applies to | Example |
 | --- | --- | --- | --- | --- |
-| `kind` | String. `implement`, `review`, `fix`, `generic`, `gate`, `approval`, `merge`, `refine-story`, `plan-tasks` or `loop`. | Required. | Every step. The kind determines its inputs, `with` keys and result contract. | `kind: implement` |
+| `kind` | Shipped kind, project kind or `loop`. | Exactly one of `kind` and `uses`. | The kind determines its inputs, `with` keys and result contract. | `kind: implement` |
 | `skill` | The exact skill name used by the engine, optionally qualified by a plugin. | The kind's default. Required for a `generic` step without an include. | Agent steps. Host kinds execute directly. | `skill: pair-process-review` |
 | `interactive` | Boolean. | The kind's default. Ordinary agent kinds default to `false`. | A skill step with `true` runs in the session conversation. The terminal parks and prints the session resume command. | `interactive: true` |
 | `context` | `fresh`, `handoff` or `resume`. | `fresh` for review, `handoff` for other agent kinds. | Agent steps, including loop children. Structured inputs are always available. | `context: fresh` |
@@ -248,14 +248,11 @@ A caller can include it:
 ```yaml
 steps:
   fix:
-    kind: fix
     uses: shared
-    with:
-      gates: [quality-gate]
     on-failed: stop
 ```
 
-The expanded IDs are `fix/repair`, then `fix/check`. `outputs.from` selects `repair`. Without it the last step supplies outputs. A typed caller requires the selected step to supply its kind's outputs. `with` binds the included workflow's `params` (see Params below), and `on-failed` applies to the last step. Declare `interactive`, `when`, `gates`, `state`, `on-resume`, `escalate`, `timeout-minutes` and `retries` on included steps.
+The expanded IDs are `fix/repair`, then `fix/check`. `outputs.from` selects `repair`. Without it the last step supplies outputs. `with` binds the included workflow's `params` (see Params below), and `on-failed` applies to the last step. Declare `interactive`, `when`, `gates`, `state`, `on-resume`, `escalate`, `timeout-minutes` and `retries` on included steps.
 
 ### Classify risk with the library
 
