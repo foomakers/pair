@@ -195,6 +195,7 @@
       "outputs": ["coverage/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.github/workflows/ci.yml",
         "$TURBO_ROOT$/scripts/**",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/tools/oxlint-config/**",

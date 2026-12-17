@@ -239,6 +239,10 @@ it('CI runs the full Turbo test suite with concurrency 1', () => {
 })
 
 it('PR865-01: dev-tools test cache includes the CI workflow', () => {
-  const config = JSON.parse(readFileSync(join(REPO_ROOT, 'turbo.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, ''))
-  expect(config.tasks['@pair/dev-tools#test'].inputs).toContain('$TURBO_ROOT$/.github/workflows/ci.yml')
+  const config = JSON.parse(
+    readFileSync(join(REPO_ROOT, 'turbo.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, ''),
+  )
+  expect(config.tasks['@pair/dev-tools#test'].inputs).toContain(
+    '$TURBO_ROOT$/.github/workflows/ci.yml',
+  )
 })
