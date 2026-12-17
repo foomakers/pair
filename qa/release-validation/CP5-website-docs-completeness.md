@@ -84,7 +84,7 @@
 - `$BASE_URL/docs/pm-tools/github-projects`
 - `$BASE_URL/docs/pm-tools/linear`
 
-**Reference** (21 pages):
+**Reference** (23 pages):
 
 - `$BASE_URL/docs/reference`
 - `$BASE_URL/docs/reference/adoption-settings`
@@ -106,6 +106,8 @@
 - `$BASE_URL/docs/reference/specs/kb-source-resolution`
 - `$BASE_URL/docs/reference/templates-catalog`
 - `$BASE_URL/docs/reference/workflow-configuration-yaml`
+- `$BASE_URL/docs/reference/workflow-kinds`
+- `$BASE_URL/docs/reference/workflow-library`
 - `$BASE_URL/docs/reference/workflow-yaml`
 
 **Migrations** (3 pages):
@@ -179,13 +181,13 @@
 
 ### Expected Result
 
-- All 121 URLs return HTTP 200
+- All 123 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 121 pages
+- Total: 123 pages
 
 ---
 

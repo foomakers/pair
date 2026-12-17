@@ -1,0 +1,14 @@
+version: 1
+name: invalid-unknown-include
+aliases: { build: {}, judge: {} }
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  risk:
+    uses: missing-workflow
+    with: { mode: reassess }
+  review:
+    kind: review
+    when: { output: risk.tier, is: [risk:red] }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }

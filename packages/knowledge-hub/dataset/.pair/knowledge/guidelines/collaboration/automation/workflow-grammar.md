@@ -12,7 +12,7 @@ The step kinds are in [workflow-kinds.md](workflow-kinds.md). For a shipped exam
 2. else `.pair/adoption/tech/workflows/<name>.yaml` of the project;
 3. else the knowledge-base default of that name. Quick falls back to its [portable definition](workflow-examples/quick.yaml) when the project has no adopted copy.
 
-`--dry-run` prints the file it resolved.
+`--dry-run` prints the file it resolved. Add `--mock-outputs <file.json>` to simulate routing with a JSON map of step IDs to outputs (loop outputs are arrays, one per round). The preview reports run, skipped and unknown steps without launching them. Missing values remain unknown under negation; mock outputs must match the step output schema.
 
 ## Customize a workflow
 

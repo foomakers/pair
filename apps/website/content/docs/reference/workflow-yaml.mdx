@@ -88,7 +88,7 @@ A configuration can replace the workflow's selection filter and order independen
 
 A step declares the data it exchanges with `inputs` and `outputs`. The standard context stays available without declaration.
 
-```yaml
+```yaml partial
 steps:
   scan:
     kind: generic
@@ -146,7 +146,7 @@ See the [shipped workflow library](/docs/reference/workflow-library) for all reu
 
 `refine-story` and `review` do not classify risk; `with.classify` is rejected. Include the shipped `classify-risk` workflow to assess and publish a risk label:
 
-```yaml
+```yaml partial
 steps:
   classify:
     uses: classify-risk

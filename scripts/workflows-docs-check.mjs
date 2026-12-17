@@ -1,0 +1,53 @@
+import { createRequire } from 'node:module'
+import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs'
+import { resolve, join, basename } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const root = resolve(import.meta.dirname, '..')
+const require = createRequire(resolve(root, 'packages/workflows/package.json'))
+require('ts-node').register({ transpileOnly: true, project: resolve(root, 'packages/workflows/tsconfig.json') })
+const { validate } = require('./src/validate')
+export function checkDocs(library, catalog, examples, report = console.error) {
+const names = readdirSync(library).filter(f => /\.ya?ml$/.test(f)).map(f => basename(f).replace(/\.ya?ml$/, ''))
+const catalogText = readFileSync(catalog, 'utf8')
+let failed = false
+for (const name of names) {
+  if (!catalogText.split('\n').some(line => line.startsWith('|') && (line.split('|')[1].trim() === '`' + name + '`' || line.split('|')[1].trim().startsWith('[`' + name + '`](')))) { report(`Missing catalog entry: ${name}`); failed = true }
+}
+const files = filesUnder(examples)
+const examplesByName = new Map()
+for (const file of files.filter(file => /\.mdx?$/.test(file))) {
+  for (const match of readFileSync(file, 'utf8').matchAll(/```yaml([^\n]*)\n([\s\S]*?)```/g)) {
+    if (match[1].trim().split(/\s+/).some(tag => tag === 'partial' || tag === 'non-workflow')) continue
+    try { const name = require('yaml').parse(match[2])?.name; if (typeof name === 'string') examplesByName.set(name, { file: join(file, name + '.yaml'), text: match[2] }) } catch {}
+  }
+}
+const deps = {
+  skillExists: name => !names.includes(name) && !examplesByName.has(name), gateKeys: ['quality-gate', 'smoke-tests', 'seal-check'],
+  gateTargets: ['pr', 'increment', 'story', 'branch', 'release'], launchInputs: ['card', 'pr', 'head', 'branch', 'findings'], isSafeText: () => true,
+  resolveWorkflow: name => { const file = join(library, name + '.yaml'); return existsSync(file) ? { file, text: readFileSync(file, 'utf8') } : examplesByName.get(name) },
+}
+function check(text, file) {
+  const result = validate(text, file, deps)
+  for (const error of result.errors) { report(`${file}: ${JSON.stringify(error)}`); failed = true }
+}
+function filesUnder(path) {
+  return statSync(path).isDirectory()  ? readdirSync(path).flatMap(name => filesUnder(join(path, name))) : [path]
+}
+for (const file of files) {
+  const text = readFileSync(file, 'utf8')
+  if (/\.ya?ml$/.test(file)) check(text, file)
+  if (/\.mdx?$/.test(file)) for (const match of text.matchAll(/```yaml([^\n]*)\n([\s\S]*?)```/g)) {
+    if (match[1].trim().split(/\s+/).some(tag => tag === 'partial' || tag === 'non-workflow')) continue
+    let name
+    try { name = require('yaml').parse(match[2])?.name } catch {}
+    check(match[2], join(file, (typeof name === 'string' ? name : 'example') + '.yaml'))
+  }
+}
+return failed ? 1 : 0
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const arg = (name, fallback) => process.argv.includes(name) ? resolve(process.argv[process.argv.indexOf(name) + 1]) : resolve(root, fallback)
+  process.exitCode = checkDocs(arg('--library', 'packages/knowledge-hub/dataset/.pair/adoption/tech/workflows'), arg('--catalog', 'apps/website/content/docs/reference/workflow-library.mdx'), arg('--examples', 'apps/website/content/docs'))
+}

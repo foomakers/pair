@@ -46,3 +46,70 @@ In a compatible session, use `/pair-workflow-run delivery-123`. If a terminal ru
 For a parked merge approval, first confirm the question, PR and head. In the session answer `approve` or `reject:<note>`. For the terminal path use the matching `--approve` or `--reject` command from the [CLI reference](/docs/reference/cli/commands#run). An exhausted loop may accept `--more-rounds` when it parks. An explicit `--restart` archives the existing run and starts over.
 
 **Next:** [Supervise workflow runs](/docs/workflows/supervisors).
+
+## Simulate routing
+
+Save this as `.pair/adoption/tech/workflows/t5-simulation.yaml`:
+
+```yaml
+version: 1
+name: t5-simulation
+aliases: { build: {}, judge: {} }
+steps:
+  assess:
+    kind: classify
+    skill: pair-capability-classify
+    args: { mode: initial }
+    outputs:
+      tier: [risk:green, risk:red]
+  fast:
+    kind: classify
+    skill: pair-capability-classify
+    outputs: { tier: [risk:green, risk:red] }
+    when: { output: assess.tier, is: [risk:green] }
+  standard:
+    kind: classify
+    skill: pair-capability-classify
+    outputs: { tier: [risk:green, risk:red] }
+    when: { not: { output: assess.tier, is: [risk:green] } }
+```
+
+From the Pair repository, with the CLI built, create three mock files and run each preview:
+
+```bash
+printf '%s\n' '{"assess":{"tier":"risk:green"}}' > /tmp/t5-fast.json
+printf '%s\n' '{"assess":{"tier":"risk:red"}}' > /tmp/t5-standard.json
+printf '%s\n' '{}' > /tmp/t5-missing.json
+node apps/pair-cli/dist/cli.js run .pair/adoption/tech/workflows/t5-simulation.yaml --card 846 --dry-run --mock-outputs /tmp/t5-fast.json
+node apps/pair-cli/dist/cli.js run .pair/adoption/tech/workflows/t5-simulation.yaml --card 846 --dry-run --mock-outputs /tmp/t5-standard.json
+node apps/pair-cli/dist/cli.js run .pair/adoption/tech/workflows/t5-simulation.yaml --card 846 --dry-run --mock-outputs /tmp/t5-missing.json
+```
+
+Replace the card with one accessible in your project and use a configuration compatible with the aliases. The preview lists conditions and edges: `assess -> fast (inferred)` and `fast -> standard (implicit)`. The simulation reports:
+
+| Mock | assess | fast | standard |
+| --- | --- | --- | --- |
+| green | run | run | skipped: `not (assess.tier is "risk:green")` |
+| red | run | skipped: `assess.tier is "risk:red"` | run |
+| missing | run | unknown: `assess.tier has no value` | unknown: `assess.tier has no value` |
+
+A missing value stays unknown under `not`; it does not activate the standard path. Mock results are checked against output schemas. This is a preview: nothing is launched or recorded.
+
+A real run records decisions separately from the simulation. To inspect a saved example without launching an agent, create a synthetic telemetry ledger in a temporary working area:
+
+```bash
+mkdir -p /tmp/pair-trace/telemetry
+cat > /tmp/pair-trace/telemetry/quick-845--fixture.jsonl <<'EOF'
+{"schema":2,"type":"step","run":"quick-845","workflow":"quick","card":"845","durationMs":0,"step":"fix","status":"skipped","reason":"skipped: when false [review.verdict = \"approved\" -> false]","decision":{"id":"fix","attempt":1,"outcome":"false","tree":{"result":"false","output":{"producer":"review","field":"verdict","value":"approved"}}}}
+EOF
+node .claude/skills/pair-capability-analyze-workflow-runs/scripts/analyze.mjs decisions --working /tmp/pair-trace --run quick-845
+node .claude/skills/pair-capability-workflow/scripts/workflow.mjs telemetry read --working /tmp/pair-trace --run quick-845
+```
+
+Both commands return `fix attempt 1: when false [review.verdict = "approved" -> false]`; the ledger also records status `skipped` and reason `skipped: when false [review.verdict = "approved" -> false]`. The condition expected `changes-requested`, so `approved` caused the skip. The report reads the saved decision; the live monitor uses the same formatter. The repository contract test compares the live monitor event and report explanation for this false decision and a missing output:
+
+```bash
+pnpm --filter @pair/workflows exec vitest run test/contracts/decision-views.test.ts
+```
+
+The fixture is synthetic; it does not replay the live monitor. A missing output yields `unknown`, with its missing-field reason, rather than a false value.
