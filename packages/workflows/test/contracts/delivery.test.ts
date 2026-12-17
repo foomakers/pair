@@ -28,9 +28,10 @@ it('ships delivery and full with the approved expansion (#700 AC-1, AC-2, AC-6)'
     'refinement/classify/publish',
     'refinement/tasks',
     'delivery/implement',
-    'delivery/classify/assess',
-    'delivery/classify/publish',
     'delivery/rounds',
+    'delivery/final-classify',
+    'delivery/final-classify/assess',
+    'delivery/final-classify/publish',
     'delivery/final-review',
     'delivery/checks',
     'delivery/align',
@@ -121,18 +122,21 @@ it.each([
   if (reason === undefined) expect(index).toBe(2)
 })
 
-/** Records the `classify-risk` include the shipped workflows run after implement. */
-async function recordClassify(run: Parameters<typeof next>[0]) {
-  if ((await next(run)).ready[0]?.id !== 'classify/assess') return
-  await record(run, 'classify/assess', {
+async function recordClassify(run: Parameters<typeof next>[0], id: string, head: string) {
+  expect((await next(run)).ready[0]).toMatchObject({
+    id: `${id}/assess`,
+    inputs: { head },
+  })
+  await record(run, `${id}/assess`, {
     status: 'ok',
     summary: 'assessed',
     tier: 'risk:green',
     assessed: 'risk:green',
     kept: false,
+    labelTarget: 'pr',
   })
-  expect((await next(run)).ready[0]?.id).toBe('classify/publish')
-  await record(run, 'classify/publish', {
+  expect((await next(run)).ready[0]?.id).toBe(`${id}/publish`)
+  await record(run, `${id}/publish`, {
     status: 'ok',
     summary: 'published',
     added: [],
@@ -175,8 +179,8 @@ it.each(['approved', 'changes-requested'] as const)(
       pr: 12,
       head,
     })
-    await recordClassify(run)
     for (let round = 0; round < 3; round++) {
+      await recordClassify(run, 'rounds/classify', round ? fixedHead : head)
       expect((await next(run)).ready[0]?.id).toBe('rounds/review')
       await record(run, 'rounds/review', {
         status: 'failed',
@@ -194,6 +198,7 @@ it.each(['approved', 'changes-requested'] as const)(
         resolutions: [{ id: 'a', status: 'resolved', reason: 'fixed' }],
       })
     }
+    await recordClassify(run, 'rounds/classify', fixedHead)
     const finalReview = (await next(run)).ready[0]
     expect(finalReview).toMatchObject({ kind: 'review', inputs: { head: fixedHead } })
     await record(
@@ -341,6 +346,10 @@ describe.each(sources)('delivery alignment: %s (#752)', path => {
     return result.workflow!
   }
 
+  const hasClassification = workflow().steps.some(step =>
+    step.steps?.some(child => child.kind === 'classify'),
+  )
+
   async function atGate() {
     const run = { dir: '/runs/delivery-752', files: createMemoryFiles() }
     await start(run, source, { card: '752' })
@@ -353,7 +362,7 @@ describe.each(sources)('delivery alignment: %s (#752)', path => {
       branch: 'feature/US-752-x',
       head: H,
     })
-    await recordClassify(run)
+    if (hasClassification) await recordClassify(run, 'rounds/classify', H)
     const review = (await next(run)).ready[0]!
     expect(review.kind).toBe('review')
     await record(run, review.id, {
@@ -417,6 +426,7 @@ describe.each(sources)('delivery alignment: %s (#752)', path => {
       result: 'updated',
       handoff: JSON.stringify({ oldHead: H, newHead: H2, baseSha: 'c'.repeat(40) }),
     })
+    if (hasClassification) await recordClassify(run, 'rounds/classify', H2)
     const review = (await next(run)).ready[0]!
     expect(review.kind).toBe('review')
     expect(review.inputs.head).toBe(H2)

@@ -73,14 +73,19 @@ describe.each(copies)('#843 classify-risk library: %s', copy => {
       'classify/assess',
       'classify/publish',
     ])
-    expect(ids('delivery').filter(id => id.startsWith('classify/'))).toEqual([
-      'classify/assess',
-      'classify/publish',
-    ])
+    const delivery = parse(source(copy, 'delivery').text)
+    const round = copy === '.pair' ? 'review-rounds' : 'rounds'
+    expect(
+      expanded(copy, 'delivery')
+        .find(step => step.id === round)
+        ?.steps?.map(step => step.id),
+    ).toEqual(['classify/assess', 'classify/publish', 'review', 'fix'])
+    expect(delivery.steps[round].steps.classify.with.mode).toBe('reassess')
+    expect(delivery.steps['final-classify'].with.mode).toBe('reassess')
     const modes = names
-      .filter(name => name !== 'full')
+      .filter(name => name !== 'full' && name !== 'delivery')
       .map(name => parse(source(copy, name).text).steps.classify.with.mode)
-    expect(modes.sort()).toEqual(['initial', 'reassess', 'reassess', 'reassess', 'reassess'])
+    expect(modes.sort()).toEqual(['initial', 'reassess', 'reassess', 'reassess'])
   })
 
   it('reassesses the fixed head in the next review round (AC-4)', async () => {
