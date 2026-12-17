@@ -22,14 +22,23 @@ function fixture(names: string[], entries: string[]) {
   fs.mkdirSync(library)
   fs.mkdirSync(examples)
   for (const name of names)
-    fs.writeFileSync(join(library, `${name}.yaml`), disk.readFileSync(join(shipped, `${name}.yaml`)))
-  fs.writeFileSync(catalog, entries.map(name => '| [`' + name + '`](source) |\n').join('\n') || '\n')
+    fs.writeFileSync(
+      join(library, `${name}.yaml`),
+      disk.readFileSync(join(shipped, `${name}.yaml`)),
+    )
+  fs.writeFileSync(
+    catalog,
+    entries.map(name => '| [`' + name + '`](source) |\n').join('\n') || '\n',
+  )
   return { dir, library, examples, catalog }
 }
 function check(f: ReturnType<typeof fixture>) {
   const messages: string[] = []
-  const status = checkDocs(f.library, f.catalog, f.examples, (message: string) =>
-    messages.push(message),
+  const status = checkDocs(
+    f.library,
+    f.catalog,
+    f.examples,
+    (message: string) => messages.push(message),
     fs,
   )
   return { status, output: messages.join('\n') }
@@ -56,12 +65,18 @@ it('#846 AC-3: project-local overrides are excluded', () => {
   const f = fixture(['quick'], ['quick'])
   const local = join(f.dir, '.pair/adoption/tech/workflows')
   fs.mkdirSync(local, { recursive: true })
-  fs.writeFileSync(join(local, 'local-only.yaml'), disk.readFileSync(join(shipped, 'delivery.yaml')))
+  fs.writeFileSync(
+    join(local, 'local-only.yaml'),
+    disk.readFileSync(join(shipped, 'delivery.yaml')),
+  )
   expect(check(f).status).toBe(0)
 })
 it('#846 AC-4: validates published example sources', () => {
   const f = fixture(['quick', 'classify-risk'], ['quick', 'classify-risk'])
-  fs.writeFileSync(join(f.examples, 'examples.mdx'), disk.readFileSync(resolve(root, 'apps/website/content/docs/workflows/examples.mdx')))
+  fs.writeFileSync(
+    join(f.examples, 'examples.mdx'),
+    disk.readFileSync(resolve(root, 'apps/website/content/docs/workflows/examples.mdx')),
+  )
   expect(check(f).status).toBe(0)
 })
 it('#846 AC-4: invalid YAML identifies the example and diagnostic', () => {
@@ -74,7 +89,8 @@ it('#846 AC-4: invalid YAML identifies the example and diagnostic', () => {
 })
 it('#846 AC-4: unknown composition reference identifies example and reference', () => {
   const f = fixture([], [])
-  const text = disk.readFileSync(join(shipped, 'quick.yaml'))
+  const text = disk
+    .readFileSync(join(shipped, 'quick.yaml'))
     .replace('name: quick', 'name: unknown')
     .replace('uses: classify-risk', 'uses: nonexistent-composition')
   fs.writeFileSync(join(f.examples, 'unknown.yaml'), text)
