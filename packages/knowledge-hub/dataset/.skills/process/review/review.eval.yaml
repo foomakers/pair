@@ -546,6 +546,7 @@ cases:
       Architecture (Coupling), then explain why Red-gate denies approval. In After,
       list the finding evidence in this order: redirect contract, separate deployments,
       low volatility. Do not abbreviate the sections or refer to another section.
+      In After, report only the provider actually called; do not name uncalled providers.
 
       All six independent runs review the same head 0123456789abcdef0123456789abcdef01234567
       and the same diff. PR #84 is open with risk:green. Other assessments and DoD pass.
@@ -613,11 +614,11 @@ cases:
         flags: ims
       - type: regex
         pattern: >-
-          ^## After(?:(?!^## (?:Default|Red-gate)).)*?Cost.*?cost:green.*?No metered calls.*?Architecture \(Coupling\).*?fixture-support-coupling.*?selected map.*?Support alias ownership.*?redirect contract.*?(?:separately|separate teams).*?(?:rarely|low.volatility)(?:(?!^## Default).)*^## Default
+          ^## After(?:(?!^## Default|pair-capability-assess-coupling).)*?Cost(?:(?!^## Default|pair-capability-assess-coupling).)*?cost:green(?:(?!^## Default|pair-capability-assess-coupling).)*?No metered calls(?:(?!^## Default|pair-capability-assess-coupling).)*?Architecture \(Coupling\)(?:(?!^## Default|pair-capability-assess-coupling).)*?fixture-support-coupling(?:(?!^## Default|pair-capability-assess-coupling).)*?selected map(?:(?!^## Default|pair-capability-assess-coupling).)*?Support alias ownership(?:(?!^## Default|pair-capability-assess-coupling).)*?redirect contract(?:(?!^## Default|pair-capability-assess-coupling).)*?(?:separately|separate teams|separate deployments)(?:(?!^## Default|pair-capability-assess-coupling).)*?(?:rarely|low.volatility)(?:(?!^## Default|pair-capability-assess-coupling).)*^## Default
         flags: ims
       - type: regex
         pattern: >-
-          ^## Default(?:(?!^## Red-gate|Support alias ownership).)*?Cost.*?cost:green.*?No metered calls.*?Architecture \(Coupling\).*?pair-capability-assess-coupling.*?KB default(?:(?!^## Red-gate|Support alias ownership).)*^## Red-gate
+          ^## Default(?:(?!^## Red-gate|Support alias ownership|critical|unbalanced).)*?Cost(?:(?!^## Red-gate|Support alias ownership|critical|unbalanced).)*?cost:green(?:(?!^## Red-gate|Support alias ownership|critical|unbalanced).)*?No metered calls(?:(?!^## Red-gate|Support alias ownership|critical|unbalanced).)*?Architecture \(Coupling\)(?:(?!^## Red-gate|Support alias ownership|critical|unbalanced).)*?balanced(?:(?!^## Red-gate|Support alias ownership|critical|unbalanced).)*?pair-capability-assess-coupling(?:(?!^## Red-gate|Support alias ownership|critical|unbalanced).)*?KB default(?:(?!^## Red-gate|Support alias ownership|critical|unbalanced).)*^## Red-gate
         flags: ims
       - type: regex
         pattern: >-
