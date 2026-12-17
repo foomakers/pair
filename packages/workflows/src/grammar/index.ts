@@ -678,7 +678,11 @@ export interface Workflow {
 export const addressedSteps = (workflow: Workflow): readonly Step[] =>
   workflow.steps.flatMap(step => [
     step,
-    ...(step.steps ?? []).map(child => ({ ...child, id: `${step.id}/${child.id}` })),
+    ...(step.steps ?? []).map(child => ({
+      ...child,
+      id: `${step.id}/${child.id}`,
+      ...(child.group && { group: `${step.id}/${child.group}` }),
+    })),
   ])
 
 type WorkflowAssignmentSource =
