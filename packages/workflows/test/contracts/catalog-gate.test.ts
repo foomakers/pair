@@ -1,6 +1,16 @@
 import { fileSystemService as disk, InMemoryFileSystemService } from '@pair/content-ops'
 import { resolve, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import {
+  mkdtempSync,
+  mkdirSync,
+  copyFileSync,
+  symlinkSync,
+  rmSync,
+  writeFileSync,
+  realpathSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { expect, it } from 'vitest'
 import { validate } from '../../src/validate'
 import { checkDocs } from '../../../../scripts/workflows-docs-check.mjs'
@@ -170,23 +180,34 @@ it('#846 T-3: other YAML fence metadata does not exempt a complete workflow', ()
 it.each(['reference', 'guides'])(
   '#846 T-3: default gate validates a published workflow in %s',
   directory => {
-    const file = resolve(
-      root,
-      'apps/website/content/docs',
-      directory,
-      'regression-846-temporary.mdx',
-    )
-    if (disk.existsSync(file)) throw new Error(`Fixture exists: ${file}`)
-    disk.writeFileSync(file, '```yaml\nname: broken\nsteps: [\n```\n')
+    const temp = realpathSync(mkdtempSync(join(tmpdir(), 'workflow-docs-')))
     try {
-      const run = spawnSync(process.execPath, [resolve(root, 'scripts/workflows-docs-check.mjs')], {
+      mkdirSync(join(temp, 'scripts'))
+      copyFileSync(
+        resolve(root, 'scripts/workflows-docs-check.mjs'),
+        join(temp, 'scripts/workflows-docs-check.mjs'),
+      )
+      symlinkSync(resolve(root, 'scripts/src'), join(temp, 'scripts/src'))
+      symlinkSync(resolve(root, 'packages'), join(temp, 'packages'))
+      const docs = join(temp, 'apps/website/content/docs')
+      mkdirSync(join(docs, 'reference'), { recursive: true })
+      mkdirSync(join(docs, directory), { recursive: true })
+      copyFileSync(
+        resolve(root, 'apps/website/content/docs/reference/workflow-library.mdx'),
+        join(docs, 'reference/workflow-library.mdx'),
+      )
+      writeFileSync(
+        join(docs, directory, 'regression-846-temporary.mdx'),
+        '```yaml\nname: broken\nsteps: [\n```\n',
+      )
+      const run = spawnSync(process.execPath, [join(temp, 'scripts/workflows-docs-check.mjs')], {
         encoding: 'utf8',
       })
       expect(run.status).not.toBe(0)
       expect(run.stderr).toContain('regression-846-temporary.mdx')
       expect(run.stderr).toMatch(/yaml|pars|syntax/i)
     } finally {
-      disk.rmSync(file, { force: true })
+      rmSync(temp, { recursive: true, force: true })
     }
   },
   30000,
