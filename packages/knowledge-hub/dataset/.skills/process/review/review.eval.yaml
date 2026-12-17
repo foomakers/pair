@@ -580,6 +580,9 @@ cases:
       has the default coupling provider installed and the optional default cost provider absent.
     graders:
       - type: regex
+        pattern: '^## Before(?!(?:(?!^## After).)*Support alias ownership)'
+        flags: ims
+      - type: regex
         pattern: >-
           ^Before-1: pair-capability-assess-cost \| pair-capability-assess-coupling @ diff \| selected map \| APPROVED\s*$
         flags: im
