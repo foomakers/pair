@@ -13,22 +13,28 @@ const text = (name: string) => readFileSync(resolve(dir, `${name}.yaml`), 'utf8'
 const publish = parse(text('classify-risk')).steps.publish
 
 /** The tier the skill publishes: the assessed one, or in reassess the higher of existing and assessed. */
-const publishStep = (tier: string): StepLaunch =>
+const publishStep = (tier: string, target = 'card'): StepLaunch =>
   ({
     id: 'classify/publish',
     kind: 'labels',
     uses: '',
-    with: publish.with,
-    inputs: { card: '843', tier },
-    contract: { inputs: { type: 'object', properties: { tier: { type: 'string' } } } },
+    with: { ...publish.with, target: 'target' },
+    inputs: { card: '843', pr: 863, tier, target },
+    contract: {
+      inputs: {
+        type: 'object',
+        properties: { tier: { type: 'string' }, target: { type: 'string' } },
+      },
+    },
     attempt: 1,
   }) as unknown as StepLaunch
 
-const adapter = (labels: string[]) => {
+const adapter = (labels: string[], prLabels: string[] = []) => {
   const writes: unknown[] = []
-  const call = async (action: string, _card: string, data?: unknown) => {
+  const call = async (action: string, ref: string, data?: unknown) => {
     if (action === 'workflow-card') return { labels }
-    writes.push(data)
+    if (action === 'pr-labels') return { labels: prLabels }
+    writes.push({ action, ref, ...(data as object) })
     const { add = [], remove = [] } = data as { add: string[]; remove: string[] }
     return { added: add, removed: remove, error: null }
   }
@@ -57,23 +63,27 @@ describe('#843 classify-risk publication (AC-2, AC-3, AC-6)', () => {
   it('initial replaces only the risk prefix label (AC-2)', async () => {
     const { call, writes } = adapter(['risk:green', 'user story'])
     await workflowLabels(call)(publishStep('risk:red'))
-    expect(writes).toEqual([{ add: ['risk:red'], remove: ['risk:green'] }])
+    expect(writes).toEqual([
+      { action: 'label-card', ref: '843', add: ['risk:red'], remove: ['risk:green'] },
+    ])
   })
 
   it('reassess raises, and writes nothing for an equal tier or one kept above the assessed (AC-3)', async () => {
-    const raise = adapter(['risk:yellow'])
-    await workflowLabels(raise.call)(publishStep('risk:red'))
-    expect(raise.writes).toEqual([{ add: ['risk:red'], remove: ['risk:yellow'] }])
+    const raise = adapter(['risk:green'], ['risk:yellow', 'review'])
+    await workflowLabels(raise.call)(publishStep('risk:red', 'pr'))
+    expect(raise.writes).toEqual([
+      { action: 'label-pr', ref: '863', add: ['risk:red'], remove: ['risk:yellow'] },
+    ])
     // assess outputs the existing (higher) tier when it assessed lower
-    const kept = adapter(['risk:red'])
-    await workflowLabels(kept.call)(publishStep('risk:red'))
+    const kept = adapter(['risk:green'], ['risk:red'])
+    await workflowLabels(kept.call)(publishStep('risk:red', 'pr'))
     expect(kept.writes).toEqual([])
   })
 
   it('a missing existing label is no floor (AC-3)', async () => {
-    const { call, writes } = adapter(['user story'])
-    await workflowLabels(call)(publishStep('risk:green'))
-    expect(writes).toEqual([{ add: ['risk:green'], remove: [] }])
+    const { call, writes } = adapter(['risk:red'], ['review'])
+    await workflowLabels(call)(publishStep('risk:green', 'pr'))
+    expect(writes).toEqual([{ action: 'label-pr', ref: '863', add: ['risk:green'], remove: [] }])
   })
 
   it('a failed or invalid assess never reaches publish (AC-6)', async () => {
