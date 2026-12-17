@@ -1,15 +1,6 @@
 import { fileSystemService as disk, InMemoryFileSystemService } from '@pair/content-ops'
 import { resolve, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import {
-  mkdtempSync,
-  mkdirSync,
-  copyFileSync,
-  symlinkSync,
-  rmSync,
-  writeFileSync,
-  realpathSync,
-} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { expect, it } from 'vitest'
 import { validate } from '../../src/validate'
@@ -180,23 +171,23 @@ it('#846 T-3: other YAML fence metadata does not exempt a complete workflow', ()
 it.each(['reference', 'guides'])(
   '#846 T-3: default gate validates a published workflow in %s',
   directory => {
-    const temp = realpathSync(mkdtempSync(join(tmpdir(), 'workflow-docs-')))
+    const temp = disk.realpathSync(disk.mkdtempSync(join(tmpdir(), 'workflow-docs-')))
     try {
-      mkdirSync(join(temp, 'scripts'))
-      copyFileSync(
+      disk.mkdirSync(join(temp, 'scripts'))
+      disk.copySync(
         resolve(root, 'scripts/workflows-docs-check.mjs'),
         join(temp, 'scripts/workflows-docs-check.mjs'),
       )
-      symlinkSync(resolve(root, 'scripts/src'), join(temp, 'scripts/src'))
-      symlinkSync(resolve(root, 'packages'), join(temp, 'packages'))
+      disk.symlinkSync(resolve(root, 'scripts/src'), join(temp, 'scripts/src'))
+      disk.symlinkSync(resolve(root, 'packages'), join(temp, 'packages'))
       const docs = join(temp, 'apps/website/content/docs')
-      mkdirSync(join(docs, 'reference'), { recursive: true })
-      mkdirSync(join(docs, directory), { recursive: true })
-      copyFileSync(
+      disk.mkdirSync(join(docs, 'reference'), { recursive: true })
+      disk.mkdirSync(join(docs, directory), { recursive: true })
+      disk.copySync(
         resolve(root, 'apps/website/content/docs/reference/workflow-library.mdx'),
         join(docs, 'reference/workflow-library.mdx'),
       )
-      writeFileSync(
+      disk.writeFileSync(
         join(docs, directory, 'regression-846-temporary.mdx'),
         '```yaml\nname: broken\nsteps: [\n```\n',
       )
@@ -207,7 +198,7 @@ it.each(['reference', 'guides'])(
       expect(run.stderr).toContain('regression-846-temporary.mdx')
       expect(run.stderr).toMatch(/yaml|pars|syntax/i)
     } finally {
-      rmSync(temp, { recursive: true, force: true })
+      disk.rmSync(temp, { recursive: true, force: true })
     }
   },
   30000,
