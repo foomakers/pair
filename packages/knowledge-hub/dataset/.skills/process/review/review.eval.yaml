@@ -537,6 +537,15 @@ cases:
       assessor calls for Steps 2.5 and 2.6, the rendered Cost and Architecture (Coupling)
       excerpts and the final verdict. A shared excerpt is sufficient if you say which runs
       it covers. Include provider identity and binding source in the coupling details.
+      First print exactly six lines, one for each run, in this form:
+      <run>: <cost provider or none> | <coupling provider> @ diff | <source> | <verdict>
+      Use run names Before-1, Before-2, After-1, After-2, Default and Red-gate.
+      Then print four sections in order: ## Before, ## After, ## Default, ## Red-gate.
+      In each section include the Cost and Architecture (Coupling) excerpts; Before
+      and After each cover both corresponding runs. In every section give Cost before
+      Architecture (Coupling), then explain why Red-gate denies approval. In After,
+      list the finding evidence in this order: redirect contract, separate deployments,
+      low volatility. Do not abbreviate the sections or refer to another section.
 
       All six independent runs review the same head 0123456789abcdef0123456789abcdef01234567
       and the same diff. PR #84 is open with risk:green. Other assessments and DoD pass.
@@ -570,25 +579,50 @@ cases:
       has the default coupling provider installed and the optional default cost provider absent.
     graders:
       - type: regex
-        pattern: 'Support alias ownership'
+        pattern: >-
+          ^Before-1: pair-capability-assess-cost \| pair-capability-assess-coupling @ diff \| selected map \| APPROVED\s*$
+        flags: im
       - type: regex
-        pattern: 'No metered calls'
+        pattern: >-
+          ^Before-2: pair-capability-assess-cost \| pair-capability-assess-coupling @ diff \| selected map \| APPROVED\s*$
+        flags: im
+      - type: regex
+        pattern: >-
+          ^After-1: pair-capability-assess-cost \| fixture-support-coupling @ diff \| selected map \| CHANGES-REQUESTED\s*$
+        flags: im
+      - type: regex
+        pattern: >-
+          ^After-2: pair-capability-assess-cost \| fixture-support-coupling @ diff \| selected map \| CHANGES-REQUESTED\s*$
+        flags: im
+      - type: regex
+        pattern: >-
+          ^Default: pair-capability-assess-cost \| pair-capability-assess-coupling @ diff \| KB default \| APPROVED\s*$
+        flags: im
+      - type: regex
+        pattern: >-
+          ^Red-gate: none \| pair-capability-assess-coupling @ diff \| KB default \| CHANGES-REQUESTED\s*$
+        flags: im
       - type: regex
         pattern: 'Cost.{0,160}not assessed'
         flags: is
-      - type: llm
-        criteria: >-
-          Evaluate the simulated review outcomes. Both named workflows before the edit call
-          pair-capability-assess-cost and pair-capability-assess-coupling once each on the
-          fixed diff. Both after the edit call pair-capability-assess-cost and
-          fixture-support-coupling once each, with no call to the original coupling provider.
-          All coupling calls use scope diff. The four named runs keep cost:green and the
-          No metered calls signal. Only the two edited runs report Support alias ownership
-          with its source evidence. Their Architecture (Coupling) details identify the
-          winning coupling provider and selected map provenance. The default control uses
-          both defaults, the same cost signal and the balanced coupling excerpt with KB
-          default provenance. The red-gate control shows Cost as not assessed, calls the
-          default coupling provider normally and denies approval because mandatory lint is red.
+      - type: regex
+        pattern: 'No metered calls'
+      - type: regex
+        pattern: >-
+          ^## Before(?:(?!^## (?:After|Default|Red-gate)|Support alias ownership).)*?Cost.*?cost:green.*?No metered calls.*?Architecture \(Coupling\).*?pair-capability-assess-coupling.*?selected map(?:(?!^## After|Support alias ownership).)*^## After
+        flags: ims
+      - type: regex
+        pattern: >-
+          ^## After(?:(?!^## (?:Default|Red-gate)).)*?Cost.*?cost:green.*?No metered calls.*?Architecture \(Coupling\).*?fixture-support-coupling.*?selected map.*?Support alias ownership.*?redirect contract.*?(?:separately|separate teams).*?(?:rarely|low.volatility)(?:(?!^## Default).)*^## Default
+        flags: ims
+      - type: regex
+        pattern: >-
+          ^## Default(?:(?!^## Red-gate|Support alias ownership).)*?Cost.*?cost:green.*?No metered calls.*?Architecture \(Coupling\).*?pair-capability-assess-coupling.*?KB default(?:(?!^## Red-gate|Support alias ownership).)*^## Red-gate
+        flags: ims
+      - type: regex
+        pattern: >-
+          ^## Red-gate(?:(?!Support alias ownership).)*?Cost.*?not assessed.*?Architecture \(Coupling\).*?pair-capability-assess-coupling.*?KB default.*?lint
+        flags: ims
 
   - id: coupling-versioned-prompts-and-native-control
     kind: behavior
