@@ -135,7 +135,7 @@ describe('workflow-quick-shipped-controls', () => {
         commands: {
           implement: ['pnpm gate:increment'],
           fix: ['pnpm gate:increment'],
-          gate: ['pnpm gate:pr', 'pnpm evals --changed --max-cost-usd 10'],
+          gate: ['pnpm gate:pr', 'pnpm evals --changed --max-cost-usd 40'],
         },
       },
       {
@@ -311,7 +311,8 @@ describe('workflow-quick-shipped-controls', () => {
           )
         const launched: string[] = []
         const fixFindings: unknown[] = []
-        const legacy = read(root, QUICK)
+        // the classify include needs the host's labels step: this test drives the agent steps only
+        const legacy = read(root, QUICK).replace(/ {2}classify:\n(?: {4}.*\n)+/, '')
         const text = legacy.replace(
           '    on-failed: continue\n    escalate: { blocked: stop, needs-decision: stop }',
           `${shorthand ? '    on-failed: continue\n' : ''}    escalate: { ${explicit ? 'failed: continue, ' : ''}blocked: stop, needs-decision: stop }`,
@@ -440,7 +441,11 @@ describe('workflow-quick-shipped-controls', () => {
   it('the shipped workflow skips fix and fails at gate after review produces no verdict (#726 AC-6)', async () => {
     const run = { files: createMemoryFiles(), dir: '/runs/726' }
     const head = 'a'.repeat(40)
-    await start(run, { text: read(DATASET, QUICK), file: QUICK }, { card: '726' })
+    await start(
+      run,
+      { text: read(DATASET, QUICK).replace(/ {2}classify:\n(?: {4}.*\n)+/, ''), file: QUICK },
+      { card: '726' },
+    )
     const launched: string[] = []
     const outcome = await runSteps(
       {

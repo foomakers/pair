@@ -12,7 +12,7 @@ const source = (name: string) => {
   return existsSync(file) ? { file, text: readFileSync(file, 'utf8') } : undefined
 }
 const deps = {
-  skillExists: () => true,
+  skillExists: (name: string) => name !== 'classify-risk',
   gateKeys: ['target:pr'],
   launchInputs: ['card'],
   isSafeText: () => true,

@@ -1,9 +1,7 @@
 import type { KindName } from '../grammar'
 import type { StepResult } from '../kinds'
-import { matches } from '../select'
 
 export interface ResultFacts {
-  readonly classify?: boolean
   readonly root?: string
   readonly cards?: readonly { readonly id: string; readonly ancestors: readonly string[] }[]
   readonly head?: string
@@ -39,9 +37,7 @@ function confirmCardKind(kind: KindName, result: StepResult, facts: ResultFacts)
   if (card === undefined || card.boardStatus !== result['boardStatus'])
     return mismatch('boardStatus', result['boardStatus'], card?.boardStatus)
   const body = cleanBody(card.body)
-  return kind === 'refine-story'
-    ? confirmRefinement(result, card, body, facts)
-    : confirmTasks(result, body)
+  return kind === 'refine-story' ? confirmRefinement(result, body) : confirmTasks(result, body)
 }
 
 function confirmCards(result: StepResult, facts: ResultFacts): StepResult {
@@ -63,28 +59,13 @@ function mismatch(field: string, expected: unknown, actual: unknown): StepResult
 const cleanBody = (body: string) =>
   body.replace(/^[ \t]*(```|~~~)[\s\S]*?^[ \t]*\1[^\n]*$/gm, '').replace(/<!--[\s\S]*?-->/g, '')
 
-const RISK_TIERS = ['green', 'yellow', 'red']
-
 function confirmHead(result: StepResult, head: string | undefined): StepResult {
   return head !== undefined && head === result['head']
     ? result
     : mismatch('PR head', result['head'], head)
 }
 
-function confirmRefinement(
-  result: StepResult,
-  card: NonNullable<ResultFacts['card']>,
-  body: string,
-  facts: ResultFacts,
-): StepResult {
-  const family = facts.riskTagFamily === undefined ? 'risk' : facts.riskTagFamily
-  const risk = result['riskTag']
-  const observed =
-    family === null
-      ? []
-      : RISK_TIERS.map(tier => `${family}:${tier}`).filter(tag => matches({ has: [tag] }, card))
-  if (facts.classify !== false && (observed.length !== 1 || risk !== observed[0]))
-    return mismatch('riskTag', risk, card.labels)
+function confirmRefinement(result: StepResult, body: string): StepResult {
   const required = ['Acceptance Criteria', 'Technical Analysis', 'Assumptions']
   const missing = required.find(
     section => !body.split('\n').some(line => line.trimEnd() === `## ${section}`),

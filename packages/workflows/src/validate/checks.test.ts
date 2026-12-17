@@ -433,10 +433,8 @@ ${approval}  merge: { kind: merge }
       },
     )
 
-    it.each(['review', 'refine-story'])('warns when earlier %s disables classification', kind => {
-      const result = validateRisk(
-        classifier(kind, ', with: { classify: false }') + condition('has'),
-      )
+    it.each(['review', 'refine-story'])('warns after %s: it no longer classifies (#843)', kind => {
+      const result = validateRisk(classifier(kind) + condition('has'))
       expect(result.errors).toEqual([])
       expect(result.warnings).toContainEqual(
         expect.objectContaining({
@@ -463,13 +461,11 @@ ${approval}  merge: { kind: merge }
       expect(result.warnings).toContainEqual(expect.objectContaining({ key: 'steps.guarded.when' }))
     })
 
-    it.each([
-      ['review', ''],
-      ['review', ', with: { classify: true }'],
-      ['refine-story', ''],
-      ['refine-story', ', with: { classify: true }'],
-    ])('does not warn after %s %s', (kind, option) => {
-      const result = validateRisk(classifier(kind, option) + condition('has'))
+    it.each(['risk', 'Risk'])('does not warn after a labels step replacing %s (#843)', prefix => {
+      const result = validateRisk(
+        `  publisher: { kind: labels, with: { replace: { ${prefix}: [risk:green] } } }\n` +
+          condition('has'),
+      )
       expect(result.errors).toEqual([])
       expect(result.warnings.filter(warning => warning.key === 'steps.guarded.when')).toEqual([])
     })

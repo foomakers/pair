@@ -376,6 +376,17 @@ export default defineAdapter({
           return { context, sha, state, published: false, error: e.message }
         }
       },
+      writePrLabel({ pr, repo, label, add }) {
+        try {
+          if (readLabels({ pr, repo }).includes(label) === add) return { confirmed: true, error: null }
+          if (add) invoke({ resource: 'pullRequestLabels', repo, route: { pullRequestId: pr }, method: 'POST', body: { name: label } })
+          else invoke({ resource: 'pullRequestLabels', repo, route: { pullRequestId: pr, labelIdOrName: encodeURIComponent(label) }, method: 'DELETE' })
+          const confirmed = readLabels({ pr, repo }).includes(label) === add
+          return { confirmed, error: confirmed ? null : `read-back: label ${label} update not confirmed` }
+        } catch (e) {
+          return { confirmed: false, error: e.message }
+        }
+      },
       setPrState({ pr, repo, label }) {
         try {
           const before = readLabels({ pr, repo })

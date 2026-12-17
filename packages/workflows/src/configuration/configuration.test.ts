@@ -383,6 +383,7 @@ describe('the shipped set with quick (AC-8, AC-11)', () => {
     expect(Object.keys(workflow?.aliases ?? {})).toEqual(['build', 'judge'])
     expect(workflow?.steps.map(step => [step.id, step.alias])).toEqual([
       ['implement', 'build'],
+      ['classify', undefined],
       ['review', 'judge'],
       ['fix', 'build'],
       ['gate', undefined],
@@ -458,7 +459,7 @@ describe('the shipped set with quick (AC-8, AC-11)', () => {
     ).toEqual([])
     expect(
       steps
-        .filter(step => step.kind !== 'gate')
+        .filter(step => step.kind !== 'gate' && step.uses === undefined)
         .map(step => {
           const s = settingsFor(c, step, workflow?.aliases)
           return [s.engine, s.model, s.effort]

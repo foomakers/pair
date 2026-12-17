@@ -46,11 +46,6 @@ export function resultBlock(kind: StepKind): string {
           `Required when status is "ok"${kind.rule === undefined ? '' : ' or "failed"'}: ${required.join(', ')}.`,
         ]
       : []),
-    ...(kind.name === 'refine-story'
-      ? [
-          'riskTag is required when classification is enabled (the default); omit it when classify is false.',
-        ]
-      : []),
     ...(kind.rule === undefined ? [] : [kind.rule.text]),
     ...Object.entries(kind.returns).map(([status, when]) => `- "${status}" — ${when}`),
   ].join('\n')

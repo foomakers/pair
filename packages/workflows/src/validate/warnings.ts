@@ -22,8 +22,12 @@ export function warnings(workflow: Workflow): WorkflowError[] {
     : []
 }
 
+/** A `labels` step that replaces the `risk` prefix: what `classify-risk` publishes. */
 export const classifies = (step: Step): boolean =>
-  (step.kind === 'review' || step.kind === 'refine-story') && step.with?.['classify'] !== false
+  step.kind === 'labels' &&
+  Object.keys((step.with?.['replace'] ?? {}) as Record<string, unknown>).some(
+    prefix => prefix.toLowerCase() === 'risk',
+  )
 
 export function riskWarnings(workflow: Workflow): WorkflowError[] {
   let classified = false

@@ -151,7 +151,7 @@ The temporary exclusion manifest is removed (#742 T-6). Retained real-boundary c
 
 ### Workflow classification
 
-Workflow `classify` steps classify cards or PR diffs; review classification never lowers an existing tier. `refine-story` and `review` classify by default and accept `with: { classify: false }`. A risk-label condition without an earlier potential classifier warns without blocking execution; existing labels can still match. See [decision record](../decision-log/2026-11-28-workflow-classification.md).
+Workflow `classify` steps classify cards or PR diffs; review classification never lowers an existing tier. `refine-story` and `review` do not classify; `with.classify` is a validation error. Include the shipped `classify-risk` workflow (`uses: classify-risk`, `with: { mode: initial | reassess }`): `assess` then a `labels` step that replaces the `risk:` prefix; `reassess` never lowers the existing tier. A project file `.pair/adoption/tech/workflows/classify-risk.yaml` replaces it. A risk-label condition without an earlier `classify-risk` include (or other `labels` step replacing `risk`) warns without blocking execution. See [decision record](../decision-log/2026-12-16-workflow-classify-risk-library.md), superseding [2026-11-28](../decision-log/2026-11-28-workflow-classification.md).
 
 ### Custom Gate Registry
 
@@ -164,7 +164,7 @@ Gate 2 runs a **subset** in CI: the `smoke` job in `ci.yml` runs `run-all.sh --c
 | 3     | gate-review    | Review gate    | `pnpm gate:review`  | quality   | review    | Yes      | changed packages vs main, plus conformance and docs checks |
 | 4     | gate-release   | Release gate   | `pnpm gate:release` | testing   | release   | Yes      | smoke tests and Playwright E2E                       |
 | 5     | seal-check     | Seal check     | `node .claude/skills/pair-capability-workflow/scripts/workflow.mjs seal-check .pair/working/fix-tdd-seal.json` | quality | seal | No | sealed fix-tdd tests unchanged (shipped `fix-tdd` workflow) |
-| 6     | gate-skill-evals | Local skill evals | `pnpm evals --changed --max-cost-usd 10` | testing | pr | Yes | evaluate changed canonical skills with local Claude authentication; skip when no suite is affected |
+| 6     | gate-skill-evals | Local skill evals | `pnpm evals --changed --max-cost-usd 40` | testing | pr | Yes | evaluate changed canonical skills with local Claude authentication; skip when no suite is affected |
 
 ---
 

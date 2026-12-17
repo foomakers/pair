@@ -15,6 +15,9 @@ steps:
     # A standalone refinement moves to Ready. The shipped workflow waits for tasks.
     state: none
     with: { mode: autonomous }
+  classify:
+    uses: classify-risk
+    with: { mode: initial }
   tasks:
     kind: plan-tasks
     escalate: { needs-decision: stop }

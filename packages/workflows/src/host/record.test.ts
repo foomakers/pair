@@ -268,7 +268,6 @@ steps:
                       status: 'ok',
                       summary: 'Refined',
                       boardStatus: 'Draft',
-                      riskTag: 'risk:green',
                       openQuestions: [],
                     }
                   : { status: 'needs-decision', summary: question }
@@ -285,55 +284,47 @@ steps:
       if (question !== undefined) expect(result.last?.summary).toBe(question)
     })
 
-    // #713 AC-3/6: disabling classification must work on an unlabeled card.
+    // #843: refinement confirms on an unlabeled card; classify-risk owns the risk label.
     it.each([
-      [', with: { mode: autonomous, classify: false }', undefined, [], 'done'],
-      [', with: { mode: autonomous, classify: false }', 'risk:green', [], 'done'],
-      [', with: { mode: autonomous }', 'risk:green', ['risk:green'], 'done'],
-      [', with: { mode: autonomous }', 'risk:green', [], 'failed'],
-      [', with: { mode: autonomous }', undefined, [], 'failed'],
-    ] as const)(
-      'confirms classification option %s with risk %s',
-      async (options, riskTag, labels, outcome) => {
-        const files = createMemoryFiles()
-        await start({ dir, files }, source(options), { card: '12' })
-        let boardStatus = 'Draft'
-        const result = await runSteps(
-          {
-            files,
-            style: 'instruction',
-            isSafeText: () => true,
-            async launch(step) {
-              const outputs =
-                step.kind === 'refine-story'
-                  ? { openQuestions: [], ...(riskTag === undefined ? {} : { riskTag }) }
-                  : { tasks: 1 }
-              return {
-                final:
-                  '```json\n' +
-                  JSON.stringify({ status: 'ok', summary: 'Prepared', boardStatus, ...outputs }) +
-                  '\n```',
-              }
-            },
-            async readResultFacts() {
-              return {
-                card: {
-                  boardStatus,
-                  labels,
-                  body: '## Acceptance Criteria\n\n## Technical Analysis\n\n## Assumptions\n\n## Task Breakdown\n\n- [ ] **T-1**: Verify',
-                },
-              }
-            },
-            async confirmState(target) {
-              boardStatus = target
-            },
+      [[], 'done'],
+      [['risk:green'], 'done'],
+    ] as const)('confirms refinement with card labels %j', async (labels, outcome) => {
+      const options = ', with: { mode: autonomous }'
+      const files = createMemoryFiles()
+      await start({ dir, files }, source(options), { card: '12' })
+      let boardStatus = 'Draft'
+      const result = await runSteps(
+        {
+          files,
+          style: 'instruction',
+          isSafeText: () => true,
+          async launch(step) {
+            const outputs = step.kind === 'refine-story' ? { openQuestions: [] } : { tasks: 1 }
+            return {
+              final:
+                '```json\n' +
+                JSON.stringify({ status: 'ok', summary: 'Prepared', boardStatus, ...outputs }) +
+                '\n```',
+            }
           },
-          dir,
-        )
-        expect(result.run).toBe(outcome)
-        if (outcome === 'done') expect(boardStatus).toBe('Ready')
-      },
-    )
+          async readResultFacts() {
+            return {
+              card: {
+                boardStatus,
+                labels,
+                body: '## Acceptance Criteria\n\n## Technical Analysis\n\n## Assumptions\n\n## Task Breakdown\n\n- [ ] **T-1**: Verify',
+              },
+            }
+          },
+          async confirmState(target) {
+            boardStatus = target
+          },
+        },
+        dir,
+      )
+      expect(result.run).toBe(outcome)
+      if (outcome === 'done') expect(boardStatus).toBe('Ready')
+    })
 
     it('sets Ready on successful refinement by default and respects overrides', () => {
       expect(cardStateOf({ kind: 'refine-story' })).toEqual({ state: 'Ready', when: 'end' })
@@ -344,15 +335,13 @@ steps:
       expect(cardStateOf({ kind: 'refine-story', state: 'none' })).toBeUndefined()
     })
 
-    it.each([true, false])(
-      'R744-17: resumes task planning with risk label present: %s',
-      async present => {
+    it('R744-17: resumes task planning after a timeout', async () => {
+      {
         const files = createMemoryFiles()
         const run = { dir, files }
         const workflow = source(', state: none, with: { mode: autonomous }')
         const steps: string[] = []
-        const riskTag = 'risk:green'
-        let labels = [riskTag]
+        const labels: string[] = []
         let boardStatus = 'Draft'
         let timedOut = true
         const host: WorkflowHost = {
@@ -372,8 +361,7 @@ steps:
                   stderrTail: [],
                 },
               }
-            const outputs =
-              step.kind === 'refine-story' ? { riskTag, openQuestions: [] } : { tasks: 1 }
+            const outputs = step.kind === 'refine-story' ? { openQuestions: [] } : { tasks: 1 }
             return {
               final:
                 '```json\n' +
@@ -399,17 +387,12 @@ steps:
         expect(boardStatus).toBe('Draft')
 
         timedOut = false
-        if (!present) labels = []
         await start(run, workflow, { card: '12' })
         const result = await runSteps(host, dir)
         expect(steps).toEqual(['refine', 'tasks', 'tasks'])
-        expect(result.run).toBe(present ? 'done' : 'failed')
-        expect(boardStatus).toBe(present ? 'Ready' : 'Draft')
-        if (!present) {
-          expect(result.last?.reason).toBe('result-not-confirmed')
-          expect(result.last?.detail).toContain('riskTag')
-        }
-      },
-    )
+        expect(result.run).toBe('done')
+        expect(boardStatus).toBe('Ready')
+      }
+    })
   })
 })

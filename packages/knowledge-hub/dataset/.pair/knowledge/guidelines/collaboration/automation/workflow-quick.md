@@ -22,6 +22,9 @@ steps:
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
     alias: build
     gates: [target:increment]
+  classify:
+    uses: classify-risk
+    with: { mode: reassess }
   review:
     kind: review
     alias: judge

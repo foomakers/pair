@@ -1,0 +1,24 @@
+version: 1
+name: classify-risk
+description: Assess the risk tier of a card or its PR and publish it as the risk label.
+params:
+  # initial: set the assessed tier. reassess: classify the PR diff and never lower the existing tier.
+  mode: { type: string, default: initial }
+outputs:
+  from: assess
+steps:
+  assess:
+    kind: classify
+    skill: pair-capability-classify
+    escalate: { failed: stop, blocked: stop }
+    args: { mode: "${params.mode}" }
+    outputs:
+      # The tier to publish: the assessed one, or in reassess the higher of the existing and assessed tiers.
+      tier: [risk:green, risk:yellow, risk:orange, risk:red]
+      assessed: [risk:green, risk:yellow, risk:orange, risk:red]
+      kept: boolean
+      labelTarget: [card, pr]
+  publish:
+    kind: labels
+    inputs: { tier: string, labelTarget: string }
+    with: { target: labelTarget, replace: { risk: [tier] } }

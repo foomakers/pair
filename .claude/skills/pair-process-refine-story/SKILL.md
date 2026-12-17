@@ -1,6 +1,6 @@
 ---
 name: pair-process-refine-story
-description: "Refines a user story from Draft to Ready, the single Draft→Ready path (D24): grill(sync), Given-When-Then acceptance criteria, scoped map-subdomains/map-contexts, classify matrix, sprint readiness. Composes /pair-capability-grill, /pair-capability-map-subdomains, /pair-capability-map-contexts, /pair-capability-classify, /pair-capability-write-issue. Not for sizing an already-refined story (use /pair-capability-estimate)."
+description: "Refines a user story from Draft to Ready, the single Draft→Ready path (D24): grill(sync), Given-When-Then acceptance criteria, scoped map-subdomains/map-contexts, sprint readiness. Composes /pair-capability-grill, /pair-capability-map-subdomains, /pair-capability-map-contexts, /pair-capability-write-issue. Not for sizing an already-refined story (use /pair-capability-estimate)."
 version: 0.10.0
 author: Foomakers
 ---
@@ -11,7 +11,7 @@ Transform a user story from rough breakdown (Draft) into a development-ready spe
 
 <!-- process-step: id=refine-story -->
 
-For an unattended workflow with `mode: autonomous`, use its `card` as `$story`, set `$approval` to `auto` and `$prepare` to `hold-never`. When classification is disabled (`classify: false`), omit `riskTag` and skip risk label application; when classification is enabled (default), apply the adopted risk label and read it back as `riskTag`. After writing the story, read the literal tracker column as `boardStatus`. The host confirms the facts and handles board transitions. Return open product questions in the summary of a `needs-decision` result.
+For an unattended workflow with `mode: autonomous`, use its `card` as `$story`, set `$approval` to `auto` and `$prepare` to `hold-never`. Classification is not part of this step: the `classify-risk` workflow include assesses and labels the card. After writing the story, read the literal tracker column as `boardStatus`. The host confirms the facts and handles board transitions. Return open product questions in the summary of a `needs-decision` result.
 
 ## Composed Skills
 
@@ -22,14 +22,12 @@ For the capability slots named below, follow [provider invocation](../../../.pai
 | `/pair-capability-grill`          | Capability | Yes — phase 0 shared-understanding sync (R3.11 alignment gate). If not installed, warn and fall back to the per-step approval gates. |
 | `/pair-capability-map-subdomains` | Capability | Optional — functional/domain placement (Step 2), scoped to the story. If not installed, warn and skip domain placement.             |
 | `/pair-capability-map-contexts`   | Capability | Optional — touched-context mapping (Step 3), scoped; feeds the coupling dimension. If not installed, warn and skip.                  |
-| `/pair-capability-classify`       | Capability | Optional — shift-left classification matrix into the story body (Step 3b). If not installed, warn and continue.  |
 | `/pair-capability-write-issue`    | Capability | Yes — creates or updates the story issue in the PM tool                                                          |
 
 ## Arguments
 
 | Argument | Required | Description                                                                                                     |
 | -------- | -------- | --------------------------------------------------------------------------------------------------------------- |
-| `$classify` | No | `true` (default) runs Step 3b; `false` skips classification and writes no matrix or classification label. |
 | `$story` | No       | Story identifier (e.g., `#42`). If omitted, the skill selects the highest-priority `Draft` story from the backlog. |
 | `$approval` | No    | Approval-round mode: `interactive` (default — every round runs as written) or `auto` (Steps 2–4 rounds ask nothing: the presented criteria, analysis and sizing are accepted and reported; Step 0's selection needs `$story`). Phase 0 is a judgement gate and **HALTs under every value of `$approval`** unless `$prepare` also lifts it. See [approval rounds](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/approval-rounds.md). |
 | `$prepare` | No     | Prepare mode (ADR-028): `hold-always` (default, R3.11 intact — phase 0 composes `/pair-capability-grill` and blocks), `hold-never` or `hold-when` (the maintainer-declared exception — with `$approval: auto`, phase 0 self-answers into `## Assumptions` and the Ready write is held back). `$approval: auto` alone never lifts phase 0 — it still HALTs. |
@@ -156,12 +154,7 @@ Opt-in. With a `## Package-Local Adoption` router in central adoption, load glob
 
 ### Step 3b: Classification (shift-left matrix)
 
-**Skip if**: `$classify: false` — move to Step 4 without composing classification, writing a matrix, or changing classification labels. Otherwise, skip if the story body already carries a classification matrix section for the current model + adoption (deterministic — re-running yields the same matrix).
-
-1. **Check**: Resolve `refine-story.classify`.
-2. **Skip**: If not installed, warn (`/pair-capability-classify not installed — skipping the shift-left risk matrix; classify at review time`) and move to Step 4.
-3. **Act**: Invoke the validated provider with `$context: refinement` and `$target: [story-id]`. It applies the [quality model](../../../.pair/knowledge/guidelines/quality-assurance/quality-model.md) to the story context, writes the matrix as 1 line + `<details>` into the story body's **`## Classification`** section — the first-class template slot in [user-story-template.md](../../../.pair/knowledge/guidelines/collaboration/templates/user-story-template.md) (D22) — and, the first time, proposes the `## Tag Projection` declaration before emitting any tag (adoption-gated). The **Coupling balance** dimension is fed by the scoped `/pair-capability-map-contexts` output from Step 3 (and subdomain volatility from Step 2); with no such output it is "not assessed" and excluded from the tier max (D38, D21). An unbalanced/volatile integration recorded as a risk in Step 3 therefore also raises the coupling dimension here — contributing to the tier via the existing max rule (D38). No `tech/risk-matrix.md` ⇒ KB defaults, matrix only, no tags (D21).
-4. **Verify**: The story body's `## Classification` section carries the matrix (or the skip was warned). `/pair-capability-classify` HALTs only if the quality model doc (#221) is absent — surface that pointer to the developer.
+Moved: this step no longer classifies. It writes no matrix and applies no risk label. A workflow adds the `classify-risk` include after it (`mode: initial`), or run `/pair-capability-classify` standalone on the story.
 
 ### Step 4: Sprint Readiness
 
@@ -180,7 +173,7 @@ Opt-in. With a `## Package-Local Adoption` router in central adoption, load glob
 ### Step 5: Documentation and PM Tool Update
 
 1. **Act**: Assemble the complete refined story body using the [user-story-template.md](../../../.pair/knowledge/guidelines/collaboration/templates/user-story-template.md) (resolve override-first — [template resolution](../../../.pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/template-resolution.md)) Refined template:
-   - **Functional sections first**: Story Statement → Epic Context → Classification (the Step 3b matrix) → Acceptance Criteria → Planned Flow (when applicable) → Test plan → Definition of Done → Story Sizing → Dependencies → Validation → Notes.
+   - **Functional sections first**: Story Statement → Epic Context → Classification (written by `classify-risk`, left as is here) → Acceptance Criteria → Planned Flow (when applicable) → Test plan → Definition of Done → Story Sizing → Dependencies → Validation → Notes.
    - **Planned Flow**: When an approved criterion has a decision that changes its outcome, record it in `## Planned Flow`. Use a collapsed Mermaid diagram with a `Planned` summary naming the criterion identifier. Label the decision and each branch's expected outcome. Keep linear criteria in prose and omit the section when every criterion is linear.
    - **Technical sections last**: Technical Analysis → (Task Breakdown added later by `/pair-process-plan-tasks`).
    - **Skeletal**: every section written to the [skeletal model](../../../.pair/knowledge/guidelines/technical-standards/ai-development/shrink-discipline.md#skeletal-output-model) within the template's `word-limits`; `/pair-capability-write-issue` runs the over-limit check before publishing.
@@ -216,7 +209,7 @@ STORY REFINEMENT COMPLETE:
 ├── Status:   [Ready | Updated | Ready (DoR-on-body — no board mapping) | Draft (Ready held — prepare exception)]
 ├── Sync:     [shared understanding confirmed | grill skipped — per-step gates | self-answered — N assumptions recorded]
 ├── Sections: [N/N complete]
-├── Matrix:   [risk:<tier> · cost:<class> | classification disabled | classify not installed — no matrix]
+├── Matrix:   [not classified here — see `classify-risk`]
 ├── Domain:   [subdomain placement + touched contexts | map-* not installed — skipped]
 ├── Adoption: [N decisions cited · M revisits flagged | no adoption history]
 ├── Sizing:   [X points — fits sprint: Yes/No]
@@ -240,7 +233,6 @@ See [graceful degradation](../../../.pair/knowledge/guidelines/technical-standar
 
 - **`/pair-capability-grill` not installed** (Phase 0): warn and skip the sync; the per-step human-judgment approval gates in Steps 2–4 remain the alignment mechanism — refinement still completes.
 - **`/pair-capability-map-subdomains` / `/pair-capability-map-contexts` not installed, or no domain artifacts** (Steps 2–3): the functional and technical analysis sections are still produced; domain placement and touched-context mapping are skipped with a note, and the coupling dimension is "not assessed" (never a HALT).
-- **`/pair-capability-classify` not installed** (Step 3b): refinement completes without a matrix; the skip is flagged in the summary and the `## Classification` section stays empty.
 - **No state mapping resolves to `Ready`** (Step 5): the completed DoR sections on the body are the readiness signal (definition-of-ready-and-done.md Readiness Fallback) — not an error.
 - If adoption files (architecture, tech-stack) are not found, skip technical analysis alignment checks and warn.
 - If `context-map.md` is not found, skip the domain check in Step 2 — its absence is the expected steady state, not an error.
@@ -253,7 +245,7 @@ See [graceful degradation](../../../.pair/knowledge/guidelines/technical-standar
 - **Autonomous prepare (ADR-028)** is the only exception to R3.11, is maintainer-declared, and needs both `$approval: auto` and `$prepare: hold-never|hold-when`; every self-answer is recorded in `## Assumptions` for a human to overturn. ADR-024 §8 is unchanged: tag dispatch still refuses this skill.
 - This skill **modifies PM tool state** — it updates story issues and transitions the item to `Ready`.
 - **Adoption-informed** (Step 1b) — the read is **read-only**: refinement never writes a decision record. Recording stays with the developer and `/pair-capability-record-decision`; what refinement does with the records is constrain, cite, and flag a revisit, per the shared convention. The context map's inline glossary maintenance (Step 2) is the separate, guideline-authorized write — not part of this read.
-- **Composes, never re-derives**: domain placement comes from `/pair-capability-map-subdomains`, touched-context/coupling from `/pair-capability-map-contexts`, the matrix from `/pair-capability-classify` — refine-story orchestrates them scoped to the story and owns no assessment criteria of its own (D24).
+- **Composes, never re-derives**: domain placement comes from `/pair-capability-map-subdomains`, touched-context/coupling from `/pair-capability-map-contexts`, the matrix from the `classify-risk` workflow include — refine-story orchestrates them scoped to the story and owns no assessment criteria of its own (D24).
 - Template ordering (Step 5) positions Technical Analysis as the bridge to Task Breakdown (added by `/pair-process-plan-tasks`).
 - INVEST validation: the refined story must satisfy Independent, Negotiable, Valuable, Estimable, Small, Testable criteria.
 - The `/pair-process-refine-story` skill handles the transition from Initial Breakdown template format to Refined template format.

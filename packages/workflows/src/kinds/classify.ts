@@ -11,6 +11,7 @@ export const classify: StepKind = {
     properties: {
       card: { type: 'string', description: 'The card to classify.' },
       pr: { type: 'integer', description: 'The pull request to classify.' },
+      head: { type: 'string', description: 'The pull request head to classify.' },
     },
   },
   outputs: {

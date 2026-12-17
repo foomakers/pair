@@ -23,10 +23,6 @@ export const refineStory: StepKind = {
     required: ['boardStatus', 'openQuestions'],
     properties: {
       boardStatus,
-      riskTag: {
-        type: 'string',
-        description: 'The risk label on the card; required when classification is enabled.',
-      },
       openQuestions: { type: 'array', items: { type: 'string' } },
     },
   },
@@ -35,7 +31,6 @@ export const refineStory: StepKind = {
     additionalProperties: false,
     properties: {
       mode: { enum: ['interactive', 'autonomous'] },
-      classify: { type: 'boolean', description: 'Run embedded classification. Default: true.' },
     },
   },
   returns: { 'needs-decision': 'A question requires a product decision.' },

@@ -157,6 +157,8 @@ Review raw max = red (Change/diff risk, Security relevance), so `max(red, yellow
 
 **Composed by `/pair-process-review`** (review, Phase 1): invoked with `$context: review` against the PR diff. Produces the review-time matrix (confirm-or-raise, never lower). In Phase 2, review applies the `/pair-capability-assess-security` verdict to **Security relevance** and its validated coupling verdict to **Coupling balance**, both raise-only and consistent with the review floor. Any raise to `risk:red` is surfaced for `/pair-process-review`'s own decision step; `classify` never blocks or merges — it has no such authority.
 
+**Composed by the `classify-risk` workflow** (`assess` step, `args: { mode }`): `mode: initial` classifies from the story context; `mode: reassess` classifies the diff at the supplied PR head and floors the result at the existing PR `risk:*` label (a missing label is no floor). Return a JSON result with `tier` (the label to publish, e.g. `risk:red`: the assessed tier, or in reassess the higher of the existing and assessed tiers), `assessed` (the tier assessed on its own) `kept` (true when the existing tier was kept), and `labelTarget` (`card` in initial mode, `pr` in reassess mode). Write no label: the workflow's `labels` step publishes `tier`. Return `failed` on an unknown tier.
+
 **Invoked directly**: classify a single card or PR on demand; same algorithm, `$context` auto-detected.
 
 ## Edge Cases

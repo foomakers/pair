@@ -17,7 +17,10 @@ export const labels: StepKind = {
   inputs: {
     type: 'object',
     required: ['card'],
-    properties: { card: { type: 'string', description: 'The card whose labels change.' } },
+    properties: {
+      card: { type: 'string', description: 'The workflow card.' },
+      pr: { type: 'integer', description: 'The PR whose labels change when target is pr.' },
+    },
   },
   outputs: {
     type: 'object',
@@ -31,6 +34,10 @@ export const labels: StepKind = {
     type: 'object',
     additionalProperties: false,
     properties: {
+      target: {
+        type: 'string',
+        description: 'Label destination: card (default), pr, or a declared input holding either.',
+      },
       add: { ...strings, description: 'Labels to add.' },
       remove: { ...strings, description: 'Labels to remove.' },
       replace: {
