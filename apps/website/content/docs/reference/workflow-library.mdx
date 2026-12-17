@@ -20,6 +20,138 @@ Each entry below is a workflow composition, not a step kind. Pass a card at laun
 | `review-with-providers` | Implement and review with the team provider map. | None. | Last step: `review` (`verdict`, `reportPath`, `reviewedHead`, `findings`). |
 | `supervisor` | Diagnose an interrupted workflow and direct the host. | None. | Last step: `diagnose`. |
 
+### Composition details
+
+The inputs below are supplied at launch or by earlier steps by name; they are not include parameters. Each composition uses the common override path above. To alter its internal options, copy its YAML there; `with` on the include cannot change them. Fields not mentioned in an entry are not declared by that composition; kind defaults still apply. The selected output is available only if its step runs successfully under its kind contract.
+
+- **`classify-risk`**: Input: card; reassessment also uses PR context. `mode` defaults to `initial`; `reassess` assesses the PR diff and retains the higher existing tier. `assess` returns `tier`, `assessed`, `kept` and `labelTarget`; `publish` replaces the risk label on that target. The output comes from `assess`, not `publish`. No aliases or selection filter are declared.
+- **`delivery`**: Input: card (standalone selection filters `Ready`); implementation supplies PR and head. Build and judge default to medium effort. Up to three review rounds reassess risk, review with `publication: first-and-approved`, and fix with `continue-on-gate-failure: true`. Exhaustion triggers a final reassessment and review. The PR gate checks `ci-green`, `head-unchanged`, and `base-current`; alignment can return to review up to three times. Approval precedes merge; head movement returns to review. Output: `merge` kind result. No include parameters.
+- **`discovery`**: Input: root card. Brainstorm produces `cards`; `refinement` runs for each. Output: the final `refine` include result. No parameters, aliases or selection filter are declared.
+- **`fix-tdd`**: Input: card, PR, head and review findings/report context from the caller. Prepare failing tests, validate them at base, fix with `target:increment`, then run `seal-check`. Build defaults to medium effort. Output is selected from `fix`: `head`, `resolutions`, and optional `gateFailures`, not the seal result. It is an optional fix-step include, not a default selected by `quick`. No include parameters or selection filter.
+- **`full`**: Input: card (standalone selection filters `Draft`). Runs `refinement` then `delivery`; their outputs provide subsequent context. Output: `delivery` include result, ultimately `merge`. Build and judge aliases have no declared options. No include parameters.
+- **`quick`**: Input: card; implementation supplies PR and head. Build defaults to medium and judge to high effort. Implementation and conditional fix use `target:increment`; risk is reassessed, review failure continues, and fix runs only for `changes-requested`. The final gate runs `target:pr`; its result is the output. No include parameters or selection filter.
+- **`refinement`**: Input: card (standalone selection filters `Draft`, ordered by priority then number). Refine runs in autonomous mode with `state: none`, then initial risk classification and task planning run. Output: `tasks` step (`boardStatus`, `tasks`). Build and judge aliases have no declared options. No include parameters.
+- **`review-and-gate-with-providers`**: Input: card; implementation supplies PR and head. Risk is reassessed, review uses provider map `team-review`, then the gate runs `target:pr`. Output: gate result. Build and judge aliases have no declared options; configure the provider map separately. No include parameters or selection filter.
+- **`review-with-providers`**: Input: card; implementation supplies PR and head. Risk is reassessed and review uses provider map `team-review`. Output: review's `verdict`, `reportPath`, `reviewedHead`, and `findings`. Build and judge aliases have no declared options; configure the provider map separately. No include parameters, selection filter or gate.
+- **`supervisor`**: Input: host event and history. The `diagnose` generic step uses `pair-capability-supervise` to direct the host within the prompt's guardrails. Output: generic step result, with optional `result`. No include parameters, aliases or selection filter; card, PR and head are not required launch inputs for diagnosis.
+
+### Include examples
+
+Each example uses the launch card and expands the named definition. Inputs and outputs of the expanded steps are described in the [kind contracts](/docs/reference/workflow-kinds); dependencies provide later steps with earlier outputs. `fix-tdd` expects review findings, PR and head context from its caller. Provider examples require the `team-review` provider configuration. `supervisor` expects the host event and history.
+
+An include accepts only declared parameters under `with`: `mode` for `classify-risk`; `with` parameters are inapplicable to the other entries. To change internal steps, provide a project workflow override; include parameters do not override internal kind options. Common include fields and their constraints are in the [grammar](/docs/reference/workflow-yaml#step-keys).
+
+**classify-risk**
+
+```yaml
+version: 1
+name: example-classify-risk
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: classify-risk
+    with: { mode: initial }
+```
+
+**delivery**
+
+```yaml
+version: 1
+name: example-delivery
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: delivery
+```
+
+**discovery**
+
+```yaml
+version: 1
+name: example-discovery
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: discovery
+```
+
+**fix-tdd**
+
+```yaml
+version: 1
+name: example-fix-tdd
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: fix-tdd
+```
+
+**full**
+
+```yaml
+version: 1
+name: example-full
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: full
+```
+
+**quick**
+
+```yaml
+version: 1
+name: example-quick
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: quick
+```
+
+**refinement**
+
+```yaml
+version: 1
+name: example-refinement
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: refinement
+```
+
+**review-and-gate-with-providers**
+
+```yaml
+version: 1
+name: example-review-and-gate-with-providers
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: review-and-gate-with-providers
+```
+
+**review-with-providers**
+
+```yaml
+version: 1
+name: example-review-with-providers
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: review-with-providers
+```
+
+**supervisor**
+
+```yaml
+version: 1
+name: example-supervisor
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: supervisor
+```
+
 Use any name from the table in a step by replacing `classify-risk` below with the selected name and removing `with` unless that entry declares parameters. The `risk-check` example is complete:
 
 ```yaml

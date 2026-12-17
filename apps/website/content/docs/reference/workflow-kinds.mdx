@@ -26,7 +26,7 @@ Agent processes launched by `pair-cli run` can set top-level `timeout-minutes` (
 
 An invalid final result makes the step `failed` with reason `invalid-result` after retries are exhausted. Other process faults end a step that declares `retries` as `blocked` with reason `fault`. Without `retries`, those faults keep the existing `failed` / `no-result` route.
 
-An input is satisfied by a launch argument (`--card`) or by an output of an earlier step with the same name.
+An input is satisfied by a launch argument (`--card`) or by an output of an earlier step with the same name. Inputs are required unless marked optional. An absent `with` is an empty object. Agent steps may override `skill`, `interactive` and `context`; `args` and `prompt` are optional. Host kinds (`gate`, `approval`, `merge`, `labels`) execute without an agent: skill, agent context, prompt, args, alias, process timeout and retries do not apply. See [step keys](/docs/reference/workflow-yaml#step-keys) for shared routing and overrides.
 
 ## implement
 
@@ -47,6 +47,15 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `blocked`: A required fact, permission or resource is unavailable.
   - `needs-decision`: A decision the card does not record blocks every remaining task.
 
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-implement
+steps:
+  example: { kind: implement }
+```
+
 ## review
 
 - **Default skill**: `pair-process-review`
@@ -56,7 +65,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `card`: `string`: The card the pull request delivers.
   - `pr`: `integer`: The pull request to review.
   - `head`: `string`: The head to review.
-  - `findings`: `array of any value`: Findings from the previous review.
+  - `findings`: `array of any value`, optional: Findings from the previous review.
 - **Outputs**, required when `status` is `ok` or `failed`
   - `verdict`: `"approved" | "changes-requested"`
   - `reportPath`: `string`: Local report for this PR and reviewed head.
@@ -72,6 +81,15 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `blocked`: The pull request head moved during review or required review evidence is unavailable.
   - `needs-decision`: The verdict needs a decision only a person can take.
 
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-review
+steps:
+  example: { kind: review }
+```
+
 ## fix
 
 - **Default skill**: `pair-process-fix`
@@ -81,8 +99,8 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `card`: `string`: The card the pull request delivers.
   - `pr`: `integer`: The pull request to fix.
   - `head`: `string`: The current PR head to fix.
-  - `reviewedHead`: `string`: The head the findings and report are about. Defaults to head.
-  - `reportPath`: `string`: Local review report for the reviewed head.
+  - `reviewedHead`: `string`, optional: The head the findings and report are about. Defaults to head.
+  - `reportPath`: `string`, optional: Local review report for the reviewed head.
   - `findings`: `array of object`: The review findings: `id`, `severity`, `title`, `blocking`.
 - **Outputs**, required when `status` is `ok` or `failed`
   - `head`: `string matching ^[0-9a-f]{40}$`: The head after the push, or the input head when nothing changed.
@@ -98,6 +116,15 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `failed`: A technical finding remains unresolved, a required gate is red or the push fails.
   - `blocked`: A remaining finding requires a fact, permission or resource that is unavailable.
   - `needs-decision`: A remaining finding needs a human decision, such as when it contradicts an acceptance criterion of the card.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-fix
+steps:
+  example: { kind: fix }
+```
 
 ## generic
 
@@ -115,15 +142,24 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `blocked`: The named skill lacks a fact, permission or resource it needs.
   - `needs-decision`: The named skill needs a human to make a choice.
 
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-generic
+steps:
+  example: { kind: generic, skill: pair-capability-verify-quality }
+```
+
 ## gate
 
 - **Default skill**: none: the host runs it, no agent
 - **Default interactive**: `false`
 - **Inputs**
   - `card`: `string`: The card.
-  - `pr`: `integer`: The pull request, for the checks that read it.
-  - `head`: `string`: The head the earlier steps produced.
-  - `reviewedHead`: `string`: The head verified by the review step.
+  - `pr`: `integer`, optional: The pull request, for the checks that read it.
+  - `head`: `string`, optional: The head the earlier steps produced.
+  - `reviewedHead`: `string`, optional: The head verified by the review step.
 - **Outputs**
   - `result`: `"update-required" | "current"`, optional: Whether repository policy requires updating the base.
   - `gatedHead`: `string matching ^[0-9a-f]{40}$`, optional: Head verified by a passing head-unchanged check, when present.
@@ -132,7 +168,16 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `checks`: `array of "ci-green" | "head-unchanged" | "review-approved" | "prerequisites-done" | "base-current"`: Ready-made checks: ci-green, head-unchanged, review-approved, prerequisites-done, base-current.
   - `timeout-minutes`: `integer`: How long `ci-green` waits. Default 30.
 - **Non-ok returns**
-  - None.
+  - None declared; the host determines execution failures.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-gate
+steps:
+  example: { kind: gate, with: { gates: [target:pr] } }
+```
 
 ## approval
 
@@ -140,9 +185,9 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 - **Default interactive**: `false`
 - **Inputs**
   - `card`: `string`: The card.
-  - `reviewedHead`: `string`: The head verified by a preceding review.
-  - `gatedHead`: `string`: The head verified by a preceding gate.
-  - `pr`: `integer`: The pull request, whose native reviews count.
+  - `reviewedHead`: `string`, optional: The head verified by a preceding review.
+  - `gatedHead`: `string`, optional: The head verified by a preceding gate.
+  - `pr`: `integer`, optional: The pull request, whose native reviews count.
 - **Outputs**
   - `approvedBy`: `string`, optional: The login that approved.
   - `approvedHead`: `string matching ^[0-9a-f]{40}$`, optional: The head that was approved.
@@ -153,6 +198,15 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `failed`: An authorized login rejects the request.
   - `needs-decision`: An authorized login has yet to approve or reject.
 
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-approval
+steps:
+  example: { kind: approval }
+```
+
 ## merge
 
 - **Default skill**: none: the host runs it, no agent
@@ -161,18 +215,27 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `card`: `string`: The card, closed after the merge.
   - `pr`: `integer`: The pull request to merge.
   - `head`: `string`: The head the PR must still have.
-  - `reviewedHead`: `string`: The head verified by the review step.
-  - `gatedHead`: `string`: The head that passed the gate.
-  - `approvedHead`: `string`: The head authorized by the approval step.
-  - `approvedPr`: `integer`: The PR authorized by the approval step.
-  - `approvedBy`: `string`: The authorized approver.
+  - `reviewedHead`: `string`, optional: The head verified by the review step.
+  - `gatedHead`: `string`, optional: The head that passed the gate.
+  - `approvedHead`: `string`, optional: The head authorized by the approval step.
+  - `approvedPr`: `integer`, optional: The PR authorized by the approval step.
+  - `approvedBy`: `string`, optional: The authorized approver.
 - **Outputs**, required when `status` is `ok`
   - `merged`: `boolean`: Whether the PR is merged.
   - `mergeCommit`: `string`: The merge commit sha.
 - **Options** (`with`)
   - `method`: `"squash" | "merge" | "rebase"`: Merge method. Default `squash`.
 - **Non-ok returns**
-  - None.
+  - None declared; the host determines execution failures.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-merge
+steps:
+  example: { kind: merge }
+```
 
 ## labels
 
@@ -180,7 +243,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 - **Default interactive**: `false`
 - **Inputs**
   - `card`: `string`: The workflow card.
-  - `pr`: `integer`: The PR whose labels change when target is pr.
+  - `pr`: `integer`, optional: The PR whose labels change when target is pr.
 - **Outputs**, required when `status` is `ok`
   - `added`: `array of string`: The labels the step added.
   - `removed`: `array of string`: The labels the step removed.
@@ -190,7 +253,16 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `remove`: `array of string`: Labels to remove.
   - `replace`: `object`: Prefix to labels: every label starting `<prefix>:` is removed, the listed ones (each starting with it) are added.
 - **Non-ok returns**
-  - None.
+  - None declared; the host determines execution failures.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-labels
+steps:
+  example: { kind: labels, with: { add: [example] } }
+```
 
 ## refine-story
 
@@ -203,9 +275,18 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `boardStatus`: `string`: The current literal board status read from the card before the host transitions it.
   - `openQuestions`: `array of string`
 - **Options** (`with`)
-  - `mode`: `"interactive" | "autonomous"`
+  - `mode`: `"interactive" | "autonomous"`, optional; no kind default
 - **Non-ok returns**
   - `needs-decision`: A question requires a product decision.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-refine-story
+steps:
+  example: { kind: refine-story }
+```
 
 ## plan-tasks
 
@@ -216,11 +297,20 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `card`: `string`: The card to prepare.
 - **Outputs**, required when `status` is `ok`
   - `boardStatus`: `string`: The current literal board status read from the card before the host transitions it.
-  - `tasks`: `integer`
+  - `tasks`: `integer` (minimum 1)
 - **Options** (`with`)
   - None.
 - **Non-ok returns**
   - `needs-decision`: The task breakdown needs a product decision.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-plan-tasks
+steps:
+  example: { kind: plan-tasks }
+```
 
 ## classify
 
@@ -231,8 +321,8 @@ A classifier must declare `outputs` and exactly one source: `skill`, `prompt`, o
 - **Default context**: `handoff`
 - **Inputs**
   - `card`: `string`: The card to classify.
-  - `pr`: `integer`: The pull request to classify.
-  - `head`: `string`: The pull request head to classify.
+  - `pr`: `integer`, optional: The pull request to classify.
+  - `head`: `string`, optional: The pull request head to classify.
 - **Outputs**
   - The fields the step declares under `outputs`, stored under the step id.
 - **Options** (`with`)
@@ -240,6 +330,18 @@ A classifier must declare `outputs` and exactly one source: `skill`, `prompt`, o
 - **Non-ok returns**
   - `failed`: The classifier reports unsuccessful work.
   - `blocked`: A required fact, permission or resource is unavailable.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-classify
+steps:
+  example:
+    kind: classify
+    prompt: Classify this card as low or high.
+    outputs: { level: [low, high] }
+```
 
 ## brainstorm
 
@@ -256,6 +358,40 @@ A classifier must declare `outputs` and exactly one source: `skill`, `prompt`, o
   - `failed`: Brainstorming fails.
   - `blocked`: A required fact, permission or resource is unavailable.
   - `needs-decision`: A product decision is needed.
+
+**Example** (syntax only; supply the listed inputs when running):
+
+```yaml
+version: 1
+name: example-brainstorm
+steps:
+  example: { kind: brainstorm }
+```
+
+## loop
+
+A loop is a control structure with no skill, `with`, agent context or independent input schema. Children receive normal inputs and produce their own outputs. The loop exposes `status` and retains the last `until` child's outputs on exhaustion.
+
+- **Parameters**: `steps` is a non-empty ordered child map; `until` names a child; `max` is a positive round limit. Supply `on-max: escalate | fail` or `escalate.exhausted`. Run configuration may override `max`.
+- **Object form**: `until: { step, condition, max, on-max }` supports ordered `when` output comparisons or `prompt` clauses with `complete` or `escalate` actions. The first match wins.
+- **Routing**: in the short form, the `until` child's `ok` ends the loop; its failed result can feed later children. Other failures spend the round; blocked or decision outcomes park unless continued. Exhaustion produces `exhausted`; `--more-rounds` extends a parked loop.
+- **Not applicable**: nested loops and `each` inside a loop are invalid; `when` cannot be used on the loop or its `until` child. Set agent overrides on children.
+
+```yaml
+version: 1
+name: example-loop
+steps:
+  rounds:
+    kind: loop
+    until: review
+    max: 3
+    escalate: { exhausted: stop }
+    steps:
+      review: { kind: review }
+      fix: { kind: fix }
+```
+
+See [loop grammar](/docs/reference/workflow-yaml) for conditions and escalation.
 
 ## Syntax example
 

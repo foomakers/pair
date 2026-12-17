@@ -44,7 +44,7 @@ The parser uses YAML 1.2. It rejects duplicate keys, anchors, YAML aliases, tags
 | Field | Type and behavior |
 | --- | --- |
 | `select.filter.has` | List of tracker labels. At least one must be present. |
-| `select.filter.lacks` | List of tracker labels. At least one must be absent. |
+| `select.filter.lacks` | List of tracker labels. None may be present on the card. |
 | `select.filter.status` | List of adopted macrostates `Draft`, `Ready`, `In Progress`, `Review`, `Done`. A card must match one. |
 | `select.filter.assignee` | One tracker login. |
 | `select.order` | Ordered list drawn from `priority`, `number`, `created`, `status`. Defaults to `[priority, number]`. |
