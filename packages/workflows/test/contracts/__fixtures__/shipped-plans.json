@@ -29,23 +29,47 @@
             "type": "object",
             "properties": {
               "tier": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "assessed": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "kept": {
                 "type": "boolean"
+              },
+              "labelTarget": {
+                "enum": [
+                  "card",
+                  "pr"
+                ]
               }
             },
-            "required": ["tier", "assessed", "kept"]
+            "required": [
+              "tier",
+              "assessed",
+              "kept",
+              "labelTarget"
+            ]
           }
         },
         {
           "kind": "labels",
           "with": {
+            "target": "labelTarget",
             "replace": {
-              "risk": ["tier"]
+              "risk": [
+                "tier"
+              ]
             }
           },
           "id": "publish",
@@ -54,9 +78,15 @@
             "properties": {
               "tier": {
                 "type": "string"
+              },
+              "labelTarget": {
+                "type": "string"
               }
             },
-            "required": ["tier"]
+            "required": [
+              "tier",
+              "labelTarget"
+            ]
           }
         }
       ],
@@ -92,14 +122,19 @@
         "[\"steps\",\"assess\",\"outputs\",\"assessed\",2]": 18,
         "[\"steps\",\"assess\",\"outputs\",\"assessed\",3]": 18,
         "[\"steps\",\"assess\",\"outputs\",\"kept\"]": 19,
-        "[\"steps\",\"publish\"]": 20,
-        "[\"steps\",\"publish\",\"kind\"]": 21,
-        "[\"steps\",\"publish\",\"inputs\"]": 22,
-        "[\"steps\",\"publish\",\"inputs\",\"tier\"]": 22,
-        "[\"steps\",\"publish\",\"with\"]": 23,
-        "[\"steps\",\"publish\",\"with\",\"replace\"]": 23,
-        "[\"steps\",\"publish\",\"with\",\"replace\",\"risk\"]": 23,
-        "[\"steps\",\"publish\",\"with\",\"replace\",\"risk\",0]": 23
+        "[\"steps\",\"assess\",\"outputs\",\"labelTarget\"]": 20,
+        "[\"steps\",\"assess\",\"outputs\",\"labelTarget\",0]": 20,
+        "[\"steps\",\"assess\",\"outputs\",\"labelTarget\",1]": 20,
+        "[\"steps\",\"publish\"]": 21,
+        "[\"steps\",\"publish\",\"kind\"]": 22,
+        "[\"steps\",\"publish\",\"inputs\"]": 23,
+        "[\"steps\",\"publish\",\"inputs\",\"tier\"]": 23,
+        "[\"steps\",\"publish\",\"inputs\",\"labelTarget\"]": 23,
+        "[\"steps\",\"publish\",\"with\"]": 24,
+        "[\"steps\",\"publish\",\"with\",\"target\"]": 24,
+        "[\"steps\",\"publish\",\"with\",\"replace\"]": 24,
+        "[\"steps\",\"publish\",\"with\",\"replace\",\"risk\"]": 24,
+        "[\"steps\",\"publish\",\"with\",\"replace\",\"risk\",0]": 24
       },
       "aliases": {}
     },
@@ -112,7 +147,9 @@
       "description": "Implement, review, check, approve and merge one card.",
       "select": {
         "filter": {
-          "status": ["Ready"]
+          "status": [
+            "Ready"
+          ]
         }
       },
       "aliases": {
@@ -135,51 +172,6 @@
           "id": "implement"
         },
         {
-          "kind": "classify",
-          "skill": "pair-capability-classify",
-          "escalate": {
-            "failed": "stop",
-            "blocked": "stop"
-          },
-          "args": {
-            "mode": "reassess"
-          },
-          "id": "classify/assess",
-          "outputs": {
-            "type": "object",
-            "properties": {
-              "tier": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
-              },
-              "assessed": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
-              },
-              "kept": {
-                "type": "boolean"
-              }
-            },
-            "required": ["tier", "assessed", "kept"]
-          }
-        },
-        {
-          "kind": "labels",
-          "with": {
-            "replace": {
-              "risk": ["tier"]
-            }
-          },
-          "id": "classify/publish",
-          "inputs": {
-            "type": "object",
-            "properties": {
-              "tier": {
-                "type": "string"
-              }
-            },
-            "required": ["tier"]
-          }
-        },
-        {
           "kind": "loop",
           "until": "review",
           "max": 3,
@@ -188,6 +180,81 @@
           },
           "id": "review-rounds",
           "steps": [
+            {
+              "kind": "classify",
+              "skill": "pair-capability-classify",
+              "escalate": {
+                "failed": "stop",
+                "blocked": "stop"
+              },
+              "args": {
+                "mode": "reassess"
+              },
+              "id": "classify/assess",
+              "outputs": {
+                "type": "object",
+                "properties": {
+                  "tier": {
+                    "enum": [
+                      "risk:green",
+                      "risk:yellow",
+                      "risk:orange",
+                      "risk:red"
+                    ]
+                  },
+                  "assessed": {
+                    "enum": [
+                      "risk:green",
+                      "risk:yellow",
+                      "risk:orange",
+                      "risk:red"
+                    ]
+                  },
+                  "kept": {
+                    "type": "boolean"
+                  },
+                  "labelTarget": {
+                    "enum": [
+                      "card",
+                      "pr"
+                    ]
+                  }
+                },
+                "required": [
+                  "tier",
+                  "assessed",
+                  "kept",
+                  "labelTarget"
+                ]
+              }
+            },
+            {
+              "kind": "labels",
+              "with": {
+                "target": "labelTarget",
+                "replace": {
+                  "risk": [
+                    "tier"
+                  ]
+                }
+              },
+              "id": "classify/publish",
+              "inputs": {
+                "type": "object",
+                "properties": {
+                  "tier": {
+                    "type": "string"
+                  },
+                  "labelTarget": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "tier",
+                  "labelTarget"
+                ]
+              }
+            },
             {
               "kind": "review",
               "alias": "judge",
@@ -217,6 +284,94 @@
           ]
         },
         {
+          "id": "final-classify",
+          "kind": "generic",
+          "entry": true,
+          "when": {
+            "output": "review-rounds.status",
+            "is": [
+              "exhausted"
+            ]
+          }
+        },
+        {
+          "kind": "classify",
+          "skill": "pair-capability-classify",
+          "escalate": {
+            "failed": "stop",
+            "blocked": "stop"
+          },
+          "args": {
+            "mode": "reassess"
+          },
+          "id": "final-classify/assess",
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
+              },
+              "assessed": {
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
+              },
+              "kept": {
+                "type": "boolean"
+              },
+              "labelTarget": {
+                "enum": [
+                  "card",
+                  "pr"
+                ]
+              }
+            },
+            "required": [
+              "tier",
+              "assessed",
+              "kept",
+              "labelTarget"
+            ]
+          },
+          "group": "final-classify"
+        },
+        {
+          "kind": "labels",
+          "with": {
+            "target": "labelTarget",
+            "replace": {
+              "risk": [
+                "tier"
+              ]
+            }
+          },
+          "id": "final-classify/publish",
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "type": "string"
+              },
+              "labelTarget": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tier",
+              "labelTarget"
+            ]
+          },
+          "group": "final-classify"
+        },
+        {
           "kind": "review",
           "alias": "judge",
           "with": {
@@ -224,7 +379,9 @@
           },
           "when": {
             "output": "review-rounds.status",
-            "is": ["exhausted"]
+            "is": [
+              "exhausted"
+            ]
           },
           "escalate": {
             "failed": "stop",
@@ -240,8 +397,14 @@
             "step": "review-rounds"
           },
           "with": {
-            "gates": ["target:pr"],
-            "checks": ["ci-green", "head-unchanged", "base-current"]
+            "gates": [
+              "target:pr"
+            ],
+            "checks": [
+              "ci-green",
+              "head-unchanged",
+              "base-current"
+            ]
           },
           "id": "gate"
         },
@@ -250,7 +413,9 @@
           "skill": "pair-capability-align-pr",
           "when": {
             "output": "gate.result",
-            "is": ["update-required"]
+            "is": [
+              "update-required"
+            ]
           },
           "return": {
             "step": "review-rounds",
@@ -311,17 +476,17 @@
         "[\"steps\",\"implement\",\"escalate\",\"failed\"]": 13,
         "[\"steps\",\"implement\",\"escalate\",\"blocked\"]": 13,
         "[\"steps\",\"implement\",\"escalate\",\"needs-decision\"]": 13,
-        "[\"steps\",\"classify\"]": 14,
-        "[\"steps\",\"classify\",\"uses\"]": 15,
-        "[\"steps\",\"classify\",\"with\"]": 16,
-        "[\"steps\",\"classify\",\"with\",\"mode\"]": 16,
-        "[\"steps\",\"review-rounds\"]": 17,
-        "[\"steps\",\"review-rounds\",\"kind\"]": 18,
-        "[\"steps\",\"review-rounds\",\"until\"]": 19,
-        "[\"steps\",\"review-rounds\",\"max\"]": 20,
-        "[\"steps\",\"review-rounds\",\"escalate\"]": 21,
-        "[\"steps\",\"review-rounds\",\"escalate\",\"exhausted\"]": 21,
-        "[\"steps\",\"review-rounds\",\"steps\"]": 22,
+        "[\"steps\",\"review-rounds\"]": 14,
+        "[\"steps\",\"review-rounds\",\"kind\"]": 15,
+        "[\"steps\",\"review-rounds\",\"until\"]": 16,
+        "[\"steps\",\"review-rounds\",\"max\"]": 17,
+        "[\"steps\",\"review-rounds\",\"escalate\"]": 18,
+        "[\"steps\",\"review-rounds\",\"escalate\",\"exhausted\"]": 18,
+        "[\"steps\",\"review-rounds\",\"steps\"]": 19,
+        "[\"steps\",\"review-rounds\",\"steps\",\"classify\"]": 20,
+        "[\"steps\",\"review-rounds\",\"steps\",\"classify\",\"uses\"]": 21,
+        "[\"steps\",\"review-rounds\",\"steps\",\"classify\",\"with\"]": 22,
+        "[\"steps\",\"review-rounds\",\"steps\",\"classify\",\"with\",\"mode\"]": 22,
         "[\"steps\",\"review-rounds\",\"steps\",\"review\"]": 23,
         "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"kind\"]": 24,
         "[\"steps\",\"review-rounds\",\"steps\",\"review\",\"alias\"]": 25,
@@ -340,62 +505,70 @@
         "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"alias\"]": 31,
         "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"with\"]": 32,
         "[\"steps\",\"review-rounds\",\"steps\",\"fix\",\"with\",\"continue-on-gate-failure\"]": 32,
-        "[\"steps\",\"final-review\"]": 33,
-        "[\"steps\",\"final-review\",\"kind\"]": 34,
-        "[\"steps\",\"final-review\",\"alias\"]": 35,
-        "[\"steps\",\"final-review\",\"with\"]": 36,
-        "[\"steps\",\"final-review\",\"with\",\"publication\"]": 36,
-        "[\"steps\",\"final-review\",\"when\"]": 37,
-        "[\"steps\",\"final-review\",\"when\",\"output\"]": 37,
-        "[\"steps\",\"final-review\",\"when\",\"is\"]": 37,
-        "[\"steps\",\"final-review\",\"when\",\"is\",0]": 37,
-        "[\"steps\",\"final-review\",\"escalate\"]": 38,
-        "[\"steps\",\"final-review\",\"escalate\",\"failed\"]": 38,
-        "[\"steps\",\"final-review\",\"escalate\",\"blocked\"]": 38,
-        "[\"steps\",\"final-review\",\"escalate\",\"needs-decision\"]": 38,
-        "[\"steps\",\"gate\"]": 39,
-        "[\"steps\",\"gate\",\"kind\"]": 40,
-        "[\"steps\",\"gate\",\"on-resume\"]": 41,
-        "[\"steps\",\"gate\",\"on-resume\",\"reason\"]": 41,
-        "[\"steps\",\"gate\",\"on-resume\",\"step\"]": 41,
-        "[\"steps\",\"gate\",\"with\"]": 42,
-        "[\"steps\",\"gate\",\"with\",\"gates\"]": 43,
-        "[\"steps\",\"gate\",\"with\",\"gates\",0]": 43,
-        "[\"steps\",\"gate\",\"with\",\"checks\"]": 44,
-        "[\"steps\",\"gate\",\"with\",\"checks\",0]": 44,
-        "[\"steps\",\"gate\",\"with\",\"checks\",1]": 44,
-        "[\"steps\",\"gate\",\"with\",\"checks\",2]": 44,
-        "[\"steps\",\"align\"]": 45,
-        "[\"steps\",\"align\",\"kind\"]": 46,
-        "[\"steps\",\"align\",\"skill\"]": 47,
-        "[\"steps\",\"align\",\"when\"]": 48,
-        "[\"steps\",\"align\",\"when\",\"output\"]": 48,
-        "[\"steps\",\"align\",\"when\",\"is\"]": 48,
-        "[\"steps\",\"align\",\"when\",\"is\",0]": 48,
-        "[\"steps\",\"align\",\"return\"]": 49,
-        "[\"steps\",\"align\",\"return\",\"step\"]": 49,
-        "[\"steps\",\"align\",\"return\",\"max\"]": 49,
-        "[\"steps\",\"align\",\"return\",\"on-max\"]": 49,
-        "[\"steps\",\"align\",\"return\",\"unchanged\"]": 49,
-        "[\"steps\",\"align\",\"escalate\"]": 50,
-        "[\"steps\",\"align\",\"escalate\",\"failed\"]": 50,
-        "[\"steps\",\"align\",\"escalate\",\"blocked\"]": 50,
-        "[\"steps\",\"align\",\"escalate\",\"needs-decision\"]": 50,
-        "[\"steps\",\"approval\"]": 51,
-        "[\"steps\",\"approval\",\"kind\"]": 52,
-        "[\"steps\",\"approval\",\"escalate\"]": 53,
-        "[\"steps\",\"approval\",\"escalate\",\"failed\"]": 53,
-        "[\"steps\",\"approval\",\"escalate\",\"needs-decision\"]": 53,
-        "[\"steps\",\"approval\",\"on-resume\"]": 54,
-        "[\"steps\",\"approval\",\"on-resume\",\"reason\"]": 54,
-        "[\"steps\",\"approval\",\"on-resume\",\"step\"]": 54,
-        "[\"steps\",\"approval\",\"with\"]": 55,
-        "[\"steps\",\"approval\",\"with\",\"question\"]": 55,
-        "[\"steps\",\"merge\"]": 56,
-        "[\"steps\",\"merge\",\"kind\"]": 57,
-        "[\"steps\",\"merge\",\"on-resume\"]": 58,
-        "[\"steps\",\"merge\",\"on-resume\",\"reason\"]": 58,
-        "[\"steps\",\"merge\",\"on-resume\",\"step\"]": 58
+        "[\"steps\",\"final-classify\"]": 33,
+        "[\"steps\",\"final-classify\",\"uses\"]": 34,
+        "[\"steps\",\"final-classify\",\"with\"]": 35,
+        "[\"steps\",\"final-classify\",\"with\",\"mode\"]": 35,
+        "[\"steps\",\"final-classify\",\"when\"]": 36,
+        "[\"steps\",\"final-classify\",\"when\",\"output\"]": 36,
+        "[\"steps\",\"final-classify\",\"when\",\"is\"]": 36,
+        "[\"steps\",\"final-classify\",\"when\",\"is\",0]": 36,
+        "[\"steps\",\"final-review\"]": 37,
+        "[\"steps\",\"final-review\",\"kind\"]": 38,
+        "[\"steps\",\"final-review\",\"alias\"]": 39,
+        "[\"steps\",\"final-review\",\"with\"]": 40,
+        "[\"steps\",\"final-review\",\"with\",\"publication\"]": 40,
+        "[\"steps\",\"final-review\",\"when\"]": 41,
+        "[\"steps\",\"final-review\",\"when\",\"output\"]": 41,
+        "[\"steps\",\"final-review\",\"when\",\"is\"]": 41,
+        "[\"steps\",\"final-review\",\"when\",\"is\",0]": 41,
+        "[\"steps\",\"final-review\",\"escalate\"]": 42,
+        "[\"steps\",\"final-review\",\"escalate\",\"failed\"]": 42,
+        "[\"steps\",\"final-review\",\"escalate\",\"blocked\"]": 42,
+        "[\"steps\",\"final-review\",\"escalate\",\"needs-decision\"]": 42,
+        "[\"steps\",\"gate\"]": 43,
+        "[\"steps\",\"gate\",\"kind\"]": 44,
+        "[\"steps\",\"gate\",\"on-resume\"]": 45,
+        "[\"steps\",\"gate\",\"on-resume\",\"reason\"]": 45,
+        "[\"steps\",\"gate\",\"on-resume\",\"step\"]": 45,
+        "[\"steps\",\"gate\",\"with\"]": 46,
+        "[\"steps\",\"gate\",\"with\",\"gates\"]": 47,
+        "[\"steps\",\"gate\",\"with\",\"gates\",0]": 47,
+        "[\"steps\",\"gate\",\"with\",\"checks\"]": 48,
+        "[\"steps\",\"gate\",\"with\",\"checks\",0]": 48,
+        "[\"steps\",\"gate\",\"with\",\"checks\",1]": 48,
+        "[\"steps\",\"gate\",\"with\",\"checks\",2]": 48,
+        "[\"steps\",\"align\"]": 49,
+        "[\"steps\",\"align\",\"kind\"]": 50,
+        "[\"steps\",\"align\",\"skill\"]": 51,
+        "[\"steps\",\"align\",\"when\"]": 52,
+        "[\"steps\",\"align\",\"when\",\"output\"]": 52,
+        "[\"steps\",\"align\",\"when\",\"is\"]": 52,
+        "[\"steps\",\"align\",\"when\",\"is\",0]": 52,
+        "[\"steps\",\"align\",\"return\"]": 53,
+        "[\"steps\",\"align\",\"return\",\"step\"]": 53,
+        "[\"steps\",\"align\",\"return\",\"max\"]": 53,
+        "[\"steps\",\"align\",\"return\",\"on-max\"]": 53,
+        "[\"steps\",\"align\",\"return\",\"unchanged\"]": 53,
+        "[\"steps\",\"align\",\"escalate\"]": 54,
+        "[\"steps\",\"align\",\"escalate\",\"failed\"]": 54,
+        "[\"steps\",\"align\",\"escalate\",\"blocked\"]": 54,
+        "[\"steps\",\"align\",\"escalate\",\"needs-decision\"]": 54,
+        "[\"steps\",\"approval\"]": 55,
+        "[\"steps\",\"approval\",\"kind\"]": 56,
+        "[\"steps\",\"approval\",\"escalate\"]": 57,
+        "[\"steps\",\"approval\",\"escalate\",\"failed\"]": 57,
+        "[\"steps\",\"approval\",\"escalate\",\"needs-decision\"]": 57,
+        "[\"steps\",\"approval\",\"on-resume\"]": 58,
+        "[\"steps\",\"approval\",\"on-resume\",\"reason\"]": 58,
+        "[\"steps\",\"approval\",\"on-resume\",\"step\"]": 58,
+        "[\"steps\",\"approval\",\"with\"]": 59,
+        "[\"steps\",\"approval\",\"with\",\"question\"]": 59,
+        "[\"steps\",\"merge\"]": 60,
+        "[\"steps\",\"merge\",\"kind\"]": 61,
+        "[\"steps\",\"merge\",\"on-resume\"]": 62,
+        "[\"steps\",\"merge\",\"on-resume\",\"reason\"]": 62,
+        "[\"steps\",\"merge\",\"on-resume\",\"step\"]": 62
       }
     },
     "errors": []
@@ -444,23 +617,47 @@
             "type": "object",
             "properties": {
               "tier": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "assessed": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "kept": {
                 "type": "boolean"
+              },
+              "labelTarget": {
+                "enum": [
+                  "card",
+                  "pr"
+                ]
               }
             },
-            "required": ["tier", "assessed", "kept"]
+            "required": [
+              "tier",
+              "assessed",
+              "kept",
+              "labelTarget"
+            ]
           }
         },
         {
           "kind": "labels",
           "with": {
+            "target": "labelTarget",
             "replace": {
-              "risk": ["tier"]
+              "risk": [
+                "tier"
+              ]
             }
           },
           "id": "refine/classify/publish",
@@ -469,9 +666,15 @@
             "properties": {
               "tier": {
                 "type": "string"
+              },
+              "labelTarget": {
+                "type": "string"
               }
             },
-            "required": ["tier"]
+            "required": [
+              "tier",
+              "labelTarget"
+            ]
           }
         },
         {
@@ -547,13 +750,17 @@
             "needs-decision": "stop"
           },
           "alias": "build",
-          "gates": ["target:increment"],
+          "gates": [
+            "target:increment"
+          ],
           "id": "fix"
         },
         {
           "kind": "gate",
           "with": {
-            "gates": ["seal-check"]
+            "gates": [
+              "seal-check"
+            ]
           },
           "id": "seal"
         }
@@ -613,7 +820,9 @@
       "description": "Refine a card, then deliver it.",
       "select": {
         "filter": {
-          "status": ["Draft"]
+          "status": [
+            "Draft"
+          ]
         }
       },
       "aliases": {
@@ -656,23 +865,47 @@
             "type": "object",
             "properties": {
               "tier": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "assessed": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "kept": {
                 "type": "boolean"
+              },
+              "labelTarget": {
+                "enum": [
+                  "card",
+                  "pr"
+                ]
               }
             },
-            "required": ["tier", "assessed", "kept"]
+            "required": [
+              "tier",
+              "assessed",
+              "kept",
+              "labelTarget"
+            ]
           }
         },
         {
           "kind": "labels",
           "with": {
+            "target": "labelTarget",
             "replace": {
-              "risk": ["tier"]
+              "risk": [
+                "tier"
+              ]
             }
           },
           "id": "refinement/classify/publish",
@@ -681,9 +914,15 @@
             "properties": {
               "tier": {
                 "type": "string"
+              },
+              "labelTarget": {
+                "type": "string"
               }
             },
-            "required": ["tier"]
+            "required": [
+              "tier",
+              "labelTarget"
+            ]
           }
         },
         {
@@ -705,51 +944,6 @@
           "id": "delivery/implement"
         },
         {
-          "kind": "classify",
-          "skill": "pair-capability-classify",
-          "escalate": {
-            "failed": "stop",
-            "blocked": "stop"
-          },
-          "args": {
-            "mode": "reassess"
-          },
-          "id": "delivery/classify/assess",
-          "outputs": {
-            "type": "object",
-            "properties": {
-              "tier": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
-              },
-              "assessed": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
-              },
-              "kept": {
-                "type": "boolean"
-              }
-            },
-            "required": ["tier", "assessed", "kept"]
-          }
-        },
-        {
-          "kind": "labels",
-          "with": {
-            "replace": {
-              "risk": ["tier"]
-            }
-          },
-          "id": "delivery/classify/publish",
-          "inputs": {
-            "type": "object",
-            "properties": {
-              "tier": {
-                "type": "string"
-              }
-            },
-            "required": ["tier"]
-          }
-        },
-        {
           "kind": "loop",
           "until": "review",
           "max": 3,
@@ -758,6 +952,81 @@
           },
           "id": "delivery/review-rounds",
           "steps": [
+            {
+              "kind": "classify",
+              "skill": "pair-capability-classify",
+              "escalate": {
+                "failed": "stop",
+                "blocked": "stop"
+              },
+              "args": {
+                "mode": "reassess"
+              },
+              "id": "classify/assess",
+              "outputs": {
+                "type": "object",
+                "properties": {
+                  "tier": {
+                    "enum": [
+                      "risk:green",
+                      "risk:yellow",
+                      "risk:orange",
+                      "risk:red"
+                    ]
+                  },
+                  "assessed": {
+                    "enum": [
+                      "risk:green",
+                      "risk:yellow",
+                      "risk:orange",
+                      "risk:red"
+                    ]
+                  },
+                  "kept": {
+                    "type": "boolean"
+                  },
+                  "labelTarget": {
+                    "enum": [
+                      "card",
+                      "pr"
+                    ]
+                  }
+                },
+                "required": [
+                  "tier",
+                  "assessed",
+                  "kept",
+                  "labelTarget"
+                ]
+              }
+            },
+            {
+              "kind": "labels",
+              "with": {
+                "target": "labelTarget",
+                "replace": {
+                  "risk": [
+                    "tier"
+                  ]
+                }
+              },
+              "id": "classify/publish",
+              "inputs": {
+                "type": "object",
+                "properties": {
+                  "tier": {
+                    "type": "string"
+                  },
+                  "labelTarget": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "tier",
+                  "labelTarget"
+                ]
+              }
+            },
             {
               "kind": "review",
               "alias": "include-64-65-6c-69-76-65-72-79-2f-6a-75-64-67-65",
@@ -787,6 +1056,94 @@
           ]
         },
         {
+          "id": "delivery/final-classify",
+          "kind": "generic",
+          "entry": true,
+          "when": {
+            "output": "delivery/review-rounds.status",
+            "is": [
+              "exhausted"
+            ]
+          }
+        },
+        {
+          "kind": "classify",
+          "skill": "pair-capability-classify",
+          "escalate": {
+            "failed": "stop",
+            "blocked": "stop"
+          },
+          "args": {
+            "mode": "reassess"
+          },
+          "id": "delivery/final-classify/assess",
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
+              },
+              "assessed": {
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
+              },
+              "kept": {
+                "type": "boolean"
+              },
+              "labelTarget": {
+                "enum": [
+                  "card",
+                  "pr"
+                ]
+              }
+            },
+            "required": [
+              "tier",
+              "assessed",
+              "kept",
+              "labelTarget"
+            ]
+          },
+          "group": "delivery/final-classify"
+        },
+        {
+          "kind": "labels",
+          "with": {
+            "target": "labelTarget",
+            "replace": {
+              "risk": [
+                "tier"
+              ]
+            }
+          },
+          "id": "delivery/final-classify/publish",
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "tier": {
+                "type": "string"
+              },
+              "labelTarget": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tier",
+              "labelTarget"
+            ]
+          },
+          "group": "delivery/final-classify"
+        },
+        {
           "kind": "review",
           "alias": "include-64-65-6c-69-76-65-72-79-2f-6a-75-64-67-65",
           "with": {
@@ -794,7 +1151,9 @@
           },
           "when": {
             "output": "delivery/review-rounds.status",
-            "is": ["exhausted"]
+            "is": [
+              "exhausted"
+            ]
           },
           "escalate": {
             "failed": "stop",
@@ -810,8 +1169,14 @@
             "step": "delivery/review-rounds"
           },
           "with": {
-            "gates": ["target:pr"],
-            "checks": ["ci-green", "head-unchanged", "base-current"]
+            "gates": [
+              "target:pr"
+            ],
+            "checks": [
+              "ci-green",
+              "head-unchanged",
+              "base-current"
+            ]
           },
           "id": "delivery/gate"
         },
@@ -820,7 +1185,9 @@
           "skill": "pair-capability-align-pr",
           "when": {
             "output": "delivery/gate.result",
-            "is": ["update-required"]
+            "is": [
+              "update-required"
+            ]
           },
           "return": {
             "step": "delivery/review-rounds",
@@ -902,7 +1269,9 @@
             "needs-decision": "stop"
           },
           "alias": "build",
-          "gates": ["target:increment"],
+          "gates": [
+            "target:increment"
+          ],
           "id": "implement"
         },
         {
@@ -920,23 +1289,47 @@
             "type": "object",
             "properties": {
               "tier": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "assessed": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "kept": {
                 "type": "boolean"
+              },
+              "labelTarget": {
+                "enum": [
+                  "card",
+                  "pr"
+                ]
               }
             },
-            "required": ["tier", "assessed", "kept"]
+            "required": [
+              "tier",
+              "assessed",
+              "kept",
+              "labelTarget"
+            ]
           }
         },
         {
           "kind": "labels",
           "with": {
+            "target": "labelTarget",
             "replace": {
-              "risk": ["tier"]
+              "risk": [
+                "tier"
+              ]
             }
           },
           "id": "classify/publish",
@@ -945,9 +1338,15 @@
             "properties": {
               "tier": {
                 "type": "string"
+              },
+              "labelTarget": {
+                "type": "string"
               }
             },
-            "required": ["tier"]
+            "required": [
+              "tier",
+              "labelTarget"
+            ]
           }
         },
         {
@@ -968,17 +1367,23 @@
             "needs-decision": "stop"
           },
           "alias": "build",
-          "gates": ["target:increment"],
+          "gates": [
+            "target:increment"
+          ],
           "when": {
             "output": "review.verdict",
-            "is": ["changes-requested"]
+            "is": [
+              "changes-requested"
+            ]
           },
           "id": "fix"
         },
         {
           "kind": "gate",
           "with": {
-            "gates": ["target:pr"]
+            "gates": [
+              "target:pr"
+            ]
           },
           "id": "gate"
         }
@@ -1043,9 +1448,14 @@
       "description": "Refine a card and break it into tasks.",
       "select": {
         "filter": {
-          "status": ["Draft"]
+          "status": [
+            "Draft"
+          ]
         },
-        "order": ["priority", "number"]
+        "order": [
+          "priority",
+          "number"
+        ]
       },
       "aliases": {
         "build": {},
@@ -1079,23 +1489,47 @@
             "type": "object",
             "properties": {
               "tier": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "assessed": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "kept": {
                 "type": "boolean"
+              },
+              "labelTarget": {
+                "enum": [
+                  "card",
+                  "pr"
+                ]
               }
             },
-            "required": ["tier", "assessed", "kept"]
+            "required": [
+              "tier",
+              "assessed",
+              "kept",
+              "labelTarget"
+            ]
           }
         },
         {
           "kind": "labels",
           "with": {
+            "target": "labelTarget",
             "replace": {
-              "risk": ["tier"]
+              "risk": [
+                "tier"
+              ]
             }
           },
           "id": "classify/publish",
@@ -1104,9 +1538,15 @@
             "properties": {
               "tier": {
                 "type": "string"
+              },
+              "labelTarget": {
+                "type": "string"
               }
             },
-            "required": ["tier"]
+            "required": [
+              "tier",
+              "labelTarget"
+            ]
           }
         },
         {
@@ -1190,23 +1630,47 @@
             "type": "object",
             "properties": {
               "tier": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "assessed": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "kept": {
                 "type": "boolean"
+              },
+              "labelTarget": {
+                "enum": [
+                  "card",
+                  "pr"
+                ]
               }
             },
-            "required": ["tier", "assessed", "kept"]
+            "required": [
+              "tier",
+              "assessed",
+              "kept",
+              "labelTarget"
+            ]
           }
         },
         {
           "kind": "labels",
           "with": {
+            "target": "labelTarget",
             "replace": {
-              "risk": ["tier"]
+              "risk": [
+                "tier"
+              ]
             }
           },
           "id": "classify/publish",
@@ -1215,9 +1679,15 @@
             "properties": {
               "tier": {
                 "type": "string"
+              },
+              "labelTarget": {
+                "type": "string"
               }
             },
-            "required": ["tier"]
+            "required": [
+              "tier",
+              "labelTarget"
+            ]
           }
         },
         {
@@ -1236,7 +1706,9 @@
         {
           "kind": "gate",
           "with": {
-            "gates": ["target:pr"]
+            "gates": [
+              "target:pr"
+            ]
           },
           "id": "gate"
         }
@@ -1314,23 +1786,47 @@
             "type": "object",
             "properties": {
               "tier": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "assessed": {
-                "enum": ["risk:green", "risk:yellow", "risk:orange", "risk:red"]
+                "enum": [
+                  "risk:green",
+                  "risk:yellow",
+                  "risk:orange",
+                  "risk:red"
+                ]
               },
               "kept": {
                 "type": "boolean"
+              },
+              "labelTarget": {
+                "enum": [
+                  "card",
+                  "pr"
+                ]
               }
             },
-            "required": ["tier", "assessed", "kept"]
+            "required": [
+              "tier",
+              "assessed",
+              "kept",
+              "labelTarget"
+            ]
           }
         },
         {
           "kind": "labels",
           "with": {
+            "target": "labelTarget",
             "replace": {
-              "risk": ["tier"]
+              "risk": [
+                "tier"
+              ]
             }
           },
           "id": "classify/publish",
@@ -1339,9 +1835,15 @@
             "properties": {
               "tier": {
                 "type": "string"
+              },
+              "labelTarget": {
+                "type": "string"
               }
             },
-            "required": ["tier"]
+            "required": [
+              "tier",
+              "labelTarget"
+            ]
           }
         },
         {
