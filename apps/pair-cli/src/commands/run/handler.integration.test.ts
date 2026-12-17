@@ -788,14 +788,19 @@ steps:
     })
     expect(expansion.errors).toEqual([])
     const real = validate(text, original.file, {
-      skillExists: name => name !== 'refinement',
+      skillExists: name => name !== 'refinement' && name !== 'classify-risk',
       gateKeys: [],
       launchInputs: ['card'],
       isSafeText: () => true,
       resolveWorkflow: name =>
         name === 'refinement'
           ? { file: 'refinement.yaml', text: fs.readFileSync(join(shipped, 'refinement.yaml')) }
-          : undefined,
+          : name === 'classify-risk'
+            ? {
+                file: 'classify-risk.yaml',
+                text: fs.readFileSync(join(shipped, 'classify-risk.yaml')),
+              }
+            : undefined,
     })
     expect(real.errors).toEqual([])
     await start(root, expandedWorkflowSource(expansion.workflow!, original), { card: '627' })
@@ -3222,7 +3227,9 @@ steps:
       const source = '.pair/adoption/tech/workflows/refinement.yaml'
       write(
         source,
-        fs.readFileSync(join(__dirname, '../../../../../packages/knowledge-hub/dataset', source)),
+        fs
+          .readFileSync(join(__dirname, '../../../../../packages/knowledge-hub/dataset', source))
+          .replace(/ {2}classify:\n(?: {4}.*\n)+/, ''),
       )
       if (!canonical)
         write(
@@ -3710,74 +3717,6 @@ steps:
     },
   )
 
-  it.each([
-    {
-      active: 'priority, cost',
-      riskTag: 'priority:green',
-      labels: ['priority:green', 'cost:red', 'user story'],
-      exit: 0,
-    },
-    {
-      active: 'priority, cost, light',
-      riskTag: 'priority:green',
-      labels: ['priority:green', 'cost:red', 'light'],
-      exit: 0,
-    },
-    {
-      active: 'risk',
-      riskTag: 'risk:green',
-      labels: ['risk:green', 'risk:red'],
-      exit: 1,
-    },
-    {
-      active: 'priority',
-      riskTag: 'priority:green',
-      labels: ['priority:green', 'priority:red'],
-      exit: 1,
-    },
-    {
-      active: 'priority',
-      riskTag: 'risk:green',
-      labels: ['risk:green'],
-      exit: 1,
-    },
-  ])(
-    'R744-27 (#678 AC-7): confirms $riskTag among $labels for Active: $active',
-    async ({ active, riskTag, labels, exit }) => {
-      write('.pair/adoption/tech/risk-matrix.md', `## Tag Projection\n\nActive: ${active}\n`)
-      write(
-        '.pair/adoption/tech/workflows/refinement.yaml',
-        `version: 1
-name: refinement
-steps:
-  refine:
-    kind: refine-story
-    with: { mode: autonomous }
-`,
-      )
-      write('.claude/skills/pair-process-refine-story/SKILL.md', '# Refine story\n')
-      let boardStatus = 'Draft'
-      const body = '## Acceptance Criteria\n\n## Technical Analysis\n\n## Assumptions'
-      const skills = {
-        'pair-process-refine-story': () =>
-          fenced({ status: 'ok', summary: 'Prepared', boardStatus, riskTag, openQuestions: [] }),
-      }
-      const workflow: Partial<WorkflowHostDependencies> = {
-        readResultFacts: async () => ({ card: { boardStatus, labels, body } }),
-        board: {
-          getState: async () => boardStatus,
-          setState: async (_id, state) => {
-            boardStatus = state
-          },
-        },
-      }
-
-      expect(await run(['refinement'], skills, {}, workflow)).toBe(exit)
-      expect(states('refinement-627')).toEqual({ refine: exit === 0 ? 'ok' : 'failed' })
-      if (exit === 1) expect(lines.join('\n')).toContain('riskTag')
-    },
-  )
-
   it.each(['refused', 'unconfirmed'])(
     'R744-25 (#678 AC-9): retries a %s Review transition before completing refinement',
     async failure => {
@@ -3840,7 +3779,9 @@ steps:
       const path = '.pair/adoption/tech/workflows/refinement.yaml'
       write(
         path,
-        fs.readFileSync(join(__dirname, '../../../../../packages/knowledge-hub/dataset', path)),
+        fs
+          .readFileSync(join(__dirname, '../../../../../packages/knowledge-hub/dataset', path))
+          .replace(/ {2}classify:\n(?: {4}.*\n)+/, ''),
       )
       write(
         '.pair/adoption/tech/way-of-working.md',
@@ -3920,7 +3861,9 @@ ${design ? 'Design: not required' : ''}
     const path = '.pair/adoption/tech/workflows/refinement.yaml'
     write(
       path,
-      fs.readFileSync(join(__dirname, '../../../../../packages/knowledge-hub/dataset', path)),
+      fs
+        .readFileSync(join(__dirname, '../../../../../packages/knowledge-hub/dataset', path))
+        .replace(/ {2}classify:\n(?: {4}.*\n)+/, ''),
     )
     for (const skill of ['pair-process-refine-story', 'pair-process-plan-tasks'])
       write(`.claude/skills/${skill}/SKILL.md`, `# ${skill}\n`)

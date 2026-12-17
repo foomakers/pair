@@ -1,6 +1,7 @@
 import { InMemoryFileSystemService } from '@pair/content-ops/test-utils/in-memory-fs'
 import { join } from 'path'
 import { afterEach, beforeEach, vi } from 'vitest'
+import classifyRiskDefinition from '../../../../../packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/classify-risk.yaml?raw'
 import quickDefinition from '../../../../../packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/quick.yaml?raw'
 import portableQuick from '../../../../../packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/quick.yaml?raw'
 import baseConfig from '../../../config.json'
@@ -133,7 +134,14 @@ export function deps(
 export const OK = {
   'pair-process-implement': () => IMPLEMENTED,
   'pair-process-review': () => REVIEWED,
-  'pair-capability-classify': () => fenced({ status: 'ok', summary: 'Classified', tier: 'green' }),
+  'pair-capability-classify': () =>
+    fenced({
+      status: 'ok',
+      summary: 'Classified',
+      tier: 'risk:green',
+      assessed: 'risk:green',
+      kept: false,
+    }),
 }
 
 export const run = (
@@ -154,6 +162,8 @@ export function installHostHarness() {
       {
         '/project/config.json': JSON.stringify(baseConfig),
         '/kb/dataset/.pair/adoption/tech/workflows/quick.yaml': quickDefinition as string,
+        '/kb/dataset/.pair/adoption/tech/workflows/classify-risk.yaml':
+          classifyRiskDefinition as string,
         '/kb/dataset/.pair/knowledge/guidelines/collaboration/automation/workflow-examples/quick.yaml':
           portableQuick as string,
       },

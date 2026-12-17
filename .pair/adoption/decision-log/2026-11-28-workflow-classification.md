@@ -6,7 +6,7 @@
 
 ## Status
 
-Active
+Superseded by [2026-12-16 Risk classification is the classify-risk library workflow](2026-12-16-workflow-classify-risk-library.md)
 
 ## Category
 

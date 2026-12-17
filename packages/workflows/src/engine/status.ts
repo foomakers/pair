@@ -124,14 +124,14 @@ export function pendingBoardStatus(
 export function priorRefinement(
   run: RunDirectory,
   id: string,
-): { outputs: StepRecord['outputs']; classify: boolean } | undefined {
+): { outputs: StepRecord['outputs'] } | undefined {
   const state = requireState(run)
-  let refinement: { outputs: StepRecord['outputs']; classify: boolean } | undefined
+  let refinement: { outputs: StepRecord['outputs'] } | undefined
   for (const step of addressedSteps(frozenWorkflow(run))) {
     if (step.id === id) break
     const saved = state.steps[step.id]
     if (step.kind === 'refine-story' && saved?.state === 'ok')
-      refinement = { outputs: saved.outputs, classify: step.with?.['classify'] !== false }
+      refinement = { outputs: saved.outputs }
   }
   return refinement
 }

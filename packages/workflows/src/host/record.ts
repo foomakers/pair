@@ -56,7 +56,6 @@ export async function confirmed(
     if (staged) return checkStagedResult({ host, run }, step, result, facts)
     const checked = confirmResult(step.kind, result, {
       ...facts,
-      classify: step.with['classify'] !== false,
     })
     return {
       result: checked.status === 'ok' ? confirmPriorRefinement(run, step, checked, facts) : checked,
@@ -81,7 +80,6 @@ export function checkStagedResult(
       : result
   const checked = confirmResult(step.kind, declaration, {
     ...facts,
-    classify: step.with['classify'] !== false,
   })
   if (checked.status === 'ok') return { result: confirmPriorRefinement(run, step, result, facts) }
   const observed = step.kind === 'implement' ? facts.head : facts.card
@@ -101,7 +99,7 @@ export function confirmPriorRefinement(
   const checked = confirmResult(
     'refine-story',
     { ...result, ...refinement.outputs, boardStatus: facts.card.boardStatus },
-    { ...facts, classify: refinement.classify },
+    facts,
   )
   return checked.status === 'ok' ? result : checked
 }
@@ -176,7 +174,6 @@ export async function reviewRisk(
 ): Promise<string | undefined> {
   if (
     step.kind !== 'review' ||
-    step.with['classify'] === false ||
     !(
       result.status === 'ok' ||
       (result.status === 'failed' && result['verdict'] === 'changes-requested')

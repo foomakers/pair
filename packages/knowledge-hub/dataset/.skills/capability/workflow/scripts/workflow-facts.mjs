@@ -127,10 +127,19 @@ try {
     result = workflowDependencies(host, JSON.parse(raw).cards)
   } else if (action === 'workflow-pr-head') {
     result = { head: host.code.prHead({ pr: card }) }
-  } else if (action === 'label-card') {
+  } else if (action === 'label-card' || action === 'label-pr') {
     const { add = [], remove = [] } = JSON.parse(raw)
     result = { added: [], removed: [], error: null }
-    for (const [key, labels, write] of [['removed', remove, label => host.pm.unlabelCard({ id: card, label })], ['added', add, label => host.pm.labelCard({ id: card, label })]])
+    const changes = action === 'label-pr'
+      ? [
+          ['added', add, label => host.code.writePrLabel({ pr: card, label, add: true })],
+          ['removed', remove, label => host.code.writePrLabel({ pr: card, label, add: false })],
+        ]
+      : [
+          ['removed', remove, label => host.pm.unlabelCard({ id: card, label })],
+          ['added', add, label => host.pm.labelCard({ id: card, label })],
+        ]
+    for (const [key, labels, write] of changes)
       for (const label of labels) {
         if (result.error) break
         const done = write(label)

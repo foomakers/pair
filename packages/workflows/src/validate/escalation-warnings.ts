@@ -89,7 +89,7 @@ export function escalationWarnings(
   const canCommentOnCard = () => (supported ??= typeof support === 'function' && support())
   const producers = new Map(addressedSteps(workflow).map(step => [step.id, step]))
   const check = (step: Step, path: readonly string[]) => [
-    ...ruleWarnings(workflow, step, path, canCommentOnCard),
+    ...(step.entry ? [] : ruleWarnings(workflow, step, path, canCommentOnCard)),
     ...statusWarnings(workflow, step, path, producers),
   ]
   return workflow.steps.flatMap(step => {

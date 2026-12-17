@@ -257,6 +257,19 @@ steps:
 
 The expanded IDs are `fix/repair`, then `fix/check`. `outputs.from` selects `repair`. Without it the last step supplies outputs. A typed caller requires the selected step to supply its kind's outputs. `with` binds the included workflow's `params` (see Params below), and `on-failed` applies to the last step. Declare `interactive`, `when`, `gates`, `state`, `on-resume`, `escalate`, `timeout-minutes` and `retries` on included steps.
 
+### Classify risk with the library
+
+`classify-risk` is a shipped library workflow. `refine-story` and `review` no longer classify, and `with.classify` fails validation. Include it where the risk label should be set:
+
+```yaml
+steps:
+  classify:
+    uses: classify-risk
+    with: { mode: reassess } # initial (default) or reassess
+```
+
+It expands to `classify/assess` (a `classify` step, skill `pair-capability-classify`) then `classify/publish` (a `labels` step replacing the `risk:` prefix). `initial` publishes the assessed tier. `reassess` classifies the PR diff and publishes the higher of the existing and assessed tier; a lower or equal tier changes no label. `assess` never writes a label. A `when` on a `risk:` label after the include finds its producer. A project file `.pair/adoption/tech/workflows/classify-risk.yaml` replaces the shipped one and `--dry-run` names it. Migration: a workflow with a bare `review` or `refine-story` step adds this include to keep classifying.
+
 ### Params
 
 A workflow declares typed parameters, so one file serves many launches:
