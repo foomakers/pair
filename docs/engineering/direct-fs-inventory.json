@@ -18,6 +18,20 @@
   ],
   "rows": [
     {
+      "path": "packages/workflows/test/contracts/catalog-gate.test.ts",
+      "disposition": "repo-contract",
+      "reason": "Exercises the documentation gate against real temporary filesystem fixtures.",
+      "decision": "Exact-path exception.",
+      "testCategory": "repo-file-contract"
+    },
+    {
+      "path": "scripts/workflows-docs-check.mjs",
+      "disposition": "standalone-script",
+      "reason": "Standalone quality gate reads the shipped library and documentation directly.",
+      "decision": "Exact-path exception.",
+      "testCategory": "repo-file-contract"
+    },
+    {
       "path": "apps/pair-cli/scripts/postbuild.js",
       "hash": "88c3fd783babe44e88ddd26e1dfe2ec1792b4bcb5a5805410c597387273ce028",
       "dependencies": [
