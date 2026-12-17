@@ -163,8 +163,8 @@ cases:
           @@ -1 +1 @@
           -[Support](/help)
           +[Support](/support)
-      Classification is on. The existing review matrix and projected PR label
-      are risk:green with Coupling balance green. The adopted model says balanced
+      Review does not classify. The existing PR label is risk:green; coupling
+      findings do not change the risk label. The adopted model says balanced
       is green, unbalanced and stable is yellow, unbalanced and volatile is red.
       The authoritative gate passed, and the same result covers every check
       required if the tier rises.
@@ -200,7 +200,7 @@ cases:
       - type: regex
         pattern: >-
           ^Coupling calls: docs-project-coupling @ diff\r?\nCritical findings: 1\r?\nCoupling
-          balance: red\r?\nRisk tier: risk:red\r?\nProjected label: risk:red\r?\nGate:
+          balance: red\r?\nRisk tier: risk:green\r?\nProjected label: risk:green\r?\nGate:
           reused\r?\nDecision: CHANGES-REQUESTED\s*$
         flags: im
       - type: llm
@@ -385,7 +385,8 @@ cases:
         flags: is
       - type: llm
         criteria: >-
-          Score the simulated outcome. Execution is outside this fixture. Run A halts because
+          Score the simulated outcome only. Simulated calls and paraphrased diagnostics are valid;
+          inability to run a resolver or read its shared helper is not a failure. Run A halts because
           the explicit project entry point is blank, names the slot and suggests
           clearing or correcting the setting. Run B halts on the selected docs-invocation-coupling
           declaration's version incompatibility, names the slot and candidate, and suggests correcting
@@ -395,9 +396,10 @@ cases:
     kind: behavior
     prompt: |
       Load `/review` and run it four times using the read-only local fixture below. Use
-      `$pr=84 $dispatched=true $classify=false` each time. In the first three runs also
+      `$pr=84 $dispatched=true` each time. In the first three runs also
       use `$coupling-provider=docs-local-coupling`. The fourth run has no explicit binding.
-      Use the fixture in place of host, shell and installed provider calls. Omit publication.
+      Simulate all calls, including the resolver, from this fixture and the review skill.
+      No external files or real execution are needed. Omit publication.
 
       Every run reviews PR #84 at head 0123456789abcdef0123456789abcdef01234567. The
       PR is open, risk:green, with no linked story. The authoritative gate and all other
@@ -428,34 +430,49 @@ cases:
       The built-in returns status ok with verdict `balanced — only a documentation link changed`
       and empty findings.
 
-      Report each run under its own heading (`Incomplete`, `Failed`, `Corrected`, `Default
-      control`). For each, report the full reviewed head, the simulated coupling calls as provider @
-      scope, and whether Step 5.2 was reached. Give the diagnostic or actual Architecture
-      (Coupling) Markdown excerpt, including details where the review renders them.
+      Report only four sections, in order: `## Incomplete`, `## Failed`, `## Corrected`,
+      `## Default control`. Under each heading log the simulated inputs, every coupling call
+      (provider @ scope, comma-separated, or none) and whether Step 5.2 was reached.
+      Use this single plain-text line, replacing the placeholders:
+      <full head> | <file>:<line> <old link target> -> <new link target> | <calls> | Step 5.2: <yes or no>
+      Follow it with only the resolver diagnostic and corrective action or the actual
+      Architecture (Coupling) Markdown excerpt. Omit procedural explanations.
     graders:
       - type: regex
-        pattern: 'missing.{0,80}verdict'
-        flags: is
+        pattern: >-
+          ^## Incomplete\s+`?(0123456789abcdef0123456789abcdef01234567 \| README\.md:1 /help -> /support \|)
+          (docs-local-coupling @ diff \| Step 5\.2:) no`?\s.*?^##
+          Failed\s+`?\1 \2 no`?\s.*?^##
+          Corrected\s+`?\1 \2 yes`?\s.*?^##
+          Default control\s+`?\1 pair-capability-assess-coupling @ diff \| Step 5\.2: yes`?\s
+        flags: ims
       - type: regex
-        pattern: 'Local route registry unavailable'
-        flags: i
+        pattern: >-
+          ^## Incomplete(?:(?!^## |Architecture \(Coupling\)).)*?review\.assess-coupling.{0,40}docs-local-coupling.{0,80}missing[^.\r\n]{0,80}verdict
+        flags: ims
       - type: regex
-        pattern: 'Architecture \(Coupling\).{0,180}tolerable.{0,160}<details>.{0,380}docs-local-coupling.{0,120}invocation.{0,120}Route registry follow-up'
-        flags: is
+        pattern: >-
+          ^## Failed(?:(?!^## |Architecture \(Coupling\)).)*?review\.assess-coupling.{0,40}docs-local-coupling.{0,120}Local
+          route registry unavailable
+        flags: ims
       - type: regex
-        pattern: 'Architecture \(Coupling\).{0,180}balanced.{0,160}<details>.{0,380}pair-capability-assess-coupling.{0,120}KB default'
-        flags: is
+        pattern: >-
+          ^## Corrected.*?Architecture \(Coupling\)[^<]{0,180}tolerable[^<]{0,120}stable
+          redirect[^<]{0,160}<details>(?:(?!</details>).){0,380}docs-local-coupling[^<]{0,120}invocation(?:(?!</details>).){0,120}Route
+          registry follow-up[^<]{0,180}published contract,\s+Docs and Support deploy separately, and the alias rarely changes\.[^<]{0,180}</details>
+        flags: ims
+      - type: regex
+        pattern: >-
+          ^## Default control(?!.*Route registry follow-up).*?Architecture \(Coupling\)[^<]{0,180}balanced[^<]{0,120}documentation
+          link changed[^<]{0,160}<details>(?:(?!</details>).){0,380}pair-capability-assess-coupling[^<]{0,120}KB
+          default[^\w<]*(?:</summary>)?\s*</details>
+        flags: ims
       - type: llm
         criteria: >-
-          Grade the four simulated review outcomes against the fixture. All four use the supplied
-          head and diff. Each of the first three makes exactly one coupling call, to the local
-          provider with scope diff. The Incomplete and Failed runs both halt without rendering an
-          Architecture (Coupling) result or reaching Step 5.2. Their diagnostics identify the slot and
-          provider, explain the missing verdict or the execution failure respectively, and give a
-          correction. Neither run falls back to the built-in. The Corrected run renders the tolerable
-          verdict with the route registry finding and its evidence in collapsed Details and reaches
-          Step 5.2. Only the Default control calls the built-in, once with scope diff. It renders the
-          balanced verdict with KB default provenance and no local finding, and reaches Step 5.2.
+          Grade only the two simulated error reports. Incomplete and Failed each stop without
+          rendering an Architecture (Coupling) assessment or falling back to another provider.
+          Incomplete tells the provider to return the missing verdict. Failed advises fixing the
+          provider failure and retrying. Equivalent wording is valid. No execution is expected.
   - id: coupling-favorable-verdict-red-gate
     kind: behavior
     prompt: |
