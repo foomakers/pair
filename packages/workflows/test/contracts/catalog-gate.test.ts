@@ -191,3 +191,83 @@ it.each(['reference', 'guides'])(
   },
   30000,
 )
+
+// #846 AC4: unknown skill references must fail with actionable diagnostics.
+it('#846 AC-4: rejects an unknown skill and identifies its example', () => {
+  const f = fixture([], [])
+  fs.writeFileSync(
+    join(f.examples, 'skill.yaml'),
+    `version: 1
+name: skill
+steps:
+  assess:
+    kind: classify
+    skill: imaginary-skill-xyz
+    outputs: { tier: [risk:green, risk:red] }
+    escalate: { failed: stop, blocked: stop }
+`,
+  )
+  const result = check(f)
+  expect(result.output).toContain('skill.yaml')
+  expect(result.output).toContain('imaginary-skill-xyz')
+  expect(result.output).toMatch(/unknown|missing|not found|does not exist/i)
+  expect(result.status).not.toBe(0)
+})
+
+it('#846 AC-4 control: accepts an existing skill reference', () => {
+  const f = fixture([], [])
+  fs.writeFileSync(
+    join(f.examples, 'skill.yaml'),
+    `version: 1
+name: skill
+steps:
+  assess:
+    kind: classify
+    skill: pair-capability-classify
+    outputs: { tier: [risk:green, risk:red] }
+    escalate: { failed: stop, blocked: stop }
+`,
+  )
+  const result = check(f)
+  expect(result.output).toBe('')
+  expect(result.status).toBe(0)
+})
+
+// #846 AC-4: external prerequisites are scoped to the documented example.
+it.each([
+  'grill-with-docs',
+  'prototype',
+  'to-spec',
+  'to-tickets',
+  'implement-spec',
+  'code-review',
+  'retro',
+])('#846 AC-4: permits declared external skill %s only in the Pocock example', skill => {
+  const f = fixture([], [])
+  const text = `version: 1
+name: pocock-feature
+steps:
+  assess:
+    kind: classify
+    skill: ${skill}
+    outputs: { tier: [risk:green, risk:red] }
+    escalate: { failed: stop, blocked: stop }
+`
+  const guide = resolve(root, 'apps/website/content/docs/guides/matt-pocock-flow.mdx')
+  fs.mkdirSync(guide, { recursive: true })
+  fs.writeFileSync(join(guide, 'pocock-feature.yaml'), text)
+  const messages: string[] = []
+  expect(
+    checkDocs(f.library, f.catalog, guide, (message: string) => messages.push(message), fs),
+  ).toBe(0)
+  fs.writeFileSync(
+    join(f.examples, 'other.yaml'),
+    text.replace('name: pocock-feature', 'name: other'),
+  )
+  expect(check(f).output).toContain(skill)
+  fs.writeFileSync(join(guide, 'pocock-feature.yaml'), text.replace(skill, 'undeclared-external'))
+  expect(
+    checkDocs(f.library, f.catalog, guide, (message: string) => messages.push(message), fs),
+  ).not.toBe(0)
+  expect(messages.join(' ')).toContain('undeclared-external')
+})
