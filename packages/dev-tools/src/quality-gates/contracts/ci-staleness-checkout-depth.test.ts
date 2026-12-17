@@ -224,3 +224,16 @@ describe('every workflow job that runs the docs-staleness gate checks out histor
     ])
   })
 })
+
+// PR #865: the CI test suite must use the local gate's Turbo concurrency limit.
+it('CI runs the full Turbo test suite with concurrency 1', () => {
+  const workflow = readFileSync(join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8')
+  const packageJson = JSON.parse(readFileSync(ROOT_PACKAGE_JSON, 'utf8')) as {
+    scripts: { test: string }
+  }
+  const command = workflow.match(/- name: Run tests\s*\n\s*run: ([^\n]+)/)?.[1].trim()
+  const effective = command === 'pnpm test' ? packageJson.scripts.test : command
+  expect(effective ?? '').toMatch(
+    /^(?:pnpm\s+)?turbo\s+(?:run\s+)?test\s+--concurrency(?:=|\s+)1\s*$/,
+  )
+})
