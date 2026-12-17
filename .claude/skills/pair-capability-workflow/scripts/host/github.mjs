@@ -765,6 +765,18 @@ export default defineAdapter({
           return { context, sha, state, published: false, error: e.message }
         }
       },
+      writePrLabel({ pr, repo, label, add }) {
+        try {
+          if (readLabels({ pr, repo }).includes(label) === add) return { confirmed: true, error: null }
+          const endpoint = `${apiRepo(repo)}/issues/${pr}/labels`
+          if (add) gh(['api', '-X', 'POST', endpoint, '--input', '-'], { input: JSON.stringify({ labels: [label] }) })
+          else gh(['api', '-X', 'DELETE', `${endpoint}/${encodeURIComponent(label)}`])
+          const confirmed = readLabels({ pr, repo }).includes(label) === add
+          return { confirmed, error: confirmed ? null : `read-back: label ${label} update not confirmed` }
+        } catch (e) {
+          return { confirmed: false, error: e.message }
+        }
+      },
       // Exactly one state label: the others removed, this one added, then READ BACK — a label API
       // that silently no-ops must not render a state the PR does not carry.
       setPrState({ pr, repo, label }) {

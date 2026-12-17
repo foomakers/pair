@@ -177,11 +177,13 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 - **Default skill**: none: the host runs it, no agent
 - **Default interactive**: `false`
 - **Inputs**
-  - `card`: `string` — The card whose labels change.
+  - `card`: `string` — The workflow card.
+  - `pr`: `integer` — The PR whose labels change when target is pr.
 - **Outputs**, required when `status` is `ok`
   - `added`: `array of string` — The labels the step added.
   - `removed`: `array of string` — The labels the step removed.
 - **Options** (`with`)
+  - `target`: `string` — Label destination: card (default), pr, or a declared input holding either.
   - `add`: `array of string` — Labels to add.
   - `remove`: `array of string` — Labels to remove.
   - `replace`: `object` — Prefix to labels: every label starting `<prefix>:` is removed, the listed ones (each starting with it) are added.
@@ -226,6 +228,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
 - **Inputs**
   - `card`: `string` — The card to classify.
   - `pr`: `integer` — The pull request to classify.
+  - `head`: `string` — The pull request head to classify.
 - **Outputs**
   - The fields the step declares under `outputs`, stored under the step id.
 - **Options** (`with`)

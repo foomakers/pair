@@ -17,7 +17,8 @@ steps:
       tier: [risk:green, risk:yellow, risk:orange, risk:red]
       assessed: [risk:green, risk:yellow, risk:orange, risk:red]
       kept: boolean
+      labelTarget: [card, pr]
   publish:
     kind: labels
-    inputs: { tier: string }
-    with: { replace: { risk: [tier] } }
+    inputs: { tier: string, labelTarget: string }
+    with: { target: labelTarget, replace: { risk: [tier] } }

@@ -18,12 +18,12 @@ const publishStep = (tier: string, target = 'card'): StepLaunch =>
     id: 'classify/publish',
     kind: 'labels',
     uses: '',
-    with: { ...publish.with, target: 'target' },
-    inputs: { card: '843', pr: 863, tier, target },
+    with: publish.with,
+    inputs: { card: '843', pr: 863, tier, labelTarget: target },
     contract: {
       inputs: {
         type: 'object',
-        properties: { tier: { type: 'string' }, target: { type: 'string' } },
+        properties: { tier: { type: 'string' }, labelTarget: { type: 'string' } },
       },
     },
     attempt: 1,
@@ -98,7 +98,14 @@ describe('#843 classify-risk publication (AC-2, AC-3, AC-6)', () => {
     const { workflow } = validate(root.text, root.file, check)
     for (const result of [
       { status: 'failed', reason: 'boom', summary: 'x' },
-      { status: 'ok', summary: 'x', tier: 'risk:purple', assessed: 'risk:red', kept: false },
+      {
+        status: 'ok',
+        summary: 'x',
+        tier: 'risk:purple',
+        assessed: 'risk:red',
+        kept: false,
+        labelTarget: 'card',
+      },
     ]) {
       const run = { dir: '/runs/843', files: createMemoryFiles() }
       await start(run, expandedWorkflowSource(workflow!, root), { card: '843' })
