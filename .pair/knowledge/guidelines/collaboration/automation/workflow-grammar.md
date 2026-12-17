@@ -4,6 +4,12 @@ A **workflow** is a YAML file of typed steps. `pair-cli run <workflow> --card <i
 
 The step kinds are in [workflow-kinds.md](workflow-kinds.md). For a shipped example, see [workflow-quick.md](workflow-quick.md).
 
+## Authoring and recovery
+
+Use `/pair-capability-workflow` `create` to propose a new definition or changes to an existing one, `configure` for execution settings and mapping, and `explain` to inspect a definition. `edit` is not a documented mode. The skill validates in isolated staging and uses its `expand` command for includes; validation and expansion, not a visual reading of YAML, determine the resolved result. It reports errors and warnings, shows diffs for replacements and mapping changes, and requires explicit approval before writing validated files. Shipped files are replaced by project overrides, never edited.
+
+For a routing simulation, `assess.tier` declares `risk:green` and `risk:red`: green selects fast, red selects standard, and a missing value remains unknown under `not`. A conditional include is evaluated once for its group. `classify-risk` takes `initial` or `reassess` via `with`, not configuration. If an edit references an undeclared output such as `assess.missing`, validate the staged proposal, inspect the diagnostic, correct the reference and revalidate. Keep the original unchanged until the corrected diff is approved. Mock-output dry runs preview routing without launching steps.
+
 ## Where a workflow lives
 
 `pair-cli run <workflow>` takes the argument as:
