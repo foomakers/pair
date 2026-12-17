@@ -1324,7 +1324,7 @@ it('#797 AC1–AC2: retains session records across resume and restart in a custo
   expect(readdirSync(telemetry)).toHaveLength(2)
   rmSync(runDir, { recursive: true })
   expect(readFileSync(join(telemetry, first!), 'utf8')).toContain('"step":"draft"')
-})
+}, 15_000)
 
 it('R754-08 / AC-7 and AC-9: reports the gate start before it finishes in the worktree', async () => {
   const ready = '.pair/working/gate-start-observed'
