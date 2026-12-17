@@ -372,7 +372,7 @@ steps:
 
 A loop is a control structure with no skill, `with`, agent context or independent input schema. Children receive normal inputs and produce their own outputs. The loop exposes `status` and retains the last `until` child's outputs on exhaustion.
 
-- **Parameters**: `steps` is a non-empty ordered child map; `until` names a child; `max` is a positive round limit. Supply `on-max: escalate | fail` or `escalate.exhausted`. Run configuration may override `max`.
+- **Parameters**: `steps` is a non-empty ordered child map; `until` names a child; `max` is a positive round limit. For short-form `until`, supply `on-max: escalate | fail` or `escalate.exhausted`. Object-form `until` requires `on-max`, even when `escalate.exhausted` is set. Run configuration may override `max`.
 - **Object form**: `until: { step, condition, max, on-max }` supports ordered `when` output comparisons or `prompt` clauses with `complete` or `escalate` actions. The first match wins.
 - **Routing**: in the short form, the `until` child's `ok` ends the loop; its failed result can feed later children. Other failures spend the round; blocked or decision outcomes park unless continued. Exhaustion produces `exhausted`; `--more-rounds` extends a parked loop.
 - **Not applicable**: nested loops and `each` inside a loop are invalid; `when` cannot be used on the loop or its `until` child. Set agent overrides on children.
