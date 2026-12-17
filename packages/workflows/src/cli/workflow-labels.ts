@@ -9,24 +9,29 @@ const failed = (reason: string, summary: string): StepResult => ({
   summary,
 })
 
+function labelDestination(step: StepLaunch) {
+  const option = step.with['target'] ?? 'card'
+  const target = ['card', 'pr'].includes(String(option)) ? option : step.inputs[String(option)]
+  if (target === 'card') {
+    const card = step.inputs['card']
+    return typeof card === 'string' && card !== ''
+      ? { target, ref: card, read: 'workflow-card', write: 'label-card' }
+      : failed('invalid-inputs', 'Labels needs a card')
+  }
+  if (target === 'pr') {
+    const pr = step.inputs['pr']
+    return typeof pr === 'number' && Number.isSafeInteger(pr) && pr > 0
+      ? { target, ref: String(pr), read: 'pr-labels', write: 'label-pr' }
+      : failed('invalid-inputs', 'PR labels needs a pull request')
+  }
+  return failed('invalid-inputs', 'Labels target must be card or pr')
+}
+
 export function workflowLabels(call: Operation) {
   return async (step: StepLaunch): Promise<StepResult> => {
-    const card = step.inputs['card']
-    if (typeof card !== 'string' || card === '')
-      return failed('invalid-inputs', 'Labels needs a card')
-    const targetInput = step.with['target']
-    const target =
-      targetInput === undefined
-        ? 'card'
-        : targetInput === 'card' || targetInput === 'pr'
-          ? targetInput
-          : step.inputs[String(targetInput)]
-    if (target !== 'card' && target !== 'pr')
-      return failed('invalid-inputs', 'Labels target must be card or pr')
-    const pr = step.inputs['pr']
-    if (target === 'pr' && (typeof pr !== 'number' || !Number.isSafeInteger(pr) || pr < 1))
-      return failed('invalid-inputs', 'PR labels needs a pull request')
-    const ref = target === 'pr' ? String(pr) : card
+    const destination = labelDestination(step)
+    if ('status' in destination) return destination
+    const { target, ref, read, write } = destination
     const { ops, missing } = labelOps(
       step.with,
       Object.keys(step.contract?.inputs?.properties ?? {}),
@@ -34,19 +39,14 @@ export function workflowLabels(call: Operation) {
     )
     if (missing.length > 0)
       return failed('invalid-inputs', `Bound values missing or empty: ${missing.join(', ')}`)
-    const current = (
-      (await call(target === 'pr' ? 'pr-labels' : 'workflow-card', ref)) as { labels?: string[] }
-    ).labels
+    const current = ((await call(read, ref)) as { labels?: string[] }).labels
     if (!Array.isArray(current))
       return failed(`${target}-unreadable`, `Could not read the labels of ${ref}`)
     const plan = planLabels(current, ops)
     if ('conflicts' in plan) return failed('invalid-inputs', plan.conflicts.join('; '))
     if (plan.add.length + plan.remove.length === 0)
       return { status: 'ok', summary: 'Labels already as wanted', added: [], removed: [] }
-    return written(
-      (await call(target === 'pr' ? 'label-pr' : 'label-card', ref, plan)) as Written,
-      plan,
-    )
+    return written((await call(write, ref, plan)) as Written, plan)
   }
 }
 
