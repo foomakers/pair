@@ -1,5 +1,4 @@
 import { createRequire } from 'node:module'
-import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs'
 import { resolve, join, basename } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -7,9 +6,10 @@ const root = resolve(import.meta.dirname, '..')
 const require = createRequire(resolve(root, 'packages/workflows/package.json'))
 require('ts-node').register({ transpileOnly: true, project: resolve(root, 'packages/workflows/tsconfig.json') })
 const { validate } = require('./src/validate')
-export function checkDocs(library, catalog, examples, report = console.error) {
-const names = readdirSync(library).filter(f => /\.ya?ml$/.test(f)).map(f => basename(f).replace(/\.ya?ml$/, ''))
-const catalogText = readFileSync(catalog, 'utf8')
+const { fileSystemService } = require('@pair/content-ops/file-system')
+export function checkDocs(library, catalog, examples, report = console.error, fs = fileSystemService) {
+const names = fs.readdirSync(library).map(entry => entry.name).filter(f => /\.ya?ml$/.test(f)).map(f => basename(f).replace(/\.ya?ml$/, ''))
+const catalogText = fs.readFileSync(catalog)
 let failed = false
 for (const name of names) {
   if (!catalogText.split('\n').some(line => line.startsWith('|') && (line.split('|')[1].trim() === '`' + name + '`' || line.split('|')[1].trim().startsWith('[`' + name + '`](')))) { report(`Missing catalog entry: ${name}`); failed = true }
@@ -17,7 +17,7 @@ for (const name of names) {
 const files = filesUnder(examples)
 const examplesByName = new Map()
 for (const file of files.filter(file => /\.mdx?$/.test(file))) {
-  for (const match of readFileSync(file, 'utf8').matchAll(/```yaml([^\n]*)\n([\s\S]*?)```/g)) {
+  for (const match of fs.readFileSync(file).matchAll(/```yaml([^\n]*)\n([\s\S]*?)```/g)) {
     if (match[1].trim().split(/\s+/).some(tag => tag === 'partial' || tag === 'non-workflow')) continue
     try { const name = require('yaml').parse(match[2])?.name; if (typeof name === 'string') examplesByName.set(name, { file: join(file, name + '.yaml'), text: match[2] }) } catch {}
   }
@@ -25,17 +25,17 @@ for (const file of files.filter(file => /\.mdx?$/.test(file))) {
 const deps = {
   skillExists: name => !names.includes(name) && !examplesByName.has(name), gateKeys: ['quality-gate', 'smoke-tests', 'seal-check'],
   gateTargets: ['pr', 'increment', 'story', 'branch', 'release'], launchInputs: ['card', 'pr', 'head', 'branch', 'findings'], isSafeText: () => true,
-  resolveWorkflow: name => { const file = join(library, name + '.yaml'); return existsSync(file) ? { file, text: readFileSync(file, 'utf8') } : examplesByName.get(name) },
+  resolveWorkflow: name => { const file = join(library, name + '.yaml'); return fs.existsSync(file) ? { file, text: fs.readFileSync(file) } : examplesByName.get(name) },
 }
 function check(text, file) {
   const result = validate(text, file, deps)
   for (const error of result.errors) { report(`${file}: ${JSON.stringify(error)}`); failed = true }
 }
 function filesUnder(path) {
-  return statSync(path).isDirectory()  ? readdirSync(path).flatMap(name => filesUnder(join(path, name))) : [path]
+  return fs.statSync(path).isDirectory()  ? fs.readdirSync(path).flatMap(entry => filesUnder(join(path, entry.name))) : [path]
 }
 for (const file of files) {
-  const text = readFileSync(file, 'utf8')
+  const text = fs.readFileSync(file)
   if (/\.ya?ml$/.test(file)) check(text, file)
   if (/\.mdx?$/.test(file)) for (const match of text.matchAll(/```yaml([^\n]*)\n([\s\S]*?)```/g)) {
     if (match[1].trim().split(/\s+/).some(tag => tag === 'partial' || tag === 'non-workflow')) continue
