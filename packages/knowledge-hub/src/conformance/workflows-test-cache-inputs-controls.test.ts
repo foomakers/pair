@@ -133,6 +133,7 @@ describe('the @pair/workflows test tasks keep what they had (r0-5 controls)', ()
       // Rows of the table boundary.test.ts feeds its own predicate: strings, never imported.
       'boundary.test.ts: packages/apps/pair-cli/src/commands/run/engines',
       'boundary.test.ts: packages/knowledge-hub/dataset/x.md',
+      'catalog-gate.test.ts: scripts/workflows-docs-check.mjs',
       `describe/reference.test.ts: ${SCHEMA_PAGE}`,
       `kinds/reference.test.ts: ${PAGE}`,
       'pocock-example.test.ts: apps/website/content/docs/guides/matt-pocock-flow.mdx',

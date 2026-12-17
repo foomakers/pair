@@ -3,7 +3,7 @@ title: Customize a workflow
 description: Override or extend a shipped workflow, configure engines and models, and validate the result before running it.
 ---
 
-Start with the [shipped workflow closest to your goal](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow). The catalog links to the YAML for all nine workflows.
+Start with the [shipped workflow closest to your goal](/docs/process-lifecycle/shipped-workflows#every-shipped-workflow). The catalog links to the YAML for all ten workflows.
 
 ## Steps
 
@@ -66,5 +66,7 @@ To launch it, remove `--dry-run` or [run it in your assistant](/docs/guides/run-
 The skill uses installed skills only. It explains requests the grammar cannot express and describes the nearest alternative. It shows warnings and diffs before asking for approval, never writes invalid files, and creates project overrides instead of editing shipped files.
 
 `pair-cli workflow validate <name-or-file>` names the file, line and fix for each error and exits `1`; warnings do not change the exit code. `pair-cli run <workflow> --card <id> --dry-run` prints the resolved file and the expanded steps and launches nothing.
+
+For conditions and dependencies, add `--mock-outputs <file.json>` to a dry run to simulate the route. Missing outputs remain unknown, including under negation. See the [simulation walkthrough](/docs/workflows/run#simulate-routing).
 
 See the [Matt Pocock flow](/docs/guides/matt-pocock-flow) for a worked example.

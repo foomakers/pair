@@ -977,6 +977,8 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/reference/quality-gates-configuration',
     '/docs/reference/workflow-yaml',
     '/docs/reference/workflow-configuration-yaml',
+    '/docs/reference/workflow-kinds',
+    '/docs/reference/workflow-library',
     '/docs/reference/quality-model',
     '/docs/reference/skill-management',
     '/docs/reference/skills-catalog',

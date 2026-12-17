@@ -83,3 +83,108 @@ steps:
 ```
 
 Run `pair-cli run release-checks --card 123 --dry-run` to validate the selection and then omit `--dry-run` to run the commands in the card worktree. Point your release CI at the release candidate separately when you need checks on the packaged artifact. See [Release testing](/docs/tutorials/release-testing).
+
+## Progressive compositions
+
+These examples use a card as input. Save each block under `.pair/adoption/tech/workflows/` using the filename shown. Validate with `pair-cli workflow validate <name>` before running. Classification depends on the card or PR and the classifier's assessment; the outcomes below are illustrative, not fixed predictions.
+
+### 1. Classify
+
+`risk-example.yaml` assesses a card. Input: card 123. If the assessment is `risk:green`, `assess.tier` is `risk:green`; other declared tiers are possible. The output is available to later steps.
+
+```yaml
+version: 1
+name: risk-example
+aliases: { build: {}, judge: {} }
+steps:
+  assess:
+    kind: classify
+    skill: pair-capability-classify
+    args: { mode: initial }
+    outputs:
+      tier: [risk:green, risk:yellow, risk:orange, risk:red]
+    escalate: { failed: stop, blocked: stop }
+```
+
+### 2. Branch on the result
+
+`risk-branch.yaml` adds a conditional review. Input: card 123; implement supplies the PR and head, and the classifier supplies the tier. For `risk:red`, review runs; for `risk:green`, it is skipped. A missing tier does not make the condition true.
+
+```yaml
+version: 1
+name: risk-branch
+aliases: { build: {}, judge: {} }
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  assess:
+    kind: classify
+    skill: pair-capability-classify
+    args: { mode: initial }
+    outputs:
+      tier: [risk:green, risk:yellow, risk:orange, risk:red]
+    escalate: { failed: stop, blocked: stop }
+  review:
+    kind: review
+    when: { output: assess.tier, is: [risk:red] }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+```
+
+### 3. Repeat review and fix
+
+`risk-loop.yaml` retains classification and bounds review to three rounds. Input: card 123; implement supplies the PR and head. A clean review ends the loop; a review needing changes proceeds to fix and another round. Exhaustion stops the workflow.
+
+```yaml
+version: 1
+name: risk-loop
+aliases: { build: {}, judge: {} }
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  assess:
+    kind: classify
+    skill: pair-capability-classify
+    args: { mode: initial }
+    outputs:
+      tier: [risk:green, risk:yellow, risk:orange, risk:red]
+    escalate: { failed: stop, blocked: stop }
+  rounds:
+    kind: loop
+    until: review
+    max: 3
+    escalate: { exhausted: stop }
+    steps:
+      review:
+        kind: review
+        escalate: { failed: continue, blocked: stop, needs-decision: stop }
+      fix:
+        kind: fix
+        escalate: { failed: stop, blocked: stop, needs-decision: stop }
+```
+
+### 4. Share classification with parameters
+
+The shipped `classify-risk.yaml` takes a mode parameter and exposes the assessment. Its default is `initial`; an including workflow overrides it with `with`.
+
+`risk-include.yaml` binds `mode: reassess` for card 123 after implement supplies the PR and head. The included step receives that value instead of `initial`; its exposed `tier` feeds the branch. For `risk:red` review runs; for `risk:green` it is skipped.
+
+```yaml
+version: 1
+name: risk-include
+aliases: { build: {}, judge: {} }
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  risk:
+    uses: classify-risk
+    with: { mode: reassess }
+  review:
+    kind: review
+    when: { output: risk.tier, is: [risk:red] }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+```
+
+For standalone `classify-risk`, `pair-cli run classify-risk --card 123 --param mode=reassess` overrides the default. CLI parameters take precedence over a params file and defaults; include bindings apply to the included workflow. See [workflow grammar](/docs/reference/workflow-yaml) for parameter types and configuration overrides.
