@@ -271,3 +271,75 @@ steps:
   ).not.toBe(0)
   expect(messages.join(' ')).toContain('undeclared-external')
 })
+
+// #846 PR 865 review: AC-4 validates the workflows a reader can actually run.
+it('#846 AC-4: rejects includes that escape the shipped library', () => {
+  const f = fixture([], [])
+  fs.writeFileSync(
+    join(f.dir, 'outside.yaml'),
+    disk
+      .readFileSync(join(shipped, 'classify-risk.yaml'))
+      .replace('name: classify-risk', 'name: outside'),
+  )
+  const text = disk
+    .readFileSync(join(shipped, 'quick.yaml'))
+    .replace('uses: classify-risk', 'uses: ../outside')
+  fs.writeFileSync(join(f.examples, 'quick.yaml'), text)
+  const result = check(f)
+  expect(result.status).not.toBe(0)
+  expect(result.output).toContain('../outside')
+})
+
+it('#846 AC-4: rejects unsafe agent text in examples', () => {
+  const f = fixture(['classify-risk'], ['classify-risk'])
+  const text = disk
+    .readFileSync(join(shipped, 'quick.yaml'))
+    .replace('mode: reassess', 'mode: "$(unsafe)"')
+  fs.writeFileSync(join(f.examples, 'quick.yaml'), text)
+  const result = check(f)
+  expect(result.status).not.toBe(0)
+  expect(result.output).toMatch(/safe/i)
+})
+
+it('#846 AC-4: checks the published Pocock download alongside documentation', () => {
+  const f = fixture([], [])
+  const content = join(f.dir, 'content')
+  const docs = join(content, 'docs')
+  const examples = join(content, 'examples')
+  fs.mkdirSync(docs, { recursive: true })
+  fs.mkdirSync(examples)
+  fs.writeFileSync(join(examples, 'pocock-feature.yaml'), 'steps: [')
+  const messages: string[] = []
+  const status = checkDocs(
+    f.library,
+    f.catalog,
+    docs,
+    (message: string) => messages.push(message),
+    fs,
+  )
+  expect(status).not.toBe(0)
+  expect(messages.join('\n')).toContain('pocock-feature.yaml')
+})
+
+it('#846 AC-4: an inline workflow on another page cannot satisfy an include', () => {
+  const f = fixture([], [])
+  const included = disk.readFileSync(join(shipped, 'classify-risk.yaml'))
+  const parent = disk.readFileSync(join(shipped, 'quick.yaml'))
+  fs.writeFileSync(join(f.examples, 'one.mdx'), '```yaml\n' + included + '\n```\n')
+  fs.writeFileSync(join(f.examples, 'two.mdx'), '```yaml\n' + parent + '\n```\n')
+  const result = check(f)
+  expect(result.status).not.toBe(0)
+  expect(result.output).toContain('classify-risk')
+})
+
+it('#846 AC-4: duplicate inline workflow names are diagnosed', () => {
+  const f = fixture([], [])
+  const text = disk.readFileSync(join(shipped, 'classify-risk.yaml'))
+  fs.writeFileSync(
+    join(f.examples, 'duplicates.mdx'),
+    '```yaml\n' + text + '\n```\n```yaml\n' + text + '\n```\n',
+  )
+  const result = check(f)
+  expect(result.status).not.toBe(0)
+  expect(result.output).toMatch(/duplicate/i)
+})

@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { resolve, join, basename } from 'node:path'
+import { resolve, join, basename, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const root = resolve(import.meta.dirname, '..')
@@ -9,6 +9,7 @@ require('ts-node').register({
   project: resolve(root, 'packages/workflows/tsconfig.json'),
 })
 const { validate } = require('./src/validate')
+const { isSafeText } = require('./src/cli/session-project')
 const { fileSystemService } = require('@pair/content-ops/file-system')
 const skillsRoot = resolve(root, 'packages/knowledge-hub/dataset/.skills')
 const externalSkills = new Set([
@@ -63,8 +64,12 @@ export function checkDocs(
     }
   }
   const files = filesUnder(examples)
-  const examplesByName = new Map()
+  const downloads = join(dirname(examples), 'examples')
+  if (basename(examples) === 'docs' && fs.existsSync(downloads)) files.push(...filesUnder(downloads))
+  const examplesByPage = new Map()
   for (const file of files.filter(file => /\.mdx?$/.test(file))) {
+    const examplesByName = new Map()
+    examplesByPage.set(file, examplesByName)
     for (const match of fs.readFileSync(file).matchAll(/```yaml([^\n]*)\n([\s\S]*?)```/g)) {
       if (
         match[1]
@@ -75,8 +80,13 @@ export function checkDocs(
         continue
       try {
         const name = require('yaml').parse(match[2])?.name
-        if (typeof name === 'string')
+        if (typeof name === 'string') {
+          if (examplesByName.has(name)) {
+            report(`${file}: duplicate inline workflow: ${name}`)
+            failed = true
+          }
           examplesByName.set(name, { file: join(file, name + '.yaml'), text: match[2] })
+        }
       } catch {}
     }
   }
@@ -85,15 +95,18 @@ export function checkDocs(
     gateKeys: ['quality-gate', 'smoke-tests', 'seal-check'],
     gateTargets: ['pr', 'increment', 'story', 'branch', 'release'],
     launchInputs: ['card', 'pr', 'head', 'branch', 'findings'],
-    isSafeText: () => true,
-    resolveWorkflow: name => {
-      const file = join(library, name + '.yaml')
-      return fs.existsSync(file) ? { file, text: fs.readFileSync(file) } : examplesByName.get(name)
-    },
+    isSafeText,
   }
   function check(text, file) {
     const result = validate(text, file, {
       ...deps,
+      resolveWorkflow: name => {
+        if (!/^[a-zA-Z0-9_-]+$/.test(name)) return undefined
+        const source = join(library, name + '.yaml')
+        return fs.existsSync(source)
+          ? { file: source, text: fs.readFileSync(source) }
+          : examplesByPage.get(dirname(file))?.get(name)
+      },
       skillExists: name =>
         distributedSkill(name) || (externalExamples.has(resolve(file)) && externalSkills.has(name)),
     })
