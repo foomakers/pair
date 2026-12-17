@@ -166,24 +166,7 @@ steps:
 
 ### 4. Share classification with parameters
 
-`risk-shared.yaml` takes a mode parameter and exposes the assessment. Its default is `initial`; an including workflow overrides it with `with`. Save both files in the same workflow directory.
-
-```yaml
-version: 1
-name: risk-shared
-aliases: { build: {}, judge: {} }
-params:
-  mode: { type: string, default: initial }
-outputs: { from: assess }
-steps:
-  assess:
-    kind: classify
-    skill: pair-capability-classify
-    args: { mode: "${params.mode}" }
-    outputs:
-      tier: [risk:green, risk:yellow, risk:orange, risk:red]
-    escalate: { failed: stop, blocked: stop }
-```
+The shipped `classify-risk.yaml` takes a mode parameter and exposes the assessment. Its default is `initial`; an including workflow overrides it with `with`.
 
 `risk-include.yaml` binds `mode: reassess` for card 123 after implement supplies the PR and head. The included step receives that value instead of `initial`; its exposed `tier` feeds the branch. For `risk:red` review runs; for `risk:green` it is skipped.
 
@@ -196,7 +179,7 @@ steps:
     kind: implement
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
   risk:
-    uses: risk-shared
+    uses: classify-risk
     with: { mode: reassess }
   review:
     kind: review
@@ -204,4 +187,4 @@ steps:
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
 ```
 
-For standalone `risk-shared`, `pair-cli run risk-shared --card 123 --param mode=reassess` overrides the default. CLI parameters take precedence over a params file and defaults; include bindings apply to the included workflow. See [workflow grammar](/docs/reference/workflow-yaml) for parameter types and configuration overrides.
+For standalone `classify-risk`, `pair-cli run classify-risk --card 123 --param mode=reassess` overrides the default. CLI parameters take precedence over a params file and defaults; include bindings apply to the included workflow. See [workflow grammar](/docs/reference/workflow-yaml) for parameter types and configuration overrides.

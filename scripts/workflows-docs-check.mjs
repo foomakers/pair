@@ -66,10 +66,8 @@ export function checkDocs(
   const files = filesUnder(examples)
   const downloads = join(dirname(examples), 'examples')
   if (basename(examples) === 'docs' && fs.existsSync(downloads)) files.push(...filesUnder(downloads))
-  const examplesByPage = new Map()
   for (const file of files.filter(file => /\.mdx?$/.test(file))) {
     const examplesByName = new Map()
-    examplesByPage.set(file, examplesByName)
     for (const match of fs.readFileSync(file).matchAll(/```yaml([^\n]*)\n([\s\S]*?)```/g)) {
       if (
         match[1]
@@ -103,9 +101,9 @@ export function checkDocs(
       resolveWorkflow: name => {
         if (!/^[a-zA-Z0-9_-]+$/.test(name)) return undefined
         const source = join(library, name + '.yaml')
-        return fs.existsSync(source)
+        return fs.existsSync(source) && fs.statSync(source).isFile()
           ? { file: source, text: fs.readFileSync(source) }
-          : examplesByPage.get(dirname(file))?.get(name)
+          : undefined
       },
       skillExists: name =>
         distributedSkill(name) || (externalExamples.has(resolve(file)) && externalSkills.has(name)),

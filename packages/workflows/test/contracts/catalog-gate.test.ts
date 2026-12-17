@@ -343,3 +343,26 @@ it('#846 AC-4: duplicate inline workflow names are diagnosed', () => {
   expect(result.status).not.toBe(0)
   expect(result.output).toMatch(/duplicate/i)
 })
+
+it('#846 AC-4: same-page inline workflow cannot substitute for a missing include file', () => {
+  const f = fixture([], [])
+  const included = disk.readFileSync(join(shipped, 'classify-risk.yaml'))
+  const parent = disk.readFileSync(join(shipped, 'quick.yaml'))
+  fs.writeFileSync(
+    join(f.examples, 'same.mdx'),
+    '```yaml\n' + included + '\n```\n```yaml\n' + parent + '\n```\n',
+  )
+  const result = check(f)
+  expect(result.status).not.toBe(0)
+  expect(result.output).toContain('classify-risk')
+})
+
+it('#846 AC-4: reports an include targeting a YAML directory', () => {
+  const f = fixture([], [])
+  fs.mkdirSync(join(f.library, 'classify-risk.yaml'))
+  fs.writeFileSync(join(f.examples, 'quick.yaml'), disk.readFileSync(join(shipped, 'quick.yaml')))
+  const result = check(f)
+  expect(result.status).not.toBe(0)
+  expect(result.output).toContain('quick.yaml')
+  expect(result.output).toContain('classify-risk')
+})
