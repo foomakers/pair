@@ -39,7 +39,7 @@ L’étiquette `risk:green`, `risk:yellow` ou `risk:red` appliquée à une carte
 
 ### Étape de classification [#classification-step]
 
-Une étape de workflow de type `classify` classe une carte ou, si on lui fournit une PR, le diff de cette PR. Lors de la revue, la classification confirme ou relève le niveau de risque existant sans jamais l’abaisser. Par défaut, `refine-story` et `review` effectuent cette classification. Définissez `with: { classify: false }` pour ignorer leur classification intégrée. Une condition portant sur une étiquette de risque sans étape de classification préalable déclenche un avertissement, même si une étiquette existante peut satisfaire la condition.
+Une étape `classify` utilise un seul `script`, `prompt` ou `skill` et expose les sorties déclarées. Elle ne publie pas de labels. Utilisez `classify-risk` pour évaluer le risque et publier son label ; `reassess` ne réduit pas le niveau existant. Voir [étapes de classification](/docs/workflows/classification).
 
 ### Contrôle [#gate]
 
