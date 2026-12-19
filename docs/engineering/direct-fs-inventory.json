@@ -18,6 +18,64 @@
   ],
   "rows": [
     {
+      "path": "scripts/workflows/release/release-artifacts.integration.test.mjs",
+      "hash": "f2befb3fb6fd96153fc69b962f728191435e80caf44778a12ca1bdf120c42c2a",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 3
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "scripts/workflows/release/release-artifacts.integration.test.mjs",
+      "sourceSymbols": [
+        "mkdtempSync",
+        "mkdirSync",
+        "cpSync",
+        "writeFileSync",
+        "readFileSync",
+        "existsSync",
+        "rmSync"
+      ],
+      "observedOperations": [
+        "mkdtempSync",
+        "mkdirSync",
+        "cpSync",
+        "writeFileSync",
+        "readFileSync",
+        "existsSync",
+        "rmSync"
+      ],
+      "operationConsumer": "Exercises archive packaging against isolated real filesystem fixtures.",
+      "reason": "Exercises archive packaging against isolated real filesystem fixtures.",
+      "decision": "Exact-path exception.",
+      "testCategory": "release-integration"
+    },
+    {
+      "path": "scripts/workflows/release/release-intro.mjs",
+      "hash": "fce22af48c79b6c021285ae594363d782e631b2ea48e81fbf43c44fc3e529608",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 1
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "scripts/workflows/release/release-intro.mjs",
+      "sourceSymbols": [
+        "readFileSync"
+      ],
+      "observedOperations": [
+        "readFileSync"
+      ],
+      "operationConsumer": "Release generation reads the versioned documentation directly before packaging.",
+      "reason": "Release generation reads the versioned documentation directly before packaging.",
+      "decision": "Exact-path exception.",
+      "testCategory": "release-integration"
+    },
+    {
       "path": "apps/pair-cli/scripts/postbuild.js",
       "hash": "88c3fd783babe44e88ddd26e1dfe2ec1792b4bcb5a5805410c597387273ce028",
       "dependencies": [
