@@ -369,7 +369,7 @@ async function closeTurn(
   steps: Record<string, StepRecord>,
 ) {
   const progress: Progress =
-    outer.kind === 'loop'
+    outer.kind === 'loop' && outer !== child
       ? await advanceLoop(
           { state, outer, child, status: 'ok', outputs: {} },
           steps,
@@ -445,6 +445,14 @@ export async function checkWhen(
   | { step: SkippedStep; error?: string; passed?: true; entered?: true; state?: RunStateFile }
   | undefined
 > {
+  const group = includeSkip(state, undefined, step)
+  if (group && step.kind === 'loop')
+    return settle(
+      run,
+      state,
+      { ...whenSlot(state, step), step, target: step, id: step.id, saved: state.steps[step.id] },
+      group,
+    )
   const slot = { ...whenSlot(state, step), step }
   const { target, saved } = slot
   if (unchecked(saved, target)) return undefined

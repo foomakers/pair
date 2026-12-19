@@ -165,7 +165,9 @@ describe('conditional include (#841)', () => {
     ['conditional', 'when: { output: result, equals: ready }'],
     ['prompt', 'prompt: Is it ready?'],
   ])('skips an included loop without evaluating its %s exit (R866-01)', async (_, condition) => {
-    const nested = file('shared', `  rounds:
+    const nested = file(
+      'shared',
+      `  rounds:
     kind: loop
     until:
       step: work
@@ -175,19 +177,31 @@ describe('conditional include (#841)', () => {
       max: 2
       on-max: fail
     steps:
-      work: { kind: generic, skill: x, outputs: { result: [ready, waiting] } }`)
-    const root = file('root', '  g: { uses: shared, when: { has: [on] } }\n  after: { kind: generic, skill: x, needs: [g] }')
+      work: { kind: generic, skill: x, outputs: { result: [ready, waiting] } }`,
+    )
+    const root = file(
+      'root',
+      '  g: { uses: shared, when: { has: [on] } }\n  after: { kind: generic, skill: x, needs: [g] }',
+    )
     const expanded = expand(root, () => nested)
     expect(expanded.errors).toEqual([])
     let evaluations = 0
-    const run: RunDirectory = { files: createMemoryFiles(), dir: DIR, evaluateUntil: async () => { evaluations++; return true } }
+    const run: RunDirectory = {
+      files: createMemoryFiles(),
+      dir: DIR,
+      evaluateUntil: async () => {
+        evaluations++
+        return true
+      },
+    }
     await start(run, expandedWorkflowSource(expanded.workflow!, root), { card: '841' })
+    const before = JSON.parse(run.files.readFileSync(`${DIR}/state.json`)).loops?.['g/rounds']
     const result = await next(run, card().facts)
     expect(result.ready.map(step => step.id)).toEqual(['after'])
     expect(states(run)['g/rounds']).toBe('skipped')
     expect(evaluations).toBe(0)
     const state = JSON.parse(run.files.readFileSync(`${DIR}/state.json`))
-    expect(state.loops?.['g/rounds']).toBeUndefined()
+    expect(state.loops?.['g/rounds']).toEqual(before)
   })
 
   it('decides again in every loop round', async () => {
