@@ -448,7 +448,9 @@ export async function checkWhen(
   const slot = { ...whenSlot(state, step), step }
   const { target, saved } = slot
   if (unchecked(saved, target)) return undefined
-  const member = includeSkip(state, step.kind === 'loop' ? step.id : undefined, target)
+  const member =
+    includeSkip(state, undefined, step) ??
+    includeSkip(state, step.kind === 'loop' ? step.id : undefined, target)
   if (member) return settle(run, state, slot, member)
   // A decision already stored for this attempt is read back, never recomputed (resume).
   if (storedTrue(state, slot)) return undefined

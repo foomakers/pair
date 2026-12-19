@@ -681,7 +681,9 @@ export const addressedSteps = (workflow: Workflow): readonly Step[] =>
     ...(step.steps ?? []).map(child => ({
       ...child,
       id: `${step.id}/${child.id}`,
-      ...(child.group && { group: `${step.id}/${child.group}` }),
+      ...(child.group
+        ? { group: `${step.id}/${child.group}` }
+        : step.group && { group: step.group }),
     })),
   ])
 
