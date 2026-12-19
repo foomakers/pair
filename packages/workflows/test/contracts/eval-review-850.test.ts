@@ -171,4 +171,36 @@ steps:
       expect(verdict('rounds/classify/publish')).toBe(child)
     },
   )
+  it('suppresses loop children inside a false conditional include (R866-01)', async () => {
+    const source = { file: 'outer.yaml', text: `version: 1
+name: outer
+steps:
+  assess:
+    kind: generic
+    skill: test-skill
+    outputs: { tier: [green, red] }
+  guarded:
+    uses: nested
+    when: { output: assess.tier, is: red }
+` }
+    const nested = { file: 'nested.yaml', text: `version: 1
+name: nested
+steps:
+  rounds:
+    kind: loop
+    until: action
+    max: 2
+    on-max: fail
+    steps:
+      action:
+        kind: generic
+        skill: test-skill
+` }
+    const result = expand(source, name => name === 'nested' ? nested : undefined)
+    expect(result.errors).toEqual([])
+    const simulation = await simulate(result.workflow!, { assess: { tier: 'green' } })
+    if (!('steps' in simulation)) throw new Error('simulation failed')
+    expect(simulation.steps.find(step => step.id === 'guarded/rounds/action')?.verdict).toBe('skipped')
+  })
+
 })
