@@ -16,8 +16,15 @@ Ask `/pair-capability-workflow` to create a workflow from a description. It disc
 | Skill mode | Example request |
 | --- | --- |
 | `create` | “Start from Quick and add a checkpoint before manual merge. Save it as quick-with-approval.” |
+| Edit an existing workflow | Ask `create` to propose changes to the existing definition; review the diff before approving a replacement. `edit` is not a documented mode. |
 | `configure` | “Use Codex for Quick, set the review effort to high and explain which settings will take effect.” See [Configure workflow execution](/docs/workflows/configure). |
 | `explain` | “Explain Delivery. Show the expanded steps, selected settings, gates, escalation and where a person must answer.” |
+
+The skill reads the installed schema, kinds, workflows and skills. Its validator resolves the proposed file and configuration in isolated staging; its `expand` command reveals included steps. Treat those results, including errors and warnings, as authoritative rather than inferring validity from the YAML. It retries corrections at most three times and stops if errors remain or the resolved file is not the staged proposal.
+
+For the shared routing example, ask it to adapt the [routing simulation](/docs/workflows/run#simulate-routing): `assess.tier` is a typed `risk:green` / `risk:red` output, with fast and standard paths. Ask `explain` to validate and expand the proposal, including any conditional `uses` and `classify-risk` include. `initial` publishes the assessed risk; `reassess` retains the higher existing or newly assessed tier. A missing tier remains unknown even under `not`.
+
+When editing, try an invalid reference such as `assess.missing` only in staging. Read the validator diagnostic, correct it to the declared `assess.tier`, and validate again. The original stays unchanged until the validated proposal, warnings and diff are shown and you explicitly approve saving. Shipped definitions are never edited; use a project override.
 
 ### Edit YAML by hand
 

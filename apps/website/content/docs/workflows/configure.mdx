@@ -7,7 +7,9 @@ Keep the process in `.pair/adoption/tech/workflows/<name>.yaml` and execution se
 
 ## Configure with a skill
 
-Ask `/pair-capability-workflow` in `configure` mode to set up an existing workflow. Describe which engine or model to use for each alias, plus any per-step exceptions or parallelism. The skill validates the proposed file and mapping before saving. Use its `explain` mode to inspect the effective steps and settings. See [Create and customize](/docs/guides/create-workflow#steps).
+Ask `/pair-capability-workflow` in `configure` mode to set up an existing workflow. Describe which engine or model to use for each alias, plus any per-step exceptions or parallelism. The skill stages the complete configuration and proposed mapping with the workflow, validates their actual resolution, and reports errors and warnings. It shows the configuration and mapping diffs and requires explicit approval before saving either. Invalid proposals are corrected and revalidated in staging; originals remain unchanged until approval. Use its `explain` mode to inspect the effective steps and settings. See [Create and customize](/docs/guides/create-workflow#steps).
+
+For the [routing simulation](/docs/workflows/run#simulate-routing), use `explain` to inspect validated settings and expanded conditional steps. `classify-risk` takes `initial` or `reassess` as an include parameter in the workflow; do not assume it is a configuration setting. Preview green, red and missing outputs with mock outputs before a real run.
 
 ## Configure by hand
 

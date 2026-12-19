@@ -98,6 +98,17 @@ function collectMocks(workflow: Workflow, mocks: Readonly<Record<string, unknown
 const verdictOf = (value: boolean | undefined) =>
   value === true ? 'run' : value === false ? 'skipped' : 'unknown'
 
+const decide = async (step: Step, state: RunStateFile): Promise<Verdict> =>
+  step.group !== undefined && state.steps[step.group]?.state !== 'ok'
+    ? { value: false, reason: `include ${step.group} did not run` }
+    : step.when === undefined
+      ? { value: true, reason: '' }
+      : judge(step.when, async node =>
+          node.output === undefined
+            ? { value: undefined, reason: 'card facts are not simulated' }
+            : outputVerdict(node, state),
+        )
+
 /**
  * Walks the plan in order with the mocks as results: no agent, script or tracker is reached.
  * ponytail: a loop child's `when` is judged once on the final round, per-round conditions need the engine.
@@ -113,14 +124,7 @@ export async function simulate(
   }
   const out: SimulatedStep[] = []
   for (const step of addressedSteps(workflow)) {
-    const verdict: Verdict =
-      step.when === undefined
-        ? { value: true, reason: '' }
-        : await judge(step.when, async node =>
-            node.output === undefined
-              ? { value: undefined, reason: 'card facts are not simulated' }
-              : outputVerdict(node, state),
-          )
+    const verdict = await decide(step, state)
     const result = results[step.id]
     state.steps[step.id] = {
       state: verdict.value === true ? 'ok' : verdict.value === false ? 'skipped' : 'pending',
