@@ -53,6 +53,9 @@ if [ -z "$GH_TOKEN" ] && [ "$DRY_RUN" = false ]; then
   exit 1
 fi
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+INTRO=$(node "$SCRIPT_DIR/release-intro.mjs" "$VERSION")
+
 # Export GH_TOKEN for gh CLI
 export GH_TOKEN
 
@@ -76,7 +79,8 @@ else
 
   NOTES_FILE=$(mktemp)
   {
-    echo '## Release Artifacts'
+    printf '%s\n\n' "$INTRO"
+    echo '## Artifacts'
     echo ''
     echo 'This release includes two bundled artifacts:'
     echo ''
@@ -117,7 +121,7 @@ else
     echo '- Code design guidelines'
     echo '- Manifest with file inventory and checksums'
     echo ''
-    echo 'For more details, see [RELEASE.md](docs/RELEASE.md) and [CLI README](apps/pair-cli/README.md).'
+    echo 'For more details, see [RELEASE.md](https://github.com/foomakers/pair/blob/main/docs/RELEASE.md) and [CLI README](https://github.com/foomakers/pair/blob/main/apps/pair-cli/README.md).'
   } > "$NOTES_FILE"
 
   if [ "$DRY_RUN" = true ]; then
