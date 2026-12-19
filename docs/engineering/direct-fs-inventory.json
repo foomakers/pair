@@ -64,12 +64,8 @@
       ],
       "disposition": "standalone-script",
       "producer": "scripts/workflows/release/release-intro.mjs",
-      "sourceSymbols": [
-        "readFileSync"
-      ],
-      "observedOperations": [
-        "readFileSync"
-      ],
+      "sourceSymbols": ["readFileSync"],
+      "observedOperations": ["readFileSync"],
       "operationConsumer": "Release generation reads the versioned documentation directly before packaging.",
       "reason": "Release generation reads the versioned documentation directly before packaging.",
       "decision": "Exact-path exception.",
