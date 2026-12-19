@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 
-const version = process.argv[2]?.match(/^v?(\d+)\.(\d+)\.\d+(?:[-+][\w.-]+)?$/)
+const version = process.argv[2]?.match(/^[vV]?(\d+)\.(\d+)\.\d+(?:[-+][\w.-]+)?$/)
 if (!version) {
   console.error('Expected a release version such as 0.6.0')
   process.exit(1)
