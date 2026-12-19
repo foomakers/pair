@@ -9,6 +9,11 @@ Wenn du v0.4 nutzt, [migriere zuerst auf v0.5](/docs/migrations/v0.4-to-v0.5). F
 
 Die Website und die gesamte Dokumentation sind auf Englisch, Italienisch, Spanisch, Französisch und Deutsch verfügbar. Auf der Startseite und in der Dokumentation kannst du die Sprache wechseln, vom [Schnellstart](/docs/getting-started/quickstart) bis zur [YAML-Grammatik für Workflows](/docs/reference/workflow-yaml).
 
+
+### Entscheidungen und Simulation
+
+`classify`-Schritte liefern typisierte Werte für die Auswahl von Pfaden; `classify-risk` ist wiederverwendbar. Mit `--dry-run --mock-outputs` siehst du, welche Schritte laufen, übersprungen werden oder unbekannt bleiben. Siehe [Beispiele](/docs/workflows/examples), [Simulation](/docs/workflows/run#simulate-routing), [Schrittarten](/docs/reference/workflow-kinds) und [Bibliothek](/docs/reference/workflow-library).
+
 ## Anpassbare YAML-Abläufe
 
 Jeder Lauf nutzt einen [YAML-Ablauf](/docs/guides/create-workflow) im Arbeitsbaum der Karte. Dieses Beispiel startet die Auslieferung für Karte 42.
@@ -18,7 +23,7 @@ pair-cli run delivery --card 42
 ```
 
 - `pair-cli run --card 42` startet oder setzt den `defaultWorkflow` aus `pair.config.json` fort. Fehlt er, greift eine passende Zuordnung. Dies ersetzt den alten Zyklus. Die CLI ignoriert `workflowProfiles` und zeigt bei entfernten Optionen wie `--preset` und `--merge` den Wechsel zu benannten Abläufen und `--config` an.
-- Die [neun Definitionen](/docs/process-lifecycle/shipped-workflows) in `.pair/adoption/tech/workflows/` umfassen `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` und zwei Beispiele für Anbieterzuordnungen.
+- Die [zehn Definitionen](/docs/process-lifecycle/shipped-workflows) in `.pair/adoption/tech/workflows/` umfassen `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor`, `classify-risk` und zwei Beispiele für Anbieterzuordnungen.
 - `/pair-capability-workflow` erstellt einen Ablauf aus einer Beschreibung. Nutze ihn mit `uses` erneut, ergänze Schritttypen in `.pair/adoption/tech/kinds/` und prüfe die Datei ohne Ausführung mit `pair-cli workflow validate <name-or-file>`.
 
 ## Ausführung und Prüfungen
