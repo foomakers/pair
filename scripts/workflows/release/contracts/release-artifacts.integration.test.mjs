@@ -57,5 +57,6 @@ test('AC1 AC3 AC5: GitHub notes start with introduction and preserve artifacts',
     assert.match(notes, /pair-cli-manual/)
     assert.match(notes, /knowledge-base/)
     assert.match(notes, /checksum/i)
+    assert.match(notes, /https:\/\/github\.com\/foomakers\/pair\/blob\/main\/RELEASE\.md/)
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
