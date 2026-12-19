@@ -18,7 +18,7 @@
   ],
   "rows": [
     {
-      "path": "scripts/workflows/release/release-artifacts.integration.test.mjs",
+      "path": "scripts/workflows/release/contracts/release-artifacts.integration.test.mjs",
       "hash": "f2befb3fb6fd96153fc69b962f728191435e80caf44778a12ca1bdf120c42c2a",
       "dependencies": [
         {
@@ -28,7 +28,7 @@
         }
       ],
       "disposition": "os-guarantee",
-      "producer": "scripts/workflows/release/release-artifacts.integration.test.mjs",
+      "producer": "scripts/workflows/release/contracts/release-artifacts.integration.test.mjs",
       "sourceSymbols": [
         "mkdtempSync",
         "mkdirSync",
