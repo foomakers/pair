@@ -63,3 +63,11 @@ test('AC1 AC3 AC5: GitHub notes start with introduction and preserve artifacts',
     assert.match(notes, /https:\/\/github\.com\/foomakers\/pair\/blob\/main\/RELEASE\.md/)
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
+test('AC3: GitHub release accepts uppercase V tags', () => {
+  const root = fixture()
+  try {
+    const result = run(root, 'create-github-release.sh', ['--dry-run', 'V0.6.1'])
+    assert.doesNotMatch(result.stderr, /Expected a release version/)
+    assert.match(result.stdout, /Checking if release V0\.6\.1/)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
