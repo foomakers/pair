@@ -140,3 +140,7 @@ If a release needs to be reverted:
 2. Revert the final version commit on `main`.
 3. Add a changeset with the fix and dispatch a new release.
 
+
+## Release notes
+
+GitHub releases and the npm README begin with What is pair, What's new, and Getting started, followed by artifacts or package information. The release workflow generates both introductions from the English what's-new page. It selects the exact `v<major>.<minor>` heading, including for patch and prerelease versions; a missing heading stops publication. Update that page before releasing.
