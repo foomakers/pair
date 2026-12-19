@@ -105,6 +105,8 @@ const SHARED_LOCK_OS_PATHS = [
 // Reviewed, pinned set of OUT-of-SCOPE paths (not editable by this story) that may keep an exception row.
 // A path outside migration SCOPE cannot be migrated here, so it may only be relabeled by being listed.
 const EXCEPTION_OUT_OF_SCOPE = new Set([
+  'scripts/workflows/release/release-intro.mjs', // standalone release generator reads source docs
+  'scripts/workflows/release/release-artifacts.integration.test.mjs', // real archive integration boundary
   'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-audit.mjs',
   'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-event.mjs',
   'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-transition.mjs',
