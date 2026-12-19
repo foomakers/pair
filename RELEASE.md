@@ -31,6 +31,10 @@ pnpm release <pre|rc|final> [--version X.Y.Z] [--dry-run]
 
 Or dispatch `version.yml` from Actions (`channel`, optional `version`). The command prints the plan (version, tag, what cleanup will delete) and dispatches `version.yml`; CI re-validates with the same state module (`packages/dev-tools/src/release/release-state.ts`) and is authoritative over stale local tags. Two runs per release: `version.yml`, then `release.yml`.
 
+### Release notes
+
+Before releasing, add a `## vX.Y` section for the release's major and minor version to `apps/website/content/docs/whats-new.mdx`. Stable, patch, and prerelease versions use that same section. Preflight stops the release if it is missing. Generated GitHub release notes and the registry package README start with an introduction, that section's news, and quickstart steps; existing artifact and package information follows.
+
 ### Version rules
 
 - Base = `changeset version` result, or `--version` (must be > last final and untagged).

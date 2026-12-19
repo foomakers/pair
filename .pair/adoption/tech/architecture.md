@@ -16,6 +16,7 @@
 
 ## Workflow execution
 
+- Pair YAML is the only supported workflow source. [#847](https://github.com/foomakers/pair/issues/847) will separate source parsing from a validated execution plan shared by dry-run, execution and resume. See the [workflow format decision](../decision-log/2026-12-15-workflow-source-formats.md).
 - Workflow-run configuration (`pair run <workflow>`) is a YAML file per name in `.pair/adoption/tech/configurations/`: engine, model id and effort per step, selected by `--config` or the `workflows` key of `pair.config.json`, frozen in the run. A project file replaces the knowledge-base file of the same name. See [ADR-034](adr/adr-034-workflow-configuration-files.md).
 - Development Collaboration owns coordination, engine selection and dispatch. Integration & Process Standardization supplies external adapters and installs workflow assets. The former JSON profiles are documented in [ADR-030](adr/adr-030-workflow-profile-layered-run-defaults.md).
 

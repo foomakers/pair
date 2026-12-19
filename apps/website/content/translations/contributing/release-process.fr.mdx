@@ -139,3 +139,7 @@ Si vous devez annuler une publication :
 1. Supprimez la publication GitHub Release et le tag depuis l’interface GitHub.
 2. Annulez le commit de version finale sur `main`.
 3. Ajoutez un changeset avec le correctif et lancez une nouvelle publication.
+
+## Notes de version
+
+Les versions GitHub et le README npm commencent par What is pair, What's new et Getting started, suivis des artefacts ou des informations du paquet. Le workflow génère les deux introductions depuis la page anglaise des nouveautés. Il sélectionne exactement le titre `v<major>.<minor>`, y compris pour les correctifs et les préversions ; son absence arrête la publication. Mettez cette page à jour avant la publication.

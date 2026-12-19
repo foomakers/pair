@@ -535,3 +535,7 @@ When modifying these scripts:
 - `../../../packages/dev-tools/src/release/`: `determine-version` module, part of the `@pair/dev-tools` package
 - `release/`: Directory containing generated artifacts
 - `TODO.md`: Project documentation and status
+
+## Release notes
+
+`node scripts/workflows/release/release-intro.mjs <version>` generates the shared What is pair, What's new and Getting started introduction. It reads the English website what's-new page and requires the exact `v<major>.<minor>` heading for stable, patch and prerelease versions. Missing headings stop publication. GitHub artifacts and npm package information follow the introduction.
