@@ -30,7 +30,7 @@ ZIP_PATH="$2"
 # Remove 'v' prefix if present (for consistency)
 VERSION="${VERSION#v}"
 
-INTRO=$(node "$SCRIPT_DIR/release-intro.mjs" "$VERSION")
+INTRO=$(node "$SCRIPT_DIR/release-intro.mjs" "$VERSION" "${3:-$1}")
 
 echo "Creating registry TGZ for version $VERSION from $ZIP_PATH"
 
