@@ -101,6 +101,9 @@ jobs:
           NORM=${NORM#V}
           echo "version_no_v=$NORM" >> $GITHUB_OUTPUT
 
+      - name: Validate release notes source
+        run: node scripts/workflows/release/release-intro.mjs "${{ steps.normalize_version.outputs.version_no_v }}" > /dev/null
+
       - name: Create manual release artifacts
         run: |
           ./scripts/workflows/release/package-manual.sh ${{ steps.normalize_version.outputs.version_no_v }}
