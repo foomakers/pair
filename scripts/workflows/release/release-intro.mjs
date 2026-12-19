@@ -14,4 +14,4 @@ if (!section) {
   process.exit(1)
 }
 const news = section.slice(section.indexOf('\n') + 1).trim().replace(/\]\(\/docs\//g, '](https://pair.foomakers.com/docs/')
-process.stdout.write(`## What is pair\n\npair helps teams deliver software with AI-assisted workflows and shared project knowledge.\n\n## What's new\n\n${news}\n\n## Getting started\n\nInstall pair and follow the [quickstart](https://pair.foomakers.com/docs/getting-started/quickstart).\n`)
+process.stdout.write(`## What is pair\n\npair helps teams deliver software with AI-assisted workflows and shared project knowledge.\n\n## What's new\n\n${news}\n\n## Getting started\n\n1. Install the CLI: \`npm install -g @foomakers/pair-cli\`.\n2. From your project root, run \`pair-cli install\`.\n3. Open your assistant and run \`/pair-next\`.\n\nSee the [quickstart](https://pair.foomakers.com/docs/getting-started/quickstart).\n`)
