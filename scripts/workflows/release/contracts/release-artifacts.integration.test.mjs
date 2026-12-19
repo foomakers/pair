@@ -25,6 +25,9 @@ function run(root, script, args, env = {}) {
 function ordered(s) {
   const indices = ['## What is pair', "## What's new", '## Getting started'].map((x) => s.indexOf(x))
   assert.ok(indices[0] >= 0 && indices[0] < indices[1] && indices[1] < indices[2])
+  assert.match(s, /npm install -g @foomakers\/pair-cli/)
+  assert.match(s, /pair-cli install/)
+  assert.match(s, /\/pair-next/)
 }
 test('AC2 AC3 AC5: packed README contains release introduction and original information', () => {
   const root = fixture()
