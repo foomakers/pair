@@ -9,6 +9,11 @@ Depuis v0.4, effectuez d’abord la [migration vers v0.5](/docs/migrations/v0.4-
 
 Le site et toute la documentation sont disponibles en anglais, italien, espagnol, français et allemand. Changez de langue depuis l’accueil ou la documentation, du [démarrage rapide](/docs/getting-started/quickstart) à la [grammaire YAML des flux de travail](/docs/reference/workflow-yaml).
 
+
+### Décisions et simulation
+
+Les étapes `classify` produisent des valeurs typées pour choisir les parcours ; `classify-risk` est réutilisable. Avec `--dry-run --mock-outputs`, voyez les étapes exécutées, ignorées ou inconnues. Consultez les [exemples](/docs/workflows/examples), la [simulation](/docs/workflows/run#simulate-routing), les [types d’étapes](/docs/reference/workflow-kinds) et la [bibliothèque](/docs/reference/workflow-library).
+
 ## Flux YAML modifiables
 
 Chaque exécution suit un [flux YAML](/docs/guides/create-workflow) dans l’arbre de travail de la carte. Cet exemple lance la livraison de la carte 42.
@@ -18,7 +23,7 @@ pair-cli run delivery --card 42
 ```
 
 - `pair-cli run --card 42` lance ou reprend le `defaultWorkflow` de `pair.config.json` ou, à défaut, un flux associé à la carte. Il remplace l’ancien cycle. La CLI ignore `workflowProfiles`. Pour les options supprimées comme `--preset` et `--merge`, elle explique le passage à un flux nommé et à `--config`.
-- Les [neuf définitions](/docs/process-lifecycle/shipped-workflows) de `.pair/adoption/tech/workflows/` comprennent `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` et deux exemples de correspondances de fournisseurs.
+- Les [dix définitions](/docs/process-lifecycle/shipped-workflows) de `.pair/adoption/tech/workflows/` comprennent `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor`, `classify-risk` et deux exemples de correspondances de fournisseurs.
 - `/pair-capability-workflow` crée un flux à partir d’une description. Réutilisez-le avec `uses`, ajoutez des types d’étapes dans `.pair/adoption/tech/kinds/` et vérifiez le fichier sans l’exécuter avec `pair-cli workflow validate <name-or-file>`.
 
 ## Exécution et contrôles

@@ -9,6 +9,11 @@ Se usi v0.4, completa prima la [migrazione a v0.5](/docs/migrations/v0.4-to-v0.5
 
 Il sito e l’intera documentazione sono disponibili in inglese, italiano, spagnolo, francese e tedesco. Puoi cambiare lingua dalla pagina iniziale e dalla documentazione, dalla [guida rapida](/docs/getting-started/quickstart) alla [grammatica YAML dei workflow](/docs/reference/workflow-yaml).
 
+
+### Decisioni e simulazione
+
+I passaggi `classify` producono valori tipizzati per scegliere i percorsi; `classify-risk` è riutilizzabile. Con `--dry-run --mock-outputs` puoi vedere quali passaggi vengono eseguiti, saltati o restano sconosciuti. Consulta gli [esempi](/docs/workflows/examples), la [simulazione](/docs/workflows/run#simulate-routing), i [tipi di passaggio](/docs/reference/workflow-kinds) e la [libreria](/docs/reference/workflow-library).
+
 ## Flussi YAML modificabili
 
 Ogni esecuzione usa un [flusso YAML](/docs/guides/create-workflow) nella copia di lavoro della scheda. Per esempio, avvia la consegna della scheda 42.
@@ -18,7 +23,7 @@ pair-cli run delivery --card 42
 ```
 
 - `pair-cli run --card 42` avvia o riprende `defaultWorkflow` da `pair.config.json` o, in sua assenza, un flusso associato alla scheda. Sostituisce il vecchio ciclo. La CLI ignora `workflowProfiles`. Per le opzioni rimosse, come `--preset` e `--merge`, indica come passare a un flusso con nome e a `--config`.
-- Le [nove definizioni](/docs/process-lifecycle/shipped-workflows) in `.pair/adoption/tech/workflows/` includono `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` e due esempi di mappe dei fornitori.
+- Le [dieci definizioni](/docs/process-lifecycle/shipped-workflows) in `.pair/adoption/tech/workflows/` includono `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor`, `classify-risk` e due esempi di mappe dei fornitori.
 - `/pair-capability-workflow` crea un flusso da una descrizione. Usa `uses` per riutilizzarlo, aggiungi tipi di passaggio in `.pair/adoption/tech/kinds/` e verifica il file senza eseguirlo con `pair-cli workflow validate <name-or-file>`.
 
 ## Esecuzione e controlli

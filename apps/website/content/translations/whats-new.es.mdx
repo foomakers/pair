@@ -9,6 +9,11 @@ Si usas v0.4, completa primero la [migración a v0.5](/docs/migrations/v0.4-to-v
 
 El sitio y toda la documentación están disponibles en inglés, italiano, español, francés y alemán. Puedes cambiar de idioma en la portada y en la documentación, desde el [inicio rápido](/docs/getting-started/quickstart) hasta la [gramática YAML de los flujos de trabajo](/docs/reference/workflow-yaml).
 
+
+### Decisiones y simulación
+
+Los pasos `classify` producen valores tipados para elegir rutas; `classify-risk` se puede reutilizar. Con `--dry-run --mock-outputs` puedes ver qué pasos se ejecutan, se omiten o quedan desconocidos. Consulta los [ejemplos](/docs/workflows/examples), la [simulación](/docs/workflows/run#simulate-routing), los [tipos de paso](/docs/reference/workflow-kinds) y la [biblioteca](/docs/reference/workflow-library).
+
 ## Flujos YAML editables
 
 Cada ejecución usa un [flujo YAML](/docs/guides/create-workflow) en el árbol de trabajo de la tarjeta. Por ejemplo, inicia la entrega de la tarjeta 42.
@@ -18,7 +23,7 @@ pair-cli run delivery --card 42
 ```
 
 - `pair-cli run --card 42` inicia o reanuda `defaultWorkflow` de `pair.config.json` o, si falta, un flujo asociado a la tarjeta. Sustituye al ciclo anterior. La CLI ignora `workflowProfiles`. Al usar opciones eliminadas como `--preset` o `--merge`, indica cómo pasar a un flujo con nombre y a `--config`.
-- Las [nueve definiciones](/docs/process-lifecycle/shipped-workflows) de `.pair/adoption/tech/workflows/` incluyen `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` y dos ejemplos de mapas de proveedores.
+- Las [diez definiciones](/docs/process-lifecycle/shipped-workflows) de `.pair/adoption/tech/workflows/` incluyen `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor`, `classify-risk` y dos ejemplos de mapas de proveedores.
 - `/pair-capability-workflow` crea un flujo a partir de una descripción. Reutilízalo con `uses`, añade tipos de paso en `.pair/adoption/tech/kinds/` y comprueba el archivo sin ejecutarlo con `pair-cli workflow validate <name-or-file>`.
 
 ## Ejecución y controles
