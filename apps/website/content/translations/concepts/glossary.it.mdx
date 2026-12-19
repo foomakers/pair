@@ -39,7 +39,7 @@ L’etichetta `risk:green`, `risk:yellow` o `risk:red` applicata a una scheda e 
 
 ### Passaggio di classificazione [#classification-step]
 
-Un passaggio del workflow di tipo `classify` esegue la classificazione su una scheda o, se riceve una PR, sul diff della PR. La classificazione in fase di revisione conferma o aumenta il livello di rischio esistente, senza mai abbassarlo. Per impostazione predefinita, `refine-story` e `review` eseguono la classificazione. Imposta `with: { classify: false }` per saltare la classificazione integrata. Se una condizione basata su un’etichetta di rischio non è preceduta da un passaggio di classificazione, viene emesso un avviso. Un’etichetta già presente può comunque soddisfare la condizione.
+Uno step `classify` usa un solo `script`, `prompt` o `skill` ed espone gli output dichiarati. Non pubblica etichette. Usa `classify-risk` per valutare il rischio e pubblicare l’etichetta; `reassess` non abbassa il livello esistente. Vedi [step di classificazione](/docs/workflows/classification).
 
 ### Gate [#gate]
 

@@ -39,7 +39,7 @@ Das Label `risk:green`, `risk:yellow` oder `risk:red`, das eine Karte und ihr PR
 
 ### Klassifizierungsschritt [#classification-step]
 
-Ein Workflow-Schritt vom Typ `classify` klassifiziert eine Karte oder, wenn du einen PR übergibst, dessen Diff. Die Klassifizierung beim Review bestätigt oder erhöht die bestehende Risikostufe. Sie senkt sie nie. `refine-story` und `review` klassifizieren standardmäßig. Mit `with: { classify: false }` überspringst du die integrierte Klassifizierung. Eine Bedingung für ein Risiko-Label löst ohne vorherigen Klassifizierungsschritt eine Warnung aus. Ein vorhandenes Label kann die Bedingung trotzdem erfüllen.
+Ein `classify`-Schritt nutzt genau ein `script`, `prompt` oder `skill` und stellt deklarierte Ausgaben bereit. Er veröffentlicht keine Labels. Nutze `classify-risk`, um Risiko zu bewerten und das Label zu veröffentlichen; `reassess` senkt die bestehende Stufe nicht. Siehe [Klassifizierungsschritte](/docs/workflows/classification).
 
 ### Gate [#gate]
 

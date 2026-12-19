@@ -39,7 +39,7 @@ The `risk:green`, `risk:yellow` or `risk:red` label written onto a card and its 
 
 ### Classification step
 
-A workflow step of kind `classify` classifies work at any point in a run with exactly one source: a `script`, a `prompt` or a `skill`. It declares its `outputs`, which are stored under the step id, and writes no label. `refine-story` and `review` classify by default and confirm their risk label; set `with: { classify: false }` to skip their embedded classification. A risk-label condition without an earlier `refine-story` or `review` classification produces a warning, while an existing label can still match.
+A `classify` step uses one `script`, `prompt` or `skill` and exposes declared outputs. It does not publish labels. Use `classify-risk` to assess risk and publish its label; `reassess` never lowers the existing tier. See [classification steps](/docs/workflows/classification).
 
 ### Gate
 

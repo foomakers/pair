@@ -3,6 +3,7 @@
   "pages": [
     "[Shipped workflows](/docs/process-lifecycle/shipped-workflows)",
     "[Create and customize](/docs/guides/create-workflow)",
+    "classification",
     "configure",
     "run",
     "[Coding-agent sessions](/docs/guides/run-workflow-in-session)",
