@@ -1,0 +1,18 @@
+version: 1
+name: workflow
+steps:
+  assess:
+    kind: generic
+    skill: test-skill
+    outputs: { tier: [green, red] }
+  classify:
+    uses: classify-risk
+    when: { output: assess.tier, is: red }
+  green:
+    kind: generic
+    skill: test-skill
+    when: { output: assess.tier, is: green }
+  not-red:
+    kind: generic
+    skill: test-skill
+    when: { not: { output: assess.tier, is: red } }
