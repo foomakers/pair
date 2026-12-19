@@ -71,3 +71,19 @@ test('AC3: GitHub release accepts uppercase V tags', () => {
     assert.match(result.stdout, /Checking if release V0\.6\.1/)
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
+test('F5: prerelease publication preserves the tag in both introductions', () => {
+  for (const tag of ['V0.6.0-pre.5', '0.6.0-pre.5', 'v0.6.0-pre.5']) {
+    const root = fixture()
+    try {
+      const packed = run(root, 'create-registry-tgz.sh', ['0.6.0-pre.5', join(root, 'fixture.zip'), tag])
+      assert.equal(packed.status, 0, packed.stderr)
+      const readme = spawnSync('tar', ['-xOzf', join(root, 'release/pair-cli-0.6.0-pre.5.tgz'), 'package/README.md'], { encoding: 'utf8' }).stdout
+      mkdirSync(join(root, 'bin'))
+      writeFileSync(join(root, 'bin/gh'), '#!/bin/bash\nif [[ "$1 $2" == "release view" ]]; then exit 1; fi\nif [[ "$1 $2" == "release create" ]]; then while [[ $# -gt 0 ]]; do if [[ "$1" == "--notes-file" ]]; then cp "$2" "$CAPTURE"; break; fi; shift; done; fi\nexit 0\n', { mode: 0o755 })
+      run(root, 'create-github-release.sh', [tag], { GH_TOKEN: 'test', PATH: join(root, 'bin') + ':' + process.env.PATH, CAPTURE: join(root, 'notes') })
+      const url = `https://github.com/foomakers/pair/releases/download/${tag}/pair-cli-0.6.0-pre.5.tgz`
+      assert.ok(readme.includes(url), tag)
+      assert.ok(readFileSync(join(root, 'notes'), 'utf8').includes(url), tag)
+    } finally { rmSync(root, { recursive: true, force: true }) }
+  }
+})
