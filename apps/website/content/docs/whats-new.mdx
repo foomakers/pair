@@ -11,7 +11,7 @@ Coming from v0.5? Run the [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6
 
 2. **The old delivery cycle is gone.** `pair-cli run --card <id>` starts or resumes the configured default workflow or, if no default is set, a matching mapped workflow. The CLI ignores the legacy `workflowProfiles` key. The flags `--preset`, `--until`, `--prepare`, `--merge`, `--rounds`, `--pr`, `--card-tags`, `--profile`, `--workflow-config`, `--eligibility-filter`, `--approve-ineligible` and `--run-snapshot` are removed. Passing one prints its replacement. Use a named workflow and a configuration selected with `--config`. [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6)
 
-3. **Start from nine workflow definitions.** `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor` and two provider-map examples land in `.pair/adoption/tech/workflows/`; override, extend or remove any of them. [Shipped workflows](/docs/process-lifecycle/shipped-workflows)
+3. **Start from ten workflow definitions.** `delivery`, `full`, `quick`, `refinement`, `discovery`, `fix-tdd`, `supervisor`, `classify-risk` and two provider-map examples land in `.pair/adoption/tech/workflows/`; override, extend or remove any of them. [Shipped workflows](/docs/process-lifecycle/shipped-workflows)
 
 4. **Loops, checks, approval and merge are steps.** A `loop` repeats review and fix up to `max` rounds (`--more-rounds` grants more to a parked loop); `gate`, `approval` and `merge` run without an agent and stay pinned to the verified pull request head; a stale pull request is realigned before merge. [Shipped workflows](/docs/process-lifecycle/shipped-workflows)
 
@@ -42,6 +42,12 @@ Coming from v0.5? Run the [v0.5 to v0.6 migration](/docs/migrations/v0.5-to-v0.6
 17. **Classify changes by the behavior they affect.** When a package spans several subdomains, refinement and review use the highest business impact among the affected owners. [Quality model](/docs/reference/quality-model)
 
 18. **Use Pair’s website in five languages.** Switch between English, Italian, Spanish, French and German from the home page and docs. All documentation pages are available in the five languages, including the workflow YAML reference and tutorials. [Quickstart](/docs/getting-started/quickstart)
+
+19. **Route work from typed decisions.** Named `classify` steps produce outputs that later steps use in conditions. Use the shared `classify-risk` workflow to assess and publish risk labels, or include it with a different mode. [Workflow examples](/docs/workflows/examples)
+
+20. **Preview routing before a run.** Combine `--dry-run` with `--mock-outputs` to see which steps run, skip or remain unknown, including when a value is missing. Real-run reports explain recorded decisions and skip reasons. [Run and simulate workflows](/docs/workflows/run#simulate-routing)
+
+21. **Look up the grammar and reusable catalog.** The reference describes workflow fields, step kinds and shipped compositions, with examples validated against the current grammar. [Workflow reference](/docs/reference/workflow-yaml)
 
 ## v0.5
 
