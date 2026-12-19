@@ -39,7 +39,7 @@ La etiqueta `risk:green`, `risk:yellow` o `risk:red` que se añade a una tarjeta
 
 ### Paso de clasificación [#classification-step]
 
-Un paso de tipo `classify` clasifica una tarjeta o, si recibe una PR, las diferencias de esa PR. La clasificación durante la revisión confirma o eleva el nivel de riesgo existente. Nunca lo reduce. `refine-story` y `review` clasifican de forma predeterminada. Configura `with: { classify: false }` para omitir la clasificación integrada. Una condición basada en una etiqueta de riesgo sin un paso de clasificación previo genera una advertencia, aunque una etiqueta existente aún puede cumplir la condición.
+Un paso `classify` usa un solo `script`, `prompt` o `skill` y expone las salidas declaradas. No publica etiquetas. Usa `classify-risk` para evaluar el riesgo y publicar la etiqueta; `reassess` no reduce el nivel existente. Consulta [pasos de clasificación](/docs/workflows/classification).
 
 ### Control [#gate]
 

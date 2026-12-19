@@ -1,0 +1,85 @@
+---
+title: Étapes de classification
+description: "Une étape `classify` produit des valeurs typées pour orienter les étapes suivantes. Elle déclare `outputs` et une seule source : `skill`, `prompt` ou `script`. Elle ne publie pas elle-même de labels."
+---
+
+Une étape `classify` produit des valeurs typées pour orienter les étapes suivantes. Elle déclare `outputs` et une seule source : `skill`, `prompt` ou `script`. Elle ne publie pas elle-même de labels.
+
+## Classifier et orienter
+
+Enregistrez le fichier sous `.pair/adoption/tech/workflows/classify-and-route.yaml`. `implement` fournit la PR et son head ; `assess` classe la carte. `review` ne s’exécute que pour `risk:red`. Une valeur absente reste inconnue et ne satisfait pas la condition.
+
+```yaml
+version: 1
+name: classify-and-route
+aliases: { build: {}, judge: {} }
+steps:
+  implement:
+    kind: implement
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  assess:
+    kind: classify
+    alias: judge
+    skill: pair-capability-classify
+    args: { mode: initial }
+    outputs:
+      tier: [risk:green, risk:yellow, risk:orange, risk:red]
+    escalate: { failed: stop, blocked: stop }
+  review:
+    kind: review
+    when: { output: assess.tier, is: [risk:red] }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+```
+
+## Classification du risque réutilisable
+
+Pour évaluer et publier un label, incluez le workflow après `implement` :
+
+```yaml
+  risk:
+    uses: classify-risk
+    with: { mode: reassess }
+```
+
+`initial` évalue la carte ; `reassess` utilise la PR et ne réduit jamais le niveau existant. Le workflow expose `risk.tier`, `risk.assessed`, `risk.kept` et `risk.labelTarget`. Utilisez `when: { output: risk.tier, is: [risk:red] }` dans une étape suivante.
+
+## Configurer et simuler
+
+Ajoutez `alias: judge` à l’étape `assess`. Enregistrez cette configuration sous `.pair/adoption/tech/configurations/classify-team.yaml` :
+
+```yaml
+version: 1
+name: classify-team
+defaults: { engine: codex, effort: medium }
+aliases:
+  judge: { effort: medium }
+```
+
+Validez et simulez : le fichier mock fournit les valeurs déclarées sans appeler le classificateur. La simulation n’exécute pas le workflow.
+
+```bash
+pair-cli workflow validate classify-and-route
+pair-cli run classify-and-route --card 123 --config classify-team --dry-run --mock-outputs ./mock-outputs.json
+```
+
+```json
+{"assess": {"tier": "risk:red"}}
+```
+
+## Sources et contrats
+
+Une `skill` invoque une skill installée ; `prompt` interroge un agent ; `script` lit JSON `{context, inputs}` sur stdin et renvoie un objet JSON avec les champs déclarés sur stdout. Le résultat respecte les types et valeurs prévus. Utilisez `args` pour la skill et `escalate` pour les erreurs. Voir [référence](/docs/reference/workflow-kinds#classify), [grammaire](/docs/reference/workflow-yaml), [risque](/docs/guides/classify-risk) et [exemples](/docs/workflows/examples).
+
+```yaml partial
+  assess:
+    kind: classify
+    prompt: Classify this card as low or high.
+    outputs: { level: [low, high] }
+```
+
+```yaml partial
+  assess:
+    kind: classify
+    script: ./scripts/classify-risk.sh
+    outputs: { level: [low, high] }
+```
