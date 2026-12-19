@@ -19,6 +19,13 @@ for (const version of ['0.6.0', '0.6.1', '0.6.0-pre.5']) {
   })
 }
 
+test('quickstart installs the exact stable or prerelease version', () => {
+  const stable = execFileSync('node', [script, 'V0.6.1'], { encoding: 'utf8' })
+  assert.ok(stable.includes('npm install -g @foomakers/pair-cli@0.6.1'))
+  const prerelease = execFileSync('node', [script, 'v0.6.0-pre.5'], { encoding: 'utf8' })
+  assert.ok(prerelease.includes('npm install -g https://github.com/foomakers/pair/releases/download/v0.6.0-pre.5/pair-cli-0.6.0-pre.5.tgz'))
+})
+
 test('missing version fails with expected heading', () => {
   const result = spawnSync('node', [script, '99.42.1'], { encoding: 'utf8' })
   assert.notEqual(result.status, 0)
