@@ -35,7 +35,7 @@ export interface CliOptions {
 
 `kb` viene letto dal controllo preliminare della KB (`bootstrapEnvironment`), eseguito prima di `install` e
 `update`. Il valore `false` evita il recupero preliminare dei dati e la combinazione di `false` con un `url` viene rifiutata da
-`validateCliOptions`. Entrambi i meccanismi erano inattivi fino alla versione 0.5.2 inclusa. Il controllo preliminare era irraggiungibile, quindi
+`validateCliOptions`. Entrambi i meccanismi erano inattivi fino alla versione 0.6.0-pre.5 inclusa. Il controllo preliminare era irraggiungibile, quindi
 `pair-cli install --no-kb` installava comunque una KB e il conflitto non veniva mai rilevato. Vedi la
 [nota su `--no-kb` nella documentazione di riferimento della CLI](/docs/reference/cli/commands).
 
