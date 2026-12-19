@@ -170,9 +170,10 @@
 - `$BASE_URL/docs/contributing/writing-migration-pages`
 - `$BASE_URL/docs/contributing/writing-skills`
 
-**Workflows** (6 pages):
+**Workflows** (7 pages):
 
 - `$BASE_URL/docs/workflows`
+- `$BASE_URL/docs/workflows/classification`
 - `$BASE_URL/docs/workflows/configure`
 - `$BASE_URL/docs/workflows/examples`
 - `$BASE_URL/docs/workflows/run`
@@ -181,13 +182,13 @@
 
 ### Expected Result
 
-- All 123 URLs return HTTP 200
+- All 124 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 123 pages
+- Total: 124 pages
 
 ---
 
