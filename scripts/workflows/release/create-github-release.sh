@@ -121,7 +121,7 @@ else
     echo '- Code design guidelines'
     echo '- Manifest with file inventory and checksums'
     echo ''
-    echo 'For more details, see [RELEASE.md](https://github.com/foomakers/pair/blob/main/docs/RELEASE.md) and [CLI README](https://github.com/foomakers/pair/blob/main/apps/pair-cli/README.md).'
+    echo 'For more details, see [RELEASE.md](https://github.com/foomakers/pair/blob/main/RELEASE.md) and [CLI README](https://github.com/foomakers/pair/blob/main/apps/pair-cli/README.md).'
   } > "$NOTES_FILE"
 
   if [ "$DRY_RUN" = true ]; then
