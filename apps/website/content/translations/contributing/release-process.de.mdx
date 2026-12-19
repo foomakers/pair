@@ -139,3 +139,7 @@ Falls du ein Release zurücknehmen musst:
 1. Lösche das GitHub-Release und das Tag über die GitHub-Oberfläche.
 2. Mache den finalen Versions-Commit auf `main` rückgängig.
 3. Ergänze ein Changeset mit der Korrektur und starte ein neues Release.
+
+## Versionshinweise
+
+GitHub-Releases und die npm-README beginnen mit What is pair, What's new und Getting started, gefolgt von Artefakten oder Paketinformationen. Der Workflow erzeugt beide Einleitungen aus der englischen Neuigkeiten-Seite. Er wählt genau die Überschrift `v<major>.<minor>`, auch für Patch- und Vorabversionen; fehlt sie, wird die Veröffentlichung gestoppt. Aktualisiere die Seite vor der Veröffentlichung.

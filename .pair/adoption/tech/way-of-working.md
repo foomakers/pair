@@ -93,6 +93,12 @@ Development activation claims an unassigned card for the authenticated runner id
   [2026-09-01-review-contract-inventory-prevents-serial-findings.md](../decision-log/2026-09-01-review-contract-inventory-prevents-serial-findings.md)
   and [2026-09-01-external-boundary-proof-prevents-false-equivalence.md](../decision-log/2026-09-01-external-boundary-proof-prevents-false-equivalence.md).
 
+## Documentation in the Definition of Done
+
+- **Refinement:** For every story, assess documentation impact. For each affected user journey, add a testable acceptance criterion naming the page or reference, the action and the expected result. If none are affected, record why on the story.
+- **Implementation:** Revisit the criteria when scope changes. Update affected guides, examples and references in the same PR. Regenerate derived references from their source.
+- **Review:** Check the documented instructions against the delivered behavior. Link the changed pages and evidence for each criterion in the PR, or verify the reason for no impact. Missing or misleading instructions block Done. See the [decision](../decision-log/2026-12-15-documentation-acceptance-criteria.md).
+
 ## Quality Gates
 
 - **Full gate once, at closing (2026-11-17).** Commit per task stays, but a task's own check is scoped to what it touched (targeted tests, `ts:check`, lint of the touched files). The full `pnpm quality-gate` runs once, before the PR is published, and the `pre-push` hook is its backstop; no PR is published without it green. See [decision](../decision-log/2026-11-17-gate-at-closing-and-parallel-tasks.md).

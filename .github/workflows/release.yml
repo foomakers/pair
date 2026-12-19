@@ -101,6 +101,9 @@ jobs:
           NORM=${NORM#V}
           echo "version_no_v=$NORM" >> $GITHUB_OUTPUT
 
+      - name: Validate release notes source
+        run: node scripts/workflows/release/release-intro.mjs "${{ steps.normalize_version.outputs.version_no_v }}" > /dev/null
+
       - name: Create manual release artifacts
         run: |
           ./scripts/workflows/release/package-manual.sh ${{ steps.normalize_version.outputs.version_no_v }}
@@ -129,7 +132,7 @@ jobs:
 
       - name: Create registry TGZ from manual release folder
         run: |
-          ./scripts/workflows/release/create-registry-tgz.sh ${{ steps.normalize_version.outputs.version_no_v }} release/pair-cli-manual-${{ steps.normalize_version.outputs.version_no_v }}.zip
+          ./scripts/workflows/release/create-registry-tgz.sh ${{ steps.normalize_version.outputs.version_no_v }} release/pair-cli-manual-${{ steps.normalize_version.outputs.version_no_v }}.zip "${{ steps.version.outputs.version }}"
 
       - name: Upload TGZ artifact as workflow artifact
         uses: actions/upload-artifact@v4

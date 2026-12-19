@@ -139,7 +139,7 @@ const waitMs = ms => {
 export function runCli({ bin, args, input, label, operation = label ?? bin, replaySafe = false, sleep = waitMs, now = Date.now, responseError, sanitizeStderr }) {
   const command = `${label ?? bin} ${redactArgs(args).join(' ')}`
   const report = (attempt, outcome) => process.stderr.write(`HOST-RETRY: operation=${operation} attempt=${attempt} outcome=${outcome}\n`)
-  const deadline = now() + 30_000
+  const deadline = now() + 240_000
   for (let attempt = 1; attempt <= (replaySafe ? 4 : 1); attempt++) {
     const remaining = Math.max(1, deadline - now())
     const detached = process.platform !== 'win32' && process.env.PAIR_HOST_GROUP_MANAGED !== '1'

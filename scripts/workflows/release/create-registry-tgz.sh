@@ -30,6 +30,8 @@ ZIP_PATH="$2"
 # Remove 'v' prefix if present (for consistency)
 VERSION="${VERSION#v}"
 
+INTRO=$(node "$SCRIPT_DIR/release-intro.mjs" "$VERSION" "${3:-$1}")
+
 echo "Creating registry TGZ for version $VERSION from $ZIP_PATH"
 
 # Validate inputs
@@ -88,6 +90,14 @@ done
 if [ ! -f "$REPO_ROOT/package.json" ]; then
   echo "Error: Could not find repository root (package.json not found)"
   exit 1
+fi
+
+# Prepend the introduction in the extracted artifact, preserving its original README.
+if [ -f "$ART_DIR/README.md" ]; then
+  { printf '%s\n\n' "$INTRO"; cat "$ART_DIR/README.md"; } > "$ART_DIR/README.release.md"
+  mv "$ART_DIR/README.release.md" "$ART_DIR/README.md"
+else
+  printf '%s\n' "$INTRO" > "$ART_DIR/README.md"
 fi
 
 # Change to artifact directory for npm operations
