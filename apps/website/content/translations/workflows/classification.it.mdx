@@ -35,7 +35,7 @@ steps:
 
 Per valutare e pubblicare un’etichetta, includi il workflow dopo `implement`:
 
-```yaml
+```yaml partial
   risk:
     uses: classify-risk
     with: { mode: reassess }
@@ -47,7 +47,7 @@ Per valutare e pubblicare un’etichetta, includi il workflow dopo `implement`:
 
 Aggiungi `alias: judge` allo step `assess`. Salva questa configurazione come `.pair/adoption/tech/configurations/classify-team.yaml`:
 
-```yaml
+```yaml partial
 version: 1
 name: classify-team
 defaults: { engine: codex, effort: medium }

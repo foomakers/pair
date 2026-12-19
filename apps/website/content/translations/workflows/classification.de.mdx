@@ -35,7 +35,7 @@ steps:
 
 Um ein Risikolabel zu bewerten und zu veröffentlichen, binde den Workflow nach `implement` ein:
 
-```yaml
+```yaml partial
   risk:
     uses: classify-risk
     with: { mode: reassess }
@@ -47,7 +47,7 @@ Um ein Risikolabel zu bewerten und zu veröffentlichen, binde den Workflow nach 
 
 Ergänze `alias: judge` beim Schritt `assess`. Speichere die Konfiguration als `.pair/adoption/tech/configurations/classify-team.yaml`:
 
-```yaml
+```yaml partial
 version: 1
 name: classify-team
 defaults: { engine: codex, effort: medium }

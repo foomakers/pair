@@ -35,7 +35,7 @@ steps:
 
 Pour évaluer et publier un label, incluez le workflow après `implement` :
 
-```yaml
+```yaml partial
   risk:
     uses: classify-risk
     with: { mode: reassess }
@@ -47,7 +47,7 @@ Pour évaluer et publier un label, incluez le workflow après `implement` :
 
 Ajoutez `alias: judge` à l’étape `assess`. Enregistrez cette configuration sous `.pair/adoption/tech/configurations/classify-team.yaml` :
 
-```yaml
+```yaml partial
 version: 1
 name: classify-team
 defaults: { engine: codex, effort: medium }

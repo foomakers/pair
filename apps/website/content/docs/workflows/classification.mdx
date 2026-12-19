@@ -35,7 +35,7 @@ steps:
 
 To assess and publish a risk label, include the shipped workflow after `implement`:
 
-```yaml
+```yaml partial
   risk:
     uses: classify-risk
     with: { mode: reassess }
@@ -47,7 +47,7 @@ To assess and publish a risk label, include the shipped workflow after `implemen
 
 Set an alias on `assess` in the workflow (`alias: judge`). Save this as `.pair/adoption/tech/configurations/classify-team.yaml`:
 
-```yaml
+```yaml partial
 version: 1
 name: classify-team
 defaults: { engine: codex, effort: medium }

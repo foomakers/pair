@@ -35,7 +35,7 @@ steps:
 
 Para evaluar y publicar una etiqueta, incluye el flujo después de `implement`:
 
-```yaml
+```yaml partial
   risk:
     uses: classify-risk
     with: { mode: reassess }
@@ -47,7 +47,7 @@ Para evaluar y publicar una etiqueta, incluye el flujo después de `implement`:
 
 Añade `alias: judge` al paso `assess`. Guarda esta configuración como `.pair/adoption/tech/configurations/classify-team.yaml`:
 
-```yaml
+```yaml partial
 version: 1
 name: classify-team
 defaults: { engine: codex, effort: medium }
