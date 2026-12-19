@@ -431,6 +431,19 @@ async function conclude(
   return { step: checked, state: decided, passed: true as const }
 }
 
+function skippedLoop(state: RunStateFile, step: Step) {
+  const group = includeSkip(state, undefined, step)
+  if (!group || step.kind !== 'loop') return undefined
+  const slot = {
+    ...whenSlot(state, step),
+    step,
+    target: step,
+    id: step.id,
+    saved: state.steps[step.id],
+  }
+  return { group, slot }
+}
+
 /**
  * Judges a step's `when` and records the decision. A mismatch skips the step (an include's members
  * with it); a true condition settles an include's entry step `ok`. An unavailable fact leaves it
@@ -445,14 +458,8 @@ export async function checkWhen(
   | { step: SkippedStep; error?: string; passed?: true; entered?: true; state?: RunStateFile }
   | undefined
 > {
-  const group = includeSkip(state, undefined, step)
-  if (group && step.kind === 'loop')
-    return settle(
-      run,
-      state,
-      { ...whenSlot(state, step), step, target: step, id: step.id, saved: state.steps[step.id] },
-      group,
-    )
+  const wholeLoop = skippedLoop(state, step)
+  if (wholeLoop) return settle(run, state, wholeLoop.slot, wholeLoop.group)
   const slot = { ...whenSlot(state, step), step }
   const { target, saved } = slot
   if (unchecked(saved, target)) return undefined
@@ -463,8 +470,17 @@ export async function checkWhen(
   // A decision already stored for this attempt is read back, never recomputed (resume).
   if (storedTrue(state, slot)) return undefined
   const judged = await whenVerdict(target.when, state, card, riskTierFor(state, workflow, step))
+  return finishJudgement(run, state, slot, judged)
+}
+
+function finishJudgement(
+  run: RunDirectory,
+  state: RunStateFile,
+  slot: Slot,
+  judged: Awaited<ReturnType<typeof whenVerdict>>,
+) {
   if (judged === undefined)
-    return target.entry && saved?.state !== 'ok' ? settle(run, state, slot) : undefined
+    return slot.target.entry && slot.saved?.state !== 'ok' ? settle(run, state, slot) : undefined
   return conclude(run, state, slot, judged)
 }
 
