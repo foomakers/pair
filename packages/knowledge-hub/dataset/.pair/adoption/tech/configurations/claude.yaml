@@ -1,6 +1,6 @@
 version: 1
 name: claude
-defaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }
+defaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }
 aliases:
-  build: { engine: claude, model: claude-sonnet-5-5, effort: medium }
-  judge: { engine: claude, model: claude-sonnet-5-5, effort: medium }
+  build: { engine: claude, model: claude-sonnet-5-6, effort: medium }
+  judge: { engine: claude, model: claude-sonnet-5-6, effort: medium }

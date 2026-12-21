@@ -118,20 +118,20 @@ describe('engine: a linear run (AC-1)', () => {
     const run = open()
     await start(run, SOURCE, { card: '627' })
     await next(run)
-    const pairRun = { host: 'pair-run', model: 'claude-sonnet-5-5', output: 'CLI result' } as const
+    const pairRun = { host: 'pair-run', model: 'claude-sonnet-5-6', output: 'CLI result' } as const
     await record(run, 'implement', IMPLEMENTED, pairRun)
     expect((await next(run)).ready[0]).toMatchObject({ id: 'review', attempt: 1 })
 
     const resumed = { dir: run.dir, files: run.files }
     expect(await start(resumed, SOURCE, { card: '627' })).toMatchObject({ status: 'resumed' })
     expect((await next(resumed)).ready[0]).toMatchObject({ id: 'review', attempt: 2 })
-    const session = { host: 'session', model: 'claude-opus-5-5', output: 'Session result' } as const
+    const session = { host: 'session', model: 'claude-opus-5-6', output: 'Session result' } as const
     await record(resumed, 'review', REVIEWED, session)
 
     expect((await next(resumed)).run).toBe('done')
     expect(stateOf(resumed).steps).toMatchObject({
-      implement: { state: 'ok', executions: 1, host: 'pair-run', model: 'claude-sonnet-5-5' },
-      review: { state: 'ok', executions: 2, host: 'session', model: 'claude-opus-5-5' },
+      implement: { state: 'ok', executions: 1, host: 'pair-run', model: 'claude-sonnet-5-6' },
+      review: { state: 'ok', executions: 2, host: 'session', model: 'claude-opus-5-6' },
     })
   })
 

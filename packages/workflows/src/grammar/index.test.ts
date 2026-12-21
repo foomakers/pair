@@ -187,7 +187,7 @@ describe('step context and prompt (#698 AC-1, AC-2, AC-4, AC-6, AC-7)', () => {
 describe('workflow aliases (#672 AC-11)', () => {
   const ALIASED = QUICK.replace(
     'steps:\n',
-    'aliases:\n  build: { effort: medium }\n  judge: { engine: claude, model: claude-opus-5-5, effort: high }\nsteps:\n',
+    'aliases:\n  build: { effort: medium }\n  judge: { engine: claude, model: claude-opus-5-6, effort: high }\nsteps:\n',
   )
     .replace('kind: implement\n', 'kind: implement\n    alias: build\n')
     .replace('kind: review\n', 'kind: review\n    alias: judge\n')
@@ -197,7 +197,7 @@ describe('workflow aliases (#672 AC-11)', () => {
     expect(errors).toEqual([])
     expect(workflow?.aliases).toEqual({
       build: { effort: 'medium' },
-      judge: { engine: 'claude', model: 'claude-opus-5-5', effort: 'high' },
+      judge: { engine: 'claude', model: 'claude-opus-5-6', effort: 'high' },
     })
     expect(workflow?.steps.map(step => step.alias)).toEqual(['build', 'judge'])
   })
