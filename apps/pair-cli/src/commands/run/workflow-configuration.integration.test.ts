@@ -285,7 +285,7 @@ describe('#811 T-4 distributed review workflows (AC-1, AC-4, AC-5)', () => {
       expect(status, preview).toBe(0)
       for (const step of ['implement', 'review']) {
         expect(preview).toMatch(
-          new RegExp(`${step}: ${step} .*engine=claude model=claude-opus-5-5 effort=high`),
+          new RegExp(`${step}: ${step} .*engine=claude model=claude-opus-5-6 effort=high`),
         )
       }
       expect(preview).toContain(`Provider map: ${mapName}`)
@@ -371,9 +371,9 @@ describe('#811 T-4 distributed review workflows (AC-1, AC-4, AC-5)', () => {
 
 const CONFIG = `version: 1
 name: mine
-defaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }
+defaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }
 aliases:
-  judge: { model: claude-opus-5-5, effort: high }
+  judge: { model: claude-opus-5-6, effort: high }
 `
 const writeConfig = (name = 'mine', text = CONFIG) =>
   write(
@@ -386,10 +386,10 @@ describe('settings per step, printed with their source (AC-1)', () => {
   it('launches each step with its resolved model and prints each value with its source', async () => {
     writeConfig()
     expect(await run(['quick'], OK, { config: 'mine' }, {})).toBe(0)
-    expect(launched.map(one => one.model)).toEqual(['claude-sonnet-5-5', 'claude-opus-5-5'])
+    expect(launched.map(one => one.model)).toEqual(['claude-sonnet-5-6', 'claude-opus-5-6'])
     expect(launched.map(one => one.effort)).toEqual(['medium', 'high'])
     expect(lines).toContain(
-      '    review: engine=claude (defaults) model=claude-opus-5-5 (alias) effort=high (alias)',
+      '    review: engine=claude (defaults) model=claude-opus-5-6 (alias) effort=high (alias)',
     )
   })
 
@@ -440,8 +440,8 @@ describe('workflow hosts (#696 AC-4/AC-5)', () => {
     expect(fs.existsSync(join(runDir(), 'telemetry.jsonl'))).toBe(false)
     expect(JSON.parse(fs.readFileSync(join(runDir(), 'state.json')))).toMatchObject({
       steps: {
-        implement: { host: 'pair-run', model: 'claude-sonnet-5-5' },
-        review: { host: 'pair-run', model: 'claude-opus-5-5' },
+        implement: { host: 'pair-run', model: 'claude-sonnet-5-6' },
+        review: { host: 'pair-run', model: 'claude-opus-5-6' },
       },
     })
   })
@@ -546,7 +546,7 @@ steps:
     )
     writeConfig(
       'mine',
-      'version: 1\nname: mine\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nsteps: { rounds/review: { model: claude-haiku-5-5 } }\n',
+      'version: 1\nname: mine\ndefaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }\nsteps: { rounds/review: { model: claude-haiku-5-5 } }\n',
     )
     await run(['quick'], OK, { config: 'mine' }, {})
     expect(launched[1]?.model).toBe('claude-haiku-5-5')
@@ -559,10 +559,10 @@ steps:
 describe('which configuration runs (AC-2, AC-3, AC-5)', () => {
   it('--config wins over the pair.config.json map', async () => {
     write('pair.config.json', JSON.stringify({ workflows: { quick: { configuration: 'other' } } }))
-    writeConfig('other', CONFIG.replace('claude-sonnet-5-5', 'm-other'))
+    writeConfig('other', CONFIG.replace('claude-sonnet-5-6', 'm-other'))
     writeConfig()
     await run(['quick'], OK, { config: 'mine' })
-    expect(launched[0]?.model).toBe('claude-sonnet-5-5')
+    expect(launched[0]?.model).toBe('claude-sonnet-5-6')
   })
 
   it('takes the map entry of the engine and the workflow default', async () => {
@@ -575,10 +575,10 @@ describe('which configuration runs (AC-2, AC-3, AC-5)', () => {
     writeConfig()
     writeConfig(
       'cx',
-      CONFIG.replace(/engine: claude/, 'engine: codex').replace('claude-sonnet-5-5', 'gpt-x'),
+      CONFIG.replace(/engine: claude/, 'engine: codex').replace('claude-sonnet-5-6', 'gpt-x'),
     )
     await run(['quick'])
-    expect(launched[0]?.model).toBe('claude-sonnet-5-5')
+    expect(launched[0]?.model).toBe('claude-sonnet-5-6')
     launched = []
     fs.rmSync(runDir(), { recursive: true, force: true })
     await run(['quick'], OK, { engine: 'codex' })
@@ -755,7 +755,7 @@ describe('#707 AC-5 workflow tier validation', () => {
     withTiers({ 'risk:green': 'mine', 'risk:red': { claude: 'mine', codex: 'cx' } })
     writeConfig('cx', CONFIG.replace('engine: claude', 'engine: codex'))
     expect(await run(['quick'])).toBe(0)
-    expect(launched[0]?.model).toBe('claude-sonnet-5-5')
+    expect(launched[0]?.model).toBe('claude-sonnet-5-6')
   })
 })
 
@@ -788,7 +788,7 @@ describe('#707 T-3 workflow tier selection (AC-1, AC-2)', () => {
     writeMapping({ 'risk:red': 'tier' })
     writeConfig(
       'tier',
-      CONFIG.replace('claude-sonnet-5-5', 'tier-build').replace('claude-opus-5-5', 'tier-judge'),
+      CONFIG.replace('claude-sonnet-5-6', 'tier-build').replace('claude-opus-5-6', 'tier-judge'),
     )
   })
 
@@ -890,7 +890,7 @@ describe('#707 T-3 workflow tier selection (AC-1, AC-2)', () => {
 
       expect(await run(['quick'], OK, {}, { readSelection }), lines.join('\n')).toBe(0)
 
-      expect(launched[0]?.model).toBe('claude-sonnet-5-5')
+      expect(launched[0]?.model).toBe('claude-sonnet-5-6')
       expect(lines.join('\n')).toContain(fallbackSource)
       expect(lines.find(line => line.includes('Warning:') && line.includes(message))).toBeDefined()
     },
@@ -927,7 +927,7 @@ describe('#707 T-3 workflow tier selection (AC-1, AC-2)', () => {
 
       expect(await run(['quick'], OK, options, { readSelection }), lines.join('\n')).toBe(0)
 
-      expect(launched[0]?.model).toBe('claude-sonnet-5-5')
+      expect(launched[0]?.model).toBe('claude-sonnet-5-6')
       expect(readSelection).not.toHaveBeenCalled()
     },
   )
@@ -993,7 +993,7 @@ describe('override (AC-6)', () => {
     writeConfig()
     const override = '{"aliases":{"judge":{"model":"claude-haiku-5-5"}}}'
     await run(['quick'], OK, { config: 'mine', configOverride: override })
-    expect(launched.map(one => one.model)).toEqual(['claude-sonnet-5-5', 'claude-haiku-5-5'])
+    expect(launched.map(one => one.model)).toEqual(['claude-sonnet-5-6', 'claude-haiku-5-5'])
     const state = JSON.parse(fs.readFileSync(join(runDir(), 'state.json'))) as {
       configuration: { override: unknown }
     }
@@ -1052,8 +1052,8 @@ describe('#723 T-6 assignment configuration (AC-7, AC-9)', () => {
     expect(assignments).toEqual(['alice', 'bot-pair'])
     expect(launched[0]?.promptText).toContain('- assignee: none')
     expect(launched.map(one => [one.model, one.effort])).toEqual([
-      ['claude-sonnet-5-5', 'medium'],
-      ['claude-opus-5-5', 'high'],
+      ['claude-sonnet-5-6', 'medium'],
+      ['claude-opus-5-6', 'high'],
     ])
     printsAssignment('implement', 'alice', 'configuration.steps.implement.assign')
     printsAssignment('review', 'bot-pair', 'configuration.assign')
@@ -1239,11 +1239,11 @@ describe('frozen copy and resume (AC-7)', () => {
   it('a resume uses the frozen copy and reports a changed source; --reconfigure replaces it without re-running ok steps', async () => {
     writeConfig()
     await run(['quick'], { ...OK, 'pair-process-review': FAIL }, { config: 'mine' })
-    writeConfig('mine', CONFIG.replace('claude-opus-5-5', 'claude-haiku-5-5'))
+    writeConfig('mine', CONFIG.replace('claude-opus-5-6', 'claude-haiku-5-5'))
     launched = []
     lines.length = 0
     await run(['quick'], OK, { config: 'mine' })
-    expect(launched.map(one => one.model)).toEqual(['claude-opus-5-5'])
+    expect(launched.map(one => one.model)).toEqual(['claude-opus-5-6'])
     expect(
       lines.some(line => line.includes('the configuration changed after this run started')),
     ).toBe(true)
@@ -1260,9 +1260,9 @@ describe('frozen copy and resume (AC-7)', () => {
     writeConfig(
       'mine',
       CONFIG.replace(
-        'engine: claude, model: claude-sonnet-5-5',
+        'engine: claude, model: claude-sonnet-5-6',
         'engine: codex, model: gpt-6-sol',
-      ).replace('claude-opus-5-5', 'gpt-6-astra'),
+      ).replace('claude-opus-5-6', 'gpt-6-astra'),
     )
     lines.length = 0
     launched = []
@@ -1278,9 +1278,9 @@ describe('frozen copy and resume (AC-7)', () => {
     writeConfig(
       'mine',
       CONFIG.replace(
-        'engine: claude, model: claude-sonnet-5-5',
+        'engine: claude, model: claude-sonnet-5-6',
         'engine: codex, model: gpt-6-sol',
-      ).replace('claude-opus-5-5', 'gpt-6-astra'),
+      ).replace('claude-opus-5-6', 'gpt-6-astra'),
     )
     await run(['quick'], { ...OK, 'pair-process-review': FAIL }, { config: 'mine' })
     launched = []

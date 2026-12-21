@@ -11,11 +11,11 @@ version: 1
 name: claude-medium # equals the file name without extension
 defaults: # required
   engine: claude
-  model: claude-sonnet-5-5
+  model: claude-sonnet-5-6
   effort: medium
 aliases: # optional; defines aliases the workflow declares
-  build: { model: claude-sonnet-5-5, effort: medium }
-  judge: { model: claude-opus-5-5, effort: high }
+  build: { model: claude-sonnet-5-6, effort: medium }
+  judge: { model: claude-opus-5-6, effort: high }
 steps: # optional; an exception for one step id
   implement: { effort: high }
 telemetry: true # optional; switches the run's telemetry on or off
@@ -51,7 +51,7 @@ steps:
 Per field: configuration `steps.<id>`, then configuration `aliases.<alias>`, then the workflow's default for the alias, then configuration `defaults`. The run prints each value with its source (`step`, `alias`, `workflow`, `defaults`):
 
 ```text
-review: engine=claude (alias) model=claude-opus-5-5 (alias) effort=high (alias)
+review: engine=claude (alias) model=claude-opus-5-6 (alias) effort=high (alias)
 ```
 
 Different engines in one run are allowed. The step's `skill` entry replaces the workflow's skill name for the resolved engine.
@@ -107,4 +107,4 @@ The run writes the effective configuration to `runs/<run-id>/configuration.yaml`
 
 ## Shipped set
 
-`claude-cheap`, `claude-medium`, `claude-high`, `codex-cheap`, `codex-medium`, `codex-high`: one model id per class (cheap ones below). `claude` and `codex`: base configurations, equal to the medium ones except that `claude` judges on `claude-sonnet-5-5` medium (`pair run quick --config codex`). `claude-cheap` and `codex-cheap` pick: build and fix on the lightest model (`claude-haiku-5-5`, `gpt-6-luna`), medium; judge on `claude-sonnet-5-5` / `gpt-6.1-terra`, medium. Each defines `build` and `judge`.
+`claude-cheap`, `claude-medium`, `claude-high`, `codex-cheap`, `codex-medium`, `codex-high`: one model id per class (cheap ones below). `claude` and `codex`: base configurations, equal to the medium ones except that `claude` judges on `claude-sonnet-5-6` medium (`pair run quick --config codex`). `claude-cheap` and `codex-cheap` pick: build and fix on the lightest model (`claude-haiku-5-5`, `gpt-6-luna`), medium; judge on `claude-sonnet-5-6` / `gpt-6.1-terra`, medium. Each defines `build` and `judge`.
