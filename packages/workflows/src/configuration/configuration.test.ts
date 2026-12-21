@@ -14,16 +14,16 @@ import {
 const FILE = '/p/claude-medium.yaml'
 const BASE = `version: 1
 name: claude-medium
-defaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }
+defaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }
 aliases:
-  judge: { model: claude-opus-5-5, effort: high }
+  judge: { model: claude-opus-5-6, effort: high }
 steps:
   implement: { effort: low }
 `
 /** The aliases a workflow declares, with its defaults. */
 const DECLARED = {
   build: { model: 'claude-haiku-5-5' },
-  judge: { model: 'claude-sonnet-5-5', effort: 'medium' },
+  judge: { model: 'claude-sonnet-5-6', effort: 'medium' },
 }
 const parsed = (text = BASE): Configuration => {
   const result = parseConfiguration(text, FILE)
@@ -143,11 +143,11 @@ describe('settings of a step (AC-1)', () => {
     [
       'configuration alias over workflow default',
       { id: 'review', alias: 'judge' },
-      'claude-opus-5-5',
+      'claude-opus-5-6',
       'high',
     ],
     ['workflow default over defaults', { id: 'fix', alias: 'build' }, 'claude-haiku-5-5', 'medium'],
-    ['defaults with no alias', { id: 'x' }, 'claude-sonnet-5-5', 'medium'],
+    ['defaults with no alias', { id: 'x' }, 'claude-sonnet-5-6', 'medium'],
   ])('%s', (_, step, model, effort) => {
     expect(settingsFor(c, step, DECLARED)).toMatchObject({ model, effort })
   })
@@ -158,7 +158,7 @@ describe('settings of a step (AC-1)', () => {
     )
     expect(
       describeSettings('implement', settingsFor(c, { id: 'implement', alias: 'judge' }, DECLARED)),
-    ).toBe('implement: engine=claude (defaults) model=claude-opus-5-5 (alias) effort=low (step)')
+    ).toBe('implement: engine=claude (defaults) model=claude-opus-5-6 (alias) effort=low (step)')
   })
 
   it('resolves each field on its own, with mixed engines', () => {
@@ -166,9 +166,9 @@ describe('settings of a step (AC-1)', () => {
       id: 'review',
       alias: 'judge',
     })
-    expect(s).toMatchObject({ engine: 'codex', model: 'claude-opus-5-5', effort: 'high' })
+    expect(s).toMatchObject({ engine: 'codex', model: 'claude-opus-5-6', effort: 'high' })
     expect(describeSettings('review', s)).toBe(
-      'review: engine=codex (step) model=claude-opus-5-5 (alias) effort=high (alias)',
+      'review: engine=codex (step) model=claude-opus-5-6 (alias) effort=high (alias)',
     )
   })
 })
@@ -244,7 +244,7 @@ describe('validation (AC-4)', () => {
   it('model not in the declared list is an error', () => {
     const { errors } = checkAgainstEngines(parsed(), {
       file: FILE,
-      facts: facts({ models: () => ['claude-sonnet-5-5'] }),
+      facts: facts({ models: () => ['claude-sonnet-5-6'] }),
     })
     expect(errors.map(e => e.key)).toEqual(['aliases.judge.model'])
   })
@@ -252,14 +252,14 @@ describe('validation (AC-4)', () => {
   it('accepts a model confirmed by a non-exhaustive engine cache', () => {
     const result = checkAgainstEngines(parsed(), {
       file: FILE,
-      facts: facts({ recognizesModel: (_engine, model) => model === 'claude-opus-5-5' }),
+      facts: facts({ recognizesModel: (_engine, model) => model === 'claude-opus-5-6' }),
     })
     expect(result.warnings.map(w => w.key)).not.toContain('aliases.judge.model')
   })
 
   it('no list: a malformed id is an error, a well-formed one a warning', () => {
     expect(
-      checkAgainstEngines(parsed(BASE.replace('claude-opus-5-5', 'big model')), {
+      checkAgainstEngines(parsed(BASE.replace('claude-opus-5-6', 'big model')), {
         file: FILE,
         facts: facts(),
       }).errors,
@@ -330,7 +330,7 @@ describe('override (AC-6)', () => {
     const out = applyOverride(base, '{"aliases":{"judge":{"model":"m2"}}}', FILE)
     if ('problem' in out) throw new Error(out.problem)
     expect(out.parsed.configuration?.aliases?.['judge']).toEqual({ model: 'm2', effort: 'high' })
-    expect(out.parsed.configuration?.defaults.model).toBe('claude-sonnet-5-5')
+    expect(out.parsed.configuration?.defaults.model).toBe('claude-sonnet-5-6')
   })
 
   it('an invalid merge is refused with errors', () => {
@@ -413,11 +413,11 @@ describe('the shipped set with quick (AC-8, AC-11)', () => {
   // Per quick step (implement, review, fix): [model, effort].
   const expectedSettings: Record<string, [string, string][]> = {
     'claude-medium': [
-      ['claude-sonnet-5-5', 'medium'],
-      ['claude-opus-5-5', 'high'],
-      ['claude-sonnet-5-5', 'medium'],
+      ['claude-sonnet-5-6', 'medium'],
+      ['claude-opus-5-6', 'high'],
+      ['claude-sonnet-5-6', 'medium'],
     ],
-    'claude-high': Array.from({ length: 3 }, () => ['claude-opus-5-5', 'high']),
+    'claude-high': Array.from({ length: 3 }, () => ['claude-opus-5-6', 'high']),
     'codex-medium': [
       ['gpt-6.1-terra', 'medium'],
       ['gpt-6.2-sol', 'high'],
@@ -425,13 +425,13 @@ describe('the shipped set with quick (AC-8, AC-11)', () => {
     ],
     'codex-high': Array.from({ length: 3 }, () => ['gpt-6.2-sol', 'high']),
     claude: [
-      ['claude-sonnet-5-5', 'medium'],
-      ['claude-sonnet-5-5', 'medium'],
-      ['claude-sonnet-5-5', 'medium'],
+      ['claude-sonnet-5-6', 'medium'],
+      ['claude-sonnet-5-6', 'medium'],
+      ['claude-sonnet-5-6', 'medium'],
     ],
     'claude-cheap': [
       ['claude-haiku-5-5', 'medium'],
-      ['claude-sonnet-5-5', 'medium'],
+      ['claude-sonnet-5-6', 'medium'],
       ['claude-haiku-5-5', 'medium'],
     ],
     'codex-cheap': [

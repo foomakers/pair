@@ -2265,7 +2265,7 @@ steps:
         )
         write(
           '.pair/adoption/tech/configurations/red.yaml',
-          'version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready] } }\n',
+          'version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }\nselect: { filter: { status: [Ready] } }\n',
         )
         let closed = false
         const readMerged = vi.fn(async () => [] as string[])
@@ -2317,7 +2317,7 @@ steps:
       ),
     )('F-14 retains membership when selectors change: %o', async ({ scope, restart }) => {
       const tier = (status: string) =>
-        `version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [${status}] } }\n`
+        `version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }\nselect: { filter: { status: [${status}] } }\n`
       write(
         'pair.config.json',
         JSON.stringify({ workflows: { quick: { tiers: { 'risk:red': 'red' } } } }),
@@ -2395,11 +2395,11 @@ steps:
         )
         write(
           '.pair/adoption/tech/configurations/red.yaml',
-          `version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\n${inherited ? '' : 'select: { filter: { status: [Ready, Review] } }\n'}`,
+          `version: 1\nname: red\ndefaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }\n${inherited ? '' : 'select: { filter: { status: [Ready, Review] } }\n'}`,
         )
         write(
           '.pair/adoption/tech/configurations/yellow.yaml',
-          'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+          'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
         )
         let closed = false
         const readMerged = vi.fn(async () => [] as string[])
@@ -2468,7 +2468,7 @@ steps:
         write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
         write(
           '.pair/adoption/tech/configurations/yellow.yaml',
-          'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+          'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
         )
         let closed = false
         const readMerged = vi.fn(async () => [] as string[])
@@ -2530,7 +2530,7 @@ steps:
       write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
       write(
         '.pair/adoption/tech/configurations/yellow.yaml',
-        'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+        'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
       )
       let closed = false
       const readMerged = vi.fn(async () => [] as string[])
@@ -2597,7 +2597,7 @@ steps:
       write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
       write(
         '.pair/adoption/tech/configurations/yellow.yaml',
-        'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+        'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
       )
       let closed = false
       const readMerged = vi.fn(async () => [] as string[])
@@ -2659,7 +2659,7 @@ steps:
       write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
       write(
         '.pair/adoption/tech/configurations/yellow.yaml',
-        'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+        'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
       )
       let closed = false
       const readMerged = vi.fn(async () => [] as string[])
@@ -2726,7 +2726,7 @@ steps:
       write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
       write(
         '.pair/adoption/tech/configurations/yellow.yaml',
-        'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+        'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
       )
       let closed = false
       const readMerged = vi.fn(async () => [] as string[])
@@ -2807,7 +2807,7 @@ steps:
         write('.pair/adoption/tech/workflows/quick.yaml', workflow('Ready'))
         write(
           '.pair/adoption/tech/configurations/yellow.yaml',
-          'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-5, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
+          'version: 1\nname: yellow\ndefaults: { engine: claude, model: claude-sonnet-5-6, effort: medium }\nselect: { filter: { status: [Ready, Draft] } }\n',
         )
         const readMerged = vi.fn(async () => [] as string[])
         const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
