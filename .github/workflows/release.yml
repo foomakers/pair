@@ -258,6 +258,7 @@ jobs:
           node-version: '20'
 
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @pair/content-ops build
 
       - name: Delete obsolete pre/rc releases, tags, package versions
         env:
@@ -266,7 +267,9 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --tags --force origin
-          for t in $(pnpm --silent release --cleanup-for "${TAG#v}" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).join(" ")'); do
+          # assigned first: `set -e` ignores a failure inside `for t in $(...)`
+          TAGS=$(pnpm --silent release --cleanup-for "${TAG#v}" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).join(" ")')
+          for t in $TAGS; do
             echo "Cleanup $t"
             # API only: pushing a tag deletion would run the repo pre-push hook (the full gate)
             if gh release view "$t" >/dev/null 2>&1; then gh release delete "$t" --yes; fi
