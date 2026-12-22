@@ -269,13 +269,24 @@ jobs:
           git fetch --tags --force origin
           # assigned first: `set -e` ignores a failure inside `for t in $(...)`
           TAGS=$(pnpm --silent release --cleanup-for "${TAG#v}" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).join(" ")')
+          # gh_or_absent <not-found message> <gh args>: stdout in $OUT; any other error ends the job
+          ERR=$(mktemp)
+          gh_or_absent() {
+            local absent=$1; shift
+            if OUT=$(gh "$@" 2>"$ERR"); then return; fi
+            OUT=
+            grep -qE "$absent" "$ERR" && return
+            echo "::error::cleanup of $t failed: gh $*: $(cat "$ERR")"
+            exit 1
+          }
+          PKG="/orgs/${GITHUB_REPOSITORY_OWNER}/packages/npm/pair-cli/versions"
           for t in $TAGS; do
             echo "Cleanup $t"
-            # API only: pushing a tag deletion would run the repo pre-push hook (the full gate)
-            if gh release view "$t" >/dev/null 2>&1; then gh release delete "$t" --yes; fi
-            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/$t" >/dev/null || echo "tag $t already gone"
+            gh_or_absent 'release not found' release delete "$t" --yes
             # package version on GitHub Packages (pre/rc only ever live there)
-            ID=$(gh api "/orgs/${GITHUB_REPOSITORY_OWNER}/packages/npm/pair-cli/versions" --paginate \
-              --jq ".[] | select(.name==\"${t#v}\") | .id" 2>/dev/null || true)
-            [ -n "$ID" ] && gh api -X DELETE "/orgs/${GITHUB_REPOSITORY_OWNER}/packages/npm/pair-cli/versions/$ID" || true
+            gh_or_absent 'Package not found' api "$PKG" --paginate --jq ".[] | select(.name==\"${t#v}\") | .id"
+            for id in $OUT; do gh_or_absent 'Package version not found' api -X DELETE "$PKG/$id"; done
+            # tag last: the list is built from tags, so a partial failure stays retryable.
+            # API only: pushing a tag deletion would run the repo pre-push hook (the full gate)
+            gh_or_absent 'Reference does not exist' api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/$t"
           done
