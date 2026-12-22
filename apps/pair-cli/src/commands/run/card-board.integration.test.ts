@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { fileSystemService as fs } from '@pair/content-ops'
+import { execFileSync } from 'child_process'
+import { createRequire } from 'module'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
+import ts from 'typescript'
 import { ghBoard } from './card-board'
 
 // AC-13: the board state set on the card's project item, membership first. Fake `gh`, real adapter.
@@ -34,12 +37,34 @@ save()
   return { dir, bin, read: () => JSON.parse(fs.readFileSync(log)) }
 }
 
+/** As released: tsc output bundled by ncc (package-manual.sh). */
+const bundled = (dir: string): typeof ghBoard => {
+  const entry = join(dir, 'card-board.js')
+  const { outputText } = ts.transpileModule(fs.readFileSync(join(__dirname, 'card-board.ts')), {
+    compilerOptions: { module: ts.ModuleKind.NodeNext, target: ts.ScriptTarget.ES2022 },
+  })
+  fs.writeFileSync(entry, outputText)
+  const out = join(dir, 'bundle')
+  const ncc = require.resolve('@vercel/ncc/dist/ncc/cli.js')
+  const args = [ncc, 'build', entry, '--minify', '-o', out]
+  execFileSync(process.execPath, args, { stdio: 'pipe' })
+  return createRequire(__filename)(join(out, 'index.js')).ghBoard
+}
+
 describe('ghBoard.setState', () => {
   it('sets the Status option id of the literal on the card item', async () => {
     const t = setup(true)
     await ghBoard(fs, SCRIPTS, t.dir, t.bin).setState('627', 'Review')
     expect(t.read().set).toBe('o2')
   })
+
+  it('loads the adapter from the bundled CLI (#871; platform: darwin, linux)', async () => {
+    const t = setup(true)
+    const scripts = join(t.dir, 'sp #ace')
+    execFileSync('cp', ['-R', SCRIPTS, scripts])
+    await bundled(t.dir)(fs, scripts, t.dir, t.bin).setState('627', 'Review')
+    expect(t.read().set).toBe('o2')
+  }, 60_000)
 
   it('adds the item when it is not on the board, then sets the state', async () => {
     const t = setup(false)
