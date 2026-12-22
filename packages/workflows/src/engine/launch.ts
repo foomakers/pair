@@ -262,7 +262,8 @@ export function linearContext(
       : {}
   const path = join(resultDir(run, predecessor.id, predecessor.round), 'handoff.md')
   if (!run.files.existsSync(path)) return previousAgent
-  const handoff = run.files.readFileSync(path)
+  // runs saved before #874 keep raw backticks, which the next step rejects
+  const handoff = run.files.readFileSync(path).replaceAll('`', "'")
   return { ...previousAgent, ...(handoff.trim() !== '' && { handoff }) }
 }
 
