@@ -40,6 +40,18 @@ const stateOf = (run: RunDirectory) =>
 const statesOf = (run: RunDirectory) =>
   Object.fromEntries(Object.entries(stateOf(run).steps).map(([id, step]) => [id, step.state]))
 
+describe('engine: a saved handoff with markdown (#874)', () => {
+  it('hands it on with inert backticks, so a run failed before the fix can resume', async () => {
+    const run = open()
+    const text = QUICK.replace('kind: review\n', 'kind: review\n    context: handoff\n')
+    await start(run, { ...SOURCE, text }, { card: '627' })
+    await next(run)
+    await record(run, 'implement', { ...IMPLEMENTED, handoff: 'Keep `--`.' })
+
+    expect((await next(run)).ready[0]).toMatchObject({ id: 'review', handoff: "Keep '--'." })
+  })
+})
+
 describe('engine: a linear run (AC-1)', () => {
   it('starts with a frozen copy and every step pending', async () => {
     const run = open()
