@@ -804,7 +804,7 @@ it.each(['handoff', 'resume'] as const)(
 `,
     )
     const lease = openSession(['start', 'quick', '--card', card, '--engine', 'codex'])
-    await recordDraft(lease, 'agent-draft-42', 'See `release-notes.md` for the draft.')
+    await recordDraft(lease, 'agent-draft-42', 'See $(release-notes.md) for the draft.')
     const advance = ['next', runId, ...lease]
     if (context === 'resume') {
       expect(JSON.parse(successful(advance))).toMatchObject({
@@ -842,7 +842,7 @@ it('R760-05 (#698 AC-4): leaves handoff validation to the receiving engine', asy
     engine: 'claude',
     config: 'mine',
   })
-  await recordDraft(claude, 'agent-draft-42', 'See `release-notes.md` for the draft.')
+  await recordDraft(claude, 'agent-draft-42', 'See $(release-notes.md) for the draft.')
 
   const run = { dir: runDir, files }
   const transfer = await nextSession(sessionProject(), run, claude[1], {})
