@@ -101,6 +101,27 @@
 
 ---
 
+## MT-CP1106: help and unknown options never dispatch
+
+**Priority**: P0
+**Preconditions**: MT-CP1101 checkout. Keep `--dry-run` on every command: a regression must not publish
+**Category**: Release
+
+### Steps
+
+1. `pnpm release pre --dry-run --help`
+2. `pnpm release pre --dry-run --bogus`
+3. `gh run list --workflow version.yml --limit 1` before and after
+
+### Expected Result
+
+- Step 1: exit 0, usage (listing `--help`) on stdout, no plan printed
+- Step 2: exit code != 0, stderr names `--bogus` and shows usage
+- No new `version.yml` run appears
+
+---
+
 ## Changelog
 
 - #543: new CP for the #366 release pipeline; MT-CP1103 run history scoped to runs after the #366 merge.
+- #874: added MT-CP1106 (help / unknown option never dispatch).
