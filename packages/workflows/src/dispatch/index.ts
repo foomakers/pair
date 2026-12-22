@@ -154,7 +154,11 @@ export function checkAgentResult(finalMessage: string, kind: StepKind) {
   } catch (error) {
     return invalid(kind, `the last fenced json block is not JSON: ${(error as Error).message}`)
   }
-  return checkResult(kind, value, 'agent')
+  const checked = checkResult(kind, value, 'agent')
+  const { handoff } = checked.result
+  if (handoff === undefined) return checked
+  // agent markdown: inert backticks, or the next step rejects the handoff as unsafe
+  return { ...checked, result: { ...checked.result, handoff: handoff.replaceAll('`', "'") } }
 }
 
 export function readResult(finalMessage: string, kind: StepKind): StepResult {

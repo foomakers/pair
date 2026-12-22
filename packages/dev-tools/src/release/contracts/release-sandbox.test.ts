@@ -53,3 +53,55 @@ describe('cleanup job (throwaway release run)', () => {
     expect(run).toMatch(/git\/refs\/tags\//)
   })
 })
+
+// #874: asking for help, or a typo, never publishes. Regression for AC1-AC3.
+describe('release CLI arguments (#874)', () => {
+  const run = (argv: string[]) => {
+    calls.length = 0
+    const out: string[] = []
+    const err: string[] = []
+    const log = vi.spyOn(console, 'log').mockImplementation(m => void out.push(String(m)))
+    const error = vi.spyOn(console, 'error').mockImplementation(m => void err.push(String(m)))
+    try {
+      return { code: main(argv), out: out.join('\n'), err: err.join('\n') }
+    } finally {
+      log.mockRestore()
+      error.mockRestore()
+    }
+  }
+
+  it.each([[['pre', '--help']], [['--help']], [['--', 'pre', '--help']]])(
+    'AC1: %j prints usage and runs no command',
+    argv => {
+      const r = run(argv)
+      expect(r.code).toBe(0)
+      expect(r.out).toMatch(/^Usage: release .*--help/)
+      expect(calls).toEqual([])
+    },
+  )
+
+  it.each([
+    [['pre', '--dryrun'], '--dryrun'],
+    [['pre', '-h'], '-h'],
+    [['pre', '--version'], '--version'],
+    [['pre', '--version', '--dry-run'], '--version'],
+    [['pre', '--version='], '--version'],
+    [['pre', 'rc'], 'rc'],
+    [['pre', 'help'], 'help'],
+    [['--cleanup-for', '0.6.0', 'pre'], 'pre'],
+  ])('AC2: %j is rejected, names %s and runs no command', (argv, offender) => {
+    const r = run(argv)
+    expect(r.code).not.toBe(0)
+    expect(r.err).toContain(offender)
+    expect(r.err).toContain('Usage: release')
+    expect(calls).toEqual([])
+  })
+
+  it.each([
+    [['--', 'pre'], 'gh workflow run version.yml -f channel=pre'],
+    [['pre', '--version=9.0.0'], 'gh workflow run version.yml -f channel=pre -f version=9.0.0'],
+  ])('AC3: %j dispatches once', (argv, dispatched) => {
+    expect(run(argv).code).toBe(0)
+    expect(calls.filter(c => c.startsWith('gh '))).toEqual([dispatched])
+  })
+})
