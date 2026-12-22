@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="it" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pair Fleet · mockup #716</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect x='6' y='8' width='8' height='16' rx='4' fill='%230062FF'/%3E%3Crect x='18' y='8' width='8' height='16' rx='4' fill='%2300D1FF'/%3E%3C/svg%3E">
+<style>
+/* Token da packages/brand/src/tokens/tokens.css (+ semantic BRAND.md) */
+:root{--pair-blue:#0062ff;--pair-teal:#00d1ff;--pair-bg:#fff;--pair-text-main:#0a0d14;--pair-text-muted:#4b5563;--pair-border:#e2e8f0;
+--font-sans:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;--font-mono:'JetBrains Mono','Courier New',monospace;--ease-elastic:cubic-bezier(0.34,1.56,0.64,1);--pair-radius:1rem;
+--pair-warning:#f59e0b;
+--pair-danger:#ef4444; /* PROPOSTA: token errore non presente nel kit */
+--surface:#f8fafc;--surface-2:#f1f5f9}
+.dark{--pair-bg:#0a0d14;--pair-text-main:#f8fafc;--pair-text-muted:#94a3b8;--pair-border:#1e293b;--surface:#0f1420;--surface-2:#151c2b}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font-family:var(--font-sans);background:var(--pair-bg);color:var(--pair-text-main);font-size:13px;line-height:1.45;overflow:hidden}
+a{color:var(--pair-teal);text-decoration:none}code,.mono{font-family:var(--font-mono);font-size:12px}
+button{font:inherit;color:inherit}
+.app{display:grid;height:100vh;grid-template-rows:44px 1fr;grid-template-columns:272px 1fr 320px;grid-template-areas:"top top top" "side main det"}
+.app.nodet{grid-template-columns:272px 1fr 0}
+.top{grid-area:top;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid var(--pair-border);background:var(--surface)}
+.top .k{margin-left:auto;display:flex;gap:8px;align-items:center}
+.kbd{font-family:var(--font-mono);font-size:11px;border:1px solid var(--pair-border);border-radius:6px;padding:1px 6px;color:var(--pair-text-muted)}
+.search{display:flex;gap:8px;align-items:center;border:1px solid var(--pair-border);border-radius:10px;padding:5px 10px;width:340px;color:var(--pair-text-muted);cursor:pointer;background:var(--pair-bg)}
+select.repo{background:var(--pair-bg);color:var(--pair-text-main);border:1px solid var(--pair-border);border-radius:8px;padding:4px 8px;font:inherit}
+.side{grid-area:side;border-right:1px solid var(--pair-border);display:flex;flex-direction:column;min-height:0;background:var(--surface)}
+.tabs{display:flex;gap:4px;padding:10px 12px 6px}.tab{padding:4px 10px;border-radius:999px;border:1px solid transparent;cursor:pointer;color:var(--pair-text-muted)}.tab.on{border-color:var(--pair-border);color:var(--pair-text-main);background:var(--pair-bg)}
+.list{overflow:auto;padding:4px 8px 12px;flex:1}
+.grp{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--pair-text-muted);padding:12px 6px 4px;display:flex;justify-content:space-between}
+.grp.att{color:var(--pair-warning)}
+.item{display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:start;padding:7px 8px;border-radius:10px;cursor:pointer}
+.item:hover{background:var(--surface-2)}.item.on{background:var(--surface-2);box-shadow:inset 2px 0 0 var(--pair-blue)}
+.item .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.item .s{font-size:11px;color:var(--pair-text-muted)}
+.dot{width:9px;height:9px;border-radius:50%;margin-top:4px}
+.d-run{background:var(--pair-blue)}.d-wait{background:var(--pair-warning)}.d-fail{background:var(--pair-danger)}.d-ok{background:var(--pair-teal)}.d-off{background:transparent;border:2px solid var(--pair-text-muted)}
+.side .foot{border-top:1px solid var(--pair-border);padding:8px;display:grid;gap:2px}
+.nav{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer;color:var(--pair-text-muted)}.nav:hover,.nav.on{background:var(--surface-2);color:var(--pair-text-main)}
+.main{grid-area:main;display:flex;flex-direction:column;min-width:0;min-height:0}
+.mh{padding:12px 18px;border-bottom:1px solid var(--pair-border);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.mh h1{font-size:15px;margin:0}
+.pills{display:flex;gap:6px;padding:8px 18px;border-bottom:1px solid var(--pair-border);overflow:auto}
+.pill{display:flex;gap:6px;align-items:center;font-size:12px;border:1px solid var(--pair-border);border-radius:999px;padding:3px 10px;white-space:nowrap;color:var(--pair-text-muted)}
+.pill.cur{color:var(--pair-text-main);border-color:var(--pair-warning)}
+.stream{flex:1;overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
+.blk{border:1px solid var(--pair-border);border-radius:12px;background:var(--surface);overflow:hidden}
+.blk .bh{display:flex;gap:8px;align-items:center;padding:7px 12px;font-family:var(--font-mono);font-size:12px;border-bottom:1px solid var(--pair-border)}
+.blk .bb{padding:10px 12px}.blk pre{margin:0;font-family:var(--font-mono);font-size:12px;white-space:pre-wrap;color:var(--pair-text-muted)}
+.blk.ok{box-shadow:inset 3px 0 0 var(--pair-teal)}.blk.wait{box-shadow:inset 3px 0 0 var(--pair-warning);border-color:color-mix(in srgb,var(--pair-warning) 45%,var(--pair-border))}.blk.fail{box-shadow:inset 3px 0 0 var(--pair-danger)}.blk.run{box-shadow:inset 3px 0 0 var(--pair-blue)}
+.blk.chat{background:transparent;border-style:dashed}
+.right{margin-left:auto;color:var(--pair-text-muted);font-family:var(--font-sans)}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:1px 9px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid currentColor;white-space:nowrap}
+.b-run{color:var(--pair-blue)}.b-wait{color:var(--pair-warning)}.b-fail{color:var(--pair-danger)}.b-ok{color:var(--pair-teal)}.b-off{color:var(--pair-text-muted)}
+.btn{font-weight:600;font-size:12px;border-radius:999px;padding:6px 12px;cursor:pointer;border:1px solid var(--pair-border);background:var(--pair-bg)}
+.btn.primary{background:var(--pair-blue);border-color:var(--pair-blue);color:#fff}.btn.danger{color:var(--pair-danger);border-color:color-mix(in srgb,var(--pair-danger) 60%,transparent)}
+.btn:focus-visible,.item:focus-visible{outline:2px solid var(--pair-teal);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.opt{display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--pair-border);border-radius:10px;cursor:pointer}.opt.sel{border-color:var(--pair-teal)}
+.composer{border-top:1px solid var(--pair-border);padding:10px 18px 14px;background:var(--surface)}
+.cbox{display:flex;gap:8px;align-items:center;border:1px solid var(--pair-border);border-radius:12px;padding:8px 10px;background:var(--pair-bg)}
+.cbox input{flex:1;border:0;outline:0;background:transparent;color:var(--pair-text-main);font:inherit}
+.mode{font-family:var(--font-mono);font-size:11px;padding:2px 8px;border-radius:6px;background:var(--surface-2);color:var(--pair-teal)}
+.hint{font-size:11px;color:var(--pair-text-muted);margin-top:6px}
+.det{grid-area:det;border-left:1px solid var(--pair-border);overflow:auto;background:var(--surface);min-width:0}
+.app.nodet .det{display:none}
+.sec{padding:12px 14px;border-bottom:1px solid var(--pair-border)}.sec h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--pair-text-muted);margin:0 0 8px}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:4px 8px;font-size:12px}.kv span:nth-child(odd){color:var(--pair-text-muted)}
+.bars{display:grid;gap:6px}.bar{display:grid;grid-template-columns:72px 1fr 52px;gap:6px;align-items:center;font-size:11px}
+.track{height:6px;border-radius:9px;background:var(--surface-2);overflow:hidden}.fill{height:100%;background:linear-gradient(135deg,var(--pair-blue),var(--pair-teal))}.fill.est{background:repeating-linear-gradient(45deg,var(--pair-teal) 0 3px,transparent 3px 6px)}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kpi{border:1px solid var(--pair-border);border-radius:12px;padding:12px;background:var(--surface)}.kpi b{display:block;font-size:22px}.kpi span{color:var(--pair-text-muted);font-size:11px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--pair-border)}th{font-size:11px;color:var(--pair-text-muted);font-weight:600}
+.banner{padding:8px 18px;font-size:12px;border-bottom:1px solid var(--pair-border)}.banner.warn{background:color-mix(in srgb,var(--pair-warning) 12%,transparent)}.banner.err{background:color-mix(in srgb,var(--pair-danger) 12%,transparent)}.banner.info{background:color-mix(in srgb,var(--pair-blue) 12%,transparent)}
+.empty{margin:auto;text-align:center;max-width:380px;color:var(--pair-text-muted)}.empty h2{color:var(--pair-text-main);font-size:16px}
+.muted{color:var(--pair-text-muted)}
+.pal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;padding-top:12vh;z-index:9}
+.pal.on{display:flex}.palb{width:560px;background:var(--pair-bg);border:1px solid var(--pair-border);border-radius:14px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.palb input{width:100%;padding:14px;border:0;border-bottom:1px solid var(--pair-border);background:transparent;color:var(--pair-text-main);font:inherit;font-size:14px;outline:0}
+.pi{display:flex;justify-content:space-between;padding:9px 14px;cursor:pointer}.pi:hover,.pi.on{background:var(--surface-2)}
+.tag{font-size:10px;color:var(--pair-text-muted);text-transform:uppercase;letter-spacing:.05em}
+.vid{font-family:var(--font-mono);font-size:11px;color:var(--pair-text-muted)}
+
+.crumb{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--pair-text-muted);padding:8px 18px;border-bottom:1px solid var(--pair-border);flex-wrap:wrap}
+.crumb a{color:var(--pair-text-muted)}.crumb a:hover{color:var(--pair-teal)}.crumb b{color:var(--pair-text-main)}
+.tree{font-size:12px}.tree details{margin-left:10px}.tree summary{list-style:none;cursor:pointer;display:flex;gap:6px;align-items:center;padding:4px 6px;border-radius:8px}
+.tree summary::-webkit-details-marker{display:none}.tree summary:hover,.tree .on{background:var(--surface-2)}.tree summary::before{content:"▸";color:var(--pair-text-muted);width:8px}
+.tree details[open]>summary::before{content:"▾"}.tree .leaf{display:flex;gap:6px;align-items:center;padding:3px 6px 3px 24px;border-radius:8px;cursor:pointer}.tree .leaf:hover{background:var(--surface-2)}
+.tree .meta{margin-left:auto;color:var(--pair-text-muted);font-size:11px}
+.prog{height:6px;border-radius:9px;background:var(--surface-2);overflow:hidden;display:flex;min-width:60px}.prog i{display:block;height:100%}
+.p-ok{background:var(--pair-teal)}.p-run{background:var(--pair-blue)}.p-wait{background:var(--pair-warning)}.p-fail{background:var(--pair-danger)}.p-cur{background:repeating-linear-gradient(45deg,var(--pair-blue) 0 3px,transparent 3px 6px)}
+.wt{display:grid;gap:2px;font-size:12px}.wn{display:grid;grid-template-columns:1fr 70px 70px 120px;gap:8px;align-items:center;padding:5px 8px;border-radius:8px;cursor:pointer}.wn:hover{background:var(--surface-2)}
+.wn .nm{display:flex;gap:6px;align-items:center}.wn .k{font-family:var(--font-mono);font-size:10px;color:var(--pair-text-muted);border:1px solid var(--pair-border);border-radius:5px;padding:0 5px}
+.ind1{padding-left:22px!important}.ind2{padding-left:40px!important}.ind3{padding-left:58px!important}.ind4{padding-left:76px!important}
+.grpbox{border:1px dashed var(--pair-border);border-radius:10px;margin:2px 0;padding:2px 0}
+.gantt{display:grid;gap:4px;font-size:11px}.gr{display:grid;grid-template-columns:150px 1fr;gap:8px;align-items:center}.gl{position:relative;height:12px;background:var(--surface-2);border-radius:6px}.gl i{position:absolute;top:0;height:12px;border-radius:6px}
+.now{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--pair-warning)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--pair-border);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;color:var(--pair-text-muted)}.chip.on{border-color:var(--pair-teal);color:var(--pair-text-main)}
+.gcards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.gcard{border:1px solid var(--pair-border);border-radius:12px;padding:12px;background:var(--surface)}.gcard.sel{border-color:var(--pair-teal)}
+.gcard h4{margin:0 0 6px;display:flex;gap:8px;align-items:center;font-size:13px}.mini{display:grid;grid-template-columns:1fr 90px 46px;gap:8px;align-items:center;font-size:12px;padding:3px 0}
+.rounds{width:100%}.rounds td,.rounds th{padding:6px 8px}.rounds tr.cur td{background:color-mix(in srgb,var(--pair-warning) 10%,transparent)}
+.tabsx{display:flex;gap:4px;border-bottom:1px solid var(--pair-border);padding:0 18px}.tabsx span{padding:8px 10px;font-size:12px;color:var(--pair-text-muted);border-bottom:2px solid transparent;cursor:pointer}.tabsx span.on{color:var(--pair-text-main);border-color:var(--pair-blue)}
+</style></head><body>
+<div class="app" id="app">
+<header class="top">
+ <svg viewBox="0 0 80 24" height="22" aria-label="pair"><rect x="2" y="4" width="6" height="16" rx="3" fill="#0062FF"/><rect x="12" y="4" width="6" height="16" rx="3" fill="#00D1FF"/><text x="24" y="18" font-family="'Plus Jakarta Sans',system-ui,sans-serif" font-size="14" font-weight="600" fill="currentColor">pair</text></svg>
+ <strong>Fleet</strong>
+ <select class="repo" aria-label="Repository"><option>foomakers/pair</option><option>foomakers/demo-shop</option></select>
+ <div class="search" onclick="pal(true)" role="button" tabindex="0">⌕ Cerca run, card, runner, azioni… <span class="kbd" style="margin-left:auto">⌘K</span></div>
+ <div class="k"><span class="vid" id="vid"></span><button class="btn" onclick="toggleDet()" title="Pannello dettagli (⌘.)">▤ Dettagli</button><button class="btn" onclick="document.documentElement.classList.toggle('dark')">◐</button><span class="badge b-off">mockup · dati finti</span></div>
+</header>
+<aside class="side" aria-label="Run">
+ <div class="tabs"><span class="tab on">Miei</span><span class="tab">Tutti</span><span class="tab">⚲ Filtri</span></div>
+ <div class="list" id="list"></div>
+ <div class="foot">
+  <div class="nav" data-v="s1-overview" onclick="go('s1-overview')">▦ Panoramica flotta</div>
+  <div class="nav" data-v="s5-runner" onclick="go('s5-runner')">⌁ Runner <span class="muted" style="margin-left:auto">3/4</span></div>
+  <div class="nav" data-v="s8-comandi" onclick="go('s8-comandi')">⇄ Comandi <span class="badge b-wait" style="margin-left:auto">1</span></div>
+  <div class="nav" data-v="s9-flotta-gruppi" onclick="go('s9-flotta-gruppi')">⌗ Flotta per gruppo</div>
+  <div class="nav" data-v="s10-workflow" onclick="go('s10-workflow')">⑂ Albero workflow</div>
+ </div>
+</aside>
+<main class="main" id="main"></main>
+<aside class="det" id="det" aria-label="Dettagli"></aside>
+</div>
+<div class="pal" id="pal" onclick="if(event.target===this)pal(false)"><div class="palb"><input id="palq" placeholder="Digita un comando o un run…" oninput="palR()"><div id="pall"></div></div></div>
+<script>
+const RUNS=[
+ {id:'742',t:'#742 Export CSV',wf:'implement',rn:'vps-eu-1',g:'att',st:'needs-decision',d:'d-wait',sub:'review r2 · domanda',v:'s3-sblocco-chat'},
+ {id:'760',t:'#760 Login SSO',wf:'implement',rn:'vps-eu-1',g:'att',st:'approvazione',d:'d-wait',sub:'approval · PR #812',v:'s4-approvazione'},
+ {id:'751',t:'#751 Retry webhook',wf:'implement',rn:'laptop-gc',g:'att',st:'loop esausto',d:'d-wait',sub:'fix 3/3',v:'s3-sblocco-chat'},
+ {id:'733',t:'#733 Dark mode',wf:'implement',rn:'vps-eu-2',g:'run',st:'running',d:'d-run',sub:'implement · 2 paralleli · 6m',v:'s2-run'},
+ {id:'718',t:'#718 Docs Fleet',wf:'refine',rn:'laptop-ab',g:'run',st:'offline',d:'d-off',sub:'ultimo noto 2 h fa',v:'s7-errori'},
+ {id:'729',t:'#729 Rate limit',wf:'fix-tdd',rn:'laptop-mr',g:'fail',st:'failed',d:'d-fail',sub:'gate · da riconciliare',v:'s2-run'},
+ {id:'700',t:'#700 Cleanup',wf:'implement',rn:'vps-eu-2',g:'ok',st:'done',d:'d-ok',sub:'merge · 1 h fa',v:'s2-run'}];
+const G={att:'Aspettano te',run:'In corso',fail:'Falliti',ok:'Conclusi'};
+let cur='742';
+function list(empty){if(/^s(9|1[01])-/.test(view)){tree();return}const L=document.getElementById('list');if(empty){L.innerHTML='<div class="grp">Nessun run</div><p class="muted" style="padding:6px">Registra un runner per vedere i run di questo repository.</p>';return}
+ L.innerHTML=Object.keys(G).map(g=>{const r=RUNS.filter(x=>x.g===g);return '<div class="grp '+(g==='att'?'att':'')+'"><span>'+G[g]+'</span><span>'+r.length+'</span></div>'+r.map(x=>'<div class="item '+(x.id===cur&&!/^s[158]/.test(view)?'on':'')+'" tabindex="0" onclick="cur=\''+x.id+'\';go(\''+x.v+'\')"><span class="dot '+x.d+'"></span><div><div class="t">'+x.t+'</div><div class="s">'+x.sub+' · '+x.rn+'</div></div><span class="s">'+x.wf+'</span></div>').join('')}).join('')}
+const pills=(cur)=>'<div class="pills">'+(cur==='run'?[['✓','prepare'],['●','implement ×2',1],['○','review'],['○','fix'],['○','approval'],['○','merge']]:[['✓','prepare'],['✓','implement'],['✓','review r1'],['✓','fix r1'],['⏸','review r2',1],['○','approval'],['○','merge']]).map(p=>'<span class="pill '+(p[2]?'cur':'')+'">'+p[0]+' '+p[1]+'</span>').join('')+'</div>';
+const blk=(c,h,r,b)=>'<div class="blk '+c+'"><div class="bh">'+h+'<span class="right">'+r+'</span></div>'+(b?'<div class="bb">'+b+'</div>':'')+'</div>';
+const composer=(m,ph)=>'<div class="composer"><div class="cbox"><span class="mode">'+m+'</span><input placeholder="'+ph+'"><span class="kbd">⏎</span></div><div class="hint">Testo = chat (contenuto, mai comando) · <code>/</code> per azioni: <code>/resume</code> <code>/more-rounds 2</code> <code>/retry --note</code> <code>/cancel</code> · ⌘K palette</div></div>';
+const det=(x)=>'<div class="sec"><h3>Run</h3><div class="kv"><span>Card</span><span>'+x.t+'</span><span>Workflow</span><span class="mono">'+x.wf+'@3f9e2a1</span><span>Istanza</span><span class="mono">inst_9a1</span><span>Runner</span><span>'+x.rn+' '+(x.rn==='laptop-ab'?'<span class="badge b-off">offline</span>':'<span class="badge b-ok">online</span>')+'</span><span>Osservato</span><span>12 s fa · da runner</span><span>Engine</span><span>claude · opus · high</span></div></div>'+
+ '<div class="sec"><h3>Telemetria token</h3><div class="bars">'+[['prepare',8,'41k'],['implement',72,'612k'],['review r1',20,'170k'],['fix r1',14,'~118k',1],['review r2',18,'152k']].map(b=>'<div class="bar"><span>'+b[0]+'</span><div class="track"><div class="fill '+(b[3]?'est':'')+'" style="width:'+b[1]+'%"></div></div><span class="mono">'+b[2]+'</span></div>').join('')+'</div><p class="muted" style="font-size:11px">pieno misurato · tratteggio stimato · ? sconosciuto mai sommato</p><div class="kv"><span>Durata</span><span>41 min (attesa persona 9)</span><span>Costo</span><span>~3,10 € stimato</span></div></div>'+
+ '<div class="sec"><h3>Diagnostica</h3><div class="kv"><span>Tentativi</span><span>1 · exit 0</span><span>Watchdog</span><span>1800 s</span><span>Auto-resume</span><span>0/2</span></div></div>'+
+ '<div class="sec"><h3>Evidenze (on-demand)</h3><div style="display:grid;gap:6px"><a href="#s2-run">output.log review r2 · redatto</a><a href="#s2-run">transcript sessione · richiedi (TTL 1 h)</a><a href="#s4-approvazione">PR #806 · head 9c0ffee</a></div></div>'+
+ '<div class="sec"><h3>Permessi tuoi</h3><div class="row"><span class="badge b-ok">view</span><span class="badge b-ok">transcript</span><span class="badge b-ok">control</span><span class="badge b-off">launch</span><span class="badge b-ok">approve</span></div></div>';
+const run=()=>RUNS.find(r=>r.id===cur)||RUNS[0];
+const V={
+'s1-overview':()=>({m:'<div class="mh"><h1>Panoramica flotta</h1><span class="muted">foomakers/pair</span><span style="margin-left:auto" class="row"><button class="btn primary" onclick="pal(true)">▶ Avvia workflow</button></span></div><div class="stream"><div class="grid4"><div class="kpi"><b>3/4</b><span>runner online · 1 offline</span></div><div class="kpi"><b>5</b><span>run attivi</span></div><div class="kpi"><b style="color:var(--pair-warning)">3</b><span>aspettano una persona</span></div><div class="kpi"><b>2,4 M</b><span>token oggi · 31% stimati</span></div></div><div class="blk"><div class="bh">Aspettano te<span class="right">più vecchi in alto</span></div><table><tbody>'+RUNS.filter(r=>r.g==='att').map(r=>'<tr><td><span class="dot '+r.d+'" style="display:inline-block"></span> '+r.t+'</td><td class="muted">'+r.sub+'</td><td>'+r.rn+'</td><td><button class="btn" onclick="cur=\''+r.id+'\';go(\''+r.v+'\')">Apri</button></td></tr>').join('')+'</tbody></table></div><div class="blk"><div class="bh">Per runner<span class="right">slot in uso</span></div><table><tbody><tr><td>vps-eu-1</td><td><span class="badge b-ok">online</span></td><td>2/3</td><td class="muted">#742, #760</td></tr><tr><td>vps-eu-2</td><td><span class="badge b-ok">online</span></td><td>2/2</td><td class="muted">#733, #700</td></tr><tr><td>laptop-gc</td><td><span class="badge b-wait">stale 70 s</span></td><td>1/1</td><td class="muted">#751</td></tr><tr><td>laptop-ab</td><td><span class="badge b-off">offline 2 h</span></td><td>–</td><td class="muted">#718 (ultimo noto)</td></tr></tbody></table></div></div>',d:'<div class="sec"><h3>Token per giorno</h3><div class="bars">'+[['lun',40],['mar',62],['mer',55],['gio',80],['oggi',48]].map(b=>'<div class="bar"><span>'+b[0]+'</span><div class="track"><div class="fill" style="width:'+b[1]+'%"></div></div><span></span></div>').join('')+'</div></div><div class="sec"><h3>Attesa media persona</h3><b style="font-size:20px">14 min</b></div>'}),
+'s2-run':()=>{const x=RUNS.find(r=>r.id==='733');cur='733';return{m:'<div class="mh"><h1>'+x.t+'</h1><span class="badge b-run">running</span><span class="vid">implement-733 · inst_4c2 · vps-eu-2</span><span style="margin-left:auto" class="row"><button class="btn">⏸ Pausa</button><button class="btn danger">Cancella</button></span></div>'+pills('run')+'<div class="stream">'+
+ blk('ok','✓ prepare','claude · 1m 10s · 41k','<pre>card letta · worktree feat/733-dark-mode · piano 4 task</pre>')+
+ blk('ok','✓ implement › task 1-2','opus · 9m · 312k','<pre>T-1 token dark aggiunti · T-2 toggle · gate lint ✓ type ✓</pre>')+
+ blk('run','● implement › task 3 (parallelo)','opus · 6m · in corso','<pre>scrivo test ThemeToggle…  ▍</pre>')+
+ blk('run','● implement › task 4 (parallelo)','codex · 4m · in corso','<pre>aggiorno docs…  ▍</pre>')+
+ blk('','○ review','in attesa','')+'</div>'+composer('chat','Scrivi all\'agente (nota per il supervisor)…'),d:det(x)}},
+'s3-sblocco-chat':()=>{const x=run().id==='751'?RUNS[2]:RUNS[0];cur=x.id;return{m:'<div class="mh"><h1>'+x.t+'</h1><span class="badge b-wait">parked · needs-decision</span><span class="vid">implement-742 · inst_9a1 · vps-eu-1</span></div>'+pills('wait')+'<div class="stream">'+
+ blk('ok','✓ review r1','opus · 3 finding','<pre>F1 encoding non gestito · F2 test mancante · F3 naming</pre>')+
+ blk('ok','✓ fix r1','sonnet · ~118k stimati','<pre>F2, F3 risolti · F1 rimandato: serve decisione</pre>')+
+ blk('wait','⏸ review r2 → needs-decision','regola escalation: park','<div><b>Domanda del supervisor:</b> Quale encoding per l\'export CSV?</div><div style="display:grid;gap:6px;margin:10px 0"><div class="opt sel">◉ UTF-8 con BOM <span class="badge b-ok">raccomandato</span><span class="muted">apre bene in Excel</span></div><div class="opt">○ UTF-8 senza BOM</div><div class="opt">○ UTF-16 LE</div></div><div class="row"><button class="btn primary">Rispondi e riprendi</button><button class="btn">Riprendi senza risposta</button><button class="btn">+2 round</button><button class="btn">Retry con nota</button><button class="btn danger">Cancella run</button></div><div class="hint">Comando con commandId, precondizione step=review attempt=2 state=needs-decision, scade in 1 h. Mai skip di gate/review/approval.</div>')+
+ blk('chat','💬 supervisor · 15:01','','La card non specifica l\'encoding. Ho parcheggiato e chiesto.')+
+ blk('chat','💬 dverdi · 15:03','','I clienti usano Excel su Windows.')+
+ blk('chat','💬 supervisor · 15:03','','Allora UTF-8 con BOM. Serve la risposta esplicita sopra per riprendere.')+'</div>'+composer('chat','Rispondi nel thread, o / per un\'azione…'),d:det(x)}},
+'s4-approvazione':()=>{const x=RUNS[1];cur='760';return{m:'<div class="mh"><h1>'+x.t+'</h1><span class="badge b-wait">approval in attesa</span><span class="vid">implement-760 · vps-eu-1</span></div>'+pills('wait')+'<div class="stream">'+
+ blk('ok','✓ gate','lint · type · unit · e2e','<pre>tutti verdi su head a1b2c3d</pre>')+
+ blk('ok','✓ review r2','0 finding bloccanti','')+
+ blk('wait','⏸ approval · PR #812','rischio red · autorità: GitHub','<div class="kv" style="grid-template-columns:120px 1fr"><span class="muted">PR</span><span>#812 Login SSO</span><span class="muted">Head</span><span class="mono">a1b2c3d</span><span class="muted">Richiesta da</span><span>workflow implement</span></div><div class="row" style="margin-top:10px"><button class="btn primary">Approva come @dverdi su GitHub</button><button class="btn danger">Rifiuta…</button><button class="btn">Apri su GitHub ↗</button></div><div class="hint">Fleet scrive una review nativa col tuo token OAuth sulla head mostrata; lo step la legge come oggi (fromReview + decide). Se la head cambia, il comando è rifiutato.</div>')+'</div>'+composer('nota','Nota per la review (opzionale)…'),d:det(x)}},
+'s5-runner':()=>({m:'<div class="mh"><h1>Runner</h1><span class="muted">foomakers/pair</span><span style="margin-left:auto"><button class="btn primary">+ Registra runner</button></span></div><div class="stream"><table><thead><tr><th>Runner</th><th>Presenza</th><th>pair-cli · protocollo</th><th>Engine</th><th>Slot</th><th></th></tr></thead><tbody><tr><td>vps-eu-1</td><td><span class="badge b-ok">online</span></td><td class="mono">0.9.2 · v1</td><td>claude, codex</td><td>2/3</td><td><button class="btn">Drain</button></td></tr><tr><td>vps-eu-2</td><td><span class="badge b-ok">online</span></td><td class="mono">0.9.2 · v1</td><td>claude</td><td>2/2</td><td><button class="btn">Drain</button></td></tr><tr><td>laptop-gc</td><td><span class="badge b-wait">stale 70 s</span></td><td class="mono">0.9.1 · v1</td><td>claude</td><td>1/1</td><td><button class="btn">Drain</button></td></tr><tr><td>laptop-ab</td><td><span class="badge b-off">offline 2 h</span></td><td class="mono">0.8.7 · v1</td><td>opencode</td><td>–</td><td><button class="btn danger">Revoca</button></td></tr></tbody></table>'+
+ blk('run','+ Nuovo runner · codice monouso, scade in 10 min','','<pre>$ pair-cli fleet connect --hub https://fleet.example.dev --code K7Q-4PZ-91M</pre><div class="hint">Solo connessione in uscita. Il runner dichiara progetti, engine e slot.</div>')+'</div>',d:'<div class="sec"><h3>vps-eu-1</h3><div class="kv"><span>Ultimo heartbeat</span><span>4 s fa</span><span>Progetti</span><span>foomakers/pair</span><span>Outbox</span><span>0 eventi</span><span>Credenziale</span><span>ruotata 12 gg fa</span></div></div>'}),
+'s6-vuoto':()=>({m:'<div class="stream"><div class="empty"><svg viewBox="0 0 32 32" width="56"><rect x="6" y="8" width="8" height="16" rx="4" fill="#0062FF"/><rect x="18" y="8" width="8" height="16" rx="4" fill="#00D1FF"/></svg><h2>Nessun runner in foomakers/demo-shop</h2><p>Registra un runner per vedere i suoi run. Serve solo una connessione in uscita.</p><div class="row" style="justify-content:center"><button class="btn primary" onclick="go(\'s5-runner\')">Registra runner</button><button class="btn" onclick="pal(true)">⌘K</button></div></div></div>',d:'<div class="sec"><h3>Nessuna attesa</h3><p class="muted">Nessun run aspetta una persona.</p></div>',empty:1}),
+'s7-errori':()=>{const x=RUNS[4];cur='718';return{m:'<div class="banner warn">⚠ <b>laptop-ab offline da 2 h.</b> Mostro l\'ultimo snapshot (14:02, provenienza laptop-ab). I comandi restano in coda fino a scadenza; nessun takeover automatico.</div><div class="banner err">✕ <b>Evidenza non disponibile:</b> il runner non ha risposto a evidence.fetch entro 30 s. <a href="#s7-errori">Riprova</a></div><div class="banner info">ⓘ laptop-mr usa pair-cli 0.7 (senza protocollo v1): aggiornare per vederlo in Fleet.</div><div class="mh"><h1>'+x.t+'</h1><span class="badge b-off">running · ultimo noto</span><span class="vid">refine-718 · laptop-ab</span></div><div class="stream">'+
+ blk('ok','✓ grill','14:01','')+blk('run','● refinement','ultimo evento 14:02 · poi nulla','<pre>(nessun evento dopo la disconnessione)</pre>')+'</div>'+composer('chat','Il runner è offline: i messaggi partono al rientro…'),d:det(x)}},
+'hub-down':0,
+'s8-comandi':()=>({m:'<div class="mh"><h1>Comandi</h1><span class="muted">ricevuto ≠ effetto · stesso commandId = stesso esito</span></div><div class="stream"><table><thead><tr><th>Comando</th><th>Target</th><th>Attore</th><th>Stato</th><th>Dettaglio</th></tr></thead><tbody>'+
+ [['question.answer','#742 review r2','dverdi','b-run','in coda','scade 16:03'],['run.more-rounds +2','#751 fix','mrossi','b-run','accettato','effetto in verifica'],['run.resume','#733','dverdi','b-ok','completato','implement ripartito'],['step.retry','#729 gate','abianchi','b-fail','rifiutato','attempt 3 atteso, osservato 4'],['run.cancel','#718','dverdi','b-off','scaduto','runner offline oltre scadenza'],['run.resume','#729 push','abianchi','b-wait','da riconciliare','risposta persa: leggo branch/PR']].map(c=>'<tr><td class="mono">'+c[0]+'</td><td>'+c[1]+'</td><td>'+c[2]+'</td><td><span class="badge '+c[3]+'">'+c[4]+'</span></td><td class="muted">'+c[5]+'</td></tr>').join('')+'</tbody></table></div>',d:'<div class="sec"><h3>Ciclo di vita</h3><pre class="mono muted" style="white-space:pre-wrap">in coda → consegnato\nconsegnato → rifiutato\nconsegnato → accettato\naccettato → completato\naccettato → da riconciliare\nin coda → scaduto</pre></div>'})};
+
+function prog(segs){return '<div class="prog">'+segs.map(s=>'<i class="'+s[0]+'" style="width:'+s[1]+'%"></i>').join('')+'</div>'}
+function crumb(items){return '<div class="crumb">'+items.map((it,i)=>i===items.length-1?'<b>'+it[0]+'</b>':'<a href="#'+it[1]+'">'+it[0]+'</a> ›').join(' ')+'</div>'}
+function tree(){document.getElementById('list').innerHTML='<div class="grp"><span>Fleet · albero</span><span>Raggruppa: macchina</span></div><div class="tree">'+
+ '<details open><summary><span class="dot d-ok"></span>vps-eu-1<span class="meta">2 run</span></summary>'+
+  '<details open><summary class="'+(view==='s10-workflow'?'on':'')+'" onclick="go(\'s10-workflow\')"><span class="dot d-wait"></span>batch-700 · epic #700<span class="meta">58%</span></summary>'+
+   '<div class="leaf"><span class="dot d-ok"></span>select<span class="meta">ok</span></div>'+
+   '<details open><summary><span class="dot d-wait"></span>deliver · fan-out 3 card<span class="meta">1/3</span></summary>'+
+    '<div class="leaf"><span class="dot d-ok"></span>#741<span class="meta">done</span></div>'+
+    '<details open><summary><span class="dot d-wait"></span>#742 Export CSV<span class="meta">5/8</span></summary>'+
+     '<div class="leaf"><span class="dot d-ok"></span>prepare</div><div class="leaf"><span class="dot d-ok"></span>quality/ (include)</div><div class="leaf"><span class="dot d-ok"></span>implement-api ∥ implement-ui</div>'+
+     '<div class="leaf '+(view==='s11-step'?'on':'')+'" onclick="go(\'s11-step\')"><span class="dot d-wait"></span>review-fix ⟳ r2/3<span class="meta">needs-decision</span></div>'+
+     '<div class="leaf"><span class="dot d-off"></span>approval</div><div class="leaf"><span class="dot d-off"></span>merge</div></details>'+
+    '<div class="leaf"><span class="dot d-run"></span>#743<span class="meta">implement</span></div></details>'+
+   '<div class="leaf"><span class="dot d-off"></span>release-notes</div></details>'+
+  '<details><summary><span class="dot d-wait"></span>#760 Login SSO</summary></details></details>'+
+ '<details open><summary><span class="dot d-ok"></span>vps-eu-2<span class="meta">2 run</span></summary><div class="leaf" onclick="go(\'s2-run\')"><span class="dot d-run"></span>#733 Dark mode<span class="meta">40%</span></div><div class="leaf"><span class="dot d-ok"></span>#700 Cleanup<span class="meta">100%</span></div></details>'+
+ '<details><summary><span class="dot d-wait"></span>laptop-gc<span class="meta">1 run</span></summary></details>'+
+ '<details><summary><span class="dot d-off"></span>laptop-ab<span class="meta">offline</span></summary></details>'+
+ '<details><summary><span class="dot d-fail"></span>laptop-mr<span class="meta">1 run</span></summary></details></div>'}
+const wn=(ind,st,name,kind,dur,tok,extra,click)=>'<div class="wn '+ind+'"'+(click?' onclick="go(\''+click+'\')"':'')+'><span class="nm"><span class="dot '+st+'"></span>'+name+(kind?' <span class="k">'+kind+'</span>':'')+(extra||'')+'</span><span class="muted">'+dur+'</span><span class="mono">'+tok+'</span><span>'+(click?'<span class="muted">dettagli ›</span>':'')+'</span></div>';
+V['s9-flotta-gruppi']=()=>({m:crumb([['Fleet','s9-flotta-gruppi'],['tutta la flotta']])+'<div class="mh"><h1>Flotta per gruppo</h1><span class="muted">Raggruppa per</span><div class="chips"><span class="chip on">Macchina</span><span class="chip">Repo</span><span class="chip">Workflow</span><span class="chip">Stato</span></div><span style="margin-left:auto" class="chips"><span class="chip on">☑ selezione: 2 gruppi</span></span></div>'+
+ '<div class="stream"><div class="grid4"><div class="kpi"><b>5 run</b><span>nella selezione · 9 in flotta</span></div><div class="kpi"><b>61%</b><span>progress aggregato (unità step)</span>'+prog([['p-ok',61],['p-cur',8]])+'</div><div class="kpi"><b style="color:var(--pair-warning)">2</b><span>aspettano una persona</span></div><div class="kpi"><b>1,4 M</b><span>token selezione · 27% stimati</span></div></div>'+
+ '<div class="gcards">'+
+ [['vps-eu-1','d-ok',1,[['batch-700 · epic #700','p-wait',58,'s10-workflow'],['#760 Login SSO','p-wait',86]],'4 run · 1 attesa · 820k'],
+  ['vps-eu-2','d-ok',1,[['#733 Dark mode','p-run',40,'s2-run'],['#700 Cleanup','p-ok',100]],'2 run · 0 attese · 590k'],
+  ['laptop-gc','d-wait',0,[['#751 Retry webhook','p-wait',70]],'1 run · 1 attesa · 210k · stale'],
+  ['laptop-mr','d-fail',0,[['#729 Rate limit','p-fail',45]],'1 run · fallito · 95k']].map(g=>'<div class="gcard '+(g[2]?'sel':'')+'"><h4><input type="checkbox" '+(g[2]?'checked':'')+'><span class="dot '+g[1]+'"></span>'+g[0]+'<span class="muted" style="margin-left:auto;font-weight:400">'+g[4]+'</span></h4>'+g[3].map(r=>'<div class="mini"'+(r[3]?' style="cursor:pointer" onclick="go(\''+r[3]+'\')"':'')+'><span>'+r[0]+'</span>'+prog([[r[1],r[2]]])+'<span class="mono">'+r[2]+'%</span></div>').join('')+'</div>').join('')+'</div>'+
+ '<p class="hint">Progress aggregato = somma unità concluse / somma unità dei run selezionati (§ progress in analisi.md). Un run in loop non avanza finché il loop non si chiude.</p></div>',
+ d:'<div class="sec"><h3>Selezione</h3><div class="kv"><span>Gruppi</span><span>vps-eu-1, vps-eu-2</span><span>Run</span><span>5 (2 parked)</span><span>Unità</span><span>19/31 concluse</span><span>Token</span><span>1,4 M</span><span>Costo</span><span>~11,20 € stimato</span><span>Attesa umana</span><span>media 14 min</span></div></div><div class="sec"><h3>Azioni di gruppo</h3><div class="row"><button class="btn">Drain selezione</button><button class="btn">Esporta telemetria</button></div><p class="hint">Nessun comando di massa su approvazioni.</p></div>'});
+V['s10-workflow']=()=>({m:crumb([['Fleet','s9-flotta-gruppi'],['vps-eu-1','s9-flotta-gruppi'],['batch-700 · epic #700']])+'<div class="mh"><h1>batch-700 · epic #700</h1><span class="badge b-wait">parked · 1 card</span><span class="vid">workflow batch@7a1e · inst_b07 · vps-eu-1</span><span style="margin-left:auto;width:220px">'+prog([['p-ok',58],['p-cur',9]])+'<div class="hint">58% · 11/19 unità · loop #742 in corso</div></span></div>'+
+ '<div class="tabsx"><span class="on">Albero</span><span>Timeline</span><span>Telemetria</span></div><div class="stream"><div class="blk"><div class="bh">Albero step<span class="right">durata · token</span></div><div class="bb wt">'+
+ wn('','d-ok','select','gate','12s','–')+
+ '<div class="grpbox">'+wn('','d-wait','deliver','fan-out · each: cards','58m','1,1M','<span class="muted"> · 1/3 card concluse</span>')+
+  wn('ind1','d-ok','#741 Import','child run','31m','402k')+
+  wn('ind1','d-wait','#742 Export CSV','child run','41m','493k','<span class="muted"> · 5/8</span>')+
+   wn('ind2','d-ok','prepare','','1m10s','41k','','s11-step')+
+   '<div class="grpbox">'+wn('ind2','d-ok','quality/','include','2m','–')+wn('ind3','d-ok','quality/lint','gate','40s','–')+wn('ind3','d-ok','quality/typecheck','gate','1m20s','–')+'</div>'+
+   wn('ind2','d-ok','implement-api','∥ needs: prepare','18m','312k','','s11-step')+wn('ind2','d-ok','implement-ui','∥ needs: prepare','14m','300k','','s11-step')+
+   '<div class="grpbox">'+wn('ind2','d-wait','review-fix','loop · round 2/3','20m','440k','<span class="muted"> · r1 ✕3 finding → r2 needs-decision</span>','s11-step')+wn('ind3','d-ok','r1 · review','','6m','170k','<span class="badge b-fail">failed · 3</span>','s11-step')+wn('ind3','d-ok','r1 · fix','','9m','~118k','<span class="badge b-ok">ok · 2 risolti</span>','s11-step')+wn('ind3','d-wait','r2 · review','','5m','152k','<span class="badge b-wait">needs-decision</span>','s3-sblocco-chat')+wn('ind3','d-off','r2 · fix','','–','–')+'</div>'+
+   wn('ind2','d-off','approval','approval','–','–')+wn('ind2','d-off','merge','merge','–','–')+
+  wn('ind1','d-run','#743 Retry policy','child run','12m','188k','<span class="muted"> · 2/8</span>')+'</div>'+
+ wn('','d-off','release-notes','generic','–','–')+'</div></div>'+
+ '<div class="blk"><div class="bh">Evoluzione nel tempo<span class="right">14:00 → ora (15:05)</span></div><div class="bb gantt">'+
+ [['select',0,1,'p-ok'],['#741',1,48,'p-ok'],['#742 prepare',1,3,'p-ok'],['#742 implement-api',4,28,'p-ok'],['#742 implement-ui',4,22,'p-ok'],['#742 review-fix r1',33,24,'p-ok'],['#742 review-fix r2',57,9,'p-wait'],['#743',48,30,'p-run']].map(g=>'<div class="gr"><span>'+g[0]+'</span><div class="gl"><i class="'+g[3]+'" style="left:'+g[1]+'%;width:'+g[2]+'%"></i><span class="now" style="left:78%"></span></div></div>').join('')+'</div></div></div>'+composer('chat','Nota per il run batch-700…'),
+ d:'<div class="sec"><h3>Progress</h3><div class="kv"><span>Unità</span><span>11/19 concluse</span><span>In corso</span><span>2 (loop #742, #743)</span><span>Parked</span><span>1 (#742 r2)</span><span>Fan-out</span><span>1/3 card</span></div><p class="hint">Il loop è 1 unità: i round non entrano nel denominatore.</p></div>'+det(RUNS[0])});
+V['s11-step']=()=>({m:crumb([['Fleet','s9-flotta-gruppi'],['vps-eu-1','s9-flotta-gruppi'],['batch-700','s10-workflow'],['#742','s10-workflow'],['review-fix · loop']])+'<div class="mh"><h1>review-fix</h1><span class="k mono">loop</span><span class="badge b-wait">round 2/3 · needs-decision</span><span class="vid">until: review.blockingOpen == 0 · on-max: escalate</span></div>'+
+ '<div class="stream"><div class="blk"><div class="bh">Round<span class="right">findings: aperti / nuovi / risolti</span></div><table class="rounds"><thead><tr><th>Round</th><th>review</th><th>fix</th><th>Findings</th><th>Durata</th><th>Token</th></tr></thead><tbody>'+
+ '<tr><td>1/3</td><td><span class="badge b-fail">failed</span></td><td><span class="badge b-ok">ok</span></td><td class="mono">3 / 3 / 2</td><td>15m</td><td class="mono">288k</td></tr>'+
+ '<tr class="cur"><td>2/3</td><td><span class="badge b-wait">needs-decision</span></td><td class="muted">non avviato</td><td class="mono">1 / 0 / 0</td><td>5m</td><td class="mono">152k</td></tr>'+
+ '<tr><td class="muted">3/3</td><td class="muted">–</td><td class="muted">–</td><td class="muted">–</td><td></td><td></td></tr></tbody></table></div>'+
+ '<div class="blk ok"><div class="bh">✓ r1 · fix · esito ok<span class="right">sonnet · 9m 02s · ~118k stimati · 1 tentativo</span></div><div class="bb"><div class="tabsx" style="padding:0;margin-bottom:8px"><span class="on">Handoff</span><span>Output</span><span>Log processo</span><span>Esito JSON</span></div><pre>## Handoff → review r2\n- F2 test aggiunto (csv-export.test.ts)\n- F3 rinominato exportRows → toCsvRows\n- F1 encoding: NON risolto, serve decisione di prodotto</pre><div class="row" style="margin-top:8px"><span class="muted">PR</span><a href="#s4-approvazione">#806</a><span class="mono muted">commit 9c0ffee</span><span class="muted">· file da runner: steps/review-fix/fix/round-1/</span></div></div></div>'+
+ '<div class="blk fail"><div class="bh">✕ r1 · review · failed<span class="right">opus · 6m · 170k</span></div><div class="bb"><pre>F1 [blocking] encoding CSV non gestito\nF2 test mancante per righe vuote\nF3 naming</pre></div></div></div>',
+ d:'<div class="sec"><h3>Step</h3><div class="kv"><span>Tipo</span><span>loop · max 3</span><span>Round</span><span>2 (0 grant extra)</span><span>Esecuzioni</span><span>review 2 · fix 1</span><span>Auto-resume</span><span>0/2</span></div></div><div class="sec"><h3>Azioni</h3><div class="row"><button class="btn" onclick="go(\'s3-sblocco-chat\')">Rispondi alla domanda</button><button class="btn">+1 round</button></div></div>'});
+
+let view='s3-sblocco-chat';
+function go(v){location.hash=v}
+function render(){view=(location.hash||'#s1-overview').slice(1);if(!V[view])view='s1-overview';const r=V[view]();document.getElementById('main').innerHTML=r.m;document.getElementById('det').innerHTML=r.d;list(r.empty);
+ document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('on',n.dataset.v===view));document.getElementById('vid').textContent='#'+view}
+function toggleDet(){document.getElementById('app').classList.toggle('nodet')}
+const P=[['Vai a','Panoramica flotta','s1-overview'],['Vai a','Run #733 (blocchi step)','s2-run'],['Sblocca','#742 rispondi alla domanda','s3-sblocco-chat'],['Approva','#760 PR #812','s4-approvazione'],['Runner','Registra / drain / revoca','s5-runner'],['Vai a','Repo senza runner (vuoto)','s6-vuoto'],['Vai a','Runner offline (errori)','s7-errori'],['Vai a','Coda comandi','s8-comandi'],['Azione','/more-rounds 2 su #751','s3-sblocco-chat'],['Azione','Avvia workflow implement su card…','s1-overview'],['Vai a','Flotta per gruppo (macchina/repo/workflow/stato)','s9-flotta-gruppi'],['Vai a','Albero workflow batch-700','s10-workflow'],['Vai a','Step review-fix (round)','s11-step']];
+function palR(){const q=(document.getElementById('palq').value||'').toLowerCase();document.getElementById('pall').innerHTML=P.filter(p=>(p[0]+p[1]).toLowerCase().includes(q)).map((p,i)=>'<div class="pi '+(i?'':'on')+'" onclick="pal(false);go(\''+p[2]+'\')"><span>'+p[1]+'</span><span class="tag">'+p[0]+'</span></div>').join('')}
+function pal(on){document.getElementById('pal').classList.toggle('on',on);if(on){document.getElementById('palq').value='';palR();setTimeout(()=>document.getElementById('palq').focus())}}
+addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();pal(true)}if((e.metaKey||e.ctrlKey)&&e.key==='.'){e.preventDefault();toggleDet()}if(e.key==='Escape')pal(false)});
+addEventListener('hashchange',render);render();
+if(new URLSearchParams(location.search).has('palette'))pal(true);
+</script></body></html>
