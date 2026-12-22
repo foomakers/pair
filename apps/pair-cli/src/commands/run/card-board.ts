@@ -19,7 +19,9 @@ interface PmHost {
  */
 export function ghBoard(fs: FileSystemService, scriptsDir: string, main: string, ghBin?: string) {
   const bind = async () => {
-    const { bindHosts } = await import(pathToFileURL(join(scriptsDir, 'host', 'index.mjs')).href)
+    // webpackIgnore: ncc would replace a computed import() with one that always rejects (#871)
+    const url = pathToFileURL(join(scriptsDir, 'host', 'index.mjs')).href
+    const { bindHosts } = await import(/* webpackIgnore: true */ url)
     const wow = join(main, '.pair/adoption/tech/way-of-working.md')
     const wayOfWorking = fs.existsSync(wow) ? fs.readFileSync(wow) : undefined
     return (
