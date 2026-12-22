@@ -248,6 +248,15 @@ describe('a step with gates (#729 AC-7)', () => {
   })
 })
 
+describe('agent handoff markdown (#874)', () => {
+  it('neutralizes backticks, so the next step accepts the handoff', () => {
+    const block = { status: 'ok', summary: 'refined', handoff: 'Keep the `--` separator.' }
+    const message = `\`\`\`json\n${JSON.stringify(block)}\n\`\`\``
+
+    expect(readResult(message, kindByName.implement).handoff).toBe("Keep the '--' separator.")
+  })
+})
+
 describe('readResult (AC-4)', () => {
   const implemented = {
     status: 'ok',
@@ -310,7 +319,10 @@ describe('readResult (AC-4)', () => {
       handoff: '## Example\n\n```text\nkeep the original field\n```',
     }
     const message = `Draft:\n${fenced(implemented)}\nFinal:\n${fenced(result)}\nDone.`
-    expect(readResult(message, kindByName.implement)).toEqual(result)
+    expect(readResult(message, kindByName.implement)).toEqual({
+      ...result,
+      handoff: "## Example\n\n'''text\nkeep the original field\n'''",
+    })
   })
 
   it.each([

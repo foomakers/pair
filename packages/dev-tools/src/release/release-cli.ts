@@ -2,10 +2,12 @@
  * `pnpm release <pre|rc|final> [--version X.Y.Z] [--dry-run]` — prints the plan,
  * then dispatches version.yml. `--json` prints the plan only (CI guard / cleanup);
  * `--cleanup-for X.Y.Z[-ch.N]` prints the tags that publishing it obsoletes.
+ * `--no-fetch` plans from HEAD; `--help` prints usage. Unknown arguments are rejected.
  */
 import { execFileSync } from 'child_process'
 import { fileSystemService as fs } from '@pair/content-ops'
 import { join } from 'path'
+import { parseArgs } from 'util'
 import { REPO_ROOT } from '../quality-gates/repo-root'
 import {
   type Bump,
@@ -16,6 +18,9 @@ import {
 } from './release-state'
 
 const CHANNELS: Channel[] = ['pre', 'rc', 'final']
+const USAGE =
+  'Usage: release <pre|rc|final> [--version X.Y.Z] [--dry-run] [--json] [--no-fetch] [--help]\n' +
+  '       release --cleanup-for X.Y.Z[-ch.N]'
 const sh = (cmd: string, args: string[]) => execFileSync(cmd, args, { encoding: 'utf8' }).trim()
 
 /** Local v* tags that exist on origin: deleted-on-origin tags are ignored, local-only ones left alone. */
@@ -62,9 +67,25 @@ function dispatch(channel: string, version: string | undefined): void {
   console.log('Dispatched version.yml')
 }
 
-function channelOf(args: string[], version: string | undefined): Channel | undefined {
-  const c = args.find(a => !a.startsWith('-') && a !== version)
-  return CHANNELS.includes(c as Channel) ? (c as Channel) : undefined
+/** Strict parse: throws on unknown option, missing/empty value or extra argument. */
+function parse(argv: string[]) {
+  const { values, positionals } = parseArgs({
+    args: argv.filter(a => a !== '--'), // pnpm forwards it
+    options: {
+      version: { type: 'string' },
+      'cleanup-for': { type: 'string' },
+      'dry-run': { type: 'boolean' },
+      json: { type: 'boolean' },
+      'no-fetch': { type: 'boolean' },
+      help: { type: 'boolean' },
+    },
+    allowPositionals: true,
+  })
+  const empty = Object.entries(values).find(([, v]) => v === '')
+  if (empty) throw new Error(`Empty value for --${empty[0]}`)
+  const extra = positionals[values['cleanup-for'] ? 0 : 1]
+  if (extra) throw new Error(`Unexpected argument: ${extra}`)
+  return { values, channel: CHANNELS.find(c => c === positionals[0]) }
 }
 
 /** origin/main after a tag+main fetch; `local` (CI, already on main) uses HEAD. */
@@ -79,37 +100,51 @@ function printCleanup(version: string): number {
   return 0
 }
 
+/** Prints the plan; dispatches unless `run` is absent (dry run). */
+function announce(
+  plan: Extract<ReturnType<typeof planRelease>, { ok: true }>,
+  channel: Channel,
+  run: { version: string | undefined } | undefined,
+): void {
+  console.log(`Release ${plan.tag} (${channel}, base ${plan.base})`)
+  console.log(`Cleanup after publish: ${plan.predecessors.join(', ') || 'none'}`)
+  if (run) dispatch(channel, run.version)
+}
+
 export function main(argv = process.argv.slice(2)): number {
-  const args = argv.filter(a => a !== '--')
-  const flag = (n: string) => args.includes(n)
-  const val = (n: string) => (flag(n) ? args[args.indexOf(n) + 1] : undefined)
-  const cleanup = val('--cleanup-for')
-  if (cleanup) return printCleanup(cleanup)
-  const channel = channelOf(args, val('--version'))
-  if (!channel) {
-    console.error('Usage: release <pre|rc|final> [--version X.Y.Z] [--dry-run] [--json]')
+  let parsed: ReturnType<typeof parse>
+  try {
+    parsed = parse(argv)
+  } catch (e) {
+    console.error(`${(e as Error).message}\n${USAGE}`)
     return 1
   }
-  const head = readHead(flag('--no-fetch')) // fetch first: tags read below must be current
+  const { values, channel } = parsed
+  if (values.help) {
+    console.log(USAGE)
+    return 0
+  }
+  if (values['cleanup-for']) return printCleanup(values['cleanup-for'])
+  if (!channel) {
+    console.error(USAGE)
+    return 1
+  }
+  const head = readHead(!!values['no-fetch']) // fetch first: tags read below must be current
   const plan = planRelease({
     channel,
     tags: readTags(),
     tagParents: readTagParents(),
     bumps: readBumps(),
     head,
-    override: val('--version'),
+    override: values.version,
   })
-  const json = flag('--json')
+  const json = values.json
   if (json) console.log(JSON.stringify(plan))
   if (!plan.ok) {
     console.error(`Refused: ${plan.error}`)
     return 1
   }
-  if (!json) {
-    console.log(`Release ${plan.tag} (${channel}, base ${plan.base})`)
-    console.log(`Cleanup after publish: ${plan.predecessors.join(', ') || 'none'}`)
-    if (!flag('--dry-run')) dispatch(channel, val('--version'))
-  }
+  if (!json) announce(plan, channel, values['dry-run'] ? undefined : { version: values.version })
   return 0
 }
 
