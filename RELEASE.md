@@ -52,6 +52,8 @@ Before releasing, add a `## vX.Y` section for the release's major and minor vers
 
 The last `release.yml` job runs only after a successful publish and deletes (GitHub Release, assets, tag, package version): the previous same-channel pre/rc; on `final` or a base change, every pre/rc of that base. A failed publish deletes nothing. Users on a deleted prerelease lose its KB download (accepted for unstable channels).
 
+A red `cleanup` run means the publish itself succeeded but leftovers may remain: the job stops at the first error and names the predecessor. Re-run the failed job (not a new dispatch) to retry them.
+
 ### Installing a prerelease
 
 `pre`/`rc` packages on GitHub Packages are private to the `foomakers` org by design (release testing, short window): you need org membership and a token with `read:packages`. Then:
