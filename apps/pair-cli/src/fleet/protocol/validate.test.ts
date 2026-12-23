@@ -60,11 +60,21 @@ describe('validateEvent (#878 T-2, AC1/AC2/AC5)', () => {
     expect(validateEvent(event)).toMatchObject({ status: 'accepted', event })
   })
 
+  it.each(['2016-12-31T23:59:60Z', '2017-01-01T05:29:60.125+05:30'])(
+    'accepts an actual UTC leap second as %s',
+    time => {
+      const event = { ...hello, time }
+      expect(validateEvent(event)).toMatchObject({ status: 'accepted', event })
+    },
+  )
+
   it.each([
     'December 22, 2026 15:04:05 GMT',
     '2026-02-29T15:04:05Z',
     '2026-12-22T15:04:05',
     '2026-12-22T15:04:05+24:00',
+    '2025-02-28T23:59:60Z', // #878 regression: no UTC insertion on this date.
+    '2016-12-31T22:59:60Z',
   ])('identifies time for invalid RFC 3339 timestamp %s', time => {
     expect(validateEvent({ ...hello, time })).toMatchObject({
       status: 'invalid',
