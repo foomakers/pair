@@ -1,10 +1,11 @@
 import { execFileSync } from 'child_process'
-import { existsSync, readFileSync } from 'fs'
+import { lstatSync, readFileSync, realpathSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
 import { REPO_ROOT } from '../repo-root'
+import { assertPlatformCoverage, onlyPreservesNodeTypes } from '../smoke-ci-platform'
 
 type Step = { name?: unknown; run?: unknown; if?: unknown; ['continue-on-error']?: unknown }
 type Job = {
@@ -40,34 +41,45 @@ const smokeReadme = (): string =>
   readFileSync(join(REPO_ROOT, 'scripts/smoke-tests/README.md'), 'utf-8')
 
 const changedPathsAgainstBase = (base: string): string[] =>
-  execFileSync('git', ['diff', '--name-only', base], {
+  execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', base], {
     cwd: REPO_ROOT,
     encoding: 'utf-8',
   })
-    .split(/\n+/)
+    .split('\0')
     .filter(Boolean)
     .sort()
 
-const preservedNodeTypes = '+/// <reference types="node" preserve="true" />'
-
-const onlyPreservesNodeTypes = (diff: string): boolean => {
-  const hunk = diff.indexOf('\n@@ ')
-  if (hunk === -1 || /^(?:old|new) (?:file )?mode /m.test(diff)) return false
-  const changes = diff
-    .slice(hunk)
-    .split('\n')
-    .filter(line => /^[+-]/.test(line))
-  return (
-    changes.includes(preservedNodeTypes) &&
-    changes.every(line => line === '+' || line === preservedNodeTypes)
+const fileDiffAgainstBase = (base: string, path: string): string =>
+  execFileSync(
+    'git',
+    ['--literal-pathspecs', 'diff', '--no-renames', '--unified=0', base, '--', path],
+    {
+      cwd: REPO_ROOT,
+      encoding: 'utf-8',
+    },
   )
+
+function sourceAtBase(base: string, path: string): string | undefined {
+  const options = { cwd: REPO_ROOT, encoding: 'utf-8' as const }
+  const entry = execFileSync('git', ['--literal-pathspecs', 'ls-tree', base, '--', path], options)
+  if (!/^100\d+ blob /.test(entry)) return undefined
+  return execFileSync('git', ['show', `${base}:${path}`], options)
 }
 
-const fileDiffAgainstBase = (base: string, path: string): string =>
-  execFileSync('git', ['diff', '--unified=0', base, '--', path], {
-    cwd: REPO_ROOT,
-    encoding: 'utf-8',
-  })
+const fleetValidator = 'apps/pair-cli/src/fleet/protocol/validate.ts'
+const resolvePathSource =
+  "import { resolve } from 'node:path'\nexport const resolvePath = (path: string) => resolve(path)"
+
+function assertPlatformCoverageForFiles(files: Record<string, string>): void {
+  assertPlatformCoverage(
+    Object.keys(files),
+    path => {
+      const additions = files[path].split('\n').map(line => `+${line}`)
+      return `--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${additions.length} @@\n${additions.join('\n')}\n`
+    },
+    path => files[path],
+  )
+}
 
 describe('smoke CI platform coverage (#135)', () => {
   it('AC1/AC2 converts the smoke job to a linux+macOS matrix without weakening the job', () => {
@@ -119,32 +131,65 @@ describe('smoke CI platform coverage (#135)', () => {
   })
 
   it('AC6 requires a platform-injected unit test when product path handling changes', () => {
+    const root = realpathSync(REPO_ROOT)
     const base = execFileSync('git', ['merge-base', 'origin/main', 'HEAD'], {
       cwd: REPO_ROOT,
       encoding: 'utf-8',
     }).trim()
-    const changed = changedPathsAgainstBase(base)
-    const productionPathFixes = changed.filter(
-      path =>
-        (path.startsWith('packages/content-ops/src/') || path.startsWith('apps/pair-cli/src/')) &&
-        !path.endsWith('.test.ts') &&
-        !path.includes('/test-utils/') &&
-        !onlyPreservesNodeTypes(fileDiffAgainstBase(base, path)),
+    assertPlatformCoverage(
+      changedPathsAgainstBase(base),
+      path => fileDiffAgainstBase(base, path),
+      path => {
+        const file = join(root, path)
+        if (!lstatSync(file, { throwIfNoEntry: false })?.isFile() || realpathSync(file) !== file)
+          return undefined
+        return readFileSync(file, 'utf-8')
+      },
+      path => sourceAtBase(base, path),
     )
-    if (productionPathFixes.length === 0) return
+  })
 
-    const tests = changed
-      .filter(path => path.endsWith('.test.ts') && existsSync(join(REPO_ROOT, path)))
-      .map(path => readFileSync(join(REPO_ROOT, path), 'utf-8'))
-      .join('\n')
-    expect(
-      tests,
-      `product path fixes need platform-injected tests: ${productionPathFixes.join(', ')}`,
-    ).toMatch(/platform.*(?:darwin|linux)|(?:darwin|linux).*platform/)
+  it('#878 Gate regression AC: permits platform-independent Fleet protocol changes', () => {
+    const source = `import type { FleetEnvelope } from './types'
+export const validSequence = (event: FleetEnvelope) => Number.isSafeInteger(event.pairseq)`
+    expect(() => assertPlatformCoverageForFiles({ [fleetValidator]: source })).not.toThrow()
+  })
+
+  it.each([
+    ['Fleet path resolution', fleetValidator, resolvePathSource],
+    [
+      'Fleet filesystem access',
+      fleetValidator,
+      "import { realpath } from 'node:fs/promises'\nexport const resolvePath = (path: string) => realpath(path)",
+    ],
+    [
+      'Fleet platform-specific path formatting',
+      fleetValidator,
+      "export const separator = process.platform === 'win32' ? '\\\\' : '/'",
+    ],
+    [
+      'content-ops path changes',
+      'packages/content-ops/src/file-system/path-containment.ts',
+      resolvePathSource,
+    ],
+  ])('#878 Gate regression AC: requires platform-injected tests for %s', (_case, path, source) => {
+    expect(() => assertPlatformCoverageForFiles({ [path]: source })).toThrow(
+      `product path fixes need platform-injected tests: ${path}`,
+    )
+  })
+
+  it('#878 Gate regression AC: excludes the guard itself from platform-injected coverage', () => {
+    expect(() =>
+      assertPlatformCoverageForFiles({
+        [fleetValidator]: resolvePathSource,
+        'packages/dev-tools/src/quality-gates/contracts/smoke-ci-platform.test.ts':
+          'const coveragePattern = /platform.*(?:darwin|linux)/',
+      }),
+    ).toThrow(`product path fixes need platform-injected tests: ${fleetValidator}`)
   })
 
   it('#757 AC-2: declaration-only Node references leave platform smoke coverage unchanged', () => {
-    const diff = `--- a/path.ts\n+++ b/path.ts\n@@ -0,0 +1,2 @@\n${preservedNodeTypes}\n+\n`
+    const diff = `--- a/path.ts\n+++ b/path.ts\n@@ -0,0 +1,2 @@\n+/// <reference types="node" preserve="true" />\n+\n`
     expect(onlyPreservesNodeTypes(diff)).toBe(true)
     expect(onlyPreservesNodeTypes(diff + '+const path = resolve(input)\n')).toBe(false)
   })
