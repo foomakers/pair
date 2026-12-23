@@ -1,4 +1,5 @@
 export { FLEET_EXAMPLES } from './examples'
+export { negotiate, type FleetProtocolNegotiation } from './negotiate'
 export { FLEET_ENVELOPE_SCHEMA, FLEET_EVENT_SCHEMAS, type FleetSchema } from './schemas'
 export {
   FLEET_EVENT_TYPES,

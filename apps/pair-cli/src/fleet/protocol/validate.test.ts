@@ -142,3 +142,66 @@ describe('validateBatch (#878 T-2, batch rules)', () => {
     expect(result).not.toHaveProperty('events')
   })
 })
+
+const unknownV1 = {
+  ...heartbeat,
+  id: 'unknown-v1',
+  type: 'pair.fleet.v1.runner.metrics',
+  data: ['arbitrary payload'],
+}
+const futureV2 = {
+  ...heartbeat,
+  id: 'future-v2',
+  type: 'pair.fleet.v2.runner.heartbeat',
+  pairseq: 5,
+  data: null,
+}
+
+describe('validateEvent (#878 T-3, AC4)', () => {
+  it.each([unknownV1, futureV2])('discards $type and returns only its metadata', event => {
+    expect(validateEvent(event)).toEqual({
+      status: 'discarded',
+      type: event.type,
+      pairrunner: event.pairrunner,
+      pairseq: event.pairseq,
+    })
+  })
+
+  it('rejects an unknown type with malformed envelope metadata', () => {
+    expect(validateEvent({ ...unknownV1, pairseq: '2' })).toMatchObject({
+      status: 'invalid',
+      field: 'pairseq',
+      type: unknownV1.type,
+    })
+  })
+})
+
+describe('validateBatch (#878 T-3, AC4)', () => {
+  it('counts discarded events by type and carries their sequences in batch order', () => {
+    const repeatedV1 = { ...unknownV1, id: 'unknown-v1-again', pairseq: 7 }
+    const batch = [hello, unknownV1, snapshot, futureV2, repeatedV1]
+
+    expect(validateBatch(JSON.stringify(batch))).toEqual({
+      status: 'accepted',
+      events: [hello, snapshot],
+      discardedByType: { [unknownV1.type]: 2, [futureV2.type]: 1 },
+      discardedSeqs: [2, 5, 7],
+    })
+  })
+
+  it.each([
+    { earlier: 'accepted', first: heartbeat, second: unknownV1 },
+    { earlier: 'discarded', first: unknownV1, second: heartbeat },
+  ])('rejects a repeated sequence when the earlier event is $earlier', ({ first, second }) => {
+    const result = validateBatch(JSON.stringify([hello, first, second]))
+    expect(result).toMatchObject({
+      status: 'invalid',
+      field: 'pairseq',
+      type: second.type,
+      index: 2,
+    })
+    expect(result).not.toHaveProperty('events')
+    expect(result).not.toHaveProperty('discardedByType')
+    expect(result).not.toHaveProperty('discardedSeqs')
+  })
+})

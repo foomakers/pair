@@ -12,14 +12,23 @@ export interface InvalidFleetInput {
   readonly index?: number
 }
 
+interface EventMetadata {
+  readonly type: string
+  readonly pairrunner: string
+  readonly pairseq: number
+}
+
 export type FleetEventValidation =
   | { readonly status: 'accepted'; readonly event: FleetEvent }
+  | ({ readonly status: 'discarded' } & EventMetadata)
   | InvalidFleetInput
 
 export type FleetBatchValidation =
   | {
       readonly status: 'accepted'
       readonly events: readonly FleetEvent[]
+      readonly discardedByType: Readonly<Record<string, number>>
+      readonly discardedSeqs: readonly number[]
     }
   | InvalidFleetInput
 
@@ -202,14 +211,18 @@ export function validateEvent(value: unknown): FleetEventValidation {
   const problem = schemaProblem(schema ?? FLEET_ENVELOPE_SCHEMA, value, '')
   if (problem !== undefined) return invalid(problem.field, problem.reason, type)
 
-  const { source, pairrunner } = value as FleetEnvelope
+  const envelope = value as FleetEnvelope & EventMetadata
+  const { source, pairrunner, pairseq } = envelope
   if (source !== `pair-runner/${pairrunner}`)
     return invalid('source', 'must equal pair-runner/<pairrunner>', type)
-  if (schema === undefined) return invalid('type', 'is not a supported Fleet event type', type)
+  if (schema === undefined) return { status: 'discarded', type: envelope.type, pairrunner, pairseq }
   return { status: 'accepted', event: value as FleetEvent }
 }
 
-function sequenceProblem(event: FleetEvent, previous?: FleetEvent): InvalidFleetInput | undefined {
+function sequenceProblem(
+  event: EventMetadata,
+  previous?: EventMetadata,
+): InvalidFleetInput | undefined {
   if (previous === undefined) return undefined
   if (event.pairrunner !== previous.pairrunner) {
     return invalid('pairrunner', 'must identify the same runner throughout the batch', event.type)
@@ -218,6 +231,28 @@ function sequenceProblem(event: FleetEvent, previous?: FleetEvent): InvalidFleet
     return invalid('pairseq', 'must increase throughout the batch', event.type)
   }
   return undefined
+}
+
+function validateEvents(values: readonly unknown[]): FleetBatchValidation {
+  const events: FleetEvent[] = []
+  const discardedByType: Record<string, number> = {}
+  const discardedSeqs: number[] = []
+  let previous: EventMetadata | undefined
+  for (const [index, value] of values.entries()) {
+    const result = validateEvent(value)
+    if (result.status === 'invalid') return { ...result, index }
+    const metadata = result.status === 'accepted' ? result.event : result
+    const problem = sequenceProblem(metadata, previous)
+    if (problem !== undefined) return { ...problem, index }
+    previous = metadata
+    if (result.status === 'accepted') {
+      events.push(result.event)
+    } else {
+      discardedByType[result.type] = (discardedByType[result.type] ?? 0) + 1
+      discardedSeqs.push(result.pairseq)
+    }
+  }
+  return { status: 'accepted', events, discardedByType, discardedSeqs }
 }
 
 export function validateBatch(body: string): FleetBatchValidation {
@@ -234,14 +269,5 @@ export function validateBatch(body: string): FleetBatchValidation {
   if (values.length > MAX_BATCH_EVENTS) {
     return invalid('batch', `must contain at most ${MAX_BATCH_EVENTS} events`)
   }
-
-  const events: FleetEvent[] = []
-  for (const [index, value] of values.entries()) {
-    const result = validateEvent(value)
-    if (result.status === 'invalid') return { ...result, index }
-    const problem = sequenceProblem(result.event, events.at(-1))
-    if (problem !== undefined) return { ...problem, index }
-    events.push(result.event)
-  }
-  return { status: 'accepted', events }
+  return validateEvents(values)
 }
