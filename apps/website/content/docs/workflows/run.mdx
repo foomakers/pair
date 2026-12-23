@@ -33,9 +33,11 @@ pair-cli run delivery --card 123 --json
 
 Check the `progress` field on `stage` and `card-end` events. It reports `done`, `total`, and `loops`. Each loop entry carries its step ID, current round, and maximum rounds. A loop uses one unit, and a fan-out uses one per selected card. A missing child state contributes zero completed units. An event with unavailable run data omits `progress`.
 
+A fan-out child records its creator’s run-directory ID in `state.json` as `parentRun`. A parent can reuse and count a child that matches the selected card, fan-out step, and frozen workflow, including legacy children without `parentRun`.
+
 ### Fleet progress (planned)
 
-Fleet will use the same calculation. New fan-out children carry their parent’s run-directory ID in `state.json` as `parentRun`. For legacy children the parent can still count them by card and `fanoutChild`.
+Fleet will use the same calculation.
 
 A Fleet group’s progress is the sum of completed units divided by the sum of total units for runs with known progress. Unknown runs are reported separately. A group with zero total units has no percentage.
 

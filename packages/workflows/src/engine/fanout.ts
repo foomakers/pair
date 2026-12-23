@@ -89,6 +89,10 @@ const childRun = (parent: RunDirectory, name: string): RunDirectory => ({
   ...(parent.plan !== undefined && { plan: parent.plan }),
 })
 
+/** A child can be reused by any parent with the same snapshot and fan-out step. */
+export const matchesFanoutChild = (parent: RunStateFile, child: RunStateFile, step: string) =>
+  child.fanoutChild === step && child.workflow.hash === parent.workflow.hash
+
 /** Open a durable child run for one card and one fan-out step. */
 export async function openFanoutRun(
   parent: RunDirectory,
@@ -103,11 +107,7 @@ export async function openFanoutRun(
   const text = parent.files.readFileSync(join(parent.dir, FROZEN_WORKFLOW))
   if (parent.files.existsSync(join(child.dir, STATE_FILE))) {
     const saved = requireState(child)
-    if (
-      saved.card !== card ||
-      saved.fanoutChild !== step.id ||
-      saved.workflow.hash !== state.workflow.hash
-    )
+    if (saved.card !== card || !matchesFanoutChild(state, saved, step.id))
       throw new Error(`fanout-run-conflict: ${child.dir}`)
     await start(child, { text, file: FROZEN_WORKFLOW }, { card })
     return child

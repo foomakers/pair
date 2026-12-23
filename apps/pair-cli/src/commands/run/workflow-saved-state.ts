@@ -92,16 +92,15 @@ function progressState(fs: FileSystemService, dir: string): RunStateFile | undef
 function childProgressState(
   fs: FileSystemService,
   dir: string,
-  parent: { run: string; workflow: RunStateFile['workflow'] },
+  workflow: RunStateFile['workflow'],
 ): RunStateFile | undefined {
-  const { name, hash } = parent.workflow
+  const { name, hash } = workflow
   const card = basename(dir).slice(name.length + 1)
   try {
     const state = progressState(fs, dir)
     if (
       state?.card !== card ||
       typeof state.fanoutChild !== 'string' ||
-      (state.parentRun !== undefined && state.parentRun !== parent.run) ||
       state.workflow.name !== name ||
       state.workflow.hash !== hash
     )
@@ -118,7 +117,7 @@ function childProgressStates(
   workflow: RunStateFile['workflow'],
 ) {
   const root = dirname(dir)
-  const parent = { run: basename(dir), workflow }
+  const parent = basename(dir)
   const children: RunStateFile[] = []
   let entries: ReturnType<FileSystemService['readdirSync']>
   try {
@@ -130,10 +129,10 @@ function childProgressStates(
     if (
       !entry.isDirectory() ||
       !entry.name.startsWith(`${workflow.name}-`) ||
-      entry.name === parent.run
+      entry.name === parent
     )
       continue
-    const state = childProgressState(fs, join(root, entry.name), parent)
+    const state = childProgressState(fs, join(root, entry.name), workflow)
     if (state !== undefined) children.push(state)
   }
   return children

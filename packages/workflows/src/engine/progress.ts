@@ -1,4 +1,5 @@
 import type { Step, Workflow } from '../grammar'
+import { matchesFanoutChild } from './fanout'
 import { fanoutOf, inFanoutGroup } from './launch'
 import { stepSettled } from './settle'
 import type { RunStateFile, StepState } from './types'
@@ -22,6 +23,7 @@ function unitDone(step: Step, status: StepState | undefined): boolean {
 }
 
 function fanoutProgress(
+  parent: RunStateFile,
   id: string,
   cards: readonly string[],
   group: readonly Step[],
@@ -31,8 +33,8 @@ function fanoutProgress(
   const total = incomplete.size
   for (const child of children) {
     if (
-      child.fanoutChild === id &&
       incomplete.has(child.card) &&
+      matchesFanoutChild(parent, child, id) &&
       group.every(step => unitDone(step, child.steps[step.id]?.state))
     )
       incomplete.delete(child.card)
@@ -40,7 +42,7 @@ function fanoutProgress(
   return { done: total - incomplete.size, total }
 }
 
-/** Count units using the frozen workflow and child snapshots belonging to this run. */
+/** Count units using the frozen workflow and matching fan-out child snapshots. */
 export function progress(
   workflow: Workflow,
   state: RunStateFile,
@@ -61,7 +63,7 @@ export function progress(
     if (each !== undefined) {
       const group = steps.filter(member => inFanoutGroup(step, member))
       group.forEach(member => counted.add(member.id))
-      const cards = fanoutProgress(step.id, each.cards, group, children)
+      const cards = fanoutProgress(state, step.id, each.cards, group, children)
       done += cards.done
       total += cards.total
       continue
