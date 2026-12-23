@@ -2,7 +2,7 @@ import type { Step, Workflow } from '../grammar'
 import { matchesFanoutChild } from './fanout'
 import { fanoutOf, inFanoutGroup } from './launch'
 import { stepSettled } from './settle'
-import type { RunStateFile, StepState } from './types'
+import type { LoopRecord, RunStateFile, StepState } from './types'
 
 interface LoopProgress {
   readonly step: string
@@ -17,15 +17,23 @@ export interface RunProgress {
 }
 
 function unitDone(step: Step, status: StepState | undefined): boolean {
-  if (status === 'ok') return true
-  if (step.kind === 'loop') return status === 'exhausted' && stepSettled(step, status)
-  return status === 'skipped'
+  if (status === 'ok' || status === 'skipped') return true
+  return step.kind === 'loop' && status === 'exhausted' && stepSettled(step, status)
+}
+
+function loopProgress(
+  step: Step,
+  status: StepState | undefined,
+  loop: LoopRecord | undefined,
+): LoopProgress | undefined {
+  if (step.kind === 'loop' && status !== 'skipped' && loop !== undefined)
+    return { step: step.id, round: loop.round, max: loop.max }
+  return undefined
 }
 
 function fanoutProgress(
   parent: RunStateFile,
-  id: string,
-  cards: readonly string[],
+  { id, cards }: { id: string; cards: readonly string[] },
   group: readonly Step[],
   children: readonly RunStateFile[],
 ) {
@@ -63,17 +71,16 @@ export function progress(
     if (each !== undefined) {
       const group = steps.filter(member => inFanoutGroup(step, member))
       group.forEach(member => counted.add(member.id))
-      const cards = fanoutProgress(state, step.id, each.cards, group, children)
+      const cards = fanoutProgress(state, { id: step.id, cards: each.cards }, group, children)
       done += cards.done
       total += cards.total
       continue
     }
     total++
-    if (unitDone(step, state.steps[step.id]?.state)) done++
-    if (step.kind === 'loop') {
-      const loop = state.loops?.[step.id]
-      if (loop !== undefined) loops.push({ step: step.id, round: loop.round, max: loop.max })
-    }
+    const status = state.steps[step.id]?.state
+    if (unitDone(step, status)) done++
+    const loop = loopProgress(step, status, state.loops?.[step.id])
+    if (loop !== undefined) loops.push(loop)
   }
 
   return { done, total, loops }

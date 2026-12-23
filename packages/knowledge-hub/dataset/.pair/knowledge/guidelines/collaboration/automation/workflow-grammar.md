@@ -728,7 +728,7 @@ Loop children write the same artifacts under `steps/<loop-id>/<step-id>/round-<n
 The workflows package calculates progress from the frozen, expanded `workflow.yaml` and saved `state.json`. The calculation accepts saved child states for fan-out and performs no file access.
 
 - Expanded leaves count once, including parallel steps. Include entries add no units. Ordinary leaves count as complete in `ok` or `skipped`. Failed and parked leaves contribute zero completed units.
-- A loop counts as one unit. It completes when its exit condition passes or it exhausts with `continue`. The saved loop record supplies the round and maximum. Granting `--more-rounds` to a parked loop preserves progress. An escalation `return` can reopen completed work and reduce the count.
+- A loop counts as one unit. It completes when its exit condition passes, it exhausts with `continue`, or its include skips it. A skipped loop has no round entry. The saved loop record supplies the round and maximum for other loops. Granting `--more-rounds` to a parked loop preserves progress. An escalation `return` can reopen completed work and reduce the count.
 - A fan-out counts one unit per selected card, including before the children are created. A child contributes one completed unit when its group completes. A missing or unreadable child contributes zero completed units. An empty selection adds zero units. Child progress covers its group. The children’s out-of-group skips and the parent’s group placeholders add no units.
 - Fan-out children record their creator’s run-directory ID in `parentRun`. A parent can reuse and count a child that matches the selected card, `fanoutChild`, and frozen workflow, including legacy children without `parentRun`.
 

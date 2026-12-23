@@ -31,7 +31,7 @@ The workflow's selector still applies. Without `--card`, `--root` or `--filter`,
 pair-cli run delivery --card 123 --json
 ```
 
-Check the `progress` field on `stage` and `card-end` events. It reports `done`, `total`, and `loops`. Each loop entry carries its step ID, current round, and maximum rounds. A loop uses one unit, and a fan-out uses one per selected card. A missing child state contributes zero completed units. An event with unavailable run data omits `progress`.
+Check the `progress` field on `stage` and `card-end` events. It reports `done`, `total`, and `loops`. Each loop entry carries its step ID, current round, and maximum rounds. A loop uses one unit. A loop skipped by its include counts as complete and has no round entry. A fan-out uses one unit per selected card. A missing child state contributes zero completed units. An event with unavailable run data omits `progress`.
 
 A fan-out child records its creator’s run-directory ID in `state.json` as `parentRun`. A parent can reuse and count a child that matches the selected card, fan-out step, and frozen workflow, including legacy children without `parentRun`.
 
