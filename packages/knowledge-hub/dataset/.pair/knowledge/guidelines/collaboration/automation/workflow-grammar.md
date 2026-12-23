@@ -722,3 +722,16 @@ Loop children write the same artifacts under `steps/<loop-id>/<step-id>/round-<n
 | A stopped step resumes | The run starts at the stopped step and preserves earlier completed and continued outcomes. Use `--more-rounds` for a parked exhausted loop. |
 | The workflow file changed meanwhile | The run uses the frozen copy and reports the change. |
 | The run is complete                 | Nothing runs. `--restart` archives the directory and starts over. |
+
+### Run progress
+
+The workflows package calculates progress from the frozen, expanded `workflow.yaml` and saved `state.json`. The calculation accepts saved child states for fan-out and performs no file access.
+
+- Expanded leaves count once, including parallel steps. Include entries add no units. Ordinary leaves count as complete in `ok` or `skipped`. Failed and parked leaves contribute zero completed units.
+- A loop counts as one unit. It completes when its exit condition passes or it exhausts with `continue`. The saved loop record supplies the round and maximum. Granting `--more-rounds` to a parked loop preserves progress. An escalation `return` can reopen completed work and reduce the count.
+- A fan-out counts one unit per selected card, including before the children are created. A child contributes one completed unit when its group completes. A missing or unreadable child contributes zero completed units. An empty selection adds zero units. Child progress covers its group. The children’s out-of-group skips and the parent’s group placeholders add no units.
+- New fan-out children store the parent’s run-directory ID in `parentRun`. Legacy children can lack the back-link. The parent can still recognize them by card and `fanoutChild`.
+
+`pair-cli run --json` includes `progress` with `done`, `total`, and `loops` on stage and card-end events when saved progress can be read. Each loop has a `step`, `round`, and `max`. An event without readable run data omits `progress`. A readable empty workflow reports zero of zero units.
+
+For planned Fleet summaries, add the completed and total units of the known runs and divide those sums. Report unknown runs separately. A total of zero has no percentage. The Fleet runner and UI consume this contract in separate work.

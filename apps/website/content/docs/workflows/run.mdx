@@ -25,6 +25,20 @@ The installed command is `pair-cli`. Validation checks the definition and resolv
 
 The workflow's selector still applies. Without `--card`, `--root` or `--filter`, the CLI previews a selection and needs terminal confirmation to start. Workflow agent steps run with the engine's unattended permissions. Pair still applies the workflow's gates and approvals. Full flags and error behavior are in the [CLI reference](/docs/reference/cli/commands#run).
 
+## Read progress from JSON events
+
+```bash
+pair-cli run delivery --card 123 --json
+```
+
+Check the `progress` field on `stage` and `card-end` events. It reports `done`, `total`, and `loops`. Each loop entry carries its step ID, current round, and maximum rounds. A loop uses one unit, and a fan-out uses one per selected card. A missing child state contributes zero completed units. An event with unavailable run data omits `progress`.
+
+### Fleet progress (planned)
+
+Fleet will use the same calculation. New fan-out children carry their parent’s run-directory ID in `state.json` as `parentRun`. For legacy children the parent can still count them by card and `fanoutChild`.
+
+A Fleet group’s progress is the sum of completed units divided by the sum of total units for runs with known progress. Unknown runs are reported separately. A group with zero total units has no percentage.
+
 ## Inside a coding agent
 
 ```text
