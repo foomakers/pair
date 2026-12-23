@@ -278,19 +278,23 @@ const contractOf = (step: Step): Pick<StepLaunch, 'contract'> =>
         },
       }
 
+export function inFanoutGroup(root: Step, member: Step): boolean {
+  const group = root['each-group']
+  return group === undefined ? member.id === root.id : member.id.startsWith(`${group}/`)
+}
+
 export function fanoutOf(
   state: RunStateFile,
   workflow: Workflow,
   step: Step,
 ): Pick<StepLaunch, 'each'> {
   if (step.each !== 'cards' || state.fanoutChild === step.id) return {}
-  const group = step['each-group']
   return {
     each: {
       cards: (inputsBefore(step, workflow.steps, state)['cards'] as string[] | undefined) ?? [],
-      ...(group && {
+      ...(step['each-group'] && {
         steps: workflow.steps
-          .filter(candidate => candidate.id.startsWith(`${group}/`))
+          .filter(candidate => inFanoutGroup(step, candidate))
           .map(candidate => candidate.id),
       }),
     },

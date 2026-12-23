@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { type StepResult } from '../kinds'
 import { start } from './start'
 import { frozenWorkflow, requireState, writeAtomic, writeState } from './store'
@@ -124,6 +124,12 @@ export async function openFanoutRun(
         : { state: group.has(candidate.id) ? 'pending' : 'skipped' },
     ]),
   ) as RunStateFile['steps']
-  await writeState(child, { ...state, card, fanoutChild: step.id, steps })
+  await writeState(child, {
+    ...state,
+    card,
+    fanoutChild: step.id,
+    parentRun: basename(parent.dir),
+    steps,
+  })
   return child
 }

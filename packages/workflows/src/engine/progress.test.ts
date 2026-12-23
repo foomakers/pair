@@ -2,9 +2,12 @@ import {
   createMemoryFiles,
   frozenWorkflow,
   hashOf,
+  next,
+  openFanoutRun,
   progress,
   requireState,
   start,
+  type RunProgress,
   type RunStateFile,
   type Workflow,
 } from '..'
@@ -23,7 +26,12 @@ const rounds = (exhausted: 'continue' | 'stop') =>
       fix: { kind: fix }
 `)
 
-function savedRun(text: string, steps: RunStateFile['steps'], loops?: RunStateFile['loops']) {
+function savedRun(
+  text: string,
+  steps: RunStateFile['steps'],
+  loops?: RunStateFile['loops'],
+  dir = DIR,
+) {
   const state: RunStateFile = {
     schemaVersion: 1,
     workflow: { name: 'progress', hash: hashOf(text) },
@@ -32,10 +40,10 @@ function savedRun(text: string, steps: RunStateFile['steps'], loops?: RunStateFi
     loops,
   }
   return {
-    dir: DIR,
+    dir,
     files: createMemoryFiles({
-      [`${DIR}/workflow.yaml`]: text,
-      [`${DIR}/state.json`]: JSON.stringify(state),
+      [`${dir}/workflow.yaml`]: text,
+      [`${dir}/state.json`]: JSON.stringify(state),
     }),
   }
 }
@@ -140,5 +148,131 @@ describe('#880 T-1 run progress', () => {
 
     expect(progress(workflow, requireState(settled)).done).toBe(1)
     expect(progress(workflow, requireState(reopened)).done).toBe(0)
+  })
+})
+
+const FANOUT_DIR = '/main/.pair/working/runs/discovery-880-replay'
+const fanout = definition(`  discover: { kind: brainstorm }
+  refine/story: { kind: generic, skill: my-skill, each: cards, each-group: refine }
+  refine/tasks: { kind: generic, skill: my-skill }
+  publish: { kind: generic, skill: my-skill }
+`)
+
+function fanoutParent(cards: readonly string[], group: RunStateFile['steps'] = {}) {
+  return savedRun(
+    fanout,
+    {
+      discover: { state: 'ok', outputs: { cards } },
+      'refine/story': { state: 'pending' },
+      'refine/tasks': { state: 'pending' },
+      publish: { state: 'pending' },
+      ...group,
+    },
+    undefined,
+    FANOUT_DIR,
+  )
+}
+
+function fanoutChild(
+  parent: RunStateFile,
+  card: string,
+  tasks: RunStateFile['steps'][string],
+): RunStateFile {
+  return {
+    ...parent,
+    card,
+    fanoutChild: 'refine/story',
+    steps: {
+      discover: { state: 'ok' },
+      'refine/story': { state: 'ok' },
+      'refine/tasks': tasks,
+      publish: { state: 'skipped' },
+    },
+  }
+}
+
+const progressWithChildren: (
+  workflow: Workflow,
+  state: RunStateFile,
+  children: readonly RunStateFile[],
+) => RunProgress = progress
+
+describe('#880 T-2 fan-out progress', () => {
+  const cards = ['21', '22', '23']
+  const settledGroup = {
+    'refine/story': { state: 'ok' },
+    'refine/tasks': { state: 'skipped', summary: 'executed in child runs' },
+  } as const
+
+  it('counts selected cards before any child exists (AC4, 0/3)', () => {
+    const run = fanoutParent(cards)
+
+    expect(progress(frozenWorkflow(run), requireState(run))).toEqual({
+      done: 1,
+      total: 5,
+      loops: [],
+    })
+  })
+
+  it('counts only the completed child for a legacy parent and children (AC4, 1/3)', () => {
+    const run = fanoutParent(cards, { 'refine/story': { state: 'running' } })
+    const state = requireState(run)
+    const children = [
+      fanoutChild(state, '21', { state: 'ok' }),
+      fanoutChild(state, '22', { state: 'failed' }),
+      fanoutChild(state, '23', { state: 'needs-decision' }),
+    ]
+
+    expect(progressWithChildren(frozenWorkflow(run), state, children)).toMatchObject({
+      done: 2,
+      total: 5,
+    })
+  })
+
+  it.each([
+    ['all child states are available', ['21', '22', '23'], 4],
+    ['one child state is unreadable', ['21', '22'], 3],
+  ] as const)(
+    'uses child completion after the parent settles when %s (AC4)',
+    (_, available, done) => {
+      const run = fanoutParent(cards, settledGroup)
+      const state = requireState(run)
+      const children = available.map(card => fanoutChild(state, card, { state: 'ok' }))
+
+      expect(progressWithChildren(frozenWorkflow(run), state, children)).toMatchObject({
+        done,
+        total: 5,
+      })
+    },
+  )
+
+  it('contributes no units after an empty fan-out is skipped (AC4 boundary)', () => {
+    const run = fanoutParent([], {
+      'refine/story': { state: 'skipped', summary: 'no cards produced' },
+      'refine/tasks': { state: 'skipped', summary: 'no cards produced' },
+    })
+
+    expect(progress(frozenWorkflow(run), requireState(run))).toMatchObject({ done: 1, total: 2 })
+  })
+
+  it('counts only the child’s own group and ignores out-of-group skips (T-2)', () => {
+    const run = fanoutParent(cards)
+    const child = fanoutChild(requireState(run), '21', { state: 'pending' })
+
+    expect(progress(frozenWorkflow(run), child)).toMatchObject({ done: 1, total: 2 })
+  })
+
+  it('writes the parent run ID to the new child state file (AC5)', async () => {
+    const parent = fanoutParent(cards)
+    const [launch] = (await next(parent)).ready
+    if (launch === undefined) throw new Error('Expected the fan-out step to be ready')
+
+    const child = await openFanoutRun(parent, launch, '21')
+
+    expect(requireState(child)).toMatchObject({ card: '21', fanoutChild: 'refine/story' })
+    expect(JSON.parse(child.files.readFileSync(`${child.dir}/state.json`))).toHaveProperty(
+      'parentRun',
+      'discovery-880-replay',
+    )
   })
 })
