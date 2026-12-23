@@ -1,12 +1,12 @@
-# Fleet — stato e prossimi passi
+# Fleet — status and next steps
 
-La direzione del prototipo è stata accettata in conversazione. Le modifiche alle card e il refinement sono ancora da completare.
+The prototype direction was accepted in conversation. Story updates and refinement remain outstanding.
 
-- Prototipo: `index.html`; proposta componenti: `brand-dashboard-proposal.css`; scelte e reference: `architettura-informativa.md`.
-- Card #903: creata, collegata all'epica #716 e alla board in Todo. Refinement e task breakdown non ancora fatti.
-- Refinement: usare workflow `refinement` con Astra; la prima apertura di `workflow.mjs start refinement --card 903 --engine codex` non ha prodotto risposta ed è stata interrotta. Verificare eventuale run/lock prima di riprendere.
-- Aggiornare le card UI direttamente interessate #881, #886–889, #892–893 e #895–899; valutare #890–891, #900, #885, #894 e l'epica #716 per coerenza di dati, test, documentazione e dipendenze.
-- Verificare tutte le story #878–903: #878–902 hanno già breakdown; #903 no. Per ogni card che impatta documentazione aggiungere AC verificabile e task dedicato o estendere un task esistente, mantenendo mappa AC/task e test plan coerenti. #890 e #891 hanno già copertura esplicita, da riesaminare rispetto al design finale.
-- Verificare in #903 link diretti alle PR corrette e tracker/code host differenti, più run o PR, fallback, permessi, gerarchia e conservazione contesto. Un repo ha una Board.
-- L'audit segnala che #890 T3 dipende dalla guida #891: verificare il grafo dell'epica prima di modificare dipendenze.
-- Il prototipo usa dati finti; l'estensione brand è proposta, non ancora parte di `@pair/brand`.
+- Prototype: `index.html`; proposed components: `brand-dashboard-proposal.css`; decisions and references: `architettura-informativa.md`.
+- Story #903 was created, linked to epic #716, and placed in Todo. Refinement and task breakdown remain outstanding.
+- Use the `refinement` workflow with Astra. The first `workflow.mjs start refinement --card 903 --engine codex` attempt produced no response and was interrupted. Check for any run or lock before resuming.
+- Update directly affected UI stories #881, #886–889, #892–893, and #895–899; assess #890–891, #900, #885, #894, and epic #716 for data, test, documentation, and dependency alignment.
+- Check every story #878–903: #878–902 already have breakdowns; #903 does not. For each story affecting documentation, add verifiable acceptance criteria and a dedicated task or extend an existing task, keeping AC/task mapping and test plans consistent. #890 and #891 already have explicit coverage; reassess it against the final design.
+- For #903, verify direct links to the correct PRs, separate tracker and code-host providers, multiple runs or PRs, fallback behavior, permissions, hierarchy, and preserved context. Each repository has one Board.
+- The audit suggests #890 T3 depends on the #891 guide: verify the epic dependency graph before changing dependencies.
+- The prototype uses illustrative data; the brand extension is proposed and is not yet part of `@pair/brand`.
