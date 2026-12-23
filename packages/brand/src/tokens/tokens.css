@@ -10,6 +10,9 @@
   --pair-text-main: #0a0d14;
   --pair-text-muted: #4b5563;
   --pair-border: #f1f5f9;
+  --pair-danger: #ad3032;
+  --pair-warning: #81530a;
+  --pair-success: #056982;
 
   /* Typography */
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
@@ -29,6 +32,9 @@
   --pair-text-main: #f8fafc;
   --pair-text-muted: #94a3b8;
   --pair-border: #1e293b;
+  --pair-danger: #f35b5b;
+  --pair-warning: #f59e0b;
+  --pair-success: #00d1ff;
 }
 
 /* Utility classes */
