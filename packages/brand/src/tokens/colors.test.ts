@@ -1,8 +1,8 @@
 // @vitest-environment node
 
-import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import * as colors from './colors'
+import css from './tokens.css?raw'
 
 describe('Brand colors', () => {
   it('exports all primary brand colors', () => {
@@ -30,8 +30,6 @@ describe('Brand colors', () => {
   })
 
   it.each(['danger', 'warning', 'success'])('exports matching %s tokens in both themes', state => {
-    const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
-
     for (const [theme, selector] of [
       ['LIGHT', ':root'],
       ['DARK', '.dark'],

@@ -16,6 +16,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    css: { include: [/tokens\.css\?raw$/] },
     setupFiles: ['./vitest.setup.ts'],
     exclude: ['**/*.ct.test.tsx', '**/node_modules/**'],
     coverage: {
