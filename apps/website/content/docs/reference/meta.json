@@ -3,6 +3,7 @@
   "pages": [
     "cli",
     "specs",
+    "fleet",
     "skills-catalog",
     "pair-next",
     "pair-assistant",
