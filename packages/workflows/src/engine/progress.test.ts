@@ -5,6 +5,7 @@ import {
   next,
   openFanoutRun,
   progress,
+  record,
   requireState,
   start,
   type RunProgress,
@@ -70,6 +71,37 @@ describe('#880 T-1 run progress', () => {
     expect(progress(frozenWorkflow(run), requireState(run))).toEqual({
       done: 3,
       total: 5,
+      loops: [],
+    })
+  })
+
+  it('counts a loop skipped by its include without reporting a round (#880 AC1, PR904-02)', async () => {
+    const text = definition(`  prepare: { kind: implement }
+  checks: { kind: generic, entry: true, when: { output: prepare.pr, is: [2] } }
+  checks/rounds:
+    kind: loop
+    group: checks
+    needs: [checks]
+    until: review
+    max: 3
+    steps:
+      review: { kind: review }
+`)
+    const run = { files: createMemoryFiles(), dir: DIR }
+    await start(run, { text, file: 'progress.yaml' }, { card: '880' })
+    await next(run)
+    await record(run, 'prepare', {
+      status: 'ok',
+      summary: 'PR opened',
+      branch: 'feature/progress',
+      pr: 1,
+      head: 'a'.repeat(40),
+    })
+
+    expect(await next(run)).toMatchObject({ run: 'done' })
+    expect(progress(frozenWorkflow(run), requireState(run))).toEqual({
+      done: 2,
+      total: 2,
       loops: [],
     })
   })
