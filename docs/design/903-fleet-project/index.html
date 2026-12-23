@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pair Fleet · Panoramica</title>
+<link rel="icon" href="../../../packages/brand/public/favicon.svg">
+<link rel="stylesheet" href="../../../packages/brand/src/tokens/tokens.css">
+<link rel="stylesheet" href="brand-dashboard-proposal.css?v=4">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+</head>
+<body>
+<header><div class="bar">
+<button class="brand" data-view="fleet" aria-label="pair Fleet, panoramica"><i></i><i></i>pair <span>Fleet</span></button>
+<select id="repoSelect" aria-label="Repository"><option value="all">Tutti i repository</option><option value="pair" selected>foomakers/pair</option><option value="demo">foomakers/demo</option></select>
+<nav aria-label="Navigazione principale"></nav>
+<button class="icon" id="find" aria-label="Cerca in Fleet" title="Cerca in Fleet"></button>
+<button class="icon" id="theme" aria-label="Cambia tema"></button>
+</div></header>
+<main id="main"></main>
+<dialog id="drawer" aria-labelledby="drawerTitle"></dialog>
+<dialog id="palette" aria-label="Cerca in Fleet"><div class="inset"><input type="search" autofocus id="query" placeholder="Cerca card, run, macchine o sezioni…" aria-label="Cerca in Fleet"><button data-close class="mini">Chiudi</button></div><div id="results"></div></dialog>
+<script>
+const $=s=>document.querySelector(s)
+const paths={
+ fleet:'M3 3h7v7H3z M14 3h7v5h-7z M3 14h7v7H3z M14 12h7v9h-7z',
+ board:'M3 4h18v16H3z M9 4v16 M15 4v16 M5 8h2 M11 8h2 M17 8h2',
+ runs:'M2 12h5l4-9 4 18 3-9h4',
+ machines:'M3 3h18v13H3z M12 16v5 M7 21h10',
+ settings:'M3 6h4m4 0h10 M3 12h11m4 0h3 M3 18h5m4 0h9 M9 4a2 2 0 1 0 .01 0 M16 10a2 2 0 1 0 .01 0 M10 16a2 2 0 1 0 .01 0',
+ find:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M16 16l6 6',
+ moon:'M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z',
+ sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+ right:'M5 12h14m-6-6 6 6-6 6',back:'M19 12H5m6-6-6 6 6 6',next:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',
+ external:'M6 18 18 6M7 6h11v11',close:'M5 5l14 14M19 5 5 19',
+ pr:'M7 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M7 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M5 7v10 M21 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M19 17V9q0-4-4-4h-3m3-3-3 3 3 3',
+ chat:'M3 4h18v13H9l-6 4z M7 9h10M7 13h6',
+ active:'M12 3a9 9 0 1 0 9 9 M17 4l3 3',
+ waiting:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',
+ done:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12l3 3 5-6',
+ idle:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+ epic:'M13 2 4 14h7l-1 8 10-13h-8z',
+ branch:'M6 3v12q0 3 3 3h9 M6 8h12 M15 5l3 3-3 3 M15 15l3 3-3 3'
+}
+function icon(name,size=17){return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`}
+const views={fleet:'Panoramica',board:'Board',runs:'Run',machines:'Macchine',settings:'Impostazioni'}
+const states=['Todo','Refined','In Progress','Review','Done']
+const labels={active:'In corso',waiting:'In attesa',done:'Completato',idle:'Offline'}
+const hosts=['worker-01','macbook-pro','worker-02','laptop-ab']
+const cards=[
+ [716,'Fleet control plane',2,null],
+ [903,'Board e collegamenti alle PR',0,716],
+ [893,'Permessi per repository',1,716],
+ [887,'Panoramica e macchine',2,716,'active',1,3,42,12],
+ [888,'Vista run e workflow',3,716,'waiting',0,4,86,34,812],
+ [889,'Gruppi e aggregati',4,716,'done',2,5,38,10],
+ [886,'Log degli agenti su richiesta',2,716,'active',2,2,23,9],
+ [897,'Approvazioni via GitHub',1,716],
+ [881,'Controlli del brand kit',3,716,'active',1,4,62,18,806],
+ [829,'Collaborazione con gli agenti',1,null],
+ [900,'Hook per le singole skill',2,null,'waiting',0,2,37,22],
+ [891,'Guida a Fleet',0,716],
+ [880,'Avanzamento dei workflow',4,716,'done',0,5,24,7]
+].map(([id,title,column,parent,status,machine,step,tokens,min,pr])=>({id,title,column,parent,status,machine,step,tokens,min,pr,workflow:id===900||id===889?'refinement':'delivery'}))
+const byId=id=>cards.find(c=>c.id==id)
+const runs=cards.filter(c=>c.status)
+const pending=runs.filter(c=>c.status==='waiting')
+const active=runs.filter(c=>c.status==='active')
+const steps=['Preparazione','Analisi','Implementazione','Review','Chiusura']
+const scope=()=>$('#repoSelect').value
+const isEmpty=()=>scope()==='demo'
+const repo=()=>scope()==='all'?'Tutti i repository':'foomakers/'+scope()
+let view='fleet', current, origin, tab='summary', flat=false, collapsed=new Set(), boardQuery='',boardFilter='all', runQuery='',runFilter='all',group='none',machine='',cardId,week=false
+const status=(state,text=labels[state])=>`<span class="status" data-state="${state}">${icon(state,14)}${text}</span>`
+const link=(href,text)=>`<a href="${href}" target="_blank" rel="noopener" class="mini">${text} ${icon('external',15)}</a>`
+const more=(id,text)=>`<button class="mini" data-view="${id}">${text} ${icon('right',15)}</button>`
+const title=(name,sub,extra='')=>`<div class="title"><div><h1 tabindex="-1">${name}</h1><p>${sub}</p></div>${extra}</div>`
+const blank=(name,sub='',extra='')=>`<div class="blank panel"><h2>${name}</h2><p class="muted">${sub}</p>${extra}</div>`
+const segments=(key,map,selected)=>`<div class="segment">${Object.entries(map).map(([v,label])=>`<button data-${key}="${v}" aria-pressed="${v===selected}">${label}</button>`).join('')}</div>`
+const slots=(count,max)=>Array.from({length:max},(_,i)=>`<i class="${i<count?'filled':''}"></i>`).join('')
+const runRows=rs=>rs.map(c=>`<button class="row" data-run="${c.id}"><span class="tile blue optional">${icon('branch',19)}</span><span class="grow"><strong>${c.title}</strong><small>#${c.id} · ${c.workflow} · ${hosts[c.machine]}</small></span><span class="progress"><span class="muted">${steps[c.step-1]}</span><span class="steps">${slots(c.step,5)}</span></span>${status(c.status)}${icon('next',14)}</button>`).join('')
+function machineRows(full=false){
+ return hosts.map((name,i)=>{
+ const used=runs.filter(c=>c.machine===i&&c.status!=='done').length
+ const state=i===3?'idle':'done'
+ return `<button class="row" data-machine="${i}"><span class="tile ${i===3?'muted':'blue'}">${icon('machines',20)}</span><span class="grow"><span class="machineName">${name}</span><small>${i===3?'Offline da 2 h · ultimo dato noto':'Online · '+used+' / 3 slot'}${full?' · pair 0.9.2 · v1':''}</small></span>${full?status(state,i===3?'Offline':'Online'):`<span class="slots">${slots(used,3)}</span>`}${icon('next',14)}</button>`
+ }).join('')
+}
+function chart(){
+ const points=week?[90,147,193,118,154,236,312]:[0,0,3,8,7,5,8,23,12,16,27,14,18,20,19,32,28,21,24,17,10]
+ const max=Math.max(...points)
+ const coords=points.map((v,i)=>[i*500/(points.length-1),94-v*79/max])
+ const d=coords.map(([x,y],i)=>i?'C'+[(x+coords[i-1][0])/2,coords[i-1][1],(x+coords[i-1][0])/2,y,x,y].join(' '):'M0 '+y).join(' ')
+ return `<div class="head"><div><h2>Token ${week?'della settimana':'di oggi'}</h2><div class="amount">${points.reduce((a,b)=>a+b)} mila</div><small>Misurati · foomakers/pair</small></div><button id="period">${week?'Mostra oggi':'Ultimi 7 giorni'} ${icon('right',14)}</button></div><figure><svg class="plot" role="img" aria-label="Andamento token, valori in migliaia: ${points.join(', ')}" viewBox="0 0 500 105" preserveAspectRatio="none"><defs><linearGradient id="area" x2="0" y2="1"><stop stop-color="var(--pair-teal)" stop-opacity=".60"/><stop offset="1" stop-color="var(--pair-blue)" stop-opacity=".03"/></linearGradient></defs><path d="M0 16H500 M0 54H500 M0 94H500" stroke="white" opacity=".14" stroke-dasharray="3 5"/><path d="${d} L500 105 H0Z" fill="url(#area)"/><path d="${d}" fill="none" stroke="var(--pair-teal)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg><figcaption>${(week?['Gio','Ven','Sab','Dom','Lun','Mar','Oggi']:['00:00','05:00','10:00','15:00','20:00']).map(t=>'<span>'+t+'</span>').join('')}</figcaption></figure>`
+}
+function dashboard(){
+ return title('Panoramica',repo()+' · Aggiornato alle 20:00',`<button class="control primary" data-view="board">${icon('board')} Apri Board</button>`)+`
+ <div class="deck">
+ <section class="panel decision"><div class="head"><div class="hstack"><h2>Aspettano te</h2><span class="count amber">${pending.length}</span></div><span class="muted optional">Prima le attese più lunghe</span></div>
+ ${pending.map(c=>`<button class="row" data-run="${c.id}"><span class="tile amber">${icon(c.pr?'pr':'chat',21)}</span><span class="grow"><strong>${c.pr?'Review della PR #'+c.pr:'Domanda dell’agente'}</strong><small>#${c.id} · ${c.title} · da ${c.pr?16:7} min</small></span><span class="mini">${c.pr?'Esamina':'Leggi'} ${icon('right')}</span></button>`).join('')}
+ </section>
+ <section class="panel chart" id="chart">${chart()}</section>
+ <section class="panel"><div class="head"><div class="hstack"><h2>Run in corso</h2><span class="count blue">${active.length}</span></div>${more('runs','Tutti i run')}</div>${runRows(active)}<div class="hint">Oggi · ${runs.length} run avviati · ${runs.length-active.length-pending.length} completati</div></section>
+ <section class="panel"><div class="head"><div class="hstack"><h2>Macchine</h2><span class="count">3/4 online</span></div>${more('machines','Tutte')}</div>${machineRows()}</section></div>`
+}
+const options=(map,selected)=>Object.entries(map).map(([v,label])=>`<option value="${v}" ${v===selected?'selected':''}>${label}</option>`).join('')
+const filters={all:'Tutti gli stati',active:'In corso',waiting:'In attesa',done:'Completati'}
+function board(){
+ if(scope()==='all')return title('Board','Una board per repository')+blank('Scegli un repository','', ['pair','demo'].map(r=>`<button class="control" data-repo="${r}">foomakers/${r}</button>`).join(' '))
+ return title('Board','foomakers/pair · GitHub Projects',link('https://github.com/orgs/foomakers/projects/3','Apri su GitHub'))+`
+ <div class="toolbar"><input type="search" id="search" aria-label="Cerca card" placeholder="Cerca titolo o numero…"><select id="filter" aria-label="Filtra per run">${options({...filters,all:'Tutte le card'},boardFilter)}</select>${segments('mode',{tree:'Gerarchia',flat:'Vista piatta'},flat?'flat':'tree')}</div>
+ <div class="board-scroll"><div id="board" class="board"></div></div>`
+}
+function renderBoard(){
+ const matches=c=>(c.title+' #'+c.id).toLowerCase().includes(boardQuery.toLowerCase())&&(boardFilter==='all'||c.status===boardFilter)
+ const rows=cards.filter(matches)
+ const work=c=>`<button class="work" data-open="${c.id}"><span class="between mono">#${c.id} ${icon(c.id===716||c.id===829?'epic':'idle',15)}</span><strong>${c.title}</strong><span class="cardfoot">${c.status?status(c.status):'Nessun run'}${c.pr?'<span class="hstack">'+icon('pr',13)+c.pr+'</span>':''}</span></button>`
+ const cells=list=>states.map((s,i)=>`<div class="cell" role="group" aria-label="${s}">${list.filter(c=>c.column===i).map(work).join('')}</div>`).join('')
+ const heads=states.map((s,i)=>`<div class="col">${icon(['idle','waiting','active','pr','done'][i])}${s} <span class="count">${rows.filter(c=>c.column===i).length}</span></div>`).join('')
+ const lanes=cards.filter(p=>cards.some(c=>c.parent===p.id))
+ const grouped=lanes.map(p=>{
+ const children=rows.filter(c=>c.parent===p.id)
+ if(!children.length&&!matches(p))return ''
+ const open=!collapsed.has(p.id)
+ return `<div class="lane"><button data-lane="${p.id}" aria-expanded="${open}" aria-label="Mostra o nascondi ${p.title}">${icon(open?'down':'next')}</button><button data-open="${p.id}">${icon('epic')} #${p.id} ${p.title}</button><span class="muted">${children.length} card</span><span class="status">${states[p.column]} ${matches(p)?'':' · fuori filtro'}</span></div>${open?cells(children):''}`
+ }).join('')
+ const solo=rows.filter(c=>!c.parent&&!lanes.includes(c))
+ $('#board').innerHTML=rows.length?heads+(flat?cells(rows):grouped+(solo.length?'<div class="lane"><b>Card indipendenti</b></div>'+cells(solo):'')):'<div class="lane">Nessun risultato. Modifica i filtri.</div>'
+}
+function runList(){
+ return title('Run',repo(),machine!==''?`<button class="control" data-clear>${hosts[machine]} ${icon('close')}</button>`:'')+`<div class="toolbar"><input id="runSearch" type="search" aria-label="Cerca run" placeholder="Cerca card, macchina o workflow…"><select id="runFilter" aria-label="Stato run">${options(filters,runFilter)}</select><select id="groupRuns" aria-label="Raggruppa">${options({none:'Nessun gruppo',machine:'Per macchina',workflow:'Per workflow',status:'Per stato',repo:'Per repository'},group)}</select></div><div class="panel" id="runList"></div>`
+}
+function renderRuns(){
+ const groups={}
+ runs.filter(c=>(machine===''||c.machine==machine)&&(runFilter==='all'||c.status===runFilter)&&[c.title,'#'+c.id,hosts[c.machine],c.workflow].join(' ').toLowerCase().includes(runQuery.toLowerCase())).forEach(c=>{
+ const name={none:'Tutti i run',machine:hosts[c.machine],workflow:c.workflow,status:labels[c.status],repo:'foomakers/pair'}[group]
+ ;(groups[name]??=[]).push(c)
+ })
+ $('#runList').innerHTML=Object.entries(groups).map(([name,rs])=>`<div class="head"><h2>${name} <span class="count">${rs.length}</span></h2><span class="muted">${rs.reduce((sum,c)=>sum+c.tokens,0)}k token misurati</span></div>${runRows(rs)}`).join('')||blank('Nessun run trovato','Prova a cambiare macchina o filtri.','<button class="control" data-clear>Azzera filtri</button>')
+}
+function openCard(id){
+ const c=byId(id)
+ cardId=c.id
+ $('#drawer').innerHTML=`<div class="head"><code>foomakers/pair / #${id}</code><button class="icon" data-close aria-label="Chiudi">${icon('close')}</button></div><div class="inset"><span class="status">${states[c.column]}</span><h2 id="drawerTitle">${c.title}</h2>${c.parent?`<button class="mini" data-open="${c.parent}">${icon('epic')} #${c.parent} ${byId(c.parent).title}</button>`:''}<div>${link('https://github.com/foomakers/pair/issues/'+id,'Apri card su GitHub')}</div></div>
+ <div class="head"><h3>Run collegati</h3></div>${c.status?runRows([c]):'<div class="hint">Nessun run collegato.</div>'}
+ <div class="head"><h3>Pull request</h3></div>${c.pr?`<button class="row" data-run="${id}">${icon('pr')} PR #${c.pr} · ${c.status==='waiting'?'Review richiesta':'In lavorazione'} ${icon('right')}</button>`:'<div class="hint">Nessuna PR collegata.</div>'}
+ ${cards.filter(x=>x.parent===c.id).map(x=>`<button class="row" data-open="${x.id}">#${x.id} ${x.title}</button>`).join('')}`
+ if(!$('#drawer').open)$('#drawer').showModal()
+}
+function runDetail(){
+ const c=current
+ const question=c.status==='waiting'&&!c.pr
+ const detail={
+ summary:`<div class="inset"><h2>${c.status==='waiting'?(question?'Domanda dell’agente':'Review richiesta'):c.status==='done'?'Workflow completato':steps[c.step-1]+' in corso'}</h2><p>${question?'Vuoi raccogliere i dati di tutte le skill o solo di quelle avviate manualmente?':c.pr?'PR #'+c.pr+' · commit 9c0ffee':c.status==='done'?'Tutti gli step sono terminati.':'Il runner sta aggiornando la UI e i relativi test.'}</p>${c.status==='waiting'?`<button class="control primary" data-tab="${question?'chat':'workflow'}">${question?'Apri conversazione':'Esamina review'} ${icon('right')}</button>`:''}</div>`,
+ workflow:steps.map((s,i)=>`<details ${i===c.step-1?'open':''}><summary>${s} · ${i>=c.step?'Da avviare':i<c.step-1?'Completato':labels[c.status]}</summary><p>${s==='Review'&&c.pr?'Round 2/3 · PR #'+c.pr+' · 9c0ffee · verificare il caso offline.':i<c.step?'Tentativo 1 · '+hosts[c.machine]:'In attesa degli step precedenti.'}</p>${i<c.step?'<code>Log · '+c.workflow+'/'+c.id+' · '+s+'</code>':''}</details>`).join(''),
+ chat:`<div class="inset"><h2>Conversazione</h2><p>${question?'Agente · Vuoi raccogliere i dati di tutte le skill o solo di quelle avviate manualmente?':'Nessun messaggio.'}</p><textarea disabled aria-label="Messaggio" placeholder="Chat in sola lettura"></textarea></div>`,
+ history:'<div class="inset"><h2>Cronologia comandi</h2><p class="muted">Nessun comando inviato per questo run.</p></div>'
+ }
+ return `<button id="backRun" class="breadcrumb">${icon('back')} ${views[origin]}</button>`+title('#'+c.id+' '+c.title,'foomakers/pair · '+c.workflow+' · '+hosts[c.machine],`<button class="control" id="detailCard" data-open="${c.id}">${icon('board')} Apri card</button>`)+`
+ <div class="metrics panel">${[['Stato',labels[c.status]],['Durata',c.min+' min'],['Token misurati',c.tokens+'k'],['Step',c.step+' / 5'],['Macchina',hosts[c.machine]]].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')}</div>
+ <div class="deck"><div><div class="toolbar">${segments('tab',{summary:'Attività',workflow:'Workflow',chat:'Chat',history:'Comandi'},tab)}</div><section class="panel">${detail[tab]}</section></div>
+ <aside class="panel"><div class="head"><h2>Workflow</h2>${status(c.status)}</div>${steps.map((s,i)=>`<button class="row" data-step="${i}">${icon(i>=c.step?'idle':i===c.step-1?c.status:'done')} ${s}</button>`).join('')}</aside></div>`
+}
+function settings(){
+ return title('Impostazioni',repo())+`<div class="deck"><div class="panel"><div class="head"><h2>Connessioni</h2></div>${[['Tracker',isEmpty()?'Linear':'GitHub Projects'],['Code host','GitHub'],['Hub','Locale']].map(([s,t])=>`<div class="switch"><div><b>${s}</b><small>${t}</small></div>${status('done','Connesso')}</div>`).join('')}</div><div class="panel inset"><h2>Accesso locale</h2><p>Il login GitHub è richiesto sull’hub condiviso.</p><small>I permessi sono separati per repository. In locale l’approvazione richiede un’autorizzazione esplicita.</small><div class="meta">${['Lettura','Transcript','Controllo','Avvio'].map(t=>status('done',t)).join('')}${status('idle','Approvazione')}</div></div></div>`
+}
+function render(v=view){
+ view=v
+ const page=v==='detail'?'runs':v
+ document.title='pair Fleet · '+views[page]
+ $('nav').innerHTML=Object.entries(views).map(([id,name])=>`<button data-view="${id}" ${page===id?'aria-current="page"':''}>${icon(id)} ${name}</button>`).join('')
+ const pages={fleet:dashboard,board,runs:runList,detail:runDetail,machines:()=>title('Macchine',repo()+' · 3 online su 4')+'<section class="panel">'+machineRows(true)+'</section>',settings}
+ $('#main').innerHTML=(isEmpty()&&v!=='settings'?title(views[page],repo())+blank({fleet:'Nessuna macchina collegata',machines:'Nessuna macchina collegata',board:'La Board è vuota',runs:'Nessun run'}[page],v==='board'?'Linear · Nessuna card associata a questo repository.':'Per collegare un runner esegui pair-cli fleet connect.'):pages[v]())+'<footer>Demo · Dati illustrativi in sola lettura</footer>'
+ if($('#search')){$('#search').value=boardQuery;renderBoard()}
+ if($('#runSearch')){$('#runSearch').value=runQuery;renderRuns()}
+}
+function changeRepo(r){
+ $('#repoSelect').value=r
+ runQuery=boardQuery=machine=''
+ runFilter=boardFilter='all'
+ collapsed.clear()
+ render(view==='detail'?'runs':view)
+}
+function search(){
+ const entries=Object.entries(views).map(([id,name])=>[name,'view',id])
+ if(!isEmpty()){
+ cards.forEach(c=>entries.push(['Card #'+c.id+' · '+c.title,'open',c.id]))
+ runs.forEach(c=>entries.push(['Run #'+c.id+' · '+c.title,'run',c.id]))
+ hosts.forEach((name,i)=>entries.push([name,'machine',i]))
+ }
+ $('#results').innerHTML=entries.filter(([n])=>n.toLowerCase().includes($('#query').value.toLowerCase())).map(([name,key,id])=>`<button class="row" data-${key}="${id}">${name}</button>`).join('')||'<p class="hint">Nessun risultato.</p>'
+}
+function palette(){$('#query').value='';search();$('#palette').showModal()}
+function theme(){
+ const dark=document.documentElement.classList.contains('dark')
+ $('#theme').innerHTML=icon(dark?'sun':'moon')
+ $('#theme').title=dark?'Tema chiaro':'Tema scuro'
+}
+$('#find').innerHTML=icon('find')+'<kbd>⌘K</kbd>'
+$('#find').onclick=palette
+$('#theme').onclick=()=>{document.documentElement.classList.toggle('dark');theme()}
+$('#repoSelect').onchange=e=>changeRepo(e.target.value)
+document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!$('dialog[open]')){e.preventDefault();palette()}})
+document.addEventListener('input',e=>{
+ const {id,value}=e.target
+ if(id==='query')search()
+ if(id==='search'){boardQuery=value;renderBoard()}
+ if(id==='filter'){boardFilter=value;renderBoard()}
+ if(id==='runSearch'){runQuery=value;renderRuns()}
+ if(id==='runFilter'){runFilter=value;renderRuns()}
+ if(id==='groupRuns'){group=value;renderRuns()}
+})
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ const d=b.dataset
+ if(b.closest('dialog')&&!d.open||b.closest('#palette'))b.closest('dialog').close()
+ if(d.view){render(d.view);$('h1').focus()}
+ if(d.repo)changeRepo(d.repo)
+ if(d.open)openCard(d.open)
+ if(d.run){
+ if(view!=='detail'){origin=view;cardId=b.closest('#drawer')?d.run:null}
+ current=byId(d.run);tab='summary';render('detail');$('h1').focus()
+ }
+ if(b.id==='backRun'){render(origin);if(cardId)openCard(cardId)}
+ if(d.tab||d.step!==undefined){tab=d.tab||'workflow';render();if(d.step!==undefined)document.querySelectorAll('details').forEach((el,i)=>el.open=i==d.step);$('.segment [aria-pressed=true]').focus()}
+ if(d.mode){flat=d.mode==='flat';render();$('.segment [aria-pressed=true]').focus()}
+ if(d.lane){const id=Number(d.lane);if(collapsed.has(id))collapsed.delete(id);else collapsed.add(id);renderBoard();$('[data-lane="'+id+'"]').focus()}
+ if(d.machine!==undefined||d.clear!==undefined){machine=d.machine??'';runQuery='';runFilter='all';render('runs')}
+ if(b.id==='period'){week=!week;$('#chart').innerHTML=chart();$('#period').focus()}
+})
+theme()
+render()
+</script>
+</body>
+</html>
