@@ -8,3 +8,10 @@ export {
   type FleetTelemetryRow,
   type FleetTokenEntry,
 } from './types'
+export {
+  validateBatch,
+  validateEvent,
+  type FleetBatchValidation,
+  type FleetEventValidation,
+  type InvalidFleetInput,
+} from './validate'
