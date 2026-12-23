@@ -146,3 +146,26 @@
     transform: rotate(1turn);
   }
 }
+
+.pair-progress {
+  display: inline-grid;
+  gap: 0.375rem;
+  min-inline-size: 5.5rem;
+  color: var(--pair-text-muted);
+  font-size: 0.75rem;
+}
+
+.pair-progress-track {
+  block-size: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--pair-radius);
+  background-color: var(--pair-border);
+}
+
+.pair-progress-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background-color: var(--pair-blue);
+  background-color: color-mix(in srgb, var(--pair-blue) 75%, var(--pair-text-main));
+}
