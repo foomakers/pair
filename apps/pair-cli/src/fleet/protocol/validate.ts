@@ -67,7 +67,41 @@ function matchesLiterals(schema: FleetSchema, value: unknown): boolean {
 }
 
 const DATE_TIME =
-  /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:([0-5]\d|60)(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i
+  /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:([0-5]\d|60)(?:\.\d+)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i
+
+// IERS effective dates after each positive leap second, excluding the initial UTC offset.
+// https://hpiers.obspm.fr/iers/bul/bulc/Leap_Second.dat
+const UTC_MIDNIGHTS_AFTER_LEAP_SECONDS = new Set(
+  [
+    '1972-07-01',
+    '1973-01-01',
+    '1974-01-01',
+    '1975-01-01',
+    '1976-01-01',
+    '1977-01-01',
+    '1978-01-01',
+    '1979-01-01',
+    '1980-01-01',
+    '1981-07-01',
+    '1982-07-01',
+    '1983-07-01',
+    '1985-07-01',
+    '1988-01-01',
+    '1990-01-01',
+    '1991-01-01',
+    '1992-07-01',
+    '1993-07-01',
+    '1994-07-01',
+    '1996-01-01',
+    '1997-07-01',
+    '1999-01-01',
+    '2006-01-01',
+    '2009-01-01',
+    '2012-07-01',
+    '2015-07-01',
+    '2017-01-01',
+  ].map(date => Date.parse(date)),
+)
 
 function isDateTime(value: string): boolean {
   const match = DATE_TIME.exec(value)
@@ -76,14 +110,9 @@ function isDateTime(value: string): boolean {
   if (!new Date(date).toISOString().startsWith(date)) return false
   if (match[1] !== '60') return true
 
-  // An inserted leap second can occur only at the end of a UTC month.
-  const previousSecond = Date.parse(`${value.slice(0, 17)}59${value.slice(19)}`)
-  const nextSecond = new Date(previousSecond + 1000)
-  return (
-    nextSecond.getUTCDate() === 1 &&
-    nextSecond.getUTCHours() === 0 &&
-    nextSecond.getUTCMinutes() === 0
-  )
+  // Use :59 with the original offset to locate the UTC boundary after :60.
+  const previousSecond = Date.parse(`${value.slice(0, 17)}59${match[2]}`)
+  return UTC_MIDNIGHTS_AFTER_LEAP_SECONDS.has(previousSecond + 1000)
 }
 
 function stringProblem(schema: FleetSchema, value: string, field: string): Problem | undefined {
