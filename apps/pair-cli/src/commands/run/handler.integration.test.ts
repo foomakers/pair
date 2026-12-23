@@ -960,7 +960,7 @@ steps:
     },
   )
 
-  it('#703 AC-4: runs included steps as one workflow per card with parallel scheduling', async () => {
+  it('#703 AC-4 and #880 AC6: runs included steps per card in parallel and counts settled children', async () => {
     const project = fs.mkdtempSync(join(tmpdir(), 'pair-fanout-group-'))
     projects.push(project)
     const write = (path: string, content: string) => {
@@ -1053,9 +1053,9 @@ steps:
     vi.spyOn(console, 'error').mockImplementation(
       (...args: unknown[]) => void output.push(args.join(' ')),
     )
-    vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
     const running = handleRunCommand(
-      parseRunCommand({ card: '627', parallel: '2', cwd: project }, ['discovery-test']),
+      parseRunCommand({ card: '627', parallel: '2', cwd: project, json: true }, ['discovery-test']),
       fs,
       { workflow },
     )
@@ -1087,6 +1087,14 @@ steps:
       expect(state.steps['refine/first'].state).toBe('ok')
       expect(state.steps['refine/second'].state).toBe('ok')
     }
+    const endings = stdout.mock.calls
+      .map(([chunk]) => String(chunk))
+      .join('')
+      .trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line) as { event: string; card?: string })
+      .filter(event => event.event === 'card-end' && event.card === '627')
+    expect(endings).toMatchObject([{ progress: { done: 3, total: 3, loops: [] } }])
   })
 
   // The test cwd is an in-memory path with no git repository: the lookup falls back to cwd (own cases in main-checkout.test.ts).

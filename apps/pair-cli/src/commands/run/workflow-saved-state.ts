@@ -1,14 +1,21 @@
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { FileSystemService } from '@pair/content-ops'
 import {
   FROZEN_WORKFLOW,
   STATE_FILE,
+  STEP_STATUSES,
+  hashOf,
   parseWorkflow,
+  progress,
+  requireState,
   stepSettled,
   writeAtomic,
+  type RunProgress,
   type RunStateFile,
   type Workflow,
 } from '@pair/workflows'
+import { isPlainObject } from '@pair/workflows/cli'
+import type { ConsoleSink, OutputMode } from './run-renderer'
 
 export function checkpointVersion(fs: FileSystemService, runDir: string): string {
   const stat = fs.statSync(join(runDir, STATE_FILE))
@@ -36,12 +43,150 @@ export function savedWorkflow(
 ): { workflow: Workflow; state: RunStateFile } | undefined {
   const state = savedRunState(request, runDir, fs)
   if (state === undefined) return undefined
-  const { workflow } = parseWorkflow(
+  const workflow = parseFrozenWorkflow(
     fs.readFileSync(join(runDir, FROZEN_WORKFLOW)),
-    join(runDir, `${state.workflow.name}.yaml`),
-    true,
+    runDir,
+    state,
   )
   return workflow === undefined ? undefined : { workflow, state }
+}
+
+function parseFrozenWorkflow(text: string, dir: string, state: RunStateFile): Workflow | undefined {
+  return parseWorkflow(text, join(dir, `${state.workflow.name}.yaml`), true).workflow
+}
+
+const SAVED_STEP_STATES = new Set([
+  ...STEP_STATUSES,
+  'pending',
+  'running',
+  'skipped',
+  'exhausted',
+  'needs-human',
+])
+
+function progressState(fs: FileSystemService, dir: string): RunStateFile | undefined {
+  const state = requireState({ files: fs, dir })
+  if (
+    !isPlainObject(state.steps) ||
+    !Object.values(state.steps).every(
+      record => isPlainObject(record) && SAVED_STEP_STATES.has(record.state),
+    )
+  )
+    return undefined
+  if (
+    state.loops !== undefined &&
+    (!isPlainObject(state.loops) ||
+      !Object.values(state.loops).every(
+        loop =>
+          isPlainObject(loop) &&
+          Number.isInteger(loop.round) &&
+          loop.round > 0 &&
+          Number.isInteger(loop.max) &&
+          loop.round <= loop.max,
+      ))
+  )
+    return undefined
+  return state
+}
+
+function childProgressState(
+  fs: FileSystemService,
+  dir: string,
+  parent: { run: string; workflow: RunStateFile['workflow'] },
+): RunStateFile | undefined {
+  const { name, hash } = parent.workflow
+  const card = basename(dir).slice(name.length + 1)
+  try {
+    const state = progressState(fs, dir)
+    if (
+      state?.card !== card ||
+      typeof state.fanoutChild !== 'string' ||
+      (state.parentRun !== undefined && state.parentRun !== parent.run) ||
+      state.workflow.name !== name ||
+      state.workflow.hash !== hash
+    )
+      return undefined
+    return hashOf(fs.readFileSync(join(dir, FROZEN_WORKFLOW))) === hash ? state : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function childProgressStates(
+  fs: FileSystemService,
+  dir: string,
+  workflow: RunStateFile['workflow'],
+) {
+  const root = dirname(dir)
+  const parent = { run: basename(dir), workflow }
+  const children: RunStateFile[] = []
+  let entries: ReturnType<FileSystemService['readdirSync']>
+  try {
+    entries = fs.readdirSync(root)
+  } catch {
+    return children
+  }
+  for (const entry of entries) {
+    if (
+      !entry.isDirectory() ||
+      !entry.name.startsWith(`${workflow.name}-`) ||
+      entry.name === parent.run
+    )
+      continue
+    const state = childProgressState(fs, join(root, entry.name), parent)
+    if (state !== undefined) children.push(state)
+  }
+  return children
+}
+
+function savedProgress(
+  fs: FileSystemService,
+  dir: string,
+  card: string,
+  name: string,
+): RunProgress | undefined {
+  try {
+    const state = progressState(fs, dir)
+    if (state?.card !== card || state.workflow.name !== name) return undefined
+    const text = fs.readFileSync(join(dir, FROZEN_WORKFLOW))
+    if (hashOf(text) !== state.workflow.hash) return undefined
+    const workflow = parseFrozenWorkflow(text, dir, state)
+    if (workflow?.name !== name) return undefined
+    const children = workflow.steps.some(
+      step => step.each === 'cards' && step.id !== state.fanoutChild,
+    )
+      ? childProgressStates(fs, dir, state.workflow)
+      : []
+    return progress(workflow, state, children)
+  } catch {
+    // Progress is optional when a saved run cannot be read.
+    return undefined
+  }
+}
+
+export function withRunProgress(
+  sink: ConsoleSink,
+  mode: OutputMode | undefined,
+  fs: FileSystemService,
+  locate: (card: string) => { dir: string; workflow: string } | undefined,
+): ConsoleSink {
+  if (mode !== 'json') return sink
+  return {
+    ...sink,
+    event(event, iteration) {
+      const { card } = event
+      if (
+        card === undefined ||
+        event.progress !== undefined ||
+        (event.event !== 'stage' && event.event !== 'card-end')
+      )
+        return sink.event(event, iteration)
+      const run = locate(card)
+      const snapshot =
+        run === undefined ? undefined : savedProgress(fs, run.dir, card, run.workflow)
+      sink.event(snapshot === undefined ? event : { ...event, progress: snapshot }, iteration)
+    },
+  }
 }
 
 export function blockedReviewTarget(saved: ReturnType<typeof savedWorkflow>) {

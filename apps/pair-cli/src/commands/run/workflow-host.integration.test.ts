@@ -45,6 +45,73 @@ vi.mock('./main-checkout', async importOriginal => ({
 
 installHostHarness()
 
+describe('#880 AC6 workflow progress in NDJSON', () => {
+  it.each([
+    { mode: 'single card', cards: ['42'], options: {} },
+    { mode: '--parallel pool', cards: ['42', '43'], options: { parallel: '2' } },
+  ])('reports stage and card-end progress for the $mode', async ({ cards, options }) => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      `version: 1
+name: quick
+steps:
+  prepare: { kind: generic, skill: my-skill }
+  rounds:
+    kind: loop
+    until: check
+    max: 3
+    on-max: fail
+    steps:
+      check: { kind: generic, skill: my-skill }
+`,
+    )
+    const readSelection: NonNullable<WorkflowHostDependencies['readSelection']> = async () => ({
+      cards: cards.map(id => ({
+        id,
+        title: `Card ${id}`,
+        labels: [],
+        status: 'Ready',
+        boardState: 'Ready',
+        closed: false,
+        prerequisites: [],
+        body: '',
+      })),
+    })
+    const skills = { 'my-skill': () => fenced({ status: 'ok', summary: 'Passed' }) }
+    const result = await run(
+      ['quick'],
+      skills,
+      { card: cards.join(','), json: true, ...options },
+      {
+        readSelection,
+      },
+    )
+    expect(result, lines.join('\n')).toBe(0)
+    const events = vi
+      .mocked(process.stdout.write)
+      .mock.calls.map(([chunk]) => String(chunk))
+      .join('')
+      .trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line) as { event: string; card?: string; stage?: string })
+    const loops = [{ step: 'rounds', round: 1, max: 3 }]
+    for (const card of cards) {
+      const related = events.filter(event => event.card === card)
+      expect.soft(related.find(event => event.stage === 'prepare')).toMatchObject({
+        event: 'stage',
+        progress: { done: 0, total: 2, loops },
+      })
+      expect.soft(related.find(event => event.stage === 'rounds/check')).toMatchObject({
+        event: 'stage',
+        progress: { done: 1, total: 2, loops },
+      })
+      expect
+        .soft(related.filter(event => event.event === 'card-end'))
+        .toMatchObject([{ status: 'completed', progress: { done: 2, total: 2, loops } }])
+    }
+  })
+})
+
 describe('#737 T-4 supervisor host recovery (AC-7)', () => {
   const setup = (enabled = true) => {
     write(

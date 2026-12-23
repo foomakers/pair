@@ -13,6 +13,7 @@ import {
   checkpointVersion,
   savedRunState,
   savedWorkflow,
+  withRunProgress,
 } from './workflow-saved-state'
 import { prepareReplayHead } from './workflow-worktree'
 import { basename, extname, join, resolve } from 'path'
@@ -2320,7 +2321,11 @@ async function runOnConsole(
   services: Services,
 ): Promise<number> {
   const { request } = opened
-  const sink = workflowSink(config)
+  const sink = withRunProgress(workflowSink(config), config.output, services.fs, card =>
+    card === request.card
+      ? { dir: opened.runDir, workflow: opened.resolved.workflow.name }
+      : undefined,
+  )
   const restore = routeConsoleTo(sink)
   try {
     sink.event({ event: 'card-start', card: request.card, title: opened.title })

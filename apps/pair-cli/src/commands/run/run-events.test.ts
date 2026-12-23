@@ -65,6 +65,35 @@ describe('run events — one typed source per engine stream (US-573 AC1)', () =>
   })
 })
 
+describe('#880 AC6 run event progress', () => {
+  const progress = { done: 1, total: 3, loops: [{ step: 'retry', round: 2, max: 3 }] }
+  const stage = { event: 'stage', card: '42', stage: 'retry/check', worker: 'a' }
+
+  it('keeps validated progress on the event alongside unrelated extra fields', () => {
+    expect(parseRunEvent(JSON.stringify({ ...stage, progress }))).toEqual({
+      event: 'stage',
+      card: '42',
+      stage: 'retry/check',
+      progress,
+      extra: { worker: 'a' },
+    })
+  })
+
+  it.each([
+    ['fractional done', { ...progress, done: 0.5 }],
+    ['negative total', { ...progress, total: -1 }],
+    ['non-array loops', { ...progress, loops: progress.loops[0] }],
+    ['invalid loop entry', { ...progress, loops: [{ step: 'retry', round: 2, max: '3' }] }],
+  ])('drops %s progress and retains the stage', (_name, invalid) => {
+    expect(parseRunEvent(JSON.stringify({ ...stage, progress: invalid }))).toEqual({
+      event: 'stage',
+      card: '42',
+      stage: 'retry/check',
+      extra: { worker: 'a' },
+    })
+  })
+})
+
 describe('run-events-claude-live', () => {
   const read = async (
     content: string,
