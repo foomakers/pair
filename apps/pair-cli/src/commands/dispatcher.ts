@@ -39,7 +39,7 @@ type ResolvedOptions = ReturnType<typeof resolveOptions>
 
 type AuxiliaryCommandConfig = Extract<
   CommandConfig,
-  { command: `kb-${string}` | 'tokens' | 'telemetry' | 'workflow' }
+  { command: `kb-${string}` | 'tokens' | 'telemetry' | 'workflow' | 'fleet' }
 >
 
 /**
@@ -88,6 +88,8 @@ function dispatchAuxiliaryCommand(
   switch (config.command) {
     case 'workflow':
       return dispatchWithExitCode(() => commandRegistry.workflow.handle(config, fs))
+    case 'fleet':
+      return dispatchWithExitCode(() => commandRegistry.fleet.handle(config, fs))
     case 'tokens':
       return dispatchWithExitCode(() => commandRegistry.tokens.handle(config, fs))
     case 'kb-validate':
