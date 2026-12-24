@@ -125,6 +125,8 @@ export interface EngineDefinition {
   readonly lastMessageArgs?: (path: string) => readonly string[]
   /** US-573 AC7: environment the engine's process needs on top of the driver's own (absent ⇒ none). */
   readonly env?: Readonly<Record<string, string>>
+  /** #919: variables the engine documents it needs; a project's environment rule never removes them. */
+  readonly requiredEnv: readonly string[]
   /** Where this entry's values were verified. Printed nowhere; read by the next maintainer. */
   readonly verifiedAgainst: string
   /**
@@ -134,6 +136,8 @@ export interface EngineDefinition {
    */
   readonly setup?: string
 }
+
+const BASE_ENV = ['PATH', 'HOME']
 
 /**
  * pi — `pi --mode json "<prompt>"`.
@@ -169,6 +173,41 @@ const PI: EngineDefinition = {
   verifiedAgainst:
     '@earendil-works/pi-coding-agent@0.84.3 (dist/modes/print-mode.js, dist/core/agent-session.js)',
   setup: '`/pair-capability-setup-harness` with `$harness: pi`',
+  // pi-coding-agent@0.84.3 docs/providers.md (2026-12-24)
+  requiredEnv: [
+    ...BASE_ENV,
+    'ANTHROPIC_API_KEY',
+    'ANT_LING_API_KEY',
+    'AZURE_OPENAI_API_KEY',
+    'OPENAI_API_KEY',
+    'DEEPSEEK_API_KEY',
+    'NVIDIA_API_KEY',
+    'GEMINI_API_KEY',
+    'AWS_BEARER_TOKEN_BEDROCK',
+    'MISTRAL_API_KEY',
+    'GROQ_API_KEY',
+    'CEREBRAS_API_KEY',
+    'XAI_API_KEY',
+    'OPENROUTER_API_KEY',
+    'AI_GATEWAY_API_KEY',
+    'ZAI_API_KEY',
+    'ZAI_CODING_CN_API_KEY',
+    'OPENCODE_API_KEY',
+    'RADIUS_API_KEY',
+    'HF_TOKEN',
+    'FIREWORKS_API_KEY',
+    'TOGETHER_API_KEY',
+    'BASETEN_API_KEY',
+    'KIMI_API_KEY',
+    'MINIMAX_API_KEY',
+    'MINIMAX_CN_API_KEY',
+    'QWEN_TOKEN_PLAN_API_KEY',
+    'QWEN_TOKEN_PLAN_CN_API_KEY',
+    'XIAOMI_API_KEY',
+    'XIAOMI_TOKEN_PLAN_CN_API_KEY',
+    'XIAOMI_TOKEN_PLAN_AMS_API_KEY',
+    'XIAOMI_TOKEN_PLAN_SGP_API_KEY',
+  ],
 }
 
 /**
@@ -192,6 +231,41 @@ const OPENCODE: EngineDefinition = {
     note: 'opencode has no project-trust gate (agent-harness/opencode.md)',
   },
   terminalEvents: [{ match: { type: 'step_finish', 'part.reason': 'stop' } }],
+  // opencode.ai/docs/providers, models.dev `env` (2026-12-24)
+  requiredEnv: [
+    ...BASE_ENV,
+    'ANTHROPIC_API_KEY',
+    'OPENAI_API_KEY',
+    'GOOGLE_API_KEY',
+    'GOOGLE_GENERATIVE_AI_API_KEY',
+    'GEMINI_API_KEY',
+    'OPENROUTER_API_KEY',
+    'OPENCODE_API_KEY',
+    'GROQ_API_KEY',
+    'MISTRAL_API_KEY',
+    'XAI_API_KEY',
+    'DEEPSEEK_API_KEY',
+    'CEREBRAS_API_KEY',
+    'TOGETHER_API_KEY',
+    'FIREWORKS_API_KEY',
+    'HF_TOKEN',
+    'NVIDIA_API_KEY',
+    'AI_GATEWAY_API_KEY',
+    'AZURE_API_KEY',
+    'AWS_BEARER_TOKEN_BEDROCK',
+    'MOONSHOT_API_KEY',
+    'MINIMAX_API_KEY',
+    'ZHIPU_API_KEY',
+    'BASETEN_API_KEY',
+    'XIAOMI_API_KEY',
+    'COPILOT_GITHUB_TOKEN',
+    'KONG_API_KEY',
+    'BIFROST_API_KEY',
+    'PORTKEY_API_KEY',
+    'OLLAMA_API_KEY',
+    'LITELLM_API_KEY',
+    'LITELLM_PROXY_API_KEY',
+  ],
   verifiedAgainst: 'opencode@1.18.15 (`opencode run --help`, live `opencode run --format json`)',
 }
 
@@ -258,6 +332,19 @@ const CLAUDE: EngineDefinition = {
   // US-573 AC7 (maintainer-observed, not re-measured here): without it `claude -p` stops a background
   // workflow after its 10-minute background-wait ceiling.
   env: { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' },
+  // code.claude.com/docs/en/env-vars (2026-12-24)
+  requiredEnv: [
+    ...BASE_ENV,
+    'ANTHROPIC_API_KEY',
+    'ANTHROPIC_AUTH_TOKEN',
+    'ANTHROPIC_AWS_API_KEY',
+    'ANTHROPIC_FOUNDRY_API_KEY',
+    'ANTHROPIC_FOUNDRY_AUTH_TOKEN',
+    'AWS_BEARER_TOKEN_BEDROCK',
+    'CLAUDE_CODE_OAUTH_TOKEN',
+    'CLAUDE_CODE_OAUTH_REFRESH_TOKEN',
+    'CLAUDE_CODE_CLIENT_KEY',
+  ],
   verifiedAgainst:
     'claude --help + live `claude -p --output-format stream-json` (2026-08-24); claude 2.1.325 `--help` lists `--settings <file-or-json>` (US-654; override of a user outputStyle, live-checked 2026-11-14: `--settings` outputStyle=default turns the init event output_style from Codex to default)',
 }
@@ -311,6 +398,8 @@ const CODEX: EngineDefinition = {
   messageField: 'item.text',
   messageWhen: { type: 'item.completed', 'item.type': 'agent_message' },
   lastMessageArgs: path => ['--output-last-message', path],
+  // learn.chatgpt.com/docs/config-file/environment-variables (2026-12-24)
+  requiredEnv: [...BASE_ENV, 'CODEX_HOME', 'CODEX_API_KEY', 'CODEX_ACCESS_TOKEN', 'OPENAI_API_KEY'],
   verifiedAgainst:
     'codex-cli 0.166.0 — item.completed{item.type:agent_message,item.text} then turn.completed{usage}, ' +
     'recorded live in run/__fixtures__/codex-0.166-live.jsonl (read by codex-live-reader.test.ts). ' +

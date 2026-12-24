@@ -767,10 +767,16 @@ const alignmentFacts = (run: Launch, step: StepLaunch) =>
     step,
   )
 
+/** #919: every agent process starts here, so none can skip the project's environment rule. */
+function runAgent(run: Launch, input: SpawnIterationInput): Promise<IterationResult> {
+  const { engineEnvironment: environment } = run.resolved
+  const runIteration = run.services.deps.workflow?.runIteration ?? spawnIteration
+  return runIteration({ ...input, ...(environment && { environment }) })
+}
+
 function rawLauncher(run: Launch) {
-  const { config, resolved, services } = run
+  const { config, resolved } = run
   const policyOf = policiesOf(run)
-  const runIteration = services.deps.workflow?.runIteration ?? spawnIteration
   return async (
     step: StepLaunch,
     message: string,
@@ -787,7 +793,7 @@ function rawLauncher(run: Launch) {
       resumeSessionId,
     )
     const started = performance.now()
-    const result = await runIteration({
+    const result = await runAgent(run, {
       engine,
       promptText: message,
       resumeSessionId,
@@ -1307,7 +1313,7 @@ async function supervisorAttempt(
           const started = performance.now()
           const result = await withSupervisorTelemetry(
             () =>
-              (run.services.deps.workflow?.runIteration ?? spawnIteration)({
+              runAgent(run, {
                 ...input.base,
                 timeoutSeconds: supervisorTimeout(step, input.base.timeoutSeconds),
                 diagnoseProcess: true,
@@ -1432,7 +1438,7 @@ async function launchWatching(
   })
   const result = await withSupervisorTelemetry(
     () =>
-      (run.services.deps.workflow?.runIteration ?? spawnIteration)({
+      runAgent(run, {
         ...input.base,
         diagnoseProcess: true,
         promptText: `Run ${step.uses}. ${message}\n${WATCH_PROMPT}\n${context}`,
