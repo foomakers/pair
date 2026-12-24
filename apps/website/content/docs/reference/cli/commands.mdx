@@ -22,6 +22,7 @@ Complete reference for all `pair-cli` commands with syntax, options, and example
 - [tokens](#tokens): Count words and estimated tokens per area of a project's pair files
 - [run](#run): Run a pair skill headlessly on a chosen engine, in a re-invocation loop
 - [workflow](#workflow): Validate a workflow by name or file
+- [fleet](#fleet): Run the Fleet hub that collects workflow runs from your machines
 
 ## Rules that apply to every command
 
@@ -770,6 +771,28 @@ pair-cli tokens [options]
 pair-cli tokens --json > base.json   # record a baseline
 pair-cli tokens --baseline base.json # later: delta per area
 ```
+
+## fleet
+
+**Via:** CLI only.
+
+Run the Fleet hub, which stores workflow events from your machines in Postgres and serves their current state. It listens on `127.0.0.1` and stays in the foreground. [Run a Fleet hub](/docs/guides/fleet-hub) covers Postgres, TLS and remote access.
+
+### Usage
+
+```bash
+pair-cli fleet server --db <url> [options]
+```
+
+### Options
+
+| Option                    | Description                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------ |
+| `--db <url>`              | Postgres connection URL. Required. Set `PGPASSWORD` to keep the password out of it |
+| `--port <port>`           | Port on `127.0.0.1` (default: `4790`). `0` picks a free port                   |
+| `--retention-days <days>` | Delete stored events after this many days (default: `30`)                      |
+
+The command exits `0` when stopped by `SIGINT` or `SIGTERM` and `1` when it cannot start, for example when Postgres is unreachable.
 
 ## workflow
 

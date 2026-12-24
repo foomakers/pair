@@ -70,6 +70,16 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     if: "!(startsWith(github.event.head_commit.message, 'chore: release v'))"
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fleet
+          POSTGRES_DB: fleet
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - '127.0.0.1:5432:5432'
+        options: --health-cmd "pg_isready -U fleet" --health-interval 2s --health-timeout 3s --health-retries 30
     steps:
       # FULL history, not the default depth 1: the `docs-staleness check` step below dates
       # `packages/knowledge-hub/dataset/.skills/` with `git log -1 -- <path>`, and in a shallow
@@ -188,6 +198,8 @@ jobs:
       - name: Run tests
         run: pnpm turbo test --concurrency=1
       - name: Run pair-cli integration and e2e lanes
+        env:
+          PAIR_FLEET_TEST_DB: postgres://fleet@127.0.0.1:5432/fleet
         run: pnpm --filter @pair/pair-cli test:integration && pnpm --filter @pair/pair-cli test:e2e
       - name: Run standalone regression replays
         run: pnpm regression:replay

@@ -1,9 +1,9 @@
 ---
 title: Fleet protocol v1
-description: Read-only event envelopes, version negotiation and batch validation for Fleet runners and hubs.
+description: Hub endpoints, read-only event envelopes, version negotiation and batch validation for Fleet runners and hubs.
 ---
 
-Fleet v1 defines the read-only wire contract in `apps/pair-cli/src/fleet/protocol/`. The module exports `FLEET_EVENT_SCHEMAS` in JSON Schema draft 2020-12, a discriminated `FleetEvent` TypeScript type and `FLEET_EXAMPLES` for the whole catalog. Runner and hub commands and the HTTP transport follow in [#884](https://github.com/foomakers/pair/issues/884) and [#882](https://github.com/foomakers/pair/issues/882).
+Fleet v1 defines the read-only wire contract in `apps/pair-cli/src/fleet/protocol/`. The module exports `FLEET_EVENT_SCHEMAS` in JSON Schema draft 2020-12, a discriminated `FleetEvent` TypeScript type and `FLEET_EXAMPLES` for the whole catalog. `pair-cli fleet server` implements the hub. See [Run a Fleet hub](/docs/guides/fleet-hub) for setup. Runner commands follow in [#884](https://github.com/foomakers/pair/issues/884).
 
 ## Event envelope
 
@@ -28,9 +28,51 @@ For known types, validation rejects missing, wrongly typed or extra fields and i
 
 ## Batches and replay
 
-The planned HTTP ingest endpoint is `POST /v1/events`. Its body is a JSON array from one runner, limited to 500 events and 1,000,000 UTF-8 bytes inclusive. Sequence numbers must increase across the batch, including discarded events. Gaps are allowed during validation. An invalid batch yields a single error with no accepted events or discard counts.
+The HTTP ingest endpoint is `POST /v1/events`. Its body is a JSON array from one runner, limited to 500 events and 1,000,000 UTF-8 bytes inclusive. Sequence numbers must increase across the batch, including discarded events. Gaps are allowed during validation. An invalid batch yields a single error with no accepted events or discard counts.
 
-The hub will acknowledge the highest contiguous sequence it has processed, for example `{ "ackedSeq": 10 }`, and keep that cursor unchanged on batch rejection. A runner can replay after the cursor with the same IDs. The validator supplies accepted events, discarded sequence numbers and counts by unknown type for that accounting.
+The hub acknowledges the highest contiguous sequence it has processed, for example `{ "ackedSeq": 10 }`, and keeps that cursor unchanged on batch rejection. A runner can replay after the cursor with the same IDs. The hub stores each `(source, id)` once. The validator supplies accepted events, discarded sequence numbers and counts by unknown type for that accounting.
+
+The cursor starts at 0, so the first event of a runner has sequence 1. A gap holds the cursor until the runner resends the missing events. A later `run.snapshot` also closes it, because a runner sends one after dropping events it can no longer replay.
+
+## Hub API
+
+All responses are JSON. Errors carry an `error` code.
+
+| Endpoint | Access | Success |
+| --- | --- | --- |
+| `GET /health` | Any client that reaches the port | `{ "status": "ok", "db": "ok" }`, or `503` when Postgres is unreachable |
+| `POST /v1/events` | `Authorization: Bearer <credential>` | `{ "ackedSeq": 10 }`, with `protocol` when the batch contains a `runner.hello` |
+| `GET /v1/runners` | Loopback only | `runners`, each with `state` and `lastContact` |
+| `GET /v1/repos/:repo/runs` | Loopback only | `runs` of a repository, with `state`, `steps` and `progress` |
+| `GET /v1/repos/:repo/runs/:runKey` | Loopback only | One `run` |
+
+Encode `:repo` and `:runKey` for a URL: `foomakers/pair` becomes `foomakers%2Fpair`. The `runKey` of a run is `<runnerId>:<runId>`.
+
+A rejected ingest request stores nothing:
+
+| Status | Cause | What the runner does |
+| --- | --- | --- |
+| `400` | The batch is invalid or too large, or no protocol version matches (`unsupported-protocol`, with `supported`) | Fix the batch or upgrade |
+| `401` | The credential is missing, wrong or revoked | Stop and connect again |
+| `403` | The batch belongs to another runner | Fix the runner identity |
+| `409` | Another process of the same runner is active (`boot-active`) | Stop the second process |
+| `503` | The database is unavailable | Retry from `ackedSeq + 1` |
+
+Reads return `403` unless the client connects from loopback, uses a loopback `Host` and sends no forwarding header.
+
+### Runner presence
+
+| State | Condition |
+| --- | --- |
+| `online` | A `runner.hello` or `runner.heartbeat` arrived in the last 60 seconds |
+| `stale` | More than 60 seconds have passed |
+| `offline` | More than 180 seconds have passed, the runner sent `runner.bye`, or it never connected |
+
+The hub measures these with its own clock. A new process of the same runner is accepted once the previous one is offline. After a crash that takes up to 180 seconds.
+
+### Projected runs
+
+Each run and step carries `observedAt`, the runner's time for the event it comes from, and `source`, the runner that sent it. A run or step never returns to an older state when an old event arrives late. `progress` counts steps that are `ok` or `skipped` over the steps the hub knows. `telemetry.row` and `log.chunk` events are stored but not shown in these responses.
 
 ## Read-only event catalog
 

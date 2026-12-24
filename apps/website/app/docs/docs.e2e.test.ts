@@ -926,6 +926,7 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/guides/deliver-many-cards',
     '/docs/guides/delivery-metrics',
     '/docs/guides/external-kb',
+    '/docs/guides/fleet-hub',
     '/docs/guides/install-via-marketplace',
     '/docs/guides/join-a-pair-project',
     '/docs/guides/monorepo-rules',
