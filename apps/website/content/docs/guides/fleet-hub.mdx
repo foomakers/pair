@@ -1,11 +1,11 @@
 ---
 title: Run a Fleet hub
-description: Start the self-hosted Fleet hub with Postgres, check its health, expose event ingestion over TLS and read runs locally.
+description: Start the self-hosted Fleet hub with Postgres, connect and disconnect machines, expose it over TLS and read runs locally.
 ---
 
-**Goal**: run one hub that stores workflow events from your machines and serves their current state.
+**Goal**: run one hub that stores workflow events from your machines and serves their current state, and connect machines to it.
 
-The hub is the first released part of Fleet. Commands that connect a machine and send its runs follow in [#883](https://github.com/foomakers/pair/issues/883), [#884](https://github.com/foomakers/pair/issues/884) and [#885](https://github.com/foomakers/pair/issues/885). A web interface follows in [#887](https://github.com/foomakers/pair/issues/887). Until then the hub accepts any client that follows the [Fleet protocol](/docs/reference/fleet).
+The hub and machine enrollment are the released parts of Fleet. A connected machine does not send its runs yet: that follows in [#884](https://github.com/foomakers/pair/issues/884) and [#885](https://github.com/foomakers/pair/issues/885). A web interface follows in [#887](https://github.com/foomakers/pair/issues/887). Until then the hub accepts any client that follows the [Fleet protocol](/docs/reference/fleet).
 
 ## Prerequisites
 
@@ -40,31 +40,77 @@ The hub is the first released part of Fleet. Commands that connect a machine and
   curl http://127.0.0.1:4790/health
   ```
 
-- The read endpoints answer with empty lists until a runner connects. Encode the `/` of the repository name.
+- The read endpoints answer with empty lists until a machine connects. Encode the `/` of the repository name.
 
   ```bash
   curl http://127.0.0.1:4790/v1/runners
   curl http://127.0.0.1:4790/v1/repos/foomakers%2Fpair/runs
   ```
 
+## Connect a machine
+
+1. **On the hub machine, create a code.** Pass `--port` if the hub does not use `4790`.
+
+   ```bash
+   pair-cli fleet code
+   ```
+
+   The code has 8 characters, works once and expires after 10 minutes.
+
+2. **On the machine to connect, use the code.** Run the command in a repository that uses pair, so it also adds `.pair/fleet/` to that repository's `.gitignore`.
+
+   ```bash
+   pair-cli fleet connect --hub https://fleet.example.com --code <code>
+   ```
+
+   The hub URL must use HTTPS. Plain HTTP is accepted only for a loopback host, such as `http://127.0.0.1:4790` on the hub machine or through an SSH tunnel.
+
+The hub assigns the machine a runner ID, which the command prints. The credential goes to `~/.pair/fleet/connection.json`. Only your user can read the file (`0600`) and its directory (`0700`). If those permissions cannot be set, for example on Windows, the command fails and revokes the credential.
+
+`.pair/fleet/` in a repository holds settings such as [redaction patterns](/docs/reference/fleet#project-patterns), never the credential.
+
+## Disconnect a machine
+
+```bash
+pair-cli fleet leave
+```
+
+The hub revokes the credential and the command deletes `connection.json`. From then on the hub answers `401` to that credential. Runs already stored stay on the hub.
+
+If the hub cannot confirm the revocation, the command still deletes the file, prints a warning with the runner ID and exits `0`. The credential is no longer on the machine, so running `leave` again cannot revoke it. Revoke the runner on the hub machine, in the directory of the Compose file:
+
+```bash
+docker compose exec postgres psql -U fleet fleet \
+  -c "UPDATE runners SET revoked_at = now() WHERE runner_id = '<runnerId>'"
+```
+
+Use the same command for a lost machine. `curl http://127.0.0.1:4790/v1/runners` lists the runner IDs, including revoked ones.
+
 ## Host it on a VPS
 
-The hub listens on `127.0.0.1` and does not terminate TLS. Run a reverse proxy on the same host and expose **only** `POST /v1/events`. With Caddy:
+The hub listens on `127.0.0.1` and does not terminate TLS. Run a reverse proxy on the same host and expose **only** the three routes that machines use. With Caddy:
 
 ```text
 fleet.example.com {
-  @ingest {
+  @send {
     method POST
-    path /v1/events
+    path /v1/enroll /v1/events
   }
-  handle @ingest {
+  @leave {
+    method DELETE
+    path /v1/runners/self
+  }
+  handle @send {
+    reverse_proxy 127.0.0.1:4790
+  }
+  handle @leave {
     reverse_proxy 127.0.0.1:4790
   }
   respond 404
 }
 ```
 
-Reads have no login yet. The hub refuses them when they arrive with forwarding headers such as `X-Forwarded-For`, but a proxy can be configured to omit those headers. Keep the read routes out of the proxy.
+Reads and `POST /v1/enroll-codes` have no login yet. The hub refuses them when they arrive with forwarding headers such as `X-Forwarded-For`, but a proxy can be configured to omit those headers. Keep these routes out of the proxy: anyone who can create a code can connect a machine.
 
 To read from your own machine, open an SSH tunnel and use the same local URLs:
 
@@ -86,6 +132,16 @@ The current state of each run and step stays after its events are deleted. It ha
 
 - Back up the database with `docker compose exec postgres pg_dump -U fleet fleet > fleet.sql`.
 - `docker compose down` stops Postgres and keeps the data. Adding `--volumes` deletes it.
+
+## Troubleshooting
+
+| Message | Cause and fix |
+| --- | --- |
+| `refused the request: code-expired`, `code-used` or `code-unknown` | The code is older than 10 minutes, already used or mistyped. Create another one with `pair-cli fleet code`. |
+| `refused the request: loopback-only` | `fleet code` reached the hub through a proxy. Run it on the hub machine. |
+| `--hub must use HTTPS` | The URL is plain HTTP to another machine. Use the HTTPS address of the proxy or an SSH tunnel. |
+| `Cannot reach the Fleet hub` | The hub is down, the URL is wrong or the server redirects. Use the final URL. |
+| `Already connected` | Run `pair-cli fleet leave` first. |
 
 ## Related
 

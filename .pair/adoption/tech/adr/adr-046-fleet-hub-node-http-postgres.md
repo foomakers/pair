@@ -2,11 +2,11 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-12-24 — [ADR-047](adr-047-fleet-enrollment-one-time-code.md) adds enrollment routes to the proxy)
 
 ## Date
 
-2026-12-23
+2026-12-23 (amended 2026-12-24)
 
 ## Context
 
@@ -23,7 +23,7 @@ Fleet needs one place that collects runs from every machine through the [Fleet v
 `pair-cli fleet server --db <url>` runs the hub with `node:http` and the pinned `pg` client on Postgres 16. Docker Compose supplies the database.
 
 - **Storage.** Numbered SQL migrations run at startup under an advisory lock. Tables hold a JSONB `doc` beside explicit keys: `runners`, `events`, `runs`, `steps`, `presence` and `rejected_types`. PostgreSQL JSONB rejects NUL and lone surrogates, so both are stored as U+FFFD.
-- **Network.** The hub listens on `127.0.0.1`. Reads require a loopback peer, a loopback `Host` and no forwarding header. A TLS proxy on the same host exposes `POST /v1/events`. Remote readers use an SSH tunnel until login exists.
+- **Network.** The hub listens on `127.0.0.1`. Reads require a loopback peer, a loopback `Host` and no forwarding header. A TLS proxy on the same host exposes `POST /v1/events` and the enrollment routes of [ADR-047](adr-047-fleet-enrollment-one-time-code.md). Remote readers use an SSH tunnel until login exists.
 - **Credentials.** A runner sends `Authorization: Bearer <credential>`. The hub stores its SHA-256 hash. Credentials are random and high-entropy, so a slow password hash adds nothing. A credential can send events only for its own runner.
 - **Cursor.** `ackedSeq` starts at 0 and advances over contiguous sequences. It stops at a gap. A later `run.snapshot` closes the gap, because an ordered outbox sends one only after dropping events it can no longer replay.
 - **Projection.** Each run and each step keeps the sequence it was last updated from and ignores older events. A snapshot replaces all steps except those updated from a newer event. A newer `pairinstance` starts the projection again. Every projected record carries `observedAt` and `source`.
