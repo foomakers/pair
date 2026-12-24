@@ -54,7 +54,7 @@ export async function hubRequest<K extends string>(
   const body = ((await response.json().catch(() => null)) ?? {}) as Record<string, unknown>
   if (!response.ok) {
     const reason = /^[a-z-]+$/.test(String(body['error'])) ? body['error'] : response.status
-    throw new Error(`The Fleet hub at ${hub} refused the request: ${reason}`)
+    throw new Error(`The Fleet hub at ${hub} refused the request: ${reason}`, { cause: reason })
   }
   if (!fields.every(field => typeof body[field] === 'string' && body[field])) {
     throw new Error(`Unexpected answer from ${hub}: is it a Fleet hub?`)
@@ -82,4 +82,20 @@ export async function saveConnection(fs: FileSystemService, connection: Connecti
     await fs.rm(file, { force: true })
     throw error
   }
+}
+
+export async function readConnection(fs: FileSystemService): Promise<Connection> {
+  try {
+    const { hub, runnerId, credential } = JSON.parse(await fs.readFile(connectionFile(fs)))
+    if ([hub, runnerId, credential].every(value => typeof value === 'string' && value)) {
+      return { hub: hubUrl(hub), runnerId, credential }
+    }
+  } catch {
+    // The cause is dropped on purpose: a JSON parse error quotes the file, credential included.
+  }
+  throw new Error(`${connectionFile(fs)} is unreadable or invalid`)
+}
+
+export async function revokeCredential({ hub, credential: token }: Connection): Promise<void> {
+  await hubRequest({ hub, method: 'DELETE', path: '/v1/runners/self', token }, [])
 }

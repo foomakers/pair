@@ -1,5 +1,12 @@
 import type { FileSystemService } from '@pair/content-ops'
-import { connectionFile, hubRequest, saveConnection, type Connection } from '../../fleet/connection'
+import {
+  connectionFile,
+  hubRequest,
+  readConnection,
+  revokeCredential,
+  saveConnection,
+  type Connection,
+} from '../../fleet/connection'
 import { ensureIgnored } from '../working-gitignore'
 
 export async function createEnrollCode(port: number): Promise<number> {
@@ -16,11 +23,8 @@ async function save(fs: FileSystemService, connection: Connection): Promise<void
   try {
     await saveConnection(fs, connection)
   } catch (error) {
-    const { hub, credential: token } = connection
     // Best effort: the save failure is what the user has to see.
-    await hubRequest({ hub, method: 'DELETE', path: '/v1/runners/self', token }, []).catch(
-      () => undefined,
-    )
+    await revokeCredential(connection).catch(() => undefined)
     throw new Error(`Cannot save the Fleet connection: ${(error as Error).message}`)
   }
 }
@@ -47,5 +51,33 @@ export async function connectRunner(
   await save(fs, { hub, runnerId, credential })
   console.log(`Connected to ${hub} as ${runnerId}`)
   await ignoreFleetSettings(fs)
+  return 0
+}
+
+/** Why the hub may still accept the credential; `undefined` once it cannot. */
+async function unconfirmedRevocation(connection: Connection): Promise<string | undefined> {
+  try {
+    await revokeCredential(connection)
+  } catch (error) {
+    const { message, cause } = error as Error
+    if (cause !== 'unauthorized')
+      return `${message}. Revoke runner ${connection.runnerId} on the hub`
+  }
+  return undefined
+}
+
+export async function leaveHub(fs: FileSystemService): Promise<number> {
+  const file = connectionFile(fs)
+  if (!fs.existsSync(file)) throw new Error(`This machine is not connected (no ${file})`)
+  const warning = await readConnection(fs).then(
+    unconfirmedRevocation,
+    (error: Error) => `${error.message}. Revoke this machine's runner on the hub`,
+  )
+  await fs.rm(file, { force: true })
+  console.log(
+    warning
+      ? `Disconnected locally, revocation not confirmed: ${warning}`
+      : 'Disconnected from the Fleet hub',
+  )
   return 0
 }

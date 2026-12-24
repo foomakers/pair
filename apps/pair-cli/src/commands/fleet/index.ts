@@ -3,7 +3,7 @@ import type { AddressInfo } from 'net'
 import type { FileSystemService } from '@pair/content-ops'
 import { hubUrl } from '../../fleet/connection'
 import { createFleetServer, migrate, openDatabase, startRetention } from '../../fleet/server'
-import { connectRunner, createEnrollCode } from './enrollment'
+import { connectRunner, createEnrollCode, leaveHub } from './enrollment'
 
 interface FleetServerConfig {
   readonly command: 'fleet'
@@ -22,6 +22,7 @@ export type FleetCommandConfig =
       readonly hub: string
       readonly code: string
     }
+  | { readonly command: 'fleet'; readonly action: 'leave' }
 
 interface ParseFleetOptions {
   readonly db?: string
@@ -38,15 +39,16 @@ const MAX_RETENTION_DAYS = 36_500
 export const fleetCommandMetadata = {
   name: 'fleet',
   description: 'Run the Fleet hub that collects workflow runs and connect your machines to it',
-  usage: 'pair-cli fleet <server|code|connect> [options]',
+  usage: 'pair-cli fleet <server|code|connect|leave> [options]',
   examples: [
     'pair-cli fleet server --db postgres://fleet@127.0.0.1:5432/fleet',
     'pair-cli fleet server --db postgres://fleet@127.0.0.1:5432/fleet --retention-days 7',
     'pair-cli fleet code',
     'pair-cli fleet connect --hub https://fleet.example.com --code ABCD2345',
+    'pair-cli fleet leave',
   ],
   options: [
-    { flags: '<action>', description: 'server, code or connect' },
+    { flags: '<action>', description: 'server, code, connect or leave' },
     { flags: '--db <url>', description: 'server: Postgres connection URL (required)' },
     {
       flags: '--port <port>',
@@ -67,6 +69,7 @@ export const fleetCommandMetadata = {
     'The hub listens on 127.0.0.1 only and applies pending migrations at startup',
     'Run `code` on the hub machine; the code works once, within 10 minutes',
     '`connect` stores the runner credential in ~/.pair/fleet/connection.json, owner-only',
+    '`leave` revokes the credential and removes that file, even if the hub cannot confirm',
     'Exit code 0: success, or server stopped by SIGINT or SIGTERM; 1: error',
   ],
 } as const
@@ -117,9 +120,11 @@ export function parseFleetCommand(
       return { command: 'fleet', action, port: portOption(options.port, 1) }
     case 'connect':
       return parseConnect(options)
+    case 'leave':
+      return { command: 'fleet', action }
     default:
       throw new Error(
-        `Unknown fleet action "${action ?? ''}". Expected: pair-cli fleet server|code|connect`,
+        `Unknown fleet action "${action ?? ''}". Expected: pair-cli fleet server|code|connect|leave`,
       )
   }
 }
@@ -166,5 +171,7 @@ export async function handleFleetCommand(
       return createEnrollCode(config.port)
     case 'connect':
       return connectRunner(fs, config.hub, config.code)
+    case 'leave':
+      return leaveHub(fs)
   }
 }

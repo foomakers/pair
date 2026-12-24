@@ -26,7 +26,7 @@ const listen = (server: Server) =>
   )
 const close = (server: Server) => new Promise(r => server.close(r))
 
-// #883: `fleet code` and `connect` against a real hub (AC1, AC2, AC3, AC5)
+// #883: `fleet code`, `connect` and `leave` against a real hub (AC1-AC5)
 describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet enrollment', () => {
   let drop: () => Promise<void>
   let db: Pool
@@ -162,5 +162,56 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet enrollment', () => {
     execFileSync('git', ['init', '-q', plain])
     await run('connect', { hub, code: await newCode() }, { currentWorkingDirectory: () => plain })
     expect(existsSync(join(plain, '.gitignore'))).toBe(false)
+  })
+
+  const connected = async () => {
+    await run('connect', { hub, code: await newCode() })
+    output = []
+    return JSON.parse(readFileSync(file, 'utf8')) as { runnerId: string; credential: string }
+  }
+
+  it('leave revokes the credential on the hub and removes the file', async () => {
+    const { credential } = await connected()
+    expect(await run('leave')).toBe(0)
+    expect(existsSync(file)).toBe(false)
+    const ingest = await fetch(`${hub}/v1/events`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${credential}` },
+      body: '[]',
+    })
+    expect(ingest.status).toBe(401)
+    expect(output.join('\n')).not.toMatch(/not confirmed/i)
+  })
+
+  it('leave treats a credential the hub already revoked as revoked', async () => {
+    await connected()
+    await db.query('UPDATE runners SET revoked_at = now()')
+    expect(await run('leave')).toBe(0)
+    expect(existsSync(file)).toBe(false)
+    expect(output.join('\n')).not.toMatch(/not confirmed/i)
+  })
+
+  it('leave removes the file and names the runner to revoke when the hub is down', async () => {
+    const saved = await connected()
+    const closed = createServer()
+    const down = `http://127.0.0.1:${await listen(closed)}`
+    await close(closed)
+    writeFileSync(file, JSON.stringify({ ...saved, hub: down }))
+    expect(await run('leave')).toBe(0)
+    expect(existsSync(file)).toBe(false)
+    expect(output.join('\n')).toMatch(/revocation not confirmed/i)
+    expect(output.join('\n')).toContain(saved.runnerId)
+  })
+
+  it('leave removes an unreadable connection file, so the machine can connect again', async () => {
+    await connected()
+    writeFileSync(file, '{')
+    expect(await run('leave')).toBe(0)
+    expect(existsSync(file)).toBe(false)
+    expect(output.join('\n')).toMatch(/revocation not confirmed/i)
+  })
+
+  it('leave fails on a machine that is not connected', async () => {
+    await expect(run('leave')).rejects.toThrow(/not connected/i)
   })
 })
