@@ -1,7 +1,7 @@
 import type { Server } from 'http'
 import type { AddressInfo } from 'net'
 import type { FileSystemService } from '@pair/content-ops'
-import { createFleetServer, migrate, openDatabase } from '../../fleet/server'
+import { createFleetServer, migrate, openDatabase, startRetention } from '../../fleet/server'
 
 export interface FleetCommandConfig {
   readonly command: 'fleet'
@@ -102,8 +102,10 @@ export async function handleFleetCommand(
     const stopped = stopSignal()
     const server = createFleetServer({ db })
     const port = await listen(server, config.port)
+    const stopRetention = startRetention(db, config.retentionDays)
     console.log(`Fleet hub listening on http://127.0.0.1:${port}`)
     await stopped
+    stopRetention()
     await new Promise(resolve => server.close(resolve))
     return 0
   } finally {
