@@ -185,6 +185,28 @@ describe.skipIf(!FLEET_TEST_DB)('POST /v1/events', () => {
       const res = await post([hello(3, 'boot_b', clock.toISOString())])
       expect(res.status).toBe(200)
     })
+
+    // PR #911 R1-02: the resent batch never changes, only the hub clock does
+    const at = (s: number) => new Date(T0.getTime() + s * 1000).toISOString()
+    it.each([
+      ['the hello alone', [hello(2, 'boot_b', at(60))]],
+      [
+        'an undelivered heartbeat of the first boot, then the hello',
+        [
+          ev('runner.heartbeat', 2, { time: at(30), pairboot: 'boot_a' }),
+          hello(3, 'boot_b', at(60)),
+        ],
+      ],
+      ['the hellos of two restarts', [hello(2, 'boot_x', at(50)), hello(3, 'boot_b', at(60))]],
+    ])('%s: 409 until the first boot is offline, then 200', async (_n, batch) => {
+      expect((await post(batch)).status).toBe(409)
+      clock = new Date(T0.getTime() + 180_000)
+      expect((await post(batch)).status).toBe(409)
+      clock = new Date(T0.getTime() + 180_001)
+      expect((await post(batch)).status).toBe(200)
+      const { rows } = await db.query(`SELECT doc->>'bootId' AS boot FROM presence`)
+      expect(rows).toEqual([{ boot: 'boot_b' }])
+    })
   })
 
   it('a replayed outbox [old hello, new boot hello 181 s later by event time] is accepted', async () => {

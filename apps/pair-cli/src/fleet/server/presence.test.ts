@@ -37,6 +37,11 @@ describe('applyPresence', () => {
     expect(presenceState(next, plus(2_000))).toBe('offline')
   })
 
+  it('an older hello of another boot does not take over', () => {
+    const late = ev('runner.hello', 0, { pairboot: 'boot_other', time: plus(-1_000).toISOString() })
+    expect(applyPresence(hello, late, plus(200_000))).toEqual(hello)
+  })
+
   it('a heartbeat from another boot changes nothing', () => {
     expect(
       applyPresence(hello, ev('runner.heartbeat', 9, { pairboot: 'boot_other' }), plus(5_000)),
