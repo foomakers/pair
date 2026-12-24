@@ -1,5 +1,8 @@
+// @vitest-environment node
+
 import { describe, it, expect } from 'vitest'
 import * as colors from './colors'
+import css from './tokens.css?raw'
 
 describe('Brand colors', () => {
   it('exports all primary brand colors', () => {
@@ -24,6 +27,19 @@ describe('Brand colors', () => {
     expect(colors.DARK_TEXT_MAIN).toBe('#F8FAFC')
     expect(colors.DARK_TEXT_MUTED).toBe('#94A3B8')
     expect(colors.DARK_BORDER).toBe('#1E293B')
+  })
+
+  it.each(['danger', 'warning', 'success'])('exports matching %s tokens in both themes', state => {
+    for (const [theme, selector] of [
+      ['LIGHT', ':root'],
+      ['DARK', '.dark'],
+    ]) {
+      const palette = css.split(`${selector} {`)[1]?.split('}')[0]
+      const value = palette?.match(new RegExp(`--pair-${state}: (#[\\da-f]{6});`, 'i'))?.[1]
+
+      expect(value, `${theme} CSS token`).toBeDefined()
+      expect(Reflect.get(colors, `${theme}_${state.toUpperCase()}`)).toBe(value?.toUpperCase())
+    }
   })
 
   it('has no undefined exports', () => {
