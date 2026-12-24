@@ -213,6 +213,20 @@ describe.skipIf(!FLEET_TEST_DB)('POST /v1/events', () => {
     expect([res.status, await res.json()]).toEqual([409, { error: 'boot-active' }])
   })
 
+  // AC3 through ingest
+  it('run and step events are projected; an older unseen event changes nothing', async () => {
+    await post([ev('run.started', 1), ev('step.started', 4), ev('step.ended', 5)])
+    const snapshot = async () => ({
+      runs: (await db.query('SELECT doc FROM runs')).rows,
+      steps: (await db.query('SELECT doc FROM steps')).rows,
+    })
+    const before = await snapshot()
+    expect(before.runs).toHaveLength(1)
+    expect(before.steps).toHaveLength(1)
+    await post([ev('step.started', 3)])
+    expect(await snapshot()).toEqual(before)
+  })
+
   it('database down → 503', async () => {
     const dead = openDatabase('postgres://fleet:x@127.0.0.1:1/fleet')
     const down = createFleetServer({ db: dead, now: () => clock })

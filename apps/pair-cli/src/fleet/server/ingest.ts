@@ -4,6 +4,7 @@ import { unauthorized } from './auth'
 import { inTransaction } from './db'
 import { Refusal } from './http'
 import { applyPresence, isHello, otherBootActive, type Presence } from './presence'
+import { updateRuns } from './run-store'
 
 const SUPPORTED_PROTOCOLS = [1]
 
@@ -167,6 +168,7 @@ export async function ingest(db: Pool, request: IngestRequest): Promise<IngestRe
     const added = await storeEvents(client, events, receivedAt)
     await countDiscarded(client, discarded, receivedAt)
     await updatePresence(client, request, added)
+    await updateRuns(client, added)
     return { ...agreed, ackedSeq: await advanceCursor(client, runnerId) }
   })
 }
