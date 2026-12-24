@@ -5,6 +5,7 @@ import { MAX_BATCH_BYTES } from '../protocol'
 import { authenticate } from './auth'
 import { readBody, Refusal, type Reply } from './http'
 import { ingest } from './ingest'
+import { listRunners, listRuns, readRun, requireLocal } from './read-api'
 
 export interface FleetServerOptions {
   readonly db: Pool
@@ -26,6 +27,25 @@ async function health(db: Pool): Promise<Reply> {
   }
 }
 
+function read(path: RegExp, answerRead: (params: readonly string[]) => Promise<Reply>): Route {
+  return {
+    method: 'GET',
+    path,
+    handle: async (request, params) => {
+      requireLocal(request)
+      return answerRead(params)
+    },
+  }
+}
+
+function decode(param: string): string {
+  try {
+    return decodeURIComponent(param)
+  } catch {
+    throw new Refusal(400, { error: 'invalid-path' })
+  }
+}
+
 function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
   return [
     { method: 'GET', path: /^\/health$/, handle: () => health(db) },
@@ -38,6 +58,9 @@ function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
         return { status: 200, body: await ingest(db, { runnerId, body, receivedAt: now() }) }
       },
     },
+    read(/^\/v1\/runners$/, () => listRunners(db, now())),
+    read(/^\/v1\/repos\/([^/]+)\/runs$/, ([repo]) => listRuns(db, repo!)),
+    read(/^\/v1\/repos\/([^/]+)\/runs\/([^/]+)$/, ([repo, key]) => readRun(db, repo!, key!)),
   ]
 }
 
@@ -58,7 +81,7 @@ async function answer(table: readonly Route[], request: IncomingMessage): Promis
   if (matches.length === 0) return { status: 404, body: { error: 'not-found' } }
   const route = matches.find(({ method }) => method === request.method)
   if (route === undefined) return { status: 405, body: { error: 'method-not-allowed' } }
-  return route.handle(request, route.path.exec(path)!.slice(1))
+  return route.handle(request, route.path.exec(path)!.slice(1).map(decode))
 }
 
 function send(response: ServerResponse, { status, body }: Reply): void {

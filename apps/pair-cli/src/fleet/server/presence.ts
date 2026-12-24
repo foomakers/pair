@@ -1,5 +1,6 @@
 import type { FleetEvent } from '../protocol'
 
+const STALE_AFTER_MS = 60_000
 const OFFLINE_AFTER_MS = 180_000
 
 type Hello = FleetEvent<'pair.fleet.v1.runner.hello'>
@@ -25,6 +26,16 @@ export function isHello(event: FleetEvent): event is Hello {
 export function otherBootActive(current: Presence | undefined, hello: Hello): boolean {
   if (current === undefined || current.bye || current.bootId === hello.pairboot) return false
   return Date.parse(hello.time) - Date.parse(current.observedAt) <= OFFLINE_AFTER_MS
+}
+
+export function presenceState(
+  presence: Presence | undefined,
+  now: Date,
+): 'online' | 'stale' | 'offline' {
+  if (presence === undefined || presence.bye) return 'offline'
+  const silence = now.getTime() - Date.parse(presence.lastContact)
+  if (silence > OFFLINE_AFTER_MS) return 'offline'
+  return silence > STALE_AFTER_MS ? 'stale' : 'online'
 }
 
 /** Presence after one event. A boot takes over with its hello; older or foreign events change nothing. */
