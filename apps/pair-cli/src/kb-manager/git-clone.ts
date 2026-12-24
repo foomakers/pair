@@ -101,16 +101,29 @@ function gitAuthEnv(repoUrl: string): Record<string, string> {
  * value first collapses the URL to `https://***@host/…` and the regex then only normalizes
  * whatever userinfo remains.
  */
-export function redactGitCredentials(message: string): string {
-  const token = process.env['PAIR_GIT_TOKEN']
+export function redactGitCredentials(
+  message: string,
+  urlOnlyMarker?: string | ((userinfo: string, start: number) => string),
+): string {
+  const urlOnly = urlOnlyMarker !== undefined
+  const token = urlOnly ? undefined : process.env['PAIR_GIT_TOKEN']
   const withoutToken = token ? message.split(token).join(REDACTED) : message
-  // `git@` is NOT a credential: it is the fixed SSH login user, never a PAIR_GIT_TOKEN
-  // carrier — `ssh://git@host/org/kb.git` is the one shape guaranteed credential-free, and
-  // redacting it would only hide the repo from a debug message.
+  // Free text can carry raw @ characters in credentials. Match through the last
+  // one in the authority and preserve the conventional Git SSH login.
+  const userinfoPattern = urlOnly
+    ? /(?<![a-z0-9+.-])([a-z0-9+.-]+:\/\/)([^/?#\s]+)@/gi
+    : /([a-z][a-z0-9+.-]*:\/\/)([^/\s@]+)@/gi
   return withoutToken.replace(
-    /([a-z][a-z0-9+.-]*:\/\/)([^/\s@]+)@/gi,
-    (whole: string, scheme: string, userinfo: string) =>
-      userinfo === 'git' ? whole : `${scheme}${REDACTED}@`,
+    userinfoPattern,
+    (whole: string, scheme: string, userinfo: string, offset: number) => {
+      const gitLogin = userinfo === 'git' && (!urlOnly || /^(?:git\+)?ssh:\/\/$/i.test(scheme))
+      if (gitLogin) return whole
+      const marker =
+        typeof urlOnlyMarker === 'function'
+          ? urlOnlyMarker(userinfo, offset + scheme.length)
+          : (urlOnlyMarker ?? REDACTED)
+      return `${scheme}${marker}@`
+    },
   )
 }
 
