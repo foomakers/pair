@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkflowHostDependencies } from './workflow-host'
 import {
   fenced,
@@ -90,7 +90,16 @@ async function replay(ids: string[], closing: string, options: Record<string, un
   return { stage, outcomes, actions }
 }
 
-describe('#917 eligibility in a batch and in the JSON events', () => {
+// Outcomes and the worktree path travel through run paths: same replay on each CI platform.
+describe.each(['darwin', 'linux'] as const)('platform %s: #917 two-card replay', platform => {
+  const original = Object.getOwnPropertyDescriptor(process, 'platform')!
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { ...original, value: platform })
+  })
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', original)
+  })
+
   it.each([
     ['in sequence', {}],
     ['in parallel', { parallel: '2' }],
@@ -114,7 +123,9 @@ describe('#917 eligibility in a batch and in the JSON events', () => {
       expect(states(`quick-${card}`)).toEqual({ prepare: 'ok', check: 'ok' })
     expect(new Set(actions)).toEqual(new Set(['workflow-cards']))
   })
+})
 
+describe('#917 runs named next to an ineligible card', () => {
   it.each([
     ['the other card already finished', ['627', '628'], '628'],
     ['the card runs alone', ['627'], '627'],
