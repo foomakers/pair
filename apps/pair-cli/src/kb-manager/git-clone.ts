@@ -101,7 +101,10 @@ function gitAuthEnv(repoUrl: string): Record<string, string> {
  * value first collapses the URL to `https://***@host/…` and the regex then only normalizes
  * whatever userinfo remains.
  */
-export function redactGitCredentials(message: string, urlOnlyMarker?: string): string {
+export function redactGitCredentials(
+  message: string,
+  urlOnlyMarker?: string | ((userinfo: string, start: number) => string),
+): string {
   const urlOnly = urlOnlyMarker !== undefined
   const token = urlOnly ? undefined : process.env['PAIR_GIT_TOKEN']
   const withoutToken = token ? message.split(token).join(REDACTED) : message
@@ -112,9 +115,14 @@ export function redactGitCredentials(message: string, urlOnlyMarker?: string): s
     : /([a-z][a-z0-9+.-]*:\/\/)([^/\s@]+)@/gi
   return withoutToken.replace(
     userinfoPattern,
-    (whole: string, scheme: string, userinfo: string) => {
+    (whole: string, scheme: string, userinfo: string, offset: number) => {
       const gitLogin = userinfo === 'git' && (!urlOnly || /^(?:git\+)?ssh:\/\/$/i.test(scheme))
-      return gitLogin ? whole : `${scheme}${urlOnlyMarker ?? REDACTED}@`
+      if (gitLogin) return whole
+      const marker =
+        typeof urlOnlyMarker === 'function'
+          ? urlOnlyMarker(userinfo, offset + scheme.length)
+          : (urlOnlyMarker ?? REDACTED)
+      return `${scheme}${marker}@`
     },
   )
 }

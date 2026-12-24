@@ -40,7 +40,7 @@ The built-in patterns always run. A match becomes `[REDACTED:<pattern-name>]`. F
 
 ### Project patterns
 
-The optional `.pair/fleet/redaction.json` in the repository root adds project rules after the built-ins. An absent file leaves the built-ins active.
+The optional `.pair/fleet/redaction.json` in the repository root adds project rules below the built-ins in priority. An absent file leaves the built-ins active.
 
 ```json
 {
@@ -48,7 +48,7 @@ The optional `.pair/fleet/redaction.json` in the repository root adds project ru
 }
 ```
 
-In this example, `DEMO-123` becomes `[REDACTED:internal-id]`. Each name must be unique, match `[a-z0-9-]+` and differ from the reserved built-in names. Rules are applied in file order as global JavaScript regular expressions. Use a simple expression from a trusted configuration. Valid expressions can still be slow. Keep the file local and use format patterns in configuration values.
+In this example, `DEMO-123` becomes `[REDACTED:internal-id]`. Each name must be unique, match `[a-z0-9-]+` and differ from the reserved built-in names. Rules match the original text as global JavaScript regular expressions. Overlapping matches are redacted together, with built-in markers taking precedence and project markers ranked in file order. Use a simple expression from a trusted configuration. Valid expressions can still be slow. Keep the file local and use format patterns in configuration values.
 
 ### Limits and troubleshooting
 

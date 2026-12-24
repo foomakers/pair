@@ -1,13 +1,30 @@
 import { redactGitCredentials } from '#kb-manager/git-clone'
 
+export type RedactionSpan = { start: number; end: number }
+
 type BuiltInPattern = {
   name: string
-  apply: (text: string) => string
+  spans: (text: string) => RedactionSpan[]
 }
 
 function pattern(name: string, regex: RegExp, preservePrefix = false): BuiltInPattern {
-  const marker = `[REDACTED:${name}]`
-  return { name, apply: text => text.replace(regex, preservePrefix ? `$1${marker}` : marker) }
+  return {
+    name,
+    spans: text =>
+      Array.from(text.matchAll(regex), match => ({
+        start: match.index + (preservePrefix ? (match[1]?.length ?? 0) : 0),
+        end: match.index + match[0].length,
+      })),
+  }
+}
+
+function urlCredentialSpans(text: string): RedactionSpan[] {
+  const spans: RedactionSpan[] = []
+  redactGitCredentials(text, (userinfo, start) => {
+    spans.push({ start, end: start + userinfo.length })
+    return userinfo
+  })
+  return spans
 }
 
 // An open quote consumes the rest of the text, including after a truncation.
@@ -24,10 +41,7 @@ function assignment(name: string, variables: string): BuiltInPattern {
 
 export const BUILT_IN_PATTERNS: readonly BuiltInPattern[] = [
   pattern('private-key', /-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----[\s\S]*?(?:-----END \1-----|$)/g),
-  {
-    name: 'url-credentials',
-    apply: text => redactGitCredentials(text, '[REDACTED:url-credentials]'),
-  },
+  { name: 'url-credentials', spans: urlCredentialSpans },
   assignment('aws-secret-key', 'AWS_SECRET_ACCESS_KEY'),
   assignment(
     'env-secret',
