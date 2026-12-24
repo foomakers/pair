@@ -9,7 +9,7 @@ import {
   taggedUnionChoice,
 } from '../protocol/validate'
 import type { ProjectPattern } from './project-patterns'
-import { redact } from './redact'
+import { createRedactor } from './redact'
 
 type OutboxIdentity = 'id' | 'pairseq'
 
@@ -108,7 +108,7 @@ export function sanitize(
     const schema =
       isRecord(event) && Object.hasOwn(event, 'type') && fleetEventSchema(event['type'])
     if (schema) {
-      const projected = project(schema, event, text => redact(text, projectPatterns))
+      const projected = project(schema, event, createRedactor(projectPatterns))
       if (isSanitizedEvent(schema, projected)) return { status: 'accepted', event: projected }
     }
   } catch {
