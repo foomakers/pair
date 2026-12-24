@@ -45,6 +45,7 @@ Use `turbo` from the repository root to run cross-workspace tasks (e.g. `turbo b
 - `@modelcontextprotocol/sdk` 1.32.2 is adopted for the workflow supervisor MCP stdio bridge, in a host-only `@pair/workflows` entry point; the interpreter remains independent. See [ADR-038](adr/adr-038-supervisor-mcp-protocol.md).
 
 - `jsonc-parser` v3.3.1 is pinned as a runtime dependency of `@pair/workflows` for OpenCode skill discovery in the terminal CLI and session bundle. [ADR-031](adr/adr-031-workflows-package-and-hosts.md#opencode-configuration-parsing).
+- Postgres 16 stores Fleet hub data. `pg` v8.23.1 is the pinned client in `apps/pair-cli`, with `@types/pg` v8.23.1 for development. [ADR-046](adr/adr-046-fleet-hub-node-http-postgres.md)
 - commander v11.0.0 is adopted for CLI command parsing and argument management.
 - chalk v4.1.2 is adopted for terminal output colorization.
 - @inquirer/prompts v7.5.0 is adopted for interactive CLI prompts in package creation workflows (TypeScript-native, tree-shakeable individual imports).

@@ -1,0 +1,22 @@
+name: pair-fleet
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fleet
+      POSTGRES_DB: fleet
+      POSTGRES_PASSWORD: ${FLEET_DB_PASSWORD:?set FLEET_DB_PASSWORD}
+    ports:
+      - '127.0.0.1:${FLEET_DB_PORT:-5432}:5432'
+    volumes:
+      - fleet-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U fleet -d fleet -h 127.0.0.1']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  fleet-db:

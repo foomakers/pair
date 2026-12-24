@@ -27,6 +27,8 @@ try {
     mkdirSync(resolve(installed, '..'), { recursive: true })
     cpSync(join(root, dataset, source), installed)
   }
+  const migrations = 'apps/pair-cli/src/fleet/server/migrations'
+  cpSync(join(root, migrations), join(work, migrations), { recursive: true })
   const result = spawnSync(process.execPath, [join(packageRoot, 'scripts/postbuild.js')], {
     encoding: 'utf8',
     timeout: 30_000,
@@ -39,7 +41,14 @@ try {
       asset,
     )
   }
-  console.log('pass: postbuild copied authoritative resolvers and provider maps into built CLI')
+  assert.deepEqual(
+    readFileSync(join(packageRoot, 'dist/fleet/server/migrations/001-init.sql')),
+    readFileSync(join(root, migrations, '001-init.sql')),
+    'fleet migrations',
+  )
+  console.log(
+    'pass: postbuild copied authoritative resolvers, provider maps and fleet migrations into built CLI',
+  )
 } finally {
   rmSync(work, { recursive: true, force: true })
 }

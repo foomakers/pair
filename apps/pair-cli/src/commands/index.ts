@@ -15,6 +15,7 @@ import type { KbCacheCommandConfig } from './kb-cache/parser'
 import type { RunCommandConfig } from './run/parser'
 import type { TokensCommandConfig } from './tokens/parser'
 import type { WorkflowCommandConfig } from './workflow'
+import type { FleetCommandConfig } from './fleet'
 
 export type {
   TokensCommandConfig,
@@ -69,6 +70,7 @@ import { parseTokensCommand } from './tokens/parser'
 import { handleTokensCommand } from './tokens/handler'
 import { tokensCommandMetadata } from './tokens/metadata'
 import { handleWorkflowCommand, parseWorkflowCommand, workflowCommandMetadata } from './workflow'
+import { fleetCommandMetadata, handleFleetCommand, parseFleetCommand } from './fleet'
 
 export {
   handleTokensCommand,
@@ -112,6 +114,7 @@ export type CommandConfig =
   | RunCommandConfig
   | TokensCommandConfig
   | WorkflowCommandConfig
+  | FleetCommandConfig
 
 /**
  * Command registry mapping command names to their parse/handle/metadata functions.
@@ -181,6 +184,11 @@ export const commandRegistry = {
     parse: parseTokensCommand,
     handle: handleTokensCommand,
     metadata: tokensCommandMetadata,
+  },
+  fleet: {
+    parse: parseFleetCommand,
+    handle: handleFleetCommand,
+    metadata: fleetCommandMetadata,
   },
 } as const
 

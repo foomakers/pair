@@ -1,0 +1,93 @@
+---
+title: Run a Fleet hub
+description: Start the self-hosted Fleet hub with Postgres, check its health, expose event ingestion over TLS and read runs locally.
+---
+
+**Goal**: run one hub that stores workflow events from your machines and serves their current state.
+
+The hub is the first released part of Fleet. Commands that connect a machine and send its runs follow in [#883](https://github.com/foomakers/pair/issues/883), [#884](https://github.com/foomakers/pair/issues/884) and [#885](https://github.com/foomakers/pair/issues/885). A web interface follows in [#887](https://github.com/foomakers/pair/issues/887). Until then the hub accepts any client that follows the [Fleet protocol](/docs/reference/fleet).
+
+## Prerequisites
+
+- Docker with the Compose plugin
+- `pair-cli` installed ([Quickstart](/docs/getting-started/quickstart))
+- The [Fleet Compose file](https://github.com/foomakers/pair/blob/main/apps/pair-cli/fleet/docker-compose.yml), saved as `docker-compose.yml`
+
+## Steps
+
+1. **Start Postgres.** Choose a password. Compose refuses to start without one.
+
+   ```bash
+   export FLEET_DB_PASSWORD='<your password>'
+   docker compose up -d --wait
+   ```
+
+   Postgres 16 listens on `127.0.0.1:5432` and keeps its data in the `pair-fleet_fleet-db` volume. Set `FLEET_DB_PORT` to use another port.
+
+2. **Start the hub.** `PGPASSWORD` keeps the password out of the command line.
+
+   ```bash
+   PGPASSWORD="$FLEET_DB_PASSWORD" pair-cli fleet server --db postgres://fleet@127.0.0.1:5432/fleet
+   ```
+
+   The hub applies pending migrations, then prints its address. Restarting it is safe. It runs in the foreground until `Ctrl+C` or `SIGTERM`.
+
+## Verify
+
+- `/health` answers `200` with `{"status":"ok","db":"ok"}`. `503` with `"db":"unreachable"` means the hub cannot query Postgres.
+
+  ```bash
+  curl http://127.0.0.1:4790/health
+  ```
+
+- The read endpoints answer with empty lists until a runner connects. Encode the `/` of the repository name.
+
+  ```bash
+  curl http://127.0.0.1:4790/v1/runners
+  curl http://127.0.0.1:4790/v1/repos/foomakers%2Fpair/runs
+  ```
+
+## Host it on a VPS
+
+The hub listens on `127.0.0.1` and does not terminate TLS. Run a reverse proxy on the same host and expose **only** `POST /v1/events`. With Caddy:
+
+```text
+fleet.example.com {
+  @ingest {
+    method POST
+    path /v1/events
+  }
+  handle @ingest {
+    reverse_proxy 127.0.0.1:4790
+  }
+  respond 404
+}
+```
+
+Reads have no login yet. The hub refuses them when they arrive with forwarding headers such as `X-Forwarded-For`, but a proxy can be configured to omit those headers. Keep the read routes out of the proxy.
+
+To read from your own machine, open an SSH tunnel and use the same local URLs:
+
+```bash
+ssh -N -L 4790:127.0.0.1:4790 you@fleet.example.com
+```
+
+## Retention
+
+The hub deletes events 30 days after receiving them. It checks at startup and every hour. Change the period with `--retention-days`:
+
+```bash
+pair-cli fleet server --db postgres://fleet@127.0.0.1:5432/fleet --retention-days 7
+```
+
+The current state of each run and step stays after its events are deleted. It has no expiry.
+
+## Back up and remove
+
+- Back up the database with `docker compose exec postgres pg_dump -U fleet fleet > fleet.sql`.
+- `docker compose down` stops Postgres and keeps the data. Adding `--volumes` deletes it.
+
+## Related
+
+- [Fleet reference](/docs/reference/fleet): endpoints, status codes and the event catalog
+- [`fleet` command](/docs/reference/cli/commands#fleet)
