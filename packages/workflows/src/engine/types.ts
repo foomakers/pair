@@ -157,6 +157,8 @@ export interface RunStateFile {
   readonly workflow: { readonly name: string; readonly hash: string }
   readonly card: string
   readonly fanoutChild?: string
+  /** Run directory ID of the parent that created this fan-out child. */
+  readonly parentRun?: string
   /** Labels used for configuration selection when this run started. */
   readonly cardLabels?: readonly string[]
   /** Allocated before the first escalation comment and preserved on resume. */

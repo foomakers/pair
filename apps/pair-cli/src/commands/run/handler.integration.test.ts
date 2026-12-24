@@ -960,7 +960,7 @@ steps:
     },
   )
 
-  it('#703 AC-4: runs included steps as one workflow per card with parallel scheduling', async () => {
+  it('#703 AC-4 and #880 AC6: runs included steps per card in parallel and counts settled children', async () => {
     const project = fs.mkdtempSync(join(tmpdir(), 'pair-fanout-group-'))
     projects.push(project)
     const write = (path: string, content: string) => {
@@ -981,7 +981,6 @@ steps:
     )
     write('.claude/skills/pair-process-brainstorm/SKILL.md', '# brainstorm\n')
     write('.claude/skills/my-skill/SKILL.md', '# refine\n')
-    const root = { files: fs, dir: join(project, '.pair/working/runs/discovery-test-627') }
     const original = { text: rootSource, file: 'discovery-test.yaml' }
     const expansion = validate(original.text, original.file, {
       skillExists: name => name !== 'refinement',
@@ -997,9 +996,13 @@ steps:
           : undefined,
     })
     expect(expansion.errors).toEqual([])
-    await start(root, expandedWorkflowSource(expansion.workflow!, original), { card: '627' })
-    await next(root)
-    await record(root, 'discover', { status: 'ok', summary: 'discovered', cards: ['21', '22'] })
+    const seedDiscovery = async (id: string) => {
+      const root = { files: fs, dir: join(project, '.pair/working/runs', id) }
+      await start(root, expandedWorkflowSource(expansion.workflow!, original), { card: '627' })
+      await next(root)
+      await record(root, 'discover', { status: 'ok', summary: 'discovered', cards: ['21', '22'] })
+    }
+    await seedDiscovery('discovery-test-627')
     const launches: string[] = []
     let release!: () => void
     const barrier = new Promise<void>(resolve => {
@@ -1053,9 +1056,9 @@ steps:
     vi.spyOn(console, 'error').mockImplementation(
       (...args: unknown[]) => void output.push(args.join(' ')),
     )
-    vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
     const running = handleRunCommand(
-      parseRunCommand({ card: '627', parallel: '2', cwd: project }, ['discovery-test']),
+      parseRunCommand({ card: '627', parallel: '2', cwd: project, json: true }, ['discovery-test']),
       fs,
       { workflow },
     )
@@ -1087,6 +1090,30 @@ steps:
       expect(state.steps['refine/first'].state).toBe('ok')
       expect(state.steps['refine/second'].state).toBe('ok')
     }
+    const endings = () =>
+      stdout.mock.calls
+        .map(([chunk]) => String(chunk))
+        .join('')
+        .trimEnd()
+        .split('\n')
+        .map(line => JSON.parse(line) as { event: string; card?: string })
+        .filter(event => event.event === 'card-end' && event.card === '627')
+    expect(endings()).toMatchObject([{ progress: { done: 3, total: 3, loops: [] } }])
+
+    // #880 AC4/AC6, PR904-01: a second parent reuses both completed children.
+    const runId = 'discovery-test-second'
+    await seedDiscovery(runId)
+    launches.length = 0
+    stdout.mockClear()
+    await handleRunCommand(
+      parseRunCommand({ card: '627', runId, cwd: project, json: true }, ['discovery-test']),
+      fs,
+      { workflow },
+    )
+    expect(launches).toEqual([])
+    expect(endings()).toMatchObject([
+      { status: 'completed', progress: { done: 3, total: 3, loops: [] } },
+    ])
   })
 
   // The test cwd is an in-memory path with no git repository: the lookup falls back to cwd (own cases in main-checkout.test.ts).

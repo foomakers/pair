@@ -36,6 +36,7 @@ import {
   checkpointVersion,
   savedRunState,
   savedWorkflow,
+  withRunProgress,
 } from './workflow-saved-state'
 import {
   matchesWorkflowCard,
@@ -1220,8 +1221,24 @@ function schedulingOptions(
   }
 }
 
-async function driveBatch(input: BatchRequest, plan: Plan): Promise<number> {
-  const { config, services } = input
+function batchSink({ config, services }: BatchRequest, plan: Plan, workflow: string): ConsoleSink {
+  const renderer = createConsoleSink({
+    out: process.stdout,
+    err: process.stderr,
+    mode: config.output ?? 'live',
+    color: config.noColor !== true && process.env['NO_COLOR'] === undefined,
+    plain: config.verbose !== true,
+  })
+  const runs = dirname(dirname(plan.summary))
+  return withRunProgress(renderer, config.output, services.fs, card =>
+    plan.prior.has(card) || plan.selected.some(candidate => candidate.id === card)
+      ? { dir: join(runs, plan.runId(card)), workflow }
+      : undefined,
+  )
+}
+
+async function driveBatch(input: BatchRequest, plan: Plan, workflow: string): Promise<number> {
+  const { services } = input
   const { selected, prior, excluded, members } = plan
   const intervalMs = 1000 * checkpointPollSeconds()
   // Save selection membership before a card can advance past its original status filter.
@@ -1231,13 +1248,7 @@ async function driveBatch(input: BatchRequest, plan: Plan): Promise<number> {
       for (const member of paths) services.fs.mkdirSync(member, { recursive: true })
   }
   const releases = new Set<() => void>()
-  const sink = createConsoleSink({
-    out: process.stdout,
-    err: process.stderr,
-    mode: config.output ?? 'live',
-    color: config.noColor !== true && process.env['NO_COLOR'] === undefined,
-    plain: config.verbose !== true,
-  })
+  const sink = batchSink(input, plan, workflow)
   const checkpoint = watchBatchCheckpoints(services.fs, prior, intervalMs, sink)
   const restore = routeConsoleTo(sink)
   const { launch, displayed } = batchLauncher(input, plan, sink, { releases, checkpoint })
@@ -1340,7 +1351,7 @@ export async function handleWorkflowBatch(
   const unscoped = isUnscopedBatch(request)
   if (unscoped && !(await confirmUnscopedBatch(plan))) return 0
   await migratePriorBatch(plan, config, resolved, services)
-  return driveBatch(input, unscoped ? { ...plan, excluded: [] } : plan)
+  return driveBatch(input, unscoped ? { ...plan, excluded: [] } : plan, resolved.workflow.name)
 }
 
 type Routing = Pick<BatchRequest, 'config' | 'services'> & { main: string; flags: Filter }
