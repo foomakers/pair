@@ -1,6 +1,7 @@
 # Infrastructure
 
 - All components are self-hosted on local machines or team-managed servers.
+- The Fleet hub is self-hosted. Docker Compose runs its Postgres 16 database with a named volume and a loopback-only port (`apps/pair-cli/fleet/docker-compose.yml`). [ADR-046](adr/adr-046-fleet-hub-node-http-postgres.md)
 - Supabase is deployed as a managed cloud service or self-hosted instance for RAG database and vector storage.
 - Ollama is deployed locally for LLM model execution in RAG workflows.
 - Bash scripts are used for deployment, orchestration, and process automation.

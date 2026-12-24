@@ -56,4 +56,10 @@ fs.copyFileSync(
   path.join(providerTarget, 'capability-provider.mjs'),
 )
 
+fs.cpSync(
+  path.join(rootDir, 'src/fleet/server/migrations'),
+  path.join(rootDir, 'dist/fleet/server/migrations'),
+  { recursive: true },
+)
+
 console.log('✅ Post-build: package.json copied to dist/ with rewritten imports')

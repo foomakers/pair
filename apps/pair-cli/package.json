@@ -59,7 +59,8 @@
     "chalk": "catalog:",
     "commander": "catalog:",
     "dotenv": "catalog:",
-    "markdown-it": "catalog:"
+    "markdown-it": "catalog:",
+    "pg": "catalog:"
   },
   "devDependencies": {
     "@pair/oxlint-config": "workspace:*",
@@ -68,6 +69,7 @@
     "@pair/ts-config": "workspace:*",
     "@types/adm-zip": "catalog:",
     "@types/node": "catalog:",
+    "@types/pg": "catalog:",
     "@vercel/ncc": "0.45.0",
     "@vitest/coverage-v8": "catalog:",
     "ts-node": "catalog:",

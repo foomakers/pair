@@ -1,0 +1,167 @@
+import type { FleetEvent, FleetEventType } from '../protocol'
+
+type EventOf<Name extends string> = FleetEvent<Extract<FleetEventType, `pair.fleet.v1.${Name}`>>
+type RunEvent = EventOf<'run.snapshot' | 'run.started' | 'run.ended'>
+type StepEvent = EventOf<'step.started' | 'step.ended' | 'step.parked' | 'step.fault'>
+type Snapshot = EventOf<'run.snapshot'>['data']
+
+interface Observed {
+  readonly seq: number
+  /** Runner clock. */
+  readonly observedAt: string
+  readonly source: string
+}
+
+export interface StepProjection extends Observed {
+  readonly step: string
+  readonly state: Snapshot['steps'][number]['state']
+  readonly kind?: string
+  readonly attempt?: number
+  readonly round?: number
+  readonly action?: string
+  readonly fault?: EventOf<'step.fault'>['data']['fault']
+  readonly summary?: string
+  readonly reason?: string
+  readonly startedAt?: string
+  readonly endedAt?: string
+}
+
+export interface RunProjection extends Observed {
+  readonly runnerId: string
+  readonly repo: string
+  readonly runId: string
+  readonly instanceId: string
+  readonly snapshotSeq?: number
+  readonly state: Snapshot['state'] | EventOf<'run.ended'>['data']['status']
+  readonly workflow?: { readonly name: string; readonly hash?: string }
+  readonly configuration?: { readonly hash: string }
+  readonly card?: string
+  readonly loops?: NonNullable<Snapshot['loops']>
+  readonly summary?: string
+  readonly reason?: string
+  readonly startedAt?: string
+  readonly endedAt?: string
+  readonly steps: Readonly<Record<string, StepProjection>>
+}
+
+const observed = (event: FleetEvent): Observed => ({
+  seq: event.pairseq,
+  observedAt: event.time,
+  source: event.source,
+})
+
+/** Sequence -1 lets a late run.started fill in a run first seen through a step. */
+const newRun = (event: FleetEvent): RunProjection => ({
+  ...observed(event),
+  seq: -1,
+  runnerId: event.pairrunner,
+  repo: event.pairrepo,
+  runId: event.pairrun,
+  instanceId: event.pairinstance,
+  state: 'running',
+  steps: {},
+})
+
+function latestSeq(run: RunProjection): number {
+  return Math.max(run.seq, ...Object.values(run.steps).map(step => step.seq))
+}
+
+function without<T extends object, K extends keyof T>(value: T, ...keys: readonly K[]): Omit<T, K> {
+  const kept = Object.entries(value).filter(([key]) => !keys.includes(key as K))
+  return Object.fromEntries(kept) as Omit<T, K>
+}
+
+const reopened = (run: RunProjection) => without(run, 'endedAt', 'summary', 'reason')
+
+function snapshotRun(run: RunProjection, event: EventOf<'run.snapshot'>): RunProjection {
+  const { data } = event
+  const steps = data.steps.map(({ executions, ...step }) => ({
+    ...step,
+    ...(executions !== undefined && { attempt: executions }),
+    ...observed(event),
+  }))
+  const newer = Object.values(run.steps).filter(step => step.seq > event.pairseq)
+  return {
+    ...(data.state === run.state ? run : reopened(run)),
+    ...data,
+    ...observed(event),
+    snapshotSeq: event.pairseq,
+    steps: Object.fromEntries([...steps, ...newer].map(step => [step.step, step])),
+  }
+}
+
+function projectRun(run: RunProjection, event: RunEvent): RunProjection {
+  switch (event.type) {
+    case 'pair.fleet.v1.run.snapshot':
+      return snapshotRun(run, event)
+    case 'pair.fleet.v1.run.started':
+      return {
+        ...reopened(run),
+        ...event.data,
+        ...observed(event),
+        state: 'running',
+        workflow: { ...run.workflow, name: event.data.workflow },
+        startedAt: run.startedAt ?? event.time,
+      }
+    case 'pair.fleet.v1.run.ended': {
+      const { status, ...data } = event.data
+      return { ...reopened(run), ...data, ...observed(event), state: status, endedAt: event.time }
+    }
+  }
+}
+
+function projectStep(previous: StepProjection | undefined, event: StepEvent): StepProjection {
+  const { attempt, round } = event.data
+  const same = previous?.attempt === attempt && previous.round === round ? previous : undefined
+  switch (event.type) {
+    case 'pair.fleet.v1.step.started':
+      return { ...event.data, ...observed(event), state: 'running', startedAt: event.time }
+    case 'pair.fleet.v1.step.ended':
+      return { ...same, ...event.data, ...observed(event), endedAt: event.time }
+    case 'pair.fleet.v1.step.parked':
+      return { ...same, ...event.data, ...observed(event) }
+    case 'pair.fleet.v1.step.fault':
+      return { ...same, ...event.data, ...observed(event), state: same?.state ?? 'running' }
+  }
+}
+
+function currentInstance(
+  current: RunProjection | undefined,
+  event: FleetEvent,
+): RunProjection | undefined {
+  if (current === undefined) return newRun(event)
+  if (current.instanceId === event.pairinstance) return current
+  return event.pairseq > latestSeq(current) ? newRun(event) : undefined
+}
+
+const isRunEvent = (event: FleetEvent): event is RunEvent =>
+  event.type.startsWith('pair.fleet.v1.run.')
+const isStepEvent = (event: FleetEvent): event is StepEvent =>
+  event.type.startsWith('pair.fleet.v1.step.')
+
+/** The sequence an event must exceed: its step's, else the snapshot that listed every step. */
+function seqBefore(run: RunProjection, event: RunEvent | StepEvent): number {
+  if (isRunEvent(event)) return run.seq
+  return run.steps[event.data.step]?.seq ?? run.snapshotSeq ?? -1
+}
+
+/** Apply one event. The run and each step only move forward; an ignored event returns `current`. */
+export function project(
+  current: RunProjection | undefined,
+  event: FleetEvent,
+): RunProjection | undefined {
+  if (!isRunEvent(event) && !isStepEvent(event)) return current
+  const run = currentInstance(current, event)
+  if (run === undefined) return current
+  if (event.pairseq <= seqBefore(run, event)) return current
+  if (isRunEvent(event)) return projectRun(run, event)
+  const { step } = event.data
+  return { ...run, steps: { ...run.steps, [step]: projectStep(run.steps[step], event) } }
+}
+
+/** Completed units, as in the workflow progress of a local run. */
+export function progressOf(run: RunProjection): { done: number; total: number } {
+  const steps = Object.values(run.steps)
+  const done = steps.filter(({ state }) => state === 'ok' || state === 'skipped').length
+  return { done, total: steps.length }
+}
