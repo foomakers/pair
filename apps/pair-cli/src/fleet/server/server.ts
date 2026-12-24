@@ -3,6 +3,7 @@ import { logger } from '@pair/content-ops'
 import type { Pool } from 'pg'
 import { MAX_BATCH_BYTES } from '../protocol'
 import { authenticate } from './auth'
+import { createCode, enroll, revokeSelf } from './enrollment'
 import { readBody, Refusal, type Reply } from './http'
 import { ingest } from './ingest'
 import { listRunners, listRuns, readRun, requireLocal } from './read-api'
@@ -13,7 +14,7 @@ export interface FleetServerOptions {
 }
 
 interface Route {
-  readonly method: 'GET' | 'POST'
+  readonly method: 'GET' | 'POST' | 'DELETE'
   readonly path: RegExp
   readonly handle: (request: IncomingMessage, params: readonly string[]) => Promise<Reply>
 }
@@ -57,6 +58,24 @@ function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
         const body = await readBody(request, MAX_BATCH_BYTES)
         return { status: 200, body: await ingest(db, { runnerId, body, receivedAt: now() }) }
       },
+    },
+    {
+      method: 'POST',
+      path: /^\/v1\/enroll-codes$/,
+      handle: async request => {
+        requireLocal(request)
+        return createCode(db, now())
+      },
+    },
+    {
+      method: 'POST',
+      path: /^\/v1\/enroll$/,
+      handle: ({ headers }) => enroll(db, headers.authorization, now()),
+    },
+    {
+      method: 'DELETE',
+      path: /^\/v1\/runners\/self$/,
+      handle: ({ headers }) => revokeSelf(db, headers.authorization, now()),
     },
     read(/^\/v1\/runners$/, () => listRunners(db, now())),
     read(/^\/v1\/repos\/([^/]+)\/runs$/, ([repo]) => listRuns(db, repo!)),
