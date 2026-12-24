@@ -30,6 +30,25 @@ describe('redact', () => {
     expect(redact(input, patterns)).toBe(expected)
   })
 
+  // #879 AC3 / R909-01
+  it.each([
+    [
+      'built-in and project rules',
+      'before ghp_Example123:demo-42 after',
+      [/ghp_Example123:demo-\d+/g],
+      'before [REDACTED:github-token] after',
+    ],
+    [
+      'project rules',
+      'before demo-42:private-end after',
+      [/42:private-end/g, /demo-\d+/g],
+      'before [REDACTED:project-0] after',
+    ],
+  ])('redacts the full span of overlapping %s', (_rules, input, regexes, expected) => {
+    const patterns = regexes.map((regex, index) => ({ name: `project-${index}`, regex }))
+    expect(redact(input, patterns)).toBe(expected)
+  })
+
   // #879 AC3 and 64 KiB boundary
   it('omits oversized text that could expose a partial multiline project match', () => {
     const input = `${'x'.repeat(64 * 1024 - 7)}\nPINK\nBLUE`
