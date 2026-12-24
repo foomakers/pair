@@ -124,7 +124,13 @@ import {
   type ResolvedEngine,
 } from './resolve-engine'
 import { ghBoard } from './card-board'
-import { loadEngineEnvironment, type EngineEnvironmentRule } from './engine-environment'
+import {
+  environmentSummary,
+  loadEngineEnvironment,
+  recoveryHint,
+  removedVariables,
+  type EngineEnvironmentRule,
+} from './engine-environment'
 import {
   MACROSTATES,
   readStateMapping,
@@ -1686,6 +1692,23 @@ function reportProcessFaults(faults: readonly StepFaults[] = []): void {
   }
 }
 
+/** #919: printed only, never stored — a failed engine may have missed a removed variable. */
+function reportRemovedVariables(opened: Opened, { run, faults = [] }: RunOutcome): void {
+  const rule = opened.resolved.engineEnvironment
+  if (rule === undefined || run === 'done') return
+  for (const { step, attempts } of faults) {
+    const named = attempts.at(-1)?.origin?.engine
+    const engine = named && isEngineId(named) ? named : engineIdOf(opened, step)
+    const hint = recoveryHint(
+      step,
+      engine,
+      removedVariables(Object.keys(process.env), rule, ENGINES[engine].requiredEnv),
+      attempts.flatMap(({ detail, stderrTail }) => [detail, ...stderrTail]),
+    )
+    if (hint !== undefined) console.log(hint)
+  }
+}
+
 const runEndStatus = (outcome: RunOutcome) =>
   outcome.last?.reason === ENGINE_CREDITS_EXHAUSTED ? 'paused' : ENDINGS[outcome.run].status
 
@@ -2224,6 +2247,7 @@ function reportRunOutcome(
   verbose?: boolean,
 ): void {
   if (verbose) reportProcessFaults(outcome.faults)
+  reportRemovedVariables(opened, outcome)
   if (opened.report === undefined) return
   const retryWhen =
     verifyCreditRecovery(outcome) ??
@@ -2633,7 +2657,7 @@ function startConsoleRun(
 ): Promise<number> {
   const watcher = watcherOf(config, opened, services)
   const { worktree, runDir, effective } = opened
-  const launch = launcher({
+  const run: Launch = {
     config,
     resolved,
     services,
@@ -2641,8 +2665,22 @@ function startConsoleRun(
     runDir,
     effective,
     ...(watcher && { stall: step => watcher.stallWatch(step) }),
-  })
+  }
+  printEngineEnvironment(run, opened)
+  const launch = launcher(run)
   return runOnConsole(config, { ...opened, ...(watcher && { watcher }) }, launch, services)
+}
+
+/** #919: said once, before the first launch — names only. */
+function printEngineEnvironment(run: Launch, opened: Opened): void {
+  const { engineEnvironment: rule, workflow } = run.resolved
+  if (rule === undefined || !usesCliEngine(workflow)) return
+  const engines = addressedSteps(workflow)
+    .filter(step => step.kind !== 'loop' && !interactiveOf(step) && !kindOf(step.kind).host)
+    .map(step => engineOf(run.resolved, stepSettings(run.resolved, run.effective, step).engine))
+  if (workflow.supervisor) engines.push(supervisorEngine(run, opened))
+  const unique = [...new Map(engines.map(engine => [engine.id, engine])).values()]
+  console.log(environmentSummary(Object.keys(process.env), rule, unique))
 }
 
 function logWorktree(config: RunCommandConfig, worktree: string) {

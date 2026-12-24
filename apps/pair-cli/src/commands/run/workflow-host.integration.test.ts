@@ -1683,6 +1683,59 @@ describe('#919 engine environment', () => {
     },
   )
 
+  it.each([
+    ['only the variable the engine names', 'NPM_TOKEN is not set', ['NPM_TOKEN']],
+    ['every removed variable otherwise', 'authentication failed', ['NPM_TOKEN', 'SLACK_TOKEN']],
+  ])(
+    'a failed engine reports %s and where to allow it, without storing a value',
+    async (_, message, reported) => {
+      write('.pair/adoption/tech/engine-environment.json', '{"enabled":true}')
+      vi.stubEnv('NPM_TOKEN', 'sentinel-npm')
+      vi.stubEnv('SLACK_TOKEN', 'sentinel-slack')
+      const program = `console.error(${JSON.stringify(message)}, process.env.NPM_TOKEN, process.env.SLACK_TOKEN); process.exitCode = 1`
+
+      try {
+        await run(
+          ['quick'],
+          OK,
+          { telemetry: true },
+          {
+            runIteration: input =>
+              spawnIteration({
+                ...input,
+                cwd: tmpdir(),
+                engine: {
+                  ...input.engine,
+                  command: process.execPath,
+                  headlessArgs: ['-e', program, '--'],
+                },
+              }),
+          },
+        )
+      } finally {
+        vi.unstubAllEnvs()
+      }
+
+      expect(states()['implement']).not.toBe('ok')
+      const hints = lines.filter(line =>
+        line.includes('.pair/adoption/tech/engine-environment.json'),
+      )
+      expect(hints).toHaveLength(1)
+      expect(hints[0]).toContain('"allow"')
+      expect(['NPM_TOKEN', 'SLACK_TOKEN'].filter(name => hints[0]!.includes(name))).toEqual(
+        reported,
+      )
+      const written = [
+        fs.readFileSync(join(runDir(), 'state.json')),
+        fs.readFileSync(join(runDir(), 'stderr.log')),
+        fs.readFileSync(runLedger()),
+        ...lines,
+      ].join('\n')
+      expect(written).toContain(message)
+      expect(written).not.toMatch(/sentinel-(npm|slack)/)
+    },
+  )
+
   it('AC5: a gate command keeps the whole environment', async () => {
     declare()
     vi.stubEnv('DATABASE_URL', 'stub')

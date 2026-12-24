@@ -95,3 +95,35 @@ export function removedVariables(
     .filter(name => !kept.has(name.toUpperCase()) && isRemoved(name.toUpperCase(), rule))
     .sort()
 }
+
+/** The one startup line: every removed name, marked with the engines when another one keeps it. */
+export function environmentSummary(
+  names: readonly string[],
+  rule: EngineEnvironmentRule,
+  engines: readonly { readonly id: string; readonly requiredEnv: readonly string[] }[],
+): string {
+  const removedFrom = new Map<string, string[]>()
+  for (const { id, requiredEnv } of engines)
+    for (const name of removedVariables(names, rule, requiredEnv))
+      removedFrom.set(name, [...(removedFrom.get(name) ?? []), id])
+  const listed = [...removedFrom.keys()].sort().map(name => {
+    const from = removedFrom.get(name)!
+    return from.length === engines.length ? name : `${name} (${from.join(', ')})`
+  })
+  const what = listed.length > 0 ? `removed ${listed.join(', ')}` : 'protection on, nothing removed'
+  return `  Engine environment: ${what}`
+}
+
+/** Recovery for a failed step: the removed names its output mentions, else all of them. */
+export function recoveryHint(
+  step: string,
+  engine: string,
+  removed: readonly string[],
+  output: readonly string[],
+): string | undefined {
+  if (removed.length === 0) return undefined
+  const words = new Set(output.join(' ').split(/[^A-Za-z0-9_]+/))
+  const mentioned = removed.filter(name => words.has(name))
+  const names = (mentioned.length > 0 ? mentioned : removed).join(', ')
+  return `  Step ${step} (${engine}) ran without ${names}. If it needs one, add the name to "allow" in .pair/adoption/tech/engine-environment.json`
+}

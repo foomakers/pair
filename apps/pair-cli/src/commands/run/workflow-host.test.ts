@@ -1,7 +1,7 @@
 import { start, type RunStateFile, type RunTelemetry, type StepTelemetry } from '@pair/workflows'
 import { PassThrough } from 'node:stream'
 import { basename, join } from 'path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import deliveryDefinition from '../../../../../.pair/adoption/tech/workflows/delivery.yaml?raw'
 import defaultProviders from '../../../../../packages/knowledge-hub/dataset/.pair/adoption/tech/capability-providers/default.yaml?raw'
 import { handleRunCommand } from './handler'
@@ -1791,6 +1791,100 @@ describe('refusals before any launch (design §8)', () => {
 })
 
 describe('engine environment declaration (#919)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  const declare = (declared: object = {}) =>
+    write(
+      '.pair/adoption/tech/engine-environment.json',
+      JSON.stringify({ enabled: true, ...declared }),
+    )
+  const environmentLines = () => lines.filter(line => line.includes('Engine environment'))
+
+  it('AC4: a multi-step run names the removed variables once, before the first launch, never a value', async () => {
+    declare()
+    vi.stubEnv('NPM_TOKEN', 'sentinel-value')
+    let atFirstLaunch: string[] | undefined
+
+    expect(
+      await run(['quick'], {
+        ...OK,
+        'pair-process-implement': () => {
+          atFirstLaunch = environmentLines()
+          return IMPLEMENTED
+        },
+      }),
+    ).toBe(0)
+
+    expect(launched).toHaveLength(2)
+    expect(environmentLines()).toHaveLength(1)
+    expect(environmentLines()).toEqual(atFirstLaunch)
+    expect(environmentLines()[0]).toMatch(/\bNPM_TOKEN\b/)
+    expect(lines.join('\n')).not.toContain('sentinel-value')
+  })
+
+  it.each([
+    ['a step', 'steps: { review: { engine: codex } }', ''],
+    [
+      'the supervisor',
+      'supervisor: { engine: codex }',
+      'supervisor: { uses: supervisor, mode: on-demand, on: [blocked] }\n',
+    ],
+  ])(
+    'AC4: marks a variable removed from one engine only when %s runs on another',
+    async (_, settings, supervisor) => {
+      declare()
+      for (const name of ['ANTHROPIC_API_KEY', 'NPM_TOKEN', 'OPENAI_API_KEY'])
+        vi.stubEnv(name, 'stub')
+      write(
+        '.pair/adoption/tech/workflows/quick.yaml',
+        QUICK.replace('steps:', `${supervisor}steps:`),
+      )
+      write(
+        '.pair/adoption/tech/workflows/supervisor.yaml',
+        'version: 1\nname: supervisor\nsteps:\n  assist: { kind: generic, skill: my-skill }\n',
+      )
+      write(
+        '.pair/adoption/tech/configurations/mixed.yaml',
+        `version: 1\nname: mixed\ndefaults: { engine: claude }\n${settings}\n`,
+      )
+
+      await run(
+        ['quick'],
+        {},
+        { config: 'mixed' },
+        {
+          runIteration: async ({ promptText }) => ({
+            outcome: 'success',
+            detail: 'terminal event: success',
+            lastMessage: skillOf(promptText) === 'pair-process-implement' ? IMPLEMENTED : REVIEWED,
+          }),
+        },
+      )
+
+      expect(environmentLines()).toHaveLength(1)
+      const names = environmentLines()[0]!.split(/removed |, /)
+      expect(names).toEqual(
+        expect.arrayContaining([
+          'ANTHROPIC_API_KEY (codex)',
+          'NPM_TOKEN',
+          'OPENAI_API_KEY (claude)',
+        ]),
+      )
+    },
+  )
+
+  it('AC4: says so when the protection removed nothing', async () => {
+    declare({ allow: ['*'] })
+    await run(['quick'])
+    expect(environmentLines()).toEqual([expect.stringContaining('nothing removed')])
+  })
+
+  it('AC8: prints no environment line without the opt-in', async () => {
+    vi.stubEnv('NPM_TOKEN', 'stub')
+    await run(['quick'])
+    expect(environmentLines()).toEqual([])
+  })
+
   it('refuses an invalid declaration before any launch, without printing a value', async () => {
     write(
       '.pair/adoption/tech/engine-environment.json',
