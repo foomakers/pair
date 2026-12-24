@@ -123,7 +123,7 @@
 - `$BASE_URL/docs/support/general-faq`
 - `$BASE_URL/docs/support/troubleshooting`
 
-**Guides** (21 pages):
+**Guides** (23 pages):
 
 - `$BASE_URL/docs/guides`
 - `$BASE_URL/docs/guides/adopt-existing-repo`
@@ -140,6 +140,8 @@
 - `$BASE_URL/docs/guides/matt-pocock-flow`
 - `$BASE_URL/docs/guides/delivery-metrics`
 - `$BASE_URL/docs/guides/external-kb`
+- `$BASE_URL/docs/guides/fleet`
+- `$BASE_URL/docs/guides/fleet/use-fleet-controls`
 - `$BASE_URL/docs/guides/install-via-marketplace`
 - `$BASE_URL/docs/guides/join-a-pair-project`
 - `$BASE_URL/docs/guides/monorepo-rules`
@@ -183,13 +185,13 @@
 
 ### Expected Result
 
-- All 125 URLs return HTTP 200
+- All 127 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 125 pages
+- Total: 127 pages
 
 ---
 
