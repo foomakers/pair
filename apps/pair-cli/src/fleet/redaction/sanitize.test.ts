@@ -134,4 +134,23 @@ describe('sanitize', () => {
 
     expect(sanitize(input, patterns)).toStrictEqual({ status: 'discarded', discarded: 1 })
   })
+
+  // #879 fail-closed system errors / R909-02
+  it('interrupts project matching over budget and counts one discard', () => {
+    let finished = false
+    class SlowPattern extends RegExp {
+      override exec(): null {
+        let now = performance.now()
+        const finishAt = now + 75
+        while (now < finishAt) now = performance.now()
+        finished = true
+        return null
+      }
+    }
+
+    const patterns = [{ name: 'project-id', regex: new SlowPattern('demo', 'g') }]
+
+    expect(sanitize(log, patterns)).toStrictEqual({ status: 'discarded', discarded: 1 })
+    expect(finished).toBe(false)
+  })
 })
