@@ -1,6 +1,6 @@
-# Factory view and step eligibility (draft)
+# Factory view and step eligibility
 
-Status: **draft, to be approved**. Static mockup with illustrative data, built on the approved Fleet prototype in [`../903-fleet-project`](../903-fleet-project) (same stylesheet, tokens and Italian UI). Not a screenshot of a released product.
+Status: **design approved by the maintainer (2026-12-24)**. Static mockup with illustrative data, built on the approved Fleet prototype in [`../903-fleet-project`](../903-fleet-project) (same stylesheet and tokens; UI text in English). Not a screenshot of a released product.
 
 Open `index.html` and switch view with the URL hash.
 
@@ -8,18 +8,20 @@ Open `index.html` and switch view with the URL hash.
 | --- | --- | --- | --- |
 | `#factory` | `screenshots/factory.png` | #935 | Factory: lines, workflow, start rule, last and next start, assigned fleet |
 | `#assign` | `screenshots/assign.png` | #935 | Line `night`: fleet per line and per step, unsaved change, audit trail |
-| `#eligibility` | `screenshots/eligibility-ineligible.png` | step eligibility in the run view | Run activity with an `ineligible` outcome |
-| `#eligibility-unknown` | `screenshots/eligibility-unknown.png` | step eligibility in the run view | Run activity with an `unknown` outcome |
-| `#eligibility-workflow` | `screenshots/eligibility-workflow.png` | step eligibility in the run view | Workflow tab: outcome per step boundary |
+| `#eligibility` | `screenshots/eligibility-ineligible.png` | #936 | Run activity with an `ineligible` outcome |
+| `#eligibility-unknown` | `screenshots/eligibility-unknown.png` | #936 | Run activity with an `unknown` outcome |
+| `#eligibility-workflow` | `screenshots/eligibility-workflow.png` | #936 | Workflow tab: outcome per step boundary |
 
-## Assumptions to confirm
+## What the mockup shows
 
 - A fleet is a named group of machines; a line without a fleet starts on any online machine.
 - Assignment is per line, with an optional override per step.
 - An offline fleet makes the step wait; nothing is reassigned automatically.
 - Changing an assignment needs the `launch` grant and is recorded with author and time.
-- Factory is a top-level destination between Run and Macchine.
-- Eligibility is shown in the run metrics, as a notice in Attività, and between steps in the workflow; `ineligible` uses the warning color because the run is not stopped, `unknown` stays neutral.
+- Factory is a top-level destination between Runs and Machines.
+- Eligibility is shown in the run metrics, as a notice in Activity, and between steps in the workflow; `ineligible` uses the warning color because the run is not stopped, `unknown` stays neutral.
+
+The cards hold the decisions: #935 (factory view, assignment) and #936 (step eligibility in the run view).
 
 Regenerate a screenshot:
 
