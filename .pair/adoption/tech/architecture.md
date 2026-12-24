@@ -20,6 +20,7 @@
 - Workflow-run configuration (`pair run <workflow>`) is a YAML file per name in `.pair/adoption/tech/configurations/`: engine, model id and effort per step, selected by `--config` or the `workflows` key of `pair.config.json`, frozen in the run. A project file replaces the knowledge-base file of the same name. See [ADR-034](adr/adr-034-workflow-configuration-files.md).
 - Development Collaboration owns coordination, engine selection and dispatch. Integration & Process Standardization supplies external adapters and installs workflow assets. The former JSON profiles are documented in [ADR-030](adr/adr-030-workflow-profile-layered-run-defaults.md).
 - Fleet v1 projects run state and telemetry into a read-only event protocol shared by the runner and hub. The CLI module owns the versioned schemas, pure validators and negotiation. [ADR-045](adr/adr-045-fleet-protocol-v1.md)
+- `pair-cli fleet server` is the single Fleet hub: `node:http` on loopback, with Postgres as its store. A TLS reverse proxy exposes only `POST /v1/events`; reads stay local. [ADR-046](adr/adr-046-fleet-hub-node-http-postgres.md)
 
 ## Knowledge Base Distribution
 
