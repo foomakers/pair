@@ -10,6 +10,7 @@ export {
   type FleetTokenEntry,
 } from './types'
 export {
+  MAX_BATCH_BYTES,
   validateBatch,
   validateEvent,
   type FleetBatchValidation,

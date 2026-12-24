@@ -1,15 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http'
 import { logger } from '@pair/content-ops'
 import type { Pool } from 'pg'
+import { MAX_BATCH_BYTES } from '../protocol'
+import { authenticate } from './auth'
+import { readBody, Refusal, type Reply } from './http'
+import { ingest } from './ingest'
 
 export interface FleetServerOptions {
   readonly db: Pool
   readonly now?: () => Date
-}
-
-interface Reply {
-  readonly status: number
-  readonly body: object
 }
 
 interface Route {
@@ -27,8 +26,30 @@ async function health(db: Pool): Promise<Reply> {
   }
 }
 
-function routes({ db }: Required<FleetServerOptions>): readonly Route[] {
-  return [{ method: 'GET', path: /^\/health$/, handle: () => health(db) }]
+function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
+  return [
+    { method: 'GET', path: /^\/health$/, handle: () => health(db) },
+    {
+      method: 'POST',
+      path: /^\/v1\/events$/,
+      handle: async request => {
+        const runnerId = await authenticate(db, request.headers.authorization)
+        const body = await readBody(request, MAX_BATCH_BYTES)
+        return { status: 200, body: await ingest(db, { runnerId, body, receivedAt: now() }) }
+      },
+    },
+  ]
+}
+
+function failure(error: Error & { code?: unknown }): Reply {
+  if (error instanceof Refusal) return error
+  // SQLSTATE 54000: an identifier too long to index. Retrying cannot help.
+  if (error.code === '54000') {
+    return { status: 400, body: { error: 'invalid-batch', message: 'identifier too long' } }
+  }
+  // Anything else is retryable for the runner: nothing was committed.
+  logger.error(`Fleet request failed: ${error.message}`)
+  return { status: 503, body: { error: 'unavailable' } }
 }
 
 async function answer(table: readonly Route[], request: IncomingMessage): Promise<Reply> {
@@ -51,11 +72,7 @@ export function createFleetServer({ db, now = () => new Date() }: FleetServerOpt
   return createServer((request, response) => {
     answer(table, request).then(
       reply => send(response, reply),
-      (error: Error) => {
-        // Every failure left here is retryable for the runner: nothing was committed.
-        logger.error(`Fleet request failed: ${error.message}`)
-        send(response, { status: 503, body: { error: 'unavailable' } })
-      },
+      (error: Error) => send(response, failure(error)),
     )
   })
 }
