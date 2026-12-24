@@ -20,6 +20,43 @@ Fleet v1 defines the read-only wire contract in `apps/pair-cli/src/fleet/protoco
 
 A run is identified by `(pairrunner, pairrepo, pairrun)`. Resuming preserves `pairinstance`. Restarting assigns a new instance ID. The schemas mark free-text fields such as summaries, fault diagnostics and log text for redaction on the runner before upload. [CloudEvents 1.0.2](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md)
 
+## Runner-side redaction
+
+The Fleet v1 sanitizer uses the event type's schema to keep only allowed fields, including inside nested objects. It redacts schema-marked free text such as reasons, summaries, fault details, stderr and log text. It processes stderr lines together so a multiline secret can be replaced as one match. The caller supplies structured identifiers such as the normalized repository name. Event IDs and sequence numbers can be assigned at outbox append.
+
+The built-in patterns always run. A match becomes `[REDACTED:<pattern-name>]`. For assignments, bearer headers and URLs, the marker replaces the value or credentials.
+
+| Built-in pattern | Fictitious example |
+| --- | --- |
+| `github-token` | `ghp_demo`, `github_pat_demo`, `gho_demo` |
+| `aws-access-key` | Access key ID prefixed with `AKIA` or `ASIA` |
+| `aws-secret-key` | `AWS_SECRET_ACCESS_KEY=demo` |
+| `anthropic-key` | `sk-ant-demo-example` |
+| `openai-key` | `sk-proj-demo-example` |
+| `bearer-token` | `Authorization: Bearer demo-token` |
+| `private-key` | PEM block delimited by `BEGIN PRIVATE KEY` and `END PRIVATE KEY` |
+| `url-credentials` | `https://user:demo@example.test/repo` |
+| `env-secret` | `SERVICE_TOKEN=demo`, `SERVICE_SECRET=demo`, `SERVICE_KEY=demo` or `PASSWORD=demo` |
+
+### Project patterns
+
+The optional `.pair/fleet/redaction.json` in the repository root adds project rules after the built-ins. An absent file leaves the built-ins active.
+
+```json
+{
+  "patterns": [{ "name": "internal-id", "regex": "DEMO-[0-9]+" }]
+}
+```
+
+In this example, `DEMO-123` becomes `[REDACTED:internal-id]`. Each name must be unique, match `[a-z0-9-]+` and differ from the reserved built-in names. Rules are applied in file order as global JavaScript regular expressions. Use a simple expression from a trusted configuration. Valid expressions can still be slow. Keep the file local and use format patterns in configuration values.
+
+### Limits and troubleshooting
+
+- The loader rejects invalid JSON, invalid names or expressions, duplicate names and attempts to configure built-ins. It reports the file and identifies the offending entry when available. Correct the entry or remove the optional file to use the built-ins alone.
+- The sanitizer decodes invalid UTF-8 bytes with replacement characters before redaction. Oversized text is limited to 64 KiB of input and marked `[TRUNCATED]`. With built-ins alone it retains complete lines from that prefix. With project expressions it omits the entire oversized field to prevent partial multiline matches.
+- An unknown or malformed event, or a redaction error, yields a counted discard without an event body. Recognized patterns can also redact harmless text that happens to match.
+- Runner startup will validate the file before sending events ([#884](https://github.com/foomakers/pair/issues/884)). Outbox integration ([#885](https://github.com/foomakers/pair/issues/885)) and log streaming ([#886](https://github.com/foomakers/pair/issues/886)) are planned. Log streaming will redact complete buffered lines before chunking.
+
 ## Version negotiation and compatibility
 
 The runner offers versions in `runner.hello.data.protocol`. A hub supporting `[1]` selects `{ "protocol": 1 }` from an offer of `[1, 2]`. `negotiate` selects the highest common version regardless of either list's order. With no common version it returns `unsupported-protocol` and the hub's `supported` list.
