@@ -96,6 +96,18 @@ describe('project', () => {
     expect(later).toEqual(snap)
   })
 
+  // PR #911 R1-01
+  it('a late run.snapshot keeps the steps updated by newer events', () => {
+    const current = apply(
+      ev('run.started', 1),
+      stepEnded('review', 'ok', 3),
+      ev('step.started', 4, data('step.started', { step: 'merge' })),
+    )
+    const snap = project(current, ev('run.snapshot', 2))!
+    expect(snap.seq).toBe(2)
+    expect(snap.steps).toEqual(current.steps)
+  })
+
   it('a new pairinstance starts again; a late event of the old one is ignored', () => {
     const old = apply(ev('run.started', 5), ev('step.started', 7))
     const fresh = project(old, ev('run.started', 10, { pairinstance: 'inst_new' }))!
