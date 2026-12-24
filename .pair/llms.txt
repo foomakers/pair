@@ -65,6 +65,7 @@
 - [ADR-042: Version process capability contracts](.pair/adoption/tech/adr/adr-042-capability-provider-contracts.md)
 - [ADR-043: Workflow selection and resume semantics](.pair/adoption/tech/adr/adr-043-workflow-selection-and-resume-semantics.md)
 - [ADR-044: Run any workflow over a root from the session](.pair/adoption/tech/adr/adr-044-run-any-workflow-over-a-root-from-the-session.md)
+- [ADR-045: Fleet protocol v1](.pair/adoption/tech/adr/adr-045-fleet-protocol-v1.md)
 - [Architecture](.pair/adoption/tech/architecture.md)
 - [Automation Policy — this project's delta](.pair/adoption/tech/automation.md)
 - [Bounded Context Catalog (Grouped)](.pair/adoption/tech/boundedcontext/README.md)
