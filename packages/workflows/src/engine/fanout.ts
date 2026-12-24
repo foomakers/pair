@@ -126,6 +126,8 @@ export async function openFanoutRun(
   ) as RunStateFile['steps']
   await writeState(child, {
     ...state,
+    // The child checks its own card: the parent's facts and boundaries stay behind.
+    eligibility: undefined,
     card,
     fanoutChild: step.id,
     parentRun: basename(parent.dir),

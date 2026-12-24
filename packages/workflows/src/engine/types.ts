@@ -1,5 +1,6 @@
 import { type FaultAttempt } from '../diagnosis'
 import type { WhenDecision } from './decision'
+import type { Eligibility, TrackedCard } from './eligibility'
 import {
   type CardState,
   type ContextMode,
@@ -151,6 +152,15 @@ export interface FindingCounts {
   readonly new: number
 }
 
+/** The card's eligibility when a step launched; an ineligible one suggests parking the run. */
+export type EligibilityRecord = Eligibility & {
+  readonly step: string
+  readonly round?: number
+  readonly at: string
+  readonly suggested?: 'parked'
+  readonly worktree?: string
+}
+
 /** `state.json`: the only source for `next`. */
 export interface RunStateFile {
   readonly schemaVersion: typeof STATE_SCHEMA_VERSION
@@ -178,6 +188,12 @@ export interface RunStateFile {
   /** Why each `when` step ran or was skipped, per step, round and attempt; append-only. */
   readonly decisions?: Readonly<Record<string, readonly WhenDecision[]>>
   readonly prRisk?: { readonly pr: number; readonly head: string; readonly tier: string }
+  readonly eligibility?:
+    | {
+        readonly reference?: TrackedCard
+        readonly boundaries: readonly EligibilityRecord[]
+      }
+    | undefined
 }
 
 export function executionHistory(previous?: StepRecord) {

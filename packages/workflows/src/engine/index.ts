@@ -31,9 +31,11 @@ export {
   migrateRunTelemetry,
   requireState,
   writeAtomic,
+  writeState,
 } from './store'
 export { recoverSupervisorAction } from './supervise'
 export type {
+  EligibilityRecord,
   EngineOutcome,
   FindingCounts,
   LoopObservation,
