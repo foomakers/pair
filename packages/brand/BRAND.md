@@ -113,6 +113,14 @@ import { PairLogo } from '@pair/brand'
 | **Warning** | `#F59E0B` (amber-50 bg) | `#F59E0B` (amber-950 bg) | N/A | Warning callouts, alerts |
 | **Success** | `#00D1FF` (teal-50 bg) | `#00D1FF` (teal-950 bg) | `--pair-teal` | Success states, tips |
 
+Fleet status foregrounds switch when `.dark` is applied. Use them through `StatusBadge` or match them to the intended background and verify contrast.
+
+| CSS token | Light export | Dark export |
+| --- | --- | --- |
+| `--pair-danger` | `LIGHT_DANGER` (`#AD3032`) | `DARK_DANGER` (`#F35B5B`) |
+| `--pair-warning` | `LIGHT_WARNING` (`#81530A`) | `DARK_WARNING` (`#F59E0B`) |
+| `--pair-success` | `LIGHT_SUCCESS` (`#056982`) | `DARK_SUCCESS` (`#00D1FF`) |
+
 ### Accessibility
 
 All color combinations meet **WCAG AA** contrast ratio requirements (4.5:1 for normal text, 3:1 for large text).
@@ -396,6 +404,23 @@ import { Callout } from '@pair/brand'
 - **info**: Blue accent, blue-50/blue-950 background
 - **warning**: Amber accent, amber-50/amber-950 background
 - **tip**: Teal accent, teal-50/teal-950 background
+
+### Fleet dashboard components
+
+Import the components from `@pair/brand` and load `@pair/brand/tokens.css`. Apply `.dark` on an ancestor to switch themes. The dashboard styles derive their surface, canvas, border, hover, focus and drawer backdrop from the brand palette.
+
+| Component | Props and behavior |
+| --- | --- |
+| `StatusBadge` | Pass `state`. Shows a label and icon for running, parked, failed, done, ok, skipped, pending, blocked, needs-decision, exhausted, stale and offline. Other values show Unknown. The running icon honors reduced motion. |
+| `Progress` | Pass `done` and `total`. Shows `done/total` with the accessible value and maximum. A zero total shows `0/0`. |
+| `DataTable` | Pass a `caption`, `columns` with `id` and `header`, and `rows` with `id` and `cells` in column order. Each data row is focusable. `empty` supplies the content when there are no rows. |
+| `TreeNode` | Place inside a `<ul>` and pass `label`. Put nested nodes in `children`. Enter toggles the branch, Right opens it, and Left closes it. Tab reaches visible nodes. |
+| `DashboardSurface` | A themed container that accepts ordinary `div` props. |
+| `DashboardSelect` | Pass `label` and `options` with `value` and `label`. Accepts native single-select props. Use `variant='repository'` for the rounded repository selector. |
+| `SegmentedTabs` | Pass a group `label` and `tabs` with `id`, `label` and `content`. Left, Right, Home and End select a tab and move focus. |
+| `Drawer` | Pass `title`, a `trigger` label and `children`. Escape or Close dismisses the modal and returns focus to the trigger. |
+
+Run `pnpm --filter @pair/brand exec vite` from the repository root and open **Fleet controls** in the showcase to try the components with sample data.
 
 ## Usage Examples
 

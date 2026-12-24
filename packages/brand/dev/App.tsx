@@ -8,6 +8,7 @@ import {
   ButtonSection,
   CardSection,
   CalloutSection,
+  FleetControlsSection,
   ColorSection,
   TypographySection,
   UtilitySection,
@@ -34,6 +35,7 @@ function App() {
           padding: '2rem',
         }}>
         <Header isDark={isDark} onToggle={() => setIsDark(!isDark)} />
+        <FleetControlsSection />
         <LogoSection />
         <IconsSection />
         <ToolLogosSection />

@@ -21,6 +21,7 @@
     "deliver-a-card",
     "deliver-many-cards",
     "delivery-metrics",
-    "fleet-hub"
+    "fleet-hub",
+    "fleet"
   ]
 }
