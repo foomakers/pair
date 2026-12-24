@@ -52,11 +52,9 @@ export function applyPresence(
     observedAt: event.time,
     bye: event.type === 'pair.fleet.v1.runner.bye',
   }
+  if (event.pairseq <= (current?.seq ?? -1)) return current
+  if (isHello(event)) return { ...event.data, ...seen }
   const sameBoot = current === undefined || current.bootId === event.pairboot
-  if (sameBoot && event.pairseq <= (current?.seq ?? -1)) return current
-  if (isHello(event)) {
-    return otherBootActive(current, event) ? current : { ...event.data, ...seen }
-  }
   if (!sameBoot || !event.type.startsWith('pair.fleet.v1.runner.')) return current
   return { ...current, ...event.data, ...seen }
 }

@@ -27,7 +27,7 @@ Fleet needs one place that collects runs from every machine through the [Fleet v
 - **Credentials.** A runner sends `Authorization: Bearer <credential>`. The hub stores its SHA-256 hash. Credentials are random and high-entropy, so a slow password hash adds nothing. A credential can send events only for its own runner.
 - **Cursor.** `ackedSeq` starts at 0 and advances over contiguous sequences. It stops at a gap. A later `run.snapshot` closes the gap, because an ordered outbox sends one only after dropping events it can no longer replay.
 - **Projection.** Each run and each step keeps the sequence it was last updated from and ignores older events. A snapshot replaces all steps except those updated from a newer event. A newer `pairinstance` starts the projection again. Every projected record carries `observedAt` and `source`.
-- **Presence.** A runner is `stale` after 60 s without a heartbeat and `offline` after 180 s or a `bye`. The hub measures this with its own clock. A `hello` from another `pairboot` gets 409 until the previous process is offline. That check compares the event times of both processes, so replaying an old outbox does not look like a second process.
+- **Presence.** A runner is `stale` after 60 s without a heartbeat and `offline` after 180 s or a `bye`. The hub measures this with its own clock. A `hello` from another `pairboot` gets 409 until the previous process is offline. While the hub still sees the previous process, that check also compares the event times of both processes, so replaying an old outbox does not look like a second process.
 - **Retention.** Events older than 30 days by receipt time are deleted. The period is configurable. Projections stay.
 
 ## Consequences

@@ -3,7 +3,7 @@ import { negotiate, validateBatch, type FleetEnvelope, type FleetEvent } from '.
 import { unauthorized } from './auth'
 import { inTransaction } from './db'
 import { Refusal } from './http'
-import { applyPresence, isHello, otherBootActive, type Presence } from './presence'
+import { applyPresence, isHello, otherBootActive, presenceState, type Presence } from './presence'
 import { updateRuns } from './run-store'
 
 const SUPPORTED_PROTOCOLS = [1]
@@ -103,10 +103,13 @@ async function updatePresence(
   const stored = rows[0]?.doc
   // Earlier hellos in a replayed batch belong to processes that already ended.
   const latestHello = events.filter(isHello).at(-1)
+  // Judged on the stored contact: a resent batch must not renew the boot it replaces.
+  const offline = presenceState(stored, receivedAt) === 'offline'
   let presence = stored
   for (const event of events) {
-    if (event === latestHello && otherBootActive(presence, latestHello)) {
-      throw new Refusal(409, { error: 'boot-active' })
+    if (!offline && isHello(event) && otherBootActive(presence, event)) {
+      if (event === latestHello) throw new Refusal(409, { error: 'boot-active' })
+      continue
     }
     presence = applyPresence(presence, event, receivedAt)
   }
