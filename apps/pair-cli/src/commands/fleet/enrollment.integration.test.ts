@@ -1,14 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
 import { createServer, type RequestListener, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -19,6 +10,9 @@ import { handleFleetCommand, parseFleetCommand } from './index'
 import { createFleetServer, migrate, openDatabase } from '../../fleet/server'
 import { hashCredential } from '../../fleet/server/auth'
 import { createTestDatabase, FLEET_TEST_DB } from '../../test-utils/fleet-db'
+
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } =
+  fileSystemService
 
 const listen = (server: Server) =>
   new Promise<number>(r =>
@@ -86,7 +80,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet enrollment', () => {
 
   it('connects with a printed code and stores the credential in a 0600 file, 0700 directory', async () => {
     expect(await run('connect', { hub, code: await newCode() })).toBe(0)
-    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    const saved = JSON.parse(readFileSync(file))
     expect(await runners()).toEqual([
       {
         runner_id: saved.runnerId,
@@ -117,9 +111,9 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet enrollment', () => {
 
   it('refuses a second connection, suggests `fleet leave` and keeps the first', async () => {
     await run('connect', { hub, code: await newCode() })
-    const first = readFileSync(file, 'utf8')
+    const first = readFileSync(file)
     await expect(run('connect', { hub, code: await newCode() })).rejects.toThrow(/fleet leave/)
-    expect(readFileSync(file, 'utf8')).toBe(first)
+    expect(readFileSync(file)).toBe(first)
     expect(await runners()).toHaveLength(1)
   })
 
@@ -167,7 +161,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet enrollment', () => {
   const connected = async () => {
     await run('connect', { hub, code: await newCode() })
     output = []
-    return JSON.parse(readFileSync(file, 'utf8')) as { runnerId: string; credential: string }
+    return JSON.parse(readFileSync(file)) as { runnerId: string; credential: string }
   }
 
   it('leave revokes the credential on the hub and removes the file', async () => {
