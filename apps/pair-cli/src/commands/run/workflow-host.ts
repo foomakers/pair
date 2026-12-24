@@ -124,6 +124,7 @@ import {
   type ResolvedEngine,
 } from './resolve-engine'
 import { ghBoard } from './card-board'
+import { loadEngineEnvironment, type EngineEnvironmentRule } from './engine-environment'
 import {
   MACROSTATES,
   readStateMapping,
@@ -274,6 +275,8 @@ interface Resolved {
   /** The project kind files the workflow cites, frozen with the run. */
   readonly kinds: Record<string, Located>
   readonly reviewProviders?: ReadonlyMap<string, ReviewProviders>
+  /** Set when the project opts into filtering the engine environment. */
+  readonly engineEnvironment?: EngineEnvironmentRule
 }
 
 function reportConfigurationErrors(errors: readonly string[]): void {
@@ -444,6 +447,24 @@ function reportResolvedWorkflow(config: RunCommandConfig, file: string, checked:
   reportValidation(checked)
 }
 
+/** Tier and engine environment declarations; `undefined`: refused and printed. */
+function checkDeclarations(
+  input: Parameters<typeof workflowTierErrors>[0],
+): Pick<Resolved, 'engineEnvironment'> | undefined {
+  const errors = workflowTierErrors(input)
+  if (errors.length > 0) {
+    reportConfigurationErrors(errors)
+    return undefined
+  }
+  try {
+    const engineEnvironment = loadEngineEnvironment(input.fs, input.main)
+    return engineEnvironment ? { engineEnvironment } : {}
+  } catch (error) {
+    reportConfigurationErrors([(error as Error).message])
+    return undefined
+  }
+}
+
 export function resolveWorkflowDefinition(
   config: RunCommandConfig,
   request: RunWorkflowRequest,
@@ -476,12 +497,10 @@ export function resolveWorkflowDefinition(
   reportResolvedWorkflow(config, source.file, checked)
   if (checked.workflow === undefined) return undefined
   const workflow = checked.workflow
-  const errors = workflowTierErrors({ fs, cwd, main, project })
-  if (errors.length > 0) {
-    reportConfigurationErrors(errors)
-    return undefined
-  }
+  const declared = checkDeclarations({ fs, cwd, main, project })
+  if (declared === undefined) return undefined
   return {
+    ...declared,
     defaultSkill: workflowDefaultSkill(fs, project, cwd),
     checkSkills: checked.checkSkills ?? (context => checkWorkflowSkills(workflow, context)),
     workflow,

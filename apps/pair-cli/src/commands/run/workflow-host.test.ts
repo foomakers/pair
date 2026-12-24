@@ -1790,6 +1790,21 @@ describe('refusals before any launch (design §8)', () => {
   })
 })
 
+describe('engine environment declaration (#919)', () => {
+  it('refuses an invalid declaration before any launch, without printing a value', async () => {
+    write(
+      '.pair/adoption/tech/engine-environment.json',
+      '{"enabled":true,"allow":["NPM_TOKEN=sentinel-value"]}',
+    )
+
+    expect(await run(['quick'])).toBe(1)
+    expect(launched).toEqual([])
+    expect(fs.existsSync(runDir())).toBe(false)
+    expect(lines.join('\n')).toContain('.pair/adoption/tech/engine-environment.json')
+    expect(lines.join('\n')).not.toContain('sentinel-value')
+  })
+})
+
 describe('workflow resolution (design §7)', () => {
   it('takes the argument as a path when it is an existing file', async () => {
     write('flows/quick.yaml', QUICK.replace('  review:\n    kind: review\n', ''))
