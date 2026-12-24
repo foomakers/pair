@@ -12,8 +12,12 @@ import {
   type FleetEventType,
 } from './types'
 
+/** Runner-only metadata omitted when the schema is serialized as JSON. */
+export const FLEET_FREE_TEXT = Symbol('fleet-free-text')
+
 /** JSON Schema 2020-12 keywords used by the Fleet contract. */
 export interface FleetSchema {
+  readonly [FLEET_FREE_TEXT]?: true
   readonly type?: 'object' | 'array' | 'string' | 'integer' | 'number' | 'boolean'
   readonly description?: string
   readonly const?: string | number | boolean | null
@@ -61,7 +65,11 @@ const repo = {
   pattern: '^(?!\\.{1,2}/)[A-Za-z0-9._-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$',
   description: 'Normalized Git remote owner/name.',
 }
-const text = { ...string, description: 'Free text. Redact on the runner before sending.' }
+const text: FleetSchema = {
+  ...string,
+  [FLEET_FREE_TEXT]: true,
+  description: 'Free text. Redact on the runner before sending.',
+}
 const nullable = (schema: FleetSchema): FleetSchema => ({ anyOf: [schema, { const: null }] })
 const list = (items: FleetSchema): FleetSchema => ({ type: 'array', items })
 

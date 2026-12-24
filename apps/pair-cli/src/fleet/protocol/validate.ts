@@ -46,7 +46,7 @@ function invalid(field: string, reason: string, type?: string): InvalidFleetInpu
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return false
   const prototype = Object.getPrototypeOf(value)
   return prototype === Object.prototype || prototype === null
@@ -191,25 +191,32 @@ function unionProblem(
   const problems = choices.map(choice => schemaProblem(choice, value, field))
   if (problems.includes(undefined)) return undefined
 
-  if (isRecord(value)) {
-    // Telemetry rows and token entries use literal properties to select the relevant diagnostic.
-    const tag = ['type', 'source'].find(key =>
-      choices.every(choice => {
-        const rule = choice.properties?.[key]
-        return rule?.const !== undefined || rule?.enum !== undefined
-      }),
+  const tagged = taggedUnionChoice(choices, value)
+  if (tagged !== undefined) {
+    return (
+      problems[tagged.index] ?? {
+        field: childField(field, tagged.tag),
+        reason: 'must match an allowed value',
+      }
     )
-    if (tag !== undefined) {
-      const match = choices.findIndex(
-        choice =>
-          Object.hasOwn(value, tag) && matchesLiterals(choice.properties![tag]!, value[tag]),
-      )
-      return (
-        problems[match] ?? { field: childField(field, tag), reason: 'must match an allowed value' }
-      )
-    }
   }
   return { field, reason: 'must match one of the allowed shapes' }
+}
+
+/** Telemetry rows and token entries select their shape with a literal property. */
+export function taggedUnionChoice(choices: readonly FleetSchema[], value: unknown) {
+  if (!isRecord(value)) return undefined
+  const tag = ['type', 'source'].find(key =>
+    choices.every(choice => {
+      const rule = choice.properties?.[key]
+      return rule?.const !== undefined || rule?.enum !== undefined
+    }),
+  )
+  if (tag === undefined) return undefined
+  const index = choices.findIndex(
+    choice => Object.hasOwn(value, tag) && matchesLiterals(choice.properties![tag]!, value[tag]),
+  )
+  return { tag, index }
 }
 
 function schemaProblem(schema: FleetSchema, value: unknown, field: string): Problem | undefined {
@@ -231,18 +238,29 @@ function eventType(value: unknown): string | undefined {
   return typeof type === 'string' ? type : undefined
 }
 
+export function fleetEventSchema(type: unknown): FleetSchema | undefined {
+  return typeof type === 'string' && Object.hasOwn(FLEET_EVENT_SCHEMAS, type)
+    ? FLEET_EVENT_SCHEMAS[type as FleetEventType]
+    : undefined
+}
+
+export function matchesFleetSchema(schema: FleetSchema, value: unknown): boolean {
+  return schemaProblem(schema, value, '') === undefined
+}
+
+export function matchesFleetSource(source: unknown, runner: unknown): boolean {
+  return typeof runner === 'string' && source === `pair-runner/${runner}`
+}
+
 export function validateEvent(value: unknown): FleetEventValidation {
   const type = eventType(value)
-  const schema =
-    type !== undefined && Object.hasOwn(FLEET_EVENT_SCHEMAS, type)
-      ? FLEET_EVENT_SCHEMAS[type as FleetEventType]
-      : undefined
+  const schema = fleetEventSchema(type)
   const problem = schemaProblem(schema ?? FLEET_ENVELOPE_SCHEMA, value, '')
   if (problem !== undefined) return invalid(problem.field, problem.reason, type)
 
   const envelope = value as FleetEnvelope & EventMetadata
   const { source, pairrunner, pairseq } = envelope
-  if (source !== `pair-runner/${pairrunner}`)
+  if (!matchesFleetSource(source, pairrunner))
     return invalid('source', 'must equal pair-runner/<pairrunner>', type)
   if (schema === undefined) return { status: 'discarded', type: envelope.type, pairrunner, pairseq }
   return { status: 'accepted', event: value as FleetEvent }
