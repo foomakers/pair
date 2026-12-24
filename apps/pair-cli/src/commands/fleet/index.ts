@@ -1,9 +1,11 @@
 import type { Server } from 'http'
 import type { AddressInfo } from 'net'
 import type { FileSystemService } from '@pair/content-ops'
+import { hubUrl } from '../../fleet/connection'
 import { createFleetServer, migrate, openDatabase, startRetention } from '../../fleet/server'
+import { connectRunner, createEnrollCode } from './enrollment'
 
-export interface FleetCommandConfig {
+interface FleetServerConfig {
   readonly command: 'fleet'
   readonly action: 'server'
   readonly db: string
@@ -11,10 +13,22 @@ export interface FleetCommandConfig {
   readonly retentionDays: number
 }
 
+export type FleetCommandConfig =
+  | FleetServerConfig
+  | { readonly command: 'fleet'; readonly action: 'code'; readonly port: number }
+  | {
+      readonly command: 'fleet'
+      readonly action: 'connect'
+      readonly hub: string
+      readonly code: string
+    }
+
 interface ParseFleetOptions {
   readonly db?: string
   readonly port?: string | number
   readonly retentionDays?: string | number
+  readonly hub?: string
+  readonly code?: string
 }
 
 const DEFAULT_PORT = 4790
@@ -23,28 +37,37 @@ const MAX_RETENTION_DAYS = 36_500
 
 export const fleetCommandMetadata = {
   name: 'fleet',
-  description: 'Run the Fleet hub that collects workflow runs from your machines',
-  usage: 'pair-cli fleet server --db <url> [options]',
+  description: 'Run the Fleet hub that collects workflow runs and connect your machines to it',
+  usage: 'pair-cli fleet <server|code|connect> [options]',
   examples: [
     'pair-cli fleet server --db postgres://fleet@127.0.0.1:5432/fleet',
     'pair-cli fleet server --db postgres://fleet@127.0.0.1:5432/fleet --retention-days 7',
+    'pair-cli fleet code',
+    'pair-cli fleet connect --hub https://fleet.example.com --code ABCD2345',
   ],
   options: [
-    { flags: '<action>', description: 'server' },
-    { flags: '--db <url>', description: 'Postgres connection URL (required)' },
+    { flags: '<action>', description: 'server, code or connect' },
+    { flags: '--db <url>', description: 'server: Postgres connection URL (required)' },
     {
       flags: '--port <port>',
-      description: `Port on 127.0.0.1 (default: ${DEFAULT_PORT}; 0 picks a free one)`,
+      description: `server, code: hub port on 127.0.0.1 (default: ${DEFAULT_PORT}; server: 0 picks a free one)`,
     },
     {
       flags: '--retention-days <days>',
-      description: `Delete stored events after this many days (default: ${DEFAULT_RETENTION_DAYS})`,
+      description: `server: delete stored events after this many days (default: ${DEFAULT_RETENTION_DAYS})`,
     },
+    {
+      flags: '--hub <url>',
+      description: 'connect: hub URL (required; HTTPS, or HTTP to a loopback host)',
+    },
+    { flags: '--code <code>', description: 'connect: one-time code from `fleet code` (required)' },
   ],
   notes: [
     'Set PGPASSWORD to keep the database password out of the command line',
     'The hub listens on 127.0.0.1 only and applies pending migrations at startup',
-    'Exit code 0: stopped by SIGINT or SIGTERM; 1: startup error',
+    'Run `code` on the hub machine; the code works once, within 10 minutes',
+    '`connect` stores the runner credential in ~/.pair/fleet/connection.json, owner-only',
+    'Exit code 0: success, or server stopped by SIGINT or SIGTERM; 1: error',
   ],
 } as const
 
@@ -58,24 +81,46 @@ function integerOption(
   throw new Error(`${flag} must be an integer from ${min} to ${max}, got "${value}"`)
 }
 
-export function parseFleetCommand(
-  options: ParseFleetOptions,
-  [action]: readonly string[],
-): FleetCommandConfig {
-  if (action !== 'server') {
-    throw new Error(`Unknown fleet action "${action ?? ''}". Expected: pair-cli fleet server`)
-  }
+const portOption = (value: string | number | undefined, min: number) =>
+  integerOption('--port', value ?? DEFAULT_PORT, { min, max: 65_535 })
+
+function parseServer(options: ParseFleetOptions): FleetServerConfig {
   if (!options.db) throw new Error('pair-cli fleet server requires --db <url>')
   return {
     command: 'fleet',
-    action,
+    action: 'server',
     db: options.db,
-    port: integerOption('--port', options.port ?? DEFAULT_PORT, { min: 0, max: 65_535 }),
+    port: portOption(options.port, 0),
     retentionDays: integerOption(
       '--retention-days',
       options.retentionDays ?? DEFAULT_RETENTION_DAYS,
       { min: 1, max: MAX_RETENTION_DAYS },
     ),
+  }
+}
+
+function parseConnect({ hub, code }: ParseFleetOptions): FleetCommandConfig {
+  if (!hub) throw new Error('pair-cli fleet connect requires --hub <url>')
+  const url = hubUrl(hub)
+  if (!code) throw new Error('pair-cli fleet connect requires --code <code>')
+  return { command: 'fleet', action: 'connect', hub: url, code }
+}
+
+export function parseFleetCommand(
+  options: ParseFleetOptions,
+  [action]: readonly string[],
+): FleetCommandConfig {
+  switch (action) {
+    case 'server':
+      return parseServer(options)
+    case 'code':
+      return { command: 'fleet', action, port: portOption(options.port, 1) }
+    case 'connect':
+      return parseConnect(options)
+    default:
+      throw new Error(
+        `Unknown fleet action "${action ?? ''}". Expected: pair-cli fleet server|code|connect`,
+      )
   }
 }
 
@@ -92,10 +137,7 @@ function stopSignal(): Promise<void> {
   })
 }
 
-export async function handleFleetCommand(
-  config: FleetCommandConfig,
-  fs: FileSystemService,
-): Promise<number> {
+async function runServer(config: FleetServerConfig, fs: FileSystemService): Promise<number> {
   const db = openDatabase(config.db)
   try {
     await migrate(db, fs)
@@ -110,5 +152,19 @@ export async function handleFleetCommand(
     return 0
   } finally {
     await db.end()
+  }
+}
+
+export async function handleFleetCommand(
+  config: FleetCommandConfig,
+  fs: FileSystemService,
+): Promise<number> {
+  switch (config.action) {
+    case 'server':
+      return runServer(config, fs)
+    case 'code':
+      return createEnrollCode(config.port)
+    case 'connect':
+      return connectRunner(fs, config.hub, config.code)
   }
 }

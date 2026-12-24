@@ -9,6 +9,8 @@ const LOOPBACK_PEER = /^(?:::1|(?:::ffff:)?127(?:\.\d{1,3}){3})$/i
 const LOOPBACK_HOST = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i
 const FORWARDING_HEADER = /^(?:forwarded|via|x-real-ip|x-forwarded-.+)$/
 
+export const isLoopbackHost = (host: string): boolean => LOOPBACK_HOST.test(host)
+
 /**
  * Reads have no login, so they stay on this machine. A reverse proxy also connects from loopback:
  * its forwarding headers give it away. The Host check stops DNS rebinding from a browser.
@@ -16,7 +18,7 @@ const FORWARDING_HEADER = /^(?:forwarded|via|x-real-ip|x-forwarded-.+)$/
 export function requireLocal(request: IncomingMessage): void {
   const local =
     LOOPBACK_PEER.test(request.socket.remoteAddress ?? '') &&
-    LOOPBACK_HOST.test(request.headers.host ?? '') &&
+    isLoopbackHost(request.headers.host ?? '') &&
     !Object.keys(request.headers).some(name => FORWARDING_HEADER.test(name))
   if (!local) throw new Refusal(403, { error: 'loopback-only' })
 }
