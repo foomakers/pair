@@ -972,6 +972,7 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/reference/cli/update-link',
     '/docs/reference/configuration',
     '/docs/reference/coupling-model',
+    '/docs/reference/fleet',
     '/docs/reference/guidelines-catalog',
     '/docs/reference/kb-structure',
     '/docs/reference/pair-assistant',

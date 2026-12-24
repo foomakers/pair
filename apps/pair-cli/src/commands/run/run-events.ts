@@ -8,6 +8,8 @@
  * Stream content is untrusted: a body that does not validate is counted by the caller, never acted on.
  */
 
+import type { RunProgress } from '@pair/workflows'
+
 export const RUN_EVENT_NAMES = [
   'loop-start',
   'iteration',
@@ -35,6 +37,7 @@ export interface RunEvent {
   readonly iteration?: number
   /** `loop-end`: eligible cards the run left undriven, when the workflow knows it. */
   readonly eligibleLeft?: number
+  readonly progress?: RunProgress
   /** Every other field the line carried — kept for the audit, never interpreted. */
   readonly extra?: Readonly<Record<string, unknown>>
 }
@@ -49,9 +52,42 @@ export const runEventLine = (event: Readonly<Record<string, unknown>>): string =
 const MARKER = /^[ \t]*PAIR_EVENT[ \t]+(.+?)[ \t]*$/gm
 const MAX_DEPTH = 6
 const STRING_FIELDS = ['title', 'stage', 'status', 'reason', 'detail'] as const
-const KNOWN = new Set(['event', 'card', 'pr', 'iteration', 'eligibleLeft', ...STRING_FIELDS])
+const KNOWN = new Set([
+  'event',
+  'card',
+  'pr',
+  'iteration',
+  'eligibleLeft',
+  'progress',
+  ...STRING_FIELDS,
+])
 
 const isCount = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 0
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function parseLoopProgress(value: unknown): RunProgress['loops'][number] | undefined {
+  if (!isRecord(value)) return undefined
+  const { step, round, max } = value
+  if (
+    typeof step !== 'string' ||
+    step === '' ||
+    !isCount(round) ||
+    !isCount(max) ||
+    round === 0 ||
+    round > max
+  )
+    return undefined
+  return { step, round, max }
+}
+
+function parseProgress(value: unknown): RunProgress | undefined {
+  if (!isRecord(value)) return undefined
+  const { done, total, loops } = value
+  if (!isCount(done) || !isCount(total) || done > total || !Array.isArray(loops)) return undefined
+  const parsed = loops.map(parseLoopProgress)
+  return parsed.every(loop => loop !== undefined) ? { done, total, loops: parsed } : undefined
+}
 
 /** One `PAIR_EVENT` body → a typed event, or `undefined` when it does not validate. */
 function objectOf(body: string): Record<string, unknown> | undefined {
@@ -61,9 +97,7 @@ function objectOf(body: string): Record<string, unknown> | undefined {
   } catch {
     return undefined
   }
-  return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
-    ? (raw as Record<string, unknown>)
-    : undefined
+  return isRecord(raw) ? raw : undefined
 }
 
 export function parseRunEvent(body: string): RunEvent | undefined {
@@ -72,6 +106,7 @@ export function parseRunEvent(body: string): RunEvent | undefined {
   if (!(RUN_EVENT_NAMES as readonly unknown[]).includes(found['event'])) return undefined
   const card = found['card']
   if (card !== undefined && typeof card !== 'string' && typeof card !== 'number') return undefined
+  const progress = parseProgress(found['progress'])
   const extra = Object.fromEntries(Object.entries(found).filter(([key]) => !KNOWN.has(key)))
   return {
     event: found['event'] as RunEventName,
@@ -79,6 +114,7 @@ export function parseRunEvent(body: string): RunEvent | undefined {
     ...pick(found, STRING_FIELDS, value => typeof value === 'string'),
     ...pick(found, ['pr'], value => isCount(value) && value > 0),
     ...pick(found, ['iteration', 'eligibleLeft'], isCount),
+    ...(progress !== undefined && { progress }),
     ...(Object.keys(extra).length > 0 && { extra }),
   }
 }

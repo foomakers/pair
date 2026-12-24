@@ -1,0 +1,87 @@
+---
+title: Fleet protocol v1
+description: Read-only event envelopes, version negotiation and batch validation for Fleet runners and hubs.
+---
+
+Fleet v1 defines the read-only wire contract in `apps/pair-cli/src/fleet/protocol/`. The module exports `FLEET_EVENT_SCHEMAS` in JSON Schema draft 2020-12, a discriminated `FleetEvent` TypeScript type and `FLEET_EXAMPLES` for the whole catalog. Runner and hub commands and the HTTP transport follow in [#884](https://github.com/foomakers/pair/issues/884) and [#882](https://github.com/foomakers/pair/issues/882).
+
+## Event envelope
+
+| Field | Meaning |
+| --- | --- |
+| `specversion` | `1.0`, the CloudEvents envelope version |
+| `id`, `source` | An opaque event ID assigned once on outbox append and a producer reference of the form `pair-runner/<runnerId>`. The pair identifies the event on replay. |
+| `type` | The full event name, such as `pair.fleet.v1.runner.hello` |
+| `time`, `subject` | An RFC 3339 timestamp with a timezone and a nonempty event subject |
+| `pairseq` | A nonnegative safe integer that increases per runner |
+| `pairrunner`, `pairboot` | Runner identity and runner process identity |
+| `pairrepo`, `pairrun`, `pairinstance` | Repository as normalized `owner/name`, run ID and run instance ID. Runner lifecycle events carry empty strings here. |
+| `data` | Payload defined by the schema for `type` |
+
+A run is identified by `(pairrunner, pairrepo, pairrun)`. Resuming preserves `pairinstance`. Restarting assigns a new instance ID. The schemas mark free-text fields such as summaries, fault diagnostics and log text for redaction on the runner before upload. [CloudEvents 1.0.2](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md)
+
+## Runner-side redaction
+
+The Fleet v1 sanitizer uses the event type's schema to keep only allowed fields, including inside nested objects. It redacts schema-marked free text such as reasons, summaries, fault details, stderr and log text. It processes stderr lines together so a multiline secret can be replaced as one match. The caller supplies structured identifiers such as the normalized repository name. Event IDs and sequence numbers can be assigned at outbox append.
+
+The built-in patterns always run. A match becomes `[REDACTED:<pattern-name>]`. For assignments, bearer headers and URLs, the marker replaces the value or credentials.
+
+| Built-in pattern | Fictitious example |
+| --- | --- |
+| `github-token` | `ghp_demo`, `github_pat_demo`, `gho_demo` |
+| `aws-access-key` | Access key ID prefixed with `AKIA` or `ASIA` |
+| `aws-secret-key` | `AWS_SECRET_ACCESS_KEY=demo` |
+| `anthropic-key` | `sk-ant-demo-example` |
+| `openai-key` | `sk-proj-demo-example` |
+| `bearer-token` | `Authorization: Bearer demo-token` |
+| `private-key` | PEM block delimited by `BEGIN PRIVATE KEY` and `END PRIVATE KEY` |
+| `url-credentials` | `https://user:demo@example.test/repo` |
+| `env-secret` | `SERVICE_TOKEN=demo`, `SERVICE_SECRET=demo`, `SERVICE_KEY=demo` or `PASSWORD=demo` |
+
+### Project patterns
+
+The optional `.pair/fleet/redaction.json` in the repository root adds project rules below the built-ins in priority. An absent file leaves the built-ins active.
+
+```json
+{
+  "patterns": [{ "name": "internal-id", "regex": "DEMO-[0-9]+" }]
+}
+```
+
+In this example, `DEMO-123` becomes `[REDACTED:internal-id]`. Each name must be unique, match `[a-z0-9-]+` and differ from the reserved built-in names. Rules match the original text as global JavaScript regular expressions. Overlapping matches are redacted together, with built-in markers taking precedence and project markers ranked in file order. Use a simple expression from a trusted configuration. Keep the file local and use format patterns in configuration values.
+
+### Limits and troubleshooting
+
+- The loader rejects invalid JSON, invalid names or expressions, duplicate names and attempts to configure built-ins. It reports the file and identifies the offending entry when available. Correct the entry or remove the optional file to use the built-ins alone.
+- The sanitizer decodes invalid UTF-8 bytes with replacement characters before redaction. Oversized text is limited to 64 KiB of input and marked `[TRUNCATED]`. With built-ins alone it retains complete lines from that prefix. With project expressions it omits the entire oversized field to prevent partial multiline matches.
+- Project matching has a shared 50 ms budget across an event's free-text fields. When that budget runs out, the sanitizer returns one counted discard.
+- An unknown or malformed event, or a redaction error, yields a counted discard without an event body. Recognized patterns can also redact harmless text that happens to match.
+- Runner startup will validate the file before sending events ([#884](https://github.com/foomakers/pair/issues/884)). Outbox integration ([#885](https://github.com/foomakers/pair/issues/885)) and log streaming ([#886](https://github.com/foomakers/pair/issues/886)) are planned. Log streaming will redact complete buffered lines before chunking.
+
+## Version negotiation and compatibility
+
+The runner offers versions in `runner.hello.data.protocol`. A hub supporting `[1]` selects `{ "protocol": 1 }` from an offer of `[1, 2]`. `negotiate` selects the highest common version regardless of either list's order. With no common version it returns `unsupported-protocol` and the hub's `supported` list.
+
+For known types, validation rejects missing, wrongly typed or extra fields and identifies the field and the event type when available. An unknown Fleet type with a valid envelope, including a future-version type, is discarded and counted by its full name. New types can be ignored by older readers. Changes to existing closed payload shapes require a mutually supported version before sending those changes.
+
+## Batches and replay
+
+The planned HTTP ingest endpoint is `POST /v1/events`. Its body is a JSON array from one runner, limited to 500 events and 1,000,000 UTF-8 bytes inclusive. Sequence numbers must increase across the batch, including discarded events. Gaps are allowed during validation. An invalid batch yields a single error with no accepted events or discard counts.
+
+The hub will acknowledge the highest contiguous sequence it has processed, for example `{ "ackedSeq": 10 }`, and keep that cursor unchanged on batch rejection. A runner can replay after the cursor with the same IDs. The validator supplies accepted events, discarded sequence numbers and counts by unknown type for that accounting.
+
+## Read-only event catalog
+
+Each name below has the `pair.fleet.v1.` prefix.
+
+| Events | Payload |
+| --- | --- |
+| `runner.hello` | Offered protocols, CLI version, available engines, followed repositories and slots |
+| `runner.heartbeat`, `runner.bye` | Active-run count or a departure with an optional reason |
+| `run.snapshot` | Projected run state, workflow name and hash, steps and optional configuration hash and loops |
+| `run.started`, `run.ended` | Workflow start or terminal outcome |
+| `step.started`, `step.ended`, `step.parked`, `step.fault` | Step execution identity, results, parking reason or fault details |
+| `telemetry.row` | Allow-listed schema-2 step, run, supervisor or reopen ledger entry |
+| `log.chunk` | Redactable log text, step and attempt, UTF-8 byte offset and final-chunk flag |
+
+Log retrieval and live streaming follow in [#886](https://github.com/foomakers/pair/issues/886). Remote commands, approvals and chat belong to a later Fleet increment.
