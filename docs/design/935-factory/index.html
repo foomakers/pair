@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pair Fleet · Factory (bozza)</title>
+<link rel="icon" href="../../../packages/brand/public/favicon.svg">
+<link rel="stylesheet" href="../../../packages/brand/src/tokens/tokens.css">
+<link rel="stylesheet" href="../903-fleet-project/brand-dashboard-proposal.css?v=4">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+/* Draft additions on top of the approved 903 prototype stylesheet. */
+.status[data-state=eligible]{color:var(--success);background:color-mix(in srgb,var(--pair-teal) 10%,var(--paper))}
+.status[data-state=ineligible]{color:var(--warn);background:var(--wash)}
+.status[data-state=unknown]{box-shadow:inset 0 0 0 1px var(--muted)}
+.stack{display:grid;gap:20px;align-content:start}
+.when{width:132px;flex:none}
+.fleetcol{width:158px;flex:none}
+.when b{display:block;font-size:13px;font-weight:600}
+.when small{margin:0}
+.notice{border-left:4px solid var(--pair-warning);border-bottom:1px solid var(--line)}
+.notice[data-state=unknown]{border-left-color:var(--muted)}
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:8px 22px}
+.facts dt{color:var(--muted);font-size:12px}
+.facts dd{margin:0;font-size:13px}
+.boundary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 24px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted)}
+.boundary .status{margin-left:auto}
+.changed{background:var(--wash)}
+.row select{width:250px}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<button class="brand" data-ext aria-label="pair Fleet, panoramica"><i></i><i></i>pair <span>Fleet</span></button>
+<select aria-label="Repository"><option>foomakers/pair</option></select>
+<nav aria-label="Navigazione principale"></nav>
+<button class="icon" id="find" aria-label="Cerca in Fleet" title="Cerca in Fleet"></button>
+<button class="icon" id="theme" aria-label="Cambia tema"></button>
+</div></header>
+<main id="main"></main>
+<script>
+const $=s=>document.querySelector(s)
+const circle='M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0'
+const paths={
+ fleet:'M3 3h7v7H3z M14 3h7v5h-7z M3 14h7v7H3z M14 12h7v9h-7z',
+ board:'M3 4h18v16H3z M9 4v16 M15 4v16 M5 8h2 M11 8h2 M17 8h2',
+ runs:'M2 12h5l4-9 4 18 3-9h4',
+ factory:'M3 21V11l6 4v-4l6 4V4h6v17z M7 17h2 M12 17h2 M17 17h1',
+ machines:'M3 3h18v13H3z M12 16v5 M7 21h10',
+ settings:'M3 6h4m4 0h10 M3 12h11m4 0h3 M3 18h5m4 0h9 M9 4a2 2 0 1 0 .01 0 M16 10a2 2 0 1 0 .01 0 M10 16a2 2 0 1 0 .01 0',
+ find:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M16 16l6 6',
+ moon:'M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z',
+ right:'M5 12h14m-6-6 6 6-6 6',back:'M19 12H5m6-6-6 6 6 6',next:'M9 5l7 7-7 7',
+ external:'M6 18 18 6M7 6h11v11',
+ branch:'M6 3v12q0 3 3 3h9 M6 8h12 M15 5l3 3-3 3 M15 15l3 3-3 3',
+ active:'M12 3a9 9 0 1 0 9 9 M17 4l3 3',
+ waiting:circle+' M12 7v5l3 2',
+ done:circle+' M8 12l3 3 5-6',eligible:circle+' M8 12l3 3 5-6',
+ idle:circle,
+ ineligible:circle+' M6 6l12 12',
+ unknown:circle+' M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.1 1-1.1 1.8 M12 17v.01'
+}
+const icon=(name,size=17)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`
+const views={fleet:'Panoramica',board:'Board',runs:'Run',factory:'Factory',machines:'Macchine',settings:'Impostazioni'}
+const labels={active:'In corso',done:'Completato',idle:'Offline',eligible:'Eleggibile',ineligible:'Non eleggibile',unknown:'Non verificata'}
+const steps=['Preparazione','Analisi','Implementazione','Review','Chiusura']
+const fleets=[
+ {id:'vps',machines:['worker-01','worker-02'],online:2},
+ {id:'laptop',machines:['macbook-pro','laptop-ab'],online:1}
+]
+const lines=[
+ {id:'night',workflow:'delivery',on:'Ogni notte alle 01:00',select:'Refined · risk:green',last:'Oggi 01:00',result:'3 run · completati',next:'Domani 01:00',fleet:'vps'},
+ {id:'pr',workflow:'review',on:'Ogni 30 min',select:'PR con review richiesta',last:'Oggi 20:00',result:'Saltata · nessuna PR',next:'Oggi 20:30',fleet:'vps'},
+ {id:'batch',workflow:'delivery',on:'Manuale',select:'Figlie di #716 · Refined',last:'Ieri 16:20',result:'2 run · 1 in attesa',next:'Avvio manuale',fleet:'laptop'},
+ {id:'refine',workflow:'refinement',on:'Manuale',select:'Todo · user story',last:'Mai avviata',result:'Nessun run',next:'Avvio manuale',fleet:null}
+]
+const audit=[
+ ['Oggi 18:12','maintainer','batch · tutta la linea','vps → laptop'],
+ ['Ieri 09:40','maintainer','pr · tutta la linea','qualsiasi macchina → vps'],
+ ['22 dic 17:05','maintainer','night · tutta la linea','qualsiasi macchina → vps']
+]
+const status=(state,text=labels[state])=>`<span class="status" data-state="${state}">${icon(state,14)}${text}</span>`
+const title=(name,sub,extra='')=>`<div class="title"><div><h1 tabindex="-1">${name}</h1><p>${sub}</p></div>${extra}</div>`
+const metrics=list=>`<div class="metrics panel">${list.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')}</div>`
+const fleetChip=id=>{
+ const f=fleets.find(f=>f.id===id)
+ return `<span class="fleetcol">${f?`<span class="status ${f.online<2?'amber':'blue'}">${icon('machines',14)}${id} · ${f.online}/2 online</span>`:`<span class="status">${icon('idle',14)}Qualsiasi macchina</span>`}</span>`
+}
+const fleetPanel=()=>`<section class="panel"><div class="head"><h2>Fleet</h2><span class="count">3/4 online</span></div>${fleets.map(f=>`<div class="row"><span class="tile ${f.online<2?'amber':'blue'}">${icon('machines',20)}</span><span class="grow"><span class="machineName">${f.id}</span><small>${f.machines.join(' · ')}</small><small>${f.online} / 2 online${f.online<2?' · laptop-ab offline da 2 h':''} · ${lines.filter(l=>l.fleet===f.id).length} linee</small></span><span class="slots">${f.machines.map((_,i)=>`<i class="${i<f.online?'filled':''}"></i>`).join('')}</span></div>`).join('')}<div class="hint">Un fleet è un gruppo di macchine. Linee senza fleet partono su qualsiasi macchina online.</div></section>`
+
+function factory(){
+ const line=lines[0]
+ return title('Factory','foomakers/pair · 4 linee · ultimo tick alle 20:00',`<a class="control" href="#factory">Apri definizione ${icon('external',15)}</a>`)+
+ metrics([['Linee',lines.length],['Run avviati oggi',5],['Prossimo avvio','20:30 · pr'],['Timer','Installato'],['Fleet','2 · 3/4 macchine online']])+`
+ <div class="deck">
+ <section class="panel"><div class="head"><div class="hstack"><h2>Linee</h2><span class="count blue">${lines.length}</span></div><span class="muted optional">Definite in factory.yaml · sola lettura</span></div>
+ ${lines.map((l,i)=>`<button class="row" data-go="factory" ${i?'':'aria-current="true"'}><span class="tile ${i?'':'blue'}">${icon('factory',20)}</span><span class="grow"><strong>${l.id}</strong><small>${l.workflow} · ${l.on}</small><small>Card: ${l.select}</small></span><span class="when optional"><small>Ultimo avvio</small><b>${l.last}</b><small>${l.result}</small></span><span class="when optional"><small>Prossimo avvio</small><b>${l.next}</b></span>${fleetChip(l.fleet)}${icon('next',14)}</button>`).join('')}
+ </section>
+ ${fleetPanel()}
+ </div>
+ <section class="panel" style="margin-top:20px"><div class="head"><div><h2>Linea ${line.id} · workflow ${line.workflow}</h2><small>${line.on} · al massimo 3 run in parallelo · 2 h o 400k token per run</small></div><button class="control" data-go="assign">${icon('machines')} Assegna ai fleet</button></div>
+ ${steps.map(s=>`<div class="row">${icon('idle')}<span class="grow"><strong>${s}</strong></span><span class="muted">dalla linea</span>${fleetChip(line.fleet)}</div>`).join('')}
+ </section>`
+}
+
+function assign(){
+ const pick=(label,selected,inherit)=>`<select aria-label="${label}">${(inherit?['Eredita dalla linea (vps)']:[]).concat(['vps','laptop','Qualsiasi macchina']).map(o=>`<option ${o===selected?'selected':''}>${o}</option>`).join('')}</select>`
+ return `<button class="breadcrumb" data-go="factory">${icon('back')} Factory</button>`+
+ title('Linea night','foomakers/pair · delivery · ogni notte alle 01:00',`<div class="hstack"><button class="control" data-go="factory">Annulla</button><button class="control primary" data-go="factory">Salva assegnazione</button></div>`)+`
+ <div class="deck">
+ <section class="panel"><div class="head"><div class="hstack"><h2>Assegnazione</h2><span class="count amber">1 modifica non salvata</span></div><span class="muted optional">Vale dal prossimo avvio</span></div>
+ <div class="row"><span class="tile blue">${icon('factory',20)}</span><span class="grow"><strong>Tutta la linea</strong><small>Fleet predefinito per ogni step</small></span>${pick('Fleet della linea night','vps')}</div>
+ ${steps.map(s=>{
+ const changed=s==='Review'
+ return `<div class="row ${changed?'changed':''}">${icon('idle')}<span class="grow"><strong>${s}</strong>${changed?'<small>Prima: ereditato dalla linea (vps) · laptop ha 1 / 2 macchine online</small>':''}</span>${changed?'<span class="status amber">Modificato</span>':''}${pick('Fleet dello step '+s,changed?'laptop':'Eredita dalla linea (vps)',true)}</div>`
+ }).join('')}
+ <div class="hint">Se il fleet assegnato è offline all'avvio, lo step resta in attesa di una macchina di quel fleet e la linea lo segnala. Nessuna riassegnazione automatica.</div>
+ </section>
+ <div class="stack">
+ ${fleetPanel()}
+ <section class="panel"><div class="head"><h2>Cronologia assegnazioni</h2></div>
+ ${audit.map(([when,who,what,change])=>`<div class="row"><span class="grow"><strong>${what}</strong><small>${change}</small></span><span class="muted">${who} · ${when}</span></div>`).join('')}
+ <div class="hint">Richiede il permesso Avvio su foomakers/pair. Ogni modifica è registrata con autore e ora.</div>
+ </section>
+ </div>
+ </div>`
+}
+
+function run(outcome,tab){
+ const unknown=outcome==='unknown'
+ const edge='Analisi → Implementazione'
+ const bounds=[
+  ['eligible','19:51','Transizione scritta dal run: Refined → In Progress'],
+  [outcome,'19:56',unknown?'Lettura del tracker non riuscita dopo 3 tentativi':'Assignee cambiato: dev-a → dev-b']
+ ]
+ const boundary=(i,full)=>{
+  const b=bounds[i]
+  if(i>3)return ''
+  return `<div class="boundary">Confine${full?' · '+steps[i]+' → '+steps[i+1]:''}${b?' · '+b[1]+(full?' · '+b[2]:''):''}${b?status(b[0]):'<span class="status">Non ancora valutato</span>'}</div>`
+ }
+ const facts=unknown?[
+  ['Fatto osservato','Lettura del tracker non riuscita · GitHub Projects · 3 tentativi'],
+  ['Confine',edge+' · 19:56'],
+  ['Ultimo esito noto','Eleggibile · 19:51 · Preparazione → Analisi'],
+  ['Prossima verifica','Al confine Implementazione → Review']
+ ]:[
+  ['Fatto osservato','Assignee cambiato · da <code>dev-a</code> a <code>dev-b</code>'],
+  ['Confine',edge+' · 19:56'],
+  ['Esito suggerito','Parcheggiato · <code>parked</code>'],
+  ['Worktree da conservare','<code>pair-worktrees/pair/887</code>'],
+  ['Stesso batch','Run #886 prosegue invariato']
+ ]
+ const notice=`<div class="inset notice" data-state="${outcome}" role="status"><div class="between"><h2>${unknown?'Eleggibilità non verificata':'Card non più eleggibile'}</h2>${status(outcome)}</div><p>${unknown?'Il tracker non ha risposto al confine fra due step. L’esito non è né eleggibile né non eleggibile.':'Al confine fra due step la card #887 risulta assegnata a un’altra persona.'}</p><dl class="facts">${facts.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><p class="muted">Sola lettura: il run non è stato fermato e il tracker non è stato modificato.</p><a class="mini" href="https://github.com/foomakers/pair/issues/887" target="_blank" rel="noopener">Apri card su GitHub ${icon('external',15)}</a></div>`
+ const detail={
+  summary:notice+`<div class="inset"><h2>Implementazione in corso</h2><p>Il runner sta aggiornando la UI e i relativi test.</p></div>`,
+  workflow:steps.map((s,i)=>`<details ${i===2?'open':''}><summary>${s} · ${i>2?'Da avviare':i<2?'Completato':'In corso'}</summary><p>${i<3?'Tentativo 1 · macbook-pro':'In attesa degli step precedenti.'}</p>${i<3?'<code>Log · delivery/887 · '+s+'</code>':''}</details>${boundary(i,true)}`).join('')
+ }
+ return `<button class="breadcrumb" data-ext>${icon('back')} Run</button>`+title('#887 Panoramica e macchine','foomakers/pair · delivery · macbook-pro',`<button class="control" data-ext>${icon('board')} Apri card</button>`)+
+ metrics([['Stato','In corso'],['Durata','12 min'],['Token misurati','42k'],['Step','3 / 5'],['Macchina','macbook-pro'],['Eleggibilità card',status(outcome)]])+`
+ <div class="deck"><div><div class="toolbar"><div class="segment">${Object.entries({summary:'Attività',workflow:'Workflow',chat:'Chat',history:'Comandi'}).map(([v,label])=>`<button ${v==='workflow'?'data-go="eligibility-workflow"':v==='summary'?'data-go="'+(unknown?'eligibility-unknown':'eligibility')+'"':''} aria-pressed="${v===tab}">${label}</button>`).join('')}</div></div><section class="panel">${detail[tab]}</section></div>
+ <aside class="panel"><div class="head"><h2>Workflow</h2>${status('active')}</div>${steps.map((s,i)=>`<div class="row">${icon(i>2?'idle':i===2?'active':'done')} ${s}</div>${boundary(i)}`).join('')}<div class="hint">Un controllo per confine di step, mai dentro uno step.</div></aside></div>`
+}
+
+const pages={factory,assign,eligibility:()=>run('ineligible','summary'),'eligibility-unknown':()=>run('unknown','summary'),'eligibility-workflow':()=>run('ineligible','workflow')}
+function render(){
+ const v=pages[location.hash.slice(1)]?location.hash.slice(1):'factory'
+ const page=v.startsWith('eligibility')?'runs':'factory'
+ document.title='pair Fleet · '+views[page]+' (bozza)'
+ $('nav').innerHTML=Object.entries(views).map(([id,name])=>`<button ${id==='factory'?'data-go="factory"':id==='runs'?'data-go="eligibility"':'data-ext'} ${page===id?'aria-current="page"':''}>${icon(id)} ${name}</button>`).join('')
+ $('#main').innerHTML=pages[v]()+'<footer>Demo · Dati illustrativi in sola lettura · Bozza da approvare</footer>'
+}
+$('#find').innerHTML=icon('find')+'<kbd>⌘K</kbd>'
+$('#theme').innerHTML=icon('moon')
+$('#theme').onclick=()=>document.documentElement.classList.toggle('dark')
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-go],[data-ext]')
+ if(!b)return
+ if(b.dataset.go)location.hash=b.dataset.go
+ else location.href='../903-fleet-project/index.html'
+})
+addEventListener('hashchange',render)
+render()
+</script>
+</body>
+</html>
