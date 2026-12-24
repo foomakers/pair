@@ -80,12 +80,13 @@ function snapshotRun(run: RunProjection, event: EventOf<'run.snapshot'>): RunPro
     ...(executions !== undefined && { attempt: executions }),
     ...observed(event),
   }))
+  const newer = Object.values(run.steps).filter(step => step.seq > event.pairseq)
   return {
     ...(data.state === run.state ? run : reopened(run)),
     ...data,
     ...observed(event),
     snapshotSeq: event.pairseq,
-    steps: Object.fromEntries(steps.map(step => [step.step, step])),
+    steps: Object.fromEntries([...steps, ...newer].map(step => [step.step, step])),
   }
 }
 
