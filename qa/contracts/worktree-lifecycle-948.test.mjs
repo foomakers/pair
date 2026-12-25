@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const script = fileURLToPath(
@@ -182,10 +190,6 @@ test('real squash merge is recognized by exact head and integrated merge commit;
       .status,
     1,
   )
-  mkdirSync(join(path, 'node_modules'))
-  mkdirSync(join(path, 'dist'))
-  writeFileSync(join(path, 'node_modules/cache'), 'regenerable dependency')
-  writeFileSync(join(path, 'dist/bundle'), 'build output')
   const first = lifecycle.reconcileMergedWorktree({ main, card: '948', proof })
   assert.equal(first.ok, true, first.reason)
   assert.equal(existsSync(path), false)
@@ -212,6 +216,64 @@ test('moved head, untracked work, ignored private data, and locked worktree are 
   assert.notEqual(git(path, 'rev-parse', 'HEAD'), proof.head)
   assert.equal(lifecycle.reconcileMergedWorktree({ main, card: '948', proof }).ok, false)
   assert.equal(git(path, 'branch', '--show-current'), branch)
+})
+
+test('hidden tracked edits and nested ignored private data are preserved', t => {
+  const { main, path, proof } = mergedFixture(t)
+  for (const flag of ['assume-unchanged', 'skip-worktree']) {
+    git(path, 'update-index', `--${flag}`, 'feature.txt')
+    writeFileSync(join(path, 'feature.txt'), 'private tracked edit')
+    assert.equal(git(path, 'status', '--porcelain'), '')
+    const result = lifecycle.reconcileMergedWorktree({ main, card: '948', proof })
+    assert.equal(result.ok, false)
+    assert.match(result.reason, /index-hides-tracked-paths/)
+    assert.equal(existsSync(join(path, 'feature.txt')), true)
+    git(path, 'update-index', `--no-${flag}`, 'feature.txt')
+    git(path, 'checkout', '--', 'feature.txt')
+  }
+  mkdirSync(join(path, 'dist'))
+  writeFileSync(join(path, 'dist/.env.private'), 'irreplaceable')
+  assert.equal(git(path, 'status', '--porcelain'), '')
+  assert.equal(
+    lifecycle.reconcileMergedWorktree({ main, card: '948', proof }).reason,
+    'ignored-work-unverified',
+  )
+  assert.equal(existsSync(join(path, 'dist/.env.private')), true)
+})
+
+test('inventory never executes repository fsmonitor or configured content filter', t => {
+  const { main, path } = mergedFixture(t)
+  const marker = join(main, 'executed-marker')
+  const script = join(dirname(main), 'untrusted-helper.sh')
+  writeFileSync(script, `#!/bin/sh\ntouch '${marker}'\ncat\n`)
+  chmodSync(script, 0o755)
+  git(main, 'config', 'core.fsmonitor', script)
+  assert.equal(inventory(main).entries.find(row => row.path === path).state, 'retained')
+  assert.equal(existsSync(marker), false)
+  git(main, 'config', '--unset', 'core.fsmonitor')
+  writeFileSync(join(path, '.gitattributes'), 'feature.txt filter=fixture\n')
+  git(path, 'add', '.gitattributes')
+  git(path, 'commit', '-m', 'attributes')
+  git(main, 'config', 'filter.fixture.clean', script)
+  const row = inventory(main).entries.find(row => row.path === path)
+  assert.equal(row.reason, 'filtered-tracked-content-unverified')
+  assert.equal(existsSync(marker), false)
+})
+
+test('wrong card and foreign push URL are rejected even with no local branch', t => {
+  const { main, path, proof } = mergedFixture(t)
+  const wrong = lifecycle.reconcileMergedWorktree({
+    main,
+    card: '948',
+    proof: { ...proof, branch: 'feature/US-999-other' },
+  })
+  assert.equal(wrong.reason, 'card-branch-identity-unverified')
+  git(main, 'remote', 'set-url', '--push', 'origin', 'https://foreign.invalid/example/fixture.git')
+  assert.equal(
+    lifecycle.reconcileMergedWorktree({ main, card: '948', proof }).reason,
+    'authoritative-merge-integration-unverified',
+  )
+  assert.equal(existsSync(path), true)
 })
 
 test('reconcile prunes only the verified missing registration, leaving unrelated orphan intact', t => {
@@ -303,7 +365,7 @@ const { closeStory } = await import(
     ),
   )
 )
-test('actual closure path preserves checkpoint on failed cleanup and retries a squash safely', t => {
+function closureFixture(t) {
   const { main, path, branch, proof } = mergedFixture(t)
   const working = join(main, '.pair/working')
   const run = join(working, 'runs/delivery-948')
@@ -327,7 +389,10 @@ test('actual closure path preserves checkpoint on failed cleanup and retries a s
   writeFileSync(join(locks, 'holder.json'), JSON.stringify({ ...holder, card: '948' }))
   const hosts = {
     pm: {
-      readCard: () => ({ body: '## Story Statement\nDone' }),
+      readCard: (_id, { fields } = {}) =>
+        fields
+          ? { state: 'CLOSED', stateReason: 'COMPLETED' }
+          : { body: '## Story Statement\nDone' },
       closeAndCascade: () => ({ closed: [948], stoppedAt: null }),
       setBoardState: () => ({ confirmed: true }),
     },
@@ -337,6 +402,11 @@ test('actual closure path preserves checkpoint on failed cleanup and retries a s
       },
     },
   }
+  return { main, path, branch, proof, checkpoint, hosts }
+}
+
+test('actual closure path preserves checkpoint on failed cleanup and retries a squash safely', t => {
+  const { main, path, branch, proof, checkpoint, hosts } = closureFixture(t)
   const fakeRemote = (args, cwd) => {
     if (args[0] === 'ls-remote') return { status: 2, stdout: '', stderr: '' }
     const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
@@ -352,6 +422,12 @@ test('actual closure path preserves checkpoint on failed cleanup and retries a s
       git: fakeRemote,
       refreshBase: false,
     })
+  const realRead = hosts.pm.readCard
+  hosts.pm.readCard = () => ({ body: '## Story Statement\nDone' })
+  assert.equal(close().steps.branch.ok, false)
+  assert.equal(existsSync(path), true)
+  assert.equal(existsSync(checkpoint), true)
+  hosts.pm.readCard = realRead
   writeFileSync(join(path, 'keep.txt'), 'draft')
   const blocked = close()
   assert.equal(blocked.steps.branch.ok, false)
@@ -367,4 +443,61 @@ test('actual closure path preserves checkpoint on failed cleanup and retries a s
     128,
   )
   assert.equal(close().cascaded, true)
+})
+
+test('atomic remote lease refuses an intervening push and unsupported server without fallback', t => {
+  for (const mode of ['moved', 'unsupported', 'exact']) {
+    const { main, path, branch, proof, checkpoint, hosts } = closureFixture(t)
+    const bare = join(dirname(main), 'bare.git')
+    git(main, 'init', '--bare', bare)
+    git(main, 'push', bare, `${proof.head}:refs/heads/${branch}`)
+    let pushes = 0
+    const transported = (args, cwd) => {
+      if (args[0] === 'push') {
+        pushes++
+        assert.deepEqual(args, [
+          'push',
+          `--force-with-lease=refs/heads/${branch}:${proof.head}`,
+          'origin',
+          `:refs/heads/${branch}`,
+        ])
+        if (mode === 'unsupported') return { status: 1, stderr: 'server refuses lease', stdout: '' }
+        if (mode === 'moved')
+          git(main, 'push', '--force', bare, `${proof.mergeCommit}:refs/heads/${branch}`)
+      }
+      const call = ['push', 'ls-remote'].includes(args[0])
+        ? args.map(v => (v === 'origin' ? bare : v))
+        : args
+      const result = spawnSync('git', call, { cwd, encoding: 'utf8' })
+      return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+    }
+    const result = closeStory({
+      hosts,
+      story: '948',
+      branch,
+      proof,
+      root: main,
+      git: transported,
+      refreshBase: false,
+    })
+    assert.equal(pushes, 1)
+    if (mode === 'exact') {
+      assert.equal(result.cascaded, true, result.reason)
+      assert.equal(existsSync(checkpoint), false)
+      assert.equal(
+        spawnSync('git', ['--git-dir', bare, 'rev-parse', '--verify', `refs/heads/${branch}`])
+          .status,
+        128,
+      )
+    } else {
+      assert.equal(result.cascaded, false)
+      assert.equal(existsSync(checkpoint), true)
+      assert.equal(
+        git(bare, 'rev-parse', `refs/heads/${branch}`),
+        mode === 'moved' ? proof.mergeCommit : proof.head,
+      )
+      assert.equal(git(main, 'rev-parse', `refs/heads/${branch}`), proof.head)
+    }
+    assert.equal(existsSync(path), false) // exact clean local work is separately proven
+  }
 })

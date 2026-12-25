@@ -29,3 +29,9 @@ Process Decision
 - Closure runs must enumerate local worktrees before `git branch -D`; a worktree still holding the branch fails loudly rather than silently keeping it.
 - `.pair/working/pr-analyses/` holds exactly the analyses of open PRs; anything else is drift.
 - No change to the merge mechanics themselves (strategy, message template, story/board writes stay governed by Steps 6.1–6.4).
+
+## Safety amendment (2026-12-25, #948)
+
+Both-sided cleanup remains the goal, not permission to discard work without proof. A local checkout is removed only after confirming the card closure, exact merged PR head and integrated merge commit, canonical repository/card ownership, no conflicting run/process, and clean visible and hidden index evidence. Ignored folders (including generated caches) are not presumed disposable: a name is not provenance. A missing registration is removed individually only on positive evidence.
+
+When the remote feature branch still exists, use a Git delete refspec with an explicit expected-head lease and ordinary pre-push gate. The previous host ref-delete preference lacks an atomic compare-and-delete; a collaborator could push after inspection. The lease must target the verified repository and exact merged head. Refusal, unsupported transport or gate failure retains the remaining branch and recovery checkpoint; never fall back to force or unconditional removal. This exception changes no merge strategy, permission, or pre-push policy.

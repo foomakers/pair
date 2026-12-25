@@ -46,6 +46,15 @@ const stateTarget = path.join(rootDir, 'dist/assets/control-state.mjs')
 fs.mkdirSync(path.dirname(stateTarget), { recursive: true })
 fs.copyFileSync(stateSource, stateTarget)
 
+// A read-only maintenance command must not execute project-supplied skill code.
+fs.copyFileSync(
+  path.join(
+    rootDir,
+    '../../packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/worktree.mjs',
+  ),
+  path.join(rootDir, 'dist/assets/worktree-inventory.mjs'),
+)
+
 const providerSource = path.join(rootDir, '../../packages/knowledge-hub/dataset/.pair')
 const providerTarget = path.join(rootDir, 'dist/assets/capability-providers')
 fs.cpSync(path.join(providerSource, 'adoption/tech/capability-providers'), providerTarget, {

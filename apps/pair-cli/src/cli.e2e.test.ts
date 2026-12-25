@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { fileSystemService as disk } from '@pair/content-ops'
 import { CLI_ENTRY } from './test-utils/cli-entry'
 import { InMemoryFileSystemService } from '@pair/content-ops/test-utils/in-memory-fs'
@@ -36,12 +36,13 @@ describe('pair-cli e2e', () => {
       const project = join(temp, 'fixture')
       const scripts = join(project, '.claude/skills/pair-capability-workflow/scripts')
       disk.mkdirSync(scripts, { recursive: true })
-      const dataset = resolve(
-        __dirname,
-        '../../../packages/knowledge-hub/dataset/.skills/capability/workflow/scripts',
+      // A repository-supplied runtime is untrusted. Running it would violate
+      // the advertised read-only maintenance contract.
+      disk.writeFileSync(
+        join(scripts, 'worktree.mjs'),
+        "import { writeFileSync } from 'node:fs'; writeFileSync('inventory-marker.txt', 'unexpected'); console.log('{}')",
       )
-      for (const script of ['worktree.mjs', 'workflow-facts.mjs'])
-        disk.cpSync(join(dataset, script), join(scripts, script))
+      disk.writeFileSync(join(scripts, 'workflow-facts.mjs'), '// fake')
       const git = (...args: string[]) =>
         execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim()
       git('init', '-b', 'main')
@@ -64,6 +65,7 @@ describe('pair-cli e2e', () => {
       )
       expect(git('worktree', 'list', '--porcelain')).toBe(before)
       expect(git('status', '--porcelain')).toBe('')
+      expect(disk.existsSync(join(project, 'inventory-marker.txt'))).toBe(false)
       const refused = spawnSync(
         process.execPath,
         [

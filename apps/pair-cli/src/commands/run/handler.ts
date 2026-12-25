@@ -1,9 +1,7 @@
 import { format } from 'util'
-import { join } from 'node:path'
-import { loadConfigWithOverrides } from '#config'
+import { worktreeInventoryAsset } from './worktree-inventory-asset'
 import { mainCheckout } from './main-checkout'
 import { runHostProcess } from './host-process'
-import { workflowScripts } from './workflow-facts'
 import { plainConsole, plainNote } from './plain-console'
 import type { FileSystemService } from '@pair/content-ops'
 import { type RunCommandConfig } from './parser'
@@ -49,8 +47,9 @@ async function runWorktreeInventory(
   fs: FileSystemService,
 ): Promise<number> {
   const main = mainCheckout(rawConfig.cwd ?? process.cwd())
-  const project = loadConfigWithOverrides(fs, { projectRoot: main }).config
-  const script = join(workflowScripts(fs, project, main), 'worktree.mjs')
+  // Inventory is a read-only CLI maintenance action, not a project workflow.
+  // Never execute an inventory script supplied by the inspected checkout.
+  const script = worktreeInventoryAsset(fs)
   const result = await runHostProcess(
     process.execPath,
     [script, 'inventory', '--main', main],
@@ -63,8 +62,34 @@ async function runWorktreeInventory(
         (result.stderr.trim() || result.stdout.trim() || 'worktree inventory failed'),
     )
   // This maintenance action returns one JSON document, not workflow NDJSON events.
-  console.log(JSON.stringify(JSON.parse(result.stdout), null, 2))
+  const inventory: unknown = JSON.parse(result.stdout)
+  if (!validInventory(inventory)) throw new Error('worktree inventory returned invalid evidence')
+  console.log(JSON.stringify(inventory, null, 2))
   return 0
+}
+
+function validInventory(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  const row = value as Record<string, unknown>
+  return (
+    typeof row['main'] === 'string' &&
+    typeof row['root'] === 'string' &&
+    typeof row['estimatedBytes'] === 'number' &&
+    Number.isFinite(row['estimatedBytes']) &&
+    Array.isArray(row['entries']) &&
+    row['entries'].every(validInventoryEntry)
+  )
+}
+
+function validInventoryEntry(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  const row = value as Record<string, unknown>
+  return (
+    typeof row['path'] === 'string' &&
+    typeof row['state'] === 'string' &&
+    typeof row['reason'] === 'string' &&
+    (row['bytes'] === null || (typeof row['bytes'] === 'number' && Number.isFinite(row['bytes'])))
+  )
 }
 
 /** A live terminal without --verbose: the driver's technical lines are hidden, a few become plain notes. */

@@ -9,19 +9,12 @@ const SAFE_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/
 const defaultGit = (args, cwd) => {
   const r = spawnSync('git', args, {
     encoding: 'utf8', cwd, env: worktreeGitEnv(),
-    ...(args[0] === 'ls-remote' && {
-      timeout: 30_000,
+    ...(['ls-remote', 'push'].includes(args[0]) && {
+      timeout: args[0] === 'push' ? 20 * 60_000 : 30_000,
       env: { ...worktreeGitEnv(), GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes -o ConnectTimeout=10' },
     }),
   })
   return { status: r.status, stdout: r.stdout ?? '', stderr: (r.stderr ?? '').trim() }
-}
-
-// The `owner/name` of `origin` (URL or scp form), or null (a local path, no remote). Host-neutral: this file names no host.
-const repoFromRemote = (git, root) => {
-  const r = git(['remote', 'get-url', 'origin'], root)
-  const m = r.status === 0 ? /^(?:[A-Za-z+]+:\/\/[^/\s]+\/|[^@\s]+@[^:\s]+:)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(String(r.stdout).trim()) : null
-  return m ? m[1] : null
 }
 
 export function closeStory({ hosts, story, pr, repo, branch, proof, root = process.cwd(), git = defaultGit, refreshBase = true, fs = { exists: existsSync, rm: rmSync } }) {
@@ -46,10 +39,17 @@ export function closeStory({ hosts, story, pr, repo, branch, proof, root = proce
     hosts.pm.updateCard({ repo, id: story, body: next })
     return { ok: true, changed: true }
   })
-  let closed = [String(story)]
+  let closed = []
   run('close', () => {
     const r = hosts.pm.closeAndCascade({ id: story, repo })
-    closed = r.closed ?? closed
+    if (!Array.isArray(r?.closed) || !r.closed.map(String).includes(String(story)))
+      return { ok: false, error: 'card closure not reported' }
+    closed = r.closed
+    for (const id of closed) {
+      const state = hosts.pm.readCard(id, { repo, fields: ['state', 'stateReason'] })
+      if (state?.state !== 'CLOSED' || state.stateReason !== 'COMPLETED')
+        return { ok: false, error: 'card closure not confirmed by read-back' }
+    }
     return { ok: true, closed, stoppedAt: r.stoppedAt ?? null }
   })
   run('epic', () => {
@@ -73,15 +73,9 @@ export function closeStory({ hosts, story, pr, repo, branch, proof, root = proce
     if (!steps.close?.ok || !closed.map(String).includes(String(story))) return { ok: false, error: 'card closure not confirmed; local worktree and branch left in place' }
     if (!branch) return { ok: false, error: 'no --branch given: branch and worktree left in place' }
     if (!SAFE_REF_RE.test(branch)) {
-      // Valid git refs outside SAFE_REF (a `#`, from a pre-template implement stage) are never handed to git or an adapter; the
-      // cleanup is named, with the one command that is safe: the REST ref delete (NOT `git push --delete` — that runs the
-      // pre-push gate; NOT a rename — renaming a PR's head branch closes the PR). Encoded per segment, single-quoted.
-      const slug = repo ?? repoFromRemote(git, root)
-      const manual = `branch-cleanup-manual: unsafe branch name ${JSON.stringify(branch)} left in place`
-      if (!slug) return { ok: false, status: 'branch-cleanup-manual', error: `${manual} — repo unknown (no --repo, origin is not an owner/name remote): delete it by hand through the code host's ref API` }
-      const ref = String(branch).split('/').map(encodeURIComponent).join('/')
-      const command = `gh api -X DELETE '${`repos/${slug}/git/refs/heads/${ref}`.replace(/'/g, `'\\''`)}'`
-      return { ok: false, status: 'branch-cleanup-manual', command, error: `${manual} — delete it by hand: ${command}` }
+      // Legacy branch identities are intentionally retained: do not offer an
+      // unconditional deletion command as a workaround for an unsafe proof.
+      return { ok: false, status: 'branch-cleanup-manual', error: 'unsafe branch identity; retain branch and recovery evidence' }
     }
     const notes = []
     if (!proof || proof.branch !== branch) return { ok: false, error: 'exact merged PR proof unavailable' }
@@ -102,19 +96,16 @@ export function closeStory({ hosts, story, pr, repo, branch, proof, root = proce
     const remoteHead = checkRemoteHead()
     if (remoteHead.error) return { ok: false, error: remoteHead.error, notes }
     if (remoteHead.absent) notes.push('remote branch already gone')
-    else if (typeof hosts.code?.deleteBranch === 'function') {
-      // The host API, never `git push --delete`: that runs the local pre-push quality gate.
-      try {
-        const r = hosts.code.deleteBranch({ branch, repo })
-        notes.push(r?.deleted ? 'remote branch deleted' : 'remote branch already gone')
-      } catch (e) {
-        return { ok: false, error: `remote branch not deleted: ${e?.message ?? e}`, notes }
-      }
-    } else {
-      // No host route: a pure ref deletion pushes no commit, so the commit-quality gate has nothing to judge.
-      const remote = git(['push', '--no-verify', 'origin', '--delete', branch], root)
-      if (remote.status !== 0 && !/remote ref does not exist|unable to delete .*: remote ref/i.test(remote.stderr)) return { ok: false, error: `remote branch not deleted: ${remote.stderr}`, notes }
-      notes.push(remote.status === 0 ? 'remote branch deleted' : 'remote branch already gone')
+    else {
+      // Git's lease compares the server ref atomically. The host REST delete
+      // has no expected-head parameter; a read followed by it loses a race.
+      // Keep the ordinary pre-push gate, and never fall back to unsafe deletion.
+      const ref = `refs/heads/${branch}`
+      const remote = git(['push', `--force-with-lease=${ref}:${proof.head}`, 'origin', `:${ref}`], root)
+      if (remote.status !== 0) return { ok: false, error: 'exact remote branch deletion refused; retain recovery evidence', notes }
+      const after = checkRemoteHead()
+      if (after.error || !after.absent) return { ok: false, error: 'remote branch removal not confirmed', notes }
+      notes.push('remote branch deleted with exact lease')
     }
     const exists = git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], root).status === 0
     if (exists) {

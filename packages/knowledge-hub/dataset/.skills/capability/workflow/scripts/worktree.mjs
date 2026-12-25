@@ -58,7 +58,8 @@ export function worktreeGitEnv() {
     delete env[key]
   return env
 }
-const git = (cwd, args) => spawnSync('git', args, { cwd, encoding: 'utf8', env: worktreeGitEnv() })
+const safeReadConfig = ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false']
+const git = (cwd, args) => spawnSync('git', [...safeReadConfig, ...args], { cwd, encoding: 'utf8', env: worktreeGitEnv() })
 const gitOk = (cwd, args) => {
   const r = git(cwd, args)
   if (r.status !== 0) fail('git-failed', `git ${args.join(' ')}: ${String(r.stderr ?? '').trim()}`)
@@ -385,24 +386,37 @@ function ownership(main, root, entry, allowOwnLock = false) {
   if (entry.locked) return { state: 'locked', card, reason: 'git-worktree-lock' }
   const runs = runSafety(main, card, allowOwnLock)
   if (runs) return { state: 'retained', card, reason: runs }
+  // Hidden-index flags deliberately suppress normal status evidence. Never infer
+  // clean from assume-unchanged, skip-worktree, sparse checkout or submodules.
+  const index = git(entry.path, ['ls-files', '-v', '-z'])
+  if (index.status !== 0) return { state: 'unknown', card, reason: 'index-flags-unreadable' }
+  if (index.stdout.split('\0').filter(Boolean).some(row => /^[a-zS]/.test(row)))
+    return { state: 'retained', card, reason: 'index-hides-tracked-paths' }
+  const staged = git(entry.path, ['ls-files', '--stage', '-z'])
+  if (staged.status !== 0) return { state: 'unknown', card, reason: 'index-unreadable' }
+  if (staged.stdout.split('\0').some(row => row.startsWith('160000 ')))
+    return { state: 'retained', card, reason: 'submodule-content-unverified' }
+  // A read-only inventory must never execute repository-supplied Git commands.
+  // Git status may call an fsmonitor hook or a configured clean/process filter.
+  // Determine configured driver names without reading values into output, and
+  // fail closed if tracked attributes use a filter (even from global config).
+  const attrs = git(entry.path, ['ls-files', '-z'])
+  if (attrs.status !== 0) return { state: 'unknown', card, reason: 'tracked-paths-unreadable' }
+  const filters = spawnSync('git', [...safeReadConfig, 'check-attr', '-z', '--stdin', 'filter'], {
+    cwd: entry.path, encoding: 'utf8', input: attrs.stdout, env: worktreeGitEnv(),
+  })
+  if (filters.status !== 0) return { state: 'unknown', card, reason: 'filter-attributes-unreadable' }
+  const fields = filters.stdout.split('\0')
+  if (fields.slice(0, -1).some((field, i) => i % 3 === 2 && (field !== 'unspecified' && field !== 'unset')))
+    return { state: 'retained', card, reason: 'filtered-tracked-content-unverified' }
   const status = git(entry.path, ['status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none'])
   if (status.status !== 0) return { state: 'unknown', card, reason: 'status-unreadable' }
   if (status.stdout) return { state: 'dirty', card, reason: 'tracked-or-untracked-work' }
-  // Non-forced git worktree removal also deletes ignored files. Only known local
-  // package dependency/build caches are disposable here; .env, arbitrary ignored files,
-  // local snapshots and unrecognized directories are not.
+  // Git non-forced removal deletes ignored files. Directory name and a nearby
+  // package manifest cannot prove the contents are disposable; retain everything.
   const ignored = git(entry.path, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])
   if (ignored.status !== 0) return { state: 'unknown', card, reason: 'ignored-paths-unreadable' }
-  const generated = path => {
-    const name = /(^|\/)(node_modules|\.turbo|dist|\.next|coverage)\/$/.test(path)
-    if (!name) return false
-    // Only a generated directory next to a tracked workspace package manifest;
-    // a same-named directory elsewhere could be entirely unrelated user data.
-    const manifest = join(dirname(path.slice(0, -1)), 'package.json')
-    return git(entry.path, ['--literal-pathspecs', 'ls-files', '--error-unmatch', '--', manifest]).status === 0
-  }
-  if (ignored.stdout.split('\0').filter(Boolean).some(path => !generated(path)))
-    return { state: 'dirty', card, reason: 'unrecognized-ignored-work' }
+  if (ignored.stdout) return { state: 'dirty', card, reason: 'ignored-work-unverified' }
   return { state: 'retained', card, reason: 'no-authoritative-merge-proof' }
 }
 
@@ -427,9 +441,10 @@ const repositoryIdentity = url => {
   if (!match) return undefined
   return { host: (match[1] ?? match[2]).toLowerCase(), repo: match[3].toLowerCase() }
 }
-const remoteRepo = main => {
-  const r = git(main, ['remote', 'get-url', 'origin'])
-  return r.status === 0 ? repositoryIdentity(r.stdout.trim()) : undefined
+const remoteRepo = (main, push = false) => {
+  const r = git(main, ['remote', 'get-url', '--all', ...(push ? ['--push'] : []), 'origin'])
+  const urls = r.stdout?.trim().split('\n') ?? []
+  return r.status === 0 && urls.length === 1 ? repositoryIdentity(urls[0]) : undefined
 }
 const sameRepo = (a, b) => a !== undefined && b !== undefined && a.host === b.host && a.repo === b.repo
 const refusal = reason => ({ ok: false, reason })
@@ -437,7 +452,7 @@ function verifiedIntegration(main, proof, refreshBase) {
   const repo = remoteRepo(main)
   if (!proof || proof.merged !== true || !sha(proof.head) || !sha(proof.mergeCommit) ||
     !isRef(proof.base) || !isRef(proof.branch) || proof.base === proof.branch ||
-    !repo || proof.headRepository?.toLowerCase() !== repo.repo || proof.baseRepository?.toLowerCase() !== repo.repo ||
+    !repo || !sameRepo(repo, remoteRepo(main, true)) || proof.headRepository?.toLowerCase() !== repo.repo || proof.baseRepository?.toLowerCase() !== repo.repo ||
     !sameRepo(repo, repositoryIdentity(proof.headRepositoryUrl)) || !sameRepo(repo, repositoryIdentity(proof.baseRepositoryUrl)))
     return false
   const remoteBase = `refs/remotes/origin/${proof.base}`
@@ -474,9 +489,10 @@ export function reconcileMergedWorktree({ main, card, proof, refreshBase = false
     const ref = git(canonical, ['rev-parse', '--verify', '--quiet', branchRef])
     const registered = listWorktrees(canonical)
     const held = registered.filter(entry => entry.branch === proof.branch)
+    if (!samePath(root, dirname(expected)) || !(proof.branch === `feature/US-${card}` || proof.branch.startsWith(`feature/US-${card}-`)))
+      return refusal('card-branch-identity-unverified')
     if (held.length === 0 && ref.status === 1) return { ok: true, removed: false }
-    if (!samePath(root, dirname(expected)) || !(proof.branch === `feature/US-${card}` || proof.branch.startsWith(`feature/US-${card}-`)) ||
-      ref.status !== 0 || ref.stdout.trim() !== proof.head)
+    if (ref.status !== 0 || ref.stdout.trim() !== proof.head)
       return refusal('branch-or-local-head-unverified')
     if (held.length === 0) return { ok: true, removed: false }
     if (held.length !== 1 || !samePath(held[0].path, expected) || samePath(held[0].path, canonical) || held[0].locked || held[0].head !== proof.head)
