@@ -11,7 +11,7 @@ import {
   type StepLaunch,
   type TrackedCard,
 } from '../engine'
-import { addressedSteps } from '../grammar'
+import { addressedSteps, cardStateOf } from '../grammar'
 import type { WorkflowHost } from './types'
 
 type Check = NonNullable<WorkflowHost['eligibility']>
@@ -42,13 +42,23 @@ function relaunched({ eligibility }: RunStateFile, { id, round }: StepLaunch): b
   return records.some(one => one.at === at && one.step === id && one.round === round)
 }
 
-/** The reference, closed when the run's own merge step closed the card. */
+/** The reference, closed when a step of this run closed the card: a merge, or one that set it Done. */
 function expected(run: RunDirectory, state: RunStateFile): TrackedCard | undefined {
   const reference = state.eligibility?.reference
-  const merged = addressedSteps(frozenWorkflow(run)).some(
-    step => step.kind === 'merge' && state.steps[step.id]?.outputs?.['merged'] === true,
+  const steps = addressedSteps(frozenWorkflow(run))
+  // A fan-out child inherits the records of the steps before it, which wrote the parent's card.
+  const first = Math.max(
+    0,
+    steps.findIndex(step => step.id === state.fanoutChild),
   )
-  return reference && merged ? { ...reference, closed: true } : reference
+  const closed = steps.slice(first).some(step => {
+    const saved = state.steps[step.id]
+    return (
+      (step.kind === 'merge' && saved?.outputs?.['merged'] === true) ||
+      (saved?.state === 'ok' && cardStateOf(step)?.state === 'Done')
+    )
+  })
+  return reference && closed ? { ...reference, closed: true } : reference
 }
 
 const logins = ({ assignees }: TrackedCard) =>
