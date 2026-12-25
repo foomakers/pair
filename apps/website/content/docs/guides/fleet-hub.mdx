@@ -1,11 +1,11 @@
 ---
 title: Run a Fleet hub
-description: Start the self-hosted Fleet hub with Postgres, connect and disconnect machines, expose it over TLS and read runs locally.
+description: Start the self-hosted Fleet hub with Postgres, connect machines and keep them online, expose the hub over TLS and read its data locally.
 ---
 
-**Goal**: run one hub that stores workflow events from your machines and serves their current state, and connect machines to it.
+**Goal**: run one hub that stores workflow events from your machines and serves their current state, connect machines to it and keep them online.
 
-The hub and machine enrollment are the released parts of Fleet. A connected machine does not send its runs yet: that follows in [#884](https://github.com/foomakers/pair/issues/884) and [#885](https://github.com/foomakers/pair/issues/885). A web interface follows in [#887](https://github.com/foomakers/pair/issues/887). Until then the hub accepts any client that follows the [Fleet protocol](/docs/reference/fleet).
+The hub, machine enrollment and machine presence are the released parts of Fleet. A machine does not send its runs yet: that follows in [#885](https://github.com/foomakers/pair/issues/885). A web interface follows in [#887](https://github.com/foomakers/pair/issues/887). Until then the hub accepts any client that follows the [Fleet protocol](/docs/reference/fleet).
 
 ## Prerequisites
 
@@ -69,7 +69,50 @@ The hub assigns the machine a runner ID, which the command prints. The credentia
 
 `.pair/fleet/` in a repository holds settings such as [redaction patterns](/docs/reference/fleet#project-patterns), never the credential.
 
+## Keep a machine online
+
+1. **Start the process** in a repository to follow, or name one with `--repo`.
+
+   ```bash
+   pair-cli fleet start --repo ~/projects/my-project
+   ```
+
+   It prints `Fleet online` when the hub accepts it. It runs in the foreground until `Ctrl+C`, `SIGTERM` or `fleet stop`.
+
+2. **Check it** from another terminal.
+
+   ```bash
+   pair-cli fleet status
+   ```
+
+   The command shows the hub, runner ID, process, last acknowledged event and followed repositories. It reads local files only. Add `--json` for scripts. On the hub machine, `curl http://127.0.0.1:4790/v1/runners` shows the same machine as `online`.
+
+3. **Stop it.** The hub shows the machine as `offline` at once. If the hub is unreachable, the machine becomes `offline` within 3 minutes.
+
+   ```bash
+   pair-cli fleet stop
+   ```
+
+Pair installs no system service, and nothing restarts the process after a crash or a reboot. To keep it running after you close the terminal, use `tmux` or `nohup`:
+
+```bash
+tmux new-session -d -s fleet 'pair-cli fleet start --repo ~/projects/my-project'
+nohup pair-cli fleet start --repo ~/projects/my-project > ~/.pair/fleet/start.log 2>&1 &
+```
+
+### Followed repositories
+
+Each `fleet start` adds one repository, the current one by default, to those added before. To add another, stop the process and start it with the other path. The repository needs an `origin` remote of the form `owner/name`. Nested groups, such as `group/subgroup/name` on GitLab, are not supported.
+
+The list is in `~/.pair/fleet/repos.json`. To stop following a repository, stop the process, remove its entry from that file and start again.
+
+### When the hub is unreachable
+
+The process stays up and retries after 1 second, then less often, up to every 60 seconds. `fleet status` shows `degraded`, or `starting` if the hub has not answered since the start. Your runs do not depend on Fleet and continue. The hub shows a silent machine as `stale` after 60 seconds and `offline` after 180.
+
 ## Disconnect a machine
+
+Stop the process first with `pair-cli fleet stop`, then:
 
 ```bash
 pair-cli fleet leave
@@ -142,6 +185,13 @@ The current state of each run and step stays after its events are deleted. It ha
 | `--hub must use HTTPS` | The URL is plain HTTP to another machine. Use the HTTPS address of the proxy or an SSH tunnel. |
 | `Cannot reach the Fleet hub` | The hub is down, the URL is wrong or the server redirects. Use the final URL. |
 | `Already connected` | Run `pair-cli fleet leave` first. |
+| `This machine is not connected` | Run `pair-cli fleet connect` first. |
+| `Fleet is already running` | One process runs per machine. Use it, or stop it with `pair-cli fleet stop`. |
+| `Fleet rejected: another Fleet process of this runner is active` | The hub still counts a previous process as active. After a crash wait 3 minutes, then start again. Otherwise the credential is in use on another machine or account: stop that process. |
+| `Fleet rejected: the hub supports Fleet protocol …` | The hub and this `pair-cli` have no protocol version in common. Update `pair-cli`. |
+| `Fleet revoked` | The hub revoked the credential. Run `pair-cli fleet leave`, then connect with a new code. |
+| `has no origin remote` or `does not name an owner/name repository` | Set the remote with `git remote add origin <url>` or `git remote set-url origin <url>`. |
+| `redaction.json: …` | A followed repository has invalid [redaction patterns](/docs/reference/fleet#project-patterns). Correct the file: the process does not start until every followed repository is valid. |
 
 ## Related
 
