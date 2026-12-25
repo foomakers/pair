@@ -109,6 +109,7 @@ async function executeHostKind(
   exchange: Exchange,
 ): Promise<StepExecutionResult> {
   const { step } = exchange
+  await waitForRetry(host, run, step)
   exchange.sent = JSON.stringify(step.with)
   const result: StepResult =
     host.perform === undefined

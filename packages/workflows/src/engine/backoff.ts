@@ -74,6 +74,7 @@ export async function saveWait(
   waitingForRetry: StepRecord['waitingForRetry'],
 ): Promise<void> {
   const state = requireState(run)
+  if (!waitingForRetry && !state.steps[id]?.waitingForRetry) return
   const saved = withoutWait(state.steps[id]!)
   await writeState(run, {
     ...state,
