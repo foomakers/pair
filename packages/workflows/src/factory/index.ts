@@ -1,0 +1,276 @@
+import {
+  addressedSteps,
+  CARD_STATES,
+  errorAt,
+  formatError,
+  STEP_ID,
+  type Lines,
+  type Workflow,
+  type WorkflowError,
+} from '../grammar'
+import { parseStrict } from '../grammar/parse'
+import { violations, type JsonSchema, type Path } from '../schema'
+import { ORDER_KEYS } from '../select'
+
+const RISKS = ['green', 'yellow', 'red'] as const
+
+export type FactoryCriterion =
+  | { readonly and: readonly FactoryCriterion[] }
+  | { readonly or: readonly FactoryCriterion[] }
+  | { readonly not: FactoryCriterion }
+  | { readonly status: readonly (typeof CARD_STATES)[number][] }
+  | { readonly has: readonly string[] }
+  | { readonly lacks: readonly string[] }
+  | { readonly type: readonly string[] }
+  | { readonly initiative: readonly string[] }
+  | { readonly epic: readonly string[] }
+  | { readonly root: readonly string[] }
+  | { readonly assignee: readonly string[] }
+  | { readonly risk: readonly (typeof RISKS)[number][] }
+  | { readonly priority: readonly number[] }
+  | { readonly 'closed-dependencies-only': true }
+
+export interface FactorySelection {
+  readonly criteria?: FactoryCriterion
+  readonly exclusions?: FactoryCriterion
+  readonly order?: readonly (typeof ORDER_KEYS)[number][]
+  readonly maximum?: number
+}
+
+export type FactoryFleet = string | Readonly<Record<string, string>>
+
+export interface FactoryLine extends FactorySelection {
+  readonly workflow: string
+  readonly configuration?: string
+  readonly on: 'manual' | 'schedule'
+  readonly limits?: {
+    readonly 'duration-minutes'?: number
+    readonly 'token-budget'?: number
+    readonly parallel?: number
+    readonly 'frequency-minutes'?: number
+  }
+  readonly fleet?: FactoryFleet
+  readonly steps?: Readonly<Record<string, { readonly fleet?: FactoryFleet }>>
+}
+
+export interface Factory extends FactorySelection {
+  readonly fleet?: FactoryFleet
+  readonly lines: Readonly<Record<string, FactoryLine>>
+}
+
+type FactorySource = { readonly file: string; readonly lines: Lines }
+type ParsedFactory =
+  | { readonly factory: Factory; readonly source: FactorySource; readonly errors: readonly [] }
+  | { readonly factory?: undefined; readonly errors: readonly WorkflowError[] }
+
+const text: JsonSchema = { type: 'string', pattern: '\\S' }
+const positive: JsonSchema = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }
+const textList: JsonSchema = { type: 'array', items: text }
+const criterion: JsonSchema = {
+  type: 'object',
+  minProperties: 1,
+  additionalProperties: false,
+  properties: {
+    and: { type: 'array', items: {} },
+    or: { type: 'array', items: {} },
+    not: { type: 'object' },
+    status: { type: 'array', items: { enum: CARD_STATES } },
+    has: textList,
+    lacks: textList,
+    type: textList,
+    initiative: textList,
+    epic: textList,
+    root: textList,
+    assignee: textList,
+    risk: { type: 'array', items: { enum: RISKS } },
+    priority: {
+      type: 'array',
+      items: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+    },
+    'closed-dependencies-only': { const: true },
+  },
+}
+const selection = {
+  criteria: { type: 'object' },
+  exclusions: { type: 'object' },
+  order: { type: 'array', items: { enum: ORDER_KEYS } },
+  maximum: positive,
+} satisfies Record<string, JsonSchema>
+const fleet: JsonSchema = {
+  anyOf: [
+    text,
+    {
+      type: 'object',
+      minProperties: 1,
+      propertyNames: { pattern: '\\S' },
+      additionalProperties: text,
+    },
+  ],
+}
+const factorySchema: JsonSchema = {
+  type: 'object',
+  required: ['lines'],
+  additionalProperties: false,
+  properties: {
+    ...selection,
+    fleet,
+    lines: {
+      type: 'object',
+      minProperties: 1,
+      propertyNames: { pattern: STEP_ID },
+      additionalProperties: {
+        type: 'object',
+        required: ['workflow', 'on'],
+        additionalProperties: false,
+        properties: {
+          ...selection,
+          workflow: text,
+          configuration: text,
+          on: { enum: ['manual', 'schedule'] },
+          fleet,
+          limits: {
+            type: 'object',
+            minProperties: 1,
+            additionalProperties: false,
+            properties: {
+              'duration-minutes': positive,
+              'token-budget': positive,
+              parallel: positive,
+              'frequency-minutes': positive,
+            },
+          },
+          steps: {
+            type: 'object',
+            additionalProperties: {
+              type: 'object',
+              additionalProperties: false,
+              properties: { fleet },
+            },
+          },
+        },
+      },
+    },
+  },
+}
+
+function criterionErrors(value: unknown, source: FactorySource, path: Path): WorkflowError[] {
+  const errors = violations(criterion, value, path).map(found => errorAt(source, found.path, found))
+  if (errors.length > 0) return errors
+  const members = Object.entries(value as Record<string, unknown>)
+  if (members.length !== 1)
+    return [
+      errorAt(source, path, {
+        problem: 'expected one criterion',
+        fix: 'combine criteria with an and/or group',
+      }),
+    ]
+  const [[operator, operand]] = members as [[string, unknown]]
+  const at = [...path, operator]
+  if (operator === 'not') return criterionErrors(operand, source, at)
+  if (!Array.isArray(operand)) return []
+  if (operand.length === 0)
+    return [errorAt(source, at, { problem: 'is empty', fix: 'add at least one entry' })]
+  return operator === 'and' || operator === 'or'
+    ? operand.flatMap((child, index) => criterionErrors(child, source, [...at, index]))
+    : []
+}
+
+export function parseFactory(text: string, file: string): ParsedFactory {
+  const parsed = parseStrict(text, file)
+  if (parsed.lines === undefined) return { errors: parsed.errors }
+  const source = { file, lines: parsed.lines }
+  const shape = violations(factorySchema, parsed.value).map(found =>
+    errorAt(source, found.path, found),
+  )
+  if (shape.length > 0) return { errors: shape }
+  const factory = parsed.value as Factory
+  const selections: [Path, FactorySelection][] = [
+    [[], factory],
+    ...Object.entries(factory.lines).map(([name, line]): [Path, FactorySelection] => [
+      ['lines', name],
+      line,
+    ]),
+  ]
+  const errors = selections.flatMap(([path, selection]) =>
+    (['criteria', 'exclusions'] as const).flatMap(key => {
+      const value = selection[key]
+      return value === undefined ? [] : criterionErrors(value, source, [...path, key])
+    }),
+  )
+  return errors.length > 0 ? { errors } : { factory, source, errors: [] }
+}
+
+interface FactoryReferences {
+  workflow(name: string): {
+    readonly workflow?: Workflow | undefined
+    readonly errors: readonly WorkflowError[]
+  }
+  configuration(name: string): { readonly errors: readonly WorkflowError[] } | undefined
+}
+
+function checkReference<T extends { readonly errors: readonly WorkflowError[] }>(
+  ref: string,
+  source: FactorySource,
+  path: Path,
+  locate: (name: string) => T | undefined,
+): { readonly value?: T; readonly errors: readonly WorkflowError[] } {
+  const key = String(path[path.length - 1])
+  const failure = (problem: string, fix: string) => errorAt(source, path, { problem, fix })
+  try {
+    const value = locate(ref)
+    if (value !== undefined)
+      return {
+        value,
+        errors: value.errors.map(error =>
+          failure(formatError(error), `correct the referenced ${key}`),
+        ),
+      }
+    return {
+      errors: [failure(`unknown ${key} '${ref}'`, `use an existing ${key} name or file path`)],
+    }
+  } catch (error) {
+    return {
+      errors: [
+        failure(
+          error instanceof Error ? error.message : String(error),
+          `check the ${key} name or file path`,
+        ),
+      ],
+    }
+  }
+}
+
+export function validateFactory(
+  text: string,
+  file: string,
+  refs: FactoryReferences,
+): ParsedFactory {
+  const parsed = parseFactory(text, file)
+  if (parsed.factory === undefined) return parsed
+  const { factory, source } = parsed
+  const errors = Object.entries(factory.lines).flatMap(([name, line]) => {
+    const path = ['lines', name]
+    const checked = checkReference(line.workflow, source, [...path, 'workflow'], refs.workflow)
+    const configurationErrors =
+      line.configuration === undefined
+        ? []
+        : checkReference(line.configuration, source, [...path, 'configuration'], refs.configuration)
+            .errors
+    const workflow = checked.value?.workflow
+    if (workflow === undefined) return [...checked.errors, ...configurationErrors]
+    const steps = new Set(addressedSteps(workflow).map(step => step.id))
+    return [
+      ...checked.errors,
+      ...configurationErrors,
+      ...Object.keys(line.steps ?? {})
+        .filter(id => !steps.has(id))
+        .map(id =>
+          errorAt(source, [...path, 'steps', id], {
+            problem: `unknown step '${id}' in workflow '${line.workflow}'`,
+            fix: 'use a step ID from the referenced workflow',
+          }),
+        ),
+    ]
+  })
+  return errors.length > 0 ? { errors } : parsed
+}
