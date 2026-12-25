@@ -3,7 +3,9 @@ import {
   CREDITS_COOL_OFF_MS,
   autoResume,
   chargeAutoResume,
+  DEFAULT_BACKOFF,
   frozenWorkflow,
+  scheduleAutoResume,
   start,
   unfinishedRun,
   type RunDirectory,
@@ -86,4 +88,44 @@ it('#830 unfinishedRun ignores another card or workflow', async () => {
   expect(unfinishedRun(run, { card: '1', workflow: 'quick' })).toBeDefined()
   expect(unfinishedRun(run, { card: '2', workflow: 'quick' })).toBeUndefined()
   expect(unfinishedRun(run, { card: '1', workflow: 'other' })).toBeUndefined()
+})
+
+const POLICY = { policy: DEFAULT_BACKOFF, random: () => 0 }
+const saved = (run: RunDirectory) => JSON.parse(run.files.readFileSync(`${DIR}/state.json`))
+
+it('#918 AC1/AC2/AC5 the automatic resume saves a growing time once, and keeps it', async () => {
+  const { run, workflow } = await runWith(
+    { state: 'failed', reason: 'no-result', executions: 2 },
+    { autoResumes: { implement: 1 } },
+  )
+  expect(await scheduleAutoResume(run, workflow, { ...POLICY, stoppedAt: NOW })).toBe(NOW + 10_000)
+  expect(saved(run).steps.implement.waitingForRetry).toEqual({
+    attempt: 3,
+    at: new Date(NOW + 10_000).toISOString(),
+  })
+  expect(await scheduleAutoResume(run, workflow, { ...POLICY, stoppedAt: NOW + 60_000 })).toBe(
+    NOW + 10_000,
+  )
+  expect(saved(run).autoResumes).toEqual({ implement: 1 })
+  await chargeAutoResume(run, workflow, saved(run))
+  expect(saved(run).autoResumes).toEqual({ implement: 2 })
+  expect(saved(run).steps.implement.waitingForRetry).toBeUndefined()
+})
+
+it('#918 AC6 exhausted credits get the cool-off only', async () => {
+  const { run, workflow } = await runWith({ state: 'failed', reason: 'engine-credits-exhausted' })
+  expect(await scheduleAutoResume(run, workflow, { ...POLICY, stoppedAt: NOW })).toBeUndefined()
+})
+
+it.each([
+  ['Retry-After: 30', 'resume'],
+  ['Retry-After: 900', 'stay'],
+])('#918 AC8 a crash with %s -> %s', async (hint, verdict) => {
+  const { workflow, state } = await runWith({
+    state: 'failed',
+    reason: 'crash',
+    executions: 1,
+    attempts: [{ attempt: 1, kind: 'crash', detail: 'engine exited', stderrTail: [hint] }],
+  })
+  expect(autoResume(workflow, state, { stoppedAt: NOW, now: NOW })).toBe(verdict)
 })

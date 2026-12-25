@@ -1,6 +1,13 @@
 export { effectiveConfiguration, frozenConfiguration } from './configuration'
 export { finishFanoutGroup, openFanoutRun, recordFanout, skipEmptyFanout } from './fanout'
 export { faultsOf, recordFault } from './fault'
+export {
+  DEFAULT_BACKOFF,
+  retryDelay,
+  saveWait,
+  type BackoffPolicy,
+  type RetryBackoff,
+} from './backoff'
 export { pendingMergeClosure } from './launch'
 export { decisionOf, formatDecision, skipReason, type WhenDecision } from './decision'
 export { eligibility, type CardReading, type Eligibility, type TrackedCard } from './eligibility'
@@ -15,6 +22,7 @@ export {
   CREDITS_COOL_OFF_MS,
   autoResume,
   chargeAutoResume,
+  scheduleAutoResume,
   unfinishedRun,
   type ResumeVerdict,
 } from './auto-resume'

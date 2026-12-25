@@ -2,7 +2,10 @@ import { buildMessage, checkAgentResult } from '../dispatch'
 import {
   recordContextFallback,
   recordFault,
+  saveWait,
+  STATE_FILE,
   type RunDirectory,
+  type RunStateFile,
   type StepLaunch,
   type StepExecutionIdentity,
 } from '../engine'
@@ -28,6 +31,19 @@ import type {
   StepExecutionResult,
   WorkflowHost,
 } from './types'
+
+/** #918: sits outside the agent launch, so it never counts towards a stall. */
+async function waitForRetry(host: WorkflowHost, run: RunDirectory, { id }: StepLaunch) {
+  const wait = JSON.parse(run.files.readFileSync(`${run.dir}/${STATE_FILE}`)) as RunStateFile
+  const due = wait.steps[id]?.waitingForRetry
+  if (due === undefined || host.backoff === undefined) return
+  const left = Date.parse(due.at) - host.backoff.now()
+  if (left > 0) {
+    host.reportWaiting?.(id, due)
+    await host.backoff.sleep(left)
+  }
+  await serialized(run, () => saveWait(run, id, undefined))
+}
 
 /** The input failure, if any, before a local or delegated launch. */
 export function stepInputFailure(step: StepLaunch): StepResult | undefined {
@@ -120,6 +136,7 @@ export async function executeScript(
     })
   for (;;) {
     const { step } = exchange
+    await waitForRetry(host, run, step)
     exchange.sent = scriptStdin(step)
     const ran = await host.runScript(step, exchange.sent)
     exchange.final = ran.stderr
@@ -129,7 +146,9 @@ export async function executeScript(
         result: await gated(host, step, result),
         output: ran.stderr,
       })
-    const next = await serialized(run, () => recordFault(run, step, fault))
+    const next = await serialized(run, () =>
+      recordFault(run, step, fault, { backoff: host.backoff }),
+    )
     if (next === undefined)
       return recordWithCondition(host, run, step, {
         result,
@@ -300,6 +319,7 @@ export async function launchWithRetries(
   for (;;) {
     delete exchange.diagnosis
     const { step } = exchange
+    await waitForRetry(host, run, step)
     const start = Date.now()
     const launched = await launchInContext(host, run, exchange, context)
     if ('unsafe' in launched) return launched
@@ -309,7 +329,9 @@ export async function launchWithRetries(
     const reply = replyOf(launched, stepKind(step.kind, step.contract), Date.now() - start)
     if (!('fault' in reply)) return reply
     const origin = faultOrigin(exchange.origin, launched)
-    const next = await serialized(run, () => recordFault(run, step, reply.fault, origin))
+    const next = await serialized(run, () =>
+      recordFault(run, step, reply.fault, { origin, backoff: host.backoff }),
+    )
     exchange.diagnosis = reply.fault
     // The agent gets the per-field detail of a rejected result, never its raw output.
     if (reply.fault.kind === 'invalid-result') exchange.feedback = reply.fault.detail

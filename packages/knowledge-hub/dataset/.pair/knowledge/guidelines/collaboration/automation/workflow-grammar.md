@@ -418,6 +418,8 @@ steps:
 
 `pair-cli run` stops the agent when its time cap expires. The idle watchdog still applies. The host reruns a process fault with the same prompt in the same worktree, preserving any partial changes. Each retry gets its own time cap and stays in the current loop round.
 
+A transient fault (timeout, missing or invalid result, or a provider `Retry-After`) waits before the next attempt: 5 seconds, doubled each attempt, with jitter, up to 5 minutes (`engine.backoff` in `pair.config.json`). `state.json` records the wait on the step as `waitingForRetry` (`attempt`, `at`), and the wait is not a stall. The same delays apply to the automatic resume of a batch, where a waiting card holds no parallel slot. A `Retry-After` beyond the cap gets no new attempt. Other faults retry at once.
+
 Process faults include a wall-clock timeout, idle timeout, crash, missing final message or invalid result. A valid `failed`, `blocked` or `needs-decision` result goes directly to escalation. A host interrupt leaves the step running for resume.
 
 With `retries` declared, including `retries: 0`, exhaustion records `blocked` with reason `fault`. An invalid final result records `failed` with reason `invalid-result`. The step's escalation rules apply to that outcome. If `retries` is omitted, a missing final result keeps the existing `failed` / `no-result` route.

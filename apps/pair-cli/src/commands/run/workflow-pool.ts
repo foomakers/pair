@@ -3,6 +3,12 @@ export interface PoolInput<T, Outcome> {
   readonly limit: number
   readonly worker: (item: T) => Promise<Outcome>
   readonly ready?: (item: T) => boolean
+  /** Items not to start before a time; waiting for it holds no slot. */
+  readonly delay?: {
+    readonly until: (item: T) => number | undefined
+    readonly now: () => number
+    readonly sleep: (ms: number) => Promise<void>
+  }
   /** Conflicting resources cannot be active together; waiting items stay in this finite batch. */
   readonly resources?: (item: T) => readonly string[]
   /** Whether a NOT-yet-started item may still start (false once the driver was signalled). */
@@ -23,6 +29,22 @@ export interface PoolInput<T, Outcome> {
     readonly keepsAlive?: (result: Outcome) => boolean
     readonly refresh?: (result: Outcome) => Outcome | undefined
   }
+}
+
+/** The time left before the earliest pending item that is not due yet. */
+function nextDue<T, Outcome>(input: PoolInput<T, Outcome>, pending: readonly number[]) {
+  const { delay } = input
+  if (!delay || !(input.mayStart?.() ?? true)) return undefined
+  const now = delay.now()
+  const left = pending
+    .map(index => (delay.until(input.items[index]!) ?? now) - now)
+    .filter(ms => ms > 0)
+  return left.length === 0 ? undefined : Math.min(...left)
+}
+
+function dueWait<T, Outcome>(input: PoolInput<T, Outcome>, pending: readonly number[]) {
+  const left = nextDue(input, pending)
+  return left === undefined ? [] : [input.delay!.sleep(left)]
 }
 
 /** At most `limit` workers in flight; results in input order; never rejects. */
@@ -65,8 +87,9 @@ async function waitForPool<T, Outcome>(
   const { polling, pendingPoll } = input
   const watchedPending = pendingPoll?.needed() ? pendingPoll : undefined
   const watchedResults = suspended.length > 0 ? polling : undefined
+  const due = dueWait(input, state.pending)
   if (!watchedPending && !watchedResults) {
-    await Promise.race(active.values())
+    await Promise.race([...active.values(), ...due])
     return
   }
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -75,7 +98,7 @@ async function waitForPool<T, Outcome>(
   })
   const elapsed = await Promise.race([
     tick,
-    ...[...active.values()].map(task => task.then(() => false)),
+    ...[...active.values(), ...due].map(task => task.then(() => false)),
   ])
   clearTimeout(timer)
   if (!elapsed || !mayStart()) return
@@ -108,7 +131,9 @@ async function requeueWatched<T, Outcome>(
 function poolReady<T, Outcome>(input: PoolInput<T, Outcome>, held: ReadonlySet<string>) {
   return (index: number) => {
     const item = input.items[index]!
+    const until = input.delay?.until(item)
     return (
+      (until === undefined || until <= input.delay!.now()) &&
       (input.ready?.(item) ?? true) &&
       (input.resources?.(item) ?? []).every(resource => !held.has(resource))
     )
@@ -165,7 +190,11 @@ export async function runPool<T, Outcome>(input: PoolInput<T, Outcome>): Promise
     }
     fillPool(input, { ...state, pending }, ready)
     const suspended = watchedResults(input, results)
-    if (active.size === 0 && !poolMayWait(input, results, suspended)) {
+    if (
+      active.size === 0 &&
+      !poolMayWait(input, results, suspended) &&
+      nextDue(input, pending) === undefined
+    ) {
       for (const index of pending) results[index] = input.notStarted(input.items[index]!)
       break
     }

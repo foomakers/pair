@@ -115,6 +115,19 @@ This is a read-only local inventory, not a workflow run. It returns one JSON doc
 After a verified merge, use the primary checkout to resume the original run (the same workflow, card and run ID) to retry an incomplete post-merge closure. Pair checks the exact merged PR head and integrated merge commit, repository ownership, local tree and run state, and local process use. A squash-merged branch need not be an ancestor of the base; authoritative merge facts are required. It uses non-forced targeted removal and preserves an unrelated missing registration. Unmerged changes, all unverified ignored content (including dependency/build folders), hidden index flags, filtered files, submodules, parked runs, unknown or foreign locks and independent review trees remain in place with their reason for retention. Inspect and archive any private work before explicitly removing generated artifacts; rerun the original closure after the tree is clean. The shared pnpm store is not touched. The footprint can double-count shared files and is not a guaranteed reclaimable total. Pair locks coordinated runs and rechecks process use and contents immediately before removal; do not make parallel edits outside Pair while closure runs. Remote branch removal uses an exact-head Git lease with the normal pre-push gate; if the branch moved, server refuses, or the gate fails, retain the remaining ref and recovery checkpoint.
 
 An interrupted closure retains recovery evidence if cleanup is not verified. Do not use `git worktree prune` or force removal as a general disk-recovery sweep. When a process probe, identity, or host evidence is unavailable, inspect the retained reason and resolve it on the original machine; the inventory is not a cross-host handoff.
+## Retries and backoff
+
+When `pair-cli run` retries on its own (a step's `retries`, or the automatic resume of a later batch run), a transient error waits before the new attempt:
+
+- The delay is 5 seconds, then doubles each attempt, up to 5 minutes. A random jitter adds up to 10%, never beyond the cap.
+- A provider `Retry-After` (seconds or a date) within the cap is a minimum. A longer one gets no new attempt: the card parks with the reason.
+- Transient means: `fact-unreadable`, `card-not-found`, `result-not-confirmed`, `invalid-result`, `no-result`, a timeout, or an error carrying `Retry-After`. Any other reason behaves as before, with no wait.
+- Exhausted engine credits keep their own 30-minute cool-off; no delay is added.
+- The wait does not count towards the idle timeout and changes no retry or card budget.
+
+While waiting, the step in `.pair/working/runs/<run-id>/state.json` has `waitingForRetry` with the `attempt` number and the expected time `at`. If you interrupt the run, running it again keeps the same attempt and waits only the time left. In a batch, other cards start meanwhile.
+
+Change the values with [`engine.backoff`](/docs/reference/configuration#execution-engine-engine). A `base` of `0` turns the delay off.
 
 ## Simulate routing
 
