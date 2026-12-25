@@ -1894,11 +1894,18 @@ describe('engine environment declaration (#919)', () => {
     )
     let implementations = 0
 
-    await run(['quick'], {
-      ...OK,
-      'pair-process-implement': () => (++implementations === 1 ? undefined : IMPLEMENTED),
-      'pair-process-review': () => undefined,
-    })
+    // #918: the retry backs off; this clock does not wait.
+    const clock = { now: () => Date.now(), sleep: async () => {} }
+    await run(
+      ['quick'],
+      {
+        ...OK,
+        'pair-process-implement': () => (++implementations === 1 ? undefined : IMPLEMENTED),
+        'pair-process-review': () => undefined,
+      },
+      {},
+      { clock },
+    )
 
     expect(states()).toMatchObject({ implement: 'ok', review: 'failed' })
     expect(lines.filter(line => line.includes('ran without'))).toEqual([
