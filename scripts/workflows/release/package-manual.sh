@@ -202,11 +202,12 @@ if [ -f "$PKG_DIR/dist/cli.js" ]; then
 
   # ncc leaves the dynamically loaded authorities and provider maps outside index.js.
   if [ "$DRY_RUN" = true ]; then
-    echo "[dry-run] would copy control-state.mjs, capability-providers and Fleet migrations into bundle-cli/"
+    echo "[dry-run] would copy control-state.mjs, worktree-inventory.mjs, capability-providers and Fleet migrations into bundle-cli/"
   else
     mkdir -p "$RELEASE_DIR/bundle-cli/assets"
     cp "$ROOT_DIR/packages/knowledge-hub/dataset/.skills/next/control-state.mjs" \
       "$RELEASE_DIR/bundle-cli/assets/control-state.mjs"
+    cp "$PKG_DIR/dist/assets/worktree-inventory.mjs" "$RELEASE_DIR/bundle-cli/assets/worktree-inventory.mjs"
     cp -R "$PKG_DIR/dist/assets/capability-providers" "$RELEASE_DIR/bundle-cli/assets/"
     cp -R "$PKG_DIR/dist/fleet/server/migrations" "$RELEASE_DIR/bundle-cli/"
   fi

@@ -10,7 +10,16 @@ describe('trusted worktree inventory bridge', () => {
     const existsSync = vi.fn((path: string) => path === asset)
     const shipped = vi.fn(() => `${root}/node_modules/@pair/knowledge-hub/dataset/worktree.mjs`)
     expect(worktreeInventoryAsset({ existsSync }, `${root}/dist/commands/run`, shipped)).toBe(asset)
-    expect(existsSync).toHaveBeenCalledExactlyOnceWith(asset)
+    expect(existsSync).toHaveBeenCalledWith(asset)
+    expect(shipped).not.toHaveBeenCalled()
+    const packaged = `${root}/bundle-cli/assets/worktree-inventory.mjs`
+    expect(
+      worktreeInventoryAsset(
+        { existsSync: path => path === packaged },
+        `${root}/bundle-cli`,
+        shipped,
+      ),
+    ).toBe(packaged)
     expect(shipped).not.toHaveBeenCalled()
     expect(
       worktreeInventoryAsset({ existsSync: () => false }, `${root}/src/commands/run`, shipped),

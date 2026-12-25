@@ -8,6 +8,7 @@ export function worktreeInventoryAsset(
   resolveShipped = () =>
     require.resolve('@pair/knowledge-hub/dataset/.skills/capability/workflow/scripts/worktree.mjs'),
 ): string {
-  const bundled = join(moduleDirectory, '../../assets/worktree-inventory.mjs')
-  return fs.existsSync(bundled) ? bundled : resolveShipped()
+  const packaged = join(moduleDirectory, 'assets/worktree-inventory.mjs')
+  const built = join(moduleDirectory, '../../assets/worktree-inventory.mjs')
+  return [packaged, built].find(path => fs.existsSync(path)) ?? resolveShipped()
 }

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkDodBoxes, stateMapping } from './board-sync.mjs'
-import { reconcileMergedWorktree, listWorktrees, worktreeGitEnv } from './worktree.mjs'
+import { reconcileMergedWorktree, listWorktrees, verifiedRemoteRepository, worktreeGitEnv } from './worktree.mjs'
 
 const SAFE_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/
 
@@ -100,6 +100,7 @@ export function closeStory({ hosts, story, pr, repo, branch, proof, root = proce
       // Git's lease compares the server ref atomically. The host REST delete
       // has no expected-head parameter; a read followed by it loses a race.
       // Keep the ordinary pre-push gate, and never fall back to unsafe deletion.
+      if (!verifiedRemoteRepository(root, proof)) return { ok: false, error: 'remote repository changed; retain branch', notes }
       const ref = `refs/heads/${branch}`
       const remote = git(['push', `--force-with-lease=${ref}:${proof.head}`, 'origin', `:${ref}`], root)
       if (remote.status !== 0) return { ok: false, error: 'exact remote branch deletion refused; retain recovery evidence', notes }

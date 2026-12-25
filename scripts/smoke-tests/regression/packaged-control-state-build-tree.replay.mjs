@@ -18,7 +18,9 @@ try {
   const maps = '.pair/adoption/tech/capability-providers'
   const assets = {
     'control-state.mjs': '.skills/next/control-state.mjs',
-    'capability-providers/capability-provider.mjs': '.pair/knowledge/assets/capability-provider.mjs',
+    'worktree-inventory.mjs': '.skills/capability/workflow/scripts/worktree.mjs',
+    'capability-providers/capability-provider.mjs':
+      '.pair/knowledge/assets/capability-provider.mjs',
     'capability-providers/default.yaml': `${maps}/default.yaml`,
     'capability-providers/team-review.yaml': `${maps}/team-review.yaml`,
   }

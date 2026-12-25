@@ -448,13 +448,16 @@ const remoteRepo = (main, push = false) => {
 }
 const sameRepo = (a, b) => a !== undefined && b !== undefined && a.host === b.host && a.repo === b.repo
 const refusal = reason => ({ ok: false, reason })
-function verifiedIntegration(main, proof, refreshBase) {
+export function verifiedRemoteRepository(main, proof) {
   const repo = remoteRepo(main)
+  return Boolean(proof && repo && sameRepo(repo, remoteRepo(main, true)) &&
+    proof.headRepository?.toLowerCase() === repo.repo && proof.baseRepository?.toLowerCase() === repo.repo &&
+    sameRepo(repo, repositoryIdentity(proof.headRepositoryUrl)) && sameRepo(repo, repositoryIdentity(proof.baseRepositoryUrl)))
+}
+function verifiedIntegration(main, proof, refreshBase) {
   if (!proof || proof.merged !== true || !sha(proof.head) || !sha(proof.mergeCommit) ||
     !isRef(proof.base) || !isRef(proof.branch) || proof.base === proof.branch ||
-    !repo || !sameRepo(repo, remoteRepo(main, true)) || proof.headRepository?.toLowerCase() !== repo.repo || proof.baseRepository?.toLowerCase() !== repo.repo ||
-    !sameRepo(repo, repositoryIdentity(proof.headRepositoryUrl)) || !sameRepo(repo, repositoryIdentity(proof.baseRepositoryUrl)))
-    return false
+    !verifiedRemoteRepository(main, proof)) return false
   const remoteBase = `refs/remotes/origin/${proof.base}`
   const integrated = () => git(main, ['merge-base', '--is-ancestor', proof.mergeCommit, remoteBase]).status === 0
   if (!refreshBase) return integrated()
@@ -514,6 +517,9 @@ export function reconcileMergedWorktree({ main, card, proof, refreshBase = false
     if (!latest || latest.locked || latest.head !== proof.head || latest.branch !== proof.branch ||
       (info.state === 'missing' && pathState(entry.path) !== 'missing'))
       return refusal('registration-changed-during-inspection')
+    if (info.state !== 'missing' && (!processIdle(entry.path) ||
+      ownership(canonical, root, entry, allowOwnLock).reason !== 'no-authoritative-merge-proof'))
+      return refusal('worktree-changed-before-removal')
     const removal = git(canonical, ['worktree', 'remove', '--', entry.path])
     if (removal.status !== 0) return refusal(`git-worktree-remove-refused: ${String(removal.stderr ?? '').trim()}`)
     if (listWorktrees(canonical).some(row => samePath(row.path, entry.path)) || pathState(entry.path) !== 'missing')
