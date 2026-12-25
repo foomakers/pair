@@ -79,7 +79,8 @@ export async function lockMachine(fs: FileSystemService): Promise<() => Promise<
   const pid = takeGuard(guard) ? runningPid(fs) : 'starting'
   if (pid === 'starting') throw new Error('Another `pair-cli fleet start` is in progress')
   try {
-    if (pid !== undefined) {
+    // PIDs repeat in a container: this process's own one was left by an earlier process.
+    if (pid !== undefined && pid !== process.pid) {
       throw new Error(`Fleet is already running (PID ${pid}). See \`pair-cli fleet status\``)
     }
     await fs.writeFile(file, `${process.pid}\n`)
