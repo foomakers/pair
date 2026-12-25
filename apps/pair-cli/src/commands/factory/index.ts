@@ -4,7 +4,9 @@ import {
   STEP_ID,
   parseConfiguration,
   validateFactory,
+  type FactoryFleet,
   type FactorySelection,
+  type ResolvedFactoryLine,
 } from '@pair/workflows'
 import { loadConfigWithOverrides } from '#config'
 import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
@@ -17,27 +19,29 @@ const FACTORY_EXAMPLES = '.pair/knowledge/guidelines/collaboration/automation/fa
 export interface FactoryCommandConfig {
   readonly command: 'factory'
   readonly name: string
+  readonly json: boolean
 }
 
 export const factoryCommandMetadata = {
   name: 'factory',
   description: 'Validate a factory by name or file',
-  usage: 'pair-cli factory validate <name-or-file>',
+  usage: 'pair-cli factory validate <name-or-file> [--json]',
   examples: ['pair-cli factory validate starter', 'pair-cli factory validate ./factory.yaml'],
   options: [
     { flags: '<action>', description: 'validate' },
     { flags: '<name-or-file>', description: 'Adopted factory name or path to a factory file' },
+    { flags: '--json', description: 'Output the definition and resolved lines as JSON' },
   ],
   notes: ['Validation reads the factory and its references without starting a line'],
 } as const
 
 export function parseFactoryCommand(
-  _options: unknown,
+  options: { json?: boolean },
   [action, name]: readonly string[],
 ): FactoryCommandConfig {
   if (action !== 'validate' || !name)
     throw new Error('Expected pair-cli factory validate <name-or-file>')
-  return { command: 'factory', name }
+  return { command: 'factory', name, json: options.json === true }
 }
 
 function locateFactory(fs: FileSystemService, at: { cwd: string; main: string }, name: string) {
@@ -64,8 +68,25 @@ function selectionText({ criteria, exclusions, order, maximum }: FactorySelectio
     : JSON.stringify(selection)
 }
 
+function fleetText(fleet: FactoryFleet | null | undefined): string {
+  return fleet == null ? 'none' : JSON.stringify(fleet)
+}
+
+function printLine(name: string, line: ResolvedFactoryLine): void {
+  console.log(`  ${name}:`)
+  console.log(`    Workflow: ${line.workflow}`)
+  console.log(`    Start rule: ${line.on}`)
+  if (line.configuration !== undefined) console.log(`    Configuration: ${line.configuration}`)
+  console.log(`    Selection: ${selectionText(line.selection)}`)
+  console.log(`    Limits: ${JSON.stringify(line.limits) ?? 'none'}`)
+  console.log(`    Fleet: ${fleetText(line.fleet)}`)
+  for (const [step, { fleet }] of Object.entries(line.steps)) {
+    console.log(`      ${step}: ${fleetText(fleet)}`)
+  }
+}
+
 export async function handleFactoryCommand(
-  { name }: FactoryCommandConfig,
+  { name, json }: FactoryCommandConfig,
   fs: FileSystemService,
 ): Promise<number> {
   const cwd = resolve(fs.currentWorkingDirectory())
@@ -93,18 +114,14 @@ export async function handleFactoryCommand(
   })
   reportValidation({ errors: checked.errors, warnings: [] })
   if (checked.factory === undefined) return 1
-  const factory = checked.factory
+  const { factory, lines } = checked
+  if (json) {
+    console.log(JSON.stringify({ definition: factory, lines }, null, 2))
+    return 0
+  }
   console.log(`Valid factory: ${source.file}`)
   console.log(`  Factory selection: ${selectionText(factory)}`)
-  console.log(`  Default fleet: ${JSON.stringify(factory.fleet) ?? 'none'}`)
-  for (const [name, line] of Object.entries(factory.lines)) {
-    console.log(`  ${name}:`)
-    console.log(`    Workflow: ${line.workflow}`)
-    console.log(`    Start rule: ${line.on}`)
-    if (line.configuration !== undefined) console.log(`    Configuration: ${line.configuration}`)
-    console.log(`    Selection: ${selectionText(line)}`)
-    console.log(`    Limits: ${JSON.stringify(line.limits) ?? 'none'}`)
-    console.log(`    Fleet: ${JSON.stringify(line.fleet) ?? 'default'}`)
-  }
+  console.log(`  Default fleet: ${fleetText(factory.fleet)}`)
+  for (const [name, line] of Object.entries(lines)) printLine(name, line)
   return 0
 }

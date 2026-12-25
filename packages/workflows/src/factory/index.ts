@@ -59,9 +59,24 @@ export interface Factory extends FactorySelection {
 }
 
 type FactorySource = { readonly file: string; readonly lines: Lines }
-type ParsedFactory =
-  | { readonly factory: Factory; readonly source: FactorySource; readonly errors: readonly [] }
-  | { readonly factory?: undefined; readonly errors: readonly WorkflowError[] }
+type ParsedDefinition = {
+  readonly factory: Factory
+  readonly source: FactorySource
+  readonly errors: readonly []
+}
+type InvalidFactory = { readonly factory?: undefined; readonly errors: readonly WorkflowError[] }
+type ParsedFactory = ParsedDefinition | InvalidFactory
+
+export interface ResolvedFactoryLine
+  extends Pick<FactoryLine, 'workflow' | 'configuration' | 'on' | 'limits'> {
+  readonly selection: FactorySelection
+  readonly fleet: FactoryFleet | null
+  readonly steps: Readonly<Record<string, { readonly fleet: FactoryFleet | null }>>
+}
+
+type ValidatedFactory =
+  | (ParsedDefinition & { readonly lines: Readonly<Record<string, ResolvedFactoryLine>> })
+  | InvalidFactory
 
 const text: JsonSchema = { type: 'string', pattern: '\\S' }
 const positive: JsonSchema = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }
@@ -240,28 +255,73 @@ function checkReference<T extends { readonly errors: readonly WorkflowError[] }>
   }
 }
 
+function combineExclusions(
+  factory?: FactoryCriterion,
+  line?: FactoryCriterion,
+): FactoryCriterion | undefined {
+  return factory && line ? { or: [factory, line] } : (line ?? factory)
+}
+
+function resolveSelection(factory: FactorySelection, line: FactorySelection): FactorySelection {
+  const criteria = line.criteria ?? factory.criteria
+  const exclusions = combineExclusions(factory.exclusions, line.exclusions)
+  const order = line.order ?? factory.order
+  const maximum = line.maximum ?? factory.maximum
+  return {
+    ...(criteria !== undefined && { criteria }),
+    ...(exclusions !== undefined && { exclusions }),
+    ...(order !== undefined && { order }),
+    ...(maximum !== undefined && { maximum }),
+  }
+}
+
+function resolveLine(
+  factory: Factory,
+  line: FactoryLine,
+  steps: ReadonlySet<string>,
+): ResolvedFactoryLine {
+  const fleet = line.fleet ?? factory.fleet ?? null
+  const { workflow, on, configuration, limits } = line
+  return {
+    workflow,
+    on,
+    ...(configuration !== undefined && { configuration }),
+    ...(limits !== undefined && { limits }),
+    selection: resolveSelection(factory, line),
+    fleet,
+    steps: Object.fromEntries(
+      [...steps].map(id => [id, { fleet: line.steps?.[id]?.fleet ?? fleet }]),
+    ),
+  }
+}
+
 export function validateFactory(
   text: string,
   file: string,
   refs: FactoryReferences,
-): ParsedFactory {
+): ValidatedFactory {
   const parsed = parseFactory(text, file)
   if (parsed.factory === undefined) return parsed
   const { factory, source } = parsed
-  const errors = Object.entries(factory.lines).flatMap(([name, line]) => {
+  const errors: WorkflowError[] = []
+  const lines = new Map<string, ResolvedFactoryLine>()
+  for (const [name, line] of Object.entries(factory.lines)) {
     const path = ['lines', name]
     const checked = checkReference(line.workflow, source, [...path, 'workflow'], refs.workflow)
-    const configurationErrors =
-      line.configuration === undefined
-        ? []
-        : checkReference(line.configuration, source, [...path, 'configuration'], refs.configuration)
-            .errors
+    errors.push(...checked.errors)
+    if (line.configuration !== undefined)
+      errors.push(
+        ...checkReference(
+          line.configuration,
+          source,
+          [...path, 'configuration'],
+          refs.configuration,
+        ).errors,
+      )
     const workflow = checked.value?.workflow
-    if (workflow === undefined) return [...checked.errors, ...configurationErrors]
+    if (workflow === undefined) continue
     const steps = new Set(addressedSteps(workflow).map(step => step.id))
-    return [
-      ...checked.errors,
-      ...configurationErrors,
+    errors.push(
       ...Object.keys(line.steps ?? {})
         .filter(id => !steps.has(id))
         .map(id =>
@@ -270,7 +330,8 @@ export function validateFactory(
             fix: 'use a step ID from the referenced workflow',
           }),
         ),
-    ]
-  })
-  return errors.length > 0 ? { errors } : parsed
+    )
+    lines.set(name, resolveLine(factory, line, steps))
+  }
+  return errors.length > 0 ? { errors } : { ...parsed, lines: Object.fromEntries(lines) }
 }
