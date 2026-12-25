@@ -1,0 +1,112 @@
+---
+title: Factory YAML
+description: Define named workflow lines, validate their references, and preview which cards each line selects.
+---
+
+Save a named factory in `.pair/adoption/tech/factories/<name>.yaml`. Each line references a [workflow](/docs/reference/workflow-yaml) and can reference an [execution configuration](/docs/reference/workflow-configuration-yaml). Factories are scoped to the current repository and its tracker.
+
+## Validate and preview
+
+```bash
+pair-cli factory validate <name-or-file>
+pair-cli factory validate <name-or-file> --json
+pair-cli factory preview <name-or-file> <line>
+```
+
+Pass a name for an adopted factory or a shipped example such as `starter`. An explicit path is resolved from the working directory. A project definition takes precedence over a shipped definition with the same name.
+
+Validation checks the YAML, workflow and configuration references, and step IDs. It prints each line's workflow, start rule, selection, limits and fleet. Invalid definitions exit 1 with the file and line of the error. The JSON response includes the parsed YAML under `definition` and the resolved lines under `lines`.
+
+Preview reads the tracker and shows the effective selection expression, selected cards and excluded cards with their reasons. It exits 0 when zero cards match and 1 when the tracker cannot provide the backlog. Both commands are read-only.
+
+## Example
+
+Save this as `.pair/adoption/tech/factories/demo.yaml`.
+
+```yaml non-workflow
+criteria: { has: [ready-for-delivery] }
+exclusions: { has: [retired] }
+order: [number]
+maximum: 2
+fleet: delivery
+lines:
+  delivery:
+    workflow: quick
+    on: manual
+    limits:
+      duration-minutes: 30
+      token-budget: 100000
+      parallel: 2
+  triage:
+    workflow: quick
+    on: manual
+    criteria:
+      and:
+        - type: [bug]
+        - not: { has: [parked] }
+    maximum: 1
+    fleet: { team: triage }
+    steps:
+      review: { fleet: reviewers }
+```
+
+`pair-cli factory validate demo` lists `delivery` with the `delivery` fleet and its three limits. The `triage` line uses the `team: triage` fleet, and its `review` step uses `reviewers`.
+
+For the following open cards, `pair-cli factory preview demo triage` selects card 41.
+
+| Card | Title | Type | Labels |
+| --- | --- | --- | --- |
+| 41 | Restore navigation | bug | |
+| 43 | Draft support guide | story | |
+| 44 | Investigate settings | bug | parked |
+| 45 | Remove old controls | bug | retired |
+| 52 | Polish settings | bug | |
+
+```text
+Line: triage
+Selection: {"criteria":{"and":[{"type":["bug"]},{"not":{"has":["parked"]}}]},"exclusions":{"has":["retired"]},"order":["number"],"maximum":1}
+Selected (1):
+  41 Restore navigation - matched selection
+Excluded (4):
+  43 Draft support guide - criterion failed: {"type":["bug"]}
+  44 Investigate settings - criterion failed: not ({"has":["parked"]})
+  45 Remove old controls - matched exclusion: {"has":["retired"]}
+  52 Polish settings - over maximum of 1
+```
+
+## File keys
+
+| Key | Where | Values |
+| --- | --- | --- |
+| `lines` | Factory | Required map of unique names to line definitions. Use lowercase letters, digits and hyphens. Start each name with a letter. |
+| `workflow` | Line | Required workflow name or path. |
+| `configuration` | Line | Optional execution configuration name or path. |
+| `on` | Line | Required start rule, `manual` or `schedule`. |
+| `limits` | Line | Positive integers under `duration-minutes`, `token-budget`, `parallel` or `frequency-minutes`. Use the workflow and configuration to set retry, timeout and rate-limit policy. |
+| `fleet` | Factory, line or step | Group name or map of string labels and values. Resolution uses step, then line, then factory. |
+| `steps` | Line | Map from validated workflow step IDs to fleet overrides. Includes expanded IDs such as `rounds/review` when the workflow contains them. |
+| `criteria` | Factory or line | Expression a card must satisfy. |
+| `exclusions` | Factory or line | Expression that excludes a card when it matches. Factory and line exclusions both apply. |
+| `order` | Factory or line | Sort keys in precedence order. Keys are `priority`, `number`, `created` and `status`. |
+| `maximum` | Factory or line | Positive maximum number of cards per start. |
+
+A line's criteria replace the factory's. When both are absent, the workflow's filter applies. Without a filter, preview considers the whole workflow backlog. For `order`, the line takes precedence over the factory and workflow. The default order is `priority`, then `number`. Preview orders the matching open cards before applying the maximum. A line's maximum takes precedence over the factory's.
+
+## Criteria expressions
+
+Each expression has one key. Combine expressions with `and` or `or` and a nonempty list of expressions, or use `not` with one expression. Values within a criterion list are alternatives. Quote numeric tracker IDs.
+
+| Criterion | Values |
+| --- | --- |
+| `status` | `Draft`, `Ready`, `In Progress`, `Review` or `Done`. |
+| `has` | Card must have at least one listed label. |
+| `lacks` | Card must have none of the listed labels. |
+| `type` | Tracker card types, such as `story` or `bug`. |
+| `initiative`, `epic` | IDs of typed ancestors. |
+| `root` | IDs that match the card itself or an ancestor. |
+| `assignee` | Tracker logins. |
+| `risk` | `green`, `yellow` or `red`. |
+| `priority` | Nonnegative integers. The highest priority is zero. |
+| `closed-dependencies-only` | `true` requires all declared and tracker-linked prerequisites to be closed. |
+
+An unreadable required fact excludes the card, including inside `not` or a branch of `or`. Factory YAML follows strict YAML 1.2 and reports duplicate keys, aliases, anchors, tags and unknown keys as errors.

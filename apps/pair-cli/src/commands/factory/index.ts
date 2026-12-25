@@ -117,11 +117,11 @@ async function previewLine(
     console.log(`Selection: ${selectionText(selection)}`)
     console.log(`Selected (${selected.length}):`)
     for (const { id, title } of selected) {
-      console.log(`  ${id} ${title || '(title unavailable)'} — matched selection`)
+      console.log(`  ${id} ${title || '(title unavailable)'} - matched selection`)
     }
     console.log(`Excluded (${excluded.length}):`)
     for (const { id, title, reason } of excluded) {
-      console.log(`  ${id} ${title || '(title unavailable)'} — ${reason}`)
+      console.log(`  ${id} ${title || '(title unavailable)'} - ${reason}`)
     }
     return 0
   } catch (error) {

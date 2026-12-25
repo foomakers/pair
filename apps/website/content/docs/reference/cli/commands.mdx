@@ -22,7 +22,7 @@ Complete reference for all `pair-cli` commands with syntax, options, and example
 - [tokens](#tokens): Count words and estimated tokens per area of a project's pair files
 - [run](#run): Run a pair skill headlessly on a chosen engine, in a re-invocation loop
 - [workflow](#workflow): Validate a workflow by name or file
-- [factory](#factory): Validate a factory by name or file
+- [factory](#factory): Validate a factory and preview a line
 - [fleet](#fleet): Run the Fleet hub that collects workflow runs from your machines
 
 ## Rules that apply to every command
@@ -827,7 +827,11 @@ Validate a factory by adopted name or YAML file. The output lists each line's wo
 
 ```bash
 pair-cli factory validate starter
+pair-cli factory validate starter --json
+pair-cli factory preview starter delivery
 ```
+
+Preview shows the effective card selection and the reason for each result. See [Factory YAML](/docs/reference/factory-yaml).
 
 ## run
 

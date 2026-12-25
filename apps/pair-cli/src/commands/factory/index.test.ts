@@ -256,6 +256,7 @@ describe('factory preview (#920 AC5)', () => {
     expect(compact).toContain('{"and":[{"type":["bug"]},{"not":{"has":["parked"]}}]}')
     expect(compact).toContain('{"has":["retired"]}')
     expect(output).toMatch(/\bselected\b[^\n]*\n[^\n]*\b41\b[^\n]*Restore navigation/i)
+    expect(output).toContain('41 Restore navigation - matched selection')
     expect(output).toMatch(/\b52\b[^\n]*Polish settings[^\n]*maximum/i)
     expect(output).toMatch(/\b43\b[^\n]*Draft support guide[^\n]*criterion[^\n]*type/i)
     expect(output).toMatch(/\b44\b[^\n]*Recover labels[^\n]*unreadable[^\n]*tracker denied access/i)

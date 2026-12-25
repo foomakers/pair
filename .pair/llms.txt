@@ -373,6 +373,7 @@
 - [Collaboration Automation Framework](.pair/knowledge/guidelines/collaboration/automation/README.md)
 - [Automation Policy — `tech/automation.md`](.pair/knowledge/guidelines/collaboration/automation/automation-policy.md)
 - [Azure DevOps Automation](.pair/knowledge/guidelines/collaboration/automation/azure-devops-automation.md)
+- [Factory YAML](.pair/knowledge/guidelines/collaboration/automation/factory-yaml.md)
 - [Filesystem Automation](.pair/knowledge/guidelines/collaboration/automation/filesystem-automation.md)
 - [From autonomy policy to workflow steps](.pair/knowledge/guidelines/collaboration/automation/from-autonomy-policy-to-workflow-steps.md)
 - [GitHub Automation](.pair/knowledge/guidelines/collaboration/automation/github-automation.md)
