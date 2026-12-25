@@ -61,7 +61,7 @@ async function unconfirmedRevocation(connection: Connection): Promise<string | u
   } catch (error) {
     const { message, cause } = error as Error
     if (cause !== 'unauthorized')
-      return `${message}. Revoke runner ${connection.runnerId} on the hub`
+      return `${message} — revoke runner ${connection.runnerId} on the hub`
   }
   return undefined
 }

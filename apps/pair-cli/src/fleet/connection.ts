@@ -97,5 +97,5 @@ export async function readConnection(fs: FileSystemService): Promise<Connection>
 }
 
 export async function revokeCredential({ hub, credential: token }: Connection): Promise<void> {
-  await hubRequest({ hub, method: 'DELETE', path: '/v1/runners/self', token }, [])
+  await hubRequest({ hub, method: 'DELETE', path: '/v1/runners/self', token }, ['runnerId'])
 }
