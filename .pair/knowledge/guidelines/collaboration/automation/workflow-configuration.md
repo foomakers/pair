@@ -19,6 +19,7 @@ aliases: # optional; defines aliases the workflow declares
 steps: # optional; an exception for one step id
   implement: { effort: high }
 telemetry: true # optional; switches the run's telemetry on or off
+host-command-timeout-seconds: 90
 ```
 
 - Execution settings take `engine`, `model`, and `effort`. `defaults` needs `engine`.
@@ -27,6 +28,8 @@ telemetry: true # optional; switches the run's telemetry on or off
 - A loop id under `steps` accepts `max` (a positive integer) and `assign`. The loop's `assign` applies to its child steps unless the configuration sets `assign` for a specific child under `steps.<loop>/<child>`.
 - `model` is the real model id. There are no model classes.
 - Same parsing rules as a workflow: YAML 1.2, no anchors, tags or duplicate keys. Unknown keys are errors.
+
+Set `host-command-timeout-seconds` at the top level to bound a host command and its adapter retries. It accepts integers from 1 to 300 and defaults to 30 seconds. PM operations with dedicated limits use their own caps. A dry run reports the host command limit and its source. A resume uses the value from its frozen configuration.
 
 ## Aliases
 

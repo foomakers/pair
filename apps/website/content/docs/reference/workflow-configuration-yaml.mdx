@@ -22,6 +22,7 @@ steps:
     effort: high
 telemetry: true
 parallel: 2
+host-command-timeout-seconds: 90
 ```
 
 Use a workflow that declares the `judge` alias and contains `rounds/fix`, or adapt those keys to its IDs. Check the resolved settings with `pair-cli run <workflow> --card 123 --config team-review --dry-run`.
@@ -38,6 +39,7 @@ Use a workflow that declares the `judge` alias and contains `rounds/fix`, or ada
 | `steps` | Map of step IDs to overrides. | Supports expanded IDs such as `rounds/fix` and `include/check`. |
 | `select` | Optional `filter` and `order` as in [workflow selection](/docs/reference/workflow-yaml#selection-and-conditions). | Replaces the workflow's filter or order when set. CLI filters narrow selection. |
 | `parallel` | Positive integer. | Maximum parallel card runs for a batch. `--parallel` can override it. This is separate from step dependencies within one run. |
+| `host-command-timeout-seconds` | Integer 1–300. Default `30`. | Bounds a host command and its adapter retries. PM operations with dedicated limits use their own caps. |
 | `telemetry` | Boolean. Default `false` when no setting or flag enables it. | Writes a retained ledger. `--telemetry` or `--no-telemetry` overrides the file. [Telemetry format and analysis](/docs/workflows/telemetry) |
 | `supervisor` | Optional object. | Configures a [supervisor](/docs/workflows/supervisors) that the workflow declares. |
 
@@ -49,7 +51,7 @@ Use a workflow that declares the `judge` alias and contains `rounds/fix`, or ada
 | `model` | Model ID accepted by that engine. The engine's own default applies when Pair resolves none. |
 | `effort` | Effort string accepted by the selected engine. Pair warns and ignores the value for engines without an effort flag. |
 
-These fields are resolved individually in this order: configuration step entry, configuration alias entry, workflow alias default, configuration defaults. Use different engines for different steps where the host supports them. The CLI dry-run reports each resolved value and its source.
+These fields are resolved individually in this order: configuration step entry, configuration alias entry, workflow alias default, configuration defaults. Use different engines for different steps where the host supports them. The CLI dry run reports resolved settings and sources, including the host command timeout.
 
 ## Step overrides
 
