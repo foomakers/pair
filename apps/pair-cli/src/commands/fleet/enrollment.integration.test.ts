@@ -158,6 +158,26 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet enrollment', () => {
     expect(existsSync(join(plain, '.gitignore'))).toBe(false)
   })
 
+  it('connects with a warning when .gitignore cannot be written', async () => {
+    const repo = join(home, 'repo')
+    mkdirSync(join(repo, '.pair'), { recursive: true })
+    execFileSync('git', ['init', '-q', repo])
+    const exit = await run(
+      'connect',
+      { hub, code: await newCode() },
+      {
+        currentWorkingDirectory: () => repo,
+        writeFile: async (path, content) => {
+          if (path.endsWith('.gitignore')) throw new Error('EACCES')
+          await fileSystemService.writeFile(path, content)
+        },
+      },
+    )
+    expect(exit).toBe(0)
+    expect(existsSync(file)).toBe(true)
+    expect(output.join('\n')).toMatch(/add `\.pair\/fleet\/` to .*\.gitignore.*EACCES/i)
+  })
+
   const connected = async () => {
     await run('connect', { hub, code: await newCode() })
     output = []
