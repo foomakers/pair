@@ -11,11 +11,15 @@ export interface RunnerState extends RunnerUpdate {
   readonly bootId: string
 }
 
-const fleetFile = (fs: FileSystemService, name: string): string =>
+export const fleetFile = (fs: FileSystemService, name: string): string =>
   fs.resolve(connectionFile(fs), '..', name)
 
 /** Replaces the file in one step, so a reader never sees half of it. */
-async function writeJson(fs: FileSystemService, name: string, value: unknown): Promise<void> {
+export async function writeJson(
+  fs: FileSystemService,
+  name: string,
+  value: unknown,
+): Promise<void> {
   const file = fleetFile(fs, name)
   await fs.writeFile(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`)
   await fs.rename(`${file}.tmp`, file)

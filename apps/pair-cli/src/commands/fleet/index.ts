@@ -23,7 +23,8 @@ export type FleetCommandConfig =
       readonly hub: string
       readonly code: string
     }
-  | { readonly command: 'fleet'; readonly action: 'leave' | 'start' }
+  | { readonly command: 'fleet'; readonly action: 'leave' }
+  | { readonly command: 'fleet'; readonly action: 'start'; readonly repo: string }
 
 interface ParseFleetOptions {
   readonly db?: string
@@ -31,6 +32,7 @@ interface ParseFleetOptions {
   readonly retentionDays?: string | number
   readonly hub?: string
   readonly code?: string
+  readonly repo?: string
 }
 
 const DEFAULT_PORT = 4790
@@ -48,6 +50,7 @@ export const fleetCommandMetadata = {
     'pair-cli fleet connect --hub https://fleet.example.com --code ABCD2345',
     'pair-cli fleet leave',
     'pair-cli fleet start',
+    'pair-cli fleet start --repo ../my-project',
   ],
   options: [
     { flags: '<action>', description: 'server, code, connect, leave or start' },
@@ -65,6 +68,7 @@ export const fleetCommandMetadata = {
       description: 'connect: hub URL (required; HTTPS, or HTTP to a loopback host)',
     },
     { flags: '--code <code>', description: 'connect: one-time code from `fleet code` (required)' },
+    { flags: '--repo <path>', description: 'start: git repository to follow (default: .)' },
   ],
   notes: [
     'Set PGPASSWORD to keep the database password out of the command line',
@@ -124,8 +128,9 @@ export function parseFleetCommand(
     case 'connect':
       return parseConnect(options)
     case 'leave':
-    case 'start':
       return { command: 'fleet', action }
+    case 'start':
+      return { command: 'fleet', action, repo: options.repo ?? '.' }
     default:
       throw new Error(
         `Unknown fleet action "${action ?? ''}". Expected: pair-cli fleet server|code|connect|leave|start`,
@@ -180,6 +185,6 @@ export async function handleFleetCommand(
     case 'leave':
       return leaveHub(fs)
     case 'start':
-      return startRunner(fs, { version, stop: stopSignal() })
+      return startRunner(fs, { repo: config.repo, version, stop: stopSignal() })
   }
 }

@@ -3,16 +3,28 @@ import type { FileSystemService } from '@pair/content-ops'
 import { connectionFile, readConnection, sendEvents } from '../../fleet/connection'
 import { lockMachine, writeState } from '../../fleet/runner/local'
 import { PROTOCOLS, runRunner, type RunnerUpdate } from '../../fleet/runner/loop'
+import { trackRepo } from '../../fleet/runner/repos'
+import { loadProjectPatterns } from '../../fleet/redaction/project-patterns'
 import { ENGINES } from '../run/engines'
 import { createExecutableProbe } from '../run/path-probe'
+import { ignoreFleetSettings } from './enrollment'
 
 const describeUpdate = ({ status, detail }: RunnerUpdate): string =>
   `Fleet ${status}${detail === undefined ? '' : `: ${detail}`}`
 
+/** Follows `path` too and returns the names of every followed repository. */
+async function followRepo(fs: FileSystemService, path: string): Promise<string[]> {
+  const repos = await trackRepo(fs, path)
+  // Fails closed: no event leaves a machine whose redaction patterns are invalid.
+  for (const tracked of repos) loadProjectPatterns(tracked.path, fs)
+  await ignoreFleetSettings(fs, repos.at(-1)!.path)
+  return [...new Set(repos.map(tracked => tracked.repo))]
+}
+
 /** Keeps this machine connected to the hub, in the foreground, until `stop`. */
 export async function startRunner(
   fs: FileSystemService,
-  { version, stop }: { version: string; stop: AbortSignal },
+  { repo, version, stop }: { repo: string; version: string; stop: AbortSignal },
 ): Promise<number> {
   if (!fs.existsSync(connectionFile(fs))) {
     throw new Error(
@@ -23,6 +35,7 @@ export async function startRunner(
   const { hub, runnerId } = connection
   const unlock = await lockMachine(fs)
   try {
+    const repos = await followRepo(fs, repo)
     const bootId = randomUUID()
     let shown = ''
     const report = async (update: RunnerUpdate) => {
@@ -42,7 +55,7 @@ export async function startRunner(
         engines: Object.values(ENGINES)
           .filter(({ command }) => probe(command))
           .map(({ id }) => id),
-        repos: [],
+        repos,
         // The hub cannot launch runs on this machine.
         slots: 0,
       },

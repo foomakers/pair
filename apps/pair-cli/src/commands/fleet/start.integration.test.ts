@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -30,6 +30,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
   let clockOffset: number
   let homes: string[]
   let home: string
+  let repo: string
   let running: Cli[]
 
   const newHome = () => {
@@ -52,6 +53,14 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     }
     running.push(process_)
     return process_
+  }
+  /** A repository that uses pair, with an `origin` unless told otherwise. */
+  const newRepo = (origin?: string) => {
+    const path = newHome()
+    mkdirSync(join(path, '.pair/fleet'), { recursive: true })
+    execFileSync('git', ['init', '-q', path])
+    if (origin) execFileSync('git', ['-C', path, 'remote', 'add', 'origin', origin])
+    return path
   }
   const online = (process_: Cli) =>
     Promise.race([
@@ -85,6 +94,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     homes = []
     running = []
     home = newHome()
+    repo = newRepo('https://user:s3cret@github.com/foomakers/pair.git')
     await db.query('TRUNCATE enroll_codes, runners CASCADE')
     // Connect in process: enrollment has its own tests.
     vi.stubEnv('HOME', home)
@@ -108,7 +118,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
   })
 
   it('start puts the machine online and refuses a second local process', async () => {
-    const first = cli(['start'])
+    const first = cli(['start', '--repo', repo])
     await online(first)
     const { version } = JSON.parse(readFileSync(join(packageRoot, 'package.json')))
     expect(await runner()).toMatchObject({
@@ -116,23 +126,24 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
       cliVersion: version,
       protocol: [1],
       engines: expect.any(Array),
+      repos: ['foomakers/pair'],
     })
 
-    const second = cli(['start'])
+    const second = cli(['start', '--repo', repo])
     expect(await second.exit).toBe(1)
     expect(second.output()).toContain(`already running (PID ${first.child.pid})`)
     expect(readFileSync(pidFile()).trim()).toBe(String(first.child.pid))
   }, 60_000)
 
   it('exits when the hub refuses the second process of the same runner', async () => {
-    const first = cli(['start'])
+    const first = cli(['start', '--repo', repo])
     await online(first)
     const boot = (await runner())!['bootId']
     const other = newHome()
     mkdirSync(join(other, '.pair/fleet'), { recursive: true })
     writeFileSync(connectionFile(other), readFileSync(connectionFile()))
 
-    const second = cli(['start'], other)
+    const second = cli(['start', '--repo', repo], other)
     expect(await second.exit).toBe(1)
     expect(second.output()).toMatch(/another Fleet process/i)
     expect(existsSync(pidFile(other))).toBe(false)
@@ -140,7 +151,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
   }, 60_000)
 
   it('starts again after SIGKILL once the hub sees the old process offline', async () => {
-    const killed = cli(['start'])
+    const killed = cli(['start', '--repo', repo])
     await online(killed)
     killed.child.kill('SIGKILL')
     await killed.exit
@@ -150,14 +161,14 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     clockOffset = 181_000
     expect(await runner()).toMatchObject({ state: 'offline' })
 
-    const next = cli(['start'])
+    const next = cli(['start', '--repo', repo])
     await online(next)
     expect(readFileSync(pidFile()).trim()).toBe(String(next.child.pid))
     expect(await runner()).toMatchObject({ state: 'online' })
   }, 60_000)
 
   it('SIGTERM puts the machine offline at once and exits 0', async () => {
-    const started = cli(['start'])
+    const started = cli(['start', '--repo', repo])
     await online(started)
     started.child.kill('SIGTERM')
     expect(await started.exit).toBe(0)
@@ -166,8 +177,40 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
   }, 60_000)
 
   it('start fails on a machine that is not connected and suggests `fleet connect`', async () => {
-    const started = cli(['start'], newHome())
+    const started = cli(['start', '--repo', repo], newHome())
     expect(await started.exit).toBe(1)
     expect(started.output()).toMatch(/fleet connect/)
+  }, 60_000)
+
+  // AC6
+  it('follows every repository added so far and hides their Fleet settings from git', async () => {
+    const first = cli(['start', '--repo', repo])
+    await online(first)
+    first.child.kill('SIGTERM')
+    await first.exit
+
+    const other = newRepo('git@github.com:foomakers/kb.git')
+    const second = cli(['start', '--repo', other])
+    await online(second)
+    expect(await runner()).toMatchObject({ repos: ['foomakers/pair', 'foomakers/kb'] })
+    expect(readFileSync(join(other, '.gitignore'))).toBe('.pair/fleet/\n')
+    expect(first.output() + second.output()).not.toContain('s3cret')
+  }, 60_000)
+
+  it('start fails without a remote and contacts no hub', async () => {
+    const started = cli(['start', '--repo', newRepo()])
+    expect(await started.exit).toBe(1)
+    expect(started.output()).toMatch(/no `origin` remote/)
+    expect(await runner()).toMatchObject({ state: 'offline', lastContact: null })
+    expect(existsSync(pidFile())).toBe(false)
+  }, 60_000)
+
+  // Fleet reference: startup validates the project redaction patterns before sending events.
+  it('start fails on invalid redaction patterns of a followed repository', async () => {
+    writeFileSync(join(repo, '.pair/fleet/redaction.json'), '{')
+    const started = cli(['start', '--repo', repo])
+    expect(await started.exit).toBe(1)
+    expect(started.output()).toMatch(/redaction\.json: invalid JSON/)
+    expect(await runner()).toMatchObject({ state: 'offline', lastContact: null })
   }, 60_000)
 })
