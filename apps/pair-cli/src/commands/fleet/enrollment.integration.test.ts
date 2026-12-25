@@ -197,6 +197,20 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet enrollment', () => {
     expect(output.join('\n')).toContain(saved.runnerId)
   })
 
+  it('leave does not confirm the revocation when another server answers 200', async () => {
+    const saved = await connected()
+    const other = createServer((_, res) => res.end('<html>Maintenance</html>'))
+    writeFileSync(
+      file,
+      JSON.stringify({ ...saved, hub: `http://127.0.0.1:${await listen(other)}` }),
+    )
+    expect(await run('leave')).toBe(0)
+    await close(other)
+    expect(existsSync(file)).toBe(false)
+    expect(output.join('\n')).toMatch(/revocation not confirmed/i)
+    expect(output.join('\n')).toContain(saved.runnerId)
+  })
+
   it('leave removes an unreadable connection file, so the machine can connect again', async () => {
     await connected()
     writeFileSync(file, '{')
