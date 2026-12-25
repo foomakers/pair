@@ -8,7 +8,7 @@
 // Transport: `gh` from PATH, or `transport.ghBin` / PAIR_GH_BIN (a test's recorder). `gh`
 // authenticates itself; this file never reads a token.
 import { fileURLToPath } from 'node:url'
-import { defineAdapter, assertBranchName, runCli, parseJson, HostError, upsertByMarker, splitPages, splitObjectPages, CLASSIFICATION_FAMILIES, updateEpicBody, adoptionText, prLinks, resolveLinked, selectLink } from './adapter-kit.mjs'
+import { defineAdapter, assertBranchName, runCli, parseJson, HostError, upsertByMarker, splitPages, splitObjectPages, CLASSIFICATION_FAMILIES, updateEpicBody, adoptionText, cardTypeOf, prLinks, resolveLinked, selectLink } from './adapter-kit.mjs'
 
 export const CHECK_CONTEXT = 'pair-review'
 export const STATE_LABELS = ['pr-state:to-be-reviewed', 'pr-state:ready-to-merge', 'pr-state:not-approved']
@@ -90,6 +90,18 @@ export default defineAdapter({
     }
     const adoption = () => transport.wayOfWorking ?? adoptionText(process.cwd())
     const storyLabel = () => transport.storyLabel ?? /`story-label`\s*:\s*`([^`]+)`/.exec(adoption())?.[1] ?? null
+    const restType = (issue, label) => cardTypeOf({ nativeType: issue.type?.name, labels: issue.labels, body: issue.body, storyLabel: label })
+    const restCard = (issue, includeType, label) => ({
+      title: issue.title,
+      body: issue.body,
+      labels: issue.labels,
+      state: issue.state,
+      stateReason: issue.state_reason?.toUpperCase(),
+      closedAt: issue.closed_at,
+      createdAt: issue.created_at,
+      assignees: issue.assignees,
+      ...(includeType && { cardType: restType(issue, label) }),
+    })
     // The adopted board, never guessed from prose: `pm-project` (full title or number) among the owner's
     // projects; absent, the one open project linked to the repository; otherwise a typed gap.
     const LINKED_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){projectsV2(first:20){nodes{id title number closed}}}}'
@@ -271,14 +283,17 @@ export default defineAdapter({
     const subIssues = (id, repo) => parseJson(gh(['api', `${apiRepo(repo)}/issues/${id}/sub_issues`]), { command: 'gh api sub_issues' })
     // The parent of an issue through the REST sub-issues API. A 404 means "no parent"; any other
     // failure stops the cascade and is reported (never guessed into "no parent").
-    const parentOf = (id, repo) => {
+    const readParent = (id, repo) => {
       try {
-        const p = parseJson(gh(['api', `${apiRepo(repo)}/issues/${id}/parent`]), { command: 'gh api parent' })
-        return Number.isInteger(p?.number) ? p.number : null
+        return parseJson(gh(['api', `${apiRepo(repo)}/issues/${id}/parent`]), { command: 'gh api parent' })
       } catch (e) {
         if (e.kind === 'failed' && /\b404\b|Not Found/i.test(e.detail)) return null
         throw e
       }
+    }
+    const parentOf = (id, repo) => {
+      const parent = readParent(id, repo)
+      return Number.isInteger(parent?.number) ? parent.number : null
     }
 
     // Marker-keyed upsert on ONE issue-or-PR thread (GitHub serves both from `issues/<n>/comments`).
@@ -315,7 +330,7 @@ export default defineAdapter({
         const slug = /\/repos\/([^/]+\/[^/]+)$/.exec(issue?.repository_url ?? '')?.[1]
         if (!slug || !Number.isInteger(issue.number))
           throw new HostError('invalid-output', { message: `gh api ${relation}: missing issue number or repository` })
-        return { id: String(issue.number), closed: issue.state === 'closed', foreign: slug.toLowerCase() === bound ? null : `${slug}#${issue.number}` }
+        return { id: String(issue.number), state: issue.state, closed: issue.state === 'closed', foreign: slug.toLowerCase() === bound ? null : `${slug}#${issue.number}` }
       })
     }
     const BOARD_QUERY = 'query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issue(number:$n){id projectItems(first:100){nodes{id fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} project{id title fields(first:30){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}}}}}}}}'
@@ -343,6 +358,15 @@ export default defineAdapter({
             e.command = `gh issue view ${id}`
             throw e
           }
+        }
+        if (fields.includes('cardType')) {
+          const number = /^#?(\d+)$/.exec(String(id))?.[1]
+          if (!number) throw new HostError('invalid-input', { message: 'GitHub issue number required to read its type' })
+          const issue = parseJson(gh(['api', `${apiRepo(repo)}/issues/${number}`]), { command: 'gh api issue' })
+          if (!Number.isInteger(issue?.number) || issue.pull_request)
+            throw new HostError('invalid-output', { message: `gh api issue: ${id} is not an issue` })
+          const card = restCard(issue, true, storyLabel())
+          return Object.fromEntries(fields.map(field => [field, card[field]]))
         }
         return parseJson(gh([...base, '--json', fields.join(',')]), { command: 'gh issue view' })
       },
@@ -449,13 +473,29 @@ export default defineAdapter({
           return [{ id, closed }]
         })
       },
-      blockedBy({ id, repo }) {
-        return issueRelations(id, 'dependencies/blocked_by', repo).map(card => card.foreign ?? card.id)
+      parentCard({ id, repo }) {
+        const slug = resolveRepo(repo)
+        const parent = readParent(id, slug)
+        if (parent === null) return null
+        const parentRepo = /\/repos\/([^/]+\/[^/]+)$/.exec(parent?.repository_url ?? '')?.[1]
+        if (!Number.isInteger(parent?.number) || !parentRepo)
+          throw new HostError('invalid-output', { message: 'gh api parent: missing issue number or repository' })
+        if (parentRepo.toLowerCase() !== slug.toLowerCase())
+          throw new HostError('invalid-input', { message: `card-out-of-scope: ${parentRepo}#${parent.number}` })
+        return { id: String(parent.number), type: restType(parent, storyLabel()) }
       },
-      listCards({ repo, labels }) {
-        if (labels) return labels.flatMap(label => listPages(`${apiRepo(repo)}/issues?state=open&labels=${encodeURIComponent(label)}`)).filter(issue => !issue.pull_request).map(issue => ({ id: String(issue.number) }))
+      blockedBy({ id, repo, withState }) {
+        return issueRelations(id, 'dependencies/blocked_by', repo).map(card => withState ? { id: card.foreign ?? card.id, state: card.state } : card.foreign ?? card.id)
+      },
+      listCards({ repo, labels, factoryFacts }) {
         const label = storyLabel()
-        return listPages(`${apiRepo(repo)}/issues?state=all`).filter(issue => !issue.pull_request && (/^## Story Statement\s*$/m.test(String(issue.body ?? '')) || (label && issue.labels?.some(item => item.name === label)))).map(issue => ({ id: String(issue.number) }))
+        const includeType = factoryFacts?.includes('type')
+        const rows = labels
+          ? labels.flatMap(name => listPages(`${apiRepo(repo)}/issues?state=open&labels=${encodeURIComponent(name)}`))
+          : listPages(`${apiRepo(repo)}/issues?state=all`)
+        return rows
+          .filter(issue => !issue.pull_request && (labels || includeType || /^## Story Statement\s*$/m.test(String(issue.body ?? '')) || (label && issue.labels?.some(item => item.name === label))))
+          .map(issue => ({ id: String(issue.number), ...(factoryFacts !== undefined && { card: restCard(issue, includeType, label) }) }))
       },
       linkedPr({ id, repo }) {
         return resolveLinked(linkedRows(repo), id)

@@ -25,9 +25,9 @@ export const REQUIRED_METHODS = INTERFACE_METHODS.filter(m => m !== 'cardHash')
 // Primitives the cycle's scope-decision and pr-state paths already used through `gh` beyond the
 // eight (card create/search/edit, one comment read, the check/label read-backs, ref parsing). An
 // adapter MAY omit them: the feature that needs one then fails typed, naming the method.
-export const SUPPORT_METHODS = ['createCard', 'findCards', 'listCards', 'childCards', 'blockedBy', 'linkedPr', 'workflowPr', 'workflowActor', 'workflowPrDetails', 'readPrBody', 'workflowRepositoryMatches', 'workflowBaseUpdate', 'workflowReviews', 'workflowReviewIdentity', 'workflowApprovalToken', 'syncEpic', 'updateCard', 'assignCard', 'parseCardRef', 'listCardComments', 'listComments', 'readComment', 'parseCommentRef', 'commentRef', 'readCheck', 'readCheckRun', 'readCiChecks', 'workflowCi', 'readLabels', 'writePrLabel', 'setClassification', 'commentOnCard', 'setBoardState', 'ensureBoardMembership', 'closeCard', 'resolveUser', 'readPermission']
+export const SUPPORT_METHODS = ['createCard', 'findCards', 'listCards', 'childCards', 'parentCard', 'blockedBy', 'linkedPr', 'workflowPr', 'workflowActor', 'workflowPrDetails', 'readPrBody', 'workflowRepositoryMatches', 'workflowBaseUpdate', 'workflowReviews', 'workflowReviewIdentity', 'workflowApprovalToken', 'syncEpic', 'updateCard', 'assignCard', 'parseCardRef', 'listCardComments', 'listComments', 'readComment', 'parseCommentRef', 'commentRef', 'readCheck', 'readCheckRun', 'readCiChecks', 'workflowCi', 'readLabels', 'writePrLabel', 'setClassification', 'commentOnCard', 'setBoardState', 'ensureBoardMembership', 'closeCard', 'resolveUser', 'readPermission']
 // ADR-018's split: card operations resolve `pm-tool`, pull-request operations resolve `code-host`.
-export const PM_METHODS = ['readCard', 'cardHash', 'cardState', 'closeAndCascade', 'closeCard', 'ensureBoardMembership', 'syncEpic', 'createCard', 'findCards', 'listCards', 'childCards', 'blockedBy', 'updateCard', 'assignCard', 'parseCardRef', 'listCardComments', 'commentOnCard', 'setBoardState', 'labelCard', 'unlabelCard', 'resolveUser']
+export const PM_METHODS = ['readCard', 'cardHash', 'cardState', 'closeAndCascade', 'closeCard', 'ensureBoardMembership', 'syncEpic', 'createCard', 'findCards', 'listCards', 'childCards', 'parentCard', 'blockedBy', 'updateCard', 'assignCard', 'parseCardRef', 'listCardComments', 'commentOnCard', 'setBoardState', 'labelCard', 'unlabelCard', 'resolveUser']
 export const CODE_METHODS = ['prHead', 'linkedPr', 'workflowPr', 'workflowActor', 'workflowPrDetails', 'readPrBody', 'workflowRepositoryMatches', 'workflowBaseUpdate', 'workflowReviews', 'workflowReviewIdentity', 'workflowApprovalToken', 'upsertComment', 'concludeCheck', 'setPrState', 'merge', 'listComments', 'readComment', 'parseCommentRef', 'commentRef', 'readCheck', 'readCheckRun', 'readCiChecks', 'workflowCi', 'readLabels', 'writePrLabel', 'setClassification', 'deleteBranch', 'readPermission']
 // setClassification's family/value vocabulary (the review's classification tags, pr-states.md /
 // quality-model.md §5): each family carries its own chromatic enum — never shared across families.
@@ -36,6 +36,27 @@ export const CLASSIFICATION_FAMILIES = { risk: ['green', 'yellow', 'red'], cost:
 // declares its own spelling of them; these are the vocabulary pr-state.mjs maps a verdict onto.
 export const MERGE_STRATEGIES = ['squash', 'merge', 'rebase']
 export const CHECK_STATES = ['success', 'failure', 'pending']
+
+function normalizeCardType(value) {
+  if (typeof value !== 'string') return undefined
+  const type = value.trim().toLowerCase().replace(/[\s_]+/g, '-')
+  return ['user-story', 'product-backlog-item'].includes(type) ? 'story' : type || undefined
+}
+
+export function cardTypeOf({ nativeType, labels, body, storyLabel }) {
+  const native = normalizeCardType(nativeType)
+  if (native) return native
+  const types = new Set()
+  for (const label of Array.isArray(labels) ? labels : []) {
+    const name = label?.name ?? label
+    const type = name === storyLabel ? 'story' : normalizeCardType(name)
+    if (['story', 'bug', 'epic', 'initiative', 'task', 'feature'].includes(type)) types.add(type)
+  }
+  if (types.size) return types.size === 1 ? [...types][0] : undefined
+  if (/^## Story Statement\s*$/m.test(body)) return 'story'
+  if (/^## Epic Statement\s*$/m.test(body)) return 'epic'
+  return undefined
+}
 
 // Keep an epic's visible child checklist in sync with its PM-tool relations.
 export function updateEpicBody(body, children) {

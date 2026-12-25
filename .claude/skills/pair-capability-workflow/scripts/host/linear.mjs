@@ -15,7 +15,7 @@
 // The API key (ADR-026 amendment 2026-10-25): `$LINEAR_API_KEY` is expanded by the child shell into
 // the request header on fd 3 — this file never reads, stores, prints or passes it as argv; absent ⇒ the child
 // exits 64 and the call fails `host-unconfigured`, naming the variable.
-import { defineAdapter, runCli, parseJson, upsertByMarker, HostError, updateEpicBody, adoptionText, stateMapOf } from './adapter-kit.mjs'
+import { defineAdapter, runCli, parseJson, upsertByMarker, HostError, updateEpicBody, adoptionText, cardTypeOf, stateMapOf } from './adapter-kit.mjs'
 
 export const API_URL = 'https://api.linear.app/graphql'
 export const TOKEN_VAR = 'LINEAR_API_KEY'
@@ -137,6 +137,7 @@ export default defineAdapter({
       return i
     }
     const closed = i => ['completed', 'canceled'].includes(i?.state?.type)
+    const typeOf = i => cardTypeOf({ labels: i.labels?.nodes, body: i.description })
     const view = i => ({
       id: i.identifier,
       number: i.identifier,
@@ -184,7 +185,7 @@ export default defineAdapter({
         const extra = [fields?.includes('assignees') ? 'assignee { email }' : '', fields?.includes('createdAt') ? 'createdAt' : ''].join(' ')
         const i = issue(ref, 'readCard', extra)
         const login = i.assignee?.email
-        const v = { ...view(i), assignees: login ? [{ login }] : [], createdAt: i.createdAt }
+        const v = { ...view(i), assignees: login ? [{ login }] : [], createdAt: i.createdAt, ...(fields?.includes('cardType') && { cardType: typeOf(i) }) }
         return fields ? Object.fromEntries(fields.map(f => [f, v[f]])) : { body: v.body }
       },
       findCards({ search } = {}) {
@@ -206,16 +207,41 @@ export default defineAdapter({
           after = page.pageInfo.endCursor
         }
       },
-      blockedBy({ id }) {
-        return (issue(id, 'blockedBy', 'inverseRelations(first: 100) { nodes { type issue { identifier } } }').inverseRelations?.nodes ?? []).filter(rel => rel.type === 'blocks').map(rel => rel.issue.identifier)
+      parentCard({ id }) {
+        const { parent } = issue(id, 'parentCard', 'parent { identifier description labels { nodes { name } } }')
+        if (parent === null) return null
+        return { id: keyOf(parent?.identifier, 'parentCard'), type: typeOf(parent) }
       },
-      listCards() {
+      blockedBy({ id, withState }) {
+        if (!withState) return (issue(id, 'blockedBy', 'inverseRelations(first: 100) { nodes { type issue { identifier } } }').inverseRelations?.nodes ?? []).filter(rel => rel.type === 'blocks').map(rel => rel.issue.identifier)
+        const key = keyOf(id, 'blockedBy')
+        const blockers = []
+        let after = null
+        for (;;) {
+          const page = gql('query PairBlockers($id: String!, $after: String) { issue(id: $id) { inverseRelations(first: 100, after: $after) { nodes { type issue { identifier state { type } } } pageInfo { hasNextPage endCursor } } } }', { id: key, after })?.issue?.inverseRelations
+          if (!Array.isArray(page?.nodes) || typeof page?.pageInfo?.hasNextPage !== 'boolean')
+            throw fail('invalid-output', `dependency page unreadable for ${key}`, 'blockedBy')
+          for (const relation of page.nodes) {
+            if (relation.type !== 'blocks') continue
+            const blocker = relation.issue
+            if (!blocker?.identifier || !blocker?.state?.type)
+              throw fail('invalid-output', `dependency state unreadable for ${key}`, 'blockedBy')
+            blockers.push({ id: blocker.identifier, state: closed(blocker) ? 'CLOSED' : 'OPEN' })
+          }
+          if (!page.pageInfo.hasNextPage) return blockers
+          if (!page.pageInfo.endCursor || page.pageInfo.endCursor === after)
+            throw fail('invalid-output', 'dependency pagination did not advance', 'blockedBy')
+          after = page.pageInfo.endCursor
+        }
+      },
+      listCards({ factoryFacts } = {}) {
         const cards = []
+        const includeType = factoryFacts?.includes('type')
         let after = null
         for (;;) {
           const filter = team ? { team: { key: { eq: team } } } : undefined
           const page = gql(`query PairStories($filter: IssueFilter, $after: String) { issues(filter: $filter, first: 100, after: $after) { nodes { identifier description } pageInfo { hasNextPage endCursor } } }`, { filter, after })?.issues
-          for (const issue of page?.nodes ?? []) if (/^## Story Statement\s*$/m.test(String(issue.description ?? ''))) cards.push({ id: issue.identifier })
+          for (const issue of page?.nodes ?? []) if (includeType || /^## Story Statement\s*$/m.test(String(issue.description ?? ''))) cards.push({ id: issue.identifier })
           if (!page?.pageInfo?.hasNextPage) return cards
           if (!page.pageInfo.endCursor || page.pageInfo.endCursor === after) throw fail('invalid-output', 'issues pagination did not advance', 'listCards')
           after = page.pageInfo.endCursor
