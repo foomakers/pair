@@ -1,5 +1,6 @@
 import { homedir } from 'os'
 import type { FileSystemService } from '@pair/content-ops'
+import type { FleetEvent } from './protocol'
 import { isLoopbackHost } from './server/read-api'
 
 const REQUEST_TIMEOUT_MS = 10_000
@@ -31,11 +32,20 @@ export function hubUrl(value: string): string {
   return `${url.origin}${url.pathname}`.replace(/\/+$/, '')
 }
 
-async function send(hub: string, method: string, path: string, token?: string): Promise<Response> {
+interface HubRequest {
+  readonly hub: string
+  readonly method: string
+  readonly path: string
+  readonly token?: string
+  readonly body?: string
+}
+
+async function send({ hub, method, path, token, body }: HubRequest): Promise<Response> {
   try {
     return await fetch(`${hub}${path}`, {
       method,
       headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
+      ...(body !== undefined && { body }),
       // A redirect could leave HTTPS and take the token with it.
       redirect: 'error',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -45,13 +55,18 @@ async function send(hub: string, method: string, path: string, token?: string): 
   }
 }
 
+async function answerOf(response: Response): Promise<Record<string, unknown>> {
+  return ((await response.json().catch(() => null)) ?? {}) as Record<string, unknown>
+}
+
 /** Sends a request and returns the named non-empty strings of the answer. */
 export async function hubRequest<K extends string>(
-  { hub, method, path, token }: { hub: string; method: string; path: string; token?: string },
+  request: HubRequest,
   fields: readonly K[],
 ): Promise<Record<K, string>> {
-  const response = await send(hub, method, path, token)
-  const body = ((await response.json().catch(() => null)) ?? {}) as Record<string, unknown>
+  const { hub } = request
+  const response = await send(request)
+  const body = await answerOf(response)
   if (!response.ok) {
     const reason = /^[a-z-]+$/.test(String(body['error'])) ? body['error'] : response.status
     throw new Error(`The Fleet hub at ${hub} refused the request: ${reason}`, { cause: reason })
@@ -98,4 +113,40 @@ export async function readConnection(fs: FileSystemService): Promise<Connection>
 
 export async function revokeCredential({ hub, credential: token }: Connection): Promise<void> {
   await hubRequest({ hub, method: 'DELETE', path: '/v1/runners/self', token }, ['runnerId'])
+}
+
+const REFUSALS = [
+  'unauthorized',
+  'boot-active',
+  'unsupported-protocol',
+  'runner-mismatch',
+  'invalid-batch',
+] as const
+
+/** The hub refused the events for good: sending them again cannot help. */
+export class HubRefusal extends Error {
+  constructor(
+    readonly reason: (typeof REFUSALS)[number],
+    readonly supported: readonly number[] = [],
+  ) {
+    super(reason)
+  }
+}
+
+/** Sends one batch and returns the hub cursor. Any error but `HubRefusal` is worth a retry. */
+export async function sendEvents(
+  { hub, credential: token }: Connection,
+  events: readonly FleetEvent[],
+): Promise<number> {
+  const body = JSON.stringify(events)
+  const response = await send({ hub, method: 'POST', path: '/v1/events', token, body })
+  const answer = await answerOf(response)
+  if (response.ok && Number.isSafeInteger(answer['ackedSeq'])) return answer['ackedSeq'] as number
+  // Only the hub's own codes are final: a proxy in front of it answers 4xx too.
+  const reason = REFUSALS.find(code => !response.ok && code === answer['error'])
+  if (reason === undefined) {
+    throw new Error(`Unexpected answer from the Fleet hub at ${hub} (HTTP ${response.status})`)
+  }
+  const { supported } = answer
+  throw new HubRefusal(reason, Array.isArray(supported) ? supported.filter(Number.isInteger) : [])
 }
