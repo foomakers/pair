@@ -1,4 +1,5 @@
 import { pendingBoardStatus, type CardFacts, type effectiveSelection } from '@pair/workflows'
+import { readCardGroups, readSelectionCards } from '@pair/workflows/cli'
 import { workflowOperation, workflowScripts } from './workflow-facts'
 import type { FileSystemService } from '@pair/content-ops'
 import type { Config } from '#registry'
@@ -108,16 +109,6 @@ async function readPlatform<T>(
   return result as T
 }
 
-async function readClosedCards(at: Platform, ids: readonly string[]): Promise<string[]> {
-  const { cards } = await readPlatform<{ cards: Pick<WorkflowCard, 'id' | 'closed'>[] }>(
-    at,
-    'workflow-cards',
-    '',
-    { cards: ids.join(',') },
-  )
-  return cards.filter(card => card.closed).map(card => card.id)
-}
-
 async function readMergedCards(at: Platform, ids: readonly string[]): Promise<string[]> {
   const locate = () => workflowScripts(at.fs, at.project, at.main)
   const merged: string[] = []
@@ -136,10 +127,11 @@ export async function readWorkflowCards(
   at: Platform,
   scope: WorkflowScope,
 ): Promise<WorkflowSelection> {
-  const output = await readPlatform<{
-    cards: (Omit<WorkflowCard, 'prerequisites'> | { id: string; error: string })[]
-    assignee?: string
-  }>(at, 'workflow-cards', '', {
+  const operate = (action: string, card: string, data?: unknown) =>
+    readPlatform(at, action, card, data)
+  const output = await readSelectionCards<
+    Omit<WorkflowCard, 'prerequisites'> | { id: string; error: string }
+  >(operate, {
     cards: scope.cards?.join(','),
     root: scope.root,
     filter: !scope.cards && !scope.root ? scope.filter : undefined,
@@ -148,10 +140,16 @@ export async function readWorkflowCards(
   const mapping = readStateMapping(at.fs, at.main)
   return {
     ...output,
-    readClosed: ids => readClosedCards(at, ids),
+    readClosed: async ids => {
+      const cards = await readCardGroups<Pick<WorkflowCard, 'id' | 'closed'>>(
+        operate,
+        'workflow-cards',
+        ids,
+      )
+      return [...new Set(cards.filter(card => card.closed).map(card => card.id))]
+    },
     readMerged: ids => readMergedCards(at, ids),
-    readDependencies: ids =>
-      readPlatform<DependencyFacts[]>(at, 'workflow-dependencies', '', { cards: ids.join(',') }),
+    readDependencies: ids => readCardGroups<DependencyFacts>(operate, 'workflow-dependencies', ids),
     cards: output.cards.map(card => {
       if (!('title' in card)) return { ...unreadableCard, ...card }
       const { macrostate } = resolveControlState(

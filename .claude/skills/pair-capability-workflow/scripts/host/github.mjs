@@ -325,6 +325,28 @@ export default defineAdapter({
       return parseJson(gh(['api', 'graphql', '-f', `query=${BOARD_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${Number(id)}`]), { command: 'gh api graphql board' })?.data?.repository?.issue
     }
     const boardItems = (issue, board) => (issue?.projectItems?.nodes ?? []).filter(item => item?.project?.id === board.id)
+    const boardStatuses = (issue, board) => boardItems(issue, board).map(item => ({ status: item.fieldValueByName }))
+
+    const groupBoardItems = ({ ids, repo }) => {
+      // GraphQL issue numbers are positive 32-bit integers. Leave other refs to the single-card path.
+      const numbers = ids.filter(id => /^\d+$/.test(id) && Number(id) > 0 && Number(id) <= 2147483647)
+      if (!numbers.length) return
+      const slug = resolveRepo(repo)
+      const board = resolveBoard(slug)
+      if (board.gap) return new Map(numbers.map(id => [id, board]))
+      const [owner, name] = slug.split('/')
+      const issues = numbers.map((id, i) => `card${i}:issue(number:${Number(id)}){projectItems(first:100){nodes{fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} project{id}}}}`)
+      const query = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${issues.join(' ')}}}`
+      const result = parseJson(gh(['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`]), { command: 'gh api graphql group board' })
+      const repository = result?.data?.repository
+      if (!repository || result.errors?.length) return
+      const items = new Map()
+      numbers.forEach((id, i) => {
+        const issue = repository[`card${i}`]
+        if (issue === null || Array.isArray(issue?.projectItems?.nodes)) items.set(id, boardStatuses(issue, board))
+      })
+      return items
+    }
 
     return {
       checkContext: CHECK_CONTEXT,
@@ -436,8 +458,9 @@ export default defineAdapter({
       boardItems({ id, repo }) {
         const slug = resolveRepo(repo)
         const board = resolveBoard(slug)
-        return board.gap ? board : boardItems(boardIssue(id, slug), board).map(item => ({ status: item.fieldValueByName }))
+        return board.gap ? board : boardStatuses(boardIssue(id, slug), board)
       },
+      groupBoardItems,
       findCards({ repo, search }) {
         const rows = parseJson(gh(['issue', 'list', '--repo', resolveRepo(repo), '--search', search, '--json', 'number,url,title,body']), { command: 'gh issue list' })
         return Array.isArray(rows) ? rows : []

@@ -10,6 +10,7 @@ export {
   type HostOperation,
 } from './workflow-facts'
 export { operationTimeout } from './workflow-facts-budget'
+export { readCardGroups, readSelectionCards } from './workflow-select'
 export { hostGateRunners, worktreeMismatch } from './workflow-kinds'
 export { workflowMerge } from './workflow-merge'
 export { refreshReplayInputs } from './workflow-replay'

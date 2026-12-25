@@ -5,7 +5,7 @@ const hostDetail = e => (e?.kind === 'failed' ? e.detail : e?.message ?? String(
 const ASSIGNEE_KEYS = ['code-host-assignee', 'default-assignee']
 
 const CARD_FIELDS = ['title', 'body', 'labels', 'state', 'stateReason', 'closedAt']
-export function cardView({ story, dir, host, selection, scopedBoard = selection }) {
+export function cardView({ story, dir, host, selection, scopedBoard = selection, scopedItems }) {
   const h = host ?? bindHosts(dir ? { dir } : { from: process.cwd() })
   const ref = h.pm.parseCardRef(story)
   if (!ref || (scopedBoard && ref.inScope === false)) return { error: `not-a-card: ${JSON.stringify(story)} is not a ${h.pmTool} card` }
@@ -15,10 +15,10 @@ export function cardView({ story, dir, host, selection, scopedBoard = selection 
   let boardError
   try {
     try {
-      c = h.pm.readCard(story, { fields: [...fields, 'projectItems'] })
+      c = h.pm.readCard(story, { fields: scopedItems === undefined ? [...fields, 'projectItems'] : fields })
       if (scopedBoard) {
         try {
-          const state = h.pm.cardState({ id: ref.id, card: c })
+          const state = scopedItems === undefined ? h.pm.cardState({ id: ref.id, card: c }) : h.pm.cardState({ id: ref.id, card: c, scopedItems })
           boardState = state.boardState
           boardError = state.gap
         } catch (error) {
@@ -28,7 +28,7 @@ export function cardView({ story, dir, host, selection, scopedBoard = selection 
         boardState = (c?.projectItems ?? []).map(i => String(i?.status?.name ?? '').trim()).find(Boolean) ?? null
       }
     } catch (error) {
-      if (error?.kind === 'transient-exhausted') throw error
+      if (scopedItems !== undefined || error?.kind === 'transient-exhausted') throw error
       if (scopedBoard) boardError = `board-unreadable: ${hostDetail(error)}`
       c = h.pm.readCard(story, { fields })
     }
@@ -45,18 +45,28 @@ function workflowCardId(host, ref) {
   return String(found.id)
 }
 
-export function workflowCards(host, { root, cards, filter, assignee } = {}) {
-  const requested = cards?.split(',').map(id => ({ id: workflowCardId(host, id) }))
+export function workflowCards(host, { root, cards, filter, assignee, idsOnly, listedIds } = {}) {
+  // cardView checks listed IDs so an out-of-scope candidate keeps its own error row.
+  const requested = cards?.split(',').map(id => ({ id: listedIds === true ? id : workflowCardId(host, id) }))
   const candidates = requested ?? (root === undefined
     ? host.pm.listCards({ labels: filter && filter !== '*' ? filter.split(',').map(label => label.trim()) : undefined })
     : host.pm.childCards({ id: workflowCardId(host, root) }))
   const selected = [...new Set(candidates.map(card => String(card.id)))]
-  const facts = selected.flatMap(id => {
-    const view = cardView({ story: id, host, selection: true })
-    if (view.error) return [{ id, error: view.error }]
-    return [view]
-  })
-  return { cards: facts, ...(assignee === '@me' ? { assignee: host.pm.resolveUser() } : {}) }
+  let scopedItems
+  if (idsOnly !== true && listedIds === true && requested && selected.length && typeof host.pm.groupBoardItems === 'function') {
+    try {
+      scopedItems = host.pm.groupBoardItems({ ids: selected })
+    } catch {
+      // Preserve single-card reads and their individual errors if the bulk read fails.
+    }
+  }
+  const result = idsOnly === true ? { ids: selected } : {
+    cards: selected.map(id => {
+      const view = cardView({ story: id, host, selection: true, scopedItems: scopedItems?.get(id) })
+      return view.error ? { id, error: view.error } : view
+    }),
+  }
+  return { ...result, ...(assignee === '@me' ? { assignee: host.pm.resolveUser() } : {}) }
 }
 
 export function workflowDependencies(host, cards) {

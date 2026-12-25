@@ -9,6 +9,7 @@ import { parseRunCommand } from './parser'
 import { acquireRunLock } from './run-lock'
 import { buildEngineArgs, type SpawnIterationInput } from './spawn'
 import type { WorkflowHostDependencies } from './workflow-host'
+import { readWorkflowCards } from './workflow-selection'
 
 import {
   deps,
@@ -46,6 +47,92 @@ vi.mock('./main-checkout', async importOriginal => ({
 }))
 
 installHostHarness()
+
+it('#940 AC1 reads a root whose card facts take more than 180 seconds', async () => {
+  write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+  const ids = Array.from({ length: 35 }, (_, index) => String(index + 2))
+  let elapsed = 0
+  hostProcess.mockImplementation(async (_bin, [, action, , raw], _cwd, options) => {
+    expect(action).toBe('workflow-cards')
+    const data = JSON.parse(raw ?? '{}') as { idsOnly?: boolean; cards?: string }
+    if (data.idsOnly) return success(JSON.stringify({ ids }))
+    const group = data.cards?.split(',') ?? ids
+    const duration = group.length * 9_000
+    const timeout = options?.timeout ?? 180_000
+    elapsed += Math.min(duration, timeout)
+    if (duration > timeout)
+      return {
+        ...success(),
+        status: null,
+        timedOut: true,
+        error: new Error(`host command timed out after ${timeout}ms`),
+      }
+    return success(
+      JSON.stringify({ cards: group.map(id => ({ id, title: `Card ${id}`, body: '' })) }),
+    )
+  })
+
+  const output = await readWorkflowCards(
+    { fs, project: { asset_registries: {} }, cwd: project, main: project },
+    { root: '1' },
+  )
+  expect(output.cards.map(card => card.id)).toEqual(ids)
+  expect(elapsed).toBe(315_000)
+})
+
+it.each([
+  ['workflow-cards', 0],
+  ['workflow-cards', 10],
+  ['workflow-dependencies', 0],
+  ['workflow-dependencies', 10],
+])(
+  '#940 AC2/AC3 caps a hung %s group at 180 seconds and reports %i cards read',
+  async (hungAction, cardsRead) => {
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+    const ids = Array.from({ length: 21 }, (_, index) => String(22 - index))
+    const reads: { ids: string[]; timeout?: number | undefined }[] = []
+    const facts = (action: string | undefined, group: string[]) =>
+      action === 'workflow-cards'
+        ? { cards: group.map(id => ({ id, title: `Card ${id}`, body: '' })) }
+        : group.map(id => ({ id, prerequisites: [] }))
+    hostProcess.mockImplementation(async (_bin, [, action, , raw], _cwd, options) => {
+      const data = JSON.parse(raw ?? '{}') as { idsOnly?: boolean; cards?: string }
+      if (action === 'workflow-cards' && data.idsOnly) return success(JSON.stringify({ ids }))
+      const group = data.cards?.split(',') ?? ids
+      if (action === hungAction) {
+        reads.push({ ids: group, timeout: options?.timeout })
+        if (group[0] === ids[cardsRead])
+          return {
+            ...success(),
+            status: null,
+            timedOut: true,
+            error: new Error(`host command timed out after ${options?.timeout}ms`),
+          }
+      }
+      return success(JSON.stringify(facts(action, group)))
+    })
+
+    const read = async () => {
+      const output = await readWorkflowCards(
+        { fs, project: { asset_registries: {} }, cwd: project, main: project },
+        { root: '1' },
+      )
+      expect(output.cards.map(card => card.id)).toEqual(ids)
+      return output.readDependencies?.(ids)
+    }
+
+    const error = await read().catch((error: unknown) => error)
+    expect(reads).toEqual(
+      Array.from({ length: cardsRead / 10 + 1 }, (_, index) => ({
+        ids: ids.slice(index * 10, index * 10 + 10),
+        timeout: 180_000,
+      })),
+    )
+    expect(error).toMatchObject({
+      message: `${hungAction}: ${cardsRead} of 21 cards read: host command timed out after 180000ms`,
+    })
+  },
+)
 
 it('reports a missing escalation comment to the console while the run stays parked (#728 AC-8)', async () => {
   write(
