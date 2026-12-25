@@ -10,7 +10,7 @@ import {
 } from '../grammar'
 import { parseStrict } from '../grammar/parse'
 import { violations, type JsonSchema, type Path } from '../schema'
-import { ORDER_KEYS } from '../select'
+import { effectiveFactorySelection, ORDER_KEYS } from '../select'
 
 const RISKS = ['green', 'yellow', 'red'] as const
 
@@ -18,7 +18,7 @@ export type FactoryCriterion =
   | { readonly and: readonly FactoryCriterion[] }
   | { readonly or: readonly FactoryCriterion[] }
   | { readonly not: FactoryCriterion }
-  | { readonly status: readonly (typeof CARD_STATES)[number][] }
+  | { readonly status: readonly string[] }
   | { readonly has: readonly string[] }
   | { readonly lacks: readonly string[] }
   | { readonly type: readonly string[] }
@@ -278,6 +278,7 @@ function resolveSelection(factory: FactorySelection, line: FactorySelection): Fa
 function resolveLine(
   factory: Factory,
   line: FactoryLine,
+  workflowSelection: Workflow['select'],
   steps: ReadonlySet<string>,
 ): ResolvedFactoryLine {
   const fleet = line.fleet ?? factory.fleet ?? null
@@ -287,7 +288,7 @@ function resolveLine(
     on,
     ...(configuration !== undefined && { configuration }),
     ...(limits !== undefined && { limits }),
-    selection: resolveSelection(factory, line),
+    selection: effectiveFactorySelection(resolveSelection(factory, line), workflowSelection),
     fleet,
     steps: Object.fromEntries(
       [...steps].map(id => [id, { fleet: line.steps?.[id]?.fleet ?? fleet }]),
@@ -331,7 +332,7 @@ export function validateFactory(
           }),
         ),
     )
-    lines.set(name, resolveLine(factory, line, steps))
+    lines.set(name, resolveLine(factory, line, workflow.select, steps))
   }
   return errors.length > 0 ? { errors } : { ...parsed, lines: Object.fromEntries(lines) }
 }
