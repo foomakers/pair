@@ -26,7 +26,7 @@ Pair reads the file from the main checkout, so an agent working in a card worktr
 | `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_APPLICATION_CREDENTIALS_JSON`, `GOOGLE_CREDENTIALS`, `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` | Google Cloud credentials the patterns miss. |
 | `AZURE_CREDENTIALS`, `AZURE_STORAGE_CONNECTION_STRING`, `AZURE_FEDERATED_TOKEN_FILE` | Azure credentials the patterns miss. |
 
-An agent runs commands and reads untrusted text such as issues and web pages. A credential it never receives cannot leak through its output or be used by mistake.
+An agent runs commands and reads untrusted text such as issues and web pages. Without the credential in its environment, the agent is less likely to print it or use it by mistake. This lowers the risk but does not remove it: see [Limits](#limits).
 
 Some variables always pass, whatever the project declares:
 
@@ -93,6 +93,7 @@ An agent can also finish normally and report that a tool lacked a credential, fo
 ## Limits
 
 - **Secrets in files are not covered.** The agent runs as your user and can read what you can: `.env` files, `~/.aws/credentials`, the login stored by `gh`, or a shell profile that exports the variables again.
+- **The `pair-cli` process keeps the variables.** It runs as the same user as the agent, so a command the agent runs can still read them from that process, for example with `ps` on macOS.
 - **Names decide, not values.** A secret in a variable such as `DATABASE_URL` passes until you add it to `deny`.
 - **Sessions are not covered.** A workflow [run inside a coding agent](/docs/guides/run-workflow-in-session) uses the environment that agent already has.
 
