@@ -1469,12 +1469,14 @@ export default defineAdapter({
     workflowPrDetails: () => ({
       head: state().head,
       merged: state().merges.length > 0,
-      mergeCommit: ${JSON.stringify(mergeCommit)},
+      mergeCommit: state().mergeCommit ?? ${JSON.stringify(mergeCommit)},
       branch: ${JSON.stringify(prBranch)},
       base: 'main',
       baseSha: state().head,
       headRepository: 'fixture/pair',
       baseRepository: 'fixture/pair',
+      headRepositoryUrl: 'https://example.test/fixture/pair.git',
+      baseRepositoryUrl: 'https://example.test/fixture/pair.git',
       author: 'release-author',
     }),
     workflowRepositoryMatches: ({ repository, url }) => url === 'https://example.test/' + repository + '.git',
@@ -1736,6 +1738,29 @@ it('#696 AC-9: an authorized session rejection stops the run and retains its not
   })
 })
 
+// The closure tests use real Git refs and a local bare transport. The fixture
+// code-host adapter supplies the verified identity; no test contacts example.test.
+function installClosureTransport(head: string) {
+  const bare = join(main, '.pair/working/closure-remote.git')
+  git('clone', '--bare', main, bare)
+  git('remote', 'add', 'origin', 'https://example.test/fixture/pair.git')
+  const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+  const shim = `${engineBin}/git`
+  write(
+    shim,
+    `#!/bin/sh
+case "$1 $2 $3 $4" in
+  'ls-remote --exit-code --heads origin') exec '${realGit}' ls-remote --exit-code --heads '${bare}' "$5" ;;
+  'fetch --no-tags origin '* ) exec '${realGit}' fetch --no-tags '${bare}' "$4" ;;
+esac
+case "$1" in fetch|ls-remote) exit 1 ;; esac
+exec '${realGit}' "$@"
+`,
+  )
+  chmodSync(join(main, shim), 0o755)
+  write(codeState, JSON.stringify({ head, mergeCommit: head, permission: 'write', merges: [] }))
+}
+
 it.each([
   {
     name: 'merges the head covered by review, gate and approval',
@@ -1757,6 +1782,7 @@ it.each([
   },
 ])('#696 AC-9: $name', async ({ matches, state, closure }) => {
   const head = installCodeHost('write')
+  installClosureTransport(head)
   const source = namedWorkflow(`  implement: { kind: implement }
   review: { kind: review }
   verify: { kind: gate, with: { checks: [head-unchanged] } }
@@ -1785,7 +1811,10 @@ it.each([
   }
   if (closure) {
     await next(run)
-    write(codeState, JSON.stringify({ head, permission: 'write', merges: [{ pr }] }))
+    write(
+      codeState,
+      JSON.stringify({ head, mergeCommit: head, permission: 'write', merges: [{ pr }] }),
+    )
     write(`${backlog}/completed/${card}.md`, `# ${title}\n\n**Status**: Done\n`)
     rmSync(join(main, cardFile))
     const opened = JSON.parse(
@@ -1814,7 +1843,7 @@ it.each([
   })
   expect(JSON.parse(readRun('steps/land/result.json'))).toMatchObject(
     matches
-      ? { status: 'ok', merged: true, mergeCommit }
+      ? { status: 'ok', merged: true, mergeCommit: head }
       : { status: 'failed', reason: 'head-moved' },
   )
   expect(existsSync(join(main, backlog, 'completed', `${card}.md`))).toBe(matches)
