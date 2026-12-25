@@ -11,13 +11,17 @@ export function unauthorized(): Refusal {
   return new Refusal(401, { error: 'unauthorized' })
 }
 
+export function bearer(header: string | undefined): string {
+  const token = /^Bearer +(\S+)$/i.exec(header ?? '')?.[1]
+  if (token === undefined) throw unauthorized()
+  return token
+}
+
 /** Resolve an Authorization header to its runner ID. */
 export async function authenticate(db: Pool, header: string | undefined): Promise<string> {
-  const credential = /^Bearer +(\S+)$/i.exec(header ?? '')?.[1]
-  if (credential === undefined) throw unauthorized()
   const { rows } = await db.query<{ runner_id: string }>(
     'SELECT runner_id FROM runners WHERE credential_hash = $1 AND revoked_at IS NULL',
-    [hashCredential(credential)],
+    [hashCredential(bearer(header))],
   )
   if (rows[0] === undefined) throw unauthorized()
   return rows[0].runner_id
