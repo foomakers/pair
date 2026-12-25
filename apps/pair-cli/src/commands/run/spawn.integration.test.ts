@@ -386,7 +386,19 @@ describe('spawnIteration — filtered engine environment (#919)', () => {
   it.each([
     ['claude', ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN']],
     ['codex', ['CODEX_API_KEY', 'CODEX_ACCESS_TOKEN', 'OPENAI_API_KEY']],
-    ['pi', ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY']],
+    [
+      'pi',
+      [
+        'ANTHROPIC_API_KEY',
+        'ANTHROPIC_AUTH_TOKEN',
+        'ANTHROPIC_OAUTH_TOKEN',
+        'COPILOT_GITHUB_TOKEN',
+        'GEMINI_API_KEY',
+        'MOONSHOT_API_KEY',
+        'OPENAI_API_KEY',
+        'OPENROUTER_API_KEY',
+      ],
+    ],
     ['opencode', ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENCODE_API_KEY', 'GEMINI_API_KEY']],
   ] as const)(
     'AC1, AC2: %s keeps its authentication, PATH, HOME and own env, and loses secrets',
