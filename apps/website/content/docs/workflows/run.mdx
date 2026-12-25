@@ -102,6 +102,20 @@ For a parked merge approval, first confirm the question, PR and head. In the ses
 
 **Next:** [Supervise workflow runs](/docs/workflows/supervisors).
 
+## Inspect local worktrees before reclaiming space
+
+From a checkout of the relevant repository, run:
+
+```bash
+pair-cli run --worktree-inventory
+```
+
+This is a read-only local inventory, not a workflow run. It returns one JSON document with the canonical repository and worktree root, registered paths, card IDs when recognizable, state and retention reason, and approximate allocated bytes. A missing directory is reported as a registration with zero bytes. Unknown or unmanaged entries have no size estimate and are not cleanup candidates. It does not query the remote host, prune registrations or delete files.
+
+After a verified merge, use the primary checkout to resume the original run (the same workflow, card and run ID) to retry an incomplete post-merge closure. Pair checks the exact merged PR head and integrated merge commit, repository ownership, local tree and run state, and local process use. A squash-merged branch need not be an ancestor of the base; authoritative merge facts are required. It uses non-forced targeted removal and preserves an unrelated missing registration. Unmerged changes, all unverified ignored content (including dependency/build folders), hidden index flags, filtered files, submodules, parked runs, unknown or foreign locks and independent review trees remain in place with their reason for retention. Inspect and archive any private work before explicitly removing generated artifacts; rerun the original closure after the tree is clean. The shared pnpm store is not touched. The footprint can double-count shared files and is not a guaranteed reclaimable total. Pair locks coordinated runs and rechecks process use and contents immediately before removal; do not make parallel edits outside Pair while closure runs. Remote branch removal uses an exact-head Git lease with the normal pre-push gate; if the branch moved, server refuses, or the gate fails, retain the remaining ref and recovery checkpoint.
+
+An interrupted closure retains recovery evidence if cleanup is not verified. Do not use `git worktree prune` or force removal as a general disk-recovery sweep. When a process probe, identity, or host evidence is unavailable, inspect the retained reason and resolve it on the original machine; the inventory is not a cross-host handoff.
+
 ## Simulate routing
 
 Save this as `.pair/adoption/tech/workflows/t5-simulation.yaml`:

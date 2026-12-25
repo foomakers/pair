@@ -85,7 +85,7 @@ const workflowMerge = (host, card, input) => {
     current = code.workflowPrDetails({ pr })
     if (!current.merged || current.head !== input.head) return failed('merge-not-confirmed')
   }
-  const closure = closeStory({ hosts: host, story: card, pr, branch: current.branch, root: input.root })
+  const closure = closeStory({ hosts: host, story: card, pr, branch: current.branch, proof: current, root: input.root })
   const outputs = { merged: true, mergeCommit: current.mergeCommit }
   return closure.cascaded
     ? { status: 'ok', summary: `Merged #${pr} and closed the card`, ...outputs }

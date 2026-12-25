@@ -1,4 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileSystemService as disk } from '@pair/content-ops'
+import { CLI_ENTRY } from './test-utils/cli-entry'
 import { InMemoryFileSystemService } from '@pair/content-ops/test-utils/in-memory-fs'
 import {
   installCommand,
@@ -25,6 +30,63 @@ import {
  * corresponding true unit tests, which did not happen for the prior 7-file split.
  */
 describe('pair-cli e2e', () => {
+  it('#948 runs a read-only worktree inventory through the real CLI and rejects workflow flags', () => {
+    const temp = disk.realpathSync(disk.mkdtempSync(join(tmpdir(), 'pair-inventory-cli-948-')))
+    try {
+      const project = join(temp, 'fixture')
+      const scripts = join(project, '.claude/skills/pair-capability-workflow/scripts')
+      disk.mkdirSync(scripts, { recursive: true })
+      // A repository-supplied runtime is untrusted. Running it would violate
+      // the advertised read-only maintenance contract.
+      disk.writeFileSync(
+        join(scripts, 'worktree.mjs'),
+        "import { writeFileSync } from 'node:fs'; writeFileSync('inventory-marker.txt', 'unexpected'); console.log('{}')",
+      )
+      disk.writeFileSync(join(scripts, 'workflow-facts.mjs'), '// fake')
+      const git = (...args: string[]) =>
+        execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim()
+      git('init', '-b', 'main')
+      git('config', 'user.name', 'Pair QA')
+      git('config', 'user.email', 'qa@example.invalid')
+      git('add', '.')
+      git('commit', '-m', 'fixture')
+      const root = join(temp, 'pair-worktrees/fixture')
+      const worktree = join(root, '948')
+      disk.mkdirSync(root, { recursive: true })
+      git('worktree', 'add', '-b', 'feature/US-948-fixture', worktree)
+      const before = git('worktree', 'list', '--porcelain')
+      const args = ['run', '--worktree-inventory', '--cwd', project]
+      const output = execFileSync(process.execPath, [...CLI_ENTRY, ...args], { encoding: 'utf8' })
+      const result = JSON.parse(output) as {
+        entries: { card?: string; state: string; path: string }[]
+      }
+      expect(result.entries).toContainEqual(
+        expect.objectContaining({ card: '948', state: 'retained', path: worktree }),
+      )
+      expect(git('worktree', 'list', '--porcelain')).toBe(before)
+      expect(git('status', '--porcelain')).toBe('')
+      expect(disk.existsSync(join(project, 'inventory-marker.txt'))).toBe(false)
+      const refused = spawnSync(
+        process.execPath,
+        [
+          ...CLI_ENTRY,
+          'run',
+          'delivery',
+          '--card',
+          '948',
+          '--worktree-inventory',
+          '--cwd',
+          project,
+        ],
+        { encoding: 'utf8' },
+      )
+      expect(refused.status).not.toBe(0)
+      expect(refused.stderr || refused.stdout).toContain('--worktree-inventory')
+    } finally {
+      disk.rmSync(temp, { recursive: true, force: true })
+    }
+  }, 30_000)
+
   describe('cross-command flows', () => {
     it('installs KB to a disjoint absolute path, then update and update-link correctly build on it', async () => {
       const projectRoot = '/test-project'

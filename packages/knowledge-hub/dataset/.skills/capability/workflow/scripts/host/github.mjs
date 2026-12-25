@@ -478,7 +478,7 @@ export default defineAdapter({
       workflowPrDetails({ pr, repo }) {
         const row = parseJson(gh(['api', `${apiRepo(repo)}/pulls/${Number(pr)}`]), { command: 'gh api pull' })
         if (!SHA_RE.test(row?.head?.sha) || !row?.user?.login || !row?.head?.ref) throw new Error('PR identity unreadable')
-        return { pr: row.number, head: row.head.sha, author: row.user.login, branch: row.head.ref, base: row.base?.ref, baseSha: row.base?.sha, headRepository: row.head?.repo?.full_name, baseRepository: row.base?.repo?.full_name, merged: row.merged === true, mergeCommit: row.merge_commit_sha, draft: row.draft === true }
+        return { pr: row.number, head: row.head.sha, author: row.user.login, branch: row.head.ref, base: row.base?.ref, baseSha: row.base?.sha, headRepository: row.head?.repo?.full_name, baseRepository: row.base?.repo?.full_name, ...(row.head?.repo?.clone_url && { headRepositoryUrl: row.head.repo.clone_url }), ...(row.base?.repo?.clone_url && { baseRepositoryUrl: row.base.repo.clone_url }), merged: row.merged === true, mergeCommit: row.merge_commit_sha, draft: row.draft === true }
       },
       readPrBody,
       workflowRepositoryMatches({ url, repository }) {
