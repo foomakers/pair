@@ -173,10 +173,13 @@ const PI: EngineDefinition = {
   verifiedAgainst:
     '@earendil-works/pi-coding-agent@0.84.3 (dist/modes/print-mode.js, dist/core/agent-session.js)',
   setup: '`/pair-capability-setup-harness` with `$harness: pi`',
-  // pi-coding-agent@0.84.3 docs/providers.md (2026-12-24)
+  // pi-coding-agent@0.84.3 docs/providers.md, `--help`; pi-ai@0.84.3 dist/env-api-keys.js (2026-12-24)
   requiredEnv: [
     ...BASE_ENV,
     'ANTHROPIC_API_KEY',
+    'ANTHROPIC_AUTH_TOKEN',
+    'ANTHROPIC_OAUTH_TOKEN',
+    'COPILOT_GITHUB_TOKEN',
     'ANT_LING_API_KEY',
     'AZURE_OPENAI_API_KEY',
     'OPENAI_API_KEY',
@@ -185,6 +188,7 @@ const PI: EngineDefinition = {
     'GEMINI_API_KEY',
     'AWS_BEARER_TOKEN_BEDROCK',
     'MISTRAL_API_KEY',
+    'MOONSHOT_API_KEY',
     'GROQ_API_KEY',
     'CEREBRAS_API_KEY',
     'XAI_API_KEY',
