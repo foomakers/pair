@@ -72,6 +72,11 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
   const runner = async () =>
     ((await (await fetch(`${hub}/v1/runners`)).json()) as { runners: Record<string, unknown>[] })
       .runners[0]
+  const status = async (at = home) => {
+    const shown = cli(['status', '--json'], at)
+    expect(await shown.exit).toBe(0)
+    return JSON.parse(shown.output()) as Record<string, unknown>
+  }
   const pidFile = (at = home) => join(at, '.pair/fleet/fleet.pid')
   const connectionFile = (at = home) => join(at, '.pair/fleet/connection.json')
 
@@ -148,6 +153,11 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     expect(second.output()).toMatch(/another Fleet process/i)
     expect(existsSync(pidFile(other))).toBe(false)
     expect(await runner()).toMatchObject({ state: 'online', bootId: boot })
+    expect(await status(other)).toMatchObject({
+      pid: null,
+      status: 'rejected',
+      detail: expect.stringMatching(/another Fleet process/i),
+    })
   }, 60_000)
 
   it('starts again after SIGKILL once the hub sees the old process offline', async () => {
@@ -167,13 +177,30 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     expect(await runner()).toMatchObject({ state: 'online' })
   }, 60_000)
 
-  it('SIGTERM puts the machine offline at once and exits 0', async () => {
+  // AC4, AC5
+  it('stop puts the machine offline at once and ends the process', async () => {
     const started = cli(['start', '--repo', repo])
     await online(started)
-    started.child.kill('SIGTERM')
+    expect(await status()).toMatchObject({
+      pid: started.child.pid,
+      status: 'online',
+      bootId: (await runner())!['bootId'],
+      lastAck: { seq: 1 },
+      repos: [{ repo: 'foomakers/pair' }],
+    })
+
+    expect(await cli(['stop']).exit).toBe(0)
     expect(await started.exit).toBe(0)
     expect(await runner()).toMatchObject({ state: 'offline', bye: true })
     expect(existsSync(pidFile())).toBe(false)
+    expect(await status()).toMatchObject({ pid: null, status: 'stopped', lastAck: { seq: 2 } })
+  }, 60_000)
+
+  it('stop succeeds when no process runs, even with a stale PID file', async () => {
+    writeFileSync(pidFile(), '99999999\n')
+    const stopped = cli(['stop'])
+    expect(await stopped.exit).toBe(0)
+    expect(stopped.output()).toMatch(/not running/i)
   }, 60_000)
 
   it('start fails on a machine that is not connected and suggests `fleet connect`', async () => {

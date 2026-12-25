@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import type { FileSystemService } from '@pair/content-ops'
-import { connectionFile, readConnection, sendEvents } from '../../fleet/connection'
+import { connectionFile, readConnection, sendEvents, type Connection } from '../../fleet/connection'
 import { lockMachine, writeState } from '../../fleet/runner/local'
 import { PROTOCOLS, runRunner, type RunnerUpdate } from '../../fleet/runner/loop'
 import { trackRepo } from '../../fleet/runner/repos'
@@ -21,17 +21,21 @@ async function followRepo(fs: FileSystemService, path: string): Promise<string[]
   return [...new Set(repos.map(tracked => tracked.repo))]
 }
 
-/** Keeps this machine connected to the hub, in the foreground, until `stop`. */
-export async function startRunner(
-  fs: FileSystemService,
-  { repo, version, stop }: { repo: string; version: string; stop: AbortSignal },
-): Promise<number> {
+export async function requireConnection(fs: FileSystemService): Promise<Connection> {
   if (!fs.existsSync(connectionFile(fs))) {
     throw new Error(
       'This machine is not connected. Run `pair-cli fleet connect --hub <url> --code <code>` first',
     )
   }
-  const connection = await readConnection(fs)
+  return readConnection(fs)
+}
+
+/** Keeps this machine connected to the hub, in the foreground, until `stop`. */
+export async function startRunner(
+  fs: FileSystemService,
+  { repo, version, stop }: { repo: string; version: string; stop: AbortSignal },
+): Promise<number> {
+  const connection = await requireConnection(fs)
   const { hub, runnerId } = connection
   const unlock = await lockMachine(fs)
   try {

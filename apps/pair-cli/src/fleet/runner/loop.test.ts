@@ -77,6 +77,7 @@ describe('runRunner', () => {
     await vi.advanceTimersByTimeAsync(20_000)
     expect(updates.at(-1)).toMatchObject({
       status: 'degraded',
+      lastAck: { seq: 1 },
       detail: expect.stringMatching(/Cannot reach/),
     })
     await vi.advanceTimersByTimeAsync(63_000 + 180_000)
@@ -148,7 +149,10 @@ describe('runRunner', () => {
     const { requests, stop, end } = start()
     await vi.advanceTimersByTimeAsync(5_000)
     stop()
-    expect(await end).toEqual({ status: 'stopped' })
+    expect(await end).toEqual({
+      status: 'stopped',
+      lastAck: { seq: 2, at: '2026-12-24T10:00:05.000Z' },
+    })
     expect(names(requests.at(-1)!.events)).toEqual(['bye 2'])
   })
 

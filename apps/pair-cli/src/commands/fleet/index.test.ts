@@ -91,3 +91,14 @@ describe('parseFleetCommand: start', () => {
     })
   })
 })
+
+// #884 AC4, AC5
+describe('parseFleetCommand: stop and status', () => {
+  it.each([
+    ['stop', {}, { action: 'stop' }],
+    ['status', {}, { action: 'status', json: false }],
+    ['status', { json: true }, { action: 'status', json: true }],
+  ])('parses %s %o', (action, options, expected) => {
+    expect(parseFleetCommand(options, [action])).toEqual({ command: 'fleet', ...expected })
+  })
+})

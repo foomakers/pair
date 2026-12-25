@@ -1,6 +1,6 @@
 import { execFileSync } from 'child_process'
 import type { FileSystemService } from '@pair/content-ops'
-import { fleetFile, writeJson } from './local'
+import { readJson, writeJson } from './local'
 
 export interface TrackedRepo {
   readonly repo: string
@@ -24,10 +24,8 @@ const runGit: Git = (path, ...args) => {
 // Exactly `owner/name` after the host: the protocol cannot hold nested groups.
 const REMOTE = /^(?:[A-Za-z+]+:\/\/[^/\s]+\/|[^@\s]+@[^:\s]+:)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/
 
-export function readRepos(fs: FileSystemService): TrackedRepo[] {
-  const file = fleetFile(fs, 'repos.json')
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : []
-}
+export const readRepos = (fs: FileSystemService): TrackedRepo[] =>
+  readJson<TrackedRepo[]>(fs, 'repos.json') ?? []
 
 /** Follows the repository holding `path` and returns every followed one. */
 export async function trackRepo(

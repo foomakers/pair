@@ -14,6 +14,17 @@ export interface RunnerState extends RunnerUpdate {
 export const fleetFile = (fs: FileSystemService, name: string): string =>
   fs.resolve(connectionFile(fs), '..', name)
 
+/** Parsed content, or undefined without the file. The error never quotes the content. */
+export function readJson<T>(fs: FileSystemService, name: string): T | undefined {
+  const file = fleetFile(fs, name)
+  if (!fs.existsSync(file)) return undefined
+  try {
+    return JSON.parse(fs.readFileSync(file)) as T
+  } catch {
+    throw new Error(`${file} is unreadable or invalid`)
+  }
+}
+
 /** Replaces the file in one step, so a reader never sees half of it. */
 export async function writeJson(
   fs: FileSystemService,

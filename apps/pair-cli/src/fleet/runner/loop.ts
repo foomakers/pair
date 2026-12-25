@@ -122,20 +122,27 @@ async function stayOnline(options: RunnerOptions): Promise<readonly FleetEvent[]
 
 /** Runs until `stop` or a refusal and returns the final state. An unreachable hub never ends it. */
 export async function runRunner(options: RunnerOptions): Promise<RunnerUpdate> {
+  // Every update after the first acknowledgement keeps it, so `fleet status` never loses it.
+  let lastAck: RunnerUpdate['lastAck']
+  const withAck = (update: RunnerUpdate): RunnerUpdate => {
+    lastAck = update.lastAck ?? lastAck
+    return lastAck ? { ...update, lastAck } : update
+  }
   let last: readonly FleetEvent[]
   try {
-    last = await stayOnline(options)
+    last = await stayOnline({ ...options, report: update => options.report(withAck(update)) })
   } catch (error) {
-    if (error instanceof HubRefusal) return refused(error)
+    if (error instanceof HubRefusal) return withAck(refused(error))
     throw error
   }
   try {
-    if (last.length > 0) await options.send(last)
-    return { status: 'stopped' }
+    if (last.length === 0) return { status: 'stopped' }
+    const seq = Math.max(await options.send(last), last.at(-1)!.pairseq)
+    return withAck({ status: 'stopped', lastAck: { seq, at: new Date().toISOString() } })
   } catch (error) {
-    return {
+    return withAck({
       status: 'stopped',
       detail: `the hub did not confirm the stop and will show this machine offline within 3 minutes: ${(error as Error).message}`,
-    }
+    })
   }
 }
