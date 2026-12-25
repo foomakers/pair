@@ -219,6 +219,41 @@ describe('#917 eligibility at the boundary between two steps', () => {
       expect((await test.run()).run).toBe('done')
       expect(test.outcomes()).toEqual(['implement:eligible', 'land:eligible', 'after:eligible'])
     })
+
+    it.each([
+      ['stays eligible after a step of the run moved it to Done', 'finish', 'eligible'],
+      ['is ineligible when closed before that step ran', 'a', 'ineligible'],
+    ])('%s', async (_name, closing, outcome) => {
+      const test = await setup(
+        `  a: { kind: gate }
+  b: { kind: gate }
+  finish: { kind: generic, skill: my-skill, state: Done }
+  after: { kind: gate }
+`,
+        { [closing]: card => void (card.closed = true) },
+      )
+      expect((await test.run()).run).toBe('done')
+      const next = closing === 'finish' ? 'after' : 'b'
+      expect(test.outcomes()).toContain(`${next}:${outcome}`)
+    })
+
+    it('does not take the Done the parent run wrote for the card of a fan-out child', async () => {
+      const test = await setup(
+        `  discover: { kind: brainstorm, state: Done }
+  set/one: { kind: generic, skill: my-skill, each: cards, each-group: set }
+  set/two: { kind: gate, each-group: set }
+`,
+        {
+          discover: () => ({ ...OK, cards: ['21'] }),
+          'set/one': card => void (card.closed = true),
+        },
+        {
+          readResultFacts: async () => ({ root: '627', cards: [{ id: '21', ancestors: ['627'] }] }),
+        },
+      )
+      expect((await test.run()).run).toBe('done')
+      expect(test.outcomes(`${RUNS}/quick-21`)).toEqual(['set/one:eligible', 'set/two:ineligible'])
+    })
   })
 
   describe('AC4: tracker read unavailable', () => {
