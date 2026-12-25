@@ -804,7 +804,7 @@ pair-cli fleet leave
 | `--hub <url>`             | `connect`        | Hub URL. Required. HTTPS, or HTTP to a loopback host                           |
 | `--code <code>`           | `connect`        | Code printed by `fleet code`. Required                                         |
 
-`server` exits `0` when stopped by `SIGINT` or `SIGTERM` and `1` when it cannot start, for example when Postgres is unreachable. The other actions exit `1` when they fail. `connect` then leaves no connection file. `leave` exits `0` with a warning when the hub cannot confirm the revocation, because the file is deleted anyway.
+`server` exits `0` when stopped by `SIGINT` or `SIGTERM` and `1` when it cannot start, for example when Postgres is unreachable. The other actions exit `1` when they fail. `connect` then leaves no connection file. If only the `.gitignore` update fails, `connect` prints a warning and exits `0`. `leave` exits `0` with a warning when the hub cannot confirm the revocation, because the file is deleted anyway.
 
 ## workflow
 

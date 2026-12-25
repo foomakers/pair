@@ -32,7 +32,15 @@ async function save(fs: FileSystemService, connection: Connection): Promise<void
 async function ignoreFleetSettings(fs: FileSystemService): Promise<void> {
   const root = fs.currentWorkingDirectory()
   const usesPair = ['.pair', '.git'].every(name => fs.existsSync(fs.resolve(root, name)))
-  if (usesPair) await ensureIgnored(fs, root, '.pair/fleet/')
+  if (!usesPair) return
+  try {
+    await ensureIgnored(fs, root, '.pair/fleet/')
+  } catch (error) {
+    // The machine is already connected: failing here would contradict the saved connection.
+    console.log(
+      `Warning: add \`.pair/fleet/\` to ${fs.resolve(root, '.gitignore')} yourself: ${(error as Error).message}`,
+    )
+  }
 }
 
 export async function connectRunner(
