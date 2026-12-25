@@ -14,7 +14,42 @@ import {
   workflowScripts,
   type Project,
 } from './session-project'
-import { runWorkflowOperation } from './workflow-facts'
+import { runWorkflowOperation, type Operation } from './workflow-facts'
+
+const CARD_GROUP_SIZE = 10
+
+type CardList<T> = { cards: T[]; assignee?: string }
+type CardIds = { ids: string[]; assignee?: string }
+type CardScope = Partial<Record<'cards' | 'root' | 'filter' | 'assignee', string | undefined>>
+
+export async function readCardGroups<T>(
+  operate: Operation,
+  action: 'workflow-cards' | 'workflow-dependencies',
+  ids: readonly string[],
+  details?: { listedIds: true },
+): Promise<T[]> {
+  const rows: T[] = []
+  for (let index = 0; index < ids.length; index += CARD_GROUP_SIZE) {
+    const cards = ids.slice(index, index + CARD_GROUP_SIZE).join(',')
+    const group = await operate(action, '', { cards, ...details })
+    rows.push(...(action === 'workflow-cards' ? (group as CardList<T>).cards : (group as T[])))
+  }
+  return rows
+}
+
+export async function readSelectionCards<T>(
+  operate: Operation,
+  scope: CardScope,
+): Promise<CardList<T>> {
+  const listed = (await operate('workflow-cards', '', { ...scope, idsOnly: true })) as
+    | CardIds
+    | CardList<T>
+  // Older installed scripts return the combined card facts.
+  if (!('ids' in listed)) return listed
+  const { ids, ...selection } = listed
+  const cards = await readCardGroups<T>(operate, 'workflow-cards', ids, { listedIds: true })
+  return { ...selection, cards }
+}
 
 export interface SelectInput {
   workflow: string
@@ -121,17 +156,15 @@ function pick(project: Project, input: SelectInput, rows: Row[]) {
 /** Session twin of `pair-cli run <workflow> --root`: same filter, order and blocked-by graph. */
 export async function selectCards(project: Project, input: SelectInput) {
   const scripts = workflowScripts(project)
-  const operate = (action: string, data: unknown) =>
-    runWorkflowOperation(runHostProcess, () => scripts, project.main, { action, card: '', data })
-  const { cards: rows } = (await operate('workflow-cards', { root: input.root })) as {
-    cards: Row[]
-  }
+  const operate: Operation = (action, card, data) =>
+    runWorkflowOperation(runHostProcess, () => scripts, project.main, { action, card, data })
+  const { cards: rows } = await readSelectionCards<Row>(operate, { root: input.root })
   const { name, excluded, cards } = pick(project, input, rows)
-  const deps = cards.length
-    ? ((await operate('workflow-dependencies', {
-        cards: cards.map(card => card.id).join(','),
-      })) as { id: string; prerequisites: string[]; error?: string }[])
-    : []
+  const deps = await readCardGroups<{ id: string; prerequisites: string[]; error?: string }>(
+    operate,
+    'workflow-dependencies',
+    cards.map(card => card.id),
+  )
   const facts = new Map(deps.map(row => [row.id, row]))
   const withDeps = cards.map(card => ({
     ...card,

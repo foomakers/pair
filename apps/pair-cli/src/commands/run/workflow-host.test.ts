@@ -53,9 +53,10 @@ it('#940 AC1 reads a root whose card facts take more than 180 seconds', async ()
   const ids = Array.from({ length: 35 }, (_, index) => String(index + 2))
   let elapsed = 0
   hostProcess.mockImplementation(async (_bin, [, action, , raw], _cwd, options) => {
-    if (action === 'workflow-card-ids') return success(JSON.stringify({ ids }))
     expect(action).toBe('workflow-cards')
-    const group = (JSON.parse(raw ?? '{}').cards as string | undefined)?.split(',') ?? ids
+    const data = JSON.parse(raw ?? '{}') as { idsOnly?: boolean; cards?: string }
+    if (data.idsOnly) return success(JSON.stringify({ ids }))
+    const group = data.cards?.split(',') ?? ids
     const duration = group.length * 9_000
     const timeout = options?.timeout ?? 180_000
     elapsed += Math.min(duration, timeout)
@@ -78,6 +79,50 @@ it('#940 AC1 reads a root whose card facts take more than 180 seconds', async ()
   expect(output.cards.map(card => card.id)).toEqual(ids)
   expect(elapsed).toBe(315_000)
 })
+
+it.each(['workflow-cards', 'workflow-dependencies'])(
+  '#940 AC2 keeps a hung %s group capped at 180 seconds',
+  async hungAction => {
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+    const ids = Array.from({ length: 21 }, (_, index) => String(22 - index))
+    const reads: { ids: string[]; timeout?: number | undefined }[] = []
+    const facts = (action: string | undefined, group: string[]) =>
+      action === 'workflow-cards'
+        ? { cards: group.map(id => ({ id, title: `Card ${id}`, body: '' })) }
+        : group.map(id => ({ id, prerequisites: [] }))
+    hostProcess.mockImplementation(async (_bin, [, action, , raw], _cwd, options) => {
+      const data = JSON.parse(raw ?? '{}') as { idsOnly?: boolean; cards?: string }
+      if (action === 'workflow-cards' && data.idsOnly) return success(JSON.stringify({ ids }))
+      const group = data.cards?.split(',') ?? ids
+      if (action === hungAction) {
+        reads.push({ ids: group, timeout: options?.timeout })
+        if (group.includes('12'))
+          return {
+            ...success(),
+            status: null,
+            timedOut: true,
+            error: new Error(`host command timed out after ${options?.timeout}ms`),
+          }
+      }
+      return success(JSON.stringify(facts(action, group)))
+    })
+
+    const read = async () => {
+      const output = await readWorkflowCards(
+        { fs, project: { asset_registries: {} }, cwd: project, main: project },
+        { root: '1' },
+      )
+      expect(output.cards.map(card => card.id)).toEqual(ids)
+      return output.readDependencies?.(ids)
+    }
+
+    await expect(read()).rejects.toThrow('host command timed out after 180000ms')
+    expect(reads).toEqual([
+      { ids: ids.slice(0, 10), timeout: 180_000 },
+      { ids: ids.slice(10, 20), timeout: 180_000 },
+    ])
+  },
+)
 
 it('reports a missing escalation comment to the console while the run stays parked (#728 AC-8)', async () => {
   write(

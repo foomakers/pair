@@ -45,18 +45,20 @@ function workflowCardId(host, ref) {
   return String(found.id)
 }
 
-export function workflowCards(host, { root, cards, filter, assignee } = {}) {
-  const requested = cards?.split(',').map(id => ({ id: workflowCardId(host, id) }))
+export function workflowCards(host, { root, cards, filter, assignee, idsOnly, listedIds } = {}) {
+  // cardView checks listed IDs so an out-of-scope candidate keeps its own error row.
+  const requested = cards?.split(',').map(id => ({ id: listedIds === true ? id : workflowCardId(host, id) }))
   const candidates = requested ?? (root === undefined
     ? host.pm.listCards({ labels: filter && filter !== '*' ? filter.split(',').map(label => label.trim()) : undefined })
     : host.pm.childCards({ id: workflowCardId(host, root) }))
   const selected = [...new Set(candidates.map(card => String(card.id)))]
-  const facts = selected.flatMap(id => {
-    const view = cardView({ story: id, host, selection: true })
-    if (view.error) return [{ id, error: view.error }]
-    return [view]
-  })
-  return { cards: facts, ...(assignee === '@me' ? { assignee: host.pm.resolveUser() } : {}) }
+  const result = idsOnly === true ? { ids: selected } : {
+    cards: selected.map(id => {
+      const view = cardView({ story: id, host, selection: true })
+      return view.error ? { id, error: view.error } : view
+    }),
+  }
+  return { ...result, ...(assignee === '@me' ? { assignee: host.pm.resolveUser() } : {}) }
 }
 
 export function workflowDependencies(host, cards) {

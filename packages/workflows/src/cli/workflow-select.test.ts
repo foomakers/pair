@@ -5,9 +5,12 @@ import { start } from '../engine'
 import { sessionRun } from './session'
 import { selectCards } from './workflow-select'
 
+type Request = { action: string; data?: { root?: string; idsOnly?: boolean; cards?: string } }
+
 const board = vi.hoisted(() => ({
   cards: [] as Record<string, unknown>[],
   deps: {} as Record<string, string[]>,
+  read: vi.fn<(request: Request) => unknown>(),
 }))
 const mk = (id: string, status: string, extra = {}) => ({
   id,
@@ -24,10 +27,8 @@ vi.mock('../worktree/session', () => ({
   sessionCardStatus: (_a: string, _m: string, view: { status: string }) => view.status,
 }))
 vi.mock('./workflow-facts', () => ({
-  runWorkflowOperation: (_p: unknown, _s: unknown, _c: string, { action }: { action: string }) =>
-    action === 'workflow-cards'
-      ? { cards: board.cards }
-      : board.cards.map(c => ({ id: c.id, prerequisites: board.deps[c.id as string] ?? [] })),
+  runWorkflowOperation: (_p: unknown, _s: unknown, _c: string, request: Request) =>
+    board.read(request),
 }))
 vi.mock('./session-project', () => ({
   workflowScripts: () => '',
@@ -45,6 +46,13 @@ const source = {
 let main = ''
 beforeEach(() => {
   main = mkdtempSync(join(process.cwd(), 'select-test-'))
+  board.read
+    .mockReset()
+    .mockImplementation(({ action }) =>
+      action === 'workflow-cards'
+        ? { cards: board.cards }
+        : board.cards.map(c => ({ id: c.id, prerequisites: board.deps[c.id as string] ?? [] })),
+    )
 })
 afterEach(() => rmSync(main, { recursive: true, force: true }))
 const input = { workflow: 'delivery', root: '1', engine: 'claude' }
@@ -87,4 +95,41 @@ it('#849 reports none selected', async () => {
   board.cards = []
   const out = await selectCards({ main, cwd: main, scriptDir: main }, input)
   expect(out).toMatchObject({ cards: [], message: 'none selected' })
+})
+
+it.each([0, 1, 35, 100])('#940 AC1/AC2 selects %i cards with bounded reads', async count => {
+  const sorted = Array.from({ length: count }, (_, index) => String(index + 2))
+  const listed = [...sorted].reverse()
+  const unreadable = count === 35 ? '27' : undefined
+  const selected = sorted.filter(id => id !== unreadable)
+  const outside = count > 0 ? ['999'] : []
+  board.read.mockImplementation(({ action, data }) => {
+    if (action === 'workflow-cards' && data?.idsOnly) return { ids: listed }
+    const ids = data?.cards?.split(',') ?? listed
+    return action === 'workflow-cards'
+      ? {
+          cards: ids.map(id =>
+            id === unreadable ? { id, error: 'card-unreadable: offline' } : mk(id, 'Ready'),
+          ),
+        }
+      : ids.map(id => ({ id, prerequisites: id === sorted.at(-1) ? outside : [] }))
+  })
+
+  const out = await selectCards({ main, cwd: main, scriptDir: main }, input)
+  expect(out.cards.map(card => card.id)).toEqual(selected)
+  expect(out.cards.at(-1)?.outside ?? []).toEqual(outside)
+  expect(out.excluded).toEqual(
+    unreadable ? [{ id: unreadable, reason: 'card-unreadable: offline' }] : [],
+  )
+
+  const [listing, ...reads] = board.read.mock.calls.map(([request]) => request)
+  expect(listing).toMatchObject({ action: 'workflow-cards', data: { root: '1', idsOnly: true } })
+  const groups = (ids: string[]) =>
+    ids
+      .filter((_, index) => index % 10 === 0)
+      .map((_, index) => ids.slice(index * 10, index * 10 + 10).join(','))
+  expect(reads.map(({ action, data }) => [action, data?.cards])).toEqual([
+    ...groups(listed).map(cards => ['workflow-cards', cards]),
+    ...groups(selected).map(cards => ['workflow-dependencies', cards]),
+  ])
 })
