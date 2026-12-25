@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { fileSystemService } from '@pair/content-ops'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -10,15 +10,15 @@ const { workflowCards } = await import(`${scripts}/card-facts.mjs`)
 const dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs.splice(0)) fileSystemService.rmSync(dir, { recursive: true, force: true })
 })
 
 function githubBacklog() {
-  const dir = mkdtempSync(join(tmpdir(), 'pair-factory-card-facts-'))
+  const dir = fileSystemService.mkdtempSync(join(tmpdir(), 'pair-factory-card-facts-'))
   dirs.push(dir)
   const ghBin = join(dir, 'gh')
   const callLog = join(dir, 'calls')
-  writeFileSync(
+  fileSystemService.writeFileSync(
     ghBin,
     `#!/usr/bin/env node
 const { appendFileSync } = require('node:fs')
@@ -78,12 +78,12 @@ if (args[0] === 'repo' && args[1] === 'view') {
 }
 `,
   )
-  chmodSync(ghBin, 0o755)
+  fileSystemService.chmodSync(ghBin, 0o755)
   const host = bindHosts({
     binding: { pmTool: 'github', codeHost: 'github' },
     transport: { ghBin, storyLabel: 'user story', wayOfWorking: '- `pm-project`: `Delivery`' },
   })
-  return { host, calls: () => readFileSync(callLog, 'utf8') }
+  return { host, calls: () => fileSystemService.readFileSync(callLog) }
 }
 
 describe('Factory card facts (#920 AC4)', () => {
