@@ -1885,6 +1885,27 @@ describe('engine environment declaration (#919)', () => {
     expect(environmentLines()).toEqual([])
   })
 
+  it('gives the recovery hint for the failed step only, not for one that recovered on retry', async () => {
+    declare()
+    vi.stubEnv('NPM_TOKEN', 'stub')
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK.replace('kind: implement', 'kind: implement\n    retries: 1'),
+    )
+    let implementations = 0
+
+    await run(['quick'], {
+      ...OK,
+      'pair-process-implement': () => (++implementations === 1 ? undefined : IMPLEMENTED),
+      'pair-process-review': () => undefined,
+    })
+
+    expect(states()).toMatchObject({ implement: 'ok', review: 'failed' })
+    expect(lines.filter(line => line.includes('ran without'))).toEqual([
+      expect.stringContaining('Step review '),
+    ])
+  })
+
   it('refuses an invalid declaration before any launch, without printing a value', async () => {
     write(
       '.pair/adoption/tech/engine-environment.json',
