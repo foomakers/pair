@@ -19,7 +19,6 @@ import {
   record,
   recordContextFallback,
   requireState,
-  start,
   stepSettled,
   writeAtomic,
   type RunDirectory,
@@ -54,6 +53,7 @@ import {
   sessionWorktree,
 } from '../worktree/session'
 import { acquireCardLock } from './card-lock'
+import { startHostedRun } from './host-steps'
 import { withSessionLease, type SessionApproval, type SessionLease } from './run-lock'
 import { sessionHost, sessionHostOperation } from './session-host'
 import { approvalQuestion, type ApprovalTarget } from './workflow-approval'
@@ -249,7 +249,7 @@ async function startFresh(
     engine: input.engine,
     checkSkills: definition.checkSkills,
   })
-  const started = await start(run, definition.source, {
+  const started = await startHostedRun(run, definition.source, {
     card,
     ...(input.restart && { restart: true }),
     ...(selected !== undefined && {
@@ -288,7 +288,7 @@ async function resumeSaved(
   const source = { file, text: readText(file) }
   const configuration = effectiveConfiguration(run)
   if (completedRun(run, { card, workflow }))
-    return { ...(await start(run, source, { card })), card, worktree: undefined }
+    return { ...(await startHostedRun(run, source, { card })), card, worktree: undefined }
   const scripts = workflowScripts(project)
   const view = sessionCard(scripts, project.main, card)
   const saved = frozenWorkflow(run)
@@ -300,7 +300,7 @@ async function resumeSaved(
   const replay = await refreshReplayInputs({ workflow: saved, state }, operation)
   const worktree = await prepareSessionWorktree(project, scripts, card, view)
   if (replay) await prepareReplayHead(worktree, replay.inputs.head, runHostProcess)
-  const resumed = await start(run, source, {
+  const resumed = await startHostedRun(run, source, {
     card,
     ...(replay && { replay }),
     checkResume(reopened) {

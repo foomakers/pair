@@ -61,7 +61,6 @@ import {
   resumeEngineWarnings,
   runSteps,
   settingsFor,
-  start,
   stepSettled,
   stoppedApproval,
   unfinishedRun,
@@ -98,11 +97,16 @@ import {
   type WorkflowsConfig,
 } from '@pair/workflows'
 import {
+  DEFAULT_HOST_COMMAND_TIMEOUT_MS,
   approvalPlatform,
   cardEligibility,
+  configuredHostTimeout,
+  gateCommandTimeout,
+  gateTimeoutFallback,
   hostSteps,
   refreshReplayInputs,
   riskTagFamily,
+  startHostedRun,
   worktreeMismatch,
 } from '@pair/workflows/cli'
 import { sessionWorktree } from '@pair/workflows/worktree'
@@ -1315,7 +1319,7 @@ async function supervisorAttempt(
   const { event, state } = context
   const files = supervisorFiles()
   const dir = '/supervisor'
-  await start({ files, dir }, input.source, { card: event.run.card })
+  await startHostedRun({ files, dir }, input.source, { card: event.run.card })
   const stop = new Error('supervisor directive applied')
   try {
     await runSteps(
@@ -1487,7 +1491,7 @@ async function watchSession(context: WatchContext) {
     const input = supervisorLaunchInput(run, opened, endpoint, true)
     const files = supervisorFiles()
     const dir = '/supervisor'
-    await start({ files, dir }, input.source, { card: opened.request.card })
+    await startHostedRun({ files, dir }, input.source, { card: opened.request.card })
     await runSteps(
       {
         files,
@@ -2569,7 +2573,7 @@ async function startOnConsole(
   checkResume: NonNullable<StartOptions['checkResume']>,
 ) {
   const { resolved, runDir } = opened
-  const started = await start(workflowRunFiles(fs, runDir, resolved), resolved.source, {
+  const started = await startHostedRun(workflowRunFiles(fs, runDir, resolved), resolved.source, {
     ...startOptions(opened, replay),
     checkResume,
   })
@@ -2907,6 +2911,12 @@ function printReviewProviders(providers: ReviewProviders | undefined): void {
   }
 }
 
+function printGateTimeout(step: Step, fallback: ReturnType<typeof gateTimeoutFallback>): void {
+  if (step.kind !== 'gate' && !step.gates?.length) return
+  const { ms, source } = gateCommandTimeout(step, fallback)
+  console.log(`    Gate command timeout: ${ms} ms (from ${source})`)
+}
+
 async function printSimulation(
   resolved: Resolved,
   path: string,
@@ -2944,6 +2954,11 @@ async function printWorkflowPreview(
     const { configuration, source } = resolved.configuration
     console.log(`  Configuration: ${configuration.name} — ${source}`)
   }
+  const hostTimeout = configuredHostTimeout(resolved.configuration?.configuration)
+  console.log(
+    `  Host command timeout: ${hostTimeout ?? DEFAULT_HOST_COMMAND_TIMEOUT_MS} ms (from ${hostTimeout === undefined ? 'default' : 'host-command-timeout-seconds'})`,
+  )
+  const gateFallback = gateTimeoutFallback()
   addressedSteps(resolved.workflow).forEach(step => {
     const host = step.kind === 'loop' || kindOf(step.kind).host === true
     const skill = host
@@ -2958,6 +2973,7 @@ async function printWorkflowPreview(
     console.log(
       `  ${step.id}: ${step.kind}${skill ? ` skill=${skill}` : ''}${dryRunExecution(resolved, step)}${assignment}${dryRunExhaustion(step)}${step.when ? ` when=${JSON.stringify(step.when)}` : ''}${approvalQuestion(step)}`,
     )
+    printGateTimeout(step, gateFallback)
     printReviewProviders(resolved.reviewProviders?.get(step.id))
   })
   console.log('  Edges:')
@@ -3189,7 +3205,7 @@ async function grantToWatchingBatch(
   if (lock.kind !== 'acquired')
     throw new Error('run-locked: retry the round grant once the checkpoint is parked')
   try {
-    await start(
+    await startHostedRun(
       workflowRunFiles(fs, runDir, resolved),
       resolved.source,
       startOptions({ resolved, request, runDir, title: '' }),

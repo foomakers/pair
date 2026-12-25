@@ -94,6 +94,148 @@ describe('host command timeout (#923 AC2, AC3, AC6)', () => {
   })
 })
 
+describe('command timeout preview and resume (#923 AC5, AC7)', () => {
+  const workflowFile = '.pair/adoption/tech/workflows/quick.yaml'
+  const configurationFile = '.pair/adoption/tech/configurations/quick.yaml'
+  const configuration = 'version: 1\nname: quick\ndefaults: { engine: claude }\n'
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each([
+    {
+      source: 'declarations',
+      env: '70000',
+      gateSetting: ', command-timeout-minutes: 2',
+      hostSetting: 'host-command-timeout-seconds: 90\n',
+      gateValue: /\b(?:120000\s*ms|120\s*s(?:ec(?:onds?)?)?\b|2\s*m(?:in(?:utes?)?)?\b)/i,
+      gateSource: /command-timeout-minutes/,
+      hostValue: /\b(?:90000\s*ms|90\s*s(?:ec(?:onds?)?)?\b)/i,
+      hostSource: /host-command-timeout-seconds/,
+    },
+    {
+      source: 'environment and host default',
+      env: '70000',
+      gateSetting: '',
+      hostSetting: '',
+      gateValue: /\b(?:70000\s*ms|70\s*s(?:ec(?:onds?)?)?\b)/i,
+      gateSource: /PAIR_GATE_TIMEOUT_MS/,
+      hostValue: /\b(?:30000\s*ms|30\s*s(?:ec(?:onds?)?)?\b)/i,
+      hostSource: /default/i,
+    },
+    {
+      source: 'built-in defaults',
+      env: undefined,
+      gateSetting: '',
+      hostSetting: '',
+      gateValue: /\b(?:600000\s*ms|600\s*s(?:ec(?:onds?)?)?\b|10\s*m(?:in(?:utes?)?)?\b)/i,
+      gateSource: /default/i,
+      hostValue: /\b(?:30000\s*ms|30\s*s(?:ec(?:onds?)?)?\b)/i,
+      hostSource: /default/i,
+    },
+  ])('shows the timeout values and sources for $source in a dry run', async test => {
+    vi.stubEnv('PAIR_GATE_TIMEOUT_MS', test.env)
+    write(
+      workflowFile,
+      `version: 1\nname: quick\nsteps:\n  quality: { kind: gate, with: { gates: [quality-gate]${test.gateSetting} } }\n`,
+    )
+    if (test.hostSetting) write(configurationFile, configuration + test.hostSetting)
+
+    expect(
+      await run(['quick'], OK, { dryRun: true, ...(test.hostSetting && { config: 'quick' }) }),
+      lines.join('\n'),
+    ).toBe(0)
+    const preview = lines.join('\n')
+    expect
+      .soft(lines.find(line => test.gateValue.test(line)) ?? '', preview)
+      .toMatch(test.gateSource)
+    expect
+      .soft(lines.find(line => test.hostValue.test(line)) ?? '', preview)
+      .toMatch(test.hostSource)
+    expect(fs.existsSync(runDir())).toBe(false)
+  })
+
+  it.each([
+    ['environment', '70000', 70_000],
+    ['default', undefined, 600_000],
+  ])('keeps the original gate fallback from the %s after resume', async (_source, env, timeout) => {
+    vi.stubEnv('PAIR_GATE_TIMEOUT_MS', env)
+    write(
+      workflowFile,
+      `version: 1
+name: quick
+steps:
+  prepare: { kind: implement }
+  quality: { kind: gate, with: { gates: [quality-gate] } }
+`,
+    )
+    const stop = () => fenced({ status: 'failed', summary: 'retry before running the gate' })
+    expect(await run(['quick'], { ...OK, 'pair-process-implement': stop }), lines.join('\n')).toBe(
+      1,
+    )
+    expect(states()).toEqual({ prepare: 'failed', quality: 'pending' })
+
+    vi.stubEnv('PAIR_GATE_TIMEOUT_MS', '91000')
+    vi.resetModules()
+    const { handleRunCommand: resumeRun } = await import('./handler.js')
+
+    expect(
+      await resumeRun(parseRunCommand({ card: '627', cwd: project }, ['quick']), fs, deps(OK)),
+      lines.join('\n'),
+    ).toBe(0)
+    const gate = hostProcess.mock.calls.find(([bin, args]) => bin === 'sh' && args[1] === 'true')
+    expect(gate?.[3]).toMatchObject({ timeout })
+  })
+
+  it('keeps the authored gate limit on both command paths and the configured host limit after resume', async () => {
+    vi.stubEnv('PAIR_GATE_TIMEOUT_MS', '70000')
+    const workflow = `version: 1
+name: quick
+steps:
+  prepare: { kind: implement }
+  inline:
+    kind: gate
+    with: { gates: ['command:echo quality'], command-timeout-minutes: 2 }
+  registered:
+    kind: gate
+    gates: [quality-gate]
+    with: { command-timeout-minutes: 2 }
+  approval: { kind: approval }
+`
+    write(workflowFile, workflow)
+    write(configurationFile, `${configuration}host-command-timeout-seconds: 90\n`)
+    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+    hostProcess.mockImplementation(async (_bin, args) =>
+      args[1] === 'approval-target' ? success(JSON.stringify({ pr: 12, head: HEAD })) : success(),
+    )
+    const stop = () => fenced({ status: 'failed', summary: 'retry before running the gate' })
+    expect(
+      await run(['quick'], { ...OK, 'pair-process-implement': stop }, { config: 'quick' }),
+      lines.join('\n'),
+    ).toBe(1)
+    expect(states()).toEqual({
+      prepare: 'failed',
+      inline: 'pending',
+      registered: 'pending',
+      approval: 'pending',
+    })
+
+    write(
+      workflowFile,
+      workflow.replaceAll('command-timeout-minutes: 2', 'command-timeout-minutes: 3'),
+    )
+    write(configurationFile, `${configuration}host-command-timeout-seconds: 110\n`)
+    vi.stubEnv('PAIR_GATE_TIMEOUT_MS', '91000')
+
+    expect(await run(['quick'], OK, { config: 'quick' }), lines.join('\n')).toBe(0)
+    const timeoutOf = (command: string) =>
+      hostProcess.mock.calls.find(([, args]) => args[1] === command)?.[3]?.timeout
+    expect.soft(timeoutOf('echo quality')).toBe(120_000)
+    expect.soft(timeoutOf('true')).toBe(120_000)
+    expect(timeoutOf('approval-target')).toBe(90_000)
+  })
+})
+
 it('reports a missing escalation comment to the console while the run stays parked (#728 AC-8)', async () => {
   write(
     '.pair/adoption/tech/workflows/quick.yaml',
