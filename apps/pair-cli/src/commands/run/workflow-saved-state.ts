@@ -15,6 +15,7 @@ import {
   type Workflow,
 } from '@pair/workflows'
 import { isPlainObject } from '@pair/workflows/cli'
+import { parseEligibility } from './run-events'
 import type { ConsoleSink, OutputMode } from './run-renderer'
 
 export function checkpointVersion(fs: FileSystemService, runDir: string): string {
@@ -163,6 +164,23 @@ function savedProgress(
   }
 }
 
+/** The latest saved eligibility of the step a stage names. */
+function savedEligibility(
+  fs: FileSystemService,
+  dir: string,
+  { card, stage }: { card: string; stage: string | undefined },
+) {
+  try {
+    const state = requireState({ files: fs, dir })
+    if (state.card !== card) return undefined
+    const records = state.eligibility?.boundaries ?? []
+    return parseEligibility([...records].reverse().find(record => record.step === stage))
+  } catch {
+    // Like progress: optional when a saved run cannot be read.
+    return undefined
+  }
+}
+
 export function withRunProgress(
   sink: ConsoleSink,
   mode: OutputMode | undefined,
@@ -183,7 +201,18 @@ export function withRunProgress(
       const run = locate(card)
       const snapshot =
         run === undefined ? undefined : savedProgress(fs, run.dir, card, run.workflow)
-      sink.event(snapshot === undefined ? event : { ...event, progress: snapshot }, iteration)
+      const eligibility =
+        run === undefined || event.event !== 'stage'
+          ? undefined
+          : savedEligibility(fs, run.dir, { card, stage: event.stage })
+      sink.event(
+        {
+          ...event,
+          ...(snapshot !== undefined && { progress: snapshot }),
+          ...(eligibility !== undefined && { eligibility }),
+        },
+        iteration,
+      )
     },
   }
 }

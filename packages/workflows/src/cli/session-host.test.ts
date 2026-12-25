@@ -40,3 +40,12 @@ it('#713 F13 supplies the adopted family to card facts', async () => {
   expect(host.riskTagFamily?.()).toBe('exposure')
   fixture.adoption = undefined
 })
+
+it('#917 AC1: gives the eligibility check the session worktree', () => {
+  const host = sessionHost(
+    { main: '/repo', cwd: '/repo', scriptDir: '/repo' },
+    { dir: '/run', files: createMemoryFiles() },
+    { worktree: '/worktrees/917', steps: [] },
+  )
+  expect(host.eligibility?.worktree).toBe('/worktrees/917')
+})
