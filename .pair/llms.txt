@@ -268,6 +268,7 @@
 - [Decision: Risk classification is the classify-risk library workflow](.pair/adoption/decision-log/2026-12-16-workflow-classify-risk-library.md)
 - [Release notes version lookup](.pair/adoption/decision-log/2026-12-19-release-notes-version-lookup.md)
 - [Decision: record card eligibility between steps, stop nothing](.pair/adoption/decision-log/2026-12-24-eligibility-between-steps.md)
+- [Decision: Engine processes receive a deny-listed environment, opt-in](.pair/adoption/decision-log/2026-12-24-engine-environment-deny-list.md)
 
 ## How-To Guides
 

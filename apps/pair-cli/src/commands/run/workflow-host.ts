@@ -126,6 +126,13 @@ import {
 } from './resolve-engine'
 import { ghBoard } from './card-board'
 import {
+  environmentSummary,
+  loadEngineEnvironment,
+  recoveryHint,
+  removedVariables,
+  type EngineEnvironmentRule,
+} from './engine-environment'
+import {
   MACROSTATES,
   readStateMapping,
   readyBoardState,
@@ -275,6 +282,8 @@ interface Resolved {
   /** The project kind files the workflow cites, frozen with the run. */
   readonly kinds: Record<string, Located>
   readonly reviewProviders?: ReadonlyMap<string, ReviewProviders>
+  /** Set when the project opts into filtering the engine environment. */
+  readonly engineEnvironment?: EngineEnvironmentRule
 }
 
 function reportConfigurationErrors(errors: readonly string[]): void {
@@ -445,6 +454,24 @@ function reportResolvedWorkflow(config: RunCommandConfig, file: string, checked:
   reportValidation(checked)
 }
 
+/** Tier and engine environment declarations; `undefined`: refused and printed. */
+function checkDeclarations(
+  input: Parameters<typeof workflowTierErrors>[0],
+): Pick<Resolved, 'engineEnvironment'> | undefined {
+  const errors = workflowTierErrors(input)
+  if (errors.length > 0) {
+    reportConfigurationErrors(errors)
+    return undefined
+  }
+  try {
+    const engineEnvironment = loadEngineEnvironment(input.fs, input.main)
+    return engineEnvironment ? { engineEnvironment } : {}
+  } catch (error) {
+    reportConfigurationErrors([(error as Error).message])
+    return undefined
+  }
+}
+
 export function resolveWorkflowDefinition(
   config: RunCommandConfig,
   request: RunWorkflowRequest,
@@ -477,12 +504,10 @@ export function resolveWorkflowDefinition(
   reportResolvedWorkflow(config, source.file, checked)
   if (checked.workflow === undefined) return undefined
   const workflow = checked.workflow
-  const errors = workflowTierErrors({ fs, cwd, main, project })
-  if (errors.length > 0) {
-    reportConfigurationErrors(errors)
-    return undefined
-  }
+  const declared = checkDeclarations({ fs, cwd, main, project })
+  if (declared === undefined) return undefined
   return {
+    ...declared,
     defaultSkill: workflowDefaultSkill(fs, project, cwd),
     checkSkills: checked.checkSkills ?? (context => checkWorkflowSkills(workflow, context)),
     workflow,
@@ -749,10 +774,16 @@ const alignmentFacts = (run: Launch, step: StepLaunch) =>
     step,
   )
 
+/** #919: every agent process starts here, so none can skip the project's environment rule. */
+function runAgent(run: Launch, input: SpawnIterationInput): Promise<IterationResult> {
+  const { engineEnvironment: environment } = run.resolved
+  const runIteration = run.services.deps.workflow?.runIteration ?? spawnIteration
+  return runIteration({ ...input, ...(environment && { environment }) })
+}
+
 function rawLauncher(run: Launch) {
-  const { config, resolved, services } = run
+  const { config, resolved } = run
   const policyOf = policiesOf(run)
-  const runIteration = services.deps.workflow?.runIteration ?? spawnIteration
   return async (
     step: StepLaunch,
     message: string,
@@ -769,7 +800,7 @@ function rawLauncher(run: Launch) {
       resumeSessionId,
     )
     const started = performance.now()
-    const result = await runIteration({
+    const result = await runAgent(run, {
       engine,
       promptText: message,
       resumeSessionId,
@@ -1289,7 +1320,7 @@ async function supervisorAttempt(
           const started = performance.now()
           const result = await withSupervisorTelemetry(
             () =>
-              (run.services.deps.workflow?.runIteration ?? spawnIteration)({
+              runAgent(run, {
                 ...input.base,
                 timeoutSeconds: supervisorTimeout(step, input.base.timeoutSeconds),
                 diagnoseProcess: true,
@@ -1414,7 +1445,7 @@ async function launchWatching(
   })
   const result = await withSupervisorTelemetry(
     () =>
-      (run.services.deps.workflow?.runIteration ?? spawnIteration)({
+      runAgent(run, {
         ...input.base,
         diagnoseProcess: true,
         promptText: `Run ${step.uses}. ${message}\n${WATCH_PROMPT}\n${context}`,
@@ -1659,6 +1690,33 @@ function reportProcessFaults(faults: readonly StepFaults[] = []): void {
       )
       for (const line of stderrTail) console.log(`  stderr: ${line}`)
     }
+  }
+}
+
+/** The faults of the steps that did not recover on a later attempt. */
+function unrecoveredFaults(
+  { request, runDir }: Opened,
+  { faults = [] }: RunOutcome,
+  fs: Services['fs'],
+): readonly StepFaults[] {
+  const saved = savedRunState({ card: request.card, restart: false }, runDir, fs)
+  return faults.filter(({ step }) => saved?.steps[step]?.state !== 'ok')
+}
+
+/** #919: printed only, never stored — a failed engine may have missed a removed variable. */
+function reportRemovedVariables(opened: Opened, outcome: RunOutcome, fs: Services['fs']): void {
+  const rule = opened.resolved.engineEnvironment
+  if (rule === undefined || outcome.run === 'done') return
+  for (const { step, attempts } of unrecoveredFaults(opened, outcome, fs)) {
+    const named = attempts.at(-1)?.origin?.engine
+    const engine = named && isEngineId(named) ? named : engineIdOf(opened, step)
+    const hint = recoveryHint(
+      step,
+      engine,
+      removedVariables(Object.keys(process.env), rule, ENGINES[engine].requiredEnv),
+      attempts.flatMap(({ detail, stderrTail }) => [detail, ...stderrTail]),
+    )
+    if (hint !== undefined) console.log(hint)
   }
 }
 
@@ -2210,6 +2268,7 @@ function reportRunOutcome(
   verbose?: boolean,
 ): void {
   if (verbose) reportProcessFaults(outcome.faults)
+  reportRemovedVariables(opened, outcome, fs)
   if (opened.report === undefined) return
   const retryWhen =
     verifyCreditRecovery(outcome) ??
@@ -2619,7 +2678,7 @@ function startConsoleRun(
 ): Promise<number> {
   const watcher = watcherOf(config, opened, services)
   const { worktree, runDir, effective } = opened
-  const launch = launcher({
+  const run: Launch = {
     config,
     resolved,
     services,
@@ -2627,8 +2686,22 @@ function startConsoleRun(
     runDir,
     effective,
     ...(watcher && { stall: step => watcher.stallWatch(step) }),
-  })
+  }
+  printEngineEnvironment(run, opened)
+  const launch = launcher(run)
   return runOnConsole(config, { ...opened, ...(watcher && { watcher }) }, launch, services)
+}
+
+/** #919: said once, before the first launch — names only. */
+function printEngineEnvironment(run: Launch, opened: Opened): void {
+  const { engineEnvironment: rule, workflow } = run.resolved
+  if (rule === undefined || !usesCliEngine(workflow)) return
+  const engines = addressedSteps(workflow)
+    .filter(step => step.kind !== 'loop' && !interactiveOf(step) && !kindOf(step.kind).host)
+    .map(step => engineOf(run.resolved, stepSettings(run.resolved, run.effective, step).engine))
+  if (workflow.supervisor) engines.push(supervisorEngine(run, opened))
+  const unique = [...new Map(engines.map(engine => [engine.id, engine])).values()]
+  console.log(environmentSummary(Object.keys(process.env), rule, unique))
 }
 
 function logWorktree(config: RunCommandConfig, worktree: string) {

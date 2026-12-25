@@ -1638,6 +1638,130 @@ steps:
   )
 })
 
+describe('#919 engine environment', () => {
+  const declare = () =>
+    write(
+      '.pair/adoption/tech/engine-environment.json',
+      '{"enabled":true,"allow":["NPM_TOKEN"],"deny":["DATABASE_URL"]}',
+    )
+
+  it.each(['on-demand', 'watch'])(
+    'AC1: hands the declared rule to step agents and to the %s supervisor',
+    async mode => {
+      declare()
+      write(
+        '.pair/adoption/tech/workflows/quick.yaml',
+        `version: 1\nname: quick\nsupervisor: { uses: supervisor, mode: ${mode}, on: [blocked] }\nsteps:\n  implement: { kind: implement, escalate: { blocked: stop } }\n`,
+      )
+      write(
+        '.pair/adoption/tech/workflows/supervisor.yaml',
+        'version: 1\nname: supervisor\nsteps:\n  assist: { kind: generic, skill: my-skill }\n',
+      )
+      const calls: SpawnIterationInput[] = []
+      await run(
+        ['quick'],
+        {},
+        {},
+        {
+          runIteration: async input => {
+            calls.push(input)
+            input.onEvent?.({
+              type: 'result',
+              subtype: 'success',
+              result: fenced({ status: 'blocked', summary: 'dirty', reason: 'dirty' }),
+            })
+            return { outcome: 'success', detail: 'terminal event: success' }
+          },
+        },
+      )
+
+      const supervisors = calls.filter(input => input.promptText.includes('my-skill'))
+      expect(supervisors.length).toBeGreaterThan(0)
+      expect(calls.length).toBeGreaterThan(supervisors.length)
+      for (const { environment } of calls)
+        expect(environment).toEqual({ allow: ['NPM_TOKEN'], deny: ['DATABASE_URL'] })
+    },
+  )
+
+  it.each([
+    ['only the variable the engine names', 'NPM_TOKEN is not set', ['NPM_TOKEN']],
+    ['every removed variable otherwise', 'authentication failed', ['NPM_TOKEN', 'SLACK_TOKEN']],
+  ])(
+    'a failed engine reports %s and where to allow it, without storing a value',
+    async (_, message, reported) => {
+      write('.pair/adoption/tech/engine-environment.json', '{"enabled":true}')
+      vi.stubEnv('NPM_TOKEN', 'sentinel-npm')
+      vi.stubEnv('SLACK_TOKEN', 'sentinel-slack')
+      const program = `console.error(${JSON.stringify(message)}, process.env.NPM_TOKEN, process.env.SLACK_TOKEN); process.exitCode = 1`
+
+      try {
+        await run(
+          ['quick'],
+          OK,
+          { telemetry: true },
+          {
+            runIteration: input =>
+              spawnIteration({
+                ...input,
+                cwd: tmpdir(),
+                engine: {
+                  ...input.engine,
+                  command: process.execPath,
+                  headlessArgs: ['-e', program, '--'],
+                },
+              }),
+          },
+        )
+      } finally {
+        vi.unstubAllEnvs()
+      }
+
+      expect(states()['implement']).not.toBe('ok')
+      const hints = lines.filter(line =>
+        line.includes('.pair/adoption/tech/engine-environment.json'),
+      )
+      expect(hints).toHaveLength(1)
+      expect(hints[0]).toContain('"allow"')
+      expect(['NPM_TOKEN', 'SLACK_TOKEN'].filter(name => hints[0]!.includes(name))).toEqual(
+        reported,
+      )
+      const written = [
+        fs.readFileSync(join(runDir(), 'state.json')),
+        fs.readFileSync(join(runDir(), 'stderr.log')),
+        fs.readFileSync(runLedger()),
+        ...lines,
+      ].join('\n')
+      expect(written).toContain(message)
+      expect(written).not.toMatch(/sentinel-(npm|slack)/)
+    },
+  )
+
+  it('AC5: a gate command keeps the whole environment', async () => {
+    declare()
+    vi.stubEnv('DATABASE_URL', 'stub')
+    write(
+      '.pair/adoption/tech/way-of-working.md',
+      REGISTRY.replace('`true`', '`printenv DATABASE_URL`'),
+    )
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      'version: 1\nname: quick\nsteps:\n  check: { kind: gate, gates: [quality-gate] }\n',
+    )
+    const { runHostProcess } =
+      await vi.importActual<typeof import('./host-process')>('./host-process')
+    hostProcess.mockImplementation((bin, args, _cwd, options) =>
+      runHostProcess(bin, args, tmpdir(), options),
+    )
+
+    try {
+      expect(await run(['quick'])).toBe(0)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect(states()['check']).toBe('ok')
+  })
+})
+
 function replayEngine(input: SpawnIterationInput, stream: string) {
   const program = `require('node:fs').writeFileSync(1, ${JSON.stringify(stream)})`
   return spawnIteration({

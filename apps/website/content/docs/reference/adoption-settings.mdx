@@ -81,6 +81,16 @@ If the unconfigured built-in coupling assessor is absent, review reports **not a
 
 Only the winning map entry supplies prompts. Each file must be readable, nonempty UTF-8 Markdown and remain inside the map directory after resolving symlinks. Either prompt can be omitted if the specialist already satisfies that side of the contract. [Map review inputs and results](/docs/guides/customize-for-your-team#map-review-inputs-and-results).
 
+## Engine environment
+
+Hides secrets in your environment from the engines `pair-cli run` starts. Rules and limits: [Environment passed to engines](/docs/workflows/environment).
+
+| Setting | File | Allowed values | Default when absent | Read by | Effect |
+| --- | --- | --- | --- | --- | --- |
+| `enabled` | `.pair/adoption/tech/engine-environment.json` | `true`, `false`; required when the file exists | file absent: protection off | `pair-cli run` | engines stop receiving denied variables; an invalid file stops the run before any engine starts |
+| `deny` | same file | variable names or `*` patterns | none | same | hides more variables |
+| `allow` | same file | variable names or `*` patterns | none | same | lets denied variables through |
+
 ## `pair.config.json`
 
 Outside the registries ([Configuration](/docs/reference/configuration)):

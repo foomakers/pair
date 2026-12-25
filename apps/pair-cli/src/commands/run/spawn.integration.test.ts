@@ -356,6 +356,100 @@ describe('spawnIteration — engine env (US-573 AC7)', () => {
   })
 })
 
+describe('spawnIteration — filtered engine environment (#919)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  const rule = { allow: [], deny: [] }
+  /** The environment a real child process received, as `[name, value]` entries. */
+  async function received(
+    engine: (typeof ENGINES)[keyof typeof ENGINES],
+    environment?: { allow: string[]; deny: string[] },
+  ) {
+    const dir = mkdtempSync(join(tmpdir(), 'pair-run-'))
+    const output = join(dir, 'env.json')
+    const file = join(dir, 'engine.js')
+    writeFileSync(
+      file,
+      `require('fs').writeFileSync(${JSON.stringify(output)}, JSON.stringify(process.env))`,
+    )
+    await spawnIteration({
+      engine: { ...engine, command: process.execPath, headlessArgs: [file] },
+      cwd: dir,
+      promptText: 'go',
+      autonomyArgs: [],
+      diagnoseProcess: true,
+      ...(environment && { environment }),
+    })
+    return JSON.parse(readFileSync(output, 'utf8')) as Record<string, string>
+  }
+
+  it.each([
+    ['claude', ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN']],
+    ['codex', ['CODEX_API_KEY', 'CODEX_ACCESS_TOKEN', 'OPENAI_API_KEY']],
+    [
+      'pi',
+      [
+        'ANTHROPIC_API_KEY',
+        'ANTHROPIC_AUTH_TOKEN',
+        'ANTHROPIC_OAUTH_TOKEN',
+        'COPILOT_GITHUB_TOKEN',
+        'GEMINI_API_KEY',
+        'MOONSHOT_API_KEY',
+        'OPENAI_API_KEY',
+        'OPENROUTER_API_KEY',
+      ],
+    ],
+    ['opencode', ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENCODE_API_KEY', 'GEMINI_API_KEY']],
+  ] as const)(
+    'AC1, AC2: %s keeps its authentication, PATH, HOME and own env, and loses secrets',
+    async (id, authentication) => {
+      for (const name of [...authentication, 'EDITOR', 'NPM_TOKEN', 'AWS_ACCESS_KEY_ID'])
+        vi.stubEnv(name, 'stub')
+
+      const env = await received(ENGINES[id], rule)
+
+      expect(Object.keys(env)).toEqual(
+        expect.arrayContaining([...authentication, 'PATH', 'HOME', 'EDITOR']),
+      )
+      expect(env).toMatchObject(ENGINES[id].env ?? {})
+      expect(env).not.toHaveProperty('NPM_TOKEN')
+      expect(env).not.toHaveProperty('AWS_ACCESS_KEY_ID')
+    },
+  )
+
+  it("AC1: an engine does not receive another engine's authentication", async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'stub')
+    expect(await received(ENGINES.claude, rule)).not.toHaveProperty('OPENAI_API_KEY')
+  })
+
+  it.each([
+    ['inherited', 'CODEX_HOME'],
+    ['isolated', 'PAIR_CODEX_HOME'],
+  ])(
+    'AC2: codex keeps an %s CODEX_HOME, PATH and HOME when the project denies *',
+    async (_, from) => {
+      const home = mkdtempSync(join(tmpdir(), 'pair-codex-'))
+      writeFileSync(join(home, 'auth.json'), '{}')
+      vi.stubEnv(from, home)
+      vi.stubEnv('EDITOR', 'vi')
+
+      const env = await received(ENGINES.codex, { allow: [], deny: ['*'] })
+
+      expect(env).toMatchObject({
+        CODEX_HOME: home,
+        PATH: process.env['PATH'],
+        HOME: process.env['HOME'],
+      })
+      expect(env).not.toHaveProperty('EDITOR')
+    },
+  )
+
+  it('AC8: without a rule the engine receives the whole driver environment', async () => {
+    vi.stubEnv('NPM_TOKEN', 'stub')
+    expect(await received(ENGINES.pi)).toMatchObject(process.env)
+  })
+})
+
 describe('spawnIteration — the run max fix rounds reaches the claude live stages (r2-6, fix-max-wiring)', () => {
   it('r2-6-w5: a stub claude streaming the recorded fixture with maxFixRounds 10 renders fix 1/10', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pair-run-'))
