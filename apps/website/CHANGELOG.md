@@ -1,5 +1,27 @@
 # @pair/website
 
+## 0.6.0
+
+### Minor Changes
+
+- [`cb921ff`](https://github.com/foomakers/pair/commit/cb921ff99857b9bb5db37d9b3ca067991dd01acd) Thanks [@rucka](https://github.com/rucka)! - Add workflow authoring skill and grammar discovery commands.
+
+- [`bd94291`](https://github.com/foomakers/pair/commit/bd9429125d5a61b859d0e29ea53c169d5cfc0674) Thanks [@rucka](https://github.com/rucka)! - Add English, Italian, Spanish, French and German support to the Pair landing page and documentation. Translate the landing page, docs home, quickstart and What’s New for v0.6. Mark English fallback content on pages without a translation.
+
+### Patch Changes
+
+- [`f5e2480`](https://github.com/foomakers/pair/commit/f5e2480bfe1bf2522f9f371e727c5a39efda4442) - `FileSystemService` gains `appendFile` and the sync primitives migrated code needs (+ in-memory double). Ordinary `fs` use in pair-cli, website, dev-tools and knowledge-hub tools now goes through it. New root gate `direct-fs:check`: every direct `fs` dependency needs an exact-path reasoned-exception entry in `docs/engineering/direct-fs-inventory.json`; unlisted, stale, unresolved or `deferred-migration` entries fail.
+
+- [`94c27dd`](https://github.com/foomakers/pair/commit/94c27dd3c1d144d7adeacf9a76cd5365baa054c4) Thanks [@rucka](https://github.com/rucka)! - Docs guide and example workflow for the Matt Pocock skills flow; the docs test keeps the page equal to the example file.
+
+- [`93c2702`](https://github.com/foomakers/pair/commit/93c27022e4542c7ba5c6fbd2ce29c7d598ceb781) Thanks [@rucka](https://github.com/rucka)! - Declare workflow escalation with `continue`, `stop` and optional card comments. Route steps using earlier statuses, inspect fired rules in telemetry, and validate a workflow with `pair-cli workflow validate`. Includes updated workflow templates, references and examples.
+
+- [`d79746c`](https://github.com/foomakers/pair/commit/d79746cdca343711ce098d41bdccef481576be1c) Thanks [@rucka](https://github.com/rucka)! - Move shipped Claude configurations, docs and examples to `claude-opus-5-6` and `claude-sonnet-5-6`.
+
+- Updated dependencies [[`764052d`](https://github.com/foomakers/pair/commit/764052d039910f681afe70566ab57416a8197302), [`f5e2480`](https://github.com/foomakers/pair/commit/f5e2480bfe1bf2522f9f371e727c5a39efda4442), [`172f459`](https://github.com/foomakers/pair/commit/172f4593b763723059560f2e59151069ed885065)]:
+  - @pair/content-ops@0.6.0
+  - @pair/brand@0.6.0
+
 ## 0.5.2
 
 ### Patch Changes

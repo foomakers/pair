@@ -35,7 +35,7 @@ export interface CliOptions {
 
 La comprobación previa de la KB (`bootstrapEnvironment`), que se ejecuta antes de `install` y
 `update`, lee `kb`. El valor `false` omite la descarga previa y `validateCliOptions` rechaza la combinación de
-`false` con una `url`. Ninguno de estos dos comportamientos funcionaba hasta la versión 0.5.2 inclusive. La comprobación previa nunca se ejecutaba, por lo que
+`false` con una `url`. Ninguno de estos dos comportamientos funcionaba hasta la versión 0.6.0 inclusive. La comprobación previa nunca se ejecutaba, por lo que
 `pair-cli install --no-kb` instalaba una KB de todos modos y nunca se detectaba el conflicto. Consulte la
 [nota sobre `--no-kb` en la referencia de la CLI](/docs/reference/cli/commands).
 

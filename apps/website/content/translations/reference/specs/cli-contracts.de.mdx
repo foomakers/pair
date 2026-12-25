@@ -35,7 +35,7 @@ export interface CliOptions {
 
 `kb` wird von der KB-Vorabprüfung (`bootstrapEnvironment`) ausgelesen, die vor `install` und
 `update` ausgeführt wird. Bei `false` wird der Abruf während der Vorabprüfung übersprungen, und `false` in Kombination mit einer `url` wird von
-`validateCliOptions` abgelehnt. Beide Mechanismen waren bis einschließlich 0.5.2 wirkungslos. Die Vorabprüfung war nicht erreichbar, sodass
+`validateCliOptions` abgelehnt. Beide Mechanismen waren bis einschließlich 0.6.0 wirkungslos. Die Vorabprüfung war nicht erreichbar, sodass
 `pair-cli install --no-kb` trotzdem eine KB installierte und der Konflikt nie erkannt wurde. Siehe den
 [Hinweis zu `--no-kb` in der CLI-Referenz](/docs/reference/cli/commands).
 

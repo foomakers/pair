@@ -959,7 +959,7 @@ Options disponibles pour toutes les commandes :
 
 <Callout type="warn">
   **`--no-kb` fonctionne à nouveau et est désormais incompatible avec `--url`.** Cette option ignore la vérification préalable de la KB
-qu’effectuent `install` et `update` avant de commencer leurs opérations. Ainsi, rien n’est téléchargé et la commande utilise la KB déjà présente sur le disque, quelle qu’elle soit. Cette option était **sans effet** dans toutes les versions jusqu’à la version 0.5.2 incluse. Seule cette vérification préalable l’utilisait, et une condition de garde dans le hook `preAction` interrompait systématiquement l’exécution du hook avant cette vérification.
+qu’effectuent `install` et `update` avant de commencer leurs opérations. Ainsi, rien n’est téléchargé et la commande utilise la KB déjà présente sur le disque, quelle qu’elle soit. Cette option était **sans effet** dans toutes les versions jusqu’à la version 0.6.0 incluse. Seule cette vérification préalable l’utilisait, et une condition de garde dans le hook `preAction` interrompait systématiquement l’exécution du hook avant cette vérification.
 
 Le rétablissement de cette option a deux conséquences visibles pour les utilisateurs : `pair-cli install --no-kb` ne télécharge plus de KB, et l’utilisation simultanée de `--url <source>` et de `--no-kb` est désormais **refusée** (`Cannot use --url and --no-kb together`), alors qu’elle était auparavant acceptée et ignorée sans avertissement. Il est contradictoire de spécifier une source tout en refusant d’en télécharger le contenu.
 

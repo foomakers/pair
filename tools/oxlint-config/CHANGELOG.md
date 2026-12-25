@@ -1,5 +1,13 @@
 # @pair/eslint-config
 
+## 0.6.0
+
+### Patch Changes
+
+- [`af08321`](https://github.com/foomakers/pair/commit/af083216e1af05a16654a67519b7143b58908dc2) Thanks [@rucka](https://github.com/rucka)! - Lint rejects static-only namespace classes (`typescript/no-extraneous-class`, design rule DR-2). Audit and dispositions in docs/engineering/lint-design-rules-694.md.
+
+- [`172f459`](https://github.com/foomakers/pair/commit/172f4593b763723059560f2e59151069ed885065) Thanks [@rucka](https://github.com/rucka)! - Skill evals (`*.eval.*`) are excluded from packaging via the registry `exclude` glob; oxlint rejects evals/tests outside the skill folder ([#792](https://github.com/foomakers/pair/issues/792)).
+
 ## 0.5.2
 
 ## 0.5.1
