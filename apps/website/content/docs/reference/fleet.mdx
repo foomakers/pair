@@ -134,7 +134,7 @@ The runner keeps these files in `~/.pair/fleet/`, beside `connection.json`:
 | File | Content |
 | --- | --- |
 | `fleet.pid` | PID of the running process. It is the lock that allows one process per machine. A stale PID is replaced at the next start |
-| `state.json` | Last state of the process, read by `fleet status` |
+| `state.json` | Last state of the process, read by `fleet status`. The next start continues after its last acknowledged sequence |
 | `repos.json` | Followed repositories, each with `repo` (`owner/name`) and `path` |
 
 `pair-cli fleet status --json` prints:

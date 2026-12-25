@@ -1,15 +1,9 @@
 import type { FileSystemService } from '@pair/content-ops'
-import { readJson, type RunnerState } from '../../fleet/runner/local'
+import { savedState, type RunnerState } from '../../fleet/runner/local'
 import { readRepos } from '../../fleet/runner/repos'
 import { requireConnection } from './start'
 
 const LIVE: readonly RunnerState['status'][] = ['starting', 'online', 'degraded']
-
-/** The saved state, unless an earlier connection left it: that one says nothing about this one. */
-function savedState(fs: FileSystemService, hub: string, runnerId: string): RunnerState | undefined {
-  const saved = readJson<RunnerState>(fs, 'state.json')
-  return saved?.hub === hub && saved.runnerId === runnerId ? saved : undefined
-}
 
 function outcome(state: RunnerState | undefined, pid: number | undefined) {
   if (!state) return { status: 'stopped', detail: null }

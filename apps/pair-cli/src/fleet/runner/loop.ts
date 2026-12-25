@@ -18,6 +18,8 @@ export interface RunnerOptions {
   readonly runnerId: string
   readonly bootId: string
   readonly hello: FleetEvent<'pair.fleet.v1.runner.hello'>['data']
+  /** Last acknowledgement of the previous process of this runner on the same hub. */
+  readonly lastAck?: NonNullable<RunnerUpdate['lastAck']>
   readonly activeRuns: () => number
   /** Delivers a batch and returns the hub cursor. `HubRefusal` ends the process, other errors retry. */
   readonly send: (events: readonly FleetEvent[]) => Promise<number>
@@ -106,9 +108,11 @@ async function deliver(
 async function stayOnline(options: RunnerOptions): Promise<readonly FleetEvent[]> {
   const { report, stop } = options
   const event = eventsOf(options)
-  // An empty batch reads the cursor, so sequences continue without a local copy.
+  // An empty batch reads the cursor.
   let cursor = await deliver(options, [], 'starting')
   if (cursor === undefined) return []
+  // A restored hub can be behind the last acknowledgement, and ignores a hello it takes for old.
+  cursor = Math.max(cursor, options.lastAck?.seq ?? 0)
   let next = event('hello', cursor + 1, options.hello)
   for (let failing: 'starting' | 'degraded' = 'starting'; ; failing = 'degraded') {
     cursor = await deliver(options, [next], failing)
@@ -122,8 +126,8 @@ async function stayOnline(options: RunnerOptions): Promise<readonly FleetEvent[]
 
 /** Runs until `stop` or a refusal and returns the final state. An unreachable hub never ends it. */
 export async function runRunner(options: RunnerOptions): Promise<RunnerUpdate> {
-  // Every update after the first acknowledgement keeps it, so `fleet status` never loses it.
-  let lastAck: RunnerUpdate['lastAck']
+  // Every update keeps the last acknowledgement, so `fleet status` and the next start never lose it.
+  let lastAck = options.lastAck
   const withAck = (update: RunnerUpdate): RunnerUpdate => {
     lastAck = update.lastAck ?? lastAck
     return lastAck ? { ...update, lastAck } : update
@@ -136,7 +140,7 @@ export async function runRunner(options: RunnerOptions): Promise<RunnerUpdate> {
     throw error
   }
   try {
-    if (last.length === 0) return { status: 'stopped' }
+    if (last.length === 0) return withAck({ status: 'stopped' })
     const seq = Math.max(await options.send(last), last.at(-1)!.pairseq)
     return withAck({ status: 'stopped', lastAck: { seq, at: new Date().toISOString() } })
   } catch (error) {

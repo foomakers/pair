@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import type { FileSystemService } from '@pair/content-ops'
 import { connectionFile, readConnection, sendEvents, type Connection } from '../../fleet/connection'
-import { lockMachine, writeState } from '../../fleet/runner/local'
+import { lockMachine, savedState, writeState } from '../../fleet/runner/local'
 import { PROTOCOLS, runRunner, type RunnerUpdate } from '../../fleet/runner/loop'
 import { trackRepo } from '../../fleet/runner/repos'
 import { loadProjectPatterns } from '../../fleet/redaction/project-patterns'
@@ -41,6 +41,8 @@ export async function startRunner(
   try {
     const repos = await followRepo(fs, repo)
     const bootId = randomUUID()
+    const lastAck = savedState(fs, hub, runnerId)?.lastAck
+    const resumed = lastAck ? { lastAck } : {}
     let shown = ''
     const report = async (update: RunnerUpdate) => {
       await writeState(fs, { hub, runnerId, bootId, ...update })
@@ -48,7 +50,7 @@ export async function startRunner(
       if (line !== shown) console.log((shown = line))
     }
     console.log(`Connecting to ${hub} as ${runnerId}`)
-    await report({ status: 'starting' })
+    await report({ status: 'starting', ...resumed })
     const probe = createExecutableProbe(fs)
     const end = await runRunner({
       runnerId,
@@ -63,6 +65,7 @@ export async function startRunner(
         // The hub cannot launch runs on this machine.
         slots: 0,
       },
+      ...resumed,
       activeRuns: () => 0,
       send: events => sendEvents(connection, events),
       report,

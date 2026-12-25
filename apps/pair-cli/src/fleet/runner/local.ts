@@ -39,6 +39,16 @@ export async function writeJson(
 export const writeState = (fs: FileSystemService, state: RunnerState): Promise<void> =>
   writeJson(fs, 'state.json', state)
 
+/** The saved state, unless an earlier connection left it: that one says nothing about this one. */
+export function savedState(
+  fs: FileSystemService,
+  hub: string,
+  runnerId: string,
+): RunnerState | undefined {
+  const saved = readJson<RunnerState>(fs, 'state.json')
+  return saved?.hub === hub && saved.runnerId === runnerId ? saved : undefined
+}
+
 /** Command line of a process, or undefined without a usable `ps`, as on BusyBox and Windows. */
 function commandOf(pid: number): string | undefined {
   try {

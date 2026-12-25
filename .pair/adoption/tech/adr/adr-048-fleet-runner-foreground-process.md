@@ -23,7 +23,7 @@ A machine enrolled through [ADR-047](adr-047-fleet-enrollment-one-time-code.md) 
 `pair-cli fleet start` runs one foreground process per machine user.
 
 - **One process.** `~/.pair/fleet/fleet.pid` is the local lock. A PID that is dead, or belongs to another command, is stale. The hub refuses a second active `bootId` of the same runner.
-- **Sequence.** The process reads the hub cursor with an empty batch at startup and continues from it. It keeps no local copy until the outbox exists ([#885](https://github.com/foomakers/pair/issues/885)).
+- **Sequence.** The process reads the hub cursor with an empty batch at startup and continues from the higher of it and the last acknowledgement in `state.json`: a hub restored from a backup is behind, and ignores a hello with an old sequence.
 - **Failures.** An unreachable hub never ends the process: it resends the same event after 1 second, doubling up to 60. A revoked credential, another active process or no common protocol version ends it with exit code 1.
 - **Local state.** The process writes `state.json`. `fleet status` reads local files only, so it also works offline.
 - **Repositories.** `repos.json` lists what `--repo` added, as path and `owner/name` of the `origin` remote. The remote URL is never stored or printed, because it can hold a password.
