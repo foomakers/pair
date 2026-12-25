@@ -31,7 +31,7 @@ An agent runs commands and reads untrusted text such as issues and web pages. A 
 Some variables always pass, whatever the project declares:
 
 - `PATH` and `HOME`.
-- The engine's own authentication, such as `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` for `claude`, `CODEX_API_KEY`, `OPENAI_API_KEY` or `CODEX_HOME` for `codex`, and the documented model provider keys for `opencode` and `pi`. One engine does not receive a key that only another engine needs.
+- The engine's own authentication, such as `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` for `claude`, `CODEX_API_KEY`, `OPENAI_API_KEY` or `CODEX_HOME` for `codex`, the model provider keys `pi` documents, and the keys of common model providers for `opencode`. If your `opencode` provider uses another key, such as `COHERE_API_KEY`, add it to `allow`. One engine does not receive a key that only another engine needs.
 - The variables Pair sets for the engine itself.
 
 Cloud account credentials are not in this list. If your engine reaches its model through an AWS, Google Cloud, Azure or Cloudflare account, allow the variables it uses.
