@@ -12,7 +12,7 @@ import { CARD_STATES, cardStateOf, cardStateToConfirm, type CardState, type Step
 import type { WorkflowHost } from '../host'
 import type { StepResult } from '../kinds'
 import { runHostProcess } from '../worktree/host-process'
-import { sessionCard, sessionCardStatus, sessionPrHead, sessionPrLabels } from '../worktree/session'
+import { sessionCardStatus } from '../worktree/session'
 import { riskTagFamily } from './risk-tag-family'
 import { readOptional } from './session-files'
 import { hostSteps } from './host-steps'
@@ -27,8 +27,10 @@ import {
   assignCard,
   cardEligibility,
   configuredHostTimeout,
+  readWorkflowCard,
   runWorkflowOperation,
   type HostOperation,
+  type WorkflowCard,
 } from './workflow-facts'
 
 type HostInput = Pick<Parameters<typeof hostSteps>[0], 'reply' | 'onPark'> & {
@@ -64,7 +66,7 @@ const cardClaim = (operation: HostOperation, card: string, worktree: string) => 
 })
 
 function cardFacts(
-  { labels, boardState, boardError, assignees }: ReturnType<typeof sessionCard>,
+  { labels, boardState, boardError, assignees }: WorkflowCard,
   family: string | null | undefined,
 ) {
   return {
@@ -87,9 +89,8 @@ async function brainstormFacts(step: StepLaunch, result: StepResult, operation: 
 }
 
 function resultFacts(
-  scripts: string,
   main: string,
-  cardView: () => ReturnType<typeof sessionCard>,
+  cardView: () => Promise<WorkflowCard>,
   operation: HostOperation,
 ) {
   let mapping: Partial<Record<CardState, string>> = {}
@@ -97,8 +98,11 @@ function resultFacts(
     async readResultFacts(step: StepLaunch, result: StepResult) {
       if (step.kind === 'brainstorm') return brainstormFacts(step, result, operation)
       if (step.kind === 'implement')
-        return { head: sessionPrHead(scripts, main, Number(result['pr'])) }
-      const view = cardView()
+        return (await operation({
+          action: 'workflow-pr-head',
+          card: String(Number(result['pr'])),
+        })) as { head: string }
+      const view = await cardView()
       if (view.boardError !== undefined) throw new Error(view.boardError)
       if (step.pendingSuccess !== undefined)
         mapping = (await operation({
@@ -120,10 +124,14 @@ function resultFacts(
   }
 }
 
-async function prRiskFloor(scripts: string, main: string, pr: number) {
+async function prRiskFloor(operation: HostOperation, main: string, pr: number) {
   const family = riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
   if (family === null) return undefined
-  const labels = sessionPrLabels(scripts, main, pr)
+  const view = (await operation({ action: 'pr-labels', card: String(pr) })) as
+    | { labels: readonly string[] }
+    | { error: string }
+  if ('error' in view) throw new Error(view.error)
+  const { labels } = view
   return ['red', 'yellow', 'green'].find(tier => labels.includes(`${family ?? 'risk'}:${tier}`))
 }
 
@@ -141,29 +149,39 @@ const mappingOperation =
         : request,
     )
 
-function sessionFanoutCards(project: Project, run: RunDirectory, step: StepLaunch): string[] {
+async function sessionFanoutCards(
+  project: Project,
+  run: RunDirectory,
+  step: StepLaunch,
+  operation: HostOperation,
+): Promise<string[]> {
   const { main } = project
   const workflow = identityOf(run).workflow
-  return [...new Set(step.each?.cards ?? [])].filter(card => {
+  const cards: string[] = []
+  for (const card of new Set(step.each?.cards ?? [])) {
     const dir = join(main, '.pair/working/runs', `${workflow}-${card}`)
-    if (completedRun({ files: run.files, dir }, { card, workflow })) return false
-    const view = sessionCard(workflowScripts(project), main, card)
+    if (completedRun({ files: run.files, dir }, { card, workflow })) continue
+    const view = await readWorkflowCard(operation, card)
     if (view.boardError) throw new Error(view.boardError)
-    if (view.closed || !view.labels.some(label => label.toLowerCase() === 'user story'))
-      return false
+    if (view.closed || !view.labels.some(label => label.toLowerCase() === 'user story')) continue
     const status = sessionCardStatus(controlStateScript(project), main, view)
     if (status === null) throw new Error(`card-status-unavailable: ${card}`)
-    return status === 'Draft'
-  })
+    if (status === 'Draft') cards.push(card)
+  }
+  return cards
 }
 
-function sessionFanout(project: Project, run: RunDirectory): NonNullable<WorkflowHost['fanout']> {
+function sessionFanout(
+  project: Project,
+  run: RunDirectory,
+  operation: HostOperation,
+): NonNullable<WorkflowHost['fanout']> {
   return async step => {
     const { main } = project
     const workflow = identityOf(run).workflow
     let cards: string[]
     try {
-      cards = sessionFanoutCards(project, run, step)
+      cards = await sessionFanoutCards(project, run, step, operation)
     } catch (error) {
       return { status: 'failed', reason: 'fanout-selection-unavailable', summary: String(error) }
     }
@@ -212,7 +230,7 @@ export function sessionHost(
   const adoption = readAdoption(project)
   const operation = sessionHostOperation(main, () => scripts, effectiveConfiguration(run))
   const call = (action: string, data: unknown) => operation({ action, card, data })
-  const cardView = () => sessionCard(scripts, main, card)
+  const cardView = (owners?: boolean) => readWorkflowCard(operation, card, owners)
   const family = () => riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))
   const setsState = (state: CardState) => call('board-state', { state, adoption })
   return {
@@ -220,12 +238,11 @@ export function sessionHost(
     files: run.files,
     style: 'instruction',
     isSafeText,
-    fanout: sessionFanout(project, run),
+    fanout: sessionFanout(project, run, operation),
     launch: sessionLaunch,
-    readPrRiskFloor: pr => prRiskFloor(scripts, main, pr),
+    readPrRiskFloor: pr => prRiskFloor(operation, main, pr),
     riskTagFamily: family,
-    card: async filter =>
-      cardFacts(sessionCard(scripts, main, card, filter.assignee !== undefined), family()),
+    card: async filter => cardFacts(await cardView(filter.assignee !== undefined), family()),
     ...cardClaim(operation, card, worktree),
     async commentOnCard({ marker, body }) {
       await call('comment-on-card', { marker, body })
@@ -242,7 +259,7 @@ export function sessionHost(
       reply,
       onPark,
     }),
-    ...resultFacts(scripts, main, cardView, mappingOperation(operation, card, adoption)),
+    ...resultFacts(main, cardView, mappingOperation(operation, card, adoption)),
     async confirmState(target) {
       await setsState(target)
     },

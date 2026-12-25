@@ -17,6 +17,40 @@ type Request = {
 }
 export type HostOperation = (request: Request) => Promise<unknown>
 
+export type WorkflowCard = {
+  readonly id: string
+  readonly title: string | null
+  readonly body: string
+  readonly labels: readonly string[]
+  readonly closed: boolean
+  readonly boardState: string | null
+  readonly boardError?: string
+  readonly assignees?: readonly string[]
+}
+
+export async function readWorkflowCard(
+  operation: HostOperation,
+  card: string,
+  owners = false,
+): Promise<WorkflowCard> {
+  if (!owners) {
+    const view = (await operation({ action: 'workflow-card', card })) as
+      | WorkflowCard
+      | { error: string }
+    if ('error' in view) throw new Error(view.error)
+    return view
+  }
+  const { cards } = (await operation({
+    action: 'workflow-cards',
+    card: '',
+    data: { cards: card },
+  })) as { cards: readonly (WorkflowCard & { error?: string })[] }
+  const [view] = cards
+  if (view?.assignees === undefined)
+    throw new Error(view?.error ?? `assignees unavailable for card ${card}`)
+  return view
+}
+
 export function configuredHostTimeout(configuration?: Configuration): number | undefined {
   const seconds = configuration?.['host-command-timeout-seconds']
   return seconds === undefined ? undefined : seconds * 1000

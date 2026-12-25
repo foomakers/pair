@@ -46,19 +46,19 @@ import { effectiveSelection, type CardFacts } from '../select'
 import { reopenRun, type Usage } from '../telemetry'
 import { prepareReplayHead } from '../worktree'
 import { runHostProcess } from '../worktree/host-process'
-import {
-  sessionBoardMacrostate,
-  sessionCard,
-  sessionCardStatus,
-  sessionWorktree,
-} from '../worktree/session'
+import { sessionBoardMacrostate, sessionCardStatus, sessionWorktree } from '../worktree/session'
 import { acquireCardLock } from './card-lock'
 import { startHostedRun } from './host-steps'
 import { withSessionLease, type SessionApproval, type SessionLease } from './run-lock'
 import { sessionHost, sessionHostOperation } from './session-host'
 import { approvalQuestion, type ApprovalTarget } from './workflow-approval'
 import { workflowResumeWarnings } from './workflow-diagnostics'
-import type { Operation } from './workflow-facts'
+import {
+  readWorkflowCard,
+  type HostOperation,
+  type Operation,
+  type WorkflowCard,
+} from './workflow-facts'
 import { workflowMerge } from './workflow-merge'
 import { refreshReplayInputs } from './workflow-replay'
 import { loadSessionProjectConfig, readMessage, readText, sessionFiles } from './session-files'
@@ -119,14 +119,17 @@ function startCoordinates(project: Project, input: StartInput) {
   return { runId: `${definition.workflow.name}-${card}`, definition }
 }
 
-type Card = ReturnType<typeof sessionCard>
-
-function prepareSessionWorktree(project: Project, scripts: string, card: string, view?: Card) {
+function prepareSessionWorktree(
+  project: Project,
+  scripts: string,
+  card: string,
+  view: WorkflowCard,
+) {
   return sessionWorktree(scripts, {
     main: project.main,
     story: card,
     title() {
-      const title = (view ?? sessionCard(scripts, project.main, card)).title
+      const { title } = view
       if (title === null) throw new Error(`card-unreadable: ${card} has no title`)
       return title
     },
@@ -134,10 +137,10 @@ function prepareSessionWorktree(project: Project, scripts: string, card: string,
   })
 }
 
-function checkSelection(
+async function checkSelection(
   project: Project,
-  scripts: string,
-  view: Card,
+  operation: HostOperation,
+  view: WorkflowCard,
   {
     workflow,
     configuration,
@@ -147,7 +150,7 @@ function checkSelection(
   const filter = configuration?.select?.filter ?? workflow.select?.filter
   if (filter === undefined) return
   const facts =
-    filter.assignee === undefined ? view : sessionCard(scripts, project.main, view.id, true)
+    filter.assignee === undefined ? view : await readWorkflowCard(operation, view.id, true)
   const selection = effectiveSelection(workflow.select, configuration?.select)
   const accepts = selection.needsStatus(facts)
     ? acceptsBoardStatus(project, facts, selection.accepts, { run, workflow: workflow.name })
@@ -165,12 +168,12 @@ function withoutStatus<T extends { select?: { filter?: object } }>(subject: T): 
 
 function checkResumeSelection(
   project: Project,
-  scripts: string,
-  view: Card,
+  operation: HostOperation,
+  view: WorkflowCard,
   subject: Parameters<typeof checkSelection>[3],
 ) {
   const { workflow, configuration } = subject
-  checkSelection(project, scripts, view, {
+  return checkSelection(project, operation, view, {
     ...subject,
     workflow: withoutStatus(workflow),
     configuration: configuration && withoutStatus(configuration),
@@ -179,7 +182,7 @@ function checkResumeSelection(
 
 function acceptsBoardStatus(
   project: Project,
-  facts: Card,
+  facts: WorkflowCard,
   accepts: (facts: CardFacts) => boolean,
   saved: { run: RunDirectory | undefined; workflow: string },
 ): boolean {
@@ -195,7 +198,7 @@ function acceptsBoardStatus(
 function pendingSelectionStatus(
   authority: string,
   main: string,
-  view: Card & { status: CardState | null },
+  view: WorkflowCard & { status: CardState | null },
   { run, workflow }: { run: RunDirectory | undefined; workflow: string },
 ) {
   const { status, boardState } = view
@@ -216,6 +219,27 @@ function pendingSelectionStatus(
   return previous === undefined ? undefined : sessionBoardMacrostate(authority, main, previous)
 }
 
+async function freshSessionCard(
+  project: Project,
+  scripts: string,
+  { card, engine, config }: StartInput,
+  workflow: string,
+) {
+  // Card labels participate in configuration selection, so the first read uses the default.
+  const view = await readWorkflowCard(
+    sessionHostOperation(project.main, () => scripts),
+    card,
+  )
+  if (view.closed) throw new Error(`card-closed: ${card}`)
+  const selected = workflowConfiguration(project, {
+    workflow,
+    engine,
+    flag: config,
+    labels: view.labels,
+  })
+  return { view, selected }
+}
+
 async function startFresh(
   project: Project,
   run: RunDirectory,
@@ -224,14 +248,12 @@ async function startFresh(
 ) {
   const scripts = workflowScripts(project)
   const { card } = input
-  const view = sessionCard(scripts, project.main, card)
-  if (view.closed) throw new Error(`card-closed: ${card}`)
-  const selected = workflowConfiguration(project, {
-    workflow: definition.workflow.name,
-    engine: input.engine,
-    flag: input.config,
-    labels: view.labels,
-  })
+  const { view, selected } = await freshSessionCard(
+    project,
+    scripts,
+    input,
+    definition.workflow.name,
+  )
   // The session engine describes this host. Other engines are handled at the step boundary.
   const configWarnings = checkWorkflowConfiguration(definition.workflow, selected)
   const resumeWarnings = workflowResumeWarnings(
@@ -239,10 +261,12 @@ async function startFresh(
     selected?.configuration,
     input.engine,
   )
-  checkSelection(project, scripts, view, {
-    workflow: definition.workflow,
-    configuration: selected?.configuration,
-  })
+  await checkSelection(
+    project,
+    sessionHostOperation(project.main, () => scripts, selected?.configuration),
+    view,
+    { workflow: definition.workflow, configuration: selected?.configuration },
+  )
   const worktree = await prepareSessionWorktree(project, scripts, card, view)
   checkSessionWorkflowSkills(atWorktree(project, worktree), definition.workflow, {
     configuration: selected?.configuration,
@@ -290,13 +314,13 @@ async function resumeSaved(
   if (completedRun(run, { card, workflow }))
     return { ...(await startHostedRun(run, source, { card })), card, worktree: undefined }
   const scripts = workflowScripts(project)
-  const view = sessionCard(scripts, project.main, card)
-  const saved = frozenWorkflow(run)
   const invoke = sessionHostOperation(project.main, () => scripts, configuration)
+  const view = await readWorkflowCard(invoke, card)
+  const saved = frozenWorkflow(run)
   const operation: Operation = (action, card, data) => invoke({ action, card, data })
   if (view.closed)
     return closeSession(project.main, run, { state, saved, host: input.host }, operation)
-  checkResumeSelection(project, scripts, view, { workflow: saved, configuration, run })
+  await checkResumeSelection(project, invoke, view, { workflow: saved, configuration, run })
   const replay = await refreshReplayInputs({ workflow: saved, state }, operation)
   const worktree = await prepareSessionWorktree(project, scripts, card, view)
   if (replay) await prepareReplayHead(worktree, replay.inputs.head, runHostProcess)

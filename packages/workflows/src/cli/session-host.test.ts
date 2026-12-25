@@ -10,11 +10,6 @@ const pr = { head: 'a'.repeat(40), labels: ['risk:red'] }
 const configuration =
   'version: 1\nname: session\ndefaults: { engine: claude }\nhost-command-timeout-seconds: 1\n'
 
-vi.mock('../worktree/session', () => ({
-  sessionPrLabels: () => pr.labels,
-  sessionCard: () => card,
-  sessionPrHead: () => pr.head,
-}))
 vi.mock('../worktree/host-process', () => ({ runHostProcess: vi.fn() }))
 vi.mock('./session-project', () => ({
   workflowScripts: () => '',

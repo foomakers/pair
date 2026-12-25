@@ -9,7 +9,6 @@ const card = vi.hoisted(() => ({ status: 'Review' }))
 const cardFacts = () => ({ id: '1', labels: [], status: card.status, closed: false, title: 't' })
 
 vi.mock('../worktree/session', () => ({
-  sessionCard: () => cardFacts(),
   sessionCardStatus: () => card.status,
   sessionBoardMacrostate: (_authority: string, _main: string, state: string) => state,
   sessionWorktree: () => '/worktree',
