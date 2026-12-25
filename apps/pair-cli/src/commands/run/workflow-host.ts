@@ -1692,11 +1692,21 @@ function reportProcessFaults(faults: readonly StepFaults[] = []): void {
   }
 }
 
+/** The faults of the steps that did not recover on a later attempt. */
+function unrecoveredFaults(
+  { request, runDir }: Opened,
+  { faults = [] }: RunOutcome,
+  fs: Services['fs'],
+): readonly StepFaults[] {
+  const saved = savedRunState({ card: request.card, restart: false }, runDir, fs)
+  return faults.filter(({ step }) => saved?.steps[step]?.state !== 'ok')
+}
+
 /** #919: printed only, never stored — a failed engine may have missed a removed variable. */
-function reportRemovedVariables(opened: Opened, { run, faults = [] }: RunOutcome): void {
+function reportRemovedVariables(opened: Opened, outcome: RunOutcome, fs: Services['fs']): void {
   const rule = opened.resolved.engineEnvironment
-  if (rule === undefined || run === 'done') return
-  for (const { step, attempts } of faults) {
+  if (rule === undefined || outcome.run === 'done') return
+  for (const { step, attempts } of unrecoveredFaults(opened, outcome, fs)) {
     const named = attempts.at(-1)?.origin?.engine
     const engine = named && isEngineId(named) ? named : engineIdOf(opened, step)
     const hint = recoveryHint(
@@ -2247,7 +2257,7 @@ function reportRunOutcome(
   verbose?: boolean,
 ): void {
   if (verbose) reportProcessFaults(outcome.faults)
-  reportRemovedVariables(opened, outcome)
+  reportRemovedVariables(opened, outcome, fs)
   if (opened.report === undefined) return
   const retryWhen =
     verifyCreditRecovery(outcome) ??
