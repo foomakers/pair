@@ -97,6 +97,16 @@ it('#849 reports none selected', async () => {
   expect(out).toMatchObject({ cards: [], message: 'none selected' })
 })
 
+it('#940 AC3 reports zero cards read when listing times out', async () => {
+  const timeout = new Error('host command timed out after 180000ms')
+  board.read.mockRejectedValueOnce(timeout)
+
+  await expect(selectCards({ main, cwd: main, scriptDir: main }, input)).rejects.toMatchObject({
+    message: 'workflow-cards: 0 of unknown cards read: host command timed out after 180000ms',
+    cause: timeout,
+  })
+})
+
 it.each([0, 1, 35, 100])('#940 AC1/AC2 selects %i cards with bounded reads', async count => {
   const sorted = Array.from({ length: count }, (_, index) => String(index + 2))
   const listed = [...sorted].reverse()

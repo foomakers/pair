@@ -169,6 +169,7 @@ it('does not accept a green read that finishes after the CI deadline (#726 T-5)'
 it.each([
   [false, 'host command timed out after 30000ms'],
   [true, 'host command timed out after 30000ms'],
+  [false, 'workflow-cards: 0 of unknown cards read: host command timed out after 180000ms'],
   [false, 'workflow-cards: 0 of 21 cards read: host command timed out after 180000ms'],
   [true, 'workflow-dependencies: 10 of 21 cards read: host command timed out after 180000ms'],
 ])(
