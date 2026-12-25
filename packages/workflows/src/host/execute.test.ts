@@ -372,6 +372,18 @@ describe('retries', () => {
         expect(waiting(test)).toBeUndefined()
       },
     )
+    it('AC3 918-R1-2: stderr wording does not make a crash transient', async () => {
+      const noisy: AgentLaunchResult = {
+        fault: {
+          ...(crash as { fault: Diagnosis }).fault,
+          stderrTail: ['sets the request timeout'],
+        },
+      }
+      const test = startTest(work(', retries: 1'), [noisy, ok])
+      const clock = fakeClock(test)
+      await test.run()
+      expect(clock.slept).toEqual([])
+    })
   })
 
   describe('#704: process retries', () => {

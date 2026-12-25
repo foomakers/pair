@@ -129,3 +129,15 @@ it.each([
   })
   expect(autoResume(workflow, state, { stoppedAt: NOW, now: NOW })).toBe(verdict)
 })
+
+it('#918 AC3 918-R1-2: stderr wording does not make a crash resumable', async () => {
+  const { workflow, state } = await runWith({
+    state: 'failed',
+    reason: 'crash',
+    executions: 1,
+    attempts: [
+      { attempt: 1, kind: 'crash', detail: 'engine exited', stderrTail: ['request timeout'] },
+    ],
+  })
+  expect(autoResume(workflow, state, { stoppedAt: NOW, now: NOW })).toBe('stay')
+})
