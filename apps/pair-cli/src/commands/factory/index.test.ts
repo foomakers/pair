@@ -1,6 +1,7 @@
 import { InMemoryFileSystemService, MockHttpClientService } from '@pair/content-ops'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runCli } from '../../cli'
+import * as hostProcess from '../run/host-process'
 
 const project = '/tmp/factory-project'
 const workflow = `version: 1
@@ -10,12 +11,7 @@ steps:
   publish: { kind: gate, with: { checks: [ci-green] } }
 `
 
-async function validate(
-  definition: string,
-  name = 'demo',
-  platform: 'linux' | 'darwin' = 'linux',
-  options: readonly string[] = [],
-) {
+function factoryFiles(definition: string, platform: 'linux' | 'darwin' = 'linux') {
   const physicalProject = platform === 'darwin' ? `/private${project}` : project
   const fs = new InMemoryFileSystemService(
     {
@@ -28,6 +24,10 @@ async function validate(
     `${project}/nested`,
   )
   if (platform === 'darwin') fs.symlinkSync('/private/tmp', '/tmp')
+  return fs
+}
+
+async function runFactory(fs: InMemoryFileSystemService, args: readonly string[]) {
   const messages: string[] = []
   const capture = (...values: unknown[]) => void messages.push(values.join(' '))
   vi.spyOn(console, 'log').mockImplementation(capture)
@@ -37,13 +37,22 @@ async function validate(
     throw new Error('process.exit')
   })
   process.exitCode = undefined
-  await runCli(['node', 'pair-cli', 'factory', 'validate', name, ...options], {
+  await runCli(['node', 'pair-cli', 'factory', ...args], {
     fs,
     httpClient: new MockHttpClientService(),
   }).catch((error: unknown) => {
     if (!(error instanceof Error) || error.message !== 'process.exit') throw error
   })
   return { output: messages.join('\n'), code: process.exitCode ?? 0 }
+}
+
+function validate(
+  definition: string,
+  name = 'demo',
+  platform: 'linux' | 'darwin' = 'linux',
+  options: readonly string[] = [],
+) {
+  return runFactory(factoryFiles(definition, platform), ['validate', name, ...options])
 }
 
 const valid = 'lines:\n  shipping:\n    workflow: delivery\n    on: schedule\n'
@@ -177,4 +186,101 @@ describe('factory validate --json (#920 AC6)', () => {
       }
     },
   )
+})
+
+const previewDefinition = `criteria: { initiative: ['666'] }
+exclusions: { has: [retired] }
+lines:
+  shipping:
+    workflow: delivery
+    on: schedule
+  triage:
+    workflow: delivery
+    on: manual
+    criteria:
+      and:
+        - type: [bug]
+        - not: { has: [parked] }
+    order: [number]
+    maximum: 1
+`
+
+const factsScript = `${project}/.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs`
+const card = (id: string, title: string, fields: object = {}) => ({
+  id,
+  title,
+  cardType: 'bug',
+  labels: [],
+  assignees: [],
+  boardState: null,
+  body: '',
+  closed: false,
+  ...fields,
+})
+
+function trackerCards(...cards: ReturnType<typeof card>[]) {
+  return { status: 0, stdout: JSON.stringify({ cards }), stderr: '' }
+}
+
+async function preview(
+  tracker: Awaited<ReturnType<typeof hostProcess.runHostProcess>>,
+  name = 'demo',
+) {
+  const fs = factoryFiles(previewDefinition)
+  fs.writeFileSync(factsScript, '')
+  const writes = [
+    vi.spyOn(fs, 'mkdir'),
+    vi.spyOn(fs, 'mkdirSync'),
+    vi.spyOn(fs, 'writeFile'),
+    vi.spyOn(fs, 'writeFileSync'),
+  ]
+  const host = vi.spyOn(hostProcess, 'runHostProcess').mockResolvedValue(tracker)
+  const result = await runFactory(fs, ['preview', name, 'triage'])
+  for (const write of writes) expect(write).not.toHaveBeenCalled()
+  return { ...result, calls: host.mock.calls }
+}
+
+describe('factory preview (#920 AC5)', () => {
+  it('shows the effective expression and explains mixed card results', async () => {
+    const { output, code, calls } = await preview(
+      trackerCards(
+        card('52', 'Polish settings'),
+        card('41', 'Restore navigation'),
+        card('43', 'Draft support guide', { cardType: 'story' }),
+        card('44', 'Recover labels', { factErrors: { labels: 'tracker denied access' } }),
+        card('45', 'Remove old controls', { labels: ['retired'] }),
+      ),
+    )
+    expect(code, output).toBe(0)
+    const compact = output.replace(/\s/g, '')
+    expect(compact).toContain('{"and":[{"type":["bug"]},{"not":{"has":["parked"]}}]}')
+    expect(compact).toContain('{"has":["retired"]}')
+    expect(output).toMatch(/\bselected\b[^\n]*\n[^\n]*\b41\b[^\n]*Restore navigation/i)
+    expect(output).toMatch(/\b52\b[^\n]*Polish settings[^\n]*maximum/i)
+    expect(output).toMatch(/\b43\b[^\n]*Draft support guide[^\n]*criterion[^\n]*type/i)
+    expect(output).toMatch(/\b44\b[^\n]*Recover labels[^\n]*unreadable[^\n]*tracker denied access/i)
+    expect(output).toMatch(/\b45\b[^\n]*Remove old controls[^\n]*exclusion[^\n]*retired/i)
+    expect(calls.map(([, args]) => args.slice(0, 3))).toEqual([[factsScript, 'workflow-cards', '']])
+    expect(JSON.parse(calls[0]![1][3]!)).toMatchObject({ factoryFacts: ['type'] })
+  })
+
+  it('succeeds when a file preview has no matching cards', async () => {
+    const { output, code } = await preview(
+      trackerCards(card('43', 'Draft support guide', { cardType: 'story' })),
+      './demo.yaml',
+    )
+    expect(code, output).toBe(0)
+    expect(output).toMatch(/\bselected\b[^\n]*\b(?:0|none)\b|\bno (?:cards )?selected\b/i)
+    expect(output).toMatch(/\b43\b[^\n]*Draft support guide[^\n]*criterion/i)
+  })
+
+  it('reports a tracker-wide failure and exits 1', async () => {
+    const { output, code } = await preview({
+      status: 1,
+      stdout: '',
+      stderr: 'tracker unavailable: cannot list cards',
+    })
+    expect(code).toBe(1)
+    expect(output).toContain('tracker unavailable: cannot list cards')
+  })
 })
