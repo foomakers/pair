@@ -38,7 +38,9 @@ function retryAfterMs(text: string, now: number): number | undefined {
   return Number.isNaN(ms) ? undefined : Math.max(ms, 0)
 }
 
-export const isTransient = (text: string): boolean => TRANSIENT.test(text) || RETRY_AFTER.test(text)
+/** `stderr` is read for the provider's `Retry-After` only: its wording proves nothing. */
+export const isTransient = (text: string, stderr = ''): boolean =>
+  TRANSIENT.test(text) || RETRY_AFTER.test(`${text}\n${stderr}`)
 
 /**
  * The wait before retry number `retry` (1 the first) of the stop `text` describes: 0 when the
@@ -48,11 +50,11 @@ export function retryDelay(
   text: string,
   retry: number,
   { baseMs, factor, capMs, jitter }: BackoffPolicy,
-  { now, random }: { now: number; random: () => number },
+  { now, random, stderr = '' }: { now: number; random: () => number; stderr?: string },
 ): number | undefined {
-  const hint = retryAfterMs(text, now)
+  const hint = retryAfterMs(`${text}\n${stderr}`, now)
   if (hint !== undefined && hint > capMs) return undefined
-  if (!isTransient(text)) return 0
+  if (!isTransient(text, stderr)) return 0
   const grown = baseMs * factor ** (retry - 1) * (1 + jitter * random())
   return Math.max(Math.round(Math.min(grown, capMs)), hint ?? 0)
 }

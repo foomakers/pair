@@ -113,8 +113,10 @@ export async function recordFault(
 }
 
 /** The text of a fault the retry rules read. */
-export const faultText = ({ kind, detail, ...rest }: Diagnosis) =>
-  [kind, detail, ...('stderrTail' in rest ? rest.stderrTail : [])].join('\n')
+export const faultText = ({ kind, detail }: Diagnosis) => `${kind}\n${detail}`
+
+export const faultStderr = (diagnosis: Diagnosis) =>
+  'stderrTail' in diagnosis ? diagnosis.stderrTail.join('\n') : ''
 
 /** The budget left and the wait before spending it. */
 function spaced(
@@ -126,6 +128,7 @@ function spaced(
   const delay = retryDelay(faultText(diagnosis), (retries ?? budget) - budget + 1, backoff.policy, {
     now: backoff.now(),
     random: backoff.random,
+    stderr: faultStderr(diagnosis),
   })
   // A provider asking for longer than the cap gets no new attempt.
   return delay === undefined ? { remaining: 0, delay: 0 } : { remaining: budget, delay }

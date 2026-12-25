@@ -8,7 +8,7 @@ import {
   withoutWait,
   type BackoffPolicy,
 } from './backoff'
-import { faultText } from './fault'
+import { faultStderr, faultText } from './fault'
 import type { Step, Workflow } from '../grammar'
 import { loopChild, stepSettled, stoppedApproval } from './settle'
 import { settledStatus, stoppedLoop } from './status'
@@ -60,16 +60,31 @@ const retryable = (
   saved: StepRecord,
   { stoppedAt, policy }: { stoppedAt: number; policy: BackoffPolicy },
 ) =>
-  transient(saved) &&
-  retryDelay(stopText(saved), 1, policy, { now: stoppedAt, random: () => 0 }) !== undefined
+  transient(saved) && delayOf(saved, 1, policy, { now: stoppedAt, random: () => 0 }) !== undefined
 
-function stopText({ reason, detail, attempts, executions }: StepRecord): string {
-  const fault = attempts?.at(-1)
-  const last = fault && fault.attempt === executions ? faultText(fault) : ''
-  return `${reason ?? ''} ${detail ?? ''}\n${last}`
+function delayOf(
+  saved: StepRecord,
+  retry: number,
+  policy: BackoffPolicy,
+  clock: { now: number; random: () => number },
+) {
+  const { text, stderr } = stopText(saved)
+  return retryDelay(text, retry, policy, { ...clock, stderr })
 }
 
-const transient = (saved: StepRecord) => saved.state === 'failed' && isTransient(stopText(saved))
+function stopText({ reason, detail, attempts, executions }: StepRecord) {
+  const fault = attempts?.at(-1)
+  const last = fault && fault.attempt === executions ? fault : undefined
+  return {
+    text: `${reason ?? ''} ${detail ?? ''}\n${last ? faultText(last) : ''}`,
+    stderr: last ? faultStderr(last) : '',
+  }
+}
+
+const transient = (saved: StepRecord) => {
+  const { text, stderr } = stopText(saved)
+  return saved.state === 'failed' && isTransient(text, stderr)
+}
 
 const activeId = (state: RunStateFile, step: Step) =>
   step.kind === 'loop' && state.steps[step.id]?.state === 'running'
@@ -112,7 +127,7 @@ export async function scheduleAutoResume(
   const { id, saved } = failed
   if (saved.waitingForRetry) return Date.parse(saved.waitingForRetry.at)
   const retry = (state.autoResumes?.[id] ?? 0) + 1
-  const delay = retryDelay(stopText(saved), retry, policy, { now: stoppedAt, random })
+  const delay = delayOf(saved, retry, policy, { now: stoppedAt, random })
   if (!delay) return undefined
   const at = stoppedAt + delay
   await saveWait(run, id, waitingFor((saved.executions ?? 0) + 1, at))
