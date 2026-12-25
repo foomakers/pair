@@ -230,6 +230,7 @@ describe('retries', () => {
       host,
       sent,
       state,
+      source: { text, file: 'quick.yaml' },
       refuseNextTelemetryWrites: (count: number) => {
         refused.set('/run/telemetry.jsonl', { count, message: 'write refused' })
       },
@@ -320,6 +321,57 @@ describe('retries', () => {
       expect(clock.slept).toEqual([3_000])
       expect(test.sent.map(one => one.attempt)).toEqual([1, 2])
     })
+
+    it('AC4/AC5 918-R1-1: a host without backoff drops the wait when the attempt starts', async () => {
+      const test = startTest(work(', retries: 1'), [malformed, ok])
+      fakeClock(test, true)
+      await expect(test.run()).rejects.toThrow('interrupted')
+      delete test.host.backoff
+      const seen: unknown[] = []
+      const { launch } = test.host
+      test.host.launch = async (...args) => {
+        seen.push(waiting(test))
+        return launch(...args)
+      }
+      expect((await test.run()).run).toBe('done')
+      expect(seen).toEqual([undefined])
+      expect(waiting(test)).toBeUndefined()
+    })
+
+    it.each([
+      ['ok', true],
+      ['failed', true],
+      ['ok', false],
+    ] as const)(
+      'AC4/AC5 918-R1-1: a %s host step leaves no wait (waiting host: %s)',
+      async (status, waits) => {
+        const test = startTest('  work: { kind: labels, with: { add: [x] } }', [])
+        if (waits) fakeClock(test)
+        const seen: unknown[] = []
+        test.host.perform = async () => {
+          seen.push(waiting(test))
+          return { status, summary: status }
+        }
+        await start({ files: test.host.files, dir: '/run' }, test.source, { card: '704' })
+        const state = test.state()
+        await test.host.files.writeFile(
+          '/run/state.json',
+          JSON.stringify({
+            ...state,
+            steps: {
+              work: {
+                state: 'pending',
+                executions: 1,
+                waitingForRetry: { attempt: 2, at: new Date(0).toISOString() },
+              },
+            },
+          }),
+        )
+        await runSteps(test.host, '/run', { host: 'pair-run', settings: () => ({}) })
+        expect(seen).toEqual([undefined])
+        expect(waiting(test)).toBeUndefined()
+      },
+    )
   })
 
   describe('#704: process retries', () => {
