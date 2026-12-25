@@ -51,9 +51,16 @@ export async function readSelectionCards<T>(
   operate: Operation,
   scope: CardScope,
 ): Promise<CardList<T>> {
-  const listed = (await operate('workflow-cards', '', { ...scope, idsOnly: true })) as
-    | CardIds
-    | CardList<T>
+  let listed: CardIds | CardList<T>
+  try {
+    listed = (await operate('workflow-cards', '', { ...scope, idsOnly: true })) as
+      | CardIds
+      | CardList<T>
+  } catch (error) {
+    const timeout = hostTimeoutMessage(error)
+    if (timeout === undefined) throw error
+    throw new Error(`workflow-cards: 0 of unknown cards read: ${timeout}`, { cause: error })
+  }
   // Older installed scripts return the combined card facts.
   if (!('ids' in listed)) return listed
   const { ids, ...selection } = listed
