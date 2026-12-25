@@ -776,23 +776,35 @@ pair-cli tokens --baseline base.json # later: delta per area
 
 **Via:** CLI only.
 
-Run the Fleet hub, which stores workflow events from your machines in Postgres and serves their current state. It listens on `127.0.0.1` and stays in the foreground. [Run a Fleet hub](/docs/guides/fleet-hub) covers Postgres, TLS and remote access.
+Run the Fleet hub, which stores workflow events from your machines in Postgres, and connect machines to it. [Run a Fleet hub](/docs/guides/fleet-hub) covers Postgres, enrollment, TLS and remote access.
 
 ### Usage
 
 ```bash
-pair-cli fleet server --db <url> [options]
+pair-cli fleet server --db <url> [--port <port>] [--retention-days <days>]
+pair-cli fleet code [--port <port>]
+pair-cli fleet connect --hub <url> --code <code>
+pair-cli fleet leave
 ```
+
+| Action    | Run it on      | Effect                                                                                     |
+| --------- | -------------- | ------------------------------------------------------------------------------------------ |
+| `server`  | The hub        | Runs the hub on `127.0.0.1` in the foreground                                              |
+| `code`    | The hub        | Prints a code that connects one machine within 10 minutes                                  |
+| `connect` | Your machine   | Exchanges the code for a credential, stored in `~/.pair/fleet/connection.json`, and adds `.pair/fleet/` to the `.gitignore` of a pair repository |
+| `leave`   | Your machine   | Revokes the credential on the hub and deletes `connection.json`                            |
 
 ### Options
 
-| Option                    | Description                                                                    |
-| ------------------------- | ------------------------------------------------------------------------------ |
-| `--db <url>`              | Postgres connection URL. Required. Set `PGPASSWORD` to keep the password out of it |
-| `--port <port>`           | Port on `127.0.0.1` (default: `4790`). `0` picks a free port                   |
-| `--retention-days <days>` | Delete stored events after this many days (default: `30`)                      |
+| Option                    | Action           | Description                                                                    |
+| ------------------------- | ---------------- | ------------------------------------------------------------------------------ |
+| `--db <url>`              | `server`         | Postgres connection URL. Required. Set `PGPASSWORD` to keep the password out of it |
+| `--port <port>`           | `server`, `code` | Hub port on `127.0.0.1` (default: `4790`). `0` makes `server` pick a free port |
+| `--retention-days <days>` | `server`         | Delete stored events after this many days (default: `30`)                      |
+| `--hub <url>`             | `connect`        | Hub URL. Required. HTTPS, or HTTP to a loopback host                           |
+| `--code <code>`           | `connect`        | Code printed by `fleet code`. Required                                         |
 
-The command exits `0` when stopped by `SIGINT` or `SIGTERM` and `1` when it cannot start, for example when Postgres is unreachable.
+`server` exits `0` when stopped by `SIGINT` or `SIGTERM` and `1` when it cannot start, for example when Postgres is unreachable. The other actions exit `1` when they fail. `connect` then leaves no connection file. If only the `.gitignore` update fails, `connect` prints a warning and exits `0`. `leave` exits `0` with a warning when the hub cannot confirm the revocation, because the file is deleted anyway.
 
 ## workflow
 

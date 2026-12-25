@@ -32,3 +32,48 @@ describe('parseFleetCommand', () => {
     expect(() => parseFleetCommand(options, args)).toThrow(msg)
   })
 })
+
+// #883 T-2: `fleet code` and `fleet connect --hub <url> --code <c>`; HTTPS unless loopback (AC6)
+describe('parseFleetCommand: enrollment', () => {
+  const connect = (hub?: string, code: string | undefined = 'ABCD2345') =>
+    parseFleetCommand({ ...(hub && { hub }), ...(code && { code }) }, ['connect'])
+
+  it('code asks the local hub on the default port', () => {
+    expect(parseFleetCommand({}, ['code'])).toEqual({
+      command: 'fleet',
+      action: 'code',
+      port: 4790,
+    })
+  })
+
+  it.each([
+    ['https://fleet.example.com/', 'https://fleet.example.com'],
+    ['https://example.com/fleet/', 'https://example.com/fleet'],
+    ['http://127.0.0.1:4790', 'http://127.0.0.1:4790'],
+    ['http://localhost:4790', 'http://localhost:4790'],
+    ['http://[::1]:4790', 'http://[::1]:4790'],
+  ])('connect accepts %s', (hub, normalized) => {
+    expect(connect(hub)).toEqual({
+      command: 'fleet',
+      action: 'connect',
+      hub: normalized,
+      code: 'ABCD2345',
+    })
+  })
+
+  it.each([
+    ['http to a remote host', 'http://fleet.example.com', /HTTPS/],
+    ['http to a host that starts like loopback', 'http://127.0.0.1.example.com', /HTTPS/],
+    ['another protocol', 'ftp://127.0.0.1', /--hub/],
+    ['a malformed URL', 'fleet.example.com', /--hub/],
+    ['a URL with credentials', 'https://user:pass@fleet.example.com', /--hub/],
+    ['a URL with a query', 'https://fleet.example.com/?a=1', /--hub/],
+    ['a missing URL', undefined, /--hub/],
+  ])('connect rejects %s', (_n, hub, message) => {
+    expect(() => connect(hub)).toThrow(message)
+  })
+
+  it('connect requires a code', () => {
+    expect(() => connect('https://fleet.example.com', '')).toThrow(/--code/)
+  })
+})
