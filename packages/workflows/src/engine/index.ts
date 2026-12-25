@@ -3,6 +3,7 @@ export { finishFanoutGroup, openFanoutRun, recordFanout, skipEmptyFanout } from 
 export { faultsOf, recordFault } from './fault'
 export { pendingMergeClosure } from './launch'
 export { decisionOf, formatDecision, skipReason, type WhenDecision } from './decision'
+export { eligibility, type CardReading, type Eligibility, type TrackedCard } from './eligibility'
 export { evaluateConditions } from './loop'
 export { next } from './next'
 export { progress, type RunProgress } from './progress'
@@ -30,9 +31,11 @@ export {
   migrateRunTelemetry,
   requireState,
   writeAtomic,
+  writeState,
 } from './store'
 export { recoverSupervisorAction } from './supervise'
 export type {
+  EligibilityRecord,
   EngineOutcome,
   FindingCounts,
   LoopObservation,

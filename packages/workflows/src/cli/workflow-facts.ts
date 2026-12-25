@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { HeadChangedError, type FactReader } from '../checks'
 import type { Assignment } from '../grammar'
 import type { StepLaunch } from '../engine'
+import type { WorkflowHost } from '../host'
 import type { HostProcess } from '../worktree/host-process'
 import { operationTimeout } from './workflow-facts-budget'
 
@@ -54,6 +55,26 @@ export async function assignCard(
     warn(`  Warning: card ${card} assignment: ${(error as Error).message}`)
     return undefined
   }
+}
+
+/** The eligibility check of a host, through the PM adapter. `PAIR_RUN_ELIGIBILITY=off` removes it. */
+export function cardEligibility(
+  operation: HostOperation,
+  worktree: string,
+): Pick<WorkflowHost, 'eligibility'> {
+  if (process.env['PAIR_RUN_ELIGIBILITY'] === 'off') return {}
+  const read = async (card: string) => {
+    const { cards } = (await operation({
+      action: 'workflow-cards',
+      card: '',
+      data: { cards: card },
+    })) as { cards: { closed?: unknown; assignees?: unknown; error?: string }[] }
+    const { closed, assignees, error } = cards[0] ?? {}
+    if (error !== undefined || typeof closed !== 'boolean' || !Array.isArray(assignees))
+      throw new Error(error ?? `card facts unavailable for card ${card}`)
+    return { closed, assignees: assignees as string[] }
+  }
+  return { eligibility: { worktree, read } }
 }
 
 function pinnedHead(action: string, pinHead: boolean, reviewedHead: unknown): string | undefined {

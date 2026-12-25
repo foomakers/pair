@@ -7,6 +7,7 @@ import {
   type RunHost,
   type StepLaunch,
   type StepExecutionIdentity,
+  type TrackedCard,
 } from '../engine'
 import { type ResultFacts } from '../engine/confirm'
 import { type Assignment, type CardState, type KindName } from '../grammar'
@@ -81,6 +82,12 @@ export interface WorkflowHost {
   ): Promise<AgentLaunchResult>
   /** The card as it is now: what a step's `when` reads. Absent: a `when` on card facts matches. */
   card?(filter: Filter): Promise<CardFacts>
+  /** Reads the card at each step boundary, to record its eligibility. Absent: no check. */
+  readonly eligibility?: {
+    read(card: string): Promise<TrackedCard>
+    /** Recorded with an ineligible outcome. */
+    readonly worktree?: string
+  }
   /** Applies the step's directive before it starts. Returns a reason when the card is held. */
   assignCard?(assignment: Assignment): Promise<string | undefined>
   /** Upsert an escalation comment using its stable marker on the card. */

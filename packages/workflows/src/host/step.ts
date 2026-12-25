@@ -7,6 +7,7 @@ import {
   type StepLaunch,
 } from '../engine'
 import { type Assignment } from '../grammar'
+import { stepBoundary } from './eligibility'
 import { serialized } from './lock'
 import type { StepEvent, StepExecutionResult, WorkflowHost } from './types'
 
@@ -38,6 +39,39 @@ export async function skipEmptyAny(
 export const fanoutOrBlocked = (step: StepLaunch, canStart?: (step: StepLaunch) => boolean) =>
   canStart?.(step) === false || step.each !== undefined
 
+/** `next`, checking the card is still eligible at the boundary it launches from. */
+function nextAtBoundary(
+  host: WorkflowHost,
+  run: RunDirectory,
+  canStart: ((step: StepLaunch) => boolean) | undefined,
+  { approval, preflight, inFlight }: NonNullable<Parameters<typeof advanceStep>[3]>,
+) {
+  return serialized(run, async () => {
+    const boundary = stepBoundary(host, run)
+    const found = await next(run, host.card?.bind(host), [], {
+      check: async step => {
+        await boundary.reach(step)
+        const held = await gateStart(host, step, canStart, preflight)
+        if (held === undefined && assigns(host, step, canStart)) boundary.assigned()
+        return held
+      },
+      approval,
+      inFlight,
+    })
+    await boundary.save(found.held !== undefined)
+    return found
+  })
+}
+
+const assigns = (
+  host: WorkflowHost,
+  step: StepLaunch,
+  canStart: ((step: StepLaunch) => boolean) | undefined,
+) =>
+  host.assignCard !== undefined &&
+  !fanoutOrBlocked(step, canStart) &&
+  (assignmentAtStart(step) ?? 'none') !== 'none'
+
 /** The next step, reporting every step passed over because its `when` did not match. */
 export async function advanceStep(
   host: WorkflowHost,
@@ -50,13 +84,7 @@ export async function advanceStep(
     inFlight?: readonly string[]
   } = {},
 ) {
-  const found = await serialized(run, () =>
-    next(run, host.card?.bind(host), [], {
-      check: step => gateStart(host, step, canStart, options.preflight),
-      approval: options.approval,
-      inFlight: options.inFlight,
-    }),
-  )
+  const found = await nextAtBoundary(host, run, canStart, options)
   for (const { id, kind, decision } of found.skipped ?? [])
     host.report?.({
       step: id,

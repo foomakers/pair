@@ -41,6 +41,45 @@ Fleet will use the same calculation.
 
 A Fleet group’s progress is the sum of completed units divided by the sum of total units for runs with known progress. Unknown runs are reported separately. A group with zero total units has no percentage.
 
+## Eligibility between steps
+
+Someone can close or reassign a card while its run is going. Each time a run is about to start a step, Pair reads the card once and compares it with the facts from the start of the run. Steps that start together share one read.
+
+| Outcome | Meaning |
+| --- | --- |
+| `eligible` | The card is open and still has its assignees. An added assignee, a new status or a new label does not count. |
+| `ineligible` | The card was closed, or an assignee was replaced or removed. A card that started without an assignee becomes `ineligible` when someone takes it. |
+| `unknown` | The tracker could not be read, the card was not found, or the run has no facts from its start. |
+
+What the run writes itself keeps the card `eligible`: status changes, its own assignment and the close at merge. When a step assigns the card, Pair reads it once more to compare later steps with the new assignee.
+
+**The check is read-only.** It never stops a run, skips a step or writes to the tracker. An `ineligible` outcome suggests `parked` and names the worktree to keep; the decision is yours. A step already launched is not checked again, so an approval wait stays as it is until the next step.
+
+Read the outcomes in two places:
+
+- `state.json` in the run directory lists one entry per started step under `eligibility.boundaries`, with `step`, `at` and `outcome`.
+- With `--json`, `stage` events carry `eligibility`. In a batch, an `ineligible` card also lists the other unfinished cards in `continues`.
+
+```json
+{
+  "event": "stage",
+  "card": "123",
+  "stage": "review",
+  "eligibility": {
+    "outcome": "ineligible",
+    "at": "2026-12-24T10:01:00.000Z",
+    "fact": "assignee",
+    "from": ["alice"],
+    "to": ["bob"],
+    "suggested": "parked",
+    "worktree": "/work/pair-worktrees/app/123",
+    "continues": ["124"]
+  }
+}
+```
+
+A closed card has `"fact": "closed"` and no `from` or `to`. An `unknown` outcome carries the cause in `error`. Set `PAIR_RUN_ELIGIBILITY=off` to run without the check.
+
 ## Inside a coding agent
 
 ```text
