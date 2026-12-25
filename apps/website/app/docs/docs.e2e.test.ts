@@ -1007,6 +1007,7 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/workflows',
     '/docs/workflows/classification',
     '/docs/workflows/configure',
+    '/docs/workflows/environment',
     '/docs/workflows/examples',
     '/docs/workflows/run',
     '/docs/workflows/supervisors',

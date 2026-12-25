@@ -4,6 +4,7 @@ import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import type { Readable } from 'stream'
 import type { EngineDefinition } from './engines'
+import { removedVariables, type EngineEnvironmentRule } from './engine-environment'
 import { HEADLESS_STDIN } from './autonomy'
 import {
   parseFinalResult,
@@ -99,6 +100,8 @@ export interface StallWatch {
 export interface SpawnIterationInput extends EngineArgsInput {
   /** Capture process facts for workflow attempt history. */
   readonly diagnoseProcess?: boolean
+  /** #919: the project's environment rule; absent ⇒ the engine inherits the driver's environment. */
+  readonly environment?: EngineEnvironmentRule | undefined
   readonly onStderr?: (line: string) => Promise<void>
   /** Opt in to waiting for a finalized result file when the stream result is insufficient. */
   readonly shouldFinalizeLastMessage?: (result: IterationResult) => boolean
@@ -236,10 +239,20 @@ function isolatedCodexHome(engine: EngineDefinition): string | { error: string }
       }
 }
 
-/** US-573 AC7 + US-623 AC8: the engine's own env (and an isolated CODEX_HOME) over the driver's; absent ⇒ inherit. */
-function engineEnv(engine: EngineDefinition, home: string | undefined) {
-  if (engine.env === undefined && home === undefined) return {}
-  return { env: { ...process.env, ...engine.env, ...(home && { CODEX_HOME: home }) } }
+/**
+ * US-573 AC7 + US-623 AC8: the engine's own env (and an isolated CODEX_HOME) over the driver's,
+ * filtered by the project's rule when there is one (#919). None of the three ⇒ inherit.
+ */
+function engineEnv(
+  engine: EngineDefinition,
+  home: string | undefined,
+  rule: EngineEnvironmentRule | undefined,
+) {
+  if (engine.env === undefined && home === undefined && rule === undefined) return {}
+  const inherited = { ...process.env }
+  const removed = rule ? removedVariables(Object.keys(inherited), rule, engine.requiredEnv) : []
+  removed.forEach(name => delete inherited[name])
+  return { env: { ...inherited, ...engine.env, ...(home && { CODEX_HOME: home }) } }
 }
 
 /** US-623 AC3: a temp file the engine writes its final message to; read only when the stream carried no result. */
@@ -529,7 +542,7 @@ export async function spawnIteration(input: SpawnIterationInput): Promise<Iterat
     stdio: [HEADLESS_STDIN, 'pipe', 'pipe'],
     detached: true,
     // US-573 AC7: an engine's own env (claude: no background-wait ceiling) over the driver's.
-    ...engineEnv(input.engine, isolation),
+    ...engineEnv(input.engine, isolation, input.environment),
   })
   const transport = watchTransport(child, input)
   // Tracked so a SIGTERM/SIGINT on the driver stops it instead of orphaning it (r1-2).

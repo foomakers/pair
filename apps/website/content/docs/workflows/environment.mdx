@@ -1,0 +1,102 @@
+---
+title: Environment passed to engines
+description: Keep the secrets in your environment away from the coding agents that pair-cli run starts.
+---
+
+`pair-cli run` starts a coding agent (the engine) for each agent step. By default the engine receives every variable in your environment, including credentials the agent does not need. You can turn on a protection that removes them. It applies to `claude`, `codex`, `opencode` and `pi`, and to workflow supervisors.
+
+## Turn on the protection
+
+Create `.pair/adoption/tech/engine-environment.json` in the main checkout of your project:
+
+```json
+{ "enabled": true }
+```
+
+The protection is opt-in in this release: without the file, or with `"enabled": false`, engines receive your whole environment. A later release will turn it on for everyone.
+
+Pair reads the file from the main checkout, so an agent working in a card worktree cannot change it for the current run. Only engine processes are filtered. Gates, git and code host commands that Pair runs itself keep the whole environment.
+
+## What is hidden by default
+
+| Variables | Why |
+| --- | --- |
+| `*_TOKEN`, `*_SECRET`, `*_KEY`, `*_PASSWORD` | Names that usually hold a credential, such as `NPM_TOKEN` or `DB_PASSWORD`. |
+| `AWS_ACCESS_KEY_ID`, `AWS_CONTAINER_CREDENTIALS_FULL_URI`, `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`, `AWS_WEB_IDENTITY_TOKEN_FILE` | AWS credentials the patterns miss. |
+| `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_APPLICATION_CREDENTIALS_JSON`, `GOOGLE_CREDENTIALS`, `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` | Google Cloud credentials the patterns miss. |
+| `AZURE_CREDENTIALS`, `AZURE_STORAGE_CONNECTION_STRING`, `AZURE_FEDERATED_TOKEN_FILE` | Azure credentials the patterns miss. |
+
+An agent runs commands and reads untrusted text such as issues and web pages. Without the credential in its environment, the agent is less likely to print it or use it by mistake. This lowers the risk but does not remove it: see [Limits](#limits).
+
+Some variables always pass, whatever the project declares:
+
+- `PATH` and `HOME`.
+- The engine's own authentication, such as `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` for `claude`, `CODEX_API_KEY`, `OPENAI_API_KEY` or `CODEX_HOME` for `codex`, the model provider keys `pi` documents, and the keys of common model providers for `opencode`. If your `opencode` provider uses another key, such as `COHERE_API_KEY`, add it to `allow`. One engine does not receive a key that only another engine needs.
+- The variables Pair sets for the engine itself.
+
+Cloud account credentials are not in this list. If your engine reaches its model through an AWS, Google Cloud, Azure or Cloudflare account, allow the variables it uses.
+
+## Add and remove names
+
+```json
+{
+  "enabled": true,
+  "allow": ["NPM_TOKEN", "ACME_PUBLIC_*"],
+  "deny": ["DATABASE_URL", "ACME_*"]
+}
+```
+
+- `deny` hides more variables. Here, `DATABASE_URL` and every name starting with `ACME_`.
+- `allow` lets variables through. Here, `NPM_TOKEN` and every name starting with `ACME_PUBLIC_`. To drop a whole default pattern, list it: `"allow": ["*_KEY"]`.
+
+Each entry is a variable name or a pattern where `*` matches any text. Case does not matter. An exact name wins over a pattern. Between two patterns, `allow` wins.
+
+Write names only, never values. An entry such as `NPM_TOKEN=abc`, an unknown property, or the same entry in both lists is an error: the run stops before it starts any engine, and the message does not repeat the entry.
+
+## GitHub tokens
+
+`GH_TOKEN` and `GITHUB_TOKEN` pass by default, because agents still write to GitHub themselves. To hide them:
+
+```json
+{
+  "enabled": true,
+  "deny": ["GH_TOKEN", "GITHUB_TOKEN"]
+}
+```
+
+An agent that relied on them can then no longer push over HTTPS with the token, open or update pull requests, or comment on issues with `gh`. Steps that publish work, such as `implement` and `fix`, fail unless `gh` and git have another login on the machine. Commands that Pair runs itself are not affected.
+
+## See what was removed
+
+Each run prints one line before the first engine starts. It holds names, never values:
+
+```text
+  Engine environment: removed DB_PASSWORD, NPM_TOKEN, OPENAI_API_KEY (claude)
+```
+
+A name followed by engines was removed only from those engines. Here, another engine in the same run still receives `OPENAI_API_KEY`. If nothing matched, the line says `protection on, nothing removed`. With `--json`, the line goes to stderr.
+
+## When an agent fails for a missing variable
+
+If an engine process fails and the run stops, Pair prints the variables that engine did not receive. If the engine's error names one of them, Pair lists only that one:
+
+```text
+  Step implement (claude) ran without NPM_TOKEN. If it needs one, add the name to "allow" in .pair/adoption/tech/engine-environment.json
+```
+
+1. Check that the agent needs the variable for its work.
+2. Add its name to `allow`.
+3. Run the same command again. The run [resumes](/docs/workflows/run#resume-answer-or-retry) from the step that stopped.
+
+An agent can also finish normally and report that a tool lacked a credential, for example an MCP server that reads its key from the environment. In that case compare its message with the line at the start of the run.
+
+## Limits
+
+- **Secrets in files are not covered.** The agent runs as your user and can read what you can: `.env` files, `~/.aws/credentials`, the login stored by `gh`, or a shell profile that exports the variables again.
+- **The `pair-cli` process keeps the variables.** It runs as the same user as the agent, so a command the agent runs can still read them from that process, for example with `ps` on macOS.
+- **Names decide, not values.** A secret in a variable such as `DATABASE_URL` passes until you add it to `deny`.
+- **Sessions are not covered.** A workflow [run inside a coding agent](/docs/guides/run-workflow-in-session) uses the environment that agent already has.
+
+The protection is not a sandbox. Give agents credentials with the smallest scope that works.
+
+**Next:** [Supervise workflow runs](/docs/workflows/supervisors).

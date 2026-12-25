@@ -23,7 +23,8 @@ A delivery run might implement, review, fix findings, run checks, ask for approv
 2. [Create, customize or explain it](/docs/guides/create-workflow) with `/pair-capability-workflow`, or edit the YAML yourself.
 3. [Configure execution](/docs/workflows/configure) for your engines, models, card selection, concurrency and telemetry.
 4. [Run and resume](/docs/workflows/run) with `pair-cli run` from a shell or `/pair-workflow-run` inside a supported coding agent.
-5. [Configure a supervisor](/docs/workflows/supervisors) when the host should diagnose a stalled or failed run before following its escalation rule.
+5. [Hide secrets from engines](/docs/workflows/environment) when your shell holds credentials the agents do not need.
+6. [Configure a supervisor](/docs/workflows/supervisors) when the host should diagnose a stalled or failed run before following its escalation rule.
 
 Use [workflow examples by lifecycle stage](/docs/workflows/examples) to pick a starting point. The [workflow-building tutorial](/docs/tutorials/workflow-recipes) includes a single run with two coding agents. Use [Workflow telemetry](/docs/workflows/telemetry) to compare settings and review outcomes.
 

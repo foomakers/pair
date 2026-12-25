@@ -23,7 +23,7 @@ The installed command is `pair-cli`. Validation checks the definition and resolv
 | The direct children of an epic or root | `pair-cli run delivery --root 200 --parallel 3` |
 | Draft stories by label | `pair-cli run refinement --filter "user story" --status Draft` |
 
-The workflow's selector still applies. Without `--card`, `--root` or `--filter`, the CLI previews a selection and needs terminal confirmation to start. Workflow agent steps run with the engine's unattended permissions. Pair still applies the workflow's gates and approvals. Full flags and error behavior are in the [CLI reference](/docs/reference/cli/commands#run).
+The workflow's selector still applies. Without `--card`, `--root` or `--filter`, the CLI previews a selection and needs terminal confirmation to start. Workflow agent steps run with the engine's unattended permissions. Pair still applies the workflow's gates and approvals. Engines receive your environment unless you [hide its secrets](/docs/workflows/environment). Full flags and error behavior are in the [CLI reference](/docs/reference/cli/commands#run).
 
 ## Read progress from JSON events
 
