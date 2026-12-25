@@ -12,6 +12,7 @@ afterEach(() => void vi.useRealTimers())
 /** A runner against a hub double that acknowledges everything unless `answer` throws. */
 function start({
   ackedSeq = 0,
+  lastAck = undefined as RunnerUpdate['lastAck'],
   answer = (_: number): void => undefined,
   ack = (events: readonly FleetEvent[]) => events.at(-1)?.pairseq ?? ackedSeq,
 } = {}) {
@@ -23,6 +24,7 @@ function start({
     runnerId: 'rnr_1',
     bootId: 'boot_1',
     hello,
+    ...(lastAck && { lastAck }),
     activeRuns: () => activeRuns++,
     send: async events => {
       requests.push({ at: (Date.now() - START) / 1000, events })
@@ -93,6 +95,26 @@ describe('runRunner', () => {
     const { requests } = start({ ackedSeq: 7, ack: () => 7 })
     await vi.advanceTimersByTimeAsync(20_000)
     expect(requests.flatMap(({ events }) => names(events))).toEqual(['hello 8', 'heartbeat 9'])
+  })
+
+  // #884 F-1: the hub ignores a hello at or below the last sequence it saw.
+  it.each([
+    { hub: 'behind it, as after a restored backup', ackedSeq: 1, hello: 'hello 7' },
+    { hub: 'ahead of it', ackedSeq: 9, hello: 'hello 10' },
+  ])('continues after the last acknowledged sequence with the hub $hub', async options => {
+    const { requests } = start({ ...options, lastAck: { seq: 6, at: '2026-12-24T09:00:00.000Z' } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(requests.flatMap(({ events }) => names(events))).toEqual([options.hello])
+  })
+
+  // #884 F-1: otherwise a start while the hub is down would lose the sequence for the next one.
+  it('keeps the previous acknowledgement when stopped before the hub answers', async () => {
+    const lastAck = { seq: 6, at: '2026-12-24T09:00:00.000Z' }
+    const { updates, stop, end } = start({ lastAck, answer: offline })
+    await vi.advanceTimersByTimeAsync(500)
+    stop()
+    expect(updates.at(-1)).toMatchObject({ status: 'starting', lastAck })
+    expect(await end).toEqual({ status: 'stopped', lastAck })
   })
 
   it('stays in `starting` while the hub has never answered', async () => {

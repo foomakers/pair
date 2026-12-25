@@ -196,6 +196,20 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     expect(await status()).toMatchObject({ pid: null, status: 'stopped', lastAck: { seq: 2 } })
   }, 60_000)
 
+  // #884 F-1
+  it('start puts the machine back online on a hub restored from a backup', async () => {
+    const first = cli(['start', '--repo', repo])
+    await online(first)
+    expect(await cli(['stop']).exit).toBe(0)
+    // A backup from before the hello: the hub then received only the bye, with sequence 2.
+    await db.query('DELETE FROM events WHERE seq = 1')
+    await db.query('UPDATE runners SET acked_seq = 0')
+
+    await online(cli(['start', '--repo', repo]))
+    expect(await runner()).toMatchObject({ state: 'online' })
+    expect(await status()).toMatchObject({ status: 'online', lastAck: { seq: 3 } })
+  }, 60_000)
+
   it('stop succeeds when no process runs, even with a stale PID file', async () => {
     writeFileSync(pidFile(), '99999999\n')
     const stopped = cli(['stop'])
