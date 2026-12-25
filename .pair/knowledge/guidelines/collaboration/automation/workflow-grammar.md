@@ -702,7 +702,7 @@ steps:
   run.lock              one process per run
   workflow.yaml         the workflow, frozen when the run started
   kinds/<name>.yaml     the project kinds it cites, frozen with it
-  state.json            step state, outputs, session details, fallback and process faults
+  state.json            step state, outputs, eligibility, session details, fallback and process faults
   steps/<step-id>/
     result.json         the validated result of the step
     handoff.md          optional Markdown kept for the next step
@@ -735,3 +735,19 @@ The workflows package calculates progress from the frozen, expanded `workflow.ya
 `pair-cli run --json` includes `progress` with `done`, `total`, and `loops` on stage and card-end events when saved progress can be read. Each loop has a `step`, `round`, and `max`. An event without readable run data omits `progress`. A readable empty workflow reports zero of zero units.
 
 For planned Fleet summaries, add the completed and total units of the known runs and divide those sums. Report unknown runs separately. A total of zero has no percentage. The Fleet runner and UI consume this contract in separate work.
+
+### Eligibility between steps
+
+Before a step starts, the host reads the card once through the PM adapter and compares `closed` and `assignees` with the facts from the start of the run. Steps that start together share the read. The check is read-only: it never stops a run, skips a step or writes to the tracker.
+
+| Outcome | When |
+| --- | --- |
+| `eligible` | The card is open and keeps its assignees. Status, labels and added assignees never count. |
+| `ineligible` | The card was closed (`fact: closed`), or an assignee was replaced or removed, or someone took a card that had none (`fact: assignee`, with `from` and `to`). |
+| `unknown` | The read failed, the card was not found, or the run has no facts from its start. `error` holds the cause. |
+
+- The run's own writes keep the card `eligible`: status changes, the step's `assign` and the close by a `merge` step. After an assignment the host reads the card once more and compares later steps with the new assignees.
+- A step that launches again, such as a waiting approval or an interrupted step, is not a new boundary. Each loop round is one. A fan-out child compares its own card.
+- `state.json` keeps the outcomes in `eligibility.boundaries`, one entry per started step with `step`, `round` in a loop, `at` and `outcome`. An `ineligible` entry adds `suggested: parked` and the `worktree` to keep. Runs saved without the field stay readable.
+- `pair-cli run --json` adds `eligibility` to stage events. In a batch, an `ineligible` card lists the other unfinished cards in `continues`.
+- `PAIR_RUN_ELIGIBILITY=off` removes the check.

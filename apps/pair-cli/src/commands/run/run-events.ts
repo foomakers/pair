@@ -8,7 +8,7 @@
  * Stream content is untrusted: a body that does not validate is counted by the caller, never acted on.
  */
 
-import type { RunProgress } from '@pair/workflows'
+import type { Eligibility, RunProgress } from '@pair/workflows'
 
 export const RUN_EVENT_NAMES = [
   'loop-start',
@@ -20,6 +20,15 @@ export const RUN_EVENT_NAMES = [
 ] as const
 
 export type RunEventName = (typeof RUN_EVENT_NAMES)[number]
+
+/** The card's eligibility at the boundary that started a stage. */
+export type RunEligibility = Eligibility & {
+  readonly at: string
+  readonly suggested?: 'parked'
+  readonly worktree?: string
+  /** `ineligible` in a batch: the other selected runs that carry on. */
+  readonly continues?: readonly string[]
+}
 
 export interface RunEvent {
   readonly event: RunEventName
@@ -38,6 +47,7 @@ export interface RunEvent {
   /** `loop-end`: eligible cards the run left undriven, when the workflow knows it. */
   readonly eligibleLeft?: number
   readonly progress?: RunProgress
+  readonly eligibility?: RunEligibility
   /** Every other field the line carried — kept for the audit, never interpreted. */
   readonly extra?: Readonly<Record<string, unknown>>
 }
@@ -59,6 +69,7 @@ const KNOWN = new Set([
   'iteration',
   'eligibleLeft',
   'progress',
+  'eligibility',
   ...STRING_FIELDS,
 ])
 
@@ -89,6 +100,44 @@ function parseProgress(value: unknown): RunProgress | undefined {
   return parsed.every(loop => loop !== undefined) ? { done, total, loops: parsed } : undefined
 }
 
+const isText = (value: unknown): value is string => typeof value === 'string'
+const isTexts = (value: unknown): boolean => Array.isArray(value) && value.every(isText)
+const optional = (value: unknown, valid: (value: unknown) => boolean) =>
+  value === undefined || valid(value)
+
+function parseIneligible(found: Record<string, unknown>): Record<string, unknown> | undefined {
+  const { fact, from, to, suggested, worktree, continues } = found
+  const known = fact === 'closed' || (fact === 'assignee' && isTexts(from) && isTexts(to))
+  if (
+    !known ||
+    !optional(suggested, value => value === 'parked') ||
+    !optional(worktree, isText) ||
+    !optional(continues, isTexts)
+  )
+    return undefined
+  return {
+    fact,
+    ...(fact === 'assignee' && { from, to }),
+    ...pick(found, ['suggested', 'worktree', 'continues'], value => value !== undefined),
+  }
+}
+
+function outcomeFields(found: Record<string, unknown>): Record<string, unknown> | undefined {
+  const { outcome, error } = found
+  if (outcome === 'eligible') return {}
+  if (outcome === 'unknown') return isText(error) ? { error } : undefined
+  return outcome === 'ineligible' ? parseIneligible(found) : undefined
+}
+
+/** A card eligibility from an event line or a saved record — only its listed fields. */
+export function parseEligibility(value: unknown): RunEligibility | undefined {
+  if (!isRecord(value)) return undefined
+  const { outcome, at } = value
+  const fields = outcomeFields(value)
+  if (fields === undefined || !isText(at) || Number.isNaN(Date.parse(at))) return undefined
+  return { outcome, at, ...fields } as RunEligibility
+}
+
 /** One `PAIR_EVENT` body → a typed event, or `undefined` when it does not validate. */
 function objectOf(body: string): Record<string, unknown> | undefined {
   let raw: unknown
@@ -107,6 +156,7 @@ export function parseRunEvent(body: string): RunEvent | undefined {
   const card = found['card']
   if (card !== undefined && typeof card !== 'string' && typeof card !== 'number') return undefined
   const progress = parseProgress(found['progress'])
+  const eligibility = parseEligibility(found['eligibility'])
   const extra = Object.fromEntries(Object.entries(found).filter(([key]) => !KNOWN.has(key)))
   return {
     event: found['event'] as RunEventName,
@@ -115,6 +165,7 @@ export function parseRunEvent(body: string): RunEvent | undefined {
     ...pick(found, ['pr'], value => isCount(value) && value > 0),
     ...pick(found, ['iteration', 'eligibleLeft'], isCount),
     ...(progress !== undefined && { progress }),
+    ...(eligibility !== undefined && { eligibility }),
     ...(Object.keys(extra).length > 0 && { extra }),
   }
 }

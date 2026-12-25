@@ -21,7 +21,12 @@ import {
   readAdoption,
   type Project,
 } from './session-project'
-import { assignCard, runWorkflowOperation, type HostOperation } from './workflow-facts'
+import {
+  assignCard,
+  cardEligibility,
+  runWorkflowOperation,
+  type HostOperation,
+} from './workflow-facts'
 
 type HostInput = Pick<Parameters<typeof hostSteps>[0], 'reply' | 'onPark'> & {
   worktree: string | undefined
@@ -47,6 +52,13 @@ function boardTransition(
     }
   }
 }
+
+/** The card's assignment and the check of its eligibility. */
+const cardClaim = (operation: HostOperation, card: string, worktree: string) => ({
+  assignCard: (assign: Parameters<typeof assignCard>[2]) =>
+    assignCard(operation, card, assign, warn),
+  ...cardEligibility(operation, worktree),
+})
 
 function cardFacts(
   { labels, boardState, boardError, assignees }: ReturnType<typeof sessionCard>,
@@ -202,7 +214,7 @@ export function sessionHost(
     riskTagFamily: family,
     card: async filter =>
       cardFacts(sessionCard(scripts, main, card, filter.assignee !== undefined), family()),
-    assignCard: assign => assignCard(operation, card, assign, warn),
+    ...cardClaim(operation, card, worktree),
     async commentOnCard({ marker, body }) {
       await call('comment-on-card', { marker, body })
     },

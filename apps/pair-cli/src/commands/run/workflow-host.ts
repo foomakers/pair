@@ -98,6 +98,7 @@ import {
 } from '@pair/workflows'
 import {
   approvalPlatform,
+  cardEligibility,
   hostSteps,
   refreshReplayInputs,
   riskTagFamily,
@@ -1817,7 +1818,14 @@ function hostKindsOf(
   services: Services,
 ): Pick<
   WorkflowHost,
-  'card' | 'readResultFacts' | 'assignCard' | 'commentOnCard' | 'warn' | 'perform' | 'runGates'
+  | 'card'
+  | 'readResultFacts'
+  | 'assignCard'
+  | 'eligibility'
+  | 'commentOnCard'
+  | 'warn'
+  | 'perform'
+  | 'runGates'
 > {
   const { fs } = services
   const path = join(resolved.main, WAY_OF_WORKING)
@@ -1827,6 +1835,8 @@ function hostKindsOf(
     flagStep !== undefined && request.flagAnswer !== undefined
       ? { step: flagStep, answer: request.flagAnswer }
       : undefined
+  const operation: Parameters<typeof cardEligibility>[0] = input =>
+    workflowOperation(scriptDir, resolved.cwd, input)
   return {
     ...hostCardFacts(resolved, request.card, services),
     ...hostSteps({
@@ -1834,12 +1844,13 @@ function hostKindsOf(
       main: resolved.main,
       worktree: worktree ?? resolved.cwd,
       adoption: way,
-      operation: input => workflowOperation(scriptDir, resolved.cwd, input),
+      operation,
       process: runHostProcess,
       reply,
     }),
     assignCard: (assign: Assignment) =>
       assignWorkflowCard(scriptDir, resolved.cwd, request.card, assign),
+    ...cardEligibility(operation, worktree ?? resolved.cwd),
     commentOnCard: async ({ card, marker, body }) => {
       await workflowOperation(scriptDir, resolved.cwd, {
         action: 'comment-on-card',

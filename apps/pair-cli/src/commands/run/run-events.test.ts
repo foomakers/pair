@@ -94,6 +94,41 @@ describe('#880 AC6 run event progress', () => {
   })
 })
 
+describe('#917 AC6 run event eligibility', () => {
+  const at = '2026-12-24T10:00:00.000Z'
+  const stage = { event: 'stage', card: '42', stage: 'review' }
+  const closed = { outcome: 'ineligible', at, fact: 'closed' }
+
+  it.each([
+    ['eligible', { outcome: 'eligible', at }],
+    ['closed', { ...closed, suggested: 'parked', worktree: '/worktrees/42', continues: ['43'] }],
+    ['reassigned', { outcome: 'ineligible', at, fact: 'assignee', from: ['alice'], to: [] }],
+    ['unknown', { outcome: 'unknown', at, error: 'HTTP 502' }],
+  ])('keeps the %s outcome on the stage', (_name, eligibility) => {
+    expect(parseRunEvent(JSON.stringify({ ...stage, eligibility }))).toEqual({
+      ...stage,
+      eligibility,
+    })
+  })
+
+  it.each([
+    ['not an object', 'eligible'],
+    ['an unlisted outcome', { outcome: 'stopped', at }],
+    ['no time', { outcome: 'eligible' }],
+    ['an unreadable time', { outcome: 'eligible', at: 'soon' }],
+    ['ineligible without its fact', { outcome: 'ineligible', at }],
+    ['an unlisted fact', { ...closed, fact: 'status' }],
+    ['a reassignment without the assignees', { ...closed, fact: 'assignee' }],
+    ['assignees that are not logins', { ...closed, fact: 'assignee', from: [1], to: [] }],
+    ['unknown without its cause', { outcome: 'unknown', at }],
+    ['an unlisted suggestion', { ...closed, suggested: 'stop' }],
+    ['a worktree that is not a path', { ...closed, worktree: 7 }],
+    ['continuing runs that are not ids', { ...closed, continues: '43' }],
+  ])('drops an outcome with %s and retains the stage', (_name, eligibility) => {
+    expect(parseRunEvent(JSON.stringify({ ...stage, eligibility }))).toEqual(stage)
+  })
+})
+
 describe('run-events-claude-live', () => {
   const read = async (
     content: string,

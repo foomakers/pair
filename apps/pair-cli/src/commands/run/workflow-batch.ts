@@ -1221,6 +1221,26 @@ function schedulingOptions(
   }
 }
 
+/** An ineligible card names the other selected runs that are still going. */
+function withContinuing(sink: ConsoleSink, { selected, prior }: Plan): ConsoleSink {
+  return {
+    ...sink,
+    event(event, iteration) {
+      const { card, eligibility } = event
+      const others =
+        eligibility?.outcome === 'ineligible'
+          ? selected.map(({ id }) => id).filter(id => id !== card && !prior.has(id))
+          : []
+      sink.event(
+        others.length === 0
+          ? event
+          : { ...event, eligibility: { ...eligibility!, continues: others } },
+        iteration,
+      )
+    },
+  }
+}
+
 function batchSink({ config, services }: BatchRequest, plan: Plan, workflow: string): ConsoleSink {
   const renderer = createConsoleSink({
     out: process.stdout,
@@ -1230,7 +1250,7 @@ function batchSink({ config, services }: BatchRequest, plan: Plan, workflow: str
     plain: config.verbose !== true,
   })
   const runs = dirname(dirname(plan.summary))
-  return withRunProgress(renderer, config.output, services.fs, card =>
+  return withRunProgress(withContinuing(renderer, plan), config.output, services.fs, card =>
     plan.prior.has(card) || plan.selected.some(candidate => candidate.id === card)
       ? { dir: join(runs, plan.runId(card)), workflow }
       : undefined,
