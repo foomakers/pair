@@ -70,10 +70,10 @@ The state write goes **directly to the board field** — never through the item 
 
 ### Step 6.5: Branch Cleanup
 
-1. **Act**: Delete the feature branch on the code host (remote):
-   - Host API, never `git push` (it runs the local pre-push gate): `gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>` (branch validated, path-encoded) or the adopted host's ref delete — the same `deleteBranch` that `cycle-merge.mjs` `closeStory` calls.
-2. **Act**: Remove the story's checkpoint if one exists — `.pair/working/checkpoints/<story-id>.md` — so completed-story state does not linger as stale context (per the task-scoped cleanup rule; see `/checkpoint`).
-3. **Verify**: Feature branch deleted and story checkpoint removed (if any existed).
+1. **Check**: Inspect local registrations with `pair-cli run --worktree-inventory` (read-only). Resolve the exact merged PR head and integrated merge commit, not Git ancestor reachability alone (squash).
+2. **Act**: Resume the original saved workflow's incomplete post-merge closure. The shared `closeStory` path uses the canonical per-card root, checks Git common-dir/branch/head ownership, run locks, process use, tracked/untracked and unrecognized ignored work, and uses targeted non-forced removal. A missing/prunable registration is removed only individually when the same proof applies. Keep all other registrations, review trees, foreign paths and run evidence.
+3. **Act**: The closure path deletes the exact verified remote feature branch through the adopted code host's ref delete; local ref deletion is conditional on the verified head and no registered checkout. Remove the story checkpoint only after branch cleanup succeeds.
+4. **Verify**: Branch and eligible local registration removed; checkpoint retired. If the proof or process probe is unavailable, report unfinished closure and retain evidence; never force-remove a worktree, sweep based on age, or infer permission to clean another host.
 
 ### Step 6.6: Post-Merge Manual Test Validation (Optional)
 

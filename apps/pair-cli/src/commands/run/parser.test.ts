@@ -4,6 +4,12 @@ import { readEngineDeclaration } from '../../config/engine-block'
 import { declaredRunIdleTimeout } from './run-context'
 
 describe('parseRunCommand', () => {
+  it('#948 inventory is a separate read-only run action and cannot launch a workflow', () => {
+    expect(parseRunCommand({ worktreeInventory: true, json: true }).worktreeInventory).toBe(true)
+    expect(() => parseRunCommand({ worktreeInventory: true, card: '948' })).toThrow(/inventory/)
+    expect(() => parseRunCommand({ worktreeInventory: true }, ['delivery'])).toThrow(/inventory/)
+  })
+
   it('AC-24: carries an explicit telemetry flag and leaves absence to adoption', () => {
     expect(parseRunCommand({ card: '645' }).telemetry).toBeUndefined()
     expect(parseRunCommand({ card: '645', telemetry: true }).telemetry).toBe(true)

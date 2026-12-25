@@ -1,4 +1,9 @@
 import { format } from 'util'
+import { join } from 'node:path'
+import { loadConfigWithOverrides } from '#config'
+import { mainCheckout } from './main-checkout'
+import { runHostProcess } from './host-process'
+import { workflowScripts } from './workflow-facts'
 import { plainConsole, plainNote } from './plain-console'
 import type { FileSystemService } from '@pair/content-ops'
 import { type RunCommandConfig } from './parser'
@@ -19,6 +24,7 @@ export async function handleRunCommand(
   fs: FileSystemService,
   callerDeps: RunHandlerDependencies = {},
 ): Promise<number> {
+  if (rawConfig.worktreeInventory) return runWorktreeInventory(rawConfig, fs)
   if (
     plainConsole({
       isTTY: process.stdout.isTTY,
@@ -36,6 +42,29 @@ export async function handleRunCommand(
   } finally {
     console.log = log
   }
+}
+
+async function runWorktreeInventory(
+  rawConfig: RunCommandConfig,
+  fs: FileSystemService,
+): Promise<number> {
+  const main = mainCheckout(rawConfig.cwd ?? process.cwd())
+  const project = loadConfigWithOverrides(fs, { projectRoot: main }).config
+  const script = join(workflowScripts(fs, project, main), 'worktree.mjs')
+  const result = await runHostProcess(
+    process.execPath,
+    [script, 'inventory', '--main', main],
+    main,
+    { timeout: 10 * 60_000 },
+  )
+  if (result.status !== 0)
+    throw new Error(
+      result.error?.message ??
+        (result.stderr.trim() || result.stdout.trim() || 'worktree inventory failed'),
+    )
+  // This maintenance action returns one JSON document, not workflow NDJSON events.
+  console.log(JSON.stringify(JSON.parse(result.stdout), null, 2))
+  return 0
 }
 
 /** A live terminal without --verbose: the driver's technical lines are hidden, a few become plain notes. */

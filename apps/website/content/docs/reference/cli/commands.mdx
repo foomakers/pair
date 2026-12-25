@@ -833,6 +833,9 @@ A root selects cards through the workflow's selector. Independent cards run in p
 
 The execution engines are `pi`, `opencode`, `claude`, and `codex`. The `[workflow]` argument selects a workflow.
 
+### Inspect worktrees: `--worktree-inventory`
+
+Read-only inventory for the current repository (or `--cwd <checkout>`). Prints one JSON document with path, state, reason and approximate allocated bytes, distinguishing missing registrations from disk usage. Cannot be combined with a workflow or run-selection flags. Retry a confirmed merged card's original saved run for safe closure; see [Inspect local worktrees](/docs/workflows/run#inspect-local-worktrees-before-reclaiming-space).
 
 ### Run a workflow file: `pair-cli run <workflow>`
 

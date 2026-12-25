@@ -150,11 +150,14 @@ export interface RunCommandConfig {
   profile?: string
   /** US-488: `--workflow-config <path>` — present only when passed. */
   workflowConfig?: string
+  /** Inspect the repository's existing worktrees without executing a workflow. */
+  worktreeInventory?: true
   /** Resolve, print and exit without spawning anything. */
   dryRun: boolean
 }
 
 interface ParseRunOptions {
+  worktreeInventory?: boolean
   runSnapshot?: string
   telemetry?: boolean
   engine?: string
@@ -817,8 +820,46 @@ function workflowOptions(
   return input
 }
 
+function inventoryConfig(input: ParseRunOptions, args: string[]): RunCommandConfig {
+  const allowed = new Set([
+    'worktreeInventory',
+    'cwd',
+    'json',
+    'quiet',
+    'verbose',
+    'color',
+    'resume',
+    'dryRun',
+    'kb', // Global Commander default for --no-kb (run never bootstraps).
+    'logLevel',
+  ])
+  if (
+    args.length ||
+    Object.entries(input).some(
+      ([key, value]) => !allowed.has(key) && value !== undefined && value !== false,
+    )
+  )
+    throw new Error(
+      '--worktree-inventory is read-only and cannot be combined with a workflow or run controls',
+    )
+  const cwd = optionalText(input.cwd, '--cwd')
+  return {
+    command: 'run',
+    worktreeInventory: true,
+    invocation: { kind: 'skill' },
+    scope: {},
+    ...(cwd && { cwd }),
+    autonomous: false,
+    approveProjectTrust: false,
+    approveIneligible: false,
+    ...outputModeOf(input),
+    dryRun: true,
+  }
+}
+
 export function parseRunCommand(input: ParseRunOptions, args: string[] = []): RunCommandConfig {
   rejectRemovedOptions(input)
+  if (input.worktreeInventory) return inventoryConfig(input, args)
   const workflow = workflowOf(args, input)
   const options = workflowOptions(input, workflow)
 

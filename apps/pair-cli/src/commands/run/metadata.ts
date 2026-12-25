@@ -3,6 +3,7 @@ export const runCommandMetadata = {
   description: 'Run a YAML workflow on a chosen engine',
   usage: 'pair-cli run [workflow] [options]',
   examples: [
+    'pair-cli run --worktree-inventory                    # inspect local worktrees without any writes',
     'pair-cli run refinement --card 217                    # refine, classify and plan tasks for a Draft card',
     'pair-cli run quick --card 627 --dry-run                # validate and print the steps without launching them',
     'pair-cli run quick --card 627 --dry-run --mock-outputs scenario.json  # simulate which steps run, are skipped or unknown',
@@ -10,6 +11,11 @@ export const runCommandMetadata = {
     'pair-cli run delivery --card 521 --more-rounds 1       # grant one more round to a parked loop',
   ],
   options: [
+    {
+      flags: '--worktree-inventory',
+      description:
+        'Read-only worktree inventory: owned paths, retention reasons, estimated allocated bytes and missing registrations. Does not run a workflow.',
+    },
     {
       flags: '[workflow]',
       description:
