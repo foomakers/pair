@@ -129,6 +129,7 @@ An input is satisfied by a launch argument (`--card`) or by an output of an earl
   - `gates`: `array of string` — Entries run in the card worktree, in order: a key of the Custom Gate Registry, `target:<name>` (the registry rows of that target) or `command:<shell line>`.
   - `checks`: `array of "ci-green" | "head-unchanged" | "review-approved" | "prerequisites-done" | "base-current"` — Ready-made checks: ci-green, head-unchanged, review-approved, prerequisites-done, base-current.
   - `timeout-minutes`: `integer` — How long `ci-green` waits. Default 30.
+  - `command-timeout-minutes`: `integer` — How long each gate command may run (1–120 minutes). Falls back to `PAIR_GATE_TIMEOUT_MS`, then 10 minutes.
 - **Non-ok returns**
   - None.
 

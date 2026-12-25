@@ -10,20 +10,25 @@ const UNWIRED = (what: string): StepResult => ({
   summary: `${what} needs a platform adapter this host does not have yet; nothing was assumed`,
 })
 
-/** How long one gate entry may run. Longer is a configuration problem, not a slow gate. */
+/** Fallback limit for one gate command. */
 const GATE_TIMEOUT_MS = Number(process.env['PAIR_GATE_TIMEOUT_MS']) || 10 * 60_000
 
 /** Runs one gate command in the card worktree, bounded. */
 const gateRunner =
-  (runHostProcess: HostProcess, worktree: string, timeout = GATE_TIMEOUT_MS) =>
+  (
+    runHostProcess: HostProcess,
+    worktree: string,
+    timeout = GATE_TIMEOUT_MS,
+    configure = 'PAIR_GATE_TIMEOUT_MS',
+  ) =>
   async (command: string) => {
     const r = await runHostProcess('sh', ['-c', command], worktree, { timeout })
-    const output = `${r.stdout}${r.stderr}`.trim()
+    const error = r.timedOut
+      ? `Gate command timed out after ${timeout} ms. Set ${configure} to change the limit.`
+      : r.error?.message
     return {
-      code: r.status ?? 1,
-      output: r.error
-        ? `${output}\n${r.error.message}: a gate this slow is a configuration problem`.trim()
-        : output,
+      code: r.timedOut || r.status === null ? 1 : r.status,
+      output: [`${r.stdout}${r.stderr}`.trim(), error].filter(Boolean).join('\n'),
     }
   }
 
@@ -105,11 +110,13 @@ function performHostKind(
   return async (step: StepLaunch): Promise<StepResult> => {
     if (step.kind !== 'gate') return UNWIRED(`a ${step.kind} step`)
     const facts = factsFor?.(step)
+    const minutes = step.with['command-timeout-minutes']
+    const timeout = typeof minutes === 'number' ? minutes * 60_000 : undefined
     const run = () =>
       runGate(step.with, {
         registry,
         targets,
-        run: gateRunner(process, worktree),
+        run: gateRunner(process, worktree, timeout, 'with.command-timeout-minutes'),
         ...(facts === undefined ? {} : { facts }),
       })
     const head = reviewedGateHead(step)
