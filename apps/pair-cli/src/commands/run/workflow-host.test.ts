@@ -80,9 +80,14 @@ it('#940 AC1 reads a root whose card facts take more than 180 seconds', async ()
   expect(elapsed).toBe(315_000)
 })
 
-it.each(['workflow-cards', 'workflow-dependencies'])(
-  '#940 AC2 keeps a hung %s group capped at 180 seconds',
-  async hungAction => {
+it.each([
+  ['workflow-cards', 0],
+  ['workflow-cards', 10],
+  ['workflow-dependencies', 0],
+  ['workflow-dependencies', 10],
+])(
+  '#940 AC2/AC3 caps a hung %s group at 180 seconds and reports %i cards read',
+  async (hungAction, cardsRead) => {
     write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
     const ids = Array.from({ length: 21 }, (_, index) => String(22 - index))
     const reads: { ids: string[]; timeout?: number | undefined }[] = []
@@ -96,7 +101,7 @@ it.each(['workflow-cards', 'workflow-dependencies'])(
       const group = data.cards?.split(',') ?? ids
       if (action === hungAction) {
         reads.push({ ids: group, timeout: options?.timeout })
-        if (group.includes('12'))
+        if (group[0] === ids[cardsRead])
           return {
             ...success(),
             status: null,
@@ -116,11 +121,16 @@ it.each(['workflow-cards', 'workflow-dependencies'])(
       return output.readDependencies?.(ids)
     }
 
-    await expect(read()).rejects.toThrow('host command timed out after 180000ms')
-    expect(reads).toEqual([
-      { ids: ids.slice(0, 10), timeout: 180_000 },
-      { ids: ids.slice(10, 20), timeout: 180_000 },
-    ])
+    const error = await read().catch((error: unknown) => error)
+    expect(reads).toEqual(
+      Array.from({ length: cardsRead / 10 + 1 }, (_, index) => ({
+        ids: ids.slice(index * 10, index * 10 + 10),
+        timeout: 180_000,
+      })),
+    )
+    expect(error).toMatchObject({
+      message: `${hungAction}: ${cardsRead} of 21 cards read: host command timed out after 180000ms`,
+    })
   },
 )
 

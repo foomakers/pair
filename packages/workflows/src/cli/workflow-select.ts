@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { completedRun, STATE_FILE } from '../engine'
+import { hostTimeoutMessage } from '../host/host-timeout'
 import { dependencyGraph } from '../schedule/dependencies'
 import { blockedBy } from '../schedule/ready'
 import { effectiveSelection, orderCards, type CardFacts } from '../select'
@@ -31,7 +32,16 @@ export async function readCardGroups<T>(
   const rows: T[] = []
   for (let index = 0; index < ids.length; index += CARD_GROUP_SIZE) {
     const cards = ids.slice(index, index + CARD_GROUP_SIZE).join(',')
-    const group = await operate(action, '', { cards, ...details })
+    let group: unknown
+    try {
+      group = await operate(action, '', { cards, ...details })
+    } catch (error) {
+      const timeout = hostTimeoutMessage(error)
+      if (timeout === undefined) throw error
+      throw new Error(`${action}: ${rows.length} of ${ids.length} cards read: ${timeout}`, {
+        cause: error,
+      })
+    }
     rows.push(...(action === 'workflow-cards' ? (group as CardList<T>).cards : (group as T[])))
   }
   return rows

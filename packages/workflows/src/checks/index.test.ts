@@ -166,9 +166,14 @@ it('does not accept a green read that finishes after the CI deadline (#726 T-5)'
   expect(result).toMatchObject({ status: 'failed', reason: 'ci-timeout' })
 })
 
-it.each([false, true])(
-  'retries a timed-out head read only once (persistent=%s)',
-  async persistent => {
+it.each([
+  [false, 'host command timed out after 30000ms'],
+  [true, 'host command timed out after 30000ms'],
+  [false, 'workflow-cards: 0 of 21 cards read: host command timed out after 180000ms'],
+  [true, 'workflow-dependencies: 10 of 21 cards read: host command timed out after 180000ms'],
+])(
+  '#940 retries a timed-out head read only once (persistent=%s) for %s',
+  async (persistent, message) => {
     let reads = 0
     const result = await runGate(
       { checks: ['head-unchanged'] },
@@ -178,7 +183,7 @@ it.each([false, true])(
         facts: facts({
           head: async () => {
             reads++
-            if (reads === 1 || persistent) throw new Error('host command timed out after 30000ms')
+            if (reads === 1 || persistent) throw new Error(message)
             return 'h1'
           },
         }),
