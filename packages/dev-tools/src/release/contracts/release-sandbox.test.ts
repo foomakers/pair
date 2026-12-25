@@ -15,17 +15,12 @@ vi.mock('child_process', () => ({
     return ''
   },
 }))
-vi.mock('fs', async orig => {
-  const real = await orig<typeof import('fs')>()
-  return {
-    ...real,
-    readdirSync: () => ['a.md'],
-    readFileSync: (p: string, e?: BufferEncoding) =>
-      String(p).endsWith('a.md')
-        ? "---\n'@pair/pair-cli': minor\n---\nx\n"
-        : real.readFileSync(p, e),
-  }
-})
+vi.mock('@pair/content-ops', () => ({
+  fileSystemService: {
+    readdirSync: () => [{ name: 'a.md' }],
+    readFileSync: () => "---\n'@pair/pair-cli': minor\n---\nx\n",
+  },
+}))
 
 describe('throwaway release run findings', () => {
   it('version.yml writes the plan outside the repo, so the release commit stays clean', () => {
