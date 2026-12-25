@@ -139,7 +139,10 @@ const waitMs = ms => {
 export function runCli({ bin, args, input, label, operation = label ?? bin, replaySafe = false, sleep = waitMs, now = Date.now, responseError, sanitizeStderr }) {
   const command = `${label ?? bin} ${redactArgs(args).join(' ')}`
   const report = (attempt, outcome) => process.stderr.write(`HOST-RETRY: operation=${operation} attempt=${attempt} outcome=${outcome}\n`)
-  const deadline = now() + 30_000
+  const requested = Number(process.env.PAIR_HOST_COMMAND_TIMEOUT_MS)
+  const configured = Number.isInteger(requested) && requested > 0 && requested <= 300_000
+  const timeout = configured ? requested : 30_000
+  const deadline = now() + timeout
   for (let attempt = 1; attempt <= (replaySafe ? 4 : 1); attempt++) {
     const remaining = Math.max(1, deadline - now())
     const detached = process.platform !== 'win32' && process.env.PAIR_HOST_GROUP_MANAGED !== '1'
@@ -172,19 +175,21 @@ export function runCli({ bin, args, input, label, operation = label ?? bin, repl
     const retryAt = retryAfter && !/^\d+$/.test(retryAfter) ? Date.parse(retryAfter) : NaN
     const delay = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Number.isFinite(retryAt) ? Math.max(0, retryAt - now()) : 1000 * 2 ** (attempt - 1)
     const cause = r.error?.code === 'ETIMEDOUT' ? 'ETIMEDOUT' : (TRANSIENT_HOST_ERROR.exec(diagnostic)?.[0] ?? 'transient')
-    const exhausted = () => new HostError('transient-exhausted', {
-      message: `host-transient: ${command} transient host failure after ${attempt} attempts: ${cause}`,
+    const adjustment = configured ? ' Set host-command-timeout-seconds in the workflow configuration to change the limit.' : ''
+    const exhausted = (outOfTime = false) => new HostError('transient-exhausted', {
+      message: `host-transient: ${command} transient host failure after ${attempt} attempts: ${cause}${outOfTime ? ` (command deadline ${timeout} ms).${adjustment}` : ''}`,
       command,
       detail: cause,
     })
-    if (!replaySafe || attempt === 4 || delay > deadline - now()) {
+    const retryExceedsDeadline = replaySafe && attempt < 4 && delay >= deadline - now()
+    if (!replaySafe || attempt === 4 || retryExceedsDeadline) {
       report(attempt, 'exhausted')
-      throw exhausted()
+      throw exhausted(r.error?.code === 'ETIMEDOUT' || retryExceedsDeadline)
     }
     sleep(delay)
     if (now() >= deadline) {
       report(attempt, 'exhausted')
-      throw exhausted()
+      throw exhausted(true)
     }
     report(attempt, 'retry')
   }

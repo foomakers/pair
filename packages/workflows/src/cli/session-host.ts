@@ -1,6 +1,8 @@
 import { join } from 'node:path'
+import type { Configuration } from '../configuration'
 import {
   completedRun,
+  effectiveConfiguration,
   identityOf,
   openFanoutRun,
   type RunDirectory,
@@ -24,6 +26,7 @@ import {
 import {
   assignCard,
   cardEligibility,
+  configuredHostTimeout,
   runWorkflowOperation,
   type HostOperation,
 } from './workflow-facts'
@@ -187,6 +190,16 @@ function sessionFanout(project: Project, run: RunDirectory): NonNullable<Workflo
   }
 }
 
+export function sessionHostOperation(
+  main: string,
+  locate: () => string,
+  configuration?: Configuration,
+): HostOperation {
+  const hostCommandTimeoutMs = configuredHostTimeout(configuration)
+  return request =>
+    runWorkflowOperation(runHostProcess, locate, main, { ...request, hostCommandTimeoutMs })
+}
+
 export function sessionHost(
   project: Project,
   run: RunDirectory,
@@ -197,8 +210,7 @@ export function sessionHost(
   const { main } = project
   const { card } = identityOf(run)
   const adoption = readAdoption(project)
-  const operation: HostOperation = request =>
-    runWorkflowOperation(runHostProcess, () => scripts, main, request)
+  const operation = sessionHostOperation(main, () => scripts, effectiveConfiguration(run))
   const call = (action: string, data: unknown) => operation({ action, card, data })
   const cardView = () => sessionCard(scripts, main, card)
   const family = () => riskTagFamily(readOptional(join(main, '.pair/adoption/tech/risk-matrix.md')))

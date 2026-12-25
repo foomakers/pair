@@ -44,7 +44,27 @@ async function github() {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   syncBuiltinESMExports()
+})
+
+describe('adapter command deadline (#923 AC2)', () => {
+  it('passes the declared budget to the transport and allows retry inside it', async () => {
+    vi.stubEnv('PAIR_HOST_COMMAND_TIMEOUT_MS', '90000')
+    const calls = fakeGh((_args, n) => (n === 1 ? fail('HTTP 503 Retry-After: 31') : ok('ready')))
+    const adapter = await github()
+    expect(adapter.readCard('923', { repo: 'foomakers/pair' })).toEqual({ body: 'ready' })
+    expect(calls).toHaveLength(2)
+    expect(vi.mocked(childProcess.spawnSync).mock.calls[0]?.[2]).toMatchObject({ timeout: 90_000 })
+  })
+
+  it('refuses a retry that would exceed the declared deadline', async () => {
+    vi.stubEnv('PAIR_HOST_COMMAND_TIMEOUT_MS', '2000')
+    const calls = fakeGh((_args, n) => (n === 1 ? fail('HTTP 503 Retry-After: 3') : ok('ready')))
+    const adapter = await github()
+    expect(() => adapter.readCard('923', { repo: 'foomakers/pair' })).toThrow(/host-transient/)
+    expect(calls).toHaveLength(1)
+  })
 })
 
 describe('US-601 AC4: upsertByMarker lost-create recovery', () => {

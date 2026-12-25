@@ -1,27 +1,46 @@
 import { join } from 'node:path'
 import { HeadChangedError, type FactReader } from '../checks'
+import type { Configuration } from '../configuration'
 import type { Assignment } from '../grammar'
 import type { StepLaunch } from '../engine'
 import type { WorkflowHost } from '../host'
 import type { HostProcess } from '../worktree/host-process'
-import { operationTimeout } from './workflow-facts-budget'
+import { fixedOperationTimeout, operationTimeout } from './workflow-facts-budget'
 
 export type Operation = (action: string, card: string, data?: unknown) => Promise<unknown>
-type Request = { action: string; card: string; data?: unknown; timeout?: number }
+type Request = {
+  action: string
+  card: string
+  data?: unknown
+  timeout?: number
+  hostCommandTimeoutMs?: number | undefined
+}
 export type HostOperation = (request: Request) => Promise<unknown>
+
+export function configuredHostTimeout(configuration?: Configuration): number | undefined {
+  const seconds = configuration?.['host-command-timeout-seconds']
+  return seconds === undefined ? undefined : seconds * 1000
+}
 
 /** Call the installed host adapter without involving the agent. */
 export async function runWorkflowOperation(
   runHostProcess: HostProcess,
   scriptDir: () => string,
   cwd: string,
-  { action, card, data, timeout }: Request,
+  { action, card, data, timeout, hostCommandTimeoutMs }: Request,
 ): Promise<unknown> {
   const script = join(scriptDir(), 'workflow-facts.mjs')
   const args = [script, action, card, ...(data === undefined ? [] : [JSON.stringify(data)])]
+  const budget = operationTimeout(action, timeout, hostCommandTimeoutMs)
+  const configurable = fixedOperationTimeout(action) === undefined
   const result = await runHostProcess(process.execPath, args, cwd, {
-    timeout: operationTimeout(action, timeout),
+    timeout: budget,
+    env: { PAIR_HOST_COMMAND_TIMEOUT_MS: configurable ? String(budget) : undefined },
   })
+  if (result.timedOut)
+    throw new Error(
+      `host-transient: host command timed out after ${budget} ms.${configurable ? ' Set host-command-timeout-seconds in the workflow configuration to change the limit.' : ''}`,
+    )
   if (result.status !== 0)
     throw new Error(
       result.error?.message ?? (result.stderr.trim() || 'workflow host operation failed'),

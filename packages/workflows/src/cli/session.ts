@@ -55,10 +55,10 @@ import {
 } from '../worktree/session'
 import { acquireCardLock } from './card-lock'
 import { withSessionLease, type SessionApproval, type SessionLease } from './run-lock'
-import { sessionHost } from './session-host'
+import { sessionHost, sessionHostOperation } from './session-host'
 import { approvalQuestion, type ApprovalTarget } from './workflow-approval'
 import { workflowResumeWarnings } from './workflow-diagnostics'
-import { runWorkflowOperation, type Operation } from './workflow-facts'
+import type { Operation } from './workflow-facts'
 import { workflowMerge } from './workflow-merge'
 import { refreshReplayInputs } from './workflow-replay'
 import { loadSessionProjectConfig, readMessage, readText, sessionFiles } from './session-files'
@@ -292,8 +292,8 @@ async function resumeSaved(
   const scripts = workflowScripts(project)
   const view = sessionCard(scripts, project.main, card)
   const saved = frozenWorkflow(run)
-  const operation: Operation = (action, card, data) =>
-    runWorkflowOperation(runHostProcess, () => scripts, project.main, { action, card, data })
+  const invoke = sessionHostOperation(project.main, () => scripts, configuration)
+  const operation: Operation = (action, card, data) => invoke({ action, card, data })
   if (view.closed)
     return closeSession(project.main, run, { state, saved, host: input.host }, operation)
   checkResumeSelection(project, scripts, view, { workflow: saved, configuration, run })
@@ -625,18 +625,22 @@ async function readyPacket(
   return { ...ready, worktree, settings, message: sessionMessage(ready, settings.engine, worktree) }
 }
 
-const alignmentOperation =
-  (project: Project) => (request: Parameters<typeof runWorkflowOperation>[3]) =>
-    runWorkflowOperation(runHostProcess, () => workflowScripts(project), project.main, request)
+const alignmentOperation = (project: Project, run: RunDirectory) =>
+  sessionHostOperation(project.main, () => workflowScripts(project), effectiveConfiguration(run))
 
-async function prepareSessionAlignment(project: Project, step: StepLaunch) {
+async function prepareSessionAlignment(project: Project, run: RunDirectory, step: StepLaunch) {
   if (step.uses !== 'pair-capability-align-pr') return step
   const facts =
-    step.inputs['alignmentFacts'] ?? (await alignmentFacts(alignmentOperation(project), step))
+    step.inputs['alignmentFacts'] ?? (await alignmentFacts(alignmentOperation(project, run), step))
   return { ...step, inputs: { ...step.inputs, alignmentFacts: facts } }
 }
 
-async function verifySessionAlignment(project: Project, step: StepLaunch, final: string) {
+async function verifySessionAlignment(
+  project: Project,
+  run: RunDirectory,
+  step: StepLaunch,
+  final: string,
+) {
   if (step.uses !== 'pair-capability-align-pr') return final
   const facts = step.inputs['alignmentFacts'] as AlignmentFacts | undefined
   if (facts && validAlignment(final, facts)) {
@@ -644,7 +648,10 @@ async function verifySessionAlignment(project: Project, step: StepLaunch, final:
     if (result.status !== 'ok') return final
     const handoff = JSON.parse(String(result.handoff)) as { head?: string; newHead?: string }
     try {
-      const observed = await alignmentOperation(project)({
+      const observed = await alignmentOperation(
+        project,
+        run,
+      )({
         action: 'approval-target',
         card: String(step.inputs['card']),
       })
@@ -673,7 +680,7 @@ function agentDispatch(
       return { result: { ...result, ready: [{ id, kind, attempt, settings }] } }
     let ready
     try {
-      launch = await prepareSessionAlignment(project, { ...launch, uses: routed.uses })
+      launch = await prepareSessionAlignment(project, run, { ...launch, uses: routed.uses })
       const prepared = { ...routed, inputs: launch.inputs }
       ready = await readyPacket({ run, lease }, prepared, fallbackHandoff)
       const facts = launch.inputs['alignmentFacts']
@@ -765,7 +772,7 @@ async function selectSessionStep(
       preflight: async step => {
         if (needsHost(step) || packet(step).uses !== 'pair-capability-align-pr') return
         preflightStep = step
-        prepared = await prepareSessionAlignment(project, { ...step, uses: packet(step).uses })
+        prepared = await prepareSessionAlignment(project, run, { ...step, uses: packet(step).uses })
         preflightStep = undefined
       },
     })
@@ -942,7 +949,7 @@ export async function recordSession(
       writer === undefined
         ? ''
         : sessionMessage(sessionDispatch(resolved, resumeSessionId), lease.engine, lease.worktree)
-    const final = await verifySessionAlignment(project, resolved, readMessage(file))
+    const final = await verifySessionAlignment(project, run, resolved, readMessage(file))
     const result = await settleAgentStep(host, observed, launch, {
       final,
       model,

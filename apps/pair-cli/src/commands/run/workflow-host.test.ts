@@ -47,6 +47,53 @@ vi.mock('./main-checkout', async importOriginal => ({
 
 installHostHarness()
 
+describe('host command timeout (#923 AC2, AC3, AC6)', () => {
+  beforeEach(() => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      'version: 1\nname: quick\nsteps:\n  approval: { kind: approval }\n',
+    )
+    write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+  })
+
+  it.each([
+    ['', 30_000],
+    ['host-command-timeout-seconds: 90\n', 90_000],
+  ])('applies the host budget with configuration %j', async (setting, timeout) => {
+    write(
+      '.pair/adoption/tech/configurations/quick.yaml',
+      `version: 1\nname: quick\ndefaults: { engine: claude }\n${setting}`,
+    )
+    hostProcess.mockImplementation(async (_bin, args) => {
+      if (args[1] === 'approval-target') return success(JSON.stringify({ pr: 12, head: HEAD }))
+      if (args[1] === 'approval-answers') return success('[]')
+      return success('{}')
+    })
+
+    expect(await run(['quick'], OK, { config: 'quick' }), lines.join('\n')).toBe(0)
+    const target = hostProcess.mock.calls.find(([, args]) => args[1] === 'approval-target')?.[3]
+    expect(await run(['quick'], OK, { config: 'quick' }), lines.join('\n')).toBe(0)
+    const answers = hostProcess.mock.calls.find(([, args]) => args[1] === 'approval-answers')?.[3]
+    expect(target).toMatchObject({ timeout })
+    expect(answers).toMatchObject({ timeout: 60_000 })
+    expect(answers).not.toMatchObject({ env: { PAIR_HOST_COMMAND_TIMEOUT_MS: '90000' } })
+  })
+
+  it('names the expired limit and configuration key', async () => {
+    hostProcess.mockImplementation(async (_bin, args) =>
+      args[1] === 'approval-target'
+        ? { ...success(), status: null, timedOut: true, error: new Error('ETIMEDOUT') }
+        : success('{}'),
+    )
+
+    expect(await run(['quick']), lines.join('\n')).toBe(1)
+    const result = fs.readFileSync(join(runDir(), 'steps/approval/result.json'))
+    expect.soft(result).toMatch(/\b(?:30000\s*ms|30\s*s(?:ec(?:onds?)?)?\b)/i)
+    expect(result).toContain('host-command-timeout-seconds')
+  })
+})
+
 it('reports a missing escalation comment to the console while the run stays parked (#728 AC-8)', async () => {
   write(
     '.pair/adoption/tech/workflows/quick.yaml',

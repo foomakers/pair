@@ -1,4 +1,17 @@
-import { cardEligibility, stepFacts } from './workflow-facts'
+import type { HostProcess } from '../worktree/host-process'
+import { cardEligibility, runWorkflowOperation, stepFacts } from './workflow-facts'
+
+it('#923 AC2 relays the configured process budget to the host adapter', async () => {
+  const launch = vi.fn<HostProcess>(async () => ({ status: 0, stdout: '{}', stderr: '' }))
+  const request = { action: 'approval-target', card: '923', hostCommandTimeoutMs: 90_000 }
+
+  await runWorkflowOperation(launch, () => '/scripts', '/repo', request)
+
+  expect(launch.mock.calls[0]?.[3]).toMatchObject({
+    timeout: 90_000,
+    env: { PAIR_HOST_COMMAND_TIMEOUT_MS: '90000' },
+  })
+})
 
 const head = 'a'.repeat(40)
 const launch = {

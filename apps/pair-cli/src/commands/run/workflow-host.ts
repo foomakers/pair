@@ -1,5 +1,6 @@
 import {
   alignmentFacts as readAlignmentFacts,
+  assignCard,
   matchesAlignmentTarget,
   validAlignment,
   type AlignmentFacts,
@@ -171,7 +172,7 @@ import {
   readWorkflowCards,
   type WorkflowCard,
 } from './workflow-selection'
-import { assignWorkflowCard, workflowOperation, workflowScripts } from './workflow-facts'
+import { workflowOperation, workflowScripts } from './workflow-facts'
 import {
   createQuestion,
   readQuestion,
@@ -393,7 +394,7 @@ function resolveReviewBindings(
   return reviewProviders
 }
 
-function needsExecutionSkillCheck(opened: Opened, fs: FileSystemService): boolean {
+function needsExecutionSkillCheck(opened: Omit<Opened, 'title'>, fs: FileSystemService): boolean {
   const { resolved, request, runDir } = opened
   return (
     !savedRunState(request, runDir, fs) ||
@@ -404,6 +405,12 @@ function needsExecutionSkillCheck(opened: Opened, fs: FileSystemService): boolea
         { card: request.card, workflow: resolved.workflow.name },
       ))
   )
+}
+
+function configurationForStart(opened: Omit<Opened, 'title'>, fs: FileSystemService) {
+  return needsExecutionSkillCheck(opened, fs)
+    ? opened.resolved.configuration?.configuration
+    : effectiveConfiguration({ files: fs, dir: opened.runDir })
 }
 
 function checkConfiguredSkills(fs: FileSystemService, at: Resolved, cwd: string): boolean {
@@ -770,6 +777,7 @@ const alignmentFacts = (run: Launch, step: StepLaunch) =>
         () => workflowScripts(run.services.fs, run.resolved.project, run.resolved.main),
         run.resolved.cwd,
         request,
+        run.effective,
       ),
     step,
   )
@@ -878,6 +886,7 @@ async function verifyAlignment(
             () => workflowScripts(run.services.fs, run.resolved.project, run.resolved.main),
             run.resolved.cwd,
             { action: 'approval-target', card: String(step.inputs['card']) },
+            run.effective,
           )
           valid = matchesAlignmentTarget(
             observed,
@@ -987,14 +996,15 @@ function questionTransport(
 }
 async function questionHost(services: Services, opened: Opened): Promise<QuestionHost> {
   const { fs, deps } = services
-  const { resolved, request, runDir } = opened
+  const { resolved, request, runDir, effective } = opened
   const injected = deps.workflow?.pm
   const operation = (action: string, data?: unknown) =>
-    workflowOperation(() => questionScriptDir(services, opened), resolved.main, {
-      action,
-      card: request.card,
-      data,
-    })
+    workflowOperation(
+      () => questionScriptDir(services, opened),
+      resolved.main,
+      { action, card: request.card, data },
+      effective,
+    )
   const maintainer = await questionMaintainer(services, opened, operation)
   const clock = deps.workflow?.clock
   return {
@@ -1764,8 +1774,9 @@ interface Opened {
   readonly watcher?: Watcher | undefined
 }
 
-function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Services) {
-  const readCard = () => readWorkflowCard({ fs, ...resolved }, cardId)
+function hostCardFacts({ resolved, request, effective }: Opened, { fs, deps }: Services) {
+  const at = { fs, ...resolved, effective }
+  const readCard = () => readWorkflowCard(at, request.card)
   const riskFamily = () => {
     const path = join(resolved.main, RISK_MATRIX)
     const family = riskTagFamily(fs.existsSync(path) ? fs.readFileSync(path) : undefined)
@@ -1775,11 +1786,11 @@ function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Service
     deps.workflow?.readResultFacts ??
     (async (step: StepLaunch, result: StepResult): Promise<ResultFacts> => {
       if (step.kind === 'implement')
-        return { head: await readWorkflowPrHead({ fs, ...resolved }, Number(result['pr'])) }
+        return { head: await readWorkflowPrHead(at, Number(result['pr'])) }
       if (step.kind === 'classify' && step.inputs['pr'] !== undefined)
         return {
           pr: {
-            labels: await readWorkflowPrLabels({ fs, ...resolved }, Number(step.inputs['pr'])),
+            labels: await readWorkflowPrLabels(at, Number(step.inputs['pr'])),
           },
         }
       const card = await readCard()
@@ -1801,7 +1812,7 @@ function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Service
     async readPrRiskFloor(pr: number) {
       const family = riskFamily().riskTagFamily
       if (family === null) return undefined
-      const labels = await readWorkflowPrLabels({ fs, ...resolved }, pr)
+      const labels = await readWorkflowPrLabels(at, pr)
       return ['red', 'yellow', 'green'].find(tier => labels.includes(`${family ?? 'risk'}:${tier}`))
     },
     async readResultFacts(step: StepLaunch, result: StepResult) {
@@ -1814,7 +1825,7 @@ function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Service
 
 /** What the package asks of this host besides an agent: the card's facts, and the steps it runs itself. */
 function hostKindsOf(
-  { resolved, request, runDir, worktree, flagStep }: Opened,
+  opened: Opened,
   services: Services,
 ): Pick<
   WorkflowHost,
@@ -1827,6 +1838,7 @@ function hostKindsOf(
   | 'perform'
   | 'runGates'
 > {
+  const { resolved, request, runDir, worktree, flagStep, effective } = opened
   const { fs } = services
   const path = join(resolved.main, WAY_OF_WORKING)
   const way = fs.existsSync(path) ? fs.readFileSync(path) : ''
@@ -1836,9 +1848,9 @@ function hostKindsOf(
       ? { step: flagStep, answer: request.flagAnswer }
       : undefined
   const operation: Parameters<typeof cardEligibility>[0] = input =>
-    workflowOperation(scriptDir, resolved.cwd, input)
+    workflowOperation(scriptDir, resolved.cwd, input, effective)
   return {
-    ...hostCardFacts(resolved, request.card, services),
+    ...hostCardFacts(opened, services),
     ...hostSteps({
       run: { dir: runDir, files: fs },
       main: resolved.main,
@@ -1848,11 +1860,10 @@ function hostKindsOf(
       process: runHostProcess,
       reply,
     }),
-    assignCard: (assign: Assignment) =>
-      assignWorkflowCard(scriptDir, resolved.cwd, request.card, assign),
+    assignCard: (assign: Assignment) => assignCard(operation, request.card, assign, console.log),
     ...cardEligibility(operation, worktree ?? resolved.cwd),
     commentOnCard: async ({ card, marker, body }) => {
-      await workflowOperation(scriptDir, resolved.cwd, {
+      await operation({
         action: 'comment-on-card',
         card,
         data: { marker, body },
@@ -2056,10 +2067,10 @@ function readMovedReviewHead(
   fs: FileSystemService,
   previous: { pr: number; head: string },
 ) {
-  const { resolved, request } = opened
+  const { resolved, request, effective } = opened
   const locate = () => workflowScripts(fs, resolved.project, resolved.main)
   const platform = approvalPlatform((action, card, data) =>
-    workflowOperation(locate, resolved.cwd, { action, card, data }),
+    workflowOperation(locate, resolved.cwd, { action, card, data }, effective),
   )
   return async () => {
     const target = await platform.target(request.card).catch(() => undefined)
@@ -2470,10 +2481,10 @@ function parkedApproval(
   return parked
 }
 
-function workflowReplay({ request, runDir, resolved }: Opened, fs: FileSystemService) {
+function workflowReplay({ request, runDir, resolved, effective }: Opened, fs: FileSystemService) {
   const locate = () => workflowScripts(fs, resolved.project, resolved.main)
   return refreshReplayInputs(savedWorkflow(request, runDir, fs), (action, card, data) =>
-    workflowOperation(locate, resolved.cwd, { action, card, data }),
+    workflowOperation(locate, resolved.cwd, { action, card, data }, effective),
   )
 }
 
@@ -2533,7 +2544,8 @@ async function finishClosure(
   if (!step) throw new Error('The closed card no longer has a resumable merge')
   const locate = () => workflowScripts(fs, resolved.project, resolved.main)
   const finish = workflowMerge(
-    (action, card, data) => workflowOperation(locate, resolved.cwd, { action, card, data }),
+    (action, card, data) =>
+      workflowOperation(locate, resolved.cwd, { action, card, data }, opened.effective),
     resolved.main,
     true,
   )
@@ -2800,13 +2812,14 @@ async function closureStep(
   const step = pendingMergeClosure(saved.workflow, saved.state)
   if (!step) return undefined
   const { pr, head } = step.inputs
-  const { resolved, request } = opened
+  const { resolved, request, effective } = opened
   const scriptDir = () => workflowScripts(fs, resolved.project, resolved.main)
-  const merged = await workflowOperation(scriptDir, resolved.cwd, {
-    action: 'merge-resume',
-    card: request.card,
-    data: { pr, head },
-  })
+  const merged = await workflowOperation(
+    scriptDir,
+    resolved.cwd,
+    { action: 'merge-resume', card: request.card, data: { pr, head } },
+    effective,
+  )
   return merged === true ? step : undefined
 }
 
@@ -2818,7 +2831,10 @@ async function preflight(opened: Omit<Opened, 'title'>, services: Services): Pro
     services.deps.workflow?.readCard ??
     (async (id, cwd) => {
       try {
-        const view = await readWorkflowCard({ fs: services.fs, ...resolved, cwd }, id)
+        const view = await readWorkflowCard(
+          { fs: services.fs, ...resolved, cwd, effective: opened.effective },
+          id,
+        )
         return view.closed ? 'closed' : { title: view.title?.trim() ?? '' }
       } catch (error) {
         if (String(error).includes('host-transient:')) throw error
@@ -3138,12 +3154,13 @@ async function openCard(
     console.log(`  #${request.card}: not-applicable — selection filter`)
     return undefined
   }
-  const opened = { resolved, request, runDir }
+  const coordinates = { resolved, request, runDir }
+  const opened = { ...coordinates, effective: configurationForStart(coordinates, services.fs) }
   return batch === undefined ? preflight(opened, services) : openedBatchCard(opened, batch)
 }
 
 function openedBatchCard(
-  opened: Pick<Opened, 'resolved' | 'request' | 'runDir'>,
+  opened: Omit<Opened, 'title'>,
   batch: NonNullable<CardSource['batch']>,
 ): Opened {
   return {

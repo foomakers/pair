@@ -1,4 +1,9 @@
-import { pendingBoardStatus, type CardFacts, type effectiveSelection } from '@pair/workflows'
+import {
+  pendingBoardStatus,
+  type CardFacts,
+  type Configuration,
+  type effectiveSelection,
+} from '@pair/workflows'
 import { workflowOperation, workflowScripts } from './workflow-facts'
 import type { FileSystemService } from '@pair/content-ops'
 import type { Config } from '#registry'
@@ -9,7 +14,13 @@ import {
   resolveMacrostate,
 } from './card-readiness'
 
-type Platform = { fs: FileSystemService; project: Config; cwd: string; main: string }
+type Platform = {
+  fs: FileSystemService
+  project: Config
+  cwd: string
+  main: string
+  effective?: Configuration | undefined
+}
 
 export interface WorkflowCard extends CardFacts {
   readonly id: string
@@ -102,7 +113,7 @@ async function readPlatform<T>(
   data?: unknown,
 ): Promise<T> {
   const locate = () => workflowScripts(at.fs, at.project, at.main)
-  const result = await workflowOperation(locate, at.cwd, { action, card, data })
+  const result = await workflowOperation(locate, at.cwd, { action, card, data }, at.effective)
   const error = (result as { error?: string }).error
   if (error !== undefined) throw new Error(error)
   return result as T
@@ -123,7 +134,14 @@ async function readMergedCards(at: Platform, ids: readonly string[]): Promise<st
   const merged: string[] = []
   for (const card of ids) {
     try {
-      if ((await workflowOperation(locate, at.cwd, { action: 'linked-pr-merged', card })) === true)
+      if (
+        (await workflowOperation(
+          locate,
+          at.cwd,
+          { action: 'linked-pr-merged', card },
+          at.effective,
+        )) === true
+      )
         merged.push(card)
     } catch {
       continue

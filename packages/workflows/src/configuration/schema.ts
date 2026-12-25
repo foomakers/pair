@@ -32,6 +32,7 @@ export interface Configuration {
   readonly select?: CardSelection
   readonly parallel?: number
   readonly supervisor?: Entry & { readonly retries?: number; readonly max?: number }
+  readonly 'host-command-timeout-seconds'?: number
 }
 
 export const configurationSchemaV1: JsonSchema = {
@@ -66,6 +67,12 @@ export const configurationSchemaV1: JsonSchema = {
         retries: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
         max: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
       },
+    },
+    'host-command-timeout-seconds': {
+      type: 'integer',
+      minimum: 1,
+      maximum: 300,
+      description: 'The default host command deadline in seconds. Defaults to 30.',
     },
   },
 }

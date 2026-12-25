@@ -29,7 +29,12 @@ const finished = (status: number | null, stdout: string, stderr: string, error?:
   ...(error instanceof HostTimeout ? { timedOut: true as const } : {}),
 })
 
-type ProcessOptions = { timeout?: number; onStdout?: (chunk: string) => void; input?: string }
+type ProcessOptions = {
+  timeout?: number
+  onStdout?: (chunk: string) => void
+  input?: string
+  env?: NodeJS.ProcessEnv
+}
 export type HostProcess = (
   bin: string,
   args: readonly string[],
@@ -49,12 +54,12 @@ export async function runHostProcess(
   cwd: string,
   options: ProcessOptions & ProcessHooks = {},
 ): Promise<HostProcessResult> {
-  const { timeout = 30_000, onStdout, track, onStderr, input } = options
+  const { timeout = 30_000, onStdout, track, onStderr, input, env } = options
   return await new Promise(resolve => {
     const child = spawn(bin, args, {
       cwd,
       detached: process.platform !== 'win32',
-      env: { ...process.env, PAIR_HOST_GROUP_MANAGED: '1' },
+      env: { ...process.env, ...env, PAIR_HOST_GROUP_MANAGED: '1' },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
     child.stdin.on('error', () => undefined).end(input)
