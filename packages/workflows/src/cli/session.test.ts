@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { WorkflowsConfig } from '../configuration'
 import { start } from '../engine'
 import { runHostProcess } from '../worktree/host-process'
 import { openSession, sessionRun } from './session'
@@ -65,26 +66,41 @@ it('#923 F1 reads the card with the frozen deadline when reopening a session', a
   )
 })
 
-it('#923 F2 applies the explicit host timeout to the first card read of a fresh session', async () => {
+function openFreshSession(seconds: number, workflows: WorkflowsConfig, config?: string) {
   const project = { main, cwd: main, scriptDir: main }
   const configurations = join(main, '.pair/adoption/tech/configurations')
   mkdirSync(configurations, { recursive: true })
   writeFileSync(join(main, workflow.file), workflow.text)
+  writeFileSync(join(main, 'pair.config.json'), JSON.stringify({ workflows }))
   writeFileSync(
     join(configurations, 'mine.yaml'),
-    'version: 1\nname: mine\ndefaults: { engine: claude }\nhost-command-timeout-seconds: 1\n',
+    `version: 1\nname: mine\ndefaults: { engine: claude }\nhost-command-timeout-seconds: ${seconds}\n`,
   )
   card.status = 'Ready'
-  await openSession(project, {
-    workflow: workflow.file,
-    card: '1',
-    engine: 'claude',
-    config: 'mine',
-  })
+  return openSession(project, { workflow: workflow.file, card: '1', engine: 'claude', config })
+}
+
+const tiered = { default: { configuration: 'mine', tiers: { 'risk:red': 'mine' } } }
+const byEngine = { default: { configuration: { claude: 'mine' } } }
+
+it.each([
+  ['F2 explicit flag over tiers', tiered, 'mine', 1, 1000],
+  ['F3 workflow mapping', { delivery: { configuration: 'mine' } }, undefined, 1, 1000],
+  ['F3 default engine map', byEngine, undefined, 300, 300_000],
+  ['F3 label bootstrap', tiered, undefined, 1, 30_000],
+] as const)('#923 %s sets the first read timeout', async (_, workflows, flag, seconds, timeout) => {
+  await openFreshSession(seconds, workflows, flag)
   expect(runHostProcess).toHaveBeenCalledExactlyOnceWith(
     process.execPath,
     ['workflow-facts.mjs', 'workflow-card', '1'],
     main,
-    { timeout: 1000, env: { PAIR_HOST_COMMAND_TIMEOUT_MS: '1000' } },
+    { timeout, env: { PAIR_HOST_COMMAND_TIMEOUT_MS: String(timeout) } },
   )
+})
+
+it('#923 F3 rejects an invalid mapped timeout before the first card read', async () => {
+  await expect(openFreshSession(301, { delivery: { configuration: 'mine' } })).rejects.toThrow(
+    'host-command-timeout-seconds',
+  )
+  expect(runHostProcess).not.toHaveBeenCalled()
 })
