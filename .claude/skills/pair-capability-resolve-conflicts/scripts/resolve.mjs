@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync, unlinkSync, writeFileSync } fro
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const lockfile = /(?:^|\/)(?:[^/]+\.lockb?|(?:pnpm-lock|shrinkwrap)\.ya?ml|(?:package-lock|npm-shrinkwrap|packages\.lock)\.json|go\.sum|Package\.resolved)$/i
+const lockfile = /(?:^|\/)(?:[^/]+\.lock(?:b|file)?|\.terraform\.lock\.hcl|(?:pnpm-lock|shrinkwrap)\.ya?ml|(?:package-lock|npm-shrinkwrap|packages\.lock)\.json|go\.sum|Package\.resolved)$/i
 const mirror = /^(?:\.claude\/(?:skills|agents|workflows)|\.github\/agents|\.(?:github|agents?|cursor|windsurf)\/skills|\.pair\/knowledge)(?:\/|$)/
 const generated = ['AGENTS.md', 'CLAUDE.md', '.pair/llms.txt']
 
