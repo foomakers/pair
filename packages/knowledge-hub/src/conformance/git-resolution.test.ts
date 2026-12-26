@@ -172,6 +172,50 @@ describe('resolve-conflicts (#924 AC1, AC5)', () => {
     },
   )
 
+  it('guards the base through the pre-push hook without publishing to it (#924 R4 AC5)', () => {
+    const f = start()
+    const { baseRef, baseSha } = f.request
+    const nextBase = git(
+      f.remote,
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.test',
+      'commit-tree',
+      `${baseSha}^{tree}`,
+      '-p',
+      baseSha,
+      '-m',
+      'parallel change',
+    )
+    writeFileSync(join(f.worktree, shared), 'resolved\n')
+    git(f.worktree, 'add', '--', shared)
+    // Simulate a competing writer in the temporary bare repo after the last ls-remote.
+    writeFileSync(
+      join(f.worktree, '.git/hooks/pre-push'),
+      `#!/bin/sh\ngit --git-dir="$2" update-ref ${baseRef} ${nextBase} ${baseSha}\n`,
+      { mode: 0o755 },
+    )
+    expect(run(f, 'publish')).toMatchObject({
+      status: 'error',
+      reason: expect.stringContaining(baseRef),
+    })
+    expectRestored(f)
+  })
+
+  it('restores instead of pushing over an unguarded transport (#924 R4 AC5)', () => {
+    const f = fixture()
+    git(f.worktree, 'remote', 'set-url', 'origin', `file://${f.remote}`)
+    expect(run(f, 'start').status).toBe('conflict')
+    writeFileSync(join(f.worktree, shared), 'resolved\n')
+    git(f.worktree, 'add', '--', shared)
+    expect(run(f, 'publish')).toMatchObject({
+      status: 'error',
+      reason: expect.stringMatching(/base/i),
+    })
+    expectRestored(f)
+  })
+
   it.each(['head', 'base', 'rejected push'])(
     'restores after a remote change or rejection (%s)',
     problem => {
