@@ -114,6 +114,24 @@ describe('never-resolve paths', () => {
 })
 
 describe('resolve-conflicts (#924 AC1, AC5)', () => {
+  it('refuses staged Git markers at the configured width (#924 R3)', () => {
+    const f = fixture(['short.txt'])
+    writeFileSync(join(f.worktree, '.git/info/attributes'), 'short.txt conflict-marker-size=5\n')
+    expect(run(f, 'start').status).toBe('conflict')
+    expect(readFileSync(join(f.worktree, 'short.txt'), 'utf8')).toMatch(/^<<<<< HEAD$/m)
+    git(f.worktree, 'add', 'short.txt')
+    expect(run(f, 'publish')).toMatchObject({ status: 'error', reason: 'Conflict markers remain' })
+    expectRestored(f)
+  })
+
+  it('allows a Markdown heading underlined with equals signs (#924 R3)', () => {
+    const f = fixture(['guide.md'])
+    expect(run(f, 'start').status).toBe('conflict')
+    writeFileSync(join(f.worktree, 'guide.md'), 'Changes\n=======\n\nfeature and base\n')
+    git(f.worktree, 'add', 'guide.md')
+    expect(run(f, 'publish').status).toBe('updated')
+  })
+
   it('publishes the two-parent merge with a lease and preserves automatic base changes', () => {
     const f = start()
     const { ref, expectedHead: oldHead, baseSha } = f.request
