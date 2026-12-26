@@ -16,7 +16,7 @@
 // the kit's runCli (ADR-026 amendment 2026-10-24); no credential exists.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
-import { defineAdapter, assertCardId, runCli, upsertByMarker, HostError, updateEpicBody } from './adapter-kit.mjs'
+import { defineAdapter, assertCardId, runCli, upsertByMarker, HostError, updateEpicBody, cardTypeOf } from './adapter-kit.mjs'
 
 export const BACKLOG_REL = join('.pair', 'adoption', 'product', 'backlog')
 export const STATE_FOLDERS = ['not-started', 'in-progress', 'under-review', 'completed', 'not-planned']
@@ -119,6 +119,8 @@ export default defineAdapter({
       writeFileSync(file, head.replace(/\n*$/, '\n') + renderComments(comments))
     }
     const bodyOf = head => `${head.replace(STATUS_RE, '').replace(LABELS_RE, '').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`
+    const levelTypes = { 1: 'initiative', 2: 'epic', 3: 'story' }
+    const typeOf = c => cardTypeOf({ labels: labelsOf(c.head), body: c.head }) ?? levelTypes[levelOf(c.file)]
     const closed = c => ['completed', 'not-planned'].includes(basename(dirname(c.file))) || ['done', 'not-planned'].includes(norm(statusOf(c.head)))
     const view = c => ({
       id: c.id,
@@ -169,7 +171,9 @@ export default defineAdapter({
         return { id, number: id, inScope: true }
       },
       readCard(ref, { fields } = {}) {
-        const v = view(load(ref))
+        const c = load(ref)
+        const v = view(c)
+        if (fields?.includes('cardType')) v.cardType = typeOf(c)
         return fields ? Object.fromEntries(fields.map(f => [f, v[f]])) : { body: v.body }
       },
       findCards({ search } = {}) {
@@ -183,8 +187,18 @@ export default defineAdapter({
         return files().filter(f => levelOf(f) === id.split('-').length + 1 && isChild(f, id))
           .flatMap(f => { const segment = /^\d+(?=-|$)/.exec(idOf(f).slice(id.length + 1))?.[0]; return segment ? [{ id: `${id}-${segment}` }] : [] })
       },
+      parentCard({ id }) {
+        const parent = /^(\d+(?:-\d+)*)-\d+$/.exec(cardId(id))?.[1]
+        if (!parent) return null
+        return { id: parent, type: typeOf(load(parent)) }
+      },
       blockedBy() { return [] },
-      listCards() {
+      listCards({ factoryFacts } = {}) {
+        if (factoryFacts?.includes('type')) return files().filter(f => levelTypes[levelOf(f)]).map(f => {
+          const prefix = new RegExp(`^\\d+(?:-\\d+){${levelOf(f) - 1}}(?=-|$)`)
+          const name = idOf(f)
+          return { id: prefix.exec(name)?.[0] ?? /^[A-Za-z]+-\d+/.exec(name)?.[0] ?? name }
+        })
         return files().filter(f => relative(backlog, f).split(/[\\/]/).includes('03-user-stories')).map(f => ({ id: /^(?:\d+(?:-\d+){2}|[A-Za-z]+-\d+)/.exec(idOf(f))?.[0] ?? idOf(f) }))
       },
       updateCard({ id, body }) {

@@ -5,38 +5,61 @@ const hostDetail = e => (e?.kind === 'failed' ? e.detail : e?.message ?? String(
 const ASSIGNEE_KEYS = ['code-host-assignee', 'default-assignee']
 
 const CARD_FIELDS = ['title', 'body', 'labels', 'state', 'stateReason', 'closedAt']
-export function cardView({ story, dir, host, selection, scopedBoard = selection }) {
+export function cardView({ story, dir, host, selection, scopedBoard = selection, factoryFacts, card }) {
   const h = host ?? bindHosts(dir ? { dir } : { from: process.cwd() })
   const ref = h.pm.parseCardRef(story)
   if (!ref || (scopedBoard && ref.inScope === false)) return { error: `not-a-card: ${JSON.stringify(story)} is not a ${h.pmTool} card` }
-  const fields = selection ? [...CARD_FIELDS, 'assignees', 'createdAt'] : CARD_FIELDS
-  let c
+  const includeType = factoryFacts?.has('type')
+  const includeBoard = factoryFacts === undefined || factoryFacts.has('status')
+  const fields = [...CARD_FIELDS, ...(selection ? ['assignees', 'createdAt'] : []), ...(includeType ? ['cardType'] : [])]
+  let c = card
   let boardState = null
   let boardError
   try {
+    if (!c && includeBoard) {
+      try {
+        c = h.pm.readCard(story, { fields: [...fields, 'projectItems'] })
+      } catch (error) {
+        if (error?.kind === 'transient-exhausted') throw error
+        if (scopedBoard) boardError = `board-unreadable: ${hostDetail(error)}`
+      }
+    }
+    c ??= h.pm.readCard(story, { fields })
+  } catch (e) {
+    return { error: `card-unreadable: ${hostDetail(e)}` }
+  }
+  if (includeBoard && !boardError) {
     try {
-      c = h.pm.readCard(story, { fields: [...fields, 'projectItems'] })
       if (scopedBoard) {
-        try {
-          const state = h.pm.cardState({ id: ref.id, card: c })
-          boardState = state.boardState
-          boardError = state.gap
-        } catch (error) {
-          boardError = `board-unreadable: ${hostDetail(error)}`
-        }
+        const state = h.pm.cardState({ id: ref.id, card: c })
+        boardState = state.boardState
+        boardError = state.gap
       } else {
         boardState = (c?.projectItems ?? []).map(i => String(i?.status?.name ?? '').trim()).find(Boolean) ?? null
       }
     } catch (error) {
-      if (error?.kind === 'transient-exhausted') throw error
-      if (scopedBoard) boardError = `board-unreadable: ${hostDetail(error)}`
-      c = h.pm.readCard(story, { fields })
+      boardError = `board-unreadable: ${hostDetail(error)}`
     }
-  } catch (e) {
-    return { error: `card-unreadable: ${hostDetail(e)}` }
   }
   const closed = String(c?.state ?? '').toUpperCase() === 'CLOSED'
-  return { id: String(story), title: c?.title ?? null, body: c?.body ?? '', labels: (c?.labels ?? []).map(l => String(l?.name ?? l)), state: closed ? 'CLOSED' : 'OPEN', closed, stateReason: c?.stateReason ?? null, closedAt: c?.closedAt ?? null, boardState, ...(boardError && { boardError }), ...(selection ? { assignees: (c?.assignees ?? []).map(one => String(one.login ?? one)), created: c?.createdAt ?? undefined } : {}) }
+  const labels = Array.isArray(c?.labels) ? c.labels : undefined
+  const assignees = Array.isArray(c?.assignees) ? c.assignees : undefined
+  const cardType = includeType && c?.cardType
+  const factErrors = {}
+  if (factoryFacts) {
+    if (includeType && !cardType) factErrors.type = 'card type unreadable'
+    if (includeBoard && boardError) factErrors.status = boardError
+    if (!labels) factErrors.labels = 'card labels unreadable'
+    if (!assignees) factErrors.assignee = 'card assignees unreadable'
+    if (factoryFacts.has('dependenciesClosed') && c?.body === undefined) factErrors.dependenciesClosed = 'card body unreadable'
+  }
+  return {
+    id: String(story), title: c?.title ?? null, body: c?.body ?? '', labels: (labels ?? []).map(l => String(l?.name ?? l)),
+    state: closed ? 'CLOSED' : 'OPEN', closed, stateReason: c?.stateReason ?? null, closedAt: c?.closedAt ?? null, boardState,
+    ...(boardError && { boardError }), ...(cardType && { cardType }),
+    ...(Object.keys(factErrors).length > 0 && { factErrors }),
+    ...(selection && { assignees: (assignees ?? []).map(one => String(one?.login ?? one)), created: c?.createdAt ?? undefined }),
+  }
 }
 
 function workflowCardId(host, ref) {
@@ -45,16 +68,67 @@ function workflowCardId(host, ref) {
   return String(found.id)
 }
 
-export function workflowCards(host, { root, cards, filter, assignee } = {}) {
+function cardAncestors(pm, id, parents) {
+  const seen = new Set([id])
+  const result = []
+  let current = id
+  for (;;) {
+    if (!parents.has(current)) parents.set(current, pm.parentCard({ id: current }))
+    const parent = parents.get(current)
+    if (parent === null) return result
+    if (!parent?.id) throw new Error(`parent identity unreadable for card ${current}`)
+    if (seen.has(parent.id)) throw new Error(`cycle in ancestors at card ${parent.id}`)
+    result.push(parent)
+    seen.add(parent.id)
+    current = parent.id
+  }
+}
+
+function dependenciesClosed(host, view, states) {
+  const declared = dependencyIds(view.body, view.id, ref => host.pm.parseCardRef(ref), true)
+  if (declared.uncertain) throw new Error(`dependency declaration unreadable: ${declared.uncertain}`)
+  const ids = new Set(declared.ids)
+  for (const native of host.pm.blockedBy({ id: view.id, withState: true })) {
+    const id = native.id ?? String(native)
+    ids.add(id)
+    if (native.state != null) states.set(id, native.state)
+  }
+  let allClosed = true
+  for (const ref of ids) {
+    if (!states.has(ref)) states.set(ref, host.pm.readCard(workflowCardId(host, ref), { fields: ['state'] }).state)
+    const state = String(states.get(ref)).toUpperCase()
+    if (state !== 'CLOSED' && state !== 'OPEN') throw new Error(`dependency state unreadable for card ${ref}`)
+    if (state === 'OPEN') allClosed = false
+  }
+  return allClosed
+}
+
+export function workflowCards(host, { root, cards, filter, assignee, factoryFacts } = {}) {
+  const needed = factoryFacts === undefined ? undefined : new Set(factoryFacts)
   const requested = cards?.split(',').map(id => ({ id: workflowCardId(host, id) }))
   const candidates = requested ?? (root === undefined
-    ? host.pm.listCards({ labels: filter && filter !== '*' ? filter.split(',').map(label => label.trim()) : undefined })
+    ? host.pm.listCards({ labels: filter && filter !== '*' ? filter.split(',').map(label => label.trim()) : undefined, ...(factoryFacts !== undefined && { factoryFacts }) })
     : host.pm.childCards({ id: workflowCardId(host, root) }))
-  const selected = [...new Set(candidates.map(card => String(card.id)))]
-  const facts = selected.flatMap(id => {
-    const view = cardView({ story: id, host, selection: true })
-    if (view.error) return [{ id, error: view.error }]
-    return [view]
+  const selected = new Map(candidates.map(({ id, card }) => [String(id), card]))
+  const states = new Map(candidates.flatMap(({ id, card }) => card?.state == null ? [] : [[String(id), card.state]]))
+  const parents = new Map()
+  const facts = [...selected].map(([id, card]) => {
+    const view = cardView({ story: id, host, selection: true, factoryFacts: needed, card })
+    if (view.error) return { id, error: view.error }
+    if (factoryFacts === undefined) return view
+    const factErrors = view.factErrors ?? {}
+    for (const [fact, read] of [
+      ['ancestors', () => cardAncestors(host.pm, id, parents)],
+      ['dependenciesClosed', () => dependenciesClosed(host, view, states)],
+    ]) {
+      if (!needed.has(fact) || factErrors[fact]) continue
+      try {
+        view[fact] = read()
+      } catch (error) {
+        factErrors[fact] = hostDetail(error)
+      }
+    }
+    return Object.keys(factErrors).length ? { ...view, factErrors } : view
   })
   return { cards: facts, ...(assignee === '@me' ? { assignee: host.pm.resolveUser() } : {}) }
 }

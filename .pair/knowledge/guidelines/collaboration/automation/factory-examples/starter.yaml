@@ -1,0 +1,23 @@
+criteria:
+  status: [Ready]
+exclusions:
+  has: [blocked]
+order: [priority, number]
+maximum: 4
+fleet: delivery
+lines:
+  delivery:
+    workflow: quick
+    on: manual
+    limits:
+      duration-minutes: 60
+      parallel: 2
+  nightly:
+    workflow: quick
+    on: schedule
+    criteria:
+      and:
+        - status: [Ready]
+        - risk: [green]
+    limits:
+      frequency-minutes: 1440

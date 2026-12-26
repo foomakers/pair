@@ -84,7 +84,7 @@
 - `$BASE_URL/docs/pm-tools/github-projects`
 - `$BASE_URL/docs/pm-tools/linear`
 
-**Reference** (24 pages):
+**Reference** (25 pages):
 
 - `$BASE_URL/docs/reference`
 - `$BASE_URL/docs/reference/adoption-settings`
@@ -94,6 +94,7 @@
 - `$BASE_URL/docs/reference/cli/update-link`
 - `$BASE_URL/docs/reference/configuration`
 - `$BASE_URL/docs/reference/coupling-model`
+- `$BASE_URL/docs/reference/factory-yaml`
 - `$BASE_URL/docs/reference/fleet`
 - `$BASE_URL/docs/reference/guidelines-catalog`
 - `$BASE_URL/docs/reference/kb-structure`
@@ -187,13 +188,13 @@
 
 ### Expected Result
 
-- All 129 URLs return HTTP 200
+- All 130 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 129 pages
+- Total: 130 pages
 
 ---
 
