@@ -67,6 +67,8 @@ export async function next(
   const pending = steps.filter(one => !stepSettled(one, state.steps[one.id]?.state))
   const closed = closedRun({ state, steps, pending, inFlight, approval })
   if (closed !== undefined) return { ...closed, ...seen(skipped) }
+  const limit = run.limit?.()
+  if (limit) return { ready: [], run: 'parked', limit, ...seen(skipped) }
   const step = pending.find(one => !inFlight.has(one.id) && dependenciesSettled(one, steps, state))
   if (step === undefined) return { ready: [], run: 'running', ...seen(skipped) }
   const context = { run, card, state, workflow, check, approval, inFlight, pending, skipped }

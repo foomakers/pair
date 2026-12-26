@@ -1,6 +1,7 @@
 import { type InvocationStyle } from '../dispatch'
 import {
   type EngineOutcome,
+  type LimitReason,
   type RunDirectory,
   type RunEndStatus,
   type RunFiles,
@@ -47,6 +48,7 @@ export type AgentLaunchResult = (
  * owns everything the package must not touch: processes, the worktree, the console.
  */
 export interface WorkflowHost {
+  readonly limit?: RunDirectory['limit']
   readonly supervise?: RunDirectory['supervise']
   readonly emit?: RunDirectory['emit']
   readonly takeProactive?: RunDirectory['takeProactive']
@@ -136,6 +138,7 @@ export interface TelemetryOptions {
 
 export interface RunOutcome {
   readonly run: RunEndStatus
+  readonly limit?: LimitReason
   /** The last step result or condition failure from this launch. */
   readonly last?: StepEvent
   readonly faults?: readonly StepFaults[]

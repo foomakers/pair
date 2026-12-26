@@ -1,4 +1,11 @@
-import { start, type RunStateFile, type RunTelemetry, type StepTelemetry } from '@pair/workflows'
+import {
+  next,
+  record,
+  start,
+  type RunStateFile,
+  type RunTelemetry,
+  type StepTelemetry,
+} from '@pair/workflows'
 import { PassThrough } from 'node:stream'
 import { basename, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +14,7 @@ import defaultProviders from '../../../../../packages/knowledge-hub/dataset/.pai
 import { handleRunCommand } from './handler'
 import { parseRunCommand } from './parser'
 import { acquireRunLock } from './run-lock'
-import { buildEngineArgs, type SpawnIterationInput } from './spawn'
+import { buildEngineArgs, createWatchdog, type SpawnIterationInput } from './spawn'
 import type { WorkflowHostDependencies } from './workflow-host'
 
 import {
@@ -67,6 +74,174 @@ it('#921 AC1 prints every configured limit before the first step', async () => {
     options,
   )
   for (const value of Object.values(options)) expect(atLaunch).toContain(value)
+})
+
+describe('#921 run limits', () => {
+  const now = Date.parse('2027-01-01T00:00:00Z')
+  const at = (ms: number) => new Date(now + ms).toISOString()
+  beforeEach(() => {
+    vi.useFakeTimers({ now, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('AC2 AC3 prints window end before starting a card past --stop-at', async () => {
+    const prepareWorktree = vi.fn(deps(OK).workflow.prepareWorktree!)
+    expect(await run(['quick'], OK, { stopAt: at(-1) }, { prepareWorktree })).toBe(0)
+    expect(prepareWorktree).not.toHaveBeenCalled()
+    expect(launched).toHaveLength(0)
+    expect(lines.join('\n')).toMatch(/window end/i)
+  })
+
+  it.each([
+    ['stop-at first', { stopAt: at(1000), maxDuration: '2s' }, 1000, []],
+    ['max-duration first', { stopAt: at(2000), maxDuration: '1s' }, 1000, []],
+    ['finish within grace', { maxDuration: '1s', stopGrace: '2s' }, 2999, []],
+    ['interrupt at grace', { maxDuration: '1s', stopGrace: '2s' }, 3001, [3000]],
+  ] as const)('AC2 AC3 AC9 parks before review (%s)', async (_, limits, elapsed, interrupted) => {
+    const stopped: number[] = []
+    const finish = deps(OK).workflow.runIteration!
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      const watchdog = createWatchdog(input, () => stopped.push(Date.now() - now))
+      await vi.advanceTimersByTimeAsync(elapsed)
+      watchdog.clear()
+      if (stopped.length) return { outcome: 'failed', detail: 'engine interrupted' }
+      return finish(input)
+    }
+
+    expect(await run(['quick'], OK, limits, { runIteration }), lines.join('\n')).toBe(0)
+    expect(stopped).toEqual(interrupted)
+    expect(states()).toEqual({
+      implement: interrupted.length ? 'pending' : 'ok',
+      review: 'pending',
+    })
+    expect(lines.join('\n')).toMatch(/window end/i)
+  })
+
+  const selection = (ids: string[]) => ({
+    cards: ids.map(id => ({
+      id,
+      title: id,
+      body: '',
+      status: 'Draft',
+      boardState: 'Draft',
+      closed: false,
+      labels: ['user story'],
+      prerequisites: [],
+    })),
+  })
+
+  it('AC2 AC3 AC5 includes card selection in the shared time window', async () => {
+    const options = { card: '627,628', maxDuration: '1s', verbose: true }
+    const readSelection = async () => {
+      vi.advanceTimersByTime(1000)
+      return selection(['627', '628'])
+    }
+    expect(await run(['quick'], OK, options, { readSelection })).toBe(0)
+    expect(launched).toHaveLength(0)
+    expect(lines.join('\n')).toMatch(/#627: parked.*window end/i)
+    expect(lines.join('\n')).toMatch(/#628: parked.*window end/i)
+  })
+
+  function spendFive(input: SpawnIterationInput) {
+    const usage = { input_tokens: 2, cache_read_input_tokens: 2, output_tokens: 1 }
+    const results: Record<string, string> = {
+      'my-skill': fenced({ status: 'ok', summary: 'refined' }),
+      'pair-process-implement': IMPLEMENTED,
+      'pair-process-review': REVIEWED,
+    }
+    const result = results[skillOf(input.promptText)]
+    input.onEvent?.({ type: 'result', subtype: 'success', result, usage })
+    return { outcome: 'success', detail: 'done' } as const
+  }
+
+  it('AC2 AC3 AC5 counts both parallel cards and parks the queue at their combined budget', async () => {
+    const ids = ['627', '628', '629']
+    const calls: string[] = []
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      calls.push(basename(input.cwd))
+      return spendFive(input)
+    }
+    const options = { card: ids.join(','), parallel: '2', tokenBudget: '10', verbose: true }
+    const exit = await run(['quick'], OK, options, {
+      readSelection: async () => selection(ids),
+      runIteration,
+    })
+
+    expect(exit, lines.join('\n')).toBe(0)
+    expect(calls.sort()).toEqual(['627', '628'])
+    for (const id of ['627', '628'])
+      expect(states(`quick-${id}`)).toEqual({ implement: 'ok', review: 'pending' })
+    expect(fs.existsSync(`${project}/worktrees/629`)).toBe(false)
+    for (const id of ids)
+      expect(lines.join('\n')).toMatch(new RegExp(`#${id}: parked.*limit reached: budget`, 'i'))
+  })
+
+  it('AC5 AC9 interrupts a running peer after the shared budget grace elapses', async () => {
+    const ids = ['627', '628']
+    const stopped: number[] = []
+    let release!: () => void
+    const bothRunning = new Promise<void>(resolve => {
+      release = resolve
+    })
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      if (basename(input.cwd) === '627') {
+        await bothRunning
+        return spendFive(input)
+      }
+      const watchdog = createWatchdog(input, () => stopped.push(Date.now() - now))
+      release()
+      await vi.advanceTimersByTimeAsync(2001)
+      watchdog.clear()
+      if (stopped.length) return { outcome: 'failed', detail: 'engine interrupted' }
+      return spendFive(input)
+    }
+    const options = { card: ids.join(','), parallel: '2', tokenBudget: '5', stopGrace: '2s' }
+    const exit = await run(['quick'], OK, options, {
+      readSelection: async () => selection(ids),
+      runIteration,
+    })
+
+    expect(exit, lines.join('\n')).toBe(0)
+    expect(stopped).toEqual([2000])
+    expect(states('quick-627')).toEqual({ implement: 'ok', review: 'pending' })
+    expect(states('quick-628')).toEqual({ implement: 'pending', review: 'pending' })
+  })
+
+  it('AC2 AC3 AC5 stops nested cards at the same budget and leaves the parent resumable', async () => {
+    const text = `version: 1
+name: quick
+steps:
+  discover: { kind: brainstorm }
+  refine: { kind: generic, skill: my-skill, each: cards }
+`
+    write('.pair/adoption/tech/workflows/quick.yaml', text)
+    write('.claude/skills/pair-process-brainstorm/SKILL.md', '# brainstorm')
+    const root = { files: fs, dir: runDir() }
+    const cards = ['628', '629']
+    await start(root, { text, file: 'quick.yaml' }, { card: '627' })
+    await next(root)
+    await record(root, 'discover', { status: 'ok', summary: 'discovered', cards })
+    const calls: string[] = []
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      calls.push(basename(input.cwd))
+      return spendFive(input)
+    }
+    const exit = await run(
+      ['quick'],
+      {},
+      { tokenBudget: '5' },
+      {
+        readSelection: async () => selection(cards),
+        runIteration,
+      },
+    )
+
+    expect(exit, lines.join('\n')).toBe(0)
+    expect(calls).toEqual(['628'])
+    expect(states('quick-628')['refine']).toBe('ok')
+    expect(states()['refine']).toBe('pending')
+    expect(lines.join('\n')).toMatch(/limit reached: budget/i)
+  })
 })
 
 it('reports a missing escalation comment to the console while the run stays parked (#728 AC-8)', async () => {

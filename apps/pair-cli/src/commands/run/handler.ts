@@ -7,7 +7,7 @@ import type { FileSystemService } from '@pair/content-ops'
 import { type RunCommandConfig } from './parser'
 import { handleMappedWorkflow, handleWorkflowBatch } from './workflow-batch'
 import { handleWorkflowRun } from './workflow-host'
-import type { RunHandlerDependencies } from './run-context'
+import { runLimits, type RunHandlerDependencies } from './run-context'
 
 /** `pair-cli run <workflow>` — runs a YAML workflow; the delivery cycle path was removed (#710). */
 
@@ -111,14 +111,20 @@ async function runCommand(
   fs: FileSystemService,
   callerDeps: RunHandlerDependencies,
 ): Promise<number> {
-  if (rawConfig.limits) console.log(`  Run limits: ${rawConfig.limits.flags}`)
-  if (rawConfig.workflowBatch !== undefined)
-    return await handleWorkflowBatch(rawConfig, rawConfig.workflowBatch, { fs, deps: callerDeps })
-  if (rawConfig.workflow !== undefined)
-    return await handleWorkflowRun(rawConfig, rawConfig.workflow, { fs, deps: callerDeps })
-  const mapped = await handleMappedWorkflow(rawConfig, { fs, deps: callerDeps })
-  if (mapped !== undefined) return mapped
-  throw new Error(
-    'Select a YAML workflow with pair run <workflow> --card <id>, or configure defaultWorkflow.',
-  )
+  const limits = rawConfig.limits && runLimits(rawConfig.limits, callerDeps.workflow?.clock?.now)
+  const services = { fs, deps: callerDeps, limits }
+  try {
+    if (rawConfig.limits) console.log(`  Run limits: ${rawConfig.limits.flags}`)
+    if (rawConfig.workflowBatch !== undefined)
+      return await handleWorkflowBatch(rawConfig, rawConfig.workflowBatch, services)
+    if (rawConfig.workflow !== undefined)
+      return await handleWorkflowRun(rawConfig, rawConfig.workflow, services)
+    const mapped = await handleMappedWorkflow(rawConfig, services)
+    if (mapped !== undefined) return mapped
+    throw new Error(
+      'Select a YAML workflow with pair run <workflow> --card <id>, or configure defaultWorkflow.',
+    )
+  } finally {
+    limits?.clear()
+  }
 }

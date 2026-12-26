@@ -3,6 +3,8 @@ import {
   matchesAlignmentTarget,
   validAlignment,
   type AlignmentFacts,
+  type HostProcess,
+  runWorkflowOperation,
 } from '@pair/workflows/cli'
 import { createDirectiveHandler, createSupervisorEndpoint } from '@pair/workflows/supervisor'
 import { workflowDefaultSkill } from './skill-probe'
@@ -36,6 +38,9 @@ import {
   telemetryWriter,
   recordSupervisor,
   measured,
+  estimated,
+  limitMessage,
+  RunLimitStop,
   effectiveSelection,
   escalationAction,
   checkAgainstEngines,
@@ -73,6 +78,7 @@ import {
   type Configuration,
   type Filter,
   type RunDirectory,
+  type LimitReason,
   type RunOutcome,
   type StepResult,
   type StepFaults,
@@ -115,6 +121,7 @@ import {
   declaredRunIdleTimeout,
   projectWorkingArea,
   resolveAutonomyFor,
+  type RunLimitController,
   withRunAgentRunner,
 } from './run-context'
 import {
@@ -161,7 +168,7 @@ import {
 } from './workflow-source'
 import { acquireRunLock } from './run-lock'
 import { acquireCardLock } from './card-lock'
-import { scheduleWorkflowCards, type BatchOutcome } from './workflow-batch'
+import { parkedAtLimit, scheduleWorkflowCards, type BatchOutcome } from './workflow-batch'
 import {
   matchesWorkflowCard,
   selectionBoardError,
@@ -252,6 +259,7 @@ export interface WorktreeInput {
 export interface Services {
   readonly fs: FileSystemService
   readonly deps: RunHandlerDependencies
+  readonly limits?: RunLimitController | undefined
 }
 
 async function prepareWorkflowWorktree(input: WorktreeInput): Promise<string> {
@@ -775,10 +783,21 @@ const alignmentFacts = (run: Launch, step: StepLaunch) =>
   )
 
 /** #919: every agent process starts here, so none can skip the project's environment rule. */
-function runAgent(run: Launch, input: SpawnIterationInput): Promise<IterationResult> {
+async function runAgent(run: Launch, input: SpawnIterationInput): Promise<IterationResult> {
   const { engineEnvironment: environment } = run.resolved
+  const { limits } = run.services
+  const reason = limits?.check()
+  if (reason) throw new RunLimitStop(reason)
   const runIteration = run.services.deps.workflow?.runIteration ?? spawnIteration
-  return runIteration({ ...input, ...(environment && { environment }) })
+  try {
+    return await runIteration({
+      ...input,
+      ...(limits && { limitSignal: limits.signal }),
+      ...(environment && { environment }),
+    })
+  } finally {
+    limits?.signal.throwIfAborted()
+  }
 }
 
 function rawLauncher(run: Launch) {
@@ -793,12 +812,7 @@ function rawLauncher(run: Launch) {
     const settings = stepSettings(resolved, run.effective, stepOf(resolved, step.id))
     const engine = engineOf(resolved, settings.engine)
     const { autonomyArgs, idle } = policyOf(engine)
-    const { onEvent, shouldFinalizeLastMessage, finish } = watchAgent(
-      engine,
-      step.kind,
-      meter,
-      resumeSessionId,
-    )
+    const { watch, estimate } = meteredAgent(engine, step.kind, meter, { run, resumeSessionId })
     const started = performance.now()
     const result = await runAgent(run, {
       engine,
@@ -815,13 +829,14 @@ function rawLauncher(run: Launch) {
       diagnoseProcess: true,
       ...stderrOptions(run, step.id),
       idleTimeoutSeconds: idle,
-      shouldFinalizeLastMessage,
-      onEvent,
+      shouldFinalizeLastMessage: watch.shouldFinalizeLastMessage,
+      onEvent: watch.onEvent,
       ...(run.stall?.(step.id) && { watch: run.stall(step.id)! }),
     })
     // An interrupted run records nothing: the step stays `running` on disk and runs again at the next launch.
     if (isInterrupted()) throw new Error('interrupted')
-    const outcome = finish(result, settings, Math.round(performance.now() - started))
+    const outcome = watch.finish(result, settings, Math.round(performance.now() - started))
+    if (!('sessionMissing' in outcome)) estimate(message, 'final' in outcome ? outcome.final : '')
     return outcome
   }
 }
@@ -1239,11 +1254,13 @@ async function supervisorTelemetry(
   }
 }
 
-function supervisorWatch(
+function meteredAgent(
   engine: EngineDefinition,
   kind: StepLaunch['kind'],
   meter: (usage: Usage) => void,
+  { run, resumeSessionId }: { run: Launch; resumeSessionId?: string | undefined },
 ) {
+  const charge = run.services.limits?.meter()
   let usage: Usage | undefined
   const watch = watchAgent(
     engine,
@@ -1251,10 +1268,17 @@ function supervisorWatch(
     value => {
       usage = value
       meter(value)
+      charge?.(measured(value))
     },
-    undefined,
+    resumeSessionId,
   )
-  return { watch, usage: () => usage }
+  return {
+    watch,
+    usage: () => usage,
+    estimate: (sent: string, final: string) => {
+      if (!usage) charge?.(estimated(sent, final))
+    },
+  }
 }
 
 async function withSupervisorTelemetry<T>(launch: () => Promise<T>, record: () => Promise<void>) {
@@ -1280,11 +1304,23 @@ async function finishSupervisorLaunch(
 const supervisorTimeout = (step: StepLaunch, fallback: number | undefined) =>
   step.timeoutMinutes === undefined ? fallback : step.timeoutMinutes * 60
 
-function supervisorHostSteps(run: Launch, execution: RunDirectory) {
+/** The grace signal applies to running scripts and gate commands, including a supervisor's gates. */
+function limitedProcess(process: HostProcess, limits: Services['limits']): HostProcess {
+  if (!limits) return process
+  const { signal } = limits
+  return async (bin, args, cwd, options) => {
+    signal.throwIfAborted()
+    const result = await process(bin, args, cwd, { ...options, signal })
+    signal.throwIfAborted()
+    return result
+  }
+}
+
+function supervisorHostSteps(run: Launch, execution: RunDirectory, engine: EngineDefinition) {
   const { fs } = run.services
   const { main } = run.resolved
   const path = join(main, WAY_OF_WORKING)
-  return hostSteps({
+  const steps = hostSteps({
     run: execution,
     main,
     worktree: run.worktree,
@@ -1292,8 +1328,19 @@ function supervisorHostSteps(run: Launch, execution: RunDirectory) {
     operation: async () => {
       throw new Error('Supervisor steps cannot access the code host or tracker')
     },
-    process: supervisorGateProcess(fs.realpathSync(run.worktree)),
+    process: limitedProcess(
+      supervisorGateProcess(fs.realpathSync(run.worktree)),
+      run.services.limits,
+    ),
   })
+  return {
+    ...steps,
+    files: execution.files,
+    limit: run.services.limits?.check,
+    style: engine.skillInvocationStyle,
+    isSafeText: isSafePromptText,
+    parkInteractive: INTERACTIVE_PARK,
+  }
 }
 
 async function supervisorAttempt(
@@ -1310,13 +1357,9 @@ async function supervisorAttempt(
   try {
     await runSteps(
       {
-        files,
-        style: input.base.engine.skillInvocationStyle,
-        isSafeText: isSafePromptText,
-        parkInteractive: INTERACTIVE_PARK,
-        ...supervisorHostSteps(run, { files, dir }),
+        ...supervisorHostSteps(run, { files, dir }, input.base.engine),
         launch: async (step, message, meter) => {
-          const { watch, usage } = supervisorWatch(input.base.engine, step.kind, meter)
+          const { watch, usage } = meteredAgent(input.base.engine, step.kind, meter, { run })
           const started = performance.now()
           const result = await withSupervisorTelemetry(
             () =>
@@ -1401,6 +1444,7 @@ async function runSupervisor(
   try {
     const input = supervisorLaunchInput(run, opened, endpoint)
     for (let attempt = 0; attempt <= input.retries; attempt++) {
+      if (run.services.limits?.check()) return undefined
       try {
         const directive = await supervisorAttempt(input, run, opened, { event, state })
         if (isHumanQuestion(directive)) return await answerSupervisor(event, run, opened)
@@ -1437,7 +1481,7 @@ async function launchWatching(
   step: StepLaunch,
   { message, meter }: { message: string; meter: (usage: Usage) => void },
 ) {
-  const { watch, usage } = supervisorWatch(input.base.engine, step.kind, meter)
+  const { watch, usage } = meteredAgent(input.base.engine, step.kind, meter, { run })
   const started = performance.now()
   const context = JSON.stringify({
     run: { workflow: run.resolved.workflow.name, card: opened.request.card },
@@ -1480,11 +1524,7 @@ async function watchSession(context: WatchContext) {
     await start({ files, dir }, input.source, { card: opened.request.card })
     await runSteps(
       {
-        files,
-        style: input.base.engine.skillInvocationStyle,
-        isSafeText: isSafePromptText,
-        parkInteractive: INTERACTIVE_PARK,
-        ...supervisorHostSteps(run, { files, dir }),
+        ...supervisorHostSteps(run, { files, dir }, input.base.engine),
         launch: (step, message, meter) => launchWatching(context, input, step, { message, meter }),
       },
       dir,
@@ -1812,11 +1852,7 @@ function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Service
   }
 }
 
-/** What the package asks of this host besides an agent: the card's facts, and the steps it runs itself. */
-function hostKindsOf(
-  { resolved, request, runDir, worktree, flagStep }: Opened,
-  services: Services,
-): Pick<
+type HostKinds = Pick<
   WorkflowHost,
   | 'card'
   | 'readResultFacts'
@@ -1826,7 +1862,14 @@ function hostKindsOf(
   | 'warn'
   | 'perform'
   | 'runGates'
-> {
+  | 'runScript'
+>
+
+/** What the package asks of this host besides an agent: the card's facts, and the steps it runs itself. */
+function hostKindsOf(
+  { resolved, request, runDir, worktree, flagStep }: Opened,
+  services: Services,
+): HostKinds {
   const { fs } = services
   const path = join(resolved.main, WAY_OF_WORKING)
   const way = fs.existsSync(path) ? fs.readFileSync(path) : ''
@@ -1835,22 +1878,31 @@ function hostKindsOf(
     flagStep !== undefined && request.flagAnswer !== undefined
       ? { step: flagStep, answer: request.flagAnswer }
       : undefined
-  const operation: Parameters<typeof cardEligibility>[0] = input =>
-    workflowOperation(scriptDir, resolved.cwd, input)
+  const process = limitedProcess(runHostProcess, services.limits)
+  const steps = hostSteps({
+    run: { dir: runDir, files: fs },
+    main: resolved.main,
+    worktree: worktree ?? resolved.cwd,
+    adoption: way,
+    operation: input => runWorkflowOperation(process, scriptDir, resolved.cwd, input),
+    process,
+    reply,
+  })
   return {
     ...hostCardFacts(resolved, request.card, services),
-    ...hostSteps({
-      run: { dir: runDir, files: fs },
-      main: resolved.main,
-      worktree: worktree ?? resolved.cwd,
-      adoption: way,
-      operation,
-      process: runHostProcess,
-      reply,
-    }),
+    ...steps,
+    async perform(step) {
+      const result = await steps.perform(step)
+      // Platform adapters can normalize process errors to failed or blocked results.
+      services.limits?.signal.throwIfAborted()
+      return result
+    },
     assignCard: (assign: Assignment) =>
       assignWorkflowCard(scriptDir, resolved.cwd, request.card, assign),
-    ...cardEligibility(operation, worktree ?? resolved.cwd),
+    ...cardEligibility(
+      input => workflowOperation(scriptDir, resolved.cwd, input),
+      worktree ?? resolved.cwd,
+    ),
     commentOnCard: async ({ card, marker, body }) => {
       await workflowOperation(scriptDir, resolved.cwd, {
         action: 'comment-on-card',
@@ -2213,6 +2265,8 @@ async function fanoutLaunch(
 }
 
 function fanoutOutcome(cards: BatchOutcome[], prior: Map<string, BatchOutcome>): StepResult {
+  const stopped = cards.find(card => card.limit)?.limit
+  if (stopped) throw new RunLimitStop(stopped)
   if ([...prior.values()].some(result => result.outcome === 'failed'))
     return { status: 'failed', reason: 'fanout-failed', summary: 'Some cards did not complete' }
   if (
@@ -2244,13 +2298,14 @@ async function fanoutCards(
     selected,
     {
       limit: opened.request.parallel ?? opened.effective?.parallel ?? 1,
+      limits: services.limits,
       refreshDependencies: selection.readDependencies,
     },
     prior,
     card => fanoutLaunch(context, card),
   )
   for (const result of [...cards, ...[...prior.values()].filter(result => !found.has(result.id))])
-    console.log(`  #${result.id}: ${result.outcome}`)
+    console.log(`  #${result.id}: ${result.outcome}${result.limit ? ' — ' + result.reason : ''}`)
   return fanoutOutcome(cards, prior)
 }
 
@@ -2321,6 +2376,17 @@ function finishOnConsole(
   outcome: RunOutcome,
   options: { sink: ConsoleSink; fs: Services['fs']; verbose: boolean | undefined },
 ): number {
+  if (outcome.limit) {
+    const { sink, verbose } = options
+    const { request } = opened
+    const reason = limitMessage(outcome.limit)
+    opened.report?.(parkedAtLimit(request.card, outcome.limit))
+    sink.event({ event: 'card-end', card: request.card, status: 'parked', reason })
+    if (verbose || !sink.inPlace)
+      console.log(`  Run: parked — ${reason}. Resume with: ${resumeCommand(request)}`)
+    return 0
+  }
+  reportRunOutcome(opened, outcome, options.fs, options.verbose)
   const ending = { ...options, verbose: options.verbose === true }
   return (
     exhaustedEnding(opened, outcome, ending) ??
@@ -2338,6 +2404,7 @@ function consoleHost(
   const { resolved, request, watcher } = opened
   return {
     id: 'pair-run',
+    limit: services.limits?.check,
     files: services.fs,
     telemetryRoot: workflowTelemetryRoot(services.fs, resolved),
     style: resolved.engine.engine.skillInvocationStyle,
@@ -2406,7 +2473,6 @@ async function runOnConsole(
     }
     const outcome = await runWatching({ config, opened, services }, launch, sink)
     if (!(await finishQuestion(opened, services))) return reportPendingQuestion(opened, services.fs)
-    reportRunOutcome(opened, outcome, services.fs, config.verbose)
     return finishOnConsole(opened, outcome, { sink, fs: services.fs, verbose: config.verbose })
   } finally {
     sink.finish()
@@ -3082,6 +3148,8 @@ export async function handleWorkflowRun(
   services: Services,
   batch?: BatchCard,
 ): Promise<number> {
+  const past = !config.dryRun && services.limits?.check()
+  if (past) return parkCard(request.card, past, batch)
   const definition = resolveWorkflowDefinition(config, request, services)
   if (definition === undefined) return 1
   const card = { read: selectionCardReader(definition, request.card, services), batch }
@@ -3090,10 +3158,28 @@ export async function handleWorkflowRun(
   if (resolved === undefined) return 1
   if (config.verbose || config.dryRun) printPlan(resolved.workflow)
   if (config.dryRun) return printWorkflowPreview(resolved, request, services.fs, config)
+  return startSelectedCard({ config, resolved }, request, services, card)
+}
+
+async function startSelectedCard(
+  { config, resolved }: { config: RunCommandConfig; resolved: Resolved },
+  request: WorkflowRunRequest,
+  services: Services,
+  card: CardSource,
+) {
   const granted = await grantToWatchingBatch(resolved, request, services.fs)
   if (granted !== undefined) return granted
   const opened = await openCard({ config, resolved }, request, services, card)
-  return opened === undefined ? 0 : runWithCardLock(config, opened, services, batch?.releases)
+  const limit = services.limits?.check()
+  if (opened && limit) return parkCard(request.card, limit, card.batch)
+  return opened === undefined ? 0 : runWithCardLock(config, opened, services, card.batch?.releases)
+}
+
+function parkCard(id: string, limit: LimitReason, batch?: BatchCard) {
+  const outcome = parkedAtLimit(id, limit)
+  batch?.report(outcome)
+  console.log(`  #${id}: parked — ${outcome.reason}`)
+  return 0
 }
 
 function verifyApprovalResume(

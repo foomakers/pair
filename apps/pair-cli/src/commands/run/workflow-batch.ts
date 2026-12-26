@@ -11,6 +11,7 @@ import {
   effectiveSelection,
   effectiveConfiguration,
   FROZEN_WORKFLOW,
+  limitMessage,
   parseWorkflow,
   matches,
   orderCards,
@@ -18,6 +19,7 @@ import {
   stoppedLoop,
   type CardSelection,
   type Filter,
+  type LimitReason,
   type WorkflowsConfig,
 } from '@pair/workflows'
 import { loadConfigWithOverrides } from '#config'
@@ -64,6 +66,7 @@ type Outcome = 'done' | 'failed' | 'parked' | 'waiting' | 'skipped' | 'not-appli
 export interface BatchOutcome {
   readonly id: string
   readonly outcome: Outcome
+  readonly limit?: LimitReason
   readonly lastStep?: string
   readonly reason?: string
   readonly skipReason?: 'card-held'
@@ -76,6 +79,9 @@ export interface BatchOutcome {
     runningStep?: string
   }
 }
+
+export const parkedAtLimit = (id: string, limit: LimitReason) =>
+  ({ id, outcome: 'parked', limit, reason: limitMessage(limit) }) as const
 
 const isCompleted = (result: BatchOutcome | undefined) =>
   result?.outcome === 'done' || (result?.outcome === 'skipped' && result.skipReason !== 'card-held')
@@ -215,34 +221,38 @@ function makeExternal(
   )
 }
 
+interface ScheduleOptions {
+  limit: number
+  limits?: Services['limits']
+  polling?: PoolInput<never, BatchOutcome>['polling']
+  refreshDependencies?: WorkflowSelection['readDependencies']
+  external?: ExternalDependencies
+}
+
 export async function scheduleWorkflowCards<T extends Schedulable>(
   cards: readonly T[],
-  options: {
-    limit: number
-    polling?: PoolInput<never, BatchOutcome>['polling']
-    refreshDependencies?: WorkflowSelection['readDependencies']
-    external?: ExternalDependencies
-  },
+  options: ScheduleOptions,
   prior: Map<string, BatchOutcome>,
   launch: (card: T) => Promise<BatchOutcome>,
 ): Promise<BatchOutcome[]> {
-  const { limit, polling } = options
+  const { limit, limits, polling } = options
   dependencyGraph(cards)
   const deps = trackDependencies(cards, prior, options.refreshDependencies)
   const external = makeExternal(deps, options.external, prior, polling)
-  if (external) await external.refresh()
+  if (external && !limits?.check()) await external.refresh()
   const blocked = (id: string) => [...deps.blocked(id), ...(external?.open(id) ?? [])]
   await runPool<T, BatchOutcome>({
     items: cards.filter(card => !prior.has(card.id)),
     limit,
     ready: card => !deps.updating() && !deps.error(card.id) && blocked(card.id).length === 0,
-    mayStart: () => !isInterrupted(),
+    mayStart: () => !isInterrupted() && !limits?.check(),
+    ...(limits && { remaining: limits.remaining }),
     ...(polling && { polling: withRefresh(polling, prior) }),
     ...(external && { pendingPoll: external }),
     worker: async card => {
       deps.start(card.id)
       const result = await launch(card)
-      if (isCompleted(result)) await deps.afterCompletion()
+      if (isCompleted(result) && !limits?.check()) await deps.afterCompletion()
       prior.set(card.id, result)
       return result
     },
@@ -253,7 +263,10 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
           `waiting for ${blocked(id)
             .map(dep => `#${dep}`)
             .join(', ')}`)
-      const result = { id, outcome: 'waiting', reason } as const
+      const stopped = limits?.check()
+      const result = stopped
+        ? parkedAtLimit(id, stopped)
+        : { id, outcome: 'waiting' as const, reason }
       prior.set(id, result)
       return result
     },
@@ -1282,7 +1295,10 @@ async function driveBatch(input: BatchRequest, plan: Plan, workflow: string): Pr
         const cards = [
           ...(await scheduleWorkflowCards(
             selected,
-            schedulingOptions(plan, checkpoint.polling, intervalMs, sink),
+            {
+              ...schedulingOptions(plan, checkpoint.polling, intervalMs, sink),
+              limits: services.limits,
+            },
             prior,
             launch,
           )),

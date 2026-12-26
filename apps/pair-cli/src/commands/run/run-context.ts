@@ -1,5 +1,12 @@
 import { resolve } from 'path'
 import type { FileSystemService } from '@pair/content-ops'
+import {
+  limitReached,
+  RunLimitStop,
+  tokenTotal,
+  type LimitReason,
+  type Tokens,
+} from '@pair/workflows'
 import { loadConfigWithOverrides, readEngineDeclaration, readRunDeclaration } from '#config'
 import { resolveWorkingPathOverride, type Config } from '#registry'
 import type { RunCommandConfig } from './parser'
@@ -14,6 +21,64 @@ export interface RunHandlerDependencies {
   workflow?: import('./workflow-host').WorkflowHostDependencies
   /** The per-card concurrency guard. Injected so a test never touches a real working area. */
   acquireLock?: LockAcquirer
+}
+
+export interface RunLimitController {
+  readonly signal: AbortSignal
+  check(): LimitReason | undefined
+  remaining(): number
+  clear(): void
+  meter(): (tokens: Tokens) => void
+}
+
+/** One start, one clock and one token counter, including nested and concurrent cards. */
+export function runLimits(
+  options: NonNullable<RunCommandConfig['limits']>,
+  now = Date.now,
+): RunLimitController {
+  const { stopAtMs, maxDurationMs, tokenBudget, stopGraceMs } = options
+  const started = now()
+  const deadlineMs = Math.min(stopAtMs ?? Infinity, started + (maxDurationMs ?? Infinity))
+  const bounds = { deadlineMs, ...(tokenBudget !== undefined && { tokenBudget }) }
+  const interrupt = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let spent = 0
+  let reason: LimitReason | undefined
+  const check = () => {
+    if (reason) return reason
+    const at = now()
+    reason = limitReached(at, spent, bounds)
+    if (reason && stopGraceMs !== undefined) {
+      clearTimeout(timer)
+      const delay = (reason === 'window-end' ? deadlineMs : at) + stopGraceMs - at
+      const stop = new RunLimitStop(reason)
+      if (delay <= 0) interrupt.abort(stop)
+      else timer = setTimeout(() => interrupt.abort(stop), delay)
+    }
+    return reason
+  }
+  const remaining = () => Math.max(0, deadlineMs - now())
+  function arm() {
+    if (!check()) timer = setTimeout(arm, Math.min(remaining(), 2_147_483_647))
+  }
+  if (Number.isFinite(deadlineMs) && stopGraceMs !== undefined) arm()
+  return {
+    check,
+    remaining,
+    signal: interrupt.signal,
+    clear: () => clearTimeout(timer),
+    // Engine events report cumulative usage within one launch. Charge only the change.
+    meter() {
+      let prior = 0
+      return (tokens: Tokens) => {
+        const total = tokenTotal(tokens)
+        if (total.value === null) return
+        spent += total.value - prior
+        prior = total.value
+        check()
+      }
+    },
+  }
 }
 
 export function projectWorkingArea(
