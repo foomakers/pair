@@ -480,6 +480,35 @@ export default defineAdapter({
         if (!SHA_RE.test(row?.head?.sha) || !row?.user?.login || !row?.head?.ref) throw new Error('PR identity unreadable')
         return { pr: row.number, head: row.head.sha, author: row.user.login, branch: row.head.ref, base: row.base?.ref, baseSha: row.base?.sha, headRepository: row.head?.repo?.full_name, baseRepository: row.base?.repo?.full_name, ...(row.head?.repo?.clone_url && { headRepositoryUrl: row.head.repo.clone_url }), ...(row.base?.repo?.clone_url && { baseRepositoryUrl: row.base.repo.clone_url }), merged: row.merged === true, mergeCommit: row.merge_commit_sha, draft: row.draft === true }
       },
+      // #953: positive evidence for the narrow advisory waiver. A protected,
+      // unreadable, changed or unsupported target is never called unprotected.
+      workflowReviewPolicy({ pr, expectedHead, repo }) {
+        const root = apiRepo(repo)
+        const readPull = () => parseJson(gh(['api', `${root}/pulls/${Number(pr)}`]), { command: 'gh api pull' })
+        const row = readPull()
+        if (row?.number !== pr || row?.head?.sha !== expectedHead || !SHA_RE.test(row?.base?.sha ?? '') || !row?.base?.ref)
+          throw new Error('PR identity moved or unreadable')
+        const target = { pr, head: expectedHead, base: row.base.ref, baseSha: row.base.sha }
+        const branch = encodeURIComponent(target.base)
+        const readBranch = () => parseJson(gh(['api', `${root}/branches/${branch}`]), { command: 'gh api branch' })
+        const before = readBranch()
+        if (before?.commit?.sha !== target.baseSha || before?.protected !== false) return { ...target, policy: 'unknown' }
+        if (listPages(`${root}/rules/branches/${branch}`).length !== 0) return { ...target, policy: 'protected' }
+        try {
+          // A positive protection response (even empty) is not clearance.
+          gh(['api', `${root}/branches/${branch}/protection`])
+          return { ...target, policy: 'protected' }
+        } catch (error) {
+          // A generic 404 can conceal insufficient permission: only GitHub's
+          // explicit absence response, with branch metadata and rules, qualifies.
+          if (!/HTTP 404\b/i.test(String(error.detail)) || !/Branch not protected/i.test(String(error.detail))) return { ...target, policy: 'unknown' }
+        }
+        const after = readPull(), currentBranch = readBranch()
+        if (after?.number !== pr || after?.head?.sha !== expectedHead || after?.base?.sha !== target.baseSha || after?.base?.ref !== target.base
+          || currentBranch?.commit?.sha !== target.baseSha || currentBranch?.protected !== false)
+          throw new Error('PR head or base moved')
+        return { ...target, policy: 'unprotected' }
+      },
       readPrBody,
       workflowRepositoryMatches({ url, repository }) {
         const match = /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(url)

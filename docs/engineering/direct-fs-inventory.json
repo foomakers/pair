@@ -1656,7 +1656,7 @@
     },
     {
       "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/pr-state.mjs",
-      "hash": "6e8281b82a08402d7475bcc39083bf8142267eb95f0769a23487ab2c9ca13d97",
+      "hash": "bfd1a50e72e7a3b0427f66f4f8b0a223e2b6e0f778b6d93fc4ad1c2bdfc0c192",
       "dependencies": [
         {
           "form": "import",
@@ -1947,6 +1947,25 @@
       "operationConsumer": "Real Git subprocesses consume temporary repositories and their files to prove publication and rollback.",
       "reason": "Real Git subprocesses consume temporary repositories and their files to prove publication and rollback.",
       "decision": "Retain the exact-path boundary exception.",
+      "testCategory": "real-git-integration"
+    },
+    {
+      "path": "packages/knowledge-hub/src/conformance/adopted-review-policy.test.ts",
+      "hash": "2793ab872145b4adbc248b0136299d81bd625031c3f6cd432bed27b132831ffe",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 3
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/knowledge-hub/src/conformance/adopted-review-policy.test.ts",
+      "sourceSymbols": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
+      "observedOperations": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
+      "operationConsumer": "Real Git subprocesses and executable fake GitHub CLI consume ephemeral isolated files.",
+      "reason": "Proves committed base adoption and actual adapter subprocess behavior; an in-memory fixture cannot prove either boundary.",
+      "decision": "Exact-path exception restricted to temporary integration fixtures.",
       "testCategory": "real-git-integration"
     },
     {

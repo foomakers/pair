@@ -7,6 +7,7 @@ Disclosed from [SKILL.md](SKILL.md) Phase 6 — only reached when the reviewer p
 The merge is permitted by the **synthesis**, not by the reviewer's enthusiasm — see [pr-states.md](../../../.pair/knowledge/guidelines/collaboration/project-management-tool/pr-states.md).
 
 1. **Act**: Re-read the current signals (gates, verdict, `risk:*` tier, human approvals on the current head) and re-run the Step 5.4 synthesis — signals may have changed since the verdict was submitted (a new commit, a tier raise, a dismissed approval).
+   For the explicit adopted waiver, re-run the read-only `pr-state.mjs synthesize` command documented in Step 5.3 on the current head and current base; a previous ready label is not evidence. Do not substitute a fake human approval or bypass a declared workflow approval. The host's protection and required checks remain authoritative.
 2. **Check**: `merge_allowed <state>` (from [`pr-state.sh`](../../../.pair/knowledge/assets/pr-state.sh)).
 3. **Verify**: State is `ready-to-merge` → continue to Step 6.1. Any other state → **HALT**, reporting the unmet condition (red gate, review not approved, or 🔴 without explicit human approval). Never bypass, dismiss, or re-run a required check to get a green merge button.
 
