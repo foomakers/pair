@@ -72,7 +72,16 @@ function expectRestored(f: Fixture, head = f.request.expectedHead, base = f.requ
 
 // #924 AC3. Only installed mirrors are generated. Their source is editable.
 describe('never-resolve paths', () => {
-  const locks = ['pnpm-lock.yaml', 'web/package-lock.json', 'web/yarn.lock']
+  // #924 R2 AC3/8 — lockfiles park the entire resolution at any depth.
+  const locks = [
+    'pnpm-lock.yaml',
+    'web/package-lock.json',
+    'web/yarn.lock',
+    'gradle.lockfile',
+    'app/gradle.lockfile',
+    '.terraform.lock.hcl',
+    'infra/prod/.terraform.lock.hcl',
+  ]
   const mirrors = [
     '.claude/skills/pair-next/SKILL.md',
     '.claude/agents/a.md',
