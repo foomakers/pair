@@ -551,11 +551,21 @@ export default defineAdapter({
           state: row.state, head: row.commit_id, body: row.body,
         }))
       },
-      workflowReviewIdentity({ repo }) {
+      workflowReviewIdentity({ repo, trustedBaseSha, repoRoot }) {
+        // A review must not remove its own machine-identity exclusion. The
+        // state synthesizer supplies the exact host-observed base; other
+        // existing workflow callers retain their existing adoption binding.
+        let machineConfigured
+        if (trustedBaseSha !== undefined) {
+          if (!SHA_RE.test(trustedBaseSha) || typeof repoRoot !== 'string' || !repoRoot) throw new Error('review identity base unreadable')
+          const policy = fileURLToPath(new URL('../../../../../.pair/knowledge/assets/pr-state.sh', import.meta.url))
+          const identity = runCli({ bin: 'bash', args: ['-c', 'cd -- "$1" && source "$2" && trusted_review_identity "$3"', 'pair-review-identity', repoRoot, policy, trustedBaseSha], label: 'trusted review identity' }).trim()
+          if (!['none', 'app', 'bot-user'].includes(identity)) throw new Error('review identity policy unreadable')
+          machineConfigured = identity === 'bot-user'
+        } else machineConfigured = /Review identity[^\n]*:\s*`?(?:bot-user|user)\b/i.test(adoption())
         // Read only the exclusion value. A successful empty listing confirms the variable is absent.
         const login = gh(['api', '--paginate', `${apiRepo(repo)}/actions/variables?per_page=100`, '--jq', '.variables[] | select(.name == "REVIEW_IDENTITY_LOGIN") | .value']).trim()
-        if (!login && /Review identity[^\n]*:\s*`?(?:bot-user|user)\b/i.test(adoption()))
-          throw new Error('REVIEW_IDENTITY_LOGIN unavailable')
+        if (!login && machineConfigured) throw new Error('REVIEW_IDENTITY_LOGIN unavailable')
         return login || null
       },
       workflowApprovalToken({ repo, head, author, comment }) {

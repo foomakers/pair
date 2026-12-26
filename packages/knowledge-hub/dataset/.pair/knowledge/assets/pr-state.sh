@@ -187,11 +187,88 @@ light_auto_approve_allowed() {
   return 0
 }
 
+# Read one canonical Markdown policy declaration. Inactive HTML comments and
+# fenced examples do not grant authority. Competing spelling/formatting counts
+# as a declaration but not a valid canonical value. Unclosed blocks fail closed.
+review_policy_field() {
+  local field="$1"
+  awk -v field="$field" '
+    function fence_token(text,    trimmed) {
+      trimmed=text
+      if (trimmed ~ /^    / || trimmed ~ /^\t/) return ""
+      sub(/^ */, "", trimmed)
+      if (match(trimmed, /^(````*|~~~~*)/)) return substr(trimmed, 1, RLENGTH)
+      return ""
+    }
+    function candidate_key(text,    key) {
+      key=tolower(text)
+      sub(/^[[:space:]]*/, "", key)
+      sub(/^([-*+]|[0-9]+[.)])[[:space:]]+/, "", key)
+      gsub(/\*\*|`/, "", key)
+      if (key ~ /^review enforcement[[:space:]]*:/) return "enforcement"
+      if (key ~ /^review identity[[:space:]]*:/) return "identity"
+      if (key ~ /^tier\.red\.explicit-approval[[:space:]]*:/) return "explicit"
+      return ""
+    }
+    {
+      line=$0
+      sub(/\r$/, "", line)
+      if (fence != "") {
+        token=fence_token(line)
+        if (token != "" && substr(token, 1, 1) == substr(fence, 1, 1) && length(token) >= length(fence)) {
+          tail=line
+          sub(/^ */, "", tail)
+          if (substr(tail, length(token)+1) ~ /^[[:space:]]*$/) fence=""
+        }
+        next
+      }
+      # Keep active portions of a line but never accept a declaration that had
+      # inline comment markup. A duplicate active key still blocks the waiver.
+      active=""; markup=0
+      while (1) {
+        if (comment) {
+          markup=1
+          stop=index(line, "-->")
+          if (!stop) { line=""; break }
+          line=substr(line, stop+3); comment=0
+        }
+        start=index(line, "<!--")
+        if (!start) { active=active line; break }
+        active=active substr(line, 1, start-1)
+        line=substr(line, start+4); comment=1; markup=1
+      }
+      token=fence_token(active)
+      if (token != "") { fence=token; next }
+      key=candidate_key(active)
+      if (key != field) next
+      seen++
+      if (markup || active ~ /^    / || active ~ /^\t/) next
+      # Only the canonical flag plus documented commentary: optional
+      # parenthetical qualifier, then em-dash rationale. No extra bare tokens.
+      if (field == "enforcement" && active ~ /^ *- +\*\*Review enforcement\*\*: *`(disabled|enabled)`( +\([^)]*\))?( +— +[^[:space:]].*)? *$/) {
+        if (active ~ /: *`disabled`/) value="disabled"; else value="enabled"
+        valid++
+      } else if (field == "explicit" && active ~ /^ *- +tier\.red\.explicit-approval: *(false|true)( +— +[^[:space:]].*)? *$/) {
+        if (active ~ /: *false/) value="false"; else value="true"
+        valid++
+      } else if (field == "identity" && active ~ /^ *- +\*\*Review identity\*\*: *`(none|app|bot-user)`( +\([^)]*\))?( +— +[^[:space:]].*)? *$/) {
+        if (active ~ /: *`bot-user`/) value="bot-user"
+        else if (active ~ /: *`app`/) value="app"
+        else value="none"
+        valid++
+      }
+    }
+    END {
+      if (comment || fence != "" || seen > 1 || (seen == 1 && valid != 1)) exit 1
+      if (seen == 0) print "absent"
+      else print value
+    }
+  '
+}
+
 # review_approval_waived <trusted_base_sha> <verified_host_policy>
 # A waiver is not a human approval. Only a named base commit with BOTH
 # canonical explicit declarations and positive host clearance is eligible.
-# A proposed change to adoption cannot authorize its own merge. No shell
-# expansion/evaluation of adoption text; duplicate/malformed declarations fail.
 review_approval_waived() {
   local base="${1:-}" host_policy="${2:-}" working matrix
   [ "$host_policy" = unprotected ] || return 1
@@ -199,24 +276,25 @@ review_approval_waived() {
   [ "$(git cat-file -t "$base" 2>/dev/null)" = commit ] || return 1
   working="$(git show "$base:.pair/adoption/tech/way-of-working.md" 2>/dev/null)" || return 1
   matrix="$(git show "$base:.pair/adoption/tech/risk-matrix.md" 2>/dev/null)" || return 1
+  [ "$(printf '%s\n' "$working" | review_policy_field enforcement)" = disabled ] || return 1
+  [ "$(printf '%s\n' "$matrix" | review_policy_field explicit)" = false ] || return 1
+  [ "$(printf '%s\n' "$working" | review_policy_field explicit)" = absent ] || return 1
+  [ "$(printf '%s\n' "$matrix" | review_policy_field enforcement)" = absent ]
+}
 
-  # Exact canonical declaration, conservatively count competing formatting.
-  printf '%s\n' "$working" | awk '
-    /^[[:space:]]*(-[[:space:]]+)?(\*\*)?Review enforcement(\*\*)?[[:space:]]*:/ {
-      seen++
-      if ($0 ~ /^[[:space:]]*-[[:space:]]+\*\*Review enforcement\*\*:[[:space:]]*`disabled`([[:space:]]|$)/) allowed++
-    }
-    /^[[:space:]]*(-[[:space:]]+)?(`)?tier\.red\.explicit-approval(`)?[[:space:]]*:/ { competing++ }
-    END { exit !(seen == 1 && allowed == 1 && competing == 0) }
-  ' || return 1
-  printf '%s\n' "$matrix" | awk '
-    /^[[:space:]]*(-[[:space:]]+)?(`)?tier\.red\.explicit-approval(`)?[[:space:]]*:/ {
-      seen++
-      if ($0 ~ /^[[:space:]]*-[[:space:]]+tier\.red\.explicit-approval:[[:space:]]*false([[:space:]]|$)/) allowed++
-    }
-    /^[[:space:]]*(-[[:space:]]+)?(\*\*)?Review enforcement(\*\*)?[[:space:]]*:/ { competing++ }
-    END { exit !(seen == 1 && allowed == 1 && competing == 0) }
-  '
+# Trusted-base review identity for human approval exclusion. A malformed
+# declaration or unreadable commit must not resolve to no dedicated identity.
+trusted_review_identity() {
+  local base="${1:-}" working identity
+  [[ "$base" =~ ^[0-9a-f]{40}$ ]] || return 1
+  [ "$(git cat-file -t "$base" 2>/dev/null)" = commit ] || return 1
+  working="$(git show "$base:.pair/adoption/tech/way-of-working.md" 2>/dev/null)" || return 1
+  identity="$(printf '%s\n' "$working" | review_policy_field identity)" || return 1
+  case "$identity" in
+    absent) printf '%s\n' none ;;
+    none|app|bot-user) printf '%s\n' "$identity" ;;
+    *) return 1 ;;
+  esac
 }
 
 # explicit_approval_required <tier> — exit 0 (required) for red and for any

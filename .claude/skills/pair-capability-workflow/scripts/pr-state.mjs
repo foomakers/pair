@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // The deterministic half of the review's Phase 5, run by the FINAL reviewer of the delivery workflow
-// (US-479, T-9 fourth round t9d-24): conclude the required `pair-review` check on the exact head it
+// (US-479, T-9 fourth round t9d-24; #953): conclude the required `pair-review` check on the exact head it
 // verified and synthesize the ONE `pr-state:*` label. Nothing here is judgment — the verdict is the
 // reviewer's; this maps it onto the code host exactly as the KB's `pr-state.sh` does
 // (`review_check_conclusion`: approved ⇒ success, changes-requested ⇒ failure, anything else ⇒ pending
 // and NOTHING is published, so the merge stays blocked) and swaps the label view
-// (pr-states.md: exactly one of to-be-reviewed | ready-to-merge | not-approved). Merge stays outside.
+// (pr-states.md: exactly one of to-be-reviewed | ready-to-merge | not-approved). Host/base policy,
+// CI and distinct authorized approvals are read before deriving the label. Merge stays outside.
 //
 //   node <skill dir>/scripts/pr-state.mjs conclude --pr <n> --sha <40hex> --verdict approved|changes-requested [--repo owner/name] [--description <text>] [--target-url <url>] [--dir <run/story dir>]
 //     → { action: concluded | unchanged, check: { context, sha, state, published, error }, label: { applied, removed, confirmed, error }, advisory }
@@ -20,6 +21,9 @@
 //     never a second status, never a downgrade of a conclusion (a pending head only gets a missing label
 //     repaired). A failed status READ writes nothing (reason read-failed, exit 1); an existing check RUN
 //     (app identity form) is the producer, so no commit status is added (reason check-run-producer-exists). Same exit codes and degradation as conclude.
+//
+//   node <skill dir>/scripts/pr-state.mjs synthesize --pr <n> --sha <head> --verdict <verdict> [--repo owner/name] [--gates pass|fail|pending] [--tier <tier>] [--repo-root <checkout>]
+//     Read-only: resolve the current state from host facts and trusted-base adoption, never write checks/labels.
 //
 //   node <skill dir>/scripts/pr-state.mjs find --pr <n> --sha <40hex> [--repo owner/name] [--dir <run/story dir>]
 //     Read-only: { check: <pair-review state on that sha or null>, label: <pr-state:* label or null> }.
@@ -106,9 +110,9 @@ function effectiveTier(labels, proposed) {
   return tierRank[Math.max(tierRank.indexOf(risks[0]), tierRank.indexOf(proposed))]
 }
 
-function explicitApproval(host, target, repo) {
+function explicitApproval(host, target, repo, repoRoot) {
   try {
-    const bot = host.workflowReviewIdentity({ repo })
+    const bot = host.workflowReviewIdentity({ repo, trustedBaseSha: target.baseSha, repoRoot })
     const latest = new Map()
     // GitHub returns chronological review records. A later dismissal or
     // change-request overrides an earlier approval by the same actor.
@@ -162,7 +166,7 @@ export function synthesize({ pr, sha, verdict, repo, tier, gateSignal, repoRoot 
     const policy = host.workflowReviewPolicy({ pr, expectedHead: sha, repo })
     if (sameTarget(target, policy) && policy.policy === 'unprotected') hostPolicy = policy.policy
   } catch {}
-  const approval = explicitApproval(host, target, repo)
+  const approval = explicitApproval(host, target, repo, repoRoot)
   const assertCurrent = () => {
     if (!sameTarget(target, read())) throw new Error('PR head or base moved')
   }
