@@ -5,15 +5,21 @@ export { approvalPlatform, approvalRunner, type ApprovalPlatform } from './workf
 export {
   assignCard,
   cardEligibility,
+  configuredHostTimeout,
   runWorkflowOperation,
   stepFacts,
   type HostOperation,
 } from './workflow-facts'
-export { operationTimeout } from './workflow-facts-budget'
-export { hostGateRunners, worktreeMismatch } from './workflow-kinds'
+export { DEFAULT_HOST_COMMAND_TIMEOUT_MS, operationTimeout } from './workflow-facts-budget'
+export {
+  gateCommandTimeout,
+  gateTimeoutFallback,
+  hostGateRunners,
+  worktreeMismatch,
+} from './workflow-kinds'
 export { workflowMerge } from './workflow-merge'
 export { refreshReplayInputs } from './workflow-replay'
-export { hostSteps } from './host-steps'
+export { hostSteps, startHostedRun } from './host-steps'
 export { riskTagFamily, sectionBodies } from './risk-tag-family'
 export { canCommentOnCard } from '../worktree/session'
 export * from './card-lock'

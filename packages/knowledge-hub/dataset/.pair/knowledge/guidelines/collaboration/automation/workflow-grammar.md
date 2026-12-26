@@ -358,7 +358,7 @@ An `ok` result from `until` exits the loop immediately. By default, a failed `un
 ```yaml
   checks:
     kind: gate
-    with: { gates: [quality-gate], checks: [ci-green, head-unchanged] }
+    with: { gates: [quality-gate], checks: [ci-green, head-unchanged], command-timeout-minutes: 20 }
   approve:
     kind: approval
     with: { question: Merge this PR? }
@@ -371,6 +371,8 @@ An `ok` result from `until` exits the loop immediately. By default, a failed `un
 - **`approval`**: parks and posts the PR number and full head SHA on the card. Resume with `--approve <card>`, `--reject "reason"`, a native PR review on the parked head, or a fresh card comment of the form `/approve #<pr> <sha>` or `/reject #<pr> <sha> <reason>`. An eligible PR author with solo approval enabled uses `/approve <sha>`. The platform verifies the actor and target.
 - **`merge`**: requires matching review, gate and approval heads. After GitHub confirms the merge, the host closes the story, cascades, confirms Done and cleans up the branch. On a closed card, only unfinished closure on that same merged PR and head can resume.
 - **Head changes**: a workflow can declare an `on-resume` route for `head-changed` at the gate and `head-moved` at approval and merge. Shipped delivery declares none: its `base-current` check reports `update-required` when GitHub requires an up-to-date branch and the PR is behind its base. Only then does its `align` step run `pair-capability-align-pr`, then returns to the review loop. With a route, the next run fast-forwards a clean card worktree to the same PR's current head before repeating review, gates and approval. Dirty or diverged worktrees require reconciliation. A replayed review loop starts with a fresh configured round budget. Runs use their frozen definition, so a run started before the route was declared needs a restart to adopt it.
+
+On a `gate` step, `with.command-timeout-minutes` limits each command. It accepts whole minutes from 1 to 120. When omitted, Pair uses `PAIR_GATE_TIMEOUT_MS` in milliseconds, with a default of 10 minutes. The dry run shows the value and source. A resume uses the frozen workflow and gate fallback. For the host command default, see [workflow configuration](workflow-configuration.md#the-file).
 
 ### `when` and `skipped`
 

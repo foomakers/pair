@@ -50,6 +50,13 @@ export const gate: StepKind = {
         minimum: 1,
         description: 'How long `ci-green` waits. Default 30.',
       },
+      'command-timeout-minutes': {
+        type: 'integer',
+        minimum: 1,
+        maximum: 120,
+        description:
+          'How long each gate command may run (1–120 minutes). Falls back to `PAIR_GATE_TIMEOUT_MS`, then 10 minutes.',
+      },
     },
   },
   returns: {},

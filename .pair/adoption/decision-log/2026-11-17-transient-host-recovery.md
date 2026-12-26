@@ -23,6 +23,8 @@ Story #601: a short host outage could end an unattended `pair run` after a stage
 - Exhaustion records one `autoRecoveryRounds` round and immediately parks `awaiting-human` with a resume token. It does not repeat the exhausted read in the same run. The durable resolver decides the next step on re-run; story budgets stay unchanged.
 - Retry diagnostics name the operation, attempt and outcome; exhausted errors retain the transport cause without copying host stderr into the audit.
 
+2026-12-24, [#923](https://github.com/foomakers/pair/issues/923): the 30-second bound is the default for workflow host commands. A workflow configuration may set `host-command-timeout-seconds` from 1 to 300 seconds. The runner uses the configured bound for the subprocess and the adapter retry deadline. Named PM operation limits stay fixed.
+
 ## Consequences
 
 Re-run `pair run --card <card>` after host recovery. The existing worktree and stage artifacts remain available to the resolver.

@@ -240,13 +240,17 @@ export function checkSessionWorkflowSkills(
   if (errors.length) throw new Error(`workflow-invalid: ${errors.map(formatError).join('\n')}`)
 }
 
+export function sessionProjectSettings({ cwd, main }: Project) {
+  return loadSessionProjectConfig(cwd) ?? loadSessionProjectConfig(main) ?? {}
+}
+
 export function workflowConfiguration(
   project: Project,
   input: { workflow: string; engine: string; flag?: string | undefined; labels: readonly string[] },
-  config = loadSessionProjectConfig(project.cwd) ?? loadSessionProjectConfig(project.main),
+  config = sessionProjectSettings(project),
 ) {
   const { flag, workflow, labels } = input
-  const workflows = config?.['workflows'] as WorkflowsConfig | undefined
+  const workflows = config['workflows'] as WorkflowsConfig | undefined
   const locate = (name: string) =>
     (isConfigurationPath(name)
       ? [resolve(project.cwd, name)]

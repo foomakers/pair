@@ -161,6 +161,11 @@ export type EligibilityRecord = Eligibility & {
   readonly worktree?: string
 }
 
+export interface GateTimeoutFallback {
+  readonly ms: number
+  readonly source: 'PAIR_GATE_TIMEOUT_MS' | 'default'
+}
+
 /** `state.json`: the only source for `next`. */
 export interface RunStateFile {
   readonly schemaVersion: typeof STATE_SCHEMA_VERSION
@@ -176,6 +181,8 @@ export interface RunStateFile {
   readonly telemetryDirectory?: string
   /** Present when the run froze a configuration; `override` is the `--config-override` applied, as given. */
   readonly configuration?: { readonly hash: string; readonly override?: unknown } | undefined
+  /** Gate command budget selected by the host at run start. */
+  readonly gateTimeoutFallback?: GateTimeoutFallback
   readonly steps: Readonly<Record<string, StepRecord>>
   readonly findingCounts?: Readonly<Record<string, Readonly<Record<number, FindingCounts>>>>
   readonly loops?: Readonly<Record<string, LoopRecord>>
@@ -275,6 +282,7 @@ export interface StepReplay {
 export interface StartOptions {
   readonly card: string
   readonly cardLabels?: readonly string[]
+  readonly gateTimeoutFallback?: GateTimeoutFallback
   /** Archive what the run directory holds and start over. */
   readonly restart?: boolean
   /** The clock, for the name of the archive. */

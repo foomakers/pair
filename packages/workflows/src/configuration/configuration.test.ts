@@ -38,6 +38,30 @@ const facts = (over: Partial<EngineFacts> = {}): EngineFacts => ({
   ...over,
 })
 
+describe('host command timeout (#923 AC4)', () => {
+  it.each([1, 300])('accepts %s seconds', seconds => {
+    const { configuration, errors } = parseConfiguration(
+      `${BASE}host-command-timeout-seconds: ${seconds}\n`,
+      FILE,
+    )
+    expect(errors).toEqual([])
+    expect(configuration).toMatchObject({ 'host-command-timeout-seconds': seconds })
+  })
+
+  it.each([
+    ['host-command-timeout-seconds', 0, /below 1/],
+    ['host-command-timeout-seconds', 1.5, /expected integer/],
+    ['host-command-timeout-seconds', 301, /above 300/],
+    ['host-command-timeout-ms', 30, /unknown key/],
+  ] as const)('rejects %s: %s before selecting the configuration', (key, value, problem) => {
+    const result = parseConfiguration(`${BASE}${key}: ${value}\n`, FILE)
+    expect(result.configuration).toBeUndefined()
+    expect(result.errors).toEqual([
+      expect.objectContaining({ key, problem: expect.stringMatching(problem) }),
+    ])
+  })
+})
+
 describe('supervisor configuration (#737 T-1)', () => {
   const text = `${BASE}supervisor: { engine: codex, model: codex-x, effort: high }\n`
 
