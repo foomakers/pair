@@ -105,6 +105,23 @@ No engine declares a model list today, so a model id is checked by its form only
 
 The run writes the effective configuration to `runs/<run-id>/configuration.yaml`. A resume uses the copy and warns when the source changed. `--reconfigure` (with `--config` and/or `--config-override`) replaces the copy; steps already `ok` are not run again. A run started with no configuration has no copy and keeps the engine default; when one resolves on resume, the run warns, and `--reconfigure` applies it.
 
+## Run limits
+
+Set limits on each invocation of `pair-cli run`. They apply across all cards, including parallel and nested work. The frozen configuration keeps its original settings. A token budget enables usage collection even with `--no-telemetry`.
+
+| Option | Meaning |
+| --- | --- |
+| `--stop-at 2030-05-01T07:00:00Z` | Stop at an ISO timestamp with a time zone. A past time launches nothing. |
+| `--max-duration 2h` | Count elapsed time from command start, including selection. |
+| `--token-budget 50000` | Count fresh input, cached input and output against one positive whole-token budget. |
+| `--stop-grace 30s` | Interrupt unfinished steps 30 seconds after the first limit. Use `0s` for immediate interruption. |
+
+Durations use whole seconds (`s`), minutes (`m`) or hours (`h`). The maximum duration must be positive. Pair rejects invalid values before launch and prints the selected limits at startup.
+
+The first limit stops new cards and steps. Running steps finish by default, so usage can exceed the budget. With a grace period, interrupted steps stay pending. Open cards park with `window end` or `limit reached: budget`. The summary compares usage with the limits. It includes flagged estimates and lists unknown usage without guessing a value.
+
+To continue, repeat the workflow, card selection and any explicit `--run-id` with fresh limits. Omit `--restart` to keep completed steps. A limit stop costs no retry.
+
 ## Shipped set
 
 `claude-cheap`, `claude-medium`, `claude-high`, `codex-cheap`, `codex-medium`, `codex-high`: one model id per class (cheap ones below). `claude` and `codex`: base configurations, equal to the medium ones except that `claude` judges on `claude-sonnet-5-6` medium (`pair run quick --config codex`). `claude-cheap` and `codex-cheap` pick: build and fix on the lightest model (`claude-haiku-5-5`, `gpt-6-luna`), medium; judge on `claude-sonnet-5-6` / `gpt-6.1-terra`, medium. Each defines `build` and `judge`.

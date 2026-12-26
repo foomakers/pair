@@ -12,7 +12,7 @@ description: Record workflow run telemetry and read cost, time and passes per ca
 ## Steps
 
 1. **Switch telemetry on**
-   - With pair-cli: `pair-cli run <workflow> --card <id> --telemetry`, or set `telemetry: true` in the run's [configuration](/docs/reference/configuration#named-yaml-workflow-configurations). `--no-telemetry` turns it off for one run.
+   - Use `pair-cli run <workflow> --card <id> --telemetry` or set `telemetry: true` in the run's [configuration](/docs/reference/configuration#named-yaml-workflow-configurations). `--no-telemetry` turns it off for one run unless you set `--token-budget`.
 2. **Let the run write its ledger**
    - Each run instance writes `<working_path>/telemetry/<run-id>--<instance-id>.jsonl`: one record per step execution, one per ending. A resume appends to it, a restart opens a new one, and it stays after the run directory is cleaned up.
 3. **Ask for the numbers**

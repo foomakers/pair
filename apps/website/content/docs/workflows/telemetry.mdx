@@ -8,7 +8,7 @@ Pair can record which step ran, how it ended, the engine and model used, and tim
 ## Architecture and storage
 
 1. **The execution host reports usage.** The CLI consumes measurement supplied by the selected engine. A session host can record measured usage when it has it and estimate input and output from exchanged text when it does not.
-2. **Pair writes a retained JSON Lines ledger.** Turn it on with `--telemetry` or `telemetry: true` in the workflow configuration. It is off by default. CLI `--no-telemetry` overrides the file for one invocation. A write failure is reported and the run can continue.
+2. **Pair writes a retained JSON Lines ledger.** Turn it on with `--telemetry` or `telemetry: true` in the workflow configuration. It is off by default. A [token budget](/docs/reference/cli/commands#run-limits) enables telemetry even with `--no-telemetry`. A write failure is reported and the run can continue.
 3. **Run state is independent.** The ledger is `<working_path>/telemetry/<run-id>--<instance-id>.jsonl`. `working_path` defaults to `.pair/working`. The run directory holds the lock, frozen workflow and configuration, results and logs. A resume keeps the ledger. A restart allocates a new instance and preserves the previous ledger. Cleaning up the execution files leaves the retained telemetry available.
 4. **The analyzer reads histories.** It reads retained ledgers and legacy records, deduplicates proven copies by instance, and keeps restarts distinct. Configured `telemetryDirectory` places a workflow's ledgers under a child directory. Free-theme brainstorming can record a ledger without a card.
 
