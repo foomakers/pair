@@ -25,17 +25,21 @@
 #   STATE="$(resolve_pr_state "$GATES" "$REVIEW" "$TIER" "$EXPLICIT_APPROVAL")"
 #   merge_allowed "$STATE" || exit 1
 
-# resolve_pr_state <gates> <review> <tier> <explicit_approval>
+# resolve_pr_state <gates> <review> <tier> <explicit_approval> [<trusted_base_sha> <host_policy>]
 #   gates             : pass | fail | pending | <anything else ⇒ treated as not-passing>
 #   review            : approved | changes-requested | pending | missing | error
 #                       (anything unrecognized, including the retired `tech-debt` token, is
 #                       treated as no decision yet, fail-safe)
 #   tier              : green | yellow | red | <anything else ⇒ red (fail-safe)>
 #   explicit_approval : 1 when a human approval is recorded on the CURRENT head, else 0
+#   trusted_base_sha   : exact commit read from the code host PR base (never proposed head)
+#   host_policy        : unprotected only after a positive host protection/rules read;
+#                        omitted, unknown, protected and unreadable retain strict defaults
 #
 # Echoes exactly one of: to-be-reviewed | ready-to-merge | not-approved. Always exits 0.
 resolve_pr_state() {
   local gates="${1:-}" review="${2:-}" tier="${3:-}" approval="${4:-0}"
+  local base="${5:-}" host_policy="${6:-}"
 
   # A changes-requested verdict is the one state that routes to a human author,
   # whatever the gate says — the finding list is the actionable output.
@@ -62,7 +66,8 @@ resolve_pr_state() {
   esac
 
   # Tier requirements: 🔴 (and any unknown tier, fail-safe) needs explicit human approval.
-  if explicit_approval_required "$tier" && [ "$approval" != "1" ]; then
+  if explicit_approval_required "$tier" && [ "$approval" != "1" ] &&
+    ! { [ "$tier" = red ] && review_approval_waived "$base" "$host_policy"; }; then
     echo "pr-state: tier '${tier:-unknown}' requires explicit human approval — staying to-be-reviewed" >&2
     echo "to-be-reviewed"
     return 0
@@ -180,6 +185,38 @@ light_auto_approve_allowed() {
   fi
 
   return 0
+}
+
+# review_approval_waived <trusted_base_sha> <verified_host_policy>
+# A waiver is not a human approval. Only a named base commit with BOTH
+# canonical explicit declarations and positive host clearance is eligible.
+# A proposed change to adoption cannot authorize its own merge. No shell
+# expansion/evaluation of adoption text; duplicate/malformed declarations fail.
+review_approval_waived() {
+  local base="${1:-}" host_policy="${2:-}" working matrix
+  [ "$host_policy" = unprotected ] || return 1
+  [[ "$base" =~ ^[0-9a-f]{40}$ ]] || return 1
+  [ "$(git cat-file -t "$base" 2>/dev/null)" = commit ] || return 1
+  working="$(git show "$base:.pair/adoption/tech/way-of-working.md" 2>/dev/null)" || return 1
+  matrix="$(git show "$base:.pair/adoption/tech/risk-matrix.md" 2>/dev/null)" || return 1
+
+  # Exact canonical declaration, conservatively count competing formatting.
+  printf '%s\n' "$working" | awk '
+    /^[[:space:]]*(-[[:space:]]+)?(\*\*)?Review enforcement(\*\*)?[[:space:]]*:/ {
+      seen++
+      if ($0 ~ /^[[:space:]]*-[[:space:]]+\*\*Review enforcement\*\*:[[:space:]]*`disabled`([[:space:]]|$)/) allowed++
+    }
+    /^[[:space:]]*(-[[:space:]]+)?(`)?tier\.red\.explicit-approval(`)?[[:space:]]*:/ { competing++ }
+    END { exit !(seen == 1 && allowed == 1 && competing == 0) }
+  ' || return 1
+  printf '%s\n' "$matrix" | awk '
+    /^[[:space:]]*(-[[:space:]]+)?(`)?tier\.red\.explicit-approval(`)?[[:space:]]*:/ {
+      seen++
+      if ($0 ~ /^[[:space:]]*-[[:space:]]+tier\.red\.explicit-approval:[[:space:]]*false([[:space:]]|$)/) allowed++
+    }
+    /^[[:space:]]*(-[[:space:]]+)?(\*\*)?Review enforcement(\*\*)?[[:space:]]*:/ { competing++ }
+    END { exit !(seen == 1 && allowed == 1 && competing == 0) }
+  '
 }
 
 # explicit_approval_required <tier> — exit 0 (required) for red and for any
