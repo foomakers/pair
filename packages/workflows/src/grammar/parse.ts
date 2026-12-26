@@ -21,6 +21,7 @@ import {
   nameError,
   scriptSchema,
   stepSchema,
+  untilStep,
   workflowSchemaV1,
   type Lines,
   type ParsedWorkflow,
@@ -448,25 +449,36 @@ function resolutionErrors(steps: Step[], source: Pick<Workflow, 'file' | 'lines'
   return steps.flatMap((step, index) => {
     if (step.skill !== RESOLVE_CONFLICTS) return []
     const align = steps[index - 1]
-    const target = steps.slice(0, index).find(one => one.id === step.return?.step)
-    if (align && validResolution(align, step, target)) return []
+    if (align && validResolution(align, step, steps.slice(0, index))) return []
     return [
       errorAt(source, ['steps', step.id], {
         problem:
-          'conflict resolution requires an alignment conflict and a bounded return to review',
-        fix: 'place the resolver after alignment, match only conflict, stop on failure and return to the same loop with on-max: escalate',
+          'conflict resolution requires an alignment conflict and a bounded return through review and gates',
+        fix: 'place the resolver after alignment, match only conflict, stop on failure and return to the same review loop with on-max: escalate and an unconditional gate before alignment',
       }),
     ]
   })
 }
 
-function validResolution(align: Step, step: Step, target?: Step) {
+function validResolution(align: Step, step: Step, steps: readonly Step[]) {
   if (align.skill !== ALIGN_PR || !matchesOnlyConflict(step.when, align.id)) return false
   if (![align, step].every(one => one.kind === 'generic' && stopsOnFailure(one))) return false
-  return (
-    step.return?.['on-max'] === 'escalate' &&
-    target?.kind === 'loop' &&
-    target.id === align.return?.step
+  const target = steps.find(one => one.id === step.return?.step)
+  if (
+    step.return?.['on-max'] !== 'escalate' ||
+    target?.kind !== 'loop' ||
+    target.id !== align.return?.step
+  )
+    return false
+  const review = target.steps?.find(child => child.id === untilStep(target))
+  if (review?.kind !== 'review' || review.when) return false
+  const beforeAlign = ancestorsOf(align, steps)
+  return steps.some(
+    gate =>
+      gate.kind === 'gate' &&
+      !gate.when &&
+      beforeAlign.has(gate.id) &&
+      ancestorsOf(gate, steps).has(target.id),
   )
 }
 
