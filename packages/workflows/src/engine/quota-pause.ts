@@ -3,9 +3,13 @@ import { QuotaParkedError } from '../diagnosis'
 import { writeAtomic } from './store'
 import type { RunDirectory, RunFiles } from './types'
 
+interface SleepSignal {
+  addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void
+}
+
 interface PauseHost {
   now(): number
-  sleep(ms: number, signal?: AbortSignal): Promise<void>
+  sleep(ms: number, signal?: SleepSignal): Promise<void>
   announce(resetAt: number): void
   acquire(dir: string): (() => void) | undefined
 }
