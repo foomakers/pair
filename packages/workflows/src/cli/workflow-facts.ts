@@ -23,18 +23,26 @@ export class HostQuotaError extends Error {
   }
 }
 
+/** The installed adapter can report the same signal in-process or through workflow-facts. */
+export function isHostQuota(
+  value: unknown,
+): value is Pick<HostQuotaError, 'kind' | 'resetAt' | 'replaySafe'> {
+  if (!value || typeof value !== 'object') return false
+  const { kind, resetAt, replaySafe } = value as Record<string, unknown>
+  return (
+    kind === 'quota' &&
+    typeof resetAt === 'number' &&
+    Number.isSafeInteger(resetAt) &&
+    resetAt > 0 &&
+    resetAt <= 8.64e15 &&
+    typeof replaySafe === 'boolean'
+  )
+}
+
 function readQuota(stdout: string): HostQuotaError | undefined {
   try {
-    const { kind, resetAt, replaySafe } = JSON.parse(stdout) as Record<string, unknown>
-    if (
-      kind === 'quota' &&
-      typeof resetAt === 'number' &&
-      Number.isSafeInteger(resetAt) &&
-      resetAt > 0 &&
-      resetAt <= 8.64e15 &&
-      typeof replaySafe === 'boolean'
-    )
-      return new HostQuotaError(resetAt, replaySafe)
+    const signal: unknown = JSON.parse(stdout)
+    if (isHostQuota(signal)) return new HostQuotaError(signal.resetAt, signal.replaySafe)
   } catch {
     // A malformed response still reports the original process failure.
   }

@@ -1392,8 +1392,7 @@ describe('resume (AC-6)', () => {
   })
 })
 
-describe('workflow loops (#670)', () => {
-  const loop = `version: 1
+const reviewLoop = `version: 1
 name: quick
 steps:
   implement: { kind: implement }
@@ -1406,6 +1405,271 @@ steps:
       review: { kind: review }
       fix: { kind: fix }
 `
+
+describe('#922 shared host quota', () => {
+  const startAt = new Date(2026, 0, 6, 9, 5).getTime()
+  const wait = 10 * 60_000
+  const resetAt = startAt + wait
+  const quota = (replaySafe = true) => ({
+    status: 75,
+    stdout: JSON.stringify({ kind: 'quota', resetAt, replaySafe }),
+    stderr: '',
+  })
+  const ready = (action: string | undefined) =>
+    success(
+      action === 'assign-card'
+        ? '{"status":"unchanged"}'
+        : '{"cards":[{"closed":false,"assignees":[]}]}',
+    )
+  const clock = {
+    now: () => Date.now(),
+    sleep: async (ms: number) => {
+      vi.setSystemTime(Date.now() + ms)
+    },
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: startAt })
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+    hostProcess.mockImplementation(async (_, [, action]) =>
+      action === 'quota' && Date.now() < resetAt ? quota() : ready(action),
+    )
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('AC2 AC3 holds a parallel card at the next host call and resumes both reviews', async () => {
+    write('.pair/adoption/tech/workflows/quick.yaml', QUICK + '    when: { status: [Ready] }\n')
+    const reads: string[] = []
+    hostProcess.mockImplementation(async (_, [, action, card]) => {
+      if (action !== 'workflow-card') return ready(action)
+      reads.push(card!)
+      if (reads.length === 1) return quota()
+      return success('{"labels":[],"boardState":"Ready"}')
+    })
+    const launch = deps(OK).workflow.runIteration!
+    let finishPeer!: () => void
+    const peer = new Promise<void>(resolve => {
+      finishPeer = resolve
+    })
+    const batch = run(
+      ['quick'],
+      OK,
+      { card: '627,628', parallel: 2 },
+      {
+        readSelection: async () => ({
+          cards: ['627', '628'].map(id => ({
+            id,
+            title: id,
+            body: '',
+            labels: [],
+            boardState: 'Ready',
+            closed: false,
+            prerequisites: [],
+          })),
+        }),
+        runIteration: async input => {
+          if (
+            basename(input.cwd) === '628' &&
+            skillOf(input.promptText) === 'pair-process-implement'
+          )
+            await peer
+          return launch(input)
+        },
+        clock: { now: clock.now, sleep: ms => new Promise(resolve => setTimeout(resolve, ms)) },
+      },
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    finishPeer()
+    await vi.advanceTimersByTimeAsync(wait - 1)
+    expect.soft(reads).toEqual(['627'])
+    expect.soft(lines.join('\n')).toContain('waiting for rate limit reset until 09:15')
+    expect
+      .soft(launched.map(one => skillOf(one.promptText)))
+      .toEqual(['pair-process-implement', 'pair-process-implement'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await batch).toBe(0)
+    expect(reads.sort()).toEqual(['627', '627', '628'])
+    for (const id of ['627', '628']) expect(states('quick-' + id)['review']).toBe('ok')
+  })
+
+  it('AC2 AC3 waits on an uncertain assignment without repeating the write', async () => {
+    hostProcess.mockImplementation(async (_, [, action]) =>
+      action === 'assign-card' && Date.now() < resetAt ? quota(false) : ready(action),
+    )
+    const started: number[] = []
+    const implement = () => {
+      started.push(Date.now())
+      return IMPLEMENTED
+    }
+    await run(['quick'], { ...OK, 'pair-process-implement': implement }, {}, { clock })
+    expect(hostProcess.mock.calls.filter(([, args]) => args[1] === 'assign-card')).toHaveLength(1)
+    expect(started).toEqual([resetAt])
+  })
+
+  it('AC1 AC3 confirms an interrupted label replacement after reset without replay', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      `version: 1
+name: quick
+steps:
+  publish: { kind: labels, with: { replace: { risk: [risk:red] } } }
+`,
+    )
+    const reads: number[] = []
+    const writes: unknown[] = []
+    hostProcess.mockImplementation(async (_, [, action, , raw]) => {
+      if (action === 'label-card') {
+        writes.push(JSON.parse(raw!))
+        return quota(false)
+      }
+      if (action !== 'workflow-card') return ready(action)
+      reads.push(Date.now())
+      return success(
+        JSON.stringify({ labels: ['user story', writes.length ? 'risk:red' : 'risk:green'] }),
+      )
+    })
+
+    const exit = await run(['quick'], OK, {}, { clock })
+    expect(writes).toEqual([{ add: ['risk:red'], remove: ['risk:green'] }])
+    expect.soft(states()['publish']).toBe('ok')
+    expect(reads).toEqual([startAt, resetAt])
+    expect(exit).toBe(0)
+  })
+
+  it.each([1, 2])(
+    'AC3 accepts one unique escalation marker after reset (matches=%i)',
+    async count => {
+      write(
+        '.pair/adoption/tech/workflows/quick.yaml',
+        `${QUICK}    escalate: { needs-decision: { do: stop, comment: 'Decision: {reason}' } }\n`,
+      )
+      const reads: number[] = []
+      const comments: { id: number; body: string }[] = []
+      hostProcess.mockImplementation(async (_, [, action, , raw]) => {
+        if (action === 'comment-on-card') {
+          const { marker, body } = JSON.parse(raw!)
+          for (let id = 1; id <= count; id++) comments.push({ id, body: `${marker}\n${body}` })
+          return quota(false)
+        }
+        if (action !== 'list-card-comments') return ready(action)
+        reads.push(Date.now())
+        return success(JSON.stringify([{ id: 0, body: 'Unrelated' }, ...comments]))
+      })
+      const review = () => fenced({ status: 'needs-decision', summary: 'waiting', reason: 'pick' })
+      await run(['quick'], { ...OK, 'pair-process-review': review }, {}, { clock })
+      expect(comments).toHaveLength(count)
+      expect(reads).toEqual([resetAt])
+      expect(states()['review']).toBe('needs-decision')
+      expect(lines.some(line => /comment.*not written/i.test(line))).toBe(count !== 1)
+    },
+  )
+
+  it('AC3 verifies the pinned head and finishes closure after an interrupted merge', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      `${QUICK}  gate: { kind: gate, with: { checks: [head-unchanged] } }
+  approval: { kind: approval }
+  merge: { kind: merge }
+`,
+    )
+    const target = { pr: 12, head: HEAD }
+    const merges: unknown[] = []
+    hostProcess.mockImplementation(async (_, [, action, , raw]) => {
+      if (action === 'head') return success(JSON.stringify(HEAD))
+      if (action === 'approval-target') return success(JSON.stringify(target))
+      if (action === 'approval-notice') return success('{}')
+      if (action === 'approval-answers')
+        return success('[{"login":"maintainer","channel":"review","state":"APPROVED"}]')
+      if (action === 'merge-resume') {
+        const { pr, head } = JSON.parse(raw!)
+        return success(
+          JSON.stringify(pr === target.pr && head === target.head && Date.now() >= resetAt),
+        )
+      }
+      if (action !== 'merge') return ready(action)
+      const data = JSON.parse(raw!)
+      merges.push({ ...data, at: Date.now() })
+      if (!data.closureOnly) return quota(false)
+      return success(
+        JSON.stringify({ status: 'ok', summary: 'Closed', merged: true, mergeCommit: HEAD }),
+      )
+    })
+    await run(['quick'], OK, {}, { clock })
+    expect(states()['approval']).toBe('needs-decision')
+    const exit = await run(['quick'], OK, {}, { clock })
+    expect.soft(states()['merge']).toBe('ok')
+    expect(merges).toMatchObject([
+      { ...target, at: startAt },
+      { ...target, closureOnly: true, at: resetAt },
+    ])
+    expect(exit).toBe(0)
+  })
+
+  it('AC4 resumes the probed agent in the same attempt and round without a stall', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      reviewLoop.replace('kind: review', 'kind: review, retries: 2'),
+    )
+    const saved = () => JSON.parse(fs.readFileSync(join(runDir(), 'state.json'))) as RunStateFile
+    const budgets: number[][] = []
+    const review = () => {
+      const step = saved().steps['rounds/review']!
+      budgets.push([Date.now(), step.round!, step.executions!, step.remainingRetries!])
+      return budgets.length === 1 ? undefined : REVIEWED
+    }
+    expect(
+      await run(['quick'], { ...OK, 'pair-process-review': review }, { verbose: true }, { clock }),
+    ).toBe(0)
+    expect(budgets).toEqual([
+      [startAt, 1, 1, 2],
+      [resetAt, 1, 1, 2],
+    ])
+    expect(saved().steps['rounds/review']?.attempts ?? []).toHaveLength(0)
+    expect(saved().autoResumes?.['rounds/review'] ?? 0).toBe(0)
+    expect(saved().steps['rounds']?.state).toBe('ok')
+    expect(lines.join('\n')).not.toMatch(/\bstall|timed out|retrying/i)
+  })
+
+  it.each([
+    { elapsed: 120_000, remaining: 480_000 },
+    { elapsed: 660_000, remaining: 0 },
+  ])(
+    'AC7 relaunch after $elapsed ms waits $remaining ms before preflight',
+    async ({ elapsed, remaining }) => {
+      const interrupt = async () => {
+        throw new Error('interrupted')
+      }
+      const failed = { ...OK, 'pair-process-review': () => undefined }
+      await expect
+        .soft(run(['quick'], failed, {}, { clock: { ...clock, sleep: interrupt } }))
+        .rejects.toThrow('interrupted')
+      // Only the project files survive a new driver process.
+      vi.resetModules()
+      const { handleRunCommand: relaunch } = await import('./handler.js')
+      vi.setSystemTime(startAt + elapsed)
+      const preflight: number[] = []
+      const readCard = async () => {
+        preflight.push(Date.now())
+        return { title: 'A card' }
+      }
+      const command = parseRunCommand({ card: '627', cwd: project }, ['quick'])
+      expect(await relaunch(command, fs, deps(OK, { clock, readCard }))).toBe(0)
+      expect(preflight).toEqual([startAt + elapsed + remaining])
+      expect(Date.now()).toBe(startAt + elapsed + remaining)
+      expect(launched.map(one => skillOf(one.promptText))).toEqual([
+        'pair-process-implement',
+        'pair-process-review',
+        'pair-process-review',
+      ])
+      expect(states()['review']).toBe('ok')
+    },
+  )
+})
+
+describe('workflow loops (#670)', () => {
+  const loop = reviewLoop
   const findings = [{ id: 'f', severity: 'Major', title: 'gap', blocking: true, origin: 'new' }]
   const failedReview = fenced({
     status: 'failed',

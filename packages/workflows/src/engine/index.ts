@@ -6,6 +6,7 @@ export { decisionOf, formatDecision, skipReason, type WhenDecision } from './dec
 export { eligibility, type CardReading, type Eligibility, type TrackedCard } from './eligibility'
 export { evaluateConditions } from './loop'
 export { next } from './next'
+export { createQuotaPause } from './quota-pause'
 export { progress, type RunProgress } from './progress'
 export { record, recordContextFallback, replaySupervisorDirective, stageSuccess } from './record'
 export { checkpointCanResume, explicitEscalation, stepSettled, stoppedApproval } from './settle'

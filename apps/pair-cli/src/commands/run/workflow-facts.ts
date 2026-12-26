@@ -12,14 +12,70 @@ import {
   type HostOperation,
 } from '@pair/workflows/cli'
 import { runHostProcess } from './host-process'
+import { resumeAfterQuota, waitForQuota } from './workflow-pool'
 
 export { canCommentOnCard }
 
-export const workflowOperation = (
-  scriptDir: () => string,
-  cwd: string,
-  request: Parameters<HostOperation>[0],
-) => runWorkflowOperation(runHostProcess, scriptDir, cwd, request)
+type Request = Parameters<HostOperation>[0]
+
+function confirmedLabels(view: unknown, data: unknown) {
+  const labels = (view as { labels?: string[] } | null)?.labels
+  if (!Array.isArray(labels) || !labels.every(label => typeof label === 'string')) return
+  const { add, remove } = data as { add: string[]; remove: string[] }
+  const current = new Set(labels.map(label => label.toLowerCase()))
+  const has = (label: string) => current.has(label.toLowerCase())
+  if (!add.every(has) || remove.some(has)) return
+  return { added: add, removed: remove, error: null }
+}
+
+function confirmsComment(rows: unknown, data: unknown) {
+  const { marker, body } = data as { marker: string; body: string }
+  if (!Array.isArray(rows) || !rows.every(row => typeof row?.body === 'string')) return false
+  const matches = rows.filter(row => row.body.includes(marker))
+  const text = body.replace(/^\uFEFF/, '')
+  const full = text.split('\n', 1)[0]?.trim() === marker ? text : `${marker}\n${text}`
+  return matches.length === 1 && matches[0].body === full
+}
+
+/** Verify the write after reset. Only a confirmed merge can proceed to closure. */
+async function reconcileWrite(
+  { action, card, data }: Request,
+  call: HostOperation,
+  error: unknown,
+) {
+  if (action === 'label-card' || action === 'label-pr') {
+    const read = action === 'label-card' ? 'workflow-card' : 'pr-labels'
+    const confirmed = confirmedLabels(await call({ action: read, card }), data)
+    if (confirmed) return confirmed
+  }
+  if (['comment-on-card', 'approval-notice'].includes(action)) {
+    const rows = await call({ action: 'list-card-comments', card })
+    if (confirmsComment(rows, data)) return {}
+  }
+  if (action === 'merge') {
+    const input = data as { pr: number; head: string; closureOnly?: boolean }
+    const { pr, head } = input
+    if (
+      !input.closureOnly &&
+      (await call({ action: 'merge-resume', card, data: { pr, head } })) === true
+    )
+      return call({ action, card, data: { ...input, closureOnly: true } })
+  }
+  throw error
+}
+
+export async function workflowOperation(scriptDir: () => string, cwd: string, request: Request) {
+  const call: HostOperation = input => runWorkflowOperation(runHostProcess, scriptDir, cwd, input)
+  // A positive probe resumes the agent that failed, not the probe itself.
+  if (request.action === 'quota') {
+    await waitForQuota()
+    return call(request)
+  }
+  return resumeAfterQuota(
+    () => call(request),
+    error => reconcileWrite(request, next => resumeAfterQuota(() => call(next)), error),
+  )
+}
 
 export const assignWorkflowCard = (
   scriptDir: () => string,

@@ -173,6 +173,7 @@ import {
   type WorkflowCard,
 } from './workflow-selection'
 import { assignWorkflowCard, workflowOperation, workflowScripts } from './workflow-facts'
+import { resumeAfterQuota, waitForQuota } from './workflow-pool'
 import {
   createQuestion,
   readQuestion,
@@ -776,7 +777,8 @@ const alignmentFacts = (run: Launch, step: StepLaunch) =>
   )
 
 /** #919: every agent process starts here, so none can skip the project's environment rule. */
-function runAgent(run: Launch, input: SpawnIterationInput): Promise<IterationResult> {
+async function runAgent(run: Launch, input: SpawnIterationInput): Promise<IterationResult> {
+  await waitForQuota()
   const { engineEnvironment: environment } = run.resolved
   const runIteration = run.services.deps.workflow?.runIteration ?? spawnIteration
   return runIteration({ ...input, ...(environment && { environment }) })
@@ -853,19 +855,21 @@ function launcher(run: Launch) {
     const providers = resolved.reviewProviders?.get(step.id)
     if (providers !== undefined)
       message += `\n\nResolved review providers: ${JSON.stringify(providers)}`
-    const outcome = await launch(step, message, meter, resumeSessionId)
-    const verified = await verifyAlignment(run, step, facts, outcome)
-    await probeAgentQuota(
-      request =>
-        workflowOperation(
-          () => workflowScripts(run.services.fs, resolved.project, resolved.main),
-          resolved.cwd,
-          request,
-        ),
-      step,
-      verified,
-    )
-    return verified
+    return resumeAfterQuota(async () => {
+      const outcome = await launch(step, message, meter, resumeSessionId)
+      const verified = await verifyAlignment(run, step, facts, outcome)
+      await probeAgentQuota(
+        request =>
+          workflowOperation(
+            () => workflowScripts(run.services.fs, resolved.project, resolved.main),
+            resolved.cwd,
+            request,
+          ),
+        step,
+        verified,
+      )
+      return verified
+    })
   }
 }
 
@@ -1817,7 +1821,7 @@ function hostCardFacts(resolved: Resolved, cardId: string, { fs, deps }: Service
       return ['red', 'yellow', 'green'].find(tier => labels.includes(`${family ?? 'risk'}:${tier}`))
     },
     async readResultFacts(step: StepLaunch, result: StepResult) {
-      const facts = await readResultFacts(step, result)
+      const facts = await resumeAfterQuota(() => readResultFacts(step, result))
       if (facts.card === undefined && facts.pr === undefined) return facts
       return { ...facts, ...riskFamily() }
     },
@@ -1857,7 +1861,7 @@ function hostKindsOf(
       worktree: worktree ?? resolved.cwd,
       adoption: way,
       operation,
-      process: runHostProcess,
+      process: (...args) => waitForQuota().then(() => runHostProcess(...args)),
       reply,
     }),
     assignCard: (assign: Assignment) =>
@@ -1973,9 +1977,20 @@ async function setCardState(
       deps.workflow?.board ??
       ghBoard(fs, workflowScripts(fs, resolved.project, resolved.main), resolved.main)
     // The state only moves forward: a step whose state is behind (or equal) sets nothing.
-    if (isAtLeast(await board.getState(card), macrostate, mapping)) return
-    await board.setState(card, literal)
-    console.log(`  Card ${card}: state ${literal}`)
+    const read = () => resumeAfterQuota(() => board.getState(card))
+    if (isAtLeast(await read(), macrostate, mapping)) return
+    const confirmed = await resumeAfterQuota(
+      async () => {
+        await board.setState(card, literal)
+        return literal
+      },
+      async error => {
+        const current = await read()
+        if (!isAtLeast(current, macrostate, mapping)) throw error
+        return current
+      },
+    )
+    console.log(`  Card ${card}: state ${confirmed}`)
   } catch (error) {
     throw new Error(`card state ${literal ?? macrostate} not set: ${(error as Error).message}`)
   }
@@ -2350,6 +2365,7 @@ function consoleHost(
   const { resolved, request, watcher } = opened
   return {
     id: 'pair-run',
+    waitForQuota,
     files: services.fs,
     telemetryRoot: workflowTelemetryRoot(services.fs, resolved),
     style: resolved.engine.engine.skillInvocationStyle,
@@ -2837,7 +2853,7 @@ async function preflight(opened: Omit<Opened, 'title'>, services: Services): Pro
         return 'missing'
       }
     })
-  const read = await readCard(card, resolved.cwd)
+  const read = await resumeAfterQuota(() => readCard(card, resolved.cwd))
   if (read === 'missing')
     throw new Error(
       `card-not-found: card ${card} cannot be read from the tracker; nothing was launched.`,

@@ -26,6 +26,7 @@ export async function runStep(
   step: StepLaunch,
   writer?: Writer,
 ): Promise<StepEvent> {
+  await host.waitForQuota?.()
   if (step.each !== undefined) {
     const result = await executeFanout(host, run, step)
     await serialized(run, async () => {
@@ -100,8 +101,9 @@ export function flyingSteps(host: WorkflowHost, run: ObservedRun, writer: Writer
   }
 }
 
-export function supervisionOf(host: WorkflowHost) {
+function runHooks(host: WorkflowHost) {
   return {
+    ...(host.waitForQuota && { waitForQuota: host.waitForQuota }),
     ...(host.supervise && { supervise: host.supervise }),
     ...(host.emit && { emit: host.emit }),
     ...(host.takeProactive && { takeProactive: host.takeProactive }),
@@ -118,7 +120,7 @@ export async function runSteps(
     files: host.files,
     dir,
     ...(host.telemetryRoot !== undefined && { telemetryRoot: host.telemetryRoot }),
-    ...supervisionOf(host),
+    ...runHooks(host),
   })
   const writer = telemetry && telemetryWriter(run, telemetry)
   if (writer === undefined) await reopenRun(run).catch(() => undefined)

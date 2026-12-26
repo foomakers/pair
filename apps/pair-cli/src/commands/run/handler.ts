@@ -1,12 +1,14 @@
 import { format } from 'util'
 import { worktreeInventoryAsset } from './worktree-inventory-asset'
-import { mainCheckout } from './main-checkout'
+import { mainCheckout, mainCheckoutOrCwd } from './main-checkout'
+import { resolve } from 'node:path'
 import { runHostProcess } from './host-process'
 import { plainConsole, plainNote } from './plain-console'
 import type { FileSystemService } from '@pair/content-ops'
 import { type RunCommandConfig } from './parser'
 import { handleMappedWorkflow, handleWorkflowBatch } from './workflow-batch'
 import { handleWorkflowRun } from './workflow-host'
+import { withWorkflowQuota } from './workflow-pool'
 import type { RunHandlerDependencies } from './run-context'
 
 /** `pair-cli run <workflow>` — runs a YAML workflow; the delivery cycle path was removed (#710). */
@@ -107,6 +109,17 @@ async function withPlainConsole(run: () => Promise<number>): Promise<number> {
 }
 
 async function runCommand(
+  config: RunCommandConfig,
+  fs: FileSystemService,
+  deps: RunHandlerDependencies,
+): Promise<number> {
+  const run = () => dispatchWorkflow(config, fs, deps)
+  if (config.dryRun) return run()
+  const main = mainCheckoutOrCwd(resolve(config.cwd ?? fs.currentWorkingDirectory()))
+  return withWorkflowQuota(fs, main, deps.workflow?.clock, run)
+}
+
+async function dispatchWorkflow(
   rawConfig: RunCommandConfig,
   fs: FileSystemService,
   callerDeps: RunHandlerDependencies,

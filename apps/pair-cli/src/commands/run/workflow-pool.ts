@@ -1,3 +1,60 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { join } from 'node:path'
+import { createQuotaPause, type RunFiles } from '@pair/workflows'
+import { isHostQuota } from '@pair/workflows/cli'
+import { acquireRunLock } from './run-lock'
+
+const quota = new AsyncLocalStorage<ReturnType<typeof createQuotaPause>>()
+
+/** The selection, its parallel workers and their children share the same pause. */
+export function withWorkflowQuota<T>(
+  files: RunFiles,
+  main: string,
+  clock: { now(): number; sleep(ms: number): Promise<void> } | undefined,
+  run: () => Promise<T>,
+) {
+  const pause = createQuotaPause(
+    { files, dir: join(main, '.pair/working/runs/.quota') },
+    {
+      now: clock?.now ?? Date.now,
+      sleep: clock?.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms))),
+      announce: time =>
+        console.log(
+          `  waiting for rate limit reset until ${new Date(time).toTimeString().slice(0, 5)}`,
+        ),
+      acquire: dir => {
+        const lock = acquireRunLock(dir)
+        return lock.kind === 'acquired' ? lock.release : undefined
+      },
+    },
+  )
+  return quota.run(pause, run)
+}
+
+export function waitForQuota(): Promise<void> {
+  return quota.getStore()?.wait() ?? Promise.resolve()
+}
+
+export async function resumeAfterQuota<T>(
+  operation: () => Promise<T>,
+  reconcile?: (error: unknown) => Promise<T>,
+): Promise<T> {
+  const pause = quota.getStore()
+  if (!pause) return operation()
+  for (;;) {
+    await pause.wait()
+    try {
+      return await operation()
+    } catch (error) {
+      if (!isHostQuota(error) || !(await pause.pause(error.resetAt))) throw error
+      if (!error.replaySafe) {
+        if (reconcile) return reconcile(error)
+        throw error
+      }
+    }
+  }
+}
+
 export interface PoolInput<T, Outcome> {
   readonly items: readonly T[]
   readonly limit: number
@@ -40,7 +97,8 @@ function startPoolTask<T, Outcome>(
   for (const resource of resources) state.held.add(resource)
   const task = (async () => {
     try {
-      state.results[index] = await Promise.resolve().then(() => input.worker(item))
+      await waitForQuota()
+      state.results[index] = await input.worker(item)
     } catch (error) {
       state.results[index] = input.onWorkerError(item, error)
     } finally {

@@ -47,6 +47,7 @@ export type AgentLaunchResult = (
  * owns everything the package must not touch: processes, the worktree, the console.
  */
 export interface WorkflowHost {
+  readonly waitForQuota?: RunDirectory['waitForQuota']
   readonly supervise?: RunDirectory['supervise']
   readonly emit?: RunDirectory['emit']
   readonly takeProactive?: RunDirectory['takeProactive']

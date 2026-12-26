@@ -6,6 +6,7 @@ export {
   assignCard,
   cardEligibility,
   HostQuotaError,
+  isHostQuota,
   probeAgentQuota,
   runWorkflowOperation,
   stepFacts,

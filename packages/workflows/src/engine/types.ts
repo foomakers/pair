@@ -38,6 +38,8 @@ export interface RunFiles {
 export interface RunDirectory {
   readonly files: RunFiles
   readonly dir: string
+  /** Shared by every card in the host's run, including fan-out children. */
+  readonly waitForQuota?: () => Promise<void>
   /** A validated plan the host already holds: scheduling uses it instead of reading the frozen copy. */
   readonly plan?: Workflow
   /** Standalone ledger directory resolved by the host. */
