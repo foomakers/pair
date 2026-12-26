@@ -52,7 +52,7 @@ Use the review loop named by `align.return.step` if your workflow calls it somet
 
 - **Limit.** The resolver gets two attempts per run, separate from alignment. For three attempts, use `return: { step: rounds, max: 3, on-max: escalate }`. A further conflict parks the card and posts the outstanding paths.
 - **Exclusions.** A single conflicting lockfile or generated mirror, such as an installed skill or a file under `.pair/knowledge/`, parks the whole card without pushing.
-- **Publication.** The agent merges the base and edits only the reported conflicts. The helper refuses leftover markers, unrelated edits or changed refs. It verifies the merge and pushes with a lease on the PR head.
+- **Publication.** The agent merges the base and edits only the reported conflicts. The helper refuses leftover markers, unrelated edits or changed refs. Automatic publication requires a local bare remote addressed by path. The helper locks the observed base and pushes with a lease on the PR head. For URL remotes, including GitHub, it cannot lock the base and restores the branch without pushing.
 - **Review.** The run and card name the resolved paths. Delivery repeats review and gates and asks for fresh approval on the new head. Remove the step to restore the default for new runs.
 
 ### Include examples

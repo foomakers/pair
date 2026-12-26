@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -21,11 +21,13 @@ function gitCommands(worktree) {
   return { run, git }
 }
 
+const transport = /^(?:[\w+.-]+:\/\/|[^/]+:)/
+
 function destination(git, { remote, repository, worktree }) {
   const identity = url => {
     const match = /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(url)
     if (match) return `github:${match[1].toLowerCase()}`
-    return /^(?:[\w+.-]+:\/\/|[^/]+:)/.test(url) ? url : realpathSync(resolve(worktree, url))
+    return transport.test(url) ? url : realpathSync(resolve(worktree, url))
   }
   const fetch = git('remote', 'get-url', '--all', remote)
   const push = git('remote', 'get-url', '--push', '--all', remote)
@@ -101,7 +103,34 @@ function verifiedTree({ git }, tree, paths) {
   return staged
 }
 
-function publish(commands, request, stateFile) {
+// A push lease only checks refs being updated. Hold a verify-only transaction
+// on the local bare remote's base across the normal push, including its hooks.
+async function guardedPush(git, request, target, newHead) {
+  const { worktree, ref, expectedHead, baseRef, baseSha } = request
+  if (transport.test(target)) throw Error('Transport cannot guard the base during publication')
+  const guard = spawn('git', ['--git-dir', target, 'update-ref', '--stdin'], { cwd: worktree })
+  const closed = new Promise(done => guard.once('close', done))
+  let response = ''
+  let error = ''
+  guard.on('error', cause => { error = cause.message })
+  guard.stdin.on('error', cause => { error = cause.message })
+  guard.stderr.on('data', chunk => { error += chunk })
+  guard.stdin.write(`start\nverify ${baseRef} ${baseSha}\nprepare\n`)
+  try {
+    for await (const chunk of guard.stdout.iterator({ destroyOnReturn: false })) {
+      response += chunk
+      if (!response.endsWith('prepare: ok\n')) continue
+      git('push', `--force-with-lease=${ref}:${expectedHead}`, '--', target, `${newHead}:${ref}`)
+      return
+    }
+    throw Error(error.trim() || 'Cannot lock the observed base')
+  } finally {
+    guard.stdin.end('abort\n')
+    await closed
+  }
+}
+
+async function publish(commands, request, stateFile) {
   const { git } = commands
   const { ref, expectedHead, baseSha, paths } = request
   const saved = JSON.parse(readFileSync(stateFile, 'utf8'))
@@ -118,7 +147,7 @@ function publish(commands, request, stateFile) {
     const target = destination(git, request)
     if (target !== saved.target) throw Error('Remote changed')
     checkRefs(git, request)
-    git('push', `--force-with-lease=${ref}:${expectedHead}`, '--', target, `${newHead}:${ref}`)
+    await guardedPush(git, request, target, newHead)
     return { status: 'updated', oldHead: expectedHead, newHead, baseSha, paths }
   } catch (error) {
     try {
@@ -145,6 +174,7 @@ function resolveConflicts(request) {
   const text = value => typeof value === 'string' && value.length > 0 && !value.includes('\0')
   if (!['start', 'publish', 'abort'].includes(action) || ![worktree, remote, ref, baseRef, expectedHead, baseSha].every(text)) throw Error('Invalid resolution request')
   if (!Array.isArray(paths) || !paths.length || !paths.every(text)) throw Error('Missing conflict paths')
+  if (ref === baseRef) throw Error('PR and base must be different branches')
   if (!/^[\w.][\w.-]*$/.test(remote) || ![expectedHead, baseSha].every(sha => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha))) throw Error('Invalid remote or SHA')
   const commands = gitCommands(worktree)
   const { git } = commands
@@ -159,7 +189,7 @@ function resolveConflicts(request) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    console.log(JSON.stringify(resolveConflicts(JSON.parse(process.argv[2]))))
+    console.log(JSON.stringify(await resolveConflicts(JSON.parse(process.argv[2]))))
   } catch (error) {
     console.log(JSON.stringify({ status: 'error', reason: error.message }))
   }

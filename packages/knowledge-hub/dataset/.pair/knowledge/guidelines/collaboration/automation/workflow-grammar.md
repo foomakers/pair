@@ -387,7 +387,7 @@ By default, `align` aborts a conflicting merge and the run stops. To opt in for 
 
 Keep both steps set to stop on failure. Only a verified `align.result` of `conflict` with a list of paths enters `resolve`. Other alignment errors stop the run. The resolver has its own allowance of two attempts per run. To change it, set a positive integer in `return.max` and keep `on-max: escalate`. If another conflict occurs after the last attempt, the workflow parks the card and comments with the unresolved paths.
 
-A conflict in any lockfile or generated mirror parks the whole card without a push. For other conflicts, the agent merges the observed base into the PR branch and edits only the reported paths. Git must provide the `AUTO_MERGE` tree so the helper can distinguish those edits from clean merge changes. Leftover markers, extra edits or a moved ref prevent publication. The helper rechecks both refs and pushes with a lease on the PR head.
+A conflict in any lockfile or generated mirror parks the whole card without a push. For other conflicts, the agent merges the observed base into the PR branch and edits only the reported paths. Git must provide the `AUTO_MERGE` tree so the helper can distinguish those edits from clean merge changes. Leftover markers, extra edits or a moved ref prevent publication. For a local bare remote addressed by path, the helper locks the observed base without updating it and pushes with a lease on the PR head. For URL remotes, including GitHub, the helper cannot lock the base and restores the branch without pushing.
 
 The run and card show the resolved paths. The new head starts a fresh review loop. Gates and approval run again before merge. To turn resolution off, remove the step and start a new run.
 
