@@ -1932,7 +1932,7 @@
     },
     {
       "path": "packages/knowledge-hub/src/conformance/git-alignment.test.ts",
-      "hash": "9a2b890e2a54c382f9986f02b6642ee92677dcd65a07f3dc3792f07d67e6618e",
+      "hash": "330b2e8ed8d2f01bc34f13a0b71c0ff399db69e9205141c46bd154b7be2e3491",
       "dependencies": [
         {
           "form": "import",
@@ -1950,27 +1950,8 @@
       "testCategory": "real-git-integration"
     },
     {
-      "path": "packages/knowledge-hub/src/conformance/adopted-review-policy.test.ts",
-      "hash": "2793ab872145b4adbc248b0136299d81bd625031c3f6cd432bed27b132831ffe",
-      "dependencies": [
-        {
-          "form": "import",
-          "specifier": "node:fs",
-          "line": 3
-        }
-      ],
-      "disposition": "os-guarantee",
-      "producer": "packages/knowledge-hub/src/conformance/adopted-review-policy.test.ts",
-      "sourceSymbols": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
-      "observedOperations": ["mkdirSync", "mkdtempSync", "rmSync", "writeFileSync"],
-      "operationConsumer": "Real Git subprocesses and executable fake GitHub CLI consume ephemeral isolated files.",
-      "reason": "Proves committed base adoption and actual adapter subprocess behavior; an in-memory fixture cannot prove either boundary.",
-      "decision": "Exact-path exception restricted to temporary integration fixtures.",
-      "testCategory": "real-git-integration"
-    },
-    {
       "path": "packages/knowledge-hub/src/conformance/github-base-update.test.ts",
-      "hash": "2fe2f4a0cea5518ab9c8d8ea722ae9b02eb8ad8d63ec9a03ffaf5e41155c7a13",
+      "hash": "1fbb5623c1b3d64146bd58e0bb51da9a84a44b0c3b3264193f7bf0e64d8733bf",
       "dependencies": [
         {
           "form": "import",
