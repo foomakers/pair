@@ -1,3 +1,4 @@
+import type { RetryBackoff } from '@pair/workflows'
 import {
   alignmentFacts as readAlignmentFacts,
   matchesAlignmentTarget,
@@ -113,6 +114,7 @@ import {
   declaredEngine,
   declaredEngineModel,
   declaredRunIdleTimeout,
+  declaredBackoff,
   projectWorkingArea,
   resolveAutonomyFor,
   withRunAgentRunner,
@@ -218,6 +220,8 @@ export interface WorkflowHostDependencies {
     listCardComments(input: { id: string }): Promise<unknown>
   }
   readonly clock?: { now(): number; sleep(ms: number): Promise<void> }
+  /** The retry jitter's source (shipped: `Math.random`). */
+  readonly random?: () => number
   /** One agent process (shipped: `spawnIteration`). */
   readonly runIteration?: (input: SpawnIterationInput) => Promise<IterationResult>
   /** The card's title, or why it cannot be run (shipped: the PM adapter read). */
@@ -2328,6 +2332,17 @@ function finishOnConsole(
   )
 }
 
+/** #918: the clock, the delays and the jitter a run waits with. */
+export function retryBackoff(project: Config, { deps }: Services): RetryBackoff {
+  const clock = deps.workflow?.clock
+  return {
+    policy: declaredBackoff(project),
+    now: clock?.now ?? Date.now,
+    sleep: clock?.sleep ?? (ms => new Promise(done => setTimeout(done, ms))),
+    random: deps.workflow?.random ?? Math.random,
+  }
+}
+
 /** The host `runSteps` drives on the run's console: one line per step outcome. */
 function consoleHost(
   context: { config: RunCommandConfig; opened: Opened; services: Services },
@@ -2343,6 +2358,12 @@ function consoleHost(
     style: resolved.engine.engine.skillInvocationStyle,
     isSafeText: isSafePromptText,
     parkInteractive: INTERACTIVE_PARK,
+    backoff: retryBackoff(resolved.project, services),
+    reportWaiting: (stage, { attempt, at }) => {
+      const detail = `waiting for a new attempt ${attempt} at ${at}`
+      sink.event({ event: 'stage', card: request.card, stage, detail })
+      if (config.verbose) console.log(`  ${stage}: ${detail}`)
+    },
     fanout: (step, run) => fanoutCards({ config, opened, services }, step, run),
     skillOf: step => stepSkill(resolved, opened.effective, stepOf(resolved, step.id)) ?? step.uses,
     styleOf: id => ENGINES[engineIdOf(opened, id)].skillInvocationStyle,

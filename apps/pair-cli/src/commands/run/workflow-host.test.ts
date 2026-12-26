@@ -1894,11 +1894,18 @@ describe('engine environment declaration (#919)', () => {
     )
     let implementations = 0
 
-    await run(['quick'], {
-      ...OK,
-      'pair-process-implement': () => (++implementations === 1 ? undefined : IMPLEMENTED),
-      'pair-process-review': () => undefined,
-    })
+    // #918: the retry backs off; this clock does not wait.
+    const clock = { now: () => Date.now(), sleep: async () => {} }
+    await run(
+      ['quick'],
+      {
+        ...OK,
+        'pair-process-implement': () => (++implementations === 1 ? undefined : IMPLEMENTED),
+        'pair-process-review': () => undefined,
+      },
+      {},
+      { clock },
+    )
 
     expect(states()).toMatchObject({ implement: 'ok', review: 'failed' })
     expect(lines.filter(line => line.includes('ran without'))).toEqual([
@@ -3053,12 +3060,61 @@ describe('#830 resume interrupted runs', () => {
           ...OK,
           'pair-process-implement': input => (order.push(input.cwd.split('/').pop()!), IMPLEMENTED),
         },
-        { readSelection },
+        { readSelection, clock: fakeClock(60 * 60_000).clock },
       ),
     )
     for (const id of ['1', '2', '4']) expect(states(`delivery-${id}`)['implement']).toBe('ok')
     expect(states('delivery-3')['implement']).toBe('ok')
     expect(order).toEqual(['2', '4', '1', '3'])
+  })
+
+  /** `ahead` ms from real time; sleeping moves it, unless the wait is interrupted. */
+  function fakeClock(ahead = 0, interrupt = false) {
+    const slept: number[] = []
+    const clock = {
+      now: () => Date.now() + ahead,
+      sleep: async (ms: number) => {
+        slept.push(ms)
+        if (interrupt) throw new Error('interrupted')
+        ahead += ms
+      },
+    }
+    return { clock, slept }
+  }
+
+  const stateOf = (id: string) =>
+    JSON.parse(
+      fs.readFileSync(join(project, `.pair/working/runs/delivery-${id}/state.json`)),
+    ) as RunStateFile
+
+  it('#918 AC2 AC5 another card starts during the wait, and an interrupted wait spends nothing', async () => {
+    const readSelection = await stalledBatch('no-result')
+    const order: string[] = []
+    const skills = {
+      ...OK,
+      'pair-process-implement': (input: { cwd: string }) => (
+        order.push(input.cwd.split('/').pop()!),
+        IMPLEMENTED
+      ),
+    }
+    const batch = () => parseRunCommand({ cwd: project, root: '1' }, ['delivery'])
+    const { clock } = fakeClock(0, true)
+    // The in-memory disk keeps no times: the cards stopped just now.
+    const statSync = fs.statSync.bind(fs)
+    const stoppedAt = Date.now()
+    vi.spyOn(fs, 'statSync').mockImplementation(path => ({ ...statSync(path), mtimeMs: stoppedAt }))
+    await expect(
+      handleRunCommand(batch(), fs, deps(skills, { readSelection, clock })),
+    ).rejects.toThrow('interrupted')
+    expect(order).toEqual(['3'])
+    expect(stateOf('2').autoResumes).toBeUndefined()
+    expect(stateOf('2').steps['implement']?.waitingForRetry?.attempt).toBe(2)
+
+    const later = fakeClock(60 * 60_000)
+    await handleRunCommand(batch(), fs, deps(skills, { readSelection, clock: later.clock }))
+    expect(later.slept).toEqual([])
+    expect(stateOf('2').autoResumes).toEqual({ implement: 1 })
+    expect(stateOf('2').steps['implement']?.state).toBe('ok')
   })
 
   it('AC3 --no-resume leaves unfinished runs alone', async () => {

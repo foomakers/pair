@@ -1,3 +1,4 @@
+import type { RetryBackoff } from '../engine'
 import { type InvocationStyle } from '../dispatch'
 import {
   type EngineOutcome,
@@ -52,6 +53,10 @@ export interface WorkflowHost {
   readonly takeProactive?: RunDirectory['takeProactive']
   /** The host that executes steps, when the caller identifies it. */
   readonly id?: RunHost
+  /** #918: waits between attempts after a transient error. Absent: retries are immediate. */
+  backoff?: RetryBackoff
+  /** Told when a step starts waiting for a new attempt. */
+  reportWaiting?(stepId: string, wait: { attempt: number; at: string }): void
   /** The disk, for the run directory. */
   readonly files: RunFiles
   readonly telemetryRoot?: string

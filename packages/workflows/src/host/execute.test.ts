@@ -1,3 +1,5 @@
+import { DEFAULT_BACKOFF } from '../engine/backoff'
+import type { Diagnosis } from '../diagnosis'
 import {
   runSteps,
   settleAgentStep,
@@ -225,8 +227,10 @@ describe('retries', () => {
     const statePath = '/run/state.json'
     const state = () => JSON.parse(files.readFileSync(statePath)) as RunStateFile
     return {
+      host,
       sent,
       state,
+      source: { text, file: 'quick.yaml' },
       refuseNextTelemetryWrites: (count: number) => {
         refused.set('/run/telemetry.jsonl', { count, message: 'write refused' })
       },
@@ -258,6 +262,129 @@ describe('retries', () => {
   }
 
   const work = (options = '') => `  work: { kind: generic, skill: work${options} }`
+
+  describe('#918: backoff between retries', () => {
+    const waiting = (test: ReturnType<typeof startTest>) =>
+      test.state().steps['work']?.waitingForRetry
+
+    function fakeClock(test: ReturnType<typeof startTest>, interrupt = false) {
+      const clock = { time: 1_000_000, slept: [] as number[], seen: [] as unknown[] }
+      test.host.backoff = {
+        policy: DEFAULT_BACKOFF,
+        now: () => clock.time,
+        random: () => 0,
+        sleep: async ms => {
+          clock.slept.push(ms)
+          clock.seen.push(waiting(test))
+          if (interrupt) throw new Error('interrupted')
+          clock.time += ms
+        },
+      }
+      return clock
+    }
+
+    it('AC1/AC2/AC4: spaces transient faults, shows the wait and keeps the budget', async () => {
+      const test = startTest(work(', retries: 2'), [malformed, malformed, ok])
+      const clock = fakeClock(test)
+      expect((await test.run()).run).toBe('done')
+      expect(clock.slept).toEqual([5_000, 10_000])
+      expect(clock.seen[0]).toEqual({ attempt: 2, at: new Date(1_005_000).toISOString() })
+      expect(test.sent.map(one => one.attempt)).toEqual([1, 2, 3])
+      expect(waiting(test)).toBeUndefined()
+    })
+
+    it('AC3: a non-transient fault is retried at once', async () => {
+      const test = startTest(work(', retries: 1'), [crash, ok])
+      const clock = fakeClock(test)
+      await test.run()
+      expect(clock.slept).toEqual([])
+    })
+
+    it('AC8: a Retry-After beyond the cap parks without a new attempt', async () => {
+      const limited: AgentLaunchResult = {
+        fault: { ...(crash as { fault: Diagnosis }).fault, stderrTail: ['Retry-After: 900'] },
+      }
+      const test = startTest(work(', retries: 2'), [limited])
+      fakeClock(test)
+      expect((await test.run()).run).toBe('parked')
+      expect(test.sent).toHaveLength(1)
+    })
+
+    it('AC5: an interrupted wait resumes the same attempt for the time left', async () => {
+      const test = startTest(work(', retries: 1'), [malformed, ok])
+      const first = fakeClock(test, true)
+      await expect(test.run()).rejects.toThrow('interrupted')
+      expect(first.slept).toEqual([5_000])
+      const clock = fakeClock(test)
+      clock.time += 2_000
+      expect((await test.run()).run).toBe('done')
+      expect(clock.slept).toEqual([3_000])
+      expect(test.sent.map(one => one.attempt)).toEqual([1, 2])
+    })
+
+    it('AC4/AC5 918-R1-1: a host without backoff drops the wait when the attempt starts', async () => {
+      const test = startTest(work(', retries: 1'), [malformed, ok])
+      fakeClock(test, true)
+      await expect(test.run()).rejects.toThrow('interrupted')
+      delete test.host.backoff
+      const seen: unknown[] = []
+      const { launch } = test.host
+      test.host.launch = async (...args) => {
+        seen.push(waiting(test))
+        return launch(...args)
+      }
+      expect((await test.run()).run).toBe('done')
+      expect(seen).toEqual([undefined])
+      expect(waiting(test)).toBeUndefined()
+    })
+
+    it.each([
+      ['ok', true],
+      ['failed', true],
+      ['ok', false],
+    ] as const)(
+      'AC4/AC5 918-R1-1: a %s host step leaves no wait (waiting host: %s)',
+      async (status, waits) => {
+        const test = startTest('  work: { kind: labels, with: { add: [x] } }', [])
+        if (waits) fakeClock(test)
+        const seen: unknown[] = []
+        test.host.perform = async () => {
+          seen.push(waiting(test))
+          return { status, summary: status }
+        }
+        await start({ files: test.host.files, dir: '/run' }, test.source, { card: '704' })
+        const state = test.state()
+        await test.host.files.writeFile(
+          '/run/state.json',
+          JSON.stringify({
+            ...state,
+            steps: {
+              work: {
+                state: 'pending',
+                executions: 1,
+                waitingForRetry: { attempt: 2, at: new Date(0).toISOString() },
+              },
+            },
+          }),
+        )
+        await runSteps(test.host, '/run', { host: 'pair-run', settings: () => ({}) })
+        expect(seen).toEqual([undefined])
+        expect(waiting(test)).toBeUndefined()
+      },
+    )
+    it('AC3 918-R1-2: stderr wording does not make a crash transient', async () => {
+      const noisy: AgentLaunchResult = {
+        fault: {
+          ...(crash as { fault: Diagnosis }).fault,
+          stderrTail: ['sets the request timeout'],
+        },
+      }
+      const test = startTest(work(', retries: 1'), [noisy, ok])
+      const clock = fakeClock(test)
+      await test.run()
+      expect(clock.slept).toEqual([])
+    })
+  })
 
   describe('#704: process retries', () => {
     it.each([1, 2])(

@@ -727,7 +727,7 @@ async function startSessionAgent({
   target: ApprovalTarget | undefined
 }) {
   try {
-    return offer(canStart(step) ? await startStep(host, step) : step, launchStartedAt)
+    return offer(canStart(step) ? await startStep(host, run, step) : step, launchStartedAt)
   } catch (error) {
     const failure = await record(run, step.id, {
       status: 'blocked',

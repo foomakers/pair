@@ -3,6 +3,12 @@ export interface PoolInput<T, Outcome> {
   readonly limit: number
   readonly worker: (item: T) => Promise<Outcome>
   readonly ready?: (item: T) => boolean
+  /** Items not to start before a time; waiting for it holds no slot. */
+  readonly delay?: {
+    readonly until: (item: T) => number | undefined
+    readonly now: () => number
+    readonly sleep: (ms: number) => Promise<void>
+  }
   /** Conflicting resources cannot be active together; waiting items stay in this finite batch. */
   readonly resources?: (item: T) => readonly string[]
   /** Whether a NOT-yet-started item may still start (false once the driver was signalled). */
@@ -23,6 +29,20 @@ export interface PoolInput<T, Outcome> {
     readonly keepsAlive?: (result: Outcome) => boolean
     readonly refresh?: (result: Outcome) => Outcome | undefined
   }
+}
+
+/** Wake the pool when the earliest delayed item is due. */
+function dueWait<T, Outcome>(
+  input: PoolInput<T, Outcome>,
+  pending: readonly number[],
+  now: number,
+) {
+  const { delay } = input
+  if (!delay || !(input.mayStart?.() ?? true)) return []
+  const left = pending
+    .map(index => (delay.until(input.items[index]!) ?? now) - now)
+    .filter(ms => ms > 0)
+  return left.length === 0 ? [] : [delay.sleep(Math.min(...left))]
 }
 
 /** At most `limit` workers in flight; results in input order; never rejects. */
@@ -60,13 +80,14 @@ async function waitForPool<T, Outcome>(
     suspended: number[]
   },
   mayStart: () => boolean,
+  due: Promise<void>[],
 ): Promise<void> {
   const { active, suspended } = state
   const { polling, pendingPoll } = input
   const watchedPending = pendingPoll?.needed() ? pendingPoll : undefined
   const watchedResults = suspended.length > 0 ? polling : undefined
   if (!watchedPending && !watchedResults) {
-    await Promise.race(active.values())
+    await Promise.race([...active.values(), ...due])
     return
   }
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -75,7 +96,7 @@ async function waitForPool<T, Outcome>(
   })
   const elapsed = await Promise.race([
     tick,
-    ...[...active.values()].map(task => task.then(() => false)),
+    ...[...active.values(), ...due].map(task => task.then(() => false)),
   ])
   clearTimeout(timer)
   if (!elapsed || !mayStart()) return
@@ -105,10 +126,16 @@ async function requeueWatched<T, Outcome>(
   }
 }
 
-function poolReady<T, Outcome>(input: PoolInput<T, Outcome>, held: ReadonlySet<string>) {
+function poolReady<T, Outcome>(
+  input: PoolInput<T, Outcome>,
+  held: ReadonlySet<string>,
+  now: number,
+) {
   return (index: number) => {
     const item = input.items[index]!
+    const until = input.delay?.until(item)
     return (
+      (until === undefined || until <= now) &&
       (input.ready?.(item) ?? true) &&
       (input.resources?.(item) ?? []).every(resource => !held.has(resource))
     )
@@ -158,18 +185,20 @@ export async function runPool<T, Outcome>(input: PoolInput<T, Outcome>): Promise
   const active = new Map<number, Promise<void>>()
   const held = new Set<string>()
   const state = { results, active, held }
-  const ready = poolReady(input, held)
   for (;;) {
     if (!mayStart()) {
       for (const index of pending.splice(0)) results[index] = input.notStarted(input.items[index]!)
     }
-    fillPool(input, { ...state, pending }, ready)
+    // A deadline crossing mid-pass must still leave a timer to wake the pool.
+    const now = input.delay ? input.delay.now() : 0
+    fillPool(input, { ...state, pending }, poolReady(input, held, now))
     const suspended = watchedResults(input, results)
-    if (active.size === 0 && !poolMayWait(input, results, suspended)) {
+    const due = dueWait(input, pending, now)
+    if (active.size === 0 && !poolMayWait(input, results, suspended) && due.length === 0) {
       for (const index of pending) results[index] = input.notStarted(input.items[index]!)
       break
     }
-    await waitForPool(input, { active, results, pending, suspended }, mayStart)
+    await waitForPool(input, { active, results, pending, suspended }, mayStart, due)
   }
   return results
 }

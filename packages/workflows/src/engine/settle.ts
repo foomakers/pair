@@ -88,7 +88,8 @@ export const pick = (
 
 /** The number of this launch of `id`. */
 export const launches = (state: RunStateFile, id: string): number =>
-  (state.steps[id]?.executions ?? 0) + 1
+  // A reserved retry still waiting keeps the number it was given.
+  state.steps[id]?.waitingForRetry?.attempt ?? (state.steps[id]?.executions ?? 0) + 1
 
 /** The loop child that is next, with its id. */
 export function loopChild(

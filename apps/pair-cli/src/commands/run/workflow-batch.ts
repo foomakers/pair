@@ -18,6 +18,7 @@ import {
   stoppedLoop,
   type CardSelection,
   type Filter,
+  type RetryBackoff,
   type WorkflowsConfig,
 } from '@pair/workflows'
 import { loadConfigWithOverrides } from '#config'
@@ -29,7 +30,7 @@ import { availableWorkflowNames, checkWorkflow, locateWorkflow } from './workflo
 import { formatError } from '@pair/workflows'
 import { inPooledCard } from './pooled-card'
 import { createConsoleSink, routeConsoleTo, type ConsoleSink } from './run-renderer'
-import { resumedRun, resumeFirst, type Resumed } from './workflow-resume'
+import { resumedRun, resumeFirst, resumeTimes, type Resumed } from './workflow-resume'
 import { acquireRunLock } from './run-lock'
 import {
   batchWaitDirectory,
@@ -50,6 +51,7 @@ import {
 import {
   configureWorkflowRun,
   frozenTierLabels,
+  retryBackoff,
   handleWorkflowRun,
   migrateCompletedRunTelemetry,
   resolveWorkflowDefinition,
@@ -222,11 +224,12 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
     polling?: PoolInput<never, BatchOutcome>['polling']
     refreshDependencies?: WorkflowSelection['readDependencies']
     external?: ExternalDependencies
+    delay?: NonNullable<PoolInput<Schedulable, BatchOutcome>['delay']>
   },
   prior: Map<string, BatchOutcome>,
   launch: (card: T) => Promise<BatchOutcome>,
 ): Promise<BatchOutcome[]> {
-  const { limit, polling } = options
+  const { limit, polling, delay } = options
   dependencyGraph(cards)
   const deps = trackDependencies(cards, prior, options.refreshDependencies)
   const external = makeExternal(deps, options.external, prior, polling)
@@ -237,8 +240,7 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
     limit,
     ready: card => !deps.updating() && !deps.error(card.id) && blocked(card.id).length === 0,
     mayStart: () => !isInterrupted(),
-    ...(polling && { polling: withRefresh(polling, prior) }),
-    ...(external && { pendingPoll: external }),
+    ...waits({ delay, polling, external }, prior),
     worker: async card => {
       deps.start(card.id)
       const result = await launch(card)
@@ -264,6 +266,26 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
     },
   })
   return cards.map(({ id }) => withOutsideDependencies(prior.get(id)!, deps.outside(id)))
+}
+
+/** What the pool waits on besides its workers. */
+function waits(
+  {
+    delay,
+    polling,
+    external,
+  }: {
+    delay: NonNullable<PoolInput<Schedulable, BatchOutcome>['delay']> | undefined
+    polling: PoolInput<never, BatchOutcome>['polling']
+    external: ReturnType<typeof makeExternal>
+  },
+  prior: Map<string, BatchOutcome>,
+) {
+  return {
+    ...(delay && { delay }),
+    ...(polling && { polling: withRefresh(polling, prior) }),
+    ...(external && { pendingPoll: external }),
+  }
 }
 
 function withRefresh(
@@ -315,6 +337,8 @@ interface Plan {
   readonly readDependencies: WorkflowSelection['readDependencies']
   readonly members: ReadonlyMap<string, readonly string[]>
   readonly retained: (id: string) => boolean
+  readonly resumed: Map<string, Resumed>
+  readonly backoff: RetryBackoff
 }
 
 type BatchRequest = { config: RunCommandConfig; request: RunWorkflowBatch; services: Services }
@@ -845,12 +869,13 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const closed = await closedMemberOutcomes(cards, parked, stateFor, options)
   const resumed = new Map<string, Resumed>()
   const outcomeOf = plannedOutcome(input, resolved, { tiered, configured, flags, scope })
+  const backoff = retryBackoff(resolved.project, input.services)
   const candidates = selectCards(cards, effectiveSelection(select, configured).order, card => {
-    const live = resumedRun(request, card, stateFor(card, configured).run)
+    const live = resumedRun(request, card, stateFor(card, configured).run, backoff)
     if (live) resumed.set(card.id, live)
     return closed.get(card.id) ?? live?.outcome ?? outcomeOf(card, live !== undefined)
   })
-  const ordered = await resumeFirst(candidates, resumed, input.config.dryRun)
+  const ordered = resumeFirst(candidates, resumed)
   return {
     ...ordered,
     selected: await loadDependencies(ordered, readDependencies),
@@ -862,6 +887,8 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
     summary,
     members,
     retained,
+    resumed,
+    backoff,
   }
 }
 
@@ -1035,6 +1062,10 @@ function batchLauncher(
   const launch = (card: WorkflowCard) =>
     renderBatchCard(sink, card, async () => {
       displayed.add(card.id)
+      // Once: a later relaunch by polling is not an automatic resume.
+      const live = plan.resumed.get(card.id)
+      plan.resumed.delete(card.id)
+      await live?.charge?.()
       const run = {
         ...request,
         card: card.id,
@@ -1268,6 +1299,12 @@ async function driveBatch(input: BatchRequest, plan: Plan, workflow: string): Pr
       for (const member of paths) services.fs.mkdirSync(member, { recursive: true })
   }
   const releases = new Set<() => void>()
+  const times = await resumeTimes(plan.resumed)
+  const { now, sleep } = plan.backoff
+  for (const [id, at] of times)
+    if (at > now())
+      console.log(`  #${id}: waiting for a new attempt at ${new Date(at).toISOString()}`)
+  const delay = { until: ({ id }: Schedulable) => times.get(id), now, sleep }
   const sink = batchSink(input, plan, workflow)
   const checkpoint = watchBatchCheckpoints(services.fs, prior, intervalMs, sink)
   const restore = routeConsoleTo(sink)
@@ -1282,7 +1319,7 @@ async function driveBatch(input: BatchRequest, plan: Plan, workflow: string): Pr
         const cards = [
           ...(await scheduleWorkflowCards(
             selected,
-            schedulingOptions(plan, checkpoint.polling, intervalMs, sink),
+            { ...schedulingOptions(plan, checkpoint.polling, intervalMs, sink), delay },
             prior,
             launch,
           )),

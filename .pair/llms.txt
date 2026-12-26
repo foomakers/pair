@@ -269,6 +269,7 @@
 - [Release notes version lookup](.pair/adoption/decision-log/2026-12-19-release-notes-version-lookup.md)
 - [Decision: record card eligibility between steps, stop nothing](.pair/adoption/decision-log/2026-12-24-eligibility-between-steps.md)
 - [Decision: Engine processes receive a deny-listed environment, opt-in](.pair/adoption/decision-log/2026-12-24-engine-environment-deny-list.md)
+- [Decision: transient retries back off 5 s × 2, capped at 5 min](.pair/adoption/decision-log/2026-12-24-retry-backoff-values.md)
 
 ## How-To Guides
 

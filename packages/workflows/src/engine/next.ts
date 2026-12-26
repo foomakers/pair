@@ -327,6 +327,11 @@ export function riskTierFor(state: RunStateFile, workflow: Workflow, step: Step)
   return risk.pr === inputs['pr'] && risk.head === inputs['head'] ? risk.tier : undefined
 }
 
+/** The running or waiting execution is the one being decided again; otherwise the next one. */
+const decidedAttempt = (saved?: StepRecord) =>
+  saved?.waitingForRetry?.attempt ??
+  Math.max(1, (saved?.executions ?? 0) + (saved?.state === 'running' ? 0 : 1))
+
 /** Where a `when` is judged: the step or loop child, its loop round and its execution number. */
 function whenSlot(state: RunStateFile, step: Step) {
   const child = step.kind === 'loop' ? loopChild(state, step).child : undefined
@@ -334,8 +339,7 @@ function whenSlot(state: RunStateFile, step: Step) {
   const id = child === undefined ? step.id : `${step.id}/${child.id}`
   const saved = state.steps[id]
   const round = state.loops?.[step.id]?.round
-  // The running execution is the one being decided again (a resume); otherwise the next one.
-  const attempt = Math.max(1, (saved?.executions ?? 0) + (saved?.state === 'running' ? 0 : 1))
+  const attempt = decidedAttempt(saved)
   return { target, id, saved, round, attempt }
 }
 

@@ -36,7 +36,7 @@ export async function runStep(
   }
   let launch: StepLaunch
   try {
-    launch = await startStep(host, step)
+    launch = await startStep(host, run, step)
   } catch (error) {
     const result = await recordLocked(run, step.id, {
       status: 'blocked',

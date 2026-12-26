@@ -1,3 +1,4 @@
+import { DEFAULT_BACKOFF, type BackoffPolicy } from '@pair/workflows'
 import { resolve } from 'path'
 import type { FileSystemService } from '@pair/content-ops'
 import { loadConfigWithOverrides, readEngineDeclaration, readRunDeclaration } from '#config'
@@ -93,6 +94,21 @@ export function declaredEngine(config: Config): EngineId | undefined {
     : isEngineId(outcome.engine)
       ? outcome.engine
       : undefined
+}
+
+/** #918: the project's retry delays (`engine.backoff`, seconds) over the defaults. */
+export function declaredBackoff(config: Config): BackoffPolicy {
+  const { backoff = {}, errors } = readEngineDeclaration(config, ENGINE_IDS)
+  if (errors.length > 0)
+    throw new Error(`pair.config.json is invalid:\n  - ${errors.join('\n  - ')}`)
+  const { base, factor, cap, jitter } = backoff
+  return {
+    ...DEFAULT_BACKOFF,
+    ...(base !== undefined && { baseMs: base * 1000 }),
+    ...(factor !== undefined && { factor }),
+    ...(cap !== undefined && { capMs: cap * 1000 }),
+    ...(jitter !== undefined && { jitter }),
+  }
 }
 
 /** The autonomy/trust posture for one resolved engine — shared by every entry that spawns one. */
