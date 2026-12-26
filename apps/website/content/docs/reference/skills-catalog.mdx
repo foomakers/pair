@@ -140,6 +140,8 @@ All `analyze-*` skills **analyze and report**: they propose no adoption decision
 | **resolve-conflicts** | `/pair-capability-resolve-conflicts` | Resolve only the base merge conflicts reported by an opted-in workflow and publish the verified merge with a lease. |
 | **publish-pr** | `/pair-capability-publish-pr` | Publishes a completed story branch as ONE pull request: realigns mirrors (separate commit when drifted), runs the quality gate, creates or updates the PR from the pr-template, copies the story's classification tags, marks it ready-for-review, updates the board, registers the required `pair-review` check as pending (merge blocked from t0) and dispatches review to a clean-context subagent. |
 
+Use [conflict resolution in delivery](/docs/reference/workflow-library#resolve-base-conflicts) to opt in after `align-pr` aborts. The resolver parks the card for lockfiles, generated mirrors or exhausted attempts (two by default). A published merge requires fresh review, gates and approval.
+
 ## Workflow Skills
 
 Use `/pair-workflow-run` to run or resume a named YAML workflow from an interactive session.

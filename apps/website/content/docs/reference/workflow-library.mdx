@@ -35,6 +35,26 @@ The inputs below are supplied at launch or by earlier steps by name; they are no
 - **`review-with-providers`**: Input: card; implementation supplies PR and head. Risk is reassessed and review uses provider map `team-review`. Output: review's `verdict`, `reportPath`, `reviewedHead`, and `findings`. Build and judge aliases have no declared options; configure the provider map separately. No include parameters, selection filter or gate.
 - **`supervisor`**: Input: host event and history. The `diagnose` generic step uses `pair-capability-supervise` to direct the host within the prompt's guardrails. Output: generic step result, with optional `result`. No include parameters, aliases or selection filter; card, PR and head are not required launch inputs for diagnosis.
 
+### Resolve base conflicts
+
+Delivery stops when `align` aborts a conflicting merge. To opt in, copy the shipped `delivery.yaml` to `.pair/adoption/tech/workflows/delivery.yaml` if you have no override yet. Uncomment the following step in your copy or insert it immediately after `align`, before `approve`.
+
+```yaml partial
+  resolve:
+    kind: generic
+    skill: pair-capability-resolve-conflicts
+    when: { output: align.result, is: [conflict] }
+    return: { step: rounds, on-max: escalate }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+```
+
+Use the review loop named by `align.return.step` if your workflow calls it something other than `rounds`. Keep `failed: stop` on both steps. Only a conflict with reported paths triggers resolution. Validate with `pair-cli workflow validate delivery` and start a new run. Resuming a run keeps its original definition.
+
+- **Limit.** The resolver gets two attempts per run, separate from alignment. For three attempts, use `return: { step: rounds, max: 3, on-max: escalate }`. A further conflict parks the card and posts the outstanding paths.
+- **Exclusions.** A single conflicting lockfile or generated mirror, such as an installed skill or a file under `.pair/knowledge/`, parks the whole card without pushing.
+- **Publication.** The agent merges the base and edits only the reported conflicts. The helper refuses leftover markers, unrelated edits or changed refs. It verifies the merge and pushes with a lease on the PR head.
+- **Review.** The run and card name the resolved paths. Delivery repeats review and gates and asks for fresh approval on the new head. Remove the step to restore the default for new runs.
+
 ### Include examples
 
 Each example uses the launch card and expands the named definition. Inputs and outputs of the expanded steps are described in the [kind contracts](/docs/reference/workflow-kinds); dependencies provide later steps with earlier outputs. `fix-tdd` expects review findings, PR and head context from its caller. Provider examples require the `team-review` provider configuration. `supervisor` expects the host event and history.
