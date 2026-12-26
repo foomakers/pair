@@ -35,6 +35,22 @@ export interface StepFaults {
 export const ENGINE_CREDITS_EXHAUSTED = 'engine-credits-exhausted'
 export const LOOP_CONDITION_FAULT = 'loop-condition-fault'
 
+/** Stop at the current boundary, leaving the unfinished step available for resume. */
+export class QuotaParkedError extends Error {
+  constructor(
+    readonly resetAt: number,
+    capMinutes: number,
+  ) {
+    const time = new Date(resetAt).toTimeString().slice(0, 5)
+    super(`rate limit resets at ${time}, beyond the ${capMinutes} min wait cap`)
+  }
+}
+
+/** A quota stop must reach the run owner before any adapter translates it to a failure. */
+export function rethrowQuotaPark(error: unknown) {
+  if (error instanceof QuotaParkedError) throw error
+}
+
 export function isCreditExhausted(fault: Diagnosis): boolean {
   return (
     fault.kind === 'crash' &&

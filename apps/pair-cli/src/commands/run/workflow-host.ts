@@ -22,6 +22,8 @@ import { stripVTControlCharacters } from 'util'
 import type { FileSystemService } from '@pair/content-ops'
 import {
   ENGINE_CREDITS_EXHAUSTED,
+  QuotaParkedError,
+  rethrowQuotaPark,
   adoptLegacyLedger,
   skillForStep,
   cardStateOf,
@@ -173,7 +175,7 @@ import {
   type WorkflowCard,
 } from './workflow-selection'
 import { assignWorkflowCard, workflowOperation, workflowScripts } from './workflow-facts'
-import { resumeAfterQuota, waitForQuota } from './workflow-pool'
+import { quotaPark, resumeAfterQuota, waitForQuota } from './workflow-pool'
 import {
   createQuestion,
   readQuestion,
@@ -844,7 +846,8 @@ function launcher(run: Launch) {
     if (alignment) {
       try {
         facts = await alignmentFacts(run, step)
-      } catch {
+      } catch (error) {
+        rethrowQuotaPark(error)
         return {
           final:
             '```json\n{"status":"failed","summary":"Alignment facts unavailable","reason":"invalid-result"}\n```',
@@ -900,7 +903,8 @@ async function verifyAlignment(
             facts.pr,
             handoff['status'] === 'updated' ? handoff['newHead'] : handoff['head'],
           )
-        } catch {
+        } catch (error) {
+          rethrowQuotaPark(error)
           valid = false
         }
       }
@@ -1992,6 +1996,7 @@ async function setCardState(
     )
     console.log(`  Card ${card}: state ${confirmed}`)
   } catch (error) {
+    rethrowQuotaPark(error)
     throw new Error(`card state ${literal ?? macrostate} not set: ${(error as Error).message}`)
   }
 }
@@ -2012,6 +2017,7 @@ function cardTransitions({ request, resolved }: Opened, services: Services) {
       try {
         await setCardState(request.card, set.state, resolved, services)
       } catch (error) {
+        rethrowQuotaPark(error)
         console.log(`  Warning: ${(error as Error).message}`)
       }
     },
@@ -2089,7 +2095,10 @@ function readMovedReviewHead(
     workflowOperation(locate, resolved.cwd, { action, card, data }),
   )
   return async () => {
-    const target = await platform.target(request.card).catch(() => undefined)
+    const target = await platform.target(request.card).catch(error => {
+      rethrowQuotaPark(error)
+      return undefined
+    })
     return target?.pr === previous.pr && target.head !== previous.head ? target.head : undefined
   }
 }
@@ -2276,6 +2285,7 @@ async function fanoutCards(
     prior,
     card => fanoutLaunch(context, card),
   )
+  rethrowQuotaPark(quotaPark())
   for (const result of [...cards, ...[...prior.values()].filter(result => !found.has(result.id))])
     console.log(`  #${result.id}: ${result.outcome}`)
   return fanoutOutcome(cards, prior)
@@ -2436,6 +2446,10 @@ async function runOnConsole(
     if (!(await finishQuestion(opened, services))) return reportPendingQuestion(opened, services.fs)
     reportRunOutcome(opened, outcome, services.fs, config.verbose)
     return finishOnConsole(opened, outcome, { sink, fs: services.fs, verbose: config.verbose })
+  } catch (error) {
+    if (!opened.report && error instanceof QuotaParkedError)
+      sink.event({ event: 'card-end', card: request.card, status: 'parked', reason: error.message })
+    throw error
   } finally {
     sink.finish()
     restore()
@@ -2849,6 +2863,7 @@ async function preflight(opened: Omit<Opened, 'title'>, services: Services): Pro
         const view = await readWorkflowCard({ fs: services.fs, ...resolved, cwd }, id)
         return view.closed ? 'closed' : { title: view.title?.trim() ?? '' }
       } catch (error) {
+        rethrowQuotaPark(error)
         if (String(error).includes('host-transient:')) throw error
         return 'missing'
       }
@@ -3020,6 +3035,7 @@ async function readTierLabels(
     if (found.error !== undefined) throw new Error(found.error)
     return found.labels
   } catch (error) {
+    rethrowQuotaPark(error)
     const reason = error instanceof Error ? error.message : String(error)
     console.log(
       `  Warning: could not read labels for card ${card}: ${reason}. Using the fallback configuration.`,

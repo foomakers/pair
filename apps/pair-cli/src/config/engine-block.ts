@@ -21,12 +21,13 @@
  * for what a remote source KB may declare, a different trust boundary).
  */
 
-/** What the block may declare. One field; anything else is a config mistake, not an extension. */
+/** The project-wide engine settings. */
 export interface EngineDeclaration {
   id: string
+  rateLimitWaitCapMinutes?: number
 }
 
-const DECLARABLE_FIELDS = ['id', 'bin', 'model', 'idleTimeout'] as const
+const DECLARABLE_FIELDS = ['id', 'bin', 'model', 'idleTimeout', 'rateLimitWaitCapMinutes'] as const
 
 export interface EngineBlockOutcome {
   /** The declared engine id, present only when the block is valid. */
@@ -48,6 +49,8 @@ export interface EngineBlockOutcome {
   model?: Readonly<Record<string, string>>
   /** US-573: `engine.idleTimeout` — seconds without an engine event before `pair run` stops an iteration. */
   idleTimeout?: number
+  /** Longest host quota pause in whole minutes. Zero parks immediately. */
+  rateLimitWaitCapMinutes?: number
   /** Validation errors, in the same style as the registry ones (empty ⇒ valid or absent). */
   errors: string[]
 }
@@ -114,18 +117,23 @@ export function readEngineDeclaration(
   return { engine: id, ...fields.value, errors: [] }
 }
 
-/** `bin`, `model` and `idleTimeout`, each validated; the first invalid one is the error. */
+/** Report the first invalid optional field. */
 function readOptionalFields(
   block: Record<string, unknown>,
   knownEngineIds: readonly string[],
-): { value: Pick<EngineBlockOutcome, 'bin' | 'model' | 'idleTimeout'> } | { errors: string[] } {
+): { value: Omit<EngineBlockOutcome, 'engine' | 'errors'> } | { errors: string[] } {
   const bin = readIdKeyedPaths(block['bin'], knownEngineIds, 'bin')
   if ('errors' in bin) return bin
   const model = readIdKeyedPaths(block['model'], knownEngineIds, 'model')
   if ('errors' in model) return model
   const idle = readIdleTimeout(block['idleTimeout'])
   if ('errors' in idle) return idle
-  return { value: { bin: bin.value, model: model.value, ...idle.value } }
+  const cap = block['rateLimitWaitCapMinutes']
+  const value = { bin: bin.value, model: model.value, ...idle.value }
+  if (cap === undefined) return { value }
+  if (typeof cap !== 'number' || !Number.isSafeInteger(cap) || cap < 0)
+    return { errors: ['engine.rateLimitWaitCapMinutes: must be a non-negative integer of minutes'] }
+  return { value: { ...value, rateLimitWaitCapMinutes: cap } }
 }
 
 /** `engine.bin` / `engine.model`: a map keyed by engine id. Absent is legal; a bad entry is not. */

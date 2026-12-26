@@ -1,3 +1,4 @@
+import { rethrowQuotaPark } from '../diagnosis'
 import type { StepResult } from '../kinds'
 
 /** The ready-made checks of a `gate`, a closed list. */
@@ -63,6 +64,7 @@ async function ciGreen(facts: FactReader, options: CheckOptions): Promise<Verdic
     const budget = deadline - now()
     if (budget <= 0) return 'ci-timeout'
     const ci = await facts.ci(budget).catch(error => {
+      rethrowQuotaPark(error)
       if (!(error instanceof HeadChangedError) && now() >= deadline) return 'pending'
       throw error
     })
@@ -116,6 +118,7 @@ export async function runChecks(
       const reason = await verdicts[name](facts, options)
       if (reason !== undefined) return { status: 'failed', reason, summary: `check ${name} failed` }
     } catch (error) {
+      rethrowQuotaPark(error)
       if (error instanceof HeadChangedError)
         return { status: 'failed', reason: 'head-changed', summary: error.message }
       return {

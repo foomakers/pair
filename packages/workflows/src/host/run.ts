@@ -6,6 +6,7 @@ import {
   type StepLaunch,
 } from '../engine'
 import { type StepResult } from '../kinds'
+import { QuotaParkedError, rethrowQuotaPark } from '../diagnosis'
 import { reopenRun } from '../telemetry'
 import { recordLocked, serialized } from './lock'
 import {
@@ -39,6 +40,7 @@ export async function runStep(
   try {
     launch = await startStep(host, step)
   } catch (error) {
+    rethrowQuotaPark(error)
     const result = await recordLocked(run, step.id, {
       status: 'blocked',
       reason: 'risk-floor-unavailable',
@@ -92,6 +94,7 @@ export function flyingSteps(host: WorkflowHost, run: ObservedRun, writer: Writer
         runStep(host, run, step, writer).then(event => ({ id: step.id, event })),
       ),
     landed,
+    settle: () => Promise.allSettled(flying.values()),
     /** Let every flying step record; returns the last event recorded. */
     async drain(last: StepEvent | undefined): Promise<StepEvent | undefined> {
       let current = last
@@ -126,6 +129,21 @@ export async function runSteps(
   if (writer === undefined) await reopenRun(run).catch(() => undefined)
   else await writer.reconcile()
   const flight = flyingSteps(host, run, writer)
+  try {
+    return await driveSteps(host, run, writer, flight)
+  } catch (error) {
+    // Keep the run lock until siblings already in flight have finished recording.
+    if (error instanceof QuotaParkedError) await flight.settle()
+    throw error
+  }
+}
+
+async function driveSteps(
+  host: WorkflowHost,
+  run: ObservedRun,
+  writer: Writer,
+  flight: ReturnType<typeof flyingSteps>,
+): Promise<RunOutcome> {
   let last: StepEvent | undefined
   for (;;) {
     const found = await advanceStep(host, run, undefined, { inFlight: flight.keys() })

@@ -1,3 +1,4 @@
+import { rethrowQuotaPark } from '../diagnosis'
 import type { RunDirectory, StepLaunch } from '../engine'
 import { readGateRegistry, readGateTargets, type StepResult } from '../kinds'
 import { isAbsolute, resolve } from 'node:path'
@@ -67,6 +68,7 @@ export function hostSteps(input: {
             ? labels(step)
             : merge(step))
       } catch (error) {
+        rethrowQuotaPark(error)
         return {
           status: 'failed',
           summary: `The host could not complete ${step.kind}`,

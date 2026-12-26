@@ -1,4 +1,6 @@
 import { format } from 'util'
+import { loadConfigWithOverrides } from '#config'
+import { QuotaParkedError } from '@pair/workflows'
 import { worktreeInventoryAsset } from './worktree-inventory-asset'
 import { mainCheckout, mainCheckoutOrCwd } from './main-checkout'
 import { resolve } from 'node:path'
@@ -6,10 +8,10 @@ import { runHostProcess } from './host-process'
 import { plainConsole, plainNote } from './plain-console'
 import type { FileSystemService } from '@pair/content-ops'
 import { type RunCommandConfig } from './parser'
-import { handleMappedWorkflow, handleWorkflowBatch } from './workflow-batch'
+import { handleMappedWorkflow, handleWorkflowBatch, resumeCommand } from './workflow-batch'
 import { handleWorkflowRun } from './workflow-host'
 import { withWorkflowQuota } from './workflow-pool'
-import type { RunHandlerDependencies } from './run-context'
+import { declaredEngineBlock, type RunHandlerDependencies } from './run-context'
 
 /** `pair-cli run <workflow>` — runs a YAML workflow; the delivery cycle path was removed (#710). */
 
@@ -115,8 +117,23 @@ async function runCommand(
 ): Promise<number> {
   const run = () => dispatchWorkflow(config, fs, deps)
   if (config.dryRun) return run()
-  const main = mainCheckoutOrCwd(resolve(config.cwd ?? fs.currentWorkingDirectory()))
-  return withWorkflowQuota(fs, main, deps.workflow?.clock, run)
+  const cwd = resolve(config.cwd ?? fs.currentWorkingDirectory())
+  const main = mainCheckoutOrCwd(cwd)
+  const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config
+  const cap = declaredEngineBlock(project).rateLimitWaitCapMinutes
+  try {
+    return await withWorkflowQuota({ files: fs, main }, deps.workflow?.clock, run, cap)
+  } catch (error) {
+    if (!(error instanceof QuotaParkedError)) throw error
+    const request = config.workflow
+      ? { ...config.workflow, cards: [config.workflow.card] }
+      : config.workflowBatch
+    const resume = request
+      ? resumeCommand({ config, request })
+      : 'the same command without --restart'
+    console.log(`  Run: parked — ${error.message}. Resume with ${resume}`)
+    return 0
+  }
 }
 
 async function dispatchWorkflow(

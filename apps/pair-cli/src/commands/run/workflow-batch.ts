@@ -11,6 +11,7 @@ import {
   effectiveSelection,
   effectiveConfiguration,
   FROZEN_WORKFLOW,
+  QuotaParkedError,
   parseWorkflow,
   matches,
   orderCards,
@@ -24,7 +25,7 @@ import { loadConfigWithOverrides } from '#config'
 import { MACROSTATES } from './card-readiness'
 import { mainCheckoutOrCwd } from './main-checkout'
 import { isInterrupted, whileInterruptible } from './interrupt'
-import { runPool, type PoolInput } from './workflow-pool'
+import { quotaPark, quotaWaits, runPool, type PoolInput } from './workflow-pool'
 import { availableWorkflowNames, checkWorkflow, locateWorkflow } from './workflow-source'
 import { formatError } from '@pair/workflows'
 import { inPooledCard } from './pooled-card'
@@ -215,14 +216,16 @@ function makeExternal(
   )
 }
 
+interface SchedulingOptions {
+  limit: number
+  polling?: PoolInput<never, BatchOutcome>['polling']
+  refreshDependencies?: WorkflowSelection['readDependencies']
+  external?: ExternalDependencies
+}
+
 export async function scheduleWorkflowCards<T extends Schedulable>(
   cards: readonly T[],
-  options: {
-    limit: number
-    polling?: PoolInput<never, BatchOutcome>['polling']
-    refreshDependencies?: WorkflowSelection['readDependencies']
-    external?: ExternalDependencies
-  },
+  options: SchedulingOptions,
   prior: Map<string, BatchOutcome>,
   launch: (card: T) => Promise<BatchOutcome>,
 ): Promise<BatchOutcome[]> {
@@ -236,7 +239,7 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
     items: cards.filter(card => !prior.has(card.id)),
     limit,
     ready: card => !deps.updating() && !deps.error(card.id) && blocked(card.id).length === 0,
-    mayStart: () => !isInterrupted(),
+    mayStart: () => !isInterrupted() && !quotaPark(),
     ...(polling && { polling: withRefresh(polling, prior) }),
     ...(external && { pendingPoll: external }),
     worker: async card => {
@@ -247,18 +250,21 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
       return result
     },
     notStarted: ({ id }) => {
+      const parked = quotaPark()
       const reason = isInterrupted()
         ? 'interrupted'
-        : (deps.error(id) ??
+        : (parked?.message ??
+          deps.error(id) ??
           `waiting for ${blocked(id)
             .map(dep => `#${dep}`)
             .join(', ')}`)
-      const result = { id, outcome: 'waiting', reason } as const
+      const result = { id, outcome: parked ? 'parked' : 'waiting', reason } as const
       prior.set(id, result)
       return result
     },
     onWorkerError: ({ id }, error) => {
-      const result = { id, outcome: 'failed', reason: (error as Error).message } as const
+      const outcome = error instanceof QuotaParkedError ? 'parked' : 'failed'
+      const result: BatchOutcome = { id, outcome, reason: (error as Error).message }
       prior.set(id, result)
       return result
     },
@@ -907,7 +913,10 @@ const configFlags = (config: BatchRequest['config']): string[] => [
   ...(config.noColor ? ['--no-color'] : []),
 ]
 
-function resumeCommand({ config, request }: BatchRequest): string {
+export function resumeCommand({
+  config,
+  request,
+}: Pick<BatchRequest, 'config' | 'request'>): string {
   const quote = (value: string) =>
     /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
   const [before, after] = workflowArgument(request.name, quote(request.name))
@@ -963,10 +972,13 @@ function writeSummary(input: BatchRequest, plan: Plan, cards: readonly BatchOutc
     if (verbose) printOutcome(result)
   }
   fs.mkdirSync(dirname(summary), { recursive: true })
-  fs.writeFileSync(summary, `${JSON.stringify({ cards, totals }, null, 2)}\n`)
+  const results = { cards, totals, rateLimitWaits: quotaWaits() }
+  fs.writeFileSync(summary, `${JSON.stringify(results, null, 2)}\n`)
   if (verbose) console.log(`  Summary: ${summary} · ${JSON.stringify(totals)}`)
   reportApprovalDependencies(fs, plan, cards)
   if (totals.waiting || totals.parked) {
+    const parked = quotaPark()
+    if (parked) console.log(`  Run: parked — ${parked.message}`)
     console.log('  Resume parked and waiting cards by repeating this command without --restart.')
     console.log(`  ${resumeCommand(input)}`)
   }
@@ -990,7 +1002,8 @@ async function renderBatchCard(
     },
     launch,
   ).catch((error: unknown) => {
-    sink.event({ event: 'card-end', card: card.id, status: 'interrupted', reason: String(error) })
+    const status = error instanceof QuotaParkedError ? 'parked' : 'interrupted'
+    sink.event({ event: 'card-end', card: card.id, status, reason: String(error) })
     throw error
   })
   if (!ended) {

@@ -6,18 +6,36 @@ import { acquireRunLock } from './run-lock'
 
 const quota = new AsyncLocalStorage<ReturnType<typeof createQuotaPause>>()
 
+export const quotaPark = () => quota.getStore()?.parked()
+export const quotaWaits = () => quota.getStore()?.waits() || undefined
+
+/** A second quota report can push an existing wait over the cap. */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer)
+        resolve()
+      },
+      { once: true },
+    )
+  })
+}
+
 /** The selection, its parallel workers and their children share the same pause. */
-export function withWorkflowQuota<T>(
-  files: RunFiles,
-  main: string,
+export async function withWorkflowQuota<T>(
+  { files, main }: { files: RunFiles; main: string },
   clock: { now(): number; sleep(ms: number): Promise<void> } | undefined,
   run: () => Promise<T>,
+  capMinutes?: number,
 ) {
   const pause = createQuotaPause(
     { files, dir: join(main, '.pair/working/runs/.quota') },
     {
       now: clock?.now ?? Date.now,
-      sleep: clock?.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms))),
+      sleep: clock?.sleep ?? sleep,
       announce: time =>
         console.log(
           `  waiting for rate limit reset until ${new Date(time).toTimeString().slice(0, 5)}`,
@@ -27,8 +45,14 @@ export function withWorkflowQuota<T>(
         return lock.kind === 'acquired' ? lock.release : undefined
       },
     },
+    capMinutes,
   )
-  return quota.run(pause, run)
+  try {
+    return await quota.run(pause, run)
+  } finally {
+    const waits = pause.waits()
+    if (waits) console.log(`  Summary: ${waits} rate limit wait${waits === 1 ? '' : 's'}`)
+  }
 }
 
 export function waitForQuota(): Promise<void> {

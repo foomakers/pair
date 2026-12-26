@@ -1,6 +1,28 @@
 import { createQuotaPause } from '.'
 import { createMemoryFiles } from './memory-files'
 
+it('#922 AC5 waits exactly 70 minutes by default and parks every driver one ms beyond', async () => {
+  const shared = { files: createMemoryFiles(), dir: '/runs/.quota' }
+  let now = 1_000
+  const driver = () =>
+    createQuotaPause(shared, {
+      now: () => now,
+      sleep: async ms => {
+        now += ms
+      },
+      acquire: () => () => {},
+      announce: () => {},
+    })
+  const boundary = now + 70 * 60_000
+  await expect(driver().pause(boundary)).resolves.toBe(true)
+  expect(now).toBe(boundary)
+
+  const later = now + 70 * 60_000 + 1
+  await expect(driver().pause(later)).rejects.toThrow(/rate limit|quota/i)
+  await expect(driver().wait()).rejects.toThrow(/rate limit|quota/i)
+  expect(now).toBe(boundary)
+})
+
 it('#922 AC2 AC3 AC7 keeps the latest reset across sleeping and relaunched drivers', async () => {
   vi.useFakeTimers({ now: 0 })
   try {

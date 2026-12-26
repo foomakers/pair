@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { HeadChangedError, type FactReader } from '../checks'
-import { isCreditExhausted } from '../diagnosis'
+import { isCreditExhausted, rethrowQuotaPark } from '../diagnosis'
 import { checkAgentResult } from '../dispatch'
 import { stepKind } from '../kinds'
 import type { Assignment } from '../grammar'
@@ -66,6 +66,7 @@ export async function probeAgentQuota(
     await operation({ action: 'quota', card: String(step.inputs['card'] ?? '') })
   } catch (error) {
     // Missing adapters and failed probes must preserve the original agent failure.
+    rethrowQuotaPark(error)
     if (error instanceof HostQuotaError) throw error
   }
 }
@@ -116,6 +117,7 @@ export async function assignCard(
     }
     throw new Error(reason ?? 'unreadable assignment result')
   } catch (error) {
+    rethrowQuotaPark(error)
     warn(`  Warning: card ${card} assignment: ${(error as Error).message}`)
     return undefined
   }

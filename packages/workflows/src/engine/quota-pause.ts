@@ -1,10 +1,11 @@
 import { join } from 'node:path'
+import { QuotaParkedError } from '../diagnosis'
 import { writeAtomic } from './store'
 import type { RunDirectory, RunFiles } from './types'
 
 interface PauseHost {
   now(): number
-  sleep(ms: number): Promise<void>
+  sleep(ms: number, signal?: AbortSignal): Promise<void>
   announce(resetAt: number): void
   acquire(dir: string): (() => void) | undefined
 }
@@ -15,27 +16,76 @@ function readReset(files: RunFiles, path: string): number {
   return Number.isSafeInteger(time) && time > 0 && time <= 8.64e15 ? time : 0
 }
 
-/** A quota belongs to all the cards. Only publishing a later reset needs the lock. */
-export function createQuotaPause({ files, dir }: RunDirectory, host: PauseHost) {
-  const path = join(dir, 'reset-at')
-  const saved = () => readReset(files, path)
+/** Only publishing a later reset needs the lock. */
+async function publish({ files, dir }: RunDirectory, host: PauseHost, path: string, until: number) {
+  await files.mkdir(dir, { recursive: true })
+  while (until > Math.max(host.now(), readReset(files, path))) {
+    const release = host.acquire(dir)
+    if (!release) {
+      await host.sleep(25)
+      continue
+    }
+    try {
+      if (until > readReset(files, path)) await writeAtomic(files, path, String(until))
+    } finally {
+      release()
+    }
+  }
+}
+
+function sharedTimer(host: PauseHost) {
+  let sleeping: Promise<void> | undefined
+  let timer: AbortController | undefined
+  return {
+    cancel: () => timer?.abort(),
+    sleep(ms: number) {
+      if (sleeping) return sleeping
+      timer = new AbortController()
+      sleeping = host.sleep(Math.min(ms, 2_147_483_647), timer.signal).finally(() => {
+        sleeping = undefined
+        timer = undefined
+      })
+      return sleeping
+    },
+  }
+}
+
+/** A quota belongs to all the cards. */
+export function createQuotaPause(run: RunDirectory, host: PauseHost, capMinutes = 70) {
+  const path = join(run.dir, 'reset-at')
+  const timer = sharedTimer(host)
   let until = 0
   let announced = 0
-  let sleeping: Promise<void> | undefined
+  let waits = 0
+  let since: number | undefined
+  let parked: QuotaParkedError | undefined
 
   async function wait(): Promise<void> {
     for (;;) {
-      until = Math.max(until, saved())
-      const remaining = until - host.now()
-      if (remaining <= 0) return
+      until = Math.max(until, readReset(run.files, path))
+      const now = host.now()
+      const remaining = until - now
+      if (remaining <= 0) {
+        since = undefined
+        parked = undefined
+        return
+      }
+      // Extending a shared pause neither starts another wait nor renews its budget.
+      if (until - (since ?? now) > capMinutes * 60_000)
+        parked = new QuotaParkedError(until, capMinutes)
+      if (parked) {
+        timer.cancel()
+        throw parked
+      }
+      if (since === undefined) {
+        since = now
+        waits++
+      }
       if (announced !== until) {
         announced = until
         host.announce(until)
       }
-      sleeping ??= host.sleep(Math.min(remaining, 2_147_483_647)).finally(() => {
-        sleeping = undefined
-      })
-      await sleeping
+      await timer.sleep(remaining)
       // Another process may have extended the pause while this one slept.
     }
   }
@@ -43,22 +93,10 @@ export function createQuotaPause({ files, dir }: RunDirectory, host: PauseHost) 
   async function pause(resetAt: number): Promise<boolean> {
     if (resetAt <= host.now()) return false
     until = Math.max(until, resetAt)
-    await files.mkdir(dir, { recursive: true })
-    while (until > Math.max(host.now(), saved())) {
-      const release = host.acquire(dir)
-      if (!release) {
-        await host.sleep(25)
-        continue
-      }
-      try {
-        if (until > saved()) await writeAtomic(files, path, String(until))
-      } finally {
-        release()
-      }
-    }
+    await publish(run, host, path, until)
     await wait()
     return true
   }
 
-  return { wait, pause }
+  return { wait, pause, waits: () => waits, parked: () => parked }
 }

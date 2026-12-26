@@ -1410,9 +1410,10 @@ describe('#922 shared host quota', () => {
   const startAt = new Date(2026, 0, 6, 9, 5).getTime()
   const wait = 10 * 60_000
   const resetAt = startAt + wait
-  const quota = (replaySafe = true) => ({
+  const waitSummary = /\b(?:1 rate limit wait|rate limit waits?:? 1)\b/i
+  const quota = (replaySafe = true, reset = resetAt) => ({
     status: 75,
-    stdout: JSON.stringify({ kind: 'quota', resetAt, replaySafe }),
+    stdout: JSON.stringify({ kind: 'quota', resetAt: reset, replaySafe }),
     stderr: '',
   })
   const ready = (action: string | undefined) =>
@@ -1427,6 +1428,25 @@ describe('#922 shared host quota', () => {
       vi.setSystemTime(Date.now() + ms)
     },
   }
+  const readSelection = async () => ({
+    cards: ['627', '628'].map(id => ({
+      id,
+      title: id,
+      body: '',
+      labels: [],
+      boardState: 'Ready',
+      closed: false,
+      prerequisites: [],
+    })),
+  })
+  const batchSummary = (): unknown => {
+    const directory = fs
+      .readdirSync(runDir(''))
+      .find(entry => entry.name.startsWith('quick-selection-'))
+    return JSON.parse(fs.readFileSync(join(runDir(directory!.name), 'summary.json')))
+  }
+  const configureCap = (rateLimitWaitCapMinutes: number) =>
+    write('pair.config.json', JSON.stringify({ engine: { id: 'claude', rateLimitWaitCapMinutes } }))
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: startAt })
@@ -1439,7 +1459,7 @@ describe('#922 shared host quota', () => {
     vi.useRealTimers()
   })
 
-  it('AC2 AC3 holds a parallel card at the next host call and resumes both reviews', async () => {
+  it('AC2 AC3 AC8 resumes both reviews and counts the shared wait once in the summary', async () => {
     write('.pair/adoption/tech/workflows/quick.yaml', QUICK + '    when: { status: [Ready] }\n')
     const reads: string[] = []
     hostProcess.mockImplementation(async (_, [, action, card]) => {
@@ -1458,17 +1478,7 @@ describe('#922 shared host quota', () => {
       OK,
       { card: '627,628', parallel: 2 },
       {
-        readSelection: async () => ({
-          cards: ['627', '628'].map(id => ({
-            id,
-            title: id,
-            body: '',
-            labels: [],
-            boardState: 'Ready',
-            closed: false,
-            prerequisites: [],
-          })),
-        }),
+        readSelection,
         runIteration: async input => {
           if (
             basename(input.cwd) === '628' &&
@@ -1492,6 +1502,8 @@ describe('#922 shared host quota', () => {
     expect(await batch).toBe(0)
     expect(reads.sort()).toEqual(['627', '627', '628'])
     for (const id of ['627', '628']) expect(states('quick-' + id)['review']).toBe('ok')
+    expect(batchSummary()).toMatchObject({ totals: { done: 2 }, rateLimitWaits: 1 })
+    expect(lines.filter(line => waitSummary.test(line))).toHaveLength(1)
   })
 
   it('AC2 AC3 waits on an uncertain assignment without repeating the write', async () => {
@@ -1630,6 +1642,82 @@ steps:
     expect(saved().autoResumes?.['rounds/review'] ?? 0).toBe(0)
     expect(saved().steps['rounds']?.state).toBe('ok')
     expect(lines.join('\n')).not.toMatch(/\bstall|timed out|retrying/i)
+  })
+
+  it('AC5 refuses a negative cap before preflight', async () => {
+    configureCap(-1)
+    const readCard = vi.fn(async () => ({ title: 'A card' }))
+    await expect(run(['quick'], OK, {}, { clock, readCard })).rejects.toThrow(
+      'engine.rateLimitWaitCapMinutes',
+    )
+    expect(readCard).not.toHaveBeenCalled()
+    expect(launched).toHaveLength(0)
+  })
+
+  it.each([0, 9])(
+    'AC5 parks a probed review beyond a %i min cap and resumes it at reset',
+    async cap => {
+      configureCap(cap)
+      const review = () => (Date.now() < resetAt ? undefined : REVIEWED)
+      const invoke = () => run(['quick'], { ...OK, 'pair-process-review': review }, {}, { clock })
+      expect(await invoke()).toBe(0)
+      expect(Date.now()).toBe(startAt)
+      expect(lines.join('\n')).toMatch(/parked.*(?:rate limit|quota).*09:15/i)
+      expect(lines.join('\n')).toMatch(/resume.*pair-cli run quick --card 627/i)
+      expect(states()['review']).not.toBe('failed')
+      // An early resume sees the same reset before preflight.
+      expect(await invoke()).toBe(0)
+      expect(launched).toHaveLength(2)
+      expect(Date.now()).toBe(startAt)
+      vi.setSystemTime(resetAt)
+      expect(await invoke()).toBe(0)
+      expect(launched.map(one => skillOf(one.promptText))).toEqual([
+        'pair-process-implement',
+        'pair-process-review',
+        'pair-process-review',
+      ])
+      expect(states()['review']).toBe('ok')
+    },
+  )
+
+  it('AC5 AC8 reports the wait when a raised cap permits a 71-minute pause', async () => {
+    configureCap(75)
+    const reset = startAt + 71 * 60_000
+    hostProcess.mockImplementation(async (_, [, action]) =>
+      action === 'quota' && Date.now() < reset ? quota(true, reset) : ready(action),
+    )
+    const review = () => (Date.now() < reset ? undefined : REVIEWED)
+    expect(await run(['quick'], { ...OK, 'pair-process-review': review }, {}, { clock })).toBe(0)
+    expect(Date.now()).toBe(reset)
+    expect(states()['review']).toBe('ok')
+    expect(lines.join('\n')).toMatch(waitSummary)
+  })
+
+  it('AC5 parks the active and queued cards above the default cap and resumes both', async () => {
+    write('.pair/adoption/tech/workflows/quick.yaml', QUICK + '    when: { status: [Ready] }\n')
+    const reset = startAt + 71 * 60_000
+    hostProcess.mockImplementation(async (_, [, action]) => {
+      if (action !== 'workflow-card') return ready(action)
+      return Date.now() < reset ? quota(true, reset) : success('{"labels":[],"boardState":"Ready"}')
+    })
+    const batch = () =>
+      run(['quick'], OK, { card: '627,628', parallel: 1 }, { readSelection, clock })
+    expect(await batch()).toBe(0)
+    expect(Date.now() - startAt).toBe(0)
+    expect(launched.map(one => skillOf(one.promptText))).toEqual(['pair-process-implement'])
+    expect(batchSummary()).toMatchObject({
+      totals: { parked: 2 },
+      cards: ['627', '628'].map(id => ({
+        id,
+        outcome: 'parked',
+        reason: expect.stringMatching(/(?:rate limit|quota).*10:16/i),
+      })),
+    })
+    expect(lines.join('\n')).toMatch(/resume.*parked/i)
+    vi.setSystemTime(reset)
+    expect(await batch()).toBe(0)
+    expect(batchSummary()).toMatchObject({ totals: { done: 2 } })
+    expect(launched).toHaveLength(4)
   })
 
   it.each([

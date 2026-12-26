@@ -74,6 +74,13 @@ export function withRunAgentRunner(resolved: ResolvedEngine, config: Config): Re
   return { ...resolved, engine, commandLine }
 }
 
+export function declaredEngineBlock(config: Config) {
+  const outcome = readEngineDeclaration(config, ENGINE_IDS)
+  if (outcome.errors.length > 0)
+    throw new Error(`pair.config.json is invalid:\n  - ${outcome.errors.join('\n  - ')}`)
+  return outcome
+}
+
 /**
  * The engine the project's own `pair.config.json` declares, if any.
  *
@@ -84,10 +91,7 @@ export function declaredEngine(config: Config): EngineId | undefined {
   const run = readRunDeclaration(config, ENGINE_IDS)
   if (run.errors.length)
     throw new Error(`pair.config.json is invalid:\n  - ${run.errors.join('\n  - ')}`)
-  const outcome = readEngineDeclaration(config, ENGINE_IDS)
-  if (outcome.errors.length > 0) {
-    throw new Error(`pair.config.json is invalid:\n  - ${outcome.errors.join('\n  - ')}`)
-  }
+  const outcome = declaredEngineBlock(config)
   return isEngineId(run.defaults?.engine)
     ? run.defaults.engine
     : isEngineId(outcome.engine)

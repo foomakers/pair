@@ -110,6 +110,16 @@ describe('US-573 AC5: engine.idleTimeout', () => {
   })
 })
 
+it.each([1.5, '10', null])(
+  '#922 AC5 rejects a non-integer wait cap (%j)',
+  rateLimitWaitCapMinutes => {
+    const engine = { id: 'pi', rateLimitWaitCapMinutes }
+    expect(readEngineDeclaration({ engine }, KNOWN).errors).toEqual([
+      expect.stringContaining('engine.rateLimitWaitCapMinutes'),
+    ])
+  },
+)
+
 describe('#617 AC-2/5: run defaults and per-agent declarations', () => {
   it('reads sparse defaults and agent settings without selecting an engine from an agent', () => {
     expect(
