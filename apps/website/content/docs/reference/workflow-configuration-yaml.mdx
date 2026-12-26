@@ -38,7 +38,7 @@ Use a workflow that declares the `judge` alias and contains `rounds/fix`, or ada
 | `steps` | Map of step IDs to overrides. | Supports expanded IDs such as `rounds/fix` and `include/check`. |
 | `select` | Optional `filter` and `order` as in [workflow selection](/docs/reference/workflow-yaml#selection-and-conditions). | Replaces the workflow's filter or order when set. CLI filters narrow selection. |
 | `parallel` | Positive integer. | Maximum parallel card runs for a batch. `--parallel` can override it. This is separate from step dependencies within one run. |
-| `telemetry` | Boolean. Default `false` when no setting or flag enables it. | Writes a retained ledger. `--telemetry` or `--no-telemetry` overrides the file. [Telemetry format and analysis](/docs/workflows/telemetry) |
+| `telemetry` | Boolean. Default `false` when no setting or flag enables it. | Writes a retained ledger. `--telemetry` or `--no-telemetry` overrides the file. `--token-budget` always enables collection. [Telemetry format and analysis](/docs/workflows/telemetry) |
 | `supervisor` | Optional object. | Configures a [supervisor](/docs/workflows/supervisors) that the workflow declares. |
 
 ## Engine settings

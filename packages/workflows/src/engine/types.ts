@@ -1,6 +1,7 @@
 import { type FaultAttempt } from '../diagnosis'
 import type { WhenDecision } from './decision'
 import type { Eligibility, TrackedCard } from './eligibility'
+import type { LimitReason } from './limits'
 import {
   type CardState,
   type ContextMode,
@@ -38,6 +39,8 @@ export interface RunFiles {
 export interface RunDirectory {
   readonly files: RunFiles
   readonly dir: string
+  /** Shared by all cards in this invocation. Never part of the saved workflow. */
+  readonly limit?: () => LimitReason | undefined
   /** A validated plan the host already holds: scheduling uses it instead of reading the frozen copy. */
   readonly plan?: Workflow
   /** Standalone ledger directory resolved by the host. */
@@ -313,6 +316,7 @@ export type LaunchContext = LaunchControl & { state: RunStateFile }
 export interface NextLaunch {
   readonly ready: readonly StepLaunch[]
   readonly run: RunState
+  readonly limit?: LimitReason
   readonly held?: SkippedStep & { readonly summary: string }
 }
 

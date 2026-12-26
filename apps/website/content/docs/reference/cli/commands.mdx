@@ -880,7 +880,8 @@ selection accepts it. With no mapping, the command lists available workflows. A 
   [configuration](/docs/reference/configuration#named-yaml-workflow-configurations), records one
   record per step execution and one per ending in
   `<working_path>/telemetry/<run-id>--<instance-id>.jsonl` (under a subdirectory when the workflow
-  sets `telemetryDirectory`). `--no-telemetry` overrides the configuration. Resume keeps the same ledger and
+  sets `telemetryDirectory`). `--no-telemetry` overrides the configuration unless `--token-budget`
+  enables collection. Resume keeps the same ledger and
   restart opens a new one. Earlier ledgers remain available after execution cleanup. Every token
   count carries its origin, which is `measured` from engine usage, `estimated` from exchanged
   text, or `unknown`. Recording defaults to off and write failures leave the workflow running.
@@ -889,6 +890,7 @@ selection accepts it. With no mapping, the command lists available workflows. A 
 | Outcome                         | What the command does                                                             |
 | ------------------------------- | --------------------------------------------------------------------------------- |
 | The run completes               | Exits `0`. |
+| A run limit stops new work      | Parks unfinished cards with `window end` or `limit reached: budget`. |
 | A failure stops the run         | Exits `1` and prints the reason. |
 | `blocked` or `needs-decision` stops the run | Parks with exit `0` and prints the reason and resume command. |
 | A loop exhausts its rounds      | The loop's policy continues, parks or fails the run. Use `--more-rounds` to extend a parked loop. A waiting card releases its slot. The active batch checks checkpoint metadata every 30 seconds by default and requeues the card when its checkpoint allows it. Set `PAIR_CHECKPOINT_POLL_SECONDS` to change the interval. |
@@ -903,8 +905,9 @@ selection accepts it. With no mapping, the command lists available workflows. A 
 
 With a workflow name the command takes `--card`, `--engine`, `--config`, `--config-override`,
 `--param`, `--params-file`, `--mock-outputs`, `--reconfigure`, `--more-rounds`, `--run-id`, `--restart`, `--dry-run`, `--approve`, `--reject`,
-`--cwd`, `--autonomous`, `--approve-project-trust`, `--telemetry` / `--no-telemetry`, the timeouts
-and the output flags. Use `--config` for a workflow configuration and `--root`, `--filter` or
+`--cwd`, `--autonomous`, `--approve-project-trust`, `--telemetry` / `--no-telemetry`, the run limits
+`--stop-at`, `--max-duration`, `--token-budget` and `--stop-grace`, the timeouts and the output flags.
+Use `--config` for a workflow configuration and `--root`, `--filter` or
 `--parallel` for workflow batch selection as described above.
 
 - YAML workflow agent steps use unattended engine permissions with or without `--autonomous`. Workflow approvals and project-trust checks are independent.
@@ -935,6 +938,25 @@ and the output flags. Use `--config` for a workflow configuration and `--root`, 
 
 The configuration flags, `--restart`, `--more-rounds`, `--approve` and `--reject` need a workflow
 name; without one the command exits with an error.
+
+### Run limits
+
+| Option | Accepted value | Effect |
+| --- | --- | --- |
+| `--stop-at <timestamp>` | ISO date and time with `Z` or an offset, e.g. `2030-05-01T09:00:00+02:00` | Stop at this instant. A past time prints `window end` and launches nothing. |
+| `--max-duration <duration>` | Positive duration, e.g. `45m` | Count from command start, including selection. |
+| `--token-budget <tokens>` | Positive safe integer, e.g. `50000` | Count fresh input, cached input and output. Enables telemetry even with `--no-telemetry`. |
+| `--stop-grace <duration>` | Nonnegative duration, e.g. `30s` | Interrupt steps still running this long after a limit. Use `0s` for immediate interruption. |
+
+Use a whole number followed by `s`, `m` or `h`, up to 2,147,483 seconds. Pair rejects invalid values before launch and prints the selected options at startup.
+
+The first limit reached stops new cards and steps across the entire invocation, including parallel and nested cards. By default, running steps finish. With a grace period, interrupted steps stay pending. Open cards park with `window end` for time or `limit reached: budget` for tokens. In-flight work can push actual usage past a limit.
+
+Read `Run usage` for elapsed time against the available window and tokens spent against the budget. For example, `1s/3s elapsed · 5/4 tokens` means that the last step took the run one token over budget. A batch also records `limits` alongside `cards` and `totals` in `summary.json`, with times in milliseconds.
+
+When the agent returns text without engine counts, Pair estimates input and output separately by dividing the prompt and final reply lengths by four and rounding each up. Estimates count toward the budget and are flagged. Tool calls and file reads can make actual usage higher. `Unknown tokens` lists missing components by card and step, including unreported cache usage.
+
+Repeat the workflow and card selection with the same explicit `--run-id`, if set. Each start gets fresh limits. A limit stop spends no retry. Omit `--restart` to resume from pending work.
 
 ### Loop exit conditions
 

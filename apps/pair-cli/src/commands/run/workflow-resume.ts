@@ -1,17 +1,11 @@
 import { join } from 'path'
-import {
-  autoResume,
-  chargeAutoResume,
-  STATE_FILE,
-  unfinishedRun,
-  type ResumeVerdict,
-} from '@pair/workflows'
+import { autoResume, STATE_FILE, unfinishedRun, type ResumeVerdict } from '@pair/workflows'
 import type { SelectionRun, WorkflowCard } from './workflow-selection'
 
 const RESUME_ORDER = ['Review', 'In Progress', 'Ready', 'Draft']
 
 type Outcome = { id: string; outcome: 'skipped' | 'waiting' | 'parked'; reason: string }
-export type Resumed = { outcome?: Outcome; rank?: number; charge?: () => Promise<void> }
+export type Resumed = { outcome?: Outcome; rank?: number }
 
 const HELD: Record<Exclude<ResumeVerdict, 'resume'>, Omit<Outcome, 'id'>> = {
   'cool-off': { outcome: 'waiting', reason: 'engine credits cool-off' },
@@ -30,14 +24,10 @@ export function resumedRun(
   const { id } = card
   if (request.noResume)
     return { outcome: { id, outcome: 'skipped', reason: 'unfinished run — --no-resume' } }
-  const { workflow, state } = unfinished
   const verdict = verdictOf(request, run, unfinished)
   if (verdict !== 'resume') return { outcome: { id, ...HELD[verdict] } }
   const rank = RESUME_ORDER.indexOf(card.status ?? '')
-  return {
-    rank: rank < 0 ? RESUME_ORDER.length : rank,
-    charge: () => chargeAutoResume(run, workflow, state),
-  }
+  return { rank: rank < 0 ? RESUME_ORDER.length : rank }
 }
 
 function verdictOf(
@@ -51,13 +41,11 @@ function verdictOf(
   return autoResume(workflow, state, { stoppedAt, now: Date.now() })
 }
 
-/** Resumed runs first (Review, In Progress, Ready, Draft), then new cards; charges the retry budget unless dry. */
-export async function resumeFirst<T extends { selected: readonly WorkflowCard[] }>(
+/** Resumed runs first (Review, In Progress, Ready, Draft), then new cards. */
+export function resumeFirst<T extends { selected: readonly WorkflowCard[] }>(
   candidates: T,
   resumed: ReadonlyMap<string, Resumed>,
-  dryRun: boolean,
-): Promise<T> {
-  if (!dryRun) await Promise.all([...resumed.values()].map(live => live.charge?.()))
+): T {
   const rank = (card: WorkflowCard) => resumed.get(card.id)?.rank ?? RESUME_ORDER.length + 1
   return { ...candidates, selected: [...candidates.selected].sort((a, b) => rank(a) - rank(b)) }
 }

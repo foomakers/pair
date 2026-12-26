@@ -6,6 +6,7 @@ import {
   type StepLaunch,
   type StepExecutionIdentity,
 } from '../engine'
+import { checkLaunch } from '../engine/limits'
 import { violations } from '../schema'
 import { type FaultAttempt } from '../diagnosis'
 import { kindOf, stepKind, type StepKind, type StepResult } from '../kinds'
@@ -120,6 +121,7 @@ export async function executeScript(
     })
   for (;;) {
     const { step } = exchange
+    checkLaunch(run.limit)
     exchange.sent = scriptStdin(step)
     const ran = await host.runScript(step, exchange.sent)
     exchange.final = ran.stderr

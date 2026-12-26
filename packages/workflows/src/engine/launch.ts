@@ -18,7 +18,8 @@ import {
   stagedExecutionOf,
   stepSettled,
 } from './settle'
-import { resultDir, writeState } from './store'
+import { requireState, resultDir, writeState } from './store'
+import type { LimitReason } from './limits'
 import {
   type ContextSource,
   type LaunchCheck,
@@ -88,6 +89,20 @@ export const withSupervisorPrompt = (candidate: StepLaunch, saved?: StepRecord):
       }
     : candidate
 
+async function launchStop(
+  run: RunDirectory,
+  launch: StepLaunch,
+  check?: LaunchCheck,
+): Promise<NextLaunch | undefined> {
+  const summary = await check?.(launch)
+  // Selection, conditions and assignment may have awaited external reads.
+  const limit = run.limit?.()
+  if (limit) return { ready: [], run: 'parked', limit }
+  const { id, kind } = launch
+  if (summary !== undefined) return { ready: [], run: 'running', held: { id, kind, summary } }
+  return undefined
+}
+
 export async function reserveLaunch(
   run: RunDirectory,
   { state, check }: LaunchContext,
@@ -100,8 +115,8 @@ export async function reserveLaunch(
   const fault = exhaustedFault(saved, launch.retries)
   if (fault !== undefined)
     return { ready: [{ ...launch, attempt: fault.attempt, exhaustedFault: fault }], run: 'running' }
-  const summary = await check?.(launch)
-  if (summary !== undefined) return { ready: [], run: 'running', held: { id, kind, summary } }
+  const stopped = await launchStop(run, launch, check)
+  if (stopped) return stopped
   const remainingRetries = saved?.remainingRetries ?? launch.retries
   await writeState(run, {
     ...state,
@@ -126,6 +141,30 @@ export async function reserveLaunch(
   })
   run.emit?.({ event: 'step-start', step: id })
   return { ready: [launch], run: 'running' }
+}
+
+/** Return only this launch's reservation. Other steps may have finished in parallel. */
+export async function parkLaunch(run: RunDirectory, step: StepLaunch, reason: LimitReason) {
+  const { id } = step
+  const state = requireState(run)
+  const saved = state.steps[id]
+  if (saved?.state !== 'running') return
+  const parent = id.split('/')[0]!
+  const loop = state.loops?.[parent]
+  const returns = state.returns?.[id]
+  await writeState(run, {
+    ...state,
+    ...(returns && { returns: { ...state.returns, [id]: returns - 1 } }),
+    ...(step.kind === 'fix' &&
+      loop?.validationReturn &&
+      loop.fixLaunches && {
+        loops: { ...state.loops, [parent]: { ...loop, fixLaunches: loop.fixLaunches - 1 } },
+      }),
+    steps: {
+      ...state.steps,
+      [id]: { ...saved, state: 'pending', interrupted: true, reason },
+    },
+  })
 }
 
 export async function exhaustedFixLaunch(

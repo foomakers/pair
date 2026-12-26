@@ -98,6 +98,8 @@ export interface StallWatch {
 }
 
 export interface SpawnIterationInput extends EngineArgsInput {
+  /** Aborted only after an invocation limit and its configured grace have elapsed. */
+  readonly limitSignal?: AbortSignal
   /** Capture process facts for workflow attempt history. */
   readonly diagnoseProcess?: boolean
   /** #919: the project's environment rule; absent ⇒ the engine inherits the driver's environment. */
@@ -151,13 +153,18 @@ function createIdleTimer(
   return { rearm, clear: () => clearTimeout(timer) }
 }
 
+type WatchdogOptions = Pick<
+  SpawnIterationInput,
+  'idleTimeoutSeconds' | 'timeoutSeconds' | 'watch' | 'limitSignal'
+>
+
 /**
  * The two bounds on one iteration (US-573 AC5): the idle timer, re-armed by every decoded event, and
  * the opt-in total cap. Whichever fires first stops the engine; the first reason is kept, naming the
  * last card/stage a run event reported.
  */
 export function createWatchdog(
-  input: Pick<SpawnIterationInput, 'idleTimeoutSeconds' | 'timeoutSeconds' | 'watch'>,
+  input: WatchdogOptions,
   kill: (signal: 'SIGTERM' | 'SIGKILL') => void,
 ) {
   let stopped: ProcessStop | undefined
@@ -171,6 +178,8 @@ export function createWatchdog(
     kill('SIGTERM')
   }
   const idleSeconds = input.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS
+  const interrupt = stop('timeout', 0, () => 'run limit reached')
+  input.limitSignal?.addEventListener('abort', interrupt, { once: true })
   const idleStop = (detail: string) => stop('idle', idleSeconds, () => detail.replace('@', where))
   const idle = createIdleTimer(idleSeconds, input.watch, {
     hard: idleStop(`timed out (idle)@: no engine event for ${idleSeconds}s`),
@@ -197,6 +206,7 @@ export function createWatchdog(
     stopped: () => stopped,
     grace,
     clear: () => {
+      input.limitSignal?.removeEventListener('abort', interrupt)
       idle.clear()
       clearTimeout(cap)
     },

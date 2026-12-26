@@ -7,6 +7,8 @@ export interface PoolInput<T, Outcome> {
   readonly resources?: (item: T) => readonly string[]
   /** Whether a NOT-yet-started item may still start (false once the driver was signalled). */
   readonly mayStart?: () => boolean
+  /** Bound a polling wait by the remainder of the run window. */
+  readonly remaining?: () => number
   /** Outcome of an item the pool never started (interrupted before its turn). */
   readonly notStarted: (item: T) => Outcome
   /** Outcome of a worker that threw — isolation: the pool never rejects on one card (AC4). */
@@ -65,13 +67,15 @@ async function waitForPool<T, Outcome>(
   const { polling, pendingPoll } = input
   const watchedPending = pendingPoll?.needed() ? pendingPoll : undefined
   const watchedResults = suspended.length > 0 ? polling : undefined
-  if (!watchedPending && !watchedResults) {
+  const watched = watchedPending ?? watchedResults
+  if (!watched) {
     await Promise.race(active.values())
     return
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   const tick = new Promise<boolean>(done => {
-    timer = setTimeout(() => done(true), (watchedPending ?? watchedResults)!.intervalMs)
+    const interval = watched.intervalMs
+    timer = setTimeout(() => done(true), Math.min(interval, input.remaining?.() ?? interval))
   })
   const elapsed = await Promise.race([
     tick,
@@ -162,6 +166,8 @@ export async function runPool<T, Outcome>(input: PoolInput<T, Outcome>): Promise
   for (;;) {
     if (!mayStart()) {
       for (const index of pending.splice(0)) results[index] = input.notStarted(input.items[index]!)
+      await Promise.all(active.values())
+      break
     }
     fillPool(input, { ...state, pending }, ready)
     const suspended = watchedResults(input, results)
