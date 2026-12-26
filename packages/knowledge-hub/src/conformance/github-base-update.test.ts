@@ -119,3 +119,58 @@ describe('GitHub base-update policy (#752 AC2)', () => {
     ).resolves.toEqual({ headChanged: true })
   })
 })
+
+// #953: reuse the executable GitHub host fixture to verify protection reads.
+const baseSha = 'c'.repeat(40)
+
+function hostFixture(mode: string) {
+  const root = mkdtempSync(join(tmpdir(), 'pair-approval-host-'))
+  dirs.push(root)
+  const bin = join(root, 'gh')
+  writeFileSync(
+    bin,
+    `#!/usr/bin/env node
+const fs = require('fs')
+const args = process.argv.slice(2).join(' ')
+const mode = ${JSON.stringify(mode)}
+if (args.includes('/pulls/42')) {
+  const count = ${JSON.stringify(join(root, 'pull-count'))}
+  const n = fs.existsSync(count) ? Number(fs.readFileSync(count, 'utf8')) : 0
+  fs.writeFileSync(count, String(n + 1))
+  console.log(JSON.stringify({number:42,head:{sha:n && mode === 'moved' ? '${'b'.repeat(40)}' : '${head}'},base:{ref:'main',sha:'${baseSha}'}}))
+} else if (args.includes('/rules/branches/main')) {
+  console.log(JSON.stringify(mode === 'rules' ? [{type:'pull_request'}] : []))
+} else if (args.includes('/branches/main/protection')) {
+  if (mode === 'classic') console.log('{}')
+  else { console.error(mode === 'unknown' ? 'gh: Not Found (HTTP 404)' : 'gh: Branch not protected (HTTP 404)'); process.exit(1) }
+} else if (args.includes('/branches/main')) {
+  console.log(JSON.stringify({commit:{sha:'${baseSha}'},protected:mode === 'branch'}))
+} else { console.error('unexpected '+args); process.exit(1) }
+`,
+    { mode: 0o700 },
+  )
+  return githubAdapter.instantiate({ ghBin: bin })
+}
+
+describe('GitHub review waiver host facts', () => {
+  it('confirms all independent host protection reads on the exact head and base', () => {
+    const host = hostFixture('clear')
+    expect(host.workflowReviewPolicy({ pr: 42, expectedHead: head, repo: 'fixture/repo' })).toEqual(
+      { pr: 42, head, base: 'main', baseSha, policy: 'unprotected' },
+    )
+  })
+
+  it.each(['rules', 'classic', 'branch', 'unknown'])('does not grant a waiver for %s', mode => {
+    const host = hostFixture(mode)
+    expect(
+      host.workflowReviewPolicy({ pr: 42, expectedHead: head, repo: 'fixture/repo' }).policy,
+    ).not.toBe('unprotected')
+  })
+
+  it('rejects a head changed during readback', () => {
+    const host = hostFixture('moved')
+    expect(() =>
+      host.workflowReviewPolicy({ pr: 42, expectedHead: head, repo: 'fixture/repo' }),
+    ).toThrow(/moved/)
+  })
+})

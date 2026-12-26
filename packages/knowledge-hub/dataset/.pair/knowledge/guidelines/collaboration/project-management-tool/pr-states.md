@@ -159,3 +159,11 @@ One row, and it is inert unless a project turns it on. When **all four** hold â€
 ## After merge
 
 A merged PR carries none of the three states. The merge stage removes every `pr-state:*` label after the host confirms the merge, reads back their absence and reports an unconfirmed cleanup as `merged, closure unfinished` (idempotent retry). A state writer re-invoked on a merged PR clears, never restores.
+
+### Explicit adopted review waiver (#953)
+
+The default strict red-tier synthesis is unchanged. A narrowly scoped repository waiver is eligible only when the **trusted code-host PR base commit** contains one unambiguous canonical `Review enforcement: disabled` declaration and one `tier.red.explicit-approval: false` override in the adopted files, and a positive host read confirms the target branch is unprotected (classic protection explicitly absent, branch metadata unprotected, applicable rules empty). A proposed edit to adoption cannot authorize its own merge or remove the dedicated review identity exclusion. Inactive Markdown comments and fenced examples are not declarations; conflicting or malformed active lines fail closed. Missing, malformed, conflicting, unsupported or unreadable policy retains the strict default, as does a stronger host rule. A configured bot-user on the trusted base without its verified exclusion login cannot satisfy human approval.
+
+Use the workflow helper's read-only `pr-state.mjs synthesize --pr <n> --sha <head> --verdict <verdict> --repo <owner/repo> --tier <tier> --gates <pass|fail|pending> --repo-root <checkout>`. It evaluates current PR/head/base, host CI and actual authorized approval signals through the canonical `pr-state.sh` evaluator. Re-run at the merge boundary. `pair-review` is a technical verdict; the derived state requires green gates and the independently resolved approval policy. The waiver is not a human approval, never authorizes a native self-approval or light auto-approval, and does not bypass a declared workflow approval step or host protection. Explicit human approval and solo token verification remain head-bound.
+
+The four-argument shell helper remains strict for existing integrations. The optional fifth/sixth inputs are the trusted base SHA and positively verified host policy; use the host-fact command rather than proposing an unverified policy string.

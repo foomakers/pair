@@ -483,3 +483,309 @@ require('node:module').syncBuiltinESMExports()
     expect(result.reason).toContain('spawnSync git ENOENT')
   })
 })
+
+// #953: real Git base adoption and exact-head review synthesis.
+const publisherPath = '../../dataset/.skills/capability/workflow/scripts/pr-state.mjs'
+const { conclude, synthesize } = await import(publisherPath)
+describe('adopted review policy with real Git custody', () => {
+  const head = 'a'.repeat(40)
+  function fixture({
+    explicit = 'false',
+    enforcement = 'disabled',
+    workingText,
+    matrixText,
+  }: {
+    explicit?: string
+    enforcement?: string
+    workingText?: string
+    matrixText?: string
+  } = {}) {
+    const root = mkdtempSync(join(tmpdir(), 'pair-approval-policy-'))
+    roots.push(root)
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
+    git('init', '-q')
+    git('config', 'user.name', 'Pair fixture')
+    git('config', 'user.email', 'pair-fixture@example.invalid')
+    mkdirSync(join(root, '.pair/adoption/tech'), { recursive: true })
+    writeFileSync(
+      join(root, '.pair/adoption/tech/way-of-working.md'),
+      workingText ?? '- **Review enforcement**: `' + enforcement + '` (fixture)\n',
+    )
+    writeFileSync(
+      join(root, '.pair/adoption/tech/risk-matrix.md'),
+      matrixText ?? '## Overrides\n- tier.red.explicit-approval: ' + explicit + '\n',
+    )
+    git('add', '.pair')
+    git('commit', '-qm', 'trusted policy')
+    const base = git('rev-parse', 'HEAD')
+    return { root, base }
+  }
+
+  function publish(options: {
+    base: string
+    root: string
+    gates?: string
+    hostPolicy?: string
+    moved?: boolean
+    gateSignal?: string
+    wrongPr?: boolean
+    hostDetailsError?: string
+    fallbackHead?: string
+    token?: { valid: boolean; edited?: boolean; app?: boolean }
+    reviewIdentity?: (input: object) => string | null
+    approvals?: { login: string; state: string; head: string; human: boolean }[]
+    tier?: string
+  }) {
+    const labels: string[] = []
+    const status: string[] = []
+    let reads = 0
+    const target = {
+      pr: options.wrongPr ? 43 : 42,
+      head,
+      base: 'main',
+      baseSha: options.base,
+      author: 'author',
+    }
+    const host = {
+      checkContext: 'pair-review',
+      stateLabels: ['pr-state:to-be-reviewed', 'pr-state:ready-to-merge', 'pr-state:not-approved'],
+      workflowPrDetails: () => {
+        if (options.hostDetailsError)
+          throw Object.assign(new Error(options.hostDetailsError), {
+            kind: options.hostDetailsError,
+          })
+        return { ...target, head: options.moved && ++reads > 1 ? 'b'.repeat(40) : head }
+      },
+      prHead: () => options.fallbackHead ?? head,
+      workflowCi: () => options.gates ?? 'green',
+      workflowReviewPolicy: () => ({ ...target, policy: options.hostPolicy ?? 'unprotected' }),
+      workflowReviews: () => options.approvals ?? [],
+      workflowReviewIdentity: options.reviewIdentity ?? (() => 'reviewer-bot'),
+      readPermission: () => 'write',
+      listComments: () =>
+        options.token
+          ? [
+              {
+                authorLogin: 'author',
+                authorIsUser: true,
+                performedViaApp: options.token.app ?? false,
+                createdAt: '2026-01-01T00:00:00Z',
+                updatedAt: options.token.edited ? '2026-01-02T00:00:00Z' : '2026-01-01T00:00:00Z',
+              },
+            ]
+          : [],
+      workflowApprovalToken: () => options.token?.valid === true,
+
+      readLabels: () => [`risk:${options.tier ?? 'red'}`],
+      readCheck: () => null,
+      concludeCheck: ({ state }: { state: string }) => {
+        status.push(state)
+        return { published: true }
+      },
+      setPrState: ({ label }: { label: string }) => {
+        labels.push(label)
+        return { confirmed: true }
+      },
+    }
+    const run = () =>
+      conclude({
+        pr: 42,
+        sha: head,
+        verdict: 'approved',
+        repo: 'fixture/repo',
+        repoRoot: options.root,
+        host,
+      })
+    const inspect = () =>
+      synthesize({
+        pr: 42,
+        sha: head,
+        verdict: 'approved',
+        repo: 'fixture/repo',
+        repoRoot: options.root,
+        host,
+        gateSignal: options.gateSignal,
+      })
+    return { run, inspect, labels, status }
+  }
+
+  describe('adopted review policy publication cases', () => {
+    it('publishes ready only after green gates and trusted explicit waiver', () => {
+      const t = publish(fixture())
+      t.run()
+      expect(t.status).toEqual(['success'])
+      expect(t.labels).toEqual(['pr-state:ready-to-merge'])
+    })
+
+    it.each([{ explicit: 'true' }, { explicit: 'malformed' }, { enforcement: 'enabled' }])(
+      'retains strict defaults with unwaived policy %j',
+      policy => {
+        const t = publish(fixture(policy))
+        t.run()
+        expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
+      },
+    )
+
+    it.each(['protected', 'unknown'])(
+      'does not waive stronger or unknown host policy (%s)',
+      hostPolicy => {
+        const t = publish({ ...fixture(), hostPolicy })
+        t.run()
+        expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
+      },
+    )
+
+    it('does not announce ready when CI is missing', () => {
+      const t = publish({ ...fixture(), gates: 'pending' })
+      t.run()
+      expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
+    })
+
+    it('never ignores a failing local review gate even with green host CI', () => {
+      const t = publish({ ...fixture(), gateSignal: 'fail' })
+      expect(t.inspect().label).toBe('pr-state:to-be-reviewed')
+    })
+
+    it.each([
+      { matrixText: '## Overrides\n- tier.red.explicit-approval: false true\n' },
+      {
+        matrixText:
+          '## Overrides\n- tier.red.explicit-approval: false\n* tier.red.explicit-approval: true\n',
+      },
+      {
+        matrixText:
+          '## Overrides\n- tier.red.explicit-approval: false\n+ tier.red.explicit-approval: true\n',
+      },
+      { workingText: '<!--\n- **Review enforcement**: `disabled`\n-->\n' },
+      { workingText: '```md\n- **Review enforcement**: `disabled`\n```\n' },
+      { workingText: '- **Review enforcement**: `disabled` enabled\n' },
+      { matrixText: '## Overrides\n- tier.red.explicit-approval: true — example: false\n' },
+      {
+        matrixText:
+          '## Overrides\n- tier.red.explicit-approval: false\n- *tier.red.explicit-approval*: true\n',
+      },
+      { workingText: '- **Review enforcement**: `enabled` — example: `disabled`\n' },
+    ])('fails closed against malformed, competing or inactive policy %j', policy => {
+      const t = publish(fixture(policy))
+      t.run()
+      expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
+    })
+
+    it('does not let a proposed removal of configured review identity count a machine approval', async () => {
+      const githubPath = '../../dataset/.skills/capability/workflow/scripts/host/github.mjs'
+      const githubAdapter = (await import(githubPath)).default
+      const f = fixture({
+        explicit: 'true',
+        workingText: '- **Review enforcement**: `enabled`\n- **Review identity**: `bot-user`\n',
+      })
+      const proposed = '- **Review enforcement**: `enabled`\n'
+      writeFileSync(join(f.root, '.pair/adoption/tech/way-of-working.md'), proposed)
+      const bin = join(f.root, 'gh')
+      writeFileSync(bin, '#!/bin/sh\nexit 0\n', { mode: 0o700 })
+      const adapter = githubAdapter.instantiate({ ghBin: bin, wayOfWorking: proposed })
+      const t = publish({
+        ...f,
+        reviewIdentity: input => adapter.workflowReviewIdentity(input),
+        approvals: [{ login: 'machine-user', state: 'APPROVED', head, human: true }],
+      })
+      t.run()
+      expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
+    })
+
+    it('anchors identity to the declared value, not rationale examples', () => {
+      const f = fixture({
+        workingText:
+          '- **Review enforcement**: `enabled`\n- **Review identity**: `app` — example: `bot-user`\n',
+      })
+      const asset = resolve('dataset/.pair/knowledge/assets/pr-state.sh')
+      const value = execFileSync(
+        'bash',
+        ['-c', 'source "$1"; trusted_review_identity "$2"', 'fixture', asset, f.base],
+        { cwd: f.root, encoding: 'utf8' },
+      ).trim()
+      expect(value).toBe('app')
+    })
+
+    it('publishes technical result but never ready for exact-head unsupported host', () => {
+      const t = publish({ ...fixture(), hostDetailsError: 'not-implemented' })
+      t.run()
+      expect(t.status).toEqual(['success'])
+      expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
+    })
+
+    it('rejects unsupported-host fallback on a different head', () => {
+      const t = publish({
+        ...fixture(),
+        hostDetailsError: 'not-implemented',
+        fallbackHead: 'b'.repeat(40),
+      })
+      expect(t.run).toThrow()
+      expect(t.status).toEqual([])
+      expect(t.labels).toEqual([])
+    })
+
+    it('does not treat arbitrary observation failure as unsupported host', () => {
+      const t = publish({ ...fixture(), hostDetailsError: 'failed' })
+      expect(t.run).toThrow()
+      expect(t.status).toEqual([])
+    })
+
+    it('does not publish against a different PR identity', () => {
+      const t = publish({ ...fixture(), wrongPr: true })
+      expect(t.run).toThrow()
+      expect(t.status).toEqual([])
+      expect(t.labels).toEqual([])
+    })
+
+    it('does not publish against a moved PR head', () => {
+      const t = publish({ ...fixture(), moved: true })
+      expect(t.run).toThrow()
+      expect(t.status).toEqual([])
+      expect(t.labels).toEqual([])
+    })
+
+    it.each(['author', 'reviewer-bot', 'other'])(
+      'requires exact-head non-author independent approval (%s)',
+      login => {
+        const t = publish({
+          ...fixture({ explicit: 'true' }),
+          approvals: [
+            {
+              login,
+              state: 'APPROVED',
+              head: login === 'other' ? 'b'.repeat(40) : head,
+              human: true,
+            },
+          ],
+        })
+        t.run()
+        expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
+      },
+    )
+
+    it.each([{ valid: false }, { valid: true, edited: true }, { valid: true, app: true }])(
+      'rejects unverifiable solo token %j',
+      token => {
+        const t = publish({ ...fixture({ explicit: 'true' }), token })
+        t.run()
+        expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
+      },
+    )
+
+    it('retains the distinct platform-verified human solo token path', () => {
+      const t = publish({ ...fixture({ explicit: 'true' }), token: { valid: true } })
+      t.run()
+      expect(t.labels).toEqual(['pr-state:ready-to-merge'])
+    })
+
+    it('accepts current-head authorized non-author approval', () => {
+      const t = publish({
+        ...fixture({ explicit: 'true' }),
+        approvals: [{ login: 'other', state: 'APPROVED', head, human: true }],
+      })
+      t.run()
+      expect(t.labels).toEqual(['pr-state:ready-to-merge'])
+    })
+  })
+})

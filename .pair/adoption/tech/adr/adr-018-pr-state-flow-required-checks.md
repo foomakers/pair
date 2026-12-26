@@ -495,3 +495,7 @@ authorization.
 - Docs site: `concepts/pr-state-flow` states the solo path, its opt-in and its limit.
 - **New repository setting for adopters**: the Actions variable `PAIR_SOLO_APPROVAL_TOKEN`, unset by
   default. Leaving it unset is the safe configuration and requires no action.
+
+### Amendment — explicit adopted waiver (#953)
+
+The existing `Argument > Adoption > KB default` requirement cascade is applied without conflating a Pair review with human approval. Only a trusted PR base commit carrying both explicit canonical no-enforcement/no-red-approval declarations, together with positively verified absence of host protection and applicable rules, can waive the default red human-approval input. Unknown/malformed/conflicting policy and stronger host rules remain strict. A proposed edit to policy cannot authorize its own merge. The workflow publisher and manual merge precondition use the same deterministic evaluator and current head/base facts; a technical success does not by itself advertise ready when gates or approval are missing. Existing human approval, solo-token custody, identity/light-row restrictions and explicit workflow approval steps are unchanged.

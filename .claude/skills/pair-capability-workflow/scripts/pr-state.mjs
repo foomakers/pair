@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // The deterministic half of the review's Phase 5, run by the FINAL reviewer of the delivery workflow
-// (US-479, T-9 fourth round t9d-24): conclude the required `pair-review` check on the exact head it
+// (US-479, T-9 fourth round t9d-24; #953): conclude the required `pair-review` check on the exact head it
 // verified and synthesize the ONE `pr-state:*` label. Nothing here is judgment — the verdict is the
 // reviewer's; this maps it onto the code host exactly as the KB's `pr-state.sh` does
 // (`review_check_conclusion`: approved ⇒ success, changes-requested ⇒ failure, anything else ⇒ pending
 // and NOTHING is published, so the merge stays blocked) and swaps the label view
-// (pr-states.md: exactly one of to-be-reviewed | ready-to-merge | not-approved). Merge stays outside.
+// (pr-states.md: exactly one of to-be-reviewed | ready-to-merge | not-approved). Host/base policy,
+// CI and distinct authorized approvals are read before deriving the label. Merge stays outside.
 //
 //   node <skill dir>/scripts/pr-state.mjs conclude --pr <n> --sha <40hex> --verdict approved|changes-requested [--repo owner/name] [--description <text>] [--target-url <url>] [--dir <run/story dir>]
 //     → { action: concluded | unchanged, check: { context, sha, state, published, error }, label: { applied, removed, confirmed, error }, advisory }
@@ -21,6 +22,9 @@
 //     repaired). A failed status READ writes nothing (reason read-failed, exit 1); an existing check RUN
 //     (app identity form) is the producer, so no commit status is added (reason check-run-producer-exists). Same exit codes and degradation as conclude.
 //
+//   node <skill dir>/scripts/pr-state.mjs synthesize --pr <n> --sha <head> --verdict <verdict> [--repo owner/name] [--gates pass|fail|pending] [--tier <tier>] [--repo-root <checkout>]
+//     Read-only: resolve the current state from host facts and trusted-base adoption, never write checks/labels.
+//
 //   node <skill dir>/scripts/pr-state.mjs find --pr <n> --sha <40hex> [--repo owner/name] [--dir <run/story dir>]
 //     Read-only: { check: <pair-review state on that sha or null>, label: <pr-state:* label or null> }.
 //
@@ -31,7 +35,7 @@ import { realpathSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bindHosts } from './host/index.mjs'
-import { CLASSIFICATION_FAMILIES } from './host/adapter-kit.mjs'
+import { CLASSIFICATION_FAMILIES, runCli } from './host/adapter-kit.mjs'
 
 const SHA_RE = /^[0-9a-f]{40}$/
 
@@ -81,9 +85,104 @@ export function classifyPr({ tier, cost, repoRoot, pr, repo, host }) {
 
 // pr-state.sh `review_check_conclusion`, verbatim in semantics.
 export const conclusionOf = verdict => (verdict === 'approved' ? 'success' : verdict === 'changes-requested' ? 'failure' : 'pending')
-// pr-states.md: the label is a VIEW of the state the verdict yields; the gate and the explicit approval
-// are the code host's required checks, not this script's to judge.
-export const stateLabelOf = verdict => (verdict === 'approved' ? 'pr-state:ready-to-merge' : verdict === 'changes-requested' ? 'pr-state:not-approved' : null)
+// Both publisher and manual review use the canonical shell synthesis. The
+// technical review conclusion is independent of merge eligibility.
+const policyAsset = fileURLToPath(new URL('../../../../.pair/knowledge/assets/pr-state.sh', import.meta.url))
+export function stateLabelOf(verdict, { gates = 'pending', tier = '', approval = '0', baseSha = '', hostPolicy = 'unknown', repoRoot = process.cwd() } = {}) {
+  if (conclusionOf(verdict) === 'pending') return null
+  const result = runCli({
+    bin: 'bash',
+    args: ['-c', 'cd -- "$1" && source "$2" && resolve_pr_state "$3" "$4" "$5" "$6" "$7" "$8"', 'pair-state', repoRoot, policyAsset, gates, verdict, tier, approval, baseSha, hostPolicy],
+    label: 'PR state synthesis',
+  }).trim()
+  if (!['to-be-reviewed', 'ready-to-merge', 'not-approved'].includes(result)) throw new Error('invalid PR state synthesis')
+  return 'pr-state:' + result
+}
+
+const sameTarget = (a, b) => a?.pr === b?.pr && a?.head === b?.head && a?.base === b?.base && a?.baseSha === b?.baseSha
+const tierRank = ['green', 'yellow', 'red']
+
+function effectiveTier(labels, proposed) {
+  const risks = labels.filter(label => label.startsWith('risk:')).map(label => label.slice(5))
+  if (risks.length !== 1 || !tierRank.includes(risks[0])) return ''
+  if (proposed === undefined) return risks[0]
+  if (!tierRank.includes(proposed)) return ''
+  return tierRank[Math.max(tierRank.indexOf(risks[0]), tierRank.indexOf(proposed))]
+}
+
+function explicitApproval(host, target, repo, repoRoot) {
+  try {
+    const bot = host.workflowReviewIdentity({ repo, trustedBaseSha: target.baseSha, repoRoot })
+    const latest = new Map()
+    // GitHub returns chronological review records. A later dismissal or
+    // change-request overrides an earlier approval by the same actor.
+    for (const row of host.workflowReviews({ pr: target.pr, repo })) {
+      if (row.head === target.head && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(row.state) && typeof row.login === 'string')
+        latest.set(row.login.toLowerCase(), row)
+    }
+    const login = name => typeof name === 'string' ? name.toLowerCase() : ''
+    const permitted = user => ['admin', 'maintain', 'write'].includes(host.readPermission({ user, repo }))
+    if ([...latest.values()].some(row => row.state === 'APPROVED' && row.human === true
+      && login(row.login) && login(row.login) !== login(target.author) && login(row.login) !== login(bot)
+      && permitted(row.login))) return '1'
+    // #398 remains a separately verified HUMAN token. Never synthesize one or
+    // count a technical review as approval. Only an original, unedited comment.
+    if (host.listComments?.({ pr: target.pr, repo }).some(comment =>
+      comment.authorIsUser === true && !comment.performedViaApp
+      && login(comment.authorLogin) === login(target.author)
+      && login(comment.authorLogin) !== login(bot)
+      && typeof comment.createdAt === 'string' && comment.createdAt === comment.updatedAt
+      && permitted(comment.authorLogin)
+      && host.workflowApprovalToken?.({ repo, head: target.head, author: target.author, comment }))) return '1'
+    return '0'
+  } catch { return '0' }
+}
+
+/** Read host facts on this exact head. Unsupported or unreadable policy
+ * is strict, not a waiver. Recheck head/base before the caller writes. */
+export function synthesize({ pr, sha, verdict, repo, tier, gateSignal, repoRoot = process.cwd(), host }) {
+  if (conclusionOf(verdict) === 'pending') throw new Error('review verdict is not a decision')
+  const read = () => {
+    try { return host.workflowPrDetails?.({ pr, repo }) }
+    catch (error) {
+      // Guarded adapters expose a typed unsupported method, not necessarily
+      // undefined. Never turn ordinary read/authorization failures into this
+      // safe fallback: only exact-head technical publication is available.
+      if (error?.kind === 'not-implemented') return undefined
+      throw error
+    }
+  }
+  const target = read()
+  if (!target) {
+    // Older/other hosts can publish a technical review on the exact head,
+    // but cannot claim merge readiness without the full trusted facts.
+    if (host.prHead?.({ pr, repo }) !== sha) throw new Error('PR head unreadable or moved')
+    return { label: stateLabelOf(verdict, { repoRoot }), assertCurrent: () => {
+      if (host.prHead({ pr, repo }) !== sha) throw new Error('PR head moved')
+    } }
+  }
+  if (target.pr !== pr || target.head !== sha || !SHA_RE.test(target.baseSha ?? '') || !target.base)
+    throw new Error('PR head or base unreadable or moved')
+
+  let gates = 'pending', hostPolicy = 'unknown', risk = ''
+  try {
+    gates = host.workflowCi({ sha, base: target.base, repo }) === 'green' && (gateSignal === undefined || gateSignal === 'pass') ? 'pass' : 'pending'
+  } catch {}
+  try {
+    risk = effectiveTier(host.readLabels({ pr, repo }), tier)
+  } catch {}
+  try {
+    const policy = host.workflowReviewPolicy({ pr, expectedHead: sha, repo })
+    if (sameTarget(target, policy) && policy.policy === 'unprotected') hostPolicy = policy.policy
+  } catch {}
+  const approval = explicitApproval(host, target, repo, repoRoot)
+  const assertCurrent = () => {
+    if (!sameTarget(target, read())) throw new Error('PR head or base moved')
+  }
+  assertCurrent()
+  const label = stateLabelOf(verdict, { gates, tier: risk, approval, baseSha: target.baseSha, hostPolicy, repoRoot })
+  return { label, assertCurrent }
+}
 
 const codeHost = dir => bindHosts({ dir }).code
 
@@ -102,7 +201,7 @@ export function applyStateLabel({ pr, repo, label, dir }) {
 
 export function conclude({ pr, sha, verdict, repo, description, targetUrl, dir, tier, cost, repoRoot = process.cwd(), host = codeHost(dir) }) {
   const state = conclusionOf(verdict)
-  const label = stateLabelOf(verdict)
+  const { label, assertCurrent } = synthesize({ pr, sha, verdict, repo, tier, repoRoot, host })
   if (state === 'pending' || !label) throw new Error(`verdict ${JSON.stringify(verdict)} is not a decision — nothing is published, the pending check keeps the merge blocked`)
   const STATE_LABELS = host.stateLabels
   // idempotent: the head already carries this conclusion and the PR this exact label
@@ -114,7 +213,9 @@ export function conclude({ pr, sha, verdict, repo, description, targetUrl, dir, 
   if (already) {
     out = { action: 'unchanged', check: { context: host.checkContext, sha, state, published: true, error: null }, label: { applied: label, removed: [], confirmed: true, error: null }, advisory: false }
   } else {
+    assertCurrent()
     const check = host.concludeCheck({ pr, sha, repo, state, description, targetUrl })
+    assertCurrent()
     const labelOut = host.setPrState({ pr, repo, label })
     out = { action: 'concluded', check, label: labelOut, advisory: !check.published }
   }
@@ -178,7 +279,7 @@ if (isMain()) {
   try {
     const { cmd, opts } = parseCli(process.argv.slice(2))
     // t9d-19 (DT-32): the flag set is closed per command — an unknown flag is refused, never ignored.
-    const FLAGS = { conclude: ['pr', 'sha', 'verdict', 'repo', 'description', 'target-url', 'dir', 'tier', 'cost', 'repo-root'], find: ['pr', 'sha', 'repo', 'dir'], register: ['pr', 'sha', 'repo', 'dir', 'description'] }
+    const FLAGS = { synthesize: ['pr', 'sha', 'verdict', 'repo', 'dir', 'tier', 'gates', 'repo-root'], conclude: ['pr', 'sha', 'verdict', 'repo', 'description', 'target-url', 'dir', 'tier', 'cost', 'repo-root'], find: ['pr', 'sha', 'repo', 'dir'], register: ['pr', 'sha', 'repo', 'dir', 'description'] }
     if (FLAGS[cmd]) {
       const unknown = Object.keys(opts).filter(k => !FLAGS[cmd].includes(k))
       if (unknown.length) throw new Error(`unknown flag(s) for ${cmd}: ${unknown.map(k => `--${k}`).join(', ')}`)
@@ -187,7 +288,13 @@ if (isMain()) {
     if (!/^\d+$/.test(String(opts.pr))) throw new Error(`--pr must be a number, got ${JSON.stringify(opts.pr)}`)
     if (!SHA_RE.test(String(opts.sha))) throw new Error(`--sha must be a lower-case 40-hex commit, got ${JSON.stringify(opts.sha)}`)
     if (opts.repo !== undefined && !/^[^/\s]+\/[^/\s]+$/.test(opts.repo)) throw new Error(`--repo must be owner/name, got ${JSON.stringify(opts.repo)}`)
-    if (cmd === 'register') {
+    if (cmd === 'synthesize') {
+      if (!opts.verdict || !['approved', 'changes-requested'].includes(opts.verdict)) throw new Error('--verdict approved|changes-requested is required')
+      if (opts.gates !== undefined && !['pass', 'fail', 'pending'].includes(opts.gates)) throw new Error('--gates pass|fail|pending expected')
+      const { label } = synthesize({ pr: Number(opts.pr), sha: opts.sha, verdict: opts.verdict, repo: opts.repo, tier: opts.tier, gateSignal: opts.gates, repoRoot: opts['repo-root'], host: codeHost(opts.dir) })
+      process.stdout.write(JSON.stringify({ state: label.slice('pr-state:'.length), label }) + '\n')
+      process.exit(0)
+    } else if (cmd === 'register') {
       const out = register({ pr: opts.pr, sha: opts.sha, repo: opts.repo, description: opts.description, dir: opts.dir })
       process.stdout.write(JSON.stringify(out) + '\n')
       process.exit(out.check.published || out.label.confirmed ? 0 : 1)
@@ -195,7 +302,7 @@ if (isMain()) {
       if (!opts.verdict) throw new Error('--verdict approved|changes-requested is required')
       if (opts.tier !== undefined && !CLASSIFICATION_FAMILIES.risk.includes(opts.tier)) throw new Error(`--tier must be one of ${CLASSIFICATION_FAMILIES.risk.join(' | ')}, got ${JSON.stringify(opts.tier)}`)
       if (opts.cost !== undefined && !CLASSIFICATION_FAMILIES.cost.includes(opts.cost)) throw new Error(`--cost must be one of ${CLASSIFICATION_FAMILIES.cost.join(' | ')}, got ${JSON.stringify(opts.cost)}`)
-      const out = conclude({ pr: opts.pr, sha: opts.sha, verdict: opts.verdict, repo: opts.repo, description: opts.description, targetUrl: opts['target-url'], dir: opts.dir, tier: opts.tier, cost: opts.cost, repoRoot: opts['repo-root'] })
+      const out = conclude({ pr: Number(opts.pr), sha: opts.sha, verdict: opts.verdict, repo: opts.repo, description: opts.description, targetUrl: opts['target-url'], dir: opts.dir, tier: opts.tier, cost: opts.cost, repoRoot: opts['repo-root'] })
       process.stdout.write(JSON.stringify(out) + '\n')
       // A required classification write that failed (declared active in the Tag Projection, attempted,
       // `confirmed: false`) fails `conclude` even though the check/label already landed — the tag is a
@@ -214,7 +321,7 @@ if (isMain()) {
       } catch {}
       process.stdout.write(JSON.stringify({ check, label }) + '\n')
       process.exit(0)
-    } else throw new Error(`unknown command: ${cmd} (expected register | conclude | find)`)
+    } else throw new Error(`unknown command: ${cmd} (expected register | conclude | find | synthesize)`)
   } catch (e) {
     process.stdout.write(JSON.stringify({ error: e.message }) + '\n')
     process.exit(2)
