@@ -530,6 +530,8 @@ describe('adopted review policy with real Git custody', () => {
     moved?: boolean
     gateSignal?: string
     wrongPr?: boolean
+    hostDetailsError?: string
+    fallbackHead?: string
     token?: { valid: boolean; edited?: boolean; app?: boolean }
     reviewIdentity?: (input: object) => string | null
     approvals?: { login: string; state: string; head: string; human: boolean }[]
@@ -548,10 +550,14 @@ describe('adopted review policy with real Git custody', () => {
     const host = {
       checkContext: 'pair-review',
       stateLabels: ['pr-state:to-be-reviewed', 'pr-state:ready-to-merge', 'pr-state:not-approved'],
-      workflowPrDetails: () => ({
-        ...target,
-        head: options.moved && ++reads > 1 ? 'b'.repeat(40) : head,
-      }),
+      workflowPrDetails: () => {
+        if (options.hostDetailsError)
+          throw Object.assign(new Error(options.hostDetailsError), {
+            kind: options.hostDetailsError,
+          })
+        return { ...target, head: options.moved && ++reads > 1 ? 'b'.repeat(40) : head }
+      },
+      prHead: () => options.fallbackHead ?? head,
       workflowCi: () => options.gates ?? 'green',
       workflowReviewPolicy: () => ({ ...target, policy: options.hostPolicy ?? 'unprotected' }),
       workflowReviews: () => options.approvals ?? [],
@@ -654,6 +660,12 @@ describe('adopted review policy with real Git custody', () => {
       { workingText: '<!--\n- **Review enforcement**: `disabled`\n-->\n' },
       { workingText: '```md\n- **Review enforcement**: `disabled`\n```\n' },
       { workingText: '- **Review enforcement**: `disabled` enabled\n' },
+      { matrixText: '## Overrides\n- tier.red.explicit-approval: true — example: false\n' },
+      {
+        matrixText:
+          '## Overrides\n- tier.red.explicit-approval: false\n- *tier.red.explicit-approval*: true\n',
+      },
+      { workingText: '- **Review enforcement**: `enabled` — example: `disabled`\n' },
     ])('fails closed against malformed, competing or inactive policy %j', policy => {
       const t = publish(fixture(policy))
       t.run()
@@ -679,6 +691,44 @@ describe('adopted review policy with real Git custody', () => {
       })
       t.run()
       expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
+    })
+
+    it('anchors identity to the declared value, not rationale examples', () => {
+      const f = fixture({
+        workingText:
+          '- **Review enforcement**: `enabled`\n- **Review identity**: `app` — example: `bot-user`\n',
+      })
+      const asset = resolve('dataset/.pair/knowledge/assets/pr-state.sh')
+      const value = execFileSync(
+        'bash',
+        ['-c', 'source "$1"; trusted_review_identity "$2"', 'fixture', asset, f.base],
+        { cwd: f.root, encoding: 'utf8' },
+      ).trim()
+      expect(value).toBe('app')
+    })
+
+    it('publishes technical result but never ready for exact-head unsupported host', () => {
+      const t = publish({ ...fixture(), hostDetailsError: 'not-implemented' })
+      t.run()
+      expect(t.status).toEqual(['success'])
+      expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
+    })
+
+    it('rejects unsupported-host fallback on a different head', () => {
+      const t = publish({
+        ...fixture(),
+        hostDetailsError: 'not-implemented',
+        fallbackHead: 'b'.repeat(40),
+      })
+      expect(t.run).toThrow()
+      expect(t.status).toEqual([])
+      expect(t.labels).toEqual([])
+    })
+
+    it('does not treat arbitrary observation failure as unsupported host', () => {
+      const t = publish({ ...fixture(), hostDetailsError: 'failed' })
+      expect(t.run).toThrow()
+      expect(t.status).toEqual([])
     })
 
     it('does not publish against a different PR identity', () => {
