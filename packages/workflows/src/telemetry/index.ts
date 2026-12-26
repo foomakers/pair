@@ -107,7 +107,7 @@ export interface StepTelemetry extends LedgerIdentity {
 
 /** A sum of entries: an estimate when any summed entry is one. */
 export interface TokenSum extends TokenEntry {
-  /** The executions (`step#attempt`) whose entry is unknown: left out of the value, never counted as zero. */
+  /** Unknown executions (`step#attempt`) or components, omitted from the sum. */
   readonly unknown?: readonly string[]
 }
 
@@ -523,13 +523,9 @@ export async function recordMissingFaultSteps(
   )
 }
 
-function sumOf(name: TokenName, steps: readonly (StepTelemetry | SupervisorTelemetry)[]): TokenSum {
-  const known = steps
-    .map(step => step.tokens?.[name] ?? UNKNOWN)
-    .filter(entry => entry.value !== null)
-  const unknown = steps
-    .filter(step => (step.tokens?.[name] ?? UNKNOWN).value === null)
-    .map(step => (step.type === 'step' ? `${step.step}#${String(step.attempt)}` : 'supervisor'))
+function sumEntries(entries: [string, TokenEntry][]): TokenSum {
+  const known = entries.map(([, entry]) => entry).filter(entry => entry.value !== null)
+  const unknown = entries.filter(([, entry]) => entry.value === null).map(([name]) => name)
   const listed = unknown.length > 0 ? { unknown } : {}
   if (known.length === 0) return { ...UNKNOWN, ...listed }
   return {
@@ -537,6 +533,20 @@ function sumOf(name: TokenName, steps: readonly (StepTelemetry | SupervisorTelem
     source: known.every(entry => entry.source === 'measured') ? 'measured' : 'estimated',
     ...listed,
   }
+}
+
+/** All known tokens charged for one execution, with the source and missing components. */
+export function tokenTotal(tokens: Tokens): TokenSum {
+  return sumEntries(Object.entries(tokens))
+}
+
+function sumOf(name: TokenName, steps: readonly (StepTelemetry | SupervisorTelemetry)[]): TokenSum {
+  return sumEntries(
+    steps.map(step => [
+      step.type === 'step' ? `${step.step}#${String(step.attempt)}` : 'supervisor',
+      step.tokens?.[name] ?? UNKNOWN,
+    ]),
+  )
 }
 
 /** Writes a completed run's outcome and the totals of its step executions. */

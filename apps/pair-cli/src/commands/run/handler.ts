@@ -111,6 +111,7 @@ async function runCommand(
   fs: FileSystemService,
   callerDeps: RunHandlerDependencies,
 ): Promise<number> {
+  if (rawConfig.limits) console.log(`  Run limits: ${rawConfig.limits.flags}`)
   if (rawConfig.workflowBatch !== undefined)
     return await handleWorkflowBatch(rawConfig, rawConfig.workflowBatch, { fs, deps: callerDeps })
   if (rawConfig.workflow !== undefined)

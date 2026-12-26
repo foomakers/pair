@@ -47,6 +47,28 @@ vi.mock('./main-checkout', async importOriginal => ({
 
 installHostHarness()
 
+it('#921 AC1 prints every configured limit before the first step', async () => {
+  let atLaunch = ''
+  const options = {
+    stopAt: '2099-01-01T07:00:00Z',
+    maxDuration: '2h',
+    tokenBudget: '123456',
+    stopGrace: '30s',
+  }
+  await run(
+    ['quick'],
+    {
+      ...OK,
+      'pair-process-implement': () => {
+        atLaunch = lines.join('\n')
+        return IMPLEMENTED
+      },
+    },
+    options,
+  )
+  for (const value of Object.values(options)) expect(atLaunch).toContain(value)
+})
+
 it('reports a missing escalation comment to the console while the run stays parked (#728 AC-8)', async () => {
   write(
     '.pair/adoption/tech/workflows/quick.yaml',

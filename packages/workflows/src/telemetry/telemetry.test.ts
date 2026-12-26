@@ -6,6 +6,7 @@ import {
   recordStep,
   reopenRun,
   TELEMETRY_FILE,
+  tokenTotal,
   type StepExecution,
   type Tokens,
 } from '.'
@@ -54,6 +55,29 @@ const REVIEW: StepExecution = {
   tokens: measured({ read: 20, cached: 200, written: 2 }),
 }
 const IDENTITY = { run: 'quick-627', workflow: 'quick', card: '627' }
+
+describe('#921 AC7 token budget', () => {
+  it('counts measured read, cached and written tokens', () => {
+    expect(tokenTotal(IMPLEMENT.tokens)).toMatchObject({ value: 1110, source: 'measured' })
+  })
+
+  it('counts text estimates and names the missing component', () => {
+    expect(tokenTotal(estimated('12345', 'abc'))).toMatchObject({
+      value: 3,
+      source: 'estimated',
+      unknown: ['cached'],
+    })
+  })
+
+  it('keeps fully unknown usage distinct from zero', () => {
+    const unknown = { value: null, source: 'unknown' } as const
+    expect(tokenTotal({ read: unknown, cached: unknown, written: unknown })).toMatchObject({
+      value: null,
+      source: 'unknown',
+      unknown: ['read', 'cached', 'written'],
+    })
+  })
+})
 
 it('#797 AC2–AC3: resumes a legacy run with a single suffixed telemetry ledger', async () => {
   const legacy = await open()

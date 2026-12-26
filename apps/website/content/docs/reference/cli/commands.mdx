@@ -903,8 +903,9 @@ selection accepts it. With no mapping, the command lists available workflows. A 
 
 With a workflow name the command takes `--card`, `--engine`, `--config`, `--config-override`,
 `--param`, `--params-file`, `--mock-outputs`, `--reconfigure`, `--more-rounds`, `--run-id`, `--restart`, `--dry-run`, `--approve`, `--reject`,
-`--cwd`, `--autonomous`, `--approve-project-trust`, `--telemetry` / `--no-telemetry`, the timeouts
-and the output flags. Use `--config` for a workflow configuration and `--root`, `--filter` or
+`--cwd`, `--autonomous`, `--approve-project-trust`, `--telemetry` / `--no-telemetry`, the run limits
+`--stop-at`, `--max-duration`, `--token-budget` and `--stop-grace`, the timeouts and the output flags.
+Use `--config` for a workflow configuration and `--root`, `--filter` or
 `--parallel` for workflow batch selection as described above.
 
 - YAML workflow agent steps use unattended engine permissions with or without `--autonomous`. Workflow approvals and project-trust checks are independent.
