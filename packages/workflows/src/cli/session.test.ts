@@ -81,14 +81,15 @@ function openFreshSession(seconds: number, workflows: WorkflowsConfig, config?: 
 }
 
 const tiered = { default: { configuration: 'mine', tiers: { 'risk:red': 'mine' } } }
+const mapped = { delivery: { configuration: 'mine' } }
 const byEngine = { default: { configuration: { claude: 'mine' } } }
 
 it.each([
-  ['F2 explicit flag over tiers', tiered, 'mine', 1, 1000],
-  ['F3 workflow mapping', { delivery: { configuration: 'mine' } }, undefined, 1, 1000],
-  ['F3 default engine map', byEngine, undefined, 300, 300_000],
-  ['F3 label bootstrap', tiered, undefined, 1, 30_000],
-] as const)('#923 %s sets the first read timeout', async (_, workflows, flag, seconds, timeout) => {
+  { source: 'F2 flag over tiers', workflows: tiered, flag: 'mine', seconds: 1, timeout: 1000 },
+  { source: 'F3 workflow mapping', workflows: mapped, seconds: 1, timeout: 1000 },
+  { source: 'F3 default engine map', workflows: byEngine, seconds: 300, timeout: 300_000 },
+  { source: 'F3 label bootstrap', workflows: tiered, seconds: 1, timeout: 30_000 },
+])('#923 $source sets the first read timeout', async ({ workflows, flag, seconds, timeout }) => {
   await openFreshSession(seconds, workflows, flag)
   expect(runHostProcess).toHaveBeenCalledExactlyOnceWith(
     process.execPath,
@@ -99,8 +100,6 @@ it.each([
 })
 
 it('#923 F3 rejects an invalid mapped timeout before the first card read', async () => {
-  await expect(openFreshSession(301, { delivery: { configuration: 'mine' } })).rejects.toThrow(
-    'host-command-timeout-seconds',
-  )
+  await expect(openFreshSession(301, mapped)).rejects.toThrow('host-command-timeout-seconds')
   expect(runHostProcess).not.toHaveBeenCalled()
 })

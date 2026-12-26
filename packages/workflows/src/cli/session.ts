@@ -6,7 +6,12 @@ import {
 } from './alignment'
 import { createHash } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
-import { configurationText, type Configuration } from '../configuration'
+import {
+  configurationText,
+  hasConfigurationTiers,
+  type Configuration,
+  type WorkflowsConfig,
+} from '../configuration'
 import { buildMessage, checkAgentResult, UnsafeMessageError } from '../dispatch'
 import {
   FROZEN_WORKFLOW,
@@ -73,6 +78,7 @@ import {
   readAdoption,
   sessionDefaultSkill,
   sessionInteractiveOf,
+  sessionProjectSettings,
   workflowConfiguration,
   workflowDefinition,
   workflowName,
@@ -225,16 +231,18 @@ async function freshSessionCard(
   { card, engine, config }: StartInput,
   workflow: string,
 ) {
-  // --config takes precedence over labels, so its timeout applies to the first read.
+  const settings = sessionProjectSettings(project)
+  const workflows = settings['workflows'] as WorkflowsConfig | undefined
+  const needsLabels = config === undefined && hasConfigurationTiers(workflows, workflow)
   const select = (labels: readonly string[]) =>
-    workflowConfiguration(project, { workflow, engine, flag: config, labels })
-  const explicit = config === undefined ? undefined : select([])
+    workflowConfiguration(project, { workflow, engine, flag: config, labels }, settings)
+  const initial = needsLabels ? undefined : select([])
   const view = await readWorkflowCard(
-    sessionHostOperation(project.main, () => scripts, explicit?.configuration),
+    sessionHostOperation(project.main, () => scripts, initial?.configuration),
     card,
   )
   if (view.closed) throw new Error(`card-closed: ${card}`)
-  return { view, selected: explicit ?? select(view.labels) }
+  return { view, selected: needsLabels ? select(view.labels) : initial }
 }
 
 async function startFresh(
