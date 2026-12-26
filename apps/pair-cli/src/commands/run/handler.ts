@@ -7,7 +7,7 @@ import type { FileSystemService } from '@pair/content-ops'
 import { type RunCommandConfig } from './parser'
 import { handleMappedWorkflow, handleWorkflowBatch } from './workflow-batch'
 import { handleWorkflowRun } from './workflow-host'
-import { runLimits, type RunHandlerDependencies } from './run-context'
+import { runLimits, type RunHandlerDependencies, type RunUsage } from './run-context'
 
 /** `pair-cli run <workflow>` — runs a YAML workflow; the delivery cycle path was removed (#710). */
 
@@ -125,6 +125,18 @@ async function runCommand(
       'Select a YAML workflow with pair run <workflow> --card <id>, or configure defaultWorkflow.',
     )
   } finally {
-    limits?.clear()
+    if (limits) printUsage(limits.finish())
   }
+}
+
+function printUsage({ elapsedMs, windowMs, tokenBudget, tokens }: RunUsage) {
+  const parts = []
+  if (windowMs !== undefined) parts.push(`${elapsedMs / 1000}s/${windowMs / 1000}s elapsed`)
+  if (tokenBudget !== undefined) {
+    const estimate = tokens.source === 'estimated' ? ' (estimated)' : ''
+    parts.push(`${tokens.value ?? 'unknown'}/${tokenBudget} tokens${estimate}`)
+  }
+  if (parts.length) console.log(`  Run usage: ${parts.join(' · ')}`)
+  if (tokenBudget !== undefined && tokens.unknown)
+    console.log(`  Unknown tokens: ${tokens.unknown.join(', ')}`)
 }

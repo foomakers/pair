@@ -5,6 +5,7 @@ import {
   RunLimitStop,
   tokenTotal,
   type LimitReason,
+  type TokenSum,
   type Tokens,
 } from '@pair/workflows'
 import { loadConfigWithOverrides, readEngineDeclaration, readRunDeclaration } from '#config'
@@ -27,8 +28,15 @@ export interface RunLimitController {
   readonly signal: AbortSignal
   check(): LimitReason | undefined
   remaining(): number
-  clear(): void
-  meter(): (tokens: Tokens) => void
+  finish(): RunUsage
+  meter(label: string): (tokens: Tokens) => void
+}
+
+export interface RunUsage {
+  elapsedMs: number
+  windowMs: number | undefined
+  tokenBudget: number | undefined
+  tokens: TokenSum
 }
 
 /** One start, one clock and one token counter, including nested and concurrent cards. */
@@ -42,12 +50,13 @@ export function runLimits(
   const bounds = { deadlineMs, ...(tokenBudget !== undefined && { tokenBudget }) }
   const interrupt = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
-  let spent = 0
+  const tokens = runTokens(check)
+  let summary: RunUsage | undefined
   let reason: LimitReason | undefined
-  const check = () => {
+  function check() {
     if (reason) return reason
     const at = now()
-    reason = limitReached(at, spent, bounds)
+    reason = limitReached(at, tokens.spent(), bounds)
     if (reason && stopGraceMs !== undefined) {
       clearTimeout(timer)
       const delay = (reason === 'window-end' ? deadlineMs : at) + stopGraceMs - at
@@ -66,13 +75,49 @@ export function runLimits(
     check,
     remaining,
     signal: interrupt.signal,
-    clear: () => clearTimeout(timer),
+    meter: tokens.meter,
+    finish() {
+      clearTimeout(timer)
+      if (summary) return summary
+      summary = {
+        elapsedMs: Math.max(0, now() - started),
+        windowMs: Number.isFinite(deadlineMs) ? Math.max(0, deadlineMs - started) : undefined,
+        tokenBudget,
+        tokens: tokens.total(),
+      }
+      return summary
+    },
+  }
+}
+
+function runTokens(check: () => void) {
+  let spent = 0
+  let known = false
+  let estimated = false
+  const missing = new Map<symbol, string>()
+  return {
+    spent: () => spent,
+    total(): TokenSum {
+      const unmeasured = !known && missing.size > 0
+      return {
+        value: unmeasured ? null : spent,
+        source: unmeasured ? 'unknown' : estimated ? 'estimated' : 'measured',
+        ...(missing.size && { unknown: [...missing.values()] }),
+      }
+    },
     // Engine events report cumulative usage within one launch. Charge only the change.
-    meter() {
+    meter(label: string) {
+      // An interrupted agent may never report usage or a final message.
+      const launch = Symbol(label)
+      missing.set(launch, `${label} (read, cached, written)`)
       let prior = 0
       return (tokens: Tokens) => {
         const total = tokenTotal(tokens)
+        if (total.unknown) missing.set(launch, `${label} (${total.unknown.join(', ')})`)
+        else missing.delete(launch)
         if (total.value === null) return
+        known = true
+        estimated ||= total.source === 'estimated'
         spent += total.value - prior
         prior = total.value
         check()

@@ -318,6 +318,7 @@ function flagsOf(request: RunScopeOptions, assignee?: string): Filter {
 
 interface Plan {
   readonly selected: readonly WorkflowCard[]
+  readonly resumed: ReadonlyMap<string, Resumed>
   readonly excluded: readonly BatchOutcome[]
   readonly prior: Map<string, BatchOutcome>
   readonly limit: number
@@ -863,9 +864,10 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
     if (live) resumed.set(card.id, live)
     return closed.get(card.id) ?? live?.outcome ?? outcomeOf(card, live !== undefined)
   })
-  const ordered = await resumeFirst(candidates, resumed, input.config.dryRun)
+  const ordered = resumeFirst(candidates, resumed)
   return {
     ...ordered,
+    resumed,
     selected: await loadDependencies(ordered, readDependencies),
     readDependencies,
     readClosed,
@@ -976,7 +978,8 @@ function writeSummary(input: BatchRequest, plan: Plan, cards: readonly BatchOutc
     if (verbose) printOutcome(result)
   }
   fs.mkdirSync(dirname(summary), { recursive: true })
-  fs.writeFileSync(summary, `${JSON.stringify({ cards, totals }, null, 2)}\n`)
+  const limits = input.services.limits?.finish()
+  fs.writeFileSync(summary, `${JSON.stringify({ cards, totals, limits }, null, 2)}\n`)
   if (verbose) console.log(`  Summary: ${summary} · ${JSON.stringify(totals)}`)
   reportApprovalDependencies(fs, plan, cards)
   if (totals.waiting || totals.parked) {
@@ -1056,6 +1059,7 @@ function batchLauncher(
       }
       const exit = await handleWorkflowRun(config, run, services, {
         card,
+        autoResume: plan.resumed.has(card.id) && !checkpoint.resumed.has(card.id),
         report: result => prior.set(card.id, result),
         releases,
         watch: checkpoint.watch,
