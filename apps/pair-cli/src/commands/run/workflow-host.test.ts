@@ -549,9 +549,13 @@ describe('a linear run (AC-1)', () => {
   })
 
   it('stops at the step that fails: exit 1, the reason printed and stored', async () => {
+    // #922 AC1: check for exhausted host quota even when the failure came from inside the agent.
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+    hostProcess.mockResolvedValue(success('{}'))
     const failing = () => fenced({ status: 'failed', summary: 'gate red', reason: 'quality-gate' })
     expect(await run(['quick'], { ...OK, 'pair-process-implement': failing })).toBe(1)
 
+    expect(hostProcess.mock.calls.filter(([, args]) => args[1] === 'quota')).toHaveLength(1)
     expect(launched).toHaveLength(1)
     expect(lines).not.toContain('  implement: failed — gate red (quality-gate)')
     expect(lines).toContain(

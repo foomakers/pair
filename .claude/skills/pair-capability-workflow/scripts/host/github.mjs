@@ -49,8 +49,22 @@ export default defineAdapter({
         )
       return !args.some(arg => ['-f', '-F', '--field', '--raw-field'].includes(arg))
     }
+    // One best-effort read, never a recursive quota probe or an extra retry loop.
+    const probeQuota = () => {
+      try {
+        const out = runCli({ bin, args: ['api', 'rate_limit'], label: 'gh', operation: 'gh:api:read' })
+        const { resources } = JSON.parse(out)
+        const now = (transport.now ?? Date.now)()
+        const spent = Object.values(resources ?? {}).filter(bucket =>
+          bucket?.remaining === 0 && bucket.limit !== 0 && Number.isSafeInteger(bucket.reset) &&
+          bucket.reset * 1000 > now && bucket.reset * 1000 <= 8.64e15)
+        if (spent.length) return Math.max(...spent.map(bucket => bucket.reset * 1000))
+      } catch (error) {
+        if (error.kind === 'quota') return error.resetAt
+      }
+    }
     const gh = (args, { input } = {}) =>
-      runCli({ bin, args, input, label: 'gh', operation: `gh:${args[0]}:${readOnly(args) ? 'read' : 'write'}`, replaySafe: readOnly(args) })
+      runCli({ bin, args, input, label: 'gh', operation: `gh:${args[0]}:${readOnly(args) ? 'read' : 'write'}`, replaySafe: readOnly(args), probeQuota, quota: transport.quota, now: transport.now, sleep: transport.sleep })
     const withRepo = (args, repo) => (repo ? [...args, '--repo', repo] : args)
     // A write that needs an explicit `--repo` never sends an empty one: the given slug, else the
     // current checkout's (`gh repo view`), else a typed refusal BEFORE the write.
@@ -64,7 +78,7 @@ export default defineAdapter({
       try {
         out = gh(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner']).trim()
       } catch (error) {
-        if (error?.kind === 'transient-exhausted') throw error
+        if (error?.kind === 'transient-exhausted' || error?.kind === 'quota') throw error
         out = ''
       }
       if (!SLUG_RE.test(out)) throw new HostError('invalid-input', { message: 'github: repo unresolved — no --repo given and `gh repo view` could not resolve one; nothing was written (pass --repo owner/name)' })
@@ -159,6 +173,7 @@ export default defineAdapter({
         try {
           return splitObjectPages(gh(['api', '--paginate', path]))
         } catch (e) {
+          if (e.kind === 'quota') throw e
           throw new HostError('invalid-json', { message: e.message, command: 'gh api --paginate' })
         }
       }
@@ -251,7 +266,7 @@ export default defineAdapter({
       try {
         return isMerged(a)
       } catch (error) {
-        if (error?.kind === 'transient-exhausted') throw error
+        if (error?.kind === 'transient-exhausted' || error?.kind === 'quota') throw error
         return false // unreadable PR: the open-PR write path decides, as before
       }
     }
@@ -327,6 +342,7 @@ export default defineAdapter({
     const boardItems = (issue, board) => (issue?.projectItems?.nodes ?? []).filter(item => item?.project?.id === board.id)
 
     return {
+      probeQuota,
       checkContext: CHECK_CONTEXT,
       stateLabels: STATE_LABELS,
       errorPrefix: 'gh',
@@ -428,7 +444,7 @@ export default defineAdapter({
           const p = parseJson(gh(['api', `repos/${resolveRepo(repo)}/collaborators/${user}/permission`, '--method', 'GET']), { command: 'gh api permission' })
           return p?.role_name ?? p?.permission ?? null
         } catch (error) {
-          if (error?.kind === 'transient-exhausted') throw error
+          if (error?.kind === 'transient-exhausted' || error?.kind === 'quota') throw error
           return null
         }
       },
@@ -564,7 +580,7 @@ export default defineAdapter({
         if (!m) return null
         let bound = repo
         if (bound === undefined) try { bound = resolveRepo() } catch (error) {
-          if (error?.kind === 'transient-exhausted') throw error
+          if (error?.kind === 'transient-exhausted' || error?.kind === 'quota') throw error
           /* unresolved: foreign, fail closed */
         }
         return { id: m[3], number: Number(m[3]), inScope: `${m[1]}/${m[2]}` === bound }

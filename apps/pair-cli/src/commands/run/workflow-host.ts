@@ -100,6 +100,7 @@ import {
   approvalPlatform,
   cardEligibility,
   hostSteps,
+  probeAgentQuota,
   refreshReplayInputs,
   riskTagFamily,
   worktreeMismatch,
@@ -853,7 +854,18 @@ function launcher(run: Launch) {
     if (providers !== undefined)
       message += `\n\nResolved review providers: ${JSON.stringify(providers)}`
     const outcome = await launch(step, message, meter, resumeSessionId)
-    return verifyAlignment(run, step, facts, outcome)
+    const verified = await verifyAlignment(run, step, facts, outcome)
+    await probeAgentQuota(
+      request =>
+        workflowOperation(
+          () => workflowScripts(run.services.fs, resolved.project, resolved.main),
+          resolved.cwd,
+          request,
+        ),
+      step,
+      verified,
+    )
+    return verified
   }
 }
 

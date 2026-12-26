@@ -47,6 +47,76 @@ afterEach(() => {
   syncBuiltinESMExports()
 })
 
+describe('#922 AC1, AC6: host quota signals', () => {
+  it.each([
+    ['HTTP 429\nX-RateLimit-Reset: 600', 600_000],
+    ['HTTP 503 Retry-After: 301', 301_000],
+    ['HTTP 429 Retry-After: Thu, 01 Jan 1970 00:06:00 GMT', 360_000],
+  ] as const)('reports the reset before retrying %s', async (message, resetAt) => {
+    const calls = fakeGh(() => fail(message))
+    const adapter = await github()
+    expect(() => adapter.readCard('922')).toThrow(
+      expect.objectContaining({ kind: 'quota', resetAt, replaySafe: true }),
+    )
+    expect(calls).toHaveLength(1)
+  })
+
+  it('probes GitHub for the spent bucket when the error omits the reset', async () => {
+    const calls = fakeGh(args =>
+      args[1] === 'rate_limit'
+        ? ok(
+            JSON.stringify({
+              resources: {
+                core: { remaining: 42, reset: 900 },
+                graphql: { remaining: 0, reset: 480 },
+              },
+            }),
+          )
+        : fail('GraphQL: API rate limit exceeded (RATE_LIMITED)'),
+    )
+    const adapter = await github()
+    expect(() => adapter.readCard('922')).toThrow(
+      expect.objectContaining({ kind: 'quota', resetAt: 480_000 }),
+    )
+    expect(calls.map(args => args.slice(0, 2))).toEqual([
+      ['issue', 'view'],
+      ['api', 'rate_limit'],
+    ])
+  })
+
+  it('preserves transient exhaustion when a probe has no usable reset', async () => {
+    const calls = fakeGh(args =>
+      args[1] === 'rate_limit' ? ok('{"resources":{"core":{"remaining":0}}}') : fail('HTTP 429'),
+    )
+    const adapter = await github()
+    expect(() => adapter.readCard('922')).toThrow(
+      expect.objectContaining({ kind: 'transient-exhausted' }),
+    )
+    expect(calls.filter(args => args[0] === 'issue')).toHaveLength(4)
+  })
+
+  it('reads the Linear reset in milliseconds on a RATELIMITED GraphQL response', async () => {
+    const body = JSON.stringify({ errors: [{ extensions: { code: 'RATELIMITED' } }] })
+    const calls = fakeGh(() =>
+      ok(`HTTP/2 200\r\nX-RateLimit-Requests-Reset: 1700000600000\r\n\r\n${body}\n200`),
+    )
+    const adapter = (await load('linear')).default.instantiate({ team: 'ENG', wayOfWorking: '' })
+    expect(() => adapter.readCard('ENG-922')).toThrow(
+      expect.objectContaining({ kind: 'quota', resetAt: 1700000600000 }),
+    )
+    expect(calls).toHaveLength(1)
+  })
+
+  it('marks an uncertain mutation unsafe to replay', async () => {
+    const calls = fakeGh(() => fail('HTTP 429 Retry-After: 601'))
+    const adapter = await github()
+    expect(() => adapter.updateCard({ repo: 'foomakers/pair', id: '922', body: 'text' })).toThrow(
+      expect.objectContaining({ kind: 'quota', resetAt: 601_000, replaySafe: false }),
+    )
+    expect(calls).toHaveLength(1)
+  })
+})
+
 describe('US-601 AC4: upsertByMarker lost-create recovery', () => {
   const base = { marker: '<!-- pair:601 -->', body: 'text', max: 1000 }
 

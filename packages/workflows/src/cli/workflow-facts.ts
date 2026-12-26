@@ -1,14 +1,66 @@
 import { join } from 'node:path'
 import { HeadChangedError, type FactReader } from '../checks'
+import { isCreditExhausted } from '../diagnosis'
+import { checkAgentResult } from '../dispatch'
+import { stepKind } from '../kinds'
 import type { Assignment } from '../grammar'
 import type { StepLaunch } from '../engine'
-import type { WorkflowHost } from '../host'
+import type { AgentLaunchResult, WorkflowHost } from '../host'
 import type { HostProcess } from '../worktree/host-process'
 import { operationTimeout } from './workflow-facts-budget'
 
 export type Operation = (action: string, card: string, data?: unknown) => Promise<unknown>
 type Request = { action: string; card: string; data?: unknown; timeout?: number }
 export type HostOperation = (request: Request) => Promise<unknown>
+
+export class HostQuotaError extends Error {
+  readonly kind = 'quota'
+  constructor(
+    readonly resetAt: number,
+    readonly replaySafe: boolean,
+  ) {
+    super(`host quota resets at ${new Date(resetAt).toISOString()}`)
+  }
+}
+
+function readQuota(stdout: string): HostQuotaError | undefined {
+  try {
+    const { kind, resetAt, replaySafe } = JSON.parse(stdout) as Record<string, unknown>
+    if (
+      kind === 'quota' &&
+      typeof resetAt === 'number' &&
+      Number.isSafeInteger(resetAt) &&
+      resetAt > 0 &&
+      resetAt <= 8.64e15 &&
+      typeof replaySafe === 'boolean'
+    )
+      return new HostQuotaError(resetAt, replaySafe)
+  } catch {
+    // A malformed response still reports the original process failure.
+  }
+  return undefined
+}
+
+/** A failed agent can be the first caller to encounter a spent host quota. */
+export async function probeAgentQuota(
+  operation: HostOperation,
+  step: StepLaunch,
+  outcome: AgentLaunchResult,
+) {
+  if ('sessionMissing' in outcome) return
+  if ('fault' in outcome) {
+    if (isCreditExhausted(outcome.fault)) return
+  } else if (
+    checkAgentResult(outcome.final, stepKind(step.kind, step.contract)).result.status !== 'failed'
+  )
+    return
+  try {
+    await operation({ action: 'quota', card: String(step.inputs['card'] ?? '') })
+  } catch (error) {
+    // Missing adapters and failed probes must preserve the original agent failure.
+    if (error instanceof HostQuotaError) throw error
+  }
+}
 
 /** Call the installed host adapter without involving the agent. */
 export async function runWorkflowOperation(
@@ -22,6 +74,10 @@ export async function runWorkflowOperation(
   const result = await runHostProcess(process.execPath, args, cwd, {
     timeout: operationTimeout(action, timeout),
   })
+  if (result.status === 75) {
+    const quota = readQuota(result.stdout)
+    if (quota) throw quota
+  }
   if (result.status !== 0)
     throw new Error(
       result.error?.message ?? (result.stderr.trim() || 'workflow host operation failed'),

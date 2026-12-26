@@ -87,16 +87,19 @@ export default defineAdapter({
           if (text.lastIndexOf('\n') < 0) return undefined
           const response = splitResponse(text)
           const status = response.status
-          const retryAfter = validRetryAfter(/^retry-after:\s*([^\r\n]{1,100})/im.exec(response.headers ?? headers ?? '')?.[1]?.trim())
-          if (status === 429 || (status >= 500 && status <= 599)) return `HTTP ${status}${retryAfter ? ` Retry-After: ${retryAfter}` : ''}`
-          if (status >= 400) return undefined
+          const limits = response.headers ?? headers ?? ''
+          const retryAfter = validRetryAfter(/^retry-after:\s*([^\r\n]{1,100})/im.exec(limits)?.[1]?.trim())
+          const reset = /^X-RateLimit-(?:Requests|Complexity|Endpoint-Requests)-Reset:[ \t]*\d+[ \t]*$/im.exec(limits)?.[0]
+          const timing = [reset, retryAfter && `Retry-After: ${retryAfter}`].filter(Boolean).join('\n')
+          if (status === 429 || (status >= 500 && status <= 599)) return `HTTP ${status}\n${timing}`
+          if (status >= 400 && (status !== 400 || !timing)) return undefined
           try {
             const body = JSON.parse(response.body)
-            if (body?.errors?.some(error => error?.extensions?.code === 'RATELIMITED')) return `HTTP 429 rate limit${retryAfter ? ` Retry-After: ${retryAfter}` : ''}`
+            if (body?.errors?.some(error => error?.extensions?.code === 'RATELIMITED')) return `HTTP 429 rate limit\n${timing}`
           } catch { /* the ordinary parser reports invalid JSON */ }
           return undefined
         }
-        out = runCli({ bin: 'sh', args: ['-c', GQL_SH, curlBin], input: JSON.stringify({ query, variables }), label: 'linear-graphql', replaySafe, responseError, sanitizeStderr, sleep: transport.sleep ?? (transport.retryDelayMs === 0 ? () => {} : undefined), now: transport.now })
+        out = runCli({ bin: 'sh', args: ['-c', GQL_SH, curlBin], input: JSON.stringify({ query, variables }), label: 'linear-graphql', replaySafe, responseError, sanitizeStderr, sleep: transport.sleep ?? (transport.retryDelayMs === 0 ? () => {} : undefined), now: transport.now, quota: transport.quota })
       } catch (e) {
         if (e.detail?.includes(`${TOKEN_VAR} is not set`)) throw new HostError('host-unconfigured', { message: `linear: host-unconfigured — set ${TOKEN_VAR} (a Linear personal API key) in the environment`, detail: TOKEN_VAR })
         throw e
@@ -175,6 +178,9 @@ export default defineAdapter({
 
     return {
       errorPrefix: 'linear',
+      probeQuota() {
+        gql('query PairQuota { viewer { id } }', {})
+      },
       team,
       parseCardRef(ref) {
         const { id, key } = parse(ref)
