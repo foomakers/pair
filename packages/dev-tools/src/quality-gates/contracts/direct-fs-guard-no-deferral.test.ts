@@ -121,7 +121,9 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/run-guard.mjs',
   'packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/worktree.mjs',
   'packages/knowledge-hub/dataset/.skills/capability/align-pr/scripts/align.mjs', // standalone installed skill
+  'packages/knowledge-hub/dataset/.skills/capability/resolve-conflicts/scripts/resolve.mjs', // installed resolver saves the Git merge tree
   'packages/knowledge-hub/src/conformance/git-alignment.test.ts', // real Git repositories
+  'packages/knowledge-hub/src/conformance/git-resolution.test.ts', // real Git merge and lease rollback
   'packages/knowledge-hub/src/conformance/github-base-update.test.ts', // executable subprocess fixture
   ...SHARED_LOCK_OS_PATHS,
   'packages/workflows/scripts/bundle-workflow.mjs',
