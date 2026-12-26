@@ -9,6 +9,7 @@ import {
   countsHistory,
   reviewFindingCounts,
   reviewOrigins,
+  routeConflict,
 } from './review'
 import { explicitEscalation, fallbackOf, loopRound, pendingOf } from './settle'
 import {
@@ -258,7 +259,7 @@ export async function record(
   checkAttempt(stepId, previous, options.attempt)
   const { step, outer, childId } = launchable(run, stepId)
   const kind = stepKind(step.kind, step)
-  const settled = settledStepResult(step, result, state, kind)
+  const settled = routeConflict(run, step, settledStepResult(step, result, state, kind))
   const round = childId === undefined ? undefined : loopRound(state, outer)
   await writeResult(run, resultDir(run, stepId, round), settled, options.output)
   const outputs = resultOutputs(kind.outputs, settled)

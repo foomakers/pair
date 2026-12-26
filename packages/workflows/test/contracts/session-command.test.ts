@@ -1519,7 +1519,7 @@ it('#696 AC-1/AC-4: resumes on the registered worktree from the linked PR branch
   }
 })
 
-it.each([false, true])('#752 F5: only accepts a published head (published=%s)', async published => {
+async function sessionAtAlignment(afterAlign = '') {
   const head = installCodeHost('write')
   git('remote', 'add', 'origin', 'https://example.test/fixture/pair.git')
   git('worktree', 'add', '-b', branch, worktree, 'main')
@@ -1527,6 +1527,11 @@ it.each([false, true])('#752 F5: only accepts a published head (published=%s)', 
     'worktrees/42/.agents/skills/pair-capability-align-pr/SKILL.md',
     '---\nname: pair-capability-align-pr\ndescription: Align the pull request\n---\nAlign the pull request.',
   )
+  if (afterAlign)
+    write(
+      'worktrees/42/.agents/skills/pair-capability-resolve-conflicts/SKILL.md',
+      'Resolve conflicts.',
+    )
   const source = namedWorkflow(`  implement: { kind: implement }
   rounds:
     kind: loop
@@ -1539,7 +1544,7 @@ it.each([false, true])('#752 F5: only accepts a published head (published=%s)', 
     kind: generic
     skill: pair-capability-align-pr
     return: { step: rounds, max: 2, on-max: fail }
-`)
+${afterAlign}`)
   const run = { dir: runDir, files }
   await start(run, { file: join(main, workflowFile), text: source }, { card })
   await next(run)
@@ -1553,6 +1558,11 @@ it.each([false, true])('#752 F5: only accepts a published head (published=%s)', 
   const offer = await nextSession(sessionProject(), run, lease[1], {})
   expect.soft(offer.ready[0]).toMatchObject({ id: 'align' })
   expect.soft(JSON.stringify(offer.ready[0])).toContain('refs/heads/main')
+  return { run, lease, head, file }
+}
+
+it.each([false, true])('#752 F5: only accepts a published head (published=%s)', async published => {
+  const { run, lease, head, file } = await sessionAtAlignment()
   writeFileSync(
     file,
     fenced({
@@ -1573,6 +1583,47 @@ it.each([false, true])('#752 F5: only accepts a published head (published=%s)', 
   expect(outcome, JSON.stringify(outcome)).toMatchObject(
     published ? { status: 'ok' } : { status: 'failed', reason: 'invalid-result' },
   )
+})
+
+it('#924 AC2: session dispatches only the reported conflicts and rejects an unpublished resolution', async () => {
+  const { run, lease, head, file } = await sessionAtAlignment(`  resolve:
+    kind: generic
+    skill: pair-capability-resolve-conflicts
+    when: { output: align.result, is: [conflict] }
+    return: { step: rounds, max: 2, on-max: escalate }
+`)
+  const paths = ['src/notes.ts']
+  writeFileSync(
+    file,
+    fenced({
+      status: 'failed',
+      summary: 'Conflict',
+      result: 'conflict',
+      handoff: JSON.stringify({ status: 'conflict', paths }),
+    }),
+  )
+  await recordSession(sessionProject(), run, lease[1], { step: 'align', file })
+  const offer = await nextSession(sessionProject(), run, lease[1], {})
+  expect(offer.ready[0]).toMatchObject({ id: 'resolve' })
+  for (const fact of [head, `refs/heads/${branch}`, 'refs/heads/main', ...paths])
+    expect(offer.ready[0]).toMatchObject({ message: expect.stringContaining(fact) })
+  writeFileSync(
+    file,
+    fenced({
+      status: 'ok',
+      summary: 'Resolved',
+      result: 'updated',
+      handoff: JSON.stringify({
+        status: 'updated',
+        oldHead: head,
+        newHead: mergeCommit,
+        baseSha: head,
+        paths,
+      }),
+    }),
+  )
+  const outcome = await recordSession(sessionProject(), run, lease[1], { step: 'resolve', file })
+  expect(outcome).toMatchObject({ status: 'failed', reason: 'invalid-result' })
 })
 
 it('#752 F11: preflight failure does not consume an alignment dispatch', async () => {

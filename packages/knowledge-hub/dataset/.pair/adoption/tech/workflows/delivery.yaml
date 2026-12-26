@@ -49,6 +49,13 @@ steps:
     when: { output: checks.result, is: [update-required] }
     return: { step: rounds, max: 3, on-max: fail, unchanged: checks }
     escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  # Uncomment this step to resolve base conflicts. Set return.max to override two attempts.
+  # resolve:
+  #   kind: generic
+  #   skill: pair-capability-resolve-conflicts
+  #   when: { output: align.result, is: [conflict] }
+  #   return: { step: rounds, on-max: escalate }
+  #   escalate: { failed: stop, blocked: stop, needs-decision: stop }
   approve:
     kind: approval
     escalate: { failed: stop, needs-decision: stop }

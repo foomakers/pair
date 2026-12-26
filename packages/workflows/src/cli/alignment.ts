@@ -1,7 +1,10 @@
 import { checkAgentResult } from '../dispatch'
-import type { StepLaunch } from '../engine'
+import { sameConflictPaths, validConflictPaths, type StepLaunch } from '../engine'
+import { RESOLVE_CONFLICTS } from '../grammar'
 import { kindByName, type StepResult } from '../kinds'
 import type { HostOperation } from './workflow-facts'
+
+export { isAlignmentSkill } from '../grammar'
 
 export type AlignmentFacts = {
   pr: number
@@ -11,6 +14,7 @@ export type AlignmentFacts = {
   baseSha: string
   remote: string
   repository: string
+  paths?: readonly string[]
 }
 
 export async function alignmentFacts(
@@ -37,7 +41,19 @@ export async function alignmentFacts(
     !/^[a-zA-Z0-9._-]+$/.test(value.remote)
   )
     throw new Error('unreadable alignment facts')
-  return value
+  return step.uses === RESOLVE_CONFLICTS ? resolutionFacts(step, value) : value
+}
+
+function resolutionFacts(step: StepLaunch, value: AlignmentFacts) {
+  const original = step.inputs['alignmentFacts'] as AlignmentFacts | undefined
+  const keys = ['pr', 'ref', 'expectedHead', 'baseRef', 'baseSha', 'remote', 'repository'] as const
+  if (
+    !original ||
+    !validConflictPaths(original.paths) ||
+    keys.some(key => original[key] !== value[key])
+  )
+    throw new Error('alignment facts changed before conflict resolution')
+  return { ...value, paths: original.paths }
 }
 
 function validUpdated(
@@ -52,19 +68,26 @@ function validUpdated(
     typeof head === 'string' &&
     /^[0-9a-f]{40}$/.test(head) &&
     head !== facts.expectedHead &&
-    handoff['baseSha'] === facts.baseSha
+    handoff['baseSha'] === facts.baseSha &&
+    (facts.paths === undefined || sameConflictPaths(handoff['paths'], facts.paths))
   )
 }
 
-function validFailure(result: StepResult, handoff: Record<string, unknown>): boolean {
-  if (result.status !== 'failed') return false
-  const paths = handoff['paths']
-  if (handoff['status'] === 'conflict')
+function validFailure(
+  result: StepResult,
+  handoff: Record<string, unknown>,
+  facts: AlignmentFacts,
+): boolean {
+  if (handoff['status'] === 'blocked')
     return (
-      Array.isArray(paths) &&
-      paths.length > 0 &&
-      paths.every(path => typeof path === 'string' && path.length > 0)
+      result.status === 'blocked' &&
+      facts.paths !== undefined &&
+      validConflictPaths(handoff['paths']) &&
+      handoff['paths'].every(path => facts.paths!.includes(path))
     )
+  if (result.status !== 'failed') return false
+  if (handoff['status'] === 'conflict')
+    return facts.paths === undefined && validConflictPaths(handoff['paths'])
   const reason = handoff['reason']
   return handoff['status'] === 'error' && typeof reason === 'string' && reason.length > 0
 }
@@ -77,12 +100,43 @@ export function validAlignment(final: string, facts: AlignmentFacts): boolean {
     const handoff = JSON.parse(String(result.handoff)) as Record<string, unknown>
     if (handoff['status'] !== result['result']) return false
     if (handoff['status'] === 'unchanged')
-      return result.status === 'ok' && handoff['head'] === facts.expectedHead
+      return (
+        facts.paths === undefined &&
+        result.status === 'ok' &&
+        handoff['head'] === facts.expectedHead
+      )
     if (handoff['status'] === 'updated') return validUpdated(result, handoff, facts)
-    return validFailure(result, handoff)
+    return validFailure(result, handoff, facts)
   } catch {
     return false
   }
+}
+
+/** Both hosts bind a conflict to the observation made before launching align. */
+export async function verifyAlignment(
+  operation: HostOperation,
+  step: StepLaunch,
+  facts: AlignmentFacts | undefined,
+  final: string,
+): Promise<string> {
+  if (facts && validAlignment(final, facts)) {
+    const result: StepResult = checkAgentResult(final, kindByName.generic).result
+    if (result['result'] === 'conflict')
+      return '```json\n' + JSON.stringify({ ...result, alignmentFacts: facts }) + '\n```'
+    if (result.status !== 'ok') return final
+    const handoff = JSON.parse(String(result.handoff)) as { head?: string; newHead?: string }
+    try {
+      const observed = await operation({
+        action: 'approval-target',
+        card: String(step.inputs['card']),
+      })
+      const head = result['result'] === 'updated' ? handoff.newHead : handoff.head
+      if (matchesAlignmentTarget(observed, facts.pr, head)) return final
+    } catch {
+      // A host read failure cannot confirm publication.
+    }
+  }
+  return '```json\n{"status":"failed","summary":"Invalid alignment result","reason":"invalid-result"}\n```'
 }
 
 export function matchesAlignmentTarget(

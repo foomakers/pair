@@ -125,6 +125,8 @@ export const executionOf = ({
 
 export interface StepRecord extends StepExecutionIdentity {
   readonly state: StepState
+  /** Original alignment inputs and verified paths for an opted-in resolver. */
+  readonly conflict?: { readonly paths: readonly string[] }
   readonly findingCounts?: FindingCounts
   readonly interrupted?: true
   readonly contextFallback?: string
