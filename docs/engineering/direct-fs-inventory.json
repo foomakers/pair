@@ -1,12 +1,12 @@
 {
   "base": "a453ad7f5996d73d87b8bd61c78b16dd43c26e2b",
   "scanned": 1088,
-  "files": 150,
+  "files": 159,
   "distinctContents": 263,
   "dispositionCounts": {
-    "standalone-script": 34,
+    "standalone-script": 35,
     "type-contract": 13,
-    "os-guarantee": 39,
+    "os-guarantee": 40,
     "in-flight-churn": 19,
     "repo-contract": 51,
     "boundary-adapter": 1
@@ -1419,6 +1419,37 @@
       "operationConsumer": "readFileSync/realpathSync for template and body limits; consumed by the published skill"
     },
     {
+      "path": "packages/knowledge-hub/dataset/.skills/capability/resolve-conflicts/scripts/resolve.mjs",
+      "hash": "c762aa0b22e0dd541f64deeb0bd77226d7be7c3c6b7f20e2a2f04251e0fbfb46",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "standalone-script",
+      "producer": "packages/knowledge-hub/dataset/.skills/capability/resolve-conflicts/scripts/resolve.mjs",
+      "sourceSymbols": [
+        "existsSync",
+        "readFileSync",
+        "realpathSync",
+        "unlinkSync",
+        "writeFileSync"
+      ],
+      "observedOperations": [
+        "existsSync",
+        "readFileSync",
+        "realpathSync",
+        "unlinkSync",
+        "writeFileSync"
+      ],
+      "operationConsumer": "The resolver checks local remote paths and persists the observed merge tree between Git commands.",
+      "reason": "The installed skill runs with Node and Git in projects without workspace packages.",
+      "decision": "Keep direct filesystem access in the standalone resolver.",
+      "testCategory": "installed-script-smoke"
+    },
+    {
       "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/board-audit.mjs",
       "hash": "298a872e0b9d1a93c71e3b2c57d71fe19e89ed88145d4fbef53d93ed7019231c",
       "dependencies": [
@@ -1947,6 +1978,31 @@
       "operationConsumer": "Real Git subprocesses consume temporary repositories and their files to prove publication and rollback.",
       "reason": "Real Git subprocesses consume temporary repositories and their files to prove publication and rollback.",
       "decision": "Retain the exact-path boundary exception.",
+      "testCategory": "real-git-integration"
+    },
+    {
+      "path": "packages/knowledge-hub/src/conformance/git-resolution.test.ts",
+      "hash": "3804c766581c560947e7d7ad34c5dc1a45fd5d9a8fe99a45fe13c1e36f30b7fa",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 2
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "packages/knowledge-hub/src/conformance/git-resolution.test.ts",
+      "sourceSymbols": ["existsSync", "mkdtempSync", "readFileSync", "rmSync", "writeFileSync"],
+      "observedOperations": [
+        "existsSync",
+        "mkdtempSync",
+        "readFileSync",
+        "rmSync",
+        "writeFileSync"
+      ],
+      "operationConsumer": "Git subprocesses and the resolver share temporary worktrees, bare remotes and push hooks.",
+      "reason": "Verifying merge state, lease rejection and restoration requires real Git repositories on disk.",
+      "decision": "Retain isolated temporary repositories for these integration tests.",
       "testCategory": "real-git-integration"
     },
     {

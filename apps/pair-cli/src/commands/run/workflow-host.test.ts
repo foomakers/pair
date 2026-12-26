@@ -2821,6 +2821,7 @@ describe('delivery alignment host contract (#752)', () => {
 `,
     )
     let head = HEAD
+    let base = baseSha
     const calls: { action: string; data: Record<string, unknown> }[] = []
     hostProcess.mockImplementation(async (bin, args) => {
       if (bin === 'sh') return success()
@@ -2854,7 +2855,14 @@ describe('delivery alignment host contract (#752)', () => {
           ? [{ ...(data['flag'] as object), login: 'maintainer', channel: 'flag' }]
           : [],
         merge: { status: 'ok', summary: 'merged', merged: true, mergeCommit: head },
-        'pr-alignment': { pr: 12, ref, expectedHead: head, baseRef, baseSha, remote: 'origin' },
+        'pr-alignment': {
+          pr: 12,
+          ref,
+          expectedHead: head,
+          baseRef,
+          baseSha: base,
+          remote: 'origin',
+        },
       }
       return success(JSON.stringify(result[String(action)] ?? {}))
     })
@@ -2872,8 +2880,166 @@ describe('delivery alignment host contract (#752)', () => {
       setHead: (value: string) => {
         head = value
       },
+      setBase: (value: string) => {
+        base = value
+      },
     }
   }
+
+  describe('#924 AC2–6 — delivery with conflict resolution', () => {
+    const paths = ['src/one.ts', 'src/two words.ts']
+    const conflict = (files: string[]) => ({
+      status: 'failed',
+      summary: 'Conflict',
+      result: 'conflict',
+      handoff: JSON.stringify({ status: 'conflict', paths: files }),
+    })
+    const resolved = (files: string[], base = baseSha) =>
+      fenced({
+        status: 'ok',
+        summary: 'Resolved',
+        result: 'updated',
+        handoff: JSON.stringify({
+          status: 'updated',
+          oldHead: HEAD,
+          newHead: nextHead,
+          baseSha: base,
+          paths: files,
+        }),
+      })
+
+    function optedIn(finalHead = nextHead) {
+      const fixture = setup(conflict(paths), false, finalHead)
+      const file = '.pair/adoption/tech/workflows/delivery.yaml'
+      write('.claude/skills/pair-capability-resolve-conflicts/SKILL.md', '# Resolve')
+      write(
+        file,
+        fs.readFileSync(join(project, file)).replace(
+          '  approval:',
+          `  resolve:
+    kind: generic
+    skill: pair-capability-resolve-conflicts
+    when: { output: align.result, is: [conflict] }
+    return: { step: review-rounds, max: 1, on-max: escalate }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  approval:`,
+        ),
+      )
+      return {
+        ...fixture,
+        comments: () =>
+          fixture.calls
+            .filter(call => call.action === 'comment-on-card')
+            .map(call => call.data['body'])
+            .join('\n'),
+      }
+    }
+
+    it('passes the observed refs and paths, reports resolution and rechecks before approval', async () => {
+      const { skills, calls, setHead, comments } = optedIn()
+      const agents = {
+        ...skills,
+        'pair-capability-resolve-conflicts': () => {
+          setHead(nextHead)
+          return resolved(paths)
+        },
+      }
+      expect(await run(['delivery'], agents, { verbose: true }), lines.join('\n')).toBe(0)
+      const resolver = launched.find(
+        item => skillOf(item.promptText) === 'pair-capability-resolve-conflicts',
+      )
+      for (const fact of [HEAD, ref, baseSha, baseRef, ...paths])
+        expect(resolver?.promptText).toContain(fact)
+      expect(
+        launched
+          .filter(item => skillOf(item.promptText) === 'pair-process-review')
+          .map(item => item.promptText),
+      ).toEqual([expect.stringContaining(HEAD), expect.stringContaining(nextHead)])
+      expect(
+        calls.filter(call => call.action === 'ci').map(call => call.data['expectedHead']),
+      ).toEqual([HEAD, nextHead])
+      expect(states('delivery-627')).toMatchObject({ approval: 'needs-decision', merge: 'pending' })
+      for (const evidence of [lines.join('\n'), comments()]) {
+        expect(evidence).toMatch(/conflict/i)
+        expect(evidence).toMatch(/resolv/i)
+        expect(evidence).toMatch(/review/i)
+        for (const path of paths) expect(evidence).toContain(path)
+      }
+      expect(await run(['delivery'], agents, { approve: '627' })).toBe(0)
+      expect(calls.find(call => call.action === 'merge')?.data).toMatchObject({
+        pr: 12,
+        head: nextHead,
+      })
+    })
+
+    it('parks before approval when the helper blocks a lockfile', async () => {
+      const { skills } = optedIn()
+      const lockfile = ['pnpm-lock.yaml']
+      const exit = await run(['delivery'], {
+        ...skills,
+        'pair-capability-align-pr': () => fenced(conflict(lockfile)),
+        'pair-capability-resolve-conflicts': () =>
+          fenced({
+            status: 'blocked',
+            summary: 'Blocked pnpm-lock.yaml',
+            result: 'blocked',
+            reason: 'excluded-path',
+            handoff: JSON.stringify({ status: 'blocked', paths: lockfile }),
+          }),
+      })
+      expect(exit).toBe(0)
+      expect(states('delivery-627')).toMatchObject({
+        resolve: 'blocked',
+        approval: 'pending',
+        merge: 'pending',
+      })
+    })
+
+    it('parks with the remaining paths when the configured attempt is spent', async () => {
+      const { skills, setHead, comments } = optedIn('d'.repeat(40))
+      let attempts = 0
+      const remaining = 'src/remaining.ts'
+      await run(['delivery'], {
+        ...skills,
+        'pair-capability-align-pr': () => fenced(conflict(attempts ? [remaining] : paths)),
+        'pair-capability-resolve-conflicts': () => {
+          attempts++
+          setHead(nextHead)
+          return resolved(paths)
+        },
+      })
+      expect(attempts).toBe(1)
+      expect(states('delivery-627')).toMatchObject({
+        resolve: 'blocked',
+        approval: 'pending',
+        merge: 'pending',
+      })
+      expect(comments()).toContain(remaining)
+    })
+
+    it.each(['moved base', 'unlisted paths', 'unpublished head'])(
+      'refuses a resolution with %s',
+      async reason => {
+        const { skills, setHead, setBase } = optedIn()
+        const base = reason === 'moved base' ? 'f'.repeat(40) : baseSha
+        await run(['delivery'], {
+          ...skills,
+          'pair-capability-align-pr': () => {
+            setBase(base)
+            return fenced(conflict(paths))
+          },
+          'pair-capability-resolve-conflicts': () => {
+            if (reason !== 'unpublished head') setHead(nextHead)
+            return resolved(reason === 'unlisted paths' ? ['unlisted.ts'] : paths, base)
+          },
+        })
+        expect(states('delivery-627')).toMatchObject({ resolve: 'failed', approval: 'pending' })
+        expect(
+          launched.filter(item => skillOf(item.promptText) === 'pair-process-review'),
+        ).toHaveLength(1)
+      },
+    )
+  })
 
   it('passes authoritative refs and SHAs to alignment and revalidates the published head before merge', async () => {
     const { skills, calls } = setup(

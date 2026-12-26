@@ -1,4 +1,11 @@
-import { type KindName, type Step, type Workflow } from '../grammar'
+import {
+  ALIGN_PR,
+  RESOLVE_CONFLICTS,
+  isAlignmentSkill,
+  type KindName,
+  type Step,
+  type Workflow,
+} from '../grammar'
 import { type StepResult } from '../kinds'
 import { workflowInputs } from './outputs'
 import { stepSettled } from './settle'
@@ -54,8 +61,7 @@ export function reviewOrigins(step: Step, result: StepResult, state: RunStateFil
 }
 
 export function alignmentLatest(state: RunStateFile, step: Step, result: StepResult) {
-  if (step.skill !== 'pair-capability-align-pr' || result['result'] !== 'updated')
-    return state.latest
+  if (!isAlignmentSkill(step.skill) || result['result'] !== 'updated') return state.latest
   const latest: Record<string, unknown> = {
     ...state.latest,
     head: (JSON.parse(result.handoff!) as { newHead: string }).newHead,
@@ -63,7 +69,28 @@ export function alignmentLatest(state: RunStateFile, step: Step, result: StepRes
   delete latest['reviewedHead']
   delete latest['reportPath']
   delete latest['verdict']
+  delete latest['gatedHead']
+  delete latest['approvedHead']
+  delete latest['approvedBy']
+  delete latest['approvedPr']
   return latest
+}
+
+export function alignmentConflict(state: RunStateFile, step: Step) {
+  if (step.skill !== RESOLVE_CONFLICTS) return undefined
+  const id = step.when?.output?.split('.')[0]
+  return id ? state.steps[id]?.conflict : undefined
+}
+
+/** Alignment aborted. Only the resolver spends a return attempt on this path. */
+function saveConflict(state: RunStateFile, id: string, result: StepResult): RunStateFile {
+  const saved = state.steps[id]!
+  const conflict = result['alignmentFacts'] as NonNullable<typeof saved.conflict>
+  return {
+    ...state,
+    steps: { ...state.steps, [id]: { ...saved, conflict } },
+    returns: { ...state.returns, [id]: Math.max(0, (state.returns?.[id] ?? 0) - 1) },
+  }
 }
 
 export function applyReturn(
@@ -74,6 +101,8 @@ export function applyReturn(
 ): RunStateFile {
   const route = step.return
   if (route === undefined || result.status !== 'ok') return state
+  if (step.skill === ALIGN_PR && result['result'] === 'conflict')
+    return saveConflict(state, step.id, result)
   const unchanged = route.unchanged !== undefined && result['result'] === 'unchanged'
   const from = workflow.steps.findIndex(
     candidate => candidate.id === (unchanged ? route.unchanged : route.step),
@@ -142,12 +171,57 @@ export async function classifiedAfterRecord(
   return withClassifiedPrRisk(run, state, outer, { kind, result, reviewTier })
 }
 
-/**
- * Records the result of a step: validated against its kind (a result that breaks the contract is
- * recorded `failed`, `invalid-result`), written to `steps/<id>/result.json`, then to `state.json`.
- * `output` is the agent's final message, kept as `steps/<id>/output.log`. The executing host and
- * engine identity go into `state.json`, including when a different host confirms a staged result.
- */
+export function validConflictPaths(paths: unknown): paths is string[] {
+  return (
+    Array.isArray(paths) &&
+    paths.length > 0 &&
+    paths.every(path => typeof path === 'string' && path.length > 0) &&
+    new Set(paths).size === paths.length
+  )
+}
+
+export function sameConflictPaths(paths: unknown, expected: readonly string[]): paths is string[] {
+  return (
+    validConflictPaths(paths) &&
+    paths.length === expected.length &&
+    paths.every(path => expected.includes(path))
+  )
+}
+
+export function describePaths(paths: readonly string[]) {
+  return paths
+    .map(path => '`' + JSON.stringify(path).slice(1, -1).replaceAll('`', '\\u0060') + '`')
+    .join(', ')
+}
+
+const invalidAlignment = {
+  status: 'failed',
+  reason: 'invalid-result',
+  summary: 'Alignment did not provide a valid published head.',
+} as const
+
+export function routeConflict(run: RunDirectory, step: Step, result: StepResult): StepResult {
+  if (step.skill !== ALIGN_PR || result['result'] !== 'conflict' || result.status !== 'failed')
+    return result
+  const { steps } = frozenWorkflow(run)
+  const resolver = steps.find(
+    (one, index) => one.skill === RESOLVE_CONFLICTS && steps[index - 1]?.id === step.id,
+  )
+  if (!resolver) return result
+  try {
+    const { status, paths } = JSON.parse(result.handoff ?? '') as Record<string, unknown>
+    if (status !== 'conflict' || !validConflictPaths(paths)) return result
+    return {
+      ...result,
+      status: 'ok',
+      summary: `Base conflict in ${describePaths(paths)}`,
+      alignmentFacts: { ...(result['alignmentFacts'] as object), paths },
+    }
+  } catch {
+    return result
+  }
+}
+
 export function validAlignmentHead(settled: StepResult, state: RunStateFile): boolean {
   try {
     const handoff = JSON.parse(settled.handoff ?? '') as Record<string, unknown>
@@ -162,17 +236,29 @@ export function validAlignmentHead(settled: StepResult, state: RunStateFile): bo
 }
 
 export function alignmentResult(step: Step, settled: StepResult, state: RunStateFile): StepResult {
-  if (
-    step.return === undefined ||
-    step.skill !== 'pair-capability-align-pr' ||
-    settled.status !== 'ok' ||
-    settled['result'] !== 'updated' ||
-    validAlignmentHead(settled, state)
-  )
+  if (step.return === undefined || !isAlignmentSkill(step.skill) || settled.status !== 'ok')
     return settled
+  if (step.skill === ALIGN_PR && settled['result'] === 'unchanged') return settled
+  if (settled['result'] !== 'updated' || !validAlignmentHead(settled, state))
+    return invalidAlignment
+  if (step.skill === ALIGN_PR) return settled
+  return resolutionResult(settled, alignmentConflict(state, step)?.paths)
+}
+
+function resolutionResult(settled: StepResult, expected?: readonly string[]): StepResult {
+  const { status, newHead, oldHead, paths } = JSON.parse(settled.handoff!) as Record<
+    string,
+    unknown
+  >
+  if (
+    status !== 'updated' ||
+    oldHead === newHead ||
+    !expected ||
+    !sameConflictPaths(paths, expected)
+  )
+    return invalidAlignment
   return {
-    status: 'failed',
-    reason: 'invalid-result',
-    summary: 'Alignment did not provide a valid published head.',
+    ...settled,
+    summary: `Resolved base conflict in ${describePaths(paths)}. Restarting review at ${newHead}.`,
   }
 }

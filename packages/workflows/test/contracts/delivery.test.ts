@@ -464,7 +464,16 @@ describe.each(sources)('delivery alignment: %s (#752)', path => {
     const { run, gate } = await atGate()
     const alignment = (await decide(run, gate, true)).ready[0]!
     expect(alignment.kind).toBe('generic')
-    await record(run, alignment.id, { status: 'failed', summary: result, result })
+    await record(run, alignment.id, {
+      status: 'failed',
+      summary: result,
+      result,
+      handoff: JSON.stringify(
+        result === 'conflict'
+          ? { status: result, paths: ['src/service.ts'] }
+          : { status: result, reason: 'fetch' },
+      ),
+    })
     const stopped = await next(run)
     expect(stopped.ready).toEqual([])
     expect(stopped.run).not.toBe('running')

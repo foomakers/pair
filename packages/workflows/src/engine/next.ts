@@ -14,6 +14,7 @@ import { exhaustedFault } from './fault'
 import { launchControl, nextInLoop, plainLaunch, reserveLaunch } from './launch'
 import { advanceLoop, observeExhaustion } from './loop'
 import { workflowInputs } from './outputs'
+import { alignmentConflict, describePaths } from './review'
 import {
   awaitingTransition,
   dependenciesSettled,
@@ -187,6 +188,18 @@ export function launchNext(
     : reserveLaunch(run, context, plainLaunch(context.state, workflow, step, run))
 }
 
+function exhaustedReturn(state: RunStateFile, step: Step, route: NonNullable<Step['return']>) {
+  const noProgress = state.unchangedReturns?.[step.id] === true
+  if (!noProgress && (state.returns?.[step.id] ?? 0) < route.max) return undefined
+  const conflict = alignmentConflict(state, step)
+  const detail = noProgress
+    ? { reason: 'return-unchanged', summary: `return ${step.id} made no progress` }
+    : { reason: 'return-max', summary: `return ${step.id} reached ${route.max} attempts` }
+  if (conflict)
+    detail.summary = `Conflict resolution reached ${route.max} attempts. Unresolved paths include ${describePaths(conflict.paths)}.`
+  return { detail, conflict }
+}
+
 export async function stopExhaustedReturn(
   run: RunDirectory,
   state: RunStateFile,
@@ -194,12 +207,10 @@ export async function stopExhaustedReturn(
 ): Promise<'failed' | 'parked' | undefined> {
   const route = step.return
   if (route === undefined) return undefined
-  const noProgress = state.unchangedReturns?.[step.id] === true
-  if (!noProgress && (state.returns?.[step.id] ?? 0) < route.max) return undefined
+  const exhausted = exhaustedReturn(state, step, route)
+  if (!exhausted) return undefined
+  const { conflict, detail } = exhausted
   const outcome = route['on-max'] === 'fail' ? 'failed' : 'blocked'
-  const detail = noProgress
-    ? { reason: 'return-unchanged', summary: `return ${step.id} made no progress` }
-    : { reason: 'return-max', summary: `return ${step.id} reached ${route.max} attempts` }
   await writeState(run, {
     ...state,
     steps: {
@@ -211,6 +222,13 @@ export async function stopExhaustedReturn(
       },
     },
   })
+  if (conflict)
+    run.observeOutcome?.({
+      id: step.id,
+      status: outcome,
+      ...detail,
+      rule: { do: 'stop', comment: detail.summary },
+    })
   return outcome === 'blocked' ? 'parked' : 'failed'
 }
 

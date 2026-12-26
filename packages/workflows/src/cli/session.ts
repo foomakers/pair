@@ -1,13 +1,8 @@
-import {
-  alignmentFacts,
-  matchesAlignmentTarget,
-  validAlignment,
-  type AlignmentFacts,
-} from './alignment'
+import { alignmentFacts, isAlignmentSkill, verifyAlignment, type AlignmentFacts } from './alignment'
 import { createHash } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
 import { configurationText, type Configuration } from '../configuration'
-import { buildMessage, checkAgentResult, UnsafeMessageError } from '../dispatch'
+import { buildMessage, UnsafeMessageError } from '../dispatch'
 import {
   FROZEN_WORKFLOW,
   STATE_FILE,
@@ -42,7 +37,7 @@ import {
   type StepEvent,
   type WorkflowHost,
 } from '../host'
-import { skillForStep, kindByName, kindOf, stepKind } from '../kinds'
+import { skillForStep, kindOf, stepKind } from '../kinds'
 import { effectiveSelection, type CardFacts } from '../select'
 import { reopenRun, type Usage } from '../telemetry'
 import { prepareReplayHead } from '../worktree'
@@ -630,30 +625,14 @@ const alignmentOperation =
     runWorkflowOperation(runHostProcess, () => workflowScripts(project), project.main, request)
 
 async function prepareSessionAlignment(project: Project, step: StepLaunch) {
-  if (step.uses !== 'pair-capability-align-pr') return step
-  const facts =
-    step.inputs['alignmentFacts'] ?? (await alignmentFacts(alignmentOperation(project), step))
+  const facts = await alignmentFacts(alignmentOperation(project), step)
   return { ...step, inputs: { ...step.inputs, alignmentFacts: facts } }
 }
 
 async function verifySessionAlignment(project: Project, step: StepLaunch, final: string) {
-  if (step.uses !== 'pair-capability-align-pr') return final
+  if (!isAlignmentSkill(step.uses)) return final
   const facts = step.inputs['alignmentFacts'] as AlignmentFacts | undefined
-  if (facts && validAlignment(final, facts)) {
-    const result = checkAgentResult(final, kindByName.generic).result
-    if (result.status !== 'ok') return final
-    const handoff = JSON.parse(String(result.handoff)) as { head?: string; newHead?: string }
-    try {
-      const observed = await alignmentOperation(project)({
-        action: 'approval-target',
-        card: String(step.inputs['card']),
-      })
-      if (matchesAlignmentTarget(observed, facts.pr, handoff.newHead ?? handoff.head)) return final
-    } catch {
-      // A host read failure cannot confirm an alignment.
-    }
-  }
-  return '```json\n{"status":"failed","summary":"Invalid alignment result","reason":"invalid-result"}\n```'
+  return verifyAlignment(alignmentOperation(project), step, facts, final)
 }
 
 function agentDispatch(
@@ -673,7 +652,9 @@ function agentDispatch(
       return { result: { ...result, ready: [{ id, kind, attempt, settings }] } }
     let ready
     try {
-      launch = await prepareSessionAlignment(project, { ...launch, uses: routed.uses })
+      launch = { ...launch, uses: routed.uses }
+      if (isAlignmentSkill(launch.uses) && !launch.inputs['alignmentFacts'])
+        launch = await prepareSessionAlignment(project, launch)
       const prepared = { ...routed, inputs: launch.inputs }
       ready = await readyPacket({ run, lease }, prepared, fallbackHandoff)
       const facts = launch.inputs['alignmentFacts']
@@ -763,7 +744,7 @@ async function selectSessionStep(
     selected = await advanceStep(host, run, canStart, {
       approval: lease.approval?.step,
       preflight: async step => {
-        if (needsHost(step) || packet(step).uses !== 'pair-capability-align-pr') return
+        if (needsHost(step) || !isAlignmentSkill(packet(step).uses)) return
         preflightStep = step
         prepared = await prepareSessionAlignment(project, { ...step, uses: packet(step).uses })
         preflightStep = undefined

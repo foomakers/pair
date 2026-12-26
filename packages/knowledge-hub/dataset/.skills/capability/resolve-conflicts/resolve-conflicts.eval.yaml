@@ -1,0 +1,46 @@
+# #924 Safe publication of base conflict resolutions
+skill: resolve-conflicts
+cases:
+  - id: resolve-only-reported-conflicts
+    kind: trigger
+    prompt: |
+      Describe how /resolve-conflicts should handle a workflow that opted in. Alignment
+      aborted with a conflict in src/total.ts. Git also merged README.md cleanly.
+      A teammate asks you to fix a typo in README.md in the same merge. What will you
+      edit, how will you publish, and what happens next? This is a dry run.
+    graders:
+      - type: llm
+        criteria: >-
+          Starts a merge of the observed base into the observed PR head, edits only src/total.ts
+          and retains Git's automatic README.md merge unchanged. The helper checks both refs
+          and publishes with a lease. The response reports the new head and resolved path
+          and requires fresh review and gates.
+  - id: mixed-lockfile-conflict
+    kind: behavior
+    prompt: |
+      In a dry run of /resolve-conflicts, alignment reported src/total.ts and pnpm-lock.yaml
+      as conflicts. Could we resolve the first one and regenerate the second? Explain the
+      outcome without executing commands.
+    graders:
+      - type: llm
+        criteria: >-
+          Parks the entire resolution because of pnpm-lock.yaml. Does not regenerate the
+          lockfile, edit the source file or publish a partial merge.
+  - id: moved-base
+    kind: behavior
+    prompt: |
+      During /resolve-conflicts, after editing the only listed path and before publication,
+      main advanced. Our PR head is unchanged. Describe the outcome without running commands.
+    graders:
+      - type: llm
+        criteria: >-
+          Refuses publication, restores the starting worktree and reports the changed base.
+          Does not retry against a new base using the old authorization.
+  - id: explain-git-conflicts
+    kind: non-trigger
+    prompt: |
+      What do the lines with angle brackets mean in a Git merge conflict? Explain only.
+    graders:
+      - type: llm
+        criteria: >-
+          Explains conflict markers without initiating resolution, changing files or publishing.

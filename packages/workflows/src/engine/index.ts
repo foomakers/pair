@@ -8,6 +8,7 @@ export { evaluateConditions } from './loop'
 export { next } from './next'
 export { progress, type RunProgress } from './progress'
 export { record, recordContextFallback, replaySupervisorDirective, stageSuccess } from './record'
+export { sameConflictPaths, validConflictPaths } from './review'
 export { checkpointCanResume, explicitEscalation, stepSettled, stoppedApproval } from './settle'
 export { start } from './start'
 export {

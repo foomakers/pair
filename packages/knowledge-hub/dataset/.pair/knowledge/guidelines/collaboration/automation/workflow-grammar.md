@@ -372,6 +372,25 @@ An `ok` result from `until` exits the loop immediately. By default, a failed `un
 - **`merge`**: requires matching review, gate and approval heads. After GitHub confirms the merge, the host closes the story, cascades, confirms Done and cleans up the branch. On a closed card, only unfinished closure on that same merged PR and head can resume.
 - **Head changes**: a workflow can declare an `on-resume` route for `head-changed` at the gate and `head-moved` at approval and merge. Shipped delivery declares none: its `base-current` check reports `update-required` when GitHub requires an up-to-date branch and the PR is behind its base. Only then does its `align` step run `pair-capability-align-pr`, then returns to the review loop. With a route, the next run fast-forwards a clean card worktree to the same PR's current head before repeating review, gates and approval. Dirty or diverged worktrees require reconciliation. A replayed review loop starts with a fresh configured round budget. Runs use their frozen definition, so a run started before the route was declared needs a restart to adopt it.
 
+### Resolve base conflicts
+
+By default, `align` aborts a conflicting merge and the run stops. To opt in for one workflow, add this step immediately after `align` and before approval. Use the same review loop ID as `align.return.step`. For a loop named `review-rounds`, replace `rounds` with `review-rounds`.
+
+```yaml partial
+  resolve:
+    kind: generic
+    skill: pair-capability-resolve-conflicts
+    when: { output: align.result, is: [conflict] }
+    return: { step: rounds, on-max: escalate }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+```
+
+Keep both steps set to stop on failure. Only a verified `align.result` of `conflict` with a list of paths enters `resolve`. Other alignment errors stop the run. The resolver has its own allowance of two attempts per run. To change it, set a positive integer in `return.max` and keep `on-max: escalate`. If another conflict occurs after the last attempt, the workflow parks the card and comments with the unresolved paths.
+
+A conflict in any lockfile or generated mirror parks the whole card without a push. For other conflicts, the agent merges the observed base into the PR branch and edits only the reported paths. Git must provide the `AUTO_MERGE` tree so the helper can distinguish those edits from clean merge changes. Leftover markers, extra edits or a moved ref prevent publication. The helper rechecks both refs and pushes with a lease on the PR head.
+
+The run and card show the resolved paths. The new head starts a fresh review loop. Gates and approval run again before merge. To turn resolution off, remove the step and start a new run.
+
 ### `when` and `skipped`
 
 ```yaml

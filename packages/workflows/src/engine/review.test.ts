@@ -1,4 +1,4 @@
-import { next, record, start, type RunDirectory } from '.'
+import { next, record, requireState, start, type RunDirectory } from '.'
 import { buildMessage, checkAgentResult } from '../dispatch'
 import { kindByName, settle } from '../kinds'
 import { createMemoryFiles } from './memory-files'
@@ -155,6 +155,130 @@ steps:
       if (outcome === 'unchanged')
         expect(after.skipped).toMatchObject([{ id: 'revalidate', kind: 'generic' }])
     })
+  })
+})
+
+describe('#924 AC2, AC4, AC7 — opt-in conflict resolution', () => {
+  const paths = ['src/one.ts', 'src/two.ts']
+  const conflict = {
+    status: 'failed',
+    summary: 'Conflict',
+    result: 'conflict',
+    handoff: JSON.stringify({ status: 'conflict', paths }),
+  }
+
+  async function delivery(max?: number) {
+    const run = open()
+    const text = `version: 1
+name: delivery
+steps:
+  implement: { kind: implement }
+  rounds:
+    kind: loop
+    until: review
+    max: 2
+    on-max: fail
+    steps:
+      review: { kind: review }
+  approval: { kind: approval }
+  gate: { kind: gate, with: { checks: [head-unchanged, base-current] } }
+  align:
+    kind: generic
+    skill: pair-capability-align-pr
+    when: { output: gate.result, is: [update-required] }
+    return: { step: rounds, max: 1, on-max: fail, unchanged: gate }
+    escalate: { failed: stop }
+  resolve:
+    kind: generic
+    skill: pair-capability-resolve-conflicts
+    when: { output: align.result, is: [conflict] }
+    return: { step: rounds, on-max: escalate${max === undefined ? '' : `, max: ${max}`} }
+  merge: { kind: merge }
+`
+    await start(run, { file: 'delivery.yaml', text }, { card: '924' })
+    await next(run)
+    await record(run, 'implement', IMPLEMENTED)
+    return run
+  }
+
+  async function staleBase(run: RunDirectory, head: string) {
+    expect((await next(run)).ready[0]).toMatchObject({ kind: 'review', inputs: { head } })
+    await record(run, 'rounds/review', { ...REVIEWED, reviewedHead: head })
+    expect((await next(run)).ready[0]).toMatchObject({
+      kind: 'approval',
+      inputs: { reviewedHead: head },
+    })
+    await record(run, 'approval', {
+      status: 'ok',
+      summary: 'Approved',
+      approvedHead: head,
+      approvedBy: 'maintainer',
+      approvedPr: 12,
+    })
+    expect((await next(run)).ready[0]).toMatchObject({
+      kind: 'gate',
+      inputs: { reviewedHead: head },
+    })
+    await record(run, 'gate', {
+      status: 'ok',
+      summary: 'Stale base',
+      result: 'update-required',
+      gatedHead: head,
+    })
+    expect((await next(run)).ready[0]?.id).toBe('align')
+  }
+
+  it.each([
+    { max: undefined, limit: 2 },
+    { max: 3, limit: 3 },
+  ])('rechecks each head and parks after $limit resolutions (max=$max)', async ({ max, limit }) => {
+    const run = await delivery(max)
+    let head = HEAD
+    for (let attempt = 1; attempt <= limit; attempt++) {
+      await staleBase(run, head)
+      await record(run, 'align', conflict)
+      expect((await next(run)).ready[0]?.uses).toBe('pair-capability-resolve-conflicts')
+      const newHead = String(attempt).repeat(40)
+      await record(run, 'resolve', {
+        status: 'ok',
+        summary: 'Published',
+        result: 'updated',
+        handoff: JSON.stringify({
+          status: 'updated',
+          oldHead: head,
+          newHead,
+          baseSha: 'b'.repeat(40),
+          paths,
+        }),
+      })
+      const { latest } = requireState(run)
+      for (const key of [
+        'verdict',
+        'reportPath',
+        'reviewedHead',
+        'gatedHead',
+        'approvedHead',
+        'approvedBy',
+        'approvedPr',
+      ])
+        expect(latest).not.toHaveProperty(key)
+      head = newHead
+    }
+    await staleBase(run, head)
+    await record(run, 'align', conflict)
+    expect(await next(run)).toMatchObject({ ready: [], run: 'parked' })
+  })
+
+  it('stops on alignment errors even with a resolution route', async () => {
+    const run = await delivery(2)
+    await staleBase(run, HEAD)
+    await record(run, 'align', {
+      status: 'failed',
+      summary: 'Fetch failed',
+      result: 'error',
+      handoff: JSON.stringify({ status: 'error', reason: 'fetch' }),
+    })
+    expect(await next(run)).toMatchObject({ ready: [], run: 'failed' })
   })
 })
 
