@@ -225,19 +225,16 @@ async function freshSessionCard(
   { card, engine, config }: StartInput,
   workflow: string,
 ) {
-  // Card labels participate in configuration selection, so the first read uses the default.
+  // --config takes precedence over labels, so its timeout applies to the first read.
+  const select = (labels: readonly string[]) =>
+    workflowConfiguration(project, { workflow, engine, flag: config, labels })
+  const explicit = config === undefined ? undefined : select([])
   const view = await readWorkflowCard(
-    sessionHostOperation(project.main, () => scripts),
+    sessionHostOperation(project.main, () => scripts, explicit?.configuration),
     card,
   )
   if (view.closed) throw new Error(`card-closed: ${card}`)
-  const selected = workflowConfiguration(project, {
-    workflow,
-    engine,
-    flag: config,
-    labels: view.labels,
-  })
-  return { view, selected }
+  return { view, selected: explicit ?? select(view.labels) }
 }
 
 async function startFresh(
