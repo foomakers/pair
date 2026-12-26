@@ -73,13 +73,31 @@ function start({ git, run }, request, stateFile) {
   }
 }
 
-function verifiedTree({ git, run }, tree, paths) {
+function checkMarkers(git, staged, paths) {
+  // Scan staged blobs only. A resolution can delete a conflicted file.
+  for (const entry of names(git('--literal-pathspecs', 'ls-tree', '-z', staged, '--', ...paths))) {
+    const [, type, oid] = entry.slice(0, entry.indexOf('\t')).split(' ')
+    if (type !== 'blob') continue
+    const path = entry.slice(entry.indexOf('\t') + 1)
+    const attr = git('check-attr', '--cached', '-z', 'conflict-marker-size', '--', path)
+    const size = Number.parseInt(attr.split('\0')[2], 10)
+    const width = size > 0 ? size : 7
+    const lines = git('cat-file', 'blob', oid).split(/\r?\n/)
+    for (const [index, line] of lines.entries()) {
+      const marker = /^([<>=|])\1*(?=\s|$)/.exec(line)
+      if (!marker || marker[0].length < width) continue
+      if (/\.m(?:dx?|arkdown)$/i.test(path) && /^=+\s*$/.test(line) && lines[index - 1]?.trim()) continue
+      throw Error('Conflict markers remain')
+    }
+  }
+}
+
+function verifiedTree({ git }, tree, paths) {
   if (git('diff', '--name-only', '-z') || git('ls-files', '--others', '--exclude-standard', '-z')) throw Error('Unstaged or untracked changes')
   const staged = git('write-tree')
   const edits = names(git('diff-tree', '-r', '--no-renames', '--name-only', '-z', tree, staged))
   if (edits.some(path => !paths.includes(path))) throw Error('Changes outside the reported conflicts')
-  const markers = run('--literal-pathspecs', 'grep', '-q', '-E', '^(<{7,}|>{7,}|={7,}|[|]{7,})([[:space:]]|$)', staged, '--', ...paths)
-  if (markers.status !== 1) throw Error(markers.error?.message || markers.stderr?.trim() || 'Conflict markers remain')
+  checkMarkers(git, staged, paths)
   return staged
 }
 
