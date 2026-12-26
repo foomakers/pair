@@ -142,7 +142,16 @@ function explicitApproval(host, target, repo, repoRoot) {
  * is strict, not a waiver. Recheck head/base before the caller writes. */
 export function synthesize({ pr, sha, verdict, repo, tier, gateSignal, repoRoot = process.cwd(), host }) {
   if (conclusionOf(verdict) === 'pending') throw new Error('review verdict is not a decision')
-  const read = () => host.workflowPrDetails?.({ pr, repo })
+  const read = () => {
+    try { return host.workflowPrDetails?.({ pr, repo }) }
+    catch (error) {
+      // Guarded adapters expose a typed unsupported method, not necessarily
+      // undefined. Never turn ordinary read/authorization failures into this
+      // safe fallback: only exact-head technical publication is available.
+      if (error?.kind === 'not-implemented') return undefined
+      throw error
+    }
+  }
   const target = read()
   if (!target) {
     // Older/other hosts can publish a technical review on the exact head,

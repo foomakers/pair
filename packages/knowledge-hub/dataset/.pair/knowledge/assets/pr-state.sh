@@ -204,7 +204,7 @@ review_policy_field() {
       key=tolower(text)
       sub(/^[[:space:]]*/, "", key)
       sub(/^([-*+]|[0-9]+[.)])[[:space:]]+/, "", key)
-      gsub(/\*\*|`/, "", key)
+      gsub(/[*_`]/, "", key)
       if (key ~ /^review enforcement[[:space:]]*:/) return "enforcement"
       if (key ~ /^review identity[[:space:]]*:/) return "identity"
       if (key ~ /^tier\.red\.explicit-approval[[:space:]]*:/) return "explicit"
@@ -246,14 +246,14 @@ review_policy_field() {
       # Only the canonical flag plus documented commentary: optional
       # parenthetical qualifier, then em-dash rationale. No extra bare tokens.
       if (field == "enforcement" && active ~ /^ *- +\*\*Review enforcement\*\*: *`(disabled|enabled)`( +\([^)]*\))?( +— +[^[:space:]].*)? *$/) {
-        if (active ~ /: *`disabled`/) value="disabled"; else value="enabled"
+        if (active ~ /^ *- +\*\*Review enforcement\*\*: *`disabled`/) value="disabled"; else value="enabled"
         valid++
       } else if (field == "explicit" && active ~ /^ *- +tier\.red\.explicit-approval: *(false|true)( +— +[^[:space:]].*)? *$/) {
-        if (active ~ /: *false/) value="false"; else value="true"
+        if (active ~ /^ *- +tier\.red\.explicit-approval: *false/) value="false"; else value="true"
         valid++
       } else if (field == "identity" && active ~ /^ *- +\*\*Review identity\*\*: *`(none|app|bot-user)`( +\([^)]*\))?( +— +[^[:space:]].*)? *$/) {
-        if (active ~ /: *`bot-user`/) value="bot-user"
-        else if (active ~ /: *`app`/) value="app"
+        if (active ~ /^ *- +\*\*Review identity\*\*: *`bot-user`/) value="bot-user"
+        else if (active ~ /^ *- +\*\*Review identity\*\*: *`app`/) value="app"
         else value="none"
         valid++
       }
