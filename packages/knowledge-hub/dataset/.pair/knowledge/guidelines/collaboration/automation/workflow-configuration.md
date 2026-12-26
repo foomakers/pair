@@ -101,6 +101,16 @@ Validation reports an error with the skill and step if the effective name is una
 
 No engine declares a model list today, so a model id is checked by its form only: a misspelt id passes with a warning and fails at launch.
 
+## Host quota pauses
+
+Set `engine.rateLimitWaitCapMinutes` beside `engine.id` in the project's `pair.config.json`. This setting applies to every card and is read again on resume. It accepts nonnegative whole minutes, defaults to 70 and parks immediately at zero.
+
+HTTP 429 or GraphQL `RATELIMITED` with a future reset, a quota check after a failed agent, or a `Retry-After` longer than five minutes can pause the run. Transient read failures still get bounded retries. Without a readable reset the usual error handling applies. Engine credits keep their own cool-off.
+
+The CLI prints `waiting for rate limit reset until HH:MM` in local time. Processes sharing the main checkout read the latest reset from `.pair/working/runs/.quota/reset-at` before host calls and step launches. Running agents can finish. The wait spends no retry or card budget, causes no stall and counts once in the summary. Pair checks uncertain writes against host state before continuing.
+
+If the wait exceeds the cap, unfinished cards park with the reset time. Repeat the command without `--restart` to resume. Only the remaining time applies.
+
 ## Frozen copy and resume
 
 The run writes the effective configuration to `runs/<run-id>/configuration.yaml`. A resume uses the copy and warns when the source changed. `--reconfigure` (with `--config` and/or `--config-override`) replaces the copy; steps already `ok` are not run again. A run started with no configuration has no copy and keeps the engine default; when one resolves on resume, the run warns, and `--reconfigure` applies it.

@@ -80,6 +80,20 @@ Read the outcomes in two places:
 
 A closed card has `"fact": "closed"` and no `from` or `to`. An `unknown` outcome carries the cause in `error`. Set `PAIR_RUN_ELIGIBILITY=off` to run without the check.
 
+## Host quota pauses
+
+When the code host or project tracker reports HTTP 429 or GraphQL `RATELIMITED` with a future reset time, `pair-cli run` pauses all cards. A `Retry-After` longer than five minutes also starts a pause. Pair checks for spent quota after an agent fails. It can read GitHub's `gh api rate_limit` response or Linear's reset headers.
+
+```text
+waiting for rate limit reset until 14:30
+```
+
+The time is local. Agents already running can finish. Before the next host call or step launch, cards and CLI processes sharing the main checkout wait for the latest reset. At reset they continue automatically. Waiting consumes no retries or card budget and triggers no stall warning. If a write might have succeeded, Pair checks host state instead of sending the write again.
+
+If the reset exceeds the [wait cap](/docs/reference/configuration#host-quota-wait-cap) (70 minutes by default), Pair parks unfinished cards and prints the reset time and resume command. Repeat the command **without `--restart`** after reset. If you interrupt a wait and resume early, Pair checks only the time left.
+
+The final summary counts each shared wait once. When a batch waited, its `summary.json` includes `rateLimitWaits`. If Pair cannot determine a reset time, it follows the usual retry and error handling rules. Engine credits have a separate cool-off.
+
 ## Inside a coding agent
 
 ```text
