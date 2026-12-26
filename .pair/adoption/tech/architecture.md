@@ -23,6 +23,7 @@
 - Fleet v1 projects run state and telemetry into a read-only event protocol shared by the runner and hub. The CLI module owns the versioned schemas, pure validators and negotiation. [ADR-045](adr/adr-045-fleet-protocol-v1.md)
 - `pair-cli fleet server` is the single Fleet hub: `node:http` on loopback, with Postgres as its store. A TLS reverse proxy exposes only `POST /v1/events`, `POST /v1/enroll` and `DELETE /v1/runners/self`; reads and code creation stay local. [ADR-046](adr/adr-046-fleet-hub-node-http-postgres.md)
 - A machine joins the hub with a one-time code (`fleet code`, `fleet connect`) and gets its own revocable credential in `~/.pair/fleet/`. `.pair/fleet/` in a repository holds settings only. [ADR-047](adr/adr-047-fleet-enrollment-one-time-code.md)
+- `pair-cli fleet start` is the runner: one foreground process per machine that reports its presence and followed repositories to the hub. Runs never depend on it. [ADR-048](adr/adr-048-fleet-runner-foreground-process.md)
 
 ## Knowledge Base Distribution
 

@@ -3,9 +3,9 @@ title: Run a Fleet hub
 description: Start the self-hosted Fleet hub with Postgres, connect and disconnect machines, expose it over TLS and read runs locally.
 ---
 
-**Goal**: run one hub that stores workflow events from your machines and serves their current state, and connect machines to it.
+**Goal**: run one hub that stores workflow events from your machines and serves their current state, and connect machines to it. Then [keep a machine online](/docs/guides/fleet/keep-a-machine-online).
 
-The hub and machine enrollment are the released parts of Fleet. A connected machine does not send its runs yet: that follows in [#884](https://github.com/foomakers/pair/issues/884) and [#885](https://github.com/foomakers/pair/issues/885). A web interface follows in [#887](https://github.com/foomakers/pair/issues/887). Until then the hub accepts any client that follows the [Fleet protocol](/docs/reference/fleet).
+Machines do not send their runs yet: that follows in [#885](https://github.com/foomakers/pair/issues/885), and a web interface in [#887](https://github.com/foomakers/pair/issues/887). Until then the hub accepts any client that follows the [Fleet protocol](/docs/reference/fleet).
 
 ## Prerequisites
 
@@ -70,6 +70,8 @@ The hub assigns the machine a runner ID, which the command prints. The credentia
 `.pair/fleet/` in a repository holds settings such as [redaction patterns](/docs/reference/fleet#project-patterns), never the credential.
 
 ## Disconnect a machine
+
+Stop the process first with `pair-cli fleet stop`, then:
 
 ```bash
 pair-cli fleet leave
