@@ -1932,7 +1932,7 @@
     },
     {
       "path": "packages/knowledge-hub/src/conformance/git-alignment.test.ts",
-      "hash": "330b2e8ed8d2f01bc34f13a0b71c0ff399db69e9205141c46bd154b7be2e3491",
+      "hash": "523ee9f25307f4df515fd513c88ebb7391a2b5bad73b56935f80c87c089ea91d",
       "dependencies": [
         {
           "form": "import",

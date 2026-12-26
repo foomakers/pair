@@ -489,7 +489,17 @@ const publisherPath = '../../dataset/.skills/capability/workflow/scripts/pr-stat
 const { conclude, synthesize } = await import(publisherPath)
 describe('adopted review policy with real Git custody', () => {
   const head = 'a'.repeat(40)
-  function fixture({ explicit = 'false', enforcement = 'disabled' } = {}) {
+  function fixture({
+    explicit = 'false',
+    enforcement = 'disabled',
+    workingText,
+    matrixText,
+  }: {
+    explicit?: string
+    enforcement?: string
+    workingText?: string
+    matrixText?: string
+  } = {}) {
     const root = mkdtempSync(join(tmpdir(), 'pair-approval-policy-'))
     roots.push(root)
     const git = (...args: string[]) =>
@@ -500,11 +510,11 @@ describe('adopted review policy with real Git custody', () => {
     mkdirSync(join(root, '.pair/adoption/tech'), { recursive: true })
     writeFileSync(
       join(root, '.pair/adoption/tech/way-of-working.md'),
-      '- **Review enforcement**: `' + enforcement + '` fixture\n',
+      workingText ?? '- **Review enforcement**: `' + enforcement + '` (fixture)\n',
     )
     writeFileSync(
       join(root, '.pair/adoption/tech/risk-matrix.md'),
-      '## Overrides\n- tier.red.explicit-approval: ' + explicit + '\n',
+      matrixText ?? '## Overrides\n- tier.red.explicit-approval: ' + explicit + '\n',
     )
     git('add', '.pair')
     git('commit', '-qm', 'trusted policy')
@@ -521,6 +531,7 @@ describe('adopted review policy with real Git custody', () => {
     gateSignal?: string
     wrongPr?: boolean
     token?: { valid: boolean; edited?: boolean; app?: boolean }
+    reviewIdentity?: (input: object) => string | null
     approvals?: { login: string; state: string; head: string; human: boolean }[]
     tier?: string
   }) {
@@ -544,7 +555,7 @@ describe('adopted review policy with real Git custody', () => {
       workflowCi: () => options.gates ?? 'green',
       workflowReviewPolicy: () => ({ ...target, policy: options.hostPolicy ?? 'unprotected' }),
       workflowReviews: () => options.approvals ?? [],
-      workflowReviewIdentity: () => 'reviewer-bot',
+      workflowReviewIdentity: options.reviewIdentity ?? (() => 'reviewer-bot'),
       readPermission: () => 'write',
       listComments: () =>
         options.token
@@ -628,6 +639,46 @@ describe('adopted review policy with real Git custody', () => {
     it('never ignores a failing local review gate even with green host CI', () => {
       const t = publish({ ...fixture(), gateSignal: 'fail' })
       expect(t.inspect().label).toBe('pr-state:to-be-reviewed')
+    })
+
+    it.each([
+      { matrixText: '## Overrides\n- tier.red.explicit-approval: false true\n' },
+      {
+        matrixText:
+          '## Overrides\n- tier.red.explicit-approval: false\n* tier.red.explicit-approval: true\n',
+      },
+      {
+        matrixText:
+          '## Overrides\n- tier.red.explicit-approval: false\n+ tier.red.explicit-approval: true\n',
+      },
+      { workingText: '<!--\n- **Review enforcement**: `disabled`\n-->\n' },
+      { workingText: '```md\n- **Review enforcement**: `disabled`\n```\n' },
+      { workingText: '- **Review enforcement**: `disabled` enabled\n' },
+    ])('fails closed against malformed, competing or inactive policy %j', policy => {
+      const t = publish(fixture(policy))
+      t.run()
+      expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
+    })
+
+    it('does not let a proposed removal of configured review identity count a machine approval', async () => {
+      const githubPath = '../../dataset/.skills/capability/workflow/scripts/host/github.mjs'
+      const githubAdapter = (await import(githubPath)).default
+      const f = fixture({
+        explicit: 'true',
+        workingText: '- **Review enforcement**: `enabled`\n- **Review identity**: `bot-user`\n',
+      })
+      const proposed = '- **Review enforcement**: `enabled`\n'
+      writeFileSync(join(f.root, '.pair/adoption/tech/way-of-working.md'), proposed)
+      const bin = join(f.root, 'gh')
+      writeFileSync(bin, '#!/bin/sh\nexit 0\n', { mode: 0o700 })
+      const adapter = githubAdapter.instantiate({ ghBin: bin, wayOfWorking: proposed })
+      const t = publish({
+        ...f,
+        reviewIdentity: input => adapter.workflowReviewIdentity(input),
+        approvals: [{ login: 'machine-user', state: 'APPROVED', head, human: true }],
+      })
+      t.run()
+      expect(t.labels).toEqual(['pr-state:to-be-reviewed'])
     })
 
     it('does not publish against a different PR identity', () => {
