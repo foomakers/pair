@@ -29,6 +29,8 @@ export {
   identityOf,
   legacyLedgerPath,
   migrateRunTelemetry,
+  migrateStateStatuses,
+  readState,
   requireState,
   writeAtomic,
   writeState,
