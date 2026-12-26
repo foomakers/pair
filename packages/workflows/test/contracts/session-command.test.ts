@@ -1538,7 +1538,7 @@ async function sessionAtAlignment(afterAlign = '') {
     max: 2
     until: review
     steps:
-      review: { kind: generic, skill: pair-fixture-draft }
+      review: { kind: review }
   verify: { kind: gate, with: { gates: [quality-gate] } }
   align:
     kind: generic
@@ -1550,7 +1550,14 @@ ${afterAlign}`)
   await next(run)
   await record(run, 'implement', { status: 'ok', summary: 'Implemented', pr, head, branch })
   await next(run)
-  await record(run, 'rounds/review', drafted)
+  await record(run, 'rounds/review', {
+    status: 'ok',
+    summary: 'Approved',
+    verdict: 'approved',
+    reviewedHead: head,
+    reportPath: '.pair/working/reviews/report.md',
+    findings: [],
+  })
   await next(run)
   await record(run, 'verify', { status: 'ok', summary: 'Verified', gatedHead: head })
   const lease = openSession(['resume', runId, '--engine', 'codex'])
