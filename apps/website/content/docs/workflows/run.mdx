@@ -127,7 +127,7 @@ When `pair-cli run` retries on its own (a step's `retries`, or the automatic res
 
 While waiting, the step in `.pair/working/runs/<run-id>/state.json` has `waitingForRetry` with the `attempt` number and the expected time `at`. If you interrupt the run, running it again keeps the same attempt and waits only the time left. In a batch, other cards start meanwhile.
 
-Change the values with [`engine.backoff`](/docs/reference/configuration#execution-engine-engine). A `base` of `0` turns the delay off.
+Change the values with [`engine.backoff`](/docs/reference/configuration#execution-engine-engine). Setting `base` to `0` disables exponential backoff. Provider hints still apply. With the default cap, `Retry-After: 60` requires a wait of at least 60 seconds.
 
 ## Simulate routing
 
