@@ -31,20 +31,18 @@ export interface PoolInput<T, Outcome> {
   }
 }
 
-/** The time left before the earliest pending item that is not due yet. */
-function nextDue<T, Outcome>(input: PoolInput<T, Outcome>, pending: readonly number[]) {
+/** Wake the pool when the earliest delayed item is due. */
+function dueWait<T, Outcome>(
+  input: PoolInput<T, Outcome>,
+  pending: readonly number[],
+  now: number,
+) {
   const { delay } = input
-  if (!delay || !(input.mayStart?.() ?? true)) return undefined
-  const now = delay.now()
+  if (!delay || !(input.mayStart?.() ?? true)) return []
   const left = pending
     .map(index => (delay.until(input.items[index]!) ?? now) - now)
     .filter(ms => ms > 0)
-  return left.length === 0 ? undefined : Math.min(...left)
-}
-
-function dueWait<T, Outcome>(input: PoolInput<T, Outcome>, pending: readonly number[]) {
-  const left = nextDue(input, pending)
-  return left === undefined ? [] : [input.delay!.sleep(left)]
+  return left.length === 0 ? [] : [delay.sleep(Math.min(...left))]
 }
 
 /** At most `limit` workers in flight; results in input order; never rejects. */
@@ -82,12 +80,12 @@ async function waitForPool<T, Outcome>(
     suspended: number[]
   },
   mayStart: () => boolean,
+  due: Promise<void>[],
 ): Promise<void> {
   const { active, suspended } = state
   const { polling, pendingPoll } = input
   const watchedPending = pendingPoll?.needed() ? pendingPoll : undefined
   const watchedResults = suspended.length > 0 ? polling : undefined
-  const due = dueWait(input, state.pending)
   if (!watchedPending && !watchedResults) {
     await Promise.race([...active.values(), ...due])
     return
@@ -128,12 +126,16 @@ async function requeueWatched<T, Outcome>(
   }
 }
 
-function poolReady<T, Outcome>(input: PoolInput<T, Outcome>, held: ReadonlySet<string>) {
+function poolReady<T, Outcome>(
+  input: PoolInput<T, Outcome>,
+  held: ReadonlySet<string>,
+  now: number,
+) {
   return (index: number) => {
     const item = input.items[index]!
     const until = input.delay?.until(item)
     return (
-      (until === undefined || until <= input.delay!.now()) &&
+      (until === undefined || until <= now) &&
       (input.ready?.(item) ?? true) &&
       (input.resources?.(item) ?? []).every(resource => !held.has(resource))
     )
@@ -183,22 +185,20 @@ export async function runPool<T, Outcome>(input: PoolInput<T, Outcome>): Promise
   const active = new Map<number, Promise<void>>()
   const held = new Set<string>()
   const state = { results, active, held }
-  const ready = poolReady(input, held)
   for (;;) {
     if (!mayStart()) {
       for (const index of pending.splice(0)) results[index] = input.notStarted(input.items[index]!)
     }
-    fillPool(input, { ...state, pending }, ready)
+    // A deadline crossing mid-pass must still leave a timer to wake the pool.
+    const now = input.delay ? input.delay.now() : 0
+    fillPool(input, { ...state, pending }, poolReady(input, held, now))
     const suspended = watchedResults(input, results)
-    if (
-      active.size === 0 &&
-      !poolMayWait(input, results, suspended) &&
-      nextDue(input, pending) === undefined
-    ) {
+    const due = dueWait(input, pending, now)
+    if (active.size === 0 && !poolMayWait(input, results, suspended) && due.length === 0) {
       for (const index of pending) results[index] = input.notStarted(input.items[index]!)
       break
     }
-    await waitForPool(input, { active, results, pending, suspended }, mayStart)
+    await waitForPool(input, { active, results, pending, suspended }, mayStart, due)
   }
   return results
 }
