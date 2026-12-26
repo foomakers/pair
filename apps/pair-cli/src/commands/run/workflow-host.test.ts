@@ -2935,20 +2935,25 @@ describe('delivery alignment host contract (#752)', () => {
       }
     }
 
-    it('passes the observed refs and paths, reports resolution and rechecks before approval', async () => {
+    it('passes multi-file conflicts as facts and rechecks before approval (#924 R1 AC1/3)', async () => {
       const { skills, calls, setHead, comments } = optedIn()
+      const files = ['launch', 'record', 'review', 'settle'].map(
+        name => `packages/workflows/src/engine/${name}.integration.test.ts`,
+      )
       const agents = {
         ...skills,
+        'pair-capability-align-pr': () => fenced(conflict(files)),
         'pair-capability-resolve-conflicts': () => {
           setHead(nextHead)
-          return resolved(paths)
+          return resolved(files)
         },
       }
       expect(await run(['delivery'], agents, { verbose: true }), lines.join('\n')).toBe(0)
       const resolver = launched.find(
         item => skillOf(item.promptText) === 'pair-capability-resolve-conflicts',
       )
-      for (const fact of [HEAD, ref, baseSha, baseRef, ...paths])
+      expect(resolver?.promptText).not.toContain('Previous step handoff:')
+      for (const fact of [HEAD, ref, baseSha, baseRef, ...files])
         expect(resolver?.promptText).toContain(fact)
       expect(
         launched
@@ -2963,7 +2968,7 @@ describe('delivery alignment host contract (#752)', () => {
         expect(evidence).toMatch(/conflict/i)
         expect(evidence).toMatch(/resolv/i)
         expect(evidence).toMatch(/review/i)
-        for (const path of paths) expect(evidence).toContain(path)
+        for (const path of files) expect(evidence).toContain(path)
       }
       expect(await run(['delivery'], agents, { approve: '627' })).toBe(0)
       expect(calls.find(call => call.action === 'merge')?.data).toMatchObject({

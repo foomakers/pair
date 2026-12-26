@@ -1592,7 +1592,10 @@ it('#924 AC2: session dispatches only the reported conflicts and rejects an unpu
     when: { output: align.result, is: [conflict] }
     return: { step: rounds, max: 2, on-max: escalate }
 `)
-  const paths = ['src/notes.ts']
+  // #924 R1 AC1/3 — the path list exceeds the prose limit as one JSON token.
+  const paths = ['launch', 'record', 'review', 'settle'].map(
+    name => `packages/workflows/src/engine/${name}.integration.test.ts`,
+  )
   writeFileSync(
     file,
     fenced({
@@ -1605,6 +1608,9 @@ it('#924 AC2: session dispatches only the reported conflicts and rejects an unpu
   await recordSession(sessionProject(), run, lease[1], { step: 'align', file })
   const offer = await nextSession(sessionProject(), run, lease[1], {})
   expect(offer.ready[0]).toMatchObject({ id: 'resolve' })
+  expect(offer.ready[0]).toMatchObject({
+    message: expect.not.stringContaining('Previous step handoff:'),
+  })
   for (const fact of [head, `refs/heads/${branch}`, 'refs/heads/main', ...paths])
     expect(offer.ready[0]).toMatchObject({ message: expect.stringContaining(fact) })
   writeFileSync(
