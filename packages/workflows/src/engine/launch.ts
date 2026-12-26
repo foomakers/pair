@@ -327,8 +327,11 @@ export function plainLaunch(
     ...pendingOf(saved),
     ...retryBoardStatusOf(saved),
     ...assignmentOf(workflow, step, run),
-    ...(run !== undefined &&
-      linearContext(run, step, () => linearPredecessor(workflow, state, step))),
+    // The resolver receives structured facts. The same paths as one prose token can exceed the host limit.
+    ...(conflict
+      ? { context: 'fresh' as const }
+      : run !== undefined &&
+        linearContext(run, step, () => linearPredecessor(workflow, state, step))),
     inputs: {
       ...pick(inputsBefore(step, workflow.steps, state), step.kind),
       ...declaredInputs(step, state, inputsBefore(step, workflow.steps, state)),
