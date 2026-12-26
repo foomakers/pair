@@ -188,13 +188,13 @@
 
 ### Expected Result
 
-- All 129 URLs return HTTP 200
+- All 130 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 129 pages
+- Total: 130 pages
 
 ---
 
@@ -272,4 +272,4 @@
 - #552 (increment 6): MT-CP501 page count 114 → 113. Slug `developer-journey` → `process-lifecycle` with a `phases/` folder (+1 folder page, +`delivery-cycle` moved from Reference); Customization (7) dissolved into Guides (+5: `customize-for-your-team`, `join-a-pair-project`; `external-kb` merged), Reference (+3: `templates-catalog`, `cli/install-sources`, `cli/update-link`; `cli/workflows`, `delivery-cycle`, `batch-engine` removed) and Concepts (+2: `package-local-adoption`, `glossary`); Getting Started 6 → 5 (`quickstart-solo/team/org` → `choose-your-path`, +`verify`); Guides 21 → 21 (`adoption-checklist`, `release-tests` removed); Tutorials 8 → 10 (+`release-testing`, `share-ai-artifacts`); Contributing 7 → 8 (+`batch-engine-internals`).
 - #710 (delete the old delivery cycle): MT-CP501 page count 118 → 112 — removed `/docs/guides/autonomy-and-profiles`, `/docs/guides/hooks-and-severities`, `/docs/guides/tag-automation` and `/docs/process-lifecycle/tag-driven-automation`.
 - #882 (Fleet hub): MT-CP501 page count 125 → 126, Guides 21 → 22. Added `/docs/guides/fleet-hub`.
-- #884 (Fleet runner): MT-CP501 page count 128 → 129, Guides 24 → 25. Added `/docs/guides/fleet/keep-a-machine-online`.
+- #884 (Fleet runner): MT-CP501 page count 129 → 130, Guides 24 → 25. Added `/docs/guides/fleet/keep-a-machine-online`.
