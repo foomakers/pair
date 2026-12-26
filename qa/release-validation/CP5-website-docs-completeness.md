@@ -188,13 +188,13 @@
 
 ### Expected Result
 
-- All 129 URLs return HTTP 200
+- All 130 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 129 pages
+- Total: 130 pages
 
 ---
 
