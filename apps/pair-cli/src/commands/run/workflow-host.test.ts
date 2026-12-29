@@ -3022,6 +3022,13 @@ describe('delivery alignment host contract (#752)', () => {
       expect(comments()).toContain(remaining)
     })
 
+    it('names the paths on the card when the last attempt times out (#924 R6 AC4)', async () => {
+      const { skills, comments } = optedIn()
+      await run(['delivery'], { ...skills, 'pair-capability-resolve-conflicts': () => undefined })
+      expect(states('delivery-627')).toMatchObject({ resolve: 'blocked', approval: 'pending' })
+      for (const path of paths) expect(comments()).toContain(path)
+    })
+
     describe('with another skill installed for the resolver (#924 R7 AC1/2/5)', () => {
       const configured = () => {
         write('.claude/skills/team-resolver/SKILL.md', '# Resolve')
