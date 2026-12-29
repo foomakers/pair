@@ -77,3 +77,28 @@ describe('parseFleetCommand: enrollment', () => {
     expect(() => connect('https://fleet.example.com', '')).toThrow(/--code/)
   })
 })
+
+// #884 AC6: `fleet start --repo <path>` (default: current repository)
+describe('parseFleetCommand: start', () => {
+  it.each([
+    [undefined, '.'],
+    ['../pair', '../pair'],
+  ])('--repo %s follows %s', (repo, followed) => {
+    expect(parseFleetCommand({ ...(repo && { repo }) }, ['start'])).toEqual({
+      command: 'fleet',
+      action: 'start',
+      repo: followed,
+    })
+  })
+})
+
+// #884 AC4, AC5
+describe('parseFleetCommand: stop and status', () => {
+  it.each([
+    ['stop', {}, { action: 'stop' }],
+    ['status', {}, { action: 'status', json: false }],
+    ['status', { json: true }, { action: 'status', json: true }],
+  ])('parses %s %o', (action, options, expected) => {
+    expect(parseFleetCommand(options, [action])).toEqual({ command: 'fleet', ...expected })
+  })
+})
