@@ -1759,7 +1759,7 @@ steps:
     },
   )
 
-  it('#921 AC3 AC6 supervises a step that stalled at the limit at the next start (F-921-05)', async () => {
+  it('#921 AC3 AC6 supervises a step that stalled at the limit at the next start and keeps its tokens (F-921-05, F-921-06)', async () => {
     setup()
     write(
       '.pair/adoption/tech/workflows/quick.yaml',
@@ -1784,13 +1784,25 @@ steps:
       }
     }
     const start = (tokenBudget: string) =>
-      run(['quick'], {}, { tokenBudget }, { runIteration: stallFirst })
+      run(['quick'], {}, { tokenBudget, telemetry: true }, { runIteration: stallFirst })
     expect(await start('5'), lines.join('\n')).toBe(0)
     expect(calls).toEqual(['implement'])
     expect(states()['implement']).toBe('pending')
     expect(await start('100'), lines.join('\n')).toBe(0)
     expect(calls).toEqual(['implement', 'supervisor', 'implement'])
     expect(states()['implement']).toBe('ok')
+    const rows = fs.readFileSync(runLedger()).trim().split('\n')
+    const ledger = rows.map(row => JSON.parse(row))
+    const read = { value: 4, source: 'measured' }
+    expect(ledger.filter(row => row.type === 'step')).toMatchObject([
+      { attempt: 1, diagnosis: { kind: 'idle' }, tokens: { read } },
+      { attempt: 2, status: 'ok', tokens: { read } },
+    ])
+    // The stalled step, its supervisor and the retry.
+    expect(ledger.at(-1)).toMatchObject({
+      type: 'run',
+      tokens: { read: { value: 12, source: 'measured' }, written: { value: 3 } },
+    })
   })
 })
 

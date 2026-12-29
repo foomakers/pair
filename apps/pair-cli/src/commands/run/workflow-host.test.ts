@@ -305,7 +305,7 @@ describe('#921 run limits', () => {
   it.each([
     ['without gates', QUICK.replace('    gates: [quality-gate]\n', ''), 0],
     ['with gates', QUICK, 1],
-  ])('AC6 AC9 keeps a result received at the budget, %s (F-921-02)', async (_, text, gates) => {
+  ])('AC6 AC9 keeps a result received at the budget and its tokens, %s (F-921-02, F-921-06)', async (_, text, gates) => {
     write('.pair/adoption/tech/workflows/quick.yaml', text)
     let gateRuns = 0
     hostProcess.mockImplementation(async bin => {
@@ -321,12 +321,22 @@ describe('#921 run limits', () => {
         ? { outcome: 'failed', cause: 'timed-out', detail: 'run limit reached' }
         : finished
     }
-    const options = { tokenBudget: '5', stopGrace: '0s' }
+    const options = { tokenBudget: '5', stopGrace: '0s', telemetry: true }
     expect(await run(['quick'], OK, options, { runIteration })).toBe(0)
     expect(await run(['quick'], OK, options, { runIteration })).toBe(0)
     expect(calls).toEqual(['pair-process-implement', 'pair-process-review'])
     expect(states()).toEqual({ implement: 'ok', review: 'ok' })
     expect(gateRuns).toBe(gates)
+    const tokens = {
+      read: { value: 2, source: 'measured' },
+      cached: { value: 2, source: 'measured' },
+      written: { value: 1, source: 'measured' },
+    }
+    const rows = fs.readFileSync(runLedger()).trim().split('\n')
+    expect(rows.map(row => JSON.parse(row)).filter(row => row.type === 'step')).toMatchObject([
+      { step: 'implement', attempt: 1, status: 'ok', tokens },
+      { step: 'review', attempt: 1, status: 'ok', tokens },
+    ])
   })
 
   it('AC5 AC7 AC9 interrupts a running peer and lists its unmeasured tokens', async () => {
