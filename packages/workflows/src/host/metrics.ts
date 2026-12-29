@@ -4,6 +4,7 @@ import {
   faultsOf,
   findingCountsOf,
   frozenWorkflow,
+  RunLimitStop,
   type EngineOutcome,
   type RunDirectory,
   type RunEndStatus,
@@ -273,6 +274,36 @@ export async function flushOutcomes(
   }
 }
 
+/** The start that parked a result recorded its usage: settling it adds a row only for new facts. */
+const recordedAtPark = (
+  run: ObservedRun,
+  { id, kind, pendingResult }: StepLaunch,
+  { status }: StepExecutionResult,
+) =>
+  pendingResult?.result.status === status &&
+  kind !== 'review' &&
+  !run.outcomes.some(outcome => outcome.id === id)
+
+/** Report a step once it settles, or when a limit parks the result it returned. */
+async function executeReported(
+  host: WorkflowHost,
+  run: ObservedRun,
+  exchange: Exchange,
+  report: (result: StepExecutionResult) => Promise<void>,
+): Promise<StepExecutionResult> {
+  const { step } = exchange
+  if (step.pendingResult) exchange.usage = { read: 0, cached: 0, written: 0 }
+  try {
+    const result = await execute(host, run, exchange, report)
+    if (!recordedAtPark(run, step, result)) await report(result)
+    return result
+  } catch (error) {
+    if (error instanceof RunLimitStop && error.pendingResult && !step.pendingResult)
+      await report(error.pendingResult.result)
+    throw error
+  }
+}
+
 /** One step, timed and metered when telemetry is on. */
 export async function executeMetered(
   host: WorkflowHost,
@@ -295,9 +326,7 @@ export async function executeMetered(
     await writer.execution(exchange.step, result, { ...exchange, startedAt }, endedAt)
     startedAt = endedAt
   }
-  const result = await execute(host, run, exchange, report)
-  await report(result)
-  return result
+  return executeReported(host, run, exchange, report)
 }
 
 export async function ended(

@@ -305,7 +305,7 @@ describe('#921 run limits', () => {
   it.each([
     ['without gates', QUICK.replace('    gates: [quality-gate]\n', ''), 0],
     ['with gates', QUICK, 1],
-  ])('AC6 AC9 keeps a result received at the budget and its tokens, %s (F-921-02, F-921-06)', async (_, text, gates) => {
+  ])('AC6 AC9 keeps a result and its tokens, %s (F-921-02, F-921-06)', async (_, text, gates) => {
     write('.pair/adoption/tech/workflows/quick.yaml', text)
     let gateRuns = 0
     hostProcess.mockImplementation(async bin => {
