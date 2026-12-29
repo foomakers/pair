@@ -280,6 +280,14 @@ describe('Factory card facts (#920 AC4)', () => {
     expect(calls()).not.toMatch(/\/parent|\/dependencies\//)
   })
 
+  it('reads no board status for a closed card (R950-06)', () => {
+    const { host, calls } = githubBacklog()
+    const { cards } = workflowCards(host, { cards: '40', factoryFacts: ['status'] })
+
+    expect(cards[0]).toMatchObject({ id: '40', closed: true })
+    expect(calls()).not.toMatch(/fieldValueByName/)
+  })
+
   it('reads no enrichment for an explicit empty factory fact list', () => {
     const { host, calls } = githubBacklog()
     const { cards } = workflowCards(host, { cards: '10', factoryFacts: [] })
