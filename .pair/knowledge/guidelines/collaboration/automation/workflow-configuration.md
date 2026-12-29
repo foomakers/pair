@@ -118,7 +118,7 @@ Set limits on each invocation of `pair-cli run`. They apply across all cards, in
 
 Durations use whole seconds (`s`), minutes (`m`) or hours (`h`). The maximum duration must be positive. Pair rejects invalid values before launch and prints the selected limits at startup.
 
-The first limit stops new cards and steps. Running steps finish by default, so usage can exceed the budget. With a grace period, interrupted steps stay pending. Open cards park with `window end` or `limit reached: budget`. The summary compares usage with the limits. It includes flagged estimates and lists unknown usage without guessing a value.
+The first limit stops new cards and steps. Running steps finish by default, so usage can exceed the budget. With a grace period, interrupted steps stay pending. A wait for a supervisor answer ends at the limit. The next start uses any result or answer already received. Open cards park with `window end` or `limit reached: budget`. The summary compares usage with the limits. It includes flagged estimates and lists unknown usage without guessing a value.
 
 To continue, repeat the workflow, card selection and any explicit `--run-id` with fresh limits. Omit `--restart` to keep completed steps. A limit stop costs no retry.
 

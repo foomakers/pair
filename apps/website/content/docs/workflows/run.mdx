@@ -35,7 +35,7 @@ pair-cli run delivery --card 123,124 --parallel 2 --max-duration 45m --token-bud
 
 Pair prints the limits before launch. To stop at a particular time, add `--stop-at 2030-05-01T07:00:00Z` with your own date and time zone. The earliest limit wins. A past time launches nothing.
 
-At the limit, Pair starts no new cards or steps. Open cards park with `window end` or `limit reached: budget`. Omit `--stop-grace` to let running steps finish, or use `--stop-grace 0s` to interrupt immediately. Interrupted steps stay pending.
+At the limit, Pair starts no new cards or steps. Open cards park with `window end` or `limit reached: budget`. Omit `--stop-grace` to let running steps finish, or use `--stop-grace 0s` to interrupt immediately. Interrupted steps stay pending. A wait for a supervisor answer ends at the limit. The next start uses any result or answer already received.
 
 Check the summary for time and tokens spent against the limits. All cards share one count of fresh input, cached input and output. A budget enables telemetry. Estimates count and are marked. Pair lists unknown usage separately. Running steps can take the total over budget.
 

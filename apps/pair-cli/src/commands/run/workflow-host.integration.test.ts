@@ -1675,9 +1675,9 @@ steps:
         event: 'human-answer',
         answer: 'clean',
       })
-      expect(launchedEvents.filter(prompt => prompt.includes('pair-process-implement'))).toHaveLength(
-        2,
-      )
+      expect(
+        launchedEvents.filter(prompt => prompt.includes('pair-process-implement')),
+      ).toHaveLength(2)
       expect(boundary.pm.commentOnCard).toHaveBeenCalledTimes(1)
       expect(states()['implement']).toBe('ok')
     },

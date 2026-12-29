@@ -1026,6 +1026,7 @@ async function questionHost(services: Services, opened: Opened): Promise<Questio
     dir: runDir,
     card: request.card,
     ...(maintainer && { maintainer }),
+    ...(services.limits && { limits: services.limits }),
     now: clock?.now ?? Date.now,
     sleep: clock?.sleep ?? (ms => new Promise(resolveSleep => setTimeout(resolveSleep, ms))),
     ...questionTransport(injected, operation),
@@ -1402,16 +1403,14 @@ async function supervisorAttempt(
   return state.directive()
 }
 
-async function answerSupervisor(
-  event: SupervisorEvent,
+/** Take the human answer to the supervisor. At a limit the question stays open for the next start. */
+async function superviseAnswer(
+  { event, block }: NonNullable<ReturnType<typeof readQuestion>>,
+  answer: string,
   run: Launch,
   opened: Opened,
 ): Promise<unknown> {
-  const host = await questionHost(run.services, opened)
-  const question = readQuestion(host)!
-  const answer = await waitForAnswer(host, question)
-  if (!answer) return { do: 'park' }
-  const next = await runSupervisor(
+  const directive = await runSupervisor(
     {
       ...event,
       event: 'human-answer',
@@ -1420,8 +1419,19 @@ async function answerSupervisor(
     },
     run,
     opened,
-    question.block,
+    block,
   )
+  const limit = run.services.limits?.check()
+  if (!directive && limit) throw new RunLimitStop(limit)
+  return directive
+}
+
+async function answerSupervisor(run: Launch, opened: Opened): Promise<unknown> {
+  const host = await questionHost(run.services, opened)
+  const question = readQuestion(host)!
+  const answer = await waitForAnswer(host, question)
+  if (!answer) return { do: 'park' }
+  const next = await superviseAnswer(question, answer, run, opened)
   if (readQuestion(host)?.block !== question.block) return { do: 'park' }
   if (next) await saveQuestionResult(host, question, next)
   else await resolveQuestion(host, question)
@@ -1459,7 +1469,7 @@ async function runSupervisor(
       if (run.services.limits?.check()) return undefined
       try {
         const directive = await supervisorAttempt(input, run, opened, { event, state })
-        if (isHumanQuestion(directive)) return await answerSupervisor(event, run, opened)
+        if (isHumanQuestion(directive)) return await answerSupervisor(run, opened)
         if (directive) return directive
       } catch (error) {
         if (mustInterruptSupervisor(state, run, opened)) throw error
@@ -1637,19 +1647,7 @@ async function resumeQuestion(
   if (!answer) return false
   const run = supervisorRun(config, opened, services)
   const saved = savedAnswer(services, opened.runDir, question)
-  const directive =
-    saved ??
-    (await runSupervisor(
-      {
-        ...question.event,
-        event: 'human-answer',
-        answer,
-        history: [...question.event.history, { event: 'human-answer', answer }],
-      },
-      run,
-      opened,
-      question.block,
-    ))
+  const directive = saved ?? (await superviseAnswer(question, answer, run, opened))
   if (readQuestion(host)?.block !== question.block) return false
   if (!directive) {
     const observed = observeRun({ files: services.fs, dir: opened.runDir })
@@ -2354,12 +2352,11 @@ async function finishQuestion(opened: Opened, services: Services): Promise<boole
   const host = await questionHost(services, opened)
   const question = readQuestion(host)!
   if (question.result) await resolveQuestion(host, question)
-  if (question.resolved) return true
-  console.log(`  Run: parked — no answer. Resume with: ${resumeCommand(opened.request)}`)
-  return false
+  return question.resolved === true
 }
 
 function reportPendingQuestion(opened: Opened, fs: Services['fs']) {
+  console.log(`  Run: parked — no answer. Resume with: ${resumeCommand(opened.request)}`)
   opened.report?.({
     id: opened.request.card,
     outcome: 'parked',
@@ -2474,12 +2471,17 @@ async function runOnConsole(
   try {
     sink.event({ event: 'card-start', card: request.card, title: opened.title })
     await resumeWait(opened, services)
-    if (!(await resumeQuestion(config, opened, services))) {
-      console.log(`  Run: parked — no answer. Resume with: ${resumeCommand(request)}`)
-      return reportPendingQuestion(opened, services.fs)
+    let outcome: RunOutcome
+    try {
+      if (!(await resumeQuestion(config, opened, services)))
+        return reportPendingQuestion(opened, services.fs)
+      outcome = await runWatching({ config, opened, services }, launch, sink)
+    } catch (error) {
+      if (!(error instanceof RunLimitStop)) throw error
+      outcome = { run: 'parked', limit: error.reason }
     }
-    const outcome = await runWatching({ config, opened, services }, launch, sink)
-    if (!(await finishQuestion(opened, services))) return reportPendingQuestion(opened, services.fs)
+    const answered = await finishQuestion(opened, services)
+    if (!answered && !outcome.limit) return reportPendingQuestion(opened, services.fs)
     return finishOnConsole(opened, outcome, { sink, fs: services.fs, verbose: config.verbose })
   } finally {
     sink.finish()
