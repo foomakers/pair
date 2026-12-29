@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -103,34 +103,26 @@ function verifiedTree({ git }, tree, paths) {
   return staged
 }
 
-// A push lease only checks refs being updated. Hold a verify-only transaction
-// on the local bare remote's base across the normal push, including its hooks.
-async function guardedPush(git, request, target, newHead) {
-  const { worktree, ref, expectedHead, baseRef, baseSha } = request
-  if (transport.test(target)) throw Error('Transport cannot guard the base during publication')
-  const guard = spawn('git', ['--git-dir', target, 'update-ref', '--stdin'], { cwd: worktree })
-  const closed = new Promise(done => guard.once('close', done))
-  let response = ''
-  let error = ''
-  guard.on('error', cause => { error = cause.message })
-  guard.stdin.on('error', cause => { error = cause.message })
-  guard.stderr.on('data', chunk => { error += chunk })
-  guard.stdin.write(`start\nverify ${baseRef} ${baseSha}\nprepare\n`)
+// The lease covers only the pushed ref. The base can move while the push and its hooks run,
+// so check both refs again and withdraw a head merged from a stale base.
+function guardedPush(git, request, target, newHead) {
+  const { ref, expectedHead } = request
+  const push = (from, to, ...options) => git('push', ...options, `--force-with-lease=${ref}:${from}`, '--', target, `${to}:${ref}`)
+  push(expectedHead, newHead)
   try {
-    for await (const chunk of guard.stdout.iterator({ destroyOnReturn: false })) {
-      response += chunk
-      if (!response.endsWith('prepare: ok\n')) continue
-      git('push', `--force-with-lease=${ref}:${expectedHead}`, '--', target, `${newHead}:${ref}`)
-      return
+    checkRefs(git, { ...request, expectedHead: newHead })
+  } catch (error) {
+    try {
+      // The old head was already published. A failing hook must not keep the stale one.
+      push(newHead, expectedHead, '--no-verify')
+    } catch (cause) {
+      throw Error(`${error.message}. Published head ${newHead} was not withdrawn: ${cause.message}`)
     }
-    throw Error(error.trim() || 'Cannot lock the observed base')
-  } finally {
-    guard.stdin.end('abort\n')
-    await closed
+    throw error
   }
 }
 
-async function publish(commands, request, stateFile) {
+function publish(commands, request, stateFile) {
   const { git } = commands
   const { ref, expectedHead, baseSha, paths } = request
   const saved = JSON.parse(readFileSync(stateFile, 'utf8'))
@@ -147,7 +139,7 @@ async function publish(commands, request, stateFile) {
     const target = destination(git, request)
     if (target !== saved.target) throw Error('Remote changed')
     checkRefs(git, request)
-    await guardedPush(git, request, target, newHead)
+    guardedPush(git, request, target, newHead)
     return { status: 'updated', oldHead: expectedHead, newHead, baseSha, paths }
   } catch (error) {
     try {
@@ -189,7 +181,7 @@ function resolveConflicts(request) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    console.log(JSON.stringify(await resolveConflicts(JSON.parse(process.argv[2]))))
+    console.log(JSON.stringify(resolveConflicts(JSON.parse(process.argv[2]))))
   } catch (error) {
     console.log(JSON.stringify({ status: 'error', reason: error.message }))
   }
