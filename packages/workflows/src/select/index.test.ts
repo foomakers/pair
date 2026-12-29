@@ -162,6 +162,25 @@ describe('factory card selection (#920 AC4 and AC7)', () => {
     },
   )
 
+  it.each([
+    ['a match', { initiative: ['100'] }],
+    ['an exclusion', { not: { initiative: ['100'] } }],
+  ] satisfies [string, FactoryCriterion][])(
+    'excludes a card whose initiative is unreadable under %s (R950-02)',
+    (_, criteria) => {
+      const card = {
+        id: '1',
+        ancestors: [{ id: '10', type: 'epic' }],
+        factErrors: { initiative: 'initiatives are not issues' },
+      }
+      expect(selectFactoryCards({ criteria: { epic: ['10'] } }, [card]).selected).toEqual([card])
+      expect(selectFactoryCards({ criteria }, [card])).toEqual({
+        selected: [],
+        excluded: [{ id: '1', reason: expect.stringMatching(/initiative unreadable.*not issues/) }],
+      })
+    },
+  )
+
   it('excludes a card the tracker could not read even with no criteria', () => {
     const { selected, excluded } = selectFactoryCards({}, [
       { id: '1', labels: [] },

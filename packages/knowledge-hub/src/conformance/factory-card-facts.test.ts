@@ -1,7 +1,7 @@
 import { fileSystemService } from '@pair/content-ops'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const scripts = '../../dataset/.skills/capability/workflow/scripts'
 const { bindHosts } = await import(`${scripts}/host/index.mjs`)
@@ -10,6 +10,7 @@ const { workflowCards } = await import(`${scripts}/card-facts.mjs`)
 const dirs: string[] = []
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   for (const dir of dirs.splice(0)) fileSystemService.rmSync(dir, { recursive: true, force: true })
 })
 
@@ -118,6 +119,25 @@ json(rows[args[args.indexOf('--id') + 1]])
   })
 }
 
+function linearBacklog() {
+  vi.stubEnv('LINEAR_API_KEY', 'test-key')
+  const { bin: curlBin } = fakeCli(`
+const issue = (identifier, label, parent = null) => ({
+  identifier, title: identifier, description: '', state: { name: 'Todo', type: 'unstarted' },
+  labels: { nodes: [{ name: label }] }, parent,
+})
+const epic = issue('ENG-2', 'epic')
+const rows = { 'ENG-1': issue('ENG-1', 'user story', epic), 'ENG-2': epic }
+const { variables } = JSON.parse(require('node:fs').readFileSync(0, 'utf8'))
+json({ data: { issue: rows[variables.id] } })
+process.stdout.write('200')
+`)
+  return bindHosts({
+    binding: { pmTool: 'linear', codeHost: 'github' },
+    transport: { curlBin, wayOfWorking: '- `linear-team`: `ENG`' },
+  })
+}
+
 describe('Factory card facts (#920 AC4)', () => {
   it('includes and identifies story and bug cards when type is requested', () => {
     const { host } = githubBacklog()
@@ -214,6 +234,18 @@ describe('Factory card facts (#920 AC4)', () => {
       { id: '01-01', type: 'epic' },
       { id: '01', type: 'initiative' },
     ])
+  })
+
+  it('reads a Linear epic and reports its initiative as unreadable (R950-02)', () => {
+    const { cards } = workflowCards(linearBacklog(), {
+      cards: 'ENG-1',
+      factoryFacts: ['ancestors'],
+    })
+
+    expect(cards[0]).toMatchObject({
+      ancestors: [{ id: 'ENG-2', type: 'epic' }],
+      factErrors: { initiative: expect.stringMatching(/Linear/) },
+    })
   })
 
   it.each([
