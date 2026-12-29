@@ -230,11 +230,12 @@ interface FactoryReferences {
 }
 
 function checkReference<T extends { readonly errors: readonly WorkflowError[] }>(
-  ref: string,
+  ref: string | undefined,
   source: FactorySource,
   path: Path,
   locate: (name: string) => T | undefined,
 ): { readonly value?: T; readonly errors: readonly WorkflowError[] } {
+  if (ref === undefined) return { errors: [] }
   const key = String(path[path.length - 1])
   const failure = (problem: string, fix: string) => errorAt(source, path, { problem, fix })
   try {
@@ -284,20 +285,22 @@ function resolveSelection(factory: FactorySelection, line: FactorySelection): Fa
 function resolveLine(
   factory: Factory,
   line: FactoryLine,
-  workflowSelection: Workflow['select'],
-  steps: ReadonlySet<string>,
+  workflow: Workflow,
+  configured: ReturnType<FactoryReferences['configuration']>,
 ): ResolvedFactoryLine {
   const fleet = line.fleet ?? factory.fleet ?? null
-  const { workflow, on, configuration, limits } = line
+  const { on, configuration, limits } = line
+  // As in `pair run`, the configuration replaces the workflow's filter or order when set.
+  const select = { ...workflow.select, ...configured?.configuration?.select }
   return {
-    workflow,
+    workflow: line.workflow,
     on,
     ...(configuration !== undefined && { configuration }),
     ...(limits !== undefined && { limits }),
-    selection: effectiveFactorySelection(resolveSelection(factory, line), workflowSelection),
+    selection: effectiveFactorySelection(resolveSelection(factory, line), select),
     fleet,
     steps: Object.fromEntries(
-      [...steps].map(id => [id, { fleet: line.steps?.[id]?.fleet ?? fleet }]),
+      addressedSteps(workflow).map(({ id }) => [id, { fleet: line.steps?.[id]?.fleet ?? fleet }]),
     ),
   }
 }
@@ -316,11 +319,13 @@ export function validateFactory(
     const path = ['lines', name]
     const checked = checkReference(line.workflow, source, [...path, 'workflow'], refs.workflow)
     errors.push(...checked.errors)
-    const configured =
-      line.configuration === undefined
-        ? undefined
-        : checkReference(line.configuration, source, [...path, 'configuration'], refs.configuration)
-    errors.push(...(configured?.errors ?? []))
+    const configured = checkReference(
+      line.configuration,
+      source,
+      [...path, 'configuration'],
+      refs.configuration,
+    )
+    errors.push(...configured.errors)
     const workflow = checked.value?.workflow
     if (workflow === undefined) continue
     const steps = new Set(addressedSteps(workflow).map(step => step.id))
@@ -334,9 +339,7 @@ export function validateFactory(
           }),
         ),
     )
-    // As in `pair run`, the configuration replaces the workflow's filter or order when set.
-    const select = { ...workflow.select, ...configured?.value?.configuration?.select }
-    lines.set(name, resolveLine(factory, line, select, steps))
+    lines.set(name, resolveLine(factory, line, workflow, configured.value))
   }
   return errors.length > 0 ? { errors } : { ...parsed, lines: Object.fromEntries(lines) }
 }
