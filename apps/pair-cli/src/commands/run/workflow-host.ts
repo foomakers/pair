@@ -1,5 +1,6 @@
 import {
   alignmentFacts,
+  alignmentRole,
   isAlignmentSkill,
   verifyAlignment,
   type AlignmentFacts,
@@ -834,9 +835,11 @@ function launcher(run: Launch) {
     resumeSessionId?: string,
   ): Promise<AgentLaunchResult> => {
     let facts: AlignmentFacts | undefined
-    if (isAlignmentSkill(step.uses)) {
+    const uses = alignmentRole(stepOf(resolved, step.id).skill, step.uses)
+    const aligned = { ...step, uses }
+    if (isAlignmentSkill(uses)) {
       try {
-        facts = await alignmentFacts(alignmentOperation(run), step)
+        facts = await alignmentFacts(alignmentOperation(run), aligned)
       } catch {
         return {
           final:
@@ -850,7 +853,7 @@ function launcher(run: Launch) {
       message += `\n\nResolved review providers: ${JSON.stringify(providers)}`
     const outcome = await launch(step, message, meter, resumeSessionId)
     if (!facts || !('final' in outcome)) return outcome
-    const final = await verifyAlignment(alignmentOperation(run), step, facts, outcome.final)
+    const final = await verifyAlignment(alignmentOperation(run), aligned, facts, outcome.final)
     return { ...outcome, final }
   }
 }

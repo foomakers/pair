@@ -1,10 +1,14 @@
 import { checkAgentResult } from '../dispatch'
 import { sameConflictPaths, validConflictPaths, type StepLaunch } from '../engine'
-import { RESOLVE_CONFLICTS } from '../grammar'
+import { RESOLVE_CONFLICTS, isAlignmentSkill } from '../grammar'
 import { kindByName, type StepResult } from '../kinds'
 import type { HostOperation } from './workflow-facts'
 
-export { isAlignmentSkill } from '../grammar'
+export { isAlignmentSkill }
+
+/** Configuration can install another skill for a step. Its declared alignment role still applies. */
+export const alignmentRole = (declared: string | undefined, installed: string) =>
+  declared !== undefined && isAlignmentSkill(declared) ? declared : installed
 
 export type AlignmentFacts = {
   pr: number

@@ -1,4 +1,10 @@
-import { alignmentFacts, isAlignmentSkill, verifyAlignment, type AlignmentFacts } from './alignment'
+import {
+  alignmentFacts,
+  alignmentRole,
+  isAlignmentSkill,
+  verifyAlignment,
+  type AlignmentFacts,
+} from './alignment'
 import { createHash } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
 import { configurationText, type Configuration } from '../configuration'
@@ -652,7 +658,7 @@ function agentDispatch(
       return { result: { ...result, ready: [{ id, kind, attempt, settings }] } }
     let ready
     try {
-      launch = { ...launch, uses: routed.uses }
+      launch = { ...launch, uses: alignmentRole(launch.uses, routed.uses) }
       if (isAlignmentSkill(launch.uses) && !launch.inputs['alignmentFacts'])
         launch = await prepareSessionAlignment(project, launch)
       const prepared = { ...routed, inputs: launch.inputs }
@@ -744,9 +750,11 @@ async function selectSessionStep(
     selected = await advanceStep(host, run, canStart, {
       approval: lease.approval?.step,
       preflight: async step => {
-        if (needsHost(step) || !isAlignmentSkill(packet(step).uses)) return
+        if (needsHost(step)) return
+        const uses = alignmentRole(step.uses, packet(step).uses)
+        if (!isAlignmentSkill(uses)) return
         preflightStep = step
-        prepared = await prepareSessionAlignment(project, { ...step, uses: packet(step).uses })
+        prepared = await prepareSessionAlignment(project, { ...step, uses })
         preflightStep = undefined
       },
     })
@@ -923,13 +931,14 @@ export async function recordSession(
       writer === undefined
         ? ''
         : sessionMessage(sessionDispatch(resolved, resumeSessionId), lease.engine, lease.worktree)
-    const final = await verifySessionAlignment(project, resolved, readMessage(file))
+    const final = await verifySessionAlignment(project, launch, readMessage(file))
     const result = await settleAgentStep(host, observed, launch, {
       final,
       model,
       ...sessionExecution(lease, sessionId),
     })
-    await writer?.execution(launch, result, { sent, final, usage, startedAt, model })
+    const executed = { ...launch, uses: resolved.uses }
+    await writer?.execution(executed, result, { sent, final, usage, startedAt, model })
     await flushOutcomes(host, observed, writer)
     await endStep(host, launch, result)
     if (result.status === 'skipped') await writer?.close('skipped')
