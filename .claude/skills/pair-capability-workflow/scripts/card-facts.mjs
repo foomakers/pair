@@ -115,7 +115,7 @@ export function workflowCards(host, { root, cards, filter, assignee, factoryFact
   const facts = [...selected].map(([id, card]) => {
     const view = cardView({ story: id, host, selection: true, factoryFacts: needed, card })
     if (view.error) return { id, error: view.error }
-    if (factoryFacts === undefined) return view
+    if (factoryFacts === undefined || view.closed) return view // a factory never selects a closed card
     const factErrors = view.factErrors ?? {}
     if (needed.has('ancestors') && host.pm.initiativeGap) factErrors.initiative = host.pm.initiativeGap
     for (const [fact, read] of [
