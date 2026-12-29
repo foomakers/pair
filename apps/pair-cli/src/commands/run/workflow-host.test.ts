@@ -302,6 +302,32 @@ describe('#921 run limits', () => {
     expect(states()['check']).toBe('ok')
   })
 
+  it.each([
+    ['without gates', QUICK.replace('    gates: [quality-gate]\n', ''), 0],
+    ['with gates', QUICK, 1],
+  ])('AC6 AC9 keeps a result received at the budget, %s (F-921-02)', async (_, text, gates) => {
+    write('.pair/adoption/tech/workflows/quick.yaml', text)
+    let gateRuns = 0
+    hostProcess.mockImplementation(async bin => {
+      if (bin === 'sh') gateRuns++
+      return success()
+    })
+    const calls: string[] = []
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      calls.push(skillOf(input.promptText))
+      const finished = spendFive(input)
+      // The launcher reports an engine stopped after its last event as timed out.
+      return input.limitSignal?.aborted
+        ? { outcome: 'failed', cause: 'timed-out', detail: 'run limit reached' }
+        : finished
+    }
+    const options = { tokenBudget: '5', stopGrace: '0s' }
+    for (const _start of [1, 2]) expect(await run(['quick'], OK, options, { runIteration })).toBe(0)
+    expect(calls).toEqual(['pair-process-implement', 'pair-process-review'])
+    expect(states()).toEqual({ implement: 'ok', review: 'ok' })
+    expect(gateRuns).toBe(gates)
+  })
+
   it('AC5 AC7 AC9 interrupts a running peer and lists its unmeasured tokens', async () => {
     const ids = ['627', '628']
     const stopped: number[] = []
