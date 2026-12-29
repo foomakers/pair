@@ -81,6 +81,10 @@ describe('never-resolve paths', () => {
     'app/gradle.lockfile',
     '.terraform.lock.hcl',
     'infra/prod/.terraform.lock.hcl',
+    'go.work.sum',
+    'services/go.work.sum',
+    'conda-lock.yml',
+    'ml/conda-lock.yml',
   ]
   const mirrors = [
     '.claude/skills/pair-next/SKILL.md',
