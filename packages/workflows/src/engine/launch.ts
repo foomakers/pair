@@ -383,11 +383,9 @@ export function pendingMergeClosure(
 ): StepLaunch | undefined {
   const steps = workflow.steps
   const merge = steps.at(-1)
-  if (
-    merge?.kind !== 'merge' ||
-    !['failed', 'running'].includes(state.steps[merge.id]?.state ?? '')
-  )
-    return undefined
+  if (merge?.kind !== 'merge') return undefined
+  const saved = state.steps[merge.id]
+  if (saved?.state !== 'failed' && !interruptedOf(saved).interrupted) return undefined
   if (!steps.slice(0, -1).every(step => stepSettled(step, state.steps[step.id]?.state)))
     return undefined
   return plainLaunch(state, workflow, merge)
