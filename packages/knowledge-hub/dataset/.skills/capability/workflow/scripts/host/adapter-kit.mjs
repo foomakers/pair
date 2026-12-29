@@ -52,10 +52,10 @@ export function cardTypeOf({ nativeType, labels, body, storyLabel }) {
     if (['story', 'bug', 'epic', 'initiative', 'task', 'feature'].includes(type)) types.add(type)
   }
   if (types.size > 1) types.delete('feature')
-  if (types.has('bug')) types.delete('story')
+  const native = normalizeCardType(nativeType)
+  if (types.has('bug') || native === 'bug') types.delete('story')
   if (types.size > 1) return undefined
   const [labelled] = types
-  const native = normalizeCardType(nativeType)
   const type = [labelled, native].find(one => one && one !== 'feature')
   if (type) return type
   if (/^## Story Statement\s*$/m.test(body)) return 'story'
