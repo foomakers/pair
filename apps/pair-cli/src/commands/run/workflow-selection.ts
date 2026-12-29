@@ -145,8 +145,10 @@ async function readMergedCards(at: Platform, ids: readonly string[]): Promise<st
         )) === true
       )
         merged.push(card)
-    } catch {
-      continue
+    } catch (error) {
+      console.log(
+        `  Warning: could not confirm the merge of card #${card}: ${(error as Error).message}`,
+      )
     }
   }
   return merged
