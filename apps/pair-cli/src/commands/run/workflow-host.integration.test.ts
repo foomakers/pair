@@ -1637,6 +1637,52 @@ steps:
     },
   )
 
+  it.each([
+    ['no answer yet', 2],
+    ['an answer read as the window ends', 1],
+  ])(
+    '#921 AC6 AC9 stops waiting at the limit and answers the supervisor at a later start, %s (F-921-04)',
+    async (scenario, limitedStarts) => {
+      setup()
+      write(
+        '.pair/adoption/tech/way-of-working.md',
+        `${REGISTRY}\n## Assignment\n- \`default-assignee\`: \`rucka\`\n`,
+      )
+      const boundary = humanBoundary()
+      const answered = async () => [boundary.decision('rucka', 'clean')]
+      if (scenario !== 'no answer yet')
+        boundary.pm.listCardComments.mockImplementationOnce(async () => {
+          await boundary.clock.sleep(60_000)
+          return answered()
+        })
+      const { over, launchedEvents } = humanRun(boundary)
+      const start = () => run(['quick'], {}, { maxDuration: '1m', stopGrace: '10s' }, over)
+      for (let count = 0; count < limitedStarts; count++) {
+        const started = boundary.clock.now()
+        lines.length = 0
+        expect(await start(), lines.join('\n')).toBe(0)
+        expect(boundary.clock.now() - started).toBeLessThanOrEqual(70_000)
+        expect(lines.join('\n')).toMatch(/parked — window end/)
+        expect(states()['implement']).toBe('pending')
+      }
+      expect(launchedEvents.filter(prompt => prompt.includes('human-answer'))).toEqual([])
+
+      boundary.pm.listCardComments.mockImplementation(answered)
+      expect(await start(), lines.join('\n')).toBe(0)
+      const answers = launchedEvents.filter(prompt => prompt.includes('human-answer'))
+      expect(answers).toHaveLength(1)
+      expect(JSON.parse(answers[0]!.split('\n').at(-1)!)).toMatchObject({
+        event: 'human-answer',
+        answer: 'clean',
+      })
+      expect(launchedEvents.filter(prompt => prompt.includes('pair-process-implement'))).toHaveLength(
+        2,
+      )
+      expect(boundary.pm.commentOnCard).toHaveBeenCalledTimes(1)
+      expect(states()['implement']).toBe('ok')
+    },
+  )
+
   // Every engine call reports five tokens. The step blocks once, then succeeds.
   const spendingRun = (silent: boolean) => {
     const calls: string[] = []
