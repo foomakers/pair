@@ -1,6 +1,7 @@
 import { basename, join } from 'node:path'
 import { addressedSteps, type Step } from '../grammar'
 import { type StepResult } from '../kinds'
+import { checkLaunch } from './limits'
 import { frozenWorkflow, requireState, writeState } from './store'
 import type { Progress, RunDirectory, RunStateFile, StepRecord, SupervisorEvent } from './types'
 
@@ -61,6 +62,9 @@ export async function superviseOutcome(
   const proactive = await run.takeProactive?.()
   if (proactive !== undefined) return proactive
   if (!run.supervise || !workflow.supervisor?.on.includes(trigger)) return
+  // An exhausted loop is already recorded and cannot be recovered. Other outcomes wait for a new start.
+  const limit = trigger === 'exhausted' ? undefined : run.limit
+  checkLaunch(limit)
   const path = join(run.dir, 'events.jsonl')
   const content = run.files.existsSync(path) ? run.files.readFileSync(path) : ''
   const history: unknown[] = content.trim()
@@ -80,7 +84,8 @@ export async function superviseOutcome(
     `${content}${JSON.stringify({ event: event.event, run: event.run, diagnosis: event.diagnosis })}\n`,
   )
   const directive = await run.supervise(event)
-  if (directive !== undefined)
+  if (directive === undefined) checkLaunch(limit)
+  else
     await run.files.writeFile(path, `${run.files.readFileSync(path)}${JSON.stringify(directive)}\n`)
   return directive
 }
