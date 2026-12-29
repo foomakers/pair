@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fileSystemService as fs } from '@pair/content-ops'
 import { execFileSync } from 'child_process'
 import { createRequire } from 'module'
@@ -6,6 +6,11 @@ import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import ts from 'typescript'
 import { ghBoard } from './card-board'
+import { handleRunCommand } from './handler'
+import { parseRunCommand } from './parser'
+import { runHostProcess } from './host-process'
+
+vi.mock('./host-process', () => ({ runHostProcess: vi.fn() }))
 
 // AC-13: the board state set on the card's project item, membership first. Fake `gh`, real adapter.
 const SCRIPTS = resolve(__dirname, '../../../../../.claude/skills/pair-capability-workflow/scripts')
@@ -23,6 +28,7 @@ const setup = (member: boolean, failWrites = false) => {
     `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2); const s = JSON.parse(fs.readFileSync(${JSON.stringify(log)}, 'utf8'))
 const q = (a.find(x => x.startsWith('query=')) || '').slice(6); const out = x => process.stdout.write(JSON.stringify(x))
+s.limit = process.env.PAIR_HOST_COMMAND_TIMEOUT_MS
 s.calls.push(q.split('{')[0] + (a.find(x => x.startsWith('option=')) || ''))
 const save = () => fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(s))
 if (a[0] === 'repo') process.stdout.write('o/r\\n')
@@ -79,5 +85,76 @@ describe('ghBoard.setState', () => {
       /membership unconfirmed/,
     )
     expect(t.read().set).toBeUndefined()
+  })
+})
+
+describe('host command timeout of the CLI board calls (#923 AC2, AC3, AC6, F5)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  /** `pair run` on a real project directory; only the board reaches `gh` in this process. */
+  const runImplement = async (t: ReturnType<typeof setup>, setting: string) => {
+    const write = (path: string, content: string) => {
+      fs.mkdirSync(join(t.dir, path, '..'), { recursive: true })
+      fs.writeFileSync(join(t.dir, path), content)
+    }
+    write(
+      '.pair/adoption/tech/way-of-working.md',
+      `${WOW}\n## State Mapping\n\n| Board state | Macrostate |\n| --- | --- |\n| Todo | Draft |\n| Review | In Progress |\n`,
+    )
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      'version: 1\nname: quick\nsteps:\n  implement: { kind: implement }\n',
+    )
+    write(
+      '.pair/adoption/tech/configurations/mine.yaml',
+      `version: 1\nname: mine\ndefaults: { engine: claude }\n${setting}`,
+    )
+    write(
+      '.claude/skills/pair-process-implement/SKILL.md',
+      '---\nname: pair-process-implement\n---\n',
+    )
+    execFileSync('cp', ['-R', resolve(SCRIPTS, '..'), join(t.dir, '.claude/skills')])
+    vi.stubEnv('PAIR_GH_BIN', t.bin)
+    vi.mocked(runHostProcess).mockResolvedValue({ status: 0, stdout: '{}', stderr: '' })
+    const lines: string[] = []
+    vi.spyOn(console, 'log').mockImplementation((...args) => void lines.push(args.join(' ')))
+    vi.spyOn(console, 'error').mockImplementation((...args) => void lines.push(args.join(' ')))
+    await handleRunCommand(
+      parseRunCommand({ card: '627', cwd: t.dir, config: 'mine' }, ['quick']),
+      fs,
+      {
+        workflow: {
+          runIteration: async () => ({ outcome: 'failed', detail: 'stop here' }),
+          readCard: async () => ({ title: 'A card' }),
+          prepareWorktree: async () => t.dir,
+          engineAvailable: () => true,
+        },
+        acquireLock: () => ({
+          kind: 'acquired',
+          lock: { path: join(t.dir, 'lock'), release: () => undefined },
+        }),
+      },
+    )
+    vi.restoreAllMocks()
+    return lines.join('\n')
+  }
+
+  it.each([
+    ['host-command-timeout-seconds: 90\n', '90000'],
+    ['host-command-timeout-seconds: 5\n', '5000'],
+    ['', '30000'],
+  ])('passes the limit of configuration %j to the adapter', async (setting, limit) => {
+    const t = setup(true)
+    const output = await runImplement(t, setting)
+    expect(t.read().set, output).toBe('o2')
+    expect(t.read().limit).toBe(limit)
+    expect(process.env['PAIR_HOST_COMMAND_TIMEOUT_MS']).toBeUndefined()
+  })
+
+  it('stops a slow board call at the limit and names the setting', async () => {
+    const t = setup(true)
+    fs.writeFileSync(t.bin, '#!/usr/bin/env node\nsetTimeout(() => {}, 20_000)\n')
+    const output = await runImplement(t, 'host-command-timeout-seconds: 1\n')
+    expect(output).toMatch(/card state Review not set: .*1000 ms.*host-command-timeout-seconds/)
   })
 })
