@@ -17,7 +17,8 @@ rule, selection, run limits and fleet. A line can reference an existing
 rate-limit policy with the workflow and its configuration.
 
 - Use `and`, `or` and `not` to combine criteria. A line's criteria take
-  precedence over the factory's, which take precedence over the workflow's.
+  precedence over the factory's, then the line configuration's filter, then the
+  workflow's.
   Factory and line exclusions both apply.
 - Read the effective expression and each excluded card's reason in preview.
   Check unreadable facts before starting work. Selection orders matches before

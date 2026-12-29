@@ -90,7 +90,7 @@ Excluded (4):
 | `order` | Factory or line | Sort keys in precedence order. Keys are `priority`, `number`, `created` and `status`. |
 | `maximum` | Factory or line | Positive maximum number of cards per start. |
 
-A line's criteria replace the factory's. When both are absent, the workflow's filter applies. Without a filter, preview considers the whole workflow backlog. For `order`, the line takes precedence over the factory and workflow. The default order is `priority`, then `number`. Preview orders the matching open cards before applying the maximum. A line's maximum takes precedence over the factory's.
+A line's criteria replace the factory's. When both are absent, the filter of the line's configuration applies, then the workflow's. Without a filter, preview considers the whole workflow backlog. For `order`, the line takes precedence over the factory, configuration and workflow. The default order is `priority`, then `number`. Preview orders the matching open cards before applying the maximum. A line's maximum takes precedence over the factory's.
 
 ## Criteria expressions
 

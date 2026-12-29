@@ -9,6 +9,7 @@ import {
   type WorkflowError,
 } from '../grammar'
 import { parseStrict } from '../grammar/parse'
+import type { Configuration } from '../configuration'
 import { violations, type JsonSchema, type Path } from '../schema'
 import { effectiveFactorySelection, ORDER_KEYS } from '../select'
 
@@ -220,7 +221,12 @@ interface FactoryReferences {
     readonly workflow?: Workflow | undefined
     readonly errors: readonly WorkflowError[]
   }
-  configuration(name: string): { readonly errors: readonly WorkflowError[] } | undefined
+  configuration(name: string):
+    | {
+        readonly configuration?: Configuration | undefined
+        readonly errors: readonly WorkflowError[]
+      }
+    | undefined
 }
 
 function checkReference<T extends { readonly errors: readonly WorkflowError[] }>(
@@ -310,15 +316,11 @@ export function validateFactory(
     const path = ['lines', name]
     const checked = checkReference(line.workflow, source, [...path, 'workflow'], refs.workflow)
     errors.push(...checked.errors)
-    if (line.configuration !== undefined)
-      errors.push(
-        ...checkReference(
-          line.configuration,
-          source,
-          [...path, 'configuration'],
-          refs.configuration,
-        ).errors,
-      )
+    const configured =
+      line.configuration === undefined
+        ? undefined
+        : checkReference(line.configuration, source, [...path, 'configuration'], refs.configuration)
+    errors.push(...(configured?.errors ?? []))
     const workflow = checked.value?.workflow
     if (workflow === undefined) continue
     const steps = new Set(addressedSteps(workflow).map(step => step.id))
@@ -332,7 +334,9 @@ export function validateFactory(
           }),
         ),
     )
-    lines.set(name, resolveLine(factory, line, workflow.select, steps))
+    // As in `pair run`, the configuration replaces the workflow's filter or order when set.
+    const select = { ...workflow.select, ...configured?.value?.configuration?.select }
+    lines.set(name, resolveLine(factory, line, select, steps))
   }
   return errors.length > 0 ? { errors } : { ...parsed, lines: Object.fromEntries(lines) }
 }
