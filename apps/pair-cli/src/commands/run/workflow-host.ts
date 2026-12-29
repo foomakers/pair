@@ -1963,7 +1963,7 @@ function boardStateTarget(state: CardState, mapping: StateMapping): string | und
 async function setCardState(
   card: string,
   macrostate: CardState,
-  resolved: Resolved,
+  { resolved, effective }: Pick<Opened, 'resolved' | 'effective'>,
   { fs, deps }: Services,
 ): Promise<void> {
   const mapping = readStateMapping(fs, resolved.main)
@@ -1974,7 +1974,9 @@ async function setCardState(
     if (literal === undefined) throw new Error(`no board state maps to ${macrostate}`)
     const board =
       deps.workflow?.board ??
-      ghBoard(fs, workflowScripts(fs, resolved.project, resolved.main), resolved.main)
+      ghBoard(fs, workflowScripts(fs, resolved.project, resolved.main), resolved.main, {
+        timeout: configuredHostTimeout(effective) ?? DEFAULT_HOST_COMMAND_TIMEOUT_MS,
+      })
     // The state only moves forward: a step whose state is behind (or equal) sets nothing.
     if (isAtLeast(await board.getState(card), macrostate, mapping)) return
     await board.setState(card, literal)
@@ -1984,13 +1986,14 @@ async function setCardState(
   }
 }
 
-function cardTransitions({ request, resolved }: Opened, services: Services) {
+function cardTransitions(opened: Opened, services: Services) {
+  const { request, resolved } = opened
   return {
     isAtLeastBoardStatus(status: string | null, target: CardState) {
       return isAtLeast(status, target, readStateMapping(services.fs, resolved.main))
     },
     async confirmState(target: CardState) {
-      await setCardState(request.card, target, resolved, services)
+      await setCardState(request.card, target, opened, services)
     },
     async transition(event: StepEvent) {
       const step = stepOf(resolved, event.step)
@@ -1998,7 +2001,7 @@ function cardTransitions({ request, resolved }: Opened, services: Services) {
       const set = cardStateOf(step)
       if (set === undefined || set.when !== whenOf(event.state) || cardStateToConfirm(step)) return
       try {
-        await setCardState(request.card, set.state, resolved, services)
+        await setCardState(request.card, set.state, opened, services)
       } catch (error) {
         console.log(`  Warning: ${(error as Error).message}`)
       }

@@ -60,7 +60,7 @@ const bundled = (dir: string): typeof ghBoard => {
 describe('ghBoard.setState', () => {
   it('sets the Status option id of the literal on the card item', async () => {
     const t = setup(true)
-    await ghBoard(fs, SCRIPTS, t.dir, t.bin).setState('627', 'Review')
+    await ghBoard(fs, SCRIPTS, t.dir, { ghBin: t.bin }).setState('627', 'Review')
     expect(t.read().set).toBe('o2')
   })
 
@@ -68,22 +68,22 @@ describe('ghBoard.setState', () => {
     const t = setup(true)
     const scripts = join(t.dir, 'sp #ace')
     execFileSync('cp', ['-R', SCRIPTS, scripts])
-    await bundled(t.dir)(fs, scripts, t.dir, t.bin).setState('627', 'Review')
+    await bundled(t.dir)(fs, scripts, t.dir, { ghBin: t.bin }).setState('627', 'Review')
     expect(t.read().set).toBe('o2')
   }, 60_000)
 
   it('adds the item when it is not on the board, then sets the state', async () => {
     const t = setup(false)
-    await ghBoard(fs, SCRIPTS, t.dir, t.bin).setState('627', 'Review')
+    await ghBoard(fs, SCRIPTS, t.dir, { ghBin: t.bin }).setState('627', 'Review')
     expect(t.read().member).toBe(true)
     expect(t.read().set).toBe('o2')
   })
 
   it('throws what the read observed when membership stays unconfirmed; no state written', async () => {
     const t = setup(false, true)
-    await expect(ghBoard(fs, SCRIPTS, t.dir, t.bin).setState('627', 'Review')).rejects.toThrow(
-      /membership unconfirmed/,
-    )
+    await expect(
+      ghBoard(fs, SCRIPTS, t.dir, { ghBin: t.bin }).setState('627', 'Review'),
+    ).rejects.toThrow(/membership unconfirmed/)
     expect(t.read().set).toBeUndefined()
   })
 })
