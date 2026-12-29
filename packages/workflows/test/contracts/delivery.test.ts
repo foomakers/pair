@@ -337,7 +337,7 @@ const validation = {
 describe('#924 R5 AC2 — resolution must replay review and gates', () => {
   const file = 'delivery.yaml'
   const delivery = readFileSync(resolve(root, 'adoption/tech/workflows', file), 'utf8').replace(
-    /^  # (resolve:|  .+)$/gm,
+    /^ {2}# (resolve:| {2}.+)$/gm,
     '  $1',
   )
   const verify = `  verify:

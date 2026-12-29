@@ -463,22 +463,29 @@ function resolutionErrors(steps: Step[], source: Pick<Workflow, 'file' | 'lines'
 function validResolution(align: Step, step: Step, steps: readonly Step[]) {
   if (align.skill !== ALIGN_PR || !matchesOnlyConflict(step.when, align.id)) return false
   if (![align, step].every(one => one.kind === 'generic' && stopsOnFailure(one))) return false
-  const target = steps.find(one => one.id === step.return?.step)
-  if (
-    step.return?.['on-max'] !== 'escalate' ||
-    target?.kind !== 'loop' ||
-    target.id !== align.return?.step
+  const loop = steps.find(one => one.id === step.return?.step)
+  return (
+    step.return?.['on-max'] === 'escalate' &&
+    loop !== undefined &&
+    loop.id === align.return?.step &&
+    alwaysReviews(loop) &&
+    alwaysGates(loop, align, steps)
   )
-    return false
-  const review = target.steps?.find(child => child.id === untilStep(target))
-  if (review?.kind !== 'review' || review.when) return false
+}
+
+function alwaysReviews(loop: Step) {
+  const review = loop.steps?.find(child => child.id === untilStep(loop))
+  return review?.kind === 'review' && !review.when
+}
+
+function alwaysGates(loop: Step, align: Step, steps: readonly Step[]) {
   const beforeAlign = ancestorsOf(align, steps)
   return steps.some(
     gate =>
       gate.kind === 'gate' &&
       !gate.when &&
       beforeAlign.has(gate.id) &&
-      ancestorsOf(gate, steps).has(target.id),
+      ancestorsOf(gate, steps).has(loop.id),
   )
 }
 
