@@ -15,7 +15,7 @@ import {
 } from '../engine'
 import { addressedSteps, escalationAction } from '../grammar'
 import { type FaultAttempt } from '../diagnosis'
-import { kindOf } from '../kinds'
+import { kindOf, type StepResult } from '../kinds'
 import {
   adoptLegacyLedger,
   closeRun,
@@ -276,7 +276,15 @@ export async function flushOutcomes(
   }
 }
 
-/** Report a step once it settles, or when a limit parks the result it returned. */
+/** What a limit parks: the result a step returned, or the usage of an interrupted one. */
+function parkedResult({ usage, diagnosis }: Exchange, stop: RunLimitStop): StepResult | undefined {
+  if (stop.pendingResult) return stop.pendingResult.result
+  // A fault was reported when the limit refused its retry.
+  if (usage === undefined || diagnosis !== undefined) return undefined
+  return { status: 'blocked', reason: stop.reason, summary: stop.message }
+}
+
+/** Report a step once it settles, or when a limit parks it. */
 async function executeReported(
   host: WorkflowHost,
   run: ObservedRun,
@@ -289,8 +297,10 @@ async function executeReported(
     await report(result)
     return result
   } catch (error) {
-    if (error instanceof RunLimitStop && error.pendingResult && !step.pendingResult)
-      await report(error.pendingResult.result)
+    if (error instanceof RunLimitStop && !step.pendingResult) {
+      const parked = parkedResult(exchange, error)
+      if (parked) await report(parked)
+    }
     throw error
   }
 }

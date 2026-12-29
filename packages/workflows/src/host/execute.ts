@@ -8,7 +8,7 @@ import {
 } from '../engine'
 import { checkLaunch, RunLimitStop } from '../engine/limits'
 import { violations } from '../schema'
-import { type FaultAttempt } from '../diagnosis'
+import { type Diagnosis, type FaultAttempt } from '../diagnosis'
 import { kindOf, stepKind, type StepKind, type StepResult } from '../kinds'
 import { recordLocked, serialized } from './lock'
 import { scriptOutcome, scriptStdin } from './script'
@@ -66,6 +66,22 @@ async function keepingResult<T>(
   } catch (error) {
     if (!(error instanceof RunLimitStop)) throw error
     throw new RunLimitStop(error.reason, { result, execution })
+  }
+}
+
+/** Reserve the retry of a faulted attempt. A limit can refuse it, never lose the attempt's record. */
+async function reserveRetry(
+  run: RunDirectory,
+  exchange: Exchange,
+  { fault, result, origin }: { fault: Diagnosis; result: StepResult; origin?: Exchange['origin'] },
+  onRetry?: OnRetry,
+): Promise<StepLaunch | undefined> {
+  exchange.diagnosis = fault
+  try {
+    return await serialized(run, () => recordFault(run, exchange.step, fault, origin))
+  } catch (error) {
+    if (error instanceof RunLimitStop) await onRetry?.(result)
+    throw error
   }
 }
 
@@ -145,6 +161,7 @@ export async function executeScript(
       summary: 'the host cannot run a script',
     })
   for (;;) {
+    delete exchange.diagnosis
     const { step } = exchange
     checkLaunch(run.limit)
     exchange.sent = scriptStdin(step)
@@ -158,7 +175,7 @@ export async function executeScript(
           output: ran.stderr,
         }),
       )
-    const next = await serialized(run, () => recordFault(run, step, fault))
+    const next = await reserveRetry(run, exchange, { fault, result }, onRetry)
     if (next === undefined)
       return keepingResult(result, {}, () =>
         recordWithCondition(host, run, step, {
@@ -346,13 +363,13 @@ export async function launchWithRetries(
     const reply = replyOf(launched, stepKind(step.kind, step.contract), Date.now() - start)
     if (!('fault' in reply)) return reply
     const origin = faultOrigin(exchange.origin, launched)
-    const next = await serialized(run, () => recordFault(run, step, reply.fault, origin))
-    exchange.diagnosis = reply.fault
+    const result = faultResult(step.retries, reply)
+    const next = await reserveRetry(run, exchange, { fault: reply.fault, result, origin }, onRetry)
     // The agent gets the per-field detail of a rejected result, never its raw output.
     if (reply.fault.kind === 'invalid-result') exchange.feedback = reply.fault.detail
     else delete exchange.feedback
     if (next === undefined) return reply
-    await onRetry?.(faultResult(step.retries, reply))
+    await onRetry?.(result)
     exchange.step = next
   }
 }
