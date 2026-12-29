@@ -28,7 +28,9 @@ export function cardView({ story, dir, host, selection, scopedBoard = selection,
   } catch (e) {
     return { error: `card-unreadable: ${hostDetail(e)}` }
   }
-  if (includeBoard && !boardError) {
+  const closed = String(c?.state ?? '').toUpperCase() === 'CLOSED'
+  // A factory never selects a closed card.
+  if (includeBoard && !boardError && !(factoryFacts && closed)) {
     try {
       if (scopedBoard) {
         const state = h.pm.cardState({ id: ref.id, card: c })
@@ -41,7 +43,6 @@ export function cardView({ story, dir, host, selection, scopedBoard = selection,
       boardError = `board-unreadable: ${hostDetail(error)}`
     }
   }
-  const closed = String(c?.state ?? '').toUpperCase() === 'CLOSED'
   const labels = Array.isArray(c?.labels) ? c.labels : undefined
   const assignees = Array.isArray(c?.assignees) ? c.assignees : undefined
   const cardType = includeType && c?.cardType
