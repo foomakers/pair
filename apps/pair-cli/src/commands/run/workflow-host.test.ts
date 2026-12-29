@@ -339,6 +339,49 @@ describe('#921 run limits', () => {
     ])
   })
 
+  const ledgerOf = () => {
+    const rows = fs.readFileSync(runLedger()).trim().split('\n')
+    return rows.map(row => JSON.parse(row))
+  }
+
+  it.each([
+    [
+      'a gated review',
+      `${QUICK}    gates: [quality-gate]\n`,
+      0,
+      [{ status: 'ok' }, { status: 'ok', findingCounts: { open: 0 } }],
+    ],
+    [
+      'a gate that fails',
+      QUICK.replace('  review:', '    escalate: { failed: stop }\n  review:'),
+      1,
+      [{ status: 'failed', escalate: { status: 'failed', do: 'stop' } }],
+    ],
+  ])(
+    'AC7 keeps one ledger row per attempt of a parked result, %s (F-921-07)',
+    async (_, text, status, settled) => {
+      write('.pair/adoption/tech/workflows/quick.yaml', text)
+      hostProcess.mockImplementation(async bin =>
+        bin === 'sh' ? { ...success(), status } : success(),
+      )
+      const runIteration = async (input: SpawnIterationInput) => spendFive(input)
+      const options = { tokenBudget: '5', stopGrace: '0s', telemetry: true }
+      // Each start parks one result and the next one settles it.
+      for (let count = 0; count <= settled.length; count++)
+        await run(['quick'], OK, options, { runIteration })
+      const tokens = { read: { value: 2 }, cached: { value: 2 }, written: { value: 1 } }
+      const ledger = ledgerOf()
+      expect(ledger.filter(row => row.type === 'step')).toMatchObject(
+        settled.map(row => ({ ...row, attempt: 1, tokens })),
+      )
+      expect(ledger.at(-1)).toMatchObject({
+        type: 'run',
+        steps: settled.length,
+        tokens: { read: { value: 2 * settled.length, source: 'measured' } },
+      })
+    },
+  )
+
   it('AC5 AC7 AC9 interrupts a running peer and lists its unmeasured tokens', async () => {
     const ids = ['627', '628']
     const stopped: number[] = []
