@@ -2855,9 +2855,20 @@ it.each([
   },
 )
 
-it.each([true, false])(
-  'resumes only unfinished closure on its already-merged PR (matching=%s, #726 AC-4)',
-  async matches => {
+const unfinishedMerge = {
+  state: 'failed',
+  reason: 'cascade-incomplete',
+  outputs: { merged: true, mergeCommit: HEAD },
+}
+it.each([
+  ['matching', unfinishedMerge, true, true],
+  ['different', unfinishedMerge, false, false],
+  // #921 AC6: a limit leaves the interrupted step pending.
+  ['interrupted at a limit', { state: 'pending', interrupted: true }, true, true],
+  ['never started', { state: 'pending' }, true, false],
+] as const)(
+  'resumes only unfinished closure on its already-merged PR (%s, #726 AC-4, F-921-01)',
+  async (_, merge, matches, resumes) => {
     const file = '.pair/adoption/tech/workflows/closure.yaml'
     const text = `version: 1
 name: closure
@@ -2901,11 +2912,7 @@ steps:
         state: 'ok',
         outputs: { approvedPr: 12, approvedHead: HEAD, approvedBy: 'maintainer' },
       },
-      merge: {
-        state: 'failed',
-        reason: 'cascade-incomplete',
-        outputs: { merged: true, mergeCommit: HEAD },
-      },
+      merge,
     }
     fs.writeFileSync(path, JSON.stringify(state))
     const actions: string[] = []
@@ -2924,7 +2931,7 @@ steps:
       )
     })
     const resumed = run(['closure'], {}, { telemetry: true }, { readCard: async () => 'closed' })
-    if (matches) {
+    if (resumes) {
       expect(await resumed).toBe(0)
       expect(states('closure-627')).toMatchObject({ late: 'skipped', merge: 'ok' })
       expect(actions.filter(action => action === 'merge')).toHaveLength(1)
