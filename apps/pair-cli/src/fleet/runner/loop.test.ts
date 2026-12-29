@@ -97,6 +97,23 @@ describe('runRunner', () => {
     expect(requests.flatMap(({ events }) => names(events))).toEqual(['hello 8', 'heartbeat 9'])
   })
 
+  // #884 F-4: a hub restored to before the hello ignores the heartbeats of a boot it does not know.
+  it('says hello again, once, when the hub is restored while the process runs', async () => {
+    const restoredFrom3 = (events: readonly FleetEvent[]) => {
+      const seq = events.at(-1)?.pairseq ?? 0
+      return seq < 3 ? seq : 0
+    }
+    const { requests } = start({ ack: restoredFrom3 })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(requests.flatMap(({ events }) => names(events))).toEqual([
+      'hello 1',
+      'heartbeat 2',
+      'heartbeat 3',
+      'hello 4',
+      'heartbeat 5',
+    ])
+  })
+
   // #884 F-1: the hub ignores a hello at or below the last sequence it saw.
   it.each([
     { hub: 'behind it, as after a restored backup', ackedSeq: 1, hello: 'hello 7' },
