@@ -176,48 +176,38 @@ describe('resolve-conflicts (#924 AC1, AC5)', () => {
     },
   )
 
-  it('guards the base through the pre-push hook without publishing to it (#924 R4 AC5)', () => {
-    const f = start()
-    const { baseRef, baseSha } = f.request
-    const nextBase = git(
-      f.remote,
-      '-c',
-      'user.name=Test',
-      '-c',
-      'user.email=test@example.test',
-      'commit-tree',
-      `${baseSha}^{tree}`,
-      '-p',
-      baseSha,
-      '-m',
-      'parallel change',
-    )
-    writeFileSync(join(f.worktree, shared), 'resolved\n')
-    git(f.worktree, 'add', '--', shared)
-    // Simulate a competing writer in the temporary bare repo after the last ls-remote.
-    writeFileSync(
-      join(f.worktree, '.git/hooks/pre-push'),
-      `#!/bin/sh\ngit --git-dir="$2" update-ref ${baseRef} ${nextBase} ${baseSha}\n`,
-      { mode: 0o755 },
-    )
-    expect(run(f, 'publish')).toMatchObject({
-      status: 'error',
-      reason: expect.stringContaining(baseRef),
-    })
-    expectRestored(f)
-  })
+  describe.each(['path', 'URL'])('a remote addressed by %s (#924 R4 AC1/5)', address => {
+    function resolvedMerge() {
+      const f = fixture()
+      if (address === 'URL') git(f.worktree, 'remote', 'set-url', 'origin', `file://${f.remote}`)
+      expect(run(f, 'start').status).toBe('conflict')
+      writeFileSync(join(f.worktree, shared), 'resolved\n')
+      git(f.worktree, 'add', '--', shared)
+      return f
+    }
 
-  it('restores instead of pushing over an unguarded transport (#924 R4 AC5)', () => {
-    const f = fixture()
-    git(f.worktree, 'remote', 'set-url', 'origin', `file://${f.remote}`)
-    expect(run(f, 'start').status).toBe('conflict')
-    writeFileSync(join(f.worktree, shared), 'resolved\n')
-    git(f.worktree, 'add', '--', shared)
-    expect(run(f, 'publish')).toMatchObject({
-      status: 'error',
-      reason: expect.stringMatching(/base/i),
+    it('publishes while the base is unchanged', () => {
+      const f = resolvedMerge()
+      const result = run(f, 'publish')
+      expect(result.status).toBe('updated')
+      expect(git(f.remote, 'rev-parse', f.request.ref)).toBe(result.newHead)
     })
-    expectRestored(f)
+
+    it('withdraws the head and restores when the base moves during the push', () => {
+      const f = resolvedMerge()
+      const { baseRef, baseSha, expectedHead } = f.request
+      // A competing writer moves the base after the last check, while the pre-push hook runs.
+      writeFileSync(
+        join(f.worktree, '.git/hooks/pre-push'),
+        `#!/bin/sh\ngit --git-dir='${f.remote}' update-ref ${baseRef} ${expectedHead} ${baseSha}\n`,
+        { mode: 0o755 },
+      )
+      expect(run(f, 'publish')).toMatchObject({
+        status: 'error',
+        reason: expect.stringMatching(/base changed/i),
+      })
+      expectRestored(f, expectedHead, expectedHead)
+    })
   })
 
   it.each(['head', 'base', 'rejected push'])(
