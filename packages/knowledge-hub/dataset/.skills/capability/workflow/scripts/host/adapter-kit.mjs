@@ -43,19 +43,24 @@ function normalizeCardType(value) {
   return ['user-story', 'product-backlog-item'].includes(type) ? 'story' : type || undefined
 }
 
+// Labels carry the pair type; `feature` is not one, so it yields to any other evidence.
 export function cardTypeOf({ nativeType, labels, body, storyLabel }) {
-  const native = normalizeCardType(nativeType)
-  if (native) return native
   const types = new Set()
   for (const label of Array.isArray(labels) ? labels : []) {
     const name = label?.name ?? label
     const type = name === storyLabel ? 'story' : normalizeCardType(name)
     if (['story', 'bug', 'epic', 'initiative', 'task', 'feature'].includes(type)) types.add(type)
   }
-  if (types.size) return types.size === 1 ? [...types][0] : undefined
+  if (types.size > 1) types.delete('feature')
+  if (types.has('bug')) types.delete('story')
+  if (types.size > 1) return undefined
+  const [labelled] = types
+  const native = normalizeCardType(nativeType)
+  const type = [labelled, native].find(one => one && one !== 'feature')
+  if (type) return type
   if (/^## Story Statement\s*$/m.test(body)) return 'story'
   if (/^## Epic Statement\s*$/m.test(body)) return 'epic'
-  return undefined
+  return labelled ?? native
 }
 
 // Keep an epic's visible child checklist in sync with its PM-tool relations.

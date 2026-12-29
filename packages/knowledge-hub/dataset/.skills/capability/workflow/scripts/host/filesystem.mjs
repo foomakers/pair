@@ -120,7 +120,10 @@ export default defineAdapter({
     }
     const bodyOf = head => `${head.replace(STATUS_RE, '').replace(LABELS_RE, '').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`
     const levelTypes = { 1: 'initiative', 2: 'epic', 3: 'story' }
-    const typeOf = c => cardTypeOf({ labels: labelsOf(c.head), body: c.head }) ?? levelTypes[levelOf(c.file)]
+    const typeOf = c => {
+      const nativeType = levelTypes[levelOf(c.file)]
+      return cardTypeOf({ nativeType, labels: labelsOf(c.head), body: c.head }) ?? nativeType
+    }
     const closed = c => ['completed', 'not-planned'].includes(basename(dirname(c.file))) || ['done', 'not-planned'].includes(norm(statusOf(c.head)))
     const view = c => ({
       id: c.id,

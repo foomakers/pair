@@ -55,9 +55,11 @@ const API = { pullRequestThreads: '7.1', pullRequestThreadComments: '7.1', pullR
 
 const DEFAULT_STORY_TYPES = ['Product Backlog Item', 'User Story']
 const areaOf = text => /`azure-area-path`\s*:\s*`([^`]+)`/.exec(text)?.[1] ?? /\bArea path:\s*(.+?)\.?[ \t]*$/m.exec(text)?.[1] ?? null
-const storyTypeOf = text => {
+const DEFAULT_TYPE_MAPPING = [['Initiative', 'Epic'], ['Epic', 'Feature']]
+// `[pair concept, work item type]` rows of the adopted table.
+const typeMappingOf = text => {
   const section = /^##\s+Work Item Type Mapping\s*$([\s\S]*?)(?=^##\s|$(?![\s\S]))/m.exec(text)?.[1] ?? ''
-  return section.split('\n').map(l => l.split('|').map(x => x.trim())).find(c => c.length > 3 && c[1] === 'User Story' && c[2])?.[2] ?? null
+  return section.split('\n').map(l => l.split('|').map(x => x.trim())).filter(c => c.length > 3 && c[2]).map(c => [c[1], c[2]])
 }
 const wiqlString = s => `'${String(s).replace(/'/g, "''")}'`
 
@@ -83,7 +85,9 @@ export default defineAdapter({
     const azJson = (args, what) => parseJson(az([...args, '--output', 'json']), { command: `az ${what}` })
     const adoption = transport.wayOfWorking ?? adoptionText(process.cwd())
     const area = areaOf(adoption)
-    const storyType = storyTypeOf(adoption)
+    const adoptedTypes = typeMappingOf(adoption)
+    const storyType = adoptedTypes.find(([concept]) => concept === 'User Story')?.[1] ?? null
+    const typeMapping = [...adoptedTypes, ...DEFAULT_TYPE_MAPPING.filter(([concept]) => !adoptedTypes.some(([adopted]) => adopted === concept))]
     const doneState = stateMapOf(adoption).done ?? 'Done'
     const inArea = wi => {
       const path = String(wi?.fields?.['System.AreaPath'] ?? '')
@@ -120,7 +124,8 @@ export default defineAdapter({
     const tagsOf = wi => String(wi?.fields?.['System.Tags'] ?? '').split(';').map(tag => tag.trim()).filter(Boolean)
     const typeOf = wi => {
       const native = wi?.fields?.['System.WorkItemType']
-      return native && native === storyType ? 'story' : cardTypeOf({ nativeType: native, labels: tagsOf(wi), body: bodyOf(wi) })
+      const concept = typeMapping.find(([, type]) => type === native)?.[0]
+      return cardTypeOf({ nativeType: concept ?? native, body: bodyOf(wi) })
     }
     // The description, with the scope-decision marker restored from its tag when the save dropped it.
     const bodyOf = wi => {
