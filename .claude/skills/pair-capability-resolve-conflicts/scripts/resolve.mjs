@@ -67,7 +67,8 @@ function start({ git, run }, request, stateFile) {
     if (!samePaths(conflicts, paths)) throw Error('Conflicts differ from the reported paths')
     // ort records the automatic merge before any edits, including all cleanly merged files.
     const tree = git('rev-parse', '--verify', 'AUTO_MERGE^{tree}')
-    writeFileSync(stateFile, JSON.stringify({ request, target, tree }), { flag: 'wx', mode: 0o600 })
+    const unmerged = names(git('ls-files', '-u', '-z'))
+    writeFileSync(stateFile, JSON.stringify({ request, target, tree, unmerged }), { flag: 'wx', mode: 0o600 })
     return { status: 'conflict', paths: conflicts }
   } catch (error) {
     if (run('rev-parse', '--verify', 'MERGE_HEAD').status === 0) git('merge', '--abort')
@@ -75,7 +76,19 @@ function start({ git, run }, request, stateFile) {
   }
 }
 
-function checkMarkers(git, staged, paths) {
+// A leftover separator underlines text that was already there. A heading is new text, or a parent has it.
+function isHeading(git, { tree, unmerged }, path, [text, underline]) {
+  if (!/\.m(?:dx?|arkdown)$/i.test(path) || !/^=+\s*$/.test(underline) || !text?.trim()) return false
+  const lines = object => git('cat-file', 'blob', object).split(/\r?\n/)
+  if (!lines(`${tree}:${path}`).includes(text)) return true
+  return unmerged.some(entry => {
+    const [, oid, stage] = entry.slice(0, entry.indexOf('\t')).split(' ')
+    if (stage === '1' || entry.slice(entry.indexOf('\t') + 1) !== path) return false
+    return lines(oid).some((line, index, all) => line === text && all[index + 1] === underline)
+  })
+}
+
+function checkMarkers(git, staged, paths, saved) {
   // Scan staged blobs only. A resolution can delete a conflicted file.
   for (const entry of names(git('--literal-pathspecs', 'ls-tree', '-z', staged, '--', ...paths))) {
     const [, type, oid] = entry.slice(0, entry.indexOf('\t')).split(' ')
@@ -88,18 +101,18 @@ function checkMarkers(git, staged, paths) {
     for (const [index, line] of lines.entries()) {
       const marker = /^([<>=|])\1*(?=\s|$)/.exec(line)
       if (!marker || marker[0].length < width) continue
-      if (/\.m(?:dx?|arkdown)$/i.test(path) && /^=+\s*$/.test(line) && lines[index - 1]?.trim()) continue
+      if (isHeading(git, saved, path, [lines[index - 1], line])) continue
       throw Error('Conflict markers remain')
     }
   }
 }
 
-function verifiedTree({ git }, tree, paths) {
+function verifiedTree({ git }, saved, paths) {
   if (git('diff', '--name-only', '-z') || git('ls-files', '--others', '--exclude-standard', '-z')) throw Error('Unstaged or untracked changes')
   const staged = git('write-tree')
-  const edits = names(git('diff-tree', '-r', '--no-renames', '--name-only', '-z', tree, staged))
+  const edits = names(git('diff-tree', '-r', '--no-renames', '--name-only', '-z', saved.tree, staged))
   if (edits.some(path => !paths.includes(path))) throw Error('Changes outside the reported conflicts')
-  checkMarkers(git, staged, paths)
+  checkMarkers(git, staged, paths, saved)
   return staged
 }
 
@@ -132,7 +145,7 @@ function publish(commands, request, stateFile) {
     const fields = ['ref', 'expectedHead', 'baseRef', 'baseSha', 'remote', 'repository']
     if (fields.some(key => saved.request[key] !== request[key]) || !samePaths(saved.request.paths, paths)) throw Error('Resolution request changed')
     if (request.action === 'abort') throw Error('Resolution cancelled')
-    const staged = verifiedTree(commands, saved.tree, paths)
+    const staged = verifiedTree(commands, saved, paths)
     git('commit', '--no-edit')
     newHead = git('rev-parse', 'HEAD')
     if (git('show', '-s', '--format=%P %T', newHead) !== `${expectedHead} ${baseSha} ${staged}` || dirty(git)) throw Error('Unexpected merge commit or local changes')
