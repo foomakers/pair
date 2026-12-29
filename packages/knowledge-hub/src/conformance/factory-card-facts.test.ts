@@ -191,6 +191,31 @@ describe('Factory card facts (#920 AC4)', () => {
     },
   )
 
+  it('keeps the filesystem level of an epic labelled feature (R950-01)', () => {
+    const root = fileSystemService.mkdtempSync(join(tmpdir(), 'pair-factory-card-facts-'))
+    dirs.push(root)
+    const backlog = join(root, '.pair/adoption/product/backlog')
+    for (const [file, text] of [
+      ['01-initiatives/01-data.md', '# Data\n'],
+      ['02-epics/01-01-import.md', '# Import\n\n**Labels**: feature\n'],
+      ['03-user-stories/01-01-001-read.md', '# Read\n'],
+    ] as const) {
+      fileSystemService.mkdirSync(join(backlog, file, '..'), { recursive: true })
+      fileSystemService.writeFileSync(join(backlog, file), text)
+    }
+    const host = bindHosts({
+      binding: { pmTool: 'filesystem', codeHost: null },
+      transport: { root },
+    })
+
+    expect(
+      workflowCards(host, { cards: '01-01-001', factoryFacts: ['ancestors'] }).cards[0].ancestors,
+    ).toEqual([
+      { id: '01-01', type: 'epic' },
+      { id: '01', type: 'initiative' },
+    ])
+  })
+
   it.each([
     ['10', 'an open native dependency', false],
     ['11', 'an open declared dependency', false],
