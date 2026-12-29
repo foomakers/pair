@@ -11,6 +11,7 @@ import {
 import { fieldsOf, kindOf } from '../kinds'
 import {
   type Halt,
+  type PendingResult,
   type RunStateFile,
   type SkippedStep,
   type StepExecutionIdentity,
@@ -143,7 +144,7 @@ export function checkpointCanResume(workflow: Workflow, state: RunStateFile): bo
 export const pendingOf = (saved?: Pick<StepRecord, 'pendingSuccess'>) =>
   saved?.pendingSuccess === undefined ? {} : { pendingSuccess: saved.pendingSuccess }
 
-export const pendingResultOf = (saved?: Pick<StepRecord, 'pendingResult'>) =>
+export const pendingResultOf = (saved?: { readonly pendingResult?: PendingResult | undefined }) =>
   saved?.pendingResult === undefined ? {} : { pendingResult: saved.pendingResult }
 
 export const interruptedOf = (saved?: StepRecord) =>

@@ -149,11 +149,7 @@ export async function reserveLaunch(
 }
 
 /** Return only this launch's reservation. Other steps may have finished in parallel. */
-export async function parkLaunch(
-  run: RunDirectory,
-  step: StepLaunch,
-  { reason, pendingResult }: RunLimitStop,
-) {
+export async function parkLaunch(run: RunDirectory, step: StepLaunch, stop: RunLimitStop) {
   const { id } = step
   const state = requireState(run)
   const saved = state.steps[id]
@@ -175,8 +171,8 @@ export async function parkLaunch(
         ...saved,
         state: 'pending',
         interrupted: true,
-        reason,
-        ...(pendingResult && { pendingResult }),
+        reason: stop.reason,
+        ...pendingResultOf(stop),
       },
     },
   })

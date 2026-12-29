@@ -69,6 +69,20 @@ async function keepingResult<T>(
   }
 }
 
+/** Settle what an earlier start received, without launching the step again. */
+async function settlePending(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+): Promise<StepExecutionResult | undefined> {
+  if (step.pendingSuccess !== undefined)
+    return recordResult(host, run, step, {
+      ...(await confirmed(host, run, step, step.pendingSuccess)),
+      handoff: step.pendingSuccess.handoff,
+    })
+  return step.pendingResult && settleParsedResult(host, run, step, step.pendingResult)
+}
+
 export async function execute(
   host: WorkflowHost,
   run: RunDirectory,
@@ -80,13 +94,8 @@ export async function execute(
     exchange.diagnosis = step.exhaustedFault
     return recordExhausted(host, run, step, step.exhaustedFault)
   }
-  if (step.pendingSuccess !== undefined)
-    return recordResult(host, run, step, {
-      ...(await confirmed(host, run, step, step.pendingSuccess)),
-      handoff: step.pendingSuccess.handoff,
-    })
-  if (step.pendingResult !== undefined)
-    return settleParsedResult(host, run, step, step.pendingResult)
+  const settled = await settlePending(host, run, step)
+  if (settled !== undefined) return settled
   if (step.interactive === true && host.parkInteractive !== undefined)
     return recordLocked(run, step.id, host.parkInteractive)
   const kind = kindOf(step.kind)

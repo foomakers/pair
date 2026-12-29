@@ -322,7 +322,8 @@ describe('#921 run limits', () => {
         : finished
     }
     const options = { tokenBudget: '5', stopGrace: '0s' }
-    for (const _start of [1, 2]) expect(await run(['quick'], OK, options, { runIteration })).toBe(0)
+    expect(await run(['quick'], OK, options, { runIteration })).toBe(0)
+    expect(await run(['quick'], OK, options, { runIteration })).toBe(0)
     expect(calls).toEqual(['pair-process-implement', 'pair-process-review'])
     expect(states()).toEqual({ implement: 'ok', review: 'ok' })
     expect(gateRuns).toBe(gates)
