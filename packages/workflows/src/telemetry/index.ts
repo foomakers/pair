@@ -45,6 +45,7 @@ export type Tokens = Readonly<Record<TokenName, TokenEntry>>
 export type Usage = Readonly<Record<TokenName, number>>
 
 const UNKNOWN: TokenEntry = { value: null, source: 'unknown' }
+export const UNKNOWN_TOKENS: Tokens = { read: UNKNOWN, cached: UNKNOWN, written: UNKNOWN }
 
 export const measured = (usage: Usage): Tokens => ({
   read: { value: usage.read, source: 'measured' },
@@ -144,7 +145,7 @@ const isUsageRow = (row: TelemetryRow): row is StepTelemetry | SupervisorTelemet
 
 /** What a host knows about one step execution or loop exhaustion. */
 export interface StepExecution {
-  readonly step: Pick<StepLaunch, 'id' | 'uses' | 'attempt' | 'round'> & {
+  readonly step: Pick<StepLaunch, 'id' | 'uses' | 'attempt' | 'round' | 'pendingResult'> & {
     readonly kind: StepTelemetry['kind']
   }
   readonly host: TelemetryHost
@@ -452,13 +453,37 @@ function stepRecord(identity: LedgerIdentity, execution: StepExecution): StepTel
 const attemptKey = (id: string, attempt: number, round?: number) =>
   JSON.stringify([id, attempt, round])
 
-/** Appends a step record, or adds its escalation to a fault recovered before settlement. */
+/** The row of a parked result once it settles: a new outcome, the usage measured when it was parked. */
+const settledRow = (
+  parked: StepTelemetry,
+  { durationMs, status, reason, escalate, findingCounts }: StepTelemetry,
+): StepTelemetry => ({
+  ...parked,
+  durationMs: parked.durationMs + durationMs,
+  status,
+  ...(reason !== undefined && { reason }),
+  ...(escalate !== undefined && { escalate }),
+  ...(findingCounts !== undefined && { findingCounts }),
+})
+
+/** Appends a step record, settles a parked one, or adds its escalation to a fault recovered before settlement. */
 export async function recordStep(run: RunDirectory, execution: StepExecution): Promise<void> {
   const records = recordsOf(run)
   const steps = records.filter((row): row is StepTelemetry => row.type === 'step')
   const record = stepRecord(ledgerIdentity(run), execution)
+  const key = attemptKey(record.step, record.attempt, record.round)
+  // No row when the start that parked the result ran without telemetry.
+  const parked =
+    execution.step.pendingResult &&
+    steps.find(row => attemptKey(row.step, row.attempt, row.round) === key)
+  if (parked) {
+    const settled = settledRow(parked, record)
+    return write(
+      run,
+      records.map(row => (row === parked ? settled : row)),
+    )
+  }
   if (record.diagnosis !== undefined) {
-    const key = attemptKey(record.step, record.attempt, record.round)
     const existing = steps.find(
       row => row.diagnosis !== undefined && attemptKey(row.step, row.attempt, row.round) === key,
     )

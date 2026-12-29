@@ -26,6 +26,7 @@ import {
   recoveredExecution,
   recordStep,
   skippedExecution,
+  UNKNOWN_TOKENS,
   type StepExecution,
 } from '../telemetry'
 import { execute } from './execute'
@@ -189,10 +190,11 @@ export function telemetryExecution(
     step: launch,
     startedAt: exchange.startedAt,
     durationMs: Math.max(0, exchange.endedAt.getTime() - exchange.startedAt.getTime()),
-    tokens:
-      exchange.usage === undefined
-        ? estimated(exchange.sent, exchange.final)
-        : measured(exchange.usage),
+    tokens: exchange.usage
+      ? measured(exchange.usage)
+      : launch.pendingResult
+        ? UNKNOWN_TOKENS
+        : estimated(exchange.sent, exchange.final),
     ...(exchange.diagnosis !== undefined && { diagnosis: exchange.diagnosis }),
     status: result.status,
     ...(result.reason !== undefined && { reason: result.reason }),
@@ -274,16 +276,6 @@ export async function flushOutcomes(
   }
 }
 
-/** The start that parked a result recorded its usage: settling it adds a row only for new facts. */
-const recordedAtPark = (
-  run: ObservedRun,
-  { id, kind, pendingResult }: StepLaunch,
-  { status }: StepExecutionResult,
-) =>
-  pendingResult?.result.status === status &&
-  kind !== 'review' &&
-  !run.outcomes.some(outcome => outcome.id === id)
-
 /** Report a step once it settles, or when a limit parks the result it returned. */
 async function executeReported(
   host: WorkflowHost,
@@ -292,10 +284,9 @@ async function executeReported(
   report: (result: StepExecutionResult) => Promise<void>,
 ): Promise<StepExecutionResult> {
   const { step } = exchange
-  if (step.pendingResult) exchange.usage = { read: 0, cached: 0, written: 0 }
   try {
     const result = await execute(host, run, exchange, report)
-    if (!recordedAtPark(run, step, result)) await report(result)
+    await report(result)
     return result
   } catch (error) {
     if (error instanceof RunLimitStop && error.pendingResult && !step.pendingResult)
