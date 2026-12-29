@@ -13,20 +13,29 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) fileSystemService.rmSync(dir, { recursive: true, force: true })
 })
 
-function githubBacklog() {
+function fakeCli(source: string) {
   const dir = fileSystemService.mkdtempSync(join(tmpdir(), 'pair-factory-card-facts-'))
   dirs.push(dir)
-  const ghBin = join(dir, 'gh')
+  const bin = join(dir, 'cli')
   const callLog = join(dir, 'calls')
   fileSystemService.writeFileSync(
-    ghBin,
+    bin,
     `#!/usr/bin/env node
 const { appendFileSync } = require('node:fs')
 const args = process.argv.slice(2)
 appendFileSync(${JSON.stringify(callLog)}, args.join(' ') + '\\n')
+const json = value => console.log(JSON.stringify(value))
+${source}`,
+  )
+  fileSystemService.chmodSync(bin, 0o755)
+  return { bin, calls: () => fileSystemService.readFileSync(callLog) }
+}
 
-const issue = (number, { body = '', label, type, closed = false } = {}) => ({
-  number, body, title: 'Card ' + number, labels: label ? [{ name: label }] : [],
+function githubBacklog() {
+  const { bin: ghBin, calls } = fakeCli(
+    `
+const issue = (number, { body = '', labels = [], label, type, closed = false } = {}) => ({
+  number, body, title: 'Card ' + number, labels: (label ? [label] : labels).map(name => ({ name })),
   type: type ? { name: type } : null, state: closed ? 'closed' : 'open',
   state_reason: closed ? 'completed' : null, assignees: [],
   repository_url: 'https://api.github.com/repos/owner/repo',
@@ -35,13 +44,17 @@ const rows = {
   10: issue(10, { label: 'user story', body: 'Depends on #40' }),
   11: issue(11, { type: 'Bug', body: 'Depends on #41' }),
   12: issue(12, { label: 'bug', body: 'Depends on #40' }),
+  13: issue(13, { labels: ['bug', 'user story'], body: '## Story Statement' }),
+  14: issue(14, { label: 'user story' }),
+  15: issue(15, { label: 'user story' }),
   20: issue(20, { label: 'epic' }),
+  21: issue(21, { type: 'Feature', label: 'epic' }),
+  22: issue(22, { labels: ['epic', 'feature'] }),
   30: issue(30, { label: 'initiative' }),
   40: issue(40, { closed: true }),
   41: issue(41),
   42: issue(42, { closed: true }),
 }
-const json = value => console.log(JSON.stringify(value))
 const fail = message => { console.error(message); process.exit(1) }
 
 if (args[0] === 'repo' && args[1] === 'view') {
@@ -66,6 +79,8 @@ if (args[0] === 'repo' && args[1] === 'view') {
   else if (relation === 'parent') {
     if (id === '10') json(rows[20])
     else if (id === '20') json(rows[30])
+    else if (id === '14') json(rows[21])
+    else if (id === '15') json(rows[22])
     else if (id === '11') fail('HTTP 403: parent unavailable')
     else fail('HTTP 404: Not Found')
   } else if (relation === 'dependencies/blocked_by') {
@@ -78,12 +93,29 @@ if (args[0] === 'repo' && args[1] === 'view') {
 }
 `,
   )
-  fileSystemService.chmodSync(ghBin, 0o755)
   const host = bindHosts({
     binding: { pmTool: 'github', codeHost: 'github' },
     transport: { ghBin, storyLabel: 'user story', wayOfWorking: '- `pm-project`: `Delivery`' },
   })
-  return { host, calls: () => fileSystemService.readFileSync(callLog) }
+  return { host, calls }
+}
+
+function azureBacklog(wayOfWorking = '') {
+  const { bin: azBin } = fakeCli(`
+const item = (id, type, parent) => ({
+  id, fields: { 'System.WorkItemType': type, 'System.Title': 'Card ' + id, 'System.State': 'New' },
+  relations: parent ? [{ rel: 'System.LinkTypes.Hierarchy-Reverse', url: 'https://dev.azure.com/o/_apis/wit/workItems/' + parent }] : [],
+})
+const rows = {
+  1: item(1, 'Product Backlog Item', 2), 2: item(2, 'Feature', 3), 3: item(3, 'Epic'),
+  4: item(4, 'Requirement', 5), 5: item(5, 'Epic', 6), 6: item(6, 'Portfolio'),
+}
+json(rows[args[args.indexOf('--id') + 1]])
+`)
+  return bindHosts({
+    binding: { pmTool: 'azure-devops', codeHost: 'azure-devops' },
+    transport: { azBin, wayOfWorking },
+  })
 }
 
 describe('Factory card facts (#920 AC4)', () => {
@@ -110,6 +142,54 @@ describe('Factory card facts (#920 AC4)', () => {
       { id: '30', type: 'initiative' },
     ])
   })
+
+  it.each([
+    ['14', 'a native Feature labelled epic', '21'],
+    ['15', 'an issue labelled epic and feature', '22'],
+  ])('reads the parent of card %s, %s, as an epic (R950-01)', (cards, _case, id) => {
+    const { host } = githubBacklog()
+
+    expect(workflowCards(host, { cards, factoryFacts: ['ancestors'] }).cards[0].ancestors).toEqual([
+      { id, type: 'epic' },
+    ])
+  })
+
+  it('reads a story labelled bug as a bug (R950-01)', () => {
+    const { host } = githubBacklog()
+
+    expect(workflowCards(host, { cards: '13', factoryFacts: ['type'] }).cards[0].cardType).toBe(
+      'bug',
+    )
+  })
+
+  const customTypes = `## Work Item Type Mapping
+
+| pair Concept | Work Item Type |
+| ------------ | -------------- |
+| Initiative   | Portfolio      |
+| Epic         | Epic           |
+| User Story   | Requirement    |
+`
+  it.each([
+    ['default', '', '1', ['2', '3']],
+    ['adopted', customTypes, '4', ['5', '6']],
+  ])(
+    'maps Azure work item types with the %s table (R950-01)',
+    (_case, wayOfWorking, cards, [epic, initiative]) => {
+      const { cards: facts } = workflowCards(azureBacklog(wayOfWorking), {
+        cards,
+        factoryFacts: ['type', 'ancestors'],
+      })
+
+      expect(facts[0]).toMatchObject({
+        cardType: 'story',
+        ancestors: [
+          { id: epic, type: 'epic' },
+          { id: initiative, type: 'initiative' },
+        ],
+      })
+    },
+  )
 
   it.each([
     ['10', 'an open native dependency', false],
