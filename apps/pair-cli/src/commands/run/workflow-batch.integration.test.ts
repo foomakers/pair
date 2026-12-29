@@ -136,17 +136,18 @@ describe('#917 runs named next to an ineligible card', () => {
   })
 })
 
-describe('#923 AC2: host command timeout of the merged-card read (F4)', () => {
+describe('#923 AC2, AC6: host command timeout of the merged-card read (F4, F6)', () => {
   const CONFIGURATION = 'version: 1\ndefaults: { engine: claude }\n'
 
   it.each([
     { source: 'configuration', seconds: 90, readMs: 45_000, outcome: '#627 done' },
     { source: 'configuration', seconds: 5, readMs: 10_000, outcome: '#627 parked' },
     { source: 'tier', seconds: 90, readMs: 45_000, outcome: '#627 done' },
+    { source: 'default', seconds: 30, readMs: 45_000, outcome: '#627 parked' },
   ])(
     'a $seconds s limit from the $source against a $readMs ms read gives $outcome',
     async ({ source, seconds, readMs, outcome }) => {
-      const limit = `host-command-timeout-seconds: ${seconds}\n`
+      const limit = source === 'default' ? '' : `host-command-timeout-seconds: ${seconds}\n`
       write(
         '.pair/adoption/tech/workflows/quick.yaml',
         `${WORKFLOW}select: { filter: { status: [Ready] } }\n`,
@@ -199,11 +200,16 @@ describe('#923 AC2: host command timeout of the merged-card read (F4)', () => {
       expect(states('quick-627')['prepare'], lines.join('\n')).not.toBe('pending')
 
       closed = true
+      lines.length = 0
       vi.mocked(process.stdout.write).mockClear()
       await run(['quick'], skills, { card: '627,628' })
 
       const output = vi.mocked(process.stdout.write).mock.calls.map(([chunk]) => String(chunk))
       expect(output.join('')).toContain(outcome)
+      const shown = [...lines, ...output].join('\n')
+      const timeout = new RegExp(`#627.*${seconds * 1000} ms.*host-command-timeout-seconds`)
+      if (seconds * 1000 < readMs) expect(shown).toMatch(timeout)
+      else expect(shown).not.toMatch(timeout)
     },
   )
 })
