@@ -1758,6 +1758,40 @@ steps:
       expect(states()['implement']).toBe('ok')
     },
   )
+
+  it('#921 AC3 AC6 supervises a step that stalled at the limit at the next start (F-921-05)', async () => {
+    setup()
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [stall] }
+steps:
+  implement: { kind: implement, retries: 0, escalate: { failed: stop } }
+`,
+    )
+    const { calls, runIteration } = spendingRun(false)
+    const stallFirst: WorkflowHostDependencies['runIteration'] = async input => {
+      if (calls.length > 0) return runIteration(input)
+      calls.push('implement')
+      const usage = { input_tokens: 4, cache_read_input_tokens: 0, output_tokens: 1 }
+      input.onEvent?.({ type: 'result', subtype: 'success', usage })
+      return {
+        outcome: 'failed',
+        cause: 'timed-out',
+        detail: 'no output',
+        process: { exitCode: null, signal: null, elapsedMs: 1, stderrTail: [], stoppedBy: 'idle' },
+      }
+    }
+    const start = (tokenBudget: string) =>
+      run(['quick'], {}, { tokenBudget }, { runIteration: stallFirst })
+    expect(await start('5'), lines.join('\n')).toBe(0)
+    expect(calls).toEqual(['implement'])
+    expect(states()['implement']).toBe('pending')
+    expect(await start('100'), lines.join('\n')).toBe(0)
+    expect(calls).toEqual(['implement', 'supervisor', 'implement'])
+    expect(states()['implement']).toBe('ok')
+  })
 })
 
 describe('#919 engine environment', () => {
