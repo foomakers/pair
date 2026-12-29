@@ -85,7 +85,7 @@ const eventsOf =
       data,
     }) as FleetEvent
 
-/** Sends the same events until the hub acknowledges them; undefined when stopped first. */
+/** Sends the same events until the hub answers with its cursor; undefined when stopped first. */
 async function deliver(
   { send, report, stop }: RunnerOptions,
   events: readonly FleetEvent[],
@@ -93,8 +93,7 @@ async function deliver(
 ): Promise<number | undefined> {
   for (let delay = FIRST_RETRY_MS; ; delay = Math.min(delay * 2, MAX_RETRY_MS)) {
     try {
-      // A hub restored from a backup acknowledges less than it was sent: never reuse a sequence.
-      return Math.max(await send(events), events.at(-1)?.pairseq ?? 0)
+      return await send(events)
     } catch (error) {
       if (error instanceof HubRefusal) throw error
       await report({ status: failing, detail: (error as Error).message })
@@ -112,15 +111,21 @@ async function stayOnline(options: RunnerOptions): Promise<readonly FleetEvent[]
   let cursor = await deliver(options, [], 'starting')
   if (cursor === undefined) return []
   // A restored hub can be behind the last acknowledgement, and ignores a hello it takes for old.
-  cursor = Math.max(cursor, options.lastAck?.seq ?? 0)
-  let next = event('hello', cursor + 1, options.hello)
+  let next = event('hello', Math.max(cursor, options.lastAck?.seq ?? 0) + 1, options.hello)
   for (let failing: 'starting' | 'degraded' = 'starting'; ; failing = 'degraded') {
-    cursor = await deliver(options, [next], failing)
-    if (cursor === undefined) return [next, event('bye', next.pairseq + 1, {})]
-    await report({ status: 'online', lastAck: { seq: cursor, at: new Date().toISOString() } })
-    await pause(HEARTBEAT_MS, stop)
-    if (stop.aborted) return [event('bye', cursor + 1, {})]
-    next = event('heartbeat', cursor + 1, { activeRuns: options.activeRuns() })
+    const acked = await deliver(options, [next], failing)
+    if (acked === undefined) return [next, event('bye', next.pairseq + 1, {})]
+    // A hub restored from a backup acknowledges less than it was sent: never reuse a sequence.
+    const seq = Math.max(acked, next.pairseq)
+    await report({ status: 'online', lastAck: { seq, at: new Date().toISOString() } })
+    // Only a restore moves the cursor back, and the hub may have lost the hello: repeat it at once.
+    const restored = acked < cursor
+    cursor = acked
+    if (!restored) await pause(HEARTBEAT_MS, stop)
+    if (stop.aborted) return [event('bye', seq + 1, {})]
+    next = restored
+      ? event('hello', seq + 1, options.hello)
+      : event('heartbeat', seq + 1, { activeRuns: options.activeRuns() })
   }
 }
 
