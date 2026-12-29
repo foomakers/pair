@@ -20,6 +20,8 @@ type Platform = {
   cwd: string
   main: string
   effective?: Configuration | undefined
+  /** A batch's configuration of one card. */
+  effectiveOf?: (card: string) => Configuration | undefined
 }
 
 export interface WorkflowCard extends CardFacts {
@@ -139,7 +141,7 @@ async function readMergedCards(at: Platform, ids: readonly string[]): Promise<st
           locate,
           at.cwd,
           { action: 'linked-pr-merged', card },
-          at.effective,
+          at.effectiveOf?.(card) ?? at.effective,
         )) === true
       )
         merged.push(card)
