@@ -264,6 +264,32 @@ lines:
     ])
   })
 
+  it.each([
+    ['filter', '{ filter: { status: [Ready] } }', ['4', '3']],
+    ['order', '{ order: [number] }', ['1', '2']],
+  ])(
+    'applies the %s of the line configuration over the workflow (R950-03)',
+    (_, select, expected) => {
+      const configuration = parseConfiguration(
+        `version: 1\nname: local\ndefaults: { engine: codex }\nselect: ${select}\n`,
+        'local.yaml',
+      )
+      const factory = validateFactory(
+        'lines:\n  review: { workflow: refinement, configuration: local, on: manual }\n',
+        'factory.yaml',
+        { ...refs, configuration: () => configuration },
+      )
+      expect(factory.errors).toEqual([])
+      const { selected } = selectFactoryCards(factory.lines!.review!.selection, [
+        { id: '1', labels: [], status: 'Draft', created: '2026-12-24' },
+        { id: '2', labels: [], status: 'Draft', created: '2026-12-23' },
+        { id: '3', labels: [], status: 'Ready', created: '2026-12-22' },
+        { id: '4', labels: [], status: 'Ready', created: '2026-12-21' },
+      ])
+      expect(selected.map(({ id }) => id)).toEqual(expected)
+    },
+  )
+
   it('uses the workflow filter and order when the factory and line omit them', () => {
     const factory = validateFactory(
       'lines:\n  review: { workflow: refinement, on: manual }\n',
