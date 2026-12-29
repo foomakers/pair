@@ -117,6 +117,7 @@ export function workflowCards(host, { root, cards, filter, assignee, factoryFact
     if (view.error) return { id, error: view.error }
     if (factoryFacts === undefined) return view
     const factErrors = view.factErrors ?? {}
+    if (needed.has('ancestors') && host.pm.initiativeGap) factErrors.initiative = host.pm.initiativeGap
     for (const [fact, read] of [
       ['ancestors', () => cardAncestors(host.pm, id, parents)],
       ['dependenciesClosed', () => dependenciesClosed(host, view, states)],

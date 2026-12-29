@@ -180,6 +180,8 @@ function unreadableFact(card: FactoryCard, fact: ReturnType<typeof factOf>): str
 }
 
 function unreadableAncestor(card: FactoryCard, criterion: FactoryLeaf): string | undefined {
+  const gap = card.factErrors?.['initiative']
+  if ('initiative' in criterion && gap !== undefined) return `initiative unreadable: ${gap}`
   const ids =
     'initiative' in criterion ? criterion.initiative : 'epic' in criterion ? criterion.epic : []
   const missing = card.ancestors?.find(({ id, type }) => type === undefined && ids.includes(id))

@@ -177,6 +177,8 @@ export default defineAdapter({
     return {
       errorPrefix: 'linear',
       team,
+      // Linear initiatives and projects sit outside the parent chain `parentCard` walks.
+      initiativeGap: 'Linear initiatives and projects are not parent issues',
       parseCardRef(ref) {
         const { id, key } = parse(ref)
         return { id, number: id, inScope: !team || key === team }
