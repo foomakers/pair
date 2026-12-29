@@ -382,6 +382,50 @@ describe('#921 run limits', () => {
     },
   )
 
+  it.each([
+    ['faults with a retry left', { tokenBudget: '5' }, 0, { diagnosis: { kind: 'idle' } }],
+    [
+      'is interrupted',
+      { maxDuration: '1s', stopGrace: '1s' },
+      2000,
+      { status: 'blocked', reason: 'window-end' },
+    ],
+  ])(
+    'AC7 AC9 records the measured tokens of a step that %s at the limit (F-921-08)',
+    async (_, limits, elapsed, parked) => {
+      const text = 'version: 1\nname: quick\nsteps:\n  implement: { kind: implement, retries: 1 }\n'
+      write('.pair/adoption/tech/workflows/quick.yaml', text)
+      const stopped: WorkflowHostDependencies['runIteration'] = async input => {
+        const usage = { input_tokens: 2, cache_read_input_tokens: 2, output_tokens: 1 }
+        input.onEvent?.({ type: 'result', subtype: 'success', usage })
+        await vi.advanceTimersByTimeAsync(elapsed)
+        const process = { exitCode: null, signal: null, elapsedMs: 1, stderrTail: [] }
+        return {
+          outcome: 'failed',
+          cause: 'timed-out',
+          detail: 'no output',
+          process: { ...process, stoppedBy: 'idle' },
+        }
+      }
+      const telemetry = true
+      expect(await run(['quick'], OK, { ...limits, telemetry }, { runIteration: stopped })).toBe(0)
+      expect(states()).toEqual({ implement: 'pending' })
+      const runIteration = async (input: SpawnIterationInput) => spendFive(input)
+      expect(await run(['quick'], OK, { telemetry }, { runIteration })).toBe(0)
+      const tokens = { read: { value: 2 }, cached: { value: 2 }, written: { value: 1 } }
+      const ledger = ledgerOf()
+      expect(ledger.filter(row => row.type === 'step')).toMatchObject([
+        { ...parked, attempt: 1, tokens },
+        { attempt: 2, status: 'ok', tokens },
+      ])
+      expect(ledger.at(-1)).toMatchObject({
+        type: 'run',
+        steps: 2,
+        tokens: { read: { value: 4, source: 'measured' } },
+      })
+    },
+  )
+
   it('AC5 AC7 AC9 interrupts a running peer and lists its unmeasured tokens', async () => {
     const ids = ['627', '628']
     const stopped: number[] = []
