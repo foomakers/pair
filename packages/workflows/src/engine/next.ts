@@ -14,7 +14,7 @@ import { exhaustedFault } from './fault'
 import { launchControl, nextInLoop, plainLaunch, reserveLaunch } from './launch'
 import { advanceLoop, observeExhaustion } from './loop'
 import { workflowInputs } from './outputs'
-import { alignmentConflict, describePaths } from './review'
+import { exhaustedResolution } from './review'
 import {
   awaitingTransition,
   dependenciesSettled,
@@ -191,13 +191,12 @@ export function launchNext(
 function exhaustedReturn(state: RunStateFile, step: Step, route: NonNullable<Step['return']>) {
   const noProgress = state.unchangedReturns?.[step.id] === true
   if (!noProgress && (state.returns?.[step.id] ?? 0) < route.max) return undefined
-  const conflict = alignmentConflict(state, step)
+  const unresolved = exhaustedResolution(state, step)
   const detail = noProgress
     ? { reason: 'return-unchanged', summary: `return ${step.id} made no progress` }
     : { reason: 'return-max', summary: `return ${step.id} reached ${route.max} attempts` }
-  if (conflict)
-    detail.summary = `Conflict resolution reached ${route.max} attempts. Unresolved paths include ${describePaths(conflict.paths)}.`
-  return { detail, conflict }
+  if (unresolved) detail.summary = unresolved
+  return { detail, unresolved }
 }
 
 export async function stopExhaustedReturn(
@@ -209,7 +208,7 @@ export async function stopExhaustedReturn(
   if (route === undefined) return undefined
   const exhausted = exhaustedReturn(state, step, route)
   if (!exhausted) return undefined
-  const { conflict, detail } = exhausted
+  const { unresolved, detail } = exhausted
   const outcome = route['on-max'] === 'fail' ? 'failed' : 'blocked'
   await writeState(run, {
     ...state,
@@ -222,12 +221,12 @@ export async function stopExhaustedReturn(
       },
     },
   })
-  if (conflict)
+  if (unresolved)
     run.observeOutcome?.({
       id: step.id,
       status: outcome,
       ...detail,
-      rule: { do: 'stop', comment: detail.summary },
+      rule: { do: 'stop', comment: unresolved },
     })
   return outcome === 'blocked' ? 'parked' : 'failed'
 }

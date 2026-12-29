@@ -1,4 +1,4 @@
-import { type KindName, type Step } from '../grammar'
+import { type EscalationRule, type KindName, type Step } from '../grammar'
 import { settle, stepKind, type StepKind, type StepResult, type StepStatus } from '../kinds'
 import { advanceLoop, observeExhaustion, shouldAdvanceLoop, stopKilledLoop } from './loop'
 import { mergeOutputs, resultOutputs } from './outputs'
@@ -7,6 +7,7 @@ import {
   applyReturn,
   classifiedAfterRecord,
   countsHistory,
+  exhaustedResolution,
   reviewFindingCounts,
   reviewOrigins,
   routeConflict,
@@ -120,12 +121,18 @@ export async function recordContextFallback(
 
 export function observeEscalation(
   run: RunDirectory,
-  { id, round }: { id: string; round: number | undefined },
+  {
+    id,
+    round,
+    unresolved,
+  }: { id: string; round: number | undefined; unresolved: string | undefined },
   step: Step,
   result: StepResult,
 ): void {
   const { status, summary, reason } = result
-  const rule = explicitEscalation(step, status)
+  const rule: EscalationRule | undefined = unresolved
+    ? { do: 'stop', comment: unresolved }
+    : explicitEscalation(step, status)
   if (status !== 'ok' && rule !== undefined)
     run.observeOutcome?.({
       id,
@@ -292,7 +299,8 @@ export async function record(
     findingCounts,
   })
   run.emit?.({ event: 'step-end', step: stepId, status: settled.status })
-  if (!action) observeEscalation(run, { id: stepId, round }, step, settled)
+  const unresolved = exhaustedResolution(state, step)
+  if (!action) observeEscalation(run, { id: stepId, round, unresolved }, step, settled)
   observeExhaustion(run, progress)
   return settled
 }

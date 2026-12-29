@@ -82,6 +82,14 @@ export function alignmentConflict(state: RunStateFile, step: Step) {
   return id ? state.steps[id]?.conflict : undefined
 }
 
+/** Names the paths still in conflict once a resolver has spent its attempts. */
+export function exhaustedResolution(state: RunStateFile, step: Step): string | undefined {
+  const conflict = alignmentConflict(state, step)
+  const max = step.return?.max
+  if (!conflict || max === undefined || (state.returns?.[step.id] ?? 0) < max) return undefined
+  return `Conflict resolution reached ${max} attempts. Unresolved paths include ${describePaths(conflict.paths)}.`
+}
+
 /** Alignment aborted. Only the resolver spends a return attempt on this path. */
 function saveConflict(state: RunStateFile, id: string, result: StepResult): RunStateFile {
   const saved = state.steps[id]!
