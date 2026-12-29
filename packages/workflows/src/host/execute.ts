@@ -6,7 +6,7 @@ import {
   type StepLaunch,
   type StepExecutionIdentity,
 } from '../engine'
-import { checkLaunch } from '../engine/limits'
+import { checkLaunch, RunLimitStop } from '../engine/limits'
 import { violations } from '../schema'
 import { type FaultAttempt } from '../diagnosis'
 import { kindOf, stepKind, type StepKind, type StepResult } from '../kinds'
@@ -55,6 +55,20 @@ export function recordExhausted(
   })
 }
 
+/** A limit can stop gates or supervision, never discard the result they were settling. */
+async function keepingResult<T>(
+  result: StepResult,
+  execution: StepExecutionIdentity,
+  settleResult: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await settleResult()
+  } catch (error) {
+    if (!(error instanceof RunLimitStop)) throw error
+    throw new RunLimitStop(error.reason, { result, execution })
+  }
+}
+
 export async function execute(
   host: WorkflowHost,
   run: RunDirectory,
@@ -71,6 +85,8 @@ export async function execute(
       ...(await confirmed(host, run, step, step.pendingSuccess)),
       handoff: step.pendingSuccess.handoff,
     })
+  if (step.pendingResult !== undefined)
+    return settleParsedResult(host, run, step, step.pendingResult)
   if (step.interactive === true && host.parkInteractive !== undefined)
     return recordLocked(run, step.id, host.parkInteractive)
   const kind = kindOf(step.kind)
@@ -127,16 +143,20 @@ export async function executeScript(
     exchange.final = ran.stderr
     const { result, fault } = scriptOutcome(step, ran)
     if (fault === undefined)
-      return recordResult(host, run, step, {
-        result: await gated(host, step, result),
-        output: ran.stderr,
-      })
+      return keepingResult(result, {}, async () =>
+        recordResult(host, run, step, {
+          result: await gated(host, step, result),
+          output: ran.stderr,
+        }),
+      )
     const next = await serialized(run, () => recordFault(run, step, fault))
     if (next === undefined)
-      return recordWithCondition(host, run, step, {
-        result,
-        options: { output: ran.stderr, host: host.id, attempt: step.attempt },
-      })
+      return keepingResult(result, {}, () =>
+        recordWithCondition(host, run, step, {
+          result,
+          options: { output: ran.stderr, host: host.id, attempt: step.attempt },
+        }),
+      )
     await onRetry?.(result)
     exchange.step = next
   }
@@ -157,17 +177,21 @@ export async function executeAgent(
       summary: reply.unsafe,
     })
   const execution = { ...exchange.identity, model: exchange.model }
-  if ('fault' in reply)
-    return recordWithCondition(host, run, current, {
-      result:
-        exhaustedReturnFault(run, current, reply.fault) ?? faultResult(current.retries, reply),
-      options: {
-        output: reply.invalid?.final,
-        host: host.id,
-        ...execution,
-        attempt: current.attempt,
-      },
-    })
+  if ('fault' in reply) {
+    const result =
+      exhaustedReturnFault(run, current, reply.fault) ?? faultResult(current.retries, reply)
+    return keepingResult(result, execution, () =>
+      recordWithCondition(host, run, current, {
+        result,
+        options: {
+          output: reply.invalid?.final,
+          host: host.id,
+          ...execution,
+          attempt: current.attempt,
+        },
+      }),
+    )
+  }
   return settleParsedResult(host, run, current, { ...reply, execution })
 }
 
@@ -191,7 +215,7 @@ export async function settleParsedResult(
     execution,
     result,
   }: {
-    final: string
+    final?: string
     execution: StepExecutionIdentity
     result: StepResult
   },
@@ -199,12 +223,14 @@ export async function settleParsedResult(
   // Leave the step running on disk so the next invocation can retry it.
   if (step.kind === 'implement' && result.status === 'failed' && result.reason === 'card-held')
     return { ...result, status: 'skipped', reason: result.reason }
-  const checked = await gated(host, step, result)
-  return recordResult(host, run, step, {
-    ...(await confirmed(host, run, step, checked)),
-    output: final,
-    execution,
-    handoff: result.handoff,
+  return keepingResult(result, execution, async () => {
+    const checked = await gated(host, step, result)
+    return recordResult(host, run, step, {
+      ...(await confirmed(host, run, step, checked)),
+      output: final,
+      execution,
+      handoff: result.handoff,
+    })
   })
 }
 

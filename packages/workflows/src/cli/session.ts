@@ -552,6 +552,7 @@ const needsHost = (step: StepLaunch) =>
   kindOf(step.kind).host === true ||
   step.script !== undefined ||
   step.pendingSuccess !== undefined ||
+  step.pendingResult !== undefined ||
   stepInputFailure(step) !== undefined
 
 type Selection = Awaited<ReturnType<typeof advanceStep>>

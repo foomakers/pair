@@ -143,6 +143,9 @@ export function checkpointCanResume(workflow: Workflow, state: RunStateFile): bo
 export const pendingOf = (saved?: Pick<StepRecord, 'pendingSuccess'>) =>
   saved?.pendingSuccess === undefined ? {} : { pendingSuccess: saved.pendingSuccess }
 
+export const pendingResultOf = (saved?: Pick<StepRecord, 'pendingResult'>) =>
+  saved?.pendingResult === undefined ? {} : { pendingResult: saved.pendingResult }
+
 export const interruptedOf = (saved?: StepRecord) =>
   saved?.state === 'running' || saved?.interrupted === true ? { interrupted: true as const } : {}
 

@@ -164,7 +164,7 @@ export type OnRetry = (result: StepResult) => Promise<void>
 export type Confirmation = { result: StepResult; invalidatePendingSuccess?: boolean }
 
 export type RecordResult = Confirmation & {
-  output?: string
+  output?: string | undefined
   execution?: StepExecutionIdentity
   handoff?: string | undefined
 }

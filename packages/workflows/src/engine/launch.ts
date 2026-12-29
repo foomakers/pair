@@ -13,13 +13,14 @@ import {
   loopChild,
   loopRound,
   pendingOf,
+  pendingResultOf,
   pick,
   retryBoardStatusOf,
   stagedExecutionOf,
   stepSettled,
 } from './settle'
 import { requireState, resultDir, writeState } from './store'
-import type { LimitReason } from './limits'
+import type { RunLimitStop } from './limits'
 import {
   type ContextSource,
   type LaunchCheck,
@@ -111,7 +112,10 @@ export async function reserveLaunch(
 ): Promise<NextLaunch> {
   const { id, kind, attempt, round } = candidate
   const saved = state.steps[id]
-  const launch = withSupervisorPrompt({ ...candidate, ...interruptedOf(saved) }, saved)
+  const launch = withSupervisorPrompt(
+    { ...candidate, ...interruptedOf(saved), ...pendingResultOf(saved) },
+    saved,
+  )
   const fault = exhaustedFault(saved, launch.retries)
   if (fault !== undefined)
     return { ready: [{ ...launch, attempt: fault.attempt, exhaustedFault: fault }], run: 'running' }
@@ -132,6 +136,7 @@ export async function reserveLaunch(
         ...(remainingRetries !== undefined && { remainingRetries }),
         ...(round !== undefined && { round }),
         ...pendingOf(launch),
+        ...pendingResultOf(launch),
         ...retryBoardStatusOf(launch),
         ...stagedExecutionOf(state.steps[id]),
         ...fallbackOf(saved),
@@ -144,7 +149,11 @@ export async function reserveLaunch(
 }
 
 /** Return only this launch's reservation. Other steps may have finished in parallel. */
-export async function parkLaunch(run: RunDirectory, step: StepLaunch, reason: LimitReason) {
+export async function parkLaunch(
+  run: RunDirectory,
+  step: StepLaunch,
+  { reason, pendingResult }: RunLimitStop,
+) {
   const { id } = step
   const state = requireState(run)
   const saved = state.steps[id]
@@ -162,7 +171,13 @@ export async function parkLaunch(run: RunDirectory, step: StepLaunch, reason: Li
       }),
     steps: {
       ...state.steps,
-      [id]: { ...saved, state: 'pending', interrupted: true, reason },
+      [id]: {
+        ...saved,
+        state: 'pending',
+        interrupted: true,
+        reason,
+        ...(pendingResult && { pendingResult }),
+      },
     },
   })
 }

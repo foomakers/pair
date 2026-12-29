@@ -1,3 +1,5 @@
+import type { PendingResult } from './types'
+
 export interface RunLimits {
   readonly deadlineMs?: number
   readonly tokenBudget?: number
@@ -10,7 +12,11 @@ export const limitMessage = (reason: LimitReason) =>
 
 /** A reserved step stopped by the host, distinct from a process fault. */
 export class RunLimitStop extends Error {
-  constructor(readonly reason: LimitReason) {
+  constructor(
+    readonly reason: LimitReason,
+    /** What the step had already returned. */
+    readonly pendingResult?: PendingResult,
+  ) {
     super(limitMessage(reason))
   }
 }

@@ -34,7 +34,7 @@ export async function runStep(
     return await executeReserved(host, run, step, writer)
   } catch (error) {
     if (!(error instanceof RunLimitStop)) throw error
-    await serialized(run, () => parkLaunch(run, step, error.reason))
+    await serialized(run, () => parkLaunch(run, step, error))
     return {
       step: step.id,
       kind: step.kind,

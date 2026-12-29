@@ -795,15 +795,18 @@ async function runAgent(
   const reason = limits?.check()
   if (reason) throw new RunLimitStop(reason)
   const runIteration = run.services.deps.workflow?.runIteration ?? spawnIteration
+  // The grace can end as the engine reports its result: keep what was already received.
+  const keeps = () => limits?.signal.aborted === true && agent.received()
   try {
-    return await runIteration({
+    const result = await runIteration({
       ...input,
       ...agent.start(),
       ...(limits && { limitSignal: limits.signal }),
       ...(environment && { environment }),
     })
+    return keeps() ? { outcome: 'success', detail: result.detail } : result
   } finally {
-    limits?.signal.throwIfAborted()
+    if (!keeps()) limits?.signal.throwIfAborted()
   }
 }
 
@@ -1284,6 +1287,7 @@ function meteredAgent(
       return { onEvent: watch.onEvent, shouldFinalizeLastMessage: watch.shouldFinalizeLastMessage }
     },
     finish: watch.finish,
+    received: () => !watch.shouldFinalizeLastMessage(),
     usage: () => usage,
     estimate: (sent: string, final: string) => {
       if (!usage) charge?.(estimated(sent, final))

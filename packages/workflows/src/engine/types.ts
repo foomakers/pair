@@ -126,6 +126,12 @@ export const executionOf = ({
   ...(sessionLeaseHash !== undefined && { sessionLeaseHash }),
 })
 
+/** A received result a run limit left without its gates, confirmation or supervision. */
+export interface PendingResult {
+  readonly result: StepResult
+  readonly execution: StepExecutionIdentity
+}
+
 export interface StepRecord extends StepExecutionIdentity {
   readonly state: StepState
   readonly findingCounts?: FindingCounts
@@ -143,6 +149,7 @@ export interface StepRecord extends StepExecutionIdentity {
   readonly outputs?: Readonly<Record<string, unknown>>
   /** A confirmed result waiting for the host's Ready transition. */
   readonly pendingSuccess?: StepResult
+  readonly pendingResult?: PendingResult
   /** Selection status before a Ready transition whose staged result became stale. */
   readonly retryBoardStatus?: string
   readonly supervisorPrompt?: string
@@ -255,6 +262,7 @@ export interface StepLaunch {
   readonly startState?: CardState
   readonly confirmState?: CardState
   readonly pendingSuccess?: StepResult
+  readonly pendingResult?: PendingResult
   readonly exhaustedFault?: FaultAttempt
   readonly retryBoardStatus?: string
 
