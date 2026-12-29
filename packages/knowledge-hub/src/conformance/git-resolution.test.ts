@@ -12,7 +12,7 @@ const git = (cwd: string, ...args: string[]) =>
 
 afterEach(() => roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })))
 
-function fixture(paths = [shared]) {
+function fixture(paths = [shared], featureText = 'feature') {
   const worktree = mkdtempSync(join(tmpdir(), 'pair-resolve-'))
   roots.push(worktree)
   git(worktree, 'init', '-b', 'main')
@@ -26,7 +26,7 @@ function fixture(paths = [shared]) {
   }
   commit('original')
   git(worktree, 'checkout', '-b', 'feature')
-  const expectedHead = commit('feature')
+  const expectedHead = commit(featureText)
   git(worktree, 'checkout', 'main')
   writeFileSync(join(worktree, 'base.txt'), 'automatic\n')
   const baseSha = commit('base')
@@ -132,6 +132,25 @@ describe('resolve-conflicts (#924 AC1, AC5)', () => {
     const f = fixture(['guide.md'])
     expect(run(f, 'start').status).toBe('conflict')
     writeFileSync(join(f.worktree, 'guide.md'), 'Changes\n=======\n\nfeature and base\n')
+    git(f.worktree, 'add', 'guide.md')
+    expect(run(f, 'publish').status).toBe('updated')
+  })
+
+  // The diff3 separator follows the original text, not the text left above it.
+  it.each(['merge', 'diff3'])('refuses a leftover Markdown separator (%s, #924 R8)', style => {
+    const f = fixture(['guide.md'])
+    git(f.worktree, 'config', 'merge.conflictStyle', style)
+    expect(run(f, 'start').status).toBe('conflict')
+    writeFileSync(join(f.worktree, 'guide.md'), 'feature\n=======\nbase\n')
+    git(f.worktree, 'add', 'guide.md')
+    expect(run(f, 'publish')).toMatchObject({ status: 'error', reason: 'Conflict markers remain' })
+    expectRestored(f)
+  })
+
+  it('keeps a Markdown heading that a parent already has (#924 R8)', () => {
+    const f = fixture(['guide.md'], 'feature\n=======')
+    expect(run(f, 'start').status).toBe('conflict')
+    writeFileSync(join(f.worktree, 'guide.md'), 'feature\n=======\n\nbase\n')
     git(f.worktree, 'add', 'guide.md')
     expect(run(f, 'publish').status).toBe('updated')
   })
