@@ -1519,7 +1519,7 @@ it('#696 AC-1/AC-4: resumes on the registered worktree from the linked PR branch
   }
 })
 
-async function sessionAtAlignment(afterAlign = '') {
+async function sessionAtAlignment(afterAlign = '', resolver?: string) {
   const head = installCodeHost('write')
   git('remote', 'add', 'origin', 'https://example.test/fixture/pair.git')
   git('worktree', 'add', '-b', branch, worktree, 'main')
@@ -1546,7 +1546,18 @@ async function sessionAtAlignment(afterAlign = '') {
     return: { step: rounds, max: 2, on-max: fail }
 ${afterAlign}`)
   const run = { dir: runDir, files }
-  await start(run, { file: join(main, workflowFile), text: source }, { card })
+  await start(
+    run,
+    { file: join(main, workflowFile), text: source },
+    {
+      card,
+      ...(resolver !== undefined && {
+        configuration: {
+          text: `${configurationDefaults}steps: { resolve: { skill: ${resolver} } }\n`,
+        },
+      }),
+    },
+  )
   await next(run)
   await record(run, 'implement', { status: 'ok', summary: 'Implemented', pr, head, branch })
   await next(run)
@@ -1592,52 +1603,62 @@ it.each([false, true])('#752 F5: only accepts a published head (published=%s)', 
   )
 })
 
-it('#924 AC2: session dispatches only the reported conflicts and rejects an unpublished resolution', async () => {
-  const { run, lease, head, file } = await sessionAtAlignment(`  resolve:
+// #924 R7 AC1/2/5 — an installed skill with another name keeps the resolver's checks.
+it.each([
+  { skill: 'pair-capability-resolve-conflicts', override: undefined },
+  { skill: 'pair-fixture-draft', override: 'pair-fixture-draft' },
+])(
+  '#924 AC2: session dispatches only the reported conflicts to $skill and rejects an unpublished resolution',
+  async ({ skill, override }) => {
+    const { run, lease, head, file } = await sessionAtAlignment(
+      `  resolve:
     kind: generic
     skill: pair-capability-resolve-conflicts
     when: { output: align.result, is: [conflict] }
     return: { step: rounds, max: 2, on-max: escalate }
-`)
-  // #924 R1 AC1/3 — the path list exceeds the prose limit as one JSON token.
-  const paths = ['launch', 'record', 'review', 'settle'].map(
-    name => `packages/workflows/src/engine/${name}.integration.test.ts`,
-  )
-  writeFileSync(
-    file,
-    fenced({
-      status: 'failed',
-      summary: 'Conflict',
-      result: 'conflict',
-      handoff: JSON.stringify({ status: 'conflict', paths }),
-    }),
-  )
-  await recordSession(sessionProject(), run, lease[1], { step: 'align', file })
-  const offer = await nextSession(sessionProject(), run, lease[1], {})
-  expect(offer.ready[0]).toMatchObject({ id: 'resolve' })
-  expect(offer.ready[0]).toMatchObject({
-    message: expect.not.stringContaining('Previous step handoff:'),
-  })
-  for (const fact of [head, `refs/heads/${branch}`, 'refs/heads/main', ...paths])
-    expect(offer.ready[0]).toMatchObject({ message: expect.stringContaining(fact) })
-  writeFileSync(
-    file,
-    fenced({
-      status: 'ok',
-      summary: 'Resolved',
-      result: 'updated',
-      handoff: JSON.stringify({
-        status: 'updated',
-        oldHead: head,
-        newHead: mergeCommit,
-        baseSha: head,
-        paths,
+`,
+      override,
+    )
+    // #924 R1 AC1/3 — the path list exceeds the prose limit as one JSON token.
+    const paths = ['launch', 'record', 'review', 'settle'].map(
+      name => `packages/workflows/src/engine/${name}.integration.test.ts`,
+    )
+    writeFileSync(
+      file,
+      fenced({
+        status: 'failed',
+        summary: 'Conflict',
+        result: 'conflict',
+        handoff: JSON.stringify({ status: 'conflict', paths }),
       }),
-    }),
-  )
-  const outcome = await recordSession(sessionProject(), run, lease[1], { step: 'resolve', file })
-  expect(outcome).toMatchObject({ status: 'failed', reason: 'invalid-result' })
-})
+    )
+    await recordSession(sessionProject(), run, lease[1], { step: 'align', file })
+    const offer = await nextSession(sessionProject(), run, lease[1], {})
+    expect(offer.ready[0]).toMatchObject({ id: 'resolve', uses: skill })
+    expect(offer.ready[0]).toMatchObject({
+      message: expect.not.stringContaining('Previous step handoff:'),
+    })
+    for (const fact of [head, `refs/heads/${branch}`, 'refs/heads/main', ...paths])
+      expect(offer.ready[0]).toMatchObject({ message: expect.stringContaining(fact) })
+    writeFileSync(
+      file,
+      fenced({
+        status: 'ok',
+        summary: 'Resolved',
+        result: 'updated',
+        handoff: JSON.stringify({
+          status: 'updated',
+          oldHead: head,
+          newHead: mergeCommit,
+          baseSha: head,
+          paths,
+        }),
+      }),
+    )
+    const outcome = await recordSession(sessionProject(), run, lease[1], { step: 'resolve', file })
+    expect(outcome).toMatchObject({ status: 'failed', reason: 'invalid-result' })
+  },
+)
 
 it('#752 F11: preflight failure does not consume an alignment dispatch', async () => {
   const head = installCodeHost('write')

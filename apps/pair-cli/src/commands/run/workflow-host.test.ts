@@ -3022,6 +3022,42 @@ describe('delivery alignment host contract (#752)', () => {
       expect(comments()).toContain(remaining)
     })
 
+    describe('with another skill installed for the resolver (#924 R7 AC1/2/5)', () => {
+      const configured = () => {
+        write('.claude/skills/team-resolver/SKILL.md', '# Resolve')
+        write(
+          '.pair/adoption/tech/configurations/team.yaml',
+          'version: 1\nname: team\ndefaults: { engine: claude }\nsteps: { resolve: { skill: team-resolver } }\n',
+        )
+        return { config: 'team' }
+      }
+      const reviews = () =>
+        launched.filter(item => skillOf(item.promptText) === 'pair-process-review')
+
+      it('refuses an unpublished head', async () => {
+        const { skills } = optedIn()
+        const agents = { ...skills, 'team-resolver': () => resolved(paths) }
+        await run(['delivery'], agents, configured())
+        expect(states('delivery-627')).toMatchObject({ resolve: 'failed', approval: 'pending' })
+        expect(reviews()).toHaveLength(1)
+      })
+
+      it('passes the observed facts and reviews the published head', async () => {
+        const { skills, setHead } = optedIn()
+        const agents = {
+          ...skills,
+          'team-resolver': () => {
+            setHead(nextHead)
+            return resolved(paths)
+          },
+        }
+        await run(['delivery'], agents, configured())
+        const resolver = launched.find(item => skillOf(item.promptText) === 'team-resolver')
+        expect(resolver?.promptText).toContain('Authoritative alignment inputs:')
+        expect(reviews()).toHaveLength(2)
+      })
+    })
+
     it.each(['moved base', 'unlisted paths', 'unpublished head'])(
       'refuses a resolution with %s',
       async reason => {
