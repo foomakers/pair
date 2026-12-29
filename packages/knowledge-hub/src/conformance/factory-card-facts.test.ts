@@ -46,6 +46,7 @@ const rows = {
   11: issue(11, { type: 'Bug', body: 'Depends on #41' }),
   12: issue(12, { label: 'bug', body: 'Depends on #40' }),
   13: issue(13, { labels: ['bug', 'user story'], body: '## Story Statement' }),
+  16: issue(16, { type: 'Bug', label: 'user story', body: '## Story Statement' }),
   14: issue(14, { label: 'user story' }),
   15: issue(15, { label: 'user story' }),
   20: issue(20, { label: 'epic' }),
@@ -174,12 +175,13 @@ describe('Factory card facts (#920 AC4)', () => {
     ])
   })
 
-  it('reads a story labelled bug as a bug (R950-01)', () => {
+  it.each([
+    ['13', 'a story labelled bug (R950-01)'],
+    ['16', 'a native Bug labelled user story (R950-05)'],
+  ])('reads card %s, %s, as a bug', (cards, _case) => {
     const { host } = githubBacklog()
 
-    expect(workflowCards(host, { cards: '13', factoryFacts: ['type'] }).cards[0].cardType).toBe(
-      'bug',
-    )
+    expect(workflowCards(host, { cards, factoryFacts: ['type'] }).cards[0].cardType).toBe('bug')
   })
 
   const customTypes = `## Work Item Type Mapping
