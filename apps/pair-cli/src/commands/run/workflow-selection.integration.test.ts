@@ -3,6 +3,7 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -12,7 +13,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { fileSystemService } from '@pair/content-ops'
 import { loadConfigWithOverrides } from '#config'
-import { readWorkflowCard } from './workflow-selection'
+import { readWorkflowCard, readWorkflowCards } from './workflow-selection'
 
 describe('card-read-pm-agnostic.integration', () => {
   /**
@@ -77,4 +78,68 @@ describe('card-read-pm-agnostic.integration', () => {
       await expect(readCard(card)).rejects.toThrow()
     })
   })
+
+  it.each([false, true])(
+    '#940 940-FACTORY-01 reuses GitHub inventory with status requested: %s',
+    async includeStatus => {
+      writeFileSync(
+        join(root, '.pair/adoption/tech/way-of-working.md'),
+        '- `pm-tool`: `github`\n- `pm-project`: `Delivery`\n',
+      )
+      const gh = join(root, 'bin/gh')
+      const calls = join(root, 'gh-calls')
+      writeFileSync(
+        gh,
+        `#!/usr/bin/env node
+const args = process.argv.slice(2)
+const [group, command] = args
+const json = value => console.log(JSON.stringify(value))
+if (group === 'repo' && command === 'view') {
+  console.log('owner/repo')
+} else {
+  require('node:fs').appendFileSync(${JSON.stringify(calls)}, command + '\\n')
+  if (command.startsWith('repos/{owner}/{repo}/issues?')) {
+    json(Array.from({ length: 11 }, (_, index) => ({
+      number: index + 1, title: 'Listed bug', type: { name: 'Bug' },
+      state: 'open', body: 'x'.repeat(16000), labels: [], assignees: [],
+    })))
+  } else if (group === 'project' && command === 'list') {
+    json({ projects: [{ id: 'board', title: 'Delivery' }] })
+  } else if (command === 'graphql') {
+    const query = args.find(arg => arg.startsWith('query='))
+    json({ data: { repository: Object.fromEntries(Array.from(
+      query.matchAll(/(card\\d+):issue/g), ([, alias]) => [alias, { projectItems: { nodes: [{
+        project: { id: 'board' }, fieldValueByName: { name: 'Ready' },
+      }] } }],
+    )) } })
+  } else {
+    console.error('individual issue read unavailable')
+    process.exitCode = 1
+  }
+}
+`,
+        { mode: 0o755 },
+      )
+      vi.stubEnv('PAIR_GH_BIN', gh)
+      const project = loadConfigWithOverrides(fileSystemService, { projectRoot: root }).config
+      const { cards } = await readWorkflowCards(
+        { fs: fileSystemService, project, cwd: root, main: root },
+        { factoryFacts: includeStatus ? ['type', 'status'] : ['type'] },
+      )
+
+      expect(
+        cards.map(card => [card.id, card.cardType, card.body.length, card.boardState]),
+      ).toEqual(
+        Array.from({ length: 11 }, (_, index) => [
+          String(index + 1),
+          'bug',
+          16000,
+          includeStatus ? 'Ready' : null,
+        ]),
+      )
+      const commands = readFileSync(calls, 'utf8').trim().split('\n')
+      expect(commands[0]).toMatch(/^repos\/\{owner\}\/\{repo\}\/issues\?/)
+      expect(commands.slice(1)).toEqual(includeStatus ? ['list', 'graphql', 'list', 'graphql'] : [])
+    },
+  )
 })

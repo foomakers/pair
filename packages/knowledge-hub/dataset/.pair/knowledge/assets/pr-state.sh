@@ -25,17 +25,21 @@
 #   STATE="$(resolve_pr_state "$GATES" "$REVIEW" "$TIER" "$EXPLICIT_APPROVAL")"
 #   merge_allowed "$STATE" || exit 1
 
-# resolve_pr_state <gates> <review> <tier> <explicit_approval>
+# resolve_pr_state <gates> <review> <tier> <explicit_approval> [<trusted_base_sha> <host_policy>]
 #   gates             : pass | fail | pending | <anything else ⇒ treated as not-passing>
 #   review            : approved | changes-requested | pending | missing | error
 #                       (anything unrecognized, including the retired `tech-debt` token, is
 #                       treated as no decision yet, fail-safe)
 #   tier              : green | yellow | red | <anything else ⇒ red (fail-safe)>
 #   explicit_approval : 1 when a human approval is recorded on the CURRENT head, else 0
+#   trusted_base_sha   : exact commit read from the code host PR base (never proposed head)
+#   host_policy        : unprotected only after a positive host protection/rules read;
+#                        omitted, unknown, protected and unreadable retain strict defaults
 #
 # Echoes exactly one of: to-be-reviewed | ready-to-merge | not-approved. Always exits 0.
 resolve_pr_state() {
   local gates="${1:-}" review="${2:-}" tier="${3:-}" approval="${4:-0}"
+  local base="${5:-}" host_policy="${6:-}"
 
   # A changes-requested verdict is the one state that routes to a human author,
   # whatever the gate says — the finding list is the actionable output.
@@ -62,7 +66,8 @@ resolve_pr_state() {
   esac
 
   # Tier requirements: 🔴 (and any unknown tier, fail-safe) needs explicit human approval.
-  if explicit_approval_required "$tier" && [ "$approval" != "1" ]; then
+  if explicit_approval_required "$tier" && [ "$approval" != "1" ] &&
+    ! { [ "$tier" = red ] && review_approval_waived "$base" "$host_policy"; }; then
     echo "pr-state: tier '${tier:-unknown}' requires explicit human approval — staying to-be-reviewed" >&2
     echo "to-be-reviewed"
     return 0
@@ -180,6 +185,116 @@ light_auto_approve_allowed() {
   fi
 
   return 0
+}
+
+# Read one canonical Markdown policy declaration. Inactive HTML comments and
+# fenced examples do not grant authority. Competing spelling/formatting counts
+# as a declaration but not a valid canonical value. Unclosed blocks fail closed.
+review_policy_field() {
+  local field="$1"
+  awk -v field="$field" '
+    function fence_token(text,    trimmed) {
+      trimmed=text
+      if (trimmed ~ /^    / || trimmed ~ /^\t/) return ""
+      sub(/^ */, "", trimmed)
+      if (match(trimmed, /^(````*|~~~~*)/)) return substr(trimmed, 1, RLENGTH)
+      return ""
+    }
+    function candidate_key(text,    key) {
+      key=tolower(text)
+      sub(/^[[:space:]]*/, "", key)
+      sub(/^([-*+]|[0-9]+[.)])[[:space:]]+/, "", key)
+      gsub(/[*_`]/, "", key)
+      if (key ~ /^review enforcement[[:space:]]*:/) return "enforcement"
+      if (key ~ /^review identity[[:space:]]*:/) return "identity"
+      if (key ~ /^tier\.red\.explicit-approval[[:space:]]*:/) return "explicit"
+      return ""
+    }
+    {
+      line=$0
+      sub(/\r$/, "", line)
+      if (fence != "") {
+        token=fence_token(line)
+        if (token != "" && substr(token, 1, 1) == substr(fence, 1, 1) && length(token) >= length(fence)) {
+          tail=line
+          sub(/^ */, "", tail)
+          if (substr(tail, length(token)+1) ~ /^[[:space:]]*$/) fence=""
+        }
+        next
+      }
+      # Keep active portions of a line but never accept a declaration that had
+      # inline comment markup. A duplicate active key still blocks the waiver.
+      active=""; markup=0
+      while (1) {
+        if (comment) {
+          markup=1
+          stop=index(line, "-->")
+          if (!stop) { line=""; break }
+          line=substr(line, stop+3); comment=0
+        }
+        start=index(line, "<!--")
+        if (!start) { active=active line; break }
+        active=active substr(line, 1, start-1)
+        line=substr(line, start+4); comment=1; markup=1
+      }
+      token=fence_token(active)
+      if (token != "") { fence=token; next }
+      key=candidate_key(active)
+      if (key != field) next
+      seen++
+      if (markup || active ~ /^    / || active ~ /^\t/) next
+      # Only the canonical flag plus documented commentary: optional
+      # parenthetical qualifier, then em-dash rationale. No extra bare tokens.
+      if (field == "enforcement" && active ~ /^ *- +\*\*Review enforcement\*\*: *`(disabled|enabled)`( +\([^)]*\))?( +— +[^[:space:]].*)? *$/) {
+        if (active ~ /^ *- +\*\*Review enforcement\*\*: *`disabled`/) value="disabled"; else value="enabled"
+        valid++
+      } else if (field == "explicit" && active ~ /^ *- +tier\.red\.explicit-approval: *(false|true)( +— +[^[:space:]].*)? *$/) {
+        if (active ~ /^ *- +tier\.red\.explicit-approval: *false/) value="false"; else value="true"
+        valid++
+      } else if (field == "identity" && active ~ /^ *- +\*\*Review identity\*\*: *`(none|app|bot-user)`( +\([^)]*\))?( +— +[^[:space:]].*)? *$/) {
+        if (active ~ /^ *- +\*\*Review identity\*\*: *`bot-user`/) value="bot-user"
+        else if (active ~ /^ *- +\*\*Review identity\*\*: *`app`/) value="app"
+        else value="none"
+        valid++
+      }
+    }
+    END {
+      if (comment || fence != "" || seen > 1 || (seen == 1 && valid != 1)) exit 1
+      if (seen == 0) print "absent"
+      else print value
+    }
+  '
+}
+
+# review_approval_waived <trusted_base_sha> <verified_host_policy>
+# A waiver is not a human approval. Only a named base commit with BOTH
+# canonical explicit declarations and positive host clearance is eligible.
+review_approval_waived() {
+  local base="${1:-}" host_policy="${2:-}" working matrix
+  [ "$host_policy" = unprotected ] || return 1
+  [[ "$base" =~ ^[0-9a-f]{40}$ ]] || return 1
+  [ "$(git cat-file -t "$base" 2>/dev/null)" = commit ] || return 1
+  working="$(git show "$base:.pair/adoption/tech/way-of-working.md" 2>/dev/null)" || return 1
+  matrix="$(git show "$base:.pair/adoption/tech/risk-matrix.md" 2>/dev/null)" || return 1
+  [ "$(printf '%s\n' "$working" | review_policy_field enforcement)" = disabled ] || return 1
+  [ "$(printf '%s\n' "$matrix" | review_policy_field explicit)" = false ] || return 1
+  [ "$(printf '%s\n' "$working" | review_policy_field explicit)" = absent ] || return 1
+  [ "$(printf '%s\n' "$matrix" | review_policy_field enforcement)" = absent ]
+}
+
+# Trusted-base review identity for human approval exclusion. A malformed
+# declaration or unreadable commit must not resolve to no dedicated identity.
+trusted_review_identity() {
+  local base="${1:-}" working identity
+  [[ "$base" =~ ^[0-9a-f]{40}$ ]] || return 1
+  [ "$(git cat-file -t "$base" 2>/dev/null)" = commit ] || return 1
+  working="$(git show "$base:.pair/adoption/tech/way-of-working.md" 2>/dev/null)" || return 1
+  identity="$(printf '%s\n' "$working" | review_policy_field identity)" || return 1
+  case "$identity" in
+    absent) printf '%s\n' none ;;
+    none|app|bot-user) printf '%s\n' "$identity" ;;
+    *) return 1 ;;
+  esac
 }
 
 # explicit_approval_required <tier> — exit 0 (required) for red and for any

@@ -25,9 +25,9 @@ export const REQUIRED_METHODS = INTERFACE_METHODS.filter(m => m !== 'cardHash')
 // Primitives the cycle's scope-decision and pr-state paths already used through `gh` beyond the
 // eight (card create/search/edit, one comment read, the check/label read-backs, ref parsing). An
 // adapter MAY omit them: the feature that needs one then fails typed, naming the method.
-export const SUPPORT_METHODS = ['createCard', 'findCards', 'listCards', 'childCards', 'blockedBy', 'linkedPr', 'workflowPr', 'workflowActor', 'workflowPrDetails', 'readPrBody', 'workflowRepositoryMatches', 'workflowBaseUpdate', 'workflowReviews', 'workflowReviewIdentity', 'workflowApprovalToken', 'syncEpic', 'updateCard', 'assignCard', 'parseCardRef', 'listCardComments', 'listComments', 'readComment', 'parseCommentRef', 'commentRef', 'readCheck', 'readCheckRun', 'readCiChecks', 'workflowCi', 'readLabels', 'writePrLabel', 'setClassification', 'commentOnCard', 'setBoardState', 'ensureBoardMembership', 'closeCard', 'resolveUser', 'readPermission']
+export const SUPPORT_METHODS = ['createCard', 'findCards', 'listCards', 'childCards', 'parentCard', 'blockedBy', 'linkedPr', 'workflowPr', 'workflowActor', 'workflowPrDetails', 'readPrBody', 'workflowRepositoryMatches', 'workflowBaseUpdate', 'workflowReviews', 'workflowReviewIdentity', 'workflowApprovalToken', 'syncEpic', 'updateCard', 'assignCard', 'parseCardRef', 'listCardComments', 'listComments', 'readComment', 'parseCommentRef', 'commentRef', 'readCheck', 'readCheckRun', 'readCiChecks', 'workflowCi', 'readLabels', 'writePrLabel', 'setClassification', 'commentOnCard', 'setBoardState', 'ensureBoardMembership', 'closeCard', 'resolveUser', 'readPermission']
 // ADR-018's split: card operations resolve `pm-tool`, pull-request operations resolve `code-host`.
-export const PM_METHODS = ['readCard', 'cardHash', 'cardState', 'closeAndCascade', 'closeCard', 'ensureBoardMembership', 'syncEpic', 'createCard', 'findCards', 'listCards', 'childCards', 'blockedBy', 'updateCard', 'assignCard', 'parseCardRef', 'listCardComments', 'commentOnCard', 'setBoardState', 'labelCard', 'unlabelCard', 'resolveUser']
+export const PM_METHODS = ['readCard', 'cardHash', 'cardState', 'closeAndCascade', 'closeCard', 'ensureBoardMembership', 'syncEpic', 'createCard', 'findCards', 'listCards', 'childCards', 'parentCard', 'blockedBy', 'updateCard', 'assignCard', 'parseCardRef', 'listCardComments', 'commentOnCard', 'setBoardState', 'labelCard', 'unlabelCard', 'resolveUser']
 export const CODE_METHODS = ['prHead', 'linkedPr', 'workflowPr', 'workflowActor', 'workflowPrDetails', 'readPrBody', 'workflowRepositoryMatches', 'workflowBaseUpdate', 'workflowReviews', 'workflowReviewIdentity', 'workflowApprovalToken', 'upsertComment', 'concludeCheck', 'setPrState', 'merge', 'listComments', 'readComment', 'parseCommentRef', 'commentRef', 'readCheck', 'readCheckRun', 'readCiChecks', 'workflowCi', 'readLabels', 'writePrLabel', 'setClassification', 'deleteBranch', 'readPermission']
 // setClassification's family/value vocabulary (the review's classification tags, pr-states.md /
 // quality-model.md §5): each family carries its own chromatic enum — never shared across families.
@@ -36,6 +36,32 @@ export const CLASSIFICATION_FAMILIES = { risk: ['green', 'yellow', 'red'], cost:
 // declares its own spelling of them; these are the vocabulary pr-state.mjs maps a verdict onto.
 export const MERGE_STRATEGIES = ['squash', 'merge', 'rebase']
 export const CHECK_STATES = ['success', 'failure', 'pending']
+
+function normalizeCardType(value) {
+  if (typeof value !== 'string') return undefined
+  const type = value.trim().toLowerCase().replace(/[\s_]+/g, '-')
+  return ['user-story', 'product-backlog-item'].includes(type) ? 'story' : type || undefined
+}
+
+// Labels carry the pair type; `feature` is not one, so it yields to any other evidence.
+export function cardTypeOf({ nativeType, labels, body, storyLabel }) {
+  const types = new Set()
+  for (const label of Array.isArray(labels) ? labels : []) {
+    const name = label?.name ?? label
+    const type = name === storyLabel ? 'story' : normalizeCardType(name)
+    if (['story', 'bug', 'epic', 'initiative', 'task', 'feature'].includes(type)) types.add(type)
+  }
+  if (types.size > 1) types.delete('feature')
+  const native = normalizeCardType(nativeType)
+  if (types.has('bug') || native === 'bug') types.delete('story')
+  if (types.size > 1) return undefined
+  const [labelled] = types
+  const type = [labelled, native].find(one => one && one !== 'feature')
+  if (type) return type
+  if (/^## Story Statement\s*$/m.test(body)) return 'story'
+  if (/^## Epic Statement\s*$/m.test(body)) return 'epic'
+  return labelled ?? native
+}
 
 // Keep an epic's visible child checklist in sync with its PM-tool relations.
 export function updateEpicBody(body, children) {
@@ -139,7 +165,10 @@ const waitMs = ms => {
 export function runCli({ bin, args, input, label, operation = label ?? bin, replaySafe = false, sleep = waitMs, now = Date.now, responseError, sanitizeStderr }) {
   const command = `${label ?? bin} ${redactArgs(args).join(' ')}`
   const report = (attempt, outcome) => process.stderr.write(`HOST-RETRY: operation=${operation} attempt=${attempt} outcome=${outcome}\n`)
-  const deadline = now() + 30_000
+  const requested = Number(process.env.PAIR_HOST_COMMAND_TIMEOUT_MS)
+  const configured = Number.isInteger(requested) && requested > 0 && requested <= 300_000
+  const timeout = configured ? requested : 30_000
+  const deadline = now() + timeout
   for (let attempt = 1; attempt <= (replaySafe ? 4 : 1); attempt++) {
     const remaining = Math.max(1, deadline - now())
     const detached = process.platform !== 'win32' && process.env.PAIR_HOST_GROUP_MANAGED !== '1'
@@ -172,19 +201,21 @@ export function runCli({ bin, args, input, label, operation = label ?? bin, repl
     const retryAt = retryAfter && !/^\d+$/.test(retryAfter) ? Date.parse(retryAfter) : NaN
     const delay = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Number.isFinite(retryAt) ? Math.max(0, retryAt - now()) : 1000 * 2 ** (attempt - 1)
     const cause = r.error?.code === 'ETIMEDOUT' ? 'ETIMEDOUT' : (TRANSIENT_HOST_ERROR.exec(diagnostic)?.[0] ?? 'transient')
-    const exhausted = () => new HostError('transient-exhausted', {
-      message: `host-transient: ${command} transient host failure after ${attempt} attempts: ${cause}`,
+    const adjustment = configured ? ' Set host-command-timeout-seconds in the workflow configuration to change the limit.' : ''
+    const exhausted = (outOfTime = false) => new HostError('transient-exhausted', {
+      message: `host-transient: ${command} transient host failure after ${attempt} attempts: ${cause}${outOfTime ? ` (command deadline ${timeout} ms).${adjustment}` : ''}`,
       command,
       detail: cause,
     })
-    if (!replaySafe || attempt === 4 || delay > deadline - now()) {
+    const retryExceedsDeadline = replaySafe && attempt < 4 && delay >= deadline - now()
+    if (!replaySafe || attempt === 4 || retryExceedsDeadline) {
       report(attempt, 'exhausted')
-      throw exhausted()
+      throw exhausted(r.error?.code === 'ETIMEDOUT' || retryExceedsDeadline)
     }
     sleep(delay)
     if (now() >= deadline) {
       report(attempt, 'exhausted')
-      throw exhausted()
+      throw exhausted(true)
     }
     report(attempt, 'retry')
   }
@@ -394,9 +425,9 @@ export function defineAdapter(spec) {
           const { body } = readCard(id, { ...opts, fields: undefined })
           return canonicalCardHash(body)
         },
-        cardState({ id, repo, card = readCard(id, { repo, fields: ['state', 'stateReason', 'projectItems'] }) }) {
+        cardState({ id, repo, card = readCard(id, { repo, fields: ['state', 'stateReason', 'projectItems'] }), scopedItems }) {
           // An adapter whose card can sit on several boards scopes membership to the adopted one.
-          const scoped = typeof methods.boardItems === 'function' ? methods.boardItems({ id, repo }) : card.projectItems ?? []
+          const scoped = scopedItems ?? (typeof methods.boardItems === 'function' ? methods.boardItems({ id, repo }) : card.projectItems ?? [])
           // An unresolved board is a reported gap, never "not a member" (that would reset the Status).
           if (!Array.isArray(scoped)) return { issueState: card.state ?? null, issueReason: card.stateReason ?? null, boardState: null, member: false, gap: scoped.gap }
           const items = scoped

@@ -1,0 +1,76 @@
+---
+title: Keep a machine online
+description: Run the Fleet process on a connected machine, choose the repositories it follows, check it and stop it.
+---
+
+**Goal**: keep one of your machines online on a Fleet hub, with the repositories it follows.
+
+The hub shows the machine and its followed repositories. The machine does not send its runs yet: that follows in [#885](https://github.com/foomakers/pair/issues/885).
+
+## Prerequisites
+
+- A hub and a machine connected to it ([Run a Fleet hub](/docs/guides/fleet-hub#connect-a-machine))
+- A git repository whose `origin` remote has the form `owner/name`
+
+## Steps
+
+1. **Start the process** in a repository to follow, or name one with `--repo`.
+
+   ```bash
+   pair-cli fleet start --repo ~/projects/my-project
+   ```
+
+   It prints `Fleet online` when the hub accepts it. It runs in the foreground until `Ctrl+C`, `SIGTERM` or `fleet stop`.
+
+2. **Keep it running** after you close the terminal, if you need to. Pair installs no system service, and nothing restarts the process after a crash or a reboot. Use `tmux` or `nohup`:
+
+   ```bash
+   tmux new-session -d -s fleet 'pair-cli fleet start --repo ~/projects/my-project'
+   ```
+
+   ```bash
+   nohup pair-cli fleet start --repo ~/projects/my-project > ~/.pair/fleet/start.log 2>&1 &
+   ```
+
+3. **Stop it** when you no longer need it. The hub shows the machine as `offline` at once. If the hub is unreachable, the machine becomes `offline` within 3 minutes.
+
+   ```bash
+   pair-cli fleet stop
+   ```
+
+## Verify
+
+```bash
+pair-cli fleet status
+```
+
+The command shows the hub, runner ID, process, last acknowledged event and followed repositories. It reads local files only. Add `--json` for scripts.
+
+On the hub machine, `curl http://127.0.0.1:4790/v1/runners` shows the same runner ID as `online`.
+
+## Follow more repositories
+
+Each `fleet start` adds one repository, the current one by default, to those added before. To add another, stop the process and start it with the other path. Nested groups, such as `group/subgroup/name` on GitLab, are not supported.
+
+The list is in `~/.pair/fleet/repos.json`. To stop following a repository, stop the process, remove its entry from that file and start again.
+
+## When the hub is unreachable
+
+The process stays up and retries after 1 second, then less often, up to every 60 seconds. `fleet status` shows `degraded`, or `starting` if the hub has not answered since the start. Your runs do not depend on Fleet and continue. The hub shows a silent machine as `stale` after 60 seconds and `offline` after 180.
+
+## Troubleshooting
+
+| Message | Cause and fix |
+| --- | --- |
+| `This machine is not connected` | Run `pair-cli fleet connect` first. |
+| `Fleet is already running` | One process runs per machine. Use it, or stop it with `pair-cli fleet stop`. |
+| `Fleet rejected: another Fleet process of this runner is active` | The hub still counts a previous process as active. After a crash wait 3 minutes, then start again. Otherwise the credential is in use on another machine or account: stop that process. |
+| `Fleet rejected: the hub supports Fleet protocol …` | The hub and this `pair-cli` have no protocol version in common. Update `pair-cli`. |
+| `Fleet revoked` | The hub revoked the credential. Run `pair-cli fleet leave`, then connect with a new code. |
+| `has no origin remote` or `does not name an owner/name repository` | Set the remote with `git remote add origin <url>` or `git remote set-url origin <url>`. |
+| `redaction.json: …` | A followed repository has invalid [redaction patterns](/docs/reference/fleet#project-patterns). Correct the file: the process does not start until every followed repository is valid. |
+
+## Related
+
+- [Fleet reference](/docs/reference/fleet#runner-files): local files, `status --json` fields and presence states
+- [`fleet` command](/docs/reference/cli/commands#fleet)

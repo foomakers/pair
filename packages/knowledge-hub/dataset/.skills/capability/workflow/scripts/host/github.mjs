@@ -8,7 +8,7 @@
 // Transport: `gh` from PATH, or `transport.ghBin` / PAIR_GH_BIN (a test's recorder). `gh`
 // authenticates itself; this file never reads a token.
 import { fileURLToPath } from 'node:url'
-import { defineAdapter, assertBranchName, runCli, parseJson, HostError, upsertByMarker, splitPages, splitObjectPages, CLASSIFICATION_FAMILIES, updateEpicBody, adoptionText, prLinks, resolveLinked, selectLink } from './adapter-kit.mjs'
+import { defineAdapter, assertBranchName, runCli, parseJson, HostError, upsertByMarker, splitPages, splitObjectPages, CLASSIFICATION_FAMILIES, updateEpicBody, adoptionText, cardTypeOf, prLinks, resolveLinked, selectLink } from './adapter-kit.mjs'
 
 export const CHECK_CONTEXT = 'pair-review'
 export const STATE_LABELS = ['pr-state:to-be-reviewed', 'pr-state:ready-to-merge', 'pr-state:not-approved']
@@ -90,6 +90,18 @@ export default defineAdapter({
     }
     const adoption = () => transport.wayOfWorking ?? adoptionText(process.cwd())
     const storyLabel = () => transport.storyLabel ?? /`story-label`\s*:\s*`([^`]+)`/.exec(adoption())?.[1] ?? null
+    const restType = (issue, label) => cardTypeOf({ nativeType: issue.type?.name, labels: issue.labels, body: issue.body, storyLabel: label })
+    const restCard = (issue, includeType, label) => ({
+      title: issue.title,
+      body: issue.body,
+      labels: issue.labels,
+      state: issue.state,
+      stateReason: issue.state_reason?.toUpperCase(),
+      closedAt: issue.closed_at,
+      createdAt: issue.created_at,
+      assignees: issue.assignees,
+      ...(includeType && { cardType: restType(issue, label) }),
+    })
     // The adopted board, never guessed from prose: `pm-project` (full title or number) among the owner's
     // projects; absent, the one open project linked to the repository; otherwise a typed gap.
     const LINKED_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){projectsV2(first:20){nodes{id title number closed}}}}'
@@ -271,14 +283,17 @@ export default defineAdapter({
     const subIssues = (id, repo) => parseJson(gh(['api', `${apiRepo(repo)}/issues/${id}/sub_issues`]), { command: 'gh api sub_issues' })
     // The parent of an issue through the REST sub-issues API. A 404 means "no parent"; any other
     // failure stops the cascade and is reported (never guessed into "no parent").
-    const parentOf = (id, repo) => {
+    const readParent = (id, repo) => {
       try {
-        const p = parseJson(gh(['api', `${apiRepo(repo)}/issues/${id}/parent`]), { command: 'gh api parent' })
-        return Number.isInteger(p?.number) ? p.number : null
+        return parseJson(gh(['api', `${apiRepo(repo)}/issues/${id}/parent`]), { command: 'gh api parent' })
       } catch (e) {
         if (e.kind === 'failed' && /\b404\b|Not Found/i.test(e.detail)) return null
         throw e
       }
+    }
+    const parentOf = (id, repo) => {
+      const parent = readParent(id, repo)
+      return Number.isInteger(parent?.number) ? parent.number : null
     }
 
     // Marker-keyed upsert on ONE issue-or-PR thread (GitHub serves both from `issues/<n>/comments`).
@@ -315,7 +330,7 @@ export default defineAdapter({
         const slug = /\/repos\/([^/]+\/[^/]+)$/.exec(issue?.repository_url ?? '')?.[1]
         if (!slug || !Number.isInteger(issue.number))
           throw new HostError('invalid-output', { message: `gh api ${relation}: missing issue number or repository` })
-        return { id: String(issue.number), closed: issue.state === 'closed', foreign: slug.toLowerCase() === bound ? null : `${slug}#${issue.number}` }
+        return { id: String(issue.number), state: issue.state, closed: issue.state === 'closed', foreign: slug.toLowerCase() === bound ? null : `${slug}#${issue.number}` }
       })
     }
     const BOARD_QUERY = 'query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issue(number:$n){id projectItems(first:100){nodes{id fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} project{id title fields(first:30){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}}}}}}}}'
@@ -325,6 +340,28 @@ export default defineAdapter({
       return parseJson(gh(['api', 'graphql', '-f', `query=${BOARD_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${Number(id)}`]), { command: 'gh api graphql board' })?.data?.repository?.issue
     }
     const boardItems = (issue, board) => (issue?.projectItems?.nodes ?? []).filter(item => item?.project?.id === board.id)
+    const boardStatuses = (issue, board) => boardItems(issue, board).map(item => ({ status: item.fieldValueByName }))
+
+    const groupBoardItems = ({ ids, repo }) => {
+      // GraphQL issue numbers are positive 32-bit integers. Leave other refs to the single-card path.
+      const numbers = ids.filter(id => /^\d+$/.test(id) && Number(id) > 0 && Number(id) <= 2147483647)
+      if (!numbers.length) return
+      const slug = resolveRepo(repo)
+      const board = resolveBoard(slug)
+      if (board.gap) return new Map(numbers.map(id => [id, board]))
+      const [owner, name] = slug.split('/')
+      const issues = numbers.map((id, i) => `card${i}:issue(number:${Number(id)}){projectItems(first:100){nodes{fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} project{id}}}}`)
+      const query = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${issues.join(' ')}}}`
+      const result = parseJson(gh(['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`]), { command: 'gh api graphql group board' })
+      const repository = result?.data?.repository
+      if (!repository || result.errors?.length) return
+      const items = new Map()
+      numbers.forEach((id, i) => {
+        const issue = repository[`card${i}`]
+        if (issue === null || Array.isArray(issue?.projectItems?.nodes)) items.set(id, boardStatuses(issue, board))
+      })
+      return items
+    }
 
     return {
       checkContext: CHECK_CONTEXT,
@@ -343,6 +380,15 @@ export default defineAdapter({
             e.command = `gh issue view ${id}`
             throw e
           }
+        }
+        if (fields.includes('cardType')) {
+          const number = /^#?(\d+)$/.exec(String(id))?.[1]
+          if (!number) throw new HostError('invalid-input', { message: 'GitHub issue number required to read its type' })
+          const issue = parseJson(gh(['api', `${apiRepo(repo)}/issues/${number}`]), { command: 'gh api issue' })
+          if (!Number.isInteger(issue?.number) || issue.pull_request)
+            throw new HostError('invalid-output', { message: `gh api issue: ${id} is not an issue` })
+          const card = restCard(issue, true, storyLabel())
+          return Object.fromEntries(fields.map(field => [field, card[field]]))
         }
         return parseJson(gh([...base, '--json', fields.join(',')]), { command: 'gh issue view' })
       },
@@ -436,8 +482,9 @@ export default defineAdapter({
       boardItems({ id, repo }) {
         const slug = resolveRepo(repo)
         const board = resolveBoard(slug)
-        return board.gap ? board : boardItems(boardIssue(id, slug), board).map(item => ({ status: item.fieldValueByName }))
+        return board.gap ? board : boardStatuses(boardIssue(id, slug), board)
       },
+      groupBoardItems,
       findCards({ repo, search }) {
         const rows = parseJson(gh(['issue', 'list', '--repo', resolveRepo(repo), '--search', search, '--json', 'number,url,title,body']), { command: 'gh issue list' })
         return Array.isArray(rows) ? rows : []
@@ -449,13 +496,29 @@ export default defineAdapter({
           return [{ id, closed }]
         })
       },
-      blockedBy({ id, repo }) {
-        return issueRelations(id, 'dependencies/blocked_by', repo).map(card => card.foreign ?? card.id)
+      parentCard({ id, repo }) {
+        const slug = resolveRepo(repo)
+        const parent = readParent(id, slug)
+        if (parent === null) return null
+        const parentRepo = /\/repos\/([^/]+\/[^/]+)$/.exec(parent?.repository_url ?? '')?.[1]
+        if (!Number.isInteger(parent?.number) || !parentRepo)
+          throw new HostError('invalid-output', { message: 'gh api parent: missing issue number or repository' })
+        if (parentRepo.toLowerCase() !== slug.toLowerCase())
+          throw new HostError('invalid-input', { message: `card-out-of-scope: ${parentRepo}#${parent.number}` })
+        return { id: String(parent.number), type: restType(parent, storyLabel()) }
       },
-      listCards({ repo, labels }) {
-        if (labels) return labels.flatMap(label => listPages(`${apiRepo(repo)}/issues?state=open&labels=${encodeURIComponent(label)}`)).filter(issue => !issue.pull_request).map(issue => ({ id: String(issue.number) }))
+      blockedBy({ id, repo, withState }) {
+        return issueRelations(id, 'dependencies/blocked_by', repo).map(card => withState ? { id: card.foreign ?? card.id, state: card.state } : card.foreign ?? card.id)
+      },
+      listCards({ repo, labels, factoryFacts }) {
         const label = storyLabel()
-        return listPages(`${apiRepo(repo)}/issues?state=all`).filter(issue => !issue.pull_request && (/^## Story Statement\s*$/m.test(String(issue.body ?? '')) || (label && issue.labels?.some(item => item.name === label)))).map(issue => ({ id: String(issue.number) }))
+        const includeType = factoryFacts?.includes('type')
+        const rows = labels
+          ? labels.flatMap(name => listPages(`${apiRepo(repo)}/issues?state=open&labels=${encodeURIComponent(name)}`))
+          : listPages(`${apiRepo(repo)}/issues?state=all`)
+        return rows
+          .filter(issue => !issue.pull_request && (labels || includeType || /^## Story Statement\s*$/m.test(String(issue.body ?? '')) || (label && issue.labels?.some(item => item.name === label))))
+          .map(issue => ({ id: String(issue.number), ...(factoryFacts !== undefined && { card: restCard(issue, includeType, label) }) }))
       },
       linkedPr({ id, repo }) {
         return resolveLinked(linkedRows(repo), id)
@@ -479,6 +542,35 @@ export default defineAdapter({
         const row = parseJson(gh(['api', `${apiRepo(repo)}/pulls/${Number(pr)}`]), { command: 'gh api pull' })
         if (!SHA_RE.test(row?.head?.sha) || !row?.user?.login || !row?.head?.ref) throw new Error('PR identity unreadable')
         return { pr: row.number, head: row.head.sha, author: row.user.login, branch: row.head.ref, base: row.base?.ref, baseSha: row.base?.sha, headRepository: row.head?.repo?.full_name, baseRepository: row.base?.repo?.full_name, ...(row.head?.repo?.clone_url && { headRepositoryUrl: row.head.repo.clone_url }), ...(row.base?.repo?.clone_url && { baseRepositoryUrl: row.base.repo.clone_url }), merged: row.merged === true, mergeCommit: row.merge_commit_sha, draft: row.draft === true }
+      },
+      // #953: positive evidence for the narrow advisory waiver. A protected,
+      // unreadable, changed or unsupported target is never called unprotected.
+      workflowReviewPolicy({ pr, expectedHead, repo }) {
+        const root = apiRepo(repo)
+        const readPull = () => parseJson(gh(['api', `${root}/pulls/${Number(pr)}`]), { command: 'gh api pull' })
+        const row = readPull()
+        if (row?.number !== pr || row?.head?.sha !== expectedHead || !SHA_RE.test(row?.base?.sha ?? '') || !row?.base?.ref)
+          throw new Error('PR identity moved or unreadable')
+        const target = { pr, head: expectedHead, base: row.base.ref, baseSha: row.base.sha }
+        const branch = encodeURIComponent(target.base)
+        const readBranch = () => parseJson(gh(['api', `${root}/branches/${branch}`]), { command: 'gh api branch' })
+        const before = readBranch()
+        if (before?.commit?.sha !== target.baseSha || before?.protected !== false) return { ...target, policy: 'unknown' }
+        if (listPages(`${root}/rules/branches/${branch}`).length !== 0) return { ...target, policy: 'protected' }
+        try {
+          // A positive protection response (even empty) is not clearance.
+          gh(['api', `${root}/branches/${branch}/protection`])
+          return { ...target, policy: 'protected' }
+        } catch (error) {
+          // A generic 404 can conceal insufficient permission: only GitHub's
+          // explicit absence response, with branch metadata and rules, qualifies.
+          if (!/HTTP 404\b/i.test(String(error.detail)) || !/Branch not protected/i.test(String(error.detail))) return { ...target, policy: 'unknown' }
+        }
+        const after = readPull(), currentBranch = readBranch()
+        if (after?.number !== pr || after?.head?.sha !== expectedHead || after?.base?.sha !== target.baseSha || after?.base?.ref !== target.base
+          || currentBranch?.commit?.sha !== target.baseSha || currentBranch?.protected !== false)
+          throw new Error('PR head or base moved')
+        return { ...target, policy: 'unprotected' }
       },
       readPrBody,
       workflowRepositoryMatches({ url, repository }) {
@@ -522,11 +614,21 @@ export default defineAdapter({
           state: row.state, head: row.commit_id, body: row.body,
         }))
       },
-      workflowReviewIdentity({ repo }) {
+      workflowReviewIdentity({ repo, trustedBaseSha, repoRoot }) {
+        // A review must not remove its own machine-identity exclusion. The
+        // state synthesizer supplies the exact host-observed base; other
+        // existing workflow callers retain their existing adoption binding.
+        let machineConfigured
+        if (trustedBaseSha !== undefined) {
+          if (!SHA_RE.test(trustedBaseSha) || typeof repoRoot !== 'string' || !repoRoot) throw new Error('review identity base unreadable')
+          const policy = fileURLToPath(new URL('../../../../../.pair/knowledge/assets/pr-state.sh', import.meta.url))
+          const identity = runCli({ bin: 'bash', args: ['-c', 'cd -- "$1" && source "$2" && trusted_review_identity "$3"', 'pair-review-identity', repoRoot, policy, trustedBaseSha], label: 'trusted review identity' }).trim()
+          if (!['none', 'app', 'bot-user'].includes(identity)) throw new Error('review identity policy unreadable')
+          machineConfigured = identity === 'bot-user'
+        } else machineConfigured = /Review identity[^\n]*:\s*`?(?:bot-user|user)\b/i.test(adoption())
         // Read only the exclusion value. A successful empty listing confirms the variable is absent.
         const login = gh(['api', '--paginate', `${apiRepo(repo)}/actions/variables?per_page=100`, '--jq', '.variables[] | select(.name == "REVIEW_IDENTITY_LOGIN") | .value']).trim()
-        if (!login && /Review identity[^\n]*:\s*`?(?:bot-user|user)\b/i.test(adoption()))
-          throw new Error('REVIEW_IDENTITY_LOGIN unavailable')
+        if (!login && machineConfigured) throw new Error('REVIEW_IDENTITY_LOGIN unavailable')
         return login || null
       },
       workflowApprovalToken({ repo, head, author, comment }) {

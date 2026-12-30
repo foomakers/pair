@@ -240,6 +240,44 @@ describe('gate-entries', () => {
   })
 })
 
+describe('gate command timeout (#923 AC4)', () => {
+  const errors = (options: string) =>
+    validate(
+      `version: 1
+name: q
+steps:
+  gate: { kind: gate, with: { gates: [quality-gate], ${options} } }
+`,
+      'q.yaml',
+      deps,
+    ).errors
+
+  it.each([1, 120])('accepts %i minutes', minutes => {
+    expect(errors(`command-timeout-minutes: ${minutes}`)).toEqual([])
+  })
+
+  it.each([
+    [0, /below 1/],
+    [1.5, /integer/],
+    [121, /above 120/],
+  ])('rejects %s minutes', (minutes, problem) => {
+    expect(errors(`command-timeout-minutes: ${minutes}`)).toEqual([
+      expect.objectContaining({
+        key: 'steps.gate.with.command-timeout-minutes',
+        problem: expect.stringMatching(problem),
+      }),
+    ])
+  })
+
+  it('rejects an undeclared timeout key', () => {
+    expect(errors('command-timeout-seconds: 30')).toEqual([
+      expect.objectContaining({
+        problem: "unknown key 'command-timeout-seconds'",
+      }),
+    ])
+  })
+})
+
 describe('when-gates', () => {
   const deps: ValidationDeps = {
     skillExists: name =>
