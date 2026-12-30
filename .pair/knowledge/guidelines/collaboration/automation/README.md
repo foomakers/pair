@@ -29,6 +29,8 @@ This framework does not cover:
 
 ## Directory Contents
 
+**[factory-yaml.md](factory-yaml.md)** - Factory definitions, validation and card previews
+
 **[automation-policy.md](automation-policy.md)** - `tech/automation.md` schema: the `## Publish-PR Hooks` and `## Harness` declarations
 
 **[github-automation.md](github-automation.md)** - GitHub Actions and workflow automation strategies

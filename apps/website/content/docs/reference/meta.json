@@ -12,6 +12,7 @@
     "quality-model",
     "coupling-model",
     "quality-gates-configuration",
+    "factory-yaml",
     "workflow-yaml",
     "workflow-kinds",
     "workflow-library",
