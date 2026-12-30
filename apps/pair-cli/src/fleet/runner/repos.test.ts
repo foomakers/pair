@@ -22,7 +22,7 @@ describe('trackRepo', () => {
     'https://user:s3cret@github.com/foomakers/pair.git',
   ])('stores the root of a repository cloned from %s as foomakers/pair', async origin => {
     const tracked = [{ repo: 'foomakers/pair', path: '/work/pair' }]
-    expect(await trackRepo(fs, '/work/pair/apps', git(origin))).toEqual(tracked)
+    expect(await trackRepo(fs, '/work/pair/apps', { git: git(origin) })).toEqual(tracked)
     expect(readRepos(fs)).toEqual(tracked)
     expect(stored()).not.toContain('s3cret')
   })
@@ -39,9 +39,11 @@ describe('trackRepo', () => {
   ])(
     'refuses $name without showing credentials or losing the list',
     async ({ answers, message }) => {
-      await trackRepo(fs, '/work/pair', git('git@github.com:foomakers/pair.git'))
+      await trackRepo(fs, '/work/pair', { git: git('git@github.com:foomakers/pair.git') })
       const before = stored()
-      const failure = await trackRepo(fs, '/work/other', answers).catch((error: Error) => error)
+      const failure = await trackRepo(fs, '/work/other', { git: answers }).catch(
+        (error: Error) => error,
+      )
       expect(failure).toMatchObject({ message: expect.stringMatching(message) })
       expect(String(failure)).toContain('/work/other')
       expect(String(failure)).not.toContain('s3cret')
@@ -50,9 +52,9 @@ describe('trackRepo', () => {
   )
 
   it('adds other repositories and replaces the entry of a path already followed', async () => {
-    await trackRepo(fs, '/work/pair', git('git@github.com:foomakers/pair.git'))
-    await trackRepo(fs, '/work/kb', git('git@github.com:foomakers/kb.git', '/work/kb'))
-    await trackRepo(fs, '/work/pair', git('git@github.com:fork/pair.git'))
+    await trackRepo(fs, '/work/pair', { git: git('git@github.com:foomakers/pair.git') })
+    await trackRepo(fs, '/work/kb', { git: git('git@github.com:foomakers/kb.git', '/work/kb') })
+    await trackRepo(fs, '/work/pair', { git: git('git@github.com:fork/pair.git') })
     expect(readRepos(fs)).toEqual([
       { repo: 'foomakers/kb', path: '/work/kb' },
       { repo: 'fork/pair', path: '/work/pair' },

@@ -1,3 +1,5 @@
+export const FLEET_PROTOCOLS = [1, 2] as const
+
 export type FleetProtocolNegotiation =
   | { readonly protocol: number }
   | { readonly error: 'unsupported-protocol'; readonly supported: readonly number[] }

@@ -3,6 +3,9 @@ import {
   EXECUTION_HOSTS,
   FAULT_KINDS,
   FLEET_EVENT_TYPES,
+  FLEET_V2_PROGRESS,
+  FLEET_V2_RESYNC,
+  FLEET_V2_SNAPSHOT,
   PARKED_STEP_STATES,
   RUN_END_STATES,
   RUN_STATES,
@@ -178,6 +181,29 @@ const telemetry: FleetSchema = {
   ],
 }
 
+const snapshot = {
+  state: { enum: RUN_STATES },
+  workflow: closedObject({ name: identifier, hash: identifier }),
+  steps: list(
+    closedObject(
+      { step: identifier, state: { enum: STEP_STATES } },
+      { executions: count, round: count, summary: text, reason: text },
+    ),
+  ),
+}
+const loopProgress = { step: identifier, round: count, max: positive }
+const snapshotOptions = {
+  card: identifier,
+  configuration: closedObject({ hash: identifier }),
+  loops: list(closedObject(loopProgress, { exhausted: flag })),
+}
+
+const progress = closedObject({
+  done: count,
+  total: count,
+  loops: list(closedObject(loopProgress)),
+})
+
 const payloads: Readonly<Record<FleetEventType, FleetSchema>> = {
   'pair.fleet.v1.runner.hello': closedObject({
     protocol: { ...list(positive), minItems: 1 },
@@ -188,25 +214,10 @@ const payloads: Readonly<Record<FleetEventType, FleetSchema>> = {
   }),
   'pair.fleet.v1.runner.heartbeat': closedObject({ activeRuns: count }),
   'pair.fleet.v1.runner.bye': closedObject({}, { reason: text }),
-  'pair.fleet.v1.run.snapshot': closedObject(
-    {
-      state: { enum: RUN_STATES },
-      workflow: closedObject({ name: identifier, hash: identifier }),
-      steps: list(
-        closedObject(
-          { step: identifier, state: { enum: STEP_STATES } },
-          { executions: count, round: count, summary: text, reason: text },
-        ),
-      ),
-    },
-    {
-      card: identifier,
-      configuration: closedObject({ hash: identifier }),
-      loops: list(
-        closedObject({ step: identifier, round: count, max: positive }, { exhausted: flag }),
-      ),
-    },
-  ),
+  'pair.fleet.v1.run.snapshot': closedObject(snapshot, snapshotOptions),
+  [FLEET_V2_RESYNC]: closedObject({}),
+  [FLEET_V2_SNAPSHOT]: closedObject({ ...snapshot, progress }, snapshotOptions),
+  [FLEET_V2_PROGRESS]: progress,
   'pair.fleet.v1.run.started': closedObject({ workflow: identifier }, { card: identifier }),
   'pair.fleet.v1.run.ended': closedObject(
     { status: { enum: RUN_END_STATES } },
@@ -235,18 +246,22 @@ const payloads: Readonly<Record<FleetEventType, FleetSchema>> = {
   ),
 }
 
-/** Standalone JSON Schema, with a closed envelope and payload, per v1 event type. */
+/** Standalone JSON Schema, with a closed envelope and payload, per event type. */
 export const FLEET_EVENT_SCHEMAS = Object.fromEntries(
-  FLEET_EVENT_TYPES.map(type => [
-    type,
-    {
-      $schema: 'https://json-schema.org/draft/2020-12/schema',
-      ...closedObject({
-        ...envelope,
-        ...(type.startsWith('pair.fleet.v1.runner.') ? runnerScope : runScope),
-        type: { const: type },
-        data: payloads[type],
-      }),
-    },
-  ]),
+  ([...FLEET_EVENT_TYPES, FLEET_V2_SNAPSHOT, FLEET_V2_RESYNC, FLEET_V2_PROGRESS] as const).map(
+    type => [
+      type,
+      {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        ...closedObject({
+          ...envelope,
+          ...(type === FLEET_V2_RESYNC || type.startsWith('pair.fleet.v1.runner.')
+            ? runnerScope
+            : runScope),
+          type: { const: type },
+          data: payloads[type],
+        }),
+      },
+    ],
+  ),
 ) as Readonly<Record<FleetEventType, FleetEventSchema>>
