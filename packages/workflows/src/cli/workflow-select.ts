@@ -20,7 +20,8 @@ import { runWorkflowOperation, type Operation } from './workflow-facts'
 const CARD_GROUP_SIZE = 10
 
 type CardList<T> = { cards: T[]; assignee?: string }
-type CardIds = { ids: string[]; assignee?: string }
+type ListedCard = [id: string, card: unknown]
+type CardIds = { ids: string[]; assignee?: string; listedCards?: ListedCard[] }
 type CardScope = Partial<Record<'cards' | 'root' | 'filter' | 'assignee', string | undefined>> & {
   factoryFacts?: readonly string[] | undefined
 }
@@ -29,14 +30,25 @@ export async function readCardGroups<T>(
   operate: Operation,
   action: 'workflow-cards' | 'workflow-dependencies',
   ids: readonly string[],
-  details?: { listedIds: true; factoryFacts?: readonly string[] | undefined },
+  details?: {
+    listedIds: true
+    factoryFacts?: readonly string[] | undefined
+    listedCards?: ListedCard[] | undefined
+  },
 ): Promise<T[]> {
+  const { listedCards, ...options } = details ?? {}
+  const inventory = new Map(listedCards)
   const rows: T[] = []
   for (let index = 0; index < ids.length; index += CARD_GROUP_SIZE) {
-    const cards = ids.slice(index, index + CARD_GROUP_SIZE).join(',')
+    const groupIds = ids.slice(index, index + CARD_GROUP_SIZE)
+    const cached = groupIds.filter(id => inventory.has(id)).map(id => [id, inventory.get(id)])
     let group: unknown
     try {
-      group = await operate(action, '', { cards, ...details })
+      group = await operate(action, '', {
+        cards: groupIds.join(','),
+        ...options,
+        ...(cached.length > 0 && { listedCards: cached }),
+      })
     } catch (error) {
       const timeout = hostTimeoutMessage(error)
       if (timeout === undefined) throw error
@@ -65,9 +77,10 @@ export async function readSelectionCards<T>(
   }
   // Older installed scripts return the combined card facts.
   if (!('ids' in listed)) return listed
-  const { ids, ...selection } = listed
+  const { ids, listedCards, ...selection } = listed
   const cards = await readCardGroups<T>(operate, 'workflow-cards', ids, {
     listedIds: true,
+    listedCards,
     ...(scope.factoryFacts !== undefined && { factoryFacts: scope.factoryFacts }),
   })
   return { ...selection, cards }

@@ -104,16 +104,23 @@ function dependenciesClosed(host, view, states) {
   return allClosed
 }
 
-export function workflowCards(host, { root, cards, filter, assignee, factoryFacts, idsOnly, listedIds } = {}) {
+export function workflowCards(host, { root, cards, filter, assignee, factoryFacts, idsOnly, listedIds, listedCards } = {}) {
   const needed = factoryFacts === undefined ? undefined : new Set(factoryFacts)
-  const requested = cards?.split(',').map(id => ({ id: listedIds === true ? id : workflowCardId(host, id) }))
+  const inventory = new Map(listedCards)
+  const requested = cards?.split(',').map(ref => {
+    const id = listedIds === true ? ref : workflowCardId(host, ref)
+    return { id, card: inventory.get(id) }
+  })
   const candidates = requested ?? (root === undefined
     ? host.pm.listCards({ labels: filter && filter !== '*' ? filter.split(',').map(label => label.trim()) : undefined, ...(factoryFacts !== undefined && { factoryFacts }) })
     : host.pm.childCards({ id: workflowCardId(host, root) }))
   const selected = new Map(candidates.map(({ id, card }) => [String(id), card]))
-  if (idsOnly === true) return { ids: [...selected.keys()], ...(assignee === '@me' ? { assignee: host.pm.resolveUser() } : {}) }
+  if (idsOnly === true) {
+    const listedCards = needed === undefined ? [] : [...selected].filter(([, card]) => card != null)
+    return { ids: [...selected.keys()], ...(listedCards.length > 0 && { listedCards }), ...(assignee === '@me' ? { assignee: host.pm.resolveUser() } : {}) }
+  }
   let scopedItems
-  if (listedIds === true && requested && selected.size && typeof host.pm.groupBoardItems === 'function') {
+  if ((needed === undefined || needed.has('status')) && listedIds === true && requested && selected.size && typeof host.pm.groupBoardItems === 'function') {
     try { scopedItems = host.pm.groupBoardItems({ ids: [...selected.keys()] }) } catch { /* Fall back to individual reads. */ }
   }
   const states = new Map(candidates.flatMap(({ id, card }) => card?.state == null ? [] : [[String(id), card.state]]))
