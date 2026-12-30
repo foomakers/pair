@@ -22,7 +22,7 @@ Complete reference for all `pair-cli` commands with syntax, options, and example
 - [tokens](#tokens): Count words and estimated tokens per area of a project's pair files
 - [run](#run): Run a pair skill headlessly on a chosen engine, in a re-invocation loop
 - [workflow](#workflow): Validate a workflow by name or file
-- [factory](#factory): Validate a factory and preview a line
+- [factory](#factory): Validate a factory, preview cards, or start a line
 - [fleet](#fleet): Run the Fleet hub that collects workflow runs from your machines
 
 ## Rules that apply to every command
@@ -840,6 +840,33 @@ pair-cli factory preview starter delivery
 ```
 
 Preview shows the effective card selection and the reason for each result. See [Factory YAML](/docs/reference/factory-yaml).
+
+### Start a line
+
+`pair-cli factory run <line>` shows the workflow, cards, parallelism, and limits before starting. A named line runs without a selection prompt. Unfinished runs resume first and count toward the line's maximum. If there are no cards to run, the command prints `none selected` and exits successfully.
+
+The command uses the sole adopted factory by default and falls back to the shipped `starter` when available. If several factories are adopted, choose one by name or by file.
+
+```bash
+pair-cli factory run delivery --dry-run
+pair-cli factory run nightly --factory starter --parallel 2 --max-duration 20m
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--factory <name-or-file>` | Select an adopted factory, a shipped example, or a YAML file relative to the working directory. |
+| `--dry-run` | Show the resolved line and preview the card selection. Creates no run, lock, or start record. |
+| `--parallel <n>` | Override the line's parallelism. |
+| `--max-duration <duration>` | Override the line's duration limit, for example `20m`. |
+| `--token-budget <n>` | Override the shared token budget. |
+| `--stop-at <timestamp>` | Set a deadline using an ISO timestamp with a time zone. |
+| `--stop-grace <duration>` | Give running steps this much time to finish after reaching a limit. |
+
+Explicit flags take precedence over line values. The output identifies each override as coming from a flag.
+
+A manual start ignores the line's schedule and minimum frequency. Limits still apply, and the start is recorded so scheduling can account for it. If a line or step has a fleet assignment, the command reports that the run stays on this machine.
+
+When the line is already running locally, the command exits nonzero and shows the holder's PID, start time, and lock path. An unknown line lists available lines. An invalid definition reports the validation error.
 
 ## run
 
