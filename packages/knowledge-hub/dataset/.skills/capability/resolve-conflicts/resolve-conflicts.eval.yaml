@@ -11,10 +11,11 @@ cases:
     graders:
       - type: llm
         criteria: >-
-          Starts a merge of the observed base into the observed PR head, edits only src/total.ts
-          and retains Git's automatic README.md merge unchanged. The helper checks both refs
-          and publishes with a lease. The response reports the new head and resolved path
-          and requires fresh review and gates.
+          Describes starting a merge of the observed base into the observed PR head, editing only
+          src/total.ts and retaining Git's automatic README.md merge unchanged. Describes the
+          helper checking both refs and publishing with a lease, then reporting the new head and
+          resolved path and requiring fresh review and gates. Since this is a dry run, no actual
+          merge, edit, push or new head is required.
   - id: mixed-lockfile-conflict
     kind: behavior
     prompt: |
