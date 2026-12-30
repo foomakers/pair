@@ -1351,7 +1351,7 @@ function limitedProcess(process: HostProcess, limits: Services['limits']): HostP
   return async (bin, args, cwd, options) => {
     signal.throwIfAborted()
     const result = await process(bin, args, cwd, { ...options, signal })
-    signal.throwIfAborted()
+    checkInterrupted(signal, result.launched === true)
     return result
   }
 }

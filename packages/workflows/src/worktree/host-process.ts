@@ -6,6 +6,7 @@ export interface HostProcessResult {
   status: number | null
   stdout: string
   stderr: string
+  launched?: boolean
   error?: Error
   timedOut?: true
 }
@@ -93,7 +94,7 @@ export async function runHostProcess(
       clearTimeout(timer)
       signal?.removeEventListener('abort', interrupt)
       onStderr?.(stderr)
-      resolve(finished(status, stdout, stderr, error))
+      resolve({ ...finished(status, stdout, stderr, error), launched: child.pid !== undefined })
     })
   })
 }
