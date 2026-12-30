@@ -275,6 +275,37 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     expect(first.output() + second.output()).not.toContain('s3cret')
   }, 60_000)
 
+  // #885 AC1, AC7 · FLEET-885-03
+  it('projects runs from the main checkout when started in a linked worktree', async () => {
+    execFileSync('git', [
+      '-C',
+      repo,
+      '-c',
+      'user.name=Fleet test',
+      '-c',
+      'user.email=fleet@example.test',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'initial',
+    ])
+    const main = execFileSync('git', ['-C', repo, 'rev-parse', '--show-toplevel'], {
+      encoding: 'utf8',
+    }).trim()
+    const linked = join(newHome(), 'linked')
+    execFileSync('git', ['-C', main, 'worktree', 'add', '-q', '--detach', linked])
+    const run = await openRun(main)
+    await online(cli(['start', '--repo', linked]))
+    await vi.waitFor(
+      async () =>
+        expect(await hubRuns('foomakers/pair')).toMatchObject([
+          { runId, instanceId: requireState(run).instanceId },
+        ]),
+      { timeout: 5_000 },
+    )
+    expect(await status()).toMatchObject({ repos: [{ repo: 'foomakers/pair', path: main }] })
+  }, 60_000)
+
   it('start fails without a remote and contacts no hub', async () => {
     const started = cli(['start', '--repo', newRepo()])
     expect(await started.exit).toBe(1)
