@@ -388,6 +388,26 @@ steps:
       expect(after.ready.map(s => s.id)).toEqual(['review'])
       expect(states(run).approve).toBe('skipped')
     })
+    it('#918 AC2 918-R2-1: clears a retry wait when its condition now skips', async () => {
+      const run = open()
+      await start(run, { text: FLAT, file: 'workflows/quick.yaml' }, { card: '680' })
+      await next(run, labels())
+      await record(run, 'implement', IMPLEMENTED)
+      const path = `${DIR}/state.json`
+      const saved = JSON.parse(run.files.readFileSync(path))
+      saved.steps.approve = {
+        state: 'pending',
+        executions: 2,
+        waitingForRetry: { attempt: 2, at: '2026-01-01T00:00:00.000Z' },
+      }
+      await run.files.writeFile(path, JSON.stringify(saved))
+      await next(run, labels('risk:green'))
+      const skipped = JSON.parse(run.files.readFileSync(path)).steps.approve
+      expect(skipped.state).toBe('skipped')
+      expect(skipped.executions).toBe(2)
+      expect(skipped.waitingForRetry).toBeUndefined()
+    })
+
     it('runs the step when the card matches', async () => {
       const run = open()
       await start(run, { text: FLAT, file: 'workflows/quick.yaml' }, { card: '680' })
