@@ -299,6 +299,26 @@ function includeBinding(workflow: Workflow, step: Step): ParamBinding {
   }
 }
 
+const INCLUDED_ALIAS_PREFIX = 'include-'
+
+function encodeIncludedAlias(path: string): string {
+  return INCLUDED_ALIAS_PREFIX + Array.from(path, c => c.charCodeAt(0).toString(16)).join('-')
+}
+
+/** Read an alias from a frozen workflow, including keys with collision suffixes. */
+export function decodeIncludedAlias(key: string): { prefix: string; name: string } | undefined {
+  if (!key.startsWith(INCLUDED_ALIAS_PREFIX)) return undefined
+  const encoded = key.slice(INCLUDED_ALIAS_PREFIX.length).replace(/(?:-x)+$/, '')
+  if (!/^[0-9a-f]{2}(?:-[0-9a-f]{2})*$/.test(encoded)) return undefined
+  const path = encoded
+    .split('-')
+    .map(hex => String.fromCharCode(Number.parseInt(hex, 16)))
+    .join('')
+  const separator = path.lastIndexOf('/')
+  if (separator === -1) return undefined
+  return { prefix: path.slice(0, separator + 1), name: path.slice(separator + 1) }
+}
+
 function visit(
   state: ExpansionState,
   input: WorkflowSource,
@@ -312,9 +332,7 @@ function visit(
   const workflow = parsed.workflow
   const names: Record<string, string> = {}
   for (const [name, entry] of Object.entries(workflow.aliases ?? {})) {
-    let scoped = prefix
-      ? `include-${Array.from(prefix + name, c => c.charCodeAt(0).toString(16)).join('-')}`
-      : name
+    let scoped = prefix ? encodeIncludedAlias(prefix + name) : name
     while (Object.hasOwn(state.aliases, scoped)) scoped += '-x'
     names[name] = scoped
     state.aliases[scoped] = entry

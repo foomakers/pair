@@ -1,4 +1,5 @@
 import {
+  addressedSteps,
   applyOverride,
   checkAgainstEngines,
   describeSettings,
@@ -10,6 +11,7 @@ import {
   type Configuration,
   type EngineFacts,
 } from '..'
+import { expand, expandedWorkflowSource } from '../expand'
 
 const FILE = '/p/claude-medium.yaml'
 const BASE = `version: 1
@@ -170,6 +172,94 @@ describe('settings of a step (AC-1)', () => {
     expect(describeSettings('review', s)).toBe(
       'review: engine=codex (step) model=claude-opus-5-6 (alias) effort=high (alias)',
     )
+  })
+})
+
+describe('settings of included aliases (#955 AC-1, AC-2, AC-3, AC-5)', () => {
+  const root = {
+    file: 'root.yaml',
+    text: `version: 1
+name: root
+aliases:
+  judge: { model: root-model, effort: low }
+  include-63-61-6c-6c-2f-6a-75-64-67-65: { model: reserved-model }
+steps:
+  direct: { kind: fix, alias: judge }
+  call: { uses: leaf }
+  repeat-call: { uses: leaf }
+  outer: { uses: outer }
+`,
+  }
+  const sources: Record<string, string> = {
+    outer: 'steps:\n  middle: { uses: middle }\n',
+    middle: 'steps:\n  inner: { uses: leaf }\n',
+    leaf: `aliases:
+  judge: { model: leaf-model, effort: medium }
+steps:
+  review: { kind: fix, alias: judge }
+  plain: { kind: fix }
+  rounds:
+    kind: loop
+    max: 2
+    until: assess
+    on-max: fail
+    steps:
+      assess: { kind: fix, alias: judge }
+`,
+  }
+  const { workflow: expanded } = expand(root, name => ({
+    file: `${name}.yaml`,
+    text: `version: 1\nname: ${name}\n${sources[name]}`,
+  }))
+  const frozen = expandedWorkflowSource(expanded!, root)
+  const { workflow } = parseWorkflow(frozen.text, frozen.file, true)
+  const steps = addressedSteps(workflow!)
+  const config: Configuration = {
+    version: 1,
+    name: 'mine',
+    defaults: { engine: 'claude', model: 'base-model', effort: 'high' },
+    aliases: { judge: { model: 'configured-model' } },
+  }
+
+  it.each([
+    ['direct', 'configured-model', 'low', ['alias', 'workflow']],
+    ['call/review', 'configured-model', 'medium', ['alias', 'workflow']],
+    ['repeat-call/review', 'configured-model', 'medium', ['alias', 'workflow']],
+    ['outer/middle/inner/review', 'configured-model', 'medium', ['alias', 'workflow']],
+    ['call/rounds/assess', 'configured-model', 'medium', ['alias', 'workflow']],
+    ['call/plain', 'base-model', 'high', ['defaults', 'defaults']],
+  ])(
+    'resolves %s with its declaring workflow defaults after freezing',
+    (id, model, effort, [modelSource, effortSource]) => {
+      const step = steps.find(candidate => candidate.id === id)!
+      expect(settingsFor(config, step, workflow!.aliases)).toMatchObject({
+        model,
+        effort,
+        sources: { model: modelSource, effort: effortSource },
+      })
+    },
+  )
+
+  it('uses the expanded alias before the declared name and a step override before both', () => {
+    const step = steps.find(candidate => candidate.id === 'call/review')!
+    const overrides: Configuration = {
+      ...config,
+      aliases: {
+        judge: { model: 'configured-model', effort: 'low' },
+        [step.alias!]: { model: 'scoped-model' },
+      },
+      steps: { 'call/review': { effort: 'high' } },
+    }
+    expect(settingsFor(overrides, step, workflow!.aliases)).toMatchObject({
+      model: 'scoped-model',
+      effort: 'high',
+      sources: { model: 'alias', effort: 'step' },
+    })
+    expect(settingsFor({ ...overrides, steps: {} }, step, workflow!.aliases)).toMatchObject({
+      model: 'scoped-model',
+      effort: 'low',
+      sources: { model: 'alias', effort: 'alias' },
+    })
   })
 })
 

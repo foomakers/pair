@@ -1,3 +1,4 @@
+import { decodeIncludedAlias } from '../expand'
 import type { Step } from '../grammar'
 import type { Configuration, Entry } from './schema'
 
@@ -20,9 +21,15 @@ function settingsLayers(
   declared?: Readonly<Record<string, Entry>>,
 ): readonly (readonly [Source, Entry | undefined])[] {
   const alias = step.alias ?? ''
+  const included = decodeIncludedAlias(alias)
+  const declaredAlias =
+    included && step.id.startsWith(included.prefix)
+      ? configuration.aliases?.[included.name]
+      : undefined
   return [
     ['step', configuration.steps?.[step.id]],
     ['alias', configuration.aliases?.[alias]],
+    ['alias', declaredAlias],
     ['workflow', configuration['assignment-only'] ? undefined : declared?.[alias]],
     ['defaults', configuration.defaults],
   ]
