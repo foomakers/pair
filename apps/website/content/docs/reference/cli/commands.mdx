@@ -776,7 +776,7 @@ pair-cli tokens --baseline base.json # later: delta per area
 
 **Via:** CLI only.
 
-Run the Fleet hub, which stores workflow events from your machines in Postgres, and connect machines to it. [Run a Fleet hub](/docs/guides/fleet-hub) covers Postgres, enrollment, TLS and remote access.
+Run the Fleet hub, which stores workflow events from your machines in Postgres, connect machines to it and keep them online. [Run a Fleet hub](/docs/guides/fleet-hub) covers Postgres, enrollment, TLS and remote access. [Keep a machine online](/docs/guides/fleet/keep-a-machine-online) covers `start`, `stop` and `status`.
 
 ### Usage
 
@@ -785,6 +785,9 @@ pair-cli fleet server --db <url> [--port <port>] [--retention-days <days>]
 pair-cli fleet code [--port <port>]
 pair-cli fleet connect --hub <url> --code <code>
 pair-cli fleet leave
+pair-cli fleet start [--repo <path>]
+pair-cli fleet stop
+pair-cli fleet status [--json]
 ```
 
 | Action    | Run it on      | Effect                                                                                     |
@@ -793,6 +796,9 @@ pair-cli fleet leave
 | `code`    | The hub        | Prints a code that connects one machine within 10 minutes                                  |
 | `connect` | Your machine   | Exchanges the code for a credential, stored in `~/.pair/fleet/connection.json`, and adds `.pair/fleet/` to the `.gitignore` of a pair repository |
 | `leave`   | Your machine   | Revokes the credential on the hub and deletes `connection.json`                            |
+| `start`   | Your machine   | Follows a repository and keeps the machine online, in the foreground. One process per machine |
+| `stop`    | Your machine   | Ends that process, so the hub shows the machine as offline at once                         |
+| `status`  | Your machine   | Shows the hub, runner, process, last acknowledged event, outbox and followed repositories from local files |
 
 ### Options
 
@@ -803,8 +809,10 @@ pair-cli fleet leave
 | `--retention-days <days>` | `server`         | Delete stored events after this many days (default: `30`)                      |
 | `--hub <url>`             | `connect`        | Hub URL. Required. HTTPS, or HTTP to a loopback host                           |
 | `--code <code>`           | `connect`        | Code printed by `fleet code`. Required                                         |
+| `--repo <path>`           | `start`          | Git repository to follow, added to those already followed (default: `.`). Its `origin` must name `owner/name` |
+| `--json`                  | `status`         | Print the same values as [JSON](/docs/reference/fleet#runner-files)            |
 
-`server` exits `0` when stopped by `SIGINT` or `SIGTERM` and `1` when it cannot start, for example when Postgres is unreachable. The other actions exit `1` when they fail. `connect` then leaves no connection file. If only the `.gitignore` update fails, `connect` prints a warning and exits `0`. `leave` exits `0` with a warning when the hub cannot confirm the revocation, because the file is deleted anyway.
+`server` exits `0` when stopped by `SIGINT` or `SIGTERM` and `1` when it cannot start, for example when Postgres is unreachable. `start` also exits `0` when stopped, and `1` when it cannot start or the hub refuses it. An unreachable hub does not end it. `stop` waits up to 30 seconds and exits `0` when no process runs. The other actions exit `1` when they fail. `connect` then leaves no connection file. If only the `.gitignore` update fails, `connect` prints a warning and exits `0`. `leave` exits `0` with a warning when the hub cannot confirm the revocation, because the file is deleted anyway.
 
 ## workflow
 
