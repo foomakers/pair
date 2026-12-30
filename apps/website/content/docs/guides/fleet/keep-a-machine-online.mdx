@@ -1,11 +1,11 @@
 ---
 title: Keep a machine online
-description: Run the Fleet process on a connected machine, choose the repositories it follows, check it and stop it.
+description: Run the Fleet process, follow repositories, inspect their runs and check offline delivery.
 ---
 
 **Goal**: keep one of your machines online on a Fleet hub, with the repositories it follows.
 
-The hub shows the machine and its followed repositories. The machine does not send its runs yet: that follows in [#885](https://github.com/foomakers/pair/issues/885).
+The hub shows the machine, its followed repositories and the latest observed state of their workflow runs. Fleet follows run files from both CLI and session workflows.
 
 ## Prerequisites
 
@@ -44,9 +44,17 @@ The hub shows the machine and its followed repositories. The machine does not se
 pair-cli fleet status
 ```
 
-The command shows the hub, runner ID, process, last acknowledged event and followed repositories. It reads local files only. Add `--json` for scripts.
+The command shows the hub, runner ID, process, last acknowledged event, pending outbox events and followed repositories. It reads local files only. Add `--json` for scripts.
 
 On the hub machine, `curl http://127.0.0.1:4790/v1/runners` shows the same runner ID as `online`.
+
+On that machine, query a followed repository's runs with its URL-encoded name.
+
+```bash
+curl http://127.0.0.1:4790/v1/repos/my-org%2Fmy-project/runs
+```
+
+The response shows each run's state, steps, progress, runner and observation time. If the runner goes offline, the hub shows its last observation.
 
 ## Follow more repositories
 
@@ -57,6 +65,8 @@ The list is in `~/.pair/fleet/repos.json`. To stop following a repository, stop 
 ## When the hub is unreachable
 
 The process stays up and retries after 1 second, then less often, up to every 60 seconds. `fleet status` shows `degraded`, or `starting` if the hub has not answered since the start. Your runs do not depend on Fleet and continue. The hub shows a silent machine as `stale` after 60 seconds and `offline` after 180.
+
+Fleet buffers events locally and replays events after the hub's last acknowledgement. Pending telemetry expires after seven days. If the outbox exceeds 50 MB, Fleet discards the oldest telemetry first and keeps run and step events. The runner sends fresh snapshots on reconnect to refresh the hub's view.
 
 ## Troubleshooting
 
@@ -69,8 +79,10 @@ The process stays up and retries after 1 second, then less often, up to every 60
 | `Fleet revoked` | The hub revoked the credential. Run `pair-cli fleet leave`, then connect with a new code. |
 | `has no origin remote` or `does not name an owner/name repository` | Set the remote with `git remote add origin <url>` or `git remote set-url origin <url>`. |
 | `redaction.json: …` | A followed repository has invalid [redaction patterns](/docs/reference/fleet#project-patterns). Correct the file: the process does not start until every followed repository is valid. |
+| `Fleet outbox.jsonl is unreadable or unwritable` | Check access to `~/.pair/fleet/outbox.jsonl` and its directory. `fleet status` reports whether the outbox is available. |
 
 ## Related
 
 - [Fleet reference](/docs/reference/fleet#runner-files): local files, `status --json` fields and presence states
 - [`fleet` command](/docs/reference/cli/commands#fleet)
+- [Validated Fleet design](https://github.com/foomakers/pair/tree/docs/903-fleet-design/docs/design/903-fleet-project)
