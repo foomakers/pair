@@ -1,4 +1,4 @@
-import { parseParamArgs } from '@pair/workflows'
+import { parseParamArgs, type FactorySelection } from '@pair/workflows'
 import { MAX_TIMEOUT_SECONDS } from '../../config/engine-block'
 import { ENGINE_IDS, isEngineId, type EngineId } from './engines'
 import { idSafetyFailure, isSafeId, isSafePromptText, promptSafetyFailure } from './prompt-safety'
@@ -101,6 +101,15 @@ export interface RunWorkflowRequest {
 }
 
 export interface RunWorkflowBatch extends Omit<RunWorkflowRequest, 'card'> {
+  readonly factory?: {
+    readonly file: string
+    readonly line: string
+    readonly selection: FactorySelection
+    readonly parallelSource?: 'flag' | 'line'
+    readonly overrides: Readonly<
+      Pick<ParseRunOptions, 'parallel' | 'maxDuration' | 'tokenBudget' | 'stopGrace' | 'stopAt'>
+    >
+  }
   readonly cards?: readonly string[]
   readonly root?: string
   readonly filter?: string
@@ -185,10 +194,10 @@ interface ParseRunOptions {
   eligibilityFilter?: string
   iterationTimeout?: string | number
   idleTimeout?: string | number
-  stopAt?: string
-  maxDuration?: string
-  tokenBudget?: string | number
-  stopGrace?: string
+  stopAt?: string | undefined
+  maxDuration?: string | undefined
+  tokenBudget?: string | number | undefined
+  stopGrace?: string | undefined
   quiet?: boolean
   json?: boolean
   verbose?: boolean
@@ -204,7 +213,7 @@ interface ParseRunOptions {
   /** US-487: `--rounds` — meaningful only with `--card`. */
   rounds?: string
   /** US-491: `--parallel N` — the fan-out; with `--root` and/or `--filter` (US-522). */
-  parallel?: string | number
+  parallel?: string | number | undefined
   /** US-488: `--profile <name>` — the workflow profile (per-stage engine/model/effort/context); needs `--card`, `--root` or `--parallel`. */
   profile?: string
   /** US-488: `--workflow-config <path>` — an external profile file, wins over every other source; needs `--card`, `--root` or `--parallel`. */
@@ -214,7 +223,7 @@ interface ParseRunOptions {
   /** #830: `--no-resume` (commander sets `resume: false`). */
   resume?: boolean
   /** US-672: `--config`, `--config-override`, `--reconfigure` — only with a workflow name. */
-  config?: string
+  config?: string | undefined
   configOverride?: string
   reconfigure?: boolean
   /** `--param`, `--params-file` — only with a workflow name. */

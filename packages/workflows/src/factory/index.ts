@@ -13,6 +13,14 @@ import type { Configuration } from '../configuration'
 import { violations, type JsonSchema, type Path } from '../schema'
 import { effectiveFactorySelection, ORDER_KEYS } from '../select'
 
+export {
+  factoryLineKey,
+  readFactoryStarts,
+  recordFactoryStart,
+  type FactoryStart,
+  type FactoryStartResult,
+} from './start-record'
+
 const RISKS = ['green', 'yellow', 'red'] as const
 
 export type FactoryCriterion =
