@@ -27,7 +27,7 @@ parallel: 2
 telemetry: true
 ```
 
-This example uses the engine's default model. To choose another, add a model ID to `defaults`, an alias or a step entry. For each field Pair resolves the step override, configuration alias, workflow alias default, then configuration defaults. Here the explicit review setting wins. Configuration aliases must exist in the selected workflow.
+This example uses the engine's default model. To choose another, add a model ID to `defaults`, an alias or a step entry. For each field, Pair checks the step entry first, then the expanded `include-…` alias key if configured, the alias's declared name in the configuration, the default in the declaring workflow, and finally `defaults`. A configured alias name applies at every include depth. Use `steps.<include>/<step>` for a single included step. Each configured alias must be declared by the selected workflow or an included workflow.
 
 ```bash
 pair-cli run quick --card 123 --config quick-team --dry-run

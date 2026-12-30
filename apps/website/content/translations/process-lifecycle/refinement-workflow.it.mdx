@@ -30,7 +30,7 @@ Per discutere in tempo reale una card Draft esistente, esegui `/pair-process-ref
 
 Per partire da un tema, esegui `/pair-workflow-run discovery --card <root>` in una [sessione interattiva supportata](/docs/guides/run-workflow-in-session). Il passaggio `brainstorm` si svolge nella conversazione e restituisce gli ID delle storie Draft da passare a `refinement`. Un’esecuzione da shell si sospende al passaggio interattivo `brainstorm`.
 
-Se la configurazione predefinita del progetto fornisce alias che `discovery` non dichiara, passa `--config <name-or-file>` con una configurazione per `discovery`. Bastano `version`, `name` e `defaults.engine`. Vedi [Configurazioni dei workflow](/docs/reference/configuration#named-yaml-workflow-configurations).
+Gli alias dichiarati in `refinement` si possono configurare anche quando `discovery` lo include. Per applicare un’eccezione a un solo passaggio incluso, usa l’ID completo mostrato da `--dry-run`, per esempio `steps.refinement/refine`. Vedi [Configurare un workflow](/docs/workflows/configure).
 
 ### Autonoma [#autonomous]
 

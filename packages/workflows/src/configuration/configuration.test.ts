@@ -1,4 +1,5 @@
 import {
+  addressedSteps,
   applyOverride,
   checkAgainstEngines,
   describeSettings,
@@ -10,6 +11,7 @@ import {
   type Configuration,
   type EngineFacts,
 } from '..'
+import { expand, expandedWorkflowSource } from '../expand'
 
 const FILE = '/p/claude-medium.yaml'
 const BASE = `version: 1
@@ -173,6 +175,94 @@ describe('settings of a step (AC-1)', () => {
   })
 })
 
+describe('settings of included aliases (#955 AC-1, AC-2, AC-3, AC-5)', () => {
+  const root = {
+    file: 'root.yaml',
+    text: `version: 1
+name: root
+aliases:
+  judge: { model: root-model, effort: low }
+  include-63-61-6c-6c-2f-6a-75-64-67-65: { model: reserved-model }
+steps:
+  direct: { kind: fix, alias: judge }
+  call: { uses: leaf }
+  repeat-call: { uses: leaf }
+  outer: { uses: outer }
+`,
+  }
+  const sources: Record<string, string> = {
+    outer: 'steps:\n  middle: { uses: middle }\n',
+    middle: 'steps:\n  inner: { uses: leaf }\n',
+    leaf: `aliases:
+  judge: { model: leaf-model, effort: medium }
+steps:
+  review: { kind: fix, alias: judge }
+  plain: { kind: fix }
+  rounds:
+    kind: loop
+    max: 2
+    until: assess
+    on-max: fail
+    steps:
+      assess: { kind: fix, alias: judge }
+`,
+  }
+  const { workflow: expanded } = expand(root, name => ({
+    file: `${name}.yaml`,
+    text: `version: 1\nname: ${name}\n${sources[name]}`,
+  }))
+  const frozen = expandedWorkflowSource(expanded!, root)
+  const { workflow } = parseWorkflow(frozen.text, frozen.file, true)
+  const steps = addressedSteps(workflow!)
+  const config: Configuration = {
+    version: 1,
+    name: 'mine',
+    defaults: { engine: 'claude', model: 'base-model', effort: 'high' },
+    aliases: { judge: { model: 'configured-model' } },
+  }
+
+  it.each([
+    ['direct', 'configured-model', 'low', ['alias', 'workflow']],
+    ['call/review', 'configured-model', 'medium', ['alias', 'workflow']],
+    ['repeat-call/review', 'configured-model', 'medium', ['alias', 'workflow']],
+    ['outer/middle/inner/review', 'configured-model', 'medium', ['alias', 'workflow']],
+    ['call/rounds/assess', 'configured-model', 'medium', ['alias', 'workflow']],
+    ['call/plain', 'base-model', 'high', ['defaults', 'defaults']],
+  ])(
+    'resolves %s with its declaring workflow defaults after freezing',
+    (id, model, effort, [modelSource, effortSource]) => {
+      const step = steps.find(candidate => candidate.id === id)!
+      expect(settingsFor(config, step, workflow!.aliases)).toMatchObject({
+        model,
+        effort,
+        sources: { model: modelSource, effort: effortSource },
+      })
+    },
+  )
+
+  it('uses the expanded alias before the declared name and a step override before both', () => {
+    const step = steps.find(candidate => candidate.id === 'call/review')!
+    const overrides: Configuration = {
+      ...config,
+      aliases: {
+        judge: { model: 'configured-model', effort: 'low' },
+        [step.alias!]: { model: 'scoped-model' },
+      },
+      steps: { 'call/review': { effort: 'high' } },
+    }
+    expect(settingsFor(overrides, step, workflow!.aliases)).toMatchObject({
+      model: 'scoped-model',
+      effort: 'high',
+      sources: { model: 'alias', effort: 'step' },
+    })
+    expect(settingsFor({ ...overrides, steps: {} }, step, workflow!.aliases)).toMatchObject({
+      model: 'scoped-model',
+      effort: 'low',
+      sources: { model: 'alias', effort: 'alias' },
+    })
+  })
+})
+
 describe('selection (AC-2, AC-3, AC-5)', () => {
   const workflows = {
     default: { configuration: { claude: 'claude-medium', codex: 'codex-medium' } },
@@ -297,6 +387,177 @@ describe('validation (AC-4)', () => {
     ])
   })
 
+  it.each([
+    {
+      name: 'accepts an include-only alias with a model valid on its engine',
+      engines: ['codex'],
+      model: 'codex-x',
+      modelProblems: [],
+      scoped: false,
+    },
+    {
+      name: 'checks the model against every engine using the included alias',
+      engines: ['claude', 'codex'],
+      model: 'other-model',
+      modelProblems: [
+        "model 'other-model' is not one claude declares",
+        "model 'other-model' is not one codex declares",
+      ],
+      scoped: false,
+    },
+    {
+      name: 'checks a scoped model against the engine inherited from its plain alias',
+      engines: ['claude'],
+      model: 'codex-x',
+      modelProblems: [],
+      scoped: true,
+    },
+  ])('#955 AC-4: $name', ({ engines, model, modelProblems, scoped }) => {
+    const includes = engines.map(engine => `  ${engine}: { uses: ${engine} }`).join('\n')
+    const { workflow, errors } = expand(
+      { file: 'root.yaml', text: `version: 1\nname: root\nsteps:\n${includes}\n` },
+      engine => ({
+        file: `${engine}.yaml`,
+        text: `version: 1
+name: ${engine}
+aliases:
+  judge: { engine: ${engine} }
+steps:
+  review: { kind: fix, alias: judge }
+`,
+      }),
+    )
+    if (workflow === undefined) throw new Error(JSON.stringify(errors))
+    const steps = addressedSteps(workflow)
+    const aliases = scoped
+      ? { judge: { engine: 'codex', effort: 'high' }, [steps[0]!.alias!]: { model } }
+      : { judge: { model, effort: 'high' } }
+    const result = checkAgainstEngines(
+      { ...parsed(), aliases, steps: {} },
+      {
+        file: FILE,
+        steps,
+        aliases: workflow.aliases,
+        facts: facts({
+          models: engine => (engine === 'codex' ? ['codex-x'] : ['claude-sonnet-5-6']),
+          supportsEffort: engine => engine !== 'codex',
+        }),
+      },
+    )
+    expect({
+      errors: result.errors.map(e => [e.key, e.problem]).sort(),
+      warnings: result.warnings.map(w => [w.key, w.problem]),
+    }).toEqual({
+      errors: modelProblems.map(problem => ['aliases.judge.model', problem]),
+      warnings: [['aliases.judge.effort', 'codex has no effort flag: the value is ignored']],
+    })
+  })
+
+  it.each([
+    ['b/review: { engine: codex, model: codex-x }', []],
+    ['b/review: { engine: codex }', ["model 'claude-sonnet-5-6' is not one codex declares"]],
+  ])('#955 R956-F1: validates the model used with %s', (override, modelProblems) => {
+    const { workflow, errors } = expand(
+      {
+        file: 'root.yaml',
+        text: 'version: 1\nname: root\nsteps:\n  a: { uses: child }\n  b: { uses: child }\n',
+      },
+      () => ({
+        file: 'child.yaml',
+        text: `version: 1
+name: child
+aliases:
+  judge: {}
+steps:
+  review: { kind: fix, alias: judge }
+`,
+      }),
+    )
+    if (workflow === undefined) throw new Error(JSON.stringify(errors))
+    const configuration = parsed(`version: 1
+name: claude-medium
+defaults: { engine: claude }
+aliases:
+  judge: { engine: claude, model: claude-sonnet-5-6 }
+steps:
+  ${override}
+`)
+    const result = checkAgainstEngines(configuration, {
+      file: FILE,
+      steps: addressedSteps(workflow),
+      aliases: workflow.aliases,
+      facts: facts({
+        models: engine => (engine === 'codex' ? ['codex-x'] : ['claude-sonnet-5-6']),
+      }),
+    })
+    expect(result.errors.map(e => [e.key, e.problem])).toEqual(
+      modelProblems.map(problem => ['aliases.judge.model', problem]),
+    )
+  })
+
+  it.each([
+    ['direct', ''],
+    ['expanded', '  call: { uses: child }\n'],
+    ['frozen', '  call: { uses: child }\n'],
+  ])(
+    '#955 R956-F2: rejects an undeclared alias with a literal scoped-looking key (%s)',
+    (mode, include) => {
+      const literal = 'include-63-61-6c-6c-2f-6a-75-64-67-65'
+      const source = {
+        file: 'root.yaml',
+        text: `version: 1
+name: root
+aliases:
+  ${literal}: {}
+steps:
+  review: { kind: fix, alias: ${literal} }
+${include}`,
+      }
+      const expanded = expand(source, () => ({
+        file: 'child.yaml',
+        text: 'version: 1\nname: child\nsteps:\n  review: { kind: fix }\n',
+      }))
+      if (expanded.workflow === undefined) throw new Error(JSON.stringify(expanded.errors))
+      const { workflow, errors } =
+        mode === 'frozen'
+          ? parseWorkflow(expandedWorkflowSource(expanded.workflow, source).text, source.file, true)
+          : expanded
+      if (workflow === undefined) throw new Error(JSON.stringify(errors))
+      const result = checkAgainstEngines(parsed(), { file: FILE, facts: facts(), workflow })
+      expect(result.errors.map(error => [error.key, error.problem])).toEqual([
+        ['aliases.judge', "alias 'judge' is not one the workflow declares"],
+      ])
+    },
+  )
+
+  it.each([
+    ['include', '', 'aliases:\n  judge: {}\n', []],
+    [
+      'root',
+      'aliases:\n  include-63-61-6c-6c-2f-6a-75-64-67-65: {}\n',
+      '',
+      ["alias 'judge' is not one the workflow declares"],
+    ],
+  ])(
+    '#955 AC-4 R956-F2: validates an unused alias declared by the %s after freezing',
+    (_origin, rootAliases, childAliases, expected) => {
+      const source = {
+        file: 'root.yaml',
+        text: `version: 1\nname: root\n${rootAliases}steps:\n  call: { uses: child }\n`,
+      }
+      const expanded = expand(source, () => ({
+        file: 'child.yaml',
+        text: `version: 1\nname: child\n${childAliases}steps:\n  review: { kind: fix }\n`,
+      }))
+      if (expanded.workflow === undefined) throw new Error(JSON.stringify(expanded.errors))
+      const frozen = expandedWorkflowSource(expanded.workflow, source)
+      const { workflow, errors } = parseWorkflow(frozen.text, frozen.file, true)
+      if (workflow === undefined) throw new Error(JSON.stringify(errors))
+      const result = checkAgainstEngines(parsed(), { file: FILE, facts: facts(), workflow })
+      expect(result.errors.map(error => error.problem)).toEqual(expected)
+    },
+  )
+
   it('an engine used but not installed refuses; an unknown step id and an unsupported effort warn', () => {
     const steps = [{ id: 'implement' }]
     const result = checkAgainstEngines(parsed(`${BASE}  ghost: { effort: low }\n`), {
@@ -361,7 +622,7 @@ describe('key telemetry (AC-9)', () => {
   })
 })
 
-describe('the shipped set with quick (AC-8, AC-11)', () => {
+describe('the shipped configurations with quick and full', () => {
   const files = import.meta.glob('../../../knowledge-hub/dataset/.pair/adoption/tech/*/*.yaml', {
     query: '?raw',
     import: 'default',
@@ -466,6 +727,50 @@ describe('the shipped set with quick (AC-8, AC-11)', () => {
         }),
     ).toEqual(expected.map(([model, effort]) => [engine, model, effort]))
   })
+
+  it.each([
+    ['claude-medium', 'claude', 'claude-sonnet-5-6', 'claude-opus-5-6'],
+    ['claude-full', 'claude', 'claude-sonnet-5-6', 'claude-opus-5-6'],
+    ['codex-full', 'codex', 'gpt-6.1-terra', 'gpt-6.2-sol'],
+  ])(
+    '%s resolves the shipped full include aliases (#955 AC-1, AC-5)',
+    (name, engine, build, judge) => {
+      const workflowSource = (name: string) => {
+        const [source, file] = text(`/workflows/${name}.yaml`)
+        return { text: source, file }
+      }
+      const { workflow, errors } = expand(workflowSource('full'), workflowSource)
+      expect(errors).toEqual([])
+      if (workflow === undefined) throw new Error('full did not expand')
+
+      const configuration = shipped(name)
+      const steps = addressedSteps(workflow)
+      expect(
+        checkAgainstEngines(configuration, {
+          file: name,
+          steps,
+          aliases: workflow.aliases,
+          facts: facts(),
+        }).errors,
+      ).toEqual([])
+
+      const sources = { engine: 'alias', model: 'alias', effort: 'alias' }
+      expect(
+        Object.fromEntries(
+          steps
+            .filter(step => step.alias !== undefined)
+            .map(step => [step.id, settingsFor(configuration, step, workflow.aliases)]),
+        ),
+      ).toEqual({
+        'refinement/refine': { engine, model: judge, effort: 'high', sources },
+        'refinement/tasks': { engine, model: build, effort: 'medium', sources },
+        'delivery/implement': { engine, model: build, effort: 'medium', sources },
+        'delivery/rounds/review': { engine, model: judge, effort: 'high', sources },
+        'delivery/rounds/fix': { engine, model: build, effort: 'medium', sources },
+        'delivery/final-review': { engine, model: judge, effort: 'high', sources },
+      })
+    },
+  )
 })
 
 describe('risk-tier configuration selection (#707)', () => {

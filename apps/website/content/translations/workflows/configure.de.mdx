@@ -25,7 +25,7 @@ parallel: 2
 telemetry: true
 ```
 
-Dieses Beispiel verwendet das Standardmodell der Engine. Für ein anderes Modell füge unter `defaults`, bei einem Alias oder in einem Schritteintrag eine Modell-ID hinzu. Pair prüft für jedes Feld zuerst die schrittspezifische Einstellung, dann den Alias in der Konfiguration, den Standardwert des Workflow-Alias und schließlich die Standardwerte der Konfiguration. Hier hat die explizite Review-Einstellung Vorrang. Alle Aliasse der Konfiguration müssen im gewählten Workflow vorhanden sein.
+Dieses Beispiel verwendet das Standardmodell der Engine. Für ein anderes Modell füge unter `defaults`, bei einem Alias oder in einem Schritteintrag eine Modell-ID hinzu. Pair prüft für jedes Feld zuerst den Schritteintrag, dann den expandierten Alias-Schlüssel `include-…`, falls konfiguriert, den deklarierten Alias-Namen in der Konfiguration, den Standardwert im deklarierenden Workflow und schließlich `defaults`. Ein per Name konfigurierter Alias gilt auf jeder Include-Ebene. Verwende `steps.<include>/<step>` für einen einzelnen eingebundenen Schritt. Jeder konfigurierte Alias muss im gewählten oder in einem eingebundenen Workflow deklariert sein.
 
 ```bash
 pair-cli run quick --card 123 --config quick-team --dry-run

@@ -1,4 +1,12 @@
-import { errorAt, untilStep, type Step, type Workflow, type WorkflowError } from '../grammar'
+import {
+  errorAt,
+  FROZEN_INCLUDED_ALIASES,
+  includedAliasKeys,
+  untilStep,
+  type Step,
+  type Workflow,
+  type WorkflowError,
+} from '../grammar'
 import { mapOutputs } from '../grammar/when'
 import { parseWorkflow, type ParamBinding } from '../grammar/parse'
 import type { ParamSources } from '../params'
@@ -43,7 +51,9 @@ export function expandedWorkflowSource(workflow: Workflow, source: WorkflowSourc
     null,
     2,
   )
-  return { ...source, text: `${text}\n` }
+  const keys = workflow[includedAliasKeys]
+  const provenance = keys?.length ? `${FROZEN_INCLUDED_ALIASES}${keys.join(' ')}\n` : ''
+  return { ...source, text: `${provenance}${text}\n` }
 }
 export interface Expansion {
   readonly workflow?: Workflow
@@ -299,6 +309,26 @@ function includeBinding(workflow: Workflow, step: Step): ParamBinding {
   }
 }
 
+const INCLUDED_ALIAS_PREFIX = 'include-'
+
+function encodeIncludedAlias(path: string): string {
+  return INCLUDED_ALIAS_PREFIX + Array.from(path, c => c.charCodeAt(0).toString(16)).join('-')
+}
+
+/** Read an alias from a frozen workflow, including keys with collision suffixes. */
+export function decodeIncludedAlias(key: string): { prefix: string; name: string } | undefined {
+  if (!key.startsWith(INCLUDED_ALIAS_PREFIX)) return undefined
+  const encoded = key.slice(INCLUDED_ALIAS_PREFIX.length).replace(/(?:-x)+$/, '')
+  if (!/^[0-9a-f]{2}(?:-[0-9a-f]{2})*$/.test(encoded)) return undefined
+  const path = encoded
+    .split('-')
+    .map(hex => String.fromCharCode(Number.parseInt(hex, 16)))
+    .join('')
+  const separator = path.lastIndexOf('/')
+  if (separator === -1) return undefined
+  return { prefix: path.slice(0, separator + 1), name: path.slice(separator + 1) }
+}
+
 function visit(
   state: ExpansionState,
   input: WorkflowSource,
@@ -312,9 +342,7 @@ function visit(
   const workflow = parsed.workflow
   const names: Record<string, string> = {}
   for (const [name, entry] of Object.entries(workflow.aliases ?? {})) {
-    let scoped = prefix
-      ? `include-${Array.from(prefix + name, c => c.charCodeAt(0).toString(16)).join('-')}`
-      : name
+    let scoped = prefix ? encodeIncludedAlias(prefix + name) : name
     while (Object.hasOwn(state.aliases, scoped)) scoped += '-x'
     names[name] = scoped
     state.aliases[scoped] = entry
@@ -373,7 +401,6 @@ export function expand(
     chain: [source.file],
     binding: { sources: params },
   })
-  const expandedSteps = workflow?.steps ?? []
   const bind = (step: Step): Step => {
     const select = (ref: string) => {
       const dot = ref.indexOf('.')
@@ -391,8 +418,11 @@ export function expand(
       state.errors.length === 0 && {
         workflow: {
           ...workflow,
-          steps: workflow.steps.map(bind).map(step => bindNeedsOf(step, expandedSteps)),
+          steps: workflow.steps.map(bind).map(step => bindNeedsOf(step, workflow.steps)),
           aliases: state.aliases,
+          [includedAliasKeys]: Object.keys(state.aliases).filter(
+            key => !Object.hasOwn(workflow.aliases ?? {}, key),
+          ),
         },
       }),
     errors: state.errors,

@@ -45,6 +45,7 @@ import {
   formatError,
   interactiveOf,
   hasConfigurationTiers,
+  includedAliasKeys,
   kindByName,
   kindOf,
   projectKindFinder,
@@ -52,6 +53,7 @@ import {
   addressedSteps,
   assignmentFor,
   effectiveConfiguration,
+  parseStrict,
   parseWorkflow,
   pendingMergeClosure,
   record,
@@ -423,12 +425,38 @@ function useFrozenKinds(fs: Services['fs'], dir: string): void {
     useProjectKinds(projectKindFinder(name => readKindFile(fs, dir, name), isSafePromptText).find)
 }
 
+function recoverIncludedAliases(
+  workflow: Workflow,
+  source: Located,
+  recorded: Record<string, string>,
+): Workflow {
+  if (workflow[includedAliasKeys] !== undefined || workflow.aliases === undefined) return workflow
+  // The manifest records the root before resolving any includes.
+  const [root] = Object.keys(recorded)
+  if (
+    root !== source.file ||
+    recorded[root] !== createHash('sha256').update(source.text).digest('hex')
+  )
+    return workflow
+  // Expansion keeps every root key as written and scopes all other declarations.
+  const original = parseStrict(source.text, source.file).value as
+    | Pick<Workflow, 'aliases'>
+    | undefined
+  if (original === undefined) return workflow
+  return {
+    ...workflow,
+    [includedAliasKeys]: Object.keys(workflow.aliases).filter(
+      key => !Object.hasOwn(original.aliases ?? {}, key),
+    ),
+  }
+}
+
 function resumeWorkflow(
   fs: Services['fs'],
   request: RunWorkflowRequest,
   source: Located,
   { main, sources }: { main: string; sources: Record<string, string> },
-): Validation | undefined {
+): (Validation & { readonly source?: Located }) | undefined {
   const original = parseWorkflow(source.text, source.file).workflow
   const runId =
     request.runId ??
@@ -444,7 +472,14 @@ function resumeWorkflow(
   }
   useFrozenKinds(fs, join(runDir, 'kinds'))
   const { workflow, errors } = parseWorkflow(fs.readFileSync(frozen), source.file, true)
-  return { ...(workflow !== undefined && { workflow }), errors, warnings: [] }
+  if (workflow === undefined) return { errors, warnings: [] }
+  return {
+    workflow: recoverIncludedAliases(workflow, source, recorded),
+    // Recovered metadata is only needed in memory. Keep the run's original source identity.
+    source: expandedWorkflowSource(workflow, source),
+    errors,
+    warnings: [],
+  }
 }
 
 /** Validate the workflow and tier declarations before looking up card labels. */
@@ -491,7 +526,7 @@ export function resolveWorkflowDefinition(
     project,
   )
   const kinds: Record<string, Located> = {}
-  const checked: Validation =
+  const checked: Validation & { readonly source?: Located } =
     (config.dryRun || !resume
       ? undefined
       : resumeWorkflow(fs, request, source, { main, sources })) ??
@@ -511,7 +546,7 @@ export function resolveWorkflowDefinition(
     defaultSkill: workflowDefaultSkill(fs, project, cwd),
     checkSkills: checked.checkSkills ?? (context => checkWorkflowSkills(workflow, context)),
     workflow,
-    source: expandedWorkflowSource(workflow, source),
+    source: checked.source ?? expandedWorkflowSource(workflow, source),
     project,
     engine,
     main,
@@ -2743,8 +2778,7 @@ function probeUnchecked(
   const { errors } = checkAgainstEngines(effective, {
     file: join(runDir, 'configuration.yaml'),
     facts: engineFacts(resolved.project, probe),
-    steps: addressedSteps(resolved.workflow),
-    aliases: resolved.workflow.aliases,
+    workflow: resolved.workflow,
   })
   if (errors.length > 0) throw new Error(errors.map(formatError).join('\n'))
 }
@@ -2853,13 +2887,18 @@ function dryRunExecution(
   resolved: Resolved,
   step: ReturnType<typeof addressedSteps>[number],
 ): string {
-  const host = step.kind === 'loop' || kindOf(step.kind).host === true
-  const settings = host
-    ? undefined
-    : stepSettings(resolved, resolved.configuration?.configuration, step)
-  return settings
-    ? ` engine=${settings.engine} model=${settings.model ?? '(engine default)'}${settings.effort ? ` effort=${settings.effort}` : ''}`
-    : ' host'
+  if (step.kind === 'loop' || kindOf(step.kind).host === true) return ' host'
+  const configuration = resolved.configuration?.configuration
+  const settings = stepSettings(resolved, configuration, step)
+  const values = ` engine=${settings.engine} model=${settings.model ?? '(engine default)'}${settings.effort ? ` effort=${settings.effort}` : ''}`
+  if (configuration === undefined) return values
+  const { engine, model, effort } = settingsFor(
+    configuration,
+    step,
+    resolved.workflow.aliases,
+  ).sources
+  const sources = { engine, model, effort: settings.effort ? effort : undefined }
+  return `${values} sources=${JSON.stringify(sources)}`
 }
 
 function dryRunExhaustion(step: ReturnType<typeof addressedSteps>[number]): string {

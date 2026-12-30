@@ -9,7 +9,7 @@ import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
 import { handleRunCommand } from './handler'
 import { parseRunCommand } from './parser'
 import { isSafePromptText } from './prompt-safety'
-import { assignmentFor, parseConfiguration, validate } from '@pair/workflows'
+import { assignmentFor, hashOf, parseConfiguration, validate } from '@pair/workflows'
 import type { SpawnIterationInput } from './spawn'
 import type { WorkflowHostDependencies } from './workflow-host'
 import type { acquireRunLock } from './run-lock'
@@ -72,6 +72,15 @@ const write = (path: string, content: string) => {
   fs.writeFileSync(join(project, path), content)
 }
 const runDir = (id = 'quick-627') => join(project, '.pair/working/runs', id)
+const cardWithLabels = (labels: string[]) => ({
+  id: '627',
+  title: 'A card',
+  body: '',
+  labels,
+  boardState: null,
+  closed: false,
+  prerequisites: [],
+})
 
 async function sessionRunLock(): Promise<typeof acquireRunLock> {
   const entry = '@pair/workflows/cli'
@@ -398,6 +407,95 @@ describe('settings per step, printed with their source (AC-1)', () => {
     expect(lines).toContain('  Configuration: none applies — engine claude, its default model')
     expect(argsOf(0)).toBe('')
   })
+})
+
+describe('full previews included aliases (#955 AC-6)', () => {
+  const judgeSteps = ['refinement/refine', 'delivery/final-review']
+  const settings = 'engine=claude model=claude-opus-5-6 effort=high'
+
+  beforeEach(() => {
+    write(
+      '.pair/adoption/tech/way-of-working.md',
+      `### Custom Gate Registry
+
+| Order | Key | Gate | Command | Target |
+| --- | --- | --- | --- | --- |
+| 1 | pr-gate | PR Gate | \`true\` | pr |
+`,
+    )
+    for (const skill of [
+      'pair-process-refine-story',
+      'pair-process-plan-tasks',
+      'pair-capability-align-pr',
+    ])
+      write(`.claude/skills/${skill}/SKILL.md`, `# ${skill}\n`)
+  })
+
+  async function preview(flags: string[], labels: string[] = []) {
+    const handle = vi
+      .spyOn(commandRegistry.run, 'handle')
+      .mockImplementation((config, files) =>
+        handleRunCommand(
+          config,
+          files,
+          deps(OK, { readSelection: async () => ({ cards: [cardWithLabels(labels)] }) }),
+        ),
+      )
+    const originalExitCode = process.exitCode
+    try {
+      await runCli([
+        process.execPath,
+        'pair-cli',
+        'run',
+        'full',
+        '--card',
+        '627',
+        '--dry-run',
+        '--cwd',
+        project,
+        ...flags,
+      ])
+      expect(await handle.mock.results[0]?.value, lines.join('\n')).toBe(0)
+    } finally {
+      process.exitCode = originalExitCode
+    }
+    expect(launched).toEqual([])
+    return judgeSteps.map(id => lines.find(line => line.trimStart().startsWith(`${id}:`)))
+  }
+
+  it('prints the selected judge settings and their alias sources with --config', async () => {
+    const rows = await preview(['--config', 'claude-medium'])
+    for (const row of rows) expect(row).toContain(settings)
+    for (const row of rows)
+      expect(row).toContain('sources={"engine":"alias","model":"alias","effort":"alias"}')
+  })
+
+  it.each([
+    { source: 'project mapping', mapping: { configuration: 'claude-medium' }, flags: [] },
+    {
+      source: 'matching tier',
+      mapping: { tiers: { 'risk:red': 'claude-medium' } },
+      flags: [],
+      labels: ['risk:red'],
+    },
+    {
+      source: '--config-override',
+      flags: [
+        '--config-override',
+        JSON.stringify({
+          defaults: { engine: 'claude' },
+          aliases: { judge: { engine: 'claude', model: 'claude-opus-5-6', effort: 'high' } },
+        }),
+      ],
+    },
+  ])(
+    'applies the $source configuration to both included judge steps',
+    async ({ mapping, flags, labels }) => {
+      if (mapping) write('pair.config.json', JSON.stringify({ workflows: { full: mapping } }))
+
+      for (const row of await preview(flags, labels)) expect(row).toContain(settings)
+    },
+  )
 })
 
 describe('workflow hosts (#696 AC-4/AC-5)', () => {
@@ -762,15 +860,6 @@ describe('#707 AC-5 workflow tier validation', () => {
 describe('#707 T-3 workflow tier selection (AC-1, AC-2)', () => {
   const tierSource = 'pair.config.json workflows.quick.tiers.risk:red'
   const fallbackSource = '(pair.config.json workflows.quick)'
-  const cardWithLabels = (labels: string[]) => ({
-    id: '627',
-    title: 'A card',
-    body: '',
-    labels,
-    boardState: null,
-    closed: false,
-    prerequisites: [],
-  })
   const readCardFacts = (labels: string[]) =>
     vi
       .fn<NonNullable<WorkflowHostDependencies['readSelection']>>()
@@ -1235,6 +1324,64 @@ describe('#723 T-6 assignment configuration (AC-7, AC-9)', () => {
 
 describe('frozen copy and resume (AC-7)', () => {
   const FAIL = () => fenced({ status: 'failed', summary: 'red', reason: 'quality-gate' })
+
+  it.each([
+    { scenario: 'included declaration', literal: false, change: 'none', expected: 0 },
+    {
+      scenario: 'included declaration with child removed',
+      literal: false,
+      change: 'remove-child',
+      expected: 0,
+    },
+    { scenario: 'literal root declaration', literal: true, change: 'none', expected: 1 },
+    {
+      scenario: 'literal root declaration with sources edited',
+      literal: true,
+      change: 'edit-sources',
+      expected: 1,
+    },
+  ])('#955 AC-4 R956-F3: reconfigures a legacy plan with $scenario', async entry => {
+    const root = '.pair/adoption/tech/workflows/root.yaml'
+    const child = '.pair/adoption/tech/workflows/child.yaml'
+    const writeSources = (literal: boolean) => {
+      const scoped = 'include-63-61-6c-6c-2f-6a-75-64-67-65'
+      write(
+        root,
+        `version: 1\nname: root\n${literal ? `aliases: { ${scoped}: {} }\n` : ''}steps:\n  call: { uses: child }\n`,
+      )
+      write(
+        child,
+        `version: 1\nname: child\n${literal ? '' : 'aliases: { judge: {} }\n'}steps:\n  work: { kind: generic, skill: my-skill }\n`,
+      )
+    }
+    writeSources(entry.literal)
+    expect(await run(['root'], { 'my-skill': FAIL }), lines.join('\n')).toBe(1)
+    const dir = runDir('root-627')
+    const plan = join(dir, 'workflow.yaml')
+    const legacy = fs.readFileSync(plan).replace(/^# pair:included-aliases .*\n/, '')
+    fs.writeFileSync(plan, legacy)
+    const stateFile = join(dir, 'state.json')
+    const state = JSON.parse(fs.readFileSync(stateFile))
+    state.workflow.hash = hashOf(legacy)
+    fs.writeFileSync(stateFile, JSON.stringify(state))
+
+    if (entry.change === 'remove-child') fs.rmSync(join(project, child))
+    if (entry.change === 'edit-sources') writeSources(false)
+    writeConfig()
+    lines.length = 0
+    launched.length = 0
+    const skills = { 'my-skill': () => fenced({ status: 'ok', summary: 'done' }) }
+    const code = await run(['root'], skills, { config: 'mine', reconfigure: true })
+    expect(code, lines.join('\n')).toBe(entry.expected)
+    expect(fs.readFileSync(plan)).toBe(legacy)
+    if (entry.expected === 0) {
+      expect(launched.map(one => one.model)).toEqual(['claude-sonnet-5-6'])
+      expect(lines.join('\n')).not.toContain('changed after this run started')
+    } else {
+      expect(lines.join('\n')).toContain("alias 'judge' is not one the workflow declares")
+      expect(launched).toEqual([])
+    }
+  })
 
   it('a resume uses the frozen copy and reports a changed source; --reconfigure replaces it without re-running ok steps', async () => {
     writeConfig()

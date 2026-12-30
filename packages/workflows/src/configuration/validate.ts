@@ -1,8 +1,17 @@
-import { errorAt, type Lines, type Step, type Workflow, type WorkflowError } from '../grammar'
+import { decodeIncludedAlias } from '../expand'
+import {
+  addressedSteps,
+  errorAt,
+  includedAliasKeys,
+  type Lines,
+  type Step,
+  type Workflow,
+  type WorkflowError,
+} from '../grammar'
 import { interactiveOf, kindOf } from '../kinds'
 import type { Configuration, Entry } from './schema'
 import { isConfigurationPath } from './select'
-import { settingsFor } from './settings'
+import { settingsFor, settingsLayers } from './settings'
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -65,7 +74,9 @@ export interface CheckContext {
   readonly file: string
   readonly lines?: Lines
   readonly facts: EngineFacts
-  /** The steps of the running workflow; absent: only what the file says is checked. */
+  /** The running workflow, with include provenance when available. */
+  readonly workflow?: Workflow
+  /** The steps to check when no workflow is supplied. */
   readonly steps?: readonly (Pick<Step, 'id' | 'alias' | 'interactive'> & {
     readonly kind?: Step['kind']
   })[]
@@ -142,8 +153,80 @@ function checkEntry(path: Path, entry: Entry, engine: string, { facts, at }: Ctx
   return found
 }
 
-/** Every entry of the file with the engine it resolves to. */
-function entriesOf(c: Configuration, { steps, aliases }: CheckContext): [Path, Entry, string][] {
+function includedAliasesOf({ aliases, steps, workflow }: CheckContext) {
+  const keys = workflow?.[includedAliasKeys]
+  return (keys ?? Object.keys(aliases ?? {})).flatMap(alias => {
+    const included = decodeIncludedAlias(alias)
+    if (included === undefined) return []
+    const { prefix } = included
+    if (keys === undefined) {
+      // Older frozen plans prove an included declaration through a step that uses the alias.
+      const hasUse = steps?.some(step => step.alias === alias && step.id.startsWith(prefix))
+      const isLoop = steps?.some(step => step.kind === 'loop' && `${step.id}/` === prefix)
+      const hasRootUse = steps?.some(step => step.alias === alias && !step.id.startsWith(prefix))
+      if (!hasUse || isLoop || hasRootUse) return []
+    }
+    return [{ alias, ...included }]
+  })
+}
+
+type IncludedAliases = ReturnType<typeof includedAliasesOf>
+
+function consumedAliasEntries(
+  c: Configuration,
+  [alias, entry]: [string, Entry],
+  users: readonly Pick<Step, 'id' | 'alias'>[],
+  aliases: Workflow['aliases'],
+): [string, Entry][] {
+  const consumed = new Map<string, Entry>()
+  for (const step of users) {
+    const engine = settingsFor(c, step, aliases).engine
+    const layers = settingsLayers(c, step, aliases)
+    for (const field of ['engine', 'model', 'effort'] as const) {
+      const value = entry[field]
+      const source = layers.find(([, layer]) => layer?.[field] !== undefined)
+      if (value !== undefined && source?.[2] === alias) {
+        consumed.set(engine, { ...consumed.get(engine), [field]: value })
+      }
+    }
+  }
+  return [...consumed]
+}
+
+function aliasChecks(
+  c: Configuration,
+  aliasEntry: [string, Entry],
+  { steps, aliases }: CheckContext,
+  includedAliases: IncludedAliases,
+): [string, Entry][] {
+  const [alias, entry] = aliasEntry
+  const scopes = includedAliases.filter(scope => scope.name === alias || scope.alias === alias)
+  const direct = { id: '', alias }
+  if (scopes.length === 0) return [[settingsFor(c, direct, aliases).engine, entry]]
+
+  const users = (steps ?? []).filter(
+    step =>
+      step.alias === alias ||
+      scopes.some(scope => step.alias === scope.alias && step.id.startsWith(scope.prefix)),
+  )
+  if (users.length === 0) {
+    const declarations = scopes.map(scope => ({ id: scope.prefix, alias: scope.alias }))
+    if (Object.hasOwn(aliases ?? {}, alias) && scopes.every(scope => scope.alias !== alias))
+      declarations.push(direct)
+    const engines = new Set(declarations.map(step => settingsFor(c, step, aliases).engine))
+    return [...engines].map(engine => [engine, entry])
+  }
+
+  return consumedAliasEntries(c, aliasEntry, users, aliases)
+}
+
+/** Every entry of the file with the engines it resolves to. */
+function entriesOf(
+  c: Configuration,
+  context: CheckContext,
+  includedAliases: IncludedAliases,
+): [Path, Entry, string][] {
+  const { steps, aliases } = context
   const { defaults } = c
   return [
     [['defaults'], defaults, defaults.engine],
@@ -156,11 +239,11 @@ function entriesOf(c: Configuration, { steps, aliases }: CheckContext): [Path, E
             string,
           ],
         ]),
-    ...Object.entries(c.aliases ?? {}).map(([alias, e]): [Path, Entry, string] => [
-      ['aliases', alias],
-      e,
-      settingsFor(c, { id: '', alias }, aliases).engine,
-    ]),
+    ...Object.entries(c.aliases ?? {}).flatMap(entry =>
+      aliasChecks(c, entry, context, includedAliases).map(
+        ([engine, consumed]): [Path, Entry, string] => [['aliases', entry[0]], consumed, engine],
+      ),
+    ),
     ...Object.entries(c.steps ?? {}).map(([id, e]): [Path, Entry, string] => [
       ['steps', id],
       e,
@@ -205,10 +288,12 @@ function hostSkillErrors(
 /** What the workflow adds: an unknown step id warns; an undeclared alias and an engine used and not installed refuse. */
 function checkWorkflow(
   c: Configuration,
-  steps: NonNullable<CheckContext['steps']>,
-  aliases: CheckContext['aliases'],
+  { steps, aliases }: CheckContext,
+  includedAliases: IncludedAliases,
   { facts, at }: Ctx,
 ): Found {
+  if (steps === undefined) return { errors: [], warnings: [] }
+
   const ids = new Set(steps.map(s => s.id))
   const loopOptions = loopOptionErrors(c, steps, at)
   const warnings = Object.keys(c.steps ?? {})
@@ -220,8 +305,9 @@ function checkWorkflow(
         'remove it, or ignore if another workflow uses it',
       ),
     )
+  const includedNames = new Set(includedAliases.map(scope => scope.name))
   const undeclared = Object.keys(c.aliases ?? {})
-    .filter(alias => !Object.hasOwn(aliases ?? {}, alias))
+    .filter(alias => !Object.hasOwn(aliases ?? {}, alias) && !includedNames.has(alias))
     .map(alias =>
       at(
         ['aliases', alias],
@@ -251,15 +337,20 @@ function checkWorkflow(
 
 /** The checks of design §5 that need the engines. A file that parsed has the right shape already. */
 export function checkAgainstEngines(c: Configuration, context: CheckContext): ConfigurationCheck {
-  const { steps, engineFlag } = context
+  const { engineFlag, workflow } = context
+  const plan =
+    workflow === undefined
+      ? context
+      : { ...context, aliases: workflow.aliases, steps: addressedSteps(workflow) }
   const at: Issue = (path, problem, fix) =>
     errorAt({ file: context.file, lines: context.lines ?? {} }, path, { problem, fix })
   const ctx = { facts: context.facts, at }
+  const includedAliases = includedAliasesOf(plan)
   const found = [
-    ...entriesOf(c, context).map(([path, entry, engine]) => checkEntry(path, entry, engine, ctx)),
-    steps === undefined
-      ? { errors: [], warnings: [] }
-      : checkWorkflow(c, steps, context.aliases, ctx),
+    ...entriesOf(c, plan, includedAliases).map(([path, entry, engine]) =>
+      checkEntry(path, entry, engine, ctx),
+    ),
+    checkWorkflow(c, plan, includedAliases, ctx),
   ]
   const flagged =
     engineFlag !== undefined && c.defaults.engine !== engineFlag

@@ -30,7 +30,7 @@ Um eine bestehende Karte im Status Draft direkt zu besprechen, führe `/pair-pro
 
 Wenn du mit einem Thema beginnst, führe `/pair-workflow-run discovery --card <root>` in einer [unterstützten interaktiven Sitzung](/docs/guides/run-workflow-in-session) aus. Der Schritt `brainstorm` läuft im Gespräch und gibt die IDs der Storys im Status Draft an `refinement` weiter. Ein Shell-Lauf pausiert beim interaktiven Schritt `brainstorm`.
 
-Wenn die Standardkonfiguration des Projekts Aliasse enthält, die `discovery` nicht deklariert, übergib mit `--config <name-or-file>` eine Konfiguration für `discovery`. Eine Konfiguration mit nur `version`, `name` und `defaults.engine` genügt. Siehe [Workflow-Konfigurationen](/docs/reference/configuration#named-yaml-workflow-configurations).
+Aliasse aus `refinement` lassen sich auch konfigurieren, wenn `discovery` den Workflow einbindet. Verwende für eine Ausnahme die vollständige Schritt-ID aus `--dry-run`, etwa `steps.refinement/refine`. Siehe [Workflow konfigurieren](/docs/workflows/configure).
 
 ### Autonomous [#autonomous]
 
