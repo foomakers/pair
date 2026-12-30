@@ -900,7 +900,8 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const closed = await closedMemberOutcomes(cards, parked, stateFor, options)
   const resumed = new Map<string, Resumed>()
   const outcomeOf = plannedOutcome(input, resolved, { tiered, configured, flags, scope })
-  const backoff = retryBackoff(resolved.project, input.services)
+  // The pool bounds its own wait and parks pending cards when it wakes at the limit.
+  const backoff = retryBackoff(resolved.project, { ...input.services, limits: undefined })
   const candidates = selectCards(cards, effectiveSelection(select, configured).order, card => {
     const live = resumedRun(request, card, stateFor(card, configured).run, backoff)
     if (live) resumed.set(card.id, live)
