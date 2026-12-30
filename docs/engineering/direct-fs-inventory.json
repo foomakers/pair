@@ -1656,7 +1656,7 @@
     },
     {
       "path": "packages/knowledge-hub/dataset/.skills/capability/workflow/scripts/pr-state.mjs",
-      "hash": "6e8281b82a08402d7475bcc39083bf8142267eb95f0769a23487ab2c9ca13d97",
+      "hash": "90323a607db465c94ddac7f4f73f5b3c5c6298cf8ce71e4400010e93b1b72cec",
       "dependencies": [
         {
           "form": "import",
@@ -1932,7 +1932,7 @@
     },
     {
       "path": "packages/knowledge-hub/src/conformance/git-alignment.test.ts",
-      "hash": "9a2b890e2a54c382f9986f02b6642ee92677dcd65a07f3dc3792f07d67e6618e",
+      "hash": "436a42aa4405d76a54c9a5b2dc727d65107a7dd247d0deafb4ebe2f76a89c0b0",
       "dependencies": [
         {
           "form": "import",
@@ -1951,7 +1951,7 @@
     },
     {
       "path": "packages/knowledge-hub/src/conformance/github-base-update.test.ts",
-      "hash": "2fe2f4a0cea5518ab9c8d8ea722ae9b02eb8ad8d63ec9a03ffaf5e41155c7a13",
+      "hash": "1fbb5623c1b3d64146bd58e0bb51da9a84a44b0c3b3264193f7bf0e64d8733bf",
       "dependencies": [
         {
           "form": "import",
