@@ -34,6 +34,7 @@ type ProcessOptions = {
   onStdout?: (chunk: string) => void
   input?: string
   signal?: AbortSignal
+  env?: NodeJS.ProcessEnv
 }
 export type HostProcess = (
   bin: string,
@@ -54,13 +55,13 @@ export async function runHostProcess(
   cwd: string,
   options: ProcessOptions & ProcessHooks = {},
 ): Promise<HostProcessResult> {
-  const { timeout = 30_000, onStdout, track, onStderr, input, signal } = options
+  const { timeout = 30_000, onStdout, track, onStderr, input, signal, env } = options
   signal?.throwIfAborted()
   return await new Promise(resolve => {
     const child = spawn(bin, args, {
       cwd,
       detached: process.platform !== 'win32',
-      env: { ...process.env, PAIR_HOST_GROUP_MANAGED: '1' },
+      env: { ...process.env, ...env, PAIR_HOST_GROUP_MANAGED: '1' },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
     child.stdin.on('error', () => undefined).end(input)

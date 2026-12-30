@@ -768,11 +768,28 @@ async function closedMemberOutcomes(
   )
 }
 
-function readBatchCards(
-  { request, services: { fs, deps } }: BatchRequest,
+/** Reads the batch cards; later reads of one card use the limits of its own tier, when it has one. */
+async function readBatchCards(
+  input: BatchRequest,
   resolved: BatchDefinition,
+  base: ReturnType<typeof workflowConfiguration>['plan'],
 ) {
-  return (deps.workflow?.readSelection ?? readWorkflowCards)({ fs, ...resolved }, request)
+  const { request, services } = input
+  const { fs, deps } = services
+  const runId = batchRunId(request, resolved.workflow.name)
+  const tiered = usesTierLabels(resolved, request)
+  let cards: readonly WorkflowCard[] = []
+  const effectiveOf = (id: string) => {
+    const card = tiered ? cards.find(one => one.id === id) : undefined
+    const plan = card && batchConfiguration(input, resolved, runId, card).plan
+    return (plan ?? base)?.configuration
+  }
+  const selection = await (deps.workflow?.readSelection ?? readWorkflowCards)(
+    { fs, ...resolved, effectiveOf },
+    request,
+  )
+  cards = selection.cards
+  return selection
 }
 
 function closedSelection(
@@ -843,14 +860,15 @@ function plannedOutcome(
 
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
   const { request } = input
-  const { cards, assignee, readDependencies, readClosed, readMerged } = await readBatchCards(
-    input,
-    resolved,
-  )
   const { name: workflow, select } = resolved.workflow
   const runId = batchRunId(request, workflow)
   const tiered = usesTierLabels(resolved, request)
   const base = tiered ? batchConfiguration(input, resolved, runId).plan : resolved.configuration
+  const { cards, assignee, readDependencies, readClosed, readMerged } = await readBatchCards(
+    input,
+    resolved,
+    base,
+  )
   const configured = base?.configuration.select
   const flags = flagsOf(request, assignee)
   const scope = selectionScope(input, resolved, configured, flags)
