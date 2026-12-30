@@ -3,17 +3,6 @@ import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { CardState } from '../grammar'
 import { prepareCardWorktree } from './index'
 
-type Card = {
-  readonly id: string
-  readonly title: string | null
-  readonly body: string
-  readonly labels: readonly string[]
-  readonly closed: boolean
-  readonly boardState: string | null
-  readonly boardError?: string
-  readonly assignees?: readonly string[]
-}
-
 function git(cwd: string, ...args: string[]): string | undefined {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
   return result.status === 0 ? result.stdout.trim() : undefined
@@ -74,22 +63,11 @@ export function canCommentOnCard(scripts: () => string, cwd: string): boolean {
   }
 }
 
-export function sessionCard(scripts: string, main: string, story: string, owners = false): Card {
-  if (!owners) return script(scripts, main, 'workflow-facts.mjs', ['workflow-card', story])
-  const { cards } = script<{ cards: readonly (Card & { error?: string })[] }>(
-    scripts,
-    main,
-    'workflow-facts.mjs',
-    ['workflow-cards', '', JSON.stringify({ cards: story })],
-  )
-  const [view] = cards
-  if (view?.assignees === undefined)
-    throw new Error(view?.error ?? `assignees unavailable for card ${story}`)
-  return view
-}
-
-export function sessionCardStatus(authority: string, main: string, view: Card) {
-  const { title, body, boardState } = view
+export function sessionCardStatus(
+  authority: string,
+  main: string,
+  { title, body, boardState }: { title: string | null; body: string; boardState: string | null },
+) {
   return script<{ macrostate: CardState | null }>(dirname(authority), main, basename(authority), [
     'resolve',
     main,
@@ -104,16 +82,6 @@ export function sessionBoardMacrostate(authority: string, main: string, boardSta
     boardState,
   ]).macrostate
 }
-
-export const sessionPrHead = (scripts: string, main: string, pr: number): string =>
-  script<{ head: string }>(scripts, main, 'workflow-facts.mjs', ['workflow-pr-head', String(pr)])
-    .head
-
-export const sessionPrLabels = (scripts: string, main: string, pr: number): readonly string[] =>
-  script<{ labels: readonly string[] }>(scripts, main, 'workflow-facts.mjs', [
-    'pr-labels',
-    String(pr),
-  ]).labels
 
 function branchFor(scripts: string, main: string, story: string, title: () => string): string {
   const pattern = `feature/US-${story}-*`
