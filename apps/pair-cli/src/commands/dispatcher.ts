@@ -89,7 +89,11 @@ function dispatchAuxiliaryCommand(
     case 'workflow':
       return dispatchWithExitCode(() => commandRegistry.workflow.handle(config, fs))
     case 'fleet':
-      return dispatchWithExitCode(() => commandRegistry.fleet.handle(config, fs))
+      return dispatchWithExitCode(() =>
+        commandRegistry.fleet.handle(config, fs, {
+          ...(opts.cliVersion && { version: opts.cliVersion }),
+        }),
+      )
     case 'tokens':
       return dispatchWithExitCode(() => commandRegistry.tokens.handle(config, fs))
     case 'kb-validate':
