@@ -21,13 +21,15 @@ const CARD_GROUP_SIZE = 10
 
 type CardList<T> = { cards: T[]; assignee?: string }
 type CardIds = { ids: string[]; assignee?: string }
-type CardScope = Partial<Record<'cards' | 'root' | 'filter' | 'assignee', string | undefined>>
+type CardScope = Partial<Record<'cards' | 'root' | 'filter' | 'assignee', string | undefined>> & {
+  factoryFacts?: readonly string[] | undefined
+}
 
 export async function readCardGroups<T>(
   operate: Operation,
   action: 'workflow-cards' | 'workflow-dependencies',
   ids: readonly string[],
-  details?: { listedIds: true },
+  details?: { listedIds: true; factoryFacts?: readonly string[] | undefined },
 ): Promise<T[]> {
   const rows: T[] = []
   for (let index = 0; index < ids.length; index += CARD_GROUP_SIZE) {
@@ -64,7 +66,10 @@ export async function readSelectionCards<T>(
   // Older installed scripts return the combined card facts.
   if (!('ids' in listed)) return listed
   const { ids, ...selection } = listed
-  const cards = await readCardGroups<T>(operate, 'workflow-cards', ids, { listedIds: true })
+  const cards = await readCardGroups<T>(operate, 'workflow-cards', ids, {
+    listedIds: true,
+    ...(scope.factoryFacts !== undefined && { factoryFacts: scope.factoryFacts }),
+  })
   return { ...selection, cards }
 }
 

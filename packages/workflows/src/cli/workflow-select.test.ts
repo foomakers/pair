@@ -3,7 +3,20 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { start } from '../engine'
 import { sessionRun } from './session'
-import { selectCards } from './workflow-select'
+import { readSelectionCards, selectCards } from './workflow-select'
+
+it('#940 / #920 preserves requested factory facts when reading card groups', async () => {
+  const operate = vi.fn(async (_action: string, _card: string, data?: unknown) => {
+    const request = data as { idsOnly?: boolean }
+    return request.idsOnly ? { ids: ['1'] } : { cards: [{ id: '1' }] }
+  })
+  await readSelectionCards(operate, { factoryFacts: ['status'] })
+  expect(operate).toHaveBeenLastCalledWith('workflow-cards', '', {
+    cards: '1',
+    listedIds: true,
+    factoryFacts: ['status'],
+  })
+})
 
 type Request = { action: string; data?: { root?: string; idsOnly?: boolean; cards?: string } }
 
