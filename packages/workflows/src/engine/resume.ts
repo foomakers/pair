@@ -104,7 +104,7 @@ export async function resume(
   if (settled === undefined) {
     const reopened = { ...state, steps: reopenedSteps(run, state, workflow) }
     await options.checkResume?.(reopened, workflow)
-    await writeResumedState(run, reopened)
+    await writeResumedState(run, reopened, options.gateTimeoutFallback)
     return { status: 'resumed', ...diagnostics }
   }
   if (state !== saved) await writeState(run, state)
@@ -118,8 +118,17 @@ async function upgradeRun(run: RunDirectory, existing: RunStateFile) {
   return { saved, telemetryWarning: warning === undefined ? {} : { telemetryWarning: warning } }
 }
 
-function writeResumedState(run: RunDirectory, state: RunStateFile) {
-  return writeState(run, run.telemetryRoot === undefined ? state : withRunInstance(state, run))
+function writeResumedState(
+  run: RunDirectory,
+  state: RunStateFile,
+  fallback: StartOptions['gateTimeoutFallback'],
+) {
+  const gateTimeoutFallback = state.gateTimeoutFallback ?? fallback
+  const resumed = {
+    ...state,
+    ...(gateTimeoutFallback !== undefined && { gateTimeoutFallback }),
+  }
+  return writeState(run, run.telemetryRoot === undefined ? resumed : withRunInstance(resumed, run))
 }
 
 export function replayFrom(
