@@ -104,6 +104,14 @@ export interface RunWorkflowBatch extends Omit<RunWorkflowRequest, 'card'> {
   readonly factory?: {
     readonly file: string
     readonly line: string
+    readonly scheduled?: {
+      readonly at: number
+      readonly report: (
+        outcome:
+          | { readonly kind: 'started' }
+          | { readonly kind: 'skipped'; readonly reason: 'not due' | 'already running' | 'locked' },
+      ) => void
+    }
     readonly selection: FactorySelection
     readonly parallelSource?: 'flag' | 'line'
     readonly overrides: Readonly<

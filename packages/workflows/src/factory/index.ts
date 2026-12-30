@@ -18,7 +18,10 @@ export * from './schedule'
 
 export {
   factoryLineKey,
+  readFactoryRecord,
   readFactoryStarts,
+  recordFactorySkip,
+  type FactorySkip,
   recordFactoryStart,
   type FactoryStart,
   type FactoryStartResult,

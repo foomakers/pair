@@ -19,6 +19,8 @@ import {
   matches,
   orderCards,
   recordFactoryStart,
+  readFactoryStarts,
+  recordFactorySkip,
   selectFactoryCards,
   stoppedApproval,
   stoppedLoop,
@@ -1535,7 +1537,7 @@ async function planAndLaunchBatch(input: BatchRequest, resolved: BatchDefinition
 async function runFactoryBatch(
   input: BatchRequest,
   resolved: BatchDefinition,
-  { file, line }: NonNullable<RunWorkflowBatch['factory']>,
+  { file, line, scheduled }: NonNullable<RunWorkflowBatch['factory']>,
 ): Promise<number> {
   const { cwd, main, project } = resolved
   const { fs } = input.services
@@ -1543,6 +1545,14 @@ async function runFactoryBatch(
   const at = { workingArea, file, line }
   const acquired = acquireCardLock({ workingArea, card: factoryLineKey(at) })
   if (acquired.kind === 'held') {
+    if (scheduled !== undefined) {
+      const reason = acquired.alive === true ? 'already running' : 'locked'
+      await withFactoryRecordLock(at, () =>
+        recordFactorySkip(fs, at, { at: new Date().toISOString(), reason }),
+      )
+      scheduled.report({ kind: 'skipped', reason })
+      return 0
+    }
     console.error(
       `  Line '${line}' is already running (PID ${acquired.pid ?? 'unknown'}, acquired ${acquired.since ?? 'unknown'}). Lock: ${acquired.path}`,
     )
@@ -1553,6 +1563,60 @@ async function runFactoryBatch(
   } finally {
     acquired.lock.release()
   }
+}
+
+async function withFactoryRecordLock<T>(
+  at: Parameters<typeof recordFactoryStart>[1],
+  action: () => Promise<T>,
+): Promise<T> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const acquired = acquireCardLock({
+      workingArea: at.workingArea,
+      card: `${factoryLineKey(at)}-record`,
+    })
+    if (acquired.kind === 'acquired') {
+      try {
+        return await action()
+      } finally {
+        acquired.lock.release()
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  throw new Error(`Timed out acquiring factory record lock for '${at.line}'`)
+}
+
+async function claimFactoryStart(
+  input: BatchRequest,
+  at: Parameters<typeof recordFactoryStart>[1],
+  setStarted: (started: ReturnType<typeof recordFactoryStart>) => void,
+): Promise<boolean> {
+  const scheduled = input.request.factory?.scheduled
+  return withFactoryRecordLock(at, async () => {
+    if (scheduled !== undefined) {
+      const latest = Math.max(
+        -Infinity,
+        ...readFactoryStarts(input.services.fs, at).map(start => Date.parse(start.startedAt)),
+      )
+      if (latest >= scheduled.at || Date.now() < scheduled.at) {
+        await recordFactorySkip(input.services.fs, at, {
+          at: new Date().toISOString(),
+          reason: 'not due',
+        })
+        scheduled.report({ kind: 'skipped', reason: 'not due' })
+        return false
+      }
+    }
+    const started = recordFactoryStart(
+      input.services.fs,
+      at,
+      scheduled === undefined ? 'manual' : 'scheduled',
+    )
+    setStarted(started)
+    await started
+    scheduled?.report({ kind: 'started' })
+    return true
+  })
 }
 
 function runRecordedFactoryBatch(
@@ -1567,7 +1631,7 @@ function runRecordedFactoryBatch(
   let finishing: Promise<void> | undefined
   const finish = async (result: FactoryStartResult) => {
     const end = await started
-    await end?.(result, [...cardIds])
+    if (end !== undefined) await withFactoryRecordLock(at, () => end(result, [...cardIds]))
   }
   const batch: BatchRequest = {
     ...input,
@@ -1587,8 +1651,10 @@ function runRecordedFactoryBatch(
       }
     },
     async () => {
-      started = recordFactoryStart(input.services.fs, at, 'manual')
-      await started
+      const accepted = await claimFactoryStart(input, at, value => {
+        started = value
+      })
+      if (!accepted) return 0
       if (isInterrupted()) return 1
       let exit = 1
       try {
