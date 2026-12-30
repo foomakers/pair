@@ -56,6 +56,20 @@ export function configuredHostTimeout(configuration?: Configuration): number | u
   return seconds === undefined ? undefined : seconds * 1000
 }
 
+function workflowPayload(action: string, data: unknown): { args: string[]; input?: string } {
+  if (data === undefined) return { args: [] }
+  const payload = JSON.stringify(data)
+  // Listed issue bodies can exceed the OS limit for a single argument.
+  if (
+    action === 'workflow-cards' &&
+    typeof data === 'object' &&
+    data !== null &&
+    'listedCards' in data
+  )
+    return { args: ['-'], input: payload }
+  return { args: [payload] }
+}
+
 /** Call the installed host adapter without involving the agent. */
 export async function runWorkflowOperation(
   runHostProcess: HostProcess,
@@ -64,11 +78,12 @@ export async function runWorkflowOperation(
   { action, card, data, timeout, hostCommandTimeoutMs }: Request,
 ): Promise<unknown> {
   const script = join(scriptDir(), 'workflow-facts.mjs')
-  const args = [script, action, card, ...(data === undefined ? [] : [JSON.stringify(data)])]
+  const { args, ...stdin } = workflowPayload(action, data)
   const budget = operationTimeout(action, timeout, hostCommandTimeoutMs)
   const configurable = fixedOperationTimeout(action) === undefined
-  const result = await runHostProcess(process.execPath, args, cwd, {
+  const result = await runHostProcess(process.execPath, [script, action, card, ...args], cwd, {
     timeout: budget,
+    ...stdin,
     env: { PAIR_HOST_COMMAND_TIMEOUT_MS: configurable ? String(budget) : undefined },
   })
   if (result.timedOut)
