@@ -384,6 +384,33 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     )
   }, 60_000)
 
+  // #885 AC1, #880 · FLEET-885-04
+  it('refreshes exact v2 progress when a run completes on the same connection', async () => {
+    const run = await openRun(repo)
+    await online(cli(['start', '--repo', repo]))
+    await vi.waitFor(
+      async () =>
+        expect(await hubRuns('foomakers/pair')).toMatchObject([
+          { runId, state: 'running', progress: { done: 0, total: 1, loops: [] } },
+        ]),
+      { timeout: 5_000 },
+    )
+    await record(run, 'inspect', { status: 'ok', summary: 'Inspection complete' })
+
+    await vi.waitFor(
+      async () =>
+        expect(await hubRuns('foomakers/pair')).toMatchObject([
+          {
+            runId,
+            state: 'done',
+            progress: { done: 1, total: 1, loops: [] },
+            steps: [{ step: 'inspect', state: 'ok', endedAt: expect.any(String) }],
+          },
+        ]),
+      { timeout: 5_000 },
+    )
+  }, 60_000)
+
   // #885 AC1, AC4, AC5 · FLEET-885-02
   it.each([
     { runs: 'with a readable run', readable: true },
