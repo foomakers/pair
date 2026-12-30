@@ -10,6 +10,7 @@ import { handleFactoryCommand, parseFactoryCommand } from './index'
 
 const facts = '.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs'
 const noCards = { status: 0, stdout: '{"cards":[]}', stderr: '' }
+const isoTimestamp = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
 let project: string
 
 function write(path: string, content: string) {
@@ -25,8 +26,28 @@ function lockPaths() {
     : []
 }
 
-function run(line = 'shipping') {
-  return handleFactoryCommand(parseFactoryCommand({}, ['run', line]), {
+function recordPaths() {
+  const directory = join(project, 'scratch', 'automation', 'factory')
+  return disk.existsSync(directory)
+    ? disk
+        .readdirSync(directory)
+        .filter(entry => entry.isFile() && entry.name.endsWith('.json'))
+        .map(entry => join(directory, entry.name))
+    : []
+}
+
+function onlyRecordPath() {
+  const paths = recordPaths()
+  expect(paths, 'Factory start records in scratch/automation/factory').toHaveLength(1)
+  return paths[0]!
+}
+
+function readStarts(path: string) {
+  return (JSON.parse(disk.readFileSync(path)) as { starts: { startedAt: string }[] }).starts
+}
+
+function run(line = 'shipping', dryRun = false) {
+  return handleFactoryCommand(parseFactoryCommand({ dryRun }, ['run', line]), {
     ...disk,
     currentWorkingDirectory: () => project,
   })
@@ -71,8 +92,103 @@ steps:
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   disk.rmSync(project, { recursive: true, force: true })
+})
+
+describe('factory start records (#927 AC6)', () => {
+  it('persists the start before tracker planning can kill the launcher', () => {
+    const crashed = runProcess('SIGKILL')
+    expect(crashed.signal, crashed.stderr).toBe('SIGKILL')
+    expect(readStarts(onlyRecordPath())).toEqual([
+      { startedAt: isoTimestamp, trigger: 'manual', cardIds: [] },
+    ])
+  })
+
+  it('keeps separate completed histories for manual and scheduled lines started by hand', async () => {
+    vi.spyOn(hostProcess, 'runHostProcess').mockResolvedValue(noCards)
+    expect(await run('shipping')).toBe(0)
+    expect(await run('triage')).toBe(0)
+    expect(await run('shipping')).toBe(0)
+
+    const histories = recordPaths().map(readStarts)
+    expect(histories.map(starts => starts.length).sort()).toEqual([1, 2])
+    for (const start of histories.flat()) {
+      expect(start).toMatchObject({
+        startedAt: isoTimestamp,
+        trigger: 'manual',
+        cardIds: [],
+        endedAt: isoTimestamp,
+        result: 'ok',
+      })
+    }
+  })
+
+  it('records a failed start after tracker planning fails', async () => {
+    vi.spyOn(hostProcess, 'runHostProcess').mockResolvedValue({
+      status: 1,
+      stdout: '',
+      stderr: 'tracker unavailable',
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    expect(await run()).toBe(1)
+    expect(readStarts(onlyRecordPath())).toMatchObject([
+      { cardIds: [], endedAt: isoTimestamp, result: 'failed' },
+    ])
+  })
+
+  it('records an interrupted start on SIGINT during planning', () => {
+    const interrupted = runProcess('SIGINT')
+    expect(interrupted.status, interrupted.stderr).toBe(130)
+    expect(readStarts(onlyRecordPath())).toMatchObject([
+      { cardIds: [], endedAt: isoTimestamp, result: 'interrupted' },
+    ])
+  })
+
+  it('retains only the latest 20 starts of a line', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.spyOn(hostProcess, 'runHostProcess').mockResolvedValue(noCards)
+    const times = Array.from(
+      { length: 21 },
+      (_, index) => new Date(Date.UTC(2026, 11, 30, 0, index)),
+    )
+    for (const at of times) {
+      vi.setSystemTime(at)
+      expect(await run()).toBe(0)
+    }
+
+    expect(
+      readStarts(onlyRecordPath())
+        .map(start => start.startedAt)
+        .sort(),
+    ).toEqual(times.slice(1).map(time => time.toISOString()))
+  })
+
+  it('refuses a corrupt record, names its path and leaves it intact without planning', async () => {
+    const tracker = vi.spyOn(hostProcess, 'runHostProcess').mockResolvedValue(noCards)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await run()).toBe(0)
+    const path = onlyRecordPath()
+    const corrupt = '{"starts":['
+    disk.writeFileSync(path, corrupt)
+    tracker.mockClear()
+
+    expect(await run()).toBe(1)
+    expect(error.mock.calls.flat().join('\n')).toContain(path)
+    expect(tracker).not.toHaveBeenCalled()
+    expect(disk.readFileSync(path)).toBe(corrupt)
+    expect(lockPaths()).toEqual([])
+  })
+
+  it('previews the line without recording a start', async () => {
+    const tracker = vi.spyOn(hostProcess, 'runHostProcess').mockResolvedValue(noCards)
+    expect(await run('shipping', true)).toBe(0)
+    expect(tracker).toHaveBeenCalledOnce()
+    expect(recordPaths()).toEqual([])
+    expect(disk.existsSync(join(project, 'scratch', LOCK_DIRECTORY))).toBe(false)
+  })
 })
 
 describe('factory line locks (#927 AC4)', () => {

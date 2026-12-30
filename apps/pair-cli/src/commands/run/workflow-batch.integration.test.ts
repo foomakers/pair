@@ -379,6 +379,14 @@ steps:
     expect(readSummary(summaryFiles()[0]!).cards).toContainEqual(
       expect.objectContaining({ id: '608', outcome: 'parked' }),
     )
+    const directory = `${project}/.pair/working/automation/factory`
+    const records = fs.existsSync(directory)
+      ? fs.readdirSync(directory).filter(entry => entry.isFile() && entry.name.endsWith('.json'))
+      : []
+    expect(records, '#927 AC6 writes a start record for the selected batch').toHaveLength(1)
+    expect(JSON.parse(fs.readFileSync(`${directory}/${records[0]!.name}`)).starts).toMatchObject([
+      { cardIds: ['610', '609', '11'] },
+    ])
   })
 
   it('AC1: writes separate summaries by factory file and line while sharing card and workflow runs', async () => {

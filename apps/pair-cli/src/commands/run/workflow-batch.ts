@@ -11,17 +11,20 @@ import {
   effectiveFactorySelection,
   effectiveSelection,
   effectiveConfiguration,
+  factoryLineKey,
   factorySelectionFacts,
   FROZEN_WORKFLOW,
   limitMessage,
   parseWorkflow,
   matches,
   orderCards,
+  recordFactoryStart,
   selectFactoryCards,
   stoppedApproval,
   stoppedLoop,
   type CardSelection,
   type FactorySelection,
+  type FactoryStartResult,
   type Filter,
   type LimitReason,
   type WorkflowsConfig,
@@ -343,6 +346,7 @@ type BatchRequest = {
   request: RunWorkflowBatch
   services: Services
   registerInterruptCleanup?: (cleanup: () => void) => void
+  onCardLaunch?: (id: string) => void
 }
 type BatchDefinition = NonNullable<ReturnType<typeof resolveWorkflowDefinition>>
 
@@ -1157,6 +1161,7 @@ function batchLauncher(
   const launch = (card: WorkflowCard) =>
     renderBatchCard(sink, card, async () => {
       displayed.add(card.id)
+      input.onCardLaunch?.(card.id)
       const run = {
         ...request,
         card: card.id,
@@ -1381,6 +1386,7 @@ function batchSink({ config, services }: BatchRequest, plan: Plan, workflow: str
 }
 
 async function driveBatch(input: BatchRequest, plan: Plan, workflow: string): Promise<number> {
+  if (input.registerInterruptCleanup !== undefined && isInterrupted()) return 1
   const { services } = input
   const { selected, prior, excluded, members } = plan
   const intervalMs = 1000 * checkpointPollSeconds()
@@ -1497,6 +1503,7 @@ async function launchBatch(input: BatchRequest, plan: Plan, resolved: BatchDefin
 
 async function planAndLaunchBatch(input: BatchRequest, resolved: BatchDefinition): Promise<number> {
   const plan = await planBatch(input, resolved)
+  if (input.request.factory !== undefined && isInterrupted()) return 1
   for (const card of plan.selected) {
     if (card.uncertain) console.log(`  #${card.id}: unparsed dependency: ${card.uncertain}`)
   }
@@ -1510,44 +1517,70 @@ async function runFactoryBatch(
   { file, line }: NonNullable<RunWorkflowBatch['factory']>,
 ): Promise<number> {
   const { cwd, main, project } = resolved
-  const key = createHash('sha256')
-    .update(JSON.stringify([file, line]))
-    .digest('hex')
-  const acquired = acquireCardLock({
-    workingArea: projectWorkingArea(input.services.fs, cwd, main, project),
-    card: `factory-${key}`,
-  })
+  const { fs } = input.services
+  const workingArea = projectWorkingArea(fs, cwd, main, project)
+  const at = { workingArea, file, line }
+  const acquired = acquireCardLock({ workingArea, card: factoryLineKey(at) })
   if (acquired.kind === 'held') {
     console.error(
       `  Line '${line}' is already running (PID ${acquired.pid ?? 'unknown'}, acquired ${acquired.since ?? 'unknown'}). Lock: ${acquired.path}`,
     )
     return 1
   }
-  const { lock } = acquired
-  let stopBatch: (() => void) | undefined
   try {
-    return await whileInterruptible(
-      () => {
-        try {
-          stopBatch?.()
-        } finally {
-          lock.release()
-        }
-      },
-      () =>
-        planAndLaunchBatch(
-          {
-            ...input,
-            registerInterruptCleanup: cleanup => {
-              stopBatch = cleanup
-            },
-          },
-          resolved,
-        ),
-    )
+    return await runRecordedFactoryBatch(input, resolved, at, acquired.lock.release)
   } finally {
-    lock.release()
+    acquired.lock.release()
   }
+}
+
+function runRecordedFactoryBatch(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  at: Parameters<typeof recordFactoryStart>[1],
+  releaseLock: () => void,
+): Promise<number> {
+  let stopBatch: (() => void) | undefined
+  const cardIds = new Set<string>()
+  let started: ReturnType<typeof recordFactoryStart> | undefined
+  let finishing: Promise<void> | undefined
+  const finish = async (result: FactoryStartResult) => {
+    const end = await started
+    await end?.(result, [...cardIds])
+  }
+  const batch: BatchRequest = {
+    ...input,
+    onCardLaunch: id => cardIds.add(id),
+    registerInterruptCleanup: cleanup => {
+      stopBatch = cleanup
+    },
+  }
+  return whileInterruptible(
+    async () => {
+      try {
+        stopBatch?.()
+      } finally {
+        // An interrupt can arrive while the normal result is being written.
+        await finishing?.catch(() => undefined)
+        await finish('interrupted').finally(releaseLock)
+      }
+    },
+    async () => {
+      started = recordFactoryStart(input.services.fs, at, 'manual')
+      await started
+      if (isInterrupted()) return 1
+      let exit = 1
+      try {
+        exit = await planAndLaunchBatch(batch, resolved)
+        return exit
+      } finally {
+        if (!isInterrupted()) {
+          finishing = finish(exit === 0 ? 'ok' : 'failed')
+          await finishing
+        }
+      }
+    },
+  )
 }
 
 export async function handleWorkflowBatch(
