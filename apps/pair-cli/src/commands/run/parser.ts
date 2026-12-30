@@ -106,6 +106,9 @@ export interface RunWorkflowBatch extends Omit<RunWorkflowRequest, 'card'> {
     readonly line: string
     readonly selection: FactorySelection
     readonly parallelSource?: 'flag' | 'line'
+    readonly overrides: Readonly<
+      Pick<ParseRunOptions, 'parallel' | 'maxDuration' | 'tokenBudget' | 'stopGrace' | 'stopAt'>
+    >
   }
   readonly cards?: readonly string[]
   readonly root?: string

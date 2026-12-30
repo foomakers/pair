@@ -1039,13 +1039,22 @@ const configFlags = (config: BatchRequest['config']): string[] => [
 function resumeCommand({ config, request }: BatchRequest): string {
   const quote = (value: string) =>
     /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
-  if (request.factory !== undefined)
-    return `pair-cli factory run ${quote(request.factory.line)} --factory ${quote(request.factory.file)}`
-  const [before, after] = workflowArgument(request.name, quote(request.name))
-  const args = ['pair-cli', 'run', ...before]
+  const args = ['pair-cli']
   const option = (flag: string, value: string | number | undefined) => {
     if (value !== undefined) args.push(flag, quote(String(value)))
   }
+  if (request.factory !== undefined) {
+    const { line, file, overrides } = request.factory
+    args.push('factory', 'run', quote(line))
+    option('--factory', file)
+    option('--parallel', overrides.parallel)
+    option('--max-duration', overrides.maxDuration)
+    option('--token-budget', overrides.tokenBudget)
+    option('--stop-grace', overrides.stopGrace)
+    return args.join(' ')
+  }
+  const [before, after] = workflowArgument(request.name, quote(request.name))
+  args.push('run', ...before)
   option('--card', request.cards?.join(','))
   option('--root', request.root)
   option('--filter', request.filter)
@@ -1064,6 +1073,15 @@ function resumeCommand({ config, request }: BatchRequest): string {
   args.push(...configFlags(config))
   args.push(...after)
   return args.join(' ')
+}
+
+function printResumeInstructions(input: BatchRequest): void {
+  console.log('  Resume parked and waiting cards by repeating this command without --restart.')
+  console.log(`  ${resumeCommand(input)}`)
+  if (input.request.factory?.overrides.stopAt !== undefined)
+    console.log(
+      '  Add --stop-at with a new future timestamp to set a deadline for the resumed run.',
+    )
 }
 
 function reportApprovalDependencies(
@@ -1098,10 +1116,7 @@ function writeSummary(input: BatchRequest, plan: Plan, cards: readonly BatchOutc
   fs.writeFileSync(summary, `${JSON.stringify({ cards, totals, limits }, null, 2)}\n`)
   if (verbose) console.log(`  Summary: ${summary} · ${JSON.stringify(totals)}`)
   reportApprovalDependencies(fs, plan, cards)
-  if (totals.waiting || totals.parked) {
-    console.log('  Resume parked and waiting cards by repeating this command without --restart.')
-    console.log(`  ${resumeCommand(input)}`)
-  }
+  if (totals.waiting || totals.parked) printResumeInstructions(input)
   return totals.failed ? 1 : 0
 }
 

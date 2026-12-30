@@ -357,6 +357,7 @@ async function handleFactoryLine(
     file,
     line: config.line,
     selection,
+    overrides: config.flags,
     ...(batch.parallel !== undefined && { parallelSource }),
   }
   return handleRunCommand({ ...run, workflowBatch: { ...batch, factory } }, context.fs)
