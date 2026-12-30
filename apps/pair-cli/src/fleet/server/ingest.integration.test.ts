@@ -11,7 +11,8 @@ import { createFleetServer } from './server'
 import { createTestDatabase, FLEET_TEST_DB } from '../../test-utils/fleet-db'
 
 type Doc = Record<string, unknown>
-type ExampleName = keyof typeof FLEET_EXAMPLES extends `pair.fleet.v1.${infer N}` ? N : never
+type V1Name<Type> = Type extends `pair.fleet.v1.${infer Name}` ? Name : never
+type ExampleName = V1Name<keyof typeof FLEET_EXAMPLES>
 
 const RUNNER = 'rnr_example'
 const CRED = 'cred-example'
@@ -24,7 +25,7 @@ const ev = (name: ExampleName, seq: number, over: Doc = {}): Doc => ({
   pairseq: seq,
   ...over,
 })
-const hello = (seq: number, boot: string, time = T0.toISOString(), protocol = [1, 2]): Doc =>
+const hello = (seq: number, boot: string, time = T0.toISOString(), protocol = [1]): Doc =>
   ev('runner.hello', seq, {
     pairboot: boot,
     time,
@@ -153,16 +154,22 @@ describe.skipIf(!FLEET_TEST_DB)('POST /v1/events', () => {
     expect(rows).toEqual([{ text: 'a\ufffdb\ufffdc' }])
   })
 
-  it('a new runner.hello → 200 with protocol 1', async () => {
+  it('a v1-only runner.hello → 200 with protocol 1', async () => {
     const res = await post([hello(1, 'boot_a')])
     expect([res.status, await res.json()]).toEqual([200, { ackedSeq: 1, protocol: 1 }])
   })
 
-  it('a hello offering only [2] → 400 unsupported-protocol, nothing saved', async () => {
-    const res = await post([hello(1, 'boot_a', T0.toISOString(), [2])])
+  // #885 T-4 AC1: negotiate v2 for snapshots with exact workflow progress.
+  it('negotiates the highest mutual snapshot protocol for a hello offering [1, 2]', async () => {
+    const res = await post([hello(1, 'boot_a', T0.toISOString(), [1, 2])])
+    expect([res.status, await res.json()]).toEqual([200, { ackedSeq: 1, protocol: 2 }])
+  })
+
+  it('a hello offering only [3] → 400 unsupported-protocol, nothing saved', async () => {
+    const res = await post([hello(1, 'boot_a', T0.toISOString(), [3])])
     expect([res.status, await res.json()]).toEqual([
       400,
-      { error: 'unsupported-protocol', supported: [1] },
+      { error: 'unsupported-protocol', supported: [1, 2] },
     ])
     await nothingSaved()
   })

@@ -23,7 +23,7 @@ import type { Diagnosis } from '../diagnosis'
 import { migrateTelemetryStatuses } from './legacy-status'
 import { lineageFile, readLedger, readLineage } from './history-format'
 
-export { TELEMETRY_FILE }
+export { readLedger, TELEMETRY_FILE }
 
 /** The version of the record format of a run's `telemetry.jsonl` (ADR-033). Breaking changes raise it. */
 export const TELEMETRY_SCHEMA = 2

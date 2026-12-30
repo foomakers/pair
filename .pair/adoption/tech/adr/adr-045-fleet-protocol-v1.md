@@ -2,11 +2,11 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-12-30 — negotiated v2 run snapshots)
 
 ## Date
 
-2026-12-23
+2026-12-23 (amended 2026-12-30)
 
 ## Context
 
@@ -19,7 +19,7 @@ Fleet runners and the hub need a shared event contract for read-only visibility 
 
 ## Decision
 
-Use the versioned projection in `apps/pair-cli/src/fleet/protocol/`. The public module exports TypeScript types, standalone draft 2020-12 JSON Schemas and a tested example for each of the 12 read-only event types. Pure event and batch validators use the same schema allow-lists.
+Use the versioned projection in `apps/pair-cli/src/fleet/protocol/`. The public module exports TypeScript types, standalone draft 2020-12 JSON Schemas and a tested example for each of the 12 v1 read-only event types. Pure event and batch validators use the same schema allow-lists. See [Negotiated snapshot progress](#negotiated-snapshot-progress) for the v2 addition.
 
 - Use the CloudEvents 1.0 envelope layout with Fleet extensions. `source` is `pair-runner/<runnerId>`. The outbox assigns a UUID at append time and preserves it on resend. The hub deduplicates by `(source, id)`.
 - Track order with `pairseq`, a nonnegative safe integer that increases per runner across boots. A run is keyed by `(pairrunner, pairrepo, pairrun)`. `pairinstance` stays stable on resume and changes on restart. `pairboot` identifies the runner process. A run-scoped repo is a normalized `owner/name`. Runner lifecycle events carry empty `pairrepo`, `pairrun` and `pairinstance` values.
@@ -27,6 +27,14 @@ Use the versioned projection in `apps/pair-cli/src/fleet/protocol/`. The public 
 - Send a JSON array to `POST /v1/events`, up to 500 events and 1,000,000 UTF-8 bytes inclusive. All events belong to one runner and their sequences strictly increase. Reject the entire batch if validation fails. The hub returns `{ackedSeq}` for the highest contiguous sequence it has processed and leaves the cursor unchanged on rejection.
 - An unknown Fleet type with a valid envelope is discarded and counted by full type name. Its sequence still participates in validation and cursor accounting. The unknown payload is never interpreted or included in the accepted events.
 - Project snapshots from `RunStateFile` and telemetry from schema-2 ledger rows. The wire schemas close both the envelope and nested payload objects and mark free text for runner-side redaction before upload. [ADR-029](adr-029-versioned-telemetry-jsonl-envelope.md), [ADR-033](adr-033-workflow-run-telemetry-file.md), [redaction #879](https://github.com/foomakers/pair/issues/879)
+
+### Negotiated snapshot progress
+
+[Story #885](https://github.com/foomakers/pair/issues/885) adds `pair.fleet.v2.run.snapshot`. It requires a closed `progress` object with `done`, `total` and `loops`, computed by the workflow package from the frozen workflow, saved state and available fan-out children. A runner advertises `[1, 2]` in the v1 hello and selects the snapshot type from the negotiated version. The v1 snapshot keeps its closed schema. Both versions share the v1 lifecycle events and `POST /v1/events`.
+
+The runner sends fresh snapshots after the hello on connect or reconnect and when an outbox eviction leaves a gap at the hub cursor. Both snapshot types can advance the cursor past gaps. When no run is readable, a v2 runner instead sends an empty runner-scoped `pair.fleet.v2.runner.resync` after the retained events. It advances the cursor while preserving the hub’s last run projections. The v2 runner sends `pair.fleet.v2.run.progress` when the computed progress changes, including updates from matching fan-out children. The hub orders progress by sequence independently of run and step lifecycle events. It derives progress from projected steps when it has only v1 data.
+
+If the negotiated version is 1 and no run is readable, the runner replays retained events and fills missing sequences through the last eviction with empty `pair.fleet.v1.telemetry.evicted` envelopes. The v1 hub already counts discarded unknown types toward the contiguous cursor. The markers carry no run identity or telemetry and leave run projections intact.
 
 ## Consequences
 

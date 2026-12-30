@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 export const MAX_LEDGER_BYTES = 16 * 1024 * 1024
 export const isLegacyLedgerName = (name: string) => /^telemetry[\w.-]*\.jsonl$/.test(name)
-export const checksum = (data: Buffer | string) =>
+export const checksum = (data: Uint8Array | string) =>
   `sha256:${createHash('sha256').update(data).digest('hex')}`
 
 export const historicalInstance = (run: string, slot: string, sha256: string) =>
@@ -81,7 +81,7 @@ const hasRowOutcome = (row: Partial<HistoricalRow>) =>
   (row.type !== 'step' || typeof row.step === 'string') &&
   (row.type === 'supervisor' || row.type === 'reopen' || typeof row.status === 'string')
 
-export function readLedger(data: Buffer, cardless = false) {
+export function readLedger(data: Uint8Array, cardless = false) {
   if (data.length === 0 || data.length > MAX_LEDGER_BYTES) throw new Error('invalid ledger size')
   const lines = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data).split('\n')
   const rows = lines.flatMap((line, index) =>

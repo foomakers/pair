@@ -31,17 +31,26 @@ export const readRepos = (fs: FileSystemService): TrackedRepo[] =>
 export async function trackRepo(
   fs: FileSystemService,
   path: string,
-  git: Git = runGit,
+  {
+    git = runGit,
+    checkout = path => path,
+  }: { git?: Git; checkout?: (path: string) => string } = {},
 ): Promise<TrackedRepo[]> {
-  const root = git(path, 'rev-parse', '--show-toplevel')
-  if (!root) throw new Error(`${path} is not a git repository`)
+  const worktree = git(path, 'rev-parse', '--show-toplevel')
+  if (!worktree) throw new Error(`${path} is not a git repository`)
+  const root = checkout(worktree)
   const origin = git(root, 'remote', 'get-url', 'origin')
   if (!origin) throw new Error(`${path} has no \`origin\` remote`)
   // The URL is never echoed: it may hold credentials.
   const repo = REMOTE.exec(origin)?.[1]
   if (!repo)
     throw new Error(`The \`origin\` remote of ${path} does not name an owner/name repository`)
-  const repos = [...readRepos(fs).filter(tracked => tracked.path !== root), { repo, path: root }]
+  const followed = new Map<string, TrackedRepo>()
+  for (const tracked of readRepos(fs)) {
+    const main = checkout(tracked.path)
+    if (main !== root) followed.set(main, { repo: tracked.repo, path: main })
+  }
+  const repos = [...followed.values(), { repo, path: root }]
   await writeJson(fs, 'repos.json', repos)
   return repos
 }

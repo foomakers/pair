@@ -1,4 +1,4 @@
-import type { FleetEvent, FleetEventType } from './types'
+import { FLEET_V2_SNAPSHOT, type FleetEvent, type FleetEventType } from './types'
 
 const repo = 'foomakers/pair'
 const runnerId = 'rnr_example'
@@ -143,4 +143,16 @@ export const FLEET_EXAMPLES = {
       text: 'Review complete.\n',
     },
   },
-} as const satisfies { readonly [Type in FleetEventType]: FleetEvent<Type> }
+} as const satisfies {
+  readonly [Type in Extract<FleetEventType, `pair.fleet.v1.${string}`>]: FleetEvent<Type>
+}
+
+export const FLEET_V2_SNAPSHOT_EXAMPLE = {
+  ...FLEET_EXAMPLES['pair.fleet.v1.run.snapshot'],
+  ...run(13),
+  type: FLEET_V2_SNAPSHOT,
+  data: {
+    ...FLEET_EXAMPLES['pair.fleet.v1.run.snapshot'].data,
+    progress: { done: 0, total: 1, loops: [] },
+  },
+} as const satisfies FleetEvent<typeof FLEET_V2_SNAPSHOT>
