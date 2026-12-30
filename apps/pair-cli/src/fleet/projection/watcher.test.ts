@@ -63,3 +63,54 @@ it.each([
     }
   },
 )
+
+// #885 AC3 · FLEET-885-01
+it('delivers settled and appended telemetry once after a runner restart', async () => {
+  const { pairrunner, pairboot, pairrepo, pairrun, pairinstance, time, data } =
+    FLEET_EXAMPLES['pair.fleet.v1.telemetry.row']
+  const path = '/repo'
+  const telemetry = '/repo/.pair/working/telemetry'
+  const file = `${telemetry}/${pairrun}--${pairinstance}.jsonl`
+  const fs = new InMemoryFileSystemService({ '/repo/.pair/fleet/redaction.json': '{"patterns":[]}' }, path, path)
+  const context = { hub: 'https://fleet.example', runnerId: pairrunner }
+  const project = (outbox: ReturnType<typeof openOutbox>) =>
+    watchProjection(fs, {
+      repos: [{ repo: pairrepo, path, telemetry }],
+      identity: { runnerId: pairrunner, bootId: pairboot },
+      outbox: () => outbox,
+      after: 0,
+      report: async () => {},
+    })
+  const write = (...rows: object[]) =>
+    fs.writeFile(file, rows.map(row => JSON.stringify({ ...row, run: pairrun })).join('\n') + '\n')
+  const parked = { ...data, status: 'needs-decision', reason: 'waiting for manual approval' }
+  const closing = { ...data, type: 'reopen', durationMs: 0 }
+  const settled = { ...parked, status: 'ok', durationMs: 100 }
+  await write(parked, closing)
+
+  vi.useFakeTimers({ now: Date.parse(time) })
+  let stop
+  try {
+    const original = openOutbox(fs, context)
+    stop = project(original)
+    await stop.snapshot(1)
+    const sent = original.batch(0)
+    expect(sent.map(event => event.pairseq)).toEqual([1, 2])
+    await stop()
+    await write(settled, closing, { ...closing })
+
+    const reopened = openOutbox(fs, context)
+    stop = project(reopened)
+    await stop.snapshot(1)
+    expect(reopened.batch(0).slice(0, 2)).toEqual(sent)
+    expect(reopened.batch(2)).toMatchObject([
+      { pairseq: 3, data: { type: 'step', status: 'ok', durationMs: 100 } },
+      { pairseq: 4, data: { type: 'reopen' } },
+    ])
+    await stop.snapshot(1)
+    expect(reopened.batch(4)).toEqual([])
+  } finally {
+    await stop?.()
+    vi.useRealTimers()
+  }
+})
