@@ -156,7 +156,6 @@ async function snapshotRuns(
   runs: readonly ObservedRun[],
   { patterns, protocol }: { patterns: readonly ProjectPattern[]; protocol: number },
 ) {
-  if (!runs.length) return
   const now = Date.now()
   const children = runs.flatMap(({ runId, run: { state } }) =>
     state.fanoutChild && runId === `${state.workflow.name}-${state.card}` ? [state] : [],
@@ -209,6 +208,7 @@ async function scanLedgers(
 async function scanRepos(scan: Scan, protocol?: number) {
   let detail: string | undefined
   let activeRuns = 0
+  let snapshotted = false
   for (const repo of scan.options.repos) {
     if (scan.stop.aborted) break
     try {
@@ -216,8 +216,10 @@ async function scanRepos(scan: Scan, protocol?: number) {
       const runs = await scanRuns(scan, repo, patterns)
       activeRuns += runs.filter(({ run }) => runStatus(run) === 'running').length
       await scanLedgers(scan, repo, patterns)
-      if (protocol !== undefined && !scan.stop.aborted)
+      if (protocol !== undefined && runs.length && !scan.stop.aborted) {
         await snapshotRuns(scan.options, repo, runs, { patterns, protocol })
+        snapshotted = true
+      }
     } catch (error) {
       detail ??= error instanceof Error ? error.message : 'Fleet projection could not read runs'
     }
@@ -225,6 +227,7 @@ async function scanRepos(scan: Scan, protocol?: number) {
   scan.activeRuns = activeRuns
   scan.directories.prune()
   if (!scan.stop.aborted) await scan.options.report(detail).catch(() => undefined)
+  return snapshotted
 }
 
 /** Watches live runs while the sender retries independently. Closing drains local writes. */
@@ -241,7 +244,7 @@ export function watchProjection(fs: FileSystemService, options: ProjectionOption
   }
   let pending = false
   let scheduled: ReturnType<typeof setTimeout> | undefined
-  let scanning: Promise<void> | undefined
+  let scanning: Promise<boolean> | undefined
 
   function refresh(protocol?: number) {
     const next = (scanning ?? Promise.resolve()).then(() => scanRepos(scan, protocol))

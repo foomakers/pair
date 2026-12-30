@@ -144,7 +144,7 @@ export const FLEET_EXAMPLES = {
     },
   },
 } as const satisfies {
-  readonly [Type in Exclude<FleetEventType, typeof FLEET_V2_SNAPSHOT>]: FleetEvent<Type>
+  readonly [Type in Extract<FleetEventType, `pair.fleet.v1.${string}`>]: FleetEvent<Type>
 }
 
 export const FLEET_V2_SNAPSHOT_EXAMPLE = {

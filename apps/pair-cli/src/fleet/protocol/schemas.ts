@@ -3,6 +3,7 @@ import {
   EXECUTION_HOSTS,
   FAULT_KINDS,
   FLEET_EVENT_TYPES,
+  FLEET_V2_RESYNC,
   FLEET_V2_SNAPSHOT,
   PARKED_STEP_STATES,
   RUN_END_STATES,
@@ -207,6 +208,7 @@ const payloads: Readonly<Record<FleetEventType, FleetSchema>> = {
   'pair.fleet.v1.runner.heartbeat': closedObject({ activeRuns: count }),
   'pair.fleet.v1.runner.bye': closedObject({}, { reason: text }),
   'pair.fleet.v1.run.snapshot': closedObject(snapshot, snapshotOptions),
+  [FLEET_V2_RESYNC]: closedObject({}),
   [FLEET_V2_SNAPSHOT]: closedObject(
     {
       ...snapshot,
@@ -248,13 +250,15 @@ const payloads: Readonly<Record<FleetEventType, FleetSchema>> = {
 
 /** Standalone JSON Schema, with a closed envelope and payload, per event type. */
 export const FLEET_EVENT_SCHEMAS = Object.fromEntries(
-  ([...FLEET_EVENT_TYPES, FLEET_V2_SNAPSHOT] as const).map(type => [
+  ([...FLEET_EVENT_TYPES, FLEET_V2_SNAPSHOT, FLEET_V2_RESYNC] as const).map(type => [
     type,
     {
       $schema: 'https://json-schema.org/draft/2020-12/schema',
       ...closedObject({
         ...envelope,
-        ...(type.startsWith('pair.fleet.v1.runner.') ? runnerScope : runScope),
+        ...(type === FLEET_V2_RESYNC || type.startsWith('pair.fleet.v1.runner.')
+          ? runnerScope
+          : runScope),
         type: { const: type },
         data: payloads[type],
       }),

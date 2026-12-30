@@ -73,22 +73,27 @@ function refused({ reason, supported }: HubRefusal): RunnerUpdate {
 
 type RunnerEventName = 'hello' | 'heartbeat' | 'bye'
 
+export const runnerEnvelope = ({ runnerId, bootId }: Pick<RunnerOptions, 'runnerId' | 'bootId'>) =>
+  ({
+    specversion: '1.0',
+    source: `pair-runner/${runnerId}`,
+    time: new Date().toISOString(),
+    subject: runnerId,
+    pairrunner: runnerId,
+    pairboot: bootId,
+    pairrepo: '',
+    pairrun: '',
+    pairinstance: '',
+  }) as const
+
 const eventsOf =
-  ({ runnerId, bootId }: RunnerOptions) =>
+  (identity: Pick<RunnerOptions, 'runnerId' | 'bootId'>) =>
   (name: RunnerEventName, pairseq: number, data: object) =>
     ({
-      specversion: '1.0',
+      ...runnerEnvelope(identity),
       id: randomUUID(),
-      source: `pair-runner/${runnerId}`,
       type: `pair.fleet.v1.runner.${name}`,
-      time: new Date().toISOString(),
-      subject: runnerId,
       pairseq,
-      pairrunner: runnerId,
-      pairboot: bootId,
-      pairrepo: '',
-      pairrun: '',
-      pairinstance: '',
       data,
     }) as FleetEvent
 

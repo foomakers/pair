@@ -3,6 +3,7 @@ export { FLEET_PROTOCOLS, negotiate, type FleetProtocolNegotiation } from './neg
 export { FLEET_ENVELOPE_SCHEMA, FLEET_EVENT_SCHEMAS, type FleetSchema } from './schemas'
 export {
   FLEET_EVENT_TYPES,
+  FLEET_V2_RESYNC,
   FLEET_V2_SNAPSHOT,
   type FleetAcknowledgement,
   type FleetEnvelope,

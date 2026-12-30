@@ -6,11 +6,12 @@ import { loadConfigWithOverrides } from '#config'
 import { connectionFile, readConnection, sendEvents, type Connection } from '../../fleet/connection'
 import { createOutboxSender, openOutbox } from '../../fleet/projection/outbox'
 import { watchProjection } from '../../fleet/projection/watcher'
-import type { FleetEvent } from '../../fleet/protocol'
+import { FLEET_V2_RESYNC, type FleetEvent } from '../../fleet/protocol'
 import { lockMachine, savedState, writeState } from '../../fleet/runner/local'
 import {
   PROTOCOLS,
   runRunner,
+  runnerEnvelope,
   type RunnerOptions,
   type RunnerUpdate,
 } from '../../fleet/runner/loop'
@@ -111,6 +112,23 @@ function negotiateWith(connection: Connection) {
   }
 }
 
+function snapshotWithRecovery(
+  watcher: ReturnType<typeof watchProjection>,
+  sender: ReturnType<typeof createOutboxSender>,
+  protocol: () => number,
+  { identity, stop }: { identity: Parameters<typeof runnerEnvelope>[0]; stop: AbortSignal },
+) {
+  return async () => {
+    const version = protocol()
+    const snapshotted = await watcher.snapshot(version)
+    if (version !== 2 || snapshotted || !sender.hasGap() || stop.aborted) return
+    const envelope = runnerEnvelope(identity)
+    await sender
+      .outbox()
+      .append([{ ...envelope, type: FLEET_V2_RESYNC, data: {} }], Date.parse(envelope.time))
+  }
+}
+
 /** Keeps this machine connected to the hub, in the foreground, until `stop`. */
 export async function startRunner(
   fs: FileSystemService,
@@ -130,13 +148,15 @@ export async function startRunner(
     const transport = negotiateWith(connection)
     const sender = createOutboxSender(() => openOutbox(fs, { hub, runnerId }), transport.post)
     const hello = helloFor(fs, version, repos)
+    const identity = { runnerId, bootId }
     const close = watchProjection(fs, {
       repos,
-      identity: { runnerId, bootId },
+      identity,
       outbox: sender.outbox,
       after: lastAck?.seq ?? 0,
       report: reportProjection,
     })
+    const snapshot = snapshotWithRecovery(close, sender, transport.protocol, { identity, stop })
     const end = await runRunner({
       runnerId,
       bootId,
@@ -144,7 +164,7 @@ export async function startRunner(
       ...resumed,
       activeRuns: close.activeRuns,
       send: sender.send,
-      projection: { ...sender, snapshot: () => close.snapshot(transport.protocol()) },
+      projection: { ...sender, snapshot },
       report,
       stop,
     }).finally(close)

@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from 'pg'
 import {
   FLEET_PROTOCOLS,
+  FLEET_V2_RESYNC,
   FLEET_V2_SNAPSHOT,
   negotiate,
   validateBatch,
@@ -123,13 +124,13 @@ async function updatePresence(
 }
 
 /**
- * Move the cursor over contiguous sequences. A run.snapshot closes the gaps before it: an ordered
- * outbox sends one only after dropping events it can no longer replay.
+ * Move the cursor over contiguous sequences. A snapshot or an empty resync closes earlier gaps
+ * after the ordered outbox has sent the retained events.
  */
 async function advanceCursor(client: PoolClient, runnerId: string): Promise<number> {
   const { rows } = await client.query<{ acked_seq: string }>(
     `WITH received AS (
-       SELECT e.seq, e.doc->>'type' IN ('pair.fleet.v1.run.snapshot', $2) AS snapshot
+       SELECT e.seq, e.doc->>'type' IN ('pair.fleet.v1.run.snapshot', $2, $3) AS resync
        FROM events e JOIN runners r USING (runner_id)
        WHERE e.runner_id = $1 AND e.seq > r.acked_seq
        UNION
@@ -138,7 +139,7 @@ async function advanceCursor(client: PoolClient, runnerId: string): Promise<numb
        WHERE t.runner_id = $1 AND t.seq > r.acked_seq
      ), base AS (
        SELECT coalesce(
-         (SELECT max(seq) FROM received WHERE snapshot),
+         (SELECT max(seq) FROM received WHERE resync),
          (SELECT acked_seq FROM runners WHERE runner_id = $1)
        ) AS seq
      ), ahead AS (
@@ -149,7 +150,7 @@ async function advanceCursor(client: PoolClient, runnerId: string): Promise<numb
      SET acked_seq = greatest(base.seq, (SELECT max(ahead.seq) FROM ahead WHERE start = base.seq))
      FROM base WHERE runner_id = $1
      RETURNING acked_seq`,
-    [runnerId, FLEET_V2_SNAPSHOT],
+    [runnerId, FLEET_V2_SNAPSHOT, FLEET_V2_RESYNC],
   )
   return Number(rows[0]!.acked_seq)
 }
