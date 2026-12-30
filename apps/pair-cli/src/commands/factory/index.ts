@@ -6,12 +6,14 @@ import {
   parseConfiguration,
   selectFactoryCards,
   validateFactory,
+  type Factory,
   type FactoryFleet,
   type FactorySelection,
   type ResolvedFactoryLine,
 } from '@pair/workflows'
 import { loadConfigWithOverrides } from '#config'
 import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
+import { parseRunCommand } from '../run/parser'
 import { locateConfiguration } from '../run/workflow-configuration'
 import { readWorkflowCards } from '../run/workflow-selection'
 import { checkWorkflow, locateWorkflow, reportValidation } from '../run/workflow-source'
@@ -19,57 +21,172 @@ import { checkWorkflow, locateWorkflow, reportValidation } from '../run/workflow
 const FACTORIES_DIR = '.pair/adoption/tech/factories'
 const FACTORY_EXAMPLES = '.pair/knowledge/guidelines/collaboration/automation/factory-examples'
 
-export type FactoryCommandConfig = {
-  readonly command: 'factory'
-  readonly name: string
-} & (
-  | { readonly action: 'validate'; readonly json: boolean }
-  | { readonly action: 'preview'; readonly line: string }
+type RunFlags = {
+  readonly parallel: string | undefined
+  readonly maxDuration: string | undefined
+  readonly tokenBudget: string | undefined
+  readonly stopAt: string | undefined
+  readonly stopGrace: string | undefined
+}
+
+type FactoryRun = {
+  readonly action: 'run'
+  readonly name: string | undefined
+  readonly line: string
+  readonly dryRun: boolean
+  readonly flags: RunFlags
+}
+
+type FactoryOptions = Partial<RunFlags> & {
+  json?: boolean
+  factory?: string
+  dryRun?: boolean
+}
+
+type FactoryContext = Parameters<typeof readWorkflowCards>[0]
+
+export type FactoryCommandConfig = { readonly command: 'factory' } & (
+  | { readonly action: 'validate'; readonly name: string; readonly json: boolean }
+  | { readonly action: 'preview'; readonly name: string; readonly line: string }
+  | FactoryRun
 )
 
 export const factoryCommandMetadata = {
   name: 'factory',
-  description: 'Validate a factory or preview a line by name or file',
-  usage: 'pair-cli factory <action> <name-or-file> [line] [--json]',
-  examples: ['pair-cli factory validate starter', 'pair-cli factory preview starter delivery'],
+  description: 'Validate a factory, preview a line, or start a named line',
+  usage: 'pair-cli factory <action> <name-or-line> [line] [options]',
+  examples: [
+    'pair-cli factory validate starter',
+    'pair-cli factory preview starter delivery',
+    'pair-cli factory run delivery --factory starter --dry-run',
+  ],
   options: [
-    { flags: '<action>', description: 'validate or preview' },
-    { flags: '<name-or-file>', description: 'Adopted factory name or path to a factory file' },
+    { flags: '<action>', description: 'validate, preview or run' },
+    {
+      flags: '<name-or-line>',
+      description: 'Factory name or file for validate and preview, line for run',
+    },
     { flags: '[line]', description: 'Named line to preview' },
     { flags: '--json', description: 'Output the validated definition and resolved lines as JSON' },
+    { flags: '--factory <name-or-file>', description: 'Select a factory for run' },
+    { flags: '--dry-run', description: 'Resolve the line and preview cards without launching' },
+    { flags: '--parallel <n>', description: 'Override the line’s parallelism' },
+    { flags: '--max-duration <duration>', description: 'Override the line’s duration limit' },
+    { flags: '--token-budget <n>', description: 'Override the line’s token budget' },
+    { flags: '--stop-at <timestamp>', description: 'Stop launching at this ISO timestamp' },
+    {
+      flags: '--stop-grace <duration>',
+      description: 'Interrupt running steps after this grace period',
+    },
   ],
   notes: ['Preview reads tracker cards and explains the selection without starting a line'],
 } as const
 
 export function parseFactoryCommand(
-  options: { json?: boolean },
+  { json, factory, dryRun, parallel, maxDuration, tokenBudget, stopAt, stopGrace }: FactoryOptions,
   [action, name, line]: readonly string[],
+): FactoryCommandConfig {
+  const flags = { parallel, maxDuration, tokenBudget, stopAt, stopGrace }
+  if (action === 'run') {
+    return parseFactoryRun({ json, factory, dryRun, flags }, name, line)
+  }
+  if ([factory, dryRun, ...Object.values(flags)].some(value => value !== undefined))
+    throw new Error('Run options are only available for factory run')
+  return parseFactoryInspection(action, name, line, json)
+}
+
+function parseFactoryRun(
+  {
+    json,
+    factory,
+    dryRun,
+    flags,
+  }: {
+    json: boolean | undefined
+    factory: string | undefined
+    dryRun: boolean | undefined
+    flags: RunFlags
+  },
+  name: string | undefined,
+  line: string | undefined,
+): FactoryCommandConfig {
+  if (!name || line !== undefined) throw new Error('Expected pair-cli factory run <line>')
+  if (json) throw new Error('--json is only available for factory validate')
+  if (factory?.trim() === '') throw new Error('--factory was passed with an empty value')
+  return {
+    command: 'factory',
+    action: 'run',
+    name: factory,
+    line: name,
+    dryRun: dryRun === true,
+    flags,
+  }
+}
+
+function parseFactoryInspection(
+  action: string | undefined,
+  name: string | undefined,
+  line: string | undefined,
+  json: boolean | undefined,
 ): FactoryCommandConfig {
   if (action === 'preview') {
     if (!name || !line) throw new Error('Expected pair-cli factory preview <name-or-file> <line>')
-    if (options.json) throw new Error('--json is only available for factory validate')
+    if (json) throw new Error('--json is only available for factory validate')
     return { command: 'factory', action, name, line }
   }
   if (action !== 'validate' || !name || line !== undefined)
     throw new Error('Expected pair-cli factory validate <name-or-file> [--json]')
-  return { command: 'factory', action, name, json: options.json === true }
+  return { command: 'factory', action, name, json: json === true }
 }
 
-function locateFactory(fs: FileSystemService, at: { cwd: string; main: string }, name: string) {
-  const candidates = [resolve(at.cwd, name)]
-  if (new RegExp(STEP_ID).test(name)) {
-    const adopted = join(FACTORIES_DIR, `${name}.yaml`)
-    const example = join(FACTORY_EXAMPLES, `${name}.yaml`)
-    candidates.push(join(at.main, adopted), join(at.main, example))
-    try {
-      const dataset = getKnowledgeHubDatasetPath(fs)
-      candidates.push(join(dataset, adopted), join(dataset, example))
-    } catch {
-      // A project can contain its own factory without a packaged knowledge base.
-    }
+function factoryDirectories(fs: FileSystemService, main: string): string[] {
+  const dirs = [join(main, FACTORIES_DIR), join(main, FACTORY_EXAMPLES)]
+  try {
+    const dataset = getKnowledgeHubDatasetPath(fs)
+    dirs.push(join(dataset, FACTORIES_DIR), join(dataset, FACTORY_EXAMPLES))
+  } catch {
+    // A project can contain its own factory without a packaged knowledge base.
   }
-  const file = candidates.find(path => fs.existsSync(path) && fs.statSync(path).isFile())
-  return file === undefined ? undefined : { file, text: fs.readFileSync(file) }
+  return dirs
+}
+
+function locateFactory(fs: FileSystemService, at: { cwd: string; main: string }, name?: string) {
+  const dirs = factoryDirectories(fs, at.main)
+  const isFile = (path: string) => fs.existsSync(path) && fs.statSync(path).isFile()
+  if (name !== undefined) {
+    const candidates = [resolve(at.cwd, name)]
+    if (new RegExp(STEP_ID).test(name))
+      candidates.push(...dirs.map(dir => join(dir, `${name}.yaml`)))
+    const file = candidates.find(isFile)
+    if (file === undefined)
+      throw new Error(
+        `Factory '${name}' not found. Pass a file path or add ${FACTORIES_DIR}/${name}.yaml.`,
+      )
+    return file
+  }
+  const adoptedDir = join(at.main, FACTORIES_DIR)
+  const namePattern = new RegExp(STEP_ID)
+  const adopted = fs.existsSync(adoptedDir)
+    ? fs
+        .readdirSync(adoptedDir)
+        .filter(
+          entry =>
+            entry.isFile() &&
+            entry.name.endsWith('.yaml') &&
+            namePattern.test(entry.name.slice(0, -5)),
+        )
+        .map(entry => entry.name.slice(0, -5))
+        .sort()
+    : []
+  if (adopted.length > 1)
+    throw new Error(
+      `Several factories are available. Use --factory to select one: ${adopted.join(', ')}.`,
+    )
+  if (adopted[0] !== undefined) return join(adoptedDir, `${adopted[0]}.yaml`)
+  const starter = dirs.map(dir => join(dir, 'starter.yaml')).find(isFile)
+  if (starter === undefined)
+    throw new Error(`No factory found. Pass --factory <file> or add a factory in ${FACTORIES_DIR}.`)
+  return starter
 }
 
 function selectionText({ criteria, exclusions, order, maximum }: FactorySelection): string {
@@ -96,10 +213,7 @@ function printLine(name: string, line: ResolvedFactoryLine): void {
   }
 }
 
-export async function readFactoryLineSelection(
-  at: Parameters<typeof readWorkflowCards>[0],
-  selection: FactorySelection,
-) {
+export async function readFactoryLineSelection(at: FactoryContext, selection: FactorySelection) {
   const { cards } = await readWorkflowCards(at, { factoryFacts: factorySelectionFacts(selection) })
   const { selected, excluded } = selectFactoryCards(selection, cards)
   const titles = new Map(cards.map(({ id, title }) => [id, title]))
@@ -107,7 +221,7 @@ export async function readFactoryLineSelection(
 }
 
 async function previewLine(
-  at: Parameters<typeof readWorkflowCards>[0],
+  at: FactoryContext,
   name: string,
   selection: FactorySelection,
 ): Promise<number> {
@@ -130,52 +244,156 @@ async function previewLine(
   }
 }
 
-export async function handleFactoryCommand(
-  config: FactoryCommandConfig,
-  fs: FileSystemService,
-): Promise<number> {
-  const { name } = config
-  const cwd = resolve(fs.currentWorkingDirectory())
-  const main = (await detectRepoRoot(cwd, fs)) ?? cwd
-  const at = { cwd, main }
-  const source = locateFactory(fs, at, name)
-  if (source === undefined) {
-    console.error(
-      `Factory '${name}' not found. Pass a file path or add ${FACTORIES_DIR}/${name}.yaml.`,
-    )
-    return 1
-  }
-  const project = loadConfigWithOverrides(fs, {
-    projectRoot: main,
-    skipBaseConfig: !fs.existsSync(join(fs.rootModuleDirectory(), 'config.json')),
-  }).config
-  const checked = validateFactory(source.text, source.file, {
+function resolveFactoryRun(config: FactoryRun, line: ResolvedFactoryLine, file: string) {
+  const durationMinutes = line.limits?.['duration-minutes']
+  const parallel = config.flags.parallel ?? line.limits?.parallel
+  const maxDuration =
+    config.flags.maxDuration ?? (durationMinutes === undefined ? undefined : `${durationMinutes}m`)
+  const tokenBudget = config.flags.tokenBudget ?? line.limits?.['token-budget']
+  const run = parseRunCommand(
+    {
+      ...config.flags,
+      parallel,
+      maxDuration,
+      tokenBudget,
+      config: line.configuration,
+      dryRun: config.dryRun,
+    },
+    [line.workflow],
+  )
+  return { run, file, line: config.line, selection: line.selection, maxDuration, tokenBudget }
+}
+
+function sourceOf(flag: unknown, line: unknown, fallback = 'default'): string {
+  if (flag !== undefined) return 'flag'
+  if (line !== undefined) return 'line'
+  return fallback
+}
+
+function limitText(value: string | number | undefined, flag: unknown): string {
+  return value === undefined ? 'none' : `${value} (${sourceOf(flag, value)})`
+}
+
+function printFactoryRun(
+  request: ReturnType<typeof resolveFactoryRun>,
+  config: FactoryRun,
+  line: ResolvedFactoryLine,
+  configuredParallel: number | undefined,
+) {
+  const { run, file, maxDuration, tokenBudget } = request
+  const {
+    parallel,
+    maxDuration: durationFlag,
+    tokenBudget: budgetFlag,
+    stopAt,
+    stopGrace,
+  } = config.flags
+  const fallback = configuredParallel === undefined ? 'default' : 'configuration'
+  const parallelSource = sourceOf(parallel, line.limits?.parallel, fallback)
+  console.log(`Factory: ${file}`)
+  console.log(`Workflow: ${line.workflow}`)
+  console.log(
+    `Parallel: ${run.workflowBatch?.parallel ?? configuredParallel ?? 1} (${parallelSource})`,
+  )
+  console.log(`Max duration: ${limitText(maxDuration, durationFlag)}`)
+  console.log(`Token budget: ${limitText(tokenBudget, budgetFlag)}`)
+  console.log(`Stop at: ${limitText(stopAt, stopAt)}`)
+  if (stopGrace !== undefined) console.log(`Stop grace: ${stopGrace} (flag)`)
+  if (line.fleet !== null || Object.values(line.steps).some(step => step.fleet !== null))
+    console.log('Fleet assignment: this manual run stays on this machine.')
+}
+
+function readDefinition({ fs, project, ...at }: FactoryContext, file: string) {
+  const configurationParallelism = new Map<string, number>()
+  const checked = validateFactory(fs.readFileSync(file), file, {
     workflow(name) {
       return checkWorkflow(fs, project, at, locateWorkflow(fs, at, name))
     },
     configuration(name) {
       const file = locateConfiguration(fs, name, at)
-      return file === undefined ? undefined : parseConfiguration(fs.readFileSync(file), file)
+      if (file === undefined) return undefined
+      const parsed = parseConfiguration(fs.readFileSync(file), file)
+      const parallel = parsed.configuration?.parallel
+      if (parallel !== undefined) configurationParallelism.set(name, parallel)
+      return parsed
     },
   })
   reportValidation({ errors: checked.errors, warnings: [] })
-  if (checked.factory === undefined) return 1
-  const { factory, lines } = checked
-  if (config.action === 'preview') {
-    const line = Object.hasOwn(lines, config.line) ? lines[config.line] : undefined
-    if (line === undefined) {
-      console.error(`Unknown line '${config.line}' in factory ${source.file}.`)
-      return 1
-    }
-    return previewLine({ fs, project, ...at }, config.line, line.selection)
+  return { checked, configurationParallelism }
+}
+
+async function handleFactoryLine(
+  context: FactoryContext,
+  config: Exclude<FactoryCommandConfig, { action: 'validate' }>,
+  {
+    file,
+    lines,
+    configurationParallelism,
+  }: {
+    file: string
+    lines: Readonly<Record<string, ResolvedFactoryLine>>
+    configurationParallelism: ReadonlyMap<string, number>
+  },
+): Promise<number> {
+  const line = Object.hasOwn(lines, config.line) ? lines[config.line] : undefined
+  if (line === undefined) {
+    console.error(`Unknown line '${config.line}' in factory ${file}.`)
+    if (config.action === 'run') console.error(`Available lines: ${Object.keys(lines).join(', ')}`)
+    return 1
   }
-  if (config.json) {
+  if (config.action === 'preview') return previewLine(context, config.line, line.selection)
+  const request = resolveFactoryRun(config, line, file)
+  const parallel =
+    line.configuration === undefined ? undefined : configurationParallelism.get(line.configuration)
+  printFactoryRun(request, config, line, parallel)
+  if (request.run.dryRun) return previewLine(context, request.line, request.selection)
+  console.error('Factory launch is unavailable. Use --dry-run to preview the line.')
+  return 1
+}
+
+function printDefinition(
+  file: string,
+  factory: Factory,
+  lines: Readonly<Record<string, ResolvedFactoryLine>>,
+  json: boolean,
+): number {
+  if (json) {
     console.log(JSON.stringify({ definition: factory, lines }, null, 2))
     return 0
   }
-  console.log(`Valid factory: ${source.file}`)
+  console.log(`Valid factory: ${file}`)
   console.log(`  Factory selection: ${selectionText(factory)}`)
   console.log(`  Default fleet: ${fleetText(factory.fleet)}`)
   for (const [name, line] of Object.entries(lines)) printLine(name, line)
   return 0
+}
+
+export async function handleFactoryCommand(
+  config: FactoryCommandConfig,
+  fs: FileSystemService,
+): Promise<number> {
+  try {
+    const cwd = resolve(fs.currentWorkingDirectory())
+    const main = (await detectRepoRoot(cwd, fs)) ?? cwd
+    const at = { cwd, main }
+    const located = locateFactory(fs, at, config.name)
+    const file = config.action === 'run' ? fs.realpathSync(located) : located
+    const project = loadConfigWithOverrides(fs, {
+      projectRoot: main,
+      skipBaseConfig: !fs.existsSync(join(fs.rootModuleDirectory(), 'config.json')),
+    }).config
+    const context = { fs, project, ...at }
+    const { checked, configurationParallelism } = readDefinition(context, file)
+    if (checked.factory === undefined) return 1
+    if (config.action === 'validate')
+      return printDefinition(file, checked.factory, checked.lines, config.json)
+    return await handleFactoryLine(context, config, {
+      file,
+      lines: checked.lines,
+      configurationParallelism,
+    })
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    return 1
+  }
 }
