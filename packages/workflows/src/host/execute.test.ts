@@ -329,12 +329,13 @@ describe('retries', () => {
     skill: work
     retries: 1
     return: { step: review, max: 2, on-max: fail }`
-      const test = startTest(steps, [ok, malformed, ok])
+      const test = startTest(steps, [ok, malformed, new Error('retry-started')])
       fakeClock(test, true)
       await expect(test.run()).rejects.toThrow('interrupted')
       fakeClock(test)
-      expect((await test.run()).run).toBe('done')
+      await expect(test.run()).rejects.toThrow('retry-started')
       expect(test.sent.map(one => one.attempt)).toEqual([1, 1, 2])
+      expect(test.state().returns?.['align']).toBe(2)
     })
 
     it('AC5 918-R5-1: a reserved fix retry survives an interrupted wait', async () => {

@@ -30,6 +30,9 @@ export function exhaustedFault(saved: StepRecord | undefined, retries: number | 
 export const creditAwareBudget = (fault: Diagnosis, budget: number) =>
   isCreditExhausted(fault) ? 0 : budget
 
+export const reservedRetry = (saved?: StepRecord) =>
+  saved?.waitingForRetry !== undefined && saved.waitingForRetry.attempt === saved.executions
+
 export function retryReturn(run: RunDirectory, state: RunStateFile, step: StepLaunch) {
   const route = frozenWorkflow(run).steps.find(item => item.id === step.id)?.return
   if (!route) return { limited: false, charge: {} }

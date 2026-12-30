@@ -10,7 +10,7 @@ import {
   type WhenDecision,
 } from './decision'
 import { effectiveSelection, matches, type CardFacts } from '../select'
-import { exhaustedFault } from './fault'
+import { exhaustedFault, reservedRetry } from './fault'
 import { launchControl, nextInLoop, plainLaunch, reserveLaunch } from './launch'
 import { advanceLoop, observeExhaustion } from './loop'
 import { workflowInputs } from './outputs'
@@ -187,12 +187,15 @@ export function launchNext(
     : reserveLaunch(run, context, plainLaunch(context.state, workflow, step, run))
 }
 
+const returnToCheck = (state: RunStateFile, step: Step) =>
+  reservedRetry(state.steps[step.id]) ? undefined : step.return
+
 export async function stopExhaustedReturn(
   run: RunDirectory,
   state: RunStateFile,
   step: Step,
 ): Promise<'failed' | 'parked' | undefined> {
-  const route = step.return
+  const route = returnToCheck(state, step)
   if (route === undefined) return undefined
   const noProgress = state.unchangedReturns?.[step.id] === true
   if (!noProgress && (state.returns?.[step.id] ?? 0) < route.max) return undefined
