@@ -31,9 +31,10 @@ function skipReason(
   schedule: FactorySchedule,
   state: FactoryScheduleState,
   scheduledAt: number,
+  missed: boolean,
 ): Extract<FactoryScheduleDecision, { kind: 'skip' }>['reason'] | undefined {
   if (state.lastStartedAt !== undefined && state.lastStartedAt >= scheduledAt) return 'not due'
-  if (state.now - scheduledAt > (schedule['max-delay-minutes'] ?? 60) * 60_000) return 'missed'
+  if (missed) return 'missed'
   if (state.lock === 'running') return 'already running'
   if (
     state.lastStartedAt !== undefined &&
@@ -57,14 +58,19 @@ export function factoryScheduleDecision(
   if (previous === undefined || next === null) throw new Error('Cron has no surrounding occurrence')
   const scheduledAt = previous.getTime()
   const nextAt = next.getTime()
-  const reason = skipReason(schedule, state, scheduledAt)
+  const stopAt =
+    schedule.durationMinutes === undefined
+      ? undefined
+      : scheduledAt + schedule.durationMinutes * 60_000
+  const missed =
+    state.now >= (stopAt ?? Infinity) ||
+    state.now - scheduledAt > (schedule['max-delay-minutes'] ?? 60) * 60_000
+  const reason = skipReason(schedule, state, scheduledAt, missed)
   if (reason !== undefined) return { kind: 'skip', reason, nextAt }
   return {
     kind: 'start',
     scheduledAt,
     nextAt,
-    ...(schedule.durationMinutes !== undefined && {
-      stopAt: scheduledAt + schedule.durationMinutes * 60_000,
-    }),
+    ...(stopAt !== undefined && { stopAt }),
   }
 }

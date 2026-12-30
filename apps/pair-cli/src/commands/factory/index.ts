@@ -9,6 +9,7 @@ import {
   type Factory,
   type FactoryFleet,
   type FactorySelection,
+  type FactorySkip,
   type ResolvedFactoryLine,
 } from '@pair/workflows'
 import { loadConfigWithOverrides } from '#config'
@@ -431,9 +432,7 @@ function scheduledFactory(
         scheduled: {
           at: config.at,
           report: (
-            outcome:
-              | { kind: 'started' }
-              | { kind: 'skipped'; reason: 'not due' | 'already running' | 'locked' },
+            outcome: { kind: 'started' } | { kind: 'skipped'; reason: FactorySkip['reason'] },
           ) => process.send?.(outcome, () => {}),
         },
       }

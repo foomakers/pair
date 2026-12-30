@@ -21,6 +21,7 @@ import {
   recordFactoryStart,
   readFactoryStarts,
   recordFactorySkip,
+  RunLimitStop,
   selectFactoryCards,
   stoppedApproval,
   stoppedLoop,
@@ -348,6 +349,7 @@ type BatchRequest = {
   config: RunCommandConfig
   request: RunWorkflowBatch
   services: Services
+  planningLimits?: Services['limits']
   registerInterruptCleanup?: (cleanup: () => void) => void
   onCardLaunch?: (id: string) => void
 }
@@ -804,8 +806,9 @@ async function readBatchCards(
     const plan = card && batchConfiguration(input, resolved, runId, card).plan
     return (plan ?? base)?.configuration
   }
+  const signal = planningSignal(input.planningLimits)
   const selection = await (deps.workflow?.readSelection ?? readWorkflowCards)(
-    { fs, ...resolved, effectiveOf },
+    { fs, ...resolved, effectiveOf, ...(signal && { signal }) },
     request.factory === undefined
       ? request
       : {
@@ -1522,11 +1525,19 @@ async function launchBatch(input: BatchRequest, plan: Plan, resolved: BatchDefin
     request.filter === undefined
   if (unscoped && !(await confirmUnscopedBatch(plan))) return 0
   await migratePriorBatch(plan, config, resolved, services)
+  planningSignal(input.planningLimits)
   return driveBatch(input, unscoped ? { ...plan, excluded: [] } : plan, resolved.workflow.name)
+}
+
+function planningSignal(limits: Services['limits']): AbortSignal | undefined {
+  const stopped = limits?.check()
+  if (stopped) throw new RunLimitStop(stopped)
+  return limits?.signal
 }
 
 async function planAndLaunchBatch(input: BatchRequest, resolved: BatchDefinition): Promise<number> {
   const plan = await planBatch(input, resolved)
+  planningSignal(input.planningLimits)
   if (input.request.factory !== undefined && isInterrupted()) return 1
   for (const card of plan.selected) {
     if (card.uncertain) console.log(`  #${card.id}: unparsed dependency: ${card.uncertain}`)
@@ -1578,12 +1589,17 @@ async function claimFactoryStart(
         -Infinity,
         ...readFactoryStarts(input.services.fs, at).map(start => Date.parse(start.startedAt)),
       )
-      if (latest >= scheduled.at || Date.now() < scheduled.at) {
+      const now = Date.now()
+      const { stopAtMs } = input.config.limits ?? {}
+      const due = latest < scheduled.at && now >= scheduled.at
+      const expired = stopAtMs !== undefined && now >= stopAtMs
+      if (!due || expired) {
+        const reason = due ? 'missed' : 'not due'
         await recordFactorySkip(input.services.fs, at, {
           at: new Date().toISOString(),
-          reason: 'not due',
+          reason,
         })
-        scheduled.report({ kind: 'skipped', reason: 'not due' })
+        scheduled.report({ kind: 'skipped', reason })
         return false
       }
     }
@@ -1597,6 +1613,26 @@ async function claimFactoryStart(
     scheduled?.report({ kind: 'started' })
     return true
   })
+}
+
+async function runFactoryPlan(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  finish: (result: FactoryStartResult) => Promise<void>,
+): Promise<number> {
+  let result: FactoryStartResult = 'failed'
+  try {
+    const exit = await planAndLaunchBatch(input, resolved)
+    if (exit === 0) result = 'ok'
+    return exit
+  } catch (error) {
+    if (!(error instanceof RunLimitStop)) throw error
+    console.log(`  Run stopped: ${error.message}`)
+    result = 'interrupted'
+    return 1
+  } finally {
+    if (!isInterrupted()) await finish(result)
+  }
 }
 
 function runRecordedFactoryBatch(
@@ -1615,6 +1651,10 @@ function runRecordedFactoryBatch(
   }
   const batch: BatchRequest = {
     ...input,
+    planningLimits:
+      input.request.factory?.scheduled !== undefined && input.config.limits?.stopAtMs !== undefined
+        ? input.services.limits
+        : undefined,
     onCardLaunch: id => cardIds.add(id),
     registerInterruptCleanup: cleanup => {
       stopBatch = cleanup
@@ -1636,16 +1676,7 @@ function runRecordedFactoryBatch(
       })
       if (!accepted) return 0
       if (isInterrupted()) return 1
-      let exit = 1
-      try {
-        exit = await planAndLaunchBatch(batch, resolved)
-        return exit
-      } finally {
-        if (!isInterrupted()) {
-          finishing = finish(exit === 0 ? 'ok' : 'failed')
-          await finishing
-        }
-      }
+      return runFactoryPlan(batch, resolved, result => (finishing = finish(result)))
     },
   )
 }

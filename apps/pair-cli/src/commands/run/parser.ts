@@ -1,4 +1,4 @@
-import { parseParamArgs, type FactorySelection } from '@pair/workflows'
+import { parseParamArgs, type FactorySelection, type FactorySkip } from '@pair/workflows'
 import { MAX_TIMEOUT_SECONDS } from '../../config/engine-block'
 import { ENGINE_IDS, isEngineId, type EngineId } from './engines'
 import { idSafetyFailure, isSafeId, isSafePromptText, promptSafetyFailure } from './prompt-safety'
@@ -109,7 +109,7 @@ export interface RunWorkflowBatch extends Omit<RunWorkflowRequest, 'card'> {
       readonly report: (
         outcome:
           | { readonly kind: 'started' }
-          | { readonly kind: 'skipped'; readonly reason: 'not due' | 'already running' | 'locked' },
+          | { readonly kind: 'skipped'; readonly reason: FactorySkip['reason'] },
       ) => void
     }
     readonly selection: FactorySelection
