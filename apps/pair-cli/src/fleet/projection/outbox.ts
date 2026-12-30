@@ -4,6 +4,7 @@ import { MAX_BATCH_BYTES, MAX_BATCH_EVENTS, type FleetEvent } from '../protocol'
 import type { ProjectPattern } from '../redaction/project-patterns'
 import { sanitize } from '../redaction/sanitize'
 import { fleetFile } from '../runner/local'
+import type { LedgerPosition } from './ledger'
 
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_BYTES = 50_000_000
@@ -19,7 +20,7 @@ interface Cursor extends Context {
   readonly ackedSeq: number
   readonly lastSeq: number
   readonly droppedThrough: number
-  readonly ledgerOffsets?: Readonly<Record<string, number>>
+  readonly ledgerOffsets?: Readonly<Record<string, LedgerPosition | number>>
 }
 
 interface Row {
@@ -33,13 +34,22 @@ const lineOf = (value: unknown) => `${JSON.stringify(value)}\n`
 const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
 const isSeq = (value: number) => Number.isSafeInteger(value) && value >= 0
 
+const isDigest = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+
+function validLedgerPosition(value: unknown): boolean {
+  if (typeof value === 'number') return isSeq(value)
+  if (value === null || typeof value !== 'object') return false
+  const { digest, lines } = value as Partial<LedgerPosition>
+  return isDigest(digest) && Array.isArray(lines) && lines.every(isDigest)
+}
+
 function validLedgerOffsets(value: unknown): boolean {
   return (
     value === undefined ||
     (value !== null &&
       typeof value === 'object' &&
       !Array.isArray(value) &&
-      Object.values(value).every(isSeq))
+      Object.values(value).every(validLedgerPosition))
   )
 }
 
@@ -221,7 +231,7 @@ export class FleetOutbox {
     return this.rows.at(-1)?.event.pairseq ?? 0
   }
 
-  ledgerOffset(file: string): number {
+  ledgerPosition(file: string): LedgerPosition | number {
     const offsets = this.cursor.ledgerOffsets
     return offsets && Object.hasOwn(offsets, file) ? offsets[file]! : 0
   }
@@ -236,12 +246,12 @@ export class FleetOutbox {
     }: {
       patterns?: readonly ProjectPattern[]
       after?: number
-      ledger?: { file: string; offset: number }
+      ledger?: { file: string; previous: LedgerPosition | number; position: LedgerPosition }
     } = {},
   ) {
     return this.serial(async () => {
       const { cursor, rows, maxAgeMs, maxBytes, context } = this
-      if (ledger && ledger.offset <= this.ledgerOffset(ledger.file)) return []
+      if (ledger && ledger.previous !== this.ledgerPosition(ledger.file)) return []
       const base = Math.max(cursor.lastSeq, after)
       const added = prepareRows(events, {
         now,
@@ -255,7 +265,9 @@ export class FleetOutbox {
       const next = {
         ...cursor,
         lastSeq,
-        ...(ledger && { ledgerOffsets: { ...cursor.ledgerOffsets, [ledger.file]: ledger.offset } }),
+        ...(ledger && {
+          ledgerOffsets: { ...cursor.ledgerOffsets, [ledger.file]: ledger.position },
+        }),
       }
       const headerBytes = Buffer.byteLength(lineOf({ ...next, droppedThrough: lastSeq }))
       const { kept, droppedThrough } = trim(

@@ -181,7 +181,8 @@ async function scanLedgers(
     if (!ids || stop.aborted) return
     const file = join(dir, name)
     const queue = options.outbox()
-    const tail = await readLedgerTail(fs, file, ids.runId, queue.ledgerOffset(file))
+    const previous = queue.ledgerPosition(file)
+    const tail = await readLedgerTail(fs, file, ids.runId, previous)
     if (!tail) return
     const now = Date.now()
     const envelope = runEnvelope(options.identity, { repo: repo as Repo, ...ids }, now)
@@ -193,7 +194,7 @@ async function scanLedgers(
     await queue.append(events, now, {
       patterns,
       after: options.after,
-      ledger: { file, offset: tail.offset },
+      ledger: { file, previous, position: tail.position },
     })
   }
   for (const entry of await directories.list(telemetry)) {

@@ -71,7 +71,11 @@ it('delivers settled and appended telemetry once after a runner restart', async 
   const path = '/repo'
   const telemetry = '/repo/.pair/working/telemetry'
   const file = `${telemetry}/${pairrun}--${pairinstance}.jsonl`
-  const fs = new InMemoryFileSystemService({ '/repo/.pair/fleet/redaction.json': '{"patterns":[]}' }, path, path)
+  const fs = new InMemoryFileSystemService(
+    { '/repo/.pair/fleet/redaction.json': '{"patterns":[]}' },
+    path,
+    path,
+  )
   const context = { hub: 'https://fleet.example', runnerId: pairrunner }
   const project = (outbox: ReturnType<typeof openOutbox>) =>
     watchProjection(fs, {
