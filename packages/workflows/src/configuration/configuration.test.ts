@@ -453,6 +453,48 @@ steps:
     })
   })
 
+  it.each([
+    ['b/review: { engine: codex, model: codex-x }', []],
+    ['b/review: { engine: codex }', ["model 'claude-sonnet-5-6' is not one codex declares"]],
+  ])('#955 R956-F1: validates the model used with %s', (override, modelProblems) => {
+    const { workflow, errors } = expand(
+      {
+        file: 'root.yaml',
+        text: 'version: 1\nname: root\nsteps:\n  a: { uses: child }\n  b: { uses: child }\n',
+      },
+      () => ({
+        file: 'child.yaml',
+        text: `version: 1
+name: child
+aliases:
+  judge: {}
+steps:
+  review: { kind: fix, alias: judge }
+`,
+      }),
+    )
+    if (workflow === undefined) throw new Error(JSON.stringify(errors))
+    const configuration = parsed(`version: 1
+name: claude-medium
+defaults: { engine: claude }
+aliases:
+  judge: { engine: claude, model: claude-sonnet-5-6 }
+steps:
+  ${override}
+`)
+    const result = checkAgainstEngines(configuration, {
+      file: FILE,
+      steps: addressedSteps(workflow),
+      aliases: workflow.aliases,
+      facts: facts({
+        models: engine => (engine === 'codex' ? ['codex-x'] : ['claude-sonnet-5-6']),
+      }),
+    })
+    expect(result.errors.map(e => [e.key, e.problem])).toEqual(
+      modelProblems.map(problem => ['aliases.judge.model', problem]),
+    )
+  })
+
   it('an engine used but not installed refuses; an unknown step id and an unsupported effort warn', () => {
     const steps = [{ id: 'implement' }]
     const result = checkAgainstEngines(parsed(`${BASE}  ghost: { effort: low }\n`), {
