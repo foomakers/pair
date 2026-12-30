@@ -45,6 +45,7 @@ import {
   formatError,
   interactiveOf,
   hasConfigurationTiers,
+  includedAliasKeys,
   kindByName,
   kindOf,
   projectKindFinder,
@@ -52,6 +53,7 @@ import {
   addressedSteps,
   assignmentFor,
   effectiveConfiguration,
+  parseStrict,
   parseWorkflow,
   pendingMergeClosure,
   record,
@@ -423,12 +425,38 @@ function useFrozenKinds(fs: Services['fs'], dir: string): void {
     useProjectKinds(projectKindFinder(name => readKindFile(fs, dir, name), isSafePromptText).find)
 }
 
+function recoverIncludedAliases(
+  workflow: Workflow,
+  source: Located,
+  recorded: Record<string, string>,
+): Workflow {
+  if (workflow[includedAliasKeys] !== undefined || workflow.aliases === undefined) return workflow
+  // The manifest records the root before resolving any includes.
+  const [root] = Object.keys(recorded)
+  if (
+    root !== source.file ||
+    recorded[root] !== createHash('sha256').update(source.text).digest('hex')
+  )
+    return workflow
+  // Expansion keeps every root key as written and scopes all other declarations.
+  const original = parseStrict(source.text, source.file).value as
+    | Pick<Workflow, 'aliases'>
+    | undefined
+  if (original === undefined) return workflow
+  return {
+    ...workflow,
+    [includedAliasKeys]: Object.keys(workflow.aliases).filter(
+      key => !Object.hasOwn(original.aliases ?? {}, key),
+    ),
+  }
+}
+
 function resumeWorkflow(
   fs: Services['fs'],
   request: RunWorkflowRequest,
   source: Located,
   { main, sources }: { main: string; sources: Record<string, string> },
-): Validation | undefined {
+): (Validation & { readonly source?: Located }) | undefined {
   const original = parseWorkflow(source.text, source.file).workflow
   const runId =
     request.runId ??
@@ -444,7 +472,14 @@ function resumeWorkflow(
   }
   useFrozenKinds(fs, join(runDir, 'kinds'))
   const { workflow, errors } = parseWorkflow(fs.readFileSync(frozen), source.file, true)
-  return { ...(workflow !== undefined && { workflow }), errors, warnings: [] }
+  if (workflow === undefined) return { errors, warnings: [] }
+  return {
+    workflow: recoverIncludedAliases(workflow, source, recorded),
+    // Recovered metadata is only needed in memory. Keep the run's original source identity.
+    source: expandedWorkflowSource(workflow, source),
+    errors,
+    warnings: [],
+  }
 }
 
 /** Validate the workflow and tier declarations before looking up card labels. */
@@ -491,7 +526,7 @@ export function resolveWorkflowDefinition(
     project,
   )
   const kinds: Record<string, Located> = {}
-  const checked: Validation =
+  const checked: Validation & { readonly source?: Located } =
     (config.dryRun || !resume
       ? undefined
       : resumeWorkflow(fs, request, source, { main, sources })) ??
@@ -511,7 +546,7 @@ export function resolveWorkflowDefinition(
     defaultSkill: workflowDefaultSkill(fs, project, cwd),
     checkSkills: checked.checkSkills ?? (context => checkWorkflowSkills(workflow, context)),
     workflow,
-    source: expandedWorkflowSource(workflow, source),
+    source: checked.source ?? expandedWorkflowSource(workflow, source),
     project,
     engine,
     main,
