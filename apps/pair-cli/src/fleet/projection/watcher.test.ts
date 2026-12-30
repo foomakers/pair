@@ -6,54 +6,60 @@ import { openOutbox } from './outbox'
 import { watchProjection } from './watcher'
 
 // #885 T-3: fallback scans project state without a ledger and keep the last state after deletion.
-it('discovers a run by polling and leaves its last state when the directory disappears', async () => {
-  const example = FLEET_EXAMPLES['pair.fleet.v1.run.started']
-  const fs = new InMemoryFileSystemService(
-    { '/repo/.pair/fleet/redaction.json': '{"patterns":[]}' },
-    '/repo',
-    '/repo',
-  )
-  const identity = { runnerId: example.pairrunner, bootId: example.pairboot }
-  const outbox = openOutbox(fs, { hub: 'https://fleet.example', runnerId: identity.runnerId })
-  const run = { dir: `/repo/.pair/working/runs/${example.pairrun}`, files: fs }
-  const reports: (string | undefined)[] = []
-  vi.useFakeTimers({ now: Date.parse(example.time) })
-  const stop = watchProjection(fs, {
-    repos: [{ repo: example.pairrepo, path: '/repo', telemetry: '/repo/.pair/working/telemetry' }],
-    identity,
-    outbox: () => outbox,
-    after: 0,
-    report: async detail => void reports.push(detail),
-  })
-
-  try {
-    await vi.advanceTimersToNextTimerAsync()
-    await start(
-      run,
-      {
-        file: 'quick.yaml',
-        text: 'version: 1\nname: quick\nsteps:\n  inspect: { kind: generic, skill: inspect }\n',
-      },
-      { card: '885' },
+it.each([
+  { platform: 'darwin', root: '/private/var/tmp/Pair Workspace' },
+  { platform: 'linux', root: '/home/runner/projects/pair-worktree' },
+])(
+  'discovers a run by polling and preserves its last state after deletion on $platform',
+  async ({ root }) => {
+    const example = FLEET_EXAMPLES['pair.fleet.v1.run.started']
+    const fs = new InMemoryFileSystemService(
+      { [`${root}/.pair/fleet/redaction.json`]: '{"patterns":[]}' },
+      root,
+      root,
     )
-    await next(run)
-    expect(outbox.batch(0)).toEqual([])
+    const identity = { runnerId: example.pairrunner, bootId: example.pairboot }
+    const outbox = openOutbox(fs, { hub: 'https://fleet.example', runnerId: identity.runnerId })
+    const run = { dir: `${root}/.pair/working/runs/${example.pairrun}`, files: fs }
+    const reports: (string | undefined)[] = []
+    vi.useFakeTimers({ now: Date.parse(example.time) })
+    const stop = watchProjection(fs, {
+      repos: [{ repo: example.pairrepo, path: root, telemetry: `${root}/.pair/working/telemetry` }],
+      identity,
+      outbox: () => outbox,
+      after: 0,
+      report: async detail => void reports.push(detail),
+    })
 
-    await vi.advanceTimersByTimeAsync(5_000)
-    const projected = outbox.batch(0)
-    expect(projected).toMatchObject([
-      { type: 'pair.fleet.v1.run.started', pairrun: example.pairrun },
-      { type: 'pair.fleet.v1.step.started', data: { step: 'inspect' } },
-    ])
+    try {
+      await vi.advanceTimersToNextTimerAsync()
+      await start(
+        run,
+        {
+          file: 'quick.yaml',
+          text: 'version: 1\nname: quick\nsteps:\n  inspect: { kind: generic, skill: inspect }\n',
+        },
+        { card: '885' },
+      )
+      await next(run)
+      expect(outbox.batch(0)).toEqual([])
 
-    await fs.rm(run.dir, { recursive: true })
-    const reported = reports.length
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(reports.length).toBeGreaterThan(reported)
-    expect(reports.at(-1)).toBeUndefined()
-    expect(outbox.batch(0)).toEqual(projected)
-  } finally {
-    await stop()
-    vi.useRealTimers()
-  }
-})
+      await vi.advanceTimersByTimeAsync(5_000)
+      const projected = outbox.batch(0)
+      expect(projected).toMatchObject([
+        { type: 'pair.fleet.v1.run.started', pairrepo: example.pairrepo, pairrun: example.pairrun },
+        { type: 'pair.fleet.v1.step.started', data: { step: 'inspect' } },
+      ])
+
+      await fs.rm(run.dir, { recursive: true })
+      const reported = reports.length
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(reports.length).toBeGreaterThan(reported)
+      expect(reports.at(-1)).toBeUndefined()
+      expect(outbox.batch(0)).toEqual(projected)
+    } finally {
+      await stop()
+      vi.useRealTimers()
+    }
+  },
+)
