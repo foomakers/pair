@@ -400,6 +400,44 @@ steps:
     },
   )
 
+  it('AC3, R957-02: preserves factory flag overrides when the deadline parks a card', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-01-01T00:00:00Z'))
+    tracker([card('627')])
+    write(
+      factoryFile,
+      `lines:
+  shipping:
+    workflow: quick
+    on: manual
+    limits: { parallel: 4, duration-minutes: 30, token-budget: 4000 }
+`,
+    )
+
+    expect(
+      await start('shipping', {
+        parallel: '2',
+        maxDuration: '10m',
+        tokenBudget: '500',
+        stopGrace: '30s',
+        stopAt: '2098-12-31T23:59:59Z',
+      }),
+      output(),
+    ).toBe(0)
+    expect(readSummary(summaryFiles()[0]!).cards).toContainEqual(
+      expect.objectContaining({
+        id: '627',
+        outcome: 'parked',
+        reason: expect.stringMatching(/window end/i),
+      }),
+    )
+    const command = lines.find(line => line.trimStart().startsWith('pair-cli factory run '))
+    expect(command?.trim()).toBe(
+      `pair-cli factory run shipping --factory ${project}/${factoryFile}` +
+        ' --parallel 2 --max-duration 10m --token-budget 500 --stop-grace 30s',
+    )
+    expect(output()).toContain('Add --stop-at with a new future timestamp')
+  })
+
   it('AC1: writes separate summaries by factory file and line while sharing card and workflow runs', async () => {
     tracker([card('627')])
     const definition = `lines:
