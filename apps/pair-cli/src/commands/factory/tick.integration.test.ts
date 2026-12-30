@@ -1,10 +1,12 @@
-import { execFile } from 'node:child_process'
+import { execFile, fork } from 'node:child_process'
+import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { fileSystemService as disk } from '@pair/content-ops'
 import { factoryLineKey } from '@pair/workflows'
+import { LOCK_DIRECTORY } from '@pair/workflows/cli'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CLI_ENTRY } from '../../test-utils/cli-entry'
 
@@ -39,6 +41,27 @@ function tick(...options: string[]) {
     error => {
       if (typeof error.code !== 'number') throw error
       return { status: error.code, stdout: error.stdout as string, stderr: error.stderr as string }
+    },
+  )
+}
+
+function launchScheduled(scheduled: number, deadline: number) {
+  return fork(
+    CLI_ENTRY.at(-1)!,
+    [
+      'factory',
+      '_scheduled',
+      'due',
+      String(scheduled),
+      '--factory',
+      factory,
+      '--stop-at',
+      new Date(deadline).toISOString(),
+    ],
+    {
+      cwd: project,
+      execArgv: CLI_ENTRY.slice(0, -1),
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     },
   )
 }
@@ -152,6 +175,59 @@ describe('factory tick (#928)', () => {
       project = primary
     }
   })
+
+  it.each(['tick', 'launcher'] as const)(
+    'skips an expired occurrence at the %s (#928 AC5, PR959-02)',
+    async entry => {
+      const scheduled = Math.floor(Date.now() / minute) * minute - 2 * minute
+      write(factory, 'lines:\n' + lineAt('due', scheduled, '    limits: { duration-minutes: 1 }\n'))
+      if (entry === 'tick') {
+        expect((await tick()).stdout.trim()).toBe('due: skipped (missed)')
+        expect(disk.existsSync(join(project, records, `${lineKey('due')}.log`))).toBe(false)
+      } else {
+        const child = launchScheduled(scheduled, scheduled + minute)
+        const closed = once(child, 'close')
+        const [message] = await once(child, 'message')
+        await closed
+        expect(message).toEqual({ kind: 'skipped', reason: 'missed' })
+      }
+      expect(JSON.parse(disk.readFileSync(join(project, record('due'))))).toMatchObject({
+        starts: [],
+        lastSkip: { reason: 'missed' },
+      })
+    },
+  )
+
+  it('cancels tracker planning at the absolute deadline (#928 AC5, PR959-02)', async () => {
+    const scheduled = Math.floor(Date.now() / minute) * minute - 2 * minute
+    write(factory, 'lines:\n' + lineAt('due', scheduled))
+    let connected = false
+    let disconnected = false
+    const server = createServer((_req, res) => {
+      connected = true
+      res.once('close', () => (disconnected = true))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Expected TCP listener')
+    write(facts, `await fetch('http://127.0.0.1:${address.port}');\n`)
+    const child = launchScheduled(scheduled, Date.now() + 3_000)
+    const closed = once(child, 'close')
+    try {
+      await expect.poll(() => connected, { timeout: 2_500 }).toBe(true)
+      await expect.poll(() => disconnected, { timeout: 4_000 }).toBe(true)
+      await closed
+      expect(JSON.parse(disk.readFileSync(join(project, record('due')))).starts[0]).toMatchObject({
+        result: 'interrupted',
+        cardIds: [],
+      })
+      expect(disk.existsSync(join(project, 'scratch', LOCK_DIRECTORY, lineKey('due')))).toBe(false)
+    } finally {
+      server.close()
+      server.closeAllConnections()
+      await closed
+    }
+  }, 9_000)
 
   it('starts once, returns before workflow planning finishes, and passes the absolute deadline (AC1, AC3–AC6)', async () => {
     const scheduled = Math.floor(Date.now() / minute) * minute - 2 * minute
