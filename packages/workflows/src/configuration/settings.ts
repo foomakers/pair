@@ -15,11 +15,11 @@ export interface ResolvedSettings {
   readonly sources: Readonly<Partial<Record<Field, Source>>>
 }
 
-function settingsLayers(
+export function settingsLayers(
   configuration: Configuration,
   step: Pick<Step, 'id' | 'alias'>,
   declared?: Readonly<Record<string, Entry>>,
-): readonly (readonly [Source, Entry | undefined])[] {
+): readonly (readonly [source: Source, entry: Entry | undefined, alias?: string | undefined])[] {
   const alias = step.alias ?? ''
   const included = decodeIncludedAlias(alias)
   const declaredAlias =
@@ -28,8 +28,8 @@ function settingsLayers(
       : undefined
   return [
     ['step', configuration.steps?.[step.id]],
-    ['alias', configuration.aliases?.[alias]],
-    ['alias', declaredAlias],
+    ['alias', configuration.aliases?.[alias], alias],
+    ['alias', declaredAlias, included?.name],
     ['workflow', configuration['assignment-only'] ? undefined : declared?.[alias]],
     ['defaults', configuration.defaults],
   ]

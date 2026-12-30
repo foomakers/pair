@@ -3,7 +3,7 @@ import { errorAt, type Lines, type Step, type Workflow, type WorkflowError } fro
 import { interactiveOf, kindOf } from '../kinds'
 import type { Configuration, Entry } from './schema'
 import { isConfigurationPath } from './select'
-import { settingsFor } from './settings'
+import { settingsFor, settingsLayers } from './settings'
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -152,26 +152,43 @@ function includedAliasesOf(aliases: CheckContext['aliases']) {
 
 type IncludedAliases = ReturnType<typeof includedAliasesOf>
 
-function aliasEngines(
+function aliasChecks(
   c: Configuration,
   alias: string,
+  entry: Entry,
   { steps, aliases }: CheckContext,
   includedAliases: IncludedAliases,
-): readonly string[] {
+): [string, Entry][] {
   const scopes = includedAliases.filter(scope => scope.name === alias || scope.alias === alias)
   const direct = { id: '', alias }
-  if (scopes.length === 0) return [settingsFor(c, direct, aliases).engine]
+  if (scopes.length === 0) return [[settingsFor(c, direct, aliases).engine, entry]]
 
   const users = (steps ?? []).filter(
     step =>
       step.alias === alias ||
       scopes.some(scope => step.alias === scope.alias && step.id.startsWith(scope.prefix)),
   )
-  const declarations = scopes.map(scope => ({ id: scope.prefix, alias: scope.alias }))
-  if (Object.hasOwn(aliases ?? {}, alias) && scopes.every(scope => scope.alias !== alias))
-    declarations.push(direct)
-  const targets = users.length > 0 ? users : declarations
-  return [...new Set(targets.map(step => settingsFor(c, step, aliases).engine))]
+  if (users.length === 0) {
+    const declarations = scopes.map(scope => ({ id: scope.prefix, alias: scope.alias }))
+    if (Object.hasOwn(aliases ?? {}, alias) && scopes.every(scope => scope.alias !== alias))
+      declarations.push(direct)
+    const engines = new Set(declarations.map(step => settingsFor(c, step, aliases).engine))
+    return [...engines].map(engine => [engine, entry])
+  }
+
+  const consumed = new Map<string, Entry>()
+  for (const step of users) {
+    const engine = settingsFor(c, step, aliases).engine
+    const layers = settingsLayers(c, step, aliases)
+    for (const field of ['engine', 'model', 'effort'] as const) {
+      const value = entry[field]
+      const source = layers.find(([, layer]) => layer?.[field] !== undefined)
+      if (value !== undefined && source?.[2] === alias) {
+        consumed.set(engine, { ...consumed.get(engine), [field]: value })
+      }
+    }
+  }
+  return [...consumed]
 }
 
 /** Every entry of the file with the engines it resolves to. */
@@ -193,12 +210,10 @@ function entriesOf(
             string,
           ],
         ]),
-    ...Object.entries(c.aliases ?? {}).flatMap(([alias, e]) =>
-      aliasEngines(c, alias, context, includedAliases).map((engine): [Path, Entry, string] => [
-        ['aliases', alias],
-        e,
-        engine,
-      ]),
+    ...Object.entries(c.aliases ?? {}).flatMap(([alias, entry]) =>
+      aliasChecks(c, alias, entry, context, includedAliases).map(
+        ([engine, consumed]): [Path, Entry, string] => [['aliases', alias], consumed, engine],
+      ),
     ),
     ...Object.entries(c.steps ?? {}).map(([id, e]): [Path, Entry, string] => [
       ['steps', id],
