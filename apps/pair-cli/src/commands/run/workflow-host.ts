@@ -784,6 +784,13 @@ const alignmentFacts = (run: Launch, step: StepLaunch) =>
     step,
   )
 
+function checkInterrupted(signal: AbortSignal | undefined, launched: boolean): void {
+  if (!signal?.aborted) return
+  const stop = signal.reason
+  if (stop instanceof RunLimitStop && launched) throw new RunLimitStop(stop.reason, undefined, true)
+  signal.throwIfAborted()
+}
+
 /** #919: every agent process starts here, so none can skip the project's environment rule. */
 async function runAgent(
   run: Launch,
@@ -795,18 +802,22 @@ async function runAgent(
   const reason = limits?.check()
   if (reason) throw new RunLimitStop(reason)
   const runIteration = run.services.deps.workflow?.runIteration ?? spawnIteration
+  let launched = false
   // The grace can end as the engine reports its result: keep what was already received.
   const keeps = () => limits?.signal.aborted === true && agent.received()
   try {
     const result = await runIteration({
       ...input,
       ...agent.start(),
+      onStarted: () => {
+        launched = true
+      },
       ...(limits && { limitSignal: limits.signal }),
       ...(environment && { environment }),
     })
     return keeps() ? { outcome: 'success', detail: result.detail } : result
   } finally {
-    if (!keeps()) limits?.signal.throwIfAborted()
+    if (!keeps()) checkInterrupted(limits?.signal, launched)
   }
 }
 

@@ -16,6 +16,7 @@ export class RunLimitStop extends Error {
     readonly reason: LimitReason,
     /** What the step had already returned. */
     readonly pendingResult?: PendingResult,
+    readonly launched = false,
   ) {
     super(limitMessage(reason))
   }

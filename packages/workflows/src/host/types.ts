@@ -151,6 +151,7 @@ export interface Exchange {
   sent: string
   final: string
   usage?: Usage | undefined
+  unknownUsage?: boolean
   diagnosis?: Diagnosis
   /** The validation detail of the rejected result, for the retry prompt. */
   feedback?: string

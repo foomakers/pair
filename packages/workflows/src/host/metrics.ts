@@ -192,7 +192,7 @@ export function telemetryExecution(
     durationMs: Math.max(0, exchange.endedAt.getTime() - exchange.startedAt.getTime()),
     tokens: exchange.usage
       ? measured(exchange.usage)
-      : launch.pendingResult
+      : launch.pendingResult || exchange.unknownUsage
         ? UNKNOWN_TOKENS
         : estimated(exchange.sent, exchange.final),
     ...(exchange.diagnosis !== undefined && { diagnosis: exchange.diagnosis }),
@@ -280,7 +280,7 @@ export async function flushOutcomes(
 function parkedResult({ usage, diagnosis }: Exchange, stop: RunLimitStop): StepResult | undefined {
   if (stop.pendingResult) return stop.pendingResult.result
   // A fault was reported when the limit refused its retry.
-  if (usage === undefined || diagnosis !== undefined) return undefined
+  if ((usage === undefined && !stop.launched) || diagnosis !== undefined) return undefined
   return { status: 'blocked', reason: stop.reason, summary: stop.message }
 }
 
@@ -298,6 +298,7 @@ async function executeReported(
     return result
   } catch (error) {
     if (error instanceof RunLimitStop && !step.pendingResult) {
+      if (error.launched && exchange.usage === undefined) exchange.unknownUsage = true
       const parked = parkedResult(exchange, error)
       if (parked) await report(parked)
     }

@@ -98,6 +98,7 @@ export interface StallWatch {
 }
 
 export interface SpawnIterationInput extends EngineArgsInput {
+  readonly onStarted?: () => void
   /** Aborted only after an invocation limit and its configured grace have elapsed. */
   readonly limitSignal?: AbortSignal
   /** Capture process facts for workflow attempt history. */
@@ -554,6 +555,7 @@ export async function spawnIteration(input: SpawnIterationInput): Promise<Iterat
     // US-573 AC7: an engine's own env (claude: no background-wait ceiling) over the driver's.
     ...engineEnv(input.engine, isolation, input.environment),
   })
+  child.once('spawn', () => input.onStarted?.())
   const transport = watchTransport(child, input)
   // Tracked so a SIGTERM/SIGINT on the driver stops it instead of orphaning it (r1-2).
   trackEngine(child)

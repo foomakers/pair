@@ -349,7 +349,8 @@ describe('#921 run limits', () => {
       '.pair/adoption/tech/workflows/quick.yaml',
       'version: 1\nname: quick\nsteps:\n  implement: { kind: implement }\n',
     )
-    const stopped: WorkflowHostDependencies['runIteration'] = async () => {
+    const stopped: WorkflowHostDependencies['runIteration'] = async input => {
+      input.onStarted?.()
       await vi.advanceTimersByTimeAsync(2000)
       return { outcome: 'failed', detail: 'interrupted' }
     }
@@ -364,6 +365,33 @@ describe('#921 run limits', () => {
       },
     ])
     expect(ledger.at(-1)).toMatchObject({ type: 'run', steps: 1 })
+    expect(await run(['quick'], OK, { telemetry: true })).toBe(0)
+    expect(ledgerOf().filter(row => row.type === 'step')).toHaveLength(2)
+    expect(ledgerOf().at(-1)).toMatchObject({
+      type: 'run',
+      steps: 2,
+      tokens: { read: { unknown: ['implement#1'] } },
+    })
+  })
+
+  it('F-921-09 omits a step interrupted before the process starts', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      'version: 1\nname: quick\nsteps:\n  implement: { kind: implement }\n',
+    )
+    const stopped: WorkflowHostDependencies['runIteration'] = async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+      return { outcome: 'failed', detail: 'interrupted' }
+    }
+    expect(
+      await run(
+        ['quick'],
+        OK,
+        { maxDuration: '1s', stopGrace: '1s', telemetry: true },
+        { runIteration: stopped },
+      ),
+    ).toBe(0)
+    expect(ledgerOf().filter(row => row.type === 'step')).toEqual([])
   })
 
   it.each([
