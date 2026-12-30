@@ -11,6 +11,7 @@ import {
   effectiveSelection,
   effectiveConfiguration,
   FROZEN_WORKFLOW,
+  limitMessage,
   parseWorkflow,
   matches,
   orderCards,
@@ -19,6 +20,7 @@ import {
   type CardSelection,
   type Filter,
   type RetryBackoff,
+  type LimitReason,
   type WorkflowsConfig,
 } from '@pair/workflows'
 import { loadConfigWithOverrides } from '#config'
@@ -66,6 +68,7 @@ type Outcome = 'done' | 'failed' | 'parked' | 'waiting' | 'skipped' | 'not-appli
 export interface BatchOutcome {
   readonly id: string
   readonly outcome: Outcome
+  readonly limit?: LimitReason
   readonly lastStep?: string
   readonly reason?: string
   readonly skipReason?: 'card-held'
@@ -78,6 +81,9 @@ export interface BatchOutcome {
     runningStep?: string
   }
 }
+
+export const parkedAtLimit = (id: string, limit: LimitReason) =>
+  ({ id, outcome: 'parked', limit, reason: limitMessage(limit) }) as const
 
 const isCompleted = (result: BatchOutcome | undefined) =>
   result?.outcome === 'done' || (result?.outcome === 'skipped' && result.skipReason !== 'card-held')
@@ -217,34 +223,38 @@ function makeExternal(
   )
 }
 
+interface ScheduleOptions {
+  limit: number
+  limits?: Services['limits']
+  polling?: PoolInput<never, BatchOutcome>['polling']
+  refreshDependencies?: WorkflowSelection['readDependencies']
+  external?: ExternalDependencies
+  delay?: NonNullable<PoolInput<Schedulable, BatchOutcome>['delay']>
+}
+
 export async function scheduleWorkflowCards<T extends Schedulable>(
   cards: readonly T[],
-  options: {
-    limit: number
-    polling?: PoolInput<never, BatchOutcome>['polling']
-    refreshDependencies?: WorkflowSelection['readDependencies']
-    external?: ExternalDependencies
-    delay?: NonNullable<PoolInput<Schedulable, BatchOutcome>['delay']>
-  },
+  options: ScheduleOptions,
   prior: Map<string, BatchOutcome>,
   launch: (card: T) => Promise<BatchOutcome>,
 ): Promise<BatchOutcome[]> {
-  const { limit, polling, delay } = options
+  const { limit, limits, polling, delay } = options
   dependencyGraph(cards)
   const deps = trackDependencies(cards, prior, options.refreshDependencies)
   const external = makeExternal(deps, options.external, prior, polling)
-  if (external) await external.refresh()
+  if (external && !limits?.check()) await external.refresh()
   const blocked = (id: string) => [...deps.blocked(id), ...(external?.open(id) ?? [])]
   await runPool<T, BatchOutcome>({
     items: cards.filter(card => !prior.has(card.id)),
     limit,
     ready: card => !deps.updating() && !deps.error(card.id) && blocked(card.id).length === 0,
-    mayStart: () => !isInterrupted(),
+    mayStart: () => !isInterrupted() && !limits?.check(),
+    ...(limits && { remaining: limits.remaining }),
     ...waits({ delay, polling, external }, prior),
     worker: async card => {
       deps.start(card.id)
       const result = await launch(card)
-      if (isCompleted(result)) await deps.afterCompletion()
+      if (isCompleted(result) && !limits?.check()) await deps.afterCompletion()
       prior.set(card.id, result)
       return result
     },
@@ -255,7 +265,10 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
           `waiting for ${blocked(id)
             .map(dep => `#${dep}`)
             .join(', ')}`)
-      const result = { id, outcome: 'waiting', reason } as const
+      const stopped = limits?.check()
+      const result = stopped
+        ? parkedAtLimit(id, stopped)
+        : { id, outcome: 'waiting' as const, reason }
       prior.set(id, result)
       return result
     },
@@ -1008,7 +1021,8 @@ function writeSummary(input: BatchRequest, plan: Plan, cards: readonly BatchOutc
     if (verbose) printOutcome(result)
   }
   fs.mkdirSync(dirname(summary), { recursive: true })
-  fs.writeFileSync(summary, `${JSON.stringify({ cards, totals }, null, 2)}\n`)
+  const limits = input.services.limits?.finish()
+  fs.writeFileSync(summary, `${JSON.stringify({ cards, totals, limits }, null, 2)}\n`)
   if (verbose) console.log(`  Summary: ${summary} · ${JSON.stringify(totals)}`)
   reportApprovalDependencies(fs, plan, cards)
   if (totals.waiting || totals.parked) {
@@ -1092,6 +1106,7 @@ function batchLauncher(
       }
       const exit = await handleWorkflowRun(config, run, services, {
         card,
+        autoResume: plan.resumed.has(card.id) && !checkpoint.resumed.has(card.id),
         report: result => prior.set(card.id, result),
         releases,
         watch: checkpoint.watch,
@@ -1306,16 +1321,25 @@ function batchSink({ config, services }: BatchRequest, plan: Plan, workflow: str
   )
 }
 
+// Save selection before a card advances past its original status filter.
+function saveMembership(
+  fs: Services['fs'],
+  selected: Plan['selected'],
+  members: Plan['members'],
+  prior: Plan['prior'],
+) {
+  for (const { id } of selected) {
+    const paths = members.get(id)
+    if (paths !== undefined && prior.get(id)?.outcome !== 'failed')
+      for (const member of paths) fs.mkdirSync(member, { recursive: true })
+  }
+}
+
 async function driveBatch(input: BatchRequest, plan: Plan, workflow: string): Promise<number> {
   const { services } = input
   const { selected, prior, excluded, members } = plan
   const intervalMs = 1000 * checkpointPollSeconds()
-  // Save selection membership before a card can advance past its original status filter.
-  for (const { id } of selected) {
-    const paths = members.get(id)
-    if (paths !== undefined && prior.get(id)?.outcome !== 'failed')
-      for (const member of paths) services.fs.mkdirSync(member, { recursive: true })
-  }
+  saveMembership(services.fs, selected, members, prior)
   const releases = new Set<() => void>()
   const times = await resumeTimes(plan.resumed)
   const { now, sleep } = plan.backoff
@@ -1337,7 +1361,11 @@ async function driveBatch(input: BatchRequest, plan: Plan, workflow: string): Pr
         const cards = [
           ...(await scheduleWorkflowCards(
             selected,
-            { ...schedulingOptions(plan, checkpoint.polling, intervalMs, sink), delay },
+            {
+              ...schedulingOptions(plan, checkpoint.polling, intervalMs, sink),
+              delay,
+              limits: services.limits,
+            },
             prior,
             launch,
           )),

@@ -6,7 +6,7 @@ A workflow run can record, per step, how long it took, the tokens it used and ho
 pair-cli run quick --card 627 --telemetry
 ```
 
-The key `telemetry` of the run's [configuration](workflow-configuration.md) switches it on or off; a flag overrides the key. `--no-telemetry` switches it off for one run. Switching it off changes nothing else: the run state never depends on telemetry. A record that cannot be written never fails a step: the run says so once and goes on.
+The `telemetry` key in the run's [configuration](workflow-configuration.md) sets the default. `--no-telemetry` switches collection off for one invocation unless [a token budget](workflow-configuration.md#run-limits) requires it. Run state is independent of telemetry. If a record cannot be written, the run reports it once and continues.
 
 ## The file
 

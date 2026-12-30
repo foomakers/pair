@@ -593,3 +593,31 @@ describe('runSteps: the telemetry switch (US-697 AC-5)', () => {
     },
   )
 })
+
+it('#921 AC7 records the diagnosis of a script that faults at the limit with a retry left (F-921-08)', async () => {
+  const { host } = fakeHost({})
+  const text = `version: 1
+name: quick
+steps:
+  work: { kind: classify, script: ./a.sh, retries: 1, outputs: { tier: string } }
+`
+  await start({ files: host.files, dir: DIR }, { text, file: 'quick.yaml' }, { card: '627' })
+  const telemetry = { host: 'pair-run', settings: () => ({ engine: 'claude' }) } as const
+  const ran = { stderr: '', timedOut: false, elapsedMs: 5 }
+  let failed = false
+  const limited: WorkflowHost = {
+    ...host,
+    limit: () => (failed ? 'window-end' : undefined),
+    runScript: async () => {
+      failed = true
+      return { ...ran, exitCode: 2, stdout: '' }
+    },
+  }
+  expect(await runSteps(limited, DIR, telemetry)).toMatchObject({ limit: 'window-end' })
+  const runScript = async () => ({ ...ran, exitCode: 0, stdout: '{"tier":"green"}' })
+  await runSteps({ ...host, runScript }, DIR, telemetry)
+  expect(telemetryOf(host).filter(row => row.type === 'step')).toMatchObject([
+    { attempt: 1, status: 'failed', reason: 'script-failed', diagnosis: { kind: 'crash' } },
+    { attempt: 2, status: 'ok' },
+  ])
+})

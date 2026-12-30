@@ -1,5 +1,6 @@
 import { isCreditExhausted, type Diagnosis, type FaultAttempt, type StepFaults } from '../diagnosis'
 import { retryDelay, waitingFor, type RetryBackoff } from './backoff'
+import { checkLaunch } from './limits'
 import { frozenWorkflow, requireState, writeState } from './store'
 import type { RunDirectory, RunStateFile, StepLaunch, StepRecord } from './types'
 
@@ -96,6 +97,7 @@ export async function recordFault(
   const fix = retryFix(state, step)
   const budget = retryBudget(route.limited || fix.limited, diagnosis, previous, step)
   const { remaining, delay } = spaced(budget, step, { diagnosis, backoff })
+  if (remaining > 0) checkLaunch(run.limit)
   const executions = remaining > 0 ? attempt + 1 : attempt
   const remainingRetries = Math.max(remaining - 1, 0)
   await writeState(run, {

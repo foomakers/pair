@@ -9,8 +9,9 @@ import {
   type StepLaunch,
   type StepExecutionIdentity,
 } from '../engine'
+import { checkLaunch, RunLimitStop } from '../engine/limits'
 import { violations } from '../schema'
-import { type FaultAttempt } from '../diagnosis'
+import { type Diagnosis, type FaultAttempt } from '../diagnosis'
 import { kindOf, stepKind, type StepKind, type StepResult } from '../kinds'
 import { recordLocked, serialized } from './lock'
 import { scriptOutcome, scriptStdin } from './script'
@@ -42,6 +43,7 @@ async function waitForRetry(host: WorkflowHost, run: RunDirectory, { id }: StepL
     host.reportWaiting?.(id, due)
     await host.backoff.sleep(left)
   }
+  checkLaunch(run.limit)
   await serialized(run, () => saveWait(run, id, undefined))
 }
 
@@ -70,6 +72,62 @@ export function recordExhausted(
   })
 }
 
+/** A limit can stop gates or supervision, never discard the result they were settling. */
+async function keepingResult<T>(
+  result: StepResult,
+  execution: StepExecutionIdentity,
+  settleResult: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await settleResult()
+  } catch (error) {
+    if (!(error instanceof RunLimitStop)) throw error
+    throw new RunLimitStop(error.reason, { result, execution })
+  }
+}
+
+/** Reserve the retry of a faulted attempt. A limit can refuse it, never lose the attempt's record. */
+async function reserveRetry(
+  host: WorkflowHost,
+  run: RunDirectory,
+  exchange: Exchange,
+  {
+    fault,
+    result,
+    origin,
+    onRetry,
+  }: {
+    fault: Diagnosis
+    result: StepResult
+    origin?: Exchange['origin']
+    onRetry?: OnRetry | undefined
+  },
+): Promise<StepLaunch | undefined> {
+  exchange.diagnosis = fault
+  try {
+    return await serialized(run, () =>
+      recordFault(run, exchange.step, fault, { origin, backoff: host.backoff }),
+    )
+  } catch (error) {
+    if (error instanceof RunLimitStop) await onRetry?.(result)
+    throw error
+  }
+}
+
+/** Settle what an earlier start received, without launching the step again. */
+async function settlePending(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+): Promise<StepExecutionResult | undefined> {
+  if (step.pendingSuccess !== undefined)
+    return recordResult(host, run, step, {
+      ...(await confirmed(host, run, step, step.pendingSuccess)),
+      handoff: step.pendingSuccess.handoff,
+    })
+  return step.pendingResult && settleParsedResult(host, run, step, step.pendingResult)
+}
+
 export async function execute(
   host: WorkflowHost,
   run: RunDirectory,
@@ -81,11 +139,8 @@ export async function execute(
     exchange.diagnosis = step.exhaustedFault
     return recordExhausted(host, run, step, step.exhaustedFault)
   }
-  if (step.pendingSuccess !== undefined)
-    return recordResult(host, run, step, {
-      ...(await confirmed(host, run, step, step.pendingSuccess)),
-      handoff: step.pendingSuccess.handoff,
-    })
+  const settled = await settlePending(host, run, step)
+  if (settled !== undefined) return settled
   if (step.interactive === true && host.parkInteractive !== undefined)
     return recordLocked(run, step.id, host.parkInteractive)
   const kind = kindOf(step.kind)
@@ -136,25 +191,30 @@ export async function executeScript(
       summary: 'the host cannot run a script',
     })
   for (;;) {
+    delete exchange.diagnosis
     const { step } = exchange
+    checkLaunch(run.limit)
     await waitForRetry(host, run, step)
+    checkLaunch(run.limit)
     exchange.sent = scriptStdin(step)
     const ran = await host.runScript(step, exchange.sent)
     exchange.final = ran.stderr
     const { result, fault } = scriptOutcome(step, ran)
     if (fault === undefined)
-      return recordResult(host, run, step, {
-        result: await gated(host, step, result),
-        output: ran.stderr,
-      })
-    const next = await serialized(run, () =>
-      recordFault(run, step, fault, { backoff: host.backoff }),
-    )
+      return keepingResult(result, {}, async () =>
+        recordResult(host, run, step, {
+          result: await gated(host, step, result),
+          output: ran.stderr,
+        }),
+      )
+    const next = await reserveRetry(host, run, exchange, { fault, result, onRetry })
     if (next === undefined)
-      return recordWithCondition(host, run, step, {
-        result,
-        options: { output: ran.stderr, host: host.id, attempt: step.attempt },
-      })
+      return keepingResult(result, {}, () =>
+        recordWithCondition(host, run, step, {
+          result,
+          options: { output: ran.stderr, host: host.id, attempt: step.attempt },
+        }),
+      )
     await onRetry?.(result)
     exchange.step = next
   }
@@ -175,17 +235,21 @@ export async function executeAgent(
       summary: reply.unsafe,
     })
   const execution = { ...exchange.identity, model: exchange.model }
-  if ('fault' in reply)
-    return recordWithCondition(host, run, current, {
-      result:
-        exhaustedReturnFault(run, current, reply.fault) ?? faultResult(current.retries, reply),
-      options: {
-        output: reply.invalid?.final,
-        host: host.id,
-        ...execution,
-        attempt: current.attempt,
-      },
-    })
+  if ('fault' in reply) {
+    const result =
+      exhaustedReturnFault(run, current, reply.fault) ?? faultResult(current.retries, reply)
+    return keepingResult(result, execution, () =>
+      recordWithCondition(host, run, current, {
+        result,
+        options: {
+          output: reply.invalid?.final,
+          host: host.id,
+          ...execution,
+          attempt: current.attempt,
+        },
+      }),
+    )
+  }
   return settleParsedResult(host, run, current, { ...reply, execution })
 }
 
@@ -209,7 +273,7 @@ export async function settleParsedResult(
     execution,
     result,
   }: {
-    final: string
+    final?: string
     execution: StepExecutionIdentity
     result: StepResult
   },
@@ -217,12 +281,14 @@ export async function settleParsedResult(
   // Leave the step running on disk so the next invocation can retry it.
   if (step.kind === 'implement' && result.status === 'failed' && result.reason === 'card-held')
     return { ...result, status: 'skipped', reason: result.reason }
-  const checked = await gated(host, step, result)
-  return recordResult(host, run, step, {
-    ...(await confirmed(host, run, step, checked)),
-    output: final,
-    execution,
-    handoff: result.handoff,
+  return keepingResult(result, execution, async () => {
+    const checked = await gated(host, step, result)
+    return recordResult(host, run, step, {
+      ...(await confirmed(host, run, step, checked)),
+      output: final,
+      execution,
+      handoff: result.handoff,
+    })
   })
 }
 
@@ -320,7 +386,9 @@ export async function launchWithRetries(
   for (;;) {
     delete exchange.diagnosis
     const { step } = exchange
+    checkLaunch(run.limit)
     await waitForRetry(host, run, step)
+    checkLaunch(run.limit)
     const start = Date.now()
     const launched = await launchInContext(host, run, exchange, context)
     if ('unsafe' in launched) return launched
@@ -330,15 +398,18 @@ export async function launchWithRetries(
     const reply = replyOf(launched, stepKind(step.kind, step.contract), Date.now() - start)
     if (!('fault' in reply)) return reply
     const origin = faultOrigin(exchange.origin, launched)
-    const next = await serialized(run, () =>
-      recordFault(run, step, reply.fault, { origin, backoff: host.backoff }),
-    )
-    exchange.diagnosis = reply.fault
+    const result = faultResult(step.retries, reply)
+    const next = await reserveRetry(host, run, exchange, {
+      fault: reply.fault,
+      result,
+      origin,
+      onRetry,
+    })
     // The agent gets the per-field detail of a rejected result, never its raw output.
     if (reply.fault.kind === 'invalid-result') exchange.feedback = reply.fault.detail
     else delete exchange.feedback
     if (next === undefined) return reply
-    await onRetry?.(faultResult(step.retries, reply))
+    await onRetry?.(result)
     exchange.step = next
   }
 }

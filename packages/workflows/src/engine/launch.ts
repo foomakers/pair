@@ -13,12 +13,14 @@ import {
   loopChild,
   loopRound,
   pendingOf,
+  pendingResultOf,
   pick,
   retryBoardStatusOf,
   stagedExecutionOf,
   stepSettled,
 } from './settle'
-import { resultDir, writeState } from './store'
+import { requireState, resultDir, writeState } from './store'
+import type { RunLimitStop } from './limits'
 import {
   type ContextSource,
   type LaunchCheck,
@@ -98,20 +100,37 @@ function chargeLaunch(
   return { ...chargeReturn(run, state, step.id, loop), ...chargeFix(state, step.kind, loop) }
 }
 
+async function launchStop(
+  run: RunDirectory,
+  launch: StepLaunch,
+  check?: LaunchCheck,
+): Promise<NextLaunch | undefined> {
+  const summary = await check?.(launch)
+  // Selection, conditions and assignment may have awaited external reads.
+  const limit = run.limit?.()
+  if (limit) return { ready: [], run: 'parked', limit }
+  const { id, kind } = launch
+  if (summary !== undefined) return { ready: [], run: 'running', held: { id, kind, summary } }
+  return undefined
+}
+
 export async function reserveLaunch(
   run: RunDirectory,
   { state, check }: LaunchContext,
   candidate: StepLaunch,
   loop?: { id: string; round: number },
 ): Promise<NextLaunch> {
-  const { id, kind, attempt, round } = candidate
+  const { id, attempt, round } = candidate
   const saved = state.steps[id]
-  const launch = withSupervisorPrompt({ ...candidate, ...interruptedOf(saved) }, saved)
+  const launch = withSupervisorPrompt(
+    { ...candidate, ...interruptedOf(saved), ...pendingResultOf(saved) },
+    saved,
+  )
   const fault = exhaustedFault(saved, launch.retries)
   if (fault !== undefined)
     return { ready: [{ ...launch, attempt: fault.attempt, exhaustedFault: fault }], run: 'running' }
-  const summary = await check?.(launch)
-  if (summary !== undefined) return { ready: [], run: 'running', held: { id, kind, summary } }
+  const stopped = await launchStop(run, launch, check)
+  if (stopped) return stopped
   const remainingRetries = saved?.remainingRetries ?? launch.retries
   await writeState(run, {
     ...state,
@@ -126,6 +145,7 @@ export async function reserveLaunch(
         ...(remainingRetries !== undefined && { remainingRetries }),
         ...(round !== undefined && { round }),
         ...pendingOf(launch),
+        ...pendingResultOf(launch),
         ...retryBoardStatusOf(launch),
         ...stagedExecutionOf(state.steps[id]),
         ...fallbackOf(saved),
@@ -145,6 +165,48 @@ function fixLimitReached(state: RunStateFile, step: Step, child: Step): boolean 
     !reservedRetry(state.steps[loopChild(state, step).id]) &&
     (loop?.fixLaunches ?? 0) >= (loop?.max ?? 0) - 1
   )
+}
+
+function rollbackLaunch(
+  state: RunStateFile,
+  step: StepLaunch,
+  parent: string,
+  loop: NonNullable<RunStateFile['loops']>[string] | undefined,
+) {
+  const returns = state.returns?.[step.id]
+  return {
+    ...(returns && { returns: { ...state.returns, [step.id]: returns - 1 } }),
+    ...(step.kind === 'fix' &&
+      loop?.validationReturn &&
+      loop.fixLaunches && {
+        loops: { ...state.loops, [parent]: { ...loop, fixLaunches: loop.fixLaunches - 1 } },
+      }),
+  }
+}
+
+/** Return only this launch's reservation. Other steps may have finished in parallel. */
+export async function parkLaunch(run: RunDirectory, step: StepLaunch, stop: RunLimitStop) {
+  const { id } = step
+  const state = requireState(run)
+  const saved = state.steps[id]
+  if (saved?.state !== 'running') return
+  const parent = id.split('/')[0]!
+  const loop = state.loops?.[parent]
+  const rollback = reservedRetry(saved) ? {} : rollbackLaunch(state, step, parent, loop)
+  await writeState(run, {
+    ...state,
+    ...rollback,
+    steps: {
+      ...state.steps,
+      [id]: {
+        ...saved,
+        state: 'pending',
+        interrupted: true,
+        reason: stop.reason,
+        ...pendingResultOf(stop),
+      },
+    },
+  })
 }
 
 export async function exhaustedFixLaunch(
@@ -362,11 +424,9 @@ export function pendingMergeClosure(
 ): StepLaunch | undefined {
   const steps = workflow.steps
   const merge = steps.at(-1)
-  if (
-    merge?.kind !== 'merge' ||
-    !['failed', 'running'].includes(state.steps[merge.id]?.state ?? '')
-  )
-    return undefined
+  if (merge?.kind !== 'merge') return undefined
+  const saved = state.steps[merge.id]
+  if (saved?.state !== 'failed' && !interruptedOf(saved).interrupted) return undefined
   if (!steps.slice(0, -1).every(step => stepSettled(step, state.steps[step.id]?.state)))
     return undefined
   return plainLaunch(state, workflow, merge)

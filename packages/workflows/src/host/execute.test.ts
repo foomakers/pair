@@ -1,4 +1,5 @@
 import { DEFAULT_BACKOFF } from '../engine/backoff'
+import { RunLimitStop } from '../engine/limits'
 import type { Diagnosis } from '../diagnosis'
 import {
   runSteps,
@@ -376,6 +377,30 @@ describe('retries', () => {
       await expect(test.run()).rejects.toThrow('retry-started')
       expect(test.sent.at(-1)?.attempt).toBe(2)
       expect(test.state().loops?.['rounds']?.fixLaunches).toBe(2)
+    })
+
+    it('AC5 #918/#921: a deadline during retry wait preserves the return reservation', async () => {
+      const steps = `  review: { kind: generic, skill: work }
+  align:
+    kind: generic
+    skill: work
+    retries: 1
+    return: { step: review, max: 2, on-max: fail }`
+      const test = startTest(steps, [ok, malformed, new Error('retry-started')])
+      fakeClock(test)
+      let expired = false
+      Object.assign(test.host, { limit: () => (expired ? 'window-end' : undefined) })
+      test.host.backoff!.sleep = async () => {
+        expired = true
+        throw new RunLimitStop('window-end')
+      }
+      expect((await test.run()).run).toBe('parked')
+      expect(test.state().returns?.['align']).toBe(2)
+      expect(test.state().steps['align']?.waitingForRetry).toBeDefined()
+      expired = false
+      fakeClock(test)
+      await expect(test.run()).rejects.toThrow('retry-started')
+      expect(test.state().returns?.['align']).toBe(2)
     })
 
     it('AC4/AC5 918-R1-1: a host without backoff drops the wait when the attempt starts', async () => {
