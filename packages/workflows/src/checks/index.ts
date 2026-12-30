@@ -1,3 +1,4 @@
+import { hostTimeoutMessage } from '../host/host-timeout'
 import type { StepResult } from '../kinds'
 
 /** The ready-made checks of a `gate`, a closed list. */
@@ -78,8 +79,7 @@ async function readHead(facts: FactReader): Promise<string> {
   try {
     return await facts.head()
   } catch (error) {
-    if (!(error instanceof Error) || !/^host command timed out after [0-9]+ms$/.test(error.message))
-      throw error
+    if (hostTimeoutMessage(error) === undefined) throw error
     return facts.head()
   }
 }

@@ -5,7 +5,7 @@ const hostDetail = e => (e?.kind === 'failed' ? e.detail : e?.message ?? String(
 const ASSIGNEE_KEYS = ['code-host-assignee', 'default-assignee']
 
 const CARD_FIELDS = ['title', 'body', 'labels', 'state', 'stateReason', 'closedAt']
-export function cardView({ story, dir, host, selection, scopedBoard = selection, factoryFacts, card }) {
+export function cardView({ story, dir, host, selection, scopedBoard = selection, factoryFacts, card, scopedItems }) {
   const h = host ?? bindHosts(dir ? { dir } : { from: process.cwd() })
   const ref = h.pm.parseCardRef(story)
   if (!ref || (scopedBoard && ref.inScope === false)) return { error: `not-a-card: ${JSON.stringify(story)} is not a ${h.pmTool} card` }
@@ -18,9 +18,9 @@ export function cardView({ story, dir, host, selection, scopedBoard = selection,
   try {
     if (!c && includeBoard) {
       try {
-        c = h.pm.readCard(story, { fields: [...fields, 'projectItems'] })
+        c = h.pm.readCard(story, { fields: scopedItems === undefined ? [...fields, 'projectItems'] : fields })
       } catch (error) {
-        if (error?.kind === 'transient-exhausted') throw error
+        if (scopedItems !== undefined || error?.kind === 'transient-exhausted') throw error
         if (scopedBoard) boardError = `board-unreadable: ${hostDetail(error)}`
       }
     }
@@ -33,7 +33,7 @@ export function cardView({ story, dir, host, selection, scopedBoard = selection,
   if (includeBoard && !boardError && !(factoryFacts && closed)) {
     try {
       if (scopedBoard) {
-        const state = h.pm.cardState({ id: ref.id, card: c })
+        const state = scopedItems === undefined ? h.pm.cardState({ id: ref.id, card: c }) : h.pm.cardState({ id: ref.id, card: c, scopedItems })
         boardState = state.boardState
         boardError = state.gap
       } else {
@@ -104,17 +104,29 @@ function dependenciesClosed(host, view, states) {
   return allClosed
 }
 
-export function workflowCards(host, { root, cards, filter, assignee, factoryFacts } = {}) {
+export function workflowCards(host, { root, cards, filter, assignee, factoryFacts, idsOnly, listedIds, listedCards } = {}) {
   const needed = factoryFacts === undefined ? undefined : new Set(factoryFacts)
-  const requested = cards?.split(',').map(id => ({ id: workflowCardId(host, id) }))
+  const inventory = new Map(listedCards)
+  const requested = cards?.split(',').map(ref => {
+    const id = listedIds === true ? ref : workflowCardId(host, ref)
+    return { id, card: inventory.get(id) }
+  })
   const candidates = requested ?? (root === undefined
     ? host.pm.listCards({ labels: filter && filter !== '*' ? filter.split(',').map(label => label.trim()) : undefined, ...(factoryFacts !== undefined && { factoryFacts }) })
     : host.pm.childCards({ id: workflowCardId(host, root) }))
   const selected = new Map(candidates.map(({ id, card }) => [String(id), card]))
+  if (idsOnly === true) {
+    const listedCards = needed === undefined ? [] : [...selected].filter(([, card]) => card != null)
+    return { ids: [...selected.keys()], ...(listedCards.length > 0 && { listedCards }), ...(assignee === '@me' ? { assignee: host.pm.resolveUser() } : {}) }
+  }
+  let scopedItems
+  if ((needed === undefined || needed.has('status')) && listedIds === true && requested && selected.size && typeof host.pm.groupBoardItems === 'function') {
+    try { scopedItems = host.pm.groupBoardItems({ ids: [...selected.keys()] }) } catch { /* Fall back to individual reads. */ }
+  }
   const states = new Map(candidates.flatMap(({ id, card }) => card?.state == null ? [] : [[String(id), card.state]]))
   const parents = new Map()
   const facts = [...selected].map(([id, card]) => {
-    const view = cardView({ story: id, host, selection: true, factoryFacts: needed, card })
+    const view = cardView({ story: id, host, selection: true, factoryFacts: needed, card, scopedItems: scopedItems?.get(id) })
     if (view.error) return { id, error: view.error }
     if (factoryFacts === undefined || view.closed) return view // a factory never selects a closed card
     const factErrors = view.factErrors ?? {}
