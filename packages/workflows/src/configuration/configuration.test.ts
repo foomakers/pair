@@ -387,6 +387,72 @@ describe('validation (AC-4)', () => {
     ])
   })
 
+  it.each([
+    {
+      name: 'accepts an include-only alias with a model valid on its engine',
+      engines: ['codex'],
+      model: 'codex-x',
+      modelProblems: [],
+      scoped: false,
+    },
+    {
+      name: 'checks the model against every engine using the included alias',
+      engines: ['claude', 'codex'],
+      model: 'other-model',
+      modelProblems: [
+        "model 'other-model' is not one claude declares",
+        "model 'other-model' is not one codex declares",
+      ],
+      scoped: false,
+    },
+    {
+      name: 'checks a scoped model against the engine inherited from its plain alias',
+      engines: ['claude'],
+      model: 'codex-x',
+      modelProblems: [],
+      scoped: true,
+    },
+  ])('#955 AC-4: $name', ({ engines, model, modelProblems, scoped }) => {
+    const includes = engines.map(engine => `  ${engine}: { uses: ${engine} }`).join('\n')
+    const { workflow, errors } = expand(
+      { file: 'root.yaml', text: `version: 1\nname: root\nsteps:\n${includes}\n` },
+      engine => ({
+        file: `${engine}.yaml`,
+        text: `version: 1
+name: ${engine}
+aliases:
+  judge: { engine: ${engine} }
+steps:
+  review: { kind: fix, alias: judge }
+`,
+      }),
+    )
+    if (workflow === undefined) throw new Error(JSON.stringify(errors))
+    const steps = addressedSteps(workflow)
+    const aliases = scoped
+      ? { judge: { engine: 'codex', effort: 'high' }, [steps[0]!.alias!]: { model } }
+      : { judge: { model, effort: 'high' } }
+    const result = checkAgainstEngines(
+      { ...parsed(), aliases, steps: {} },
+      {
+        file: FILE,
+        steps,
+        aliases: workflow.aliases,
+        facts: facts({
+          models: engine => (engine === 'codex' ? ['codex-x'] : ['claude-sonnet-5-6']),
+          supportsEffort: engine => engine !== 'codex',
+        }),
+      },
+    )
+    expect({
+      errors: result.errors.map(e => [e.key, e.problem]).sort(),
+      warnings: result.warnings.map(w => [w.key, w.problem]),
+    }).toEqual({
+      errors: modelProblems.map(problem => ['aliases.judge.model', problem]),
+      warnings: [['aliases.judge.effort', 'codex has no effort flag: the value is ignored']],
+    })
+  })
+
   it('an engine used but not installed refuses; an unknown step id and an unsupported effort warn', () => {
     const steps = [{ id: 'implement' }]
     const result = checkAgainstEngines(parsed(`${BASE}  ghost: { effort: low }\n`), {
