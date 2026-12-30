@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import type { Pool } from 'pg'
 import { fileSystemService } from '@pair/content-ops'
 import { next, record, recordStep, requireState, start, UNKNOWN_TOKENS } from '@pair/workflows'
+import * as fleetProtocol from '../../fleet/protocol'
 import { FLEET_EXAMPLES, type FleetEnvelope } from '../../fleet/protocol'
 import { openOutbox } from '../../fleet/projection/outbox'
 import { createFleetServer, migrate, openDatabase } from '../../fleet/server'
@@ -154,6 +155,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     vi.unstubAllEnvs()
   })
   afterEach(async () => {
+    vi.restoreAllMocks()
     for (const { child } of running) child.kill('SIGKILL')
     await Promise.all(running.map(({ exit }) => exit))
     for (const path of homes) rmSync(path, { recursive: true, force: true })
@@ -413,11 +415,16 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
 
   // #885 AC1, AC4, AC5 · FLEET-885-02
   it.each([
-    { runs: 'with a readable run', readable: true },
-    { runs: 'after the last run was deleted', readable: false },
+    { version: 2, runs: 'with a readable run', readable: true },
+    { version: 2, runs: 'after the last run was deleted', readable: false },
+    { version: 1, runs: 'after the last run was deleted', readable: false },
   ])(
-    'advances the hub cursor when queued telemetry expires $runs',
-    async ({ readable }) => {
+    'advances the protocol $version hub cursor when queued telemetry expires $runs',
+    async ({ version, readable }) => {
+      if (version === 1) {
+        const negotiate = fleetProtocol.negotiate
+        vi.spyOn(fleetProtocol, 'negotiate').mockImplementation(offered => negotiate(offered, [1]))
+      }
       const run = await openRun(repo)
       const instanceId = requireState(run).instanceId
       const pairrunner = (await runner())!['runnerId'] as string
@@ -462,7 +469,10 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
           expect(cursor?.ack).toBeGreaterThan(expired!.pairseq)
           const snapshots = await events(snapshotType)
           if (!readable) {
+            expect(open().batch(0)).toHaveLength(0)
             expect(snapshots).toHaveLength(0)
+            expect(await events('pair.fleet.v1.run.snapshot')).toHaveLength(0)
+            if (version === 1) expect(await events(fleetProtocol.FLEET_V2_RESYNC)).toHaveLength(0)
             expect(await hubRuns('foomakers/pair')).toHaveLength(0)
             return
           }
