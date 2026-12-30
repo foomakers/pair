@@ -18,6 +18,7 @@ import {
 import { trackRepo } from '../../fleet/runner/repos'
 import { loadProjectPatterns } from '../../fleet/redaction/project-patterns'
 import { ENGINES } from '../run/engines'
+import { mainCheckoutOrCwd } from '../run/main-checkout'
 import { createExecutableProbe } from '../run/path-probe'
 import { ignoreFleetSettings } from './enrollment'
 
@@ -26,7 +27,7 @@ const describeUpdate = ({ status, detail }: RunnerUpdate): string =>
 
 /** Follows `path` too and resolves every repo's local projection sources. */
 async function followRepo(fs: FileSystemService, path: string) {
-  const repos = await trackRepo(fs, path)
+  const repos = await trackRepo(fs, path, { checkout: mainCheckoutOrCwd })
   // Fails closed: no event leaves a machine whose redaction patterns are invalid.
   for (const tracked of repos) loadProjectPatterns(tracked.path, fs)
   await ignoreFleetSettings(fs, repos.at(-1)!.path)

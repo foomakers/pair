@@ -58,7 +58,7 @@ The response shows each run's state, steps, progress, runner and observation tim
 
 ## Follow more repositories
 
-Each `fleet start` adds one repository, the current one by default, to those added before. To add another, stop the process and start it with the other path. Nested groups, such as `group/subgroup/name` on GitLab, are not supported.
+Each `fleet start` adds one repository, the current one by default, to those added before. Starting from a linked Git worktree follows the repository's main checkout, where the workflow host stores its runs. To add another, stop the process and start it with the other path. Nested groups, such as `group/subgroup/name` on GitLab, are not supported.
 
 The list is in `~/.pair/fleet/repos.json`. To stop following a repository, stop the process, remove its entry from that file and start again.
 
