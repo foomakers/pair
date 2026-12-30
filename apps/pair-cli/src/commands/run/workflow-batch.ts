@@ -805,7 +805,13 @@ async function readBatchCards(
     { fs, ...resolved, effectiveOf },
     request.factory === undefined
       ? request
-      : { ...request, factoryFacts: factorySelectionFacts(request.factory.selection) },
+      : {
+          ...request,
+          // ADR-043 ranks unfinished cards by status even when selection does not use it.
+          factoryFacts: [
+            ...new Set([...factorySelectionFacts(request.factory.selection), 'status' as const]),
+          ],
+        },
   )
   cards = selection.cards
   return selection
