@@ -282,26 +282,6 @@ describe('#921 run limits', () => {
     expect(saved().autoResumes ?? {}).toEqual({})
   })
 
-  it('AC6 AC9 interrupts a running gate and resumes it in the new window', async () => {
-    write(
-      '.pair/adoption/tech/workflows/quick.yaml',
-      'version: 1\nname: quick\nsteps:\n  check: { kind: gate, gates: [quality-gate] }\n',
-    )
-    const options = { maxDuration: '1s', stopGrace: '1s' }
-    const aborted: boolean[] = []
-    hostProcess.mockImplementation(async (bin, _args, _cwd, settings) => {
-      if (bin !== 'sh') return success()
-      if (!aborted.length) await vi.advanceTimersByTimeAsync(2000)
-      aborted.push(settings?.signal?.aborted === true)
-      return success()
-    })
-    expect(await run(['quick'], OK, options)).toBe(0)
-    expect(states()['check']).toBe('pending')
-    expect(await run(['quick'], OK, options)).toBe(0)
-    expect(aborted).toEqual([true, false])
-    expect(states()['check']).toBe('ok')
-  })
-
   it.each([
     ['without gates', QUICK.replace('    gates: [quality-gate]\n', ''), 0],
     ['with gates', QUICK, 1],
@@ -343,6 +323,56 @@ describe('#921 run limits', () => {
     const rows = fs.readFileSync(runLedger()).trim().split('\n')
     return rows.map(row => JSON.parse(row))
   }
+
+  it.each([
+    ['script', true, 'classify, script: ./classify.sh, outputs: { tier: string }'],
+    ['script', false, 'classify, script: ./classify.sh, outputs: { tier: string }'],
+    ['gate', true, 'gate, gates: [quality-gate]'],
+    ['gate', false, 'gate, gates: [quality-gate]'],
+  ])(
+    'AC6 AC7 AC9 records interrupted %s only after launch (launched=%s, F-921-10)',
+    async (kind, started, definition) => {
+      write(
+        '.pair/adoption/tech/workflows/quick.yaml',
+        `version: 1\nname: quick\nsteps:\n  work: { kind: ${definition} }\n`,
+      )
+      const aborted: boolean[] = []
+      hostProcess.mockImplementation(async (bin, _args, _cwd, settings) => {
+        if (kind === 'gate' ? bin !== 'sh' : basename(bin) !== 'classify.sh') return success()
+        if (aborted.length === 0) {
+          await vi.advanceTimersByTimeAsync(2000)
+          aborted.push(settings?.signal?.aborted === true)
+          return { ...success(), status: null, ...(started && { launched: true }) }
+        }
+        aborted.push(settings?.signal?.aborted === true)
+        return success('{"tier":"green"}')
+      })
+
+      const options = { maxDuration: '1s', stopGrace: '1s', telemetry: true }
+      const stepRows = () => ledgerOf().filter(row => row.type === 'step')
+      const interrupted = started
+        ? [
+            {
+              step: 'work',
+              attempt: 1,
+              status: 'blocked',
+              reason: 'window-end',
+              tokens: { read: { value: null, source: 'unknown' } },
+            },
+          ]
+        : []
+      expect(await run(['quick'], OK, options)).toBe(0)
+      expect(states()['work']).toBe('pending')
+      expect(stepRows()).toMatchObject(interrupted)
+      expect(ledgerOf().at(-1)).toMatchObject({ type: 'run', steps: interrupted.length })
+
+      expect(await run(['quick'], OK, options)).toBe(0)
+      expect(aborted).toEqual([true, false])
+      expect(states()['work']).toBe('ok')
+      expect(stepRows()).toMatchObject([...interrupted, { step: 'work', attempt: 2, status: 'ok' }])
+      expect(ledgerOf().at(-1)).toMatchObject({ type: 'run', steps: interrupted.length + 1 })
+    },
+  )
 
   it('F-921-09 records an interrupted launched step with unknown tokens', async () => {
     write(
