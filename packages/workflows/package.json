@@ -46,6 +46,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "adm-zip": "catalog:",
+    "croner": "11.1.0",
     "jsonc-parser": "3.3.1",
     "yaml": "catalog:"
   },
