@@ -498,7 +498,10 @@ function attachPreActionHook(
   prog.hook('preAction', async (thisCommand, actionCommand) => {
     // Suppress banner when --json is active (machine-readable output)
     const subOpts = actionCommand.opts<{ json?: boolean; worktreeInventory?: boolean }>()
-    if (!subOpts.json && !subOpts.worktreeInventory) {
+    const quietFactory =
+      actionCommand.name() === 'factory' &&
+      ['tick', '_scheduled'].includes(actionCommand.args[0] ?? '')
+    if (!subOpts.json && !subOpts.worktreeInventory && !quietFactory) {
       console.log(`\n  ${pairLogo()} ${chalk.dim(`v${ctx.version}`)}`)
       console.log(`  ${chalk.hex(PAIR_BLUE)('Code is the easy part.')}\n`)
     }

@@ -18,6 +18,20 @@
   ],
   "rows": [
     {
+      "path": "apps/pair-cli/src/commands/factory/tick.ts",
+      "disposition": "os-guarantee",
+      "reason": "Detached children require OS file descriptors for persistent stdout and stderr.",
+      "decision": "Retain direct filesystem access for this OS boundary.",
+      "testCategory": "factory-runtime"
+    },
+    {
+      "path": "apps/pair-cli/src/commands/factory/tick.integration.test.ts",
+      "disposition": "os-guarantee",
+      "reason": "Real filesystem watcher observes the detached child finishing its record.",
+      "decision": "Retain direct filesystem access for this OS boundary.",
+      "testCategory": "factory-integration"
+    },
+    {
       "path": "scripts/workflows/release/contracts/release-artifacts.integration.test.mjs",
       "hash": "f2befb3fb6fd96153fc69b962f728191435e80caf44778a12ca1bdf120c42c2a",
       "dependencies": [
