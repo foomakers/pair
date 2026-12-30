@@ -120,6 +120,39 @@ describe('factory tick (#928)', () => {
     expect(disk.readFileSync(join(project, record('corrupt')))).toBe('{ incomplete')
   })
 
+  it('reads the launcher record from a linked worktree (#928 AC2, PR959-01)', async () => {
+    const primary = project
+    const linked = join(primary, 'linked')
+    const git = (...args: string[]) => exec('git', args, { cwd: primary })
+    await git('init')
+    await git(
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'Initial',
+    )
+    await git('worktree', 'add', '--detach', linked)
+    project = linked
+    try {
+      write('pair.config.json', JSON.stringify({ working_path: 'linked-scratch' }))
+      write(factory, 'lines:\n' + lineAt('due', Date.now() - 120 * minute))
+      await exec(process.execPath, [...CLI_ENTRY, 'factory', 'run', 'due'], {
+        cwd: linked,
+        env: { ...process.env, INIT_CWD: linked },
+      })
+      const history = join(primary, record('due'))
+      expect(JSON.parse(disk.readFileSync(history)).starts[0]?.trigger).toBe('manual')
+      expect((await tick()).stdout.trim()).toBe('due: skipped (not due)')
+      expect(JSON.parse(disk.readFileSync(history)).lastSkip?.reason).toBe('not due')
+    } finally {
+      project = primary
+    }
+  })
+
   it('starts once, returns before workflow planning finishes, and passes the absolute deadline (AC1, AC3–AC6)', async () => {
     const scheduled = Math.floor(Date.now() / minute) * minute - 2 * minute
     write(
