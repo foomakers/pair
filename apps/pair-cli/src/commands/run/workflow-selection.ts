@@ -2,7 +2,9 @@ import {
   pendingBoardStatus,
   type CardFacts,
   type Configuration,
+  type FactoryCard,
   type effectiveSelection,
+  type factorySelectionFacts,
 } from '@pair/workflows'
 import { workflowOperation, workflowScripts } from './workflow-facts'
 import type { FileSystemService } from '@pair/content-ops'
@@ -24,7 +26,9 @@ type Platform = {
   effectiveOf?: (card: string) => Configuration | undefined
 }
 
-export interface WorkflowCard extends CardFacts {
+export interface WorkflowCard
+  extends CardFacts,
+    Pick<FactoryCard, 'cardType' | 'ancestors' | 'dependenciesClosed' | 'factErrors'> {
   readonly id: string
   readonly body: string
   readonly title: string
@@ -44,6 +48,7 @@ export interface WorkflowScope {
   readonly root?: string
   readonly filter?: string
   readonly assignee?: string
+  readonly factoryFacts?: Readonly<ReturnType<typeof factorySelectionFacts>>
 }
 
 type DependencyFacts = Pick<WorkflowCard, 'id' | 'prerequisites' | 'uncertain' | 'error'>
@@ -166,6 +171,7 @@ export async function readWorkflowCards(
     root: scope.root,
     filter: !scope.cards && !scope.root ? scope.filter : undefined,
     assignee: scope.assignee === '@me' ? '@me' : undefined,
+    factoryFacts: scope.factoryFacts,
   })
   const mapping = readStateMapping(at.fs, at.main)
   return {
