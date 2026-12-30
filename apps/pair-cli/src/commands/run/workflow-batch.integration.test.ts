@@ -1,4 +1,9 @@
+import * as worktrees from '@pair/workflows/worktree'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { handleFactoryCommand, parseFactoryCommand } from '../factory'
+import * as cardLocks from './card-lock'
+import * as executable from './path-probe'
+import * as engine from './spawn'
 import type { WorkflowHostDependencies } from './workflow-host'
 import {
   fenced,
@@ -212,4 +217,187 @@ describe('#923 AC2, AC6: host command timeout of the merged-card read (F4, F6)',
       else expect(shown).not.toMatch(timeout)
     },
   )
+})
+
+describe('factory run (#927 T-2)', () => {
+  const factoryFile = '.pair/adoption/tech/factories/demo.yaml'
+  const card = (id: string, boardState = 'Ready', labels: string[] = []) => ({
+    id,
+    title: `Card ${id}`,
+    boardState,
+    labels,
+    body: '',
+    assignees: [],
+    closed: false,
+  })
+
+  function tracker(cards: ReturnType<typeof card>[]) {
+    hostProcess.mockImplementation(async (_bin, [, action, id, raw]) => {
+      const ids = (JSON.parse(raw ?? '{}') as { cards?: string }).cards?.split(',')
+      const rows = ids === undefined ? cards : cards.filter(card => ids.includes(card.id))
+      if (action === 'workflow-card')
+        return success(JSON.stringify(cards.find(card => card.id === id)))
+      if (action === 'workflow-dependencies')
+        return success(JSON.stringify(rows.map(({ id }) => ({ id, prerequisites: [] }))))
+      if (action === 'workflow-cards') return success(JSON.stringify({ cards: rows }))
+      throw new Error(`Unexpected tracker action: ${action}`)
+    })
+  }
+
+  const output = () =>
+    [...lines, ...vi.mocked(process.stdout.write).mock.calls.map(([chunk]) => String(chunk))].join(
+      '\n',
+    )
+  const summaryFiles = () =>
+    fs
+      .readdirSync(runDir(''))
+      .map(({ name }) => `${runDir(name)}/summary.json`)
+      .filter(path => fs.existsSync(path))
+  const readSummary = (path: string) => JSON.parse(fs.readFileSync(path))
+  const start = (line = 'shipping', options: Parameters<typeof parseFactoryCommand>[0] = {}) =>
+    handleFactoryCommand(parseFactoryCommand(options, ['run', line]), fs)
+
+  beforeEach(() => {
+    const stdin = Object.create(process.stdin, { isTTY: { value: false } }) as typeof process.stdin
+    vi.spyOn(process, 'stdin', 'get').mockReturnValue(stdin)
+    vi.spyOn(executable, 'createExecutableProbe').mockReturnValue(() => true)
+    vi.spyOn(cardLocks, 'acquireCardLock').mockImplementation(({ card }) => ({
+      kind: 'acquired',
+      lock: { path: `/locks/${card}`, release: vi.fn() },
+    }))
+    vi.spyOn(worktrees, 'sessionWorktree').mockImplementation(async (_scripts, { story }) => {
+      const cwd = `${project}/worktrees/${story}`
+      fs.cpSync(`${project}/.claude`, `${cwd}/.claude`, { recursive: true })
+      fs.cpSync(`${project}/.agents`, `${cwd}/.agents`, { recursive: true })
+      return cwd
+    })
+    vi.spyOn(engine, 'spawnIteration').mockImplementation(async input => {
+      input.onEvent?.({
+        type: 'result',
+        subtype: 'success',
+        result: fenced({ status: 'ok', summary: 'Passed' }),
+      })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    })
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      `version: 1
+name: quick
+steps:
+  prepare: { kind: generic, skill: my-skill }
+`,
+    )
+  })
+
+  it.each([
+    ['2099-01-01T00:45:00Z', 1_800_000],
+    ['2099-01-01T00:10:00Z', 600_000],
+  ])(
+    'AC1, AC6: runs the whole scheduled line without a terminal, stop at %s',
+    async (stopAt, windowMs) => {
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-01-01T00:00:00Z'))
+      tracker([card('627')])
+      write(
+        factoryFile,
+        `lines:
+  shipping:
+    workflow: quick
+    on: schedule
+    limits: { parallel: 2, duration-minutes: 30, token-budget: 4000, frequency-minutes: 60 }
+`,
+      )
+      // Ordinary unscoped runs still require a terminal. A named factory line is authorized scope.
+      expect(await run(['quick'], {}, { card: undefined }), output()).toBe(0)
+      expect(output()).toContain('Specify --card, --root or --filter to run without a terminal.')
+      expect(engine.spawnIteration).not.toHaveBeenCalled()
+      lines.length = 0
+      vi.mocked(process.stdout.write).mockClear()
+      const observedOutput = vi.mocked(engine.spawnIteration).getMockImplementation()!
+      vi.mocked(engine.spawnIteration).mockImplementation(async (...args) => {
+        for (const line of [
+          'Workflow: quick',
+          'Parallel: 2 (line)',
+          'Max duration: 30m (line)',
+          'Token budget: 4000 (line)',
+          `Stop at: ${stopAt} (flag)`,
+        ]) {
+          expect(output()).toContain(line)
+        }
+        expect(output()).toMatch(/\b627\b/)
+        return observedOutput(...args)
+      })
+
+      expect(await start('shipping', { stopAt }), output()).toBe(0)
+      expect(engine.spawnIteration).toHaveBeenCalledOnce()
+      expect(states()).toEqual({ prepare: 'ok' })
+      expect(summaryFiles()).toHaveLength(1)
+      expect(readSummary(summaryFiles()[0]!).limits).toMatchObject({ windowMs, tokenBudget: 4000 })
+    },
+  )
+
+  it('AC1: resumes eligible checkpoints first, counts them toward maximum, and leaves decisions parked', async () => {
+    const interrupted = ['610', '609']
+    tracker([...interrupted, '608'].map(id => card(id)))
+    for (const id of interrupted) {
+      await run(['quick'], { 'my-skill': () => undefined }, { card: id })
+      expect(states(`quick-${id}`)).toEqual({ prepare: 'failed' })
+    }
+    await run(
+      ['quick'],
+      { 'my-skill': () => fenced({ status: 'needs-decision', summary: 'Choose a path' }) },
+      { card: '608' },
+    )
+    expect(states('quick-608')).toEqual({ prepare: 'needs-decision' })
+    lines.length = 0
+    vi.mocked(process.stdout.write).mockClear()
+
+    tracker([
+      card('12', 'Ready', ['ship']),
+      card('609', 'In Progress'),
+      card('10'),
+      card('608', 'Ready', ['ship']),
+      card('610', 'Review'),
+      card('11', 'Ready', ['ship']),
+    ])
+    write(
+      factoryFile,
+      `lines:
+  shipping:
+    workflow: quick
+    on: manual
+    criteria: { and: [{ status: [Ready] }, { has: [ship] }] }
+    order: [number]
+    maximum: 3
+`,
+    )
+    expect(await start(), output()).toBe(0)
+    expect(
+      vi.mocked(engine.spawnIteration).mock.calls.map(([{ cwd }]) => cwd.split('/').at(-1)),
+    ).toEqual(['610', '609', '11'])
+    expect(states('quick-608')).toEqual({ prepare: 'needs-decision' })
+    expect(readSummary(summaryFiles()[0]!).cards).toContainEqual(
+      expect.objectContaining({ id: '608', outcome: 'parked' }),
+    )
+  })
+
+  it('AC1: writes separate summaries by factory file and line while sharing card and workflow runs', async () => {
+    tracker([card('627')])
+    const definition = `lines:
+  shipping: { workflow: quick, on: manual }
+  verification: { workflow: quick, on: manual }
+`
+    write(factoryFile, definition)
+    write('other.yaml', definition)
+    for (const [line, factory] of [
+      ['shipping', 'demo'],
+      ['verification', 'demo'],
+      ['shipping', './other.yaml'],
+    ] as const) {
+      expect(await start(line, { factory }), output()).toBe(0)
+    }
+    expect(summaryFiles()).toHaveLength(3)
+    expect(engine.spawnIteration).toHaveBeenCalledOnce()
+    expect(states()).toEqual({ prepare: 'ok' })
+  })
 })

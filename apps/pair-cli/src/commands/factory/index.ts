@@ -13,6 +13,7 @@ import {
 } from '@pair/workflows'
 import { loadConfigWithOverrides } from '#config'
 import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
+import { handleRunCommand } from '../run/handler'
 import { parseRunCommand } from '../run/parser'
 import { locateConfiguration } from '../run/workflow-configuration'
 import { readWorkflowCards } from '../run/workflow-selection'
@@ -292,9 +293,10 @@ function printFactoryRun(
   const parallelSource = sourceOf(parallel, line.limits?.parallel, fallback)
   console.log(`Factory: ${file}`)
   console.log(`Workflow: ${line.workflow}`)
-  console.log(
-    `Parallel: ${run.workflowBatch?.parallel ?? configuredParallel ?? 1} (${parallelSource})`,
-  )
+  if (run.dryRun)
+    console.log(
+      `Parallel: ${run.workflowBatch?.parallel ?? configuredParallel ?? 1} (${parallelSource})`,
+    )
   console.log(`Max duration: ${limitText(maxDuration, durationFlag)}`)
   console.log(`Token budget: ${limitText(tokenBudget, budgetFlag)}`)
   console.log(`Stop at: ${limitText(stopAt, stopAt)}`)
@@ -347,8 +349,17 @@ async function handleFactoryLine(
     line.configuration === undefined ? undefined : configurationParallelism.get(line.configuration)
   printFactoryRun(request, config, line, parallel)
   if (request.run.dryRun) return previewLine(context, request.line, request.selection)
-  console.error('Factory launch is unavailable. Use --dry-run to preview the line.')
-  return 1
+  const { run, selection } = request
+  const batch = run.workflowBatch
+  if (batch === undefined) throw new Error(`Expected a workflow batch for line '${config.line}'`)
+  const parallelSource: 'flag' | 'line' = config.flags.parallel !== undefined ? 'flag' : 'line'
+  const factory = {
+    file,
+    line: config.line,
+    selection,
+    ...(batch.parallel !== undefined && { parallelSource }),
+  }
+  return handleRunCommand({ ...run, workflowBatch: { ...batch, factory } }, context.fs)
 }
 
 function printDefinition(

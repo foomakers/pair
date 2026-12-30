@@ -1,4 +1,4 @@
-import { parseParamArgs } from '@pair/workflows'
+import { parseParamArgs, type FactorySelection } from '@pair/workflows'
 import { MAX_TIMEOUT_SECONDS } from '../../config/engine-block'
 import { ENGINE_IDS, isEngineId, type EngineId } from './engines'
 import { idSafetyFailure, isSafeId, isSafePromptText, promptSafetyFailure } from './prompt-safety'
@@ -101,6 +101,12 @@ export interface RunWorkflowRequest {
 }
 
 export interface RunWorkflowBatch extends Omit<RunWorkflowRequest, 'card'> {
+  readonly factory?: {
+    readonly file: string
+    readonly line: string
+    readonly selection: FactorySelection
+    readonly parallelSource?: 'flag' | 'line'
+  }
   readonly cards?: readonly string[]
   readonly root?: string
   readonly filter?: string

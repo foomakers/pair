@@ -8,16 +8,20 @@ import {
   completedRun,
   blockedBy,
   dependencyGraph,
+  effectiveFactorySelection,
   effectiveSelection,
   effectiveConfiguration,
+  factorySelectionFacts,
   FROZEN_WORKFLOW,
   limitMessage,
   parseWorkflow,
   matches,
   orderCards,
+  selectFactoryCards,
   stoppedApproval,
   stoppedLoop,
   type CardSelection,
+  type FactorySelection,
   type Filter,
   type LimitReason,
   type WorkflowsConfig,
@@ -322,6 +326,7 @@ interface Plan {
   readonly excluded: readonly BatchOutcome[]
   readonly prior: Map<string, BatchOutcome>
   readonly limit: number
+  readonly limitSource: 'flag' | 'line' | 'configuration' | 'default'
   readonly runId: (id: string) => string
   readonly summary: string
   readonly readClosed: WorkflowSelection['readClosed']
@@ -356,6 +361,7 @@ function summaryDirectory(
         params: request.params,
         paramsFile: request.paramsFile,
         runId: request.runId,
+        factory: request.factory && { file: request.factory.file, line: request.factory.line },
         statusScope,
       }),
     )
@@ -786,7 +792,9 @@ async function readBatchCards(
   }
   const selection = await (deps.workflow?.readSelection ?? readWorkflowCards)(
     { fs, ...resolved, effectiveOf },
-    request,
+    request.factory === undefined
+      ? request
+      : { ...request, factoryFacts: factorySelectionFacts(request.factory.selection) },
   )
   cards = selection.cards
   return selection
@@ -858,6 +866,70 @@ function plannedOutcome(
   }
 }
 
+function factoryCandidates(
+  factory: FactorySelection,
+  cards: readonly WorkflowCard[],
+  {
+    resumed,
+    prior,
+    completed,
+  }: {
+    resumed: ReadonlyMap<string, Resumed>
+    prior: Map<string, BatchOutcome>
+    completed: (card: WorkflowCard) => boolean
+  },
+): ReturnType<typeof selectCards> {
+  const { maximum, ...selection } = effectiveFactorySelection(factory)
+  const known = orderCards(
+    cards.filter(card => prior.has(card.id) || (resumed.has(card.id) && card.status !== 'Done')),
+    selection.order,
+  )
+  const picked = selectFactoryCards(
+    selection,
+    cards.filter(card => !prior.has(card.id) && !resumed.has(card.id)),
+  )
+  let remaining = maximum ?? Infinity
+  const selected = [
+    ...resumeFirst({ selected: known }, resumed).selected,
+    ...picked.selected,
+  ].filter(card => {
+    const { id } = card
+    const outcome = prior.get(id) ?? resumed.get(id)?.outcome
+    if (outcome !== undefined) prior.set(id, outcome)
+    else if (completed(card))
+      prior.set(id, { id, outcome: 'skipped', reason: 'workflow already complete' })
+    else if (remaining <= 0) return false
+    else remaining--
+    return true
+  })
+  return { selected, prior, excluded: [] }
+}
+
+function workflowCandidates(
+  cards: readonly WorkflowCard[],
+  resumed: ReadonlyMap<string, Resumed>,
+  closed: Map<string, BatchOutcome>,
+  { order, outcomeOf }: { order: Selection['order']; outcomeOf: ReturnType<typeof plannedOutcome> },
+) {
+  const candidates = selectCards(cards, order, card => {
+    const live = resumed.get(card.id)
+    return closed.get(card.id) ?? live?.outcome ?? outcomeOf(card, live !== undefined)
+  })
+  return resumeFirst(candidates, resumed)
+}
+
+function batchParallelism(
+  request: RunWorkflowBatch,
+  base: ReturnType<typeof workflowConfiguration>['plan'],
+) {
+  const configured = base?.configuration.parallel
+  return {
+    limit: request.parallel ?? configured ?? 1,
+    limitSource:
+      request.factory?.parallelSource ?? (configured === undefined ? 'default' : 'configuration'),
+  } as const
+}
+
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
   const { request } = input
   const { name: workflow, select } = resolved.workflow
@@ -876,13 +948,20 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const options = closedOptions(input, resolved, configured, readMerged)
   const closed = await closedMemberOutcomes(cards, parked, stateFor, options)
   const resumed = new Map<string, Resumed>()
-  const outcomeOf = plannedOutcome(input, resolved, { tiered, configured, flags, scope })
-  const candidates = selectCards(cards, effectiveSelection(select, configured).order, card => {
+  for (const card of cards) {
     const live = resumedRun(request, card, stateFor(card, configured).run)
-    if (live) resumed.set(card.id, live)
-    return closed.get(card.id) ?? live?.outcome ?? outcomeOf(card, live !== undefined)
-  })
-  const ordered = resumeFirst(candidates, resumed)
+    if (live !== undefined) resumed.set(card.id, live)
+  }
+  const ordered = request.factory
+    ? factoryCandidates(request.factory.selection, cards, {
+        resumed,
+        prior: closed,
+        completed: card => stateFor(card, configured).done,
+      })
+    : workflowCandidates(cards, resumed, closed, {
+        order: effectiveSelection(select, configured).order,
+        outcomeOf: plannedOutcome(input, resolved, { tiered, configured, flags, scope }),
+      })
   return {
     ...ordered,
     resumed,
@@ -890,7 +969,7 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
     readDependencies,
     readClosed,
     readMerged,
-    limit: request.parallel ?? base?.configuration.parallel ?? 1,
+    ...batchParallelism(request, base),
     runId,
     summary,
     members,
@@ -943,6 +1022,8 @@ const configFlags = (config: BatchRequest['config']): string[] => [
 function resumeCommand({ config, request }: BatchRequest): string {
   const quote = (value: string) =>
     /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
+  if (request.factory !== undefined)
+    return `pair-cli factory run ${quote(request.factory.line)} --factory ${quote(request.factory.file)}`
   const [before, after] = workflowArgument(request.name, quote(request.name))
   const args = ['pair-cli', 'run', ...before]
   const option = (flag: string, value: string | number | undefined) => {
@@ -1347,9 +1428,7 @@ function checkpointPollSeconds(): number {
 }
 
 async function confirmUnscopedBatch(plan: Awaited<ReturnType<typeof planBatch>>): Promise<boolean> {
-  const cards = plan.selected.filter(card => !plan.prior.has(card.id))
-  console.log('  Selected cards:')
-  for (const card of cards) console.log(`  #${card.id}: ${card.title}`)
+  const cards = printSelectedCards(plan)
   if (cards.length === 0) return false
   if (!process.stdin.isTTY) {
     console.log('  Specify --card, --root or --filter to run without a terminal.')
@@ -1362,6 +1441,13 @@ async function confirmUnscopedBatch(plan: Awaited<ReturnType<typeof planBatch>>)
     prompt.close()
   }
   return true
+}
+
+function printSelectedCards(plan: Plan) {
+  const cards = plan.selected.filter(card => !plan.prior.has(card.id))
+  console.log('  Selected cards:')
+  for (const card of cards) console.log(`  #${card.id}: ${card.title}`)
+  return cards
 }
 
 async function migratePriorBatch(
@@ -1384,8 +1470,21 @@ async function migratePriorBatch(
   }
 }
 
-function isUnscopedBatch(request: RunWorkflowBatch) {
-  return request.cards === undefined && request.root === undefined && request.filter === undefined
+async function launchBatch(input: BatchRequest, plan: Plan, resolved: BatchDefinition) {
+  const { config, request, services } = input
+  if (request.factory !== undefined) {
+    console.log(`Line: ${request.factory.line}`)
+    console.log(`Parallel: ${plan.limit} (${plan.limitSource})`)
+    if (printSelectedCards(plan).length === 0) console.log('  none selected')
+  }
+  const unscoped =
+    request.factory === undefined &&
+    request.cards === undefined &&
+    request.root === undefined &&
+    request.filter === undefined
+  if (unscoped && !(await confirmUnscopedBatch(plan))) return 0
+  await migratePriorBatch(plan, config, resolved, services)
+  return driveBatch(input, unscoped ? { ...plan, excluded: [] } : plan, resolved.workflow.name)
 }
 
 export async function handleWorkflowBatch(
@@ -1406,10 +1505,7 @@ export async function handleWorkflowBatch(
     if (card.uncertain) console.log(`  #${card.id}: unparsed dependency: ${card.uncertain}`)
   }
   if (config.dryRun) return previewBatch(plan)
-  const unscoped = isUnscopedBatch(request)
-  if (unscoped && !(await confirmUnscopedBatch(plan))) return 0
-  await migratePriorBatch(plan, config, resolved, services)
-  return driveBatch(input, unscoped ? { ...plan, excluded: [] } : plan, resolved.workflow.name)
+  return launchBatch(input, plan, resolved)
 }
 
 type Routing = Pick<BatchRequest, 'config' | 'services'> & { main: string; flags: Filter }
