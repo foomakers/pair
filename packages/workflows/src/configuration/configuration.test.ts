@@ -517,7 +517,7 @@ describe('key telemetry (AC-9)', () => {
   })
 })
 
-describe('the shipped set with quick (AC-8, AC-11)', () => {
+describe('the shipped configurations with quick and full', () => {
   const files = import.meta.glob('../../../knowledge-hub/dataset/.pair/adoption/tech/*/*.yaml', {
     query: '?raw',
     import: 'default',
@@ -622,6 +622,50 @@ describe('the shipped set with quick (AC-8, AC-11)', () => {
         }),
     ).toEqual(expected.map(([model, effort]) => [engine, model, effort]))
   })
+
+  it.each([
+    ['claude-medium', 'claude', 'claude-sonnet-5-6', 'claude-opus-5-6'],
+    ['claude-full', 'claude', 'claude-sonnet-5-6', 'claude-opus-5-6'],
+    ['codex-full', 'codex', 'gpt-6.1-terra', 'gpt-6.2-sol'],
+  ])(
+    '%s resolves the shipped full include aliases (#955 AC-1, AC-5)',
+    (name, engine, build, judge) => {
+      const workflowSource = (name: string) => {
+        const [source, file] = text(`/workflows/${name}.yaml`)
+        return { text: source, file }
+      }
+      const { workflow, errors } = expand(workflowSource('full'), workflowSource)
+      expect(errors).toEqual([])
+      if (workflow === undefined) throw new Error('full did not expand')
+
+      const configuration = shipped(name)
+      const steps = addressedSteps(workflow)
+      expect(
+        checkAgainstEngines(configuration, {
+          file: name,
+          steps,
+          aliases: workflow.aliases,
+          facts: facts(),
+        }).errors,
+      ).toEqual([])
+
+      const sources = { engine: 'alias', model: 'alias', effort: 'alias' }
+      expect(
+        Object.fromEntries(
+          steps
+            .filter(step => step.alias !== undefined)
+            .map(step => [step.id, settingsFor(configuration, step, workflow.aliases)]),
+        ),
+      ).toEqual({
+        'refinement/refine': { engine, model: judge, effort: 'high', sources },
+        'refinement/tasks': { engine, model: build, effort: 'medium', sources },
+        'delivery/implement': { engine, model: build, effort: 'medium', sources },
+        'delivery/rounds/review': { engine, model: judge, effort: 'high', sources },
+        'delivery/rounds/fix': { engine, model: build, effort: 'medium', sources },
+        'delivery/final-review': { engine, model: judge, effort: 'high', sources },
+      })
+    },
+  )
 })
 
 describe('risk-tier configuration selection (#707)', () => {

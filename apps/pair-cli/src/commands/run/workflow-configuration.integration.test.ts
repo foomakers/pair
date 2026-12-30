@@ -72,6 +72,15 @@ const write = (path: string, content: string) => {
   fs.writeFileSync(join(project, path), content)
 }
 const runDir = (id = 'quick-627') => join(project, '.pair/working/runs', id)
+const cardWithLabels = (labels: string[]) => ({
+  id: '627',
+  title: 'A card',
+  body: '',
+  labels,
+  boardState: null,
+  closed: false,
+  prerequisites: [],
+})
 
 async function sessionRunLock(): Promise<typeof acquireRunLock> {
   const entry = '@pair/workflows/cli'
@@ -398,6 +407,95 @@ describe('settings per step, printed with their source (AC-1)', () => {
     expect(lines).toContain('  Configuration: none applies — engine claude, its default model')
     expect(argsOf(0)).toBe('')
   })
+})
+
+describe('full previews included aliases (#955 AC-6)', () => {
+  const judgeSteps = ['refinement/refine', 'delivery/final-review']
+  const settings = 'engine=claude model=claude-opus-5-6 effort=high'
+
+  beforeEach(() => {
+    write(
+      '.pair/adoption/tech/way-of-working.md',
+      `### Custom Gate Registry
+
+| Order | Key | Gate | Command | Target |
+| --- | --- | --- | --- | --- |
+| 1 | pr-gate | PR Gate | \`true\` | pr |
+`,
+    )
+    for (const skill of [
+      'pair-process-refine-story',
+      'pair-process-plan-tasks',
+      'pair-capability-align-pr',
+    ])
+      write(`.claude/skills/${skill}/SKILL.md`, `# ${skill}\n`)
+  })
+
+  async function preview(flags: string[], labels: string[] = []) {
+    const handle = vi
+      .spyOn(commandRegistry.run, 'handle')
+      .mockImplementation((config, files) =>
+        handleRunCommand(
+          config,
+          files,
+          deps(OK, { readSelection: async () => ({ cards: [cardWithLabels(labels)] }) }),
+        ),
+      )
+    const originalExitCode = process.exitCode
+    try {
+      await runCli([
+        process.execPath,
+        'pair-cli',
+        'run',
+        'full',
+        '--card',
+        '627',
+        '--dry-run',
+        '--cwd',
+        project,
+        ...flags,
+      ])
+      expect(await handle.mock.results[0]?.value, lines.join('\n')).toBe(0)
+    } finally {
+      process.exitCode = originalExitCode
+    }
+    expect(launched).toEqual([])
+    return judgeSteps.map(id => lines.find(line => line.trimStart().startsWith(`${id}:`)))
+  }
+
+  it('prints the selected judge settings and their alias sources with --config', async () => {
+    const rows = await preview(['--config', 'claude-medium'])
+    for (const row of rows) expect(row).toContain(settings)
+    for (const row of rows)
+      expect(row).toContain('sources={"engine":"alias","model":"alias","effort":"alias"}')
+  })
+
+  it.each([
+    { source: 'project mapping', mapping: { configuration: 'claude-medium' }, flags: [] },
+    {
+      source: 'matching tier',
+      mapping: { tiers: { 'risk:red': 'claude-medium' } },
+      flags: [],
+      labels: ['risk:red'],
+    },
+    {
+      source: '--config-override',
+      flags: [
+        '--config-override',
+        JSON.stringify({
+          defaults: { engine: 'claude' },
+          aliases: { judge: { engine: 'claude', model: 'claude-opus-5-6', effort: 'high' } },
+        }),
+      ],
+    },
+  ])(
+    'applies the $source configuration to both included judge steps',
+    async ({ mapping, flags, labels }) => {
+      if (mapping) write('pair.config.json', JSON.stringify({ workflows: { full: mapping } }))
+
+      for (const row of await preview(flags, labels)) expect(row).toContain(settings)
+    },
+  )
 })
 
 describe('workflow hosts (#696 AC-4/AC-5)', () => {
@@ -762,15 +860,6 @@ describe('#707 AC-5 workflow tier validation', () => {
 describe('#707 T-3 workflow tier selection (AC-1, AC-2)', () => {
   const tierSource = 'pair.config.json workflows.quick.tiers.risk:red'
   const fallbackSource = '(pair.config.json workflows.quick)'
-  const cardWithLabels = (labels: string[]) => ({
-    id: '627',
-    title: 'A card',
-    body: '',
-    labels,
-    boardState: null,
-    closed: false,
-    prerequisites: [],
-  })
   const readCardFacts = (labels: string[]) =>
     vi
       .fn<NonNullable<WorkflowHostDependencies['readSelection']>>()

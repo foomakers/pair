@@ -2853,13 +2853,18 @@ function dryRunExecution(
   resolved: Resolved,
   step: ReturnType<typeof addressedSteps>[number],
 ): string {
-  const host = step.kind === 'loop' || kindOf(step.kind).host === true
-  const settings = host
-    ? undefined
-    : stepSettings(resolved, resolved.configuration?.configuration, step)
-  return settings
-    ? ` engine=${settings.engine} model=${settings.model ?? '(engine default)'}${settings.effort ? ` effort=${settings.effort}` : ''}`
-    : ' host'
+  if (step.kind === 'loop' || kindOf(step.kind).host === true) return ' host'
+  const configuration = resolved.configuration?.configuration
+  const settings = stepSettings(resolved, configuration, step)
+  const values = ` engine=${settings.engine} model=${settings.model ?? '(engine default)'}${settings.effort ? ` effort=${settings.effort}` : ''}`
+  if (configuration === undefined) return values
+  const { engine, model, effort } = settingsFor(
+    configuration,
+    step,
+    resolved.workflow.aliases,
+  ).sources
+  const sources = { engine, model, effort: settings.effort ? effort : undefined }
+  return `${values} sources=${JSON.stringify(sources)}`
 }
 
 function dryRunExhaustion(step: ReturnType<typeof addressedSteps>[number]): string {
