@@ -27,6 +27,7 @@ import {
   type WorkflowsConfig,
 } from '@pair/workflows'
 import { loadConfigWithOverrides } from '#config'
+import { acquireCardLock } from './card-lock'
 import { MACROSTATES } from './card-readiness'
 import { mainCheckoutOrCwd } from './main-checkout'
 import { isInterrupted, whileInterruptible } from './interrupt'
@@ -37,6 +38,7 @@ import { inPooledCard } from './pooled-card'
 import { createConsoleSink, routeConsoleTo, type ConsoleSink } from './run-renderer'
 import { resumedRun, resumeFirst, type Resumed } from './workflow-resume'
 import { acquireRunLock } from './run-lock'
+import { projectWorkingArea } from './run-context'
 import {
   batchWaitDirectory,
   checkpointVersion,
@@ -336,7 +338,12 @@ interface Plan {
   readonly retained: (id: string) => boolean
 }
 
-type BatchRequest = { config: RunCommandConfig; request: RunWorkflowBatch; services: Services }
+type BatchRequest = {
+  config: RunCommandConfig
+  request: RunWorkflowBatch
+  services: Services
+  registerInterruptCleanup?: (cleanup: () => void) => void
+}
 type BatchDefinition = NonNullable<ReturnType<typeof resolveWorkflowDefinition>>
 
 const batchRunId = (request: RunWorkflowBatch, workflow: string) => (id: string) =>
@@ -1388,29 +1395,30 @@ async function driveBatch(input: BatchRequest, plan: Plan, workflow: string): Pr
   const checkpoint = watchBatchCheckpoints(services.fs, prior, intervalMs, sink)
   const restore = routeConsoleTo(sink)
   const { launch, displayed } = batchLauncher(input, plan, sink, { releases, checkpoint })
+  const cleanup = () => {
+    releases.forEach(release => release())
+    checkpoint.release()
+  }
+  const run = async () => {
+    const cards = [
+      ...(await scheduleWorkflowCards(
+        selected,
+        {
+          ...schedulingOptions(plan, checkpoint.polling, intervalMs, sink),
+          limits: services.limits,
+        },
+        prior,
+        launch,
+      )),
+      ...excluded,
+    ]
+    renderUnstarted(sink, displayed, cards)
+    return writeSummary(input, plan, cards)
+  }
   try {
-    return await whileInterruptible(
-      () => {
-        releases.forEach(release => release())
-        checkpoint.release()
-      },
-      async () => {
-        const cards = [
-          ...(await scheduleWorkflowCards(
-            selected,
-            {
-              ...schedulingOptions(plan, checkpoint.polling, intervalMs, sink),
-              limits: services.limits,
-            },
-            prior,
-            launch,
-          )),
-          ...excluded,
-        ]
-        renderUnstarted(sink, displayed, cards)
-        return writeSummary(input, plan, cards)
-      },
-    )
+    if (input.registerInterruptCleanup === undefined) return await whileInterruptible(cleanup, run)
+    input.registerInterruptCleanup(cleanup)
+    return await run()
   } finally {
     checkpoint.release()
     sink.finish()
@@ -1487,6 +1495,61 @@ async function launchBatch(input: BatchRequest, plan: Plan, resolved: BatchDefin
   return driveBatch(input, unscoped ? { ...plan, excluded: [] } : plan, resolved.workflow.name)
 }
 
+async function planAndLaunchBatch(input: BatchRequest, resolved: BatchDefinition): Promise<number> {
+  const plan = await planBatch(input, resolved)
+  for (const card of plan.selected) {
+    if (card.uncertain) console.log(`  #${card.id}: unparsed dependency: ${card.uncertain}`)
+  }
+  if (input.config.dryRun) return previewBatch(plan)
+  return launchBatch(input, plan, resolved)
+}
+
+async function runFactoryBatch(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  { file, line }: NonNullable<RunWorkflowBatch['factory']>,
+): Promise<number> {
+  const { cwd, main, project } = resolved
+  const key = createHash('sha256')
+    .update(JSON.stringify([file, line]))
+    .digest('hex')
+  const acquired = acquireCardLock({
+    workingArea: projectWorkingArea(input.services.fs, cwd, main, project),
+    card: `factory-${key}`,
+  })
+  if (acquired.kind === 'held') {
+    console.error(
+      `  Line '${line}' is already running (PID ${acquired.pid ?? 'unknown'}, acquired ${acquired.since ?? 'unknown'}). Lock: ${acquired.path}`,
+    )
+    return 1
+  }
+  const { lock } = acquired
+  let stopBatch: (() => void) | undefined
+  try {
+    return await whileInterruptible(
+      () => {
+        try {
+          stopBatch?.()
+        } finally {
+          lock.release()
+        }
+      },
+      () =>
+        planAndLaunchBatch(
+          {
+            ...input,
+            registerInterruptCleanup: cleanup => {
+              stopBatch = cleanup
+            },
+          },
+          resolved,
+        ),
+    )
+  } finally {
+    lock.release()
+  }
+}
+
 export async function handleWorkflowBatch(
   config: RunCommandConfig,
   request: RunWorkflowBatch,
@@ -1500,12 +1563,9 @@ export async function handleWorkflowBatch(
     : configureWorkflowRun(config, run, services, definition)
   if (resolved === undefined) return 1
   const input = { config, request, services }
-  const plan = await planBatch(input, resolved)
-  for (const card of plan.selected) {
-    if (card.uncertain) console.log(`  #${card.id}: unparsed dependency: ${card.uncertain}`)
-  }
-  if (config.dryRun) return previewBatch(plan)
-  return launchBatch(input, plan, resolved)
+  return request.factory !== undefined && !config.dryRun
+    ? runFactoryBatch(input, resolved, request.factory)
+    : planAndLaunchBatch(input, resolved)
 }
 
 type Routing = Pick<BatchRequest, 'config' | 'services'> & { main: string; flags: Filter }
