@@ -9,7 +9,7 @@ import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
 import { handleRunCommand } from './handler'
 import { parseRunCommand } from './parser'
 import { isSafePromptText } from './prompt-safety'
-import { assignmentFor, parseConfiguration, validate } from '@pair/workflows'
+import { assignmentFor, hashOf, parseConfiguration, validate } from '@pair/workflows'
 import type { SpawnIterationInput } from './spawn'
 import type { WorkflowHostDependencies } from './workflow-host'
 import type { acquireRunLock } from './run-lock'
@@ -1324,6 +1324,64 @@ describe('#723 T-6 assignment configuration (AC-7, AC-9)', () => {
 
 describe('frozen copy and resume (AC-7)', () => {
   const FAIL = () => fenced({ status: 'failed', summary: 'red', reason: 'quality-gate' })
+
+  it.each([
+    { scenario: 'included declaration', literal: false, change: 'none', expected: 0 },
+    {
+      scenario: 'included declaration with child removed',
+      literal: false,
+      change: 'remove-child',
+      expected: 0,
+    },
+    { scenario: 'literal root declaration', literal: true, change: 'none', expected: 1 },
+    {
+      scenario: 'literal root declaration with sources edited',
+      literal: true,
+      change: 'edit-sources',
+      expected: 1,
+    },
+  ])('#955 AC-4 R956-F3: reconfigures a legacy plan with $scenario', async entry => {
+    const root = '.pair/adoption/tech/workflows/root.yaml'
+    const child = '.pair/adoption/tech/workflows/child.yaml'
+    const writeSources = (literal: boolean) => {
+      const scoped = 'include-63-61-6c-6c-2f-6a-75-64-67-65'
+      write(
+        root,
+        `version: 1\nname: root\n${literal ? `aliases: { ${scoped}: {} }\n` : ''}steps:\n  call: { uses: child }\n`,
+      )
+      write(
+        child,
+        `version: 1\nname: child\n${literal ? '' : 'aliases: { judge: {} }\n'}steps:\n  work: { kind: generic, skill: my-skill }\n`,
+      )
+    }
+    writeSources(entry.literal)
+    expect(await run(['root'], { 'my-skill': FAIL }), lines.join('\n')).toBe(1)
+    const dir = runDir('root-627')
+    const plan = join(dir, 'workflow.yaml')
+    const legacy = fs.readFileSync(plan).replace(/^# pair:included-aliases .*\n/, '')
+    fs.writeFileSync(plan, legacy)
+    const stateFile = join(dir, 'state.json')
+    const state = JSON.parse(fs.readFileSync(stateFile))
+    state.workflow.hash = hashOf(legacy)
+    fs.writeFileSync(stateFile, JSON.stringify(state))
+
+    if (entry.change === 'remove-child') fs.rmSync(join(project, child))
+    if (entry.change === 'edit-sources') writeSources(false)
+    writeConfig()
+    lines.length = 0
+    launched.length = 0
+    const skills = { 'my-skill': () => fenced({ status: 'ok', summary: 'done' }) }
+    const code = await run(['root'], skills, { config: 'mine', reconfigure: true })
+    expect(code, lines.join('\n')).toBe(entry.expected)
+    expect(fs.readFileSync(plan)).toBe(legacy)
+    if (entry.expected === 0) {
+      expect(launched.map(one => one.model)).toEqual(['claude-sonnet-5-6'])
+      expect(lines.join('\n')).not.toContain('changed after this run started')
+    } else {
+      expect(lines.join('\n')).toContain("alias 'judge' is not one the workflow declares")
+      expect(launched).toEqual([])
+    }
+  })
 
   it('a resume uses the frozen copy and reports a changed source; --reconfigure replaces it without re-running ok steps', async () => {
     writeConfig()
