@@ -3929,6 +3929,40 @@ describe('#830 resume interrupted runs', () => {
     expect(stateOf('2').steps['implement']?.state).toBe('ok')
   })
 
+  it('918-R7-1 parks delayed retries and saves the batch summary at window end', async () => {
+    const readStalledBatch = await stalledBatch('no-result')
+    const readSelection: typeof readWorkflowCards = async (...args) => ({
+      cards: (await readStalledBatch(...args)).cards.filter(({ id }) => id !== '3'),
+    })
+    const stoppedAt = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(stoppedAt)
+    const statSync = fs.statSync.bind(fs)
+    vi.spyOn(fs, 'statSync').mockImplementation(path => ({ ...statSync(path), mtimeMs: stoppedAt }))
+    const { clock, slept } = fakeClock()
+    const config = parseRunCommand({ cwd: project, root: '1', maxDuration: '1s' }, ['delivery'])
+
+    expect(await handleRunCommand(config, fs, deps(OK, { readSelection, clock }))).toBe(0)
+    expect(slept).toEqual([1000])
+    const runs = join(project, '.pair/working/runs')
+    const dir = fs.readdirSync(runs).find(entry => entry.name.startsWith('delivery-selection-'))
+    const summary = JSON.parse(fs.readFileSync(join(runs, dir!.name, 'summary.json')))
+    expect(summary).toMatchObject({
+      totals: { parked: 3 },
+      limits: { elapsedMs: 1000, windowMs: 1000 },
+    })
+    expect(summary.cards).toEqual(
+      expect.arrayContaining(
+        ['1', '2', '4'].map(id => ({
+          id,
+          outcome: 'parked',
+          limit: 'window-end',
+          reason: 'window end',
+        })),
+      ),
+    )
+    expect(stateOf('2').autoResumes).toBeUndefined()
+  })
+
   it('AC3 --no-resume leaves unfinished runs alone', async () => {
     const readSelection = await stalledBatch('no-result')
     await handleRunCommand(
