@@ -344,6 +344,28 @@ describe('#921 run limits', () => {
     return rows.map(row => JSON.parse(row))
   }
 
+  it('F-921-09 records an interrupted launched step with unknown tokens', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      'version: 1\nname: quick\nsteps:\n  implement: { kind: implement }\n',
+    )
+    const stopped: WorkflowHostDependencies['runIteration'] = async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+      return { outcome: 'failed', detail: 'interrupted' }
+    }
+    const options = { maxDuration: '1s', stopGrace: '1s', telemetry: true }
+    expect(await run(['quick'], OK, options, { runIteration: stopped })).toBe(0)
+    const ledger = ledgerOf()
+    expect(ledger.filter(row => row.type === 'step')).toMatchObject([
+      {
+        step: 'implement',
+        status: 'blocked',
+        tokens: { read: { value: null, source: 'unknown' } },
+      },
+    ])
+    expect(ledger.at(-1)).toMatchObject({ type: 'run', steps: 1 })
+  })
+
   it.each([
     [
       'a gated review',
