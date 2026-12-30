@@ -1,6 +1,12 @@
 import { randomUUID } from 'crypto'
 import type { FileSystemService } from '@pair/content-ops'
-import { MAX_BATCH_BYTES, MAX_BATCH_EVENTS, type FleetEvent } from '../protocol'
+import {
+  MAX_BATCH_BYTES,
+  MAX_BATCH_EVENTS,
+  type FleetEnvelope,
+  type FleetEvent,
+  type FleetWireEvent,
+} from '../protocol'
 import type { ProjectPattern } from '../redaction/project-patterns'
 import { sanitize } from '../redaction/sanitize'
 import { fleetFile } from '../runner/local'
@@ -26,6 +32,21 @@ interface Cursor extends Context {
 interface Row {
   readonly event: FleetEvent
   readonly at: number
+}
+
+type RecoveryEnvelope = Omit<FleetEnvelope, 'id' | 'pairseq'>
+
+/** A v1 hub counts unknown types toward its cursor without projecting them. */
+function* evictionMarkers(envelope: RecoveryEnvelope, after: number, through: number) {
+  for (let pairseq = after + 1; pairseq <= through; pairseq++) {
+    yield {
+      ...envelope,
+      type: 'pair.fleet.v1.telemetry.evicted',
+      id: `evicted-${pairseq}`,
+      pairseq,
+      data: {},
+    }
+  }
 }
 
 type StoredRow = Omit<FleetEvent, 'specversion' | 'source' | 'pairrunner'> & { at?: number }
@@ -296,11 +317,21 @@ export class FleetOutbox {
     })
   }
 
-  batch(after: number): FleetEvent[] {
-    const batch: FleetEvent[] = []
-    let bytes = 2 // Array delimiters.
+  private *pendingEvents(after: number, recovery?: RecoveryEnvelope): Iterable<FleetWireEvent> {
+    const through = this.droppedThrough
     for (const { event } of this.rows) {
       if (event.pairseq <= after) continue
+      if (recovery) yield* evictionMarkers(recovery, after, Math.min(through, event.pairseq - 1))
+      yield event
+      after = event.pairseq
+    }
+    if (recovery) yield* evictionMarkers(recovery, after, through)
+  }
+
+  batch(after: number, recovery?: RecoveryEnvelope): FleetWireEvent[] {
+    const batch: FleetWireEvent[] = []
+    let bytes = 2 // Array delimiters.
+    for (const event of this.pendingEvents(after, recovery)) {
       bytes += bytesOf(event) + Number(batch.length > 0)
       if (bytes > MAX_BATCH_BYTES || batch.length === MAX_BATCH_EVENTS) break
       batch.push(event)
@@ -309,7 +340,13 @@ export class FleetOutbox {
   }
 }
 
-type SendEvents = (events: readonly FleetEvent[]) => Promise<number>
+type SendEvents = (events: readonly FleetWireEvent[]) => Promise<number>
+
+async function postBatch(queue: FleetOutbox, post: SendEvents, events: readonly FleetWireEvent[]) {
+  const ack = await post(events)
+  await queue.acknowledge(ack)
+  return ack
+}
 
 /** The runner retains its control event on retry. The transport assigns its durable identity once. */
 export function createOutboxSender(open: () => FleetOutbox, post: SendEvents) {
@@ -319,17 +356,16 @@ export function createOutboxSender(open: () => FleetOutbox, post: SendEvents) {
   const queued = new WeakSet<FleetEvent>()
   const load = () => (outbox ??= open())
 
-  async function flush(): Promise<number> {
+  async function flush(recovery?: RecoveryEnvelope): Promise<number> {
     const queue = load()
-    const end = queue.lastPendingSeq
-    let after = Math.max(queue.ackedSeq, sentThrough)
+    const end = Math.max(queue.lastPendingSeq, recovery ? queue.droppedThrough : 0)
+    let after = recovery ? hubCursor : Math.max(queue.ackedSeq, sentThrough)
     try {
       while (after < end) {
-        const events = queue.batch(after)
+        const events = queue.batch(after, recovery)
         const last = events.at(-1)
         if (last === undefined) break
-        const ack = await post(events)
-        await queue.acknowledge(ack)
+        const ack = await postBatch(queue, post, events)
         const restored = ack < hubCursor
         hubCursor = ack
         // The live sender can reach a snapshot beyond a gap. A retry starts at the durable cursor.
@@ -345,14 +381,14 @@ export function createOutboxSender(open: () => FleetOutbox, post: SendEvents) {
   }
   return {
     outbox: load,
-    flush,
+    flush: () => flush(),
+    recoverV1: (envelope: RecoveryEnvelope) => flush(envelope),
     hasGap: () => outbox !== undefined && outbox.droppedThrough > hubCursor,
     hasPending: () => outbox !== undefined && outbox.lastPendingSeq > sentThrough,
     async send(events: readonly FleetEvent[]): Promise<number> {
       const queue = load()
       if (events.length === 0) {
-        const ack = await post(events)
-        await queue.acknowledge(ack)
+        const ack = await postBatch(queue, post, events)
         return (hubCursor = sentThrough = ack)
       }
       const fresh = events.filter(event => !queued.has(event))

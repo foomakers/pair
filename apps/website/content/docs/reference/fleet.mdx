@@ -74,7 +74,7 @@ The hub acknowledges the highest contiguous sequence it has processed, for examp
 
 The cursor starts at 0, so the first event of a runner has sequence 1. A gap holds the cursor until the runner resends the missing events or the hub accepts a later `run.snapshot` or v2 `runner.resync`.
 
-The runner keeps pending events in the outbox when the hub is unreachable. On append, the runner drops telemetry that has waited longer than seven days. When the outbox exceeds 50 MB, it evicts the oldest remaining telemetry first. Run and step events are kept and can take the outbox past 50 MB. Recovery sends fresh snapshots for readable runs. With protocol v2, an empty `runner.resync` closes the gap when no run is readable. With v1, closing the gap requires a readable run.
+The runner keeps pending events in the outbox when the hub is unreachable. On append, the runner drops telemetry that has waited longer than seven days. When the outbox exceeds 50 MB, it evicts the oldest remaining telemetry first. Run and step events are kept and can take the outbox past 50 MB. Recovery sends fresh snapshots for readable runs. When no run is readable, a v2 runner sends an empty `runner.resync`. A v1 runner fills missing sequences through the last eviction with `pair.fleet.v1.telemetry.evicted` markers. The hub counts these as discarded events, advancing the cursor while preserving run projections.
 
 ## Hub API
 

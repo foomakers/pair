@@ -1,6 +1,6 @@
 import { homedir } from 'os'
 import type { FileSystemService } from '@pair/content-ops'
-import type { FleetAcknowledgement, FleetEvent } from './protocol'
+import type { FleetAcknowledgement, FleetWireEvent } from './protocol'
 import { isLoopbackHost } from './server/read-api'
 
 const REQUEST_TIMEOUT_MS = 10_000
@@ -136,7 +136,7 @@ export class HubRefusal extends Error {
 /** Sends one batch and returns the hub cursor and negotiated protocol, when offered. */
 export async function sendEvents(
   { hub, credential: token }: Connection,
-  events: readonly FleetEvent[],
+  events: readonly FleetWireEvent[],
 ): Promise<FleetAcknowledgement> {
   const body = JSON.stringify(events)
   const response = await send({ hub, method: 'POST', path: '/v1/events', token, body })

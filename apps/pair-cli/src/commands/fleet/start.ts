@@ -6,7 +6,7 @@ import { loadConfigWithOverrides } from '#config'
 import { connectionFile, readConnection, sendEvents, type Connection } from '../../fleet/connection'
 import { createOutboxSender, openOutbox } from '../../fleet/projection/outbox'
 import { watchProjection } from '../../fleet/projection/watcher'
-import { FLEET_V2_RESYNC, type FleetEvent } from '../../fleet/protocol'
+import { FLEET_V2_RESYNC, type FleetWireEvent } from '../../fleet/protocol'
 import { lockMachine, savedState, writeState } from '../../fleet/runner/local'
 import {
   PROTOCOLS,
@@ -103,7 +103,7 @@ function negotiateWith(connection: Connection) {
   let protocol = 1
   return {
     protocol: () => protocol,
-    async post(events: readonly FleetEvent[]) {
+    async post(events: readonly FleetWireEvent[]) {
       const answer = await sendEvents(connection, events)
       if (events.some(event => event.type === 'pair.fleet.v1.runner.hello')) {
         protocol = answer.protocol ?? 1
@@ -122,8 +122,12 @@ function snapshotWithRecovery(
   return async () => {
     const version = protocol()
     const snapshotted = await watcher.snapshot(version)
-    if (version !== 2 || snapshotted || !sender.hasGap() || stop.aborted) return
+    if (snapshotted || !sender.hasGap() || stop.aborted) return
     const envelope = runnerEnvelope(identity)
+    if (version === 1) {
+      await sender.recoverV1(envelope)
+      return
+    }
     await sender
       .outbox()
       .append([{ ...envelope, type: FLEET_V2_RESYNC, data: {} }], Date.parse(envelope.time))

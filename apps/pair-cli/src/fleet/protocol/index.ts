@@ -12,6 +12,7 @@ export {
   type FleetEventType,
   type FleetTelemetryRow,
   type FleetTokenEntry,
+  type FleetWireEvent,
 } from './types'
 export {
   MAX_BATCH_BYTES,

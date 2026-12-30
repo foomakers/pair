@@ -50,6 +50,9 @@ export interface FleetEnvelope {
   readonly pairinstance: string
 }
 
+/** The shared wire shape includes types that a hub can acknowledge as discarded. */
+export type FleetWireEvent = FleetEnvelope & { readonly type: string; readonly data: object }
+
 export const RUN_END_STATES = ['done', 'failed', 'parked', 'skipped'] as const
 export const RUN_STATES = ['running', 'done', 'failed', 'parked'] as const
 export const STEP_END_STATES = [

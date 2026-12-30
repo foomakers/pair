@@ -34,6 +34,8 @@ Use the versioned projection in `apps/pair-cli/src/fleet/protocol/`. The public 
 
 The runner sends fresh snapshots after the hello on connect or reconnect and when an outbox eviction leaves a gap at the hub cursor. Both snapshot types can advance the cursor past gaps. When no run is readable, a v2 runner instead sends an empty runner-scoped `pair.fleet.v2.runner.resync` after the retained events. It advances the cursor while preserving the hub’s last run projections. The v2 runner sends `pair.fleet.v2.run.progress` when the computed progress changes, including updates from matching fan-out children. The hub orders progress by sequence independently of run and step lifecycle events. It derives progress from projected steps when it has only v1 data.
 
+If the negotiated version is 1 and no run is readable, the runner replays retained events and fills missing sequences through the last eviction with empty `pair.fleet.v1.telemetry.evicted` envelopes. The v1 hub already counts discarded unknown types toward the contiguous cursor. The markers carry no run identity or telemetry and leave run projections intact.
+
 ## Consequences
 
 - Stable event IDs and a runner cursor let the hub handle retries and gaps without changing the identity of previously emitted events.
