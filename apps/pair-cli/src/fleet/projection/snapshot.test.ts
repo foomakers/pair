@@ -27,7 +27,7 @@ it('projects pending steps without progress in a v1 snapshot', async () => {
     Date.parse(example.time),
   )
 
-  const snapshot = runSnapshot(observation, envelope, 1, [])
+  const snapshot = runSnapshot(observation, envelope)
 
   expect(snapshot).toMatchObject({
     type: 'pair.fleet.v1.run.snapshot',

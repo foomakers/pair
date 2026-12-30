@@ -6,12 +6,14 @@ import {
   frozenWorkflow,
   hashOf,
   migrateStateStatuses,
+  progress,
   readState,
   STATE_FILE,
 } from '@pair/workflows'
-import { STEP_STATES } from '../protocol/types'
+import { FLEET_V2_PROGRESS, STEP_STATES } from '../protocol/types'
 import { isRecord } from '../protocol/validate'
 import { loadProjectPatterns, type ProjectPattern } from '../redaction/project-patterns'
+import type { SanitizedFleetEvent } from '../redaction/sanitize'
 import type { TrackedRepo } from '../runner/repos'
 import { ledgerIdentity, readLedgerTail } from './ledger'
 import {
@@ -100,6 +102,7 @@ interface ProjectionOptions {
   readonly identity: RunnerIdentity
   readonly outbox: () => FleetOutbox
   readonly after: number
+  readonly protocol?: () => number
   readonly report: (detail?: string) => Promise<void>
 }
 
@@ -108,6 +111,7 @@ interface Scan {
   readonly options: ProjectionOptions
   readonly directories: ReturnType<typeof watchDirectories>
   readonly runs: Map<string, RunObservation>
+  readonly progress: Map<string, string>
   readonly stop: AbortSignal
   activeRuns: number
 }
@@ -150,22 +154,55 @@ async function scanRuns(
   return observed
 }
 
-async function snapshotRuns(
-  { identity, outbox, after }: ProjectionOptions,
-  { repo }: FollowedRepo,
+function runObservations(
+  scan: Scan,
+  { repo, path }: FollowedRepo,
   runs: readonly ObservedRun[],
-  { patterns, protocol }: { patterns: readonly ProjectPattern[]; protocol: number },
+  { snapshot, protocol, now }: { snapshot: boolean; protocol: number | undefined; now: number },
 ) {
-  const now = Date.now()
   const children = runs.flatMap(({ runId, run: { state } }) =>
     state.fanoutChild && runId === `${state.workflow.name}-${state.card}` ? [state] : [],
   )
-  const events = runs.map(({ runId, run }) => {
+  return runs.flatMap(({ runId, run }) => {
     const instanceId = run.state.instanceId ?? 'legacy'
-    const envelope = runEnvelope(identity, { repo: repo as Repo, runId, instanceId }, now)
-    return runSnapshot(run, envelope, protocol, children)
+    const data = protocol === 2 ? progress(run.workflow, run.state, children) : undefined
+    const key = join(path, runId)
+    const value = data && JSON.stringify([instanceId, data])
+    const envelope = runEnvelope(
+      scan.options.identity,
+      { repo: repo as Repo, runId, instanceId },
+      now,
+    )
+    if (snapshot) return [{ key, value, event: runSnapshot(run, envelope, data) }]
+    if (!data || scan.progress.get(key) === value) return []
+    const event: SanitizedFleetEvent = { ...envelope, type: FLEET_V2_PROGRESS, data }
+    return [{ key, value, event }]
   })
-  await outbox().append(events, now, { patterns, after })
+}
+
+async function publishRunObservations(
+  scan: Scan,
+  repo: FollowedRepo,
+  { runs, patterns }: { runs: readonly ObservedRun[]; patterns: readonly ProjectPattern[] },
+  snapshotProtocol?: number,
+): Promise<boolean> {
+  const snapshot = snapshotProtocol !== undefined
+  const protocol = snapshotProtocol ?? scan.options.protocol?.()
+  if (!snapshot && protocol !== 2) return false
+
+  const now = Date.now()
+  const updates = runObservations(scan, repo, runs, { snapshot, protocol, now })
+  if (!updates.length) return false
+  const { outbox, after } = scan.options
+  await outbox().append(
+    updates.map(update => update.event),
+    now,
+    { patterns, after },
+  )
+  for (const { key, value } of updates) {
+    if (value !== undefined) scan.progress.set(key, value)
+  }
+  return snapshot
 }
 
 async function scanLedgers(
@@ -216,9 +253,9 @@ async function scanRepos(scan: Scan, protocol?: number) {
       const runs = await scanRuns(scan, repo, patterns)
       activeRuns += runs.filter(({ run }) => runStatus(run) === 'running').length
       await scanLedgers(scan, repo, patterns)
-      if (protocol !== undefined && runs.length && !scan.stop.aborted) {
-        await snapshotRuns(scan.options, repo, runs, { patterns, protocol })
-        snapshotted = true
+      if (!scan.stop.aborted) {
+        const sent = await publishRunObservations(scan, repo, { runs, patterns }, protocol)
+        snapshotted ||= sent
       }
     } catch (error) {
       detail ??= error instanceof Error ? error.message : 'Fleet projection could not read runs'
@@ -239,6 +276,7 @@ export function watchProjection(fs: FileSystemService, options: ProjectionOption
     options,
     directories,
     runs: new Map(),
+    progress: new Map(),
     stop: controller.signal,
     activeRuns: 0,
   }
@@ -276,8 +314,5 @@ export function watchProjection(fs: FileSystemService, options: ProjectionOption
     directories.close()
     await scanning
   }
-  return Object.assign(close, {
-    snapshot: (protocol: number) => refresh(protocol),
-    activeRuns: () => scan.activeRuns,
-  })
+  return Object.assign(close, { snapshot: refresh, activeRuns: () => scan.activeRuns })
 }

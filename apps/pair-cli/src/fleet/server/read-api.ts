@@ -42,6 +42,7 @@ function runView(run: RunProjection) {
   return {
     ...run,
     snapshotSeq: undefined,
+    progressSeq: undefined,
     runKey: runKey(run),
     progress: progressOf(run),
     steps: Object.values(run.steps),

@@ -1,4 +1,4 @@
-import { addressedSteps, progress, type RunStateFile } from '@pair/workflows'
+import { addressedSteps, type RunProgress } from '@pair/workflows'
 import { FLEET_V2_SNAPSHOT, type FleetEvent } from '../protocol'
 import type { SanitizedFleetEvent } from '../redaction/sanitize'
 import { runStatus, type RunObservation, type runEnvelope } from './mapper'
@@ -6,8 +6,7 @@ import { runStatus, type RunObservation, type runEnvelope } from './mapper'
 export function runSnapshot(
   run: RunObservation,
   envelope: ReturnType<typeof runEnvelope>,
-  protocol: number,
-  children: readonly RunStateFile[],
+  progress?: RunProgress,
 ): SanitizedFleetEvent {
   const { state, workflow } = run
   const { card, configuration, loops } = state
@@ -37,11 +36,11 @@ export function runSnapshot(
       })),
     }),
   }
-  return protocol === 2
+  return progress !== undefined
     ? {
         ...envelope,
         type: FLEET_V2_SNAPSHOT,
-        data: { ...data, progress: progress(workflow, state, children) },
+        data: { ...data, progress },
       }
     : { ...envelope, type: 'pair.fleet.v1.run.snapshot', data }
 }

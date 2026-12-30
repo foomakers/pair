@@ -154,6 +154,7 @@ export async function startRunner(
       repos,
       identity,
       outbox: sender.outbox,
+      protocol: transport.protocol,
       after: lastAck?.seq ?? 0,
       report: reportProjection,
     })

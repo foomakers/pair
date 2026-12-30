@@ -3,6 +3,7 @@ import {
   EXECUTION_HOSTS,
   FAULT_KINDS,
   FLEET_EVENT_TYPES,
+  FLEET_V2_PROGRESS,
   FLEET_V2_RESYNC,
   FLEET_V2_SNAPSHOT,
   PARKED_STEP_STATES,
@@ -197,6 +198,12 @@ const snapshotOptions = {
   loops: list(closedObject(loopProgress, { exhausted: flag })),
 }
 
+const progress = closedObject({
+  done: count,
+  total: count,
+  loops: list(closedObject(loopProgress)),
+})
+
 const payloads: Readonly<Record<FleetEventType, FleetSchema>> = {
   'pair.fleet.v1.runner.hello': closedObject({
     protocol: { ...list(positive), minItems: 1 },
@@ -209,17 +216,8 @@ const payloads: Readonly<Record<FleetEventType, FleetSchema>> = {
   'pair.fleet.v1.runner.bye': closedObject({}, { reason: text }),
   'pair.fleet.v1.run.snapshot': closedObject(snapshot, snapshotOptions),
   [FLEET_V2_RESYNC]: closedObject({}),
-  [FLEET_V2_SNAPSHOT]: closedObject(
-    {
-      ...snapshot,
-      progress: closedObject({
-        done: count,
-        total: count,
-        loops: list(closedObject(loopProgress)),
-      }),
-    },
-    snapshotOptions,
-  ),
+  [FLEET_V2_SNAPSHOT]: closedObject({ ...snapshot, progress }, snapshotOptions),
+  [FLEET_V2_PROGRESS]: progress,
   'pair.fleet.v1.run.started': closedObject({ workflow: identifier }, { card: identifier }),
   'pair.fleet.v1.run.ended': closedObject(
     { status: { enum: RUN_END_STATES } },
@@ -250,18 +248,20 @@ const payloads: Readonly<Record<FleetEventType, FleetSchema>> = {
 
 /** Standalone JSON Schema, with a closed envelope and payload, per event type. */
 export const FLEET_EVENT_SCHEMAS = Object.fromEntries(
-  ([...FLEET_EVENT_TYPES, FLEET_V2_SNAPSHOT, FLEET_V2_RESYNC] as const).map(type => [
-    type,
-    {
-      $schema: 'https://json-schema.org/draft/2020-12/schema',
-      ...closedObject({
-        ...envelope,
-        ...(type === FLEET_V2_RESYNC || type.startsWith('pair.fleet.v1.runner.')
-          ? runnerScope
-          : runScope),
-        type: { const: type },
-        data: payloads[type],
-      }),
-    },
-  ]),
+  ([...FLEET_EVENT_TYPES, FLEET_V2_SNAPSHOT, FLEET_V2_RESYNC, FLEET_V2_PROGRESS] as const).map(
+    type => [
+      type,
+      {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        ...closedObject({
+          ...envelope,
+          ...(type === FLEET_V2_RESYNC || type.startsWith('pair.fleet.v1.runner.')
+            ? runnerScope
+            : runScope),
+          type: { const: type },
+          data: payloads[type],
+        }),
+      },
+    ],
+  ),
 ) as Readonly<Record<FleetEventType, FleetEventSchema>>
