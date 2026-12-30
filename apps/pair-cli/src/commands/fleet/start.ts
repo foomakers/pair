@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto'
 import type { FileSystemService } from '@pair/content-ops'
 import { connectionFile, readConnection, sendEvents, type Connection } from '../../fleet/connection'
+import { createOutboxSender, openOutbox } from '../../fleet/projection/outbox'
 import { lockMachine, savedState, writeState } from '../../fleet/runner/local'
 import { PROTOCOLS, runRunner, type RunnerUpdate } from '../../fleet/runner/loop'
 import { trackRepo } from '../../fleet/runner/repos'
@@ -30,6 +31,18 @@ export async function requireConnection(fs: FileSystemService): Promise<Connecti
   return readConnection(fs)
 }
 
+function reportRunner(
+  fs: FileSystemService,
+  identity: { hub: string; runnerId: string; bootId: string },
+) {
+  let shown = ''
+  return async (update: RunnerUpdate) => {
+    await writeState(fs, { ...identity, ...update })
+    const line = describeUpdate(update)
+    if (line !== shown) console.log((shown = line))
+  }
+}
+
 /** Keeps this machine connected to the hub, in the foreground, until `stop`. */
 export async function startRunner(
   fs: FileSystemService,
@@ -43,15 +56,14 @@ export async function startRunner(
     const bootId = randomUUID()
     const lastAck = savedState(fs, hub, runnerId)?.lastAck
     const resumed = lastAck ? { lastAck } : {}
-    let shown = ''
-    const report = async (update: RunnerUpdate) => {
-      await writeState(fs, { hub, runnerId, bootId, ...update })
-      const line = describeUpdate(update)
-      if (line !== shown) console.log((shown = line))
-    }
+    const report = reportRunner(fs, { hub, runnerId, bootId })
     console.log(`Connecting to ${hub} as ${runnerId}`)
     await report({ status: 'starting', ...resumed })
     const probe = createExecutableProbe(fs)
+    const sender = createOutboxSender(
+      () => openOutbox(fs, { hub, runnerId }),
+      events => sendEvents(connection, events),
+    )
     const end = await runRunner({
       runnerId,
       bootId,
@@ -67,7 +79,8 @@ export async function startRunner(
       },
       ...resumed,
       activeRuns: () => 0,
-      send: events => sendEvents(connection, events),
+      send: sender.send,
+      projection: sender,
       report,
       stop,
     })

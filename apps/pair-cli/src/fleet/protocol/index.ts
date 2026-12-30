@@ -11,6 +11,7 @@ export {
 } from './types'
 export {
   MAX_BATCH_BYTES,
+  MAX_BATCH_EVENTS,
   validateBatch,
   validateEvent,
   type FleetBatchValidation,

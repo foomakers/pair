@@ -3,6 +3,7 @@ import { HubRefusal } from '../connection'
 import type { FleetEvent } from '../protocol'
 
 const HEARTBEAT_MS = 20_000
+const OUTBOX_POLL_MS = 1_000
 const FIRST_RETRY_MS = 1_000
 const MAX_RETRY_MS = 60_000
 
@@ -23,6 +24,10 @@ export interface RunnerOptions {
   readonly activeRuns: () => number
   /** Delivers a batch and returns the hub cursor. `HubRefusal` ends the process, other errors retry. */
   readonly send: (events: readonly FleetEvent[]) => Promise<number>
+  readonly projection?: {
+    readonly hasPending: () => boolean
+    readonly flush: () => Promise<number>
+  }
   readonly report: (update: RunnerUpdate) => Promise<void>
   readonly stop: AbortSignal
 }
@@ -87,13 +92,13 @@ const eventsOf =
 
 /** Sends the same events until the hub answers with its cursor; undefined when stopped first. */
 async function deliver(
-  { send, report, stop }: RunnerOptions,
-  events: readonly FleetEvent[],
+  { report, stop }: RunnerOptions,
+  send: () => Promise<number>,
   failing: 'starting' | 'degraded',
 ): Promise<number | undefined> {
   for (let delay = FIRST_RETRY_MS; ; delay = Math.min(delay * 2, MAX_RETRY_MS)) {
     try {
-      return await send(events)
+      return await send()
     } catch (error) {
       if (error instanceof HubRefusal) throw error
       await report({ status: failing, detail: (error as Error).message })
@@ -103,25 +108,51 @@ async function deliver(
   }
 }
 
+const online = (seq: number): RunnerUpdate => ({
+  status: 'online',
+  lastAck: { seq, at: new Date().toISOString() },
+})
+
+/** Drain projection batches between heartbeats, using the same delivery and backoff loop. */
+async function waitForHeartbeat(options: RunnerOptions, cursor: number, seq: number) {
+  const { projection, report, stop } = options
+  if (!projection) {
+    await pause(HEARTBEAT_MS, stop)
+    return { cursor, seq, restored: false }
+  }
+  const deadline = Date.now() + HEARTBEAT_MS
+  while (!stop.aborted && Date.now() < deadline) {
+    await pause(Math.min(OUTBOX_POLL_MS, deadline - Date.now()), stop)
+    if (stop.aborted || !projection.hasPending()) continue
+    const ack = await deliver(options, projection.flush, 'degraded')
+    if (ack === undefined) break
+    seq = Math.max(seq, ack)
+    await report(online(seq))
+    if (ack < cursor) return { cursor: ack, seq, restored: true }
+    cursor = ack
+  }
+  return { cursor, seq, restored: false }
+}
+
 /** Returns what to send at stop: nothing when the hub never saw this boot. */
 async function stayOnline(options: RunnerOptions): Promise<readonly FleetEvent[]> {
-  const { report, stop } = options
+  const { report, send, stop } = options
   const event = eventsOf(options)
   // An empty batch reads the cursor.
-  let cursor = await deliver(options, [], 'starting')
+  let cursor = await deliver(options, () => send([]), 'starting')
   if (cursor === undefined) return []
   // A restored hub can be behind the last acknowledgement, and ignores a hello it takes for old.
   let next = event('hello', Math.max(cursor, options.lastAck?.seq ?? 0) + 1, options.hello)
   for (let failing: 'starting' | 'degraded' = 'starting'; ; failing = 'degraded') {
-    const acked = await deliver(options, [next], failing)
+    const acked = await deliver(options, () => send([next]), failing)
     if (acked === undefined) return [next, event('bye', next.pairseq + 1, {})]
     // A hub restored from a backup acknowledges less than it was sent: never reuse a sequence.
-    const seq = Math.max(acked, next.pairseq)
-    await report({ status: 'online', lastAck: { seq, at: new Date().toISOString() } })
+    let seq = Math.max(acked, next.pairseq)
+    await report(online(seq))
     // Only a restore moves the cursor back, and the hub may have lost the hello: repeat it at once.
-    const restored = acked < cursor
+    let restored = acked < cursor
     cursor = acked
-    if (!restored) await pause(HEARTBEAT_MS, stop)
+    if (!restored) ({ cursor, seq, restored } = await waitForHeartbeat(options, cursor, seq))
     if (stop.aborted) return [event('bye', seq + 1, {})]
     next = restored
       ? event('hello', seq + 1, options.hello)

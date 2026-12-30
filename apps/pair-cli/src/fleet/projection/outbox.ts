@@ -1,0 +1,289 @@
+import { randomUUID } from 'crypto'
+import type { FileSystemService } from '@pair/content-ops'
+import { MAX_BATCH_BYTES, MAX_BATCH_EVENTS, type FleetEvent } from '../protocol'
+import type { ProjectPattern } from '../redaction/project-patterns'
+import { sanitize, type SanitizedFleetEvent } from '../redaction/sanitize'
+import { fleetFile } from '../runner/local'
+
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+const MAX_BYTES = 50_000_000
+const OUTBOX = 'outbox.jsonl'
+const OUTBOX_ERROR = 'Fleet outbox.jsonl is unreadable or unwritable'
+
+interface Context {
+  readonly hub: string
+  readonly runnerId: string
+}
+
+interface Cursor extends Context {
+  readonly ackedSeq: number
+  readonly lastSeq: number
+  readonly droppedThrough: number
+}
+
+interface Row {
+  readonly event: FleetEvent
+  readonly at: number
+}
+
+type StoredRow = Omit<FleetEvent, 'specversion' | 'source' | 'pairrunner'> & { at?: number }
+
+const lineOf = (value: unknown) => `${JSON.stringify(value)}\n`
+const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
+const isSeq = (value: number) => Number.isSafeInteger(value) && value >= 0
+
+function rowLine({ at, event }: Row): string {
+  const doc: Partial<Record<keyof FleetEvent, unknown>> = { ...event }
+  delete doc.specversion
+  delete doc.source
+  delete doc.pairrunner
+  return lineOf(at === Date.parse(event.time) ? doc : { ...doc, at })
+}
+
+function readRows(lines: readonly string[], cursor: Cursor): Row[] {
+  let previous = cursor.ackedSeq
+  return lines.map(line => {
+    const { at, ...doc } = JSON.parse(line) as StoredRow
+    const observedAt = at ?? Date.parse(doc.time)
+    if (
+      !Number.isFinite(observedAt) ||
+      !isSeq(doc.pairseq) ||
+      doc.pairseq <= previous ||
+      doc.pairseq > cursor.lastSeq
+    ) {
+      throw new Error(OUTBOX_ERROR)
+    }
+    previous = doc.pairseq
+    return {
+      at: observedAt,
+      event: {
+        ...doc,
+        specversion: '1.0',
+        source: `pair-runner/${cursor.runnerId}`,
+        pairrunner: cursor.runnerId,
+      } as FleetEvent,
+    }
+  })
+}
+
+function readOutbox(fs: FileSystemService, file: string, { hub, runnerId }: Context) {
+  const empty = { hub, runnerId, ackedSeq: 0, lastSeq: 0, droppedThrough: 0 }
+  try {
+    if (!fs.existsSync(file)) return { cursor: empty, rows: [] }
+    const [header, ...body] = fs.readFileSync(file).trimEnd().split('\n')
+    const cursor = JSON.parse(header!) as Cursor
+    if (typeof cursor.hub !== 'string' || typeof cursor.runnerId !== 'string') {
+      throw new Error(OUTBOX_ERROR)
+    }
+    if (cursor.hub !== hub || cursor.runnerId !== runnerId) {
+      return { cursor: empty, rows: [] }
+    }
+    if (
+      ![cursor.ackedSeq, cursor.lastSeq, cursor.droppedThrough].every(isSeq) ||
+      Math.max(cursor.ackedSeq, cursor.droppedThrough) > cursor.lastSeq
+    ) {
+      throw new Error(OUTBOX_ERROR)
+    }
+    return { cursor, rows: readRows(body, cursor) }
+  } catch {
+    throw new Error(OUTBOX_ERROR)
+  }
+}
+
+/** Keep state events even if they alone exceed the size limit. */
+function trim(rows: readonly Row[], now: number, maxAgeMs: number, maxBytes: number) {
+  let droppedThrough = 0
+  let bytes = 0
+  const sizes = rows.flatMap(row => {
+    if (row.event.type === 'pair.fleet.v1.telemetry.row' && now - row.at > maxAgeMs) {
+      droppedThrough = Math.max(droppedThrough, row.event.pairseq)
+      return []
+    }
+    const size = Buffer.byteLength(rowLine(row))
+    bytes += size
+    return [{ row, size }]
+  })
+  const kept = []
+  for (const { row, size } of sizes) {
+    if (bytes > maxBytes && row.event.type === 'pair.fleet.v1.telemetry.row') {
+      bytes -= size
+      droppedThrough = Math.max(droppedThrough, row.event.pairseq)
+    } else {
+      kept.push(row)
+    }
+  }
+  return { kept, droppedThrough }
+}
+
+/** Open under the machine lock. An atomic replacement commits the cursor and events together. */
+export const openOutbox = (
+  fs: FileSystemService,
+  context: Context,
+  { maxAgeMs = MAX_AGE_MS, maxBytes = MAX_BYTES } = {},
+) => new FleetOutbox(fs, context, maxAgeMs, maxBytes)
+
+export class FleetOutbox {
+  private readonly file: string
+  private cursor: Cursor
+  private rows: Row[]
+  private work: Promise<unknown> = Promise.resolve()
+
+  constructor(
+    private readonly fs: FileSystemService,
+    private readonly context: Context,
+    private readonly maxAgeMs: number,
+    private readonly maxBytes: number,
+  ) {
+    this.file = fleetFile(fs, OUTBOX)
+    const { cursor, rows } = readOutbox(fs, this.file, context)
+    this.cursor = cursor
+    this.rows = rows
+  }
+
+  private serial<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.work.then(operation)
+    this.work = result.catch(() => undefined)
+    return result
+  }
+
+  private async persist(next: Cursor, pending: Row[]) {
+    const { fs, file } = this
+    try {
+      await fs.writeFile(`${file}.tmp`, lineOf(next) + pending.map(rowLine).join(''))
+      await fs.rename(`${file}.tmp`, file)
+    } catch {
+      throw new Error(OUTBOX_ERROR)
+    }
+    this.cursor = next
+    this.rows = pending
+  }
+
+  get ackedSeq() {
+    return this.cursor.ackedSeq
+  }
+
+  get droppedThrough() {
+    return this.cursor.droppedThrough
+  }
+
+  get pending() {
+    return this.rows.length
+  }
+
+  get lastPendingSeq() {
+    return this.rows.at(-1)?.event.pairseq ?? 0
+  }
+
+  append(
+    events: readonly SanitizedFleetEvent[],
+    now: number,
+    { patterns = [], after = 0 }: { patterns?: readonly ProjectPattern[]; after?: number } = {},
+  ) {
+    return this.serial(async () => {
+      const { cursor, rows, maxAgeMs, maxBytes, context } = this
+      let lastSeq = Math.max(cursor.lastSeq, after)
+      const added: Row[] = []
+      for (const event of events) {
+        const sanitized = sanitize(event, patterns)
+        if (sanitized.status !== 'accepted' || sanitized.event.pairrunner !== context.runnerId) {
+          throw new Error('Invalid Fleet outbox event')
+        }
+        const next = { ...sanitized.event, id: randomUUID(), pairseq: ++lastSeq }
+        if (!isSeq(lastSeq) || bytesOf(next) + 2 > MAX_BATCH_BYTES) {
+          throw new Error('Fleet event exceeds a protocol limit')
+        }
+        added.push({ at: now, event: next })
+      }
+      if (!added.length) return []
+      const headerBytes = Buffer.byteLength(lineOf({ ...cursor, lastSeq, droppedThrough: lastSeq }))
+      const { kept, droppedThrough } = trim(
+        [...rows, ...added],
+        now,
+        maxAgeMs,
+        maxBytes - headerBytes,
+      )
+      await this.persist(
+        { ...cursor, lastSeq, droppedThrough: Math.max(cursor.droppedThrough, droppedThrough) },
+        kept,
+      )
+      return added.map(({ event }) => event)
+    })
+  }
+
+  acknowledge(seq: number) {
+    return this.serial(async () => {
+      const { cursor, rows } = this
+      if (!isSeq(seq)) throw new Error('Invalid Fleet acknowledgement')
+      if (seq <= cursor.ackedSeq) return
+      await this.persist(
+        { ...cursor, ackedSeq: seq, lastSeq: Math.max(seq, cursor.lastSeq) },
+        rows.filter(({ event }) => event.pairseq > seq),
+      )
+    })
+  }
+
+  batch(after: number): FleetEvent[] {
+    const batch: FleetEvent[] = []
+    let bytes = 2 // Array delimiters.
+    for (const { event } of this.rows) {
+      if (event.pairseq <= after) continue
+      bytes += bytesOf(event) + Number(batch.length > 0)
+      if (bytes > MAX_BATCH_BYTES || batch.length === MAX_BATCH_EVENTS) break
+      batch.push(event)
+    }
+    return batch
+  }
+}
+
+type SendEvents = (events: readonly FleetEvent[]) => Promise<number>
+
+/** The runner retains its control event on retry. The transport assigns its durable identity once. */
+export function createOutboxSender(open: () => FleetOutbox, post: SendEvents) {
+  let outbox: FleetOutbox | undefined
+  let sentThrough = 0
+  let hubCursor = 0
+  const queued = new WeakSet<FleetEvent>()
+  const load = () => (outbox ??= open())
+
+  async function flush(): Promise<number> {
+    const queue = load()
+    const end = queue.lastPendingSeq
+    let after = Math.max(queue.ackedSeq, sentThrough)
+    try {
+      while (after < end) {
+        const events = queue.batch(after)
+        const last = events.at(-1)
+        if (last === undefined) break
+        const ack = await post(events)
+        await queue.acknowledge(ack)
+        const restored = ack < hubCursor
+        hubCursor = ack
+        // The live sender can reach a snapshot beyond a gap. A retry starts at the durable cursor.
+        sentThrough = restored ? ack : Math.max(last.pairseq, ack)
+        if (restored) break
+        after = sentThrough
+      }
+    } catch (error) {
+      sentThrough = queue.ackedSeq
+      throw error
+    }
+    return hubCursor
+  }
+
+  return {
+    flush,
+    hasPending: () => outbox !== undefined && outbox.lastPendingSeq > sentThrough,
+    async send(events: readonly FleetEvent[]): Promise<number> {
+      const queue = load()
+      if (events.length === 0) {
+        const ack = await post(events)
+        await queue.acknowledge(ack)
+        return (hubCursor = sentThrough = ack)
+      }
+      const fresh = events.filter(event => !queued.has(event))
+      if (fresh.length) await queue.append(fresh, Date.now(), { after: fresh[0]!.pairseq - 1 })
+      fresh.forEach(event => queued.add(event))
+      return flush()
+    },
+  }
+}

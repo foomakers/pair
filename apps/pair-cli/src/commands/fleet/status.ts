@@ -1,4 +1,5 @@
 import type { FileSystemService } from '@pair/content-ops'
+import { openOutbox } from '../../fleet/projection/outbox'
 import { savedState, type RunnerState } from '../../fleet/runner/local'
 import { readRepos } from '../../fleet/runner/repos'
 import { requireConnection } from './start'
@@ -16,15 +17,21 @@ function outcome(state: RunnerState | undefined, pid: number | undefined) {
 async function statusOf(fs: FileSystemService, pid: number | undefined) {
   const { hub, runnerId } = await requireConnection(fs)
   const state = savedState(fs, hub, runnerId)
+  const shown = outcome(state, pid)
+  let outbox = null
+  try {
+    outbox = openOutbox(fs, { hub, runnerId }).pending
+  } catch (error) {
+    shown.detail ??= (error as Error).message
+  }
   return {
     hub,
     runnerId,
     bootId: state?.bootId ?? null,
     pid: pid ?? null,
-    ...outcome(state, pid),
+    ...shown,
     lastAck: state?.lastAck ?? null,
-    // No outbox exists yet, so nothing can be waiting in it.
-    outbox: 0,
+    outbox,
     repos: readRepos(fs),
   }
 }
@@ -38,7 +45,7 @@ function describeStatus(shown: Awaited<ReturnType<typeof statusOf>>): string {
     `PID: ${pid ?? '-'}`,
     `Status: ${status}${detail === null ? '' : ` (${detail})`}`,
     `Last ack: ${lastAck ? `${lastAck.seq} at ${lastAck.at}` : '-'}`,
-    `Outbox: ${outbox}`,
+    `Outbox: ${outbox ?? 'unavailable'}`,
     'Repositories:',
     ...repos.map(({ repo, path }) => `  ${repo}  ${path}`),
   ].join('\n')
