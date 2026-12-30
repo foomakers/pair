@@ -1,4 +1,11 @@
-import { start, type RunStateFile, type RunTelemetry, type StepTelemetry } from '@pair/workflows'
+import {
+  next,
+  record,
+  start,
+  type RunStateFile,
+  type RunTelemetry,
+  type StepTelemetry,
+} from '@pair/workflows'
 import { PassThrough } from 'node:stream'
 import { basename, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +14,7 @@ import defaultProviders from '../../../../../packages/knowledge-hub/dataset/.pai
 import { handleRunCommand } from './handler'
 import { parseRunCommand } from './parser'
 import { acquireRunLock } from './run-lock'
-import { buildEngineArgs, type SpawnIterationInput } from './spawn'
+import { buildEngineArgs, createWatchdog, type SpawnIterationInput } from './spawn'
 import type { WorkflowHostDependencies } from './workflow-host'
 import { readWorkflowCards } from './workflow-selection'
 
@@ -47,6 +54,529 @@ vi.mock('./main-checkout', async importOriginal => ({
 }))
 
 installHostHarness()
+
+it('#921 AC1 prints every configured limit before the first step', async () => {
+  let atLaunch = ''
+  const options = {
+    stopAt: '2099-01-01T07:00:00Z',
+    maxDuration: '2h',
+    tokenBudget: '123456',
+    stopGrace: '30s',
+  }
+  await run(
+    ['quick'],
+    {
+      ...OK,
+      'pair-process-implement': () => {
+        atLaunch = lines.join('\n')
+        return IMPLEMENTED
+      },
+    },
+    options,
+  )
+  for (const value of Object.values(options)) expect(atLaunch).toContain(value)
+})
+
+describe('#921 run limits', () => {
+  const now = Date.parse('2027-01-01T00:00:00Z')
+  const at = (ms: number) => new Date(now + ms).toISOString()
+  beforeEach(() => {
+    vi.useFakeTimers({ now, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('AC2 AC3 prints window end before starting a card past --stop-at', async () => {
+    const prepareWorktree = vi.fn(deps(OK).workflow.prepareWorktree!)
+    expect(await run(['quick'], OK, { stopAt: at(-1) }, { prepareWorktree })).toBe(0)
+    expect(prepareWorktree).not.toHaveBeenCalled()
+    expect(launched).toHaveLength(0)
+    expect(lines.join('\n')).toMatch(/window end/i)
+  })
+
+  it.each([
+    ['stop-at first', { stopAt: at(1000), maxDuration: '2s' }, 1000, []],
+    ['max-duration first', { stopAt: at(2000), maxDuration: '1s' }, 1000, []],
+    ['finish within grace', { maxDuration: '1s', stopGrace: '2s' }, 2999, []],
+    ['interrupt at grace', { maxDuration: '1s', stopGrace: '2s' }, 3001, [3000]],
+  ] as const)('AC2 AC3 AC9 parks before review (%s)', async (_, limits, elapsed, interrupted) => {
+    const stopped: number[] = []
+    const finish = deps(OK).workflow.runIteration!
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      const watchdog = createWatchdog(input, () => stopped.push(Date.now() - now))
+      await vi.advanceTimersByTimeAsync(elapsed)
+      watchdog.clear()
+      if (stopped.length) return { outcome: 'failed', detail: 'engine interrupted' }
+      return finish(input)
+    }
+
+    expect(await run(['quick'], OK, limits, { runIteration }), lines.join('\n')).toBe(0)
+    expect(stopped).toEqual(interrupted)
+    expect(states()).toEqual({
+      implement: interrupted.length ? 'pending' : 'ok',
+      review: 'pending',
+    })
+    expect(lines.join('\n')).toMatch(/window end/i)
+  })
+
+  const selection = (ids: string[]) => ({
+    cards: ids.map(id => ({
+      id,
+      title: id,
+      body: '',
+      status: 'Draft',
+      boardState: 'Draft',
+      closed: false,
+      labels: ['user story'],
+      prerequisites: [],
+    })),
+  })
+
+  it('AC2 AC3 AC5 includes card selection in the shared time window', async () => {
+    const options = { card: '627,628', maxDuration: '1s', verbose: true }
+    const readSelection = async () => {
+      vi.advanceTimersByTime(1000)
+      return selection(['627', '628'])
+    }
+    expect(await run(['quick'], OK, options, { readSelection })).toBe(0)
+    expect(launched).toHaveLength(0)
+    expect(lines.join('\n')).toMatch(/#627: parked.*window end/i)
+    expect(lines.join('\n')).toMatch(/#628: parked.*window end/i)
+  })
+
+  function spendFive(input: SpawnIterationInput) {
+    const usage = { input_tokens: 2, cache_read_input_tokens: 2, output_tokens: 1 }
+    const results: Record<string, string> = {
+      'my-skill': fenced({ status: 'ok', summary: 'refined' }),
+      'pair-process-implement': IMPLEMENTED,
+      'pair-process-review': REVIEWED,
+    }
+    const result = results[skillOf(input.promptText)]
+    input.onEvent?.({ type: 'result', subtype: 'success', result, usage })
+    return { outcome: 'success', detail: 'done' } as const
+  }
+
+  const saved = (id = '627'): RunStateFile =>
+    JSON.parse(fs.readFileSync(join(runDir(`quick-${id}`), 'state.json')))
+
+  it('AC4 reports the actual elapsed time even when a step finishes past --stop-at', async () => {
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      vi.advanceTimersByTime(2000)
+      return spendFive(input)
+    }
+    expect(await run(['quick'], OK, { stopAt: at(1000) }, { runIteration })).toBe(0)
+    expect(lines.join('\n')).toMatch(/\b(?:2s|2000ms)\s*(?:\/|of)\s*(?:1s|1000ms)\b/i)
+  })
+
+  it('AC4 AC7 reports mixed usage, unknown cache and elapsed time on completion below limits', async () => {
+    let sent = ''
+    const finish = deps(OK).workflow.runIteration!
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      vi.advanceTimersByTime(500)
+      if (skillOf(input.promptText) === 'pair-process-implement') return spendFive(input)
+      sent = input.promptText
+      return finish(input)
+    }
+    const options = { maxDuration: '2s', tokenBudget: '50000' }
+    expect(await run(['quick'], OK, options, { runIteration })).toBe(0)
+    expect(states()).toEqual({ implement: 'ok', review: 'ok' })
+    // ADR-033 fallback counts each message at one token per four characters, rounded up.
+    const spent = 5 + Math.ceil(sent.length / 4) + Math.ceil(REVIEWED.length / 4)
+    const summary = lines.join('\n')
+    expect(summary).toMatch(new RegExp(`\\b${spent}\\s*(?:/|of)\\s*50000\\b`))
+    expect(summary).toMatch(/estimated/i)
+    expect(summary).toMatch(/unknown.*cached/i)
+    expect(summary).toMatch(/\b(?:1s|1000ms)\s*(?:\/|of)\s*(?:2s|2000ms)\b/i)
+  })
+
+  it('AC4 saves elapsed time and actual token overspend in the batch summary', async () => {
+    const options = { card: '627,628', maxDuration: '3s', tokenBudget: '4', parallel: '1' }
+    const readSelection = async () => {
+      vi.advanceTimersByTime(1000)
+      return selection(['627', '628'])
+    }
+    const runIteration = async (input: SpawnIterationInput) => spendFive(input)
+    expect(await run(['quick'], OK, options, { readSelection, runIteration })).toBe(0)
+    const runs = join(project, '.pair/working/runs')
+    const dir = fs.readdirSync(runs).find(entry => entry.name.startsWith('quick-selection-'))
+    const summary = JSON.parse(fs.readFileSync(join(runs, dir!.name, 'summary.json')))
+    expect(summary).toMatchObject({
+      totals: { parked: 2 },
+      limits: {
+        elapsedMs: 1000,
+        windowMs: 3000,
+        tokenBudget: 4,
+        tokens: { value: 5, source: 'measured' },
+      },
+    })
+  })
+
+  it('AC2 AC3 AC4 AC5 counts both parallel cards and parks the queue at their combined budget', async () => {
+    const ids = ['627', '628', '629']
+    const calls: string[] = []
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      calls.push(basename(input.cwd))
+      return spendFive(input)
+    }
+    const options = { card: ids.join(','), parallel: '2', tokenBudget: '10', verbose: true }
+    const exit = await run(['quick'], OK, options, {
+      readSelection: async () => selection(ids),
+      runIteration,
+    })
+
+    expect(exit, lines.join('\n')).toBe(0)
+    expect(calls.sort()).toEqual(['627', '628'])
+    for (const id of ['627', '628'])
+      expect(states(`quick-${id}`)).toEqual({ implement: 'ok', review: 'pending' })
+    expect(fs.existsSync(`${project}/worktrees/629`)).toBe(false)
+    for (const id of ids)
+      expect(lines.join('\n')).toMatch(new RegExp(`#${id}: parked.*limit reached: budget`, 'i'))
+    const totals = lines.filter(line => /\b10\s*(?:\/|of)\s*10\b/i.test(line))
+    expect(totals).toHaveLength(1)
+    expect(totals[0]).toMatch(/tokens/i)
+    expect(totals[0]).not.toMatch(/estimated|unknown/i)
+  })
+
+  it('AC6 charges a transient retry only when its card launches, then resumes with a fresh budget', async () => {
+    const ids = ['627', '628']
+    const failed = () => fenced({ status: 'failed', reason: 'no-result', summary: 'no result' })
+    for (const card of ids) {
+      await run(['quick'], { ...OK, 'pair-process-implement': failed }, { card })
+      expect(states(`quick-${card}`)['implement']).toBe('failed')
+    }
+    const calls: string[] = []
+    const over = {
+      readSelection: async () => selection(ids),
+      runIteration: async (input: SpawnIterationInput) => {
+        calls.push(`${basename(input.cwd)}:${skillOf(input.promptText)}`)
+        return spendFive(input)
+      },
+    }
+    const options = { card: ids.join(','), parallel: '1', tokenBudget: '5' }
+    expect(await run(['quick'], OK, options, over)).toBe(0)
+    expect(calls).toEqual(['627:pair-process-implement'])
+    expect(saved().autoResumes).toEqual({ implement: 1 })
+    expect.soft(saved('628').autoResumes ?? {}).toEqual({})
+    expect(await run(['quick'], OK, { ...options, tokenBudget: '15' }, over)).toBe(0)
+    expect(calls.slice(1)).toEqual([
+      '627:pair-process-review',
+      '628:pair-process-implement',
+      '628:pair-process-review',
+    ])
+    for (const id of ids) expect(saved(id).autoResumes).toEqual({ implement: 1 })
+  })
+
+  it('AC6 AC9 resumes the interrupted agent with its full process retry allowance', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK.replace('kind: implement', 'kind: implement\n    retries: 2'),
+    )
+    const options = { maxDuration: '1s', stopGrace: '1s' }
+    const runIteration: WorkflowHostDependencies['runIteration'] = async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+      return { outcome: 'failed', detail: 'interrupted' }
+    }
+    expect(await run(['quick'], OK, options, { runIteration })).toBe(0)
+    expect(saved().steps['implement']).toMatchObject({ state: 'pending', remainingRetries: 2 })
+    expect(await run(['quick'], OK, options)).toBe(0)
+    expect(states()).toEqual({ implement: 'ok', review: 'ok' })
+    expect(saved().steps['implement']?.attempts ?? []).toEqual([])
+    expect(saved().autoResumes ?? {}).toEqual({})
+  })
+
+  it.each([
+    ['without gates', QUICK.replace('    gates: [quality-gate]\n', ''), 0],
+    ['with gates', QUICK, 1],
+  ])('AC6 AC9 keeps a result and its tokens, %s (F-921-02, F-921-06)', async (_, text, gates) => {
+    write('.pair/adoption/tech/workflows/quick.yaml', text)
+    let gateRuns = 0
+    hostProcess.mockImplementation(async bin => {
+      if (bin === 'sh') gateRuns++
+      return success()
+    })
+    const calls: string[] = []
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      calls.push(skillOf(input.promptText))
+      const finished = spendFive(input)
+      // The launcher reports an engine stopped after its last event as timed out.
+      return input.limitSignal?.aborted
+        ? { outcome: 'failed', cause: 'timed-out', detail: 'run limit reached' }
+        : finished
+    }
+    const options = { tokenBudget: '5', stopGrace: '0s', telemetry: true }
+    expect(await run(['quick'], OK, options, { runIteration })).toBe(0)
+    expect(await run(['quick'], OK, options, { runIteration })).toBe(0)
+    expect(calls).toEqual(['pair-process-implement', 'pair-process-review'])
+    expect(states()).toEqual({ implement: 'ok', review: 'ok' })
+    expect(gateRuns).toBe(gates)
+    const tokens = {
+      read: { value: 2, source: 'measured' },
+      cached: { value: 2, source: 'measured' },
+      written: { value: 1, source: 'measured' },
+    }
+    const rows = fs.readFileSync(runLedger()).trim().split('\n')
+    expect(rows.map(row => JSON.parse(row)).filter(row => row.type === 'step')).toMatchObject([
+      { step: 'implement', attempt: 1, status: 'ok', tokens },
+      { step: 'review', attempt: 1, status: 'ok', tokens },
+    ])
+  })
+
+  const ledgerOf = () => {
+    const rows = fs.readFileSync(runLedger()).trim().split('\n')
+    return rows.map(row => JSON.parse(row))
+  }
+
+  it.each([
+    ['script', true, 'classify, script: ./classify.sh, outputs: { tier: string }'],
+    ['script', false, 'classify, script: ./classify.sh, outputs: { tier: string }'],
+    ['gate', true, 'gate, gates: [quality-gate]'],
+    ['gate', false, 'gate, gates: [quality-gate]'],
+  ])(
+    'AC6 AC7 AC9 records interrupted %s only after launch (launched=%s, F-921-10)',
+    async (kind, started, definition) => {
+      write(
+        '.pair/adoption/tech/workflows/quick.yaml',
+        `version: 1\nname: quick\nsteps:\n  work: { kind: ${definition} }\n`,
+      )
+      const aborted: boolean[] = []
+      hostProcess.mockImplementation(async (bin, _args, _cwd, settings) => {
+        if (kind === 'gate' ? bin !== 'sh' : basename(bin) !== 'classify.sh') return success()
+        if (aborted.length === 0) {
+          await vi.advanceTimersByTimeAsync(2000)
+          aborted.push(settings?.signal?.aborted === true)
+          return { ...success(), status: null, ...(started && { launched: true }) }
+        }
+        aborted.push(settings?.signal?.aborted === true)
+        return success('{"tier":"green"}')
+      })
+
+      const options = { maxDuration: '1s', stopGrace: '1s', telemetry: true }
+      const stepRows = () => ledgerOf().filter(row => row.type === 'step')
+      const interrupted = started
+        ? [
+            {
+              step: 'work',
+              attempt: 1,
+              status: 'blocked',
+              reason: 'window-end',
+              tokens: { read: { value: null, source: 'unknown' } },
+            },
+          ]
+        : []
+      expect(await run(['quick'], OK, options)).toBe(0)
+      expect(states()['work']).toBe('pending')
+      expect(stepRows()).toMatchObject(interrupted)
+      expect(ledgerOf().at(-1)).toMatchObject({ type: 'run', steps: interrupted.length })
+
+      expect(await run(['quick'], OK, options)).toBe(0)
+      expect(aborted).toEqual([true, false])
+      expect(states()['work']).toBe('ok')
+      expect(stepRows()).toMatchObject([...interrupted, { step: 'work', attempt: 2, status: 'ok' }])
+      expect(ledgerOf().at(-1)).toMatchObject({ type: 'run', steps: interrupted.length + 1 })
+    },
+  )
+
+  it('F-921-09 records an interrupted launched step with unknown tokens', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      'version: 1\nname: quick\nsteps:\n  implement: { kind: implement }\n',
+    )
+    const stopped: WorkflowHostDependencies['runIteration'] = async input => {
+      input.onStarted?.()
+      await vi.advanceTimersByTimeAsync(2000)
+      return { outcome: 'failed', detail: 'interrupted' }
+    }
+    const options = { maxDuration: '1s', stopGrace: '1s', telemetry: true }
+    expect(await run(['quick'], OK, options, { runIteration: stopped })).toBe(0)
+    const ledger = ledgerOf()
+    expect(ledger.filter(row => row.type === 'step')).toMatchObject([
+      {
+        step: 'implement',
+        status: 'blocked',
+        tokens: { read: { value: null, source: 'unknown' } },
+      },
+    ])
+    expect(ledger.at(-1)).toMatchObject({ type: 'run', steps: 1 })
+    expect(await run(['quick'], OK, { telemetry: true })).toBe(0)
+    expect(ledgerOf().filter(row => row.type === 'step')).toHaveLength(2)
+    expect(ledgerOf().at(-1)).toMatchObject({
+      type: 'run',
+      steps: 2,
+      tokens: { read: { unknown: ['implement#1'] } },
+    })
+  })
+
+  it('F-921-09 omits a step interrupted before the process starts', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      'version: 1\nname: quick\nsteps:\n  implement: { kind: implement }\n',
+    )
+    const stopped: WorkflowHostDependencies['runIteration'] = async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+      return { outcome: 'failed', detail: 'interrupted' }
+    }
+    expect(
+      await run(
+        ['quick'],
+        OK,
+        { maxDuration: '1s', stopGrace: '1s', telemetry: true },
+        { runIteration: stopped },
+      ),
+    ).toBe(0)
+    expect(ledgerOf().filter(row => row.type === 'step')).toEqual([])
+  })
+
+  it.each([
+    [
+      'a gated review',
+      `${QUICK}    gates: [quality-gate]\n`,
+      0,
+      [{ status: 'ok' }, { status: 'ok', findingCounts: { open: 0 } }],
+    ],
+    [
+      'a gate that fails',
+      QUICK.replace('  review:', '    escalate: { failed: stop }\n  review:'),
+      1,
+      [{ status: 'failed', escalate: { status: 'failed', do: 'stop' } }],
+    ],
+  ])(
+    'AC7 keeps one ledger row per attempt of a parked result, %s (F-921-07)',
+    async (_, text, status, settled) => {
+      write('.pair/adoption/tech/workflows/quick.yaml', text)
+      hostProcess.mockImplementation(async bin =>
+        bin === 'sh' ? { ...success(), status } : success(),
+      )
+      const runIteration = async (input: SpawnIterationInput) => spendFive(input)
+      const options = { tokenBudget: '5', stopGrace: '0s', telemetry: true }
+      // Each start parks one result and the next one settles it.
+      for (let count = 0; count <= settled.length; count++)
+        await run(['quick'], OK, options, { runIteration })
+      const tokens = { read: { value: 2 }, cached: { value: 2 }, written: { value: 1 } }
+      const ledger = ledgerOf()
+      expect(ledger.filter(row => row.type === 'step')).toMatchObject(
+        settled.map(row => ({ ...row, attempt: 1, tokens })),
+      )
+      expect(ledger.at(-1)).toMatchObject({
+        type: 'run',
+        steps: settled.length,
+        tokens: { read: { value: 2 * settled.length, source: 'measured' } },
+      })
+    },
+  )
+
+  it.each([
+    ['faults with a retry left', { tokenBudget: '5' }, 0, { diagnosis: { kind: 'idle' } }],
+    [
+      'is interrupted',
+      { maxDuration: '1s', stopGrace: '1s' },
+      2000,
+      { status: 'blocked', reason: 'window-end' },
+    ],
+  ])(
+    'AC7 AC9 records the measured tokens of a step that %s at the limit (F-921-08)',
+    async (_, limits, elapsed, parked) => {
+      const text = 'version: 1\nname: quick\nsteps:\n  implement: { kind: implement, retries: 1 }\n'
+      write('.pair/adoption/tech/workflows/quick.yaml', text)
+      const stopped: WorkflowHostDependencies['runIteration'] = async input => {
+        const usage = { input_tokens: 2, cache_read_input_tokens: 2, output_tokens: 1 }
+        input.onEvent?.({ type: 'result', subtype: 'success', usage })
+        await vi.advanceTimersByTimeAsync(elapsed)
+        const process = { exitCode: null, signal: null, elapsedMs: 1, stderrTail: [] }
+        return {
+          outcome: 'failed',
+          cause: 'timed-out',
+          detail: 'no output',
+          process: { ...process, stoppedBy: 'idle' },
+        }
+      }
+      const telemetry = true
+      expect(await run(['quick'], OK, { ...limits, telemetry }, { runIteration: stopped })).toBe(0)
+      expect(states()).toEqual({ implement: 'pending' })
+      const runIteration = async (input: SpawnIterationInput) => spendFive(input)
+      expect(await run(['quick'], OK, { telemetry }, { runIteration })).toBe(0)
+      const tokens = { read: { value: 2 }, cached: { value: 2 }, written: { value: 1 } }
+      const ledger = ledgerOf()
+      expect(ledger.filter(row => row.type === 'step')).toMatchObject([
+        { ...parked, attempt: 1, tokens },
+        { attempt: 2, status: 'ok', tokens },
+      ])
+      expect(ledger.at(-1)).toMatchObject({
+        type: 'run',
+        steps: 2,
+        tokens: { read: { value: 4, source: 'measured' } },
+      })
+    },
+  )
+
+  it('AC5 AC7 AC9 interrupts a running peer and lists its unmeasured tokens', async () => {
+    const ids = ['627', '628']
+    const stopped: number[] = []
+    let release!: () => void
+    const bothRunning = new Promise<void>(resolve => {
+      release = resolve
+    })
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      if (basename(input.cwd) === '627') {
+        await bothRunning
+        return spendFive(input)
+      }
+      const watchdog = createWatchdog(input, () => stopped.push(Date.now() - now))
+      release()
+      await vi.advanceTimersByTimeAsync(2001)
+      watchdog.clear()
+      if (stopped.length) return { outcome: 'failed', detail: 'engine interrupted' }
+      return spendFive(input)
+    }
+    const options = { card: ids.join(','), parallel: '2', tokenBudget: '5', stopGrace: '2s' }
+    const exit = await run(['quick'], OK, options, {
+      readSelection: async () => selection(ids),
+      runIteration,
+    })
+
+    expect(exit, lines.join('\n')).toBe(0)
+    expect(stopped).toEqual([2000])
+    expect(states('quick-627')).toEqual({ implement: 'ok', review: 'pending' })
+    expect(states('quick-628')).toEqual({ implement: 'pending', review: 'pending' })
+    const unknown = lines.filter(line => /unknown/i.test(line) && line.includes('628')).join('\n')
+    expect(unknown).toMatch(/implement/)
+    for (const component of ['read', 'cached', 'written']) expect(unknown).toContain(component)
+  })
+
+  it('AC2 AC3 AC5 stops nested cards at the same budget and leaves the parent resumable', async () => {
+    const text = `version: 1
+name: quick
+steps:
+  discover: { kind: brainstorm }
+  refine: { kind: generic, skill: my-skill, each: cards }
+`
+    write('.pair/adoption/tech/workflows/quick.yaml', text)
+    write('.claude/skills/pair-process-brainstorm/SKILL.md', '# brainstorm')
+    const root = { files: fs, dir: runDir() }
+    const cards = ['628', '629']
+    await start(root, { text, file: 'quick.yaml' }, { card: '627' })
+    await next(root)
+    await record(root, 'discover', { status: 'ok', summary: 'discovered', cards })
+    const calls: string[] = []
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      calls.push(basename(input.cwd))
+      return spendFive(input)
+    }
+    const exit = await run(
+      ['quick'],
+      {},
+      { tokenBudget: '5' },
+      {
+        readSelection: async () => selection(cards),
+        runIteration,
+      },
+    )
+
+    expect(exit, lines.join('\n')).toBe(0)
+    expect(calls).toEqual(['628'])
+    expect(states('quick-628')['refine']).toBe('ok')
+    expect(states()['refine']).toBe('pending')
+    expect(lines.join('\n')).toMatch(/limit reached: budget/i)
+  })
+})
 
 it('#940 AC1 reads a root whose card facts take more than 180 seconds', async () => {
   write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
@@ -2804,9 +3334,20 @@ it.each([
   },
 )
 
-it.each([true, false])(
-  'resumes only unfinished closure on its already-merged PR (matching=%s, #726 AC-4)',
-  async matches => {
+const unfinishedMerge = {
+  state: 'failed',
+  reason: 'cascade-incomplete',
+  outputs: { merged: true, mergeCommit: HEAD },
+}
+it.each([
+  ['matching', unfinishedMerge, true, true],
+  ['different', unfinishedMerge, false, false],
+  // #921 AC6: a limit leaves the interrupted step pending.
+  ['interrupted at a limit', { state: 'pending', interrupted: true }, true, true],
+  ['never started', { state: 'pending' }, true, false],
+] as const)(
+  'resumes only unfinished closure on its already-merged PR (%s, #726 AC-4, F-921-01)',
+  async (_, merge, matches, resumes) => {
     const file = '.pair/adoption/tech/workflows/closure.yaml'
     const text = `version: 1
 name: closure
@@ -2850,11 +3391,7 @@ steps:
         state: 'ok',
         outputs: { approvedPr: 12, approvedHead: HEAD, approvedBy: 'maintainer' },
       },
-      merge: {
-        state: 'failed',
-        reason: 'cascade-incomplete',
-        outputs: { merged: true, mergeCommit: HEAD },
-      },
+      merge,
     }
     fs.writeFileSync(path, JSON.stringify(state))
     const actions: string[] = []
@@ -2873,7 +3410,7 @@ steps:
       )
     })
     const resumed = run(['closure'], {}, { telemetry: true }, { readCard: async () => 'closed' })
-    if (matches) {
+    if (resumes) {
       expect(await resumed).toBe(0)
       expect(states('closure-627')).toMatchObject({ late: 'skipped', merge: 'ok' })
       expect(actions.filter(action => action === 'merge')).toHaveLength(1)

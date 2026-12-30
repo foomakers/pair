@@ -51,6 +51,7 @@ function nextAtBoundary(
     const found = await next(run, host.card?.bind(host), [], {
       check: async step => {
         await boundary.reach(step)
+        if (run.limit?.()) return undefined
         const held = await gateStart(host, step, canStart, preflight)
         if (held === undefined && assigns(host, step, canStart)) boundary.assigned()
         return held

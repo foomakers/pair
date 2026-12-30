@@ -6,6 +6,7 @@ export interface HostProcessResult {
   status: number | null
   stdout: string
   stderr: string
+  launched?: boolean
   error?: Error
   timedOut?: true
 }
@@ -33,6 +34,7 @@ type ProcessOptions = {
   timeout?: number
   onStdout?: (chunk: string) => void
   input?: string
+  signal?: AbortSignal
   env?: NodeJS.ProcessEnv
 }
 export type HostProcess = (
@@ -54,7 +56,8 @@ export async function runHostProcess(
   cwd: string,
   options: ProcessOptions & ProcessHooks = {},
 ): Promise<HostProcessResult> {
-  const { timeout = 30_000, onStdout, track, onStderr, input, env } = options
+  const { timeout = 30_000, onStdout, track, onStderr, input, signal, env } = options
+  signal?.throwIfAborted()
   return await new Promise(resolve => {
     const child = spawn(bin, args, {
       cwd,
@@ -64,6 +67,8 @@ export async function runHostProcess(
     })
     child.stdin.on('error', () => undefined).end(input)
     track?.(child)
+    const interrupt = () => killHostGroup(child)
+    signal?.addEventListener('abort', interrupt, { once: true })
     let stdout = ''
     let stderr = ''
     let error: Error | undefined
@@ -87,8 +92,9 @@ export async function runHostProcess(
     child.once('exit', () => killHostGroup(child))
     child.once('close', status => {
       clearTimeout(timer)
+      signal?.removeEventListener('abort', interrupt)
       onStderr?.(stderr)
-      resolve(finished(status, stdout, stderr, error))
+      resolve({ ...finished(status, stdout, stderr, error), launched: child.pid !== undefined })
     })
   })
 }

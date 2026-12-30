@@ -62,15 +62,18 @@ describe('spawnIteration — a real child process emitting fixture JSONL', () =>
       `process.stdout.write(JSON.stringify({type:'result',subtype:'success'}) + '\\n')`,
     )
 
+    const onStarted = vi.fn()
     const result = await spawnIteration({
       engine: { ...ENGINES.claude, command: process.execPath, headlessArgs: [file] },
       promptText: 'go',
       cwd: dir,
       autonomyArgs: [],
       timeoutSeconds: 30,
+      onStarted,
     })
 
     expect(result.outcome).toBe('success')
+    expect(onStarted).toHaveBeenCalledOnce()
   })
 
   const platformCases = ['darwin', 'linux'] as const

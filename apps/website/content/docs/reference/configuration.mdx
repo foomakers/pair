@@ -37,7 +37,7 @@ with `--reconfigure` and an explicit configuration or override.
 | `assign` | Overrides the workflow's card assignment: `me`, a login, `none` or `unassign`. |
 | `select` | Card selection (`filter` with `has`, `lacks`, `status`, `assignee`; `order`) applied with the workflow's own. |
 | `parallel` | Maximum concurrent cards in a batch (positive integer). |
-| `telemetry` | `true` records [run telemetry](/docs/reference/cli/commands#run); `--telemetry` / `--no-telemetry` override it. |
+| `telemetry` | `true` records [run telemetry](/docs/reference/cli/commands#run). `--telemetry` and `--no-telemetry` override it. A token budget always enables collection. |
 | `supervisor` | Engine, model and effort of the watching supervisor, with `retries` and `max`. |
 
 Unknown keys are errors. Each step field resolves from `steps.<id>`, then the configuration
