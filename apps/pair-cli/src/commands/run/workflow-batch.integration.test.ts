@@ -233,13 +233,18 @@ describe('factory run (#927 T-2)', () => {
 
   function tracker(cards: ReturnType<typeof card>[]) {
     hostProcess.mockImplementation(async (_bin, [, action, id, raw]) => {
-      const ids = (JSON.parse(raw ?? '{}') as { cards?: string }).cards?.split(',')
+      const scope = JSON.parse(raw ?? '{}') as { cards?: string; factoryFacts?: string[] }
+      const ids = scope.cards?.split(',')
       const rows = ids === undefined ? cards : cards.filter(card => ids.includes(card.id))
       if (action === 'workflow-card')
         return success(JSON.stringify(cards.find(card => card.id === id)))
       if (action === 'workflow-dependencies')
         return success(JSON.stringify(rows.map(({ id }) => ({ id, prerequisites: [] }))))
-      if (action === 'workflow-cards') return success(JSON.stringify({ cards: rows }))
+      if (action === 'workflow-cards') {
+        const includeBoard = scope.factoryFacts?.includes('status') ?? true
+        const cards = rows.map(card => (includeBoard ? card : { ...card, boardState: null }))
+        return success(JSON.stringify({ cards }))
+      }
       throw new Error(`Unexpected tracker action: ${action}`)
     })
   }
@@ -336,58 +341,64 @@ steps:
     },
   )
 
-  it('AC1: resumes eligible checkpoints first, counts them toward maximum, and leaves decisions parked', async () => {
-    const interrupted = ['610', '609']
-    tracker([...interrupted, '608'].map(id => card(id)))
-    for (const id of interrupted) {
-      await run(['quick'], { 'my-skill': () => undefined }, { card: id })
-      expect(states(`quick-${id}`)).toEqual({ prepare: 'failed' })
-    }
-    await run(
-      ['quick'],
-      { 'my-skill': () => fenced({ status: 'needs-decision', summary: 'Choose a path' }) },
-      { card: '608' },
-    )
-    expect(states('quick-608')).toEqual({ prepare: 'needs-decision' })
-    lines.length = 0
-    vi.mocked(process.stdout.write).mockClear()
+  it.each([
+    ['with a status predicate', '{ and: [{ status: [Ready] }, { has: [ship] }] }'],
+    ['without a status predicate', '{ has: [ship] }'],
+  ])(
+    'AC1, R957-01: resumes Review before In Progress %s and counts them toward maximum',
+    async (_, criteria) => {
+      const interrupted = ['610', '609']
+      tracker([...interrupted, '608'].map(id => card(id)))
+      for (const id of interrupted) {
+        await run(['quick'], { 'my-skill': () => undefined }, { card: id })
+        expect(states(`quick-${id}`)).toEqual({ prepare: 'failed' })
+      }
+      await run(
+        ['quick'],
+        { 'my-skill': () => fenced({ status: 'needs-decision', summary: 'Choose a path' }) },
+        { card: '608' },
+      )
+      expect(states('quick-608')).toEqual({ prepare: 'needs-decision' })
+      lines.length = 0
+      vi.mocked(process.stdout.write).mockClear()
 
-    tracker([
-      card('12', 'Ready', ['ship']),
-      card('609', 'In Progress'),
-      card('10'),
-      card('608', 'Ready', ['ship']),
-      card('610', 'Review'),
-      card('11', 'Ready', ['ship']),
-    ])
-    write(
-      factoryFile,
-      `lines:
+      tracker([
+        card('12', 'Ready', ['ship']),
+        card('609', 'In Progress'),
+        card('10'),
+        card('608', 'Ready', ['ship']),
+        card('610', 'Review'),
+        card('11', 'Ready', ['ship']),
+      ])
+      write(
+        factoryFile,
+        `lines:
   shipping:
     workflow: quick
     on: manual
-    criteria: { and: [{ status: [Ready] }, { has: [ship] }] }
+    criteria: ${criteria}
     order: [number]
     maximum: 3
 `,
-    )
-    expect(await start(), output()).toBe(0)
-    expect(
-      vi.mocked(engine.spawnIteration).mock.calls.map(([{ cwd }]) => cwd.split('/').at(-1)),
-    ).toEqual(['610', '609', '11'])
-    expect(states('quick-608')).toEqual({ prepare: 'needs-decision' })
-    expect(readSummary(summaryFiles()[0]!).cards).toContainEqual(
-      expect.objectContaining({ id: '608', outcome: 'parked' }),
-    )
-    const directory = `${project}/.pair/working/automation/factory`
-    const records = fs.existsSync(directory)
-      ? fs.readdirSync(directory).filter(entry => entry.isFile() && entry.name.endsWith('.json'))
-      : []
-    expect(records, '#927 AC6 writes a start record for the selected batch').toHaveLength(1)
-    expect(JSON.parse(fs.readFileSync(`${directory}/${records[0]!.name}`)).starts).toMatchObject([
-      { cardIds: ['610', '609', '11'] },
-    ])
-  })
+      )
+      expect(await start(), output()).toBe(0)
+      expect(
+        vi.mocked(engine.spawnIteration).mock.calls.map(([{ cwd }]) => cwd.split('/').at(-1)),
+      ).toEqual(['610', '609', '11'])
+      expect(states('quick-608')).toEqual({ prepare: 'needs-decision' })
+      expect(readSummary(summaryFiles()[0]!).cards).toContainEqual(
+        expect.objectContaining({ id: '608', outcome: 'parked' }),
+      )
+      const directory = `${project}/.pair/working/automation/factory`
+      const records = fs.existsSync(directory)
+        ? fs.readdirSync(directory).filter(entry => entry.isFile() && entry.name.endsWith('.json'))
+        : []
+      expect(records, '#927 AC6 writes a start record for the selected batch').toHaveLength(1)
+      expect(JSON.parse(fs.readFileSync(`${directory}/${records[0]!.name}`)).starts).toMatchObject([
+        { cardIds: ['610', '609', '11'] },
+      ])
+    },
+  )
 
   it('AC1: writes separate summaries by factory file and line while sharing card and workflow runs', async () => {
     tracker([card('627')])
