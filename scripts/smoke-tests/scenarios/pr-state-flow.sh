@@ -98,6 +98,36 @@ check "review crashed/errored"          to-be-reviewed "$(resolve_pr_state pass 
 # --- AC4: 🔴 additionally requires an explicit human approval (D10) ---
 check "🔴 approved, no human approval"  to-be-reviewed "$(resolve_pr_state pass approved red 0 2>/dev/null)"
 check "🔴 approved + human approval"    ready-to-merge "$(resolve_pr_state pass approved red 1 2>/dev/null)"
+
+# #953 — explicit waiver is adopted on the trusted base, never in the reviewed PR.
+# Disposable real Git fixture. Missing host evidence and unknown policy stay strict.
+policy_repo="$(mktemp -d)"
+(
+  cd "$policy_repo" || exit 1
+  git init -q
+  git config user.name 'Pair fixture'
+  git config user.email 'pair-fixture@example.invalid'
+  mkdir -p .pair/adoption/tech
+  printf '%s\n' '- **Review enforcement**: `disabled` (fixture)' > .pair/adoption/tech/way-of-working.md
+  printf '%s\n' '## Overrides' '- tier.red.explicit-approval: false — fixture' > .pair/adoption/tech/risk-matrix.md
+  git add .pair && git commit -qm 'adopted waiver'
+  waived_base="$(git rev-parse HEAD)"
+  printf '%s\n' '## Overrides' '- tier.red.explicit-approval: true' > .pair/adoption/tech/risk-matrix.md
+  git add .pair && git commit -qm 'strict policy'
+  strict_base="$(git rev-parse HEAD)"
+  # Proposed working-tree content is deliberately opposite to the base.
+  printf '%s\n' '## Overrides' '- tier.red.explicit-approval: false' > .pair/adoption/tech/risk-matrix.md
+  test "$(resolve_pr_state pass approved red 0 "$waived_base" unprotected 2>/dev/null)" = ready-to-merge &&
+  test "$(resolve_pr_state pass approved red 0 "$strict_base" unprotected 2>/dev/null)" = to-be-reviewed &&
+  test "$(resolve_pr_state pass approved red 0 "$waived_base" protected 2>/dev/null)" = to-be-reviewed &&
+  test "$(resolve_pr_state pass approved red 0 "$waived_base" unknown 2>/dev/null)" = to-be-reviewed &&
+  test "$(resolve_pr_state fail approved red 0 "$waived_base" unprotected 2>/dev/null)" = to-be-reviewed &&
+  test "$(resolve_pr_state pass approved '' 0 "$waived_base" unprotected 2>/dev/null)" = to-be-reviewed &&
+  test "$(resolve_pr_state pass approved red 0 HEAD unprotected 2>/dev/null)" = to-be-reviewed
+)
+policy_result=$?
+rm -rf "$policy_repo"
+check "trusted base policy waiver and strict controls" 0 "$policy_result"
 # A real transition: the SAME PR, gates green and review approved throughout, with the
 # tier driven by the label set through resolve_tier — 🟡 clears, the raise to 🔴 re-blocks.
 LABELS_BEFORE="risk:yellow user story"
