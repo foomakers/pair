@@ -18,6 +18,9 @@ import {
 import { dirname, resolve as pathResolve } from 'path'
 import AdmZip from 'adm-zip'
 
+/** Open a private append target that can be inherited as child process output. */
+export const openAppendFile = (path: string) => fs.open(path, 'a', 0o600)
+
 // File system service interface
 export interface FileSystemService {
   accessSync: (path: string) => void

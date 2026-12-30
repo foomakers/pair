@@ -1,7 +1,6 @@
 import { fork } from 'node:child_process'
-import { closeSync, openSync } from 'node:fs'
 import { join } from 'node:path'
-import type { FileSystemService } from '@pair/content-ops'
+import { openAppendFile, type FileSystemService } from '@pair/content-ops'
 import {
   factoryLineKey,
   factoryScheduleDecision,
@@ -33,13 +32,13 @@ async function launch(
   const dir = join(workingArea, 'automation', 'factory')
   fs.mkdirSync(dir, { recursive: true })
   const log = join(dir, `${factoryLineKey({ file, line })}.log`)
-  const fd = openSync(log, 'a', 0o600)
+  const output = await openAppendFile(log)
   try {
     const args = ['factory', '_scheduled', line, String(at), '--factory', file]
     if (stopAt !== undefined) args.push('--stop-at', new Date(stopAt).toISOString())
     const child = fork(process.argv[1]!, args, {
       detached: true,
-      stdio: ['ignore', fd, fd, 'ipc'],
+      stdio: ['ignore', output.fd, output.fd, 'ipc'],
     })
     let timeout: ReturnType<typeof setTimeout> | undefined
     try {
@@ -67,7 +66,7 @@ async function launch(
       child.unref()
     }
   } finally {
-    closeSync(fd)
+    await output.close()
   }
 }
 

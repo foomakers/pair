@@ -1,5 +1,4 @@
 import { execFile } from 'node:child_process'
-import { watch } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -42,26 +41,6 @@ function tick(...options: string[]) {
       return { status: error.code, stdout: error.stdout as string, stderr: error.stderr as string }
     },
   )
-}
-
-function finished(line: string): Promise<void> {
-  const signal = AbortSignal.timeout(3_000)
-  return new Promise((resolve, reject) => {
-    const watcher = watch(join(project, records), () => {
-      const { starts } = JSON.parse(disk.readFileSync(join(project, record(line))))
-      if (!starts[0]?.endedAt) return
-      watcher.close()
-      resolve()
-    })
-    signal.addEventListener(
-      'abort',
-      () => {
-        watcher.close()
-        reject(signal.reason)
-      },
-      { once: true },
-    )
-  })
 }
 
 beforeEach(() => {
@@ -182,9 +161,13 @@ describe('factory tick (#928)', () => {
     } finally {
       server.close()
       if (release) {
-        const settled = finished('due')
         release()
-        await settled
+        await expect
+          .poll(
+            () => JSON.parse(disk.readFileSync(join(project, record('due')))).starts[0]?.endedAt,
+            { timeout: 3_000 },
+          )
+          .toEqual(expect.any(String))
       }
     }
   }, 10_000)
