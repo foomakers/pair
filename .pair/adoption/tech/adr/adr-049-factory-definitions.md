@@ -1,4 +1,4 @@
-# ADR-048: Factories as named workflow lines
+# ADR-049: Factories as named workflow lines
 
 ## Status
 
