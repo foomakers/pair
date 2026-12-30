@@ -353,62 +353,76 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     )
   }, 60_000)
 
-  // #885 T-4 AC1 and AC5: an actual hole must advance the durable hub cursor.
-  it('advances the hub cursor with a fresh snapshot after queued telemetry expires', async () => {
-    const run = await openRun(repo)
-    const instanceId = requireState(run).instanceId
-    const pairrunner = (await runner())!['runnerId'] as string
-    const open = () => {
-      vi.stubEnv('HOME', home)
-      try {
-        return openOutbox(fileSystemService, { hub, runnerId: pairrunner })
-      } finally {
-        vi.unstubAllEnvs()
+  // #885 AC1, AC4, AC5 · FLEET-885-02
+  it.each([
+    { runs: 'with a readable run', readable: true },
+    { runs: 'after the last run was deleted', readable: false },
+  ])(
+    'advances the hub cursor when queued telemetry expires $runs',
+    async ({ readable }) => {
+      const run = await openRun(repo)
+      const instanceId = requireState(run).instanceId
+      const pairrunner = (await runner())!['runnerId'] as string
+      const open = () => {
+        vi.stubEnv('HOME', home)
+        try {
+          return openOutbox(fileSystemService, { hub, runnerId: pairrunner })
+        } finally {
+          vi.unstubAllEnvs()
+        }
       }
-    }
-    const outbox = open()
-    const oldTime = Date.now() - 8 * 24 * 60 * 60 * 1000
-    const [expired] = await outbox.append(
-      [
-        {
-          ...FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'],
-          source: `pair-runner/${pairrunner}`,
-          pairrunner,
-          pairrepo: 'foomakers/pair',
-          pairrun: runId,
-          pairinstance: instanceId,
-          time: new Date(oldTime).toISOString(),
-        },
-      ],
-      oldTime,
-    )
-    expect(outbox.batch(0)).toHaveLength(1)
+      const outbox = open()
+      const oldTime = Date.now() - 8 * 24 * 60 * 60 * 1000
+      const [expired] = await outbox.append(
+        [
+          {
+            ...FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'],
+            source: `pair-runner/${pairrunner}`,
+            pairrunner,
+            pairrepo: 'foomakers/pair',
+            pairrun: runId,
+            pairinstance: instanceId,
+            time: new Date(oldTime).toISOString(),
+          },
+        ],
+        oldTime,
+      )
+      expect(outbox.batch(0)).toHaveLength(1)
+      if (!readable) rmSync(run.dir, { recursive: true })
 
-    await online(cli(['start', '--repo', repo]))
-    expect(open().droppedThrough).toBe(expired!.pairseq)
-    expect(await events('pair.fleet.v1.telemetry.row')).toEqual([])
-    await vi.waitFor(
-      async () => {
-        const {
-          rows: [cursor],
-        } = await db.query<{ ack: number }>(
-          'SELECT acked_seq::int AS ack FROM runners WHERE runner_id = $1',
-          [pairrunner],
-        )
-        expect(cursor?.ack).toBeGreaterThan(expired!.pairseq)
-        const [snapshot] = await events(snapshotType)
-        expect(snapshot).toMatchObject({
-          pairrepo: 'foomakers/pair',
-          pairrun: runId,
-          pairinstance: instanceId,
-          data: { state: 'running', steps: [{ step: 'inspect', state: 'running' }] },
-        })
-        expect(snapshot!.pairseq).toBeGreaterThan(expired!.pairseq)
-        expect(cursor?.ack).toBeGreaterThanOrEqual(snapshot!.pairseq)
-      },
-      { timeout: 5_000 },
-    )
-  }, 60_000)
+      await online(cli(['start', '--repo', repo]))
+      expect(open().droppedThrough).toBe(expired!.pairseq)
+      expect(await events('pair.fleet.v1.telemetry.row')).toEqual([])
+      await vi.waitFor(
+        async () => {
+          const {
+            rows: [cursor],
+          } = await db.query<{ ack: number }>(
+            'SELECT acked_seq::int AS ack FROM runners WHERE runner_id = $1',
+            [pairrunner],
+          )
+          expect(cursor?.ack).toBeGreaterThan(expired!.pairseq)
+          const snapshots = await events(snapshotType)
+          if (!readable) {
+            expect(snapshots).toHaveLength(0)
+            expect(await hubRuns('foomakers/pair')).toHaveLength(0)
+            return
+          }
+          const [snapshot] = snapshots
+          expect(snapshot).toMatchObject({
+            pairrepo: 'foomakers/pair',
+            pairrun: runId,
+            pairinstance: instanceId,
+            data: { state: 'running', steps: [{ step: 'inspect', state: 'running' }] },
+          })
+          expect(snapshot!.pairseq).toBeGreaterThan(expired!.pairseq)
+          expect(cursor?.ack).toBeGreaterThanOrEqual(snapshot!.pairseq)
+        },
+        { timeout: 5_000 },
+      )
+    },
+    60_000,
+  )
 
   // #885 T-4 AC1: an existing runner resynchronizes after losing its connection.
   it('sends the current run snapshot when the same process reconnects', async () => {
