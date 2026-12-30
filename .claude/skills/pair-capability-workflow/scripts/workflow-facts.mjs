@@ -2,6 +2,7 @@
 import { basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
+import { text as readStdin } from 'node:stream/consumers'
 import { bindHosts, HostError } from './host/index.mjs'
 import { cardView, prLabelsView, prereqState, resolveMaintainer, workflowCards, workflowDependencies } from './card-facts.mjs'
 import { closeStory } from './close-story.mjs'
@@ -122,7 +123,7 @@ try {
   } else if (action === 'workflow-card') {
     result = cardView({ story: card, host, scopedBoard: true })
   } else if (action === 'workflow-cards') {
-    result = workflowCards(host, JSON.parse(raw))
+    result = workflowCards(host, JSON.parse(raw === '-' ? await readStdin(process.stdin) : raw))
   } else if (action === 'workflow-dependencies') {
     result = workflowDependencies(host, JSON.parse(raw).cards)
   } else if (action === 'workflow-pr-head') {
