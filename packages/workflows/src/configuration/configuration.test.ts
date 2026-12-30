@@ -11,6 +11,7 @@ import {
   type Configuration,
   type EngineFacts,
 } from '..'
+import { checkWorkflowConfiguration } from '../cli/session-project'
 import { expand, expandedWorkflowSource } from '../expand'
 
 const FILE = '/p/claude-medium.yaml'
@@ -493,6 +494,58 @@ steps:
     expect(result.errors.map(e => [e.key, e.problem])).toEqual(
       modelProblems.map(problem => ['aliases.judge.model', problem]),
     )
+  })
+
+  it.each([
+    ['direct', ''],
+    ['expanded', '  call: { uses: child }\n'],
+    ['frozen', '  call: { uses: child }\n'],
+  ])(
+    '#955 R956-F2: rejects an undeclared alias with a literal scoped-looking key (%s)',
+    (mode, include) => {
+      const literal = 'include-63-61-6c-6c-2f-6a-75-64-67-65'
+      const source = {
+        file: 'root.yaml',
+        text: `version: 1
+name: root
+aliases:
+  ${literal}: {}
+steps:
+  review: { kind: fix, alias: ${literal} }
+${include}`,
+      }
+      const expanded = expand(source, () => ({
+        file: 'child.yaml',
+        text: 'version: 1\nname: child\nsteps:\n  review: { kind: fix }\n',
+      }))
+      if (expanded.workflow === undefined) throw new Error(JSON.stringify(expanded.errors))
+      const { workflow, errors } =
+        mode === 'frozen'
+          ? parseWorkflow(expandedWorkflowSource(expanded.workflow, source).text, source.file, true)
+          : expanded
+      if (workflow === undefined) throw new Error(JSON.stringify(errors))
+      expect(() =>
+        checkWorkflowConfiguration(workflow, { file: FILE, configuration: parsed() }),
+      ).toThrow("alias 'judge' is not one the workflow declares")
+    },
+  )
+
+  it('#955 AC-4: accepts an unused alias declared by an include after freezing', () => {
+    const source = {
+      file: 'root.yaml',
+      text: 'version: 1\nname: root\nsteps:\n  call: { uses: child }\n',
+    }
+    const expanded = expand(source, () => ({
+      file: 'child.yaml',
+      text: 'version: 1\nname: child\naliases:\n  judge: {}\nsteps:\n  review: { kind: fix }\n',
+    }))
+    if (expanded.workflow === undefined) throw new Error(JSON.stringify(expanded.errors))
+    const frozen = expandedWorkflowSource(expanded.workflow, source)
+    const { workflow, errors } = parseWorkflow(frozen.text, frozen.file, true)
+    if (workflow === undefined) throw new Error(JSON.stringify(errors))
+    expect(() =>
+      checkWorkflowConfiguration(workflow, { file: FILE, configuration: parsed() }),
+    ).not.toThrow()
   })
 
   it('an engine used but not installed refuses; an unknown step id and an unsupported effort warn', () => {
