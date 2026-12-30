@@ -11,7 +11,6 @@ import {
   type Configuration,
   type EngineFacts,
 } from '..'
-import { checkWorkflowConfiguration } from '../cli/session-project'
 import { expand, expandedWorkflowSource } from '../expand'
 
 const FILE = '/p/claude-medium.yaml'
@@ -524,9 +523,10 @@ ${include}`,
           ? parseWorkflow(expandedWorkflowSource(expanded.workflow, source).text, source.file, true)
           : expanded
       if (workflow === undefined) throw new Error(JSON.stringify(errors))
-      expect(() =>
-        checkWorkflowConfiguration(workflow, { file: FILE, configuration: parsed() }),
-      ).toThrow("alias 'judge' is not one the workflow declares")
+      const result = checkAgainstEngines(parsed(), { file: FILE, facts: facts(), workflow })
+      expect(result.errors.map(error => [error.key, error.problem])).toEqual([
+        ['aliases.judge', "alias 'judge' is not one the workflow declares"],
+      ])
     },
   )
 
@@ -543,9 +543,8 @@ ${include}`,
     const frozen = expandedWorkflowSource(expanded.workflow, source)
     const { workflow, errors } = parseWorkflow(frozen.text, frozen.file, true)
     if (workflow === undefined) throw new Error(JSON.stringify(errors))
-    expect(() =>
-      checkWorkflowConfiguration(workflow, { file: FILE, configuration: parsed() }),
-    ).not.toThrow()
+    const result = checkAgainstEngines(parsed(), { file: FILE, facts: facts(), workflow })
+    expect(result.errors).toEqual([])
   })
 
   it('an engine used but not installed refuses; an unknown step id and an unsupported effort warn', () => {

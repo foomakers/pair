@@ -1,4 +1,11 @@
-import { errorAt, untilStep, type Step, type Workflow, type WorkflowError } from '../grammar'
+import {
+  errorAt,
+  includedAliasKeys,
+  untilStep,
+  type Step,
+  type Workflow,
+  type WorkflowError,
+} from '../grammar'
 import { mapOutputs } from '../grammar/when'
 import { parseWorkflow, type ParamBinding } from '../grammar/parse'
 import type { ParamSources } from '../params'
@@ -391,7 +398,6 @@ export function expand(
     chain: [source.file],
     binding: { sources: params },
   })
-  const expandedSteps = workflow?.steps ?? []
   const bind = (step: Step): Step => {
     const select = (ref: string) => {
       const dot = ref.indexOf('.')
@@ -409,8 +415,11 @@ export function expand(
       state.errors.length === 0 && {
         workflow: {
           ...workflow,
-          steps: workflow.steps.map(bind).map(step => bindNeedsOf(step, expandedSteps)),
+          steps: workflow.steps.map(bind).map(step => bindNeedsOf(step, workflow.steps)),
           aliases: state.aliases,
+          [includedAliasKeys]: Object.keys(state.aliases).filter(
+            key => !Object.hasOwn(workflow.aliases ?? {}, key),
+          ),
         },
       }),
     errors: state.errors,

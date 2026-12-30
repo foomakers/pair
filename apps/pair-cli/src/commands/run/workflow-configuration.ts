@@ -2,7 +2,6 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'path'
 import type { FileSystemService } from '@pair/content-ops'
 import {
-  addressedSteps,
   applyOverride,
   checkAgainstEngines,
   checkWorkflowTiers,
@@ -185,8 +184,7 @@ export function resolveConfiguration(input: ConfigurationInput): ConfigurationOu
   const checked = checkAgainstEngines(configuration, {
     file,
     facts: engineFacts(input.project, input.probe, input.fs),
-    steps: addressedSteps(input.workflow),
-    aliases: input.workflow.aliases,
+    workflow: input.workflow,
     engineFlag: input.engineFlag,
   })
   const plan: ConfigurationPlan = {

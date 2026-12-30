@@ -285,8 +285,7 @@ export function checkWorkflowConfiguration(
   if (selected === undefined) return []
   const checked = checkAgainstEngines(selected.configuration, {
     file: selected.file,
-    steps: addressedSteps(workflow),
-    aliases: workflow.aliases,
+    workflow,
     facts: offlineFacts,
     engineFlag,
   })

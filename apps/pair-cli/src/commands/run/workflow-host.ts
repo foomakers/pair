@@ -2743,8 +2743,7 @@ function probeUnchecked(
   const { errors } = checkAgainstEngines(effective, {
     file: join(runDir, 'configuration.yaml'),
     facts: engineFacts(resolved.project, probe),
-    steps: addressedSteps(resolved.workflow),
-    aliases: resolved.workflow.aliases,
+    workflow: resolved.workflow,
   })
   if (errors.length > 0) throw new Error(errors.map(formatError).join('\n'))
 }
