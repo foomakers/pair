@@ -4,6 +4,24 @@ import { readEngineDeclaration } from '../../config/engine-block'
 import { declaredRunIdleTimeout } from './run-context'
 
 describe('parseRunCommand', () => {
+  it.each([
+    [{ stopAt: 'tomorrow' }, '--stop-at'],
+    [{ stopAt: '2027-02-30T06:00:00Z' }, '--stop-at'],
+    [{ maxDuration: '0s' }, '--max-duration'],
+    [{ maxDuration: '5days' }, '--max-duration'],
+    [{ tokenBudget: '1.5' }, '--token-budget'],
+    [{ tokenBudget: '0' }, '--token-budget'],
+    [{ tokenBudget: '9007199254740992' }, '--token-budget'],
+    [{ stopGrace: '-1s', maxDuration: '1h' }, '--stop-grace'],
+  ] as const)('#921 AC1 refuses invalid run limits %j before launch', (options, flag) => {
+    expect(() => parseRunCommand({ card: '921', ...options }, ['quick'])).toThrow(flag)
+  })
+
+  it('#921 AC7 a token budget forces usage collection even with --no-telemetry', () => {
+    const batch = parseRunCommand({ root: '921', tokenBudget: '50', telemetry: false }, ['quick'])
+    expect(batch.telemetry).toBe(true)
+  })
+
   it('#948 inventory is a separate read-only run action and cannot launch a workflow', () => {
     expect(parseRunCommand({ worktreeInventory: true, json: true }).worktreeInventory).toBe(true)
     expect(() => parseRunCommand({ worktreeInventory: true, card: '948' })).toThrow(/inventory/)

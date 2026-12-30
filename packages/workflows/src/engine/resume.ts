@@ -12,6 +12,7 @@ import {
   fallbackOf,
   interruptedOf,
   pausesForProcess,
+  pendingResultOf,
   retryBoardStatusOf,
   stepSettled,
 } from './settle'
@@ -232,6 +233,7 @@ export function reopenStep(
     state: 'pending',
     ...executionHistory(saved),
     ...interruptedOf(saved),
+    ...pendingResultOf(saved),
     ...(remainingRetries !== undefined && { remainingRetries }),
     ...retryBoardStatusOf(saved),
     ...(pendingSuccess !== undefined && {

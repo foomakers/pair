@@ -45,6 +45,7 @@ export type Tokens = Readonly<Record<TokenName, TokenEntry>>
 export type Usage = Readonly<Record<TokenName, number>>
 
 const UNKNOWN: TokenEntry = { value: null, source: 'unknown' }
+export const UNKNOWN_TOKENS: Tokens = { read: UNKNOWN, cached: UNKNOWN, written: UNKNOWN }
 
 export const measured = (usage: Usage): Tokens => ({
   read: { value: usage.read, source: 'measured' },
@@ -107,7 +108,7 @@ export interface StepTelemetry extends LedgerIdentity {
 
 /** A sum of entries: an estimate when any summed entry is one. */
 export interface TokenSum extends TokenEntry {
-  /** The executions (`step#attempt`) whose entry is unknown: left out of the value, never counted as zero. */
+  /** Unknown executions (`step#attempt`) or components, omitted from the sum. */
   readonly unknown?: readonly string[]
 }
 
@@ -144,7 +145,7 @@ const isUsageRow = (row: TelemetryRow): row is StepTelemetry | SupervisorTelemet
 
 /** What a host knows about one step execution or loop exhaustion. */
 export interface StepExecution {
-  readonly step: Pick<StepLaunch, 'id' | 'uses' | 'attempt' | 'round'> & {
+  readonly step: Pick<StepLaunch, 'id' | 'uses' | 'attempt' | 'round' | 'pendingResult'> & {
     readonly kind: StepTelemetry['kind']
   }
   readonly host: TelemetryHost
@@ -452,13 +453,37 @@ function stepRecord(identity: LedgerIdentity, execution: StepExecution): StepTel
 const attemptKey = (id: string, attempt: number, round?: number) =>
   JSON.stringify([id, attempt, round])
 
-/** Appends a step record, or adds its escalation to a fault recovered before settlement. */
+/** The row of a parked result once it settles: a new outcome, the usage measured when it was parked. */
+const settledRow = (
+  parked: StepTelemetry,
+  { durationMs, status, reason, escalate, findingCounts }: StepTelemetry,
+): StepTelemetry => ({
+  ...parked,
+  durationMs: parked.durationMs + durationMs,
+  status,
+  ...(reason !== undefined && { reason }),
+  ...(escalate !== undefined && { escalate }),
+  ...(findingCounts !== undefined && { findingCounts }),
+})
+
+/** Appends a step record, settles a parked one, or adds its escalation to a fault recovered before settlement. */
 export async function recordStep(run: RunDirectory, execution: StepExecution): Promise<void> {
   const records = recordsOf(run)
   const steps = records.filter((row): row is StepTelemetry => row.type === 'step')
   const record = stepRecord(ledgerIdentity(run), execution)
+  const key = attemptKey(record.step, record.attempt, record.round)
+  // No row when the start that parked the result ran without telemetry.
+  const parked =
+    execution.step.pendingResult &&
+    steps.find(row => attemptKey(row.step, row.attempt, row.round) === key)
+  if (parked) {
+    const settled = settledRow(parked, record)
+    return write(
+      run,
+      records.map(row => (row === parked ? settled : row)),
+    )
+  }
   if (record.diagnosis !== undefined) {
-    const key = attemptKey(record.step, record.attempt, record.round)
     const existing = steps.find(
       row => row.diagnosis !== undefined && attemptKey(row.step, row.attempt, row.round) === key,
     )
@@ -523,13 +548,9 @@ export async function recordMissingFaultSteps(
   )
 }
 
-function sumOf(name: TokenName, steps: readonly (StepTelemetry | SupervisorTelemetry)[]): TokenSum {
-  const known = steps
-    .map(step => step.tokens?.[name] ?? UNKNOWN)
-    .filter(entry => entry.value !== null)
-  const unknown = steps
-    .filter(step => (step.tokens?.[name] ?? UNKNOWN).value === null)
-    .map(step => (step.type === 'step' ? `${step.step}#${String(step.attempt)}` : 'supervisor'))
+function sumEntries(entries: [string, TokenEntry][]): TokenSum {
+  const known = entries.map(([, entry]) => entry).filter(entry => entry.value !== null)
+  const unknown = entries.filter(([, entry]) => entry.value === null).map(([name]) => name)
   const listed = unknown.length > 0 ? { unknown } : {}
   if (known.length === 0) return { ...UNKNOWN, ...listed }
   return {
@@ -537,6 +558,20 @@ function sumOf(name: TokenName, steps: readonly (StepTelemetry | SupervisorTelem
     source: known.every(entry => entry.source === 'measured') ? 'measured' : 'estimated',
     ...listed,
   }
+}
+
+/** All known tokens charged for one execution, with the source and missing components. */
+export function tokenTotal(tokens: Tokens): TokenSum {
+  return sumEntries(Object.entries(tokens))
+}
+
+function sumOf(name: TokenName, steps: readonly (StepTelemetry | SupervisorTelemetry)[]): TokenSum {
+  return sumEntries(
+    steps.map(step => [
+      step.type === 'step' ? `${step.step}#${String(step.attempt)}` : 'supervisor',
+      step.tokens?.[name] ?? UNKNOWN,
+    ]),
+  )
 }
 
 /** Writes a completed run's outcome and the totals of its step executions. */

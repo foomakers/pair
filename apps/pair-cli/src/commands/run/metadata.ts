@@ -126,7 +126,7 @@ export const runCommandMetadata = {
     },
     {
       flags: '--no-telemetry',
-      description: 'Disable local telemetry for this run; overrides ## Telemetry adoption setting',
+      description: 'Disable local telemetry for this run unless --token-budget requires it',
     },
     {
       flags: '--card-tags <list>',
@@ -174,6 +174,22 @@ export const runCommandMetadata = {
     {
       flags: '--iteration-timeout <seconds>',
       description: 'Maximum wall-clock duration for one engine invocation',
+    },
+    {
+      flags: '--stop-at <timestamp>',
+      description: 'Stop launching work at this ISO timestamp with a time zone',
+    },
+    {
+      flags: '--max-duration <duration>',
+      description: 'Limit the whole run to a duration such as 45m or 2h',
+    },
+    {
+      flags: '--token-budget <tokens>',
+      description: 'Limit total read, cached and written tokens for the run. Enables telemetry.',
+    },
+    {
+      flags: '--stop-grace <duration>',
+      description: 'Interrupt running steps this long after a limit is reached, e.g. 30s',
     },
     {
       flags: '--idle-timeout <seconds>',
