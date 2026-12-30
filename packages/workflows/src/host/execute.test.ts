@@ -337,6 +337,46 @@ describe('retries', () => {
       expect(test.sent.map(one => one.attempt)).toEqual([1, 1, 2])
     })
 
+    it('AC5 918-R5-1: a reserved fix retry survives an interrupted wait', async () => {
+      const steps = `  implement: { kind: implement }
+  rounds:
+    kind: loop
+    until: review
+    max: 3
+    on-max: fail
+    steps:
+      review: { kind: review }
+      fix: { kind: fix, retries: 1 }
+  align:
+    kind: generic
+    skill: work
+    return: { step: rounds, max: 1, on-max: fail }`
+      const failedReview = {
+        final: fenced({
+          status: 'failed',
+          summary: 'gap',
+          verdict: 'changes-requested',
+          reportPath: '.pair/working/reviews/report.md',
+          reviewedHead: HEAD,
+          findings: [{ id: 'gap', severity: 'Major', title: 'gap', blocking: true, origin: 'new' }],
+        }),
+      }
+      const test = startTest(steps, [
+        { final: IMPLEMENTED },
+        { final: REVIEWED },
+        ok,
+        failedReview,
+        malformed,
+        new Error('retry-started'),
+      ])
+      fakeClock(test, true)
+      await expect(test.run()).rejects.toThrow('interrupted')
+      fakeClock(test)
+      await expect(test.run()).rejects.toThrow('retry-started')
+      expect(test.sent.at(-1)?.attempt).toBe(2)
+      expect(test.state().loops?.['rounds']?.fixLaunches).toBe(2)
+    })
+
     it('AC4/AC5 918-R1-1: a host without backoff drops the wait when the attempt starts', async () => {
       const test = startTest(work(', retries: 1'), [malformed, ok])
       fakeClock(test, true)
