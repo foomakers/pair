@@ -1211,7 +1211,6 @@ function batchLauncher(
       // Once: a later relaunch by polling is not an automatic resume.
       const live = plan.resumed.get(card.id)
       plan.resumed.delete(card.id)
-      await live?.charge?.()
       input.onCardLaunch?.(card.id)
       const run = {
         ...request,
@@ -1221,7 +1220,7 @@ function batchLauncher(
       }
       const exit = await handleWorkflowRun(config, run, services, {
         card,
-        autoResume: plan.resumed.has(card.id) && !checkpoint.resumed.has(card.id),
+        autoResume: live !== undefined && !checkpoint.resumed.has(card.id),
         report: result => prior.set(card.id, result),
         releases,
         watch: checkpoint.watch,

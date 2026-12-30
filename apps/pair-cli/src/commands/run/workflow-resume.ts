@@ -1,7 +1,6 @@
 import { join } from 'path'
 import {
   autoResume,
-  chargeAutoResume,
   scheduleAutoResume,
   STATE_FILE,
   unfinishedRun,
@@ -18,8 +17,6 @@ export type Resumed = {
   rank?: number
   /** #918: when the card may start; saved in its `state.json`. */
   schedule?: () => Promise<number | undefined>
-  /** Called when the card starts, after its wait: an interrupted wait spends nothing. */
-  charge?: () => Promise<void>
 }
 
 const HELD: Record<Exclude<ResumeVerdict, 'resume'>, Omit<Outcome, 'id'>> = {
@@ -40,7 +37,7 @@ export function resumedRun(
   const { id } = card
   if (request.noResume)
     return { outcome: { id, outcome: 'skipped', reason: 'unfinished run — --no-resume' } }
-  const { workflow, state } = unfinished
+  const { workflow } = unfinished
   const stoppedAt = run.files.statSync?.(join(run.dir, STATE_FILE)).mtimeMs ?? 0
   const verdict = verdictOf(request, unfinished, { stoppedAt, backoff })
   if (verdict !== 'resume') return { outcome: { id, ...HELD[verdict] } }
@@ -49,7 +46,6 @@ export function resumedRun(
     ...(request.moreRounds === undefined && {
       schedule: scheduleOf(run, workflow, { stoppedAt, backoff }),
     }),
-    charge: () => chargeAutoResume(run, workflow, state),
   }
 }
 
