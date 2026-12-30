@@ -25,7 +25,7 @@ parallel: 2
 telemetry: true
 ```
 
-Este ejemplo usa el modelo predeterminado del motor. Para elegir otro, añade un identificador de modelo a `defaults`, a un alias o a la entrada de un paso. Para cada campo, Pair da prioridad al valor específico del paso, seguido del alias de configuración, el valor predeterminado del alias en el flujo de trabajo y, por último, los valores predeterminados de la configuración. Aquí prevalece el ajuste explícito de la revisión. Los alias de la configuración deben existir en el flujo de trabajo seleccionado.
+Este ejemplo usa el modelo predeterminado del motor. Para elegir otro, añade un identificador de modelo a `defaults`, a un alias o a la entrada de un paso. Para cada campo, Pair consulta primero la entrada del paso, luego la clave expandida `include-…` si está configurada, el nombre declarado del alias en la configuración, el valor predeterminado en el flujo que lo declara y, por último, `defaults`. Un alias configurado por nombre se aplica en todos los niveles de inclusión. Usa `steps.<include>/<step>` para un solo paso incluido. Cada alias configurado debe estar declarado en el flujo seleccionado o en un flujo incluido.
 
 ```bash
 pair-cli run quick --card 123 --config quick-team --dry-run

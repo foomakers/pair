@@ -25,7 +25,7 @@ parallel: 2
 telemetry: true
 ```
 
-Cet exemple utilise le modèle par défaut du moteur. Pour en choisir un autre, ajoutez un identifiant de modèle dans `defaults`, dans un alias ou dans l’entrée d’une étape. Pour chaque champ, Pair cherche la valeur dans l’ordre suivant. Il consulte d’abord la valeur propre à l’étape, puis l’alias de configuration, la valeur par défaut de l’alias du workflow et enfin les valeurs par défaut de la configuration. Ici, le paramètre explicite de la revue l’emporte. Les alias de configuration doivent exister dans le workflow sélectionné.
+Cet exemple utilise le modèle par défaut du moteur. Pour en choisir un autre, ajoutez un identifiant de modèle dans `defaults`, dans un alias ou dans l’entrée d’une étape. Pour chaque champ, Pair consulte d’abord l’entrée de l’étape, puis la clé développée `include-…` si elle est configurée, le nom déclaré de l’alias dans la configuration, la valeur par défaut du workflow qui le déclare et enfin `defaults`. Un alias configuré par son nom s’applique à tous les niveaux d’inclusion. Utilisez `steps.<include>/<step>` pour une seule étape incluse. Chaque alias configuré doit être déclaré dans le workflow sélectionné ou dans un workflow inclus.
 
 ```bash
 pair-cli run quick --card 123 --config quick-team --dry-run

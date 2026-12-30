@@ -30,7 +30,7 @@ For a live discussion on an existing Draft card, run `/pair-process-refine-story
 
 To start from a theme, run `/pair-workflow-run discovery --card <root>` in a [supported interactive session](/docs/guides/run-workflow-in-session). The `brainstorm` step runs in the conversation and returns the Draft story IDs for `refinement`. A shell run parks at the interactive `brainstorm` step.
 
-If the project's default configuration supplies aliases that `discovery` does not declare, pass `--config <name-or-file>` with a configuration for `discovery`. A configuration containing just `version`, `name` and `defaults.engine` is enough. See [Workflow configurations](/docs/reference/configuration#named-yaml-workflow-configurations).
+Aliases declared by `refinement` can be configured when you run it directly or when `discovery` includes it. To override a single included step, use the full ID shown by `--dry-run`, such as `steps.refinement/refine`. See [Configure a workflow](/docs/workflows/configure).
 
 ### Autonomous
 

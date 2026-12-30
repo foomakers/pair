@@ -13,7 +13,7 @@ defaults: # required
   engine: claude
   model: claude-sonnet-5-6
   effort: medium
-aliases: # optional; defines aliases the workflow declares
+aliases: # optional; configures aliases declared by the workflow or its includes
   build: { model: claude-sonnet-5-6, effort: medium }
   judge: { model: claude-opus-5-6, effort: high }
 steps: # optional; an exception for one step id
@@ -42,13 +42,21 @@ steps:
 ```
 
 - A workflow declares only as many aliases as it needs different settings. A step with no `alias` takes the configuration `defaults`.
-- A step citing an undeclared alias, and a configuration alias the workflow does not declare, are errors.
+- A step citing an undeclared alias is an error. A configured alias may be declared by the selected workflow or an included workflow at any depth.
 - A workflow meant for any engine leaves `engine` and `model` out of its defaults: the configuration sets them.
 - `quick` declares `build` (implement, fix) and `judge` (review).
 
 ## Settings of a step
 
-Per field: configuration `steps.<id>`, then configuration `aliases.<alias>`, then the workflow's default for the alias, then configuration `defaults`. The run prints each value with its source (`step`, `alias`, `workflow`, `defaults`):
+Pair resolves each field in this order.
+
+1. The configuration's `steps.<id>` entry
+2. The configuration's expanded `include-…` alias key, if present
+3. The configuration's alias entry under the declared name
+4. The alias default in the workflow that declares it
+5. The configuration's `defaults`
+
+The same declared name applies to every include that uses it. Each declaring workflow supplies its own defaults for fields the configuration leaves unset. Use `steps.<include>/<step>` to override a single included step. The run prints each resolved value with its source (`step`, `alias`, `workflow`, `defaults`).
 
 ```text
 review: engine=claude (alias) model=claude-opus-5-6 (alias) effort=high (alias)
@@ -88,7 +96,7 @@ Validation reports an error with the skill and step if the effective name is una
 | Case                                                       | Result                       |
 | ---------------------------------------------------------- | ---------------------------- |
 | Unknown key, unknown field, wrong type                     | error                        |
-| `aliases` names an alias the workflow does not declare     | error                        |
+| `aliases` names an alias absent from the expanded workflow | error                       |
 | A step cites an alias the workflow does not declare        | error                        |
 | `steps` names an id the workflow lacks                     | warning                      |
 | `model` not in the list the engine declares                | error                        |
