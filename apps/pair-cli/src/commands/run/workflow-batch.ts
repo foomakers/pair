@@ -1456,7 +1456,8 @@ async function driveBatch(input: BatchRequest, plan: Plan, workflow: string): Pr
   const intervalMs = 1000 * checkpointPollSeconds()
   saveMembership(services.fs, selected, members, prior)
   const releases = new Set<() => void>()
-  const times = await resumeTimes(plan.resumed)
+  const pending = new Set(selected.filter(({ id }) => !prior.has(id)).map(({ id }) => id))
+  const times = await resumeTimes(plan.resumed, pending)
   const { now, sleep } = plan.backoff
   for (const [id, at] of times)
     if (at > now())

@@ -82,12 +82,14 @@ export function resumeFirst<T extends { selected: readonly WorkflowCard[] }>(
   return { ...candidates, selected: [...candidates.selected].sort((a, b) => rank(a) - rank(b)) }
 }
 
-/** #918: when each resumed card may start. */
+/** #918: save the retry deadline for resumed cards pending in this batch. */
 export async function resumeTimes(
   resumed: ReadonlyMap<string, Resumed>,
+  pending: ReadonlySet<string>,
 ): Promise<ReadonlyMap<string, number>> {
   const times = new Map<string, number>()
   for (const [id, live] of resumed) {
+    if (!pending.has(id)) continue
     const at = await live.schedule?.()
     if (at !== undefined) times.set(id, at)
   }
