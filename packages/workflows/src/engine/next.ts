@@ -10,6 +10,7 @@ import {
   type WhenDecision,
 } from './decision'
 import { effectiveSelection, matches, type CardFacts } from '../select'
+import { withoutWait } from './backoff'
 import { exhaustedFault, reservedRetry } from './fault'
 import { launchControl, nextInLoop, plainLaunch, reserveLaunch } from './launch'
 import { advanceLoop, observeExhaustion } from './loop'
@@ -394,14 +395,15 @@ type Skip = { reason: string; decision?: WhenDecision | undefined }
 /** Settles the step: `ok` when it enters an include, `skipped` with its reason otherwise. */
 async function settle(run: RunDirectory, from: RunStateFile, slot: Slot, skip?: Skip) {
   const { step, target, id, saved } = slot
+  const history = executionHistory(saved && withoutWait(saved))
   const record: StepRecord = skip
     ? {
         state: 'skipped',
-        ...executionHistory(saved),
+        ...history,
         summary: 'skipped: when did not match',
         reason: skip.reason,
       }
-    : { state: 'ok', ...executionHistory(saved), summary: 'include entered' }
+    : { state: 'ok', ...history, summary: 'include entered' }
   await closeTurn(run, from, [step, target], { ...from.steps, [id]: record })
   const checked = { id, kind: target.kind as KindName }
   return skip
