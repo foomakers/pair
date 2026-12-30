@@ -1,13 +1,13 @@
 import { randomUUID } from 'crypto'
 import { HubRefusal } from '../connection'
-import type { FleetEvent } from '../protocol'
+import { FLEET_PROTOCOLS, type FleetEvent } from '../protocol'
 
 const HEARTBEAT_MS = 20_000
 const OUTBOX_POLL_MS = 1_000
 const FIRST_RETRY_MS = 1_000
 const MAX_RETRY_MS = 60_000
 
-export const PROTOCOLS = [1]
+export const PROTOCOLS = FLEET_PROTOCOLS
 
 export interface RunnerUpdate {
   readonly status: 'starting' | 'online' | 'degraded' | 'stopped' | 'rejected' | 'revoked'
@@ -26,7 +26,9 @@ export interface RunnerOptions {
   readonly send: (events: readonly FleetEvent[]) => Promise<number>
   readonly projection?: {
     readonly hasPending: () => boolean
+    readonly hasGap: () => boolean
     readonly flush: () => Promise<number>
+    readonly snapshot: () => Promise<void>
   }
   readonly report: (update: RunnerUpdate) => Promise<void>
   readonly stop: AbortSignal
@@ -90,17 +92,19 @@ const eventsOf =
       data,
     }) as FleetEvent
 
-/** Sends the same events until the hub answers with its cursor; undefined when stopped first. */
+/** Retry the same delivery, marking when it succeeds after a connection failure. */
 async function deliver(
   { report, stop }: RunnerOptions,
   send: () => Promise<number>,
   failing: 'starting' | 'degraded',
-): Promise<number | undefined> {
+) {
+  let reconnected = false
   for (let delay = FIRST_RETRY_MS; ; delay = Math.min(delay * 2, MAX_RETRY_MS)) {
     try {
-      return await send()
+      return { ack: await send(), reconnected }
     } catch (error) {
       if (error instanceof HubRefusal) throw error
+      reconnected = true
       await report({ status: failing, detail: (error as Error).message })
     }
     await pause(delay, stop)
@@ -113,48 +117,114 @@ const online = (seq: number): RunnerUpdate => ({
   lastAck: { seq, at: new Date().toISOString() },
 })
 
+interface Contact {
+  readonly cursor: number
+  readonly seq: number
+  readonly reconnect: boolean
+}
+
+interface Delivery {
+  readonly ack: number
+  readonly reconnected: boolean
+}
+
+async function reportContact(
+  { report }: RunnerOptions,
+  previous: Contact,
+  ack: number,
+  reconnected: boolean,
+): Promise<Contact> {
+  const seq = Math.max(previous.seq, ack)
+  await report(online(seq))
+  return { cursor: ack, seq, reconnect: ack < previous.cursor || reconnected }
+}
+
+function deliverSnapshots(
+  options: RunnerOptions,
+  projection: NonNullable<RunnerOptions['projection']>,
+) {
+  let queued = false
+  return deliver(
+    options,
+    async () => {
+      if (!queued) {
+        await projection.snapshot()
+        queued = true
+      }
+      return projection.flush()
+    },
+    'degraded',
+  )
+}
+
+async function refreshOnConnect(options: RunnerOptions, contact: Contact): Promise<Contact> {
+  const { projection, stop } = options
+  if (contact.reconnect || !projection || stop.aborted) return contact
+  const delivery = await deliverSnapshots(options, projection)
+  return delivery === undefined
+    ? contact
+    : reportContact(options, contact, delivery.ack, delivery.reconnected)
+}
+
+async function controlDelivered(
+  options: RunnerOptions,
+  contact: Contact,
+  event: FleetEvent,
+  { ack, reconnected }: Delivery,
+): Promise<Contact> {
+  const hello = event.type === 'pair.fleet.v1.runner.hello'
+  // A hub restored from a backup acknowledges less than it was sent: never reuse a sequence.
+  const updated = await reportContact(
+    options,
+    { ...contact, seq: event.pairseq },
+    ack,
+    options.projection !== undefined && reconnected && !hello,
+  )
+  return hello ? refreshOnConnect(options, updated) : updated
+}
+
 /** Drain projection batches between heartbeats, using the same delivery and backoff loop. */
-async function waitForHeartbeat(options: RunnerOptions, cursor: number, seq: number) {
-  const { projection, report, stop } = options
+async function waitForHeartbeat(options: RunnerOptions, contact: Contact): Promise<Contact> {
+  const { projection, stop } = options
   if (!projection) {
     await pause(HEARTBEAT_MS, stop)
-    return { cursor, seq, restored: false }
+    return contact
   }
   const deadline = Date.now() + HEARTBEAT_MS
-  while (!stop.aborted && Date.now() < deadline) {
+  while (Date.now() < deadline) {
+    if (stop.aborted) break
     await pause(Math.min(OUTBOX_POLL_MS, deadline - Date.now()), stop)
-    if (stop.aborted || !projection.hasPending()) continue
-    const ack = await deliver(options, projection.flush, 'degraded')
-    if (ack === undefined) break
-    seq = Math.max(seq, ack)
-    await report(online(seq))
-    if (ack < cursor) return { cursor: ack, seq, restored: true }
-    cursor = ack
+    if (stop.aborted) break
+    const gap = projection.hasGap()
+    if (!gap && !projection.hasPending()) continue
+    const delivery = gap
+      ? await deliverSnapshots(options, projection)
+      : await deliver(options, projection.flush, 'degraded')
+    if (delivery === undefined) break
+    contact = await reportContact(options, contact, delivery.ack, delivery.reconnected)
+    if (contact.reconnect) break
   }
-  return { cursor, seq, restored: false }
+  return contact
 }
 
 /** Returns what to send at stop: nothing when the hub never saw this boot. */
 async function stayOnline(options: RunnerOptions): Promise<readonly FleetEvent[]> {
-  const { report, send, stop } = options
+  const { send, stop } = options
   const event = eventsOf(options)
   // An empty batch reads the cursor.
-  let cursor = await deliver(options, () => send([]), 'starting')
-  if (cursor === undefined) return []
+  const probe = await deliver(options, () => send([]), 'starting')
+  if (probe === undefined) return []
+  let contact: Contact = { cursor: probe.ack, seq: probe.ack, reconnect: false }
   // A restored hub can be behind the last acknowledgement, and ignores a hello it takes for old.
-  let next = event('hello', Math.max(cursor, options.lastAck?.seq ?? 0) + 1, options.hello)
+  let next = event('hello', Math.max(contact.cursor, options.lastAck?.seq ?? 0) + 1, options.hello)
   for (let failing: 'starting' | 'degraded' = 'starting'; ; failing = 'degraded') {
-    const acked = await deliver(options, () => send([next]), failing)
-    if (acked === undefined) return [next, event('bye', next.pairseq + 1, {})]
-    // A hub restored from a backup acknowledges less than it was sent: never reuse a sequence.
-    let seq = Math.max(acked, next.pairseq)
-    await report(online(seq))
-    // Only a restore moves the cursor back, and the hub may have lost the hello: repeat it at once.
-    let restored = acked < cursor
-    cursor = acked
-    if (!restored) ({ cursor, seq, restored } = await waitForHeartbeat(options, cursor, seq))
+    const delivery = await deliver(options, () => send([next]), failing)
+    if (delivery === undefined) return [next, event('bye', next.pairseq + 1, {})]
+    contact = await controlDelivered(options, contact, next, delivery)
+    if (!contact.reconnect) contact = await waitForHeartbeat(options, contact)
+    const { reconnect, seq } = contact
     if (stop.aborted) return [event('bye', seq + 1, {})]
-    next = restored
+    next = reconnect
       ? event('hello', seq + 1, options.hello)
       : event('heartbeat', seq + 1, { activeRuns: options.activeRuns() })
   }

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -7,7 +8,8 @@ import { join } from 'node:path'
 import type { Pool } from 'pg'
 import { fileSystemService } from '@pair/content-ops'
 import { next, record, recordStep, requireState, start, UNKNOWN_TOKENS } from '@pair/workflows'
-import type { FleetEvent, FleetEventType } from '../../fleet/protocol'
+import { FLEET_EXAMPLES, type FleetEnvelope } from '../../fleet/protocol'
+import { openOutbox } from '../../fleet/projection/outbox'
 import { createFleetServer, migrate, openDatabase } from '../../fleet/server'
 import { CLI_ENTRY } from '../../test-utils/cli-entry'
 import { createTestDatabase, FLEET_TEST_DB } from '../../test-utils/fleet-db'
@@ -25,6 +27,7 @@ steps:
     skill: inspect
     escalate: { needs-decision: stop }
 `
+const snapshotType = 'pair.fleet.v2.run.snapshot'
 
 interface Cli {
   readonly child: ChildProcess
@@ -90,19 +93,19 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
   }
   const pidFile = (at = home) => join(at, '.pair/fleet/fleet.pid')
   const connectionFile = (at = home) => join(at, '.pair/fleet/connection.json')
-  const openRun = async (root: string) => {
+  const openRun = async (root: string, id = runId, text = workflow) => {
     const run = {
       files: fileSystemService,
-      dir: join(root, '.pair/working/runs', runId),
+      dir: join(root, '.pair/working/runs', id),
       telemetryRoot: join(root, '.pair/working/telemetry'),
     }
-    await start(run, { text: workflow, file: 'quick.yaml' }, { card: '885' })
+    await start(run, { text, file: 'quick.yaml' }, { card: '885' })
     await next(run)
     return run
   }
   // The hub stores raw events but does not expose them through its read API.
-  const events = async <Type extends FleetEventType>(type: Type) => {
-    const { rows } = await db.query<{ doc: FleetEvent<Type> }>(
+  const events = async (type: string) => {
+    const { rows } = await db.query<{ doc: FleetEnvelope & { data: unknown } }>(
       "SELECT doc FROM events WHERE doc->>'type' = $1 ORDER BY seq",
       [type],
     )
@@ -163,7 +166,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     expect(await runner()).toMatchObject({
       state: 'online',
       cliVersion: version,
-      protocol: [1],
+      protocol: [1, 2],
       engines: expect.any(Array),
       repos: ['foomakers/pair'],
     })
@@ -287,6 +290,166 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     expect(await started.exit).toBe(1)
     expect(started.output()).toMatch(/redaction\.json: invalid JSON/)
     expect(await runner()).toMatchObject({ state: 'offline', lastContact: null })
+  }, 60_000)
+
+  // #885 T-4 AC1: all local runs, including unstarted steps and #880 progress, on connect.
+  it('projects each local run with its frozen workflow, planned steps and exact progress on connect', async () => {
+    const plan = `${workflow}  review: { kind: generic, entry: true, needs: [inspect] }
+  review/checks: { kind: generic, skill: checks, group: review, needs: [review] }
+  verify: { kind: generic, skill: verify, needs: [inspect] }
+`
+    const first = await openRun(repo, runId, plan)
+    const second = await openRun(repo, 'second-885')
+    await record(first, 'inspect', { status: 'ok', summary: 'Found ghp_FleetTestExample' })
+    const hash = `sha256:${createHash('sha256').update(plan).digest('hex')}`
+    const steps = [
+      { step: 'inspect', state: 'ok', summary: 'Found [REDACTED:github-token]' },
+      { step: 'review', state: 'pending' },
+      { step: 'review/checks', state: 'pending' },
+      { step: 'verify', state: 'pending' },
+    ]
+    const firstSnapshot = {
+      pairrepo: 'foomakers/pair',
+      pairrun: runId,
+      pairinstance: requireState(first).instanceId,
+      data: {
+        state: 'running',
+        workflow: { name: 'quick', hash },
+        steps,
+        progress: { done: 1, total: 3, loops: [] },
+      },
+    }
+
+    await online(cli(['start', '--repo', repo]))
+    await vi.waitFor(
+      async () => {
+        const snapshots = await events(snapshotType)
+        expect(snapshots).toHaveLength(2)
+        expect(snapshots).toContainEqual(
+          expect.objectContaining({
+            ...firstSnapshot,
+            data: expect.objectContaining({
+              ...firstSnapshot.data,
+              steps: expect.arrayContaining(steps.map(step => expect.objectContaining(step))),
+            }),
+          }),
+        )
+        expect(snapshots).toContainEqual(
+          expect.objectContaining({
+            pairrepo: 'foomakers/pair',
+            pairrun: 'second-885',
+            pairinstance: requireState(second).instanceId,
+          }),
+        )
+      },
+      { timeout: 5_000 },
+    )
+    expect(await hubRuns('foomakers/pair')).toContainEqual(
+      expect.objectContaining({
+        runId,
+        workflow: { name: 'quick', hash },
+        progress: expect.objectContaining({ done: 1, total: 3 }),
+      }),
+    )
+  }, 60_000)
+
+  // #885 T-4 AC1 and AC5: an actual hole must advance the durable hub cursor.
+  it('advances the hub cursor with a fresh snapshot after queued telemetry expires', async () => {
+    const run = await openRun(repo)
+    const instanceId = requireState(run).instanceId
+    const pairrunner = (await runner())!['runnerId'] as string
+    const open = () => {
+      vi.stubEnv('HOME', home)
+      try {
+        return openOutbox(fileSystemService, { hub, runnerId: pairrunner })
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    }
+    const outbox = open()
+    const oldTime = Date.now() - 8 * 24 * 60 * 60 * 1000
+    const [expired] = await outbox.append(
+      [
+        {
+          ...FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'],
+          source: `pair-runner/${pairrunner}`,
+          pairrunner,
+          pairrepo: 'foomakers/pair',
+          pairrun: runId,
+          pairinstance: instanceId,
+          time: new Date(oldTime).toISOString(),
+        },
+      ],
+      oldTime,
+    )
+    expect(outbox.batch(0)).toHaveLength(1)
+
+    await online(cli(['start', '--repo', repo]))
+    expect(open().droppedThrough).toBe(expired!.pairseq)
+    expect(await events('pair.fleet.v1.telemetry.row')).toEqual([])
+    await vi.waitFor(
+      async () => {
+        const {
+          rows: [cursor],
+        } = await db.query<{ ack: number }>(
+          'SELECT acked_seq::int AS ack FROM runners WHERE runner_id = $1',
+          [pairrunner],
+        )
+        expect(cursor?.ack).toBeGreaterThan(expired!.pairseq)
+        const [snapshot] = await events(snapshotType)
+        expect(snapshot).toMatchObject({
+          pairrepo: 'foomakers/pair',
+          pairrun: runId,
+          pairinstance: instanceId,
+          data: { state: 'running', steps: [{ step: 'inspect', state: 'running' }] },
+        })
+        expect(snapshot!.pairseq).toBeGreaterThan(expired!.pairseq)
+        expect(cursor?.ack).toBeGreaterThanOrEqual(snapshot!.pairseq)
+      },
+      { timeout: 5_000 },
+    )
+  }, 60_000)
+
+  // #885 T-4 AC1: an existing runner resynchronizes after losing its connection.
+  it('sends the current run snapshot when the same process reconnects', async () => {
+    const run = await openRun(repo)
+    await online(cli(['start', '--repo', repo]))
+    const boot = (await runner())!['bootId']
+    await vi.waitFor(
+      async () =>
+        expect(await hubRuns('foomakers/pair')).toMatchObject([
+          { runId, steps: [{ step: 'inspect', state: 'running' }] },
+        ]),
+      { timeout: 5_000 },
+    )
+
+    const port = (server.address() as AddressInfo).port
+    await new Promise<void>(resolve => {
+      server.close(() => resolve())
+      server.closeAllConnections()
+    })
+    try {
+      await record(run, 'inspect', { status: 'ok', summary: 'Finished offline' })
+      await vi.waitFor(async () => expect(await status()).toMatchObject({ status: 'degraded' }), {
+        timeout: 7_000,
+      })
+    } finally {
+      await new Promise<void>(resolve => server.listen(port, '127.0.0.1', resolve))
+    }
+
+    await vi.waitFor(
+      async () => {
+        expect(await hubRuns('foomakers/pair')).toMatchObject([
+          { runId, steps: [{ step: 'inspect', state: 'ok' }] },
+        ])
+        expect((await events(snapshotType)).at(-1)).toMatchObject({
+          pairboot: boot,
+          pairrun: runId,
+          data: { steps: [{ step: 'inspect', state: 'ok' }] },
+        })
+      },
+      { timeout: 7_000 },
+    )
   }, 60_000)
 
   // #885 T-3 AC2 and read-only migration, with no telemetry ledger.

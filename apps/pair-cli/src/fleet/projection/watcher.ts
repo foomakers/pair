@@ -4,6 +4,7 @@ import {
   createMemoryFiles,
   FROZEN_WORKFLOW,
   frozenWorkflow,
+  hashOf,
   migrateStateStatuses,
   readState,
   STATE_FILE,
@@ -13,8 +14,15 @@ import { isRecord } from '../protocol/validate'
 import { loadProjectPatterns, type ProjectPattern } from '../redaction/project-patterns'
 import type { TrackedRepo } from '../runner/repos'
 import { ledgerIdentity, readLedgerTail } from './ledger'
-import { runEnvelope, runTransitions, type RunObservation, type RunnerIdentity } from './mapper'
+import {
+  runEnvelope,
+  runStatus,
+  runTransitions,
+  type RunObservation,
+  type RunnerIdentity,
+} from './mapper'
 import type { FleetOutbox } from './outbox'
+import { runSnapshot } from './snapshot'
 
 // Reserve the rest of the five-second observation budget for the sender's poll.
 const RESCAN_MS = 3_500
@@ -31,11 +39,13 @@ async function readRun(fs: FileSystemService, dir: string, previous?: RunObserva
     if (!read || !isRecord(read.steps)) return
     const state = await migrateStateStatuses(run, read)
     if (Object.values(state.steps).some(step => !STEP_STATES.includes(step.state))) return
-    if (previous?.state.workflow.hash === state.workflow.hash && previous) {
+    if (previous && previous.state.workflow.hash === state.workflow.hash) {
       return { source, state, workflow: previous.workflow }
     }
     const planFile = join(dir, FROZEN_WORKFLOW)
-    files.entries.set(planFile, fs.readFileSync(planFile))
+    const plan = fs.readFileSync(planFile)
+    if (hashOf(plan) !== state.workflow.hash) return
+    files.entries.set(planFile, plan)
     return { source, state, workflow: frozenWorkflow(run) }
   } catch {
     // A run may not have finished publishing its state and workflow yet.
@@ -99,9 +109,15 @@ interface Scan {
   readonly directories: ReturnType<typeof watchDirectories>
   readonly runs: Map<string, RunObservation>
   readonly stop: AbortSignal
+  activeRuns: number
 }
 
 type Repo = `${string}/${string}`
+
+interface ObservedRun {
+  readonly runId: string
+  readonly run: RunObservation
+}
 
 async function scanRuns(
   scan: Scan,
@@ -113,6 +129,7 @@ async function scanRuns(
   directories.observe(dirname(working))
   directories.observe(working)
   const root = join(working, 'runs')
+  const observed: ObservedRun[] = []
   for (const entry of await directories.list(root)) {
     if (!entry.isDirectory() || stop.aborted) continue
     const runId = entry.name
@@ -120,7 +137,9 @@ async function scanRuns(
     directories.observe(dir)
     const previous = runs.get(dir)
     const run = await readRun(fs, dir, previous)
-    if (!run || run === previous) continue
+    if (!run) continue
+    observed.push({ runId, run })
+    if (run === previous) continue
     const now = Date.now()
     const coordinates = { repo: repo as Repo, runId, instanceId: run.state.instanceId ?? 'legacy' }
     const events = runTransitions(run, previous, runEnvelope(options.identity, coordinates, now))
@@ -128,6 +147,26 @@ async function scanRuns(
       await options.outbox().append(events, now, { patterns, after: options.after })
     runs.set(dir, run)
   }
+  return observed
+}
+
+async function snapshotRuns(
+  { identity, outbox, after }: ProjectionOptions,
+  { repo }: FollowedRepo,
+  runs: readonly ObservedRun[],
+  { patterns, protocol }: { patterns: readonly ProjectPattern[]; protocol: number },
+) {
+  if (!runs.length) return
+  const now = Date.now()
+  const children = runs.flatMap(({ runId, run: { state } }) =>
+    state.fanoutChild && runId === `${state.workflow.name}-${state.card}` ? [state] : [],
+  )
+  const events = runs.map(({ runId, run }) => {
+    const instanceId = run.state.instanceId ?? 'legacy'
+    const envelope = runEnvelope(identity, { repo: repo as Repo, runId, instanceId }, now)
+    return runSnapshot(run, envelope, protocol, children)
+  })
+  await outbox().append(events, now, { patterns, after })
 }
 
 async function scanLedgers(
@@ -166,18 +205,23 @@ async function scanLedgers(
   }
 }
 
-async function scanRepos(scan: Scan) {
+async function scanRepos(scan: Scan, protocol?: number) {
   let detail: string | undefined
+  let activeRuns = 0
   for (const repo of scan.options.repos) {
     if (scan.stop.aborted) break
     try {
       const patterns = loadProjectPatterns(repo.path, scan.fs)
-      await scanRuns(scan, repo, patterns)
+      const runs = await scanRuns(scan, repo, patterns)
+      activeRuns += runs.filter(({ run }) => runStatus(run) === 'running').length
       await scanLedgers(scan, repo, patterns)
+      if (protocol !== undefined && !scan.stop.aborted)
+        await snapshotRuns(scan.options, repo, runs, { patterns, protocol })
     } catch (error) {
       detail ??= error instanceof Error ? error.message : 'Fleet projection could not read runs'
     }
   }
+  scan.activeRuns = activeRuns
   scan.directories.prune()
   if (!scan.stop.aborted) await scan.options.report(detail).catch(() => undefined)
 }
@@ -186,10 +230,27 @@ async function scanRepos(scan: Scan) {
 export function watchProjection(fs: FileSystemService, options: ProjectionOptions) {
   const controller = new AbortController()
   const directories = watchDirectories(fs, schedule)
-  const scan: Scan = { fs, options, directories, runs: new Map(), stop: controller.signal }
+  const scan: Scan = {
+    fs,
+    options,
+    directories,
+    runs: new Map(),
+    stop: controller.signal,
+    activeRuns: 0,
+  }
   let pending = false
   let scheduled: ReturnType<typeof setTimeout> | undefined
   let scanning: Promise<void> | undefined
+
+  function refresh(protocol?: number) {
+    const next = (scanning ?? Promise.resolve()).then(() => scanRepos(scan, protocol))
+    scanning = next
+    return next.finally(() => {
+      if (scanning !== next) return
+      scanning = undefined
+      if (pending) schedule()
+    })
+  }
 
   function schedule() {
     if (scan.stop.aborted) return
@@ -198,20 +259,21 @@ export function watchProjection(fs: FileSystemService, options: ProjectionOption
     scheduled = setTimeout(() => {
       scheduled = undefined
       pending = false
-      scanning = scanRepos(scan).finally(() => {
-        scanning = undefined
-        if (pending) schedule()
-      })
+      void refresh()
     }, COALESCE_MS)
   }
 
   const fallback = setInterval(schedule, RESCAN_MS)
   schedule()
-  return async () => {
+  const close = async () => {
     controller.abort()
     clearTimeout(scheduled)
     clearInterval(fallback)
     directories.close()
     await scanning
   }
+  return Object.assign(close, {
+    snapshot: (protocol: number) => refresh(protocol),
+    activeRuns: () => scan.activeRuns,
+  })
 }

@@ -18,7 +18,9 @@ const eventNames = [
 
 describe('Fleet v1 contract (#878 AC5)', () => {
   it('publishes the twelve read-only event types', () => {
-    expect(FLEET_EVENT_TYPES).toEqual(eventNames.map(name => `pair.fleet.v1.${name}`))
+    expect(FLEET_EVENT_TYPES.filter(type => type.startsWith('pair.fleet.v1.'))).toEqual(
+      eventNames.map(name => `pair.fleet.v1.${name}`),
+    )
   })
 
   it.each(eventNames)('publishes a standalone schema and example for %s', name => {

@@ -6,6 +6,7 @@ import { loadConfigWithOverrides } from '#config'
 import { connectionFile, readConnection, sendEvents, type Connection } from '../../fleet/connection'
 import { createOutboxSender, openOutbox } from '../../fleet/projection/outbox'
 import { watchProjection } from '../../fleet/projection/watcher'
+import type { FleetEvent } from '../../fleet/protocol'
 import { lockMachine, savedState, writeState } from '../../fleet/runner/local'
 import {
   PROTOCOLS,
@@ -96,6 +97,20 @@ function helloFor(
   }
 }
 
+function negotiateWith(connection: Connection) {
+  let protocol = 1
+  return {
+    protocol: () => protocol,
+    async post(events: readonly FleetEvent[]) {
+      const answer = await sendEvents(connection, events)
+      if (events.some(event => event.type === 'pair.fleet.v1.runner.hello')) {
+        protocol = answer.protocol ?? 1
+      }
+      return answer.ackedSeq
+    },
+  }
+}
+
 /** Keeps this machine connected to the hub, in the foreground, until `stop`. */
 export async function startRunner(
   fs: FileSystemService,
@@ -112,10 +127,8 @@ export async function startRunner(
     const { report, reportProjection } = reportRunner(fs, { hub, runnerId, bootId })
     console.log(`Connecting to ${hub} as ${runnerId}`)
     await report({ status: 'starting', ...resumed })
-    const sender = createOutboxSender(
-      () => openOutbox(fs, { hub, runnerId }),
-      events => sendEvents(connection, events),
-    )
+    const transport = negotiateWith(connection)
+    const sender = createOutboxSender(() => openOutbox(fs, { hub, runnerId }), transport.post)
     const hello = helloFor(fs, version, repos)
     const close = watchProjection(fs, {
       repos,
@@ -129,9 +142,9 @@ export async function startRunner(
       bootId,
       hello,
       ...resumed,
-      activeRuns: () => 0,
+      activeRuns: close.activeRuns,
       send: sender.send,
-      projection: sender,
+      projection: { ...sender, snapshot: () => close.snapshot(transport.protocol()) },
       report,
       stop,
     }).finally(close)

@@ -17,10 +17,18 @@ const EVENT_NAMES = [
 
 type EventName = (typeof EVENT_NAMES)[number]
 
-export type FleetEventType = `${typeof FLEET_V1_PREFIX}${EventName}`
-export const FLEET_EVENT_TYPES: readonly FleetEventType[] = EVENT_NAMES.map<FleetEventType>(
+type FleetV1EventType = `${typeof FLEET_V1_PREFIX}${EventName}`
+export const FLEET_V2_SNAPSHOT = 'pair.fleet.v2.run.snapshot'
+export type FleetEventType = FleetV1EventType | typeof FLEET_V2_SNAPSHOT
+/** The published v1 event catalog. The negotiated v2 snapshot is available separately. */
+export const FLEET_EVENT_TYPES: readonly FleetV1EventType[] = EVENT_NAMES.map<FleetV1EventType>(
   name => `${FLEET_V1_PREFIX}${name}`,
 )
+
+export interface FleetAcknowledgement {
+  readonly ackedSeq: number
+  readonly protocol?: number
+}
 
 export interface FleetEnvelope {
   readonly specversion: '1.0'
@@ -90,6 +98,16 @@ interface RunSnapshot {
     readonly round: number
     readonly max: number
     readonly exhausted?: boolean
+  }[]
+}
+
+interface SnapshotProgress {
+  readonly done: number
+  readonly total: number
+  readonly loops: readonly {
+    readonly step: string
+    readonly round: number
+    readonly max: number
   }[]
 }
 
@@ -222,6 +240,12 @@ type FleetEventByType = {
     readonly type: `${typeof FLEET_V1_PREFIX}${Name}`
     readonly data: EventData[Name]
   } & (Name extends `runner.${string}` ? RunnerScope : { readonly pairrepo: `${string}/${string}` })
+} & {
+  [FLEET_V2_SNAPSHOT]: FleetEnvelope & {
+    readonly type: typeof FLEET_V2_SNAPSHOT
+    readonly pairrepo: `${string}/${string}`
+    readonly data: RunSnapshot & { readonly progress: SnapshotProgress }
+  }
 }
 
 export type FleetEvent<Type extends FleetEventType = FleetEventType> = FleetEventByType[Type]

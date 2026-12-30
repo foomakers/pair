@@ -331,10 +331,10 @@ export function createOutboxSender(open: () => FleetOutbox, post: SendEvents) {
     }
     return hubCursor
   }
-
   return {
     outbox: load,
     flush,
+    hasGap: () => outbox !== undefined && outbox.droppedThrough > hubCursor,
     hasPending: () => outbox !== undefined && outbox.lastPendingSeq > sentThrough,
     async send(events: readonly FleetEvent[]): Promise<number> {
       const queue = load()
