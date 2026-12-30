@@ -530,22 +530,33 @@ ${include}`,
     },
   )
 
-  it('#955 AC-4: accepts an unused alias declared by an include after freezing', () => {
-    const source = {
-      file: 'root.yaml',
-      text: 'version: 1\nname: root\nsteps:\n  call: { uses: child }\n',
-    }
-    const expanded = expand(source, () => ({
-      file: 'child.yaml',
-      text: 'version: 1\nname: child\naliases:\n  judge: {}\nsteps:\n  review: { kind: fix }\n',
-    }))
-    if (expanded.workflow === undefined) throw new Error(JSON.stringify(expanded.errors))
-    const frozen = expandedWorkflowSource(expanded.workflow, source)
-    const { workflow, errors } = parseWorkflow(frozen.text, frozen.file, true)
-    if (workflow === undefined) throw new Error(JSON.stringify(errors))
-    const result = checkAgainstEngines(parsed(), { file: FILE, facts: facts(), workflow })
-    expect(result.errors).toEqual([])
-  })
+  it.each([
+    ['include', '', 'aliases:\n  judge: {}\n', []],
+    [
+      'root',
+      'aliases:\n  include-63-61-6c-6c-2f-6a-75-64-67-65: {}\n',
+      '',
+      ["alias 'judge' is not one the workflow declares"],
+    ],
+  ])(
+    '#955 AC-4 R956-F2: validates an unused alias declared by the %s after freezing',
+    (_origin, rootAliases, childAliases, expected) => {
+      const source = {
+        file: 'root.yaml',
+        text: `version: 1\nname: root\n${rootAliases}steps:\n  call: { uses: child }\n`,
+      }
+      const expanded = expand(source, () => ({
+        file: 'child.yaml',
+        text: `version: 1\nname: child\n${childAliases}steps:\n  review: { kind: fix }\n`,
+      }))
+      if (expanded.workflow === undefined) throw new Error(JSON.stringify(expanded.errors))
+      const frozen = expandedWorkflowSource(expanded.workflow, source)
+      const { workflow, errors } = parseWorkflow(frozen.text, frozen.file, true)
+      if (workflow === undefined) throw new Error(JSON.stringify(errors))
+      const result = checkAgainstEngines(parsed(), { file: FILE, facts: facts(), workflow })
+      expect(result.errors.map(error => error.problem)).toEqual(expected)
+    },
+  )
 
   it('an engine used but not installed refuses; an unknown step id and an unsupported effort warn', () => {
     const steps = [{ id: 'implement' }]
