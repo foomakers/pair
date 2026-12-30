@@ -322,6 +322,21 @@ describe('retries', () => {
       expect(test.sent.map(one => one.attempt)).toEqual([1, 2])
     })
 
+    it('AC5 918-R5-1: a reserved retry survives an interrupted wait at the return limit', async () => {
+      const steps = `  review: { kind: generic, skill: work }
+  align:
+    kind: generic
+    skill: work
+    retries: 1
+    return: { step: review, max: 2, on-max: fail }`
+      const test = startTest(steps, [ok, malformed, ok])
+      fakeClock(test, true)
+      await expect(test.run()).rejects.toThrow('interrupted')
+      fakeClock(test)
+      expect((await test.run()).run).toBe('done')
+      expect(test.sent.map(one => one.attempt)).toEqual([1, 1, 2])
+    })
+
     it('AC4/AC5 918-R1-1: a host without backoff drops the wait when the attempt starts', async () => {
       const test = startTest(work(', retries: 1'), [malformed, ok])
       fakeClock(test, true)
