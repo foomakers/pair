@@ -3,6 +3,7 @@ import { factoryLineKey } from '@pair/workflows'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runCli } from '../../cli'
 import * as hostProcess from '../run/host-process'
+import * as checkout from '../run/main-checkout'
 
 const project = '/tmp/factory-project'
 const workflow = `version: 1
@@ -98,6 +99,7 @@ describe('factory tick skips an unreadable canonical line record (#928 AC6)', ()
     async ({ platform }) => {
       const fs = factoryFiles(valid + '    cron: "* * * * *"\n', platform)
       const directory = platform === 'darwin' ? `/private${project}` : project
+      vi.spyOn(checkout, 'mainCheckoutOrCwd').mockReturnValue(directory)
       const file = `${directory}/nested/demo.yaml`
       const key = factoryLineKey({ file, line: 'shipping' })
       const record = `${directory}/scratch/automation/factory/${key}.json`

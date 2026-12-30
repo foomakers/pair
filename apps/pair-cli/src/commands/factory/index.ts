@@ -14,6 +14,7 @@ import {
 import { loadConfigWithOverrides } from '#config'
 import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
 import { tickFactory } from './tick'
+import { mainCheckoutOrCwd } from '../run/main-checkout'
 import { projectWorkingArea } from '../run/run-context'
 import { handleRunCommand } from '../run/handler'
 import { parseRunCommand } from '../run/parser'
@@ -518,7 +519,12 @@ export async function handleFactoryCommand(
     const { checked, configurationParallelism } = readDefinition(context, file)
     if (checked.factory === undefined) return 1
     if (config.action === 'tick')
-      return tickFactory(fs, file, checked.lines, projectWorkingArea(fs, cwd, main, project))
+      return tickFactory(
+        fs,
+        file,
+        checked.lines,
+        projectWorkingArea(fs, main, mainCheckoutOrCwd(main), project),
+      )
     if (config.action === 'validate')
       return printDefinition(file, checked.factory, checked.lines, config.json)
     return await handleFactoryLine(context, config, {
