@@ -70,7 +70,7 @@ export function initialState(
   options: StartOptions,
   telemetryRoot?: string,
 ): RunStateFile {
-  const { configuration } = options
+  const { configuration, gateTimeoutFallback } = options
   const { telemetryDirectory } = workflow
   return {
     schemaVersion: STATE_SCHEMA_VERSION,
@@ -80,6 +80,7 @@ export function initialState(
     ...(telemetryDirectory !== undefined && { telemetryDirectory }),
     ...(options.cardLabels !== undefined && { cardLabels: options.cardLabels }),
     ...(configuration !== undefined && { configuration: configurationRecord(configuration) }),
+    ...(gateTimeoutFallback !== undefined && { gateTimeoutFallback }),
     steps: Object.fromEntries(
       workflow.steps.flatMap(step => [
         [step.id, { state: 'pending' as const }],

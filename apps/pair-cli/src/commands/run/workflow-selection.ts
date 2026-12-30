@@ -1,6 +1,7 @@
 import {
   pendingBoardStatus,
   type CardFacts,
+  type Configuration,
   type FactoryCard,
   type effectiveSelection,
   type factorySelectionFacts,
@@ -15,7 +16,15 @@ import {
   resolveMacrostate,
 } from './card-readiness'
 
-type Platform = { fs: FileSystemService; project: Config; cwd: string; main: string }
+type Platform = {
+  fs: FileSystemService
+  project: Config
+  cwd: string
+  main: string
+  effective?: Configuration | undefined
+  /** A batch's configuration of one card. */
+  effectiveOf?: (card: string) => Configuration | undefined
+}
 
 export interface WorkflowCard
   extends CardFacts,
@@ -111,7 +120,7 @@ async function readPlatform<T>(
   data?: unknown,
 ): Promise<T> {
   const locate = () => workflowScripts(at.fs, at.project, at.main)
-  const result = await workflowOperation(locate, at.cwd, { action, card, data })
+  const result = await workflowOperation(locate, at.cwd, { action, card, data }, at.effective)
   const error = (result as { error?: string }).error
   if (error !== undefined) throw new Error(error)
   return result as T
@@ -132,10 +141,19 @@ async function readMergedCards(at: Platform, ids: readonly string[]): Promise<st
   const merged: string[] = []
   for (const card of ids) {
     try {
-      if ((await workflowOperation(locate, at.cwd, { action: 'linked-pr-merged', card })) === true)
+      if (
+        (await workflowOperation(
+          locate,
+          at.cwd,
+          { action: 'linked-pr-merged', card },
+          at.effectiveOf?.(card) ?? at.effective,
+        )) === true
+      )
         merged.push(card)
-    } catch {
-      continue
+    } catch (error) {
+      console.log(
+        `  Warning: could not confirm the merge of card #${card}: ${(error as Error).message}`,
+      )
     }
   }
   return merged

@@ -2,9 +2,9 @@ import { join } from 'node:path'
 import type { FileSystemService } from '@pair/content-ops'
 import type { Config } from '#registry'
 import { canCommentOnCard } from '@pair/workflows/cli'
-import type { Assignment, StepLaunch } from '@pair/workflows'
+import type { Configuration, StepLaunch } from '@pair/workflows'
 import {
-  assignCard,
+  configuredHostTimeout,
   defaultSkillPaths,
   skillsLayout,
   runWorkflowOperation,
@@ -19,14 +19,12 @@ export const workflowOperation = (
   scriptDir: () => string,
   cwd: string,
   request: Parameters<HostOperation>[0],
-) => runWorkflowOperation(runHostProcess, scriptDir, cwd, request)
-
-export const assignWorkflowCard = (
-  scriptDir: () => string,
-  cwd: string,
-  card: string,
-  assign: Assignment,
-) => assignCard(request => workflowOperation(scriptDir, cwd, request), card, assign, console.log)
+  configuration?: Configuration,
+) =>
+  runWorkflowOperation(runHostProcess, scriptDir, cwd, {
+    hostCommandTimeoutMs: configuredHostTimeout(configuration),
+    ...request,
+  })
 
 export const workflowFacts = (scriptDir: () => string, cwd: string, step: StepLaunch) =>
   stepFacts(request => workflowOperation(scriptDir, cwd, request), step)
