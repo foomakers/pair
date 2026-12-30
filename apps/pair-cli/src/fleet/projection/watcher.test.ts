@@ -1,0 +1,59 @@
+import { InMemoryFileSystemService } from '@pair/content-ops'
+import { next, start } from '@pair/workflows'
+import { expect, it, vi } from 'vitest'
+import { FLEET_EXAMPLES } from '../protocol'
+import { openOutbox } from './outbox'
+import { watchProjection } from './watcher'
+
+// #885 T-3: fallback scans project state without a ledger and keep the last state after deletion.
+it('discovers a run by polling and leaves its last state when the directory disappears', async () => {
+  const example = FLEET_EXAMPLES['pair.fleet.v1.run.started']
+  const fs = new InMemoryFileSystemService(
+    { '/repo/.pair/fleet/redaction.json': '{"patterns":[]}' },
+    '/repo',
+    '/repo',
+  )
+  const identity = { runnerId: example.pairrunner, bootId: example.pairboot }
+  const outbox = openOutbox(fs, { hub: 'https://fleet.example', runnerId: identity.runnerId })
+  const run = { dir: `/repo/.pair/working/runs/${example.pairrun}`, files: fs }
+  const reports: (string | undefined)[] = []
+  vi.useFakeTimers({ now: Date.parse(example.time) })
+  const stop = watchProjection(fs, {
+    repos: [{ repo: example.pairrepo, path: '/repo', telemetry: '/repo/.pair/working/telemetry' }],
+    identity,
+    outbox: () => outbox,
+    after: 0,
+    report: async detail => void reports.push(detail),
+  })
+
+  try {
+    await vi.advanceTimersToNextTimerAsync()
+    await start(
+      run,
+      {
+        file: 'quick.yaml',
+        text: 'version: 1\nname: quick\nsteps:\n  inspect: { kind: generic, skill: inspect }\n',
+      },
+      { card: '885' },
+    )
+    await next(run)
+    expect(outbox.batch(0)).toEqual([])
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    const projected = outbox.batch(0)
+    expect(projected).toMatchObject([
+      { type: 'pair.fleet.v1.run.started', pairrun: example.pairrun },
+      { type: 'pair.fleet.v1.step.started', data: { step: 'inspect' } },
+    ])
+
+    await fs.rm(run.dir, { recursive: true })
+    const reported = reports.length
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(reports.length).toBeGreaterThan(reported)
+    expect(reports.at(-1)).toBeUndefined()
+    expect(outbox.batch(0)).toEqual(projected)
+  } finally {
+    await stop()
+    vi.useRealTimers()
+  }
+})

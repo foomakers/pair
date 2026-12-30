@@ -1,9 +1,18 @@
 import { randomUUID } from 'crypto'
+import { resolve } from 'node:path'
 import type { FileSystemService } from '@pair/content-ops'
+import { resolveWorkingPathOverride } from '@pair/workflows/cli'
+import { loadConfigWithOverrides } from '#config'
 import { connectionFile, readConnection, sendEvents, type Connection } from '../../fleet/connection'
 import { createOutboxSender, openOutbox } from '../../fleet/projection/outbox'
+import { watchProjection } from '../../fleet/projection/watcher'
 import { lockMachine, savedState, writeState } from '../../fleet/runner/local'
-import { PROTOCOLS, runRunner, type RunnerUpdate } from '../../fleet/runner/loop'
+import {
+  PROTOCOLS,
+  runRunner,
+  type RunnerOptions,
+  type RunnerUpdate,
+} from '../../fleet/runner/loop'
 import { trackRepo } from '../../fleet/runner/repos'
 import { loadProjectPatterns } from '../../fleet/redaction/project-patterns'
 import { ENGINES } from '../run/engines'
@@ -13,13 +22,19 @@ import { ignoreFleetSettings } from './enrollment'
 const describeUpdate = ({ status, detail }: RunnerUpdate): string =>
   `Fleet ${status}${detail === undefined ? '' : `: ${detail}`}`
 
-/** Follows `path` too and returns the names of every followed repository. */
-async function followRepo(fs: FileSystemService, path: string): Promise<string[]> {
+/** Follows `path` too and resolves every repo's local projection sources. */
+async function followRepo(fs: FileSystemService, path: string) {
   const repos = await trackRepo(fs, path)
   // Fails closed: no event leaves a machine whose redaction patterns are invalid.
   for (const tracked of repos) loadProjectPatterns(tracked.path, fs)
   await ignoreFleetSettings(fs, repos.at(-1)!.path)
-  return [...new Set(repos.map(tracked => tracked.repo))]
+  return repos.map(tracked => {
+    const { config } = loadConfigWithOverrides(fs, { projectRoot: tracked.path })
+    return {
+      ...tracked,
+      telemetry: resolve(tracked.path, resolveWorkingPathOverride(config), 'telemetry'),
+    }
+  })
 }
 
 export async function requireConnection(fs: FileSystemService): Promise<Connection> {
@@ -36,10 +51,48 @@ function reportRunner(
   identity: { hub: string; runnerId: string; bootId: string },
 ) {
   let shown = ''
-  return async (update: RunnerUpdate) => {
-    await writeState(fs, { ...identity, ...update })
-    const line = describeUpdate(update)
-    if (line !== shown) console.log((shown = line))
+  let current: RunnerUpdate = { status: 'starting' }
+  let projectionError: string | undefined
+  let writes = Promise.resolve()
+  function publish() {
+    const detail = [current.detail, projectionError].filter(Boolean).join(' | ')
+    const update = { ...current, ...(detail && { detail }) }
+    const write = writes.then(async () => {
+      await writeState(fs, { ...identity, ...update })
+      const line = describeUpdate(update)
+      if (line !== shown) console.log((shown = line))
+    })
+    writes = write.catch(() => undefined)
+    return write
+  }
+  return {
+    report(update: RunnerUpdate) {
+      current = update
+      return publish()
+    },
+    async reportProjection(detail?: string) {
+      if (projectionError === detail) return
+      projectionError = detail
+      await publish()
+    },
+  }
+}
+
+function helloFor(
+  fs: FileSystemService,
+  cliVersion: string,
+  repos: Awaited<ReturnType<typeof followRepo>>,
+): RunnerOptions['hello'] {
+  const probe = createExecutableProbe(fs)
+  return {
+    protocol: PROTOCOLS,
+    cliVersion,
+    engines: Object.values(ENGINES)
+      .filter(({ command }) => probe(command))
+      .map(({ id }) => id),
+    repos: [...new Set(repos.map(tracked => tracked.repo))],
+    // The hub cannot launch runs on this machine.
+    slots: 0,
   }
 }
 
@@ -56,34 +109,32 @@ export async function startRunner(
     const bootId = randomUUID()
     const lastAck = savedState(fs, hub, runnerId)?.lastAck
     const resumed = lastAck ? { lastAck } : {}
-    const report = reportRunner(fs, { hub, runnerId, bootId })
+    const { report, reportProjection } = reportRunner(fs, { hub, runnerId, bootId })
     console.log(`Connecting to ${hub} as ${runnerId}`)
     await report({ status: 'starting', ...resumed })
-    const probe = createExecutableProbe(fs)
     const sender = createOutboxSender(
       () => openOutbox(fs, { hub, runnerId }),
       events => sendEvents(connection, events),
     )
+    const hello = helloFor(fs, version, repos)
+    const close = watchProjection(fs, {
+      repos,
+      identity: { runnerId, bootId },
+      outbox: sender.outbox,
+      after: lastAck?.seq ?? 0,
+      report: reportProjection,
+    })
     const end = await runRunner({
       runnerId,
       bootId,
-      hello: {
-        protocol: PROTOCOLS,
-        cliVersion: version,
-        engines: Object.values(ENGINES)
-          .filter(({ command }) => probe(command))
-          .map(({ id }) => id),
-        repos,
-        // The hub cannot launch runs on this machine.
-        slots: 0,
-      },
+      hello,
       ...resumed,
       activeRuns: () => 0,
       send: sender.send,
       projection: sender,
       report,
       stop,
-    })
+    }).finally(close)
     await report(end)
     return end.status === 'stopped' ? 0 : 1
   } finally {

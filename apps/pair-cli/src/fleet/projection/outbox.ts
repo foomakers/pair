@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto'
 import type { FileSystemService } from '@pair/content-ops'
 import { MAX_BATCH_BYTES, MAX_BATCH_EVENTS, type FleetEvent } from '../protocol'
 import type { ProjectPattern } from '../redaction/project-patterns'
-import { sanitize, type SanitizedFleetEvent } from '../redaction/sanitize'
+import { sanitize } from '../redaction/sanitize'
 import { fleetFile } from '../runner/local'
 
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
@@ -19,6 +19,7 @@ interface Cursor extends Context {
   readonly ackedSeq: number
   readonly lastSeq: number
   readonly droppedThrough: number
+  readonly ledgerOffsets?: Readonly<Record<string, number>>
 }
 
 interface Row {
@@ -31,6 +32,16 @@ type StoredRow = Omit<FleetEvent, 'specversion' | 'source' | 'pairrunner'> & { a
 const lineOf = (value: unknown) => `${JSON.stringify(value)}\n`
 const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
 const isSeq = (value: number) => Number.isSafeInteger(value) && value >= 0
+
+function validLedgerOffsets(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (value !== null &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      Object.values(value).every(isSeq))
+  )
+}
 
 function rowLine({ at, event }: Row): string {
   const doc: Partial<Record<keyof FleetEvent, unknown>> = { ...event }
@@ -80,6 +91,7 @@ function readOutbox(fs: FileSystemService, file: string, { hub, runnerId }: Cont
     }
     if (
       ![cursor.ackedSeq, cursor.lastSeq, cursor.droppedThrough].every(isSeq) ||
+      !validLedgerOffsets(cursor.ledgerOffsets) ||
       Math.max(cursor.ackedSeq, cursor.droppedThrough) > cursor.lastSeq
     ) {
       throw new Error(OUTBOX_ERROR)
@@ -113,6 +125,41 @@ function trim(rows: readonly Row[], now: number, maxAgeMs: number, maxBytes: num
     }
   }
   return { kept, droppedThrough }
+}
+
+function prepareRows(
+  events: readonly unknown[],
+  {
+    now,
+    lastSeq,
+    runnerId,
+    patterns,
+    allowDiscard,
+  }: {
+    now: number
+    lastSeq: number
+    runnerId: string
+    patterns: readonly ProjectPattern[]
+    allowDiscard: boolean
+  },
+) {
+  const rows: Row[] = []
+  for (const event of events) {
+    const sanitized = sanitize(event, patterns)
+    if (sanitized.status !== 'accepted' || sanitized.event.pairrunner !== runnerId) {
+      // A legacy row or failed redaction must not hold later rows behind it.
+      if (allowDiscard) continue
+      throw new Error('Invalid Fleet outbox event')
+    }
+    const next = { ...sanitized.event, id: randomUUID(), pairseq: lastSeq + rows.length + 1 }
+    if (bytesOf(next) + 2 > MAX_BATCH_BYTES) {
+      if (allowDiscard) continue
+      throw new Error('Fleet event exceeds a protocol limit')
+    }
+    if (!isSeq(next.pairseq)) throw new Error('Fleet event exceeds a protocol limit')
+    rows.push({ at: now, event: next })
+  }
+  return rows
 }
 
 /** Open under the machine lock. An atomic replacement commits the cursor and events together. */
@@ -174,28 +221,43 @@ export class FleetOutbox {
     return this.rows.at(-1)?.event.pairseq ?? 0
   }
 
+  ledgerOffset(file: string): number {
+    const offsets = this.cursor.ledgerOffsets
+    return offsets && Object.hasOwn(offsets, file) ? offsets[file]! : 0
+  }
+
   append(
-    events: readonly SanitizedFleetEvent[],
+    events: readonly unknown[],
     now: number,
-    { patterns = [], after = 0 }: { patterns?: readonly ProjectPattern[]; after?: number } = {},
+    {
+      patterns = [],
+      after = 0,
+      ledger,
+    }: {
+      patterns?: readonly ProjectPattern[]
+      after?: number
+      ledger?: { file: string; offset: number }
+    } = {},
   ) {
     return this.serial(async () => {
       const { cursor, rows, maxAgeMs, maxBytes, context } = this
-      let lastSeq = Math.max(cursor.lastSeq, after)
-      const added: Row[] = []
-      for (const event of events) {
-        const sanitized = sanitize(event, patterns)
-        if (sanitized.status !== 'accepted' || sanitized.event.pairrunner !== context.runnerId) {
-          throw new Error('Invalid Fleet outbox event')
-        }
-        const next = { ...sanitized.event, id: randomUUID(), pairseq: ++lastSeq }
-        if (!isSeq(lastSeq) || bytesOf(next) + 2 > MAX_BATCH_BYTES) {
-          throw new Error('Fleet event exceeds a protocol limit')
-        }
-        added.push({ at: now, event: next })
+      if (ledger && ledger.offset <= this.ledgerOffset(ledger.file)) return []
+      const base = Math.max(cursor.lastSeq, after)
+      const added = prepareRows(events, {
+        now,
+        lastSeq: base,
+        runnerId: context.runnerId,
+        patterns,
+        allowDiscard: !!ledger,
+      })
+      if (!added.length && !ledger) return []
+      const lastSeq = base + added.length
+      const next = {
+        ...cursor,
+        lastSeq,
+        ...(ledger && { ledgerOffsets: { ...cursor.ledgerOffsets, [ledger.file]: ledger.offset } }),
       }
-      if (!added.length) return []
-      const headerBytes = Buffer.byteLength(lineOf({ ...cursor, lastSeq, droppedThrough: lastSeq }))
+      const headerBytes = Buffer.byteLength(lineOf({ ...next, droppedThrough: lastSeq }))
       const { kept, droppedThrough } = trim(
         [...rows, ...added],
         now,
@@ -203,7 +265,7 @@ export class FleetOutbox {
         maxBytes - headerBytes,
       )
       await this.persist(
-        { ...cursor, lastSeq, droppedThrough: Math.max(cursor.droppedThrough, droppedThrough) },
+        { ...next, droppedThrough: Math.max(cursor.droppedThrough, droppedThrough) },
         kept,
       )
       return added.map(({ event }) => event)
@@ -271,6 +333,7 @@ export function createOutboxSender(open: () => FleetOutbox, post: SendEvents) {
   }
 
   return {
+    outbox: load,
     flush,
     hasPending: () => outbox !== undefined && outbox.lastPendingSeq > sentThrough,
     async send(events: readonly FleetEvent[]): Promise<number> {

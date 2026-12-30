@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Pool } from 'pg'
 import { fileSystemService } from '@pair/content-ops'
+import { next, record, recordStep, requireState, start, UNKNOWN_TOKENS } from '@pair/workflows'
+import type { FleetEvent, FleetEventType } from '../../fleet/protocol'
 import { createFleetServer, migrate, openDatabase } from '../../fleet/server'
 import { CLI_ENTRY } from '../../test-utils/cli-entry'
 import { createTestDatabase, FLEET_TEST_DB } from '../../test-utils/fleet-db'
@@ -14,6 +16,15 @@ import { handleFleetCommand, parseFleetCommand } from './index'
 const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } =
   fileSystemService
 const packageRoot = join(__dirname, '../../..')
+const runId = 'quick-885'
+const workflow = `version: 1
+name: quick
+steps:
+  inspect:
+    kind: generic
+    skill: inspect
+    escalate: { needs-decision: stop }
+`
 
 interface Cli {
   readonly child: ChildProcess
@@ -79,6 +90,29 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
   }
   const pidFile = (at = home) => join(at, '.pair/fleet/fleet.pid')
   const connectionFile = (at = home) => join(at, '.pair/fleet/connection.json')
+  const openRun = async (root: string) => {
+    const run = {
+      files: fileSystemService,
+      dir: join(root, '.pair/working/runs', runId),
+      telemetryRoot: join(root, '.pair/working/telemetry'),
+    }
+    await start(run, { text: workflow, file: 'quick.yaml' }, { card: '885' })
+    await next(run)
+    return run
+  }
+  // The hub stores raw events but does not expose them through its read API.
+  const events = async <Type extends FleetEventType>(type: Type) => {
+    const { rows } = await db.query<{ doc: FleetEvent<Type> }>(
+      "SELECT doc FROM events WHERE doc->>'type' = $1 ORDER BY seq",
+      [type],
+    )
+    return rows.map(({ doc }) => doc)
+  }
+  const hubRuns = async (name: string) => {
+    const response = await fetch(`${hub}/v1/repos/${encodeURIComponent(name)}/runs`)
+    expect(response.status).toBe(200)
+    return ((await response.json()) as { runs: unknown[] }).runs
+  }
 
   beforeAll(async () => {
     const created = await createTestDatabase()
@@ -253,5 +287,153 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     expect(await started.exit).toBe(1)
     expect(started.output()).toMatch(/redaction\.json: invalid JSON/)
     expect(await runner()).toMatchObject({ state: 'offline', lastContact: null })
+  }, 60_000)
+
+  // #885 T-3 AC2 and read-only migration, with no telemetry ledger.
+  it('delivers a redacted step.parked within five seconds without rewriting legacy state', async () => {
+    await online(cli(['start', '--repo', repo]))
+    const run = await openRun(repo)
+    const state = requireState(run)
+    await vi.waitFor(
+      async () =>
+        expect(await events('pair.fleet.v1.step.started')).toMatchObject([
+          { pairrun: runId, data: { step: 'inspect' } },
+        ]),
+      { timeout: 7_000 },
+    )
+
+    const parked = JSON.stringify({
+      ...state,
+      steps: {
+        inspect: { state: 'needs-human', executions: 1, reason: 'Rejected ghp_FleetTestExample' },
+      },
+    })
+    const stateFile = join(run.dir, 'state.json')
+    writeFileSync(stateFile, parked)
+    await vi.waitFor(
+      async () =>
+        expect(await events('pair.fleet.v1.step.parked')).toMatchObject([
+          {
+            pairrepo: 'foomakers/pair',
+            pairrun: runId,
+            pairinstance: state.instanceId,
+            data: {
+              step: 'inspect',
+              state: 'needs-decision',
+              reason: 'Rejected [REDACTED:github-token]',
+            },
+          },
+        ]),
+      { timeout: 5_000 },
+    )
+    expect(readFileSync(stateFile)).toBe(parked)
+  }, 60_000)
+
+  // #885 T-3 AC3: retained ledger offsets survive a Fleet process restart.
+  it('delivers each telemetry row once across a runner restart', async () => {
+    const first = cli(['start', '--repo', repo])
+    await online(first)
+    const run = await openRun(repo)
+    const append = (durationMs: number) =>
+      recordStep(run, {
+        step: { id: 'inspect', kind: 'generic', uses: 'inspect', attempt: 1 },
+        host: 'pair-run',
+        settings: { engine: 'claude' },
+        startedAt: new Date('2026-01-01T00:00:00Z'),
+        durationMs,
+        tokens: UNKNOWN_TOKENS,
+        status: 'ok',
+      })
+    const row = (durationMs: number) => ({
+      pairrepo: 'foomakers/pair',
+      pairrun: runId,
+      pairinstance: requireState(run).instanceId,
+      data: { type: 'step', step: 'inspect', durationMs },
+    })
+    await append(100)
+    await vi.waitFor(
+      async () => expect(await events('pair.fleet.v1.telemetry.row')).toMatchObject([row(100)]),
+      { timeout: 7_000 },
+    )
+    expect(await cli(['stop']).exit).toBe(0)
+    expect(await first.exit).toBe(0)
+
+    const second = cli(['start', '--repo', repo])
+    await online(second)
+    await append(200)
+    await vi.waitFor(
+      async () =>
+        expect(await events('pair.fleet.v1.telemetry.row')).toMatchObject([row(100), row(200)]),
+      { timeout: 7_000 },
+    )
+    expect(await cli(['stop']).exit).toBe(0)
+    expect(await second.exit).toBe(0)
+    expect(await events('pair.fleet.v1.telemetry.row')).toMatchObject([row(100), row(200)])
+  }, 60_000)
+
+  // #885 T-3 AC6/AC7: CLI and session state share the format, with repo-scoped identities.
+  it('keeps CLI and session runs with the same ID separate when one state file is partial', async () => {
+    const first = cli(['start', '--repo', repo])
+    await online(first)
+    expect(await cli(['stop']).exit).toBe(0)
+    expect(await first.exit).toBe(0)
+
+    const other = newRepo('git@github.com:foomakers/kb.git')
+    await online(cli(['start', '--repo', other]))
+    const cliRun = await openRun(repo)
+    const sessionRun = await openRun(other)
+    const runnerId = (await runner())!['runnerId']
+    const cliView = {
+      runnerId,
+      repo: 'foomakers/pair',
+      runId,
+      instanceId: requireState(cliRun).instanceId,
+    }
+    const sessionView = {
+      runnerId,
+      repo: 'foomakers/kb',
+      runId,
+      instanceId: requireState(sessionRun).instanceId,
+    }
+    const runningStep = { steps: [{ step: 'inspect', state: 'running' }] }
+    await vi.waitFor(
+      async () => {
+        expect(await hubRuns('foomakers/pair')).toMatchObject([{ ...cliView, ...runningStep }])
+        expect(await hubRuns('foomakers/kb')).toMatchObject([{ ...sessionView, ...runningStep }])
+      },
+      { timeout: 7_000 },
+    )
+
+    const stateFile = join(cliRun.dir, 'state.json')
+    const original = readFileSync(stateFile)
+    const partial = '{"schemaVersion":1,"steps":'
+    writeFileSync(stateFile, partial)
+    await record(
+      sessionRun,
+      'inspect',
+      { status: 'ok', summary: 'Session ran' },
+      { host: 'session' },
+    )
+    await vi.waitFor(
+      async () => {
+        expect(await hubRuns('foomakers/kb')).toMatchObject([
+          { ...sessionView, steps: [{ step: 'inspect', state: 'ok', summary: 'Session ran' }] },
+        ])
+      },
+      { timeout: 7_000 },
+    )
+    expect(await hubRuns('foomakers/pair')).toMatchObject([{ ...cliView, ...runningStep }])
+    expect(readFileSync(stateFile)).toBe(partial)
+
+    writeFileSync(stateFile, original)
+    await record(cliRun, 'inspect', { status: 'ok', summary: 'CLI ran' }, { host: 'pair-run' })
+    await vi.waitFor(
+      async () => {
+        expect(await hubRuns('foomakers/pair')).toMatchObject([
+          { ...cliView, steps: [{ step: 'inspect', state: 'ok', summary: 'CLI ran' }] },
+        ])
+      },
+      { timeout: 7_000 },
+    )
   }, 60_000)
 })
