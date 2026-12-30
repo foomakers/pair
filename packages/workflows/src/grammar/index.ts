@@ -651,6 +651,7 @@ export const untilOnMax = (step: Step) =>
   typeof step.until === 'object' ? step.until['on-max'] : step['on-max']
 
 export const includedAliasKeys = Symbol('includedAliasKeys')
+export const FROZEN_INCLUDED_ALIASES = '# pair:included-aliases '
 
 export interface Workflow {
   readonly version: 1
@@ -661,7 +662,7 @@ export interface Workflow {
   readonly outputs?: { readonly from: string }
   /** The declared aliases, each with its defaults. */
   readonly aliases?: Readonly<Record<string, Entry>>
-  /** Scoped alias keys added by expansion. A frozen workflow infers these from its steps. */
+  /** Scoped alias keys added by expansion. Older frozen workflows omit this provenance. */
   readonly [includedAliasKeys]?: readonly string[]
   readonly assign?: Assignment
   /** The declared params; their markers are already substituted. */

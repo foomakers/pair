@@ -155,24 +155,16 @@ function checkEntry(path: Path, entry: Entry, engine: string, { facts, at }: Ctx
 
 function includedAliasesOf({ aliases, steps, workflow }: CheckContext) {
   const keys = workflow?.[includedAliasKeys]
-  // Frozen workflows have paths, but no declaration provenance. A loop's ordinary child
-  // gains a slash only when addressed, so use the original ids to identify real includes.
-  const ids =
-    workflow?.steps.flatMap(step => [
-      step.id,
-      ...(step.steps ?? [])
-        .filter(child => child.id.includes('/'))
-        .map(child => `${step.id}/${child.id}`),
-    ]) ?? steps?.map(step => step.id)
   return (keys ?? Object.keys(aliases ?? {})).flatMap(alias => {
     const included = decodeIncludedAlias(alias)
     if (included === undefined) return []
     const { prefix } = included
     if (keys === undefined) {
-      const hasInclude = ids?.some(id => id.startsWith(prefix))
-      const isLoop = workflow?.steps.some(step => step.kind === 'loop' && `${step.id}/` === prefix)
+      // Older frozen plans prove an included declaration through a step that uses the alias.
+      const hasUse = steps?.some(step => step.alias === alias && step.id.startsWith(prefix))
+      const isLoop = steps?.some(step => step.kind === 'loop' && `${step.id}/` === prefix)
       const hasRootUse = steps?.some(step => step.alias === alias && !step.id.startsWith(prefix))
-      if (!hasInclude || isLoop || hasRootUse) return []
+      if (!hasUse || isLoop || hasRootUse) return []
     }
     return [{ alias, ...included }]
   })

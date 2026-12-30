@@ -14,6 +14,8 @@ import {
   expandedStepSchema,
   expandedWorkflowSchema,
   firstWordBeyond,
+  FROZEN_INCLUDED_ALIASES,
+  includedAliasKeys,
   MAX_PROMPT_WORDS,
   nameError,
   scriptSchema,
@@ -418,6 +420,18 @@ function bindParams(
   return substituteParams(raw, resolved.values, source)
 }
 
+function frozenAliasProvenance(text: string, aliases: Workflow['aliases']) {
+  const [header = ''] = text.split('\n', 1)
+  if (!header.startsWith(FROZEN_INCLUDED_ALIASES)) return {}
+  return {
+    [includedAliasKeys]: header
+      .slice(FROZEN_INCLUDED_ALIASES.length)
+      .trim()
+      .split(' ')
+      .filter(key => Object.hasOwn(aliases ?? {}, key)),
+  }
+}
+
 /** Parses one workflow file: a typed `Workflow`, or every error found, each with file, line, key and fix. */
 export function parseWorkflow(
   text: string,
@@ -464,5 +478,6 @@ export function parseWorkflow(
   ]
   if (late.length > 0) return { errors: late }
 
-  return { workflow: { ...value, steps, file, lines }, errors: [] }
+  const provenance = expanded ? frozenAliasProvenance(text, value.aliases) : {}
+  return { workflow: { ...value, ...provenance, steps, file, lines }, errors: [] }
 }

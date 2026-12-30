@@ -1,5 +1,6 @@
 import {
   errorAt,
+  FROZEN_INCLUDED_ALIASES,
   includedAliasKeys,
   untilStep,
   type Step,
@@ -50,7 +51,9 @@ export function expandedWorkflowSource(workflow: Workflow, source: WorkflowSourc
     null,
     2,
   )
-  return { ...source, text: `${text}\n` }
+  const keys = workflow[includedAliasKeys]
+  const provenance = keys?.length ? `${FROZEN_INCLUDED_ALIASES}${keys.join(' ')}\n` : ''
+  return { ...source, text: `${provenance}${text}\n` }
 }
 export interface Expansion {
   readonly workflow?: Workflow
