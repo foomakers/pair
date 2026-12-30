@@ -265,6 +265,21 @@ describe('#921 run limits', () => {
     for (const id of ids) expect(saved(id).autoResumes).toEqual({ implement: 1 })
   })
 
+  it('#918/#921 AC6 does not charge a retry when the run lock is held', async () => {
+    const failed = () => fenced({ status: 'failed', reason: 'no-result', summary: 'no result' })
+    await run(['quick'], { ...OK, 'pair-process-implement': failed }, { card: '627' })
+    vi.mocked(acquireRunLock).mockReturnValue({ kind: 'run-locked', pid: 42, host: 'worker' })
+    await run(
+      ['quick'],
+      OK,
+      { card: '627,628', parallel: '1' },
+      {
+        readSelection: async () => selection(['627', '628']),
+      },
+    )
+    expect(saved().autoResumes ?? {}).toEqual({})
+  })
+
   it('AC6 AC9 resumes the interrupted agent with its full process retry allowance', async () => {
     write(
       '.pair/adoption/tech/workflows/quick.yaml',
