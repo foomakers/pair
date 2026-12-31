@@ -831,10 +831,10 @@ Diagnostics name the file, line and fix. Grammar and coherence errors exit `1`. 
 
 **Via:** CLI only.
 
-Validate a factory by adopted name or YAML file. The output lists each line's workflow, start rule, selection, limits and fleet. Invalid definitions exit `1` with the file and line of the error.
+Validate a factory by adopted name or YAML file. The output lists each line's source (`project` or `shipped`), workflow, start rule, selection, limits and fleet. Invalid definitions exit `1` with the file and line of the error.
 
 ```bash
-pair-cli factory validate starter
+pair-cli factory validate default
 pair-cli factory validate starter --json
 pair-cli factory preview starter delivery
 ```
@@ -845,16 +845,16 @@ Preview shows the effective card selection and the reason for each result. See [
 
 `pair-cli factory run <line>` shows the workflow, cards, parallelism, and limits before starting. A named line runs without a selection prompt. Unfinished runs resume first and count toward the line's maximum. If there are no cards to run, the command prints `none selected` and exits successfully.
 
-The command uses the sole adopted factory by default and falls back to the shipped `starter` when available. If several factories are adopted, choose one by name or by file.
+The command uses the sole adopted factory by default and falls back to the shipped `default` factory, with the [`pr` and `batch` lines](/docs/reference/factory-yaml#shipped-presets). If several factories are adopted, choose one by name or by file.
 
 ```bash
-pair-cli factory run delivery --dry-run
+pair-cli factory run pr --dry-run
 pair-cli factory run nightly --factory starter --parallel 2 --max-duration 20m
 ```
 
 | Flag | Effect |
 | --- | --- |
-| `--factory <name-or-file>` | Select an adopted factory, a shipped example, or a YAML file relative to the working directory. |
+| `--factory <name-or-file>` | Select an adopted factory, a shipped factory or example, or a YAML file relative to the working directory. |
 | `--dry-run` | Show the resolved line and preview the card selection. Creates no run, lock, or start record. |
 | `--parallel <n>` | Override the line's parallelism. |
 | `--max-duration <duration>` | Override the line's duration limit, for example `20m`. |

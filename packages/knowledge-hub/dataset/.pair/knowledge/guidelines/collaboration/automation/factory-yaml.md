@@ -10,6 +10,18 @@ pair-cli factory validate starter --json
 pair-cli factory preview starter delivery
 ```
 
+Pair ships a `default` factory with two lines. `pr` runs `delivery` on Ready
+cards and parks each one for approval before the merge. `batch` runs
+`delivery-auto` on Ready cards labelled `batch`, three at a time, and merges
+without approval. A project file `.pair/adoption/tech/factories/default.yaml`
+replaces the whole shipped file. Validation prints the source of each line,
+`project` or `shipped`.
+
+```bash
+pair-cli factory validate default
+pair-cli factory run pr --dry-run
+```
+
 The [shipped starter factory](factory-examples/starter.yaml) references an
 [existing workflow](workflow-grammar.md). Each line states its workflow, start
 rule, selection, run limits and fleet. A line can reference an existing

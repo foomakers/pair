@@ -72,9 +72,9 @@ export const factoryCommandMetadata = {
   description: 'Validate a factory, preview a line, or start manual and scheduled runs',
   usage: 'pair-cli factory <action> [name-or-line] [line] [options]',
   examples: [
-    'pair-cli factory validate starter',
-    'pair-cli factory preview starter delivery',
-    'pair-cli factory run delivery --factory starter --dry-run',
+    'pair-cli factory validate default',
+    'pair-cli factory preview default batch',
+    'pair-cli factory run pr --dry-run',
     'pair-cli factory tick --factory demo',
   ],
   options: [

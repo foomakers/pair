@@ -166,6 +166,20 @@ describe('shipped factory presets (#931)', () => {
       expect(block('batch')).toContain(text)
   })
 
+  it('AC6: the documented dark override replaces the shipped lines', async () => {
+    const page = disk.readFileSync(
+      join(dataset, '../../../apps/website/content/docs/reference/factory-yaml.mdx'),
+    )
+    const example = /### Example: `dark`[\s\S]*?```yaml[^\n]*\n([\s\S]*?)```/.exec(page)![1]!
+    write('.pair/adoption/tech/factories/default.yaml', example)
+    expect(await factory('validate', 'default'), output()).toBe(0)
+    expect(output().match(/Source: \w+/g)).toEqual(['Source: project', 'Source: project'])
+    const dark = output().split(/^ {2}dark:\n/m)[1]
+    expect(dark).toContain('Workflow: delivery-auto\n')
+    expect(dark).toContain('"criteria":{"status":["Ready"]}')
+    expect(output()).not.toContain('batch')
+  })
+
   it('AC2: pr delivers a Ready card and parks for approval before merge', async () => {
     tracker([card('1'), card('2', [], 'Draft')])
     expect(await factory('run', 'pr'), output()).toBe(0)
