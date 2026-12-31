@@ -14,19 +14,21 @@ One cron entry per repository calls [`pair-cli factory tick`](/docs/reference/cl
 - `cron` running, with `crontab` available to your user. A minimal Linux server may need the `cron` or `cronie` package
 - The tracker's CLI and the engines of your scheduled lines, installed and signed in for the same user
 
-## Install
+## Steps
 
-```bash
-pair-cli factory install
-```
+1. **Install the timer** from the repository.
 
-The command checks tools and logins with the environment cron will have, then prints the entry, the interval and the log location. If a check fails, it names the tool or login to fix and creates no entry.
+   ```bash
+   pair-cli factory install
+   ```
 
-The default interval is 5 minutes. Choose from 1 to 59:
+   The command checks tools and logins with the environment cron will have, then prints the entry, the interval and the log location. If a check fails, it names the tool or login to fix and creates no entry.
 
-```bash
-pair-cli factory install --interval 10
-```
+2. **Change the interval if you need to.** The default is 5 minutes. Choose from 1 to 59.
+
+   ```bash
+   pair-cli factory install --interval 10
+   ```
 
 Cron restarts the count every hour. An interval that does not divide 60 leaves a shorter gap at the end of the hour.
 
@@ -34,7 +36,7 @@ If you adopted several factories, add `--factory <name>`. A relative file path s
 
 Run `install` again after you move or upgrade Node, change `PATH`, or schedule a line that uses another engine. The entry keeps its interval unless you pass `--interval`. With nothing to change, the command prints `No change`.
 
-## Check the log
+## Verify
 
 Wait for one interval, then read the log. With the default working area:
 
