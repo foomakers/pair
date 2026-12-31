@@ -3,6 +3,7 @@ import {
   EXECUTION_HOSTS,
   FAULT_KINDS,
   FLEET_EVENT_TYPES,
+  FLEET_LOG_UNAVAILABLE,
   FLEET_V2_PROGRESS,
   FLEET_V2_RESYNC,
   FLEET_V2_SNAPSHOT,
@@ -75,6 +76,19 @@ const text: FleetSchema = {
 }
 const nullable = (schema: FleetSchema): FleetSchema => ({ anyOf: [schema, { const: null }] })
 const list = (items: FleetSchema): FleetSchema => ({ type: 'array', items })
+
+export const FLEET_LOG_REQUEST_SCHEMA = closedObject(
+  {
+    type: { const: 'log.request' },
+    id: identifier,
+    repo,
+    runId: identifier,
+    instanceId: identifier,
+    step: identifier,
+    attempt: positive,
+  },
+  { round: count },
+)
 
 const runScope = { pairrepo: repo, pairrun: identifier, pairinstance: identifier }
 const runnerScope = { pairrepo: empty, pairrun: empty, pairinstance: empty }
@@ -242,7 +256,12 @@ const payloads: Readonly<Record<FleetEventType, FleetSchema>> = {
       final: flag,
       text,
     },
-    executionOptions,
+    {
+      ...executionOptions,
+      captureId: identifier,
+      requestId: identifier,
+      unavailable: { enum: FLEET_LOG_UNAVAILABLE },
+    },
   ),
 }
 

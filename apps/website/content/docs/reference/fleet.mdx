@@ -56,13 +56,22 @@ In this example, `DEMO-123` becomes `[REDACTED:internal-id]`. Each name must be 
 - The sanitizer decodes invalid UTF-8 bytes with replacement characters before redaction. Oversized text is limited to 64 KiB of input and marked `[TRUNCATED]`. With built-ins alone it retains complete lines from that prefix. With project expressions it omits the entire oversized field to prevent partial multiline matches.
 - Project matching has a shared 50 ms budget across an event's free-text fields. When that budget runs out, the sanitizer returns one counted discard.
 - An unknown or malformed event, or a redaction error, yields a counted discard without an event body. Recognized patterns can also redact harmless text that happens to match.
-- `pair-cli fleet start` validates the file of every followed repository before it contacts the hub. The runner redacts projected events before writing them to the outbox. Log streaming in [#886](https://github.com/foomakers/pair/issues/886) will redact complete buffered lines before chunking.
+- `pair-cli fleet start` validates the file of every followed repository before it contacts the hub. The runner redacts projected events before writing them to the outbox. For transcripts, it checks multiline matches across complete records before splitting the redacted text into chunks.
+
+### Claude Code transcript format
+
+Claude Code 2.1.358 was verified to write UTF-8 JSON Lines to
+`~/.claude/projects/*/<sessionId>.jsonl` (or `projects/` under the runner’s `CLAUDE_CONFIG_DIR`). Each line is a separate record.
+User and assistant message records carry `type`, `sessionId` and a
+`message.content` string or array. The runner resolves the session from its
+local workflow attempt. The `log.request` payload contains the run, instance,
+step and attempt coordinates, plus the round when applicable. The log renders user and assistant text, tool names and textual results from matching records. File locations and session IDs stay on the runner.
 
 ## Version negotiation and compatibility
 
 The runner offers versions in `runner.hello.data.protocol`. A hub supporting `[1]` selects `{ "protocol": 1 }` from an offer of `[1, 2]`. `negotiate` selects the highest common version regardless of either list's order. With no common version it returns `unsupported-protocol` and the hub's `supported` list.
 
-For known types, validation rejects missing, wrongly typed or extra fields and identifies the field and the event type when available. An unknown Fleet type with a valid envelope, including a future-version type, is discarded and counted by its full name. New types can be ignored by older readers. Changes to existing closed payload shapes require a mutually supported version before sending those changes.
+For known types, validation rejects missing, wrongly typed or extra fields and identifies the field and the event type when available. An unknown Fleet type with a valid envelope, including a future-version type, is discarded and counted by its full name. New types can be ignored by older readers. Changes to existing closed payload shapes require a mutually supported version before sending those changes. For the v1 step-log extension, a successful authenticated `GET /v1/requests` advertises support for the optional capture fields.
 
 A runner and hub that negotiate version 2 use `pair.fleet.v2.run.snapshot` for snapshots. Version 1 peers use `pair.fleet.v1.run.snapshot`. Both versions use the same ingest endpoint.
 
@@ -74,11 +83,11 @@ The hub acknowledges the highest contiguous sequence it has processed, for examp
 
 The cursor starts at 0, so the first event of a runner has sequence 1. A gap holds the cursor until the runner resends the missing events or the hub accepts a later `run.snapshot` or v2 `runner.resync`.
 
-The runner keeps pending events in the outbox when the hub is unreachable. On append, the runner drops telemetry that has waited longer than seven days. When the outbox exceeds 50 MB, it evicts the oldest remaining telemetry first. Run and step events are kept and can take the outbox past 50 MB. Recovery sends fresh snapshots for readable runs. When no run is readable, a v2 runner sends an empty `runner.resync`. A v1 runner fills missing sequences through the last eviction with `pair.fleet.v1.telemetry.evicted` markers. The hub counts these as discarded events, advancing the cursor while preserving run projections.
+The runner keeps pending events in the outbox when the hub is unreachable. On append, the runner drops telemetry and log chunks that have waited longer than seven days. When the outbox exceeds 50 MB, it evicts the oldest remaining telemetry and log chunks first. Run and step events are kept and can take the outbox past 50 MB. Recovery sends fresh snapshots for readable runs. When no run is readable, a v2 runner sends an empty `runner.resync`. A v1 runner fills missing sequences through the last eviction with `pair.fleet.v1.telemetry.evicted` markers. The hub counts these as discarded events, advancing the cursor while preserving run projections.
 
 ## Hub API
 
-All responses are JSON. Errors carry an `error` code.
+Responses with a body are JSON. Errors carry an `error` code.
 
 | Endpoint | Access | Success |
 | --- | --- | --- |
@@ -87,11 +96,13 @@ All responses are JSON. Errors carry an `error` code.
 | `POST /v1/enroll` | `Authorization: Bearer <code>` | `runnerId` and its `credential`, returned only here |
 | `DELETE /v1/runners/self` | `Authorization: Bearer <credential>` | `runnerId`, now revoked |
 | `POST /v1/events` | `Authorization: Bearer <credential>` | `{ "ackedSeq": 10 }`, with `protocol` when the batch contains a `runner.hello` |
+| `GET /v1/requests?wait=25` | `Authorization: Bearer <credential>` | `200` with one `request` for this runner, or `204` on timeout |
+| `GET /v1/runs/:runKey/steps/:step/log` | Loopback only | Step log, partial copy or unavailable status |
 | `GET /v1/runners` | Loopback only | `runners`, each with `state` and `lastContact` |
 | `GET /v1/repos/:repo/runs` | Loopback only | `runs` of a repository, with `state`, `steps` and `progress` |
 | `GET /v1/repos/:repo/runs/:runKey` | Loopback only | One `run` |
 
-Encode `:repo` and `:runKey` for a URL: `foomakers/pair` becomes `foomakers%2Fpair`. The `runKey` of a run is `<runnerId>:<runId>`.
+Encode `:repo` and `:runKey` for a URL: `foomakers/pair` becomes `foomakers%2Fpair`. The `runKey` of a run is `<runnerId>:<runId>`. Encode the step ID too. If the same runner and run ID appear in multiple repositories, add `?repo=foomakers%2Fpair` to select one.
 
 A rejected ingest request stores nothing:
 
@@ -107,6 +118,75 @@ A rejected ingest request stores nothing:
 
 Loopback-only endpoints return `403` unless the client connects from loopback, uses a loopback `Host` and sends no forwarding header.
 
+### TLS proxy
+
+The hub listens on `127.0.0.1` and does not terminate TLS. Run a reverse proxy on the same host and expose **only** the routes that machines use. With Caddy:
+
+```text
+fleet.example.com {
+  @send {
+    method POST
+    path /v1/enroll /v1/events
+  }
+  @requests {
+    method GET
+    path /v1/requests
+  }
+  @leave {
+    method DELETE
+    path /v1/runners/self
+  }
+  handle @send {
+    reverse_proxy 127.0.0.1:4790
+  }
+  handle @requests {
+    reverse_proxy 127.0.0.1:4790
+  }
+  handle @leave {
+    reverse_proxy 127.0.0.1:4790
+  }
+  respond 404
+}
+```
+
+The run and step-log reads and `POST /v1/enroll-codes` are loopback-only. The hub refuses them when they arrive with forwarding headers such as `X-Forwarded-For`, but a proxy can be configured to omit those headers. Keep these routes out of the proxy: anyone who can create a code can connect a machine.
+
+If live logs stay empty behind the proxy, check that it forwards
+authenticated `GET /v1/requests` and allows its 25-second wait.
+
+### Step log responses
+
+An online runner normally returns the first on-demand acquisition in 10 seconds.
+Later reads use the cache. When the runner is offline, a cached copy still shows its
+acquisition time and runner. A partial copy can be reacquired on the next online read.
+Repositories with `live: true` in `.pair/fleet/settings.json` normally deliver new
+records within five seconds when they use built-in redaction alone. With project
+rules, the runner waits for the step to finish so matches can span records.
+Compaction or a rewrite starts a fresh capture. A redacted log exceeding 5 MB
+keeps its tail with a `[TRUNCATED]` marker.
+
+A record over 64 KiB is replaced by `[TRUNCATED]`. The runner still checks that
+record for matches that extend into later records. Built-in rules process large
+transcripts in batches. Project rules scan the full extracted text in memory
+before the runner keeps the redacted tail, including for transcripts over 50 MB.
+The runner returns only `[TRUNCATED]` if it cannot decode an oversized record
+or if a single record or an unfinished built-in batch exceeds 50 MB. With project
+rules, it also returns only the marker if the last record is incomplete or the
+extracted text exceeds Node's string limit.
+
+- `available` and `partial` include `text`, `runnerId` and `acquiredAt` (hub receipt time). The limit is 5 MB per cached execution. The hub purges the copy after the configured retention period, 30 days by default.
+- `unavailable` includes `reason`. `offline` means the hub has no copy and the runner is offline. `no-transcript` means no readable transcript was returned during acquisition. `engine-unsupported` identifies a recorded non-Claude engine.
+- A run or step the hub cannot resolve returns `404`.
+
+`log.request` is the only runner request. Polling accepts an integer `wait` from
+0 to 25 seconds. It uses the runner credential and returns that runner's pending
+coordinates. The runner returns `log.chunk` with a capture ID, byte offset and
+completion flag. On-demand chunks also identify the request. Offsets count bytes
+after redaction. Unavailable responses use an empty final chunk. Older chunks
+without a capture ID have no retrievable cache entry.
+
+[Validated Fleet design](https://github.com/foomakers/pair/tree/docs/903-fleet-design/docs/design/903-fleet-project)
+
 ### Runner identity and credential
 
 A code has 8 characters, digits and uppercase letters without `0`, `O`, `1` and `I`. A credential is 32 random bytes in base64url. The hub stores the SHA-256 hash of both. A credential can send events only for its own runner. It does not expire: it stays valid until it is revoked.
@@ -117,7 +197,7 @@ A code has 8 characters, digits and uppercase letters without `0`, `O`, `1` and 
 | --- | --- |
 | `hub` | Hub URL without a trailing slash |
 | `runnerId` | Identity assigned by the hub, sent as `pairrunner` |
-| `credential` | Bearer token for `POST /v1/events` and `DELETE /v1/runners/self` |
+| `credential` | Bearer token for `POST /v1/events`, `GET /v1/requests` and `DELETE /v1/runners/self` |
 
 ### Runner presence
 
@@ -161,7 +241,7 @@ The runner reads `.pair/working/runs/` in every followed checkout. It reads reta
 
 A run is identified by runner ID, repository and run ID. Resuming keeps the instance ID. Restarting creates a new instance ID for a separate event history. Deleting a local run directory leaves the hub's last observation in place.
 
-Each run and step carries `observedAt`, the runner's time for the event it comes from, and `source`, the runner that sent it. The hub ignores older events when projecting newer state. With v2, the runner computes `progress` from the frozen workflow and observed child runs. It sends the initial value in a snapshot and publishes changes as the run advances. For v1 data, the hub counts projected steps that are `ok` or `skipped`. The read API shows projected state and steps. It stores `telemetry.row` and `log.chunk` events for other consumers.
+Each run and step carries `observedAt`, the runner's time for the event it comes from, and `source`, the runner that sent it. The hub ignores older events when projecting newer state. With v2, the runner computes `progress` from the frozen workflow and observed child runs. It sends the initial value in a snapshot and publishes changes as the run advances. For v1 data, the hub counts projected steps that are `ok` or `skipped`. The read API shows projected state and steps. The event store keeps telemetry and metadata for captured log chunks. Captured text is retained in the step log cache. Legacy log chunks without a capture ID stay in the event store.
 
 ## Read-only event catalog
 
@@ -178,6 +258,6 @@ Each name below has the `pair.fleet.v1.` prefix, except the fully qualified v2 n
 | `run.started`, `run.ended` | Workflow start or terminal outcome |
 | `step.started`, `step.ended`, `step.parked`, `step.fault` | Step execution identity, results, parking reason or fault details |
 | `telemetry.row` | Allow-listed schema-2 step, run, supervisor or reopen ledger entry |
-| `log.chunk` | Redactable log text, step and attempt, UTF-8 byte offset and final-chunk flag |
+| `log.chunk` | Redacted text, step and attempt, UTF-8 byte offset and final-chunk flag. Captures include `captureId`, with `requestId` and `unavailable` when applicable. |
 
-Log retrieval and live streaming follow in [#886](https://github.com/foomakers/pair/issues/886). Remote commands, approvals and chat belong to a later Fleet increment.
+Remote commands, approvals and chat belong to a later Fleet increment.

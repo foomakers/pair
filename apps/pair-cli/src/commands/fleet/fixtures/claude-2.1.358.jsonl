@@ -1,0 +1,2 @@
+{"type":"user","version":"2.1.358","sessionId":"59722977-8479-4b66-b95f-102851807409","message":{"role":"user","content":"fixture request"}}
+{"type":"assistant","version":"2.1.358","sessionId":"59722977-8479-4b66-b95f-102851807409","message":{"role":"assistant","content":[{"type":"text","text":"sentinel ghp_fixture_secret"}]}}

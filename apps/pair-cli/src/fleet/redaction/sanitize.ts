@@ -100,15 +100,29 @@ function isSanitizedEvent(schema: FleetSchema, value: unknown): value is Sanitiz
   )
 }
 
+function textRedactor(
+  type: unknown,
+  projectPatterns: readonly ProjectPattern[],
+  redactedLogText: boolean,
+): RedactText {
+  const redact = createRedactor(projectPatterns)
+  // Transcript captures are redacted in context before they are split into events.
+  return redactedLogText && type === 'pair.fleet.v1.log.chunk'
+    ? text => (typeof text === 'string' ? text : redact(text))
+    : redact
+}
+
 export function sanitize(
   event: unknown,
   projectPatterns: readonly ProjectPattern[] = [],
+  { redactedLogText = false }: { redactedLogText?: boolean } = {},
 ): Sanitization {
   try {
     const schema =
       isRecord(event) && Object.hasOwn(event, 'type') && fleetEventSchema(event['type'])
     if (schema) {
-      const projected = project(schema, event, createRedactor(projectPatterns))
+      const redactText = textRedactor(event['type'], projectPatterns, redactedLogText)
+      const projected = project(schema, event, redactText)
       if (isSanitizedEvent(schema, projected)) return { status: 'accepted', event: projected }
     }
   } catch {

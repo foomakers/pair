@@ -12,6 +12,7 @@ import {
 import { unauthorized } from './auth'
 import { inTransaction } from './db'
 import { Refusal } from './http'
+import { storeLogChunks } from './logs'
 import { applyPresence, isHello, otherBootActive, presenceState, type Presence } from './presence'
 import { updateRuns } from './run-store'
 
@@ -73,7 +74,16 @@ async function storeEvents(
      FROM jsonb_array_elements($1::jsonb) e
      ON CONFLICT DO NOTHING
      RETURNING id`,
-    [JSON.stringify(events), receivedAt],
+    [
+      JSON.stringify(
+        events.map(event =>
+          event.type === 'pair.fleet.v1.log.chunk' && event.data.captureId !== undefined
+            ? { ...event, data: { ...event.data, text: '' } }
+            : event,
+        ),
+      ),
+      receivedAt,
+    ],
   )
   const stored = new Set(rows.map(row => row.id))
   return events.filter(event => stored.has(event.id))
@@ -174,6 +184,7 @@ export async function ingest(db: Pool, request: IngestRequest): Promise<FleetAck
     await countDiscarded(client, discarded, receivedAt)
     await updatePresence(client, request, added)
     await updateRuns(client, added)
+    await storeLogChunks(client, added, receivedAt)
     return { ...agreed, ackedSeq: await advanceCursor(client, runnerId) }
   })
 }
