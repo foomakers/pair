@@ -2,7 +2,10 @@ import { buildMessage, checkAgentResult } from '../dispatch'
 import {
   recordContextFallback,
   recordFault,
+  saveWait,
+  STATE_FILE,
   type RunDirectory,
+  type RunStateFile,
   type StepLaunch,
   type StepExecutionIdentity,
 } from '../engine'
@@ -29,6 +32,20 @@ import type {
   StepExecutionResult,
   WorkflowHost,
 } from './types'
+
+/** #918: sits outside the agent launch, so it never counts towards a stall. */
+async function waitForRetry(host: WorkflowHost, run: RunDirectory, { id }: StepLaunch) {
+  const wait = JSON.parse(run.files.readFileSync(`${run.dir}/${STATE_FILE}`)) as RunStateFile
+  const due = wait.steps[id]?.waitingForRetry
+  if (due === undefined || host.backoff === undefined) return
+  const left = Date.parse(due.at) - host.backoff.now()
+  if (left > 0) {
+    host.reportWaiting?.(id, due)
+    await host.backoff.sleep(left)
+  }
+  checkLaunch(run.limit)
+  await serialized(run, () => saveWait(run, id, undefined))
+}
 
 /** The input failure, if any, before a local or delegated launch. */
 export function stepInputFailure(step: StepLaunch): StepResult | undefined {
@@ -71,14 +88,26 @@ async function keepingResult<T>(
 
 /** Reserve the retry of a faulted attempt. A limit can refuse it, never lose the attempt's record. */
 async function reserveRetry(
+  host: WorkflowHost,
   run: RunDirectory,
   exchange: Exchange,
-  { fault, result, origin }: { fault: Diagnosis; result: StepResult; origin?: Exchange['origin'] },
-  onRetry?: OnRetry,
+  {
+    fault,
+    result,
+    origin,
+    onRetry,
+  }: {
+    fault: Diagnosis
+    result: StepResult
+    origin?: Exchange['origin']
+    onRetry?: OnRetry | undefined
+  },
 ): Promise<StepLaunch | undefined> {
   exchange.diagnosis = fault
   try {
-    return await serialized(run, () => recordFault(run, exchange.step, fault, origin))
+    return await serialized(run, () =>
+      recordFault(run, exchange.step, fault, { origin, backoff: host.backoff }),
+    )
   } catch (error) {
     if (error instanceof RunLimitStop) await onRetry?.(result)
     throw error
@@ -135,6 +164,7 @@ async function executeHostKind(
   exchange: Exchange,
 ): Promise<StepExecutionResult> {
   const { step } = exchange
+  await waitForRetry(host, run, step)
   exchange.sent = JSON.stringify(step.with)
   const result: StepResult =
     host.perform === undefined
@@ -164,6 +194,8 @@ export async function executeScript(
     delete exchange.diagnosis
     const { step } = exchange
     checkLaunch(run.limit)
+    await waitForRetry(host, run, step)
+    checkLaunch(run.limit)
     exchange.sent = scriptStdin(step)
     const ran = await host.runScript(step, exchange.sent)
     exchange.final = ran.stderr
@@ -175,7 +207,7 @@ export async function executeScript(
           output: ran.stderr,
         }),
       )
-    const next = await reserveRetry(run, exchange, { fault, result }, onRetry)
+    const next = await reserveRetry(host, run, exchange, { fault, result, onRetry })
     if (next === undefined)
       return keepingResult(result, {}, () =>
         recordWithCondition(host, run, step, {
@@ -354,6 +386,9 @@ export async function launchWithRetries(
   for (;;) {
     delete exchange.diagnosis
     const { step } = exchange
+    checkLaunch(run.limit)
+    await waitForRetry(host, run, step)
+    checkLaunch(run.limit)
     const start = Date.now()
     const launched = await launchInContext(host, run, exchange, context)
     if ('unsafe' in launched) return launched
@@ -364,7 +399,12 @@ export async function launchWithRetries(
     if (!('fault' in reply)) return reply
     const origin = faultOrigin(exchange.origin, launched)
     const result = faultResult(step.retries, reply)
-    const next = await reserveRetry(run, exchange, { fault: reply.fault, result, origin }, onRetry)
+    const next = await reserveRetry(host, run, exchange, {
+      fault: reply.fault,
+      result,
+      origin,
+      onRetry,
+    })
     // The agent gets the per-field detail of a rejected result, never its raw output.
     if (reply.fault.kind === 'invalid-result') exchange.feedback = reply.fault.detail
     else delete exchange.feedback

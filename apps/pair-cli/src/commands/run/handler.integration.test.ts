@@ -2062,6 +2062,14 @@ steps:
   /** The skill a prompt invokes: `/<skill>` on a slash engine, `Run the <skill> skill.` on an instruction one. */
   const skillOf = (prompt: string) => /^(?:\/|Run the )(\S+)/.exec(prompt)?.[1] ?? ''
 
+  function skippingClock() {
+    let ahead = 0
+    return {
+      now: () => Date.now() + ahead,
+      sleep: async (ms: number) => void (ahead += ms),
+    }
+  }
+
   function deps(skills: Record<string, FakeSkill>, over: Partial<WorkflowHostDependencies> = {}) {
     const workflow: WorkflowHostDependencies = {
       runIteration: async input => {
@@ -2092,6 +2100,8 @@ steps:
         return dir
       },
       engineAvailable: () => true,
+      // #918: a timed-out step backs off; sleeping moves this clock instead of waiting.
+      clock: skippingClock(),
       ...over,
     }
     return { workflow }
