@@ -6,19 +6,19 @@ Open `index.html` and switch view with the URL hash (`?dark` or the header butto
 
 | Hash | Screenshot | Card | View |
 | --- | --- | --- | --- |
-| `#run` | `screenshots/run.png` | #975, #977, #978 | Run #412: member, engine and model, role and account per step, delivered handoff, step waiting with each member's cause |
-| `#overview` | `screenshots/overview.png`, `overview-accepted.png` (`#overview-accepted`) | #975, #976, #978 | Attention list with accept, decline and deliver for the receiver; runs with sponsor, delegate and who is working now |
-| `#received` | `screenshots/received.png` | #978 (rules of #969), #975 | Run #421 seen by robin: received step, accept or decline |
-| `#received-decline` | `screenshots/received-decline.png` | #978 | Decline with a reason; `received-declined.png` after it |
-| `#received-accepted` | `screenshots/received-accepted.png` | #978 | Deliver; `received-delivered.png` after it |
+| `#run` | `screenshots/run.png` | #975, #977, #978, #992 | Run #412: member, engine and model, role and account per step, delivered handoff, step waiting with each member's cause |
+| `#overview` | `screenshots/overview.png`, `overview-accepted.png` (`#overview-accepted`) | #975, #976, #992 | Attention list with accept, decline and deliver for the receiver; runs with sponsor, delegate and who is working now |
+| `#received` | `screenshots/received.png` | #992 (rules of #969), #975 | Run #421 seen by robin: received step, accept or decline |
+| `#received-decline` | `screenshots/received-decline.png` | #992 | Decline with a reason; `received-declined.png` after it |
+| `#received-accepted` | `screenshots/received-accepted.png` | #992 | Deliver; `received-delivered.png` after it |
 | `#board` | `screenshots/board.png` | #975 (data from #966) | Cards with sponsor and delegated bot |
 | `#card` | `screenshots/card-drawer.png` | #975, #976, #978 (data from #966) | Drawer of #418: sponsor, delegate, run, thread, hand over; `#card-412` for a card held by a person |
-| `#team` | `screenshots/team-channel.png`, `team-channel-dark.png` | #976 | New Team destination: thread per card, people and bots, conversation limited to a pair and its sponsor, turn cap, person asked |
+| `#team` | `screenshots/team-channel.png`, `team-channel-dark.png` | #976 (read), #991 (write) | New Team destination: thread per card, people and bots, conversation limited to a pair and its sponsor, turn cap, person asked |
 | `#members` | `screenshots/team-members.png` | #977 | Members with engine and model, roles, read-only; suspended bot; audit |
 | `#members-nova` | `screenshots/suspend.png` | #977 | Suspend with a reason; `#members-ivo` for resume |
 | `#handoff` | `screenshots/handoff.png` | #978 | Hand over form, command outcomes |
 | `#handoff-queued` | `screenshots/handoff-queued.png` | #978 | The same page after Send |
-| `#pair` | `screenshots/pair.png` | #983 (depends on #968, #976, #913, #935) | Pair on two machines: writer, shared commit, swap at step 2 of 3 |
+| `#pair` | `screenshots/pair.png` | #983 (check), #993 (swap) (depends on #968, #976, #991, #913, #935) | Pair on two machines: writer, shared commit, swap at step 2 of 3 |
 
 #975 only shows members. Assigning from the UI is outside its scope: handing over belongs to #978.
 
@@ -64,7 +64,7 @@ Rows without an arrow have no view here, such as the threads of the other cards.
 - The run Chat tab (#898, instructions to the agent) and the card thread (team conversation) stay separate.
 - Channel messages are kept 30 days by default, configurable.
 - Pair across machines: if the writer's machine goes offline the pair waits; no manual swap for now.
-- Accept, decline and deliver a step are also available in Fleet (#978), with the rules of #969.
+- Accept, decline and deliver a step are also available in Fleet (#992), with the rules of #969.
 - A handoff may ask again a member who declined, with a warning.
 - The thread does not show refused messages.
 - Engine and model of each member are shown in Team (#977) and in the steps of a run (#975).
