@@ -355,6 +355,26 @@ steps:
     }
   })
 
+  it('finishes both steps after a factory progress rename fails once (#930)', async () => {
+    tracker([card('627')])
+    write(factoryFile, 'lines:\n  shipping: { workflow: quick, on: manual }\n')
+    write('.pair/adoption/tech/workflows/quick.yaml', WORKFLOW)
+    const rename = fs.rename.bind(fs)
+    let factoryWrites = 0
+    vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
+      if (to.includes('/automation/factory/') && to.endsWith('.json') && ++factoryWrites === 2) {
+        throw Object.assign(new Error('factory record rename failed'), { code: 'EIO' })
+      }
+      await rename(from, to)
+    })
+
+    const exit = await start('shipping', { tokenBudget: '4000' })
+
+    expect(factoryWrites).toBeGreaterThan(2)
+    expect(exit, output()).toBe(0)
+    expect(states()).toEqual({ prepare: 'ok', check: 'ok' })
+  })
+
   it('charges settlement time to the start that resumes the parked step (#930 AC2, AC6)', async () => {
     tracker([card('627')])
     write(
