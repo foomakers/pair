@@ -12,10 +12,16 @@ import { parseStrict } from '../grammar/parse'
 import type { Configuration } from '../configuration'
 import { violations, type JsonSchema, type Path } from '../schema'
 import { effectiveFactorySelection, ORDER_KEYS } from '../select'
+import { Cron } from 'croner'
+
+export * from './schedule'
 
 export {
   factoryLineKey,
+  readFactoryRecord,
   readFactoryStarts,
+  recordFactorySkip,
+  type FactorySkip,
   recordFactoryStart,
   type FactoryStart,
   type FactoryStartResult,
@@ -52,6 +58,9 @@ export interface FactoryLine extends FactorySelection {
   readonly workflow: string
   readonly configuration?: string
   readonly on: 'manual' | 'schedule'
+  readonly cron?: string
+  readonly timezone?: string
+  readonly 'max-delay-minutes'?: number
   readonly limits?: {
     readonly 'duration-minutes'?: number
     readonly 'token-budget'?: number
@@ -77,7 +86,10 @@ type InvalidFactory = { readonly factory?: undefined; readonly errors: readonly 
 type ParsedFactory = ParsedDefinition | InvalidFactory
 
 export interface ResolvedFactoryLine
-  extends Pick<FactoryLine, 'workflow' | 'configuration' | 'on' | 'limits'> {
+  extends Pick<
+    FactoryLine,
+    'workflow' | 'configuration' | 'on' | 'limits' | 'cron' | 'timezone' | 'max-delay-minutes'
+  > {
   readonly selection: FactorySelection
   readonly fleet: FactoryFleet | null
   readonly steps: Readonly<Record<string, { readonly fleet: FactoryFleet | null }>>
@@ -151,6 +163,9 @@ const factorySchema: JsonSchema = {
           workflow: text,
           configuration: text,
           on: { enum: ['manual', 'schedule'] },
+          cron: text,
+          timezone: text,
+          'max-delay-minutes': positive,
           fleet,
           limits: {
             type: 'object',
@@ -199,6 +214,46 @@ function criterionErrors(value: unknown, source: FactorySource, path: Path): Wor
     : []
 }
 
+function validateCron(
+  cron: string,
+  fail: (key: string, problem: string, fix: string) => unknown,
+): void {
+  if (cron.trim().split(/\s+/).length !== 5)
+    fail('cron', 'cron must have five fields', 'use a five-field cron expression')
+  else {
+    try {
+      if (new Cron(cron, { timezone: 'UTC' }).nextRun(new Date('2000-01-01T00:00:00Z')) === null)
+        fail('cron', 'invalid cron expression', 'use a cron expression with a possible date')
+    } catch {
+      fail('cron', 'invalid cron expression', 'use a valid cron expression')
+    }
+  }
+}
+
+function scheduleErrors(line: FactoryLine, source: FactorySource, name: string): WorkflowError[] {
+  const errors: WorkflowError[] = []
+  const path = ['lines', name]
+  const fail = (key: string, problem: string, fix: string) =>
+    errors.push(errorAt(source, [...path, key], { problem, fix }))
+  for (const key of ['cron', 'timezone', 'max-delay-minutes'] as const) {
+    if (line[key] === undefined) continue
+    if (line.on !== 'schedule')
+      fail(key, 'schedule fields require on: schedule', 'remove the field or use on: schedule')
+    else if (key !== 'cron' && line.cron === undefined)
+      fail(key, 'requires cron', 'add a cron expression')
+  }
+  if (line.cron !== undefined) validateCron(line.cron, fail)
+  if (line.timezone !== undefined) {
+    try {
+      if (/^[+-]/.test(line.timezone)) throw new Error('Offset is not an IANA timezone')
+      new Intl.DateTimeFormat('en', { timeZone: line.timezone })
+    } catch {
+      fail('timezone', 'invalid timezone', 'use a valid IANA timezone')
+    }
+  }
+  return errors
+}
+
 export function parseFactory(text: string, file: string): ParsedFactory {
   const parsed = parseStrict(text, file)
   if (parsed.lines === undefined) return { errors: parsed.errors }
@@ -221,6 +276,8 @@ export function parseFactory(text: string, file: string): ParsedFactory {
       return value === undefined ? [] : criterionErrors(value, source, [...path, key])
     }),
   )
+  for (const [name, line] of Object.entries(factory.lines))
+    errors.push(...scheduleErrors(line, source, name))
   return errors.length > 0 ? { errors } : { factory, source, errors: [] }
 }
 
@@ -297,7 +354,7 @@ function resolveLine(
   configured: ReturnType<FactoryReferences['configuration']>,
 ): ResolvedFactoryLine {
   const fleet = line.fleet ?? factory.fleet ?? null
-  const { on, configuration, limits } = line
+  const { on, configuration, limits, cron, timezone } = line
   // As in `pair run`, the configuration replaces the workflow's filter or order when set.
   const select = { ...workflow.select, ...configured?.configuration?.select }
   return {
@@ -305,6 +362,11 @@ function resolveLine(
     on,
     ...(configuration !== undefined && { configuration }),
     ...(limits !== undefined && { limits }),
+    ...(cron !== undefined && { cron }),
+    ...(timezone !== undefined && { timezone }),
+    ...(line['max-delay-minutes'] !== undefined && {
+      'max-delay-minutes': line['max-delay-minutes'],
+    }),
     selection: effectiveFactorySelection(resolveSelection(factory, line), select),
     fleet,
     steps: Object.fromEntries(

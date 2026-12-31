@@ -14,6 +14,7 @@ type Request = {
   data?: unknown
   timeout?: number
   hostCommandTimeoutMs?: number | undefined
+  signal?: AbortSignal
 }
 export type HostOperation = (request: Request) => Promise<unknown>
 
@@ -75,7 +76,7 @@ export async function runWorkflowOperation(
   runHostProcess: HostProcess,
   scriptDir: () => string,
   cwd: string,
-  { action, card, data, timeout, hostCommandTimeoutMs }: Request,
+  { action, card, data, timeout, hostCommandTimeoutMs, signal }: Request,
 ): Promise<unknown> {
   const script = join(scriptDir(), 'workflow-facts.mjs')
   const { args, ...stdin } = workflowPayload(action, data)
@@ -84,8 +85,10 @@ export async function runWorkflowOperation(
   const result = await runHostProcess(process.execPath, [script, action, card, ...args], cwd, {
     timeout: budget,
     ...stdin,
+    ...(signal && { signal }),
     env: { PAIR_HOST_COMMAND_TIMEOUT_MS: configurable ? String(budget) : undefined },
   })
+  signal?.throwIfAborted()
   if (result.timedOut)
     throw new Error(
       `host-transient: host command timed out after ${budget} ms.${configurable ? ' Set host-command-timeout-seconds in the workflow configuration to change the limit.' : ''}`,

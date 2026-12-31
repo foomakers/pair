@@ -1,6 +1,6 @@
 ---
 title: Factory YAML
-description: Define named workflow lines, validate their references, and preview which cards each line selects.
+description: Define workflow lines, configure scheduled starts, and preview card selection.
 ---
 
 Save a named factory in `.pair/adoption/tech/factories/<name>.yaml`. Each line references a [workflow](/docs/reference/workflow-yaml) and can reference an [execution configuration](/docs/reference/workflow-configuration-yaml). Factories are scoped to the current repository and its tracker.
@@ -48,6 +48,15 @@ lines:
     fleet: { team: triage }
     steps:
       review: { fleet: reviewers }
+  nightly:
+    workflow: quick
+    on: schedule
+    cron: '0 2 * * *'
+    timezone: UTC
+    max-delay-minutes: 45
+    limits:
+      duration-minutes: 30
+      frequency-minutes: 60
 ```
 
 `pair-cli factory validate demo` lists `delivery` with the `delivery` fleet and its three limits. The `triage` line uses the `team: triage` fleet, and its `review` step uses `reviewers`.
@@ -82,6 +91,9 @@ Excluded (4):
 | `workflow` | Line | Required workflow name or path. |
 | `configuration` | Line | Optional execution configuration name or path. |
 | `on` | Line | Required start rule, `manual` or `schedule`. |
+| `cron` | Scheduled line | Five fields in order: minute, hour, day of month, month, day of week. Quote the expression. A scheduled line without `cron` can still run by hand. |
+| `timezone` | Scheduled line | IANA time zone, such as `America/New_York` or `UTC`. Defaults to the machine's local time. Requires `cron`. |
+| `max-delay-minutes` | Scheduled line | Positive maximum number of minutes after an occurrence to recover its start. Defaults to 60. Requires `cron`. |
 | `limits` | Line | Positive integers under `duration-minutes`, `token-budget`, `parallel` or `frequency-minutes`. Use the workflow and configuration to set retry, timeout and rate-limit policy. |
 | `fleet` | Factory, line or step | Group name or map of string labels and values. Resolution uses step, then line, then factory. |
 | `steps` | Line | Map from validated workflow step IDs to fleet overrides. Includes expanded IDs such as `rounds/review` when the workflow contains them. |
@@ -91,6 +103,12 @@ Excluded (4):
 | `maximum` | Factory or line | Positive maximum number of cards per start. |
 
 A line's criteria replace the factory's. When both are absent, the filter of the line's configuration applies, then the workflow's. Without a filter, preview considers the whole workflow backlog. For `order`, the line takes precedence over the factory, configuration and workflow. The default order is `priority`, then `number`. Preview orders the matching open cards before applying the maximum. A line's maximum takes precedence over the factory's.
+
+## Scheduled starts
+
+[`pair-cli factory tick`](/docs/reference/cli/commands#tick) considers only the latest cron occurrence for each scheduled line. The occurrence must be newer than the last recorded start, including any manual start, and within `max-delay-minutes`. If the machine was off for several occurrences, at most the latest one can start. `limits.frequency-minutes` sets the minimum elapsed time since the last recorded start.
+
+The example's `nightly` line is scheduled for 02:00 UTC. A tick at 02:15 UTC can recover the start and the run's deadline remains 02:30 UTC, set by `limits.duration-minutes`. A tick after 02:45 UTC reports `missed` if the occurrence was never started. A fixed local time in a daylight saving gap runs at the first valid instant. When that time repeats, the first occurrence is used.
 
 ## Criteria expressions
 

@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryFiles } from '../engine/memory-files'
 import { factoryLineKey, readFactoryStarts, recordFactoryStart } from './start-record'
+import * as records from './start-record'
 
 const line = { workingArea: '/working', file: '/project/demo.yaml', line: 'nightly' }
 
@@ -36,5 +37,22 @@ describe('factory record reader (#927 AC6)', () => {
       }),
     })
     expect(() => readFactoryStarts(files, line)).toThrow(path)
+  })
+})
+
+describe('factory skip records (#928 AC2)', () => {
+  it('preserves a later skip when an already running start finishes', async () => {
+    const files = createMemoryFiles()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-30T08:00:00.000Z'))
+    const finish = await recordFactoryStart(files, line, 'scheduled')
+    const at = '2026-12-30T08:01:00.000Z'
+    await records.recordFactorySkip(files, line, { at, reason: 'already running' })
+    await finish('ok', ['42'])
+
+    expect(records.readFactoryRecord(files, line)).toMatchObject({
+      lastSkip: { at, reason: 'already running' },
+      starts: [{ trigger: 'scheduled', result: 'ok', cardIds: ['42'] }],
+    })
   })
 })
