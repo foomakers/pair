@@ -84,6 +84,31 @@ function factory(
 const crontab = () => (disk.existsSync(store) ? disk.readFileSync(store) : undefined)
 const entries = () => (crontab() ?? '').split('\n').filter(line => line.includes('factory tick'))
 
+async function duringInstallPreflight(changeCrontab: () => Promise<void>) {
+  const ready = join(root, 'preflight-ready')
+  const release = join(root, 'preflight-release')
+  write(
+    join(project, FACTS),
+    `import { existsSync, watch, writeFileSync } from 'node:fs'
+const watcher = watch(${JSON.stringify(root)}, () => {
+  if (!existsSync(${JSON.stringify(release)})) return
+  watcher.close()
+  console.log('{"login":"me"}')
+})
+writeFileSync(${JSON.stringify(ready)}, '')
+`,
+  )
+  const install = factory(['install', '--interval', '10'])
+  try {
+    await expect.poll(() => disk.existsSync(ready), { timeout: 5_000 }).toBe(true)
+    await changeCrontab()
+  } finally {
+    write(release, '')
+    await install
+  }
+  return install
+}
+
 beforeEach(() => {
   root = disk.realpathSync(disk.mkdtempSync(join(tmpdir(), 'pair-factory-timer-')))
   bin = join(root, 'bin')
@@ -155,12 +180,31 @@ describe('factory install (#929)', () => {
     expect(entries()[0]).toContain(`--factory '${join(project, FACTORY)}'`)
   })
 
-  it('keeps one entry per repository', async () => {
-    await factory(['install'])
-    const first = crontab()
-    await factory(['install'], { cwd: createProject('two') })
+  it('keeps both entries when repositories install concurrently (AC1, PR984-04)', async () => {
+    const second = createProject('two')
+    write(store, FOREIGN)
+    const first = await duringInstallPreflight(async () => {
+      expect(await factory(['install'], { cwd: second })).toMatchObject({ status: 0 })
+    })
+
+    expect(first).toMatchObject({ status: 0 })
     expect(entries()).toHaveLength(2)
-    expect(crontab()!.startsWith(first!)).toBe(true)
+    expect(entries().some(entry => entry.includes(`cd '${project}' `))).toBe(true)
+    expect(entries().some(entry => entry.includes(`cd '${second}' `))).toBe(true)
+    expect(crontab()).toContain(FOREIGN)
+  })
+
+  it('refuses to restore a timer removed during its reinstall (AC2–3, PR984-04)', async () => {
+    write(store, FOREIGN)
+    expect(await factory(['install'])).toMatchObject({ status: 0 })
+
+    const reinstall = await duringInstallPreflight(async () => {
+      expect(await factory(['uninstall'])).toMatchObject({ status: 0 })
+    })
+
+    expect(reinstall.status).toBe(1)
+    expect(reinstall.stderr).toContain('timer changed')
+    expect(crontab()).toBe(FOREIGN)
   })
 
   it('targets the main checkout from a worktree, including a CLI installed in it', async () => {
