@@ -33,7 +33,7 @@ function runner({ main, path }: Preflight) {
 
 type Run = ReturnType<typeof runner>
 
-function codeLogin(host: string | null) {
+function hostCli(host: string | null) {
   switch (host) {
     case 'github':
       return { tool: 'gh', args: ['repo', 'view', '--json', 'name'], remedy: 'gh auth login' }
@@ -42,6 +42,17 @@ function codeLogin(host: string | null) {
     default:
       return undefined
   }
+}
+
+function codeHostProblems(run: Run, host: string | null, missing: (tool: string) => string[]) {
+  const cli = hostCli(host)
+  if (cli === undefined) return []
+  const unavailable = missing(cli.tool)
+  if (unavailable.length > 0) return unavailable
+  if (run(cli.tool, cli.args).ok) return []
+  return [
+    `Cannot access the code host (${host}) with the timer's environment. Run \`${cli.remedy}\` and check repository access. Cron does not receive this shell's variables.`,
+  ]
 }
 
 function trackerProblem(run: Run, scripts: string): string | undefined {
@@ -89,15 +100,13 @@ export function timerProblems(fs: FileSystemService, at: Preflight): string[] {
     pmTool: string
     codeHost: string | null
   }
-  const login = pmTool === codeHost ? undefined : codeLogin(codeHost)
-  const codeProblems = login === undefined ? [] : missing(login.tool)
-  if (login !== undefined && codeProblems.length === 0 && !run(login.tool, login.args).ok)
-    codeProblems.push(
-      `Cannot access the code host (${codeHost}) with the timer's environment. Run \`${login.remedy}\` and check repository access. Cron does not receive this shell's variables.`,
-    )
+  const trackerTool = pmTool === 'linear' ? 'curl' : hostCli(pmTool)?.tool
+  const trackerToolsMissing = trackerTool === undefined ? [] : missing(trackerTool)
+  const tracker =
+    trackerToolsMissing.length > 0 ? trackerToolsMissing : (trackerProblem(run, at.scripts) ?? [])
   return [
-    trackerProblem(run, at.scripts) ?? [],
-    ...codeProblems,
+    tracker,
+    ...(pmTool === codeHost ? [] : codeHostProblems(run, codeHost, missing)),
     ...at.engines.map(engine =>
       available(engine.command) ? (loginProblem(run, engine) ?? []) : missing(engine.command),
     ),
