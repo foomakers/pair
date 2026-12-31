@@ -1,0 +1,220 @@
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileSystemService as disk } from '@pair/content-ops'
+import * as worktrees from '@pair/workflows/worktree'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CLI_ENTRY } from '../../test-utils/cli-entry'
+import * as cardLocks from '../run/card-lock'
+import * as executable from '../run/path-probe'
+import * as engine from '../run/spawn'
+import {
+  fenced,
+  fs,
+  HEAD,
+  hostProcess,
+  IMPLEMENTED,
+  installHostHarness,
+  lines,
+  project,
+  REVIEWED,
+  runDir,
+  skillOf,
+  states,
+  success,
+  write,
+} from '../run/workflow-host.harness'
+import { handleFactoryCommand, parseFactoryCommand } from './index'
+
+vi.mock('#config/kb-resolver', () => ({
+  getKnowledgeHubDatasetPath: () => '/kb/dataset',
+}))
+vi.mock('../run/run-lock', () => ({ acquireRunLock: vi.fn() }))
+vi.mock('../run/host-process', () => ({ runHostProcess: vi.fn() }))
+vi.mock('../run/main-checkout', async importOriginal => ({
+  ...(await importOriginal<typeof import('../run/main-checkout')>()),
+  mainCheckoutOrCwd: (cwd: string) => cwd,
+}))
+
+const dataset = join(__dirname, '../../../../../packages/knowledge-hub/dataset')
+
+describe('shipped factory presets (#931)', () => {
+  installHostHarness()
+
+  const card = (id: string, labels: string[] = [], boardState = 'Ready') => ({
+    id,
+    title: `Card ${id}`,
+    boardState,
+    labels,
+    body: '',
+    assignees: [],
+    closed: false,
+  })
+  const factory = (action: 'validate' | 'run', name: string) =>
+    handleFactoryCommand(parseFactoryCommand({}, [action, name]), fs)
+  const output = () => lines.join('\n')
+
+  let merged: string[]
+  function tracker(cards: ReturnType<typeof card>[]) {
+    merged = []
+    hostProcess.mockImplementation(async (bin, args) => {
+      if (bin === 'sh') return success()
+      if (bin === 'git') return success(args[0] === 'status' ? '' : HEAD)
+      const [, action, id, raw] = args
+      const scope = JSON.parse(raw ?? '{}') as { cards?: string }
+      const ids = scope.cards?.split(',')
+      const rows = ids === undefined ? cards : cards.filter(one => ids.includes(one.id))
+      if (action === 'merge') merged.push(String(id))
+      const answers: Record<string, unknown> = {
+        'workflow-cards': { cards: rows },
+        'workflow-dependencies': rows.map(row => ({ id: row.id, prerequisites: [] })),
+        'workflow-card': cards.find(row => row.id === id),
+        'workflow-pr-head': { head: HEAD },
+        'pr-labels': { labels: ['risk:green'] },
+        head: HEAD,
+        ci: 'green',
+        'base-update': 'current',
+        'approval-target': { pr: 12, head: HEAD },
+        'approval-answers': [],
+        merge: { status: 'ok', summary: 'merged', merged: true, mergeCommit: HEAD },
+      }
+      return success(JSON.stringify(answers[String(action)] ?? {}))
+    })
+  }
+
+  let active: Set<string>
+  let peak: number
+  beforeEach(() => {
+    const ship = (path: string) => {
+      const target = join('/kb/dataset', path)
+      fs.mkdirSync(join(target, '..'), { recursive: true })
+      fs.writeFileSync(target, disk.readFileSync(join(dataset, path)))
+    }
+    for (const name of ['delivery', 'delivery-auto'])
+      ship(`.pair/adoption/tech/workflows/${name}.yaml`)
+    ship('.pair/adoption/tech/factories/default.yaml')
+    write(
+      '.pair/adoption/tech/way-of-working.md',
+      `### Custom Gate Registry
+
+| Order | Key | Gate | Command | Scope Key | Target | Required | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | adopted | PR gate | \`check-pr\` | quality | pr | Yes | Project gate |
+`,
+    )
+    for (const root of ['.claude', '.agents'])
+      write(
+        `${root}/skills/pair-capability-align-pr/SKILL.md`,
+        '---\nname: pair-capability-align-pr\n---\n',
+      )
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+
+    vi.spyOn(executable, 'createExecutableProbe').mockReturnValue(() => true)
+    vi.spyOn(cardLocks, 'acquireCardLock').mockImplementation(({ card }) => ({
+      kind: 'acquired',
+      lock: { path: `/locks/${card}`, release: vi.fn() },
+    }))
+    vi.spyOn(worktrees, 'sessionWorktree').mockImplementation(async (_scripts, { story }) => {
+      const cwd = `${project}/worktrees/${story}`
+      for (const root of ['.claude', '.agents'])
+        fs.cpSync(`${project}/${root}`, `${cwd}/${root}`, { recursive: true })
+      return cwd
+    })
+    active = new Set()
+    peak = 0
+    vi.spyOn(engine, 'spawnIteration').mockImplementation(async ({ cwd, promptText, onEvent }) => {
+      active.add(cwd)
+      peak = Math.max(peak, active.size)
+      await new Promise(resolve => setImmediate(resolve))
+      const answers: Record<string, string> = {
+        'pair-process-implement': IMPLEMENTED,
+        'pair-process-review': REVIEWED,
+        'pair-capability-classify': fenced({
+          status: 'ok',
+          summary: 'Classified',
+          tier: 'risk:green',
+          assessed: 'risk:green',
+          kept: false,
+          labelTarget: 'pr',
+        }),
+      }
+      onEvent?.({ type: 'result', subtype: 'success', result: answers[skillOf(promptText)] ?? '' })
+      active.delete(cwd)
+      return { outcome: 'success', detail: 'terminal event: success' }
+    })
+  })
+
+  it('AC1: lists both lines as shipped without a project definition', async () => {
+    expect(await factory('validate', 'default'), output()).toBe(0)
+    const blocks = output().split(/^ {2}(?=[\w-]+:$)/m)
+    const block = (name: string) => blocks.find(text => text.startsWith(`${name}:\n`))
+    for (const text of [
+      'Workflow: delivery\n',
+      'Start rule: manual',
+      '"criteria":{"status":["Ready"]}',
+      'Limits: none',
+      'Source: shipped',
+    ])
+      expect(block('pr')).toContain(text)
+    for (const text of [
+      'Workflow: delivery-auto\n',
+      'Start rule: manual',
+      '"criteria":{"and":[{"status":["Ready"]},{"has":["batch"]}]}',
+      'Limits: {"parallel":3}',
+      'Source: shipped',
+    ])
+      expect(block('batch')).toContain(text)
+  })
+
+  it('AC2: pr delivers a Ready card and parks for approval before merge', async () => {
+    tracker([card('1'), card('2', [], 'Draft')])
+    expect(await factory('run', 'pr'), output()).toBe(0)
+    expect(states('delivery-1')).toMatchObject({
+      implement: 'ok',
+      checks: 'ok',
+      approve: 'needs-decision',
+      merge: 'pending',
+    })
+    expect(fs.existsSync(runDir('delivery-2'))).toBe(false)
+    expect(merged).toEqual([])
+  })
+
+  it('AC3: batch merges only labelled cards without approval, three at a time', async () => {
+    const labelled = ['1', '2', '3', '4']
+    tracker([...labelled.map(id => card(id, ['batch'])), card('5')])
+    expect(await factory('run', 'batch'), output()).toBe(0)
+    expect([...merged].sort()).toEqual(labelled)
+    expect(peak).toBe(3)
+    expect(fs.existsSync(runDir('delivery-auto-5'))).toBe(false)
+  })
+})
+
+describe('shipped presets after an install (#931 AC1, AC5)', () => {
+  let root: string
+  beforeEach(() => {
+    root = disk.realpathSync(disk.mkdtempSync(join(tmpdir(), 'pair-presets-')))
+  })
+  afterEach(() => disk.rmSync(root, { recursive: true, force: true }))
+
+  const cli = (...args: string[]) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [...CLI_ENTRY, ...args], {
+      cwd: root,
+      env: { ...process.env, INIT_CWD: root },
+      encoding: 'utf8',
+      timeout: 30_000,
+    })
+    return { status, output: stdout + stderr }
+  }
+
+  it('keeps the presets shipped and validates delivery-auto', () => {
+    expect(spawnSync('git', ['init', '-q', root]).status).toBe(0)
+    const installed = cli('install', '--source', dataset, '--offline')
+    expect(installed.status, installed.output).toBe(0)
+
+    const factory = cli('factory', 'validate', 'default')
+    expect(factory.status, factory.output).toBe(0)
+    expect(factory.output.match(/Source: \w+/g)).toEqual(['Source: shipped', 'Source: shipped'])
+    const workflow = cli('workflow', 'validate', 'delivery-auto')
+    expect(workflow.status, workflow.output).toBe(0)
+  }, 60_000)
+})
