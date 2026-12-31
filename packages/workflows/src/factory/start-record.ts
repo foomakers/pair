@@ -21,12 +21,12 @@ export type FactoryStart = {
   readonly startedAt: string
   readonly trigger: 'manual' | 'scheduled'
   readonly cardIds: readonly string[]
+  readonly stepRanges?: readonly FactoryStepRange[]
 } & (
   | { readonly endedAt?: never; readonly result?: never }
   | {
       readonly endedAt: string
       readonly result: FactoryStartResult
-      readonly stepRanges?: readonly FactoryStepRange[]
     }
 )
 
@@ -89,10 +89,16 @@ function validStepRange(value: unknown): value is FactoryStepRange {
 
 function validEnd(start: Partial<FactoryStart>, keys: number): boolean {
   const { endedAt, result } = start
-  if (endedAt === undefined && result === undefined) return keys === 3
-  if (!timestamp(endedAt) || result === undefined || !RESULTS.includes(result)) return false
-  if (!('stepRanges' in start)) return keys === 5
-  return keys === 6 && Array.isArray(start.stepRanges) && start.stepRanges.every(validStepRange)
+  const hasEnd = endedAt !== undefined || result !== undefined
+  if (hasEnd && (!timestamp(endedAt) || result === undefined || !RESULTS.includes(result)))
+    return false
+  const baseKeys = hasEnd ? 5 : 3
+  if (!('stepRanges' in start)) return keys === baseKeys
+  return (
+    keys === baseKeys + 1 &&
+    Array.isArray(start.stepRanges) &&
+    start.stepRanges.every(validStepRange)
+  )
 }
 
 function validStart(value: unknown): value is FactoryStart {
@@ -173,7 +179,7 @@ export async function recordFactorySkip(
   await writeAtomic(files, path, `${JSON.stringify({ ...record, lastSkip }, null, 2)}\n`)
 }
 
-/** Hold the line lock from this append through the returned finish write. */
+/** Hold the line lock from this append through the returned progress and finish writes. */
 export async function recordFactoryStart(
   files: RunFiles,
   at: RecordLocation,
@@ -192,7 +198,7 @@ export async function recordFactoryStart(
   await files.mkdir(dirname(path), { recursive: true })
   await save({ startedAt, trigger, cardIds: [] }, record.lastSkip)
   return (
-    result: FactoryStartResult,
+    result: FactoryStartResult | undefined,
     cardIds: readonly string[],
     stepRanges?: readonly FactoryStepRange[],
   ) =>
@@ -201,8 +207,7 @@ export async function recordFactoryStart(
         startedAt,
         trigger,
         cardIds,
-        endedAt: new Date().toISOString(),
-        result,
+        ...(result !== undefined && { endedAt: new Date().toISOString(), result }),
         ...(stepRanges !== undefined && { stepRanges }),
       },
       readFactoryRecord(files, at).lastSkip,

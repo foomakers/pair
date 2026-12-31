@@ -113,8 +113,12 @@ function readSpendSteps(fs: FileSystemService, root: string): LedgerSteps {
 }
 
 function stepsWithinStart(start: FactoryStart, getSteps: () => LedgerSteps): SpendStep[][] {
-  if (start.endedAt === undefined || !start.stepRanges?.length) return []
-  const window = { from: Date.parse(start.startedAt), until: Date.parse(start.endedAt) }
+  if (!start.stepRanges?.length) return []
+  // Without an end time, the saved row bounds still exclude later runs on the same card.
+  const window = {
+    from: Date.parse(start.startedAt),
+    until: start.endedAt === undefined ? Infinity : Date.parse(start.endedAt),
+  }
   const ledgers = getSteps()
   const cardsWithoutRanges = new Set(start.cardIds)
   const ranges = start.stepRanges.flatMap(
@@ -203,7 +207,9 @@ function lineStatus(
         return {
           startedAt,
           result: result ?? (running ? 'running' : 'interrupted'),
-          spend: startSpend(stepsWithinStart(start, getSteps)),
+          spend: startSpend(
+            result === undefined && running ? [] : stepsWithinStart(start, getSteps),
+          ),
         }
       }),
     lastSkip: lastSkip ?? null,

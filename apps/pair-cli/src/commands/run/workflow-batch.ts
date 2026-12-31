@@ -1703,26 +1703,42 @@ async function runFactoryPlan(
   }
 }
 
-function factorySpend() {
+function factorySpend(checkpoint: () => Promise<void>) {
   const cardIds = new Set<string>()
-  const stepRanges: FactoryStepRange[] = []
+  const stepRanges = new Map<() => void, FactoryStepRange>()
   const pendingSpend = new Set<() => void>()
   const recordSpend: RecordFactorySpend = (card, capture) => {
     cardIds.add(card)
     if (capture === undefined) return undefined
-    const collect = () => {
-      if (!pendingSpend.delete(collect)) return
+    const collect = (): boolean => {
       const range = capture()
-      if (range !== undefined) stepRanges.push({ card, ...range })
+      if (range === undefined) return false
+      const previous = stepRanges.get(finish)
+      if (
+        previous?.to === range.to &&
+        previous.settledMs === range.settledMs &&
+        range.durations?.every((ms, index) => ms === previous.durations?.[index])
+      )
+        return false
+      stepRanges.set(finish, { card, ...range })
+      return true
     }
-    pendingSpend.add(collect)
-    return collect
+    const finish = () => {
+      if (pendingSpend.delete(finish)) collect()
+    }
+    pendingSpend.add(finish)
+    return {
+      checkpoint: async () => {
+        if (pendingSpend.has(finish) && collect()) await checkpoint()
+      },
+      finish,
+    }
   }
   return {
     cardIds,
     stepRanges,
     recordSpend,
-    collectPending: () => pendingSpend.forEach(collect => collect()),
+    collectPending: () => pendingSpend.forEach(finish => finish()),
   }
 }
 
@@ -1733,14 +1749,17 @@ function runRecordedFactoryBatch(
   releaseLock: () => void,
 ): Promise<number> {
   let stopBatch: (() => void) | undefined
-  const spend = factorySpend()
   let started: ReturnType<typeof recordFactoryStart> | undefined
   let finishing: Promise<void> | undefined
-  const finish = async (result: FactoryStartResult) => {
-    const end = await started
-    if (end !== undefined)
-      await withFactoryRecordLock(at, () => end(result, [...spend.cardIds], spend.stepRanges))
+  const saveSpend = async (result?: FactoryStartResult) => {
+    const save = await started
+    if (save === undefined) return
+    await withFactoryRecordLock(at, async () => {
+      if (result === undefined && isInterrupted()) return
+      await save(result, [...spend.cardIds], [...spend.stepRanges.values()])
+    })
   }
+  const spend = factorySpend(saveSpend)
   const batch: BatchRequest = {
     ...input,
     planningLimits:
@@ -1761,16 +1780,14 @@ function runRecordedFactoryBatch(
       } finally {
         // An interrupt can arrive while the normal result is being written.
         await finishing?.catch(() => undefined)
-        await finish('interrupted').finally(releaseLock)
+        await saveSpend('interrupted').finally(releaseLock)
       }
     },
     async () => {
-      const accepted = await claimFactoryStart(input, at, value => {
-        started = value
-      })
+      const accepted = await claimFactoryStart(input, at, value => (started = value))
       if (!accepted) return 0
       if (isInterrupted()) return 1
-      return runFactoryPlan(batch, resolved, result => (finishing = finish(result)))
+      return runFactoryPlan(batch, resolved, result => (finishing = saveSpend(result)))
     },
   )
 }

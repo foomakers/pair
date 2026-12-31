@@ -1857,7 +1857,7 @@ function conclude(
 export type RecordFactorySpend = (
   card: string,
   capture?: () => Omit<FactoryStepRange, 'card'> | undefined,
-) => (() => void) | undefined
+) => { checkpoint: () => Promise<void>; finish: () => void } | undefined
 
 interface Opened {
   readonly resolved: Resolved
@@ -2579,15 +2579,19 @@ async function runWatching(
   const { config, opened, services } = context
   const { watcher, runDir } = opened
   const telemetry = telemetryOf(config, opened)
-  const finishSpend = trackFactorySpend(opened, services.fs, telemetry !== undefined)
+  const spend = trackFactorySpend(opened, services.fs, telemetry !== undefined)
   watcher?.start()
   let status = 'interrupted'
   try {
-    const outcome = await runSteps(consoleHost(context, launch, sink), runDir, telemetry)
+    const outcome = await runSteps(
+      consoleHost(context, launch, sink),
+      runDir,
+      telemetry && { ...telemetry, checkpointSpend: spend?.checkpoint },
+    )
     status = outcome.run
     return outcome
   } finally {
-    finishSpend?.()
+    spend?.finish()
     if (watcher) printWatchSummary(await watcher.finish({ status }))
   }
 }
