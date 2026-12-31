@@ -173,7 +173,7 @@ it.each(cases.filter(isReal))('r0-3 real $id', async row => {
   const result = await runAdapter(row)
   expect(result.attempts).toBe(row.attempts)
   expect(result.delays).toEqual(row.delays)
-  if (row.kind) expect(result.error).toMatchObject({ kind: row.kind })
+  if (row.kind) expect(result.error).toMatchObject({ kind: row.kind, ...row.quota })
   else {
     expect(result.error).toBeUndefined()
     expect(result.value).toEqual(row.value)

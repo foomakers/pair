@@ -19,6 +19,7 @@ export type Case = {
   delays: number[]
   value?: unknown
   kind?: string
+  quota?: { resetAt: number; replaySafe: boolean }
   elapsedPerCall?: number
   oversleep?: boolean
   native?: boolean
@@ -101,8 +102,8 @@ for (const host of hosts) {
     'retry-after-fits',
     [
       host === 'linear'
-        ? { ...http(host, 429), headers: { 'Retry-After': '2' } }
-        : transport('HTTP 429 Retry-After: 2'),
+        ? { ...http(host, 503), headers: { 'Retry-After': '2' } }
+        : transport('HTTP 503 Retry-After: 2'),
       good(host),
     ],
     {
@@ -113,7 +114,7 @@ for (const host of hosts) {
       requireHeader: host === 'linear',
     },
   )
-  add(host, 'retry-after-exceeds', [transport('HTTP 429 Retry-After: 31'), good(host)], {
+  add(host, 'retry-after-exceeds', [transport('HTTP 503 Retry-After: 31'), good(host)], {
     kind: 'transient-exhausted',
   })
   add(host, 'elapsed-budget', [transport('HTTP 503'), good(host)], {

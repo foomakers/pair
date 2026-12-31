@@ -1503,7 +1503,7 @@
     "operation": "readCard",
     "replies": [
       {
-        "stdout": "{}\n429",
+        "stdout": "{}\n503",
         "stderr": "",
         "code": 0,
         "headers": {
@@ -1532,7 +1532,7 @@
     "operation": "readCard",
     "replies": [
       {
-        "stdout": "{}\n429",
+        "stdout": "{}\n503",
         "stderr": "",
         "code": 0,
         "headers": {
@@ -1559,7 +1559,7 @@
     "operation": "readCard",
     "replies": [
       {
-        "stdout": "{}\n429",
+        "stdout": "{}\n503",
         "stderr": "",
         "code": 0,
         "headers": {
@@ -1624,7 +1624,8 @@
     "delays": [],
     "native": true,
     "requireHeader": true,
-    "kind": "transient-exhausted",
+    "kind": "quota",
+    "quota": { "resetAt": 2000, "replaySafe": false },
     "expectedTimeouts": [30000],
     "expectedElapsed": 0
   }
