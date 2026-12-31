@@ -8,6 +8,8 @@ export {
 } from './schemas'
 export {
   FLEET_EVENT_TYPES,
+  MAX_LOG_BYTES,
+  type FleetLogUnavailable,
   FLEET_V2_PROGRESS,
   FLEET_V2_RESYNC,
   FLEET_V2_SNAPSHOT,

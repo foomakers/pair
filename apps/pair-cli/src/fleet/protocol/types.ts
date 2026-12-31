@@ -192,6 +192,10 @@ export type FleetTelemetryRow = LedgerRow &
     | { readonly type: 'reopen'; readonly durationMs: 0 }
   )
 
+export const MAX_LOG_BYTES = 5_000_000
+export const FLEET_LOG_UNAVAILABLE = ['no-transcript', 'engine-unsupported'] as const
+export type FleetLogUnavailable = (typeof FLEET_LOG_UNAVAILABLE)[number]
+
 interface EventData {
   readonly 'runner.hello': {
     readonly protocol: readonly number[]
@@ -236,6 +240,9 @@ interface EventData {
     readonly round?: number
     readonly offset: number
     readonly final: boolean
+    readonly captureId?: string
+    readonly requestId?: string
+    readonly unavailable?: FleetLogUnavailable
     /** Redact on the runner before sending. */
     readonly text: string
   }

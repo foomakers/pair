@@ -3,6 +3,7 @@ import {
   EXECUTION_HOSTS,
   FAULT_KINDS,
   FLEET_EVENT_TYPES,
+  FLEET_LOG_UNAVAILABLE,
   FLEET_V2_PROGRESS,
   FLEET_V2_RESYNC,
   FLEET_V2_SNAPSHOT,
@@ -86,7 +87,7 @@ export const FLEET_LOG_REQUEST_SCHEMA = closedObject(
     step: identifier,
     attempt: positive,
   },
-  { round: positive },
+  { round: count },
 )
 
 const runScope = { pairrepo: repo, pairrun: identifier, pairinstance: identifier }
@@ -255,7 +256,12 @@ const payloads: Readonly<Record<FleetEventType, FleetSchema>> = {
       final: flag,
       text,
     },
-    executionOptions,
+    {
+      ...executionOptions,
+      captureId: identifier,
+      requestId: identifier,
+      unavailable: { enum: FLEET_LOG_UNAVAILABLE },
+    },
   ),
 }
 
