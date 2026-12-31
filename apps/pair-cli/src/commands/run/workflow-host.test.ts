@@ -1506,6 +1506,23 @@ describe('#922 shared host quota', () => {
     expect(lines.filter(line => waitSummary.test(line))).toHaveLength(1)
   })
 
+  it('AC4 preserves the active CI polling budget across a quota wait (Q922-02)', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK + '  ci:\n    kind: gate\n    with: { checks: [ci-green] }\n',
+    )
+    const reset = startAt + 40 * 60_000
+    const reads: number[] = []
+    hostProcess.mockImplementation(async (_, [, action]) => {
+      if (action !== 'ci') return ready(action)
+      reads.push(Date.now())
+      return Date.now() < reset ? quota(true, reset) : success('"green"')
+    })
+    expect(await run(['quick'], OK, {}, { clock })).toBe(0)
+    expect(states()['ci']).toBe('ok')
+    expect(reads).toEqual([startAt, reset])
+  })
+
   it('AC2 AC3 waits on an uncertain assignment without repeating the write', async () => {
     hostProcess.mockImplementation(async (_, [, action]) =>
       action === 'assign-card' && Date.now() < resetAt ? quota(false) : ready(action),
