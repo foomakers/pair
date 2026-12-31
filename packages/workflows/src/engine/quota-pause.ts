@@ -3,6 +3,8 @@ import { QuotaParkedError } from '../diagnosis'
 import { writeAtomic } from './store'
 import type { RunDirectory, RunFiles } from './types'
 
+const RESET_POLL_MS = 5_000
+
 interface SleepSignal {
   addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void
 }
@@ -45,7 +47,7 @@ function sharedTimer(host: PauseHost) {
     sleep(ms: number) {
       if (sleeping) return sleeping
       timer = new AbortController()
-      sleeping = host.sleep(Math.min(ms, 2_147_483_647), timer.signal).finally(() => {
+      sleeping = host.sleep(Math.min(ms, RESET_POLL_MS), timer.signal).finally(() => {
         sleeping = undefined
         timer = undefined
       })

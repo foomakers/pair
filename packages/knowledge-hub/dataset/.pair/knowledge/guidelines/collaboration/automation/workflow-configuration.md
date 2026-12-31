@@ -107,7 +107,7 @@ Set `engine.rateLimitWaitCapMinutes` beside `engine.id` in the project's `pair.c
 
 HTTP 429 or GraphQL `RATELIMITED` with a future reset, a quota check after a failed agent, or a `Retry-After` longer than five minutes can pause the run. Transient read failures still get bounded retries. Without a readable reset the usual error handling applies. Engine credits keep their own cool-off.
 
-The CLI prints `waiting for rate limit reset until HH:MM` in local time. Processes sharing the main checkout read the latest reset from `.pair/working/runs/.quota/reset-at` before host calls and step launches. Running agents can finish. The wait spends no retry or card budget, causes no stall and counts once in the summary. Pair confirms uncertain writes from supported host operations by reading them back. A failed agent with unverified writes parks for human reconciliation.
+The CLI prints `waiting for rate limit reset until HH:MM` in local time. Processes sharing the main checkout read the latest reset from `.pair/working/runs/.quota/reset-at` before host calls and step launches and at least every five seconds during a wait. Running agents can finish. The wait spends no retry or card budget, causes no stall and counts once in the summary. Pair confirms uncertain writes from supported host operations by reading them back. A failed agent with unverified writes parks for human reconciliation.
 
 If the wait exceeds the cap, unfinished cards park with the reset time. Repeat the command without `--restart` to resume. Only the remaining time applies.
 
