@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { fileSystemService as disk } from '@pair/content-ops'
 import { LOCK_DIRECTORY } from '@pair/workflows/cli'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -61,9 +61,17 @@ function runProcess(signal?: 'SIGKILL' | 'SIGINT') {
     `${signal === undefined ? '' : `process.kill(process.ppid, '${signal}')\n`}` +
       `console.log(${JSON.stringify(noCards.stdout)})\n`,
   )
-  const result = spawnSync(process.execPath, [...CLI_ENTRY, 'factory', 'run', 'shipping'], {
+  return factoryProcess('run', 'shipping')
+}
+
+function factoryProcess(...args: string[]) {
+  const result = spawnSync(process.execPath, [...CLI_ENTRY, 'factory', ...args], {
     cwd: project,
-    env: { ...process.env, INIT_CWD: project },
+    env: {
+      ...process.env,
+      INIT_CWD: project,
+      PATH: [join(project, 'bin'), dirname(process.execPath), process.env['PATH']].join(delimiter),
+    },
     encoding: 'utf8',
     timeout: 10_000,
   })
@@ -146,6 +154,59 @@ describe('factory start records (#927 AC6)', () => {
     expect(interrupted.status, interrupted.stderr).toBe(130)
     expect(readStarts(onlyRecordPath())).toMatchObject([
       { cardIds: [], endedAt: isoTimestamp, result: 'interrupted' },
+    ])
+  })
+
+  it('shows spend for a completed step when SIGINT interrupts the next (#930 AC2, AC3, AC6)', () => {
+    write(
+      '.pair/adoption/tech/workflows/delivery.yaml',
+      `version: 1
+name: delivery
+steps:
+  build: { kind: generic, skill: build }
+  check: { kind: generic, skill: build }
+`,
+    )
+    write('.claude/skills/build/SKILL.md', '---\nname: build\n---\n')
+    write(
+      facts,
+      `const card = { id: '42', title: 'Card 42', boardState: 'Ready', labels: [], closed: false, assignees: [], body: '' }
+const answers = {
+  'workflow-card': card,
+  'workflow-cards': { cards: [card] },
+  'workflow-dependencies': [{ id: '42', prerequisites: [] }],
+}
+console.log(JSON.stringify(answers[process.argv[2]]))
+`,
+    )
+    write(
+      join(dirname(facts), 'worktree.mjs'),
+      `console.log(JSON.stringify({ root: process.cwd(), path: process.cwd(), branch: 'feature/42', created: false, reused: true }))\n`,
+    )
+    const result = '```json\n{"status":"ok","summary":"Built"}\n```'
+    write(
+      'bin/claude',
+      `#!/usr/bin/env node
+const fs = require('node:fs')
+if (fs.existsSync('first-step')) {
+  process.kill(process.ppid, 'SIGINT')
+  setInterval(() => {}, 60_000)
+} else {
+  fs.writeFileSync('first-step', '')
+  const result = ${JSON.stringify(result)}
+  const usage = { input_tokens: 60, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 15 }
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', result, usage }))
+}
+`,
+    )
+    disk.chmodSync(join(project, 'bin/claude'), 0o755)
+
+    const interrupted = factoryProcess('run', 'shipping', '--token-budget', '4000')
+    expect(interrupted.status, interrupted.stdout + interrupted.stderr).toBe(130)
+    const status = factoryProcess('status', '--json')
+    expect(status.status, status.stderr).toBe(0)
+    expect(JSON.parse(status.stdout).lines[0].starts).toMatchObject([
+      { result: 'interrupted', spend: { durationMs: expect.any(Number), tokens: { value: 75 } } },
     ])
   })
 
