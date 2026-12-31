@@ -135,6 +135,26 @@ describe('factory install (#929)', () => {
     expect(crontab()).toBe(installed!.replace('*/10 ', '*/1 '))
   })
 
+  it('keeps the selected factory across bare and interval-only reinstalls (AC2, PR984-03)', async () => {
+    const custom = "ops/team's 100%.yaml"
+    write(join(project, custom), disk.readFileSync(join(project, FACTORY)))
+    expect(await factory(['install', '--factory', custom])).toMatchObject({ status: 0 })
+    const installed = crontab()!
+    expect(installed).toContain('--factory')
+
+    const repeated = await factory(['install'])
+    expect(repeated.stdout).toContain('No change')
+    expect(crontab()).toBe(installed)
+
+    expect(await factory(['install', '--interval', '10'])).toMatchObject({ status: 0 })
+    expect(crontab()).toBe(installed.replace('*/5 ', '*/10 '))
+
+    expect(await factory(['install', '--factory', 'demo'])).toMatchObject({ status: 0 })
+    expect(entries()).toHaveLength(1)
+    expect(entries()[0]).toMatch(/^\*\/10 /)
+    expect(entries()[0]).toContain(`--factory '${join(project, FACTORY)}'`)
+  })
+
   it('keeps one entry per repository', async () => {
     await factory(['install'])
     const first = crontab()
