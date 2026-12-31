@@ -14,6 +14,7 @@ import {
   mkdtempSync,
   cpSync,
   symlinkSync,
+  watch,
 } from 'fs'
 import { dirname, resolve as pathResolve } from 'path'
 import AdmZip from 'adm-zip'
@@ -26,6 +27,7 @@ export interface FileSystemService {
   accessSync: (path: string) => void
   readdir: (path: string) => Promise<Dirent[]>
   readdirSync: (path: string) => Dirent[]
+  watchDirectory?: (path: string, changed: () => void, failed: () => void) => () => void
   readFile: (file: string) => Promise<string>
   /**
    * Byte-mode read. `readFile` decodes as utf-8, which is LOSSY on binary content —
@@ -87,6 +89,11 @@ export const fileSystemService: FileSystemService = {
   accessSync: path => accessSync(path, constants.R_OK),
   readdir: path => fs.readdir(path, { withFileTypes: true }),
   readdirSync: path => readdirSync(path, { withFileTypes: true }),
+  watchDirectory: (path, changed, failed) => {
+    const watcher = watch(path, { persistent: false }, changed)
+    watcher.on('error', failed)
+    return () => watcher.close()
+  },
   readFile: file => fs.readFile(file, 'utf-8'),
   readFileBytes: file => fs.readFile(file),
   existsSync: file => existsSync(file),

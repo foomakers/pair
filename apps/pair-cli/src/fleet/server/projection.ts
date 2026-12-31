@@ -1,8 +1,15 @@
-import type { FleetEvent, FleetEventType } from '../protocol'
+import {
+  FLEET_V2_PROGRESS,
+  FLEET_V2_SNAPSHOT,
+  type FleetEvent,
+  type FleetEventType,
+} from '../protocol'
 
 type EventOf<Name extends string> = FleetEvent<Extract<FleetEventType, `pair.fleet.v1.${Name}`>>
-type RunEvent = EventOf<'run.snapshot' | 'run.started' | 'run.ended'>
+type SnapshotEvent = EventOf<'run.snapshot'> | FleetEvent<typeof FLEET_V2_SNAPSHOT>
+type RunEvent = SnapshotEvent | EventOf<'run.started' | 'run.ended'>
 type StepEvent = EventOf<'step.started' | 'step.ended' | 'step.parked' | 'step.fault'>
+type Progress = FleetEvent<typeof FLEET_V2_PROGRESS>['data']
 type Snapshot = EventOf<'run.snapshot'>['data']
 
 interface Observed {
@@ -32,11 +39,13 @@ export interface RunProjection extends Observed {
   readonly runId: string
   readonly instanceId: string
   readonly snapshotSeq?: number
+  readonly progressSeq?: number
   readonly state: Snapshot['state'] | EventOf<'run.ended'>['data']['status']
   readonly workflow?: { readonly name: string; readonly hash?: string }
   readonly configuration?: { readonly hash: string }
   readonly card?: string
   readonly loops?: NonNullable<Snapshot['loops']>
+  readonly progress?: Progress
   readonly summary?: string
   readonly reason?: string
   readonly startedAt?: string
@@ -63,7 +72,7 @@ const newRun = (event: FleetEvent): RunProjection => ({
 })
 
 function latestSeq(run: RunProjection): number {
-  return Math.max(run.seq, ...Object.values(run.steps).map(step => step.seq))
+  return Math.max(run.seq, run.progressSeq ?? -1, ...Object.values(run.steps).map(step => step.seq))
 }
 
 function without<T extends object, K extends keyof T>(value: T, ...keys: readonly K[]): Omit<T, K> {
@@ -73,8 +82,14 @@ function without<T extends object, K extends keyof T>(value: T, ...keys: readonl
 
 const reopened = (run: RunProjection) => without(run, 'endedAt', 'summary', 'reason')
 
-function snapshotRun(run: RunProjection, event: EventOf<'run.snapshot'>): RunProjection {
-  const { data } = event
+function withProgress(run: RunProjection, seq: number, progress?: Progress): RunProjection {
+  if (seq <= (run.progressSeq ?? run.snapshotSeq ?? -1)) return run
+  return { ...without(run, 'progress'), progressSeq: seq, ...(progress && { progress }) }
+}
+
+function snapshotRun(run: RunProjection, event: SnapshotEvent): RunProjection {
+  const { progress, ...data } = event.data as Snapshot & { progress?: Progress }
+  const updated = withProgress(run, event.pairseq, progress)
   const steps = data.steps.map(({ executions, ...step }) => ({
     ...step,
     ...(executions !== undefined && { attempt: executions }),
@@ -82,7 +97,7 @@ function snapshotRun(run: RunProjection, event: EventOf<'run.snapshot'>): RunPro
   }))
   const newer = Object.values(run.steps).filter(step => step.seq > event.pairseq)
   return {
-    ...(data.state === run.state ? run : reopened(run)),
+    ...(data.state === run.state ? updated : reopened(updated)),
     ...data,
     ...observed(event),
     snapshotSeq: event.pairseq,
@@ -93,6 +108,7 @@ function snapshotRun(run: RunProjection, event: EventOf<'run.snapshot'>): RunPro
 function projectRun(run: RunProjection, event: RunEvent): RunProjection {
   switch (event.type) {
     case 'pair.fleet.v1.run.snapshot':
+    case FLEET_V2_SNAPSHOT:
       return snapshotRun(run, event)
     case 'pair.fleet.v1.run.started':
       return {
@@ -135,7 +151,7 @@ function currentInstance(
 }
 
 const isRunEvent = (event: FleetEvent): event is RunEvent =>
-  event.type.startsWith('pair.fleet.v1.run.')
+  event.type.startsWith('pair.fleet.v1.run.') || event.type === FLEET_V2_SNAPSHOT
 const isStepEvent = (event: FleetEvent): event is StepEvent =>
   event.type.startsWith('pair.fleet.v1.step.')
 
@@ -150,9 +166,10 @@ export function project(
   current: RunProjection | undefined,
   event: FleetEvent,
 ): RunProjection | undefined {
-  if (!isRunEvent(event) && !isStepEvent(event)) return current
+  if (!isRunEvent(event) && !isStepEvent(event) && event.type !== FLEET_V2_PROGRESS) return current
   const run = currentInstance(current, event)
   if (run === undefined) return current
+  if (event.type === FLEET_V2_PROGRESS) return withProgress(run, event.pairseq, event.data)
   if (event.pairseq <= seqBefore(run, event)) return current
   if (isRunEvent(event)) return projectRun(run, event)
   const { step } = event.data
@@ -161,6 +178,7 @@ export function project(
 
 /** Completed units, as in the workflow progress of a local run. */
 export function progressOf(run: RunProjection): { done: number; total: number } {
+  if (run.progress !== undefined) return run.progress
   const steps = Object.values(run.steps)
   const done = steps.filter(({ state }) => state === 'ok' || state === 'skipped').length
   return { done, total: steps.length }

@@ -797,7 +797,7 @@ pair-cli fleet status [--json]
 | `code`    | The hub        | Prints a code that connects one machine within 10 minutes                                  |
 | `connect` | Your machine   | Exchanges the code for a credential, stored in `~/.pair/fleet/connection.json`, and adds `.pair/fleet/` to the `.gitignore` of a pair repository |
 | `leave`   | Your machine   | Revokes the credential on the hub and deletes `connection.json`                            |
-| `start`   | Your machine   | Follows a repository and keeps the machine online, in the foreground. One process per machine |
+| `start`   | Your machine   | Keeps the machine online and publishes run observations for followed repositories. One foreground process per machine |
 | `stop`    | Your machine   | Ends that process, so the hub shows the machine as offline at once                         |
 | `status`  | Your machine   | Shows the hub, runner, process, last acknowledged event, outbox and followed repositories from local files |
 
