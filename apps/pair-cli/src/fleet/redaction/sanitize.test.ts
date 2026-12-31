@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FLEET_EXAMPLES } from '../protocol/examples'
 import { sanitize } from './sanitize'
 
@@ -29,7 +29,11 @@ describe('sanitize', () => {
       },
     }
 
-    expect(sanitize(input, [{ name: 'project-id', regex: /demo-\d+/g }])).toStrictEqual({
+    // This case verifies redaction; the timeout is exercised independently below.
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const result = sanitize(input, [{ name: 'project-id', regex: /demo-\d+/g }])
+    clock.mockRestore()
+    expect(result).toStrictEqual({
       status: 'accepted',
       event: {
         ...event,
