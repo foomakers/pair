@@ -296,6 +296,65 @@ steps:
     )
   })
 
+  it('charges only the line that ran the shared card (#930 AC2, AC3)', async () => {
+    tracker([card('627')])
+    write(
+      factoryFile,
+      `lines:
+  shipping: { workflow: quick, on: manual, limits: { token-budget: 4000 } }
+  triage: { workflow: quick, on: manual }
+`,
+    )
+    const now = Date.parse('2026-12-29T08:00:00.000Z')
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    const acquire = vi.mocked(cardLocks.acquireCardLock).getMockImplementation()!
+    const otherCardLock = vi.fn()
+    vi.mocked(engine.spawnIteration).mockImplementationOnce(async input => {
+      vi.mocked(cardLocks.acquireCardLock).mockImplementation(request => {
+        if (request.card !== '627') return acquire(request)
+        otherCardLock()
+        vi.setSystemTime(now + 1000)
+        return { kind: 'held', path: '/locks/627' }
+      })
+      expect(await start('triage'), output()).toBe(0)
+      vi.setSystemTime(now + 2000)
+      input.onEvent?.({
+        type: 'result',
+        subtype: 'success',
+        result: fenced({ status: 'ok', summary: 'Passed' }),
+        usage: {
+          input_tokens: 60,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 15,
+        },
+      })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    })
+
+    try {
+      expect(await start(), output()).toBe(0)
+      expect(otherCardLock).toHaveBeenCalledOnce()
+      lines.length = 0
+      expect(await handleFactoryCommand(parseFactoryCommand({ json: true }, ['status']), fs)).toBe(
+        0,
+      )
+      const { lines: status } = JSON.parse(lines.join('\n'))
+      expect(status).toMatchObject([
+        {
+          name: 'shipping',
+          starts: [{ spend: { durationMs: 2000, tokens: { value: 75, incomplete: false } } }],
+        },
+        {
+          name: 'triage',
+          starts: [{ spend: { durationMs: null, tokens: { value: null, incomplete: true } } }],
+        },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ['2099-01-01T00:45:00Z', 1_800_000],
     ['2099-01-01T00:10:00Z', 600_000],
