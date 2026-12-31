@@ -721,9 +721,11 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
       JSON.stringify({ type: 'user', sessionId, message: { content } })
     const transcript = [
       ...Array.from({ length: 115 }, () => logLine('x'.repeat(50_000))),
-      logLine('z'.repeat(65_540) + token),
       logLine('foreign-session', 'other'),
       readFileSync(join(__dirname, 'fixtures/claude-2.1.358.jsonl')),
+      logLine('z'.repeat(65_540) + token),
+      logLine('after-oversized-record'),
+      '',
     ].join('\n')
     writeFileSync(join(directory, `${id}.jsonl`), transcript)
     const run = await openRun(repo)
@@ -742,6 +744,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     expect(text).not.toContain(token)
     expect(text).not.toContain('foreign-session')
     expect(text).not.toContain('zzzz')
+    expect(text.includes('after-oversized-record')).toBe(false)
   }, 40_000)
 
   it.each([
@@ -758,6 +761,31 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     },
     30_000,
   )
+  it('applies project rules across records before publishing a settled live capture (#886 AC6, 886-01)', async () => {
+    writeFileSync(join(repo, '.pair/fleet/settings.json'), '{"live":true}')
+    writeFileSync(
+      join(repo, '.pair/fleet/redaction.json'),
+      JSON.stringify({
+        patterns: [{ name: 'sk-example', regex: 'sample-[0-9]+\\nassistant: continued' }],
+      }),
+    )
+    mkdirSync(join(home, '.claude/projects/example'), { recursive: true })
+    const process_ = cli(['start', '--repo', repo])
+    await online(process_)
+    const live = await activeTranscript(repo, '59722977-8479-4b66-b95f-102851807409')
+    await live.write('sample-123')
+    await logRunKey()
+    await live.append('continued\nvisible again')
+    await live.settle()
+    await vi.waitFor(
+      async () => {
+        const { rows } = await db.query<{ text: string }>('SELECT text FROM log_cache')
+        expect(rows).toEqual([{ text: 'assistant: [REDACTED:sk-example]\nvisible again\n' }])
+      },
+      { timeout: 5_000 },
+    )
+  }, 30_000)
+
   it('streams only opted-in repos and restarts after a rewrite (#886 AC2, AC6)', async () => {
     const defaultRepo = newRepo('https://github.com/foomakers/default.git')
     writeFileSync(

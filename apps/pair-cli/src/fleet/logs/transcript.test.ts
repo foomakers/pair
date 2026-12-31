@@ -10,7 +10,9 @@ vi.mock('@pair/content-ops', async importOriginal => ({
 
 const config = '/tmp/Claude Code'
 const sessionId = '59722977-8479-4b66-b95f-102851807409'
-const record = JSON.stringify({ type: 'user', sessionId, message: { content: 'hello' } }) + '\n'
+const line = (content: string) =>
+  JSON.stringify({ type: 'user', sessionId, message: { content } }) + '\n'
+const record = line('hello')
 
 function sessionFiles(platform: 'darwin' | 'linux') {
   const root = platform === 'darwin' ? `/private${config}` : config
@@ -55,5 +57,35 @@ describe.each(['linux', 'darwin'] as const)('Claude project paths on %s', platfo
     fs.symlinkSync(outside, transcript)
     expect(await readTranscript(fs, sessionId)).toBeUndefined()
     expect(openFile).not.toHaveBeenCalled()
+  })
+})
+
+describe('transcript redaction (#886 AC6, 886-01)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    openFile.mockReset()
+  })
+
+  const opening = line(`${'x'.repeat(40_000)}\n-----BEGIN ${'PRIVATE' + ' KEY'}-----`)
+  const closing = line(`${'y'.repeat(40_000)}\n-----END ${'PRIVATE' + ' KEY'}-----\nvisible again`)
+
+  it('redacts a multiline span before dividing the capture into chunks', async () => {
+    const { fs, transcript } = sessionFiles('linux')
+    await fs.writeFile(transcript, opening + closing)
+    const captured = await readTranscript(fs, sessionId)
+    expect(captured?.chunks.join('')).toBe(
+      `user: ${'x'.repeat(40_000)}\n[REDACTED:private-key]\nvisible again\n`,
+    )
+  })
+
+  it('preserves an open multiline span across live reads', async () => {
+    const { fs, transcript } = sessionFiles('linux')
+    await fs.writeFile(transcript, opening)
+    const first = await readTranscript(fs, sessionId)
+    expect(first?.chunks.join('')).toBe(`user: ${'x'.repeat(40_000)}\n[REDACTED:private-key]`)
+
+    await fs.appendFile(transcript, closing)
+    const next = await readTranscript(fs, sessionId, first?.position)
+    expect(next).toMatchObject({ reset: false, chunks: ['\nvisible again\n'] })
   })
 })
