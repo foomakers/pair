@@ -903,7 +903,7 @@ pair-cli factory uninstall
 | Flag | Effect |
 | --- | --- |
 | `--interval <minutes>` | Minutes between ticks, from 1 to 59. Defaults to the installed interval, or 5. |
-| `--factory <name-or-file>` | Factory for `tick`. A relative path starts from the main checkout. Required when several factories are adopted. |
+| `--factory <name-or-file>` | Factory for `tick`. A relative path starts from the main checkout. Reinstall keeps the existing selection unless you pass this flag. Select a factory when several are adopted and the timer has no selection. |
 
 Follow [Schedule factory runs](/docs/guides/factory-timer) for the log, sleep behavior and login problems.
 

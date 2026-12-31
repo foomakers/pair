@@ -32,9 +32,9 @@ One cron entry per repository calls [`pair-cli factory tick`](/docs/reference/cl
 
 Cron restarts the count every hour. An interval that does not divide 60 leaves a shorter gap at the end of the hour.
 
-If you adopted several factories, add `--factory <name>`. A relative file path starts from the main checkout. From a linked worktree, the entry still points to the main checkout.
+If you adopted several factories, add `--factory <name>` the first time. A relative file path starts from the main checkout. From a linked worktree, the entry still points to the main checkout.
 
-Run `install` again after you move or upgrade Node, change `PATH`, or schedule a line that uses another engine. The entry keeps its interval unless you pass `--interval`. With nothing to change, the command prints `No change`.
+Run `install` again after you move or upgrade Node, change `PATH`, or schedule a line that uses another engine. The entry keeps its interval and factory selection unless you pass the corresponding flag. With nothing to change, the command prints `No change`.
 
 ## Verify
 

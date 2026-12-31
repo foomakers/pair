@@ -15,7 +15,7 @@ import {
 import { loadConfigWithOverrides } from '#config'
 import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
 import { tickFactory } from './tick'
-import { installTimer, uninstallTimer } from './timer'
+import { installTimer, readTimerSettings, uninstallTimer } from './timer'
 import type { EngineDefinition } from '../run/engines'
 import { mainCheckoutOrCwd } from '../run/main-checkout'
 import { projectWorkingArea } from '../run/run-context'
@@ -568,7 +568,9 @@ function openFactory(
   const installs = config.action === 'install'
   const main = installs ? mainCheckoutOrCwd(root) : root
   const at = { cwd: installs ? main : cwd, main }
-  const located = locateFactory(fs, at, config.name, installs || config.action === 'tick')
+  const timer = installs ? readTimerSettings(main, config.interval, config.name) : undefined
+  const name = config.name ?? timer?.factory
+  const located = locateFactory(fs, at, name, installs || config.action === 'tick')
   if (located === undefined) return undefined
   const inspects = config.action === 'validate' || config.action === 'preview'
   const project = loadConfigWithOverrides(fs, {
@@ -578,6 +580,7 @@ function openFactory(
   return {
     file: inspects ? located : fs.realpathSync(located),
     context: { fs, project, ...at },
+    timer,
     workingArea: () => projectWorkingArea(fs, main, mainCheckoutOrCwd(main), project),
   }
 }
@@ -613,19 +616,22 @@ async function handleDefinition(
 ): Promise<number> {
   const opened = openFactory(config, fs, at)
   if (opened === undefined) return missingFactory(config)
-  const { file, context, workingArea } = opened
+  const { file, context, timer, workingArea } = opened
   const { checked, configurationParallelism } = readDefinition(context, file)
   if (checked.factory === undefined) return 1
   if (config.action === 'install')
-    return installTimer(fs, {
-      root: at.root,
-      main: context.main,
-      workingArea: workingArea(),
-      scripts: workflowScripts(fs, context.project, context.main),
-      engines: timerEngines(context, file, checked.lines),
-      interval: config.interval,
-      factory: config.name === undefined ? undefined : file,
-    })
+    return installTimer(
+      fs,
+      {
+        root: at.root,
+        main: context.main,
+        workingArea: workingArea(),
+        scripts: workflowScripts(fs, context.project, context.main),
+        engines: timerEngines(context, file, checked.lines),
+        factory: timer!.factory === undefined ? undefined : file,
+      },
+      timer!,
+    )
   if (config.action === 'tick') return tickFactory(fs, file, checked.lines, workingArea())
   if (config.action === 'validate')
     return printDefinition(file, checked.factory, checked.lines, config.json)

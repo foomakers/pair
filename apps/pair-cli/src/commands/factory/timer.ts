@@ -90,12 +90,42 @@ function writeCrontab(content: string): void {
 const isTimer = (main: string) => (line: string) =>
   !line.startsWith('#') && line.endsWith(marker(main))
 
+// Match the quoted path words emitted by quote(), including escaped apostrophes and percents.
+const quotedPath = String.raw`'(?:[^'\\]|'\\['%]')*'`
+const tickCommand = new RegExp(
+  ` factory tick(?: --factory (${quotedPath}))? >> ${quotedPath} 2>&1 # pair-factory-tick:[0-9a-f]{12}$`,
+)
+
+function selectedFactory(entry: string): string | undefined {
+  const tick = tickCommand.exec(entry)
+  if (tick === null)
+    throw new Error(
+      'Cannot read the factory from the installed timer. Pass --factory to select one.',
+    )
+  return tick[1]?.slice(1, -1).replace(/'\\(['%])'/g, '$1')
+}
+
 /** This repository's timer in the user's crontab; `interval` is absent when the entry was edited by hand. */
 export function installedTimer(main: string, crontab = readCrontab()) {
   const entry = crontab.split('\n').find(isTimer(main))
   if (entry === undefined) return undefined
   const interval = /^\*\/(\d+) /.exec(entry)?.[1]
   return { entry, ...(interval !== undefined && { interval: Number(interval) }) }
+}
+
+export function readTimerSettings(
+  main: string,
+  interval: number | undefined,
+  factory: string | undefined,
+) {
+  const crontab = readCrontab()
+  const current = installedTimer(main, crontab)
+  return {
+    crontab,
+    current,
+    interval: interval ?? current?.interval ?? DEFAULT_INTERVAL,
+    factory: factory ?? (current === undefined ? undefined : selectedFactory(current.entry)),
+  }
 }
 
 function withTimer(crontab: string, main: string, entry?: string): string {
@@ -136,15 +166,15 @@ export type InstallRequest = {
   readonly workingArea: string
   readonly scripts: string
   readonly engines: readonly EngineDefinition[]
-  readonly interval: number | undefined
   readonly factory: string | undefined
 }
 
-export function installTimer(fs: FileSystemService, request: InstallRequest): number {
+export function installTimer(
+  fs: FileSystemService,
+  request: InstallRequest,
+  { crontab, current, interval }: ReturnType<typeof readTimerSettings>,
+): number {
   const { root, main, factory, scripts, engines } = request
-  const crontab = readCrontab()
-  const current = installedTimer(main, crontab)
-  const interval = request.interval ?? current?.interval ?? DEFAULT_INTERVAL
   const log = join(request.workingArea, 'automation', 'factory', 'timer.log')
   const cli = installedCli(fs, root, main)
   const directories = capturedDirectories(fs, root, main)
