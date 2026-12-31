@@ -1,4 +1,5 @@
 import { basename, join } from 'node:path'
+import { AGENT_HOST_WRITES_UNVERIFIED } from '../diagnosis'
 import { addressedSteps, type Step } from '../grammar'
 import { type StepResult } from '../kinds'
 import { checkLaunch } from './limits'
@@ -175,6 +176,7 @@ export async function superviseStep(
   id: string,
   { result, recovered }: { result: StepResult; recovered?: unknown },
 ) {
+  if (result.reason === AGENT_HOST_WRITES_UNVERIFIED) return
   if (recovered !== undefined) return recovered
   const supervisor = frozenWorkflow(run).supervisor
   // A watcher already got `stall` from the host when the idle timeout first fired.
