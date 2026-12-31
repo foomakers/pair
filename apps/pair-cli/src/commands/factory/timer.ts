@@ -1,0 +1,164 @@
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import type { FileSystemService } from '@pair/content-ops'
+
+const DEFAULT_INTERVAL = 5
+/** The cron of macOS and Debian rejects a longer line. */
+const MAX_ENTRY_LENGTH = 998
+const TRACKER_TOOLS = ['gh', 'az', 'curl']
+
+type TimerSettings = {
+  readonly main: string
+  readonly path: string
+  readonly cli: string
+  readonly log: string
+  readonly interval: number
+  readonly factory?: string | undefined
+}
+
+const marker = (main: string) =>
+  `# pair-factory-tick:${createHash('sha256').update(main).digest('hex').slice(0, 12)}`
+
+const unusable = (path: string) => /[\r\n\\]/.test(path)
+
+/** Outside the quotes, `\%` is a percent sign whether or not this cron removes the backslash. */
+function quote(value: string): string {
+  if (unusable(value))
+    throw new Error(`Cron cannot use a path with a line break or backslash: ${value}`)
+  return `'${value.replace(/'/g, `'\\''`).replace(/%/g, `'\\%'`)}'`
+}
+
+export function timerEntry({ main, path, cli, log, interval, factory }: TimerSettings): string {
+  const selected = factory === undefined ? '' : ` --factory ${quote(factory)}`
+  return (
+    `*/${interval} * * * * cd ${quote(main)} && export USER="$LOGNAME" PATH=${quote(path)} && ` +
+    `node ${quote(cli)} factory tick${selected} >> ${quote(log)} 2>&1 ${marker(main)}`
+  )
+}
+
+/** All the captured directories when they fit in a cron line; the tools' ones always. */
+export function fitTimerPath(
+  directories: readonly string[],
+  required: ReadonlySet<string>,
+  entryFor: (path: string) => string,
+) {
+  const kept = new Set(directories.filter(directory => required.has(directory)))
+  const path = () => directories.filter(directory => kept.has(directory)).join(delimiter)
+  const fits = () => Buffer.byteLength(entryFor(path())) <= MAX_ENTRY_LENGTH
+  if (!fits())
+    throw new Error(
+      `The timer entry exceeds the ${MAX_ENTRY_LENGTH} characters cron accepts. Use shorter paths for the checkout and tools.`,
+    )
+  for (const directory of directories) {
+    if (kept.has(directory)) continue
+    kept.add(directory)
+    if (!fits()) kept.delete(directory)
+  }
+  return { path: path(), omitted: directories.filter(directory => !kept.has(directory)) }
+}
+
+function runCrontab(args: readonly string[], input?: string) {
+  const result = spawnSync('crontab', args, {
+    env: { ...process.env, LC_ALL: 'C' },
+    ...(input !== undefined && { input }),
+  })
+  if (result.error)
+    throw new Error(
+      'code' in result.error && result.error.code === 'ENOENT'
+        ? 'Missing tool: crontab. Install cron, check that `crontab -l` works, then run this command again.'
+        : `Cannot run crontab: ${result.error.message}`,
+    )
+  return { ...result, message: result.stderr.toString().trim() }
+}
+
+function readCrontab(): string {
+  const { status, stdout, message } = runCrontab(['-l'])
+  // Strict decoding: writing back a replaced byte would change someone else's entry.
+  if (status === 0) return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(stdout)
+  if (/no crontab for/i.test(message)) return ''
+  throw new Error(`Cannot read your crontab: ${message}. Check that \`crontab -l\` works.`)
+}
+
+function writeCrontab(content: string): void {
+  const { status, message } = runCrontab(['-'], content)
+  if (status !== 0) throw new Error(`Cannot write your crontab: ${message}`)
+}
+
+const isTimer = (main: string) => (line: string) =>
+  !line.startsWith('#') && line.endsWith(marker(main))
+
+/** This repository's timer in the user's crontab; `interval` is absent when the entry was edited by hand. */
+export function installedTimer(main: string, crontab = readCrontab()) {
+  const entry = crontab.split('\n').find(isTimer(main))
+  if (entry === undefined) return undefined
+  const interval = /^\*\/(\d+) /.exec(entry)?.[1]
+  return { entry, ...(interval !== undefined && { interval: Number(interval) }) }
+}
+
+function withTimer(crontab: string, main: string, entry: string): string {
+  const own = isTimer(main)
+  const lines = crontab.split('\n')
+  const at = lines.findIndex(own)
+  if (at < 0) return `${crontab}${crontab === '' || crontab.endsWith('\n') ? '' : '\n'}${entry}\n`
+  return lines
+    .flatMap((line, index) => (index === at ? [entry] : own(line) ? [] : [line]))
+    .join('\n')
+}
+
+/** What a linked worktree provides, addressed in the main checkout: the worktree can be removed. */
+function inMainCheckout(path: string, root: string, main: string): string {
+  return path.startsWith(root + sep) ? join(main, relative(root, path)) : path
+}
+
+function capturedDirectories(fs: FileSystemService, root: string, main: string): string[] {
+  const directories = (process.env['PATH'] ?? '')
+    .split(delimiter)
+    .filter(isAbsolute)
+    .map(directory => inMainCheckout(directory, root, main))
+  return [...new Set(directories)].filter(path => !unusable(path) && fs.existsSync(path))
+}
+
+function installedCli(fs: FileSystemService, root: string, main: string): string {
+  const cli = inMainCheckout(process.argv[1]!, root, main)
+  if (!fs.existsSync(cli))
+    throw new Error(`pair-cli is missing from the main checkout: ${cli}. Install it there first.`)
+  return cli
+}
+
+export type InstallRequest = {
+  /** The checkout the command runs in: the main one or a linked worktree. */
+  readonly root: string
+  readonly main: string
+  readonly workingArea: string
+  readonly interval: number | undefined
+  readonly factory: string | undefined
+}
+
+export function installTimer(fs: FileSystemService, request: InstallRequest): number {
+  const { root, main, factory } = request
+  const crontab = readCrontab()
+  const current = installedTimer(main, crontab)
+  const interval = request.interval ?? current?.interval ?? DEFAULT_INTERVAL
+  const log = join(request.workingArea, 'automation', 'factory', 'timer.log')
+  const cli = installedCli(fs, root, main)
+  const directories = capturedDirectories(fs, root, main)
+  const required = ['node', 'git', ...TRACKER_TOOLS].flatMap(
+    tool => directories.find(directory => fs.existsSync(join(directory, tool))) ?? [],
+  )
+  const entryFor = (path: string) => timerEntry({ main, path, cli, log, interval, factory })
+  const { path, omitted } = fitTimerPath(directories, new Set(required), entryFor)
+  const entry = entryFor(path)
+
+  fs.mkdirSync(dirname(log), { recursive: true })
+  if (entry !== current?.entry) writeCrontab(withTimer(crontab, main, entry))
+  const outcome =
+    current === undefined ? 'Created' : entry === current.entry ? 'No change to' : 'Updated'
+  console.log(`${outcome} the timer of ${main}`)
+  console.log(`Entry: ${entry}`)
+  console.log(`Interval: every ${interval} minute${interval === 1 ? '' : 's'}`)
+  console.log(`Log: ${log}`)
+  if (omitted.length > 0)
+    console.log(`Left out of PATH to fit the cron line limit: ${omitted.join(', ')}`)
+  return 0
+}

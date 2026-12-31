@@ -1,0 +1,197 @@
+import { execFile, execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
+import { promisify } from 'node:util'
+import { fileSystemService as disk } from '@pair/content-ops'
+import { factoryLineKey } from '@pair/workflows'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { CLI_ENTRY } from '../../test-utils/cli-entry'
+
+const exec = promisify(execFile)
+const FOREIGN = '# mine\nMAILTO=me\n0 1 * * * /usr/bin/backup --all # pair-factory-tick:other\n'
+const FACTS = '.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs'
+const FACTORY = '.pair/adoption/tech/factories/demo.yaml'
+
+let root: string
+let bin: string
+let store: string
+let project: string
+
+function write(path: string, content: string) {
+  disk.mkdirSync(dirname(path), { recursive: true })
+  disk.writeFileSync(path, content)
+}
+
+/** The only PATH directory of a test: the machine's own crontab is unreachable. */
+function script(name: string, body: string) {
+  write(join(bin, name), `#!/bin/sh\n${body}\n`)
+  execFileSync('/bin/chmod', ['+x', join(bin, name)])
+}
+
+function link(target: string, path: string) {
+  disk.mkdirSync(dirname(path), { recursive: true })
+  execFileSync('/bin/ln', ['-s', target, path])
+}
+
+function createProject(name: string) {
+  const path = join(root, name)
+  write(join(path, 'pair.config.json'), JSON.stringify({ working_path: 'scratch' }))
+  write(
+    join(path, '.pair/adoption/tech/workflows/quick.yaml'),
+    'version: 1\nname: quick\nsteps:\n  build: { kind: implement, skill: build }\n',
+  )
+  write(join(path, '.claude/skills/build/SKILL.md'), '---\nname: build\n---\n')
+  write(
+    join(path, FACTORY),
+    "lines:\n  nightly: { workflow: quick, on: schedule, timezone: UTC, cron: '* * * * *' }\n",
+  )
+  write(
+    join(path, FACTS),
+    "console.log(JSON.stringify(process.argv[2] === 'whoami' ? { login: 'me' } : { cards: [] }))\n",
+  )
+  git(path, 'init', '-q')
+  git(path, 'commit', '-q', '--allow-empty', '-m', 'Initial')
+  return path
+}
+
+function git(cwd: string, ...args: string[]) {
+  const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com']
+  execFileSync('git', [...identity, ...args], { cwd })
+}
+
+function factory(
+  args: readonly string[],
+  { cwd = project, entry = CLI_ENTRY, env = {} as NodeJS.ProcessEnv } = {},
+) {
+  return exec(process.execPath, [...entry, 'factory', ...args], {
+    cwd,
+    env: { HOME: root, PATH: bin, ...env },
+    timeout: 20_000,
+  }).then(
+    ({ stdout, stderr }) => ({ status: 0, stdout, stderr }),
+    error => {
+      if (typeof error.code !== 'number') throw error
+      return { status: error.code, stdout: error.stdout as string, stderr: error.stderr as string }
+    },
+  )
+}
+
+const crontab = () => (disk.existsSync(store) ? disk.readFileSync(store) : undefined)
+const entries = () => (crontab() ?? '').split('\n').filter(line => line.includes('factory tick'))
+
+beforeEach(() => {
+  root = disk.realpathSync(disk.mkdtempSync(join(tmpdir(), 'pair-factory-timer-')))
+  bin = join(root, 'bin')
+  store = join(root, 'crontab')
+  script(
+    'crontab',
+    `if [ "$1" = -l ]; then
+  [ -f '${store}' ] || { echo 'crontab: no crontab for tester' >&2; exit 1; }
+  /bin/cat '${store}'
+else /bin/cat > '${store}'; fi`,
+  )
+  script('claude', '[ "$1 $2" = "auth status" ]')
+  link(process.execPath, join(bin, 'node'))
+  const gitPath = process.env['PATH']!.split(delimiter).find(dir =>
+    disk.existsSync(join(dir, 'git')),
+  )
+  script('git', `exec '${join(gitPath!, 'git')}' "$@"`)
+  project = createProject('one')
+})
+
+afterEach(() => disk.rmSync(root, { recursive: true, force: true }))
+
+describe('factory install (#929)', () => {
+  it('creates one entry in an empty crontab and prints it with its interval and log (AC1)', async () => {
+    const result = await factory(['install'])
+    expect(result).toMatchObject({ status: 0, stderr: '' })
+    const [entry, ...others] = entries()
+    expect(others).toEqual([])
+    expect(crontab()).toBe(`${entry}\n`)
+    expect(entry).toMatch(/^\*\/5 \* \* \* \* /)
+    expect(result.stdout).toContain(entry)
+    expect(result.stdout).toContain('every 5 minutes')
+    expect(result.stdout).toContain(join(project, 'scratch/automation/factory/timer.log'))
+  })
+
+  it('repeats without changes, updates the interval in place and keeps foreign entries (AC2)', async () => {
+    write(store, FOREIGN)
+    await factory(['install', '--interval', '10'])
+    const installed = crontab()
+    expect(installed).toBe(`${FOREIGN}${entries()[0]}\n`)
+
+    const repeated = await factory(['install'])
+    expect(repeated.stdout).toContain('No change')
+    expect(crontab()).toBe(installed)
+
+    const updated = await factory(['install', '--interval', '1'])
+    expect(updated.stdout).toContain('Updated')
+    expect(crontab()).toBe(installed!.replace('*/10 ', '*/1 '))
+  })
+
+  it('keeps one entry per repository', async () => {
+    await factory(['install'])
+    const first = crontab()
+    await factory(['install'], { cwd: createProject('two') })
+    expect(entries()).toHaveLength(2)
+    expect(crontab()!.startsWith(first!)).toBe(true)
+  })
+
+  it('targets the main checkout from a worktree, including a CLI installed in it', async () => {
+    const linked = join(root, 'linked')
+    git(project, 'worktree', 'add', '-q', '--detach', linked)
+    const cli = CLI_ENTRY.at(-1)!
+    for (const checkout of [project, linked])
+      link(dirname(cli), join(checkout, 'node_modules/pair'))
+    const local = join(linked, 'node_modules/pair', cli.split('/').at(-1)!)
+    const result = await factory(['install'], {
+      cwd: linked,
+      entry: [...CLI_ENTRY.slice(0, -1), local],
+    })
+    expect(result).toMatchObject({ status: 0 })
+    expect(entries()).toHaveLength(1)
+    expect(entries()[0]).toContain(`cd '${project}' `)
+    expect(entries()[0]).toContain(`'${join(project, 'node_modules/pair')}/`)
+    expect(entries()[0]).not.toContain(linked)
+  })
+
+  it('fires with the cron environment from a path needing escape, and the started line outlives tick (AC4)', async () => {
+    project = createProject(`it's 100% "mine"`)
+    write(
+      join(project, FACTS),
+      `if (process.argv[2] === 'whoami') console.log('{"login":"me"}')
+else setTimeout(() => console.log('{"cards":[]}'), 1500)\n`,
+    )
+    expect(await factory(['install'])).toMatchObject({ status: 0 })
+    const command = entries()[0]!.split(' ').slice(5).join(' ')
+    await exec('/bin/sh', ['-c', command], {
+      cwd: root,
+      env: { HOME: root, LOGNAME: 'tester', PATH: '/usr/bin:/bin' },
+    })
+    const records = join(project, 'scratch/automation/factory')
+    expect(disk.readFileSync(join(records, 'timer.log'))).toBe('nightly: started\n')
+    const record = join(
+      records,
+      `${factoryLineKey({ file: join(project, FACTORY), line: 'nightly' })}.json`,
+    )
+    const start = () => JSON.parse(disk.readFileSync(record)).starts[0]
+    expect(start().endedAt).toBeUndefined()
+    await expect.poll(() => start().result, { timeout: 8_000 }).toBe('ok')
+  }, 20_000)
+
+  it('creates no entry for an invalid factory', async () => {
+    write(join(project, FACTORY), 'lines: {}\n')
+    const result = await factory(['install'])
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('demo.yaml:1')
+    expect(crontab()).toBeUndefined()
+  })
+
+  it('leaves the crontab alone when it cannot be read', async () => {
+    script('crontab', `[ "$1" = -l ] && { echo 'not allowed' >&2; exit 1; }; /bin/cat > '${store}'`)
+    const result = await factory(['install'])
+    expect(result).toMatchObject({ status: 1 })
+    expect(result.stderr).toContain('not allowed')
+    expect(crontab()).toBeUndefined()
+  })
+})
