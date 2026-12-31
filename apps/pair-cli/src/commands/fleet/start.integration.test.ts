@@ -118,6 +118,23 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     return ((await response.json()) as { runs: unknown[] }).runs
   }
 
+  async function logRunKey() {
+    return vi.waitFor(
+      async () => {
+        const [run] = (await hubRuns('foomakers/pair')) as { runKey: string }[]
+        expect(run?.runKey).toBeDefined()
+        return run!.runKey
+      },
+      { timeout: 8_000 },
+    )
+  }
+
+  async function fetchLog(key: string) {
+    const response = await fetch(`${hub}/v1/runs/${encodeURIComponent(key)}/steps/inspect/log`)
+    expect(response.status).toBe(200)
+    return (await response.json()) as Record<string, unknown>
+  }
+
   beforeAll(async () => {
     const created = await createTestDatabase()
     drop = created.drop
@@ -681,4 +698,51 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
       { timeout: 7_000 },
     )
   }, 60_000)
+  it('delivers the recorded Claude session on demand with redaction and limits (#886 AC1, AC6)', async () => {
+    const id = '59722977-8479-4b66-b95f-102851807409'
+    const directory = join(home, '.claude/projects/example')
+    mkdirSync(directory, { recursive: true })
+    const token = 'ghp_fixture_secret'
+    const logLine = (content: string, sessionId = id) =>
+      JSON.stringify({ type: 'user', sessionId, message: { content } })
+    const transcript = [
+      ...Array.from({ length: 115 }, () => logLine('x'.repeat(50_000))),
+      logLine('z'.repeat(65_540) + token),
+      logLine('foreign-session', 'other'),
+      logLine(`sentinel ${token}`),
+      '',
+    ].join('\n')
+    writeFileSync(join(directory, `${id}.jsonl`), transcript)
+    const run = await openRun(repo)
+    await record(run, 'inspect', { status: 'ok' }, { engine: 'claude', sessionId: id })
+    const process_ = cli(['start', '--repo', repo])
+    await online(process_)
+    const key = await logRunKey()
+    const started = performance.now()
+    const first = await fetchLog(key)
+    expect(performance.now() - started).toBeLessThan(10_000)
+    expect(first).toMatchObject({ status: 'available' })
+    const text = String(first['text'])
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(5_000_000)
+    expect(text).toContain('[TRUNCATED]')
+    expect(text).toContain('sentinel [REDACTED:github-token]')
+    expect(text).not.toContain(token)
+    expect(text).not.toContain('foreign-session')
+    expect(text).not.toContain('zzzz')
+  }, 40_000)
+
+  it.each([
+    ['codex', '59722977-8479-4b66-b95f-102851807409', 'engine-unsupported'],
+    ['claude', '../foreign', 'no-transcript'],
+  ])(
+    'reports %s transcript availability (#886 AC4)',
+    async (engine, sessionId, reason) => {
+      const run = await openRun(repo)
+      await record(run, 'inspect', { status: 'ok' }, { engine, sessionId })
+      const process_ = cli(['start', '--repo', repo])
+      await online(process_)
+      expect(await fetchLog(await logRunKey())).toEqual({ status: 'unavailable', reason })
+    },
+    30_000,
+  )
 })
