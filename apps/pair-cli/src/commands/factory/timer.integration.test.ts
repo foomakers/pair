@@ -195,3 +195,25 @@ else setTimeout(() => console.log('{"cards":[]}'), 1500)\n`,
     expect(crontab()).toBeUndefined()
   })
 })
+
+describe('factory uninstall (#929 AC3)', () => {
+  it('removes only the entry of this repository and succeeds when none is installed', async () => {
+    const second = createProject('two')
+    write(store, FOREIGN)
+    await factory(['install'], { cwd: second })
+    const others = crontab()
+    await factory(['install'])
+    // A broken factory must not keep its timer running.
+    write(join(project, FACTORY), 'lines: {}\n')
+
+    const removed = await factory(['uninstall'])
+    expect(removed).toMatchObject({ status: 0, stderr: '' })
+    expect(removed.stdout).toContain('Removed')
+    expect(crontab()).toBe(others)
+
+    const repeated = await factory(['uninstall'])
+    expect(repeated).toMatchObject({ status: 0, stderr: '' })
+    expect(repeated.stdout).toContain('No timer is installed')
+    expect(crontab()).toBe(others)
+  })
+})

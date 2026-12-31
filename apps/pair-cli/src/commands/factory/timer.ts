@@ -96,13 +96,14 @@ export function installedTimer(main: string, crontab = readCrontab()) {
   return { entry, ...(interval !== undefined && { interval: Number(interval) }) }
 }
 
-function withTimer(crontab: string, main: string, entry: string): string {
+function withTimer(crontab: string, main: string, entry?: string): string {
   const own = isTimer(main)
   const lines = crontab.split('\n')
   const at = lines.findIndex(own)
   if (at < 0) return `${crontab}${crontab === '' || crontab.endsWith('\n') ? '' : '\n'}${entry}\n`
+  const replacement = entry === undefined ? [] : [entry]
   return lines
-    .flatMap((line, index) => (index === at ? [entry] : own(line) ? [] : [line]))
+    .flatMap((line, index) => (index === at ? replacement : own(line) ? [] : [line]))
     .join('\n')
 }
 
@@ -160,5 +161,16 @@ export function installTimer(fs: FileSystemService, request: InstallRequest): nu
   console.log(`Log: ${log}`)
   if (omitted.length > 0)
     console.log(`Left out of PATH to fit the cron line limit: ${omitted.join(', ')}`)
+  return 0
+}
+
+export function uninstallTimer(main: string): number {
+  const crontab = readCrontab()
+  if (installedTimer(main, crontab) === undefined) {
+    console.log(`No timer is installed for ${main}`)
+    return 0
+  }
+  writeCrontab(withTimer(crontab, main))
+  console.log(`Removed the timer of ${main}`)
   return 0
 }

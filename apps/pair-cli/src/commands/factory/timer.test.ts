@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitTimerPath, timerEntry } from './timer'
+import { fitTimerPath, installedTimer, timerEntry } from './timer'
 
 const settings = {
   main: '/repo',
@@ -54,5 +54,19 @@ describe('captured PATH (#929 AC4)', () => {
   it('refuses when the tool directories alone exceed the limit', () => {
     const long = `/${'x'.repeat(1000)}`
     expect(() => fitTimerPath([long], new Set([long]), entryFor)).toThrow(/998/)
+  })
+})
+
+describe('installed timer check (#929 T-3)', () => {
+  const own = timerEntry({ ...settings, interval: 10 })
+  const other = timerEntry({ ...settings, main: '/other' })
+
+  it.each([
+    ['this repository', `${other}\n${own}\n`, { entry: own, interval: 10 }],
+    ['only another repository', `${other}\n`, undefined],
+    ['a disabled entry', `# ${own}\n`, undefined],
+    ['an empty crontab', '', undefined],
+  ])('reports %s', (_, crontab, expected) => {
+    expect(installedTimer('/repo', crontab)).toEqual(expected)
   })
 })

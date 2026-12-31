@@ -15,7 +15,7 @@ import {
 import { loadConfigWithOverrides } from '#config'
 import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
 import { tickFactory } from './tick'
-import { installTimer } from './timer'
+import { installTimer, uninstallTimer } from './timer'
 import { mainCheckoutOrCwd } from '../run/main-checkout'
 import { projectWorkingArea } from '../run/run-context'
 import { handleRunCommand } from '../run/handler'
@@ -61,6 +61,7 @@ export type FactoryCommandConfig = { readonly command: 'factory' } & (
       readonly name: string | undefined
       readonly interval: number | undefined
     }
+  | { readonly action: 'uninstall' }
   | {
       readonly action: 'scheduled'
       readonly name: string
@@ -73,7 +74,7 @@ export type FactoryCommandConfig = { readonly command: 'factory' } & (
 
 export const factoryCommandMetadata = {
   name: 'factory',
-  description: 'Validate a factory, preview a line, start runs, or install the timer',
+  description: 'Validate a factory, preview a line, start runs, or manage the timer',
   usage: 'pair-cli factory <action> [name-or-line] [line] [options]',
   examples: [
     'pair-cli factory validate starter',
@@ -81,9 +82,10 @@ export const factoryCommandMetadata = {
     'pair-cli factory run delivery --factory starter --dry-run',
     'pair-cli factory tick --factory demo',
     'pair-cli factory install --interval 10',
+    'pair-cli factory uninstall',
   ],
   options: [
-    { flags: '<action>', description: 'validate, preview, run, tick or install' },
+    { flags: '<action>', description: 'validate, preview, run, tick, install or uninstall' },
     {
       flags: '[name-or-line]',
       description: 'Factory name or file for validate and preview, line for run',
@@ -123,14 +125,14 @@ export function parseFactoryCommand(
   [action, name, line]: readonly string[],
 ): FactoryCommandConfig {
   const flags = { parallel, maxDuration, tokenBudget, stopAt, stopGrace }
-  if (action === 'install') {
-    const unexpected = [name, line, json, dryRun, ...Object.values(flags)]
-    if (unexpected.some(value => value !== undefined) || factory?.trim() === '')
-      throw new Error(
-        'Expected pair-cli factory install [--interval <minutes>] [--factory <name-or-file>]',
-      )
-    return { command: 'factory', action, name: factory, interval: parseInterval(interval) }
-  }
+  if (action === 'install' || action === 'uninstall')
+    return parseTimerAction(action, { factory, interval }, [
+      name,
+      line,
+      json,
+      dryRun,
+      ...Object.values(flags),
+    ])
   if (interval !== undefined) throw new Error('--interval is only available for factory install')
   if (action === 'tick' || action === '_scheduled')
     return parseTickAction(action, { json, factory, dryRun, flags }, name, line)
@@ -140,6 +142,24 @@ export function parseFactoryCommand(
   if ([factory, dryRun, ...Object.values(flags)].some(value => value !== undefined))
     throw new Error('Run options are only available for factory run')
   return parseFactoryInspection(action, name, line, json)
+}
+
+function parseTimerAction(
+  action: 'install' | 'uninstall',
+  { factory, interval }: { factory: string | undefined; interval: string | undefined },
+  others: readonly unknown[],
+): FactoryCommandConfig {
+  const unexpected = others.some(value => value !== undefined)
+  if (action === 'uninstall') {
+    if (unexpected || factory !== undefined || interval !== undefined)
+      throw new Error('Expected pair-cli factory uninstall')
+    return { command: 'factory', action }
+  }
+  if (unexpected || factory?.trim() === '')
+    throw new Error(
+      'Expected pair-cli factory install [--interval <minutes>] [--factory <name-or-file>]',
+    )
+  return { command: 'factory', action, name: factory, interval: parseInterval(interval) }
 }
 
 function parseInterval(value: string | undefined): number | undefined {
@@ -535,9 +555,13 @@ function printDefinition(
   return 0
 }
 
-async function openFactory(config: FactoryCommandConfig, fs: FileSystemService) {
-  const cwd = resolve(fs.currentWorkingDirectory())
-  const root = (await detectRepoRoot(cwd, fs)) ?? cwd
+type DefinitionCommand = Exclude<FactoryCommandConfig, { action: 'uninstall' }>
+
+function openFactory(
+  config: DefinitionCommand,
+  fs: FileSystemService,
+  { cwd, root }: { cwd: string; root: string },
+) {
   const installs = config.action === 'install'
   const main = installs ? mainCheckoutOrCwd(root) : root
   const at = { cwd: installs ? main : cwd, main }
@@ -550,15 +574,42 @@ async function openFactory(config: FactoryCommandConfig, fs: FileSystemService) 
   }).config
   return {
     file: inspects ? located : fs.realpathSync(located),
-    root,
     context: { fs, project, ...at },
     workingArea: () => projectWorkingArea(fs, main, mainCheckoutOrCwd(main), project),
   }
 }
 
-function missingFactory(config: FactoryCommandConfig): number {
+function missingFactory(config: DefinitionCommand): number {
   if (config.action === 'install') throw new Error(`No factory found. Add one in ${FACTORIES_DIR}.`)
   return 0
+}
+
+async function handleDefinition(
+  config: DefinitionCommand,
+  fs: FileSystemService,
+  at: { cwd: string; root: string },
+): Promise<number> {
+  const opened = openFactory(config, fs, at)
+  if (opened === undefined) return missingFactory(config)
+  const { file, context, workingArea } = opened
+  const { checked, configurationParallelism } = readDefinition(context, file)
+  if (checked.factory === undefined) return 1
+  if (config.action === 'install')
+    return installTimer(fs, {
+      root: at.root,
+      main: context.main,
+      workingArea: workingArea(),
+      interval: config.interval,
+      factory: config.name === undefined ? undefined : file,
+    })
+  if (config.action === 'tick') return tickFactory(fs, file, checked.lines, workingArea())
+  if (config.action === 'validate')
+    return printDefinition(file, checked.factory, checked.lines, config.json)
+  return handleFactoryLine(context, config, {
+    file,
+    lines: checked.lines,
+    configurationParallelism,
+  })
 }
 
 export async function handleFactoryCommand(
@@ -566,27 +617,10 @@ export async function handleFactoryCommand(
   fs: FileSystemService,
 ): Promise<number> {
   try {
-    const opened = await openFactory(config, fs)
-    if (opened === undefined) return missingFactory(config)
-    const { file, root, context, workingArea } = opened
-    const { checked, configurationParallelism } = readDefinition(context, file)
-    if (checked.factory === undefined) return 1
-    if (config.action === 'install')
-      return installTimer(fs, {
-        root,
-        main: context.main,
-        workingArea: workingArea(),
-        interval: config.interval,
-        factory: config.name === undefined ? undefined : file,
-      })
-    if (config.action === 'tick') return tickFactory(fs, file, checked.lines, workingArea())
-    if (config.action === 'validate')
-      return printDefinition(file, checked.factory, checked.lines, config.json)
-    return await handleFactoryLine(context, config, {
-      file,
-      lines: checked.lines,
-      configurationParallelism,
-    })
+    const cwd = resolve(fs.currentWorkingDirectory())
+    const root = (await detectRepoRoot(cwd, fs)) ?? cwd
+    if (config.action === 'uninstall') return uninstallTimer(mainCheckoutOrCwd(root))
+    return await handleDefinition(config, fs, { cwd, root })
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     return 1
