@@ -85,8 +85,6 @@ interface FactorySpend {
   readonly includesTokens?: true
 }
 
-export type TelemetryRun = RunDirectory & { readonly factorySpendId?: string | undefined }
-
 /** One step execution or loop exhaustion. A re-executed step has one record per execution. */
 export interface StepTelemetry extends LedgerIdentity {
   readonly type: 'step'
@@ -494,7 +492,7 @@ const settledRow = (
 })
 
 /** Appends a step record, settles a parked one, or adds its escalation to a fault recovered before settlement. */
-export async function recordStep(run: TelemetryRun, execution: StepExecution): Promise<void> {
+export async function recordStep(run: RunDirectory, execution: StepExecution): Promise<void> {
   const records = recordsOf(run)
   const steps = records.filter((row): row is StepTelemetry => row.type === 'step')
   const record = stepRecord(ledgerIdentity(run), execution, run.factorySpendId)
@@ -531,7 +529,10 @@ export async function recordStep(run: TelemetryRun, execution: StepExecution): P
   await write(run, [...records, record])
 }
 
-type RecoveredFault = Omit<StepExecution, 'durationMs' | 'tokens'> & { diagnosis: Diagnosis }
+type RecoveredFault = Omit<StepExecution, 'durationMs' | 'tokens'> & {
+  diagnosis: Diagnosis
+  factorySpendId?: string | undefined
+}
 
 /** An interrupted process has measured elapsed time and no recoverable token measurement. */
 export function recoveredExecution(fault: RecoveredFault): StepExecution {
@@ -544,7 +545,7 @@ export function recoveredExecution(fault: RecoveredFault): StepExecution {
 
 /** Backfills diagnoses saved before a telemetry write, keeping existing metered rows. */
 export async function recordMissingFaultSteps(
-  run: TelemetryRun,
+  run: RunDirectory,
   faults: Iterable<RecoveredFault>,
   terminal?: RunEndStatus,
 ): Promise<void> {
@@ -565,8 +566,8 @@ export async function recordMissingFaultSteps(
   if (missing.length === 0 && last?.type === 'run' && last.status === terminal) return
   const repaired = [
     ...retained,
-    ...missing.map(fault =>
-      stepRecord(ledgerIdentity(run), recoveredExecution(fault), run.factorySpendId),
+    ...missing.map(({ factorySpendId, ...fault }) =>
+      stepRecord(ledgerIdentity(run), recoveredExecution(fault), factorySpendId),
     ),
   ]
   await write(
