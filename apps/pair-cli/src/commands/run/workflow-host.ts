@@ -191,7 +191,7 @@ import {
   readWorkflowCards,
   type WorkflowCard,
 } from './workflow-selection'
-import { workflowOperation, workflowScripts } from './workflow-facts'
+import { workflowOperation, workflowOperator, workflowScripts } from './workflow-facts'
 import { quotaPark, reportQuota, resumeAfterQuota, waitForQuota } from './workflow-pool'
 import {
   createQuestion,
@@ -914,31 +914,32 @@ function launcher(run: Launch) {
     await waitForQuota()
     const outcome = await launch(step, message, meter, resumeSessionId)
     const verified = await verifyAlignment(run, step, facts, outcome)
-    const resetAt = await probeAgentQuota(
-      request =>
-        workflowOperation(
-          () => workflowScripts(run.services.fs, resolved.project, resolved.main),
-          resolved.cwd,
-          request,
-        ),
-      step,
-      verified,
-    )
-    if (resetAt === undefined) return verified
-    await reportQuota(resetAt)
-    const reset = new Date(resetAt).toTimeString().slice(0, 5)
-    const decision = {
-      status: 'needs-decision',
-      summary: `Reconcile possible agent host writes after quota resets at ${reset}`,
-      reason: AGENT_HOST_WRITES_UNVERIFIED,
-    }
-    const { model, sessionId, settings } = verified
-    return {
-      final: '```json\n' + JSON.stringify(decision) + '\n```',
-      model,
-      sessionId,
-      ...(settings && { settings }),
-    }
+    return holdUnverifiedWrites(run, step, verified)
+  }
+}
+
+async function holdUnverifiedWrites(run: Launch, step: StepLaunch, outcome: AgentLaunchResult) {
+  const { resolved, effective, services } = run
+  const locate = () => workflowScripts(services.fs, resolved.project, resolved.main)
+  const resetAt = await probeAgentQuota(
+    request => workflowOperation(locate, resolved.cwd, request, effective),
+    step,
+    outcome,
+  )
+  if (resetAt === undefined) return outcome
+  await reportQuota(resetAt)
+  const reset = new Date(resetAt).toTimeString().slice(0, 5)
+  const decision = {
+    status: 'needs-decision',
+    summary: `Reconcile possible agent host writes after quota resets at ${reset}`,
+    reason: AGENT_HOST_WRITES_UNVERIFIED,
+  }
+  const { model, sessionId, settings } = outcome
+  return {
+    final: '```json\n' + JSON.stringify(decision) + '\n```',
+    model,
+    sessionId,
+    ...(settings && { settings }),
   }
 }
 
@@ -1944,8 +1945,7 @@ function hostKindsOf(opened: Opened, services: Services): HostKinds {
       ? { step: flagStep, answer: request.flagAnswer }
       : undefined
   const process = limitedProcess(runHostProcess, services.limits)
-  const operation: Parameters<typeof cardEligibility>[0] = input =>
-    workflowOperation(scriptDir, resolved.cwd, input, effective, process)
+  const operation = workflowOperator(process, scriptDir, resolved.cwd, effective)
   const steps = hostSteps({
     run: { dir: runDir, files: fs },
     main: resolved.main,
@@ -2694,22 +2694,33 @@ function reportStopped(
   fs: FileSystemService,
   verbose: boolean,
 ): number | undefined {
-  const saved = status === 'parked' ? savedRunState(opened.request, opened.runDir, fs) : undefined
-  const unverified = Object.values(saved?.steps ?? {}).find(
-    step => step.reason === AGENT_HOST_WRITES_UNVERIFIED,
-  )
-  if (unverified) console.log(`  Run: awaiting-human — ${unverified.summary}`)
-  const stopped = unverified ? 0 : stopOf(status, opened.request, verbose)
+  if (status === 'parked' && reportQuotaHold(opened, fs)) return 0
+  const stopped = stopOf(status, opened.request, verbose)
   if (stopped === undefined) return undefined
   opened.report?.({
     id: opened.request.card,
     outcome: status === 'complete' ? 'skipped' : status === 'parked' ? 'parked' : 'failed',
-    reason:
-      unverified?.summary ??
-      (status === 'complete' ? 'workflow already complete' : 'loop exhausted'),
+    reason: status === 'complete' ? 'workflow already complete' : 'loop exhausted',
     ...trackedCheckpoint(opened, fs, status === 'parked' ? 'parked' : 'done'),
   })
   return stopped
+}
+
+function reportQuotaHold(opened: Opened, fs: FileSystemService): boolean {
+  const saved = savedRunState(opened.request, opened.runDir, fs)
+  const step = Object.values(saved?.steps ?? {}).find(
+    step => step.reason === AGENT_HOST_WRITES_UNVERIFIED,
+  )
+  if (!step) return false
+  const reason = step.summary ?? 'Reconcile possible agent host writes'
+  console.log(`  Run: awaiting-human — ${reason}`)
+  opened.report?.({
+    id: opened.request.card,
+    outcome: 'parked',
+    reason,
+    ...trackedCheckpoint(opened, fs, 'parked'),
+  })
+  return true
 }
 
 async function finishClosure(

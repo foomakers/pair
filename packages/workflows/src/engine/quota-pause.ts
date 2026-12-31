@@ -20,6 +20,7 @@ function readReset(files: RunFiles, path: string): number {
 
 /** Only publishing a later reset needs the lock. */
 async function publish({ files, dir }: RunDirectory, host: PauseHost, path: string, until: number) {
+  if (until <= host.now()) return false
   await files.mkdir(dir, { recursive: true })
   while (until > Math.max(host.now(), readReset(files, path))) {
     const release = host.acquire(dir)
@@ -33,21 +34,30 @@ async function publish({ files, dir }: RunDirectory, host: PauseHost, path: stri
       release()
     }
   }
+  return true
 }
 
 function sharedTimer(host: PauseHost) {
   let sleeping: Promise<void> | undefined
   let timer: AbortController | undefined
+  function sleep(ms: number) {
+    if (sleeping) return sleeping
+    timer = new AbortController()
+    sleeping = host.sleep(Math.min(ms, RESET_POLL_MS), timer.signal).finally(() => {
+      sleeping = undefined
+      timer = undefined
+    })
+    return sleeping
+  }
   return {
     cancel: () => timer?.abort(),
-    sleep(ms: number) {
-      if (sleeping) return sleeping
-      timer = new AbortController()
-      sleeping = host.sleep(Math.min(ms, RESET_POLL_MS), timer.signal).finally(() => {
-        sleeping = undefined
-        timer = undefined
-      })
-      return sleeping
+    async wait(ms: number, onWait?: (ms: number) => void) {
+      const started = host.now()
+      try {
+        await sleep(ms)
+      } finally {
+        onWait?.(Math.max(0, host.now() - started))
+      }
     },
   }
 }
@@ -87,21 +97,11 @@ export function createQuotaPause(run: RunDirectory, host: PauseHost, capMinutes 
         announced = until
         host.announce(until)
       }
-      try {
-        await timer.sleep(remaining)
-      } finally {
-        onWait?.(Math.max(0, host.now() - now))
-      }
-      // Another process may have extended the pause while this one slept.
+      await timer.wait(remaining, onWait)
     }
   }
 
-  async function report(resetAt: number): Promise<boolean> {
-    if (resetAt <= host.now()) return false
-    until = Math.max(until, resetAt)
-    await publish(run, host, path, until)
-    return true
-  }
+  const report = (resetAt: number) => publish(run, host, path, resetAt)
 
   async function pause(resetAt: number, onWait?: (ms: number) => void): Promise<boolean> {
     if (!(await report(resetAt))) return false

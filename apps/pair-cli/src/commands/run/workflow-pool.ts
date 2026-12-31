@@ -26,11 +26,14 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 /** The selection, its parallel workers and their children share the same pause. */
 export async function withWorkflowQuota<T>(
-  { files, main }: { files: RunFiles; main: string },
+  {
+    files,
+    main,
+    limits,
+  }: { files: RunFiles; main: string; limits: RunLimitController | undefined },
   clock: { now(): number; sleep(ms: number): Promise<void> } | undefined,
   run: () => Promise<T>,
   capMinutes?: number,
-  limits?: RunLimitController,
 ) {
   const sleeper = clock?.sleep ?? sleep
   const pause = createQuotaPause(

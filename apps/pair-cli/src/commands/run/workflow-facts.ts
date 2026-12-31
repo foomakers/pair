@@ -65,18 +65,31 @@ async function reconcileWrite(
   throw error
 }
 
-export async function workflowOperation(
+export function workflowOperation(
   scriptDir: () => string,
   cwd: string,
   request: Request,
   configuration?: Configuration,
-  process: HostProcess = runHostProcess,
 ) {
-  const call: HostOperation = input =>
-    runWorkflowOperation(process, scriptDir, cwd, {
-      hostCommandTimeoutMs: configuredHostTimeout(configuration),
-      ...input,
-    })
+  return workflowOperator(runHostProcess, scriptDir, cwd, configuration)(request)
+}
+
+export function workflowOperator(
+  process: HostProcess,
+  scriptDir: () => string,
+  cwd: string,
+  configuration?: Configuration,
+): HostOperation {
+  return request =>
+    withQuotaRecovery(request, input =>
+      runWorkflowOperation(process, scriptDir, cwd, {
+        hostCommandTimeoutMs: configuredHostTimeout(configuration),
+        ...input,
+      }),
+    )
+}
+
+async function withQuotaRecovery(request: Request, call: HostOperation) {
   // A quota probe reports the reset to the agent recovery path as evidence of a pause.
   if (request.action === 'quota') {
     await waitForQuota()

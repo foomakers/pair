@@ -121,15 +121,25 @@ async function runCommand(
   deps: RunHandlerDependencies,
 ): Promise<number> {
   const limits = config.limits && runLimits(config.limits, deps.workflow?.clock?.now)
-  const run = () => dispatchWorkflow(config, { fs, deps, limits })
+  const services = { fs, deps, limits }
   try {
     if (config.limits) console.log(`  Run limits: ${config.limits.flags}`)
-    if (config.dryRun) return await run()
+    return await runWithQuota(config, services)
+  } finally {
+    if (limits) printUsage(limits.finish())
+  }
+}
+
+async function runWithQuota(config: RunCommandConfig, services: Services): Promise<number> {
+  const { fs, deps, limits } = services
+  const run = () => dispatchWorkflow(config, services)
+  if (config.dryRun) return run()
+  try {
     const cwd = resolve(config.cwd ?? fs.currentWorkingDirectory())
     const main = mainCheckoutOrCwd(cwd)
     const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config
     const cap = declaredEngineBlock(project).rateLimitWaitCapMinutes
-    return await withWorkflowQuota({ files: fs, main }, deps.workflow?.clock, run, cap, limits)
+    return await withWorkflowQuota({ files: fs, main, limits }, deps.workflow?.clock, run, cap)
   } catch (error) {
     if (!(error instanceof QuotaParkedError || error instanceof RunLimitStop)) throw error
     const request = config.workflow
@@ -140,8 +150,6 @@ async function runCommand(
       : 'the same command without --restart'
     console.log(`  Run: parked — ${error.message}. Resume with ${resume}`)
     return 0
-  } finally {
-    if (limits) printUsage(limits.finish())
   }
 }
 

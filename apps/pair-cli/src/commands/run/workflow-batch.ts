@@ -289,16 +289,18 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
       return result
     },
     onWorkerError: ({ id }, error) => {
-      const outcome = error instanceof QuotaParkedError ? 'parked' : 'failed'
-      const result: BatchOutcome =
-        error instanceof RunLimitStop
-          ? parkedAtLimit(id, error.reason)
-          : { id, outcome, reason: (error as Error).message }
+      const result = workerError(id, error)
       prior.set(id, result)
       return result
     },
   })
   return cards.map(({ id }) => withOutsideDependencies(prior.get(id)!, deps.outside(id)))
+}
+
+function workerError(id: string, error: unknown): BatchOutcome {
+  if (error instanceof RunLimitStop) return parkedAtLimit(id, error.reason)
+  const outcome = error instanceof QuotaParkedError ? 'parked' : 'failed'
+  return { id, outcome, reason: (error as Error).message }
 }
 
 /** What the pool waits on besides its workers. */

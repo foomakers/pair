@@ -152,6 +152,14 @@ export async function runWorkflowOperation(
     env: { PAIR_HOST_COMMAND_TIMEOUT_MS: configurable ? String(budget) : undefined },
   })
   signal?.throwIfAborted()
+  return workflowResponse(result, budget, configurable)
+}
+
+function workflowResponse(
+  result: Awaited<ReturnType<HostProcess>>,
+  budget: number,
+  configurable: boolean,
+): unknown {
   if (result.timedOut)
     throw new Error(
       `host-transient: host command timed out after ${budget} ms.${configurable ? ' Set host-command-timeout-seconds in the workflow configuration to change the limit.' : ''}`,
