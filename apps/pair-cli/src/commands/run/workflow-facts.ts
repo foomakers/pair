@@ -6,6 +6,7 @@ import type { Configuration, StepLaunch } from '@pair/workflows'
 import {
   configuredHostTimeout,
   defaultSkillPaths,
+  HostQuotaError,
   skillsLayout,
   runWorkflowOperation,
   stepFacts,
@@ -13,7 +14,7 @@ import {
   type HostProcess,
 } from '@pair/workflows/cli'
 import { runHostProcess } from './host-process'
-import { resumeAfterQuota, waitForQuota } from './workflow-pool'
+import { activeQuotaReset, resumeAfterQuota } from './workflow-pool'
 
 export { canCommentOnCard }
 
@@ -90,9 +91,10 @@ export function workflowOperator(
 }
 
 async function withQuotaRecovery(request: Request, call: HostOperation) {
-  // A quota probe reports the reset to the agent recovery path as evidence of a pause.
+  // Preserve quota evidence so the agent recovery path can save the write hold before waiting.
   if (request.action === 'quota') {
-    await waitForQuota()
+    const resetAt = activeQuotaReset()
+    if (resetAt !== undefined) throw new HostQuotaError(resetAt, true)
     return call(request)
   }
   let deadline = request.timeout === undefined ? undefined : Date.now() + request.timeout

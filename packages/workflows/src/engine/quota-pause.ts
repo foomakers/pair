@@ -37,6 +37,25 @@ async function publish({ files, dir }: RunDirectory, host: PauseHost, path: stri
   return true
 }
 
+function sharedReset(run: RunDirectory, host: PauseHost) {
+  const path = join(run.dir, 'reset-at')
+  let until = 0
+
+  function readUntil(): number {
+    until = Math.max(until, readReset(run.files, path))
+    return until
+  }
+
+  return {
+    readUntil,
+    report: (resetAt: number) => publish(run, host, path, resetAt),
+    activeReset(): number | undefined {
+      const resetAt = readUntil()
+      return resetAt > host.now() ? resetAt : undefined
+    },
+  }
+}
+
 function sharedTimer(host: PauseHost) {
   let sleeping: Promise<void> | undefined
   let timer: AbortController | undefined
@@ -64,9 +83,8 @@ function sharedTimer(host: PauseHost) {
 
 /** A quota belongs to all the cards. */
 export function createQuotaPause(run: RunDirectory, host: PauseHost, capMinutes = 70) {
-  const path = join(run.dir, 'reset-at')
+  const { readUntil, report, activeReset } = sharedReset(run, host)
   const timer = sharedTimer(host)
-  let until = 0
   let announced = 0
   let waits = 0
   let since: number | undefined
@@ -74,7 +92,7 @@ export function createQuotaPause(run: RunDirectory, host: PauseHost, capMinutes 
 
   async function wait(onWait?: (ms: number) => void): Promise<void> {
     for (;;) {
-      until = Math.max(until, readReset(run.files, path))
+      const until = readUntil()
       const now = host.now()
       const remaining = until - now
       if (remaining <= 0) {
@@ -101,13 +119,11 @@ export function createQuotaPause(run: RunDirectory, host: PauseHost, capMinutes 
     }
   }
 
-  const report = (resetAt: number) => publish(run, host, path, resetAt)
-
   async function pause(resetAt: number, onWait?: (ms: number) => void): Promise<boolean> {
     if (!(await report(resetAt))) return false
     await wait(onWait)
     return true
   }
 
-  return { wait, pause, report, waits: () => waits, parked: () => parked }
+  return { wait, pause, report, activeReset, waits: () => waits, parked: () => parked }
 }
