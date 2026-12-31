@@ -50,3 +50,27 @@ it('#922 AC2 AC3 AC7 keeps the latest reset across sleeping and relaunched drive
     vi.useRealTimers()
   }
 })
+
+it('#922 AC5 parks sleeping peers promptly when another process extends the reset (Q922-04)', async () => {
+  vi.useFakeTimers({ now: 0 })
+  try {
+    const shared = { files: createMemoryFiles(), dir: '/runs/.quota' }
+    const driver = () =>
+      createQuotaPause(shared, {
+        now: Date.now,
+        sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+        acquire: () => () => {},
+        announce: () => {},
+      })
+    const sleeper = driver()
+    const waiting = sleeper.pause(60 * 60_000).catch(error => error)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    const resetAt = 90 * 60_000
+    await expect(driver().pause(resetAt)).rejects.toMatchObject({ resetAt })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(sleeper.parked()).toMatchObject({ resetAt })
+    expect(await waiting).toMatchObject({ resetAt })
+  } finally {
+    vi.useRealTimers()
+  }
+})
