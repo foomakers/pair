@@ -14,6 +14,7 @@ import {
 } from '@pair/workflows'
 import { loadConfigWithOverrides } from '#config'
 import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
+import { showFactoryStatus } from './status'
 import { tickFactory } from './tick'
 import { installTimer, readTimerSettings, uninstallTimer } from './timer'
 import type { EngineDefinition } from '../run/engines'
@@ -54,6 +55,7 @@ type FactoryOptions = Partial<RunFlags> & {
   factory?: string
   dryRun?: boolean
   interval?: string
+  starts?: string
 }
 
 type FactoryContext = Parameters<typeof readWorkflowCards>[0]
@@ -62,6 +64,12 @@ export type FactoryCommandConfig = { readonly command: 'factory' } & (
   | { readonly action: 'validate'; readonly name: string; readonly json: boolean }
   | { readonly action: 'preview'; readonly name: string; readonly line: string }
   | { readonly action: 'tick'; readonly name: string | undefined }
+  | {
+      readonly action: 'status'
+      readonly name: string | undefined
+      readonly starts: number
+      readonly json: boolean
+    }
   | {
       readonly action: 'install'
       readonly name: string | undefined
@@ -80,25 +88,33 @@ export type FactoryCommandConfig = { readonly command: 'factory' } & (
 
 export const factoryCommandMetadata = {
   name: 'factory',
-  description: 'Validate a factory, preview a line, start runs, or manage the timer',
+  description: 'Validate a factory, preview or start a line, show status, or manage the timer',
   usage: 'pair-cli factory <action> [name-or-line] [line] [options]',
   examples: [
     'pair-cli factory validate default',
     'pair-cli factory preview default batch',
     'pair-cli factory run pr --dry-run',
     'pair-cli factory tick --factory demo',
+    'pair-cli factory status --starts 3',
     'pair-cli factory install --interval 10',
     'pair-cli factory uninstall',
   ],
   options: [
-    { flags: '<action>', description: 'validate, preview, run, tick, install or uninstall' },
+    {
+      flags: '<action>',
+      description: 'validate, preview, run, tick, status, install or uninstall',
+    },
     {
       flags: '[name-or-line]',
       description: 'Factory name or file for validate and preview, line for run',
     },
     { flags: '[line]', description: 'Named line to preview' },
-    { flags: '--json', description: 'Output the validated definition and resolved lines as JSON' },
-    { flags: '--factory <name-or-file>', description: 'Select a factory for run, tick or install' },
+    { flags: '--json', description: 'Output the factory definition or status as JSON' },
+    {
+      flags: '--factory <name-or-file>',
+      description: 'Select a factory for run, tick, status or install',
+    },
+    { flags: '--starts <n>', description: 'Recent starts per line for status (default: 1)' },
     {
       flags: '--interval <minutes>',
       description: 'Minutes between ticks for install, from 1 to 59 (default: 5)',
@@ -122,6 +138,7 @@ export function parseFactoryCommand(
     factory,
     dryRun,
     interval,
+    starts,
     parallel,
     maxDuration,
     tokenBudget,
@@ -131,6 +148,15 @@ export function parseFactoryCommand(
   [action, name, line]: readonly string[],
 ): FactoryCommandConfig {
   const flags = { parallel, maxDuration, tokenBudget, stopAt, stopGrace }
+  if (action === 'status')
+    return parseStatusOptions({ factory, starts, json }, [
+      name,
+      line,
+      dryRun,
+      interval,
+      ...Object.values(flags),
+    ])
+  if (starts !== undefined) throw new Error('--starts is only available for factory status')
   if (action === 'install' || action === 'uninstall')
     return parseTimerAction(action, { factory, interval }, [
       name,
@@ -148,6 +174,26 @@ export function parseFactoryCommand(
   if ([factory, dryRun, ...Object.values(flags)].some(value => value !== undefined))
     throw new Error('Run options are only available for factory run')
   return parseFactoryInspection(action, name, line, json)
+}
+
+function parseStatusOptions(
+  {
+    factory,
+    starts = '1',
+    json,
+  }: { factory: string | undefined; starts: string | undefined; json: boolean | undefined },
+  others: readonly unknown[],
+): FactoryCommandConfig {
+  if (others.some(value => value !== undefined) || factory?.trim() === '')
+    throw new Error('Expected factory status [--factory <name-or-file>] [--starts <n>] [--json]')
+  if (!/^0*[1-9]\d*$/.test(starts)) throw new Error('--starts must be a positive integer')
+  return {
+    command: 'factory',
+    action: 'status',
+    name: factory,
+    starts: Number(starts),
+    json: json === true,
+  }
 }
 
 function parseTimerAction(
@@ -250,7 +296,7 @@ function parseFactoryRun(
   line: string | undefined,
 ): FactoryCommandConfig {
   if (!name || line !== undefined) throw new Error('Expected pair-cli factory run <line>')
-  if (json) throw new Error('--json is only available for factory validate')
+  if (json) throw new Error('--json is only available for factory validate and status')
   if (factory?.trim() === '') throw new Error('--factory was passed with an empty value')
   return {
     command: 'factory',
@@ -270,7 +316,7 @@ function parseFactoryInspection(
 ): FactoryCommandConfig {
   if (action === 'preview') {
     if (!name || !line) throw new Error('Expected pair-cli factory preview <name-or-file> <line>')
-    if (json) throw new Error('--json is only available for factory validate')
+    if (json) throw new Error('--json is only available for factory validate and status')
     return { command: 'factory', action, name, line }
   }
   if (action !== 'validate' || !name || line !== undefined)
@@ -654,6 +700,8 @@ async function handleDefinition(
       timer!,
     )
   if (config.action === 'tick') return tickFactory(fs, file, checked.lines, workingArea())
+  if (config.action === 'status')
+    return showFactoryStatus(fs, { file, workingArea: workingArea() }, checked.lines, config)
   if (config.action === 'validate')
     return printDefinition(located, checked.factory, checked.lines, config.json)
   return handleFactoryLine(context, config, {

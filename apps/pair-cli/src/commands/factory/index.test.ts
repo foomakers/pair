@@ -62,7 +62,97 @@ const valid = 'lines:\n  shipping:\n    workflow: delivery\n    on: schedule\n'
 
 afterEach(() => {
   process.exitCode = undefined
+  vi.useRealTimers()
   vi.restoreAllMocks()
+})
+
+describe('factory status (#930 AC1, AC6)', () => {
+  const definition = `lines:
+  shipping: { workflow: delivery, on: schedule, cron: '30 6 * * *', timezone: America/Los_Angeles }
+  triage: { workflow: delivery, on: manual }
+`
+  const started = (day: string, result: 'ok' | 'failed') => ({
+    startedAt: `2026-12-${day}T14:30:00.000Z`,
+    endedAt: `2026-12-${day}T14:31:00.000Z`,
+    trigger: 'scheduled',
+    cardIds: [],
+    result,
+  })
+
+  function statusFixture() {
+    const fs = factoryFiles(definition)
+    vi.spyOn(checkout, 'mainCheckoutOrCwd').mockReturnValue(project)
+    fs.writeFileSync(`${project}/pair.config.json`, '{"working_path":"scratch"}')
+    const record = (line: string, starts: readonly ReturnType<typeof started>[]) => {
+      const key = factoryLineKey({
+        file: `${project}/.pair/adoption/tech/factories/demo.yaml`,
+        line,
+      })
+      fs.writeFileSync(
+        `${project}/scratch/automation/factory/${key}.json`,
+        JSON.stringify({ starts }),
+      )
+    }
+    return { fs, record }
+  }
+
+  it('shows the next due time for a schedule that has never started (AC1)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-30T12:15:00.000Z'))
+    const { fs } = statusFixture()
+
+    const { output, code } = await runFactory(fs, ['status', '--json'])
+
+    expect(code, output).toBe(0)
+    expect(JSON.parse(output).lines).toContainEqual(
+      expect.objectContaining({
+        name: 'shipping',
+        startRule: 'schedule',
+        cron: '30 6 * * *',
+        timezone: 'America/Los_Angeles',
+        nextDue: '2026-12-30T14:30:00.000Z',
+        starts: [],
+        activeRun: null,
+      }),
+    )
+  })
+
+  it.each([
+    { name: 'defaults to one start per line', flags: [], count: 1 },
+    {
+      name: 'shows three starts when requested and fewer when only one exists',
+      flags: ['--starts', '3'],
+      count: 3,
+    },
+  ])('$name (AC6)', async ({ flags, count }) => {
+    const { fs, record } = statusFixture()
+    record('shipping', [started('27', 'ok'), started('28', 'ok'), started('29', 'failed')])
+    record('triage', [started('28', 'ok')])
+
+    const { output, code } = await runFactory(fs, ['status', '--json', ...flags])
+
+    expect(code, output).toBe(0)
+    expect(JSON.parse(output).lines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'shipping',
+          starts: [
+            expect.objectContaining({ startedAt: '2026-12-29T14:30:00.000Z', result: 'failed' }),
+            expect.objectContaining({ startedAt: '2026-12-28T14:30:00.000Z', result: 'ok' }),
+            expect.objectContaining({ startedAt: '2026-12-27T14:30:00.000Z', result: 'ok' }),
+          ].slice(0, count),
+        }),
+        expect.objectContaining({
+          name: 'triage',
+          startRule: 'manual',
+          nextDue: 'manual',
+          starts: [
+            expect.objectContaining({ startedAt: '2026-12-28T14:30:00.000Z', result: 'ok' }),
+          ],
+        }),
+      ]),
+    )
+  })
 })
 
 describe('factory validate (#920 AC1, AC2)', () => {
