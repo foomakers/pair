@@ -34,6 +34,7 @@ export interface StepFaults {
 
 export const ENGINE_CREDITS_EXHAUSTED = 'engine-credits-exhausted'
 export const LOOP_CONDITION_FAULT = 'loop-condition-fault'
+export const AGENT_HOST_WRITES_UNVERIFIED = 'agent-host-writes-unverified'
 
 /** Stop at the current boundary, leaving the unfinished step available for resume. */
 export class QuotaParkedError extends Error {

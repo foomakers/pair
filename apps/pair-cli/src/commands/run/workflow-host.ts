@@ -21,6 +21,7 @@ import { createHash } from 'crypto'
 import { stripVTControlCharacters } from 'util'
 import type { FileSystemService } from '@pair/content-ops'
 import {
+  AGENT_HOST_WRITES_UNVERIFIED,
   ENGINE_CREDITS_EXHAUSTED,
   QuotaParkedError,
   rethrowQuotaPark,
@@ -175,7 +176,7 @@ import {
   type WorkflowCard,
 } from './workflow-selection'
 import { assignWorkflowCard, workflowOperation, workflowScripts } from './workflow-facts'
-import { quotaPark, resumeAfterQuota, waitForQuota } from './workflow-pool'
+import { quotaPark, reportQuota, resumeAfterQuota, waitForQuota } from './workflow-pool'
 import {
   createQuestion,
   readQuestion,
@@ -858,21 +859,34 @@ function launcher(run: Launch) {
     const providers = resolved.reviewProviders?.get(step.id)
     if (providers !== undefined)
       message += `\n\nResolved review providers: ${JSON.stringify(providers)}`
-    return resumeAfterQuota(async () => {
-      const outcome = await launch(step, message, meter, resumeSessionId)
-      const verified = await verifyAlignment(run, step, facts, outcome)
-      await probeAgentQuota(
-        request =>
-          workflowOperation(
-            () => workflowScripts(run.services.fs, resolved.project, resolved.main),
-            resolved.cwd,
-            request,
-          ),
-        step,
-        verified,
-      )
-      return verified
-    })
+    await waitForQuota()
+    const outcome = await launch(step, message, meter, resumeSessionId)
+    const verified = await verifyAlignment(run, step, facts, outcome)
+    const resetAt = await probeAgentQuota(
+      request =>
+        workflowOperation(
+          () => workflowScripts(run.services.fs, resolved.project, resolved.main),
+          resolved.cwd,
+          request,
+        ),
+      step,
+      verified,
+    )
+    if (resetAt === undefined) return verified
+    await reportQuota(resetAt)
+    const reset = new Date(resetAt).toTimeString().slice(0, 5)
+    const decision = {
+      status: 'needs-decision',
+      summary: `Reconcile possible agent host writes after quota resets at ${reset}`,
+      reason: AGENT_HOST_WRITES_UNVERIFIED,
+    }
+    const { model, sessionId, settings } = verified
+    return {
+      final: '```json\n' + JSON.stringify(decision) + '\n```',
+      model,
+      sessionId,
+      ...(settings && { settings }),
+    }
   }
 }
 
@@ -2554,12 +2568,19 @@ function reportStopped(
   fs: FileSystemService,
   verbose: boolean,
 ): number | undefined {
-  const stopped = stopOf(status, opened.request, verbose)
+  const saved = status === 'parked' ? savedRunState(opened.request, opened.runDir, fs) : undefined
+  const unverified = Object.values(saved?.steps ?? {}).find(
+    step => step.reason === AGENT_HOST_WRITES_UNVERIFIED,
+  )
+  if (unverified) console.log(`  Run: awaiting-human — ${unverified.summary}`)
+  const stopped = unverified ? 0 : stopOf(status, opened.request, verbose)
   if (stopped === undefined) return undefined
   opened.report?.({
     id: opened.request.card,
     outcome: status === 'complete' ? 'skipped' : status === 'parked' ? 'parked' : 'failed',
-    reason: status === 'complete' ? 'workflow already complete' : 'loop exhausted',
+    reason:
+      unverified?.summary ??
+      (status === 'complete' ? 'workflow already complete' : 'loop exhausted'),
     ...trackedCheckpoint(opened, fs, status === 'parked' ? 'parked' : 'done'),
   })
   return stopped

@@ -60,7 +60,7 @@ export async function probeAgentQuota(
   operation: HostOperation,
   step: StepLaunch,
   outcome: AgentLaunchResult,
-) {
+): Promise<number | undefined> {
   if ('sessionMissing' in outcome) return
   if ('fault' in outcome) {
     if (isCreditExhausted(outcome.fault)) return
@@ -73,8 +73,9 @@ export async function probeAgentQuota(
   } catch (error) {
     // Missing adapters and failed probes must preserve the original agent failure.
     rethrowQuotaPark(error)
-    if (error instanceof HostQuotaError) throw error
+    if (error instanceof HostQuotaError) return error.resetAt
   }
+  return undefined
 }
 
 /** Call the installed host adapter without involving the agent. */

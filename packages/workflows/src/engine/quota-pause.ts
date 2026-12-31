@@ -98,13 +98,18 @@ export function createQuotaPause(run: RunDirectory, host: PauseHost, capMinutes 
     }
   }
 
-  async function pause(resetAt: number, onWait?: (ms: number) => void): Promise<boolean> {
+  async function report(resetAt: number): Promise<boolean> {
     if (resetAt <= host.now()) return false
     until = Math.max(until, resetAt)
     await publish(run, host, path, until)
+    return true
+  }
+
+  async function pause(resetAt: number, onWait?: (ms: number) => void): Promise<boolean> {
+    if (!(await report(resetAt))) return false
     await wait(onWait)
     return true
   }
 
-  return { wait, pause, waits: () => waits, parked: () => parked }
+  return { wait, pause, report, waits: () => waits, parked: () => parked }
 }

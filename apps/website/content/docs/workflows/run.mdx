@@ -88,7 +88,7 @@ When the code host or project tracker reports HTTP 429 or GraphQL `RATELIMITED` 
 waiting for rate limit reset until 14:30
 ```
 
-The time is local. Agents already running can finish. Before the next host call or step launch, cards and CLI processes sharing the main checkout wait for the latest reset. At reset they continue automatically. Waiting consumes no retries or card budget and triggers no stall warning. If a write might have succeeded, Pair checks host state instead of sending the write again.
+The time is local. Agents already running can finish. Before the next host call or step launch, cards and CLI processes sharing the main checkout wait for the latest reset. At reset they continue automatically. Waiting consumes no retries or card budget and triggers no stall warning. Pair confirms uncertain writes from supported host operations by reading them back. If an agent fails during a quota outage and its writes cannot be verified, Pair parks that step for human reconciliation before it can be run again.
 
 If the reset exceeds the [wait cap](/docs/reference/configuration#host-quota-wait-cap) (70 minutes by default), Pair parks unfinished cards and prints the reset time and resume command. Repeat the command **without `--restart`** after reset. If you interrupt a wait and resume early, Pair checks only the time left.
 

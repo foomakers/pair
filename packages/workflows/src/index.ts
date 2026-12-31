@@ -9,7 +9,12 @@ export * from './engine'
 export * from './simulate'
 export { createMemoryFiles } from './engine/memory-files'
 export * from './dispatch'
-export { ENGINE_CREDITS_EXHAUSTED, QuotaParkedError, rethrowQuotaPark } from './diagnosis'
+export {
+  AGENT_HOST_WRITES_UNVERIFIED,
+  ENGINE_CREDITS_EXHAUSTED,
+  QuotaParkedError,
+  rethrowQuotaPark,
+} from './diagnosis'
 export type { Diagnosis, ProcessDiagnostics, FaultAttempt, StepFaults } from './diagnosis'
 export * from './host'
 export * from './telemetry'

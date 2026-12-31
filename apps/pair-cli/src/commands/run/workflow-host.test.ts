@@ -1422,6 +1422,19 @@ describe('#922 shared host quota', () => {
         ? '{"status":"unchanged"}'
         : '{"cards":[{"closed":false,"assignees":[]}]}',
     )
+  const quotaOnCi = (reset = resetAt) => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      QUICK + '  ci:\n    kind: gate\n    with: { checks: [ci-green] }\n',
+    )
+    hostProcess.mockImplementation(async (_, [, action]) =>
+      action !== 'ci'
+        ? ready(action)
+        : Date.now() < reset
+          ? quota(true, reset)
+          : success('"green"'),
+    )
+  }
   const clock = {
     now: () => Date.now(),
     sleep: async (ms: number) => {
@@ -1637,42 +1650,27 @@ steps:
   })
 
   it('AC3 holds an agent with an ambiguous write after a positive quota probe (Q922-03)', async () => {
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      reviewLoop.replace('kind: review', 'kind: review, retries: 2'),
+    )
     let writes = 0
     const review = () => (++writes === 1 ? undefined : REVIEWED)
     const invoke = () => run(['quick'], { ...OK, 'pair-process-review': review }, {}, { clock })
 
     expect(await invoke()).toBe(0)
-    expect(states()['review']).toBe('needs-decision')
+    const saved = JSON.parse(fs.readFileSync(join(runDir(), 'state.json'))) as RunStateFile
+    expect(saved.steps['rounds/review']).toMatchObject({
+      state: 'needs-decision',
+      round: 1,
+      executions: 1,
+    })
+    expect(saved.steps['rounds/review']?.attempts ?? []).toHaveLength(0)
     expect(lines.join('\n')).toMatch(/reconcile.*host writes/i)
 
     vi.setSystemTime(resetAt)
     expect(await invoke()).toBe(0)
     expect(writes).toBe(1)
-  })
-
-  it('AC4 resumes the probed agent in the same attempt and round without a stall', async () => {
-    write(
-      '.pair/adoption/tech/workflows/quick.yaml',
-      reviewLoop.replace('kind: review', 'kind: review, retries: 2'),
-    )
-    const saved = () => JSON.parse(fs.readFileSync(join(runDir(), 'state.json'))) as RunStateFile
-    const budgets: number[][] = []
-    const review = () => {
-      const step = saved().steps['rounds/review']!
-      budgets.push([Date.now(), step.round!, step.executions!, step.remainingRetries!])
-      return budgets.length === 1 ? undefined : REVIEWED
-    }
-    expect(
-      await run(['quick'], { ...OK, 'pair-process-review': review }, { verbose: true }, { clock }),
-    ).toBe(0)
-    expect(budgets).toEqual([
-      [startAt, 1, 1, 2],
-      [resetAt, 1, 1, 2],
-    ])
-    expect(saved().steps['rounds/review']?.attempts ?? []).toHaveLength(0)
-    expect(saved().autoResumes?.['rounds/review'] ?? 0).toBe(0)
-    expect(saved().steps['rounds']?.state).toBe('ok')
-    expect(lines.join('\n')).not.toMatch(/\bstall|timed out|retrying/i)
   })
 
   it('AC5 refuses a negative cap before preflight', async () => {
@@ -1685,42 +1683,35 @@ steps:
     expect(launched).toHaveLength(0)
   })
 
-  it.each([0, 9])(
-    'AC5 parks a probed review beyond a %i min cap and resumes it at reset',
-    async cap => {
-      configureCap(cap)
-      const review = () => (Date.now() < resetAt ? undefined : REVIEWED)
-      const invoke = () => run(['quick'], { ...OK, 'pair-process-review': review }, {}, { clock })
-      expect(await invoke()).toBe(0)
-      expect(Date.now()).toBe(startAt)
-      expect(lines.join('\n')).toMatch(/parked.*(?:rate limit|quota).*09:15/i)
-      expect(lines.join('\n')).toMatch(/resume.*pair-cli run quick --card 627/i)
-      expect(states()['review']).not.toBe('failed')
-      // An early resume sees the same reset before preflight.
-      expect(await invoke()).toBe(0)
-      expect(launched).toHaveLength(2)
-      expect(Date.now()).toBe(startAt)
-      vi.setSystemTime(resetAt)
-      expect(await invoke()).toBe(0)
-      expect(launched.map(one => skillOf(one.promptText))).toEqual([
-        'pair-process-implement',
-        'pair-process-review',
-        'pair-process-review',
-      ])
-      expect(states()['review']).toBe('ok')
-    },
-  )
+  it.each([0, 9])('AC5 parks a CI gate beyond a %i min cap and resumes it at reset', async cap => {
+    configureCap(cap)
+    quotaOnCi()
+    const invoke = () => run(['quick'], OK, {}, { clock })
+    expect(await invoke()).toBe(0)
+    expect(Date.now()).toBe(startAt)
+    expect(lines.join('\n')).toMatch(/parked.*(?:rate limit|quota).*09:15/i)
+    expect(lines.join('\n')).toMatch(/resume.*pair-cli run quick --card 627/i)
+    expect(states()['ci']).not.toBe('failed')
+    // An early resume sees the same reset before preflight.
+    expect(await invoke()).toBe(0)
+    expect(launched).toHaveLength(2)
+    expect(Date.now()).toBe(startAt)
+    vi.setSystemTime(resetAt)
+    expect(await invoke()).toBe(0)
+    expect(launched.map(one => skillOf(one.promptText))).toEqual([
+      'pair-process-implement',
+      'pair-process-review',
+    ])
+    expect(states()['ci']).toBe('ok')
+  })
 
   it('AC5 AC8 reports the wait when a raised cap permits a 71-minute pause', async () => {
     configureCap(75)
     const reset = startAt + 71 * 60_000
-    hostProcess.mockImplementation(async (_, [, action]) =>
-      action === 'quota' && Date.now() < reset ? quota(true, reset) : ready(action),
-    )
-    const review = () => (Date.now() < reset ? undefined : REVIEWED)
-    expect(await run(['quick'], { ...OK, 'pair-process-review': review }, {}, { clock })).toBe(0)
+    quotaOnCi(reset)
+    expect(await run(['quick'], OK, {}, { clock })).toBe(0)
     expect(Date.now()).toBe(reset)
-    expect(states()['review']).toBe('ok')
+    expect(states()['ci']).toBe('ok')
     expect(lines.join('\n')).toMatch(waitSummary)
   })
 
@@ -1760,9 +1751,13 @@ steps:
       const interrupt = async () => {
         throw new Error('interrupted')
       }
-      const failed = { ...OK, 'pair-process-review': () => undefined }
+      const readLimited = async () => {
+        throw Object.assign(new Error('quota'), { kind: 'quota', resetAt, replaySafe: true })
+      }
       await expect
-        .soft(run(['quick'], failed, {}, { clock: { ...clock, sleep: interrupt } }))
+        .soft(
+          run(['quick'], OK, {}, { readCard: readLimited, clock: { ...clock, sleep: interrupt } }),
+        )
         .rejects.toThrow('interrupted')
       // Only the project files survive a new driver process.
       vi.resetModules()
@@ -1779,7 +1774,6 @@ steps:
       expect(Date.now()).toBe(startAt + elapsed + remaining)
       expect(launched.map(one => skillOf(one.promptText))).toEqual([
         'pair-process-implement',
-        'pair-process-review',
         'pair-process-review',
       ])
       expect(states()['review']).toBe('ok')

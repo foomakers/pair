@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { AGENT_HOST_WRITES_UNVERIFIED } from '../diagnosis'
 import { readResult } from '../dispatch'
 import { addressedSteps, cardStateOf, type Step, type Workflow } from '../grammar'
 import { stepKind, type StepResult } from '../kinds'
@@ -31,6 +32,8 @@ export function settledStatus(
   state: RunStateFile,
 ): 'failed' | 'parked' | 'complete' | undefined {
   if (Object.values(state.steps).some(step => step.reason === 'supervisor-kill')) return 'failed'
+  if (Object.values(state.steps).some(step => step.reason === AGENT_HOST_WRITES_UNVERIFIED))
+    return 'parked'
   if (processPause(state) !== undefined) return undefined
   const exhausted = stoppedLoop(workflow, state)
   if (exhausted !== undefined) return exhausted.run

@@ -66,7 +66,7 @@ async function reconcileWrite(
 
 export async function workflowOperation(scriptDir: () => string, cwd: string, request: Request) {
   const call: HostOperation = input => runWorkflowOperation(runHostProcess, scriptDir, cwd, input)
-  // A positive probe resumes the agent that failed, not the probe itself.
+  // A quota probe reports the reset to the agent recovery path as evidence of a pause.
   if (request.action === 'quota') {
     await waitForQuota()
     return call(request)
