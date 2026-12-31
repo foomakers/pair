@@ -88,4 +88,13 @@ describe('transcript redaction (#886 AC6, 886-01)', () => {
     const next = await readTranscript(fs, sessionId, first?.position)
     expect(next).toMatchObject({ reset: false, chunks: ['\nvisible again\n'] })
   })
+
+  it('redacts across an oversized record and keeps the later tail (#886 T-3, 886-04)', async () => {
+    const { fs, transcript } = sessionFiles('linux')
+    const boundary = `-----${['BEGIN', 'PRIVATE KEY'].join(' ')}-----`
+    await fs.writeFile(transcript, line('x'.repeat(65_536) + boundary) + closing)
+
+    const captured = await readTranscript(fs, sessionId)
+    expect(captured?.chunks.join('')).toBe('[TRUNCATED]\nvisible again\n')
+  })
 })

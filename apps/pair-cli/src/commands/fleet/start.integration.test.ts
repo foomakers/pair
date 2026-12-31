@@ -720,7 +720,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     const logLine = (content: string, sessionId = id) =>
       JSON.stringify({ type: 'user', sessionId, message: { content } })
     const transcript = [
-      ...Array.from({ length: 115 }, () => logLine('x'.repeat(50_000))),
+      ...Array.from({ length: 1_000 }, () => logLine('x'.repeat(50_000))),
       logLine('foreign-session', 'other'),
       readFileSync(join(__dirname, 'fixtures/claude-2.1.358.jsonl')),
       logLine('z'.repeat(65_540) + token),
@@ -744,7 +744,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     expect(text).not.toContain(token)
     expect(text).not.toContain('foreign-session')
     expect(text).not.toContain('zzzz')
-    expect(text.includes('after-oversized-record')).toBe(false)
+    expect(text).toContain('after-oversized-record') // 886-04: keep the redacted tail above 50 MB
   }, 40_000)
 
   it('resolves the matching checkout and its rules among duplicate clones (#886 AC1, 886-02)', async () => {
