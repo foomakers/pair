@@ -1704,15 +1704,8 @@ async function runFactoryPlan(
   }
 }
 
-function runRecordedFactoryBatch(
-  input: BatchRequest,
-  resolved: BatchDefinition,
-  at: Parameters<typeof recordFactoryStart>[1],
-  releaseLock: () => void,
-): Promise<number> {
-  let stopBatch: (() => void) | undefined
+function factorySpend(at: Parameters<typeof recordFactoryStart>[1]) {
   let started: ReturnType<typeof recordFactoryStart> | undefined
-  let finishing: Promise<void> | undefined
   const factorySpendId = randomUUID()
   const cardIds = new Set<string>()
   let savedCardCount = 0
@@ -1726,16 +1719,34 @@ function runRecordedFactoryBatch(
       savedCardCount = cards.length
     })
   }
+  const recordSpend: RecordFactorySpend = card => {
+    cardIds.add(card)
+    return { factorySpendId, checkpointSpend: saveSpend }
+  }
+  return {
+    claim: (input: BatchRequest) =>
+      claimFactoryStart(input, at, factorySpendId, value => (started = value)),
+    recordSpend,
+    saveSpend,
+  }
+}
+
+function runRecordedFactoryBatch(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  at: Parameters<typeof recordFactoryStart>[1],
+  releaseLock: () => void,
+): Promise<number> {
+  let stopBatch: (() => void) | undefined
+  let finishing: Promise<void> | undefined
+  const { claim, recordSpend, saveSpend } = factorySpend(at)
   const batch: BatchRequest = {
     ...input,
     planningLimits:
       input.request.factory?.scheduled !== undefined && input.config.limits?.stopAtMs !== undefined
         ? input.services.limits
         : undefined,
-    recordSpend: card => {
-      cardIds.add(card)
-      return { factorySpendId, checkpointSpend: saveSpend }
-    },
+    recordSpend,
     registerInterruptCleanup: cleanup => {
       stopBatch = cleanup
     },
@@ -1751,12 +1762,7 @@ function runRecordedFactoryBatch(
       }
     },
     async () => {
-      const accepted = await claimFactoryStart(
-        input,
-        at,
-        factorySpendId,
-        value => (started = value),
-      )
+      const accepted = await claim(input)
       if (!accepted) return 0
       if (isInterrupted()) return 1
       return runFactoryPlan(batch, resolved, result => (finishing = saveSpend(result)))

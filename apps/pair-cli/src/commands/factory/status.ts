@@ -96,16 +96,22 @@ function spendStep(
 const isSpendStep = (row: LedgerRow) =>
   row.kind !== 'loop' && !(row.status === 'skipped' && row.decision !== undefined)
 
+function validFactorySpend(
+  spend: NonNullable<StepTelemetry['factorySpend']>[number],
+  durationMs: number,
+) {
+  return (
+    typeof spend?.id === 'string' &&
+    Number.isFinite(spend.durationMs) &&
+    spend.durationMs >= 0 &&
+    spend.durationMs <= durationMs
+  )
+}
+
 function indexFactorySpend(row: LedgerRow, byStart: LedgerSteps['byStart']) {
   if (row.card === undefined || !isSpendStep(row) || !Array.isArray(row.factorySpend)) return
   for (const spend of row.factorySpend) {
-    if (
-      typeof spend?.id !== 'string' ||
-      !Number.isFinite(spend.durationMs) ||
-      spend.durationMs < 0 ||
-      spend.durationMs > row.durationMs
-    )
-      continue
+    if (!validFactorySpend(spend, row.durationMs)) continue
     const cards = byStart.get(spend.id) ?? new Map<string, SpendStep[]>()
     byStart.set(spend.id, cards)
     const steps = cards.get(row.card) ?? []

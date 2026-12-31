@@ -431,6 +431,13 @@ export async function recordSupervisor(
   ])
 }
 
+function initialFactorySpend(
+  id: string | undefined,
+  durationMs: number,
+): Pick<StepTelemetry, 'factorySpend'> {
+  return id === undefined ? {} : { factorySpend: [{ id, durationMs, includesTokens: true }] }
+}
+
 function stepRecord(
   identity: LedgerIdentity,
   execution: StepExecution,
@@ -452,11 +459,7 @@ function stepRecord(
     startedAt: execution.startedAt.toISOString(),
     durationMs: execution.durationMs,
     tokens,
-    ...(factorySpendId !== undefined && {
-      factorySpend: [
-        { id: factorySpendId, durationMs: execution.durationMs, includesTokens: true },
-      ],
-    }),
+    ...initialFactorySpend(factorySpendId, execution.durationMs),
     ...(isEstimate && { estimate: 'lower-bound-from-text' as const }),
     status: execution.status,
     ...(reason !== undefined && { reason }),

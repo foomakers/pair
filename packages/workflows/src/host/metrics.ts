@@ -138,7 +138,6 @@ async function recordSkipped(
 export function telemetryWriter(run: ObservedRun, telemetry: TelemetryOptions) {
   const guard = telemetryGuard(telemetry)
   const guardCheckpoint = telemetryGuard(telemetry, 'factory progress checkpoint')
-  const { checkpointSpend } = telemetry
   const meteredRun = { ...run, factorySpendId: telemetry.factorySpendId }
   const safe = (write: () => Promise<void>, checkpoint = false) =>
     serialized(run, async () => {
@@ -146,7 +145,7 @@ export function telemetryWriter(run: ObservedRun, telemetry: TelemetryOptions) {
         await adoptLegacyLedger(run)
         await write()
       })
-      if (checkpoint && checkpointSpend !== undefined) await guardCheckpoint(checkpointSpend)
+      if (checkpoint && telemetry.checkpointSpend) await guardCheckpoint(telemetry.checkpointSpend)
     })
   const now = telemetry.now ?? (() => new Date())
   const step = (execution: Omit<StepExecution, 'host' | 'settings'>, model?: string) =>

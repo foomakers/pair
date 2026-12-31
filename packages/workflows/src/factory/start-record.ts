@@ -88,20 +88,24 @@ function validStepRange(value: unknown): value is FactoryStepRange {
   )
 }
 
-function validEnd(start: Partial<FactoryStart>, keys: number): boolean {
-  const { endedAt, result } = start
-  const hasEnd = endedAt !== undefined || result !== undefined
-  if (hasEnd && (!timestamp(endedAt) || result === undefined || !RESULTS.includes(result)))
-    return false
+function validSpendFields(start: Partial<FactoryStart>, keys: number): boolean {
   const hasId = 'spendId' in start
   const hasRanges = 'stepRanges' in start
   return (
-    keys === (hasEnd ? 5 : 3) + Number(hasId) + Number(hasRanges) &&
+    keys === Number(hasId) + Number(hasRanges) &&
     (!hasId ||
       (typeof start.spendId === 'string' &&
         /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(start.spendId))) &&
     (!hasRanges || (Array.isArray(start.stepRanges) && start.stepRanges.every(validStepRange)))
   )
+}
+
+function validEnd(start: Partial<FactoryStart>, keys: number): boolean {
+  const { endedAt, result } = start
+  const hasEnd = endedAt !== undefined || result !== undefined
+  if (hasEnd && (!timestamp(endedAt) || result === undefined || !RESULTS.includes(result)))
+    return false
+  return validSpendFields(start, keys - (hasEnd ? 5 : 3))
 }
 
 function validStart(value: unknown): value is FactoryStart {
