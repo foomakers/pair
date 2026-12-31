@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { fileSystemService as disk } from '@pair/content-ops'
 import { factoryLineKey } from '@pair/workflows'
@@ -11,6 +11,10 @@ const exec = promisify(execFile)
 const FOREIGN = '# mine\nMAILTO=me\n0 1 * * * /usr/bin/backup --all # pair-factory-tick:other\n'
 const FACTS = '.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs'
 const FACTORY = '.pair/adoption/tech/factories/demo.yaml'
+const SHIPPED_SCRIPTS = resolve(
+  __dirname,
+  '../../../../../packages/knowledge-hub/dataset/.skills/capability/workflow/scripts',
+)
 
 let root: string
 let bin: string
@@ -49,6 +53,7 @@ function createProject(name: string) {
     join(path, FACTS),
     "console.log(JSON.stringify(process.argv[2] === 'whoami' ? { login: 'me' } : { cards: [] }))\n",
   )
+  link(join(SHIPPED_SCRIPTS, 'host'), join(path, dirname(FACTS), 'host'))
   git(path, 'init', '-q')
   git(path, 'commit', '-q', '--allow-empty', '-m', 'Initial')
   return path
@@ -227,6 +232,29 @@ describe('factory install preflight (#929 AC5)', () => {
     )
   const facts = (source: string) => write(join(project, FACTS), source)
   const noIdentity = `if (process.argv[2] === 'whoami') console.log('{"halt":"not-implemented"}')\nelse `
+
+  it.each([
+    ['missing', 'Install it'],
+    ['logged out', 'gh auth login'],
+  ])(
+    'leaves crontab intact when the split code host CLI is %s (PR984-01)',
+    async (state, remedy) => {
+      write(
+        join(project, '.pair/adoption/tech/way-of-working.md'),
+        '- `pm-tool`: `filesystem`\n\n## Git Workflow\n\n- `code-host`: `github`\n',
+      )
+      disk.rmSync(join(project, FACTS))
+      link(join(SHIPPED_SCRIPTS, 'workflow-facts.mjs'), join(project, FACTS))
+      write(store, FOREIGN)
+      if (state === 'logged out') script('gh', 'exit 1')
+
+      const result = await factory(['install'])
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('gh')
+      expect(result.stderr).toContain(remedy)
+      expect(crontab()).toBe(FOREIGN)
+    },
+  )
 
   it.each<[string, () => void, string[]]>([
     ['crontab is missing', () => disk.rmSync(join(bin, 'crontab')), ['crontab', 'Install cron']],
