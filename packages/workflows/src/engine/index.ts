@@ -2,6 +2,13 @@ export { effectiveConfiguration, frozenConfiguration } from './configuration'
 export { finishFanoutGroup, openFanoutRun, recordFanout, skipEmptyFanout } from './fanout'
 export { faultsOf, recordFault } from './fault'
 export { pendingMergeClosure } from './launch'
+export {
+  limitMessage,
+  limitReached,
+  RunLimitStop,
+  type LimitReason,
+  type RunLimits,
+} from './limits'
 export { decisionOf, formatDecision, skipReason, type WhenDecision } from './decision'
 export { eligibility, type CardReading, type Eligibility, type TrackedCard } from './eligibility'
 export { evaluateConditions } from './loop'
@@ -30,6 +37,8 @@ export {
   identityOf,
   legacyLedgerPath,
   migrateRunTelemetry,
+  migrateStateStatuses,
+  readState,
   requireState,
   writeAtomic,
   writeState,

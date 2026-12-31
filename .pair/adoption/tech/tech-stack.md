@@ -42,6 +42,7 @@ Use `turbo` from the repository root to run cross-workspace tasks (e.g. `turbo b
 
 ## Runtime & CLI tooling
 
+- Croner v11.1.0 is pinned in `@pair/workflows` to evaluate factory cron expressions in local time or an IANA timezone. See the [factory cron decision](../decision-log/2026-12-30-factory-cron-evaluation.md).
 - `@modelcontextprotocol/sdk` 1.32.2 is adopted for the workflow supervisor MCP stdio bridge, in a host-only `@pair/workflows` entry point; the interpreter remains independent. See [ADR-038](adr/adr-038-supervisor-mcp-protocol.md).
 
 - `jsonc-parser` v3.3.1 is pinned as a runtime dependency of `@pair/workflows` for OpenCode skill discovery in the terminal CLI and session bundle. [ADR-031](adr/adr-031-workflows-package-and-hosts.md#opencode-configuration-parsing).

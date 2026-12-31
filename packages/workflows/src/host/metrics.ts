@@ -4,6 +4,7 @@ import {
   faultsOf,
   findingCountsOf,
   frozenWorkflow,
+  RunLimitStop,
   type EngineOutcome,
   type RunDirectory,
   type RunEndStatus,
@@ -14,7 +15,7 @@ import {
 } from '../engine'
 import { addressedSteps, escalationAction } from '../grammar'
 import { type FaultAttempt } from '../diagnosis'
-import { kindOf } from '../kinds'
+import { kindOf, type StepResult } from '../kinds'
 import {
   adoptLegacyLedger,
   closeRun,
@@ -25,6 +26,7 @@ import {
   recoveredExecution,
   recordStep,
   skippedExecution,
+  UNKNOWN_TOKENS,
   type StepExecution,
 } from '../telemetry'
 import { execute } from './execute'
@@ -188,10 +190,11 @@ export function telemetryExecution(
     step: launch,
     startedAt: exchange.startedAt,
     durationMs: Math.max(0, exchange.endedAt.getTime() - exchange.startedAt.getTime()),
-    tokens:
-      exchange.usage === undefined
-        ? estimated(exchange.sent, exchange.final)
-        : measured(exchange.usage),
+    tokens: exchange.usage
+      ? measured(exchange.usage)
+      : launch.pendingResult || exchange.unknownUsage
+        ? UNKNOWN_TOKENS
+        : estimated(exchange.sent, exchange.final),
     ...(exchange.diagnosis !== undefined && { diagnosis: exchange.diagnosis }),
     status: result.status,
     ...(result.reason !== undefined && { reason: result.reason }),
@@ -273,6 +276,36 @@ export async function flushOutcomes(
   }
 }
 
+/** What a limit parks: the result a step returned, or the usage of an interrupted one. */
+function parkedResult({ usage, diagnosis }: Exchange, stop: RunLimitStop): StepResult | undefined {
+  if (stop.pendingResult) return stop.pendingResult.result
+  // A fault was reported when the limit refused its retry.
+  if ((usage === undefined && !stop.launched) || diagnosis !== undefined) return undefined
+  return { status: 'blocked', reason: stop.reason, summary: stop.message }
+}
+
+/** Report a step once it settles, or when a limit parks it. */
+async function executeReported(
+  host: WorkflowHost,
+  run: ObservedRun,
+  exchange: Exchange,
+  report: (result: StepExecutionResult) => Promise<void>,
+): Promise<StepExecutionResult> {
+  const { step } = exchange
+  try {
+    const result = await execute(host, run, exchange, report)
+    await report(result)
+    return result
+  } catch (error) {
+    if (error instanceof RunLimitStop && !step.pendingResult) {
+      if (error.launched && exchange.usage === undefined) exchange.unknownUsage = true
+      const parked = parkedResult(exchange, error)
+      if (parked) await report(parked)
+    }
+    throw error
+  }
+}
+
 /** One step, timed and metered when telemetry is on. */
 export async function executeMetered(
   host: WorkflowHost,
@@ -295,9 +328,7 @@ export async function executeMetered(
     await writer.execution(exchange.step, result, { ...exchange, startedAt }, endedAt)
     startedAt = endedAt
   }
-  const result = await execute(host, run, exchange, report)
-  await report(result)
-  return result
+  return executeReported(host, run, exchange, report)
 }
 
 export async function ended(

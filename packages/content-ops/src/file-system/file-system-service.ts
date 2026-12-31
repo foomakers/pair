@@ -14,15 +14,20 @@ import {
   mkdtempSync,
   cpSync,
   symlinkSync,
+  watch,
 } from 'fs'
 import { dirname, resolve as pathResolve } from 'path'
 import AdmZip from 'adm-zip'
+
+/** Open a private append target that can be inherited as child process output. */
+export const openAppendFile = (path: string) => fs.open(path, 'a', 0o600)
 
 // File system service interface
 export interface FileSystemService {
   accessSync: (path: string) => void
   readdir: (path: string) => Promise<Dirent[]>
   readdirSync: (path: string) => Dirent[]
+  watchDirectory?: (path: string, changed: () => void, failed: () => void) => () => void
   readFile: (file: string) => Promise<string>
   /**
    * Byte-mode read. `readFile` decodes as utf-8, which is LOSSY on binary content —
@@ -84,6 +89,11 @@ export const fileSystemService: FileSystemService = {
   accessSync: path => accessSync(path, constants.R_OK),
   readdir: path => fs.readdir(path, { withFileTypes: true }),
   readdirSync: path => readdirSync(path, { withFileTypes: true }),
+  watchDirectory: (path, changed, failed) => {
+    const watcher = watch(path, { persistent: false }, changed)
+    watcher.on('error', failed)
+    return () => watcher.close()
+  },
   readFile: file => fs.readFile(file, 'utf-8'),
   readFileBytes: file => fs.readFile(file),
   existsSync: file => existsSync(file),

@@ -818,6 +818,12 @@ These schemas come from the workflow validator.
             "maximum": 9007199254740991
           }
         }
+      },
+      "host-command-timeout-seconds": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 300,
+        "description": "The default host command deadline in seconds. Defaults to 30."
       }
     }
   }

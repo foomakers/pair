@@ -30,7 +30,7 @@ Epic #641: a process is a YAML file of typed steps, not code. Story #652: a line
 
 Choose option 2.
 
-- **Boundary.** `apps/pair-cli` depends on `@pair/workflows`, never the reverse. The package launches no process, uses no git and calls no PM tool. `src/boundary.test.ts` holds an allow-list of imports (`yaml`, `node:crypto`, `node:path`, the package's own modules) and fails on anything else.
+- **Boundary.** `apps/pair-cli` depends on `@pair/workflows`, never the reverse. The package launches no process, uses no git and calls no PM tool. `test/contracts/boundary.test.ts` holds the allow-list of core imports. Factory schema validation and occurrence evaluation use Croner without arming timers. See the [factory cron decision](../../decision-log/2026-12-30-factory-cron-evaluation.md).
 - **Disk as a port.** The package imports no `fs`. The engine takes a `RunFiles` port, a structural subset of the host's `FileSystemService`, and touches only the run directory through it. This keeps the direct-fs inventory (US-621) unchanged and lets tests run on an in-memory double. The functions take `{ files, dir }`.
 - **One interpreter, `next` / `record`.** `start` freezes the workflow and writes `state.json`; `next` returns the step to launch and marks it `running`; `record` validates and stores a result. `state.json` is the only source for `next` and is written through a temp file then a rename. The host loop is `next` → launch → `record` until the run is `done`, `failed` or `parked`; the package ships that loop (`runSteps`) over the `WorkflowHost` interface.
 - **One validator.** `validate(text, file, deps)` checks form and coherence. `pair-cli run <workflow>` calls it before any launch and for `--dry-run`; later hosts call the same function. There is no `pair workflow` command.
@@ -80,5 +80,5 @@ The host adapter also reuses the workspace's `adm-zip` dependency to inspect loc
 ## Adoption Impact
 
 - `adoption/tech/architecture.md` names the package, its boundary and its host.
-- `adoption/tech/tech-stack.md`: `yaml`, `jsonc-parser`, and `adm-zip` are runtime dependencies of `@pair/workflows`.
+- `adoption/tech/tech-stack.md`: `yaml`, `jsonc-parser`, `adm-zip`, and Croner are runtime dependencies of `@pair/workflows`.
 - `adoption/tech/risk-matrix.md`: `packages/workflows | Low`.

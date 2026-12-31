@@ -26,6 +26,12 @@ import {
   recordSession,
   stopSession,
 } from '../../src/cli/session'
+import { runHostProcess } from '../../src/worktree/host-process'
+
+vi.mock('../../src/worktree/host-process', async load => {
+  const actual = await load<typeof import('../../src/worktree/host-process')>()
+  return { ...actual, runHostProcess: vi.fn(actual.runHostProcess) }
+})
 
 const repo = join(__dirname, '../../../..')
 const script = '.claude/skills/pair-capability-workflow/scripts/workflow.mjs'
@@ -1551,11 +1557,11 @@ ${afterAlign}`)
     { file: join(main, workflowFile), text: source },
     {
       card,
-      ...(resolver !== undefined && {
-        configuration: {
-          text: `${configurationDefaults}steps: { resolve: { skill: ${resolver} } }\n`,
-        },
-      }),
+      configuration: {
+        text: `${configurationDefaults}host-command-timeout-seconds: 90\n${
+          resolver === undefined ? '' : `steps: { resolve: { skill: ${resolver} } }\n`
+        }`,
+      },
     },
   )
   await next(run)
@@ -1580,6 +1586,7 @@ ${afterAlign}`)
 }
 
 it.each([false, true])('#752 F5: only accepts a published head (published=%s)', async published => {
+  vi.mocked(runHostProcess).mockClear()
   const { run, lease, head, file } = await sessionAtAlignment()
   writeFileSync(
     file,
@@ -1601,6 +1608,11 @@ it.each([false, true])('#752 F5: only accepts a published head (published=%s)', 
   expect(outcome, JSON.stringify(outcome)).toMatchObject(
     published ? { status: 'ok' } : { status: 'failed', reason: 'invalid-result' },
   )
+  // #924 R9 — both alignment reads keep the configured host limit.
+  for (const action of ['pr-alignment', 'approval-target'])
+    expect(
+      vi.mocked(runHostProcess).mock.calls.find(([, args]) => args[1] === action)?.[3],
+    ).toMatchObject({ timeout: 90_000 })
 })
 
 // #924 R7 AC1/2/5 — an installed skill with another name keeps the resolver's checks.

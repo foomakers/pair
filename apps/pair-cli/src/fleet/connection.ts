@@ -1,6 +1,6 @@
 import { homedir } from 'os'
 import type { FileSystemService } from '@pair/content-ops'
-import type { FleetEvent } from './protocol'
+import type { FleetAcknowledgement, FleetWireEvent } from './protocol'
 import { isLoopbackHost } from './server/read-api'
 
 const REQUEST_TIMEOUT_MS = 10_000
@@ -133,15 +133,18 @@ export class HubRefusal extends Error {
   }
 }
 
-/** Sends one batch and returns the hub cursor. Any error but `HubRefusal` is worth a retry. */
+/** Sends one batch and returns the hub cursor and negotiated protocol, when offered. */
 export async function sendEvents(
   { hub, credential: token }: Connection,
-  events: readonly FleetEvent[],
-): Promise<number> {
+  events: readonly FleetWireEvent[],
+): Promise<FleetAcknowledgement> {
   const body = JSON.stringify(events)
   const response = await send({ hub, method: 'POST', path: '/v1/events', token, body })
   const answer = await answerOf(response)
-  if (response.ok && Number.isSafeInteger(answer['ackedSeq'])) return answer['ackedSeq'] as number
+  const { ackedSeq, protocol } = answer
+  if (response.ok && typeof ackedSeq === 'number' && Number.isSafeInteger(ackedSeq)) {
+    return { ackedSeq, ...(typeof protocol === 'number' && { protocol }) }
+  }
   // Only the hub's own codes are final: a proxy in front of it answers 4xx too.
   const reason = REFUSALS.find(code => !response.ok && code === answer['error'])
   if (reason === undefined) {

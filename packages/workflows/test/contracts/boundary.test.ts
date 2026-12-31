@@ -39,6 +39,7 @@ function forbiddenImports(path: string, source: string): string[] {
   if (['cli/engine-skill-probe.ts', 'cli/telemetry-inventory.ts'].includes(path))
     allowed.add('adm-zip')
   if (path === 'cli/opencode-skill-paths.ts') allowed.add('jsonc-parser')
+  if (['factory/index.ts', 'factory/schedule.ts'].includes(path)) allowed.add('croner')
   if (path.startsWith('worktree/')) allowed.add('node:child_process')
   return [...source.matchAll(SPECIFIER)]
     .map(match => match[1] as string)

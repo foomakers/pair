@@ -1,6 +1,7 @@
 import { type FaultAttempt } from '../diagnosis'
 import type { WhenDecision } from './decision'
 import type { Eligibility, TrackedCard } from './eligibility'
+import type { LimitReason } from './limits'
 import {
   type CardState,
   type ContextMode,
@@ -38,6 +39,8 @@ export interface RunFiles {
 export interface RunDirectory {
   readonly files: RunFiles
   readonly dir: string
+  /** Shared by all cards in this invocation. Never part of the saved workflow. */
+  readonly limit?: () => LimitReason | undefined
   /** A validated plan the host already holds: scheduling uses it instead of reading the frozen copy. */
   readonly plan?: Workflow
   /** Standalone ledger directory resolved by the host. */
@@ -123,6 +126,12 @@ export const executionOf = ({
   ...(sessionLeaseHash !== undefined && { sessionLeaseHash }),
 })
 
+/** A received result a run limit left without its gates, confirmation or supervision. */
+export interface PendingResult {
+  readonly result: StepResult
+  readonly execution: StepExecutionIdentity
+}
+
 export interface StepRecord extends StepExecutionIdentity {
   readonly state: StepState
   /** Original alignment inputs and verified paths for an opted-in resolver. */
@@ -142,6 +151,7 @@ export interface StepRecord extends StepExecutionIdentity {
   readonly outputs?: Readonly<Record<string, unknown>>
   /** A confirmed result waiting for the host's Ready transition. */
   readonly pendingSuccess?: StepResult
+  readonly pendingResult?: PendingResult
   /** Selection status before a Ready transition whose staged result became stale. */
   readonly retryBoardStatus?: string
   readonly supervisorPrompt?: string
@@ -163,6 +173,11 @@ export type EligibilityRecord = Eligibility & {
   readonly worktree?: string
 }
 
+export interface GateTimeoutFallback {
+  readonly ms: number
+  readonly source: 'PAIR_GATE_TIMEOUT_MS' | 'default'
+}
+
 /** `state.json`: the only source for `next`. */
 export interface RunStateFile {
   readonly schemaVersion: typeof STATE_SCHEMA_VERSION
@@ -178,6 +193,8 @@ export interface RunStateFile {
   readonly telemetryDirectory?: string
   /** Present when the run froze a configuration; `override` is the `--config-override` applied, as given. */
   readonly configuration?: { readonly hash: string; readonly override?: unknown } | undefined
+  /** Gate command budget selected by the host at run start. */
+  readonly gateTimeoutFallback?: GateTimeoutFallback
   readonly steps: Readonly<Record<string, StepRecord>>
   readonly findingCounts?: Readonly<Record<string, Readonly<Record<number, FindingCounts>>>>
   readonly loops?: Readonly<Record<string, LoopRecord>>
@@ -254,6 +271,7 @@ export interface StepLaunch {
   readonly startState?: CardState
   readonly confirmState?: CardState
   readonly pendingSuccess?: StepResult
+  readonly pendingResult?: PendingResult
   readonly exhaustedFault?: FaultAttempt
   readonly retryBoardStatus?: string
 
@@ -277,6 +295,7 @@ export interface StepReplay {
 export interface StartOptions {
   readonly card: string
   readonly cardLabels?: readonly string[]
+  readonly gateTimeoutFallback?: GateTimeoutFallback
   /** Archive what the run directory holds and start over. */
   readonly restart?: boolean
   /** The clock, for the name of the archive. */
@@ -315,6 +334,7 @@ export type LaunchContext = LaunchControl & { state: RunStateFile }
 export interface NextLaunch {
   readonly ready: readonly StepLaunch[]
   readonly run: RunState
+  readonly limit?: LimitReason
   readonly held?: SkippedStep & { readonly summary: string }
 }
 

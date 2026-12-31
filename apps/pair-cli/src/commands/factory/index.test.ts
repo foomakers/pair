@@ -1,7 +1,9 @@
 import { InMemoryFileSystemService, MockHttpClientService } from '@pair/content-ops'
+import { factoryLineKey } from '@pair/workflows'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runCli } from '../../cli'
 import * as hostProcess from '../run/host-process'
+import * as checkout from '../run/main-checkout'
 
 const project = '/tmp/factory-project'
 const workflow = `version: 1
@@ -89,6 +91,28 @@ describe('factory validate (#920 AC1, AC2)', () => {
     expect(code).toBe(1)
     expect(output).toMatch(new RegExp(`demo\\.yaml:${line}[^\\n]*${key}`))
   })
+})
+
+describe('factory tick skips an unreadable canonical line record (#928 AC6)', () => {
+  it.each([{ platform: 'linux' }, { platform: 'darwin' }] as const)(
+    'resolves a relative factory and its record on $platform',
+    async ({ platform }) => {
+      const fs = factoryFiles(valid + '    cron: "* * * * *"\n', platform)
+      const directory = platform === 'darwin' ? `/private${project}` : project
+      vi.spyOn(checkout, 'mainCheckoutOrCwd').mockReturnValue(directory)
+      const file = `${directory}/nested/demo.yaml`
+      const key = factoryLineKey({ file, line: 'shipping' })
+      const record = `${directory}/scratch/automation/factory/${key}.json`
+      fs.writeFileSync('/distribution/config.json', '{"asset_registries":{}}')
+      fs.writeFileSync(`${directory}/pair.config.json`, '{"working_path":"scratch"}')
+      fs.writeFileSync(record, '{ unreadable')
+
+      const { output, code } = await runFactory(fs, ['tick', '--factory', './demo.yaml'])
+      expect(code, output).toBe(1)
+      expect(output).toContain('shipping: skipped (unreadable record)')
+      expect(fs.readFileSync(record)).toBe('{ unreadable')
+    },
+  )
 })
 
 const fleetCases = [
@@ -283,5 +307,69 @@ describe('factory preview (#920 AC5)', () => {
     })
     expect(code).toBe(1)
     expect(output).toContain('tracker unavailable: cannot list cards')
+  })
+})
+
+describe('factory run resolution (#927 AC1–AC3, AC5, AC7)', () => {
+  const withLimits =
+    valid + '    limits: { parallel: 2, duration-minutes: 30, token-budget: 4000 }\n'
+
+  it.each([
+    [valid, [], ['Parallel: 1 (default)', 'Max duration: none', 'Token budget: none']],
+    [
+      withLimits,
+      [],
+      ['Parallel: 2 (line)', 'Max duration: 30m (line)', 'Token budget: 4000 (line)'],
+    ],
+    [
+      withLimits + '    fleet: remote\n',
+      [
+        '--parallel',
+        '4',
+        '--max-duration',
+        '20m',
+        '--token-budget',
+        '9000',
+        '--stop-at',
+        '2099-01-01T07:00:00Z',
+      ],
+      [
+        'Parallel: 4 (flag)',
+        'Max duration: 20m (flag)',
+        'Token budget: 9000 (flag)',
+        'Stop at: 2099-01-01T07:00:00Z (flag)',
+        'this machine',
+      ],
+    ],
+  ])(
+    'previews the resolved line and cards without writing',
+    async (definition, flags, expected) => {
+      const fs = factoryFiles(definition)
+      fs.writeFileSync(factsScript, '')
+      vi.spyOn(hostProcess, 'runHostProcess').mockResolvedValue(trackerCards(card('52', 'Ship it')))
+      const mkdir = vi.spyOn(fs, 'mkdirSync')
+      const write = vi.spyOn(fs, 'writeFileSync')
+      const { output, code } = await runFactory(fs, ['run', 'shipping', '--dry-run', ...flags])
+      expect(code, output).toBe(0)
+      for (const text of ['Workflow: delivery', '52 Ship it', ...expected]) {
+        expect(output).toContain(text)
+      }
+      expect(mkdir).not.toHaveBeenCalled()
+      expect(write).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    [valid, 'unknown', 'Available lines: shipping'],
+    [valid.replace('delivery', 'missing'), 'shipping', 'demo.yaml:3'],
+  ])('explains why the named line cannot run', async (definition, line, expected) => {
+    const { output, code } = await runFactory(factoryFiles(definition), [
+      'run',
+      line,
+      '--factory',
+      './demo.yaml',
+    ])
+    expect(code).toBe(1)
+    expect(output).toContain(expected)
   })
 })

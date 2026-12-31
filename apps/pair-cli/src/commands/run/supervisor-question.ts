@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { FileSystemService } from '@pair/content-ops'
-import type { SupervisorEvent } from '@pair/workflows'
+import { RunLimitStop, type SupervisorEvent } from '@pair/workflows'
+import type { RunLimitController } from './run-context'
 
 export interface Question {
   block: string
@@ -20,6 +21,7 @@ export interface QuestionHost {
   dir: string
   card: string
   maintainer?: string
+  limits?: Pick<RunLimitController, 'check' | 'remaining'>
   now(): number
   sleep(ms: number): Promise<void>
   post(input: { id: string; marker: string; body: string }): Promise<unknown>
@@ -220,6 +222,16 @@ async function pollAnswer(host: QuestionHost, question: Question, path: string, 
   return undefined
 }
 
+/** Wait for the next poll, or less when a run limit is reached first. */
+async function pause(host: QuestionHost, ms: number) {
+  const { limits } = host
+  if (!limits) return host.sleep(ms)
+  const until = host.now() + ms
+  // Another card can spend the shared budget meanwhile.
+  while (host.now() < until && !limits.check())
+    await host.sleep(Math.min(1000, until - host.now(), limits.remaining()))
+}
+
 export async function waitForAnswer(
   host: QuestionHost,
   question: Question,
@@ -229,6 +241,8 @@ export async function waitForAnswer(
   const path = join(host.dir, 'events.jsonl')
   const seen = ignoredComments(host, path, question.block)
   while (true) {
+    const limit = host.limits?.check()
+    if (limit) throw new RunLimitStop(limit)
     const answer = await pollAnswer(host, question, path, seen)
     if (answer) {
       question.answer = answer
@@ -237,6 +251,6 @@ export async function waitForAnswer(
     }
     const remaining = deadline - host.now()
     if (remaining <= 0) return undefined
-    await host.sleep(Math.min(30_000, remaining))
+    await pause(host, Math.min(30_000, remaining))
   }
 }

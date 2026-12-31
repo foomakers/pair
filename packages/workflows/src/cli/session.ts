@@ -7,7 +7,12 @@ import {
 } from './alignment'
 import { createHash } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
-import { configurationText, type Configuration } from '../configuration'
+import {
+  configurationText,
+  hasConfigurationTiers,
+  type Configuration,
+  type WorkflowsConfig,
+} from '../configuration'
 import { buildMessage, UnsafeMessageError } from '../dispatch'
 import {
   FROZEN_WORKFLOW,
@@ -20,7 +25,6 @@ import {
   record,
   recordContextFallback,
   requireState,
-  start,
   stepSettled,
   writeAtomic,
   type RunDirectory,
@@ -48,18 +52,19 @@ import { effectiveSelection, type CardFacts } from '../select'
 import { reopenRun, type Usage } from '../telemetry'
 import { prepareReplayHead } from '../worktree'
 import { runHostProcess } from '../worktree/host-process'
-import {
-  sessionBoardMacrostate,
-  sessionCard,
-  sessionCardStatus,
-  sessionWorktree,
-} from '../worktree/session'
+import { sessionBoardMacrostate, sessionCardStatus, sessionWorktree } from '../worktree/session'
 import { acquireCardLock } from './card-lock'
+import { startHostedRun } from './host-steps'
 import { withSessionLease, type SessionApproval, type SessionLease } from './run-lock'
-import { sessionHost } from './session-host'
+import { sessionHost, sessionHostOperation } from './session-host'
 import { approvalQuestion, type ApprovalTarget } from './workflow-approval'
 import { workflowResumeWarnings } from './workflow-diagnostics'
-import { runWorkflowOperation, type Operation } from './workflow-facts'
+import {
+  readWorkflowCard,
+  type HostOperation,
+  type Operation,
+  type WorkflowCard,
+} from './workflow-facts'
 import { workflowMerge } from './workflow-merge'
 import { refreshReplayInputs } from './workflow-replay'
 import { loadSessionProjectConfig, readMessage, readText, sessionFiles } from './session-files'
@@ -74,6 +79,7 @@ import {
   readAdoption,
   sessionDefaultSkill,
   sessionInteractiveOf,
+  sessionProjectSettings,
   workflowConfiguration,
   workflowDefinition,
   workflowName,
@@ -120,14 +126,17 @@ function startCoordinates(project: Project, input: StartInput) {
   return { runId: `${definition.workflow.name}-${card}`, definition }
 }
 
-type Card = ReturnType<typeof sessionCard>
-
-function prepareSessionWorktree(project: Project, scripts: string, card: string, view?: Card) {
+function prepareSessionWorktree(
+  project: Project,
+  scripts: string,
+  card: string,
+  view: WorkflowCard,
+) {
   return sessionWorktree(scripts, {
     main: project.main,
     story: card,
     title() {
-      const title = (view ?? sessionCard(scripts, project.main, card)).title
+      const { title } = view
       if (title === null) throw new Error(`card-unreadable: ${card} has no title`)
       return title
     },
@@ -135,10 +144,10 @@ function prepareSessionWorktree(project: Project, scripts: string, card: string,
   })
 }
 
-function checkSelection(
+async function checkSelection(
   project: Project,
-  scripts: string,
-  view: Card,
+  operation: HostOperation,
+  view: WorkflowCard,
   {
     workflow,
     configuration,
@@ -148,7 +157,7 @@ function checkSelection(
   const filter = configuration?.select?.filter ?? workflow.select?.filter
   if (filter === undefined) return
   const facts =
-    filter.assignee === undefined ? view : sessionCard(scripts, project.main, view.id, true)
+    filter.assignee === undefined ? view : await readWorkflowCard(operation, view.id, true)
   const selection = effectiveSelection(workflow.select, configuration?.select)
   const accepts = selection.needsStatus(facts)
     ? acceptsBoardStatus(project, facts, selection.accepts, { run, workflow: workflow.name })
@@ -166,12 +175,12 @@ function withoutStatus<T extends { select?: { filter?: object } }>(subject: T): 
 
 function checkResumeSelection(
   project: Project,
-  scripts: string,
-  view: Card,
+  operation: HostOperation,
+  view: WorkflowCard,
   subject: Parameters<typeof checkSelection>[3],
 ) {
   const { workflow, configuration } = subject
-  checkSelection(project, scripts, view, {
+  return checkSelection(project, operation, view, {
     ...subject,
     workflow: withoutStatus(workflow),
     configuration: configuration && withoutStatus(configuration),
@@ -180,7 +189,7 @@ function checkResumeSelection(
 
 function acceptsBoardStatus(
   project: Project,
-  facts: Card,
+  facts: WorkflowCard,
   accepts: (facts: CardFacts) => boolean,
   saved: { run: RunDirectory | undefined; workflow: string },
 ): boolean {
@@ -196,7 +205,7 @@ function acceptsBoardStatus(
 function pendingSelectionStatus(
   authority: string,
   main: string,
-  view: Card & { status: CardState | null },
+  view: WorkflowCard & { status: CardState | null },
   { run, workflow }: { run: RunDirectory | undefined; workflow: string },
 ) {
   const { status, boardState } = view
@@ -217,6 +226,26 @@ function pendingSelectionStatus(
   return previous === undefined ? undefined : sessionBoardMacrostate(authority, main, previous)
 }
 
+async function freshSessionCard(
+  project: Project,
+  scripts: string,
+  { card, engine, config }: StartInput,
+  workflow: string,
+) {
+  const settings = sessionProjectSettings(project)
+  const workflows = settings['workflows'] as WorkflowsConfig | undefined
+  const needsLabels = config === undefined && hasConfigurationTiers(workflows, workflow)
+  const select = (labels: readonly string[]) =>
+    workflowConfiguration(project, { workflow, engine, flag: config, labels }, settings)
+  const initial = needsLabels ? undefined : select([])
+  const view = await readWorkflowCard(
+    sessionHostOperation(project.main, () => scripts, initial?.configuration),
+    card,
+  )
+  if (view.closed) throw new Error(`card-closed: ${card}`)
+  return { view, selected: needsLabels ? select(view.labels) : initial }
+}
+
 async function startFresh(
   project: Project,
   run: RunDirectory,
@@ -225,14 +254,12 @@ async function startFresh(
 ) {
   const scripts = workflowScripts(project)
   const { card } = input
-  const view = sessionCard(scripts, project.main, card)
-  if (view.closed) throw new Error(`card-closed: ${card}`)
-  const selected = workflowConfiguration(project, {
-    workflow: definition.workflow.name,
-    engine: input.engine,
-    flag: input.config,
-    labels: view.labels,
-  })
+  const { view, selected } = await freshSessionCard(
+    project,
+    scripts,
+    input,
+    definition.workflow.name,
+  )
   // The session engine describes this host. Other engines are handled at the step boundary.
   const configWarnings = checkWorkflowConfiguration(definition.workflow, selected)
   const resumeWarnings = workflowResumeWarnings(
@@ -240,17 +267,19 @@ async function startFresh(
     selected?.configuration,
     input.engine,
   )
-  checkSelection(project, scripts, view, {
-    workflow: definition.workflow,
-    configuration: selected?.configuration,
-  })
+  await checkSelection(
+    project,
+    sessionHostOperation(project.main, () => scripts, selected?.configuration),
+    view,
+    { workflow: definition.workflow, configuration: selected?.configuration },
+  )
   const worktree = await prepareSessionWorktree(project, scripts, card, view)
   checkSessionWorkflowSkills(atWorktree(project, worktree), definition.workflow, {
     configuration: selected?.configuration,
     engine: input.engine,
     checkSkills: definition.checkSkills,
   })
-  const started = await start(run, definition.source, {
+  const started = await startHostedRun(run, definition.source, {
     card,
     ...(input.restart && { restart: true }),
     ...(selected !== undefined && {
@@ -289,19 +318,19 @@ async function resumeSaved(
   const source = { file, text: readText(file) }
   const configuration = effectiveConfiguration(run)
   if (completedRun(run, { card, workflow }))
-    return { ...(await start(run, source, { card })), card, worktree: undefined }
+    return { ...(await startHostedRun(run, source, { card })), card, worktree: undefined }
   const scripts = workflowScripts(project)
-  const view = sessionCard(scripts, project.main, card)
+  const invoke = sessionHostOperation(project.main, () => scripts, configuration)
+  const view = await readWorkflowCard(invoke, card)
   const saved = frozenWorkflow(run)
-  const operation: Operation = (action, card, data) =>
-    runWorkflowOperation(runHostProcess, () => scripts, project.main, { action, card, data })
+  const operation: Operation = (action, card, data) => invoke({ action, card, data })
   if (view.closed)
     return closeSession(project.main, run, { state, saved, host: input.host }, operation)
-  checkResumeSelection(project, scripts, view, { workflow: saved, configuration, run })
+  await checkResumeSelection(project, invoke, view, { workflow: saved, configuration, run })
   const replay = await refreshReplayInputs({ workflow: saved, state }, operation)
   const worktree = await prepareSessionWorktree(project, scripts, card, view)
   if (replay) await prepareReplayHead(worktree, replay.inputs.head, runHostProcess)
-  const resumed = await start(run, source, {
+  const resumed = await startHostedRun(run, source, {
     card,
     ...(replay && { replay }),
     checkResume(reopened) {
@@ -553,6 +582,7 @@ const needsHost = (step: StepLaunch) =>
   kindOf(step.kind).host === true ||
   step.script !== undefined ||
   step.pendingSuccess !== undefined ||
+  step.pendingResult !== undefined ||
   stepInputFailure(step) !== undefined
 
 type Selection = Awaited<ReturnType<typeof advanceStep>>
@@ -626,19 +656,23 @@ async function readyPacket(
   return { ...ready, worktree, settings, message: sessionMessage(ready, settings.engine, worktree) }
 }
 
-const alignmentOperation =
-  (project: Project) => (request: Parameters<typeof runWorkflowOperation>[3]) =>
-    runWorkflowOperation(runHostProcess, () => workflowScripts(project), project.main, request)
+const alignmentOperation = (project: Project, run: RunDirectory) =>
+  sessionHostOperation(project.main, () => workflowScripts(project), effectiveConfiguration(run))
 
-async function prepareSessionAlignment(project: Project, step: StepLaunch) {
-  const facts = await alignmentFacts(alignmentOperation(project), step)
+async function prepareSessionAlignment(project: Project, run: RunDirectory, step: StepLaunch) {
+  const facts = await alignmentFacts(alignmentOperation(project, run), step)
   return { ...step, inputs: { ...step.inputs, alignmentFacts: facts } }
 }
 
-async function verifySessionAlignment(project: Project, step: StepLaunch, final: string) {
+async function verifySessionAlignment(
+  project: Project,
+  run: RunDirectory,
+  step: StepLaunch,
+  final: string,
+) {
   if (!isAlignmentSkill(step.uses)) return final
   const facts = step.inputs['alignmentFacts'] as AlignmentFacts | undefined
-  return verifyAlignment(alignmentOperation(project), step, facts, final)
+  return verifyAlignment(alignmentOperation(project, run), step, facts, final)
 }
 
 function agentDispatch(
@@ -660,7 +694,7 @@ function agentDispatch(
     try {
       launch = { ...launch, uses: alignmentRole(launch.uses, routed.uses) }
       if (isAlignmentSkill(launch.uses) && !launch.inputs['alignmentFacts'])
-        launch = await prepareSessionAlignment(project, launch)
+        launch = await prepareSessionAlignment(project, run, launch)
       const prepared = { ...routed, inputs: launch.inputs }
       ready = await readyPacket({ run, lease }, prepared, fallbackHandoff)
       const facts = launch.inputs['alignmentFacts']
@@ -754,7 +788,7 @@ async function selectSessionStep(
         const uses = alignmentRole(step.uses, packet(step).uses)
         if (!isAlignmentSkill(uses)) return
         preflightStep = step
-        prepared = await prepareSessionAlignment(project, { ...step, uses })
+        prepared = await prepareSessionAlignment(project, run, { ...step, uses })
         preflightStep = undefined
       },
     })
@@ -931,7 +965,7 @@ export async function recordSession(
       writer === undefined
         ? ''
         : sessionMessage(sessionDispatch(resolved, resumeSessionId), lease.engine, lease.worktree)
-    const final = await verifySessionAlignment(project, launch, readMessage(file))
+    const final = await verifySessionAlignment(project, run, launch, readMessage(file))
     const result = await settleAgentStep(host, observed, launch, {
       final,
       model,

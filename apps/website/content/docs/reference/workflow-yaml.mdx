@@ -131,6 +131,7 @@ All listed options are optional. Severity values are `Critical`, `Major` and `Mi
 | `gate` | `gates` | Ordered list of registry keys, `target:<name>` or `command:<shell line>`. |
 | `gate` | `checks` | List drawn from `ci-green`, `head-unchanged`, `review-approved`, `prerequisites-done`, `base-current`. |
 | `gate` | `timeout-minutes` | Positive integer, default `30`. CI wait for `ci-green`. |
+| `gate` | `command-timeout-minutes` | Integer 1–120. Limits each gate command. Fallback is `PAIR_GATE_TIMEOUT_MS` in milliseconds, then 10 minutes. |
 | `approval` | `question` | String, default `Approve this workflow to continue?`. |
 | `merge` | `method` | `squash` (default), `merge` or `rebase`. |
 | `labels` | `target` | `card` (default), `pr` or a declared input containing either. |
@@ -139,6 +140,8 @@ All listed options are optional. Severity values are `Critical`, `Major` and `Mi
 | `refine-story` | `mode` | `interactive` (default) or `autonomous`. |
 
 `gate`, `approval`, `merge` and `labels` run on the host. A `classify` step with `script` also runs on the host. For typed input and output contracts, see the [step kind catalog](/docs/reference/workflow-kinds).
+
+A gate with `with: { command-timeout-minutes: 20 }` allows each command to run for up to 20 minutes. A dry run shows the value and source. A resume uses the saved gate declaration and fallback.
 
 See the [shipped workflow library](/docs/reference/workflow-library) for all reusable compositions.
 

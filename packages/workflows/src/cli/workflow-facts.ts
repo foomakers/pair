@@ -1,27 +1,98 @@
 import { join } from 'node:path'
 import { HeadChangedError, type FactReader } from '../checks'
+import type { Configuration } from '../configuration'
 import type { Assignment } from '../grammar'
 import type { StepLaunch } from '../engine'
 import type { WorkflowHost } from '../host'
 import type { HostProcess } from '../worktree/host-process'
-import { operationTimeout } from './workflow-facts-budget'
+import { fixedOperationTimeout, operationTimeout } from './workflow-facts-budget'
 
 export type Operation = (action: string, card: string, data?: unknown) => Promise<unknown>
-type Request = { action: string; card: string; data?: unknown; timeout?: number }
+type Request = {
+  action: string
+  card: string
+  data?: unknown
+  timeout?: number
+  hostCommandTimeoutMs?: number | undefined
+  signal?: AbortSignal
+}
 export type HostOperation = (request: Request) => Promise<unknown>
+
+export type WorkflowCard = {
+  readonly id: string
+  readonly title: string | null
+  readonly body: string
+  readonly labels: readonly string[]
+  readonly closed: boolean
+  readonly boardState: string | null
+  readonly boardError?: string
+  readonly assignees?: readonly string[]
+}
+
+export async function readWorkflowCard(
+  operation: HostOperation,
+  card: string,
+  owners = false,
+): Promise<WorkflowCard> {
+  if (!owners) {
+    const view = (await operation({ action: 'workflow-card', card })) as
+      | WorkflowCard
+      | { error: string }
+    if ('error' in view) throw new Error(view.error)
+    return view
+  }
+  const { cards } = (await operation({
+    action: 'workflow-cards',
+    card: '',
+    data: { cards: card },
+  })) as { cards: readonly (WorkflowCard & { error?: string })[] }
+  const [view] = cards
+  if (view?.assignees === undefined)
+    throw new Error(view?.error ?? `assignees unavailable for card ${card}`)
+  return view
+}
+
+export function configuredHostTimeout(configuration?: Configuration): number | undefined {
+  const seconds = configuration?.['host-command-timeout-seconds']
+  return seconds === undefined ? undefined : seconds * 1000
+}
+
+function workflowPayload(action: string, data: unknown): { args: string[]; input?: string } {
+  if (data === undefined) return { args: [] }
+  const payload = JSON.stringify(data)
+  // Listed issue bodies can exceed the OS limit for a single argument.
+  if (
+    action === 'workflow-cards' &&
+    typeof data === 'object' &&
+    data !== null &&
+    'listedCards' in data
+  )
+    return { args: ['-'], input: payload }
+  return { args: [payload] }
+}
 
 /** Call the installed host adapter without involving the agent. */
 export async function runWorkflowOperation(
   runHostProcess: HostProcess,
   scriptDir: () => string,
   cwd: string,
-  { action, card, data, timeout }: Request,
+  { action, card, data, timeout, hostCommandTimeoutMs, signal }: Request,
 ): Promise<unknown> {
   const script = join(scriptDir(), 'workflow-facts.mjs')
-  const args = [script, action, card, ...(data === undefined ? [] : [JSON.stringify(data)])]
-  const result = await runHostProcess(process.execPath, args, cwd, {
-    timeout: operationTimeout(action, timeout),
+  const { args, ...stdin } = workflowPayload(action, data)
+  const budget = operationTimeout(action, timeout, hostCommandTimeoutMs)
+  const configurable = fixedOperationTimeout(action) === undefined
+  const result = await runHostProcess(process.execPath, [script, action, card, ...args], cwd, {
+    timeout: budget,
+    ...stdin,
+    ...(signal && { signal }),
+    env: { PAIR_HOST_COMMAND_TIMEOUT_MS: configurable ? String(budget) : undefined },
   })
+  signal?.throwIfAborted()
+  if (result.timedOut)
+    throw new Error(
+      `host-transient: host command timed out after ${budget} ms.${configurable ? ' Set host-command-timeout-seconds in the workflow configuration to change the limit.' : ''}`,
+    )
   if (result.status !== 0)
     throw new Error(
       result.error?.message ?? (result.stderr.trim() || 'workflow host operation failed'),
