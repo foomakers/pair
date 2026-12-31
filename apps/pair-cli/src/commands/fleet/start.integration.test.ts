@@ -747,6 +747,28 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     expect(text.includes('after-oversized-record')).toBe(false)
   }, 40_000)
 
+  it('resolves the matching checkout and its rules among duplicate clones (#886 AC1, 886-02)', async () => {
+    const other = newRepo('https://github.com/foomakers/pair.git')
+    writeFileSync(
+      join(home, '.pair/fleet/repos.json'),
+      JSON.stringify([{ path: other, repo: 'foomakers/pair' }]),
+    )
+    writeFileSync(
+      join(repo, '.pair/fleet/redaction.json'),
+      JSON.stringify({ patterns: [{ name: 'ticket', regex: 'ticket-[0-9]+' }] }),
+    )
+    mkdirSync(join(home, '.claude/projects/example'), { recursive: true })
+    const transcript = await activeTranscript(repo, '59722977-8479-4b66-b95f-102851807409')
+    await transcript.write('ticket-123 visible')
+    await transcript.settle()
+
+    await online(cli(['start', '--repo', repo]))
+    expect(await fetchLog(await logRunKey())).toMatchObject({
+      status: 'available',
+      text: 'assistant: [REDACTED:ticket] visible\n',
+    })
+  }, 30_000)
+
   it.each([
     ['codex', '59722977-8479-4b66-b95f-102851807409', 'engine-unsupported'],
     ['claude', '../foreign', 'no-transcript'],
