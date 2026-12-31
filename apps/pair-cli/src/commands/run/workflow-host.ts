@@ -51,6 +51,7 @@ import {
   describeSettings,
   expandedWorkflowSource,
   formatError,
+  frozenWorkflow,
   interactiveOf,
   configurationTiers,
   hasConfigurationTiers,
@@ -2655,6 +2656,7 @@ async function finishClosure(
   config: RunCommandConfig,
 ): Promise<number> {
   const { resolved, runDir } = opened
+  const run = { dir: runDir, files: fs }
   const step = await closureStep(opened, fs)
   if (!step) throw new Error('The closed card no longer has a resumable merge')
   const locate = () => workflowScripts(fs, resolved.project, resolved.main)
@@ -2662,9 +2664,9 @@ async function finishClosure(
     (action, card, data) =>
       workflowOperation(locate, resolved.cwd, { action, card, data }, opened.effective),
     resolved.main,
-    true,
+    { workflow: frozenWorkflow(run), closureOnly: true },
   )
-  const result = await record({ dir: runDir, files: fs }, step.id, await finish(step), {
+  const result = await record(run, step.id, await finish(step), {
     host: 'pair-run',
   })
   await restoreStoppedFaults(

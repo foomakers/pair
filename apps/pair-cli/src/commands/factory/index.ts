@@ -30,6 +30,9 @@ import { checkWorkflow, locateWorkflow, reportValidation } from '../run/workflow
 const FACTORIES_DIR = '.pair/adoption/tech/factories'
 const FACTORY_EXAMPLES = '.pair/knowledge/guidelines/collaboration/automation/factory-examples'
 
+type LineSource = 'project' | 'shipped'
+type LocatedFactory = { path: string; source: LineSource }
+
 type RunFlags = {
   readonly parallel: string | undefined
   readonly maxDuration: string | undefined
@@ -80,9 +83,9 @@ export const factoryCommandMetadata = {
   description: 'Validate a factory, preview a line, start runs, or manage the timer',
   usage: 'pair-cli factory <action> [name-or-line] [line] [options]',
   examples: [
-    'pair-cli factory validate starter',
-    'pair-cli factory preview starter delivery',
-    'pair-cli factory run delivery --factory starter --dry-run',
+    'pair-cli factory validate default',
+    'pair-cli factory preview default batch',
+    'pair-cli factory run pr --dry-run',
     'pair-cli factory tick --factory demo',
     'pair-cli factory install --interval 10',
     'pair-cli factory uninstall',
@@ -283,7 +286,29 @@ function factoryDirectories(fs: FileSystemService, main: string): string[] {
   } catch {
     // A project can contain its own factory without a packaged knowledge base.
   }
+  dirs.push(...['../../assets/factories', 'assets/factories'].map(dir => resolve(__dirname, dir)))
   return dirs
+}
+
+const isFile = (fs: FileSystemService, path: string) =>
+  fs.existsSync(path) && fs.statSync(path).isFile()
+
+function locateNamedFactory(
+  fs: FileSystemService,
+  at: { cwd: string; main: string },
+  name: string,
+): LocatedFactory {
+  const given = resolve(at.cwd, name)
+  const candidates = [given]
+  if (new RegExp(STEP_ID).test(name))
+    candidates.push(...factoryDirectories(fs, at.main).map(dir => join(dir, `${name}.yaml`)))
+  const path = candidates.find(candidate => isFile(fs, candidate))
+  if (path === undefined)
+    throw new Error(
+      `Factory '${name}' not found. Pass a file path or add ${FACTORIES_DIR}/${name}.yaml.`,
+    )
+  const own = path === given || path === join(at.main, FACTORIES_DIR, `${name}.yaml`)
+  return { path, source: own ? 'project' : 'shipped' }
 }
 
 function locateFactory(
@@ -291,20 +316,8 @@ function locateFactory(
   at: { cwd: string; main: string },
   name?: string,
   noFallback = false,
-): string | undefined {
-  const dirs = factoryDirectories(fs, at.main)
-  const isFile = (path: string) => fs.existsSync(path) && fs.statSync(path).isFile()
-  if (name !== undefined) {
-    const candidates = [resolve(at.cwd, name)]
-    if (new RegExp(STEP_ID).test(name))
-      candidates.push(...dirs.map(dir => join(dir, `${name}.yaml`)))
-    const file = candidates.find(isFile)
-    if (file === undefined)
-      throw new Error(
-        `Factory '${name}' not found. Pass a file path or add ${FACTORIES_DIR}/${name}.yaml.`,
-      )
-    return file
-  }
+): LocatedFactory | undefined {
+  if (name !== undefined) return locateNamedFactory(fs, at, name)
   const adoptedDir = join(at.main, FACTORIES_DIR)
   const namePattern = new RegExp(STEP_ID)
   const adopted = fs.existsSync(adoptedDir)
@@ -323,12 +336,15 @@ function locateFactory(
     throw new Error(
       `Several factories are available. Use --factory to select one: ${adopted.join(', ')}.`,
     )
-  if (adopted[0] !== undefined) return join(adoptedDir, `${adopted[0]}.yaml`)
+  if (adopted[0] !== undefined)
+    return { path: join(adoptedDir, `${adopted[0]}.yaml`), source: 'project' }
   if (noFallback) return undefined
-  const starter = dirs.map(dir => join(dir, 'starter.yaml')).find(isFile)
-  if (starter === undefined)
+  const shipped = factoryDirectories(fs, at.main)
+    .map(dir => join(dir, 'default.yaml'))
+    .find(path => isFile(fs, path))
+  if (shipped === undefined)
     throw new Error(`No factory found. Pass --factory <file> or add a factory in ${FACTORIES_DIR}.`)
-  return starter
+  return { path: shipped, source: 'shipped' }
 }
 
 function selectionText({ criteria, exclusions, order, maximum }: FactorySelection): string {
@@ -342,8 +358,9 @@ function fleetText(fleet: FactoryFleet | null | undefined): string {
   return fleet == null ? 'none' : JSON.stringify(fleet)
 }
 
-function printLine(name: string, line: ResolvedFactoryLine): void {
+function printLine(name: string, line: ResolvedFactoryLine & { source: LineSource }): void {
   console.log(`  ${name}:`)
+  console.log(`    Source: ${line.source}`)
   console.log(`    Workflow: ${line.workflow}`)
   console.log(`    Start rule: ${line.on}`)
   if (line.configuration !== undefined) console.log(`    Configuration: ${line.configuration}`)
@@ -542,11 +559,14 @@ async function handleFactoryLine(
 }
 
 function printDefinition(
-  file: string,
+  { path: file, source }: LocatedFactory,
   factory: Factory,
-  lines: Readonly<Record<string, ResolvedFactoryLine>>,
+  resolved: Readonly<Record<string, ResolvedFactoryLine>>,
   json: boolean,
 ): number {
+  const lines = Object.fromEntries(
+    Object.entries(resolved).map(([name, line]) => [name, { ...line, source }]),
+  )
   if (json) {
     console.log(JSON.stringify({ definition: factory, lines }, null, 2))
     return 0
@@ -578,7 +598,8 @@ function openFactory(
     skipBaseConfig: !fs.existsSync(join(fs.rootModuleDirectory(), 'config.json')),
   }).config
   return {
-    file: inspects ? located : fs.realpathSync(located),
+    file: inspects ? located.path : fs.realpathSync(located.path),
+    located,
     context: { fs, project, ...at },
     timer,
     workingArea: () => projectWorkingArea(fs, main, mainCheckoutOrCwd(main), project),
@@ -616,7 +637,7 @@ async function handleDefinition(
 ): Promise<number> {
   const opened = openFactory(config, fs, at)
   if (opened === undefined) return missingFactory(config)
-  const { file, context, timer, workingArea } = opened
+  const { file, located, context, timer, workingArea } = opened
   const { checked, configurationParallelism } = readDefinition(context, file)
   if (checked.factory === undefined) return 1
   if (config.action === 'install')
@@ -634,7 +655,7 @@ async function handleDefinition(
     )
   if (config.action === 'tick') return tickFactory(fs, file, checked.lines, workingArea())
   if (config.action === 'validate')
-    return printDefinition(file, checked.factory, checked.lines, config.json)
+    return printDefinition(located, checked.factory, checked.lines, config.json)
   return handleFactoryLine(context, config, {
     file,
     lines: checked.lines,

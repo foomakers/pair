@@ -1,0 +1,15 @@
+lines:
+  pr:
+    workflow: delivery
+    on: manual
+    criteria:
+      status: [Ready]
+  batch:
+    workflow: delivery-auto
+    on: manual
+    criteria:
+      and:
+        - status: [Ready]
+        - has: [batch]
+    limits:
+      parallel: 3

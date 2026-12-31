@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { InMemoryFileSystemService, MockHttpClientService } from '@pair/content-ops'
 import { factoryLineKey } from '@pair/workflows'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -379,5 +380,45 @@ describe('factory install interval (#929 AC1, AC2)', () => {
     await expect(
       runFactory(factoryFiles(valid), ['install', '--interval', interval]),
     ).rejects.toThrow('whole number of minutes from 1 to 59')
+  })
+})
+
+describe('factory validate line sources (#931 AC1, AC4)', () => {
+  const bundled = resolve(__dirname, '../../assets/factories/default.yaml')
+  const shipped =
+    'lines:\n  pr: { workflow: delivery, on: manual }\n  batch: { workflow: delivery, on: manual }\n'
+  const withShipped = (projectFile?: string) => {
+    const fs = factoryFiles(valid)
+    fs.writeFileSync(bundled, shipped)
+    if (projectFile !== undefined)
+      fs.writeFileSync(`${project}/.pair/adoption/tech/factories/default.yaml`, projectFile)
+    return fs
+  }
+  const sources = async (fs: InMemoryFileSystemService) => {
+    const { output, code } = await runFactory(fs, ['validate', 'default', '--json'])
+    expect(code, output).toBe(0)
+    const { lines } = JSON.parse(output) as { lines: Record<string, { source: string }> }
+    return Object.fromEntries(Object.entries(lines).map(([name, { source }]) => [name, source]))
+  }
+
+  it('resolves the bundled lines as shipped when no dataset is installed', async () => {
+    expect(await sources(withShipped())).toEqual({ pr: 'shipped', batch: 'shipped' })
+  })
+
+  it('takes every line from the project file and drops the omitted shipped line', async () => {
+    const own =
+      'lines:\n  pr: { workflow: delivery, on: manual }\n  dark: { workflow: delivery, on: manual }\n'
+    expect(await sources(withShipped(own))).toEqual({ pr: 'project', dark: 'project' })
+  })
+
+  it('names the project file when it has an unknown key', async () => {
+    const { output, code } = await runFactory(withShipped(shipped + 'retry: 3\n'), [
+      'validate',
+      'default',
+    ])
+    expect(code).toBe(1)
+    expect(output).toMatch(
+      new RegExp(`${project}/\\.pair/adoption/tech/factories/default\\.yaml:4[^\\n]*retry`),
+    )
   })
 })

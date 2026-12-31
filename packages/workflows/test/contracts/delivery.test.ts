@@ -40,6 +40,31 @@ it('ships delivery and full with the approved expansion (#700 AC-1, AC-2, AC-6)'
   ])
 })
 
+it.each(['.pair', 'packages/knowledge-hub/dataset/.pair'])(
+  'delivery-auto reviews and gates before merge without approval: %s (#931 AC5)',
+  copy => {
+    const dir = resolve(TEST_DIR, '../../..', copy, 'adoption/tech/workflows')
+    const source = (name: string) => readFileSync(resolve(dir, `${name}.yaml`), 'utf8')
+    const { workflow, errors } = validate(source('delivery-auto'), 'delivery-auto.yaml', {
+      skillExists: name => name !== 'classify-risk',
+      gateKeys: ['target:pr'],
+      launchInputs: ['card'],
+      isSafeText: () => true,
+      resolveWorkflow: name => ({ file: `${name}.yaml`, text: source(name) }),
+    })
+    expect(errors).toEqual([])
+    const kinds = workflow!.steps.map(step => step.kind)
+    expect(kinds).not.toContain('approval')
+    expect(workflow!.steps.find(step => step.kind === 'loop')?.until).toBe('review')
+    expect(kinds.indexOf('loop')).toBeLessThan(kinds.indexOf('gate'))
+    expect(kinds.indexOf('gate')).toBeLessThan(kinds.indexOf('merge'))
+    expect(workflow!.steps.find(step => step.kind === 'gate')?.with).toEqual({
+      gates: ['target:pr'],
+      checks: ['ci-green', 'head-unchanged', 'base-current'],
+    })
+  },
+)
+
 it.each([
   {
     name: 'pending to green',
