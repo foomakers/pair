@@ -1,12 +1,17 @@
 import { expect, it } from 'vitest'
-import { chmod, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
 import { promisify } from 'node:util'
-import { codexPermissionArguments, runCodex } from './codex-skill-evals'
+import {
+  codexPermissionArguments,
+  evaluateCodexSuite,
+  prepareArms,
+  runCodex,
+} from './codex-skill-evals'
 
 it('closes stdin so the Codex process can finish', async () => {
   if (process.platform !== 'darwin') {
@@ -105,6 +110,62 @@ it('denies network connections from the evaluation sandbox', async () => {
     await new Promise<void>((resolve, reject) =>
       server.close(error => (error ? reject(error) : resolve())),
     )
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+// #924: exercise both isolated arms, evidence and usage without a real model.
+it('runs an offline Codex evaluation from fixtures to evidence', async () => {
+  if (process.platform !== 'darwin') {
+    await expect(runCodex(tmpdir(), 'prompt')).rejects.toThrow(/not verified/i)
+    return
+  }
+  const root = await mkdtemp(join(tmpdir(), 'pair-eval-e2e-'))
+  const originalPath = process.env.PATH
+  try {
+    const canonical = await realpath(root)
+    const binary = join(canonical, 'codex')
+    await writeFile(
+      binary,
+      `#!${process.execPath}\nconst path = require('node:path')\nconst text = path.basename(process.cwd()) === 'with' ? 'skill-ready' : 'baseline'\nconsole.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',phase:'final_answer',text}}))\nconsole.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:10,output_tokens:5}}))\n`,
+    )
+    await chmod(binary, 0o755)
+    process.env.PATH = [canonical, originalPath].join(delimiter)
+    const knowledge = join(canonical, 'knowledge')
+    const skill = join(canonical, 'skill')
+    const armRoot = join(canonical, 'arms')
+    await Promise.all([mkdir(knowledge), mkdir(skill), mkdir(armRoot)])
+    await writeFile(join(knowledge, 'guide.md'), 'guide')
+    await writeFile(join(skill, 'SKILL.md'), 'skill')
+    const arms = await prepareArms(armRoot, knowledge, skill)
+    const evidence: string[] = []
+    const result = await evaluateCodexSuite(
+      {
+        skill: 'sample',
+        cases: [
+          {
+            id: 'case',
+            kind: 'behavior',
+            prompt: 'p',
+            runs: 3,
+            graders: [{ type: 'regex', pattern: '^skill-ready$', flags: '' }],
+          },
+        ],
+      },
+      arms,
+      0.8,
+      {
+        invoke: runCodex,
+        save: async (_id, observation) => {
+          evidence.push(observation.arm)
+        },
+      },
+    )
+    expect(evidence).toEqual(['with', 'without', 'with', 'without', 'with', 'without'])
+    expect(result.summary).toMatchObject({ cases: 1, passed: 1, passRate: 1, meanDelta: 1 })
+    expect(result.usage).toEqual({ inputTokens: 60, outputTokens: 30 })
+  } finally {
+    process.env.PATH = originalPath
     await rm(root, { recursive: true, force: true })
   }
 })
