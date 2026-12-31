@@ -64,7 +64,7 @@ export function createQuotaPause(run: RunDirectory, host: PauseHost, capMinutes 
   let since: number | undefined
   let parked: QuotaParkedError | undefined
 
-  async function wait(): Promise<void> {
+  async function wait(onWait?: (ms: number) => void): Promise<void> {
     for (;;) {
       until = Math.max(until, readReset(run.files, path))
       const now = host.now()
@@ -89,16 +89,20 @@ export function createQuotaPause(run: RunDirectory, host: PauseHost, capMinutes 
         announced = until
         host.announce(until)
       }
-      await timer.sleep(remaining)
+      try {
+        await timer.sleep(remaining)
+      } finally {
+        onWait?.(Math.max(0, host.now() - now))
+      }
       // Another process may have extended the pause while this one slept.
     }
   }
 
-  async function pause(resetAt: number): Promise<boolean> {
+  async function pause(resetAt: number, onWait?: (ms: number) => void): Promise<boolean> {
     if (resetAt <= host.now()) return false
     until = Math.max(until, resetAt)
     await publish(run, host, path, until)
-    await wait()
+    await wait(onWait)
     return true
   }
 

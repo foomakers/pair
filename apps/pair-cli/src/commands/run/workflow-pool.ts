@@ -62,15 +62,16 @@ export function waitForQuota(): Promise<void> {
 export async function resumeAfterQuota<T>(
   operation: () => Promise<T>,
   reconcile?: (error: unknown) => Promise<T>,
+  onQuotaWait?: (ms: number) => void,
 ): Promise<T> {
   const pause = quota.getStore()
   if (!pause) return operation()
   for (;;) {
-    await pause.wait()
+    await pause.wait(onQuotaWait)
     try {
       return await operation()
     } catch (error) {
-      if (!isHostQuota(error) || !(await pause.pause(error.resetAt))) throw error
+      if (!isHostQuota(error) || !(await pause.pause(error.resetAt, onQuotaWait))) throw error
       if (!error.replaySafe) {
         if (reconcile) return reconcile(error)
         throw error

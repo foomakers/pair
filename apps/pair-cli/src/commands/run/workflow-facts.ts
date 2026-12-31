@@ -71,9 +71,19 @@ export async function workflowOperation(scriptDir: () => string, cwd: string, re
     await waitForQuota()
     return call(request)
   }
+  let deadline = request.timeout === undefined ? undefined : Date.now() + request.timeout
   return resumeAfterQuota(
-    () => call(request),
+    () => {
+      if (deadline === undefined) return call(request)
+      const timeout = deadline - Date.now()
+      if (timeout <= 0) throw new Error('host read budget exhausted')
+      return call({ ...request, timeout })
+    },
     error => reconcileWrite(request, next => resumeAfterQuota(() => call(next)), error),
+    ms => {
+      if (deadline !== undefined) deadline += ms
+      request.onQuotaWait?.(ms)
+    },
   )
 }
 

@@ -10,7 +10,13 @@ import type { HostProcess } from '../worktree/host-process'
 import { operationTimeout } from './workflow-facts-budget'
 
 export type Operation = (action: string, card: string, data?: unknown) => Promise<unknown>
-type Request = { action: string; card: string; data?: unknown; timeout?: number }
+type Request = {
+  action: string
+  card: string
+  data?: unknown
+  timeout?: number
+  onQuotaWait?: (ms: number) => void
+}
 export type HostOperation = (request: Request) => Promise<unknown>
 
 export class HostQuotaError extends Error {
@@ -155,7 +161,7 @@ function factRead(operation: HostOperation, step: StepLaunch) {
   const checks = step.with['checks']
   const reviewedHead = step.inputs['reviewedHead']
   const pinHead = Array.isArray(checks) && checks.includes('head-unchanged')
-  const read = async (action: string, timeout?: number): Promise<unknown> => {
+  const read = async (action: string, timeout?: number, onQuotaWait?: (ms: number) => void) => {
     const card = step.inputs['card']
     if (typeof card !== 'string' || card.length === 0) throw new Error('workflow card is missing')
     const expectedHead = pinnedHead(action, pinHead, reviewedHead)
@@ -164,6 +170,7 @@ function factRead(operation: HostOperation, step: StepLaunch) {
       card,
       ...(expectedHead !== undefined && { data: { expectedHead } }),
       ...(timeout === undefined ? {} : { timeout }),
+      ...(onQuotaWait === undefined ? {} : { onQuotaWait }),
     })
     if (expectedHead !== undefined && isHeadChanged(value)) throw new HeadChangedError()
     return value
@@ -190,8 +197,8 @@ export function stepFacts(operation: HostOperation, step: StepLaunch): FactReade
       const head = step.inputs['reviewedHead']
       return typeof head === 'string' ? head : undefined
     },
-    ci: async timeout => {
-      const ci = await read('ci', timeout)
+    ci: async (timeout, onQuotaWait) => {
+      const ci = await read('ci', timeout, onQuotaWait)
       if (ci !== 'green' && ci !== 'pending' && ci !== 'red') throw new Error('unreadable CI state')
       return ci
     },
