@@ -189,6 +189,7 @@ const EXCEPTION_OUT_OF_SCOPE = new Set([
   'packages/knowledge-hub/src/conformance/workflows-test-cache-inputs.test.ts',
   'packages/workflows/test/contracts/shipped-plans.test.ts',
   'scripts/dev/contracts/hook-git-env.test.mjs',
+  'scripts/dev/contracts/scratch-cleanup.test.mjs', // #995 real subprocess scratch and sentinel on disk
   'scripts/dev/contracts/oxlint-policy.test.mjs',
   'scripts/dev/contracts/domain-ratchet.test.mjs', // #750 real Git, Oxlint and TypeScript
   'scripts/dev/contracts/domain-semantic.test.mjs', // #750 real pnpm lint and TypeScript

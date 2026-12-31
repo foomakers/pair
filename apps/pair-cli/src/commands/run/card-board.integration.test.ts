@@ -16,8 +16,14 @@ vi.mock('./host-process', () => ({ runHostProcess: vi.fn() }))
 const SCRIPTS = resolve(__dirname, '../../../../../.claude/skills/pair-capability-workflow/scripts')
 const WOW = '# way\n\n- `pm-project`: `B`\n- GitHub Projects\n'
 
+const scratch: string[] = []
+afterEach(() => {
+  for (const dir of scratch.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
+})
+
 const setup = (member: boolean, failWrites = false) => {
   const dir = fs.mkdtempSync(join(tmpdir(), 'pair-board-'))
+  scratch.push(dir)
   const log = join(dir, 'log.json')
   fs.writeFileSync(log, JSON.stringify({ member, calls: [] }))
   fs.mkdirSync(join(dir, '.pair/adoption/tech'), { recursive: true })
