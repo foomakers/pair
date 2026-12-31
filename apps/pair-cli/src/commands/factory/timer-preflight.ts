@@ -33,6 +33,17 @@ function runner({ main, path }: Preflight) {
 
 type Run = ReturnType<typeof runner>
 
+function codeLogin(host: string | null) {
+  switch (host) {
+    case 'github':
+      return { tool: 'gh', args: ['repo', 'view', '--json', 'name'], remedy: 'gh auth login' }
+    case 'azure-devops':
+      return { tool: 'az', args: ['repos', 'list', '--output', 'none'], remedy: 'az devops login' }
+    default:
+      return undefined
+  }
+}
+
 function trackerProblem(run: Run, scripts: string): string | undefined {
   const script = join(scripts, 'workflow-facts.mjs')
   const identity = run('node', [script, 'whoami'])
@@ -72,8 +83,21 @@ export function timerProblems(fs: FileSystemService, at: Preflight): string[] {
   const base = ['node', 'git'].flatMap(missing)
   if (base.length > 0) return base
   const run = runner(at)
+  const hosts = run('node', [join(at.scripts, 'host', 'index.mjs'), 'resolve'])
+  if (!hosts.ok) return [`Cannot resolve timer hosts: ${hosts.detail || hosts.stdout.trim()}`]
+  const { pmTool, codeHost } = JSON.parse(hosts.stdout) as {
+    pmTool: string
+    codeHost: string | null
+  }
+  const login = pmTool === codeHost ? undefined : codeLogin(codeHost)
+  const codeProblems = login === undefined ? [] : missing(login.tool)
+  if (login !== undefined && codeProblems.length === 0 && !run(login.tool, login.args).ok)
+    codeProblems.push(
+      `Cannot access the code host (${codeHost}) with the timer's environment. Run \`${login.remedy}\` and check repository access. Cron does not receive this shell's variables.`,
+    )
   return [
     trackerProblem(run, at.scripts) ?? [],
+    ...codeProblems,
     ...at.engines.map(engine =>
       available(engine.command) ? (loginProblem(run, engine) ?? []) : missing(engine.command),
     ),
