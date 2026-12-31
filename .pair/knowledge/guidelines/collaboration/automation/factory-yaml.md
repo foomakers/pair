@@ -12,8 +12,10 @@ pair-cli factory preview starter delivery
 
 Pair ships a `default` factory with two lines. `pr` runs `delivery` on Ready
 cards and parks each one for approval before the merge. `batch` runs
-`delivery-auto` on Ready cards labelled `batch`, three at a time, and merges
-without approval. A project file `.pair/adoption/tech/factories/default.yaml`
+`delivery-auto` on Ready cards labelled `batch`, three at a time. It merges
+after an approved review, green checks and any
+[required repository approval](https://pair.foomakers.com/docs/reference/workflow-kinds#merge)
+on the current PR head. A project file `.pair/adoption/tech/factories/default.yaml`
 replaces the whole shipped file. Validation prints the source of each line,
 `project` or `shipped`.
 
