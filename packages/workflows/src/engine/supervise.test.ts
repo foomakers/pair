@@ -222,6 +222,28 @@ steps:
   })
 
   describe('#737 T-2: apply supervisor directives before escalation', () => {
+    it('keeps the reconciliation hold across resume (Q922-03)', async () => {
+      const run = {
+        dir,
+        files: createMemoryFiles(),
+        supervise: async () => ({ do: 'park', note: 'inspect the write' }),
+      } satisfies RunDirectory
+      const workflow = {
+        ...source,
+        text: source.text.replace('on: [blocked]', 'on: [needs-decision]'),
+      }
+      const options = { card: '922' }
+      await start(run, workflow, options)
+      const first = await next(run)
+      await record(run, first.ready[0]!.id, {
+        status: 'needs-decision',
+        summary: 'Reconcile possible agent host writes',
+        reason: 'agent-host-writes-unverified',
+      })
+
+      expect(await start(run, workflow, options)).toMatchObject({ status: 'parked' })
+    })
+
     it('retries a blocked loop child in the same round (F-737-03)', async () => {
       const run = {
         dir,
