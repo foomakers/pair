@@ -64,6 +64,11 @@ fs.copyFileSync(
   path.join(providerSource, 'knowledge/assets/capability-provider.mjs'),
   path.join(providerTarget, 'capability-provider.mjs'),
 )
+fs.cpSync(
+  path.join(providerSource, 'adoption/tech/factories'),
+  path.join(rootDir, 'dist/assets/factories'),
+  { recursive: true },
+)
 
 fs.cpSync(
   path.join(rootDir, 'src/fleet/server/migrations'),

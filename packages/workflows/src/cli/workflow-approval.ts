@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { fromReview, type Answer } from '../approval'
-import { rethrowQuotaPark } from '../diagnosis'
+import { rethrowRunPause } from '../diagnosis'
 import { writeAtomic, type RunDirectory, type StepLaunch } from '../engine'
 import type { StepResult } from '../kinds'
 import type { Operation } from './workflow-facts'
@@ -159,7 +159,7 @@ async function notifyParked(
       )
       await writeAtomic(run.files, path, JSON.stringify({ ...park, notified: true }))
     } catch (error) {
-      rethrowQuotaPark(error)
+      rethrowRunPause(error)
       reason += `; card comment missing: ${error instanceof Error ? error.message : String(error)}`
     }
   }

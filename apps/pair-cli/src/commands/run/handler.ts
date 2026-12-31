@@ -1,6 +1,6 @@
 import { format } from 'util'
 import { loadConfigWithOverrides } from '#config'
-import { QuotaParkedError } from '@pair/workflows'
+import { QuotaParkedError, RunLimitStop } from '@pair/workflows'
 import { worktreeInventoryAsset } from './worktree-inventory-asset'
 import { mainCheckout, mainCheckoutOrCwd } from './main-checkout'
 import { resolve } from 'node:path'
@@ -9,9 +9,14 @@ import { plainConsole, plainNote } from './plain-console'
 import type { FileSystemService } from '@pair/content-ops'
 import { type RunCommandConfig } from './parser'
 import { handleMappedWorkflow, handleWorkflowBatch, resumeCommand } from './workflow-batch'
-import { handleWorkflowRun } from './workflow-host'
+import { handleWorkflowRun, type Services } from './workflow-host'
 import { withWorkflowQuota } from './workflow-pool'
-import { declaredEngineBlock, type RunHandlerDependencies } from './run-context'
+import {
+  declaredEngineBlock,
+  runLimits,
+  type RunHandlerDependencies,
+  type RunUsage,
+} from './run-context'
 
 /** `pair-cli run <workflow>` — runs a YAML workflow; the delivery cycle path was removed (#710). */
 
@@ -115,16 +120,18 @@ async function runCommand(
   fs: FileSystemService,
   deps: RunHandlerDependencies,
 ): Promise<number> {
-  const run = () => dispatchWorkflow(config, fs, deps)
-  if (config.dryRun) return run()
-  const cwd = resolve(config.cwd ?? fs.currentWorkingDirectory())
-  const main = mainCheckoutOrCwd(cwd)
-  const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config
-  const cap = declaredEngineBlock(project).rateLimitWaitCapMinutes
+  const limits = config.limits && runLimits(config.limits, deps.workflow?.clock?.now)
+  const run = () => dispatchWorkflow(config, { fs, deps, limits })
   try {
-    return await withWorkflowQuota({ files: fs, main }, deps.workflow?.clock, run, cap)
+    if (config.limits) console.log(`  Run limits: ${config.limits.flags}`)
+    if (config.dryRun) return await run()
+    const cwd = resolve(config.cwd ?? fs.currentWorkingDirectory())
+    const main = mainCheckoutOrCwd(cwd)
+    const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config
+    const cap = declaredEngineBlock(project).rateLimitWaitCapMinutes
+    return await withWorkflowQuota({ files: fs, main }, deps.workflow?.clock, run, cap, limits)
   } catch (error) {
-    if (!(error instanceof QuotaParkedError)) throw error
+    if (!(error instanceof QuotaParkedError || error instanceof RunLimitStop)) throw error
     const request = config.workflow
       ? { ...config.workflow, cards: [config.workflow.card] }
       : config.workflowBatch
@@ -133,21 +140,31 @@ async function runCommand(
       : 'the same command without --restart'
     console.log(`  Run: parked — ${error.message}. Resume with ${resume}`)
     return 0
+  } finally {
+    if (limits) printUsage(limits.finish())
   }
 }
 
-async function dispatchWorkflow(
-  rawConfig: RunCommandConfig,
-  fs: FileSystemService,
-  callerDeps: RunHandlerDependencies,
-): Promise<number> {
-  if (rawConfig.workflowBatch !== undefined)
-    return await handleWorkflowBatch(rawConfig, rawConfig.workflowBatch, { fs, deps: callerDeps })
-  if (rawConfig.workflow !== undefined)
-    return await handleWorkflowRun(rawConfig, rawConfig.workflow, { fs, deps: callerDeps })
-  const mapped = await handleMappedWorkflow(rawConfig, { fs, deps: callerDeps })
+async function dispatchWorkflow(config: RunCommandConfig, services: Services): Promise<number> {
+  if (config.workflowBatch !== undefined)
+    return await handleWorkflowBatch(config, config.workflowBatch, services)
+  if (config.workflow !== undefined)
+    return await handleWorkflowRun(config, config.workflow, services)
+  const mapped = await handleMappedWorkflow(config, services)
   if (mapped !== undefined) return mapped
   throw new Error(
     'Select a YAML workflow with pair run <workflow> --card <id>, or configure defaultWorkflow.',
   )
+}
+
+function printUsage({ elapsedMs, windowMs, tokenBudget, tokens }: RunUsage) {
+  const parts = []
+  if (windowMs !== undefined) parts.push(`${elapsedMs / 1000}s/${windowMs / 1000}s elapsed`)
+  if (tokenBudget !== undefined) {
+    const estimate = tokens.source === 'estimated' ? ' (estimated)' : ''
+    parts.push(`${tokens.value ?? 'unknown'}/${tokenBudget} tokens${estimate}`)
+  }
+  if (parts.length) console.log(`  Run usage: ${parts.join(' · ')}`)
+  if (tokenBudget !== undefined && tokens.unknown)
+    console.log(`  Unknown tokens: ${tokens.unknown.join(', ')}`)
 }

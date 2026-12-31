@@ -2,14 +2,15 @@ import { join } from 'node:path'
 import type { FileSystemService } from '@pair/content-ops'
 import type { Config } from '#registry'
 import { canCommentOnCard } from '@pair/workflows/cli'
-import type { Assignment, StepLaunch } from '@pair/workflows'
+import type { Configuration, StepLaunch } from '@pair/workflows'
 import {
-  assignCard,
+  configuredHostTimeout,
   defaultSkillPaths,
   skillsLayout,
   runWorkflowOperation,
   stepFacts,
   type HostOperation,
+  type HostProcess,
 } from '@pair/workflows/cli'
 import { runHostProcess } from './host-process'
 import { resumeAfterQuota, waitForQuota } from './workflow-pool'
@@ -64,8 +65,18 @@ async function reconcileWrite(
   throw error
 }
 
-export async function workflowOperation(scriptDir: () => string, cwd: string, request: Request) {
-  const call: HostOperation = input => runWorkflowOperation(runHostProcess, scriptDir, cwd, input)
+export async function workflowOperation(
+  scriptDir: () => string,
+  cwd: string,
+  request: Request,
+  configuration?: Configuration,
+  process: HostProcess = runHostProcess,
+) {
+  const call: HostOperation = input =>
+    runWorkflowOperation(process, scriptDir, cwd, {
+      hostCommandTimeoutMs: configuredHostTimeout(configuration),
+      ...input,
+    })
   // A quota probe reports the reset to the agent recovery path as evidence of a pause.
   if (request.action === 'quota') {
     await waitForQuota()
@@ -86,13 +97,6 @@ export async function workflowOperation(scriptDir: () => string, cwd: string, re
     },
   )
 }
-
-export const assignWorkflowCard = (
-  scriptDir: () => string,
-  cwd: string,
-  card: string,
-  assign: Assignment,
-) => assignCard(request => workflowOperation(scriptDir, cwd, request), card, assign, console.log)
 
 export const workflowFacts = (scriptDir: () => string, cwd: string, step: StepLaunch) =>
   stepFacts(request => workflowOperation(scriptDir, cwd, request), step)

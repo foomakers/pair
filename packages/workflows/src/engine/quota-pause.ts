@@ -5,13 +5,9 @@ import type { RunDirectory, RunFiles } from './types'
 
 const RESET_POLL_MS = 5_000
 
-interface SleepSignal {
-  addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void
-}
-
 interface PauseHost {
   now(): number
-  sleep(ms: number, signal?: SleepSignal): Promise<void>
+  sleep(ms: number, signal?: AbortSignal): Promise<void>
   announce(resetAt: number): void
   acquire(dir: string): (() => void) | undefined
 }

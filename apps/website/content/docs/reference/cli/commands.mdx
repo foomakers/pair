@@ -22,6 +22,7 @@ Complete reference for all `pair-cli` commands with syntax, options, and example
 - [tokens](#tokens): Count words and estimated tokens per area of a project's pair files
 - [run](#run): Run a pair skill headlessly on a chosen engine, in a re-invocation loop
 - [workflow](#workflow): Validate a workflow by name or file
+- [factory](#factory): Validate a factory, preview cards, start runs, or install the timer
 - [fleet](#fleet): Run the Fleet hub that collects workflow runs from your machines
 
 ## Rules that apply to every command
@@ -776,7 +777,7 @@ pair-cli tokens --baseline base.json # later: delta per area
 
 **Via:** CLI only.
 
-Run the Fleet hub, which stores workflow events from your machines in Postgres, and connect machines to it. [Run a Fleet hub](/docs/guides/fleet-hub) covers Postgres, enrollment, TLS and remote access.
+Run the Fleet hub, which stores workflow events from your machines in Postgres, connect machines to it and keep them online. [Run a Fleet hub](/docs/guides/fleet-hub) covers Postgres, enrollment, TLS and remote access. [Keep a machine online](/docs/guides/fleet/keep-a-machine-online) covers `start`, `stop` and `status`.
 
 ### Usage
 
@@ -785,6 +786,9 @@ pair-cli fleet server --db <url> [--port <port>] [--retention-days <days>]
 pair-cli fleet code [--port <port>]
 pair-cli fleet connect --hub <url> --code <code>
 pair-cli fleet leave
+pair-cli fleet start [--repo <path>]
+pair-cli fleet stop
+pair-cli fleet status [--json]
 ```
 
 | Action    | Run it on      | Effect                                                                                     |
@@ -793,6 +797,9 @@ pair-cli fleet leave
 | `code`    | The hub        | Prints a code that connects one machine within 10 minutes                                  |
 | `connect` | Your machine   | Exchanges the code for a credential, stored in `~/.pair/fleet/connection.json`, and adds `.pair/fleet/` to the `.gitignore` of a pair repository |
 | `leave`   | Your machine   | Revokes the credential on the hub and deletes `connection.json`                            |
+| `start`   | Your machine   | Keeps the machine online and publishes run observations for followed repositories. One foreground process per machine |
+| `stop`    | Your machine   | Ends that process, so the hub shows the machine as offline at once                         |
+| `status`  | Your machine   | Shows the hub, runner, process, last acknowledged event, outbox and followed repositories from local files |
 
 ### Options
 
@@ -803,8 +810,10 @@ pair-cli fleet leave
 | `--retention-days <days>` | `server`         | Delete stored events after this many days (default: `30`)                      |
 | `--hub <url>`             | `connect`        | Hub URL. Required. HTTPS, or HTTP to a loopback host                           |
 | `--code <code>`           | `connect`        | Code printed by `fleet code`. Required                                         |
+| `--repo <path>`           | `start`          | Git repository to follow, added to those already followed (default: `.`). Its `origin` must name `owner/name` |
+| `--json`                  | `status`         | Print the same values as [JSON](/docs/reference/fleet#runner-files)            |
 
-`server` exits `0` when stopped by `SIGINT` or `SIGTERM` and `1` when it cannot start, for example when Postgres is unreachable. The other actions exit `1` when they fail. `connect` then leaves no connection file. If only the `.gitignore` update fails, `connect` prints a warning and exits `0`. `leave` exits `0` with a warning when the hub cannot confirm the revocation, because the file is deleted anyway.
+`server` exits `0` when stopped by `SIGINT` or `SIGTERM` and `1` when it cannot start, for example when Postgres is unreachable. `start` also exits `0` when stopped, and `1` when it cannot start or the hub refuses it. An unreachable hub does not end it. `stop` waits up to 30 seconds and exits `0` when no process runs. The other actions exit `1` when they fail. `connect` then leaves no connection file. If only the `.gitignore` update fails, `connect` prints a warning and exits `0`. `leave` exits `0` with a warning when the hub cannot confirm the revocation, because the file is deleted anyway.
 
 ## workflow
 
@@ -817,6 +826,86 @@ pair-cli workflow validate quick
 ```
 
 Diagnostics name the file, line and fix. Grammar and coherence errors exit `1`. Warnings exit `0` and identify unreachable rules, impossible status conditions, unhandled return cases on a step with explicit escalation, missing comment support or an approval gap before merge.
+
+## factory
+
+**Via:** CLI only.
+
+Validate a factory by adopted name or YAML file. The output lists each line's source (`project` or `shipped`), workflow, start rule, selection, limits and fleet. Invalid definitions exit `1` with the file and line of the error.
+
+```bash
+pair-cli factory validate default
+pair-cli factory validate starter --json
+pair-cli factory preview starter delivery
+```
+
+Preview shows the effective card selection and the reason for each result. See [Factory YAML](/docs/reference/factory-yaml).
+
+### Start a line
+
+`pair-cli factory run <line>` shows the workflow, cards, parallelism, and limits before starting. A named line runs without a selection prompt. Unfinished runs resume first and count toward the line's maximum. If there are no cards to run, the command prints `none selected` and exits successfully.
+
+The command uses the sole adopted factory by default and falls back to the shipped `default` factory, with the [`pr` and `batch` lines](/docs/reference/factory-yaml#shipped-presets). If several factories are adopted, choose one by name or by file.
+
+```bash
+pair-cli factory run pr --dry-run
+pair-cli factory run nightly --factory starter --parallel 2 --max-duration 20m
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--factory <name-or-file>` | Select an adopted factory, a shipped factory or example, or a YAML file relative to the working directory. |
+| `--dry-run` | Show the resolved line and preview the card selection. Creates no run, lock, or start record. |
+| `--parallel <n>` | Override the line's parallelism. |
+| `--max-duration <duration>` | Override the line's duration limit, for example `20m`. |
+| `--token-budget <n>` | Override the shared token budget. |
+| `--stop-at <timestamp>` | Set a deadline using an ISO timestamp with a time zone. |
+| `--stop-grace <duration>` | Give running steps this much time to finish after reaching a limit. |
+
+Explicit flags take precedence over line values. The output identifies each override as coming from a flag.
+
+A manual start ignores the line's schedule and minimum frequency. Limits still apply, and the start is recorded so scheduling can account for it. If a line or step has a fleet assignment, the command reports that the run stays on this machine.
+
+When the line is already running locally, the command exits nonzero and shows the holder's PID, start time, and lock path. An unknown line lists available lines. An invalid definition reports the validation error.
+
+### Tick
+
+```bash
+pair-cli factory tick
+pair-cli factory tick --factory demo
+```
+
+`tick` starts due lines in the sole adopted factory and returns after the launcher records each start. Use `--factory` with an adopted name or file path to choose among several factories. With no adopted factory or configured schedules, it exits successfully without output. Manual lines are ignored.
+
+For the [Factory YAML example](/docs/reference/factory-yaml#scheduled-starts), a tick at 02:15 UTC can print `nightly: started (this machine)`. A second tick during that occurrence prints `nightly: skipped (not due)`. Each run logs to a file under `automation/factory/` in the working area.
+
+| Skip reason | Meaning |
+| --- | --- |
+| `not due` | A start is already recorded at or after the latest occurrence. |
+| `missed` | The maximum start delay has elapsed. |
+| `already running` | A live local process holds the line lock. |
+| `too soon` | The minimum frequency has yet to elapse since the last start. |
+| `locked` | The lock is held and the holder's liveness could not be confirmed. |
+| `unreadable record` | The start record could not be read. The tick exits nonzero and preserves the record. |
+
+An invalid factory prevents any start. An individual launch failure still allows the other lines to be evaluated and makes the tick exit nonzero. After a successful start, the detached run reports its result in the line's record and log.
+
+### Install and uninstall the timer
+
+```bash
+pair-cli factory install
+pair-cli factory install --interval 10 --factory demo
+pair-cli factory uninstall
+```
+
+`install` adds one cron entry for this repository that calls `tick` from the main checkout, then prints the entry, the interval and the log location. Repeat it to update the same entry. A missing tool or login, or an invalid factory, exits `1` and creates nothing. `uninstall` removes only this repository's entry and exits `0` when none is installed.
+
+| Flag | Effect |
+| --- | --- |
+| `--interval <minutes>` | Minutes between ticks, from 1 to 59. Defaults to the installed interval, or 5. |
+| `--factory <name-or-file>` | Factory for `tick`. A relative path starts from the main checkout. Reinstall keeps the existing selection unless you pass this flag. Select a factory when several are adopted and the timer has no selection. |
+
+Follow [Schedule factory runs](/docs/guides/factory-timer) for the log, sleep behavior and login problems.
 
 ## run
 
@@ -880,7 +969,8 @@ selection accepts it. With no mapping, the command lists available workflows. A 
   [configuration](/docs/reference/configuration#named-yaml-workflow-configurations), records one
   record per step execution and one per ending in
   `<working_path>/telemetry/<run-id>--<instance-id>.jsonl` (under a subdirectory when the workflow
-  sets `telemetryDirectory`). `--no-telemetry` overrides the configuration. Resume keeps the same ledger and
+  sets `telemetryDirectory`). `--no-telemetry` overrides the configuration unless `--token-budget`
+  enables collection. Resume keeps the same ledger and
   restart opens a new one. Earlier ledgers remain available after execution cleanup. Every token
   count carries its origin, which is `measured` from engine usage, `estimated` from exchanged
   text, or `unknown`. Recording defaults to off and write failures leave the workflow running.
@@ -889,6 +979,7 @@ selection accepts it. With no mapping, the command lists available workflows. A 
 | Outcome                         | What the command does                                                             |
 | ------------------------------- | --------------------------------------------------------------------------------- |
 | The run completes               | Exits `0`. |
+| A run limit stops new work      | Parks unfinished cards with `window end` or `limit reached: budget`. |
 | A failure stops the run         | Exits `1` and prints the reason. |
 | `blocked` or `needs-decision` stops the run | Parks with exit `0` and prints the reason and resume command. |
 | A loop exhausts its rounds      | The loop's policy continues, parks or fails the run. Use `--more-rounds` to extend a parked loop. A waiting card releases its slot. The active batch checks checkpoint metadata every 30 seconds by default and requeues the card when its checkpoint allows it. Set `PAIR_CHECKPOINT_POLL_SECONDS` to change the interval. |
@@ -903,8 +994,9 @@ selection accepts it. With no mapping, the command lists available workflows. A 
 
 With a workflow name the command takes `--card`, `--engine`, `--config`, `--config-override`,
 `--param`, `--params-file`, `--mock-outputs`, `--reconfigure`, `--more-rounds`, `--run-id`, `--restart`, `--dry-run`, `--approve`, `--reject`,
-`--cwd`, `--autonomous`, `--approve-project-trust`, `--telemetry` / `--no-telemetry`, the timeouts
-and the output flags. Use `--config` for a workflow configuration and `--root`, `--filter` or
+`--cwd`, `--autonomous`, `--approve-project-trust`, `--telemetry` / `--no-telemetry`, the run limits
+`--stop-at`, `--max-duration`, `--token-budget` and `--stop-grace`, the timeouts and the output flags.
+Use `--config` for a workflow configuration and `--root`, `--filter` or
 `--parallel` for workflow batch selection as described above.
 
 - YAML workflow agent steps use unattended engine permissions with or without `--autonomous`. Workflow approvals and project-trust checks are independent.
@@ -935,6 +1027,25 @@ and the output flags. Use `--config` for a workflow configuration and `--root`, 
 
 The configuration flags, `--restart`, `--more-rounds`, `--approve` and `--reject` need a workflow
 name; without one the command exits with an error.
+
+### Run limits
+
+| Option | Accepted value | Effect |
+| --- | --- | --- |
+| `--stop-at <timestamp>` | ISO date and time with `Z` or an offset, e.g. `2030-05-01T09:00:00+02:00` | Stop at this instant. A past time prints `window end` and launches nothing. |
+| `--max-duration <duration>` | Positive duration, e.g. `45m` | Count from command start, including selection. |
+| `--token-budget <tokens>` | Positive safe integer, e.g. `50000` | Count fresh input, cached input and output. Enables telemetry even with `--no-telemetry`. |
+| `--stop-grace <duration>` | Nonnegative duration, e.g. `30s` | Interrupt steps still running this long after a limit. Use `0s` for immediate interruption. |
+
+Use a whole number followed by `s`, `m` or `h`, up to 2,147,483 seconds. Pair rejects invalid values before launch and prints the selected options at startup.
+
+The first limit reached stops new cards and steps across the entire invocation, including parallel and nested cards. By default, running steps finish. With a grace period, interrupted steps stay pending. Open cards park with `window end` for time or `limit reached: budget` for tokens. In-flight work can push actual usage past a limit.
+
+Read `Run usage` for elapsed time against the available window and tokens spent against the budget. For example, `1s/3s elapsed · 5/4 tokens` means that the last step took the run one token over budget. A batch also records `limits` alongside `cards` and `totals` in `summary.json`, with times in milliseconds.
+
+When the agent returns text without engine counts, Pair estimates input and output separately by dividing the prompt and final reply lengths by four and rounding each up. Estimates count toward the budget and are flagged. Tool calls and file reads can make actual usage higher. `Unknown tokens` lists missing components by card and step, including unreported cache usage.
+
+Repeat the workflow and card selection with the same explicit `--run-id`, if set. Each start gets fresh limits. A limit stop spends no retry. Omit `--restart` to resume from pending work.
 
 ### Loop exit conditions
 

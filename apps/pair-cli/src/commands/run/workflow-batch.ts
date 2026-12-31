@@ -8,20 +8,35 @@ import {
   completedRun,
   blockedBy,
   dependencyGraph,
+  effectiveFactorySelection,
   effectiveSelection,
   effectiveConfiguration,
+  factoryLineKey,
+  factorySelectionFacts,
   FROZEN_WORKFLOW,
   QuotaParkedError,
+  limitMessage,
   parseWorkflow,
   matches,
   orderCards,
+  recordFactoryStart,
+  readFactoryStarts,
+  recordFactorySkip,
+  RunLimitStop,
+  selectFactoryCards,
   stoppedApproval,
   stoppedLoop,
   type CardSelection,
+  type FactorySelection,
+  type FactoryStartResult,
   type Filter,
+  type RetryBackoff,
+  type LimitReason,
   type WorkflowsConfig,
 } from '@pair/workflows'
 import { loadConfigWithOverrides } from '#config'
+import { acquireCardLock } from './card-lock'
+import { withFactoryRecordLock } from '../factory/record-lock'
 import { MACROSTATES } from './card-readiness'
 import { mainCheckoutOrCwd } from './main-checkout'
 import { isInterrupted, whileInterruptible } from './interrupt'
@@ -30,8 +45,9 @@ import { availableWorkflowNames, checkWorkflow, locateWorkflow } from './workflo
 import { formatError } from '@pair/workflows'
 import { inPooledCard } from './pooled-card'
 import { createConsoleSink, routeConsoleTo, type ConsoleSink } from './run-renderer'
-import { resumedRun, resumeFirst, type Resumed } from './workflow-resume'
+import { resumedRun, resumeFirst, resumeTimes, type Resumed } from './workflow-resume'
 import { acquireRunLock } from './run-lock'
+import { projectWorkingArea } from './run-context'
 import {
   batchWaitDirectory,
   checkpointVersion,
@@ -51,6 +67,7 @@ import {
 import {
   configureWorkflowRun,
   frozenTierLabels,
+  retryBackoff,
   handleWorkflowRun,
   migrateCompletedRunTelemetry,
   resolveWorkflowDefinition,
@@ -65,6 +82,7 @@ type Outcome = 'done' | 'failed' | 'parked' | 'waiting' | 'skipped' | 'not-appli
 export interface BatchOutcome {
   readonly id: string
   readonly outcome: Outcome
+  readonly limit?: LimitReason
   readonly lastStep?: string
   readonly reason?: string
   readonly skipReason?: 'card-held'
@@ -77,6 +95,9 @@ export interface BatchOutcome {
     runningStep?: string
   }
 }
+
+export const parkedAtLimit = (id: string, limit: LimitReason) =>
+  ({ id, outcome: 'parked', limit, reason: limitMessage(limit) }) as const
 
 const isCompleted = (result: BatchOutcome | undefined) =>
   result?.outcome === 'done' || (result?.outcome === 'skipped' && result.skipReason !== 'card-held')
@@ -216,36 +237,38 @@ function makeExternal(
   )
 }
 
-interface SchedulingOptions {
+interface ScheduleOptions {
   limit: number
+  limits?: Services['limits']
   polling?: PoolInput<never, BatchOutcome>['polling']
   refreshDependencies?: WorkflowSelection['readDependencies']
   external?: ExternalDependencies
+  delay?: NonNullable<PoolInput<Schedulable, BatchOutcome>['delay']>
 }
 
 export async function scheduleWorkflowCards<T extends Schedulable>(
   cards: readonly T[],
-  options: SchedulingOptions,
+  options: ScheduleOptions,
   prior: Map<string, BatchOutcome>,
   launch: (card: T) => Promise<BatchOutcome>,
 ): Promise<BatchOutcome[]> {
-  const { limit, polling } = options
+  const { limit, limits, polling, delay } = options
   dependencyGraph(cards)
   const deps = trackDependencies(cards, prior, options.refreshDependencies)
   const external = makeExternal(deps, options.external, prior, polling)
-  if (external) await external.refresh()
+  if (external && !limits?.check()) await external.refresh()
   const blocked = (id: string) => [...deps.blocked(id), ...(external?.open(id) ?? [])]
   await runPool<T, BatchOutcome>({
     items: cards.filter(card => !prior.has(card.id)),
     limit,
     ready: card => !deps.updating() && !deps.error(card.id) && blocked(card.id).length === 0,
-    mayStart: () => !isInterrupted() && !quotaPark(),
-    ...(polling && { polling: withRefresh(polling, prior) }),
-    ...(external && { pendingPoll: external }),
+    mayStart: () => !isInterrupted() && !limits?.check() && !quotaPark(),
+    ...(limits && { remaining: limits.remaining }),
+    ...waits({ delay, polling, external }, prior),
     worker: async card => {
       deps.start(card.id)
       const result = await launch(card)
-      if (isCompleted(result)) await deps.afterCompletion()
+      if (isCompleted(result) && !limits?.check()) await deps.afterCompletion()
       prior.set(card.id, result)
       return result
     },
@@ -258,18 +281,44 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
           `waiting for ${blocked(id)
             .map(dep => `#${dep}`)
             .join(', ')}`)
-      const result = { id, outcome: parked ? 'parked' : 'waiting', reason } as const
+      const stopped = limits?.check()
+      const result = stopped
+        ? parkedAtLimit(id, stopped)
+        : { id, outcome: parked ? ('parked' as const) : ('waiting' as const), reason }
       prior.set(id, result)
       return result
     },
     onWorkerError: ({ id }, error) => {
       const outcome = error instanceof QuotaParkedError ? 'parked' : 'failed'
-      const result: BatchOutcome = { id, outcome, reason: (error as Error).message }
+      const result: BatchOutcome =
+        error instanceof RunLimitStop
+          ? parkedAtLimit(id, error.reason)
+          : { id, outcome, reason: (error as Error).message }
       prior.set(id, result)
       return result
     },
   })
   return cards.map(({ id }) => withOutsideDependencies(prior.get(id)!, deps.outside(id)))
+}
+
+/** What the pool waits on besides its workers. */
+function waits(
+  {
+    delay,
+    polling,
+    external,
+  }: {
+    delay: NonNullable<PoolInput<Schedulable, BatchOutcome>['delay']> | undefined
+    polling: PoolInput<never, BatchOutcome>['polling']
+    external: ReturnType<typeof makeExternal>
+  },
+  prior: Map<string, BatchOutcome>,
+) {
+  return {
+    ...(delay && { delay }),
+    ...(polling && { polling: withRefresh(polling, prior) }),
+    ...(external && { pendingPoll: external }),
+  }
 }
 
 function withRefresh(
@@ -314,6 +363,7 @@ interface Plan {
   readonly excluded: readonly BatchOutcome[]
   readonly prior: Map<string, BatchOutcome>
   readonly limit: number
+  readonly limitSource: 'flag' | 'line' | 'configuration' | 'default'
   readonly runId: (id: string) => string
   readonly summary: string
   readonly readClosed: WorkflowSelection['readClosed']
@@ -321,9 +371,18 @@ interface Plan {
   readonly readDependencies: WorkflowSelection['readDependencies']
   readonly members: ReadonlyMap<string, readonly string[]>
   readonly retained: (id: string) => boolean
+  readonly resumed: Map<string, Resumed>
+  readonly backoff: RetryBackoff
 }
 
-type BatchRequest = { config: RunCommandConfig; request: RunWorkflowBatch; services: Services }
+type BatchRequest = {
+  config: RunCommandConfig
+  request: RunWorkflowBatch
+  services: Services
+  planningLimits?: Services['limits']
+  registerInterruptCleanup?: (cleanup: () => void) => void
+  onCardLaunch?: (id: string) => void
+}
 type BatchDefinition = NonNullable<ReturnType<typeof resolveWorkflowDefinition>>
 
 const batchRunId = (request: RunWorkflowBatch, workflow: string) => (id: string) =>
@@ -348,6 +407,7 @@ function summaryDirectory(
         params: request.params,
         paramsFile: request.paramsFile,
         runId: request.runId,
+        factory: request.factory && { file: request.factory.file, line: request.factory.line },
         statusScope,
       }),
     )
@@ -760,11 +820,37 @@ async function closedMemberOutcomes(
   )
 }
 
-function readBatchCards(
-  { request, services: { fs, deps } }: BatchRequest,
+/** Reads the batch cards; later reads of one card use the limits of its own tier, when it has one. */
+async function readBatchCards(
+  input: BatchRequest,
   resolved: BatchDefinition,
+  base: ReturnType<typeof workflowConfiguration>['plan'],
 ) {
-  return (deps.workflow?.readSelection ?? readWorkflowCards)({ fs, ...resolved }, request)
+  const { request, services } = input
+  const { fs, deps } = services
+  const runId = batchRunId(request, resolved.workflow.name)
+  const tiered = usesTierLabels(resolved, request)
+  let cards: readonly WorkflowCard[] = []
+  const effectiveOf = (id: string) => {
+    const card = tiered ? cards.find(one => one.id === id) : undefined
+    const plan = card && batchConfiguration(input, resolved, runId, card).plan
+    return (plan ?? base)?.configuration
+  }
+  const signal = planningSignal(input.planningLimits)
+  const selection = await (deps.workflow?.readSelection ?? readWorkflowCards)(
+    { fs, ...resolved, effectiveOf, ...(signal && { signal }) },
+    request.factory === undefined
+      ? request
+      : {
+          ...request,
+          // ADR-043 ranks unfinished cards by status even when selection does not use it.
+          factoryFacts: [
+            ...new Set([...factorySelectionFacts(request.factory.selection), 'status' as const]),
+          ],
+        },
+  )
+  cards = selection.cards
+  return selection
 }
 
 function closedSelection(
@@ -833,16 +919,81 @@ function plannedOutcome(
   }
 }
 
+function factoryCandidates(
+  factory: FactorySelection,
+  cards: readonly WorkflowCard[],
+  {
+    resumed,
+    prior,
+    completed,
+  }: {
+    resumed: ReadonlyMap<string, Resumed>
+    prior: Map<string, BatchOutcome>
+    completed: (card: WorkflowCard) => boolean
+  },
+): ReturnType<typeof selectCards> {
+  const { maximum, ...selection } = effectiveFactorySelection(factory)
+  const known = orderCards(
+    cards.filter(card => prior.has(card.id) || (resumed.has(card.id) && card.status !== 'Done')),
+    selection.order,
+  )
+  const picked = selectFactoryCards(
+    selection,
+    cards.filter(card => !prior.has(card.id) && !resumed.has(card.id)),
+  )
+  let remaining = maximum ?? Infinity
+  const selected = [
+    ...resumeFirst({ selected: known }, resumed).selected,
+    ...picked.selected,
+  ].filter(card => {
+    const { id } = card
+    const outcome = prior.get(id) ?? resumed.get(id)?.outcome
+    if (outcome !== undefined) prior.set(id, outcome)
+    else if (completed(card))
+      prior.set(id, { id, outcome: 'skipped', reason: 'workflow already complete' })
+    else if (remaining <= 0) return false
+    else remaining--
+    return true
+  })
+  return { selected, prior, excluded: [] }
+}
+
+function workflowCandidates(
+  cards: readonly WorkflowCard[],
+  resumed: ReadonlyMap<string, Resumed>,
+  closed: Map<string, BatchOutcome>,
+  { order, outcomeOf }: { order: Selection['order']; outcomeOf: ReturnType<typeof plannedOutcome> },
+) {
+  const candidates = selectCards(cards, order, card => {
+    const live = resumed.get(card.id)
+    return closed.get(card.id) ?? live?.outcome ?? outcomeOf(card, live !== undefined)
+  })
+  return resumeFirst(candidates, resumed)
+}
+
+function batchParallelism(
+  request: RunWorkflowBatch,
+  base: ReturnType<typeof workflowConfiguration>['plan'],
+) {
+  const configured = base?.configuration.parallel
+  return {
+    limit: request.parallel ?? configured ?? 1,
+    limitSource:
+      request.factory?.parallelSource ?? (configured === undefined ? 'default' : 'configuration'),
+  } as const
+}
+
 async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promise<Plan> {
   const { request } = input
-  const { cards, assignee, readDependencies, readClosed, readMerged } = await readBatchCards(
-    input,
-    resolved,
-  )
   const { name: workflow, select } = resolved.workflow
   const runId = batchRunId(request, workflow)
   const tiered = usesTierLabels(resolved, request)
   const base = tiered ? batchConfiguration(input, resolved, runId).plan : resolved.configuration
+  const { cards, assignee, readDependencies, readClosed, readMerged } = await readBatchCards(
+    input,
+    resolved,
+    base,
+  )
   const configured = base?.configuration.select
   const flags = flagsOf(request, assignee)
   const scope = selectionScope(input, resolved, configured, flags)
@@ -850,24 +1001,35 @@ async function planBatch(input: BatchRequest, resolved: BatchDefinition): Promis
   const options = closedOptions(input, resolved, configured, readMerged)
   const closed = await closedMemberOutcomes(cards, parked, stateFor, options)
   const resumed = new Map<string, Resumed>()
-  const outcomeOf = plannedOutcome(input, resolved, { tiered, configured, flags, scope })
-  const candidates = selectCards(cards, effectiveSelection(select, configured).order, card => {
-    const live = resumedRun(request, card, stateFor(card, configured).run)
-    if (live) resumed.set(card.id, live)
-    return closed.get(card.id) ?? live?.outcome ?? outcomeOf(card, live !== undefined)
-  })
-  const ordered = await resumeFirst(candidates, resumed, input.config.dryRun)
+  // The pool bounds its own wait and parks pending cards when it wakes at the limit.
+  const backoff = retryBackoff(resolved.project, { ...input.services, limits: undefined })
+  for (const card of cards) {
+    const live = resumedRun(request, card, stateFor(card, configured).run, backoff)
+    if (live !== undefined) resumed.set(card.id, live)
+  }
+  const ordered = request.factory
+    ? factoryCandidates(request.factory.selection, cards, {
+        resumed,
+        prior: closed,
+        completed: card => stateFor(card, configured).done,
+      })
+    : workflowCandidates(cards, resumed, closed, {
+        order: effectiveSelection(select, configured).order,
+        outcomeOf: plannedOutcome(input, resolved, { tiered, configured, flags, scope }),
+      })
   return {
     ...ordered,
     selected: await loadDependencies(ordered, readDependencies),
     readDependencies,
     readClosed,
     readMerged,
-    limit: request.parallel ?? base?.configuration.parallel ?? 1,
+    ...batchParallelism(request, base),
     runId,
     summary,
     members,
     retained,
+    resumed,
+    backoff,
   }
 }
 
@@ -919,11 +1081,22 @@ export function resumeCommand({
 }: Pick<BatchRequest, 'config' | 'request'>): string {
   const quote = (value: string) =>
     /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
-  const [before, after] = workflowArgument(request.name, quote(request.name))
-  const args = ['pair-cli', 'run', ...before]
+  const args = ['pair-cli']
   const option = (flag: string, value: string | number | undefined) => {
     if (value !== undefined) args.push(flag, quote(String(value)))
   }
+  if (request.factory !== undefined) {
+    const { line, file, overrides } = request.factory
+    args.push('factory', 'run', quote(line))
+    option('--factory', file)
+    option('--parallel', overrides.parallel)
+    option('--max-duration', overrides.maxDuration)
+    option('--token-budget', overrides.tokenBudget)
+    option('--stop-grace', overrides.stopGrace)
+    return args.join(' ')
+  }
+  const [before, after] = workflowArgument(request.name, quote(request.name))
+  args.push('run', ...before)
   option('--card', request.cards?.join(','))
   option('--root', request.root)
   option('--filter', request.filter)
@@ -942,6 +1115,15 @@ export function resumeCommand({
   args.push(...configFlags(config))
   args.push(...after)
   return args.join(' ')
+}
+
+function printResumeInstructions(input: BatchRequest): void {
+  console.log('  Resume parked and waiting cards by repeating this command without --restart.')
+  console.log(`  ${resumeCommand(input)}`)
+  if (input.request.factory?.overrides.stopAt !== undefined)
+    console.log(
+      '  Add --stop-at with a new future timestamp to set a deadline for the resumed run.',
+    )
 }
 
 function reportApprovalDependencies(
@@ -972,15 +1154,17 @@ function writeSummary(input: BatchRequest, plan: Plan, cards: readonly BatchOutc
     if (verbose) printOutcome(result)
   }
   fs.mkdirSync(dirname(summary), { recursive: true })
-  const results = { cards, totals, rateLimitWaits: quotaWaits() }
-  fs.writeFileSync(summary, `${JSON.stringify(results, null, 2)}\n`)
+  const limits = input.services.limits?.finish()
+  fs.writeFileSync(
+    summary,
+    `${JSON.stringify({ cards, totals, limits, rateLimitWaits: quotaWaits() }, null, 2)}\n`,
+  )
   if (verbose) console.log(`  Summary: ${summary} · ${JSON.stringify(totals)}`)
   reportApprovalDependencies(fs, plan, cards)
   if (totals.waiting || totals.parked) {
     const parked = quotaPark()
     if (parked) console.log(`  Run: parked — ${parked.message}`)
-    console.log('  Resume parked and waiting cards by repeating this command without --restart.')
-    console.log(`  ${resumeCommand(input)}`)
+    printResumeInstructions(input)
   }
   return totals.failed ? 1 : 0
 }
@@ -1048,6 +1232,10 @@ function batchLauncher(
   const launch = (card: WorkflowCard) =>
     renderBatchCard(sink, card, async () => {
       displayed.add(card.id)
+      // Once: a later relaunch by polling is not an automatic resume.
+      const live = plan.resumed.get(card.id)
+      plan.resumed.delete(card.id)
+      input.onCardLaunch?.(card.id)
       const run = {
         ...request,
         card: card.id,
@@ -1056,6 +1244,7 @@ function batchLauncher(
       }
       const exit = await handleWorkflowRun(config, run, services, {
         card,
+        autoResume: live !== undefined && !checkpoint.resumed.has(card.id),
         report: result => prior.set(card.id, result),
         releases,
         watch: checkpoint.watch,
@@ -1270,41 +1459,63 @@ function batchSink({ config, services }: BatchRequest, plan: Plan, workflow: str
   )
 }
 
-async function driveBatch(input: BatchRequest, plan: Plan, workflow: string): Promise<number> {
-  const { services } = input
-  const { selected, prior, excluded, members } = plan
-  const intervalMs = 1000 * checkpointPollSeconds()
-  // Save selection membership before a card can advance past its original status filter.
+// Save selection before a card advances past its original status filter.
+function saveMembership(
+  fs: Services['fs'],
+  selected: Plan['selected'],
+  members: Plan['members'],
+  prior: Plan['prior'],
+) {
   for (const { id } of selected) {
     const paths = members.get(id)
     if (paths !== undefined && prior.get(id)?.outcome !== 'failed')
-      for (const member of paths) services.fs.mkdirSync(member, { recursive: true })
+      for (const member of paths) fs.mkdirSync(member, { recursive: true })
   }
+}
+
+async function driveBatch(input: BatchRequest, plan: Plan, workflow: string): Promise<number> {
+  if (input.registerInterruptCleanup !== undefined && isInterrupted()) return 1
+  const { services } = input
+  const { selected, prior, excluded, members } = plan
+  const intervalMs = 1000 * checkpointPollSeconds()
+  saveMembership(services.fs, selected, members, prior)
   const releases = new Set<() => void>()
+  const pending = new Set(selected.filter(({ id }) => !prior.has(id)).map(({ id }) => id))
+  const times = await resumeTimes(plan.resumed, pending)
+  const { now, sleep } = plan.backoff
+  for (const [id, at] of times)
+    if (at > now())
+      console.log(`  #${id}: waiting for a new attempt at ${new Date(at).toISOString()}`)
+  const delay = { until: ({ id }: Schedulable) => times.get(id), now, sleep }
   const sink = batchSink(input, plan, workflow)
   const checkpoint = watchBatchCheckpoints(services.fs, prior, intervalMs, sink)
   const restore = routeConsoleTo(sink)
   const { launch, displayed } = batchLauncher(input, plan, sink, { releases, checkpoint })
+  const cleanup = () => {
+    releases.forEach(release => release())
+    checkpoint.release()
+  }
+  const run = async () => {
+    const cards = [
+      ...(await scheduleWorkflowCards(
+        selected,
+        {
+          ...schedulingOptions(plan, checkpoint.polling, intervalMs, sink),
+          delay,
+          limits: services.limits,
+        },
+        prior,
+        launch,
+      )),
+      ...excluded,
+    ]
+    renderUnstarted(sink, displayed, cards)
+    return writeSummary(input, plan, cards)
+  }
   try {
-    return await whileInterruptible(
-      () => {
-        releases.forEach(release => release())
-        checkpoint.release()
-      },
-      async () => {
-        const cards = [
-          ...(await scheduleWorkflowCards(
-            selected,
-            schedulingOptions(plan, checkpoint.polling, intervalMs, sink),
-            prior,
-            launch,
-          )),
-          ...excluded,
-        ]
-        renderUnstarted(sink, displayed, cards)
-        return writeSummary(input, plan, cards)
-      },
-    )
+    if (input.registerInterruptCleanup === undefined) return await whileInterruptible(cleanup, run)
+    input.registerInterruptCleanup(cleanup)
+    return await run()
   } finally {
     checkpoint.release()
     sink.finish()
@@ -1322,9 +1533,7 @@ function checkpointPollSeconds(): number {
 }
 
 async function confirmUnscopedBatch(plan: Awaited<ReturnType<typeof planBatch>>): Promise<boolean> {
-  const cards = plan.selected.filter(card => !plan.prior.has(card.id))
-  console.log('  Selected cards:')
-  for (const card of cards) console.log(`  #${card.id}: ${card.title}`)
+  const cards = printSelectedCards(plan)
   if (cards.length === 0) return false
   if (!process.stdin.isTTY) {
     console.log('  Specify --card, --root or --filter to run without a terminal.')
@@ -1337,6 +1546,13 @@ async function confirmUnscopedBatch(plan: Awaited<ReturnType<typeof planBatch>>)
     prompt.close()
   }
   return true
+}
+
+function printSelectedCards(plan: Plan) {
+  const cards = plan.selected.filter(card => !plan.prior.has(card.id))
+  console.log('  Selected cards:')
+  for (const card of cards) console.log(`  #${card.id}: ${card.title}`)
+  return cards
 }
 
 async function migratePriorBatch(
@@ -1359,8 +1575,174 @@ async function migratePriorBatch(
   }
 }
 
-function isUnscopedBatch(request: RunWorkflowBatch) {
-  return request.cards === undefined && request.root === undefined && request.filter === undefined
+async function launchBatch(input: BatchRequest, plan: Plan, resolved: BatchDefinition) {
+  const { config, request, services } = input
+  if (request.factory !== undefined) {
+    console.log(`Line: ${request.factory.line}`)
+    console.log(`Parallel: ${plan.limit} (${plan.limitSource})`)
+    if (printSelectedCards(plan).length === 0) console.log('  none selected')
+  }
+  const unscoped =
+    request.factory === undefined &&
+    request.cards === undefined &&
+    request.root === undefined &&
+    request.filter === undefined
+  if (unscoped && !(await confirmUnscopedBatch(plan))) return 0
+  await migratePriorBatch(plan, config, resolved, services)
+  planningSignal(input.planningLimits)
+  return driveBatch(input, unscoped ? { ...plan, excluded: [] } : plan, resolved.workflow.name)
+}
+
+function planningSignal(limits: Services['limits']): AbortSignal | undefined {
+  const stopped = limits?.check()
+  if (stopped) throw new RunLimitStop(stopped)
+  return limits?.signal
+}
+
+async function planAndLaunchBatch(input: BatchRequest, resolved: BatchDefinition): Promise<number> {
+  const plan = await planBatch(input, resolved)
+  planningSignal(input.planningLimits)
+  if (input.request.factory !== undefined && isInterrupted()) return 1
+  for (const card of plan.selected) {
+    if (card.uncertain) console.log(`  #${card.id}: unparsed dependency: ${card.uncertain}`)
+  }
+  if (input.config.dryRun) return previewBatch(plan)
+  return launchBatch(input, plan, resolved)
+}
+
+async function runFactoryBatch(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  { file, line, scheduled }: NonNullable<RunWorkflowBatch['factory']>,
+): Promise<number> {
+  const { cwd, main, project } = resolved
+  const { fs } = input.services
+  const workingArea = projectWorkingArea(fs, cwd, main, project)
+  const at = { workingArea, file, line }
+  const acquired = acquireCardLock({ workingArea, card: factoryLineKey(at) })
+  if (acquired.kind === 'held') {
+    if (scheduled !== undefined) {
+      const reason = acquired.alive === true ? 'already running' : 'locked'
+      await withFactoryRecordLock(at, () =>
+        recordFactorySkip(fs, at, { at: new Date().toISOString(), reason }),
+      )
+      scheduled.report({ kind: 'skipped', reason })
+      return 0
+    }
+    console.error(
+      `  Line '${line}' is already running (PID ${acquired.pid ?? 'unknown'}, acquired ${acquired.since ?? 'unknown'}). Lock: ${acquired.path}`,
+    )
+    return 1
+  }
+  try {
+    return await runRecordedFactoryBatch(input, resolved, at, acquired.lock.release)
+  } finally {
+    acquired.lock.release()
+  }
+}
+
+async function claimFactoryStart(
+  input: BatchRequest,
+  at: Parameters<typeof recordFactoryStart>[1],
+  setStarted: (started: ReturnType<typeof recordFactoryStart>) => void,
+): Promise<boolean> {
+  const scheduled = input.request.factory?.scheduled
+  return withFactoryRecordLock(at, async () => {
+    if (scheduled !== undefined) {
+      const latest = Math.max(
+        -Infinity,
+        ...readFactoryStarts(input.services.fs, at).map(start => Date.parse(start.startedAt)),
+      )
+      const now = Date.now()
+      const { stopAtMs } = input.config.limits ?? {}
+      const due = latest < scheduled.at && now >= scheduled.at
+      const expired = stopAtMs !== undefined && now >= stopAtMs
+      if (!due || expired) {
+        const reason = due ? 'missed' : 'not due'
+        await recordFactorySkip(input.services.fs, at, {
+          at: new Date().toISOString(),
+          reason,
+        })
+        scheduled.report({ kind: 'skipped', reason })
+        return false
+      }
+    }
+    const started = recordFactoryStart(
+      input.services.fs,
+      at,
+      scheduled === undefined ? 'manual' : 'scheduled',
+    )
+    setStarted(started)
+    await started
+    scheduled?.report({ kind: 'started' })
+    return true
+  })
+}
+
+async function runFactoryPlan(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  finish: (result: FactoryStartResult) => Promise<void>,
+): Promise<number> {
+  let result: FactoryStartResult = 'failed'
+  try {
+    const exit = await planAndLaunchBatch(input, resolved)
+    if (exit === 0) result = 'ok'
+    return exit
+  } catch (error) {
+    if (!(error instanceof RunLimitStop)) throw error
+    console.log(`  Run stopped: ${error.message}`)
+    result = 'interrupted'
+    return 1
+  } finally {
+    if (!isInterrupted()) await finish(result)
+  }
+}
+
+function runRecordedFactoryBatch(
+  input: BatchRequest,
+  resolved: BatchDefinition,
+  at: Parameters<typeof recordFactoryStart>[1],
+  releaseLock: () => void,
+): Promise<number> {
+  let stopBatch: (() => void) | undefined
+  const cardIds = new Set<string>()
+  let started: ReturnType<typeof recordFactoryStart> | undefined
+  let finishing: Promise<void> | undefined
+  const finish = async (result: FactoryStartResult) => {
+    const end = await started
+    if (end !== undefined) await withFactoryRecordLock(at, () => end(result, [...cardIds]))
+  }
+  const batch: BatchRequest = {
+    ...input,
+    planningLimits:
+      input.request.factory?.scheduled !== undefined && input.config.limits?.stopAtMs !== undefined
+        ? input.services.limits
+        : undefined,
+    onCardLaunch: id => cardIds.add(id),
+    registerInterruptCleanup: cleanup => {
+      stopBatch = cleanup
+    },
+  }
+  return whileInterruptible(
+    async () => {
+      try {
+        stopBatch?.()
+      } finally {
+        // An interrupt can arrive while the normal result is being written.
+        await finishing?.catch(() => undefined)
+        await finish('interrupted').finally(releaseLock)
+      }
+    },
+    async () => {
+      const accepted = await claimFactoryStart(input, at, value => {
+        started = value
+      })
+      if (!accepted) return 0
+      if (isInterrupted()) return 1
+      return runFactoryPlan(batch, resolved, result => (finishing = finish(result)))
+    },
+  )
 }
 
 export async function handleWorkflowBatch(
@@ -1376,15 +1758,9 @@ export async function handleWorkflowBatch(
     : configureWorkflowRun(config, run, services, definition)
   if (resolved === undefined) return 1
   const input = { config, request, services }
-  const plan = await planBatch(input, resolved)
-  for (const card of plan.selected) {
-    if (card.uncertain) console.log(`  #${card.id}: unparsed dependency: ${card.uncertain}`)
-  }
-  if (config.dryRun) return previewBatch(plan)
-  const unscoped = isUnscopedBatch(request)
-  if (unscoped && !(await confirmUnscopedBatch(plan))) return 0
-  await migratePriorBatch(plan, config, resolved, services)
-  return driveBatch(input, unscoped ? { ...plan, excluded: [] } : plan, resolved.workflow.name)
+  return request.factory !== undefined && !config.dryRun
+    ? runFactoryBatch(input, resolved, request.factory)
+    : planAndLaunchBatch(input, resolved)
 }
 
 type Routing = Pick<BatchRequest, 'config' | 'services'> & { main: string; flags: Filter }

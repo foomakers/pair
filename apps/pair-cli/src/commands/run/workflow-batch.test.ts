@@ -66,6 +66,32 @@ steps:
 })
 
 describe('workflow scheduling (#678 AC-4, AC-5, AC-6)', () => {
+  it.each([{ reads: [99, 100] }, { reads: [99, 99, 100] }, { reads: [100] }])(
+    '#918 AC1 AC5 launches one retry at 100 ms with clock reads $reads',
+    async ({ reads }) => {
+      let now = 0
+      const delay = {
+        until: () => 100,
+        now: () => {
+          now = Math.max(now, reads.shift() ?? now)
+          return now
+        },
+        sleep: async (ms: number) => void (now += ms),
+      }
+      const launches: number[] = []
+      await scheduleWorkflowCards(
+        [{ id: '918', prerequisites: [] }],
+        { limit: 1, delay },
+        new Map(),
+        async ({ id }) => {
+          launches.push(now)
+          return { id, outcome: 'done' }
+        },
+      )
+      expect(launches).toEqual([100])
+    },
+  )
+
   it('resumes a parked card once its checkpoint becomes ready while its peer is active', async () => {
     vi.useFakeTimers()
     try {

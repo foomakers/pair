@@ -25,6 +25,28 @@ The installed command is `pair-cli`. Validation checks the definition and resolv
 
 The workflow's selector still applies. Without `--card`, `--root` or `--filter`, the CLI previews a selection and needs terminal confirmation to start. Workflow agent steps run with the engine's unattended permissions. Pair still applies the workflow's gates and approvals. Engines receive your environment unless you [hide its secrets](/docs/workflows/environment). Full flags and error behavior are in the [CLI reference](/docs/reference/cli/commands#run).
 
+## Run limits
+
+For an unattended batch, give the whole run 45 minutes and 50,000 tokens. Allow running steps another 30 seconds to finish after either limit.
+
+```bash
+pair-cli run delivery --card 123,124 --parallel 2 --max-duration 45m --token-budget 50000 --stop-grace 30s
+```
+
+Pair prints the limits before launch. To stop at a particular time, add `--stop-at 2030-05-01T07:00:00Z` with your own date and time zone. The earliest limit wins. A past time launches nothing.
+
+At the limit, Pair starts no new cards or steps. Open cards park with `window end` or `limit reached: budget`. Omit `--stop-grace` to let running steps finish, or use `--stop-grace 0s` to interrupt immediately. Interrupted steps stay pending. A wait for a supervisor answer ends at the limit. The next start uses any result or answer already received.
+
+Check the summary for time and tokens spent against the limits. All cards share one count of fresh input, cached input and output. A budget enables telemetry. Estimates count and are marked. Pair lists unknown usage separately. Running steps can take the total over budget.
+
+To continue later, repeat the same selection and reuse any explicit `--run-id`. This example gives the remaining work a fresh hour and token budget. Completed steps stay complete, and the limit stop costs no retry.
+
+```bash
+pair-cli run delivery --card 123,124 --parallel 2 --max-duration 1h --token-budget 50000
+```
+
+See the [run limits reference](/docs/reference/cli/commands#run-limits) for accepted values and how Pair estimates usage.
+
 ## Read progress from JSON events
 
 ```bash
@@ -88,7 +110,7 @@ When the code host or project tracker reports HTTP 429 or GraphQL `RATELIMITED` 
 waiting for rate limit reset until 14:30
 ```
 
-The time is local. Agents already running can finish. Before the next host call or step launch, cards and CLI processes sharing the main checkout wait for the latest reset. At reset they continue automatically. Waiting consumes no retries or card budget and triggers no stall warning. Pair confirms uncertain writes from supported host operations by reading them back. If an agent fails during a quota outage and its writes cannot be verified, Pair parks that step for human reconciliation before it can be run again.
+The time is local. Agents already running can finish. Before the next host call or step launch, cards and CLI processes sharing the main checkout wait for the latest reset. At reset they continue automatically. The pause consumes no retries or CI polling time and triggers no stall warning. A configured run deadline still applies. Pair confirms uncertain writes from supported host operations by reading them back. If an agent fails during a quota outage and its writes cannot be verified, Pair parks that step for human reconciliation before it can be run again.
 
 If the reset exceeds the [wait cap](/docs/reference/configuration#host-quota-wait-cap) (70 minutes by default), Pair parks unfinished cards and prints the reset time and resume command. Waiting processes check for extensions at least every five seconds. Repeat the command **without `--restart`** after reset to continue steps parked by the cap. If you interrupt a wait and resume early, Pair checks only the time left.
 
@@ -129,6 +151,19 @@ This is a read-only local inventory, not a workflow run. It returns one JSON doc
 After a verified merge, use the primary checkout to resume the original run (the same workflow, card and run ID) to retry an incomplete post-merge closure. Pair checks the exact merged PR head and integrated merge commit, repository ownership, local tree and run state, and local process use. A squash-merged branch need not be an ancestor of the base; authoritative merge facts are required. It uses non-forced targeted removal and preserves an unrelated missing registration. Unmerged changes, all unverified ignored content (including dependency/build folders), hidden index flags, filtered files, submodules, parked runs, unknown or foreign locks and independent review trees remain in place with their reason for retention. Inspect and archive any private work before explicitly removing generated artifacts; rerun the original closure after the tree is clean. The shared pnpm store is not touched. The footprint can double-count shared files and is not a guaranteed reclaimable total. Pair locks coordinated runs and rechecks process use and contents immediately before removal; do not make parallel edits outside Pair while closure runs. Remote branch removal uses an exact-head Git lease with the normal pre-push gate; if the branch moved, server refuses, or the gate fails, retain the remaining ref and recovery checkpoint.
 
 An interrupted closure retains recovery evidence if cleanup is not verified. Do not use `git worktree prune` or force removal as a general disk-recovery sweep. When a process probe, identity, or host evidence is unavailable, inspect the retained reason and resolve it on the original machine; the inventory is not a cross-host handoff.
+## Retries and backoff
+
+When `pair-cli run` retries on its own (a step's `retries`, or the automatic resume of a later batch run), a transient error waits before the new attempt:
+
+- The delay is 5 seconds, then doubles each attempt, up to 5 minutes. A random jitter adds up to 10%, never beyond the cap.
+- A provider `Retry-After` (seconds or a date) within the cap is a minimum. A longer one gets no new attempt: the card parks with the reason.
+- Transient means: `fact-unreadable`, `card-not-found`, `result-not-confirmed`, `invalid-result`, `no-result`, a timeout, or an error carrying `Retry-After`. Any other reason behaves as before, with no wait.
+- Exhausted engine credits keep their own 30-minute cool-off; no delay is added.
+- The wait does not count towards the idle timeout and changes no retry or card budget.
+
+While waiting, the step in `.pair/working/runs/<run-id>/state.json` has `waitingForRetry` with the `attempt` number and the expected time `at`. If you interrupt the run, running it again keeps the same attempt and waits only the time left. In a batch, other cards start meanwhile.
+
+Change the values with [`engine.backoff`](/docs/reference/configuration#execution-engine-engine). Setting `base` to `0` disables exponential backoff. Provider hints still apply. With the default cap, `Retry-After: 60` requires a wait of at least 60 seconds.
 
 ## Simulate routing
 

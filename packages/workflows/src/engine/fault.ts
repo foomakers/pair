@@ -1,4 +1,6 @@
 import { isCreditExhausted, type Diagnosis, type FaultAttempt, type StepFaults } from '../diagnosis'
+import { retryDelay, waitingFor, type RetryBackoff } from './backoff'
+import { checkLaunch } from './limits'
 import { frozenWorkflow, requireState, writeState } from './store'
 import type { RunDirectory, RunStateFile, StepLaunch, StepRecord } from './types'
 
@@ -28,6 +30,9 @@ export function exhaustedFault(saved: StepRecord | undefined, retries: number | 
 
 export const creditAwareBudget = (fault: Diagnosis, budget: number) =>
   isCreditExhausted(fault) ? 0 : budget
+
+export const reservedRetry = (saved?: StepRecord) =>
+  saved?.waitingForRetry !== undefined && saved.waitingForRetry.attempt === saved.executions
 
 export function retryReturn(run: RunDirectory, state: RunStateFile, step: StepLaunch) {
   const route = frozenWorkflow(run).steps.find(item => item.id === step.id)?.return
@@ -80,7 +85,7 @@ export async function recordFault(
   run: RunDirectory,
   step: StepLaunch,
   diagnosis: Diagnosis,
-  origin?: FaultAttempt['origin'],
+  { origin, backoff }: { origin?: FaultAttempt['origin']; backoff?: RetryBackoff | undefined } = {},
 ): Promise<StepLaunch | undefined> {
   const state = requireState(run)
   const previous = state.steps[step.id]
@@ -90,16 +95,52 @@ export async function recordFault(
   const attempts = faultAttempts(previous, step, diagnosis, origin)
   const route = retryReturn(run, state, step)
   const fix = retryFix(state, step)
-  const remaining = retryBudget(route.limited || fix.limited, diagnosis, previous, step)
+  const budget = retryBudget(route.limited || fix.limited, diagnosis, previous, step)
+  const { remaining, delay } = spaced(budget, step, { diagnosis, backoff })
+  if (remaining > 0) checkLaunch(run.limit)
   const executions = remaining > 0 ? attempt + 1 : attempt
   const remainingRetries = Math.max(remaining - 1, 0)
   await writeState(run, {
     ...state,
     ...(remaining > 0 ? { ...route.charge, ...fix.charge } : {}),
-    steps: { ...state.steps, [step.id]: { ...previous, executions, attempts, remainingRetries } },
+    steps: {
+      ...state.steps,
+      [step.id]: {
+        ...previous,
+        executions,
+        attempts,
+        remainingRetries,
+        ...pendingWait(executions, delay, backoff),
+      },
+    },
   })
   return remaining > 0 ? { ...step, attempt: executions } : undefined
 }
+
+/** The text of a fault the retry rules read. */
+export const faultText = ({ kind, detail }: Diagnosis) => `${kind}\n${detail}`
+
+export const faultStderr = (diagnosis: Diagnosis) =>
+  'stderrTail' in diagnosis ? diagnosis.stderrTail.join('\n') : ''
+
+/** The budget left and the wait before spending it. */
+function spaced(
+  budget: number,
+  { retries }: StepLaunch,
+  { diagnosis, backoff }: { diagnosis: Diagnosis; backoff: RetryBackoff | undefined },
+) {
+  if (budget === 0 || backoff === undefined) return { remaining: budget, delay: 0 }
+  const delay = retryDelay(faultText(diagnosis), (retries ?? budget) - budget + 1, backoff.policy, {
+    now: backoff.now(),
+    random: backoff.random,
+    stderr: faultStderr(diagnosis),
+  })
+  // A provider asking for longer than the cap gets no new attempt.
+  return delay === undefined ? { remaining: 0, delay: 0 } : { remaining: budget, delay }
+}
+
+const pendingWait = (attempt: number, delay: number, backoff: RetryBackoff | undefined) =>
+  backoff && delay ? { waitingForRetry: waitingFor(attempt, backoff.now() + delay) } : {}
 
 export function faultsOf(run: RunDirectory): StepFaults[] {
   return Object.entries(requireState(run).steps).flatMap(([step, { attempts }]) =>

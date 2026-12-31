@@ -17,7 +17,7 @@ import {
   ENGINE_CREDITS_EXHAUSTED,
   LOOP_CONDITION_FAULT,
   isCreditExhausted,
-  rethrowQuotaPark,
+  rethrowRunPause,
   type Diagnosis,
 } from '../diagnosis'
 import { kindByName, settle, stepKind, type StepResult } from '../kinds'
@@ -62,7 +62,7 @@ export async function confirmed(
       result: checked.status === 'ok' ? confirmPriorRefinement(run, step, checked, facts) : checked,
     }
   } catch (error) {
-    rethrowQuotaPark(error)
+    rethrowRunPause(error)
     return { result: unconfirmed((error as Error).message) }
   }
 }
@@ -188,7 +188,7 @@ export async function reviewRisk(
     if (!(await hasReviewRiskLabels(host, run, step, completes))) return undefined
     return await host.readPrRiskFloor(step.inputs['pr'])
   } catch (error) {
-    rethrowQuotaPark(error)
+    rethrowRunPause(error)
     throw new ReviewRiskFault((error as Error).message)
   }
 }
@@ -226,7 +226,7 @@ export async function recordResult(
     try {
       await host.confirmState(step.confirmState)
     } catch (error) {
-      rethrowQuotaPark(error)
+      rethrowRunPause(error)
       final = unconfirmed((error as Error).message)
     }
   }

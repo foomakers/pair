@@ -12,7 +12,7 @@ import {
   type TrackedCard,
 } from '../engine'
 import { addressedSteps, cardStateOf } from '../grammar'
-import { rethrowQuotaPark } from '../diagnosis'
+import { rethrowRunPause } from '../diagnosis'
 import type { WorkflowHost } from './types'
 
 type Check = NonNullable<WorkflowHost['eligibility']>
@@ -27,7 +27,7 @@ async function readCard(check: Check, card: string): Promise<CardReading> {
   try {
     return await check.read(card)
   } catch (error) {
-    rethrowQuotaPark(error)
+    rethrowRunPause(error)
     return { error: (error as Error).message }
   }
 }

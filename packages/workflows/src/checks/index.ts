@@ -1,4 +1,5 @@
-import { rethrowQuotaPark } from '../diagnosis'
+import { rethrowRunPause } from '../diagnosis'
+import { hostTimeoutMessage } from '../host/host-timeout'
 import type { StepResult } from '../kinds'
 
 /** The ready-made checks of a `gate`, a closed list. */
@@ -63,11 +64,13 @@ async function ciGreen(facts: FactReader, options: CheckOptions): Promise<Verdic
   for (;;) {
     const budget = deadline - now()
     if (budget <= 0) return 'ci-timeout'
-    const ci = await facts.ci(budget, ms => (deadline += ms)).catch(error => {
-      rethrowQuotaPark(error)
-      if (!(error instanceof HeadChangedError) && now() >= deadline) return 'pending'
-      throw error
-    })
+    const ci = await facts
+      .ci(budget, ms => (deadline += ms))
+      .catch(error => {
+        rethrowRunPause(error)
+        if (!(error instanceof HeadChangedError) && now() >= deadline) return 'pending'
+        throw error
+      })
     const remaining = deadline - now()
     if (remaining <= 0) return 'ci-timeout'
     if (ci === 'green') return undefined
@@ -80,8 +83,7 @@ async function readHead(facts: FactReader): Promise<string> {
   try {
     return await facts.head()
   } catch (error) {
-    if (!(error instanceof Error) || !/^host command timed out after [0-9]+ms$/.test(error.message))
-      throw error
+    if (hostTimeoutMessage(error) === undefined) throw error
     return facts.head()
   }
 }
@@ -118,7 +120,7 @@ export async function runChecks(
       const reason = await verdicts[name](facts, options)
       if (reason !== undefined) return { status: 'failed', reason, summary: `check ${name} failed` }
     } catch (error) {
-      rethrowQuotaPark(error)
+      rethrowRunPause(error)
       if (error instanceof HeadChangedError)
         return { status: 'failed', reason: 'head-changed', summary: error.message }
       return {

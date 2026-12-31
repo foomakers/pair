@@ -1,4 +1,10 @@
+import type { RunStateFile } from '@pair/workflows'
+import * as worktrees from '@pair/workflows/worktree'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { handleFactoryCommand, parseFactoryCommand } from '../factory'
+import * as cardLocks from './card-lock'
+import * as executable from './path-probe'
+import * as engine from './spawn'
 import type { WorkflowHostDependencies } from './workflow-host'
 import {
   fenced,
@@ -133,5 +139,370 @@ describe('#917 runs named next to an ineligible card', () => {
     const { stage } = await replay(ids, closing)
     expect(stage(closing, 'check')).toMatchObject({ outcome: 'ineligible' })
     expect(stage(closing, 'check')).not.toHaveProperty('continues')
+  })
+})
+
+describe('#923 AC2, AC6: host command timeout of the merged-card read (F4, F6)', () => {
+  const CONFIGURATION = 'version: 1\ndefaults: { engine: claude }\n'
+
+  it.each([
+    { source: 'configuration', seconds: 90, readMs: 45_000, outcome: '#627 done' },
+    { source: 'configuration', seconds: 5, readMs: 10_000, outcome: '#627 parked' },
+    { source: 'tier', seconds: 90, readMs: 45_000, outcome: '#627 done' },
+    { source: 'default', seconds: 30, readMs: 45_000, outcome: '#627 parked' },
+  ])(
+    'a $seconds s limit from the $source against a $readMs ms read gives $outcome',
+    async ({ source, seconds, readMs, outcome }) => {
+      const limit = source === 'default' ? '' : `host-command-timeout-seconds: ${seconds}\n`
+      write(
+        '.pair/adoption/tech/workflows/quick.yaml',
+        `${WORKFLOW}select: { filter: { status: [Ready] } }\n`,
+      )
+      write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+      write(
+        '.pair/adoption/tech/configurations/base.yaml',
+        `${CONFIGURATION}name: base\n${source === 'tier' ? '' : limit}`,
+      )
+      write('.pair/adoption/tech/configurations/slow.yaml', `${CONFIGURATION}name: slow\n${limit}`)
+      write(
+        'pair.config.json',
+        JSON.stringify({
+          workflows: {
+            quick: {
+              configuration: 'base',
+              ...(source === 'tier' && { tiers: { 'risk:red': 'slow' } }),
+            },
+          },
+        }),
+      )
+      let closed = false
+      hostProcess.mockImplementation(async (_bin, args, _cwd, options) => {
+        const [, action, , raw] = args
+        if (action === 'linked-pr-merged')
+          return (options?.timeout ?? 0) < readMs
+            ? { ...success(), status: null, timedOut: true, error: new Error('ETIMEDOUT') }
+            : success('true')
+        const ids = (JSON.parse(raw ?? '{}') as { cards?: string }).cards?.split(',') ?? []
+        if (action === 'workflow-dependencies')
+          return success(JSON.stringify(ids.map(id => ({ id, prerequisites: [] }))))
+        return success(
+          JSON.stringify({
+            cards: ids.map(id => ({
+              id,
+              title: `Card ${id}`,
+              body: '',
+              labels: ['risk:red'],
+              boardState: 'Ready',
+              closed: closed && id === '627',
+              assignees: [],
+            })),
+          }),
+        )
+      })
+      const skills = {
+        'my-skill': () => fenced({ status: 'needs-decision', summary: 'Asks', reason: 'choice' }),
+      }
+      await run(['quick'], skills, { card: '627,628' })
+      expect(states('quick-627')['prepare'], lines.join('\n')).not.toBe('pending')
+
+      closed = true
+      lines.length = 0
+      vi.mocked(process.stdout.write).mockClear()
+      await run(['quick'], skills, { card: '627,628' })
+
+      const output = vi.mocked(process.stdout.write).mock.calls.map(([chunk]) => String(chunk))
+      expect(output.join('')).toContain(outcome)
+      const shown = [...lines, ...output].join('\n')
+      const timeout = new RegExp(`#627.*${seconds * 1000} ms.*host-command-timeout-seconds`)
+      if (seconds * 1000 < readMs) expect(shown).toMatch(timeout)
+      else expect(shown).not.toMatch(timeout)
+    },
+  )
+})
+
+describe('factory run (#927 T-2)', () => {
+  const factoryFile = '.pair/adoption/tech/factories/demo.yaml'
+  const card = (id: string, boardState = 'Ready', labels: string[] = []) => ({
+    id,
+    title: `Card ${id}`,
+    boardState,
+    labels,
+    body: '',
+    assignees: [],
+    closed: false,
+  })
+
+  function tracker(cards: ReturnType<typeof card>[]) {
+    hostProcess.mockImplementation(async (_bin, [, action, id, raw]) => {
+      const scope = JSON.parse(raw ?? '{}') as { cards?: string; factoryFacts?: string[] }
+      const ids = scope.cards?.split(',')
+      const rows = ids === undefined ? cards : cards.filter(card => ids.includes(card.id))
+      if (action === 'workflow-card')
+        return success(JSON.stringify(cards.find(card => card.id === id)))
+      if (action === 'workflow-dependencies')
+        return success(JSON.stringify(rows.map(({ id }) => ({ id, prerequisites: [] }))))
+      if (action === 'workflow-cards') {
+        const includeBoard = scope.factoryFacts?.includes('status') ?? true
+        const cards = rows.map(card => (includeBoard ? card : { ...card, boardState: null }))
+        return success(JSON.stringify({ cards }))
+      }
+      throw new Error(`Unexpected tracker action: ${action}`)
+    })
+  }
+
+  const output = () =>
+    [...lines, ...vi.mocked(process.stdout.write).mock.calls.map(([chunk]) => String(chunk))].join(
+      '\n',
+    )
+  const summaryFiles = () =>
+    fs
+      .readdirSync(runDir(''))
+      .map(({ name }) => `${runDir(name)}/summary.json`)
+      .filter(path => fs.existsSync(path))
+  const readSummary = (path: string) => JSON.parse(fs.readFileSync(path))
+  const start = (line = 'shipping', options: Parameters<typeof parseFactoryCommand>[0] = {}) =>
+    handleFactoryCommand(parseFactoryCommand(options, ['run', line]), fs)
+
+  beforeEach(() => {
+    const stdin = Object.create(process.stdin, { isTTY: { value: false } }) as typeof process.stdin
+    vi.spyOn(process, 'stdin', 'get').mockReturnValue(stdin)
+    vi.spyOn(executable, 'createExecutableProbe').mockReturnValue(() => true)
+    vi.spyOn(cardLocks, 'acquireCardLock').mockImplementation(({ card }) => ({
+      kind: 'acquired',
+      lock: { path: `/locks/${card}`, release: vi.fn() },
+    }))
+    vi.spyOn(worktrees, 'sessionWorktree').mockImplementation(async (_scripts, { story }) => {
+      const cwd = `${project}/worktrees/${story}`
+      fs.cpSync(`${project}/.claude`, `${cwd}/.claude`, { recursive: true })
+      fs.cpSync(`${project}/.agents`, `${cwd}/.agents`, { recursive: true })
+      return cwd
+    })
+    vi.spyOn(engine, 'spawnIteration').mockImplementation(async input => {
+      input.onEvent?.({
+        type: 'result',
+        subtype: 'success',
+        result: fenced({ status: 'ok', summary: 'Passed' }),
+      })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    })
+    write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      `version: 1
+name: quick
+steps:
+  prepare: { kind: generic, skill: my-skill }
+`,
+    )
+  })
+
+  it.each([
+    ['2099-01-01T00:45:00Z', 1_800_000],
+    ['2099-01-01T00:10:00Z', 600_000],
+  ])(
+    'AC1, AC6: runs the whole scheduled line without a terminal, stop at %s',
+    async (stopAt, windowMs) => {
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-01-01T00:00:00Z'))
+      tracker([card('627')])
+      write(
+        factoryFile,
+        `lines:
+  shipping:
+    workflow: quick
+    on: schedule
+    limits: { parallel: 2, duration-minutes: 30, token-budget: 4000, frequency-minutes: 60 }
+`,
+      )
+      // Ordinary unscoped runs still require a terminal. A named factory line is authorized scope.
+      expect(await run(['quick'], {}, { card: undefined }), output()).toBe(0)
+      expect(output()).toContain('Specify --card, --root or --filter to run without a terminal.')
+      expect(engine.spawnIteration).not.toHaveBeenCalled()
+      lines.length = 0
+      vi.mocked(process.stdout.write).mockClear()
+      const observedOutput = vi.mocked(engine.spawnIteration).getMockImplementation()!
+      vi.mocked(engine.spawnIteration).mockImplementation(async (...args) => {
+        for (const line of [
+          'Workflow: quick',
+          'Parallel: 2 (line)',
+          'Max duration: 30m (line)',
+          'Token budget: 4000 (line)',
+          `Stop at: ${stopAt} (flag)`,
+        ]) {
+          expect(output()).toContain(line)
+        }
+        expect(output()).toMatch(/\b627\b/)
+        return observedOutput(...args)
+      })
+
+      expect(await start('shipping', { stopAt }), output()).toBe(0)
+      expect(engine.spawnIteration).toHaveBeenCalledOnce()
+      expect(states()).toEqual({ prepare: 'ok' })
+      expect(summaryFiles()).toHaveLength(1)
+      expect(readSummary(summaryFiles()[0]!).limits).toMatchObject({ windowMs, tokenBudget: 4000 })
+    },
+  )
+
+  it.each([
+    ['with a status predicate', '{ and: [{ status: [Ready] }, { has: [ship] }] }'],
+    ['without a status predicate', '{ has: [ship] }'],
+  ])(
+    'AC1, R957-01: resumes Review before In Progress %s and counts them toward maximum',
+    async (_, criteria) => {
+      const interrupted = ['610', '609']
+      tracker([...interrupted, '608'].map(id => card(id)))
+      for (const id of interrupted) {
+        await run(['quick'], { 'my-skill': () => undefined }, { card: id })
+        expect(states(`quick-${id}`)).toEqual({ prepare: 'failed' })
+      }
+      await run(
+        ['quick'],
+        { 'my-skill': () => fenced({ status: 'needs-decision', summary: 'Choose a path' }) },
+        { card: '608' },
+      )
+      expect(states('quick-608')).toEqual({ prepare: 'needs-decision' })
+      lines.length = 0
+      vi.mocked(process.stdout.write).mockClear()
+
+      tracker([
+        card('12', 'Ready', ['ship']),
+        card('609', 'In Progress'),
+        card('10'),
+        card('608', 'Ready', ['ship']),
+        card('610', 'Review'),
+        card('11', 'Ready', ['ship']),
+      ])
+      write(
+        factoryFile,
+        `lines:
+  shipping:
+    workflow: quick
+    on: manual
+    criteria: ${criteria}
+    order: [number]
+    maximum: 3
+`,
+      )
+      expect(await start(), output()).toBe(0)
+      expect(
+        vi.mocked(engine.spawnIteration).mock.calls.map(([{ cwd }]) => cwd.split('/').at(-1)),
+      ).toEqual(['610', '609', '11'])
+      expect(states('quick-608')).toEqual({ prepare: 'needs-decision' })
+      expect(readSummary(summaryFiles()[0]!).cards).toContainEqual(
+        expect.objectContaining({ id: '608', outcome: 'parked' }),
+      )
+      const directory = `${project}/.pair/working/automation/factory`
+      const records = fs.existsSync(directory)
+        ? fs.readdirSync(directory).filter(entry => entry.isFile() && entry.name.endsWith('.json'))
+        : []
+      expect(records, '#927 AC6 writes a start record for the selected batch').toHaveLength(1)
+      expect(JSON.parse(fs.readFileSync(`${directory}/${records[0]!.name}`)).starts).toMatchObject([
+        { cardIds: ['610', '609', '11'] },
+      ])
+    },
+  )
+
+  it('#918 AC2 918-R8-1: reports and saves retry waits only within the factory maximum', async () => {
+    tracker([card('610', 'Review'), card('609', 'In Progress')])
+    write(
+      'pair.config.json',
+      JSON.stringify({ engine: { id: 'claude', backoff: { base: 5, jitter: 0 } } }),
+    )
+    write(
+      factoryFile,
+      `lines:
+  shipping:
+    workflow: quick
+    on: manual
+    maximum: 1
+`,
+    )
+    const stoppedAt = Date.parse('2099-01-01T00:00:00Z')
+    const statSync = fs.statSync.bind(fs)
+    vi.spyOn(fs, 'statSync').mockImplementation(path => ({ ...statSync(path), mtimeMs: stoppedAt }))
+    vi.useFakeTimers({ now: stoppedAt, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      for (const id of ['610', '609'])
+        await run(['quick'], { 'my-skill': () => undefined }, { card: id })
+      const step = (id: string) =>
+        (JSON.parse(fs.readFileSync(`${runDir(`quick-${id}`)}/state.json`)) as RunStateFile).steps[
+          'prepare'
+        ]
+
+      const batch = start()
+      await vi.advanceTimersByTimeAsync(1)
+      const retryAt = '2099-01-01T00:00:05.000Z'
+      expect.soft(step('610')?.waitingForRetry).toMatchObject({ attempt: 2, at: retryAt })
+      expect.soft(step('609')?.waitingForRetry).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(4999)
+      expect(await batch, output()).toBe(0)
+
+      expect(step('610')?.state).toBe('ok')
+      expect(step('609')?.state).toBe('failed')
+      expect(readSummary(summaryFiles()[0]!).cards.map(({ id }: { id: string }) => id)).toEqual([
+        '610',
+      ])
+      expect(output()).toContain(`#610: waiting for a new attempt at ${retryAt}`)
+      expect(output()).not.toContain('#609: waiting for a new attempt')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('AC3, R957-02: preserves factory flag overrides when the deadline parks a card', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-01-01T00:00:00Z'))
+    tracker([card('627')])
+    write(
+      factoryFile,
+      `lines:
+  shipping:
+    workflow: quick
+    on: manual
+    limits: { parallel: 4, duration-minutes: 30, token-budget: 4000 }
+`,
+    )
+
+    expect(
+      await start('shipping', {
+        parallel: '2',
+        maxDuration: '10m',
+        tokenBudget: '500',
+        stopGrace: '30s',
+        stopAt: '2098-12-31T23:59:59Z',
+      }),
+      output(),
+    ).toBe(0)
+    expect(readSummary(summaryFiles()[0]!).cards).toContainEqual(
+      expect.objectContaining({
+        id: '627',
+        outcome: 'parked',
+        reason: expect.stringMatching(/window end/i),
+      }),
+    )
+    const command = lines.find(line => line.trimStart().startsWith('pair-cli factory run '))
+    expect(command?.trim()).toBe(
+      `pair-cli factory run shipping --factory ${project}/${factoryFile}` +
+        ' --parallel 2 --max-duration 10m --token-budget 500 --stop-grace 30s',
+    )
+    expect(output()).toContain('Add --stop-at with a new future timestamp')
+  })
+
+  it('AC1: writes separate summaries by factory file and line while sharing card and workflow runs', async () => {
+    tracker([card('627')])
+    const definition = `lines:
+  shipping: { workflow: quick, on: manual }
+  verification: { workflow: quick, on: manual }
+`
+    write(factoryFile, definition)
+    write('other.yaml', definition)
+    for (const [line, factory] of [
+      ['shipping', 'demo'],
+      ['verification', 'demo'],
+      ['shipping', './other.yaml'],
+    ] as const) {
+      expect(await start(line, { factory }), output()).toBe(0)
+    }
+    expect(summaryFiles()).toHaveLength(3)
+    expect(engine.spawnIteration).toHaveBeenCalledOnce()
+    expect(states()).toEqual({ prepare: 'ok' })
   })
 })

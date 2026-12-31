@@ -1,5 +1,10 @@
 export { pidIsAlive, takeGuard } from './lock-support'
-export { acquireRunLock, RUN_LOCK_FILE, type RunLockOutcome } from './run-lock'
+export {
+  acquireRunLock,
+  retainRunLockForChild,
+  RUN_LOCK_FILE,
+  type RunLockOutcome,
+} from './run-lock'
 export { runHostProcess, type HostProcess, type HostProcessResult } from '../worktree/host-process'
 export { approvalPlatform, approvalRunner, type ApprovalPlatform } from './workflow-approval'
 export {
@@ -8,15 +13,22 @@ export {
   HostQuotaError,
   isHostQuota,
   probeAgentQuota,
+  configuredHostTimeout,
   runWorkflowOperation,
   stepFacts,
   type HostOperation,
 } from './workflow-facts'
-export { operationTimeout } from './workflow-facts-budget'
-export { hostGateRunners, worktreeMismatch } from './workflow-kinds'
+export { readCardGroups, readSelectionCards } from './workflow-select'
+export { DEFAULT_HOST_COMMAND_TIMEOUT_MS, operationTimeout } from './workflow-facts-budget'
+export {
+  gateCommandTimeout,
+  gateTimeoutFallback,
+  hostGateRunners,
+  worktreeMismatch,
+} from './workflow-kinds'
 export { workflowMerge } from './workflow-merge'
 export { refreshReplayInputs } from './workflow-replay'
-export { hostSteps } from './host-steps'
+export { hostSteps, startHostedRun } from './host-steps'
 export { riskTagFamily, sectionBodies } from './risk-tag-family'
 export { canCommentOnCard } from '../worktree/session'
 export * from './card-lock'

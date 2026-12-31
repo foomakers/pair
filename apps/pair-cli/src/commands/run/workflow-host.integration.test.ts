@@ -1636,6 +1636,174 @@ steps:
       expect(states()['implement']).toBe('blocked')
     },
   )
+
+  it.each([
+    ['no answer yet', 2],
+    ['an answer read as the window ends', 1],
+  ])(
+    '#921 AC6 AC9 stops waiting at the limit and answers the supervisor at a later start, %s (F-921-04)',
+    async (scenario, limitedStarts) => {
+      setup()
+      write(
+        '.pair/adoption/tech/way-of-working.md',
+        `${REGISTRY}\n## Assignment\n- \`default-assignee\`: \`rucka\`\n`,
+      )
+      const boundary = humanBoundary()
+      const answered = async () => [boundary.decision('rucka', 'clean')]
+      if (scenario !== 'no answer yet')
+        boundary.pm.listCardComments.mockImplementationOnce(async () => {
+          await boundary.clock.sleep(60_000)
+          return answered()
+        })
+      const { over, launchedEvents } = humanRun(boundary)
+      const start = () => run(['quick'], {}, { maxDuration: '1m', stopGrace: '10s' }, over)
+      for (let count = 0; count < limitedStarts; count++) {
+        const started = boundary.clock.now()
+        lines.length = 0
+        expect(await start(), lines.join('\n')).toBe(0)
+        expect(boundary.clock.now() - started).toBeLessThanOrEqual(70_000)
+        expect(lines.join('\n')).toMatch(/parked — window end/)
+        expect(states()['implement']).toBe('pending')
+      }
+      expect(launchedEvents.filter(prompt => prompt.includes('human-answer'))).toEqual([])
+
+      boundary.pm.listCardComments.mockImplementation(answered)
+      expect(await start(), lines.join('\n')).toBe(0)
+      const answers = launchedEvents.filter(prompt => prompt.includes('human-answer'))
+      expect(answers).toHaveLength(1)
+      expect(JSON.parse(answers[0]!.split('\n').at(-1)!)).toMatchObject({
+        event: 'human-answer',
+        answer: 'clean',
+      })
+      expect(
+        launchedEvents.filter(prompt => prompt.includes('pair-process-implement')),
+      ).toHaveLength(2)
+      expect(boundary.pm.commentOnCard).toHaveBeenCalledTimes(1)
+      expect(states()['implement']).toBe('ok')
+    },
+  )
+
+  // Every engine call reports five tokens. The step blocks once, then succeeds.
+  const spendingRun = (silent: boolean) => {
+    const calls: string[] = []
+    const usage = { input_tokens: 4, cache_read_input_tokens: 0, output_tokens: 1 }
+    const runIteration: WorkflowHostDependencies['runIteration'] = async input => {
+      const supervisor = input.promptText.startsWith('Run my-skill.')
+      const result = calls.length === 0 ? blocked : IMPLEMENTED
+      calls.push(supervisor ? 'supervisor' : 'implement')
+      if (supervisor && !(silent && calls.length === 2)) await callRetry(input, 'claude')
+      input.onEvent?.({
+        type: 'result',
+        subtype: 'success',
+        ...(!supervisor && { result }),
+        usage,
+      })
+      return input.limitSignal?.aborted
+        ? { outcome: 'failed', cause: 'timed-out', detail: 'run limit reached' }
+        : { outcome: 'success', detail: 'terminal event: success' }
+    }
+    return { calls, runIteration }
+  }
+
+  it.each([
+    // The step reaches the limit: its supervisor runs at the next start.
+    ['step', { tokenBudget: '5' }, ['implement'], ['supervisor', 'implement']],
+    // The supervisor reaches it: its answer is applied, not asked for again.
+    [
+      'supervisor',
+      { tokenBudget: '10', stopGrace: '0s' },
+      ['implement', 'supervisor'],
+      ['implement'],
+    ],
+    // It reaches the limit without an answer: it is asked again.
+    [
+      'silent supervisor',
+      { tokenBudget: '10' },
+      ['implement', 'supervisor'],
+      ['supervisor', 'implement'],
+    ],
+  ])(
+    '#921 AC3 AC6 parks a blocked card and recovers it in the next batch, limit at the %s (F-921-03)',
+    async (limitedBy, limits, first, second) => {
+      setup()
+      write('.claude/skills/pair-capability-workflow/SKILL.md', '# Cycle')
+      write('.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs', '')
+      const { calls, runIteration } = spendingRun(limitedBy === 'silent supervisor')
+      const readSelection = async () => ({
+        cards: [
+          {
+            id: '627',
+            title: 'Story 627',
+            body: '',
+            labels: [],
+            boardState: null,
+            closed: false,
+            prerequisites: [],
+          },
+        ],
+      })
+      const start = (options: Record<string, unknown>) =>
+        run(
+          ['quick'],
+          {},
+          { card: undefined, root: '627', verbose: true, ...options },
+          { readSelection, runIteration },
+        )
+      expect(await start(limits), lines.join('\n')).toBe(0)
+      expect(calls).toEqual(first)
+      expect(states()['implement']).toBe('pending')
+      expect(lines.join('\n')).toMatch(/#627: parked.*limit reached: budget/)
+      expect(await start({ tokenBudget: '100' }), lines.join('\n')).toBe(0)
+      expect(calls).toEqual([...first, ...second])
+      expect(states()['implement']).toBe('ok')
+    },
+  )
+
+  it('#921 AC3 AC6 supervises a step that stalled at the limit at the next start and keeps its tokens (F-921-05, F-921-06)', async () => {
+    setup()
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      `version: 1
+name: quick
+supervisor: { uses: supervisor, mode: on-demand, on: [stall] }
+steps:
+  implement: { kind: implement, retries: 0, escalate: { failed: stop } }
+`,
+    )
+    const { calls, runIteration } = spendingRun(false)
+    const stallFirst: WorkflowHostDependencies['runIteration'] = async input => {
+      if (calls.length > 0) return runIteration(input)
+      calls.push('implement')
+      const usage = { input_tokens: 4, cache_read_input_tokens: 0, output_tokens: 1 }
+      input.onEvent?.({ type: 'result', subtype: 'success', usage })
+      return {
+        outcome: 'failed',
+        cause: 'timed-out',
+        detail: 'no output',
+        process: { exitCode: null, signal: null, elapsedMs: 1, stderrTail: [], stoppedBy: 'idle' },
+      }
+    }
+    const start = (tokenBudget: string) =>
+      run(['quick'], {}, { tokenBudget, telemetry: true }, { runIteration: stallFirst })
+    expect(await start('5'), lines.join('\n')).toBe(0)
+    expect(calls).toEqual(['implement'])
+    expect(states()['implement']).toBe('pending')
+    expect(await start('100'), lines.join('\n')).toBe(0)
+    expect(calls).toEqual(['implement', 'supervisor', 'implement'])
+    expect(states()['implement']).toBe('ok')
+    const rows = fs.readFileSync(runLedger()).trim().split('\n')
+    const ledger = rows.map(row => JSON.parse(row))
+    const read = { value: 4, source: 'measured' }
+    expect(ledger.filter(row => row.type === 'step')).toMatchObject([
+      { attempt: 1, diagnosis: { kind: 'idle' }, tokens: { read } },
+      { attempt: 2, status: 'ok', tokens: { read } },
+    ])
+    // The stalled step, its supervisor and the retry.
+    expect(ledger.at(-1)).toMatchObject({
+      type: 'run',
+      tokens: { read: { value: 12, source: 'measured' }, written: { value: 3 } },
+    })
+  })
 })
 
 describe('#919 engine environment', () => {

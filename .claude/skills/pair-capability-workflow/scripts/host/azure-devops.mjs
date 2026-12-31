@@ -32,7 +32,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { defineAdapter, assertBranchName, runCli, parseJson, HostError, upsertByMarker, CLASSIFICATION_FAMILIES, updateEpicBody, adoptionText, stateMapOf, prLinks, resolveLinked } from './adapter-kit.mjs'
+import { defineAdapter, assertBranchName, runCli, parseJson, HostError, upsertByMarker, CLASSIFICATION_FAMILIES, updateEpicBody, adoptionText, cardTypeOf, stateMapOf, prLinks, resolveLinked } from './adapter-kit.mjs'
 
 export const CHECK_CONTEXT = 'pair-review'
 export const CHECK_GENRE = 'pair'
@@ -55,9 +55,11 @@ const API = { pullRequestThreads: '7.1', pullRequestThreadComments: '7.1', pullR
 
 const DEFAULT_STORY_TYPES = ['Product Backlog Item', 'User Story']
 const areaOf = text => /`azure-area-path`\s*:\s*`([^`]+)`/.exec(text)?.[1] ?? /\bArea path:\s*(.+?)\.?[ \t]*$/m.exec(text)?.[1] ?? null
-const storyTypeOf = text => {
+const DEFAULT_TYPE_MAPPING = [['Initiative', 'Epic'], ['Epic', 'Feature']]
+// `[pair concept, work item type]` rows of the adopted table.
+const typeMappingOf = text => {
   const section = /^##\s+Work Item Type Mapping\s*$([\s\S]*?)(?=^##\s|$(?![\s\S]))/m.exec(text)?.[1] ?? ''
-  return section.split('\n').map(l => l.split('|').map(x => x.trim())).find(c => c.length > 3 && c[1] === 'User Story' && c[2])?.[2] ?? null
+  return section.split('\n').map(l => l.split('|').map(x => x.trim())).filter(c => c.length > 3 && c[2]).map(c => [c[1], c[2]])
 }
 const wiqlString = s => `'${String(s).replace(/'/g, "''")}'`
 
@@ -83,7 +85,9 @@ export default defineAdapter({
     const azJson = (args, what) => parseJson(az([...args, '--output', 'json']), { command: `az ${what}` })
     const adoption = transport.wayOfWorking ?? adoptionText(process.cwd())
     const area = areaOf(adoption)
-    const storyType = storyTypeOf(adoption)
+    const adoptedTypes = typeMappingOf(adoption)
+    const storyType = adoptedTypes.find(([concept]) => concept === 'User Story')?.[1] ?? null
+    const typeMapping = [...adoptedTypes, ...DEFAULT_TYPE_MAPPING.filter(([concept]) => !adoptedTypes.some(([adopted]) => adopted === concept))]
     const doneState = stateMapOf(adoption).done ?? 'Done'
     const inArea = wi => {
       const path = String(wi?.fields?.['System.AreaPath'] ?? '')
@@ -118,6 +122,11 @@ export default defineAdapter({
     const orgOf = wi => /^https:\/\/dev\.azure\.com\/([^/]+)\//.exec(String(wi?.url ?? ''))?.[1]
     const cardUrl = wi => `https://dev.azure.com/${orgOf(wi)}/${wi?.fields?.['System.TeamProject']}/_workitems/edit/${wi?.id}`
     const tagsOf = wi => String(wi?.fields?.['System.Tags'] ?? '').split(';').map(tag => tag.trim()).filter(Boolean)
+    const typeOf = wi => {
+      const native = wi?.fields?.['System.WorkItemType']
+      const concept = typeMapping.find(([, type]) => type === native)?.[0]
+      return cardTypeOf({ nativeType: concept ?? native, body: bodyOf(wi) })
+    }
     // The description, with the scope-decision marker restored from its tag when the save dropped it.
     const bodyOf = wi => {
       const body = String(wi?.fields?.['System.Description'] ?? '')
@@ -192,7 +201,7 @@ export default defineAdapter({
         if (!fields) return { body: bodyOf(wi) }
         const assigned = wi?.fields?.['System.AssignedTo']
         const login = typeof assigned === 'string' ? /<([^>]+)>\s*$/.exec(assigned)?.[1] ?? assigned.trim() : assigned?.uniqueName
-        const card = { ...asCard(wi), assignees: login ? [{ login }] : [], createdAt: wi?.fields?.['System.CreatedDate'] }
+        const card = { ...asCard(wi), assignees: login ? [{ login }] : [], createdAt: wi?.fields?.['System.CreatedDate'], ...(fields.includes('cardType') && { cardType: typeOf(wi) }) }
         return Object.fromEntries(fields.map(f => [f, card[f]]))
       },
       findCards({ repo, search }) {
@@ -207,14 +216,22 @@ export default defineAdapter({
       childCards({ id }) {
         return relatedIds(showCard(id, 'relations'), 'System.LinkTypes.Hierarchy-Forward').map(id => ({ id: String(id) }))
       },
+      parentCard({ id }) {
+        const [parent] = relatedIds(showCard(id, 'relations'), 'System.LinkTypes.Hierarchy-Reverse')
+        if (parent === undefined) return null
+        return { id: String(parent), type: typeOf(showCard(parent)) }
+      },
       blockedBy({ id }) {
         return relatedIds(showCard(id, 'relations'), 'System.LinkTypes.Dependency-Reverse').map(String)
       },
-      listCards({ repo }) {
+      listCards({ repo, factoryFacts }) {
         const { project } = splitRepo(repo)
         const types = storyType ? [storyType] : DEFAULT_STORY_TYPES
-        const where = `[System.WorkItemType] IN (${types.map(wiqlString).join(', ')})${project ? ` AND [System.TeamProject] = ${wiqlString(project)}` : ''}`
-        const rows = azJson(['boards', 'query', '--wiql', `SELECT [System.Id] FROM WorkItems WHERE ${where}`], 'boards query')
+        const conditions = []
+        if (!factoryFacts?.includes('type')) conditions.push(`[System.WorkItemType] IN (${types.map(wiqlString).join(', ')})`)
+        if (project) conditions.push(`[System.TeamProject] = ${wiqlString(project)}`)
+        if (!conditions.length) conditions.push('[System.TeamProject] = @Project')
+        const rows = azJson(['boards', 'query', '--wiql', `SELECT [System.Id] FROM WorkItems WHERE ${conditions.join(' AND ')}`], 'boards query')
         return (Array.isArray(rows) ? rows : []).map(row => ({ id: String(row.id) }))
       },
       linkedPr({ id, repo }) {

@@ -2,10 +2,12 @@
 import { basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
+import { text as readStdin } from 'node:stream/consumers'
 import { bindHosts, HostError } from './host/index.mjs'
 import { cardView, prLabelsView, prereqState, resolveMaintainer, workflowCards, workflowDependencies } from './card-facts.mjs'
 import { closeStory } from './close-story.mjs'
 import { stateMapping } from './board-sync.mjs'
+import { synthesize } from './pr-state.mjs'
 
 const [, , action, card, raw] = process.argv
 const quota = { replaySafe: true }
@@ -79,10 +81,16 @@ const workflowMerge = (host, card, input) => {
     if (input.closureOnly) return failed('merge-not-confirmed')
     if (current.draft) return failed('pr-is-draft')
     const author = input.approvedBy
-    if (!humanLogin(author, code.workflowReviewIdentity({})) || !permission(code, author)
+    // Only a workflow that declares no approval step sends `approval: 'none'`.
+    if (input.approval !== 'none' && (!humanLogin(author, code.workflowReviewIdentity({})) || !permission(code, author)
       || (sameLogin(author, current.author)
-        && !pm.listCardComments({ id: card }).some(comment => soloAnswer(code, current, comment))))
+        && !pm.listCardComments({ id: card }).some(comment => soloAnswer(code, current, comment)))))
       return failed('approval-no-longer-authorized')
+    // The workflow has verified review and gates for this head. Repository
+    // approval is independent of any approval step in the frozen plan.
+    const { label, assertCurrent } = synthesize({ pr, sha: input.head, verdict: 'approved', host: code })
+    if (label !== 'pr-state:ready-to-merge') return failed('pr-not-ready-to-merge')
+    assertCurrent()
     code.merge({ pr, strategy: input.method ?? 'squash', headSha: input.head })
     current = code.workflowPrDetails({ pr })
     if (!current.merged || current.head !== input.head) return failed('merge-not-confirmed')
@@ -130,7 +138,7 @@ try {
   } else if (action === 'workflow-card') {
     result = cardView({ story: card, host, scopedBoard: true })
   } else if (action === 'workflow-cards') {
-    result = workflowCards(host, JSON.parse(raw))
+    result = workflowCards(host, JSON.parse(raw === '-' ? await readStdin(process.stdin) : raw))
   } else if (action === 'workflow-dependencies') {
     result = workflowDependencies(host, JSON.parse(raw).cards)
   } else if (action === 'workflow-pr-head') {

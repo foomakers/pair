@@ -5,6 +5,7 @@ import {
   type RunDirectory,
   type SkippedStep,
   type StepLaunch,
+  saveWait,
 } from '../engine'
 import { type Assignment } from '../grammar'
 import { stepBoundary } from './eligibility'
@@ -51,6 +52,7 @@ function nextAtBoundary(
     const found = await next(run, host.card?.bind(host), [], {
       check: async step => {
         await boundary.reach(step)
+        if (run.limit?.()) return undefined
         const held = await gateStart(host, step, canStart, preflight)
         if (held === undefined && assigns(host, step, canStart)) boundary.assigned()
         return held
@@ -166,8 +168,14 @@ export function implementationLaunch(host: WorkflowHost, step: StepLaunch): Step
   }
 }
 
-export async function startStep(host: WorkflowHost, step: StepLaunch): Promise<StepLaunch> {
+export async function startStep(
+  host: WorkflowHost,
+  run: RunDirectory,
+  step: StepLaunch,
+): Promise<StepLaunch> {
   if (step.exhaustedFault !== undefined) return step
+  // #918: a waiting host drops it after the wait; any other starts the attempt now.
+  if (host.backoff === undefined) await serialized(run, () => saveWait(run, step.id, undefined))
   const implementing = step.kind === 'implement' && step.pendingSuccess === undefined
   const launch = implementing ? implementationLaunch(host, step) : step
   // The skill that claims the card also applies its start state before doing work.

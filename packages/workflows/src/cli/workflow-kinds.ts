@@ -1,5 +1,7 @@
 import { runChecks, runGate, type FactReader } from '../checks'
+import type { GateTimeoutFallback } from '../engine/types'
 import type { StepLaunch } from '../engine'
+import type { Step } from '../grammar'
 import type { StepResult } from '../kinds'
 import type { HostProcess } from '../worktree/host-process'
 
@@ -10,20 +12,39 @@ const UNWIRED = (what: string): StepResult => ({
   summary: `${what} needs a platform adapter this host does not have yet; nothing was assumed`,
 })
 
-/** How long one gate entry may run. Longer is a configuration problem, not a slow gate. */
-const GATE_TIMEOUT_MS = Number(process.env['PAIR_GATE_TIMEOUT_MS']) || 10 * 60_000
+/** Fallback for one gate command, captured when a host starts a run. */
+export function gateTimeoutFallback(): GateTimeoutFallback {
+  const ms = Number(process.env['PAIR_GATE_TIMEOUT_MS'])
+  return Number.isFinite(ms) && ms > 0
+    ? { ms, source: 'PAIR_GATE_TIMEOUT_MS' }
+    : { ms: 10 * 60_000, source: 'default' }
+}
+
+export function gateCommandTimeout(
+  step: Pick<Step, 'kind' | 'with'> | undefined,
+  fallback = gateTimeoutFallback(),
+) {
+  const minutes = step?.kind === 'gate' ? step.with?.['command-timeout-minutes'] : undefined
+  return typeof minutes === 'number'
+    ? { ms: minutes * 60_000, source: 'with.command-timeout-minutes' as const }
+    : fallback
+}
 
 /** Runs one gate command in the card worktree, bounded. */
 const gateRunner =
-  (runHostProcess: HostProcess, worktree: string, timeout = GATE_TIMEOUT_MS) =>
+  (
+    runHostProcess: HostProcess,
+    worktree: string,
+    { ms, source }: ReturnType<typeof gateCommandTimeout>,
+  ) =>
   async (command: string) => {
-    const r = await runHostProcess('sh', ['-c', command], worktree, { timeout })
-    const output = `${r.stdout}${r.stderr}`.trim()
+    const r = await runHostProcess('sh', ['-c', command], worktree, { timeout: ms })
+    const error = r.timedOut
+      ? `Gate command timed out after ${ms} ms. Set ${source === 'default' ? 'PAIR_GATE_TIMEOUT_MS' : source} to change the limit.`
+      : r.error?.message
     return {
-      code: r.status ?? 1,
-      output: r.error
-        ? `${output}\n${r.error.message}: a gate this slow is a configuration problem`.trim()
-        : output,
+      code: r.timedOut || r.status === null ? 1 : r.status,
+      output: [`${r.stdout}${r.stderr}`.trim(), error].filter(Boolean).join('\n'),
     }
   }
 
@@ -37,12 +58,12 @@ type GateFiles = {
 function runStepGates(
   run: HostProcess,
   { registry, worktree, targets }: GateFiles,
-  timeout: number,
+  fallback: GateTimeoutFallback,
 ) {
-  return async (entries: readonly string[]): Promise<StepResult | undefined> => {
+  return async (entries: readonly string[], step?: StepLaunch): Promise<StepResult | undefined> => {
     const result = await runGate(
       { gates: entries },
-      { registry, targets, run: gateRunner(run, worktree, timeout) },
+      { registry, targets, run: gateRunner(run, worktree, gateCommandTimeout(step, fallback)) },
     )
     return result.status === 'ok' ? undefined : result
   }
@@ -100,6 +121,7 @@ async function runBoundGate(
 function performHostKind(
   process: HostProcess,
   { registry, worktree, targets }: GateFiles,
+  fallback: GateTimeoutFallback,
   factsFor?: (step: StepLaunch) => FactReader,
 ) {
   return async (step: StepLaunch): Promise<StepResult> => {
@@ -109,7 +131,7 @@ function performHostKind(
       runGate(step.with, {
         registry,
         targets,
-        run: gateRunner(process, worktree),
+        run: gateRunner(process, worktree, gateCommandTimeout(step, fallback)),
         ...(facts === undefined ? {} : { facts }),
       })
     const head = reviewedGateHead(step)
@@ -125,21 +147,22 @@ function performHostKind(
   }
 }
 
-export function hostGateRunners(run: HostProcess) {
+export function hostGateRunners(run: HostProcess, fallback = gateTimeoutFallback()) {
   return {
-    GATE_TIMEOUT_MS,
-    gateRunner: (worktree: string, timeout?: number) => gateRunner(run, worktree, timeout),
+    GATE_TIMEOUT_MS: fallback.ms,
+    gateRunner: (worktree: string, timeout = fallback.ms) =>
+      gateRunner(run, worktree, { ...fallback, ms: timeout }),
     runStepGates: (
       registry: GateFiles['registry'],
       worktree: string,
       targets: GateFiles['targets'] = {},
-      timeout = GATE_TIMEOUT_MS,
-    ) => runStepGates(run, { registry, worktree, targets }, timeout),
+      timeout = fallback.ms,
+    ) => runStepGates(run, { registry, worktree, targets }, { ...fallback, ms: timeout }),
     performHostKind: (
       registry: GateFiles['registry'],
       worktree: string,
       targets: GateFiles['targets'] = {},
       factsFor?: (step: StepLaunch) => FactReader,
-    ) => performHostKind(run, { registry, worktree, targets }, factsFor),
+    ) => performHostKind(run, { registry, worktree, targets }, fallback, factsFor),
   }
 }

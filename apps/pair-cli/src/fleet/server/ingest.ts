@@ -1,22 +1,24 @@
 import type { Pool, PoolClient } from 'pg'
-import { negotiate, validateBatch, type FleetEnvelope, type FleetEvent } from '../protocol'
+import {
+  FLEET_PROTOCOLS,
+  FLEET_V2_RESYNC,
+  FLEET_V2_SNAPSHOT,
+  negotiate,
+  validateBatch,
+  type FleetAcknowledgement,
+  type FleetEnvelope,
+  type FleetEvent,
+} from '../protocol'
 import { unauthorized } from './auth'
 import { inTransaction } from './db'
 import { Refusal } from './http'
 import { applyPresence, isHello, otherBootActive, presenceState, type Presence } from './presence'
 import { updateRuns } from './run-store'
 
-const SUPPORTED_PROTOCOLS = [1]
-
 export interface IngestRequest {
   readonly runnerId: string
   readonly body: string
   readonly receivedAt: Date
-}
-
-export interface IngestResult {
-  readonly ackedSeq: number
-  readonly protocol?: number
 }
 
 interface Batch {
@@ -122,13 +124,13 @@ async function updatePresence(
 }
 
 /**
- * Move the cursor over contiguous sequences. A run.snapshot closes the gaps before it: an ordered
- * outbox sends one only after dropping events it can no longer replay.
+ * Move the cursor over contiguous sequences. A snapshot or an empty resync closes earlier gaps
+ * after the ordered outbox has sent the retained events.
  */
 async function advanceCursor(client: PoolClient, runnerId: string): Promise<number> {
   const { rows } = await client.query<{ acked_seq: string }>(
     `WITH received AS (
-       SELECT e.seq, e.doc->>'type' = 'pair.fleet.v1.run.snapshot' AS snapshot
+       SELECT e.seq, e.doc->>'type' IN ('pair.fleet.v1.run.snapshot', $2, $3) AS resync
        FROM events e JOIN runners r USING (runner_id)
        WHERE e.runner_id = $1 AND e.seq > r.acked_seq
        UNION
@@ -137,7 +139,7 @@ async function advanceCursor(client: PoolClient, runnerId: string): Promise<numb
        WHERE t.runner_id = $1 AND t.seq > r.acked_seq
      ), base AS (
        SELECT coalesce(
-         (SELECT max(seq) FROM received WHERE snapshot),
+         (SELECT max(seq) FROM received WHERE resync),
          (SELECT acked_seq FROM runners WHERE runner_id = $1)
        ) AS seq
      ), ahead AS (
@@ -148,7 +150,7 @@ async function advanceCursor(client: PoolClient, runnerId: string): Promise<numb
      SET acked_seq = greatest(base.seq, (SELECT max(ahead.seq) FROM ahead WHERE start = base.seq))
      FROM base WHERE runner_id = $1
      RETURNING acked_seq`,
-    [runnerId],
+    [runnerId, FLEET_V2_SNAPSHOT, FLEET_V2_RESYNC],
   )
   return Number(rows[0]!.acked_seq)
 }
@@ -156,13 +158,13 @@ async function advanceCursor(client: PoolClient, runnerId: string): Promise<numb
 function agreedProtocol(events: readonly FleetEvent[]): { protocol?: number } {
   const hello = events.filter(isHello).at(-1)
   if (hello === undefined) return {}
-  const agreed = negotiate(hello.data.protocol, SUPPORTED_PROTOCOLS)
+  const agreed = negotiate(hello.data.protocol, FLEET_PROTOCOLS)
   if ('error' in agreed) throw new Refusal(400, { ...agreed })
   return agreed
 }
 
 /** Store one runner batch atomically: a refusal or an error leaves nothing behind. */
-export async function ingest(db: Pool, request: IngestRequest): Promise<IngestResult> {
+export async function ingest(db: Pool, request: IngestRequest): Promise<FleetAcknowledgement> {
   const { runnerId, body, receivedAt } = request
   const { events, discarded } = parseBatch(body, runnerId)
   const agreed = agreedProtocol(events)

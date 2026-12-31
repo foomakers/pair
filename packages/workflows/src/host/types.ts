@@ -1,6 +1,8 @@
+import type { RetryBackoff } from '../engine'
 import { type InvocationStyle } from '../dispatch'
 import {
   type EngineOutcome,
+  type LimitReason,
   type RunDirectory,
   type RunEndStatus,
   type RunFiles,
@@ -48,11 +50,16 @@ export type AgentLaunchResult = (
  */
 export interface WorkflowHost {
   readonly waitForQuota?: RunDirectory['waitForQuota']
+  readonly limit?: RunDirectory['limit']
   readonly supervise?: RunDirectory['supervise']
   readonly emit?: RunDirectory['emit']
   readonly takeProactive?: RunDirectory['takeProactive']
   /** The host that executes steps, when the caller identifies it. */
   readonly id?: RunHost
+  /** #918: waits between attempts after a transient error. Absent: retries are immediate. */
+  backoff?: RetryBackoff
+  /** Told when a step starts waiting for a new attempt. */
+  reportWaiting?(stepId: string, wait: { attempt: number; at: string }): void
   /** The disk, for the run directory. */
   readonly files: RunFiles
   readonly telemetryRoot?: string
@@ -137,6 +144,7 @@ export interface TelemetryOptions {
 
 export interface RunOutcome {
   readonly run: RunEndStatus
+  readonly limit?: LimitReason
   /** The last step result or condition failure from this launch. */
   readonly last?: StepEvent
   readonly faults?: readonly StepFaults[]
@@ -149,6 +157,7 @@ export interface Exchange {
   sent: string
   final: string
   usage?: Usage | undefined
+  unknownUsage?: boolean
   diagnosis?: Diagnosis
   /** The validation detail of the rejected result, for the retry prompt. */
   feedback?: string
@@ -162,7 +171,7 @@ export type OnRetry = (result: StepResult) => Promise<void>
 export type Confirmation = { result: StepResult; invalidatePendingSuccess?: boolean }
 
 export type RecordResult = Confirmation & {
-  output?: string
+  output?: string | undefined
   execution?: StepExecutionIdentity
   handoff?: string | undefined
 }

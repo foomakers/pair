@@ -27,7 +27,15 @@ export interface EngineDeclaration {
   rateLimitWaitCapMinutes?: number
 }
 
-const DECLARABLE_FIELDS = ['id', 'bin', 'model', 'idleTimeout', 'rateLimitWaitCapMinutes'] as const
+const DECLARABLE_FIELDS = [
+  'id',
+  'bin',
+  'model',
+  'idleTimeout',
+  'backoff',
+  'rateLimitWaitCapMinutes',
+] as const
+const BACKOFF_FIELDS = ['base', 'factor', 'cap', 'jitter'] as const
 
 export interface EngineBlockOutcome {
   /** The declared engine id, present only when the block is valid. */
@@ -51,6 +59,8 @@ export interface EngineBlockOutcome {
   idleTimeout?: number
   /** Longest host quota pause in whole minutes. Zero parks immediately. */
   rateLimitWaitCapMinutes?: number
+  /** #918: `engine.backoff` — `base` and `cap` in seconds, `factor`, `jitter` (0..1). */
+  backoff?: Partial<Record<(typeof BACKOFF_FIELDS)[number], number>>
   /** Validation errors, in the same style as the registry ones (empty ⇒ valid or absent). */
   errors: string[]
 }
@@ -74,6 +84,28 @@ function readIdleTimeout(raw: unknown): { value: { idleTimeout?: number } } | { 
       ],
     }
   return { value: { idleTimeout: Number(raw) } }
+}
+
+const BACKOFF_RANGES = {
+  base: [0, MAX_TIMEOUT_SECONDS, 'seconds, 0 or more'],
+  factor: [1, Number.MAX_SAFE_INTEGER, 'a number, 1 or more'],
+  cap: [0, MAX_TIMEOUT_SECONDS, 'seconds, 0 or more'],
+  jitter: [0, 1, 'a number between 0 and 1'],
+} as const
+
+function readBackoff(
+  raw: unknown,
+): { value: Pick<EngineBlockOutcome, 'backoff'> } | { errors: string[] } {
+  if (raw === undefined) return { value: {} }
+  if (!isPlainObject(raw)) return { errors: ['engine.backoff: must be an object'] }
+  for (const [key, value] of Object.entries(raw)) {
+    if (!(BACKOFF_FIELDS as readonly string[]).includes(key))
+      return { errors: [`engine.backoff.${key}: unknown field`] }
+    const [min, max, expected] = BACKOFF_RANGES[key as keyof typeof BACKOFF_RANGES]
+    if (typeof value !== 'number' || !(value >= min && value <= max))
+      return { errors: [`engine.backoff.${key}: must be ${expected}`] }
+  }
+  return { value: { backoff: raw as NonNullable<EngineBlockOutcome['backoff']> } }
 }
 
 /**
@@ -128,8 +160,10 @@ function readOptionalFields(
   if ('errors' in model) return model
   const idle = readIdleTimeout(block['idleTimeout'])
   if ('errors' in idle) return idle
+  const backoff = readBackoff(block['backoff'])
+  if ('errors' in backoff) return backoff
   const cap = block['rateLimitWaitCapMinutes']
-  const value = { bin: bin.value, model: model.value, ...idle.value }
+  const value = { bin: bin.value, model: model.value, ...idle.value, ...backoff.value }
   if (cap === undefined) return { value }
   if (typeof cap !== 'number' || !Number.isSafeInteger(cap) || cap < 0)
     return { errors: ['engine.rateLimitWaitCapMinutes: must be a non-negative integer of minutes'] }

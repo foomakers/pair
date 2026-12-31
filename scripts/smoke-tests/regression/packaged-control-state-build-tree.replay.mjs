@@ -23,6 +23,7 @@ try {
       '.pair/knowledge/assets/capability-provider.mjs',
     'capability-providers/default.yaml': `${maps}/default.yaml`,
     'capability-providers/team-review.yaml': `${maps}/team-review.yaml`,
+    'factories/default.yaml': '.pair/adoption/tech/factories/default.yaml',
   }
   for (const source of Object.values(assets)) {
     const installed = join(work, dataset, source)
@@ -49,7 +50,7 @@ try {
     'fleet migrations',
   )
   console.log(
-    'pass: postbuild copied authoritative resolvers, provider maps and fleet migrations into built CLI',
+    'pass: postbuild copied authoritative resolvers, provider maps, factories and fleet migrations into built CLI',
   )
 } finally {
   rmSync(work, { recursive: true, force: true })

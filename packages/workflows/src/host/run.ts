@@ -2,11 +2,14 @@ import {
   finishFanoutGroup,
   openFanoutRun,
   recordFanout,
+  RunLimitStop,
   type RunDirectory,
   type StepLaunch,
 } from '../engine'
+import { parkLaunch } from '../engine/launch'
+import { checkLaunch } from '../engine/limits'
 import { type StepResult } from '../kinds'
-import { QuotaParkedError, rethrowQuotaPark } from '../diagnosis'
+import { QuotaParkedError, rethrowRunPause } from '../diagnosis'
 import { reopenRun } from '../telemetry'
 import { recordLocked, serialized } from './lock'
 import {
@@ -27,7 +30,29 @@ export async function runStep(
   step: StepLaunch,
   writer?: Writer,
 ): Promise<StepEvent> {
-  await host.waitForQuota?.()
+  try {
+    await host.waitForQuota?.()
+    if (!step.exhaustedFault) checkLaunch(host.limit)
+    return await executeReserved(host, run, step, writer)
+  } catch (error) {
+    if (!(error instanceof RunLimitStop)) throw error
+    await serialized(run, () => parkLaunch(run, step, error))
+    return {
+      step: step.id,
+      kind: step.kind,
+      state: 'blocked',
+      reason: error.reason,
+      summary: error.message,
+    }
+  }
+}
+
+async function executeReserved(
+  host: WorkflowHost,
+  run: ObservedRun,
+  step: StepLaunch,
+  writer?: Writer,
+): Promise<StepEvent> {
   if (step.each !== undefined) {
     const result = await executeFanout(host, run, step)
     await serialized(run, async () => {
@@ -38,9 +63,9 @@ export async function runStep(
   }
   let launch: StepLaunch
   try {
-    launch = await startStep(host, step)
+    launch = await startStep(host, run, step)
   } catch (error) {
-    rethrowQuotaPark(error)
+    rethrowRunPause(error)
     const result = await recordLocked(run, step.id, {
       status: 'blocked',
       reason: 'risk-floor-unavailable',
@@ -50,6 +75,7 @@ export async function runStep(
     return endStep(host, step, result)
   }
   const installed = host.skillOf ? { ...launch, uses: host.skillOf(launch) } : launch
+  if (!step.exhaustedFault) checkLaunch(host.limit)
   const result = await executeMetered(host, run, installed, writer)
   await flushOutcomes(host, run, writer)
   return endStep(host, step, result)
@@ -69,8 +95,11 @@ export async function executeFanout(
     }
   const results: RunOutcome[] = []
   for (const card of step.each?.cards ?? []) {
+    checkLaunch(host.limit)
     const child = await openFanoutRun(run, step, card)
-    results.push(await runSteps(host, child.dir))
+    const result = await runSteps(host, child.dir)
+    if (result.limit) throw new RunLimitStop(result.limit)
+    results.push(result)
   }
   return results.some(result => result.run !== 'done')
     ? { status: 'failed', reason: 'fanout-failed', summary: 'Some cards did not complete' }
@@ -104,8 +133,10 @@ export function flyingSteps(host: WorkflowHost, run: ObservedRun, writer: Writer
   }
 }
 
-function runHooks(host: WorkflowHost) {
+function runOptions(host: WorkflowHost) {
   return {
+    ...(host.limit && { limit: host.limit }),
+    ...(host.telemetryRoot !== undefined && { telemetryRoot: host.telemetryRoot }),
     ...(host.waitForQuota && { waitForQuota: host.waitForQuota }),
     ...(host.supervise && { supervise: host.supervise }),
     ...(host.emit && { emit: host.emit }),
@@ -119,12 +150,7 @@ export async function runSteps(
   dir: string,
   telemetry?: TelemetryOptions,
 ): Promise<RunOutcome> {
-  const run = observeRun({
-    files: host.files,
-    dir,
-    ...(host.telemetryRoot !== undefined && { telemetryRoot: host.telemetryRoot }),
-    ...runHooks(host),
-  })
+  const run = observeRun({ files: host.files, dir, ...runOptions(host) })
   const writer = telemetry && telemetryWriter(run, telemetry)
   if (writer === undefined) await reopenRun(run).catch(() => undefined)
   else await writer.reconcile()
@@ -133,7 +159,7 @@ export async function runSteps(
     return await driveSteps(host, run, writer, flight)
   } catch (error) {
     // Keep the run lock until siblings already in flight have finished recording.
-    if (error instanceof QuotaParkedError) await flight.settle()
+    if (error instanceof QuotaParkedError || error instanceof RunLimitStop) await flight.settle()
     throw error
   }
 }
@@ -150,7 +176,10 @@ async function driveSteps(
     await noteSkipped(writer, found)
     await flushOutcomes(host, run, writer)
     found.ready.forEach(flight.start)
-    if (flight.size() === 0) return ended(run, found.state, found.event ?? last, writer)
+    if (flight.size() === 0) {
+      const result = await ended(run, found.state, found.event ?? last, writer)
+      return found.limit ? { ...result, limit: found.limit } : result
+    }
     if (found.ready.length === 0 && found.state !== 'running') {
       // Nothing new may launch: let the flying steps record, then ask again.
       last = await flight.drain(last)

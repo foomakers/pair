@@ -673,6 +673,9 @@ importers:
       adm-zip:
         specifier: 'catalog:'
         version: 0.5.16
+      croner:
+        specifier: 11.1.0
+        version: 11.1.0
       jsonc-parser:
         specifier: 3.3.1
         version: 3.3.1
@@ -4074,6 +4077,10 @@ packages:
 
   create-require@1.1.1:
     resolution: {integrity: sha512-dcKFX3jn0MpIaXjisoRvexIJVEKzaq7z2rZKxf+MSr9TkdmHmsU4m2lcLojrj/FHl8mk5VxMmYA+ftRkP/3oKQ==}
+
+  croner@11.1.0:
+    resolution: {integrity: sha512-M22AqGQpnUb35pzV2lu0VNH4M0DzUrcqzkI71K8u6OtbVmkIWH4Jkb+2jwqi1kAooaNezm5AbErJizspj6k4qw==}
+    engines: {node: '>=18.0'}
 
   cross-spawn@7.0.6:
     resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
@@ -10566,6 +10573,8 @@ snapshots:
       vary: 1.1.2
 
   create-require@1.1.1: {}
+
+  croner@11.1.0: {}
 
   cross-spawn@7.0.6:
     dependencies:

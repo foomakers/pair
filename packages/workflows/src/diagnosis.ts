@@ -1,3 +1,4 @@
+import { RunLimitStop } from './engine/limits'
 import type { RunHost } from './engine/types'
 
 export interface ProcessDiagnostics {
@@ -47,9 +48,9 @@ export class QuotaParkedError extends Error {
   }
 }
 
-/** A quota stop must reach the run owner before any adapter translates it to a failure. */
-export function rethrowQuotaPark(error: unknown) {
-  if (error instanceof QuotaParkedError) throw error
+/** A run stop must reach the owner before any adapter translates it to a failure. */
+export function rethrowRunPause(error: unknown) {
+  if (error instanceof QuotaParkedError || error instanceof RunLimitStop) throw error
 }
 
 export function isCreditExhausted(fault: Diagnosis): boolean {

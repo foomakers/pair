@@ -15,6 +15,7 @@ import {
 import { fieldsOf, kindOf } from '../kinds'
 import {
   type Halt,
+  type PendingResult,
   type RunStateFile,
   type SkippedStep,
   type StepExecutionIdentity,
@@ -90,9 +91,11 @@ export const pick = (
   )
 }
 
-/** The number of this launch of `id`. */
-export const launches = (state: RunStateFile, id: string): number =>
-  (state.steps[id]?.executions ?? 0) + 1
+/** A reserved retry or kept result keeps its existing attempt number. */
+export const launches = (state: RunStateFile, id: string): number => {
+  const { executions = 0, pendingResult, waitingForRetry } = state.steps[id] ?? {}
+  return waitingForRetry?.attempt ?? (pendingResult === undefined ? executions + 1 : executions)
+}
 
 /** The loop child that is next, with its id. */
 export function loopChild(
@@ -150,6 +153,9 @@ export function checkpointCanResume(workflow: Workflow, state: RunStateFile): bo
 
 export const pendingOf = (saved?: Pick<StepRecord, 'pendingSuccess'>) =>
   saved?.pendingSuccess === undefined ? {} : { pendingSuccess: saved.pendingSuccess }
+
+export const pendingResultOf = (saved?: { readonly pendingResult?: PendingResult | undefined }) =>
+  saved?.pendingResult === undefined ? {} : { pendingResult: saved.pendingResult }
 
 export const interruptedOf = (saved?: StepRecord) =>
   saved?.state === 'running' || saved?.interrupted === true ? { interrupted: true as const } : {}

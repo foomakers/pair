@@ -13,7 +13,7 @@ export {
   AGENT_HOST_WRITES_UNVERIFIED,
   ENGINE_CREDITS_EXHAUSTED,
   QuotaParkedError,
-  rethrowQuotaPark,
+  rethrowRunPause,
 } from './diagnosis'
 export type { Diagnosis, ProcessDiagnostics, FaultAttempt, StepFaults } from './diagnosis'
 export * from './host'
@@ -21,6 +21,7 @@ export * from './telemetry'
 export * from './configuration'
 export * from './checks'
 export * from './select'
+export * from './factory'
 export * from './approval'
 export * from './merge'
 export * from './describe'

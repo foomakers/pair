@@ -1,4 +1,4 @@
-import { parseParamArgs } from '@pair/workflows'
+import { parseParamArgs, type FactorySelection, type FactorySkip } from '@pair/workflows'
 import { MAX_TIMEOUT_SECONDS } from '../../config/engine-block'
 import { ENGINE_IDS, isEngineId, type EngineId } from './engines'
 import { idSafetyFailure, isSafeId, isSafePromptText, promptSafetyFailure } from './prompt-safety'
@@ -101,6 +101,23 @@ export interface RunWorkflowRequest {
 }
 
 export interface RunWorkflowBatch extends Omit<RunWorkflowRequest, 'card'> {
+  readonly factory?: {
+    readonly file: string
+    readonly line: string
+    readonly scheduled?: {
+      readonly at: number
+      readonly report: (
+        outcome:
+          | { readonly kind: 'started' }
+          | { readonly kind: 'skipped'; readonly reason: FactorySkip['reason'] },
+      ) => void
+    }
+    readonly selection: FactorySelection
+    readonly parallelSource?: 'flag' | 'line'
+    readonly overrides: Readonly<
+      Pick<ParseRunOptions, 'parallel' | 'maxDuration' | 'tokenBudget' | 'stopGrace' | 'stopAt'>
+    >
+  }
   readonly cards?: readonly string[]
   readonly root?: string
   readonly filter?: string
@@ -118,6 +135,13 @@ export interface RunCommandConfig {
   runSnapshot?: string
   /** AC-24: explicit --telemetry / --no-telemetry; absent reads the adoption. */
   telemetry?: boolean
+  limits?: {
+    readonly stopAtMs?: number
+    readonly maxDurationMs?: number
+    readonly tokenBudget?: number
+    readonly stopGraceMs?: number
+    readonly flags: string
+  }
   /** Present only when `--engine` was passed; resolution precedence lives in T-2. */
   engine?: EngineId
   invocation: RunInvocationRequest
@@ -178,6 +202,10 @@ interface ParseRunOptions {
   eligibilityFilter?: string
   iterationTimeout?: string | number
   idleTimeout?: string | number
+  stopAt?: string | undefined
+  maxDuration?: string | undefined
+  tokenBudget?: string | number | undefined
+  stopGrace?: string | undefined
   quiet?: boolean
   json?: boolean
   verbose?: boolean
@@ -193,7 +221,7 @@ interface ParseRunOptions {
   /** US-487: `--rounds` — meaningful only with `--card`. */
   rounds?: string
   /** US-491: `--parallel N` — the fan-out; with `--root` and/or `--filter` (US-522). */
-  parallel?: string | number
+  parallel?: string | number | undefined
   /** US-488: `--profile <name>` — the workflow profile (per-stage engine/model/effort/context); needs `--card`, `--root` or `--parallel`. */
   profile?: string
   /** US-488: `--workflow-config <path>` — an external profile file, wins over every other source; needs `--card`, `--root` or `--parallel`. */
@@ -203,7 +231,7 @@ interface ParseRunOptions {
   /** #830: `--no-resume` (commander sets `resume: false`). */
   resume?: boolean
   /** US-672: `--config`, `--config-override`, `--reconfigure` — only with a workflow name. */
-  config?: string
+  config?: string | undefined
   configOverride?: string
   reconfigure?: boolean
   /** `--param`, `--params-file` — only with a workflow name. */
@@ -233,6 +261,60 @@ function parseTimeoutSeconds(flag: string, raw: string | number): number {
     )
   }
   return value
+}
+
+function parseStopAt(raw: string): number {
+  const timestamp = Date.parse(raw)
+  const iso =
+    /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/
+  const date = raw.slice(0, 10)
+  // Date.parse normalizes impossible calendar dates such as February 30.
+  if (
+    !iso.test(raw) ||
+    !Number.isFinite(timestamp) ||
+    !new Date(date).toISOString().startsWith(date)
+  )
+    throw new Error('--stop-at must be an ISO timestamp with a time zone')
+  return timestamp
+}
+
+function parseDurationMs(flag: '--max-duration' | '--stop-grace', raw: string): number {
+  const unit = { s: 1000, m: 60_000, h: 3_600_000 }[raw.slice(-1)]
+  if (!unit || !/^\d+[smh]$/.test(raw))
+    throw new Error(`${flag} needs a duration in seconds, minutes or hours, e.g. 30s, 45m or 2h`)
+  const value = Number(raw.slice(0, -1)) * unit
+  if ((value === 0 && flag === '--max-duration') || value > MAX_TIMEOUT_SECONDS * 1000)
+    throw new Error(`${flag} duration out of range`)
+  return value
+}
+
+function parseTokenBudget(raw: string | number): number {
+  const value = Number(raw)
+  if (!/^\d+$/.test(String(raw)) || !Number.isSafeInteger(value) || value <= 0)
+    throw new Error('--token-budget must be a positive safe integer')
+  return value
+}
+
+function limitsOf(options: ParseRunOptions): Pick<RunCommandConfig, 'limits'> {
+  const { stopAt, maxDuration, tokenBudget, stopGrace } = options
+  const flags = [
+    stopAt !== undefined && `--stop-at ${stopAt}`,
+    maxDuration !== undefined && `--max-duration ${maxDuration}`,
+    tokenBudget !== undefined && `--token-budget ${tokenBudget}`,
+    stopGrace !== undefined && `--stop-grace ${stopGrace}`,
+  ].filter(Boolean)
+  if (!flags.length) return {}
+  return {
+    limits: {
+      flags: flags.join(' '),
+      ...(stopAt !== undefined && { stopAtMs: parseStopAt(stopAt) }),
+      ...(maxDuration !== undefined && {
+        maxDurationMs: parseDurationMs('--max-duration', maxDuration),
+      }),
+      ...(tokenBudget !== undefined && { tokenBudget: parseTokenBudget(tokenBudget) }),
+      ...(stopGrace !== undefined && { stopGraceMs: parseDurationMs('--stop-grace', stopGrace) }),
+    },
+  }
 }
 
 function optionalText(value: string | undefined, flag: string): string | undefined {
@@ -715,7 +797,7 @@ function assertWorkflowFlags(workflow: string, options: ParseRunOptions): void {
   if (foreign.length > 0)
     throw new Error(
       `${foreign.join(', ')} cannot be combined with a workflow name: \`pair-cli run ${workflow}\` takes ` +
-        '--card, --engine, --config, --config-override, --reconfigure, --param, --params-file, --mock-outputs, --run-id, --restart, --dry-run, --cwd, the timeouts and the output flags.',
+        '--card, --engine, --config, --config-override, --reconfigure, --param, --params-file, --mock-outputs, --run-id, --restart, --dry-run, --cwd, the run limits, timeouts and output flags.',
     )
 }
 
@@ -872,6 +954,7 @@ export function parseRunCommand(input: ParseRunOptions, args: string[] = []): Ru
   return {
     command: 'run',
     ...workflow,
+    ...limitsOf(options),
     ...telemetryOptionOf(options),
     ...(engine && { engine }),
     ...(dispatch && { dispatch }),
@@ -896,5 +979,6 @@ export function parseRunCommand(input: ParseRunOptions, args: string[] = []): Ru
 }
 
 function telemetryOptionOf(options: ParseRunOptions): Pick<RunCommandConfig, 'telemetry'> {
+  if (options.tokenBudget !== undefined) return { telemetry: true }
   return options.telemetry === undefined ? {} : { telemetry: options.telemetry }
 }

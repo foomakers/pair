@@ -20,6 +20,14 @@ pair-cli run delivery --card 123 --telemetry
 
 Answer a parked approval with `pair-cli run delivery --card 123 --approve 123` or `--card 123 --reject "<reason>"`, with a native PR review on that head, or with a card comment `/approve #<pr> <sha>`. A failure or a decision that needs a person stops the run; resume it after resolving the cause.
 
+`delivery-auto` is `delivery` without the `approve` step. It squash-merges the reviewed head and closes the card once review, checks and any [required repository approval](/docs/reference/workflow-kinds#merge) are satisfied.
+
+```bash
+pair-cli run delivery-auto --card 123
+```
+
+`pair-cli workflow validate delivery-auto` warns `merge has no approval step`. This is expected. A failure, a blocked step, a decision that needs a person or an exhausted review loop still stops the run, and branch protection on the code host can still refuse the merge. See [when not to merge unattended](/docs/reference/factory-yaml#when-not-to-merge-unattended).
+
 `full` includes the shipped `refinement` and `delivery` workflows (`uses:`) into one run for a Draft card:
 
 ```bash
@@ -36,6 +44,7 @@ A project file with the same name under `.pair/adoption/tech/workflows/` replace
 | --- | --- | --- |
 | [`quick`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/quick.yaml) | the cards you name | implement, review, fix only when the review requests changes, PR gate |
 | [`delivery`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/delivery.yaml) | Ready cards, by priority then number | as above |
+| [`delivery-auto`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/delivery-auto.yaml) | Ready cards, by priority then number | `delivery` without the approval step |
 | [`full`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/full.yaml) | Draft cards | `refinement`, then `delivery` |
 | [`refinement`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/refinement.yaml) | Draft cards, by priority then number | refine (with risk classification), task breakdown ([Analysis and refinement workflow](/docs/process-lifecycle/refinement-workflow)) |
 | [`discovery`](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/workflows/discovery.yaml) | the root card you name (`--card`) | brainstorm on the root (interactive), then `refinement` on each Draft story it produced |

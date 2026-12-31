@@ -2,7 +2,7 @@ import { FLEET_ENVELOPE_SCHEMA, FLEET_EVENT_SCHEMAS, type FleetSchema } from './
 import type { FleetEnvelope, FleetEvent, FleetEventType } from './types'
 
 export const MAX_BATCH_BYTES = 1_000_000
-const MAX_BATCH_EVENTS = 500
+export const MAX_BATCH_EVENTS = 500
 
 export interface InvalidFleetInput {
   readonly status: 'invalid'

@@ -1,0 +1,155 @@
+import { createHash } from 'node:crypto'
+import { dirname, join } from 'node:path'
+import { writeAtomic } from '../engine/store'
+import type { RunFiles } from '../engine/types'
+
+const HISTORY_SIZE = 20
+const RESULTS = ['ok', 'failed', 'interrupted'] as const
+export type FactoryStartResult = (typeof RESULTS)[number]
+
+export type FactoryStart = {
+  readonly startedAt: string
+  readonly trigger: 'manual' | 'scheduled'
+  readonly cardIds: readonly string[]
+} & (
+  | { readonly endedAt?: never; readonly result?: never }
+  | { readonly endedAt: string; readonly result: FactoryStartResult }
+)
+
+export type FactorySkip = {
+  readonly at: string
+  readonly reason: 'not due' | 'too soon' | 'already running' | 'locked' | 'missed'
+}
+export type FactoryRecord = {
+  readonly starts: readonly FactoryStart[]
+  readonly lastSkip?: FactorySkip
+}
+
+type LineIdentity = { readonly file: string; readonly line: string }
+type RecordLocation = LineIdentity & { readonly workingArea: string }
+
+export function factoryLineKey({ file, line }: LineIdentity): string {
+  const key = createHash('sha256')
+    .update(JSON.stringify([file, line]))
+    .digest('hex')
+  return `factory-${key}`
+}
+
+function recordPath(at: RecordLocation): string {
+  return join(at.workingArea, 'automation', 'factory', `${factoryLineKey(at)}.json`)
+}
+
+function timestamp(value: unknown): boolean {
+  if (typeof value !== 'string') return false
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) && date.toISOString() === value
+}
+
+function validEnd({ endedAt, result }: Partial<FactoryStart>, keys: number): boolean {
+  return endedAt === undefined && result === undefined
+    ? keys === 3
+    : keys === 5 && timestamp(endedAt) && result !== undefined && RESULTS.includes(result)
+}
+
+function validStart(value: unknown): value is FactoryStart {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const start = value as Partial<FactoryStart>
+  const { startedAt, trigger, cardIds } = start
+  return (
+    timestamp(startedAt) &&
+    (trigger === 'manual' || trigger === 'scheduled') &&
+    Array.isArray(cardIds) &&
+    cardIds.every(id => typeof id === 'string' && id.trim() !== '') &&
+    validEnd(start, Object.keys(value).length)
+  )
+}
+
+function readRecord(files: RunFiles, path: string): string | undefined {
+  try {
+    return files.readFileSync(path)
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      ('code' in error ? error.code === 'ENOENT' : !files.existsSync(path))
+    )
+      return undefined
+    throw error
+  }
+}
+
+function validSkip(value: unknown): value is FactorySkip {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const skip = value as FactorySkip
+  return (
+    Object.keys(value).length === 2 &&
+    timestamp(skip.at) &&
+    ['not due', 'too soon', 'already running', 'locked', 'missed'].includes(skip.reason)
+  )
+}
+
+function validRecord(record: unknown): record is FactoryRecord {
+  return (
+    record !== null &&
+    typeof record === 'object' &&
+    'starts' in record &&
+    Object.keys(record).every(key => key === 'starts' || key === 'lastSkip') &&
+    (!('lastSkip' in record) || validSkip(record.lastSkip)) &&
+    Array.isArray(record.starts) &&
+    record.starts.length <= HISTORY_SIZE &&
+    record.starts.every(validStart)
+  )
+}
+
+/** Starts in append order, including any left unfinished by a crash. */
+export function readFactoryRecord(files: RunFiles, at: RecordLocation): FactoryRecord {
+  const path = recordPath(at)
+  try {
+    const source = readRecord(files, path)
+    if (source === undefined) return { starts: [] }
+    const record: unknown = JSON.parse(source)
+    if (!validRecord(record)) throw new Error('invalid start history')
+    return record as FactoryRecord
+  } catch (cause) {
+    throw new Error(`Unreadable factory start record: ${path}`, { cause })
+  }
+}
+
+export function readFactoryStarts(files: RunFiles, at: RecordLocation): readonly FactoryStart[] {
+  return readFactoryRecord(files, at).starts
+}
+
+export async function recordFactorySkip(
+  files: RunFiles,
+  at: RecordLocation,
+  lastSkip: FactorySkip,
+) {
+  const path = recordPath(at)
+  const record = readFactoryRecord(files, at)
+  await files.mkdir(dirname(path), { recursive: true })
+  await writeAtomic(files, path, `${JSON.stringify({ ...record, lastSkip }, null, 2)}\n`)
+}
+
+/** Hold the line lock from this append through the returned finish write. */
+export async function recordFactoryStart(
+  files: RunFiles,
+  at: RecordLocation,
+  trigger: FactoryStart['trigger'],
+) {
+  const path = recordPath(at)
+  const record = readFactoryRecord(files, at)
+  const previous = record.starts.slice(1 - HISTORY_SIZE)
+  const startedAt = new Date().toISOString()
+  const save = (start: FactoryStart, lastSkip: FactorySkip | undefined) =>
+    writeAtomic(
+      files,
+      path,
+      `${JSON.stringify({ starts: [...previous, start], ...(lastSkip !== undefined && { lastSkip }) }, null, 2)}\n`,
+    )
+  await files.mkdir(dirname(path), { recursive: true })
+  await save({ startedAt, trigger, cardIds: [] }, record.lastSkip)
+  return (result: FactoryStartResult, cardIds: readonly string[]) =>
+    save(
+      { startedAt, trigger, cardIds, endedAt: new Date().toISOString(), result },
+      readFactoryRecord(files, at).lastSkip,
+    )
+}

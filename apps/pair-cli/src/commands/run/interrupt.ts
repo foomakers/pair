@@ -94,7 +94,7 @@ export interface InterruptHost {
  * handler owns the ending, so the trail gets exactly one `end`.
  */
 export async function whileInterruptible<T>(
-  onInterrupt: (signal: InterruptSignal) => void,
+  onInterrupt: (signal: InterruptSignal) => void | Promise<void>,
   run: () => Promise<T>,
   host: InterruptHost = defaultHost(),
 ): Promise<T> {
