@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pair Fleet · Team</title>
+<link rel="icon" href="../../../packages/brand/public/favicon.svg">
+<link rel="stylesheet" href="../../../packages/brand/src/tokens/tokens.css">
+<link rel="stylesheet" href="../903-fleet-project/brand-dashboard-proposal.css?v=4">
+<!-- Scratchpad preview only: drop these two links (absolute path included) when moving to docs/design/829-team -->
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Additions on top of the approved 903 prototype stylesheet (.facts, .stack, .notice as in 935). */
+.stack{display:grid;gap:20px;align-content:start}
+.deck{align-items:start}
+.notice{border-left:4px solid var(--pair-warning);border-bottom:1px solid var(--line)}
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:8px 22px}
+.facts dt{color:var(--muted);font-size:12px}
+.facts dd{margin:0;font-size:13px}
+/* Bot vs person: shape (square/round), glyph or initials, and a written label. Never colour alone. */
+.av{display:grid;place-items:center;flex:none;width:36px;height:36px;border:1.5px solid var(--ink);border-radius:50%;font:600 12px var(--font-mono);color:var(--ink)}
+.av.bot{border-radius:8px;border-style:dashed}
+.kind{display:inline-block;font:500 10px/1.5 var(--font-mono);text-transform:uppercase;letter-spacing:.06em;border:1px solid var(--muted);border-radius:99px;padding:0 6px;color:var(--muted);vertical-align:1px}
+.kind.bot{border-style:dashed;border-radius:4px}
+.who{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.cols{width:100%;border-collapse:collapse;font-size:13px}
+.cols th{text-align:left;font-weight:400;font-size:12px;color:var(--muted);padding:8px 12px}
+.cols td{padding:12px;border-top:1px solid var(--line);vertical-align:top}
+.cols tr>:first-child{padding-left:24px}
+.scroll{overflow-x:auto}
+.msg{align-items:flex-start}
+.msg p{margin-top:3px;font-size:13px}
+.event{padding:10px 24px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted)}
+.current,.current:hover{background:var(--hover);box-shadow:inset 3px 0 var(--pair-blue)}
+.composer{padding:16px 24px;border-top:1px solid var(--line);display:grid;gap:10px}
+.composer textarea{min-height:62px}
+.machines{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:stretch;padding:0 24px 22px}
+.machine{border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:8px;align-content:start}
+.machine.writer{border:2px solid var(--ink)}
+.link{align-self:center;text-align:center;font-size:12px;color:var(--muted)}
+#drawer .facts{grid-template-columns:110px 1fr}
+@media(max-width:790px){.machines{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<button class="brand" data-go="overview" aria-label="pair Fleet, overview"><i></i><i></i>pair <span>Fleet</span></button>
+<select aria-label="Repository"><option>acme/shop</option></select>
+<nav aria-label="Main navigation"></nav>
+<button class="icon" id="find" aria-label="Search Fleet" title="Search Fleet"></button>
+<button class="icon" id="theme" aria-label="Toggle theme"></button>
+</div></header>
+<main id="main"></main>
+<dialog id="drawer" aria-labelledby="drawerTitle"></dialog>
+<script>
+const $=s=>document.querySelector(s)
+const circle='M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0'
+const paths={
+ fleet:'M3 3h7v7H3z M14 3h7v5h-7z M3 14h7v7H3z M14 12h7v9h-7z',
+ board:'M3 4h18v16H3z M9 4v16 M15 4v16 M5 8h2 M11 8h2 M17 8h2',
+ run:'M2 12h5l4-9 4 18 3-9h4',
+ factory:'M3 21V11l6 4v-4l6 4V4h6v17z M7 17h2 M12 17h2 M17 17h1',
+ team:'M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M3 20v-2q0-4 6-4t6 4v2 M15 4a3 3 0 0 1 0 6 M17 14q4 .5 4 4v2',
+ machines:'M3 3h18v13H3z M12 16v5 M7 21h10',
+ settings:'M3 6h4m4 0h10 M3 12h11m4 0h3 M3 18h5m4 0h9 M9 4a2 2 0 1 0 .01 0 M16 10a2 2 0 1 0 .01 0 M10 16a2 2 0 1 0 .01 0',
+ find:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M16 16l6 6',
+ moon:'M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z',
+ back:'M19 12H5m6-6-6 6 6 6',next:'M9 5l7 7-7 7',close:'M5 5l14 14M19 5 5 19',
+ bot:'M5 9h14v10H5z M12 5v4 M11 4h2 M9 13v1 M15 13v1',
+ active:'M12 3a9 9 0 1 0 9 9 M17 4l3 3',
+ waiting:circle+' M12 7v5l3 2',
+ done:circle+' M8 12l3 3 5-6',
+ idle:circle,
+ suspended:circle+' M9 9v6 M15 9v6'
+}
+const icon=(n,s=17)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[n]}"/></svg>`
+const views={overview:'Overview',board:'Board',run:'Runs',factory:'Factory',team:'Team',machines:'Machines',settings:'Settings'}
+const status=(state,text)=>`<span class="status" data-state="${state}">${icon(state,14)}${text}</span>`
+
+/* fake data */
+const M={
+ lina:{bot:1,roles:['developer'],sponsor:'robin'},
+ ivo:{bot:1,roles:['reviewer'],sponsor:'robin'},
+ nova:{bot:1,roles:['developer','analyst'],sponsor:'noor'},
+ robin:{roles:['developer','reviewer'],login:'robin-demo'},
+ noor:{roles:['analyst','reviewer'],login:'noor-demo'}
+}
+const av=n=>M[n].bot?`<span class="av bot" aria-hidden="true">${icon('bot',20)}</span>`:`<span class="av" aria-hidden="true">${n.slice(0,2).toUpperCase()}</span>`
+const kind=n=>M[n].bot?'<span class="kind bot">Bot</span>':'<span class="kind">Person</span>'
+const who=n=>`<span class="who">${n} ${kind(n)}</span>`
+const title=(name,sub,extra='')=>`<div class="title"><div><h1 tabindex="-1">${name}</h1><p>${sub}</p></div>${extra}</div>`
+const metrics=l=>`<div class="metrics panel">${l.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')}</div>`
+const head=(h,extra='')=>`<div class="head"><h2>${h}</h2>${extra}</div>`
+const facts=l=>`<dl class="facts">${l.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`
+const seg=(items,on)=>`<div class="toolbar"><div class="segment">${items.map(([label,go])=>`<button ${go?'data-go="'+go+'"':''} aria-pressed="${label===on}">${label}</button>`).join('')}</div></div>`
+const runTabs=on=>seg([['Activity','run'],['Workflow','pair'],['Chat','team'],['Commands','handoff']],on)
+
+/* 1. run detail */
+function run(){
+ const rows=[
+  ['Preparation','done','Completed','noor','analyst','noor-demo','requested'],
+  ['Implementation','done','Completed','lina','developer','pair-bots[bot]','first eligible'],
+  ['Review','done','Changes asked','ivo','reviewer','pair-reviewer[bot]','first eligible'],
+  ['Fix','done','Completed','robin','developer','robin-demo','handoff'],
+  ['Re-review','waiting','Waiting',null,'reviewer','—','—']
+ ]
+ return `<button class="breadcrumb" data-go="overview">${icon('back')} Runs</button>`+
+ title('#412 Export orders as CSV','acme/shop · delivery · team web · started by robin',`<button class="control" data-go="card">${icon('board')} Open card</button>`)+
+ metrics([['Status','Waiting'],['Duration','48 min'],['Measured tokens','91k'],['Step','5 / 6'],['Machine','desk-01']])+
+ runTabs('Activity')+`<div class="stack">
+ <section class="panel"><div class="inset notice" role="status"><div class="between"><h2>Re-review is waiting: no eligible member</h2>${status('waiting','Waiting')}</div>
+ <p>No member of team <code>web</code> may review this head. The run is parked and resumes when one becomes eligible.</p>
+ ${facts([['Reason','<code>no-eligible-member</code>'],[who('ivo'),'Suspended today 10:12 by maintainer'],[who('robin'),'Contributed to head <code>7be41a2</code>'],[who('noor'),'Declined this card'],[who('lina'),'No reviewer role'],[who('nova'),'No reviewer role']])}
+ <div class="hstack"><button class="control primary" data-go="handoff">Hand over step</button><button class="control" data-go="members">See team</button></div></div></section>
+ <section class="panel">${head('Steps and members','<span class="muted optional">Role and account are recorded per step</span>')}
+ <div class="scroll"><table class="cols"><thead><tr><th>Step</th><th>Member</th><th>Role</th><th>Account</th><th>Chosen</th><th>State</th></tr></thead><tbody>
+ ${rows.map(([s,st,t,m,r,a,c])=>`<tr><td><b>${s}</b></td><td>${m?who(m):'Nobody'}</td><td>${r}</td><td><code>${a}</code></td><td>${c}</td><td>${status(st,t)}</td></tr>`).join('')}
+ </tbody></table></div></section>
+ <section class="panel">${head('Handoff · Fix','<span class="status" data-state="done">'+icon('done',14)+'Accepted</span>')}<div class="inset">
+ ${facts([['From → to',who('lina')+' → '+who('robin')],['Head','<code>3fa9c01</code>'],['Evidence','Review by ivo: 1 finding open · tests pass'],['Blockers','Separator rule for the accounting import is not written down'],['Next action','Fix the finding and push']])}</div></section></div>`
+}
+
+/* 2. board drawer + overview */
+const cards=[[412,'Export orders as CSV',3,'robin','lina','waiting','Waiting · no eligible member'],[418,'Retry failed payments',2,'noor','nova','active','Running'],[421,'Invoice footer text',2,'robin',null,'active','Running'],[399,'Faster product search',4,'noor','lina','done','Completed'],[425,'Saved carts',1,'noor',null,null,'No run']]
+const sponsorLine=(sp,bot)=>`<span class="meta">${bot?'Sponsor':'Assignee'} ${who(sp)}${bot?' · Delegate '+who(bot):''}</span>`
+function board(){
+ const cols=['Todo','Refined','In Progress','Review','Done']
+ return title('Board','acme/shop · GitHub Projects')+`<div class="board-scroll"><div class="board">${cols.map(c=>`<div class="col">${c}</div>`).join('')}${cols.map((c,i)=>`<div class="cell" role="group" aria-label="${c}">${cards.filter(x=>x[2]===i).map(([id,t,,sp,bot,st,l])=>`<button class="work" data-go="card"><span class="mono">#${id}</span><strong>${t}</strong><span>${bot?'<small>Sponsor '+sp+'</small><small>Delegate '+bot+' <span class="kind bot">Bot</span></small>':'<small>Assignee '+sp+' <span class="kind">Person</span></small>'}</span><span class="cardfoot">${st?status(st,l.split(' ·')[0]):l}</span></button>`).join('')}</div>`).join('')}</div></div>`
+}
+function drawer(){
+ return `<div class="head"><code>acme/shop / #412</code><button class="icon" data-go="board" aria-label="Close">${icon('close')}</button></div>
+ <div class="inset"><span class="status">Review</span><h2 id="drawerTitle">Export orders as CSV</h2>
+ ${facts([['Assignee',who('robin')+'<small>Sponsor, on GitHub</small>'],['Delegate',who('lina')+'<small>Label <code>delegate:lina</code></small>'],['Working now','Nobody · Re-review waiting'],['Team','web']])}</div>
+ ${head('<span style="font-size:15px">Linked run</span>')}<button class="row" data-go="run">${icon('waiting')}<span class="grow"><strong>Re-review · reviewer</strong><small>No eligible member</small></span>${icon('next',14)}</button>
+ ${head('<span style="font-size:15px">Thread</span>')}<button class="row" data-go="team">${icon('team')}<span class="grow"><strong>7 messages</strong><small>Waiting for a reviewer</small></span>${icon('next',14)}</button>
+ <div class="composer"><button class="control" data-go="handoff">Hand card over</button></div>`
+}
+function overview(){
+ const attention=[[412,'Re-review has no eligible member','run','Waiting'],[418,'Thread reached its turn cap: noor decides','team','Needs you'],[421,'Handoff to nova not accepted yet','handoff','Pending']]
+ return title('Overview','acme/shop · 3 of 4 machines online')+`<div class="stack">
+ <section class="panel">${head('Needs your attention','<span class="count amber">3</span>')}${attention.map(([id,t,go,l])=>`<button class="row" data-go="${go}">${icon('waiting')}<span class="grow"><strong>${t}</strong><small>#${id}</small></span>${status('waiting',l)}${icon('next',14)}</button>`).join('')}</section>
+ <section class="panel">${head('Runs','<span class="count blue">3</span>')}${cards.filter(c=>c[5]&&c[5]!=='done').map(([id,t,,sp,bot,st,l])=>`<button class="row" data-go="run"><span class="grow"><strong>#${id} ${t}</strong>${sponsorLine(sp,bot)}</span><span class="optional">${id===418?'<small>Working now</small>'+who('nova')+'<small>developer</small>':id===421?'<small>Working now</small>'+who('robin')+'<small>developer</small>':'<small>Working now</small><b>Nobody</b><small>reviewer needed</small>'}</span>${status(st,l.split(' ·')[0])}${icon('next',14)}</button>`).join('')}</section></div>`
+}
+
+/* 3. team channel */
+const teamTabs=on=>seg([['Channel','team'],['Members','members']],on)
+function team(){
+ const threads=[['#418 Retry failed payments','Turn cap reached · noor',1],['#412 Export orders as CSV','Waiting for a reviewer'],['#421 Invoice footer text','2 messages · quiet'],['#399 Faster product search','Closed']]
+ const msg=(from,to,type,time,text,ref='')=>`<div class="row msg">${av(from)}<span class="grow">${who(from)} <small style="display:inline">→ ${to} · ${type} · ${time}${ref?' · <code>'+ref+'</code>':''}</small><p>${text}</p></span></div>`
+ return title('Team','acme/shop · team web')+teamTabs('Channel')+`<div class="deck" style="grid-template-columns:minmax(260px,1fr) minmax(0,2.2fr)">
+ <section class="panel">${head('Threads','<span class="muted">one per card</span>')}${threads.map(([t,s,on])=>`<button class="row ${on?'current':''}" ${on?'aria-current="true"':''}><span class="grow"><strong>${t}</strong><small>${s}</small></span></button>`).join('')}</section>
+ <section class="panel">${head('#418 Retry failed payments','<span class="status amber">'+icon('waiting',14)+'6 / 6 bot turns</span>')}
+ <div class="event">Implementation · conversation limited to the pair <b>nova</b> + <b>lina</b>. Others can read, Pair refuses their messages.</div>
+ ${msg('nova','lina','question','09:02','Retry three times with backoff, or follow the provider header?','head:c41d9e0')}
+ ${msg('lina','nova','answer','09:06','Follow the header when present, else backoff.')}
+ ${msg('nova','lina','question','09:10','The header can ask for 24 h. Cap it?')}
+ <div class="event">2 turns hidden in this mockup</div>
+ ${msg('lina','nova','answer','09:21','Not sure. Product has to say how long a payment may stay pending.')}
+ <div class="event">ivo tried to write · refused: <code>outside-group</code></div>
+ <div class="inset notice" role="status"><div class="between"><h2>Turn cap reached: handed to noor</h2>${status('waiting','Waiting for owner')}</div><p>No more bot messages in this step (<code>turn-cap</code>). ${who('noor')} owns the card and decides. A message from a person resets the count.</p></div>
+ <div class="composer"><label for="m">Message as <b>noor</b></label><textarea id="m" placeholder="A message never grants permission or approval"></textarea><div class="between"><select aria-label="Recipient"><option>To: nova</option><option>To: lina</option><option>To: nobody (note)</option></select><button class="control primary">Send</button></div></div>
+ </section></div>`
+}
+
+/* 4. members */
+function members(){
+ const row=(n,state,label,doing)=>`<div class="row">${av(n)}<span class="grow">${who(n)}<small>Roles: ${M[n].roles.join(', ')} · ${M[n].bot?'sponsor '+M[n].sponsor:'login '+M[n].login}</small><small>${doing}</small></span>${status(state,label)}${M[n].bot?`<button class="control" aria-label="${state==='suspended'?'Resume':'Suspend'} ${n}">${state==='suspended'?'Resume':'Suspend'}</button>`:'<span class="control" style="visibility:hidden" aria-hidden="true">Suspend</span>'}</div>`
+ return title('Team','acme/shop · team web · order of choice as declared')+teamTabs('Members')+`<div class="deck">
+ <section class="panel">${head('Members','<span class="muted optional">Read-only from .pair/adoption/tech/teams/web.yaml</span>')}
+ ${row('lina','idle','Idle','No step')}
+ ${row('ivo','suspended','Suspended','Today 10:12 by maintainer · no new step starts for ivo')}
+ ${row('nova','active','Working','#418 · Implementation')}
+ ${row('robin','active','Working','#421 · Fix')}
+ ${row('noor','idle','Idle','1 decision waiting on #418')}
+ <div class="hint">Roles and membership change only by changing the files. Suspend and resume are kept on the hub, for bots only.</div></section>
+ <div class="stack"><section class="panel">${head('Roles','<span class="muted">read-only</span>')}${[['analyst','read · refinement, analysis'],['developer','write · implement, fix'],['reviewer','execute · review, classify']].map(([r,d])=>`<div class="row"><span class="grow"><strong>${r}</strong><small>${d}</small><small><code>.pair/adoption/tech/roles/${r}.md</code></small></span></div>`).join('')}</section>
+ <section class="panel">${head('Audit')}${[['ivo suspended','“Wrong findings on #412”','Today 10:12'],['nova resumed','Command confirmed','Yesterday 17:30'],['nova suspended','“Token spike”','Yesterday 15:02']].map(([a,b,c])=>`<div class="row"><span class="grow"><strong>${a}</strong><small>${b}</small></span><span class="muted">maintainer<br>${c}</span></div>`).join('')}<div class="hint">Requires the Control permission on acme/shop.</div></section></div></div>`
+}
+
+/* 5. handoff */
+function handoff(){
+ return `<button class="breadcrumb" data-go="run">${icon('back')} #412 Export orders as CSV</button>`+title('Hand over','acme/shop · run delivery-412 · step Re-review')+runTabs('Commands')+`<div class="deck">
+ <section class="panel">${head('Hand the step or the card to a member')}<div class="inset">
+ <div class="hstack" style="flex-wrap:wrap"><label>What <select><option>Step Re-review</option><option>Card #412</option></select></label><label>To <select><option>noor (person)</option></select></label></div>
+ ${facts([['From','Nobody (step waiting)'],['Head','<code>7be41a2</code>'],['Not offered','ivo: suspended · robin: contributed · lina, nova: no reviewer role']])}
+ <label for="na">Next action</label><textarea id="na">Re-review the separator fix and publish the verdict.</textarea>
+ <div class="notice inset">${who('noor')} declined this card yesterday. Handing it over asks again; the step keeps waiting until accepted.</div>
+ <div class="hstack"><button class="control primary">Send command</button><button class="control" data-go="run">Cancel</button></div>
+ <p class="muted">Same rules as <code>pair-cli team handoff</code>. Signed command queue; nothing is reassigned automatically.</p></div></section>
+ <section class="panel">${head('Commands')}${[
+  ['done','Applied','Hand Fix: lina → robin','Accepted by robin · 10:31'],
+  ['waiting','Queued','Hand Re-review → noor','Sent 11:04 · waiting for desk-01'],
+  ['suspended','Refused','Hand Re-review → robin','robin contributed to 7be41a2: nobody reviews their own code']
+ ].map(([st,l,t,d])=>`<div class="row"><span class="grow"><strong>${t}</strong><small>${d}</small></span>${status(st,l)}</div>`).join('')}<div class="hint">An outcome is shown for every command; a queued one is not yet in effect.</div></section></div>`
+}
+
+/* 6. pair across machines */
+function pair(){
+ const machine=(m,n,writer,lines)=>`<div class="machine ${writer?'writer':''}"><div class="between"><span class="machineName">${m}</span>${status(writer?'active':'idle',writer?'Writer':'Reader')}</div><div class="hstack">${av(n)}<span>${who(n)}<small>developer</small></span></div>${lines.map(l=>'<small>'+l+'</small>').join('')}</div>`
+ return `<button class="breadcrumb" data-go="overview">${icon('back')} Runs</button>`+title('#418 Retry failed payments','acme/shop · delivery · team web · pair on Implementation')+
+ metrics([['Status','Running'],['Step','Implementation'],['Writer','nova · desk-01'],['Shared commit','<code>c41d9e0</code>'],['Pair turn','2 / 6']])+runTabs('Workflow')+`<div class="stack">
+ <section class="panel">${head('One writer at a time','<button class="control">Swap writer</button>')}
+ <div class="machines">${machine('desk-01','nova',true,['Holds the code','2 files changed, not pushed: invisible to the other side'])}<div class="link">${icon('next',20)}pushed<br><code>c41d9e0</code><br>via Fleet hub</div>${machine('vps-02','lina',false,['Reads at <code>c41d9e0</code>','Writes advice in the channel only'])}</div></section>
+ <section class="panel">${head('Swap in progress','<span class="status amber">'+icon('waiting',14)+'2 of 3</span>')}${[
+  ['done','1. nova commits and pushes','Shared commit c41d9e0 → 9d02f7b'],
+  ['active','2. vps-02 updates from 9d02f7b','lina does not write until this is confirmed'],
+  ['idle','3. lina becomes the writer','desk-01 becomes reader']
+ ].map(([st,t,d])=>`<div class="row">${icon(st)}<span class="grow"><strong>${t}</strong><small>${d}</small></span></div>`).join('')}
+ <div class="hint">If a step fails the writer does not change. If the writer's machine goes offline the pair waits: no automatic takeover.</div></section></div>`
+}
+
+const pages={overview,board,card:board,run,team,members,handoff,pair}
+const current={overview:'overview',board:'board',card:'board',team:'team',members:'team'}
+function render(){
+ const v=pages[location.hash.slice(1)]?location.hash.slice(1):'run'
+ const page=current[v]||'run'
+ document.title='pair Fleet · '+views[page]
+ const d=$('#drawer');if(d.open)d.close()
+ $('nav').innerHTML=Object.entries(views).map(([id,n])=>`<button ${pages[id]?'data-go="'+id+'"':''} ${page===id?'aria-current="page"':''}>${icon(id)} ${n}</button>`).join('')
+ $('#main').innerHTML=pages[v]()+'<footer>Demo · Illustrative data · Status: proposed, awaiting maintainer approval</footer>'
+ if(v==='card'){d.innerHTML=drawer();d.showModal()}
+}
+$('#find').innerHTML=icon('find')+'<kbd>⌘K</kbd>'
+$('#theme').innerHTML=icon('moon')
+$('#theme').onclick=()=>document.documentElement.classList.toggle('dark')
+if(location.search.includes('dark'))document.documentElement.classList.add('dark')
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)location.hash=b.dataset.go})
+$('#drawer').addEventListener('cancel',()=>location.hash='board')
+addEventListener('hashchange',render)
+render()
+</script>
+</body>
+</html>
