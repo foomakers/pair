@@ -131,6 +131,9 @@ beforeAll(() => {
         `---\nname: ${skill}\ndescription: Fixture skill\n---\n`,
       )
   cpSync(join(repo, workflowRuntime), join(main, workflowRuntime), { recursive: true })
+  const policy = '.pair/knowledge/assets/pr-state.sh'
+  mkdirSync(dirname(join(main, policy)), { recursive: true })
+  cpSync(join(repo, policy), join(main, policy))
   const control = '.claude/skills/pair-next/control-state.mjs'
   mkdirSync(dirname(join(main, control)), { recursive: true })
   cpSync(join(repo, control), join(main, control))
@@ -1467,6 +1470,7 @@ export default defineAdapter({
     workflowPr: () => ${pr},
     prHead: () => state().head,
     workflowPrDetails: () => ({
+      pr: ${pr},
       head: state().head,
       merged: state().merges.length > 0,
       mergeCommit: state().mergeCommit ?? ${JSON.stringify(mergeCommit)},
@@ -1481,6 +1485,8 @@ export default defineAdapter({
     }),
     workflowRepositoryMatches: ({ repository, url }) => url === 'https://example.test/' + repository + '.git',
     workflowBaseUpdate: ({ details }) => details ? { status: 'required', baseSha: state().head } : 'required',
+    workflowCi: ({ sha, base }) => sha === state().head && base === 'main' ? 'green' : 'pending',
+    readLabels: () => ['risk:green'],
     workflowReviews: () => [],
     workflowReviewIdentity: () => 'review-bot',
     workflowActor: () => ({ login: ${JSON.stringify(approver)}, human: true }),
