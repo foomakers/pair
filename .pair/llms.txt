@@ -70,6 +70,7 @@
 - [ADR-047: Fleet enrollment with a one-time code](.pair/adoption/tech/adr/adr-047-fleet-enrollment-one-time-code.md)
 - [ADR-048: Fleet runner as one foreground process per machine](.pair/adoption/tech/adr/adr-048-fleet-runner-foreground-process.md)
 - [ADR-049: Factories as named workflow lines](.pair/adoption/tech/adr/adr-049-factory-definitions.md)
+- [ADR-050: Deliver Fleet transcripts on demand with per-repository live opt-in](.pair/adoption/tech/adr/adr-050-fleet-transcript-delivery.md)
 - [Architecture](.pair/adoption/tech/architecture.md)
 - [Automation Policy — this project's delta](.pair/adoption/tech/automation.md)
 - [Bounded Context Catalog (Grouped)](.pair/adoption/tech/boundedcontext/README.md)
