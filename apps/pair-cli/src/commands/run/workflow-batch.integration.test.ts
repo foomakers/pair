@@ -355,6 +355,64 @@ steps:
     }
   })
 
+  it('charges settlement time to the start that resumes the parked step (#930 AC2, AC6)', async () => {
+    tracker([card('627')])
+    write(
+      factoryFile,
+      'lines:\n  shipping: { workflow: quick, on: manual, limits: { token-budget: 4000 } }\n',
+    )
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      `version: 1
+name: quick
+steps:
+  prepare: { kind: generic, skill: my-skill, gates: [quality-gate] }
+`,
+    )
+    const trackerProcess = hostProcess.getMockImplementation()!
+    const now = Date.parse('2026-12-29T08:00:00.000Z')
+    hostProcess.mockImplementation(async (...args) => {
+      if (!args[1].includes('true')) return trackerProcess(...args)
+      vi.setSystemTime(now + 2300)
+      return success()
+    })
+    vi.mocked(engine.spawnIteration).mockImplementationOnce(async input => {
+      vi.setSystemTime(now + 1000)
+      input.onEvent?.({
+        type: 'result',
+        subtype: 'success',
+        result: fenced({ status: 'ok', summary: 'Passed' }),
+        usage: {
+          input_tokens: 60,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 15,
+        },
+      })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    })
+
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    try {
+      expect(await start('shipping', { tokenBudget: '75', stopGrace: '0s' }), output()).toBe(0)
+      expect(output()).toContain('limit reached: budget')
+      vi.setSystemTime(now + 2000)
+      expect(await start(), output()).toBe(0)
+      expect(states()).toEqual({ prepare: 'ok' })
+      expect(engine.spawnIteration).toHaveBeenCalledOnce()
+
+      lines.length = 0
+      const status = parseFactoryCommand({ json: true, starts: '2' }, ['status'])
+      expect(await handleFactoryCommand(status, fs)).toBe(0)
+      const { lines: result } = JSON.parse(lines.join('\n'))
+      const [resumed, parked] = result[0].starts
+      expect(parked.spend).toEqual({ durationMs: 1000, tokens: { value: 75, incomplete: false } })
+      expect(resumed.spend).toEqual({ durationMs: 300, tokens: { value: null, incomplete: true } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ['2099-01-01T00:45:00Z', 1_800_000],
     ['2099-01-01T00:10:00Z', 600_000],
