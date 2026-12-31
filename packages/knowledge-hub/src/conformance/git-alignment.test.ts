@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -609,6 +610,64 @@ describe('adopted review policy with real Git custody', () => {
       })
     return { run, inspect, labels, status }
   }
+
+  it.each([
+    { explicit: 'true', merged: false },
+    { explicit: 'false', merged: true },
+  ])('applies trusted red-tier policy at workflow merge (%j, R985-01)', ({ explicit, merged }) => {
+    const { root, base } = fixture({ explicit })
+    // Both working trees propose a waiver. Only the base policy can grant it.
+    writeFileSync(
+      join(root, '.pair/adoption/tech/risk-matrix.md'),
+      '- tier.red.explicit-approval: false\n',
+    )
+    const bin = join(root, 'gh')
+    const receipt = join(root, 'merged')
+    writeFileSync(
+      bin,
+      `#!/usr/bin/env node
+const fs = require('node:fs')
+const args = process.argv.slice(2)
+const endpoint = args.find(arg => arg.startsWith('repos/')) ?? ''
+const repo = { full_name: 'fixture/repo' }
+const receipt = ${JSON.stringify(receipt)}
+const pr = {
+  number: 42, user: { login: 'author' }, body: 'Closes #931', state: 'open',
+  head: { sha: '${head}', ref: 'feature', repo }, base: { sha: '${base}', ref: 'main', repo },
+  merged: fs.existsSync(receipt), merge_commit_sha: '${base}',
+}
+let result
+if (args[0] === 'pr' && args[1] === 'merge') fs.writeFileSync(receipt, args.join(' '))
+else if (endpoint.endsWith('/pulls/42')) result = pr
+else if (endpoint.includes('/pulls?state=all')) result = [pr]
+else if (endpoint.endsWith('/branches/main')) result = { commit: { sha: '${base}' }, protected: false }
+else if (endpoint.includes('/protection')) {
+  console.error('gh: Branch not protected (HTTP 404)')
+  process.exit(1)
+} else if (endpoint.includes('/rules/branches/main') || endpoint.includes('/reviews') || endpoint.endsWith('/comments')) result = []
+else if (endpoint.endsWith('/labels')) result = [{ name: 'risk:red' }]
+else if (endpoint.includes('/actions/variables')) process.exit(0)
+else if (endpoint.includes('/actions/runs')) result = { workflow_runs: [] }
+else if (endpoint.includes('/check-runs')) result = { check_runs: [{ name: 'test', status: 'completed', conclusion: 'success' }] }
+else if (endpoint.includes('/status?')) result = { statuses: [] }
+else { console.error('unexpected gh command: ' + args.join(' ')); process.exit(1) }
+if (result !== undefined) console.log(JSON.stringify(result))
+`,
+      { mode: 0o700 },
+    )
+    const script = resolve('dataset/.skills/capability/workflow/scripts/workflow-facts.mjs')
+    const input = { pr: 42, head, root, approval: 'none' }
+    const run = spawnSync(process.execPath, [script, 'merge', '931', JSON.stringify(input)], {
+      cwd: root,
+      env: { ...process.env, PAIR_GH_BIN: bin },
+      encoding: 'utf8',
+    })
+    expect(run.status, run.stderr).toBe(0)
+    expect(existsSync(receipt)).toBe(merged)
+    expect(JSON.parse(run.stdout)).toMatchObject(
+      merged ? { merged: true } : { status: 'failed', reason: 'pr-not-ready-to-merge' },
+    )
+  })
 
   describe('adopted review policy publication cases', () => {
     it('publishes ready only after green gates and trusted explicit waiver', () => {
