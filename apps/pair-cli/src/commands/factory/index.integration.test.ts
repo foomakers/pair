@@ -65,12 +65,16 @@ function runProcess(signal?: 'SIGKILL' | 'SIGINT') {
 }
 
 function factoryProcess(...args: string[]) {
+  const preload = join(project, 'factory-fault.cjs')
   const result = spawnSync(process.execPath, [...CLI_ENTRY, 'factory', ...args], {
     cwd: project,
     env: {
       ...process.env,
       INIT_CWD: project,
       PATH: [join(project, 'bin'), dirname(process.execPath), process.env['PATH']].join(delimiter),
+      ...(disk.existsSync(preload) && {
+        NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --require=${JSON.stringify(preload)}`,
+      }),
     },
     encoding: 'utf8',
     timeout: 10_000,
@@ -158,11 +162,24 @@ describe('factory start records (#927 AC6)', () => {
   })
 
   it.each([
-    { signal: 'SIGINT', exitCode: 130, exitSignal: null },
-    { signal: 'SIGKILL', exitCode: null, exitSignal: 'SIGKILL' },
+    { boundary: 'the next step', signal: 'SIGINT', exitCode: 130, exitSignal: null },
+    { boundary: 'the next step', signal: 'SIGKILL', exitCode: null, exitSignal: 'SIGKILL' },
+    { boundary: 'the ledger commit', signal: 'SIGKILL', exitCode: null, exitSignal: 'SIGKILL' },
   ])(
-    'shows completed step spend after $signal (#930 AC2, AC3, AC6)',
-    ({ signal, exitCode, exitSignal }) => {
+    'shows completed step spend after $signal at $boundary (#930 AC2, AC3, AC6)',
+    ({ boundary, signal, exitCode, exitSignal }) => {
+      if (boundary === 'the ledger commit') {
+        write(
+          'factory-fault.cjs',
+          `const fs = require('node:fs/promises')
+const rename = fs.rename
+fs.rename = async (from, to) => {
+  await rename(from, to)
+  if (to.endsWith('.jsonl') && to.includes('/scratch/telemetry/')) process.kill(process.pid, 'SIGKILL')
+}
+`,
+        )
+      }
       write(
         '.pair/adoption/tech/workflows/delivery.yaml',
         `version: 1
