@@ -1,5 +1,10 @@
 export { pidIsAlive, takeGuard } from './lock-support'
-export { acquireRunLock, RUN_LOCK_FILE, type RunLockOutcome } from './run-lock'
+export {
+  acquireRunLock,
+  retainRunLockForChild,
+  RUN_LOCK_FILE,
+  type RunLockOutcome,
+} from './run-lock'
 export { runHostProcess, type HostProcess, type HostProcessResult } from '../worktree/host-process'
 export { approvalPlatform, approvalRunner, type ApprovalPlatform } from './workflow-approval'
 export {

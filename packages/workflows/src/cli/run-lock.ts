@@ -39,6 +39,7 @@ export interface SessionLease {
 interface LockNote {
   readonly host?: string
   readonly pid?: number
+  readonly childPid?: number
   readonly startedAt?: string
   readonly ownerId?: string
   readonly lease?: SessionLease
@@ -86,12 +87,15 @@ function publish(file: string, note: LockNote, exclusive = false): boolean {
   }
 }
 
+const deadPid = (pid: number, isAlive: (pid: number) => boolean) =>
+  Number.isSafeInteger(pid) && pid > 0 && !isAlive(pid)
+
 function orphaned(note: LockNote, isAlive: (pid: number) => boolean): boolean {
   if (note.host !== hostname()) return false
-  if (note.pid !== undefined) {
-    if (!Number.isSafeInteger(note.pid) || note.pid < 1 || isAlive(note.pid)) return false
-    return true
-  }
+  if (note.pid !== undefined)
+    return (
+      deadPid(note.pid, isAlive) && (note.childPid === undefined || deadPid(note.childPid, isAlive))
+    )
   const expiresAt = note.lease?.expiresAt
   return typeof expiresAt === 'number' && expiresAt <= Date.now()
 }
@@ -143,6 +147,15 @@ export function acquireRunLock(
         }),
     }
   })
+}
+
+/** Record a child before allowing it to start work that can outlive this process. */
+export function retainRunLockForChild(runDir: string, childPid: number): void {
+  const file = join(runDir, RUN_LOCK_FILE)
+  const note = readNote(file)
+  if (note?.pid !== process.pid || note.ownerId === undefined)
+    throw new Error('Cannot retain a lock owned by another process')
+  publish(file, { ...note, childPid })
 }
 
 const renewed = (lease: SessionLease): SessionLease => ({

@@ -1,11 +1,12 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { userInfo } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import type { FileSystemService } from '@pair/content-ops'
+import { acquireRunLock, retainRunLockForChild } from '@pair/workflows/cli'
 import type { EngineDefinition } from '../run/engines'
-import { acquireRunLock } from '../run/run-lock'
 import { timerProblems } from './timer-preflight'
 
 const DEFAULT_INTERVAL = 5
@@ -63,31 +64,58 @@ export function fitTimerPath(
   return { path: path(), omitted: directories.filter(directory => !kept.has(directory)) }
 }
 
-function runCrontab(args: readonly string[], input?: string) {
-  const result = spawnSync('crontab', args, {
-    env: { ...process.env, LC_ALL: 'C' },
-    ...(input !== undefined && { input }),
-  })
+const cronEnv = () => ({ ...process.env, LC_ALL: 'C' })
+
+function readCrontab(): string {
+  const result = spawnSync('crontab', ['-l'], { env: cronEnv() })
   if (result.error)
     throw new Error(
       'code' in result.error && result.error.code === 'ENOENT'
         ? 'Missing tool: crontab. Install cron, check that `crontab -l` works, then run this command again.'
         : `Cannot run crontab: ${result.error.message}`,
     )
-  return { ...result, message: result.stderr.toString().trim() }
-}
-
-function readCrontab(): string {
-  const { status, stdout, message } = runCrontab(['-l'])
+  const { status, stdout, stderr } = result
+  const message = stderr.toString().trim()
   // Strict decoding: writing back a replaced byte would change someone else's entry.
   if (status === 0) return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(stdout)
   if (/no crontab for/i.test(message)) return ''
   throw new Error(`Cannot read your crontab: ${message}. Check that \`crontab -l\` works.`)
 }
 
-function writeCrontab(content: string): void {
-  const { status, message } = runCrontab(['-'], content)
-  if (status !== 0) throw new Error(`Cannot write your crontab: ${message}`)
+const crontabWriter = `
+process.once('message', input => {
+  const { status, error, stderr } = require('node:child_process').spawnSync('crontab', ['-'], { input })
+  if (error) console.error(error.message)
+  else if (status !== 0) process.stderr.write(stderr)
+  process.exitCode = status === 0 ? 0 : 1
+  if (process.connected) process.disconnect()
+})
+`
+
+async function writeCrontab(directory: string, content: string): Promise<void> {
+  // The detached worker waits for the full edit over IPC, then lives until crontab exits.
+  const writer = spawn(process.execPath, ['--input-type=commonjs', '-e', crontabWriter], {
+    detached: true,
+    env: cronEnv(),
+    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+  })
+  let message = ''
+  writer.stderr!.setEncoding('utf8').on('data', (chunk: string) => (message += chunk))
+  const closed = once(writer, 'close')
+  if (writer.pid !== undefined) {
+    try {
+      retainRunLockForChild(directory, writer.pid)
+      await new Promise<void>((resolve, reject) =>
+        writer.send(content, error => (error ? reject(error) : resolve())),
+      )
+    } catch (error) {
+      if (writer.connected) writer.disconnect()
+      await closed
+      throw error
+    }
+  }
+  const [status] = await closed
+  if (status !== 0) throw new Error(`Cannot write your crontab: ${message.trim()}`)
 }
 
 async function changeCrontab(
@@ -103,7 +131,7 @@ async function changeCrontab(
       try {
         const content = edit(readCrontab())
         if (content === undefined) return false
-        writeCrontab(content)
+        await writeCrontab(directory, content)
         return true
       } finally {
         lock.release()
