@@ -107,12 +107,16 @@ function faultTransitions(step: Step, current: StepRecord, previous?: StepRecord
     }))
 }
 
+/** A failed step may also wait, for batch auto-resume: its end is already final. */
+const awaitsRetry = (step?: StepRecord) =>
+  step?.state === 'running' && step.waitingForRetry !== undefined
+
 function stepChanged(current: StepRecord, previous?: StepRecord): boolean {
   return (
     current.state !== previous?.state ||
     current.executions !== previous?.executions ||
     current.round !== previous?.round ||
-    (previous?.waitingForRetry !== undefined && current.waitingForRetry === undefined)
+    (awaitsRetry(previous) && !awaitsRetry(current))
   )
 }
 
@@ -120,7 +124,7 @@ function stepTransitions(step: Step, current: StepRecord, previous?: StepRecord)
   const { state, round } = current
   const changed = stepChanged(current, previous)
   const faults = faultTransitions(step, current, previous)
-  if (state === 'pending' || current.waitingForRetry !== undefined || !changed) return faults
+  if (state === 'pending' || awaitsRetry(current) || !changed) return faults
   if (state === 'running') {
     const data = executionOf(step, current)
     const currentFault = faults.findIndex(
