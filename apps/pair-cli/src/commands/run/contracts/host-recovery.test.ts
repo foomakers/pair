@@ -50,6 +50,7 @@ afterEach(() => {
 describe('#922 AC1, AC6: host quota signals', () => {
   it.each([
     ['HTTP 429\nX-RateLimit-Reset: 600', 600_000],
+    ['HTTP 429 Retry-After: 60', 60_000], // Q922-01
     ['HTTP 503 Retry-After: 301', 301_000],
     ['HTTP 429 Retry-After: Thu, 01 Jan 1970 00:06:00 GMT', 360_000],
   ] as const)('reports the reset before retrying %s', async (message, resetAt) => {
