@@ -57,7 +57,7 @@ export function* recoverableFaults(run: RunDirectory, now: () => Date) {
     const step = steps.get(id)
     if (step === undefined || step.kind === 'loop') continue
     const { kind, skill, retries } = step
-    for (const { attempt, round, origin, ...diagnosis } of attempts) {
+    for (const { attempt, round, origin, factorySpendId, ...diagnosis } of attempts) {
       const { status, reason } = faultResult(retries, { fault: diagnosis })
       yield {
         step: {
@@ -68,6 +68,7 @@ export function* recoverableFaults(run: RunDirectory, now: () => Date) {
           ...(round !== undefined && { round }),
         },
         ...recoveredOrigin(origin),
+        factorySpendId,
         // The exact start time was not persisted alongside the diagnosis.
         startedAt: recoveredAt,
         status,
@@ -78,7 +79,7 @@ export function* recoverableFaults(run: RunDirectory, now: () => Date) {
   }
 }
 
-export function telemetryGuard(telemetry: TelemetryOptions) {
+export function telemetryGuard(telemetry: TelemetryOptions, subject = 'telemetry') {
   let told = false
   return async (write: () => Promise<void>): Promise<void> => {
     try {
@@ -86,7 +87,7 @@ export function telemetryGuard(telemetry: TelemetryOptions) {
     } catch (error) {
       if (!told)
         telemetry.warn?.(
-          `telemetry was not written: ${(error as Error).message} — the run goes on without it`,
+          `${subject} was not written: ${(error as Error).message} — the run goes on without it`,
         )
       told = true
     }
@@ -99,13 +100,14 @@ export function recordExhaustedTelemetry(
   result: StepExecutionResult,
   startedAt: Date,
 ) {
+  const { factorySpendId, ...diagnosis } = fault
   return recordStep(
-    run,
+    { ...run, factorySpendId },
     recoveredExecution({
       step: launch,
       startedAt,
       status: result.status,
-      diagnosis: fault,
+      diagnosis,
       ...recoveredOrigin(fault.origin),
       ...(result.reason !== undefined && { reason: result.reason }),
       ...escalationOf(run.outcomes.find(outcome => outcome.id === launch.id)),
@@ -125,9 +127,13 @@ async function recordSkipped(
   now: () => Date,
   steps: readonly SkippedStep[],
 ) {
+  const unmeteredRun = { ...run, factorySpendId: undefined }
   for (const one of steps)
     if (one.decision !== undefined)
-      await recordStep(run, skippedExecution({ ...one, decision: one.decision }, host, now()))
+      await recordStep(
+        unmeteredRun,
+        skippedExecution({ ...one, decision: one.decision }, host, now()),
+      )
 }
 
 /**
@@ -136,24 +142,29 @@ async function recordSkipped(
  */
 export function telemetryWriter(run: ObservedRun, telemetry: TelemetryOptions) {
   const guard = telemetryGuard(telemetry)
-  const safe = (write: () => Promise<void>) =>
-    guard(() =>
-      serialized(run, async () => {
+  const guardCheckpoint = telemetryGuard(telemetry, 'factory progress checkpoint')
+  const meteredRun = { ...run, factorySpendId: telemetry.factorySpendId }
+  const safe = (write: () => Promise<void>, checkpoint = false) =>
+    serialized(run, async () => {
+      await guard(async () => {
         await adoptLegacyLedger(run)
         await write()
-      }),
-    )
+      })
+      if (checkpoint && telemetry.checkpointSpend) await guardCheckpoint(telemetry.checkpointSpend)
+    })
   const now = telemetry.now ?? (() => new Date())
   const step = (execution: Omit<StepExecution, 'host' | 'settings'>, model?: string) =>
-    safe(() =>
-      recordStep(run, {
-        ...execution,
-        host: telemetry.host,
-        settings:
-          execution.step.kind === 'loop'
-            ? { engine: 'pair' }
-            : { ...telemetry.settings(execution.step.id), ...(model !== undefined && { model }) },
-      }),
+    safe(
+      () =>
+        recordStep(meteredRun, {
+          ...execution,
+          host: telemetry.host,
+          settings:
+            execution.step.kind === 'loop'
+              ? { engine: 'pair' }
+              : { ...telemetry.settings(execution.step.id), ...(model !== undefined && { model }) },
+        }),
+      true,
     )
   return {
     now,
@@ -165,7 +176,7 @@ export function telemetryWriter(run: ObservedRun, telemetry: TelemetryOptions) {
     skipped: (steps: readonly SkippedStep[]) =>
       safe(() => recordSkipped(run, telemetry.host, now, steps)),
     exhausted: (launch: StepLaunch, fault: FaultAttempt, result: StepExecutionResult) =>
-      safe(() => recordExhaustedTelemetry(run, { launch, fault }, result, now())),
+      safe(() => recordExhaustedTelemetry(run, { launch, fault }, result, now()), true),
     execution: (
       launch: StepLaunch,
       result: StepExecutionResult,

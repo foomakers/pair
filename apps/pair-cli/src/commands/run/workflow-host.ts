@@ -1808,6 +1808,11 @@ function conclude(
   return ending.exit
 }
 
+export type RecordFactorySpend = (card: string) => {
+  factorySpendId: string
+  checkpointSpend: () => Promise<void>
+}
+
 interface Opened {
   readonly resolved: Resolved
   readonly request: RunWorkflowRequest
@@ -1819,6 +1824,7 @@ interface Opened {
   /** The card's worktree, where gate commands run. */
   readonly worktree?: string
   readonly report?: (outcome: BatchOutcome) => void
+  readonly recordSpend?: RecordFactorySpend | undefined
   readonly watch?: (runDir: string) => boolean
   readonly flagStep?: string
   readonly closureOnly?: true
@@ -2497,14 +2503,16 @@ async function runWatching(
   sink: ConsoleSink,
 ): Promise<RunOutcome> {
   const { config, opened } = context
-  const { watcher } = opened
+  const { watcher, runDir } = opened
+  const telemetry = telemetryOf(config, opened)
+  const spend = isInterrupted() ? undefined : opened.recordSpend?.(opened.request.card)
   watcher?.start()
   let status = 'interrupted'
   try {
     const outcome = await runSteps(
       consoleHost(context, launch, sink),
-      opened.runDir,
-      telemetryOf(config, opened),
+      runDir,
+      telemetry && { ...telemetry, ...spend },
     )
     status = outcome.run
     return outcome
@@ -3080,6 +3088,7 @@ type BatchCard = {
   card: WorkflowCard
   autoResume?: boolean
   report: (outcome: BatchOutcome) => void
+  recordSpend?: Opened['recordSpend']
   releases: Set<() => void>
   watch?: (runDir: string) => boolean
 }
@@ -3392,6 +3401,7 @@ function openedBatchCard(
     title: batch.card.title,
     ...(batch.autoResume && { autoResume: true }),
     report: batch.report,
+    recordSpend: batch.recordSpend,
     ...(batch.watch && { watch: batch.watch }),
   }
 }

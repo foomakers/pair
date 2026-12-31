@@ -150,7 +150,12 @@ export async function runSteps(
   dir: string,
   telemetry?: TelemetryOptions,
 ): Promise<RunOutcome> {
-  const run = observeRun({ files: host.files, dir, ...runOptions(host) })
+  const run = observeRun({
+    files: host.files,
+    dir,
+    ...runOptions(host),
+    factorySpendId: telemetry?.factorySpendId,
+  })
   const writer = telemetry && telemetryWriter(run, telemetry)
   if (writer === undefined) await reopenRun(run).catch(() => undefined)
   else await writer.reconcile()

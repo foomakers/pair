@@ -47,6 +47,8 @@ export interface RunDirectory {
   readonly plan?: Workflow
   /** Standalone ledger directory resolved by the host. */
   readonly telemetryRoot?: string
+  /** Factory start responsible for usage in this invocation. */
+  readonly factorySpendId?: string | undefined
   /** Observes explicit escalation and loop exhaustion after the engine saves the outcome. */
   readonly observeOutcome?: (outcome: EngineOutcome) => void
   readonly evaluateUntil?: UntilEvaluator

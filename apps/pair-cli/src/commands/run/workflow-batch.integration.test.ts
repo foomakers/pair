@@ -296,6 +296,143 @@ steps:
     )
   })
 
+  it('charges only the line that ran the shared card (#930 AC2, AC3)', async () => {
+    tracker([card('627')])
+    write(
+      factoryFile,
+      `lines:
+  shipping: { workflow: quick, on: manual, limits: { token-budget: 4000 } }
+  triage: { workflow: quick, on: manual }
+`,
+    )
+    const now = Date.parse('2026-12-29T08:00:00.000Z')
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    const acquire = vi.mocked(cardLocks.acquireCardLock).getMockImplementation()!
+    const otherCardLock = vi.fn()
+    vi.mocked(engine.spawnIteration).mockImplementationOnce(async input => {
+      vi.mocked(cardLocks.acquireCardLock).mockImplementation(request => {
+        if (request.card !== '627') return acquire(request)
+        otherCardLock()
+        vi.setSystemTime(now + 1000)
+        return { kind: 'held', path: '/locks/627' }
+      })
+      expect(await start('triage'), output()).toBe(0)
+      vi.setSystemTime(now + 2000)
+      input.onEvent?.({
+        type: 'result',
+        subtype: 'success',
+        result: fenced({ status: 'ok', summary: 'Passed' }),
+        usage: {
+          input_tokens: 60,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 15,
+        },
+      })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    })
+
+    try {
+      expect(await start(), output()).toBe(0)
+      expect(otherCardLock).toHaveBeenCalledOnce()
+      lines.length = 0
+      expect(await handleFactoryCommand(parseFactoryCommand({ json: true }, ['status']), fs)).toBe(
+        0,
+      )
+      const { lines: status } = JSON.parse(lines.join('\n'))
+      expect(status).toMatchObject([
+        {
+          name: 'shipping',
+          starts: [{ spend: { durationMs: 2000, tokens: { value: 75, incomplete: false } } }],
+        },
+        {
+          name: 'triage',
+          starts: [{ spend: { durationMs: null, tokens: { value: null, incomplete: true } } }],
+        },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('finishes both steps after a factory progress rename fails once (#930)', async () => {
+    tracker([card('627')])
+    write(factoryFile, 'lines:\n  shipping: { workflow: quick, on: manual }\n')
+    write('.pair/adoption/tech/workflows/quick.yaml', WORKFLOW)
+    const rename = fs.rename.bind(fs)
+    let factoryWrites = 0
+    vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
+      if (to.includes('/automation/factory/') && to.endsWith('.json') && ++factoryWrites === 2) {
+        throw Object.assign(new Error('factory record rename failed'), { code: 'EIO' })
+      }
+      await rename(from, to)
+    })
+
+    const exit = await start('shipping', { tokenBudget: '4000' })
+
+    expect(factoryWrites).toBeGreaterThan(2)
+    expect(exit, output()).toBe(0)
+    expect(states()).toEqual({ prepare: 'ok', check: 'ok' })
+  })
+
+  it('charges settlement time to the start that resumes the parked step (#930 AC2, AC6)', async () => {
+    tracker([card('627')])
+    write(
+      factoryFile,
+      'lines:\n  shipping: { workflow: quick, on: manual, limits: { token-budget: 4000 } }\n',
+    )
+    write(
+      '.pair/adoption/tech/workflows/quick.yaml',
+      `version: 1
+name: quick
+steps:
+  prepare: { kind: generic, skill: my-skill, gates: [quality-gate] }
+`,
+    )
+    const trackerProcess = hostProcess.getMockImplementation()!
+    const now = Date.parse('2026-12-29T08:00:00.000Z')
+    hostProcess.mockImplementation(async (...args) => {
+      if (!args[1].includes('true')) return trackerProcess(...args)
+      vi.setSystemTime(now + 2300)
+      return success()
+    })
+    vi.mocked(engine.spawnIteration).mockImplementationOnce(async input => {
+      vi.setSystemTime(now + 1000)
+      input.onEvent?.({
+        type: 'result',
+        subtype: 'success',
+        result: fenced({ status: 'ok', summary: 'Passed' }),
+        usage: {
+          input_tokens: 60,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 15,
+        },
+      })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    })
+
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    try {
+      expect(await start('shipping', { tokenBudget: '75', stopGrace: '0s' }), output()).toBe(0)
+      expect(output()).toContain('limit reached: budget')
+      vi.setSystemTime(now + 2000)
+      expect(await start(), output()).toBe(0)
+      expect(states()).toEqual({ prepare: 'ok' })
+      expect(engine.spawnIteration).toHaveBeenCalledOnce()
+
+      lines.length = 0
+      const status = parseFactoryCommand({ json: true, starts: '2' }, ['status'])
+      expect(await handleFactoryCommand(status, fs)).toBe(0)
+      const { lines: result } = JSON.parse(lines.join('\n'))
+      const [resumed, parked] = result[0].starts
+      expect(parked.spend).toEqual({ durationMs: 1000, tokens: { value: 75, incomplete: false } })
+      expect(resumed.spend).toEqual({ durationMs: 300, tokens: { value: null, incomplete: true } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ['2099-01-01T00:45:00Z', 1_800_000],
     ['2099-01-01T00:10:00Z', 600_000],
