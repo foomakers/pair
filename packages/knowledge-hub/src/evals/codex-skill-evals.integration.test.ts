@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { fileSystemService as fs } from '@pair/content-ops'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { execFile } from 'node:child_process'
@@ -12,6 +12,9 @@ import {
   prepareArms,
   runCodex,
 } from './codex-skill-evals'
+
+const { chmod, mkdir, realpath, rm, symlink, writeFile } = fs
+const mkdtemp = async (prefix: string) => fs.mkdtempSync(prefix)
 
 it('closes stdin so the Codex process can finish', async () => {
   if (process.platform !== 'darwin') {

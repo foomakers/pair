@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseSuite } from './skill-evals'
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { fileSystemService as fs } from '@pair/content-ops'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -18,13 +18,16 @@ import {
   summarizeCodexCases,
 } from './codex-skill-evals'
 
+const { mkdir, readFile, rm, symlink, writeFile } = fs
+const mkdtemp = async (prefix: string) => fs.mkdtempSync(prefix)
+
 describe('Codex skill evaluation', () => {
   it('plans the #924 resolve-conflicts suite without making model calls', async () => {
     const path = join(
       process.cwd(),
       'dataset/.skills/capability/resolve-conflicts/resolve-conflicts.eval.yaml',
     )
-    const suite = parseSuite(await readFile(path, 'utf8'), path)
+    const suite = parseSuite(await readFile(path), path)
     expect(suite.cases).toHaveLength(4)
     expect(suite.cases.reduce((total, testCase) => total + plannedCodexCalls(testCase), 0)).toBe(96)
   })
@@ -40,13 +43,9 @@ describe('Codex skill evaluation', () => {
       await writeFile(join(skill, 'SKILL.md'), 'skill')
       await writeFile(join(skill, 'source-skill.eval.yaml'), 'answers')
       const arms = await prepareArms(root, knowledge, skill)
-      expect(await readFile(join(arms.with, '.pair/knowledge/context.md'), 'utf8')).toBe('context')
-      expect(await readFile(join(arms.without, '.pair/knowledge/context.md'), 'utf8')).toBe(
-        'context',
-      )
-      expect(await readFile(join(arms.with, '.agents/skills/source-skill/SKILL.md'), 'utf8')).toBe(
-        'skill',
-      )
+      expect(await readFile(join(arms.with, '.pair/knowledge/context.md'))).toBe('context')
+      expect(await readFile(join(arms.without, '.pair/knowledge/context.md'))).toBe('context')
+      expect(await readFile(join(arms.with, '.agents/skills/source-skill/SKILL.md'))).toBe('skill')
       await expect(
         readFile(join(arms.with, '.agents/skills/source-skill/source-skill.eval.yaml')),
       ).rejects.toThrow()
