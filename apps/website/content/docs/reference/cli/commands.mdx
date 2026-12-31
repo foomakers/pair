@@ -890,6 +890,34 @@ For the [Factory YAML example](/docs/reference/factory-yaml#scheduled-starts), a
 
 An invalid factory prevents any start. An individual launch failure still allows the other lines to be evaluated and makes the tick exit nonzero. After a successful start, the detached run reports its result in the line's record and log.
 
+### Show factory status
+
+```bash
+pair-cli factory status
+pair-cli factory status --factory demo --starts 3 --json
+```
+
+`status` shows every line in the selected factory and this repository's timer on the local machine. It writes no files, takes no locks, and starts no runs. Invalid factories produce a validation error and a nonzero exit code.
+
+| Flag | Effect |
+| --- | --- |
+| `--factory <name-or-file>` | Select a factory using the same rules as `factory run`. |
+| `--starts <n>` | Show up to this many recorded starts per line, newest first. Use a positive integer. Defaults to 1. |
+| `--json` | Print the same status data as JSON. |
+
+| Columns | Meaning |
+| --- | --- |
+| Line, Start rule, Cron, Timezone | Line name and start rule (`manual` or `schedule`). For lines with cron, the table shows the expression and its time zone, which defaults to the local zone. |
+| Next due | Next scheduled start in UTC, `manual` for a manual line, or a dash when a scheduled line has no cron expression. |
+| Active PID, Last skip | PID of the live local launcher, and the last recorded skip time and reason, when available. |
+| Parallel limit, Min. interval | The line's current concurrency limit and minimum interval between scheduled starts. |
+| Started at, Result | Start time and result for each listed start. A line with no recorded starts shows `never`. Recorded results are `ok`, `failed`, or `interrupted`. An unfinished start shows `running` while its launcher is active or `interrupted` if it stopped without recording a result. An unreadable record shows its error alongside the other lines. |
+| Time spent / limit, Tokens spent / limit | Each start's telemetry-based spend beside the line's current duration and token limits, when configured. |
+
+For each finished start, spend sums the retained telemetry for its recorded cards. It includes steps that began at or after the start time and before its end time. Time is the sum of step durations in milliseconds, so parallel steps can contribute more than the elapsed time. For tokens, a known subtotal is marked `incomplete` if some counts or card telemetry are missing. An unmeasured duration or token total appears as `unknown` (`null` in JSON).
+
+The timer summary checks the current user's crontab for the repository's main checkout, even from a linked worktree or when `--factory` selects another factory in the repository. JSON includes `timer.installed` and `timer.interval` in minutes. The interval is `null` when absent or unrecognized. If the crontab cannot be read, status still lists the lines and reports the timer as `unknown` with a diagnostic. JSON reports `timer.installed` as `null` and includes `timer.error`.
+
 ### Install and uninstall the timer
 
 ```bash

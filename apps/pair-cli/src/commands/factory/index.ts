@@ -648,7 +648,8 @@ function openFactory(
     located,
     context: { fs, project, ...at },
     timer,
-    workingArea: () => projectWorkingArea(fs, main, mainCheckoutOrCwd(main), project),
+    workingArea: (checkout = mainCheckoutOrCwd(main)) =>
+      projectWorkingArea(fs, main, checkout, project),
   }
 }
 
@@ -700,8 +701,15 @@ async function handleDefinition(
       timer!,
     )
   if (config.action === 'tick') return tickFactory(fs, file, checked.lines, workingArea())
-  if (config.action === 'status')
-    return showFactoryStatus(fs, { file, workingArea: workingArea() }, checked.lines, config)
+  if (config.action === 'status') {
+    const main = mainCheckoutOrCwd(at.root)
+    return showFactoryStatus(
+      fs,
+      { file, main, workingArea: workingArea(main) },
+      checked.lines,
+      config,
+    )
+  }
   if (config.action === 'validate')
     return printDefinition(located, checked.factory, checked.lines, config.json)
   return handleFactoryLine(context, config, {

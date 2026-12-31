@@ -14,7 +14,11 @@ import {
   type StepTelemetry,
 } from '@pair/workflows'
 import { readFactoryLineLock, scheduleFactoryLine, type FactoryLineLocation } from './tick'
+import { installedTimer } from './timer'
 
+type TimerStatus =
+  | { installed: boolean; interval: number | null }
+  | { installed: null; interval: null; error: string }
 type Spend = { durationMs: number | null; tokens: { value: number | null; incomplete: boolean } }
 type StartStatus = { startedAt: string; result: FactoryStartResult | 'running'; spend: Spend }
 type Limits = NonNullable<ResolvedFactoryLine['limits']> | null
@@ -280,21 +284,46 @@ function printStatusTable(lines: readonly LineStatus[]): void {
   }
 }
 
+function readTimerStatus(main: string): TimerStatus {
+  try {
+    const timer = installedTimer(main)
+    return { installed: timer !== undefined, interval: timer?.interval ?? null }
+  } catch (error) {
+    return {
+      installed: null,
+      interval: null,
+      error: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
+function timerText(timer: TimerStatus): string {
+  if (timer.installed === null) return `unknown (${timer.error})`
+  if (!timer.installed) return 'not installed'
+  return timer.interval === null
+    ? 'installed (interval unknown)'
+    : `installed (every ${timer.interval} min)`
+}
+
 export function showFactoryStatus(
   fs: FileSystemService,
-  at: Pick<FactoryLineLocation, 'file' | 'workingArea'>,
+  { main, file, workingArea }: Pick<FactoryLineLocation, 'file' | 'workingArea'> & { main: string },
   lines: Readonly<Record<string, ResolvedFactoryLine>>,
   { starts, json }: { starts: number; json: boolean },
 ): number {
   const now = Date.now()
   let stepsByCard: StepsByCard | undefined
-  const getSteps = () => (stepsByCard ??= readSpendSteps(fs, join(at.workingArea, 'telemetry')))
+  const getSteps = () => (stepsByCard ??= readSpendSteps(fs, join(workingArea, 'telemetry')))
   const result = {
+    timer: readTimerStatus(main),
     lines: Object.entries(lines).map(([line, definition]) =>
-      lineStatus(fs, { ...at, line }, definition, { now, count: starts, getSteps }),
+      lineStatus(fs, { file, workingArea, line }, definition, { now, count: starts, getSteps }),
     ),
   }
   if (json) console.log(JSON.stringify(result, null, 2))
-  else printStatusTable(result.lines)
+  else {
+    printStatusTable(result.lines)
+    console.log(`Timer: ${timerText(result.timer)}`)
+  }
   return 0
 }

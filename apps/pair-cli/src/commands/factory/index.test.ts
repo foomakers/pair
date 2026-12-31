@@ -1,7 +1,9 @@
+import childProcess from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
 import { resolve } from 'node:path'
 import { InMemoryFileSystemService, MockHttpClientService } from '@pair/content-ops'
 import { factoryLineKey, measured, UNKNOWN_TOKENS, type StepTelemetry } from '@pair/workflows'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runCli } from '../../cli'
 import * as hostProcess from '../run/host-process'
 import * as checkout from '../run/main-checkout'
@@ -67,6 +69,27 @@ afterEach(() => {
 })
 
 describe('factory status (#930)', () => {
+  beforeEach(() => {
+    vi.spyOn(childProcess, 'spawnSync').mockImplementation((command, args) => {
+      expect([command, args]).toEqual(['crontab', ['-l']])
+      const empty = Buffer.alloc(0)
+      return {
+        pid: 1,
+        status: 0,
+        signal: null,
+        stdout: empty,
+        stderr: empty,
+        output: [null, empty, empty],
+      }
+    })
+    syncBuiltinESMExports()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    syncBuiltinESMExports()
+  })
+
   const definition = `lines:
   shipping:
     workflow: delivery
