@@ -96,6 +96,7 @@ beforeEach(() => {
 else /bin/cat > '${store}'; fi`,
   )
   script('claude', '[ "$1 $2" = "auth status" ]')
+  script('gh', 'echo me')
   link(process.execPath, join(bin, 'node'))
   const gitPath = process.env['PATH']!.split(delimiter).find(dir =>
     disk.existsSync(join(dir, 'git')),
@@ -246,7 +247,8 @@ describe('factory install preflight (#929 AC5)', () => {
       disk.rmSync(join(project, FACTS))
       link(join(SHIPPED_SCRIPTS, 'workflow-facts.mjs'), join(project, FACTS))
       write(store, FOREIGN)
-      if (state === 'logged out') script('gh', 'exit 1')
+      if (state === 'missing') disk.rmSync(join(bin, 'gh'))
+      else script('gh', 'exit 1')
 
       const result = await factory(['install'])
       expect(result.status).toBe(1)
@@ -255,6 +257,18 @@ describe('factory install preflight (#929 AC5)', () => {
       expect(crontab()).toBe(FOREIGN)
     },
   )
+
+  it('gives an install remedy when the tracker CLI is missing (PR984-02)', async () => {
+    disk.rmSync(join(bin, 'gh'))
+    disk.rmSync(join(project, FACTS))
+    link(join(SHIPPED_SCRIPTS, 'workflow-facts.mjs'), join(project, FACTS))
+
+    const result = await factory(['install'])
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('Missing tool: gh. Install it')
+    expect(result.stderr).not.toContain('Sign in')
+    expect(crontab()).toBeUndefined()
+  })
 
   it.each<[string, () => void, string[]]>([
     ['crontab is missing', () => disk.rmSync(join(bin, 'crontab')), ['crontab', 'Install cron']],
