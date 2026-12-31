@@ -51,6 +51,7 @@ import {
   expandedWorkflowSource,
   formatError,
   interactiveOf,
+  configurationTiers,
   hasConfigurationTiers,
   kindByName,
   kindOf,
@@ -1208,12 +1209,9 @@ function supervisorBounds(run: Launch, idle: number, watch: boolean) {
     : { idleTimeoutSeconds: idle, timeoutSeconds: run.config.iterationTimeoutSeconds }
 }
 
-function supervisorEngine(run: Launch, opened: Opened) {
-  const { resolved } = run
+function supervisorEngine(resolved: Resolved, effective: Configuration | undefined) {
   const id =
-    opened.effective?.supervisor?.engine ??
-    opened.effective?.defaults.engine ??
-    resolved.engine.engine.id
+    effective?.supervisor?.engine ?? effective?.defaults.engine ?? resolved.engine.engine.id
   return engineOf(resolved, id)
 }
 
@@ -1224,7 +1222,7 @@ function supervisorLaunchInput(
   watch = false,
 ) {
   const entry = opened.effective?.supervisor
-  const engine = supervisorEngine(run, opened)
+  const engine = supervisorEngine(run.resolved, opened.effective)
   const policy = policiesOf(run)(engine)
   return {
     base: {
@@ -2812,12 +2810,42 @@ function startConsoleRun(
 function printEngineEnvironment(run: Launch, opened: Opened): void {
   const { engineEnvironment: rule, workflow } = run.resolved
   if (rule === undefined || !usesCliEngine(workflow)) return
+  const engines = launchedEngines(run.resolved, opened.effective)
+  console.log(environmentSummary(Object.keys(process.env), rule, engines))
+}
+
+/** The engines the workflow's steps and supervisor launch, each once. */
+function launchedEngines(
+  resolved: Resolved,
+  effective: Configuration | undefined,
+): EngineDefinition[] {
+  const { workflow } = resolved
   const engines = addressedSteps(workflow)
     .filter(step => step.kind !== 'loop' && !interactiveOf(step) && !kindOf(step.kind).host)
-    .map(step => engineOf(run.resolved, stepSettings(run.resolved, run.effective, step).engine))
-  if (workflow.supervisor) engines.push(supervisorEngine(run, opened))
-  const unique = [...new Map(engines.map(engine => [engine.id, engine])).values()]
-  console.log(environmentSummary(Object.keys(process.env), rule, unique))
+    .map(step => engineOf(resolved, stepSettings(resolved, effective, step).engine))
+  if (workflow.supervisor) engines.push(supervisorEngine(resolved, effective))
+  return [...new Map(engines.map(engine => [engine.id, engine])).values()]
+}
+
+/** #929: every engine a new run can launch, whatever tier its card selects; `undefined`: refused and printed. */
+export function workflowEngines(
+  config: RunCommandConfig,
+  request: RunWorkflowRequest,
+  fs: FileSystemService,
+): EngineDefinition[] | undefined {
+  const services = { fs, deps: { workflow: { engineAvailable: () => true } } }
+  const definition = resolveWorkflowDefinition(config, request, services, false)
+  if (definition === undefined) return undefined
+  const { project, workflow } = definition
+  const { tiers } = configurationTiers(project['workflows'] as WorkflowsConfig, workflow.name)
+  const labels = usesTierLabels(definition, request) ? Object.keys(tiers) : []
+  const engines: EngineDefinition[] = []
+  for (const cardLabels of [undefined, ...labels.map(label => [label])]) {
+    const resolved = configureWorkflowRun(config, request, services, { ...definition, cardLabels })
+    if (resolved === undefined) return undefined
+    engines.push(...launchedEngines(resolved, resolved.configuration?.configuration))
+  }
+  return engines
 }
 
 function logWorktree(config: RunCommandConfig, worktree: string) {

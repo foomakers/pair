@@ -30,7 +30,7 @@ export interface SelectionInput {
   readonly labels?: readonly string[] | undefined
 }
 
-function configurationTiers(workflows: WorkflowsConfig | undefined, workflow: string) {
+export function configurationTiers(workflows: WorkflowsConfig | undefined, workflow: string) {
   const key = workflows && Object.hasOwn(workflows, workflow) ? workflow : 'default'
   return { key, tiers: workflows?.[key]?.tiers ?? {} }
 }

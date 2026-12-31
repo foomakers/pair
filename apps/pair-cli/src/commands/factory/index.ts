@@ -16,10 +16,13 @@ import { loadConfigWithOverrides } from '#config'
 import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
 import { tickFactory } from './tick'
 import { installTimer, uninstallTimer } from './timer'
+import type { EngineDefinition } from '../run/engines'
 import { mainCheckoutOrCwd } from '../run/main-checkout'
 import { projectWorkingArea } from '../run/run-context'
 import { handleRunCommand } from '../run/handler'
 import { parseRunCommand } from '../run/parser'
+import { workflowScripts } from '../run/workflow-facts'
+import { workflowEngines } from '../run/workflow-host'
 import { locateConfiguration } from '../run/workflow-configuration'
 import { readWorkflowCards } from '../run/workflow-selection'
 import { checkWorkflow, locateWorkflow, reportValidation } from '../run/workflow-source'
@@ -584,6 +587,25 @@ function missingFactory(config: DefinitionCommand): number {
   return 0
 }
 
+/** The engines of the lines `tick` can start. */
+function timerEngines(
+  { fs, main }: FactoryContext,
+  file: string,
+  lines: Readonly<Record<string, ResolvedFactoryLine>>,
+): EngineDefinition[] {
+  const engines = new Map<string, EngineDefinition>()
+  for (const [line, definition] of Object.entries(lines)) {
+    if (definition.on !== 'schedule' || definition.cron === undefined) continue
+    const scheduled = { command: 'factory', action: 'scheduled', name: file, line, at: 0 } as const
+    const { run } = resolveFactoryRun(factoryRunConfig(scheduled), definition, file)
+    const request = { ...run.workflowBatch!, card: '' }
+    const launched = workflowEngines({ ...run, cwd: main }, request, fs)
+    if (launched === undefined) throw new Error(`Line '${line}' cannot start; no timer installed.`)
+    for (const engine of launched) engines.set(engine.id, engine)
+  }
+  return [...engines.values()]
+}
+
 async function handleDefinition(
   config: DefinitionCommand,
   fs: FileSystemService,
@@ -599,6 +621,8 @@ async function handleDefinition(
       root: at.root,
       main: context.main,
       workingArea: workingArea(),
+      scripts: workflowScripts(fs, context.project, context.main),
+      engines: timerEngines(context, file, checked.lines),
       interval: config.interval,
       factory: config.name === undefined ? undefined : file,
     })

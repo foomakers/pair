@@ -217,3 +217,74 @@ describe('factory uninstall (#929 AC3)', () => {
     expect(crontab()).toBe(others)
   })
 })
+
+describe('factory install preflight (#929 AC5)', () => {
+  const secret = 'sk-live-secret'
+  const configuration = (name: string, engine: string) =>
+    write(
+      join(project, `.pair/adoption/tech/configurations/${name}.yaml`),
+      `version: 1\nname: ${name}\ndefaults: { engine: ${engine} }\n`,
+    )
+  const facts = (source: string) => write(join(project, FACTS), source)
+  const noIdentity = `if (process.argv[2] === 'whoami') console.log('{"halt":"not-implemented"}')\nelse `
+
+  it.each<[string, () => void, string[]]>([
+    ['crontab is missing', () => disk.rmSync(join(bin, 'crontab')), ['crontab', 'Install cron']],
+    ['an engine is missing', () => disk.rmSync(join(bin, 'claude')), ['claude', 'Install it']],
+    [
+      'the engine of a label tier is missing',
+      () => {
+        configuration('risky', 'codex')
+        const workflows = { default: { tiers: { 'risk:red': 'risky' } } }
+        write(
+          join(project, 'pair.config.json'),
+          JSON.stringify({ working_path: 'scratch', workflows }),
+        )
+      },
+      ['codex', 'Install it'],
+    ],
+    [
+      'an engine is logged out',
+      () => script('claude', 'echo "private@example.com"; exit 1'),
+      ['claude', 'claude auth login'],
+    ],
+    [
+      'an engine is logged in through a variable only',
+      () => script('claude', '[ -n "$ANTHROPIC_API_KEY" ]'),
+      ['claude', 'claude auth login'],
+    ],
+    [
+      'the tracker CLI is logged out',
+      () => facts(`console.log('{"halt":"failed","detail":"run gh auth login"}')`),
+      ['tracker', 'run gh auth login'],
+    ],
+    [
+      'a tracker without an identity lookup refuses to read cards',
+      () => facts(`${noIdentity}{ console.error('set LINEAR_API_KEY'); process.exit(1) }`),
+      ['tracker', 'set LINEAR_API_KEY'],
+    ],
+  ])('creates no entry when %s', async (_, breakIt, expected) => {
+    write(store, FOREIGN)
+    breakIt()
+    const { status, stdout, stderr } = await factory(['install'], {
+      env: { ANTHROPIC_API_KEY: secret },
+    })
+    expect(status).toBe(1)
+    for (const text of expected) expect(stderr).toContain(text)
+    expect(stdout + stderr).not.toMatch(/sk-live-secret|private@example/)
+    expect(crontab()).toBe(FOREIGN)
+  })
+
+  it('checks only what the timer starts and stores no secret', async () => {
+    configuration('manual', 'codex')
+    write(
+      join(project, FACTORY),
+      `${disk.readFileSync(join(project, FACTORY))}  hand: { workflow: quick, on: manual, configuration: manual }\n`,
+    )
+    facts(`${noIdentity}console.log('{"ids":[]}')`)
+    const result = await factory(['install'], { env: { GH_TOKEN: secret } })
+    expect(result).toMatchObject({ status: 0, stderr: '' })
+    expect(entries()).toHaveLength(1)
+    expect(crontab() + result.stdout).not.toContain(secret)
+  })
+})

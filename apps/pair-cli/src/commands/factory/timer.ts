@@ -2,6 +2,8 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { FileSystemService } from '@pair/content-ops'
+import type { EngineDefinition } from '../run/engines'
+import { timerProblems } from './timer-preflight'
 
 const DEFAULT_INTERVAL = 5
 /** The cron of macOS and Debian rejects a longer line. */
@@ -132,36 +134,53 @@ export type InstallRequest = {
   readonly root: string
   readonly main: string
   readonly workingArea: string
+  readonly scripts: string
+  readonly engines: readonly EngineDefinition[]
   readonly interval: number | undefined
   readonly factory: string | undefined
 }
 
 export function installTimer(fs: FileSystemService, request: InstallRequest): number {
-  const { root, main, factory } = request
+  const { root, main, factory, scripts, engines } = request
   const crontab = readCrontab()
   const current = installedTimer(main, crontab)
   const interval = request.interval ?? current?.interval ?? DEFAULT_INTERVAL
   const log = join(request.workingArea, 'automation', 'factory', 'timer.log')
   const cli = installedCli(fs, root, main)
   const directories = capturedDirectories(fs, root, main)
-  const required = ['node', 'git', ...TRACKER_TOOLS].flatMap(
+  const tools = ['node', 'git', ...TRACKER_TOOLS, ...engines.map(engine => engine.command)]
+  const required = tools.flatMap(
     tool => directories.find(directory => fs.existsSync(join(directory, tool))) ?? [],
   )
   const entryFor = (path: string) => timerEntry({ main, path, cli, log, interval, factory })
   const { path, omitted } = fitTimerPath(directories, new Set(required), entryFor)
+  const problems = timerProblems(fs, { main, path, scripts, engines })
+  if (problems.length > 0) throw new Error(problems.join('\n'))
   const entry = entryFor(path)
 
   fs.mkdirSync(dirname(log), { recursive: true })
   if (entry !== current?.entry) writeCrontab(withTimer(crontab, main, entry))
+  report({ main, entry, interval, log, omitted, previous: current?.entry })
+  return 0
+}
+
+function report(timer: {
+  main: string
+  entry: string
+  interval: number
+  log: string
+  omitted: readonly string[]
+  previous: string | undefined
+}): void {
+  const { main, entry, interval, log, omitted, previous } = timer
   const outcome =
-    current === undefined ? 'Created' : entry === current.entry ? 'No change to' : 'Updated'
+    previous === undefined ? 'Created' : entry === previous ? 'No change to' : 'Updated'
   console.log(`${outcome} the timer of ${main}`)
   console.log(`Entry: ${entry}`)
   console.log(`Interval: every ${interval} minute${interval === 1 ? '' : 's'}`)
   console.log(`Log: ${log}`)
   if (omitted.length > 0)
     console.log(`Left out of PATH to fit the cron line limit: ${omitted.join(', ')}`)
-  return 0
 }
 
 export function uninstallTimer(main: string): number {
