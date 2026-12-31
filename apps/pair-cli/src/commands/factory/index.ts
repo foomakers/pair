@@ -649,7 +649,7 @@ export async function handleFactoryCommand(
   try {
     const cwd = resolve(fs.currentWorkingDirectory())
     const root = (await detectRepoRoot(cwd, fs)) ?? cwd
-    if (config.action === 'uninstall') return uninstallTimer(mainCheckoutOrCwd(root))
+    if (config.action === 'uninstall') return await uninstallTimer(fs, mainCheckoutOrCwd(root))
     return await handleDefinition(config, fs, { cwd, root })
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))

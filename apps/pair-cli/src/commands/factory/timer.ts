@@ -1,8 +1,11 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { userInfo } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import type { FileSystemService } from '@pair/content-ops'
 import type { EngineDefinition } from '../run/engines'
+import { acquireRunLock } from '../run/run-lock'
 import { timerProblems } from './timer-preflight'
 
 const DEFAULT_INTERVAL = 5
@@ -87,6 +90,30 @@ function writeCrontab(content: string): void {
   if (status !== 0) throw new Error(`Cannot write your crontab: ${message}`)
 }
 
+async function changeCrontab(
+  fs: FileSystemService,
+  edit: (crontab: string) => string | undefined,
+): Promise<boolean> {
+  // All repositories for this account share a crontab, even with different HOME overrides.
+  const directory = join(userInfo().homedir, '.pair', 'factory-crontab')
+  fs.mkdirSync(directory, { recursive: true })
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const lock = acquireRunLock(directory)
+    if (lock.kind === 'acquired') {
+      try {
+        const content = edit(readCrontab())
+        if (content === undefined) return false
+        writeCrontab(content)
+        return true
+      } finally {
+        lock.release()
+      }
+    }
+    await setTimeout(50)
+  }
+  throw new Error('Another command is updating your crontab. Run this command again.')
+}
+
 const isTimer = (main: string) => (line: string) =>
   !line.startsWith('#') && line.endsWith(marker(main))
 
@@ -118,10 +145,8 @@ export function readTimerSettings(
   interval: number | undefined,
   factory: string | undefined,
 ) {
-  const crontab = readCrontab()
-  const current = installedTimer(main, crontab)
+  const current = installedTimer(main)
   return {
-    crontab,
     current,
     interval: interval ?? current?.interval ?? DEFAULT_INTERVAL,
     factory: factory ?? (current === undefined ? undefined : selectedFactory(current.entry)),
@@ -169,11 +194,11 @@ export type InstallRequest = {
   readonly factory: string | undefined
 }
 
-export function installTimer(
+export async function installTimer(
   fs: FileSystemService,
   request: InstallRequest,
-  { crontab, current, interval }: ReturnType<typeof readTimerSettings>,
-): number {
+  { current, interval }: ReturnType<typeof readTimerSettings>,
+): Promise<number> {
   const { root, main, factory, scripts, engines } = request
   const log = join(request.workingArea, 'automation', 'factory', 'timer.log')
   const cli = installedCli(fs, root, main)
@@ -189,7 +214,13 @@ export function installTimer(
   const entry = entryFor(path)
 
   fs.mkdirSync(dirname(log), { recursive: true })
-  if (entry !== current?.entry) writeCrontab(withTimer(crontab, main, entry))
+  await changeCrontab(fs, crontab => {
+    if (installedTimer(main, crontab)?.entry !== current?.entry)
+      throw new Error(
+        'The installed timer changed during preflight. Run the install command again.',
+      )
+    return entry === current?.entry ? undefined : withTimer(crontab, main, entry)
+  })
   report({ main, entry, interval, log, omitted, previous: current?.entry })
   return 0
 }
@@ -213,13 +244,10 @@ function report(timer: {
     console.log(`Left out of PATH to fit the cron line limit: ${omitted.join(', ')}`)
 }
 
-export function uninstallTimer(main: string): number {
-  const crontab = readCrontab()
-  if (installedTimer(main, crontab) === undefined) {
-    console.log(`No timer is installed for ${main}`)
-    return 0
-  }
-  writeCrontab(withTimer(crontab, main))
-  console.log(`Removed the timer of ${main}`)
+export async function uninstallTimer(fs: FileSystemService, main: string): Promise<number> {
+  const removed = await changeCrontab(fs, crontab =>
+    installedTimer(main, crontab) === undefined ? undefined : withTimer(crontab, main),
+  )
+  console.log(removed ? `Removed the timer of ${main}` : `No timer is installed for ${main}`)
   return 0
 }
