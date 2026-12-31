@@ -78,9 +78,10 @@ const workflowMerge = (host, card, input) => {
     if (input.closureOnly) return failed('merge-not-confirmed')
     if (current.draft) return failed('pr-is-draft')
     const author = input.approvedBy
-    if (!humanLogin(author, code.workflowReviewIdentity({})) || !permission(code, author)
+    // Only a workflow that declares no approval step sends `approval: 'none'`.
+    if (input.approval !== 'none' && (!humanLogin(author, code.workflowReviewIdentity({})) || !permission(code, author)
       || (sameLogin(author, current.author)
-        && !pm.listCardComments({ id: card }).some(comment => soloAnswer(code, current, comment))))
+        && !pm.listCardComments({ id: card }).some(comment => soloAnswer(code, current, comment)))))
       return failed('approval-no-longer-authorized')
     code.merge({ pr, strategy: input.method ?? 'squash', headSha: input.head })
     current = code.workflowPrDetails({ pr })

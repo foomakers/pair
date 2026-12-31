@@ -1,5 +1,5 @@
 import { start, type RunDirectory, type StartOptions, type StepLaunch } from '../engine'
-import { readState } from '../engine/store'
+import { frozenWorkflow, readState } from '../engine/store'
 import { readGateRegistry, readGateTargets, type StepResult } from '../kinds'
 import { isAbsolute, resolve } from 'node:path'
 import type { ScriptRun } from '../host/script'
@@ -67,7 +67,6 @@ export function hostSteps(input: {
   const gate = performHostKind(registry, worktree, targets, step => stepFacts(operation, step))
   const call = (action: string, card: string, data?: unknown) => operation({ action, card, data })
   const approve = approvalRunner(run, approvalPlatform(call, channel), reply, onPark)
-  const merge = workflowMerge(call, main)
   const labels = workflowLabels(call)
   return {
     async perform(step: StepLaunch): Promise<StepResult> {
@@ -78,7 +77,7 @@ export function hostSteps(input: {
           ? approve(step)
           : step.kind === 'labels'
             ? labels(step)
-            : merge(step))
+            : workflowMerge(call, main, { workflow: frozenWorkflow(run) })(step))
       } catch (error) {
         return {
           status: 'failed',
