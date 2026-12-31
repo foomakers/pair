@@ -1,6 +1,6 @@
 ---
 title: Run a Fleet hub
-description: Start the self-hosted Fleet hub with Postgres, connect and disconnect machines, expose it over TLS and read runs locally.
+description: Start the self-hosted Fleet hub with Postgres, connect and disconnect machines, expose it over TLS and read runs and Claude step logs locally.
 ---
 
 **Goal**: run one hub that stores workflow events from your machines and serves their current state, and connect machines to it. Then [keep a machine online](/docs/guides/fleet/keep-a-machine-online).
@@ -90,29 +90,7 @@ Use the same command for a lost machine. `curl http://127.0.0.1:4790/v1/runners`
 
 ## Host it on a VPS
 
-The hub listens on `127.0.0.1` and does not terminate TLS. Run a reverse proxy on the same host and expose **only** the three routes that machines use. With Caddy:
-
-```text
-fleet.example.com {
-  @send {
-    method POST
-    path /v1/enroll /v1/events
-  }
-  @leave {
-    method DELETE
-    path /v1/runners/self
-  }
-  handle @send {
-    reverse_proxy 127.0.0.1:4790
-  }
-  handle @leave {
-    reverse_proxy 127.0.0.1:4790
-  }
-  respond 404
-}
-```
-
-Reads and `POST /v1/enroll-codes` have no login yet. The hub refuses them when they arrive with forwarding headers such as `X-Forwarded-For`, but a proxy can be configured to omit those headers. Keep these routes out of the proxy: anyone who can create a code can connect a machine.
+The hub listens on `127.0.0.1`. Use the [Fleet Caddy configuration](/docs/reference/fleet#tls-proxy) to expose authenticated runner routes over TLS.
 
 To read from your own machine, open an SSH tunnel and use the same local URLs:
 
@@ -120,9 +98,21 @@ To read from your own machine, open an SSH tunnel and use the same local URLs:
 ssh -N -L 4790:127.0.0.1:4790 you@fleet.example.com
 ```
 
+## Read a Claude step log
+
+Get `runKey` and the step ID from the run read endpoint. URL-encode both and request the log locally:
+
+```bash
+curl 'http://127.0.0.1:4790/v1/runs/rnr_example%3Aimplement-886/steps/implement/log'
+```
+
+Logs are on demand by default. Set `{"live":true}` in the followed repository’s
+local `.pair/fleet/settings.json` to receive updates as Claude writes them.
+See [step logs and retention](/docs/reference/fleet#step-log-responses).
+
 ## Retention
 
-The hub deletes events 30 days after receiving them. It checks at startup and every hour. Change the period with `--retention-days`:
+The hub deletes events and cached logs after 30 days. For logs, retention starts at the latest acquisition. Cleanup runs at startup and hourly. Change the period with `--retention-days`:
 
 ```bash
 pair-cli fleet server --db postgres://fleet@127.0.0.1:5432/fleet --retention-days 7

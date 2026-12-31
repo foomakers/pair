@@ -723,8 +723,7 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
       ...Array.from({ length: 115 }, () => logLine('x'.repeat(50_000))),
       logLine('z'.repeat(65_540) + token),
       logLine('foreign-session', 'other'),
-      logLine(`sentinel ${token}`),
-      '',
+      readFileSync(join(__dirname, 'fixtures/claude-2.1.358.jsonl')),
     ].join('\n')
     writeFileSync(join(directory, `${id}.jsonl`), transcript)
     const run = await openRun(repo)
