@@ -195,7 +195,15 @@ it('shows spend and limits in JSON and the table (#930 AC2, AC3, AC5)', () => {
   write(
     record('healthy'),
     JSON.stringify({
-      starts: [{ ...start, endedAt: '2026-12-29T08:01:00.000Z', cardIds: ['42'], result: 'ok' }],
+      starts: [
+        {
+          ...start,
+          endedAt: '2026-12-29T08:01:00.000Z',
+          cardIds: ['42'],
+          result: 'ok',
+          stepRanges: [{ card: '42', ledger: 'quick-42--instance.jsonl', from: 0, to: 1 }],
+        },
+      ],
     }),
   )
   write(

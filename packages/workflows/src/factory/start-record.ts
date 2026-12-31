@@ -7,13 +7,25 @@ const HISTORY_SIZE = 20
 const RESULTS = ['ok', 'failed', 'interrupted'] as const
 export type FactoryStartResult = (typeof RESULTS)[number]
 
+/** Half-open range of step rows in a retained run ledger. */
+export type FactoryStepRange = {
+  readonly card: string
+  readonly ledger: string
+  readonly from: number
+  readonly to: number
+}
+
 export type FactoryStart = {
   readonly startedAt: string
   readonly trigger: 'manual' | 'scheduled'
   readonly cardIds: readonly string[]
 } & (
   | { readonly endedAt?: never; readonly result?: never }
-  | { readonly endedAt: string; readonly result: FactoryStartResult }
+  | {
+      readonly endedAt: string
+      readonly result: FactoryStartResult
+      readonly stepRanges?: readonly FactoryStepRange[]
+    }
 )
 
 export type FactorySkip = {
@@ -45,10 +57,27 @@ function timestamp(value: unknown): boolean {
   return Number.isFinite(date.getTime()) && date.toISOString() === value
 }
 
-function validEnd({ endedAt, result }: Partial<FactoryStart>, keys: number): boolean {
-  return endedAt === undefined && result === undefined
-    ? keys === 3
-    : keys === 5 && timestamp(endedAt) && result !== undefined && RESULTS.includes(result)
+function validStepRange(value: unknown): value is FactoryStepRange {
+  if (value === null || typeof value !== 'object') return false
+  const { card, ledger, from, to } = value as FactoryStepRange
+  return (
+    Object.keys(value).length === 4 &&
+    typeof card === 'string' &&
+    typeof ledger === 'string' &&
+    /^[\w][\w.-]*--[\w-]+\.jsonl$/.test(ledger) &&
+    Number.isSafeInteger(from) &&
+    Number.isSafeInteger(to) &&
+    from >= 0 &&
+    to > from
+  )
+}
+
+function validEnd(start: Partial<FactoryStart>, keys: number): boolean {
+  const { endedAt, result } = start
+  if (endedAt === undefined && result === undefined) return keys === 3
+  if (!timestamp(endedAt) || result === undefined || !RESULTS.includes(result)) return false
+  if (!('stepRanges' in start)) return keys === 5
+  return keys === 6 && Array.isArray(start.stepRanges) && start.stepRanges.every(validStepRange)
 }
 
 function validStart(value: unknown): value is FactoryStart {
@@ -147,9 +176,20 @@ export async function recordFactoryStart(
     )
   await files.mkdir(dirname(path), { recursive: true })
   await save({ startedAt, trigger, cardIds: [] }, record.lastSkip)
-  return (result: FactoryStartResult, cardIds: readonly string[]) =>
+  return (
+    result: FactoryStartResult,
+    cardIds: readonly string[],
+    stepRanges?: readonly FactoryStepRange[],
+  ) =>
     save(
-      { startedAt, trigger, cardIds, endedAt: new Date().toISOString(), result },
+      {
+        startedAt,
+        trigger,
+        cardIds,
+        endedAt: new Date().toISOString(),
+        result,
+        ...(stepRanges !== undefined && { stepRanges }),
+      },
       readFactoryRecord(files, at).lastSkip,
     )
 }

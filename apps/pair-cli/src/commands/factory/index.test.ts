@@ -2,7 +2,13 @@ import childProcess from 'node:child_process'
 import { syncBuiltinESMExports } from 'node:module'
 import { resolve } from 'node:path'
 import { InMemoryFileSystemService, MockHttpClientService } from '@pair/content-ops'
-import { factoryLineKey, measured, UNKNOWN_TOKENS, type StepTelemetry } from '@pair/workflows'
+import {
+  factoryLineKey,
+  measured,
+  UNKNOWN_TOKENS,
+  type FactoryStepRange,
+  type StepTelemetry,
+} from '@pair/workflows'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runCli } from '../../cli'
 import * as hostProcess from '../run/host-process'
@@ -99,12 +105,24 @@ describe('factory status (#930)', () => {
     limits: { parallel: 2, duration-minutes: 30, token-budget: 4000 }
   triage: { workflow: delivery, on: manual }
 `
-  const started = (day: string, result: 'ok' | 'failed', cardIds: readonly string[] = []) => ({
+  const range = (from: number, to: number): FactoryStepRange => ({
+    card: '42',
+    ledger: 'delivery-42--instance.jsonl',
+    from,
+    to,
+  })
+  const started = (
+    day: string,
+    result: 'ok' | 'failed',
+    cardIds: readonly string[] = [],
+    stepRanges?: readonly FactoryStepRange[],
+  ) => ({
     startedAt: `2026-12-${day}T14:30:00.000Z`,
     endedAt: `2026-12-${day}T14:31:00.000Z`,
     trigger: 'scheduled',
     cardIds,
     result,
+    stepRanges,
   })
 
   function step(overrides: Partial<StepTelemetry> = {}): StepTelemetry {
@@ -232,9 +250,16 @@ describe('factory status (#930)', () => {
       durationMs: undefined,
       expected: { durationMs: null, tokens: { value: null, incomplete: true } },
     },
-  ])('shows spend with $name (AC2, AC3)', async ({ tokens, durationMs, expected }) => {
+    {
+      name: 'a legacy start without attribution',
+      tokens: measured({ read: 11, cached: 2, written: 7 }),
+      durationMs: 2000,
+      legacy: true,
+      expected: { durationMs: null, tokens: { value: null, incomplete: true } },
+    },
+  ])('shows spend with $name (AC2, AC3)', async ({ tokens, durationMs, legacy, expected }) => {
     const { fs, record } = statusFixture()
-    record('shipping', [started('29', 'ok', ['42'])])
+    record('shipping', [started('29', 'ok', ['42'], legacy ? undefined : [range(0, 1)])])
     if (tokens !== undefined) {
       fs.writeFileSync(
         `${project}/scratch/telemetry/delivery-42--instance.jsonl`,
@@ -250,8 +275,8 @@ describe('factory status (#930)', () => {
 
   it('counts retained steps only within each start of a resumed card (AC2, AC6)', async () => {
     const { fs, record } = statusFixture()
-    const first = started('28', 'ok', ['42'])
-    const latest = started('29', 'failed', ['42'])
+    const first = started('28', 'ok', ['42'], [range(0, 3)])
+    const latest = started('29', 'failed', ['42'], [range(3, 4)])
     record('shipping', [first, latest])
     const rows = [
       step({ startedAt: first.startedAt }),
@@ -276,8 +301,8 @@ describe('factory status (#930)', () => {
         '\n{"type":"step",',
     )
     fs.writeFileSync(
-      `${project}/scratch/telemetry/delivery-91--instance.jsonl`,
-      JSON.stringify(step({ run: 'delivery-91', card: '91' })) + '\n',
+      `${project}/scratch/telemetry/maintain-42--instance.jsonl`,
+      JSON.stringify(step({ run: 'maintain-42', workflow: 'maintain' })) + '\n',
     )
 
     const { output, code } = await runFactory(fs, ['status', '--json', '--starts', '2'])

@@ -23,14 +23,12 @@ type Spend = { durationMs: number | null; tokens: { value: number | null; incomp
 type StartStatus = { startedAt: string; result: FactoryStartResult | 'running'; spend: Spend }
 type Limits = NonNullable<ResolvedFactoryLine['limits']> | null
 type SpendStep = {
-  card: string
-  startedAt: number
   durationMs: number
   tokens: ReturnType<typeof tokenTotal>
 }
-type StepsByCard = Map<string, SpendStep[]>
 type LedgerRow = ReturnType<typeof readLedger>['rows'][number] &
   Partial<Pick<StepTelemetry, 'kind' | 'startedAt' | 'tokens'>>
+type LedgerSteps = Map<string, LedgerRow[]>
 
 type LineStatus = {
   name: string
@@ -76,60 +74,59 @@ function ledgerFiles(fs: FileSystemService, root: string): string[] {
   })
 }
 
-function spendStep(row: LedgerRow): SpendStep | undefined {
-  if (row.type !== 'step' || row.card === undefined) return undefined
-  if (row.kind === 'loop' || (row.status === 'skipped' && row.decision !== undefined))
-    return undefined
+function spendStep(row: LedgerRow, card: string, from: number, until: number): SpendStep[] {
+  if (row.card !== card) return []
+  if (row.kind === 'loop' || (row.status === 'skipped' && row.decision !== undefined)) return []
   const startedAt = Date.parse(row.startedAt ?? '')
-  if (!Number.isFinite(startedAt)) return undefined
-  return {
-    card: row.card,
-    startedAt,
-    durationMs: row.durationMs,
-    tokens: tokenTotal({ ...UNKNOWN_TOKENS, ...row.tokens }),
-  }
+  if (!(startedAt >= from && startedAt <= until)) return []
+  return [
+    {
+      durationMs: row.durationMs,
+      tokens: tokenTotal({ ...UNKNOWN_TOKENS, ...row.tokens }),
+    },
+  ]
 }
 
-function readSpendSteps(fs: FileSystemService, root: string): StepsByCard {
-  const seen = new Set<string>()
-  const cards: StepsByCard = new Map()
+function readSpendSteps(fs: FileSystemService, root: string): LedgerSteps {
+  const ledgers: LedgerSteps = new Map()
   for (const path of ledgerFiles(fs, root)) {
     const name = basename(path)
     const split = name.lastIndexOf('--')
-    if (!name.endsWith('.jsonl') || split <= 0 || seen.has(name)) continue
+    if (!name.endsWith('.jsonl') || split <= 0 || ledgers.has(name)) continue
     try {
       const { run, rows } = retainedLedger(fs, path)
       if (name !== retainedLedgerName(run, name.slice(split + 2, -'.jsonl'.length))) continue
-      seen.add(name)
-      for (const row of rows) {
-        const step = spendStep(row)
-        if (step === undefined) continue
-        const steps = cards.get(step.card)
-        if (steps === undefined) cards.set(step.card, [step])
-        else steps.push(step)
-      }
+      ledgers.set(
+        name,
+        rows.filter(row => row.type === 'step'),
+      )
     } catch {
       // An unavailable ledger cannot supply spend for this status read.
     }
   }
-  return cards
+  return ledgers
 }
 
-function stepsWithinStart(start: FactoryStart, getSteps: () => StepsByCard): SpendStep[][] {
-  if (start.endedAt === undefined || start.cardIds.length === 0) return []
+function stepsWithinStart(start: FactoryStart, getSteps: () => LedgerSteps): SpendStep[][] {
+  if (start.endedAt === undefined || !start.stepRanges?.length) return []
   const from = Date.parse(start.startedAt)
   const until = Date.parse(start.endedAt)
-  const stepsByCard = getSteps()
-  return [...new Set(start.cardIds)].map(card =>
-    (stepsByCard.get(card) ?? []).filter(step => step.startedAt >= from && step.startedAt < until),
-  )
+  const ledgers = getSteps()
+  const cardsWithoutRanges = new Set(start.cardIds)
+  const ranges = start.stepRanges.flatMap(({ card, ledger, from: first, to }) => {
+    cardsWithoutRanges.delete(card)
+    const rows = ledgers.get(ledger) ?? []
+    const steps = rows.slice(first, to).flatMap(row => spendStep(row, card, from, until))
+    return rows.length < to ? [steps, []] : [steps]
+  })
+  return [...ranges, ...Array.from(cardsWithoutRanges, () => [])]
 }
 
-function startSpend(cards: readonly SpendStep[][]): Spend {
-  const steps = cards.flat()
+function startSpend(groups: readonly SpendStep[][]): Spend {
+  const steps = groups.flat()
   let durationMs = 0
   let value: number | null = null
-  let incomplete = cards.some(card => card.length === 0)
+  let incomplete = groups.some(group => group.length === 0)
   for (const step of steps) {
     durationMs += step.durationMs
     if (step.tokens.value !== null) value = (value ?? 0) + step.tokens.value
@@ -171,7 +168,7 @@ function lineStatus(
   fs: FileSystemService,
   at: FactoryLineLocation,
   definition: ResolvedFactoryLine,
-  { now, count, getSteps }: { now: number; count: number; getSteps: () => StepsByCard },
+  { now, count, getSteps }: { now: number; count: number; getSteps: () => LedgerSteps },
 ): LineStatus {
   const { starts, lastSkip, error } = readStatusRecord(fs, at)
   const lock = readFactoryLineLock(fs, at)
@@ -312,8 +309,8 @@ export function showFactoryStatus(
   { starts, json }: { starts: number; json: boolean },
 ): number {
   const now = Date.now()
-  let stepsByCard: StepsByCard | undefined
-  const getSteps = () => (stepsByCard ??= readSpendSteps(fs, join(workingArea, 'telemetry')))
+  let ledgerSteps: LedgerSteps | undefined
+  const getSteps = () => (ledgerSteps ??= readSpendSteps(fs, join(workingArea, 'telemetry')))
   const result = {
     timer: readTimerStatus(main),
     lines: Object.entries(lines).map(([line, definition]) =>

@@ -29,6 +29,7 @@ import {
   type CardSelection,
   type FactorySelection,
   type FactoryStartResult,
+  type FactoryStepRange,
   type Filter,
   type RetryBackoff,
   type LimitReason,
@@ -74,6 +75,7 @@ import {
   resolveWorkflowRun,
   usesTierLabels,
   workflowConfiguration,
+  type RecordFactorySpend,
   type Services,
 } from './workflow-host'
 import type { RunCommandConfig, RunScopeOptions, RunWorkflowBatch } from './parser'
@@ -383,7 +385,7 @@ type BatchRequest = {
   services: Services
   planningLimits?: Services['limits']
   registerInterruptCleanup?: (cleanup: () => void) => void
-  onCardLaunch?: (id: string) => void
+  recordSpend?: RecordFactorySpend
 }
 type BatchDefinition = NonNullable<ReturnType<typeof resolveWorkflowDefinition>>
 
@@ -1237,7 +1239,6 @@ function batchLauncher(
       // Once: a later relaunch by polling is not an automatic resume.
       const live = plan.resumed.get(card.id)
       plan.resumed.delete(card.id)
-      input.onCardLaunch?.(card.id)
       const run = {
         ...request,
         card: card.id,
@@ -1248,6 +1249,7 @@ function batchLauncher(
         card,
         autoResume: live !== undefined && !checkpoint.resumed.has(card.id),
         report: result => prior.set(card.id, result),
+        recordSpend: input.recordSpend,
         releases,
         watch: checkpoint.watch,
       })
@@ -1709,11 +1711,13 @@ function runRecordedFactoryBatch(
 ): Promise<number> {
   let stopBatch: (() => void) | undefined
   const cardIds = new Set<string>()
+  const stepRanges: FactoryStepRange[] = []
   let started: ReturnType<typeof recordFactoryStart> | undefined
   let finishing: Promise<void> | undefined
   const finish = async (result: FactoryStartResult) => {
     const end = await started
-    if (end !== undefined) await withFactoryRecordLock(at, () => end(result, [...cardIds]))
+    if (end !== undefined)
+      await withFactoryRecordLock(at, () => end(result, [...cardIds], stepRanges))
   }
   const batch: BatchRequest = {
     ...input,
@@ -1721,7 +1725,10 @@ function runRecordedFactoryBatch(
       input.request.factory?.scheduled !== undefined && input.config.limits?.stopAtMs !== undefined
         ? input.services.limits
         : undefined,
-    onCardLaunch: id => cardIds.add(id),
+    recordSpend: (card, range) => {
+      cardIds.add(card)
+      if (range !== undefined) stepRanges.push({ card, ...range })
+    },
     registerInterruptCleanup: cleanup => {
       stopBatch = cleanup
     },

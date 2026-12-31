@@ -40,6 +40,7 @@ import {
   flushOutcomes,
   openFanoutRun,
   recoverTerminalFaults,
+  retainedStepPosition,
   telemetryWriter,
   recordSupervisor,
   measured,
@@ -82,6 +83,7 @@ import {
   type Assignment,
   type CardState,
   type Configuration,
+  type FactoryStepRange,
   type Filter,
   type RunDirectory,
   type LimitReason,
@@ -1852,6 +1854,8 @@ function conclude(
   return ending.exit
 }
 
+export type RecordFactorySpend = (card: string, range?: Omit<FactoryStepRange, 'card'>) => void
+
 interface Opened {
   readonly resolved: Resolved
   readonly request: RunWorkflowRequest
@@ -1863,6 +1867,7 @@ interface Opened {
   /** The card's worktree, where gate commands run. */
   readonly worktree?: string
   readonly report?: (outcome: BatchOutcome) => void
+  readonly recordSpend?: RecordFactorySpend | undefined
   readonly watch?: (runDir: string) => boolean
   readonly flagStep?: string
   readonly closureOnly?: true
@@ -2534,25 +2539,40 @@ function consoleHost(
   }
 }
 
+function trackFactorySpend(opened: Opened, fs: FileSystemService, telemetryEnabled: boolean) {
+  const { recordSpend, request, runDir, resolved } = opened
+  if (recordSpend === undefined) return undefined
+  recordSpend(request.card)
+  if (!telemetryEnabled) return undefined
+  const run = workflowRunFiles(fs, runDir, resolved)
+  const before = retainedStepPosition(run)
+  if (before === undefined) return undefined
+  return () => {
+    if (isInterrupted()) return
+    const after = retainedStepPosition(run)
+    if (after?.ledger === before.ledger && after.steps > before.steps)
+      recordSpend(request.card, { ledger: after.ledger, from: before.steps, to: after.steps })
+  }
+}
+
 /** The steps, with the run's watching supervisor (if any) alive from the first step to the last. */
 async function runWatching(
   context: { config: RunCommandConfig; opened: Opened; services: Services },
   launch: ReturnType<typeof launcher>,
   sink: ConsoleSink,
 ): Promise<RunOutcome> {
-  const { config, opened } = context
-  const { watcher } = opened
+  const { config, opened, services } = context
+  const { watcher, runDir } = opened
+  const telemetry = telemetryOf(config, opened)
+  const finishSpend = trackFactorySpend(opened, services.fs, telemetry !== undefined)
   watcher?.start()
   let status = 'interrupted'
   try {
-    const outcome = await runSteps(
-      consoleHost(context, launch, sink),
-      opened.runDir,
-      telemetryOf(config, opened),
-    )
+    const outcome = await runSteps(consoleHost(context, launch, sink), runDir, telemetry)
     status = outcome.run
     return outcome
   } finally {
+    finishSpend?.()
     if (watcher) printWatchSummary(await watcher.finish({ status }))
   }
 }
@@ -3124,6 +3144,7 @@ type BatchCard = {
   card: WorkflowCard
   autoResume?: boolean
   report: (outcome: BatchOutcome) => void
+  recordSpend?: Opened['recordSpend']
   releases: Set<() => void>
   watch?: (runDir: string) => boolean
 }
@@ -3436,6 +3457,7 @@ function openedBatchCard(
     title: batch.card.title,
     ...(batch.autoResume && { autoResume: true }),
     report: batch.report,
+    recordSpend: batch.recordSpend,
     ...(batch.watch && { watch: batch.watch }),
   }
 }
