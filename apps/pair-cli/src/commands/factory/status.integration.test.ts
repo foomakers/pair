@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { fileSystemService as disk } from '@pair/content-ops'
@@ -46,17 +45,21 @@ function status(...options: string[]) {
   return result
 }
 
-function files() {
-  return readdirSync(project, { recursive: true, withFileTypes: true })
-    .map(entry => {
-      const path = join(entry.parentPath, entry.name)
-      return [
+type FileSnapshot = readonly [string, number, string | null]
+
+function files(directory = project): FileSnapshot[] {
+  return disk
+    .readdirSync(directory)
+    .flatMap(entry => {
+      const path = join(directory, entry.name)
+      const snapshot: FileSnapshot = [
         relative(project, path),
-        statSync(path).mtimeMs,
-        entry.isFile() ? readFileSync(path, 'utf8') : null,
+        disk.statSync(path).mtimeMs,
+        entry.isFile() ? disk.readFileSync(path) : null,
       ]
+      return entry.isDirectory() ? [snapshot, ...files(path)] : [snapshot]
     })
-    .sort()
+    .sort(([a], [b]) => a.localeCompare(b))
 }
 
 beforeEach(() => {
@@ -176,4 +179,62 @@ describe('factory status (#930 AC1, AC5, AC6)', () => {
     expect(result.status).not.toBe(0)
     expect(result.stderr).toMatch(/--starts[^\n]*positive (?:integer|whole number)/i)
   })
+})
+
+it('shows spend and limits in JSON and the table (#930 AC2, AC3, AC5)', () => {
+  write(
+    factory,
+    `lines:
+  healthy:
+    workflow: quick
+    on: manual
+    limits: { duration-minutes: 30, token-budget: 4000 }
+`,
+  )
+  const start = started('29')
+  write(
+    record('healthy'),
+    JSON.stringify({
+      starts: [{ ...start, endedAt: '2026-12-29T08:01:00.000Z', cardIds: ['42'], result: 'ok' }],
+    }),
+  )
+  write(
+    'scratch/telemetry/quick-42--instance.jsonl',
+    JSON.stringify({
+      schema: 2,
+      type: 'step',
+      run: 'quick-42',
+      workflow: 'quick',
+      card: '42',
+      step: 'build',
+      kind: 'gate',
+      uses: '',
+      host: 'pair-run',
+      engine: 'pair',
+      startedAt: start.startedAt,
+      durationMs: 12_000,
+      tokens: {
+        read: { source: 'measured', value: 60 },
+        cached: { source: 'unknown', value: null },
+        written: { source: 'measured', value: 15 },
+      },
+      status: 'ok',
+      attempt: 1,
+    }) + '\n',
+  )
+
+  const machine = status('--json')
+  const table = status()
+
+  expect(machine.status, machine.stderr).toBe(0)
+  expect(table.status, table.stderr).toBe(0)
+  expect(JSON.parse(machine.stdout).lines[0]).toMatchObject({
+    limits: { 'duration-minutes': 30, 'token-budget': 4000 },
+    starts: [{ spend: { durationMs: 12_000, tokens: { value: 75, incomplete: true } } }],
+  })
+  const row = table.stdout.split('\n').find(line => line.includes(start.startedAt))
+  expect(row, table.stdout).toMatch(/\b(?:12[,.]?000\s*ms|12(?:\.0+)?\s*s)\b/i)
+  expect(row, table.stdout).toMatch(/\b30\s*m(?:in(?:utes)?)?\b/i)
+  expect(row, table.stdout).toMatch(/\b75\b[^\n]*\bincomplete\b/i)
+  expect(row, table.stdout).toMatch(/\b4[,.]?000\b/)
 })

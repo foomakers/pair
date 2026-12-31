@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { InMemoryFileSystemService, MockHttpClientService } from '@pair/content-ops'
-import { factoryLineKey } from '@pair/workflows'
+import { factoryLineKey, measured, UNKNOWN_TOKENS, type StepTelemetry } from '@pair/workflows'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runCli } from '../../cli'
 import * as hostProcess from '../run/host-process'
@@ -66,18 +66,44 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('factory status (#930 AC1, AC6)', () => {
+describe('factory status (#930)', () => {
   const definition = `lines:
-  shipping: { workflow: delivery, on: schedule, cron: '30 6 * * *', timezone: America/Los_Angeles }
+  shipping:
+    workflow: delivery
+    on: schedule
+    cron: '30 6 * * *'
+    timezone: America/Los_Angeles
+    limits: { parallel: 2, duration-minutes: 30, token-budget: 4000 }
   triage: { workflow: delivery, on: manual }
 `
-  const started = (day: string, result: 'ok' | 'failed') => ({
+  const started = (day: string, result: 'ok' | 'failed', cardIds: readonly string[] = []) => ({
     startedAt: `2026-12-${day}T14:30:00.000Z`,
     endedAt: `2026-12-${day}T14:31:00.000Z`,
     trigger: 'scheduled',
-    cardIds: [],
+    cardIds,
     result,
   })
+
+  function step(overrides: Partial<StepTelemetry> = {}): StepTelemetry {
+    return {
+      schema: 2,
+      type: 'step',
+      run: 'delivery-42',
+      workflow: 'delivery',
+      card: '42',
+      step: 'build',
+      kind: 'gate',
+      uses: '',
+      host: 'pair-run',
+      engine: 'pair',
+      startedAt: '2026-12-29T14:30:10.000Z',
+      durationMs: 2000,
+      tokens: measured({ read: 11, cached: 2, written: 7 }),
+      status: 'ok',
+      attempt: 1,
+      ...overrides,
+    }
+  }
 
   function statusFixture() {
     const fs = factoryFiles(definition)
@@ -152,6 +178,104 @@ describe('factory status (#930 AC1, AC6)', () => {
         }),
       ]),
     )
+  })
+
+  it.each([
+    {
+      name: 'measured zero',
+      tokens: measured({ read: 0, cached: 0, written: 0 }),
+      durationMs: 0,
+      expected: { durationMs: 0, tokens: { value: 0, incomplete: false } },
+    },
+    {
+      name: 'a known subtotal with an unknown component',
+      tokens: {
+        ...measured({ read: 11, cached: 2, written: 7 }),
+        cached: UNKNOWN_TOKENS.cached,
+        written: { source: 'estimated', value: 7 },
+      } satisfies StepTelemetry['tokens'],
+      durationMs: 2000,
+      expected: { durationMs: 2000, tokens: { value: 18, incomplete: true } },
+    },
+    {
+      name: 'all token counts unknown',
+      tokens: UNKNOWN_TOKENS,
+      durationMs: 2000,
+      expected: { durationMs: 2000, tokens: { value: null, incomplete: true } },
+    },
+    {
+      name: 'no telemetry',
+      tokens: undefined,
+      durationMs: undefined,
+      expected: { durationMs: null, tokens: { value: null, incomplete: true } },
+    },
+  ])('shows spend with $name (AC2, AC3)', async ({ tokens, durationMs, expected }) => {
+    const { fs, record } = statusFixture()
+    record('shipping', [started('29', 'ok', ['42'])])
+    if (tokens !== undefined) {
+      fs.writeFileSync(
+        `${project}/scratch/telemetry/delivery-42--instance.jsonl`,
+        JSON.stringify(step({ tokens, durationMs })) + '\n',
+      )
+    }
+
+    const { output, code } = await runFactory(fs, ['status', '--json'])
+
+    expect(code, output).toBe(0)
+    expect(JSON.parse(output).lines[0].starts[0].spend).toStrictEqual(expected)
+  })
+
+  it('counts retained steps only within each start of a resumed card (AC2, AC6)', async () => {
+    const { fs, record } = statusFixture()
+    const first = started('28', 'ok', ['42'])
+    const latest = started('29', 'failed', ['42'])
+    record('shipping', [first, latest])
+    const rows = [
+      step({ startedAt: first.startedAt }),
+      step({ step: 'publish', startedAt: '2026-12-28T14:30:59.500Z' }),
+      step({ startedAt: '2026-12-28T14:31:01.000Z', attempt: 2 }),
+      step({ attempt: 3, tokens: measured({ read: 8, cached: 1, written: 4 }) }),
+      {
+        schema: 2,
+        type: 'run',
+        run: 'delivery-42',
+        workflow: 'delivery',
+        card: '42',
+        status: 'done',
+        durationMs: 8000,
+        steps: 4,
+        tokens: measured({ read: 41, cached: 7, written: 25 }),
+      },
+    ]
+    fs.writeFileSync(
+      `${project}/scratch/telemetry/delivery/delivery-42--instance.jsonl`,
+      rows.map(row => JSON.stringify({ ...row, telemetryDirectory: 'delivery' })).join('\n') +
+        '\n{"type":"step",',
+    )
+    fs.writeFileSync(
+      `${project}/scratch/telemetry/delivery-91--instance.jsonl`,
+      JSON.stringify(step({ run: 'delivery-91', card: '91' })) + '\n',
+    )
+
+    const { output, code } = await runFactory(fs, ['status', '--json', '--starts', '2'])
+
+    expect(code, output).toBe(0)
+    expect(JSON.parse(output).lines[0]).toMatchObject({
+      name: 'shipping',
+      limits: { parallel: 2, 'duration-minutes': 30, 'token-budget': 4000 },
+      starts: [
+        {
+          startedAt: latest.startedAt,
+          result: 'failed',
+          spend: { durationMs: 2000, tokens: { value: 13, incomplete: false } },
+        },
+        {
+          startedAt: first.startedAt,
+          result: 'ok',
+          spend: { durationMs: 4000, tokens: { value: 40, incomplete: false } },
+        },
+      ],
+    })
   })
 })
 

@@ -1,13 +1,32 @@
+import { basename, join } from 'node:path'
 import type { FileSystemService } from '@pair/content-ops'
 import {
+  isTelemetryDirectory,
   readFactoryRecord,
+  readLedger,
+  retainedLedgerName,
+  tokenTotal,
+  UNKNOWN_TOKENS,
   type FactorySkip,
+  type FactoryStart,
   type FactoryStartResult,
   type ResolvedFactoryLine,
+  type StepTelemetry,
 } from '@pair/workflows'
 import { readFactoryLineLock, scheduleFactoryLine, type FactoryLineLocation } from './tick'
 
-type StartStatus = { startedAt: string; result: FactoryStartResult | 'running' }
+type Spend = { durationMs: number | null; tokens: { value: number | null; incomplete: boolean } }
+type StartStatus = { startedAt: string; result: FactoryStartResult | 'running'; spend: Spend }
+type Limits = NonNullable<ResolvedFactoryLine['limits']> | null
+type SpendStep = {
+  card: string
+  startedAt: number
+  durationMs: number
+  tokens: ReturnType<typeof tokenTotal>
+}
+type StepsByCard = Map<string, SpendStep[]>
+type LedgerRow = ReturnType<typeof readLedger>['rows'][number] &
+  Partial<Pick<StepTelemetry, 'kind' | 'startedAt' | 'tokens'>>
 
 type LineStatus = {
   name: string
@@ -16,9 +35,106 @@ type LineStatus = {
   timezone: string | null
   nextDue: string | null
   activeRun: { pid: number } | null
+  limits: Limits
   starts: StartStatus[]
   lastSkip: FactorySkip | null
   error?: string
+}
+
+function entries(fs: FileSystemService, directory: string) {
+  try {
+    return fs.readdirSync(directory)
+  } catch {
+    return []
+  }
+}
+
+function retainedLedger(fs: FileSystemService, path: string) {
+  const bytes = fs.readFileBytesSync(path)
+  try {
+    return readLedger(bytes)
+  } catch (error) {
+    const end = bytes.lastIndexOf(0x0a) + 1
+    if (end === bytes.length || end === 0) throw error
+    // A concurrent write may leave a partial final row.
+    return readLedger(bytes.subarray(0, end))
+  }
+}
+
+function ledgerFiles(fs: FileSystemService, root: string): string[] {
+  return entries(fs, root).flatMap(entry => {
+    const path = join(root, entry.name)
+    if (entry.isFile()) return [path]
+    if (!entry.isDirectory() || !isTelemetryDirectory(entry.name)) return []
+    return entries(fs, path)
+      .filter(child => child.isFile())
+      .map(child => join(path, child.name))
+  })
+}
+
+function spendStep(row: LedgerRow): SpendStep | undefined {
+  if (row.type !== 'step' || row.card === undefined) return undefined
+  if (row.kind === 'loop' || (row.status === 'skipped' && row.decision !== undefined))
+    return undefined
+  const startedAt = Date.parse(row.startedAt ?? '')
+  if (!Number.isFinite(startedAt)) return undefined
+  return {
+    card: row.card,
+    startedAt,
+    durationMs: row.durationMs,
+    tokens: tokenTotal({ ...UNKNOWN_TOKENS, ...row.tokens }),
+  }
+}
+
+function readSpendSteps(fs: FileSystemService, root: string): StepsByCard {
+  const seen = new Set<string>()
+  const cards: StepsByCard = new Map()
+  for (const path of ledgerFiles(fs, root)) {
+    const name = basename(path)
+    const split = name.lastIndexOf('--')
+    if (!name.endsWith('.jsonl') || split <= 0 || seen.has(name)) continue
+    try {
+      const { run, rows } = retainedLedger(fs, path)
+      if (name !== retainedLedgerName(run, name.slice(split + 2, -'.jsonl'.length))) continue
+      seen.add(name)
+      for (const row of rows) {
+        const step = spendStep(row)
+        if (step === undefined) continue
+        const steps = cards.get(step.card)
+        if (steps === undefined) cards.set(step.card, [step])
+        else steps.push(step)
+      }
+    } catch {
+      // An unavailable ledger cannot supply spend for this status read.
+    }
+  }
+  return cards
+}
+
+function stepsWithinStart(start: FactoryStart, getSteps: () => StepsByCard): SpendStep[][] {
+  if (start.endedAt === undefined || start.cardIds.length === 0) return []
+  const from = Date.parse(start.startedAt)
+  const until = Date.parse(start.endedAt)
+  const stepsByCard = getSteps()
+  return [...new Set(start.cardIds)].map(card =>
+    (stepsByCard.get(card) ?? []).filter(step => step.startedAt >= from && step.startedAt < until),
+  )
+}
+
+function startSpend(cards: readonly SpendStep[][]): Spend {
+  const steps = cards.flat()
+  let durationMs = 0
+  let value: number | null = null
+  let incomplete = cards.some(card => card.length === 0)
+  for (const step of steps) {
+    durationMs += step.durationMs
+    if (step.tokens.value !== null) value = (value ?? 0) + step.tokens.value
+    incomplete ||= step.tokens.unknown !== undefined
+  }
+  return {
+    durationMs: steps.length === 0 ? null : durationMs,
+    tokens: { value, incomplete: incomplete || value === null },
+  }
 }
 
 function readStatusRecord(
@@ -51,7 +167,7 @@ function lineStatus(
   fs: FileSystemService,
   at: FactoryLineLocation,
   definition: ResolvedFactoryLine,
-  { now, count }: { now: number; count: number },
+  { now, count, getSteps }: { now: number; count: number; getSteps: () => StepsByCard },
 ): LineStatus {
   const { starts, lastSkip, error } = readStatusRecord(fs, at)
   const lock = readFactoryLineLock(fs, at)
@@ -62,20 +178,76 @@ function lineStatus(
     startRule: definition.on,
     ...scheduleStatus(definition, { starts, now, lock }),
     activeRun: holder === undefined ? null : { pid: holder.pid },
+    limits: definition.limits ?? null,
     starts: starts
       .slice(-count)
       .reverse()
-      .map(({ startedAt, result }, index) => {
+      .map((start, index) => {
+        const { startedAt, result } = start
         // A new lock can be visible before its start is appended.
         const running =
           index === 0 &&
           holder !== undefined &&
           (!Number.isFinite(acquiredAt) || Date.parse(startedAt) >= acquiredAt)
-        return { startedAt, result: result ?? (running ? 'running' : 'interrupted') }
+        return {
+          startedAt,
+          result: result ?? (running ? 'running' : 'interrupted'),
+          spend: startSpend(stepsWithinStart(start, getSteps)),
+        }
       }),
     lastSkip: lastSkip ?? null,
     ...(error !== undefined && { error }),
   }
+}
+
+const againstLimit = (spent: string, limit: number | undefined, unit = '') =>
+  limit === undefined ? spent : `${spent} / ${limit}${unit}`
+
+const formatTokens = ({ value, incomplete }: Spend['tokens']) =>
+  value === null ? 'unknown' : `${value}${incomplete ? ' (incomplete)' : ''}`
+
+function startCells(
+  start: StartStatus | undefined,
+  limits: Limits,
+  emptyResult = 'never',
+): string[] {
+  let timeText = '—'
+  let tokenText = '—'
+  if (start !== undefined) {
+    const { durationMs, tokens } = start.spend
+    timeText = durationMs === null ? 'unknown' : `${durationMs} ms`
+    tokenText = formatTokens(tokens)
+  }
+  return [
+    start?.startedAt ?? '—',
+    start?.result ?? emptyResult,
+    againstLimit(timeText, limits?.['duration-minutes'], ' min'),
+    againstLimit(tokenText, limits?.['token-budget']),
+  ]
+}
+
+const interval = (minutes: number | undefined) => (minutes === undefined ? '—' : `${minutes} min`)
+
+function lineRows(line: LineStatus): string[][] {
+  const { name, startRule, cron, timezone, nextDue, starts, activeRun, lastSkip, limits, error } =
+    line
+  const fixedCells = [
+    name,
+    startRule,
+    cron ?? '—',
+    timezone ?? '—',
+    nextDue ?? '—',
+    String(activeRun?.pid ?? '—'),
+    lastSkip === null ? '—' : `${lastSkip.at} ${lastSkip.reason}`,
+    String(limits?.parallel ?? '—'),
+    interval(limits?.['frequency-minutes']),
+  ]
+  const [latest, ...earlier] = starts
+  const blank = fixedCells.map(() => '')
+  return [
+    [...fixedCells, ...startCells(latest, limits, error)],
+    ...earlier.map(start => [...blank, ...startCells(start, limits)]),
+  ]
 }
 
 function printStatusTable(lines: readonly LineStatus[]): void {
@@ -85,33 +257,16 @@ function printStatusTable(lines: readonly LineStatus[]): void {
     'Cron',
     'Timezone',
     'Next due',
-    'Started at',
-    'Result',
     'Active PID',
     'Last skip',
+    'Parallel limit',
+    'Min. interval',
+    'Started at',
+    'Result',
+    'Time spent / limit',
+    'Tokens spent / limit',
   ]
-  const rows = [
-    headers,
-    ...lines.flatMap(
-      ({ name, startRule, cron, timezone, nextDue, starts, activeRun, lastSkip, error }) => {
-        const [latest = { startedAt: '—', result: error ?? 'never' }, ...earlier] = starts
-        return [
-          [
-            name,
-            startRule,
-            cron ?? '—',
-            timezone ?? '—',
-            nextDue ?? '—',
-            latest.startedAt,
-            latest.result,
-            activeRun === null ? '—' : String(activeRun.pid),
-            lastSkip === null ? '—' : `${lastSkip.at} ${lastSkip.reason}`,
-          ],
-          ...earlier.map(start => ['', '', '', '', '', start.startedAt, start.result, '', '']),
-        ]
-      },
-    ),
-  ]
+  const rows = [headers, ...lines.flatMap(lineRows)]
   const widths = headers.map((_, index) =>
     rows.reduce((width, row) => Math.max(width, row[index]!.length), 0),
   )
@@ -132,9 +287,11 @@ export function showFactoryStatus(
   { starts, json }: { starts: number; json: boolean },
 ): number {
   const now = Date.now()
+  let stepsByCard: StepsByCard | undefined
+  const getSteps = () => (stepsByCard ??= readSpendSteps(fs, join(at.workingArea, 'telemetry')))
   const result = {
     lines: Object.entries(lines).map(([line, definition]) =>
-      lineStatus(fs, { ...at, line }, definition, { now, count: starts }),
+      lineStatus(fs, { ...at, line }, definition, { now, count: starts, getSteps }),
     ),
   }
   if (json) console.log(JSON.stringify(result, null, 2))
