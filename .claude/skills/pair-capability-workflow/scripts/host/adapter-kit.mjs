@@ -140,15 +140,13 @@ const QUOTA_SIGNAL = /\b(?:(?:HTTP(?:\/\S+)?|status|error)\s*429|429 Too Many Re
 const validReset = (time, now) => Number.isSafeInteger(time) && time > now && time <= 8.64e15
 
 function quotaReset(diagnostic, retryAt, now, probe) {
-  const longRetry = validReset(retryAt, now) && retryAt - now > SHORT_RETRY_MS
-  if (!QUOTA_SIGNAL.test(diagnostic)) return longRetry ? retryAt : undefined
+  const retryReset = validReset(retryAt, now) ? retryAt : undefined
+  if (!QUOTA_SIGNAL.test(diagnostic)) return retryReset && retryReset - now > SHORT_RETRY_MS ? retryReset : undefined
   const reset = /\bX-RateLimit-Reset:[ \t]*(\d+)[ \t]*$/im.exec(diagnostic)?.[1]
   const milliseconds = /\bX-RateLimit-(?:Requests|Complexity|Endpoint-Requests)-Reset:[ \t]*(\d+)[ \t]*$/im.exec(diagnostic)?.[1]
   const at = milliseconds ? Number(milliseconds) : Number(reset) * 1000
-  if (validReset(at, now)) return longRetry ? Math.max(at, retryAt) : at
-  if (longRetry) return retryAt
-  // A short Retry-After already has a bounded recovery path.
-  if (!validReset(retryAt, now)) return probe?.()
+  if (validReset(at, now)) return Math.max(at, retryReset ?? at)
+  return retryReset ?? probe?.()
 }
 const waitMs = ms => {
   const flag = new Int32Array(new SharedArrayBuffer(4))
