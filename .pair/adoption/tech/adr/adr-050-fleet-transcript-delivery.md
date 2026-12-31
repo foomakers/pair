@@ -35,9 +35,12 @@ define the v1 log chunk event.
   session to the run instance, step, attempt and round.
 - The runner reads large transcripts in batches, cutting built-in redaction
   batches at complete records with no open match. Oversized records are masked
-  after scanning them for spans that continue into the tail. It returns a
-  truncation marker alone if a record or unresolved redaction context exceeds
-  50 MB. Project regexes require the entire extracted context.
+  after scanning them for spans that continue into the tail. A single record
+  or unresolved built-in batch over 50 MB yields only a truncation marker.
+  Project regexes can depend on records outside the retained tail. The runner
+  matches them against the entire extracted text in memory before keeping the
+  redacted suffix. If the input exceeds Node's string limit, the runner returns
+  only the marker.
 - Postgres retains up to 5 MB of redacted text per cached execution under
   the event retention policy. The event stream keeps chunk metadata for replay
   accounting.

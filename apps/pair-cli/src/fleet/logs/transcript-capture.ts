@@ -1,3 +1,4 @@
+import { constants } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import type { openReadFile } from '@pair/content-ops'
 import { MAX_LOG_BYTES } from '../protocol'
@@ -79,7 +80,9 @@ async function* completeRecords(file: File, size: number) {
 export const continuationByte = (byte: number) => (byte & 0xc0) === 0x80
 
 function appendTail(tail: Buffer, text: string): Buffer {
-  const bytes = Buffer.concat([tail, Buffer.from(text.replaceAll('\0', '\uFFFD'))])
+  // Encode only the redacted suffix, with one extra code unit to detect overflow.
+  const suffix = text.slice(-MAX_LOG_BYTES - 1)
+  const bytes = Buffer.concat([tail, Buffer.from(suffix.replaceAll('\0', '\uFFFD'))])
   if (bytes.length <= MAX_LOG_BYTES) return bytes
   let start = bytes.length - MAX_LOG_BYTES + truncation.length
   while (continuationByte(bytes[start]!)) start++
@@ -113,8 +116,13 @@ function redactedBatches(patterns: readonly ProjectPattern[]) {
     append(text: string, recordBytes: number) {
       if (!text) return true
       const textBytes = Buffer.byteLength(text)
-      if (bytes + textBytes > MAX_CONTEXT_BYTES && !patterns.length) flush(false)
-      if (bytes + textBytes > MAX_CONTEXT_BYTES) return false
+      // Project regexes need a single input string, even across built-in batch boundaries.
+      if (patterns.length) {
+        if (length + text.length > constants.MAX_STRING_LENGTH) return false
+      } else if (bytes + textBytes > MAX_CONTEXT_BYTES) {
+        flush(false)
+        if (bytes + textBytes > MAX_CONTEXT_BYTES) return false
+      }
       // Match against the original record before hiding it. It may open a span in the tail.
       if (recordBytes > LINE_BYTES || textBytes > LINE_BYTES) {
         omitted.push({ start: length, end: length + text.length - 1 })
