@@ -4,7 +4,7 @@
 // that the PreToolUse hook forwards untouched resolves to the pinned binary. Hooks run as Claude
 // Code runs them: each registered command under /bin/sh with CLAUDE_PROJECT_DIR and the hook JSON
 // on stdin, against a temp project that carries a copy of scripts/dev and a fake rtk.
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   chmodSync,
@@ -13,12 +13,18 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+
+const scratch = []
+after(() => {
+  for (const root of scratch) rmSync(root, { recursive: true, force: true })
+})
 
 const DEV = dirname(fileURLToPath(import.meta.url))
 const REPO = resolve(DEV, '../..')
@@ -50,6 +56,7 @@ const install = (dir, body) => {
 }
 const project = ({ rtk = true, prefix = 'rtkpath-', hookOut = '' } = {}) => {
   const root = mkdtempSync(join(tmpdir(), prefix))
+  scratch.push(root)
   cpSync(DEV, join(root, 'scripts/dev'), { recursive: true })
   if (rtk) install(join(root, '.tools/bin'), fake('RTK', hookOut))
   return root

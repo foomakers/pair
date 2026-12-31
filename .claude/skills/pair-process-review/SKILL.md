@@ -66,6 +66,10 @@ CODE REVIEW STATE:
 └── Decision: [pending | APPROVED | CHANGES-REQUESTED]
 ```
 
+## Scratch cleanup (all exits)
+
+Track only scratch paths created by this review, including detached worktrees and any downloaded dependencies. Before every exit (HALT, changes requested, dispatched stop, author merges, or merge completion), stop review-owned processes and leave those paths. For a review-created detached worktree, use `git worktree remove <exact-path>` without `--force`; verify it is absent from `git worktree list --porcelain`. Preserve dirty, active, foreign or unproven scratch and report the exact retained path and reason. Remove only review-created, reproducible artifacts whose ownership and disposal are proven; never sweep a temp directory or delete an existing checkout. Verify and report cleanup before outputting the final review report; this does not change the review verdict or merge gate.
+
 ## Phase 1: PR Validation (BLOCKING)
 
 ### Step 1.1: Load PR Context
