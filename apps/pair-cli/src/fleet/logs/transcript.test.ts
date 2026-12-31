@@ -92,9 +92,18 @@ describe('transcript redaction (#886 AC6, 886-01)', () => {
   it('redacts across an oversized record and keeps the later tail (#886 T-3, 886-04)', async () => {
     const { fs, transcript } = sessionFiles('linux')
     const boundary = `-----${['BEGIN', 'PRIVATE KEY'].join(' ')}-----`
-    await fs.writeFile(transcript, line('x'.repeat(65_536) + boundary) + closing)
+    const continuation = line('x'.repeat(50_000)).repeat(21)
+    await fs.writeFile(transcript, line('x'.repeat(65_536) + boundary) + continuation + closing)
 
     const captured = await readTranscript(fs, sessionId)
     expect(captured?.chunks.join('')).toBe('[TRUNCATED]\nvisible again\n')
+  })
+
+  it('omits the tail when an oversized record cannot be decoded (#886 T-3, 886-04)', async () => {
+    const { fs, transcript } = sessionFiles('linux')
+    await fs.writeFile(transcript, 'x'.repeat(65_537) + '\n' + line('uncertain tail'))
+
+    const captured = await readTranscript(fs, sessionId)
+    expect(captured?.chunks.join('')).toBe('[TRUNCATED]\n')
   })
 })

@@ -33,6 +33,11 @@ define the v1 log chunk event.
   depend on later records, so their capture waits for the step to finish. A
   rewrite begins a new capture. Local workflow state binds the active Claude
   session to the run instance, step, attempt and round.
+- The runner reads large transcripts in batches, cutting built-in redaction
+  batches at complete records with no open match. Oversized records are masked
+  after scanning them for spans that continue into the tail. It returns a
+  truncation marker alone if a record or unresolved redaction context exceeds
+  50 MB. Project regexes require the entire extracted context.
 - Postgres retains up to 5 MB of redacted text per cached execution under
   the event retention policy. The event stream keeps chunk metadata for replay
   accounting.

@@ -165,10 +165,11 @@ rules, the runner waits for the step to finish so matches can span records.
 Compaction or a rewrite starts a fresh capture. A redacted log exceeding 5 MB
 keeps its tail with a `[TRUNCATED]` marker.
 
-A record over 64 KiB ends the usable transcript context. With built-in rules,
-the runner keeps the redacted prefix and adds `[TRUNCATED]`. With project rules,
-an oversized or incomplete record yields only the marker. A transcript over
-50 MB also yields only the marker because the runner limits its redaction input.
+A record over 64 KiB is replaced by `[TRUNCATED]`. The runner still checks that
+record for matches that extend into later records. Built-in rules can process
+transcripts over 50 MB in batches. The runner returns only `[TRUNCATED]` when it
+cannot decode an oversized record, when one record or unresolved redaction
+context exceeds 50 MB, or when project rules encounter an incomplete last record.
 
 - `available` and `partial` include `text`, `runnerId` and `acquiredAt` (hub receipt time). The limit is 5 MB per cached execution. The hub purges the copy after the configured retention period, 30 days by default.
 - `unavailable` includes `reason`. `offline` means the hub has no copy and the runner is offline. `no-transcript` means no readable transcript was returned during acquisition. `engine-unsupported` identifies a recorded non-Claude engine.
