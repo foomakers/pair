@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { cardStateOf, cardStateToConfirm, type Step, type Workflow } from '../grammar'
 import { interactiveOf, kindOf } from '../kinds'
 import { assignmentOf } from './configuration'
-import { chargeFix, chargeReturn, exhaustedFault } from './fault'
+import { chargeFix, chargeReturn, exhaustedFault, reservedRetry } from './fault'
 import { exhaustLoop, observeExhaustion } from './loop'
 import { declaredInputs, inputsBefore, mergeOutputs } from './outputs'
 import {
@@ -90,6 +90,16 @@ export const withSupervisorPrompt = (candidate: StepLaunch, saved?: StepRecord):
       }
     : candidate
 
+function chargeLaunch(
+  run: RunDirectory,
+  state: RunStateFile,
+  step: StepLaunch,
+  loop?: { id: string; round: number },
+) {
+  if (reservedRetry(state.steps[step.id])) return {}
+  return { ...chargeReturn(run, state, step.id, loop), ...chargeFix(state, step.kind, loop) }
+}
+
 async function launchStop(
   run: RunDirectory,
   launch: StepLaunch,
@@ -110,7 +120,7 @@ export async function reserveLaunch(
   candidate: StepLaunch,
   loop?: { id: string; round: number },
 ): Promise<NextLaunch> {
-  const { id, kind, attempt, round } = candidate
+  const { id, attempt, round } = candidate
   const saved = state.steps[id]
   const launch = withSupervisorPrompt(
     { ...candidate, ...interruptedOf(saved), ...pendingResultOf(saved) },
@@ -124,8 +134,7 @@ export async function reserveLaunch(
   const remainingRetries = saved?.remainingRetries ?? launch.retries
   await writeState(run, {
     ...state,
-    ...chargeReturn(run, state, id, loop),
-    ...chargeFix(state, kind, loop),
+    ...chargeLaunch(run, state, candidate, loop),
     steps: {
       ...state.steps,
       ...(loop !== undefined && { [loop.id]: { state: 'running' as const, round: loop.round } }),
@@ -148,6 +157,33 @@ export async function reserveLaunch(
   return { ready: [launch], run: 'running' }
 }
 
+function fixLimitReached(state: RunStateFile, step: Step, child: Step): boolean {
+  const loop = state.loops?.[step.id]
+  return (
+    child.kind === 'fix' &&
+    Boolean(loop?.validationReturn) &&
+    !reservedRetry(state.steps[loopChild(state, step).id]) &&
+    (loop?.fixLaunches ?? 0) >= (loop?.max ?? 0) - 1
+  )
+}
+
+function rollbackLaunch(
+  state: RunStateFile,
+  step: StepLaunch,
+  parent: string,
+  loop: NonNullable<RunStateFile['loops']>[string] | undefined,
+) {
+  const returns = state.returns?.[step.id]
+  return {
+    ...(returns && { returns: { ...state.returns, [step.id]: returns - 1 } }),
+    ...(step.kind === 'fix' &&
+      loop?.validationReturn &&
+      loop.fixLaunches && {
+        loops: { ...state.loops, [parent]: { ...loop, fixLaunches: loop.fixLaunches - 1 } },
+      }),
+  }
+}
+
 /** Return only this launch's reservation. Other steps may have finished in parallel. */
 export async function parkLaunch(run: RunDirectory, step: StepLaunch, stop: RunLimitStop) {
   const { id } = step
@@ -156,15 +192,10 @@ export async function parkLaunch(run: RunDirectory, step: StepLaunch, stop: RunL
   if (saved?.state !== 'running') return
   const parent = id.split('/')[0]!
   const loop = state.loops?.[parent]
-  const returns = state.returns?.[id]
+  const rollback = reservedRetry(saved) ? {} : rollbackLaunch(state, step, parent, loop)
   await writeState(run, {
     ...state,
-    ...(returns && { returns: { ...state.returns, [id]: returns - 1 } }),
-    ...(step.kind === 'fix' &&
-      loop?.validationReturn &&
-      loop.fixLaunches && {
-        loops: { ...state.loops, [parent]: { ...loop, fixLaunches: loop.fixLaunches - 1 } },
-      }),
+    ...rollback,
     steps: {
       ...state.steps,
       [id]: {
@@ -185,8 +216,7 @@ export async function exhaustedFixLaunch(
   child: Step,
 ): Promise<NextLaunch | undefined> {
   const loop = state.loops?.[step.id]
-  if (child.kind !== 'fix' || !loop?.validationReturn || (loop.fixLaunches ?? 0) < loop.max - 1)
-    return undefined
+  if (!fixLimitReached(state, step, child) || !loop) return undefined
   const progress = exhaustLoop(
     { state, outer: step, outputs: state.latest ?? {} },
     { steps: { ...state.steps }, loops: state.loops },
