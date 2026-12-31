@@ -29,6 +29,5 @@ statistical or behavioral equivalence with Claude's plugin evaluator.
 The prototype uses a native macOS permission profile: it denies the user, temporary,
 volume and other local installation roots, then grants read access to the canonical
 evaluation arm and Homebrew. Local tests verify that the arm is readable, a sibling
-is not, writes fail, and a loopback connection is denied. A real Codex run also
-read its allowed fixture skill. Other paths, platforms and end-to-end baseline
-isolation are not yet verified.
+is not, writes fail, and a loopback connection is denied. Other paths, platforms, real-model
+behavior and end-to-end baseline isolation are not yet verified.
