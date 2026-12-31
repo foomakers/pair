@@ -1,7 +1,9 @@
 import { InMemoryFileSystemService, MockHttpClientService } from '@pair/content-ops'
+import { factoryLineKey } from '@pair/workflows'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runCli } from '../../cli'
 import * as hostProcess from '../run/host-process'
+import * as checkout from '../run/main-checkout'
 
 const project = '/tmp/factory-project'
 const workflow = `version: 1
@@ -89,6 +91,28 @@ describe('factory validate (#920 AC1, AC2)', () => {
     expect(code).toBe(1)
     expect(output).toMatch(new RegExp(`demo\\.yaml:${line}[^\\n]*${key}`))
   })
+})
+
+describe('factory tick skips an unreadable canonical line record (#928 AC6)', () => {
+  it.each([{ platform: 'linux' }, { platform: 'darwin' }] as const)(
+    'resolves a relative factory and its record on $platform',
+    async ({ platform }) => {
+      const fs = factoryFiles(valid + '    cron: "* * * * *"\n', platform)
+      const directory = platform === 'darwin' ? `/private${project}` : project
+      vi.spyOn(checkout, 'mainCheckoutOrCwd').mockReturnValue(directory)
+      const file = `${directory}/nested/demo.yaml`
+      const key = factoryLineKey({ file, line: 'shipping' })
+      const record = `${directory}/scratch/automation/factory/${key}.json`
+      fs.writeFileSync('/distribution/config.json', '{"asset_registries":{}}')
+      fs.writeFileSync(`${directory}/pair.config.json`, '{"working_path":"scratch"}')
+      fs.writeFileSync(record, '{ unreadable')
+
+      const { output, code } = await runFactory(fs, ['tick', '--factory', './demo.yaml'])
+      expect(code, output).toBe(1)
+      expect(output).toContain('shipping: skipped (unreadable record)')
+      expect(fs.readFileSync(record)).toBe('{ unreadable')
+    },
+  )
 })
 
 const fleetCases = [

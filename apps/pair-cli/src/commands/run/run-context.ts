@@ -129,11 +129,12 @@ function runTokens(check: () => void) {
 
 export function projectWorkingArea(
   fs: FileSystemService,
-  cwd: string,
+  configRoot: string,
   main: string,
   config: Config,
 ) {
-  const project = main === cwd ? config : loadConfigWithOverrides(fs, { projectRoot: main }).config
+  const project =
+    main === configRoot ? config : loadConfigWithOverrides(fs, { projectRoot: main }).config
   return resolve(main, resolveWorkingPathOverride(project))
 }
 

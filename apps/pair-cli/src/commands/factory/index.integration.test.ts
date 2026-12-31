@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CLI_ENTRY } from '../../test-utils/cli-entry'
 import * as hostProcess from '../run/host-process'
 import { handleFactoryCommand, parseFactoryCommand } from './index'
+import { handleRunCommand } from '../run/handler'
+import { parseRunCommand } from '../run/parser'
 
 const facts = '.claude/skills/pair-capability-workflow/scripts/workflow-facts.mjs'
 const noCards = { status: 0, stdout: '{"cards":[]}', stderr: '' }
@@ -188,6 +190,42 @@ describe('factory start records (#927 AC6)', () => {
     expect(tracker).toHaveBeenCalledOnce()
     expect(recordPaths()).toEqual([])
     expect(disk.existsSync(join(project, 'scratch', LOCK_DIRECTORY))).toBe(false)
+  })
+})
+
+describe('scheduled factory line claims (#928 AC4)', () => {
+  it('records one start for simultaneous launcher requests and refuses a later replay', async () => {
+    const tracker = vi.spyOn(hostProcess, 'runHostProcess').mockResolvedValue(noCards)
+    const scheduledAt = Date.parse('2026-12-30T08:00:00.000Z')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(scheduledAt))
+    const run = parseRunCommand({}, ['delivery'])
+    const outcomes: unknown[] = []
+    const launch = () =>
+      handleRunCommand(
+        {
+          ...run,
+          workflowBatch: {
+            ...run.workflowBatch!,
+            factory: {
+              file: join(project, '.pair/adoption/tech/factories/demo.yaml'),
+              line: 'shipping',
+              selection: {},
+              overrides: {},
+              scheduled: { at: scheduledAt, report: (outcome: unknown) => outcomes.push(outcome) },
+            },
+          },
+        },
+        { ...disk, currentWorkingDirectory: () => project },
+      )
+
+    expect(await Promise.all([launch(), launch()])).toEqual([0, 0])
+    expect(await launch()).toBe(0)
+    expect(tracker).toHaveBeenCalledOnce()
+    expect(readStarts(onlyRecordPath())).toMatchObject([{ trigger: 'scheduled', result: 'ok' }])
+    expect(outcomes).toHaveLength(3)
+    expect(outcomes).toContainEqual({ kind: 'started' })
+    expect(outcomes[2]).toEqual({ kind: 'skipped', reason: 'not due' })
   })
 })
 

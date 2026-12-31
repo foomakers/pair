@@ -22,6 +22,7 @@ type Platform = {
   project: Config
   cwd: string
   main: string
+  signal?: AbortSignal
   effective?: Configuration | undefined
   /** A batch's configuration of one card. */
   effectiveOf?: (card: string) => Configuration | undefined
@@ -121,7 +122,12 @@ async function readPlatform<T>(
   data?: unknown,
 ): Promise<T> {
   const locate = () => workflowScripts(at.fs, at.project, at.main)
-  const result = await workflowOperation(locate, at.cwd, { action, card, data }, at.effective)
+  const result = await workflowOperation(
+    locate,
+    at.cwd,
+    { action, card, data, ...(at.signal && { signal: at.signal }) },
+    at.effective,
+  )
   const error = (result as { error?: string }).error
   if (error !== undefined) throw new Error(error)
   return result as T
@@ -136,12 +142,13 @@ async function readMergedCards(at: Platform, ids: readonly string[]): Promise<st
         (await workflowOperation(
           locate,
           at.cwd,
-          { action: 'linked-pr-merged', card },
+          { action: 'linked-pr-merged', card, ...(at.signal && { signal: at.signal }) },
           at.effectiveOf?.(card) ?? at.effective,
         )) === true
       )
         merged.push(card)
     } catch (error) {
+      at.signal?.throwIfAborted()
       console.log(
         `  Warning: could not confirm the merge of card #${card}: ${(error as Error).message}`,
       )
