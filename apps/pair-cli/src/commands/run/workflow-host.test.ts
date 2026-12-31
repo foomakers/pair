@@ -1636,6 +1636,20 @@ steps:
     expect(exit).toBe(0)
   })
 
+  it('AC3 holds an agent with an ambiguous write after a positive quota probe (Q922-03)', async () => {
+    let writes = 0
+    const review = () => (++writes === 1 ? undefined : REVIEWED)
+    const invoke = () => run(['quick'], { ...OK, 'pair-process-review': review }, {}, { clock })
+
+    expect(await invoke()).toBe(0)
+    expect(states()['review']).toBe('needs-decision')
+    expect(lines.join('\n')).toMatch(/reconcile.*host writes/i)
+
+    vi.setSystemTime(resetAt)
+    expect(await invoke()).toBe(0)
+    expect(writes).toBe(1)
+  })
+
   it('AC4 resumes the probed agent in the same attempt and round without a stall', async () => {
     write(
       '.pair/adoption/tech/workflows/quick.yaml',
