@@ -140,7 +140,9 @@ export interface TelemetryOptions {
   readonly now?: () => Date
   /** Told once when a record cannot be written. */
   readonly warn?: (message: string) => void
-  /** Persist attribution for retained spend while the run still owns the card. */
+  /** Tie retained step usage to its factory start in the same ledger write. */
+  readonly factorySpendId?: string | undefined
+  /** Save the factory's card list after metered progress. */
   readonly checkpointSpend?: (() => Promise<void>) | undefined
 }
 

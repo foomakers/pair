@@ -78,6 +78,15 @@ export interface EscalationTelemetry {
   readonly do: EscalationAction
 }
 
+/** Ownership of usage already in a step row, including time added by a later settlement. */
+interface FactorySpend {
+  readonly id: string
+  readonly durationMs: number
+  readonly includesTokens?: true
+}
+
+export type TelemetryRun = RunDirectory & { readonly factorySpendId?: string | undefined }
+
 /** One step execution or loop exhaustion. A re-executed step has one record per execution. */
 export interface StepTelemetry extends LedgerIdentity {
   readonly type: 'step'
@@ -92,6 +101,7 @@ export interface StepTelemetry extends LedgerIdentity {
   readonly startedAt: string
   readonly durationMs: number
   readonly tokens: Tokens
+  readonly factorySpend?: readonly FactorySpend[]
   /** Present when a token entry is estimated: how, and what the estimate does not see. */
   readonly estimate?: 'lower-bound-from-text'
   readonly status: StepStatus | 'exhausted' | 'skipped'
@@ -300,19 +310,6 @@ function recordsOf(run: RunDirectory): TelemetryRow[] {
 const stepsOf = (run: RunDirectory): StepTelemetry[] =>
   recordsOf(run).filter((record): record is StepTelemetry => record.type === 'step')
 
-/** Durations of the retained step rows. Read while holding the run lock. */
-export function retainedStepSnapshot(run: RunDirectory) {
-  if (run.telemetryRoot === undefined) return undefined
-  try {
-    const durations = stepsOf(run).map(row => row.durationMs)
-    if (durations.some(ms => !Number.isFinite(ms) || ms < 0)) return undefined
-    return { ledger: basename(fileOf(run)), durations }
-  } catch {
-    // An unavailable ledger cannot supply attribution.
-    return undefined
-  }
-}
-
 // An arbitrary line can be a prompt or an unlabelled credential. Keep only complete, known-safe
 // messages in telemetry. The local run diagnosis still carries the original text for debugging.
 const SAFE_DIAGNOSTICS = new Set([
@@ -434,7 +431,11 @@ export async function recordSupervisor(
   ])
 }
 
-function stepRecord(identity: LedgerIdentity, execution: StepExecution): StepTelemetry {
+function stepRecord(
+  identity: LedgerIdentity,
+  execution: StepExecution,
+  factorySpendId?: string,
+): StepTelemetry {
   const { step, settings, tokens, reason, escalate, diagnosis, findingCounts, decision } = execution
   const isEstimate = Object.values(tokens).some(entry => entry.source === 'estimated')
   return {
@@ -451,6 +452,11 @@ function stepRecord(identity: LedgerIdentity, execution: StepExecution): StepTel
     startedAt: execution.startedAt.toISOString(),
     durationMs: execution.durationMs,
     tokens,
+    ...(factorySpendId !== undefined && {
+      factorySpend: [
+        { id: factorySpendId, durationMs: execution.durationMs, includesTokens: true },
+      ],
+    }),
     ...(isEstimate && { estimate: 'lower-bound-from-text' as const }),
     status: execution.status,
     ...(reason !== undefined && { reason }),
@@ -470,9 +476,14 @@ const attemptKey = (id: string, attempt: number, round?: number) =>
 const settledRow = (
   parked: StepTelemetry,
   { durationMs, status, reason, escalate, findingCounts }: StepTelemetry,
+  factorySpendId: string | undefined,
 ): StepTelemetry => ({
   ...parked,
   durationMs: parked.durationMs + durationMs,
+  ...(factorySpendId !== undefined &&
+    durationMs > 0 && {
+      factorySpend: [...(parked.factorySpend ?? []), { id: factorySpendId, durationMs }],
+    }),
   status,
   ...(reason !== undefined && { reason }),
   ...(escalate !== undefined && { escalate }),
@@ -480,17 +491,17 @@ const settledRow = (
 })
 
 /** Appends a step record, settles a parked one, or adds its escalation to a fault recovered before settlement. */
-export async function recordStep(run: RunDirectory, execution: StepExecution): Promise<void> {
+export async function recordStep(run: TelemetryRun, execution: StepExecution): Promise<void> {
   const records = recordsOf(run)
   const steps = records.filter((row): row is StepTelemetry => row.type === 'step')
-  const record = stepRecord(ledgerIdentity(run), execution)
+  const record = stepRecord(ledgerIdentity(run), execution, run.factorySpendId)
   const key = attemptKey(record.step, record.attempt, record.round)
   // No row when the start that parked the result ran without telemetry.
   const parked =
     execution.step.pendingResult &&
     steps.find(row => attemptKey(row.step, row.attempt, row.round) === key)
   if (parked) {
-    const settled = settledRow(parked, record)
+    const settled = settledRow(parked, record, run.factorySpendId)
     return write(
       run,
       records.map(row => (row === parked ? settled : row)),
@@ -530,7 +541,7 @@ export function recoveredExecution(fault: RecoveredFault): StepExecution {
 
 /** Backfills diagnoses saved before a telemetry write, keeping existing metered rows. */
 export async function recordMissingFaultSteps(
-  run: RunDirectory,
+  run: TelemetryRun,
   faults: Iterable<RecoveredFault>,
   terminal?: RunEndStatus,
 ): Promise<void> {
@@ -551,7 +562,9 @@ export async function recordMissingFaultSteps(
   if (missing.length === 0 && last?.type === 'run' && last.status === terminal) return
   const repaired = [
     ...retained,
-    ...missing.map(fault => stepRecord(ledgerIdentity(run), recoveredExecution(fault))),
+    ...missing.map(fault =>
+      stepRecord(ledgerIdentity(run), recoveredExecution(fault), run.factorySpendId),
+    ),
   ]
   await write(
     run,

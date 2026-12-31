@@ -21,6 +21,7 @@ export type FactoryStart = {
   readonly startedAt: string
   readonly trigger: 'manual' | 'scheduled'
   readonly cardIds: readonly string[]
+  readonly spendId?: string
   readonly stepRanges?: readonly FactoryStepRange[]
 } & (
   | { readonly endedAt?: never; readonly result?: never }
@@ -92,12 +93,14 @@ function validEnd(start: Partial<FactoryStart>, keys: number): boolean {
   const hasEnd = endedAt !== undefined || result !== undefined
   if (hasEnd && (!timestamp(endedAt) || result === undefined || !RESULTS.includes(result)))
     return false
-  const baseKeys = hasEnd ? 5 : 3
-  if (!('stepRanges' in start)) return keys === baseKeys
+  const hasId = 'spendId' in start
+  const hasRanges = 'stepRanges' in start
   return (
-    keys === baseKeys + 1 &&
-    Array.isArray(start.stepRanges) &&
-    start.stepRanges.every(validStepRange)
+    keys === (hasEnd ? 5 : 3) + Number(hasId) + Number(hasRanges) &&
+    (!hasId ||
+      (typeof start.spendId === 'string' &&
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(start.spendId))) &&
+    (!hasRanges || (Array.isArray(start.stepRanges) && start.stepRanges.every(validStepRange)))
   )
 }
 
@@ -184,11 +187,13 @@ export async function recordFactoryStart(
   files: RunFiles,
   at: RecordLocation,
   trigger: FactoryStart['trigger'],
+  spendId?: string,
 ) {
   const path = recordPath(at)
   const record = readFactoryRecord(files, at)
   const previous = record.starts.slice(1 - HISTORY_SIZE)
   const startedAt = new Date().toISOString()
+  const identity = { startedAt, trigger, ...(spendId !== undefined && { spendId }) }
   const save = (start: FactoryStart, lastSkip: FactorySkip | undefined) =>
     writeAtomic(
       files,
@@ -196,7 +201,7 @@ export async function recordFactoryStart(
       `${JSON.stringify({ starts: [...previous, start], ...(lastSkip !== undefined && { lastSkip }) }, null, 2)}\n`,
     )
   await files.mkdir(dirname(path), { recursive: true })
-  await save({ startedAt, trigger, cardIds: [] }, record.lastSkip)
+  await save({ ...identity, cardIds: [] }, record.lastSkip)
   return (
     result: FactoryStartResult | undefined,
     cardIds: readonly string[],
@@ -204,8 +209,7 @@ export async function recordFactoryStart(
   ) =>
     save(
       {
-        startedAt,
-        trigger,
+        ...identity,
         cardIds,
         ...(result !== undefined && { endedAt: new Date().toISOString(), result }),
         ...(stepRanges !== undefined && { stepRanges }),

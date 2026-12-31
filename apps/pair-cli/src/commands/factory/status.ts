@@ -27,8 +27,9 @@ type SpendStep = {
   tokens?: ReturnType<typeof tokenTotal>
 }
 type LedgerRow = ReturnType<typeof readLedger>['rows'][number] &
-  Partial<Pick<StepTelemetry, 'kind' | 'startedAt' | 'tokens'>>
-type LedgerSteps = Map<string, LedgerRow[]>
+  Partial<Pick<StepTelemetry, 'factorySpend' | 'kind' | 'startedAt' | 'tokens'>>
+type CardSpend = Map<string, SpendStep[]>
+type LedgerSteps = { byLedger: Map<string, LedgerRow[]>; byStart: Map<string, CardSpend> }
 
 type LineStatus = {
   name: string
@@ -81,7 +82,7 @@ function spendStep(
   durationMs = row.durationMs,
 ): SpendStep[] {
   if (row.card !== card) return []
-  if (row.kind === 'loop' || (row.status === 'skipped' && row.decision !== undefined)) return []
+  if (!isSpendStep(row)) return []
   const startedAt = Date.parse(row.startedAt ?? '')
   if (!(startedAt >= window.from && startedAt <= window.until)) return []
   return [
@@ -92,34 +93,64 @@ function spendStep(
   ]
 }
 
+const isSpendStep = (row: LedgerRow) =>
+  row.kind !== 'loop' && !(row.status === 'skipped' && row.decision !== undefined)
+
+function indexFactorySpend(row: LedgerRow, byStart: LedgerSteps['byStart']) {
+  if (row.card === undefined || !isSpendStep(row) || !Array.isArray(row.factorySpend)) return
+  for (const spend of row.factorySpend) {
+    if (
+      typeof spend?.id !== 'string' ||
+      !Number.isFinite(spend.durationMs) ||
+      spend.durationMs < 0 ||
+      spend.durationMs > row.durationMs
+    )
+      continue
+    const cards = byStart.get(spend.id) ?? new Map<string, SpendStep[]>()
+    byStart.set(spend.id, cards)
+    const steps = cards.get(row.card) ?? []
+    cards.set(row.card, steps)
+    steps.push({
+      durationMs: spend.durationMs,
+      ...(spend.includesTokens === true && {
+        tokens: tokenTotal({ ...UNKNOWN_TOKENS, ...row.tokens }),
+      }),
+    })
+  }
+}
+
 function readSpendSteps(fs: FileSystemService, root: string): LedgerSteps {
-  const ledgers: LedgerSteps = new Map()
+  const steps: LedgerSteps = { byLedger: new Map(), byStart: new Map() }
   for (const path of ledgerFiles(fs, root)) {
     const name = basename(path)
     const split = name.lastIndexOf('--')
-    if (!name.endsWith('.jsonl') || split <= 0 || ledgers.has(name)) continue
+    if (!name.endsWith('.jsonl') || split <= 0 || steps.byLedger.has(name)) continue
     try {
       const { run, rows } = retainedLedger(fs, path)
       if (name !== retainedLedgerName(run, name.slice(split + 2, -'.jsonl'.length))) continue
-      ledgers.set(
-        name,
-        rows.filter(row => row.type === 'step'),
-      )
+      const stepRows = rows.filter(row => row.type === 'step')
+      steps.byLedger.set(name, stepRows)
+      for (const row of stepRows) indexFactorySpend(row, steps.byStart)
     } catch {
       // An unavailable ledger cannot supply spend for this status read.
     }
   }
-  return ledgers
+  return steps
 }
 
 function stepsWithinStart(start: FactoryStart, getSteps: () => LedgerSteps): SpendStep[][] {
+  if (start.spendId !== undefined) {
+    const cards = getSteps().byStart.get(start.spendId)
+    const allCards = new Set([...start.cardIds, ...(cards?.keys() ?? [])])
+    return Array.from(allCards, card => cards?.get(card) ?? [])
+  }
   if (!start.stepRanges?.length) return []
   // Without an end time, the saved row bounds still exclude later runs on the same card.
   const window = {
     from: Date.parse(start.startedAt),
     until: start.endedAt === undefined ? Infinity : Date.parse(start.endedAt),
   }
-  const ledgers = getSteps()
+  const ledgers = getSteps().byLedger
   const cardsWithoutRanges = new Set(start.cardIds)
   const ranges = start.stepRanges.flatMap(
     ({ card, ledger, from: first, to, durations, settledMs }) => {

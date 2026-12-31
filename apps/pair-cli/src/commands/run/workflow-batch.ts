@@ -1,4 +1,4 @@
-import { createHash } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 import { dirname, join, resolve } from 'path'
 import { createInterface } from 'node:readline/promises'
 import {
@@ -29,7 +29,6 @@ import {
   type CardSelection,
   type FactorySelection,
   type FactoryStartResult,
-  type FactoryStepRange,
   type Filter,
   type RetryBackoff,
   type LimitReason,
@@ -1648,6 +1647,7 @@ async function runFactoryBatch(
 async function claimFactoryStart(
   input: BatchRequest,
   at: Parameters<typeof recordFactoryStart>[1],
+  spendId: string,
   setStarted: (started: ReturnType<typeof recordFactoryStart>) => void,
 ): Promise<boolean> {
   const scheduled = input.request.factory?.scheduled
@@ -1675,6 +1675,7 @@ async function claimFactoryStart(
       input.services.fs,
       at,
       scheduled === undefined ? 'manual' : 'scheduled',
+      spendId,
     )
     setStarted(started)
     await started
@@ -1703,45 +1704,6 @@ async function runFactoryPlan(
   }
 }
 
-function factorySpend(checkpoint: () => Promise<void>) {
-  const cardIds = new Set<string>()
-  const stepRanges = new Map<() => void, FactoryStepRange>()
-  const pendingSpend = new Set<() => void>()
-  const recordSpend: RecordFactorySpend = (card, capture) => {
-    cardIds.add(card)
-    if (capture === undefined) return undefined
-    const collect = (): boolean => {
-      const range = capture()
-      if (range === undefined) return false
-      const previous = stepRanges.get(finish)
-      if (
-        previous?.to === range.to &&
-        previous.settledMs === range.settledMs &&
-        range.durations?.every((ms, index) => ms === previous.durations?.[index])
-      )
-        return false
-      stepRanges.set(finish, { card, ...range })
-      return true
-    }
-    const finish = () => {
-      if (pendingSpend.delete(finish)) collect()
-    }
-    pendingSpend.add(finish)
-    return {
-      checkpoint: async () => {
-        if (pendingSpend.has(finish) && collect()) await checkpoint()
-      },
-      finish,
-    }
-  }
-  return {
-    cardIds,
-    stepRanges,
-    recordSpend,
-    collectPending: () => pendingSpend.forEach(finish => finish()),
-  }
-}
-
 function runRecordedFactoryBatch(
   input: BatchRequest,
   resolved: BatchDefinition,
@@ -1751,22 +1713,29 @@ function runRecordedFactoryBatch(
   let stopBatch: (() => void) | undefined
   let started: ReturnType<typeof recordFactoryStart> | undefined
   let finishing: Promise<void> | undefined
+  const factorySpendId = randomUUID()
+  const cardIds = new Set<string>()
+  let savedCardCount = 0
   const saveSpend = async (result?: FactoryStartResult) => {
     const save = await started
     if (save === undefined) return
     await withFactoryRecordLock(at, async () => {
-      if (result === undefined && isInterrupted()) return
-      await save(result, [...spend.cardIds], [...spend.stepRanges.values()])
+      if (result === undefined && (isInterrupted() || savedCardCount === cardIds.size)) return
+      const cards = [...cardIds]
+      await save(result, cards)
+      savedCardCount = cards.length
     })
   }
-  const spend = factorySpend(saveSpend)
   const batch: BatchRequest = {
     ...input,
     planningLimits:
       input.request.factory?.scheduled !== undefined && input.config.limits?.stopAtMs !== undefined
         ? input.services.limits
         : undefined,
-    recordSpend: spend.recordSpend,
+    recordSpend: card => {
+      cardIds.add(card)
+      return { factorySpendId, checkpointSpend: saveSpend }
+    },
     registerInterruptCleanup: cleanup => {
       stopBatch = cleanup
     },
@@ -1774,8 +1743,6 @@ function runRecordedFactoryBatch(
   return whileInterruptible(
     async () => {
       try {
-        // Capture in-flight cards while their locks still exclude other launchers.
-        spend.collectPending()
         stopBatch?.()
       } finally {
         // An interrupt can arrive while the normal result is being written.
@@ -1784,7 +1751,12 @@ function runRecordedFactoryBatch(
       }
     },
     async () => {
-      const accepted = await claimFactoryStart(input, at, value => (started = value))
+      const accepted = await claimFactoryStart(
+        input,
+        at,
+        factorySpendId,
+        value => (started = value),
+      )
       if (!accepted) return 0
       if (isInterrupted()) return 1
       return runFactoryPlan(batch, resolved, result => (finishing = saveSpend(result)))

@@ -116,7 +116,7 @@ describe('factory start records (#927 AC6)', () => {
     const crashed = runProcess('SIGKILL')
     expect(crashed.signal, crashed.stderr).toBe('SIGKILL')
     expect(readStarts(onlyRecordPath())).toEqual([
-      { startedAt: isoTimestamp, trigger: 'manual', cardIds: [] },
+      { startedAt: isoTimestamp, trigger: 'manual', cardIds: [], spendId: expect.any(String) },
     ])
   })
 
