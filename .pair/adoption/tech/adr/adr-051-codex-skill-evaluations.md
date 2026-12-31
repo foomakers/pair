@@ -19,8 +19,10 @@ indicator cannot be represented as equivalent evidence.
 ## Open decisions and validation
 
 The budget policy is unresolved. Do not substitute this runner into the gate until
-an enforceable policy is adopted and the runner, isolation and scoring are tested
-end to end. The existing gate remains authoritative. This proposal does not claim
+an enforceable policy is adopted and the runner is validated with real model calls.
+An offline end-to-end test exercises isolated arms, scoring, evidence and token
+accounting using a simulated Codex process; it does not establish model equivalence.
+The existing gate remains authoritative. This proposal does not claim
 statistical or behavioral equivalence with Claude's plugin evaluator.
 
 `skip_host_skill_discovery` hides the host catalog but does not restrict file reads.
