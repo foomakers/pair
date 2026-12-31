@@ -107,12 +107,20 @@ function faultTransitions(step: Step, current: StepRecord, previous?: StepRecord
     }))
 }
 
+function stepChanged(current: StepRecord, previous?: StepRecord): boolean {
+  return (
+    current.state !== previous?.state ||
+    current.executions !== previous?.executions ||
+    current.round !== previous?.round ||
+    (previous?.waitingForRetry !== undefined && current.waitingForRetry === undefined)
+  )
+}
+
 function stepTransitions(step: Step, current: StepRecord, previous?: StepRecord): Transition[] {
-  const { state, executions, round } = current
-  const changed =
-    state !== previous?.state || executions !== previous?.executions || round !== previous?.round
+  const { state, round } = current
+  const changed = stepChanged(current, previous)
   const faults = faultTransitions(step, current, previous)
-  if (state === 'pending' || !changed) return faults
+  if (state === 'pending' || current.waitingForRetry !== undefined || !changed) return faults
   if (state === 'running') {
     const data = executionOf(step, current)
     const currentFault = faults.findIndex(
