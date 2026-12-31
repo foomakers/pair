@@ -103,6 +103,11 @@ interface ProjectionOptions {
   readonly outbox: () => FleetOutbox
   readonly after: number
   readonly protocol?: () => number
+  readonly observeLogs?: (
+    repo: TrackedRepo,
+    runs: readonly ObservedRun[],
+    patterns: readonly ProjectPattern[],
+  ) => Promise<void>
   readonly report: (detail?: string) => Promise<void>
 }
 
@@ -256,6 +261,7 @@ async function scanRepos(scan: Scan, protocol?: number) {
       if (!scan.stop.aborted) {
         const sent = await publishRunObservations(scan, repo, { runs, patterns }, protocol)
         snapshotted ||= sent
+        await scan.options.observeLogs?.(repo, runs, patterns)
       }
     } catch (error) {
       detail ??= error instanceof Error ? error.message : 'Fleet projection could not read runs'

@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import type { Pool } from 'pg'
 import { fileSystemService } from '@pair/content-ops'
 import { next, record, recordStep, requireState, start, UNKNOWN_TOKENS } from '@pair/workflows'
+import { rememberClaudeSession } from '../../fleet/logs/active-session'
 import * as fleetProtocol from '../../fleet/protocol'
 import { FLEET_EXAMPLES, type FleetEnvelope } from '../../fleet/protocol'
 import { openOutbox } from '../../fleet/projection/outbox'
@@ -133,6 +134,19 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     const response = await fetch(`${hub}/v1/runs/${encodeURIComponent(key)}/steps/inspect/log`)
     expect(response.status).toBe(200)
     return (await response.json()) as Record<string, unknown>
+  }
+
+  async function activeTranscript(root: string, sessionId: string, id = runId) {
+    const run = await openRun(root, id)
+    await rememberClaudeSession(fileSystemService, run.dir, 'inspect', sessionId)
+    const file = join(home, '.claude/projects/example', `${sessionId}.jsonl`)
+    const line = (content: string) =>
+      JSON.stringify({ sessionId, type: 'assistant', message: { content } }) + '\n'
+    return {
+      settle: () => record(run, 'inspect', { status: 'ok' }, { engine: 'claude', sessionId }),
+      write: (text: string) => fileSystemService.writeFile(file, line(text)),
+      append: (text: string) => fileSystemService.appendFile(file, line(text)),
+    }
   }
 
   beforeAll(async () => {
@@ -745,4 +759,66 @@ describe.skipIf(!FLEET_TEST_DB)('pair-cli fleet runner', () => {
     },
     30_000,
   )
+  it('streams only opted-in repos and restarts after a rewrite (#886 AC2, AC6)', async () => {
+    const defaultRepo = newRepo('https://github.com/foomakers/default.git')
+    writeFileSync(
+      join(home, '.pair/fleet/repos.json'),
+      JSON.stringify([{ path: defaultRepo, repo: 'foomakers/default' }]),
+    )
+    writeFileSync(join(repo, '.pair/fleet/settings.json'), '{"live":true}')
+    const directory = join(home, '.claude/projects/example')
+    mkdirSync(directory, { recursive: true })
+    const live = await activeTranscript(repo, '59722977-8479-4b66-b95f-102851807409')
+    const ordinary = await activeTranscript(defaultRepo, 'e800a051-b82e-4d65-8275-2d2250aaa64a')
+    await live.write('first')
+    await ordinary.write('default')
+    const process_ = cli(['start', '--repo', repo])
+    await online(process_)
+    const stored = async () => {
+      const { rows } = await db.query<{ text: string; repo: string }>(
+        'SELECT text, repo FROM log_cache ORDER BY repo',
+      )
+      return rows
+    }
+    await vi.waitFor(
+      async () => {
+        expect(await stored()).toEqual([{ repo: 'foomakers/pair', text: 'assistant: first\n' }])
+      },
+      { timeout: 5_000 },
+    )
+    await live.append('more ghp_live_fixture')
+    await ordinary.append('ordinary append')
+    await vi.waitFor(
+      async () => {
+        expect(await stored()).toEqual([
+          {
+            repo: 'foomakers/pair',
+            text: 'assistant: first\nassistant: more [REDACTED:github-token]\n',
+          },
+        ])
+      },
+      { timeout: 5_000 },
+    )
+    const chunks = await events('pair.fleet.v1.log.chunk')
+    expect(chunks[1]?.data).toMatchObject({ offset: Buffer.byteLength('assistant: first\n') })
+    await live.write('compacted')
+    await vi.waitFor(
+      async () => {
+        expect(await stored()).toEqual([{ repo: 'foomakers/pair', text: 'assistant: compacted\n' }])
+      },
+      { timeout: 5_000 },
+    )
+    const quick = await activeTranscript(repo, 'cc2d6dc7-aea7-42ca-9ddd-93e9867bdfd0', 'swift-886')
+    await quick.write('quick completion')
+    await quick.settle()
+    await vi.waitFor(
+      async () => {
+        expect(await stored()).toContainEqual({
+          repo: 'foomakers/pair',
+          text: 'assistant: quick completion\n',
+        })
+      },
+      { timeout: 5_000 },
+    )
+  }, 30_000)
 })

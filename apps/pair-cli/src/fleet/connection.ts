@@ -163,9 +163,16 @@ export async function sendEvents(
 export async function pollRequest(
   { hub, credential: token }: Connection,
   stop: AbortSignal,
+  wait: number,
 ): Promise<FleetLogRequest | 'unsupported' | undefined> {
   const signal = AbortSignal.any([stop, AbortSignal.timeout(30_000)])
-  const response = await send({ hub, token, method: 'GET', path: '/v1/requests?wait=25', signal })
+  const response = await send({
+    hub,
+    token,
+    method: 'GET',
+    path: `/v1/requests?wait=${wait}`,
+    signal,
+  })
   if (response.status === 204) return undefined
   if ([401, 403, 404, 405].includes(response.status)) return 'unsupported'
   if (response.ok) {

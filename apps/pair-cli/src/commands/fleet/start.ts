@@ -141,12 +141,12 @@ function startProjection(
   options: Parameters<typeof watchProjection>[1],
   stop: AbortSignal,
 ) {
-  const close = watchProjection(fs, options)
-  const closeLogs = startLogRequests(fs, connection, options, stop)
+  const logs = startLogRequests(fs, connection, options, stop)
+  const close = watchProjection(fs, { ...options, observeLogs: logs.observe })
   return {
     watcher: close,
     async close() {
-      await Promise.all([close(), closeLogs()])
+      await Promise.all([close(), logs.close()])
     },
   }
 }

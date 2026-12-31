@@ -4,11 +4,13 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { FileSystemService } from '@pair/content-ops'
 import { readState, type RunStateFile } from '@pair/workflows'
 import { pollRequest, type Connection } from '../connection'
-import { runEnvelope, type RunnerIdentity } from '../projection/mapper'
+import type { RunnerIdentity } from '../projection/mapper'
 import type { FleetOutbox } from '../projection/outbox'
-import type { FleetLogRequest, FleetLogUnavailable } from '../protocol'
+import type { FleetLogRequest } from '../protocol'
 import { loadProjectPatterns } from '../redaction/project-patterns'
 import type { TrackedRepo } from '../runner/repos'
+import { logEvents } from './events'
+import { createLiveLogs } from './live'
 import { readTranscript } from './transcript'
 
 interface LogsOptions {
@@ -41,31 +43,6 @@ async function findExecution(fs: FileSystemService, request: FleetLogRequest, re
   }
 }
 
-function chunkEvents(
-  request: FleetLogRequest,
-  identity: RunnerIdentity,
-  now: number,
-  { chunks, unavailable }: { chunks: readonly string[]; unavailable?: FleetLogUnavailable },
-) {
-  const { id: requestId, step, attempt, round } = request
-  const captureId = randomUUID()
-  return chunks.map((text, index) => ({
-    ...runEnvelope(identity, request, now),
-    type: 'pair.fleet.v1.log.chunk',
-    data: {
-      step,
-      attempt,
-      ...(round !== undefined && { round }),
-      captureId,
-      requestId,
-      offset: 0,
-      final: index === chunks.length - 1,
-      text,
-      ...(unavailable && { unavailable }),
-    },
-  }))
-}
-
 async function resolveTranscript(
   fs: FileSystemService,
   request: FleetLogRequest,
@@ -75,12 +52,12 @@ async function resolveTranscript(
   if (execution?.engine !== undefined && execution.engine !== 'claude') {
     return { chunks: [''], unavailable: 'engine-unsupported' } as const
   }
-  const chunks =
+  const transcript =
     execution?.engine === 'claude' && execution.sessionId
       ? await readTranscript(fs, execution.sessionId)
       : undefined
-  if (chunks === undefined) return { chunks: [''], unavailable: 'no-transcript' } as const
-  return { chunks: chunks.length ? chunks : [''] }
+  if (transcript === undefined) return { chunks: [''], unavailable: 'no-transcript' } as const
+  return { chunks: transcript.chunks }
 }
 
 async function capture(fs: FileSystemService, options: LogsOptions, request: FleetLogRequest) {
@@ -88,7 +65,11 @@ async function capture(fs: FileSystemService, options: LogsOptions, request: Fle
   const repo = followed.length === 1 ? followed[0] : undefined
   const transcript = await resolveTranscript(fs, request, repo)
   const now = Date.now()
-  const events = chunkEvents(request, options.identity, now, transcript)
+  const events = logEvents(request, options.identity, now, {
+    ...transcript,
+    captureId: randomUUID(),
+    requestId: request.id,
+  })
   const patterns = repo ? loadProjectPatterns(repo.path, fs) : []
   await options.outbox().append(events, now, { after: options.after, patterns, logOffset: 0 })
 }
@@ -101,14 +82,27 @@ export function startLogRequests(
 ) {
   const controller = new AbortController()
   const signal = AbortSignal.any([stop, controller.signal])
+  const live = createLiveLogs(fs, options)
+  let operation = Promise.resolve()
+  const serial = (work: () => Promise<void>) => {
+    const next = operation.then(work)
+    operation = next.catch(() => undefined)
+    return next
+  }
   const run = async () => {
+    let wait = 0
     while (!signal.aborted) {
       try {
-        const result = await pollRequest(connection, signal)
-        if (result === 'unsupported') {
-          await delay(30_000, undefined, { signal })
-        } else if (result) {
-          await capture(fs, options, result)
+        const result = await pollRequest(connection, signal, wait)
+        const supported = result !== 'unsupported'
+        live.supported(supported)
+        wait = supported ? 25 : 0
+        if (!supported) await delay(30_000, undefined, { signal })
+        else if (result) {
+          await serial(async () => {
+            await capture(fs, options, result)
+            live.invalidate(result)
+          })
         }
       } catch {
         // Logs never hold the main sender. Invalid patterns or inputs produce no transcript upload.
@@ -117,8 +111,11 @@ export function startLogRequests(
     }
   }
   const done = run()
-  return async () => {
-    controller.abort()
-    await done
+  return {
+    observe: (...args: Parameters<typeof live.observe>) => serial(() => live.observe(...args)),
+    async close() {
+      controller.abort()
+      await done
+    },
   }
 }

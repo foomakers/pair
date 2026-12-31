@@ -1,3 +1,4 @@
+import { rememberClaudeSession } from '../../fleet/logs/active-session'
 import type { RetryBackoff } from '@pair/workflows'
 import {
   alignmentFacts as readAlignmentFacts,
@@ -1310,10 +1311,25 @@ function meteredAgent(
     },
     resumeSessionId,
   )
+  let sessionSeen = false
+  const onEvent = (payload: unknown) => {
+    watch.onEvent(payload)
+    if (engine.id !== 'claude' || sessionSeen || typeof payload !== 'object' || payload === null)
+      return
+    const event = payload as Record<string, unknown>
+    if (
+      event['type'] !== 'system' ||
+      event['subtype'] !== 'init' ||
+      typeof event['session_id'] !== 'string'
+    )
+      return
+    sessionSeen = true
+    void rememberClaudeSession(run.services.fs, run.runDir, step.id, event['session_id'])
+  }
   return {
     start() {
       charge = run.services.limits?.meter(`#${run.card} ${step.id}`)
-      return { onEvent: watch.onEvent, shouldFinalizeLastMessage: watch.shouldFinalizeLastMessage }
+      return { onEvent, shouldFinalizeLastMessage: watch.shouldFinalizeLastMessage }
     },
     finish: watch.finish,
     received: () => !watch.shouldFinalizeLastMessage(),
