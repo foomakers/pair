@@ -916,6 +916,8 @@ pair-cli factory status --factory demo --starts 3 --json
 
 For each finished start, spend sums the retained telemetry attributed to that start. Time is the sum of step durations in milliseconds, so parallel steps can contribute more than the elapsed time. A known token subtotal is marked `incomplete` if some counts or card telemetry are missing. An unmeasured duration or token total appears as `unknown` (`null` in JSON). Older records without telemetry attribution also show `unknown`.
 
+When a start settles a previously parked step, the settlement time belongs to the resuming start. A start interrupted by SIGINT or SIGTERM includes spend recorded before shutdown.
+
 The timer summary checks the current user's crontab for the repository's main checkout, even from a linked worktree or when `--factory` selects another factory in the repository. JSON includes `timer.installed` and `timer.interval` in minutes. The interval is `null` when absent or unrecognized. If the crontab cannot be read, status still lists the lines and reports the timer as `unknown` with a diagnostic. JSON reports `timer.installed` as `null` and includes `timer.error`.
 
 ### Install and uninstall the timer

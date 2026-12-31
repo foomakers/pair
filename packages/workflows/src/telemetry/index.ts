@@ -300,11 +300,13 @@ function recordsOf(run: RunDirectory): TelemetryRow[] {
 const stepsOf = (run: RunDirectory): StepTelemetry[] =>
   recordsOf(run).filter((record): record is StepTelemetry => record.type === 'step')
 
-/** Retained step rows at one point in time. Read while holding the run lock. */
+/** Durations of the retained step rows. Read while holding the run lock. */
 export function retainedStepSnapshot(run: RunDirectory) {
   if (run.telemetryRoot === undefined) return undefined
   try {
-    return { ledger: basename(fileOf(run)), steps: stepsOf(run) }
+    const durations = stepsOf(run).map(row => row.durationMs)
+    if (durations.some(ms => !Number.isFinite(ms) || ms < 0)) return undefined
+    return { ledger: basename(fileOf(run)), durations }
   } catch {
     // An unavailable ledger cannot supply attribution.
     return undefined

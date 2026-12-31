@@ -59,26 +59,31 @@ function timestamp(value: unknown): boolean {
   return Number.isFinite(date.getTime()) && date.toISOString() === value
 }
 
-function validStepRange(value: unknown): value is FactoryStepRange {
-  if (value === null || typeof value !== 'object') return false
-  const { card, ledger, from, to, durations, settledMs } = value as FactoryStepRange
+function validStepRangeTimes({ from, to, durations, settledMs }: FactoryStepRange): boolean {
+  const hasSpend =
+    settledMs === undefined ? to > from : from > 0 && Number.isFinite(settledMs) && settledMs > 0
   return (
-    Object.keys(value).every(key =>
-      ['card', 'ledger', 'from', 'to', 'durations', 'settledMs'].includes(key),
-    ) &&
-    typeof card === 'string' &&
-    typeof ledger === 'string' &&
-    /^[\w][\w.-]*--[\w-]+\.jsonl$/.test(ledger) &&
-    Number.isSafeInteger(from) &&
-    Number.isSafeInteger(to) &&
-    from >= 0 &&
-    to >= from &&
-    (to > from || settledMs !== undefined) &&
+    hasSpend &&
     (durations === undefined ||
       (Array.isArray(durations) &&
         durations.length === to - from &&
-        durations.every(ms => Number.isSafeInteger(ms) && ms >= 0))) &&
-    (settledMs === undefined || (from > 0 && Number.isSafeInteger(settledMs) && settledMs > 0))
+        durations.every(ms => Number.isFinite(ms) && ms >= 0)))
+  )
+}
+
+function validStepRange(value: unknown): value is FactoryStepRange {
+  if (value === null || typeof value !== 'object') return false
+  const range = value as FactoryStepRange
+  const { card, ledger, from, to, durations, settledMs } = range
+  const validBounds = [from, to].every(Number.isSafeInteger) && from >= 0 && to >= from
+  return (
+    validBounds &&
+    Object.keys(value).length ===
+      4 + Number(durations !== undefined) + Number(settledMs !== undefined) &&
+    typeof card === 'string' &&
+    typeof ledger === 'string' &&
+    /^[\w][\w.-]*--[\w-]+\.jsonl$/.test(ledger) &&
+    validStepRangeTimes(range)
   )
 }
 

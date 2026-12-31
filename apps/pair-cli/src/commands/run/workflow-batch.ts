@@ -1703,6 +1703,29 @@ async function runFactoryPlan(
   }
 }
 
+function factorySpend() {
+  const cardIds = new Set<string>()
+  const stepRanges: FactoryStepRange[] = []
+  const pendingSpend = new Set<() => void>()
+  const recordSpend: RecordFactorySpend = (card, capture) => {
+    cardIds.add(card)
+    if (capture === undefined) return undefined
+    const collect = () => {
+      if (!pendingSpend.delete(collect)) return
+      const range = capture()
+      if (range !== undefined) stepRanges.push({ card, ...range })
+    }
+    pendingSpend.add(collect)
+    return collect
+  }
+  return {
+    cardIds,
+    stepRanges,
+    recordSpend,
+    collectPending: () => pendingSpend.forEach(collect => collect()),
+  }
+}
+
 function runRecordedFactoryBatch(
   input: BatchRequest,
   resolved: BatchDefinition,
@@ -1710,14 +1733,13 @@ function runRecordedFactoryBatch(
   releaseLock: () => void,
 ): Promise<number> {
   let stopBatch: (() => void) | undefined
-  const cardIds = new Set<string>()
-  const stepRanges: FactoryStepRange[] = []
+  const spend = factorySpend()
   let started: ReturnType<typeof recordFactoryStart> | undefined
   let finishing: Promise<void> | undefined
   const finish = async (result: FactoryStartResult) => {
     const end = await started
     if (end !== undefined)
-      await withFactoryRecordLock(at, () => end(result, [...cardIds], stepRanges))
+      await withFactoryRecordLock(at, () => end(result, [...spend.cardIds], spend.stepRanges))
   }
   const batch: BatchRequest = {
     ...input,
@@ -1725,10 +1747,7 @@ function runRecordedFactoryBatch(
       input.request.factory?.scheduled !== undefined && input.config.limits?.stopAtMs !== undefined
         ? input.services.limits
         : undefined,
-    recordSpend: (card, range) => {
-      cardIds.add(card)
-      if (range !== undefined) stepRanges.push({ card, ...range })
-    },
+    recordSpend: spend.recordSpend,
     registerInterruptCleanup: cleanup => {
       stopBatch = cleanup
     },
@@ -1736,6 +1755,8 @@ function runRecordedFactoryBatch(
   return whileInterruptible(
     async () => {
       try {
+        // Capture in-flight cards while their locks still exclude other launchers.
+        spend.collectPending()
         stopBatch?.()
       } finally {
         // An interrupt can arrive while the normal result is being written.

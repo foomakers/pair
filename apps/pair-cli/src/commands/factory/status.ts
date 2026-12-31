@@ -77,14 +77,13 @@ function ledgerFiles(fs: FileSystemService, root: string): string[] {
 function spendStep(
   row: LedgerRow,
   card: string,
-  from: number,
-  until: number,
+  window: { from: number; until: number },
   durationMs = row.durationMs,
 ): SpendStep[] {
   if (row.card !== card) return []
   if (row.kind === 'loop' || (row.status === 'skipped' && row.decision !== undefined)) return []
   const startedAt = Date.parse(row.startedAt ?? '')
-  if (!(startedAt >= from && startedAt <= until)) return []
+  if (!(startedAt >= window.from && startedAt <= window.until)) return []
   return [
     {
       durationMs,
@@ -115,8 +114,7 @@ function readSpendSteps(fs: FileSystemService, root: string): LedgerSteps {
 
 function stepsWithinStart(start: FactoryStart, getSteps: () => LedgerSteps): SpendStep[][] {
   if (start.endedAt === undefined || !start.stepRanges?.length) return []
-  const from = Date.parse(start.startedAt)
-  const until = Date.parse(start.endedAt)
+  const window = { from: Date.parse(start.startedAt), until: Date.parse(start.endedAt) }
   const ledgers = getSteps()
   const cardsWithoutRanges = new Set(start.cardIds)
   const ranges = start.stepRanges.flatMap(
@@ -125,8 +123,9 @@ function stepsWithinStart(start: FactoryStart, getSteps: () => LedgerSteps): Spe
       const rows = ledgers.get(ledger) ?? []
       const steps = rows
         .slice(first, to)
-        .flatMap((row, index) => spendStep(row, card, from, until, durations?.[index]))
-      if (settledMs !== undefined && rows.length >= first) steps.push({ durationMs: settledMs })
+        .flatMap((row, index) => spendStep(row, card, window, durations?.[index]))
+      if (settledMs !== undefined && rows[first - 1]?.card === card)
+        steps.push({ durationMs: settledMs })
       return rows.length < to ? [steps, []] : [steps]
     },
   )

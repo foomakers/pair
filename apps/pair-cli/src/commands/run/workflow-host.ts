@@ -1854,7 +1854,10 @@ function conclude(
   return ending.exit
 }
 
-export type RecordFactorySpend = (card: string, range?: Omit<FactoryStepRange, 'card'>) => void
+export type RecordFactorySpend = (
+  card: string,
+  capture?: () => Omit<FactoryStepRange, 'card'> | undefined,
+) => (() => void) | undefined
 
 interface Opened {
   readonly resolved: Resolved
@@ -2541,32 +2544,30 @@ function consoleHost(
 
 function trackFactorySpend(opened: Opened, fs: FileSystemService, telemetryEnabled: boolean) {
   const { recordSpend, request, runDir, resolved } = opened
-  if (recordSpend === undefined) return undefined
-  recordSpend(request.card)
-  if (!telemetryEnabled) return undefined
+  if (recordSpend === undefined || isInterrupted()) return undefined
+  if (!telemetryEnabled) return recordSpend(request.card)
   const run = workflowRunFiles(fs, runDir, resolved)
   const before = retainedStepSnapshot(run)
-  if (before === undefined) return undefined
-  return () => {
-    if (isInterrupted()) return
+  if (before === undefined) return recordSpend(request.card)
+  return recordSpend(request.card, () => {
     const after = retainedStepSnapshot(run)
-    const from = before.steps.length
-    if (after?.ledger !== before.ledger || after.steps.length < from) return
-    const durations = after.steps.slice(from).map(row => row.durationMs)
+    const from = before.durations.length
+    if (after?.ledger !== before.ledger || after.durations.length < from) return
+    const durations = after.durations.slice(from)
     // Settling a parked result adds time to its existing row and preserves its tokens.
-    const settledMs = before.steps.reduce(
-      (total, row, i) => total + Math.max(0, after.steps[i]!.durationMs - row.durationMs),
+    const settledMs = before.durations.reduce(
+      (total, ms, i) => total + Math.max(0, after.durations[i]! - ms),
       0,
     )
-    if (durations.length > 0 || settledMs > 0)
-      recordSpend(request.card, {
-        ledger: after.ledger,
-        from,
-        to: after.steps.length,
-        durations,
-        ...(settledMs > 0 && { settledMs }),
-      })
-  }
+    if (!Number.isFinite(settledMs) || (durations.length === 0 && settledMs === 0)) return undefined
+    return {
+      ledger: after.ledger,
+      from,
+      to: after.durations.length,
+      durations,
+      ...(settledMs > 0 && { settledMs }),
+    }
+  })
 }
 
 /** The steps, with the run's watching supervisor (if any) alive from the first step to the last. */
