@@ -7,7 +7,7 @@ import { pollRequest, type Connection } from '../connection'
 import type { RunnerIdentity } from '../projection/mapper'
 import type { FleetOutbox } from '../projection/outbox'
 import type { FleetLogRequest } from '../protocol'
-import { loadProjectPatterns, type ProjectPattern } from '../redaction/project-patterns'
+import { loadProjectPatterns } from '../redaction/project-patterns'
 import type { TrackedRepo } from '../runner/repos'
 import { logEvents } from './events'
 import { createLiveLogs } from './live'
@@ -43,31 +43,44 @@ async function findExecution(fs: FileSystemService, request: FleetLogRequest, re
   }
 }
 
+async function findMatchingExecution(
+  fs: FileSystemService,
+  request: FleetLogRequest,
+  repos: readonly TrackedRepo[],
+) {
+  let match
+  for (const repo of repos) {
+    if (repo.repo !== request.repo) continue
+    const execution = await findExecution(fs, request, repo)
+    if (!execution) continue
+    if (match) return undefined
+    match = { repo, execution }
+  }
+  return match
+}
+
 async function resolveTranscript(
   fs: FileSystemService,
   request: FleetLogRequest,
-  repo: TrackedRepo | undefined,
-  patterns: readonly ProjectPattern[],
+  repos: readonly TrackedRepo[],
 ) {
-  const execution = repo && (await findExecution(fs, request, repo))
-  if (execution?.engine !== undefined && execution.engine !== 'claude') {
+  const match = await findMatchingExecution(fs, request, repos)
+  const missing = { chunks: [''], unavailable: 'no-transcript' } as const
+  if (!match) return missing
+  const { engine, sessionId, state } = match.execution
+  if (engine === undefined) return missing
+  if (engine !== 'claude') {
     return { chunks: [''], unavailable: 'engine-unsupported' } as const
   }
-  const transcript =
-    execution?.engine === 'claude' &&
-    execution.sessionId &&
-    (execution.state !== 'running' || !patterns.length)
-      ? await readTranscript(fs, execution.sessionId, undefined, patterns)
-      : undefined
-  if (transcript === undefined) return { chunks: [''], unavailable: 'no-transcript' } as const
-  return { chunks: transcript.chunks }
+  if (!sessionId) return missing
+  const patterns = loadProjectPatterns(match.repo.path, fs)
+  if (state === 'running' && patterns.length) return missing
+  const transcript = await readTranscript(fs, sessionId, undefined, patterns)
+  return transcript ? { chunks: transcript.chunks } : missing
 }
 
 async function capture(fs: FileSystemService, options: LogsOptions, request: FleetLogRequest) {
-  const followed = options.repos.filter(repo => repo.repo === request.repo)
-  const repo = followed.length === 1 ? followed[0] : undefined
-  const patterns = repo ? loadProjectPatterns(repo.path, fs) : []
-  const transcript = await resolveTranscript(fs, request, repo, patterns)
+  const transcript = await resolveTranscript(fs, request, options.repos)
   const now = Date.now()
   const events = logEvents(request, options.identity, now, {
     ...transcript,
