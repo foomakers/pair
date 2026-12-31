@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { fileSystemService as disk } from '@pair/content-ops'
 import { LOCK_DIRECTORY } from '@pair/workflows/cli'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -61,14 +61,62 @@ function runProcess(signal?: 'SIGKILL' | 'SIGINT') {
     `${signal === undefined ? '' : `process.kill(process.ppid, '${signal}')\n`}` +
       `console.log(${JSON.stringify(noCards.stdout)})\n`,
   )
-  const result = spawnSync(process.execPath, [...CLI_ENTRY, 'factory', 'run', 'shipping'], {
+  return factoryProcess('run', 'shipping')
+}
+
+function factoryProcess(...args: string[]) {
+  const preload = join(project, 'factory-fault.cjs')
+  const result = spawnSync(process.execPath, [...CLI_ENTRY, 'factory', ...args], {
     cwd: project,
-    env: { ...process.env, INIT_CWD: project },
+    env: {
+      ...process.env,
+      INIT_CWD: project,
+      PATH: [join(project, 'bin'), dirname(process.execPath), process.env['PATH']].join(delimiter),
+      ...(disk.existsSync(preload) && {
+        NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --require=${JSON.stringify(preload)}`,
+      }),
+    },
     encoding: 'utf8',
     timeout: 10_000,
   })
   if (result.error !== undefined) throw result.error
   return result
+}
+
+function selectCard() {
+  write('.claude/skills/build/SKILL.md', '---\nname: build\n---\n')
+  write(
+    facts,
+    `const card = { id: '42', title: 'Card 42', boardState: 'Ready', labels: [], closed: false, assignees: [], body: '' }
+const answers = {
+  'workflow-card': card,
+  'workflow-cards': { cards: [card] },
+  'workflow-dependencies': [{ id: '42', prerequisites: [] }],
+}
+console.log(JSON.stringify(answers[process.argv[2]]))
+`,
+  )
+  write(
+    join(dirname(facts), 'worktree.mjs'),
+    `console.log(JSON.stringify({ root: process.cwd(), path: process.cwd(), branch: 'feature/42', created: false, reused: true }))\n`,
+  )
+}
+
+function writeAgent(script: string) {
+  const result = '```json\n{"status":"ok","summary":"Built"}\n```'
+  write(
+    'bin/claude',
+    `#!/usr/bin/env node
+const fs = require('node:fs')
+function succeed() {
+  const result = ${JSON.stringify(result)}
+  const usage = { input_tokens: 60, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 15 }
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', result, usage }))
+}
+${script}
+`,
+  )
+  disk.chmodSync(join(project, 'bin/claude'), 0o755)
 }
 
 beforeEach(() => {
@@ -104,7 +152,7 @@ describe('factory start records (#927 AC6)', () => {
     const crashed = runProcess('SIGKILL')
     expect(crashed.signal, crashed.stderr).toBe('SIGKILL')
     expect(readStarts(onlyRecordPath())).toEqual([
-      { startedAt: isoTimestamp, trigger: 'manual', cardIds: [] },
+      { startedAt: isoTimestamp, trigger: 'manual', cardIds: [], spendId: expect.any(String) },
     ])
   })
 
@@ -146,6 +194,104 @@ describe('factory start records (#927 AC6)', () => {
     expect(interrupted.status, interrupted.stderr).toBe(130)
     expect(readStarts(onlyRecordPath())).toMatchObject([
       { cardIds: [], endedAt: isoTimestamp, result: 'interrupted' },
+    ])
+  })
+
+  it.each([
+    { boundary: 'the next step', signal: 'SIGINT', exitCode: 130, exitSignal: null },
+    { boundary: 'the next step', signal: 'SIGKILL', exitCode: null, exitSignal: 'SIGKILL' },
+    { boundary: 'the ledger commit', signal: 'SIGKILL', exitCode: null, exitSignal: 'SIGKILL' },
+  ])(
+    'shows completed step spend after $signal at $boundary (#930 AC2, AC3, AC6)',
+    ({ boundary, signal, exitCode, exitSignal }) => {
+      if (boundary === 'the ledger commit') {
+        write(
+          'factory-fault.cjs',
+          `const fs = require('node:fs/promises')
+const rename = fs.rename
+fs.rename = async (from, to) => {
+  await rename(from, to)
+  if (to.endsWith('.jsonl') && to.includes('/scratch/telemetry/')) process.kill(process.pid, 'SIGKILL')
+}
+`,
+        )
+      }
+      write(
+        '.pair/adoption/tech/workflows/delivery.yaml',
+        `version: 1
+name: delivery
+steps:
+  build: { kind: generic, skill: build }
+  check: { kind: generic, skill: build }
+`,
+      )
+      selectCard()
+      writeAgent(`if (fs.existsSync('first-step')) {
+  process.kill(process.ppid, '${signal}')
+  if ('${signal}' === 'SIGINT') setInterval(() => {}, 60_000)
+} else {
+  fs.writeFileSync('first-step', '')
+  succeed()
+}`)
+
+      const interrupted = factoryProcess('run', 'shipping', '--token-budget', '4000')
+      expect(interrupted, interrupted.stdout + interrupted.stderr).toMatchObject({
+        status: exitCode,
+        signal: exitSignal,
+      })
+      const status = factoryProcess('status', '--json')
+      expect(status.status, status.stderr).toBe(0)
+      expect(JSON.parse(status.stdout).lines[0].starts).toMatchObject([
+        { result: 'interrupted', spend: { durationMs: expect.any(Number), tokens: { value: 75 } } },
+      ])
+    },
+  )
+
+  it('charges a recovered fault to the interrupted start (#930 AC2, AC3, AC6)', () => {
+    selectCard()
+    write(
+      '.pair/adoption/tech/workflows/delivery.yaml',
+      `version: 1
+name: delivery
+steps:
+  build: { kind: generic, skill: build, retries: 1 }
+`,
+    )
+    writeAgent(`if (!fs.existsSync('first-attempt')) {
+  fs.writeFileSync('first-attempt', '')
+  process.exit(1)
+}
+succeed()`)
+    write(
+      'factory-fault.cjs',
+      `const fs = require('node:fs/promises')
+const rename = fs.rename
+fs.rename = async (from, to) => {
+  await rename(from, to)
+  if (!to.endsWith('/state.json')) return
+  const state = JSON.parse(await fs.readFile(to, 'utf8'))
+  if (state.steps.build?.attempts?.length) process.kill(process.pid, 'SIGKILL')
+}
+`,
+    )
+
+    const interrupted = factoryProcess('run', 'shipping', '--token-budget', '4000')
+    expect(interrupted.signal, interrupted.stdout + interrupted.stderr).toBe('SIGKILL')
+    disk.rmSync(join(project, 'factory-fault.cjs'))
+    const resumed = factoryProcess('run', 'shipping', '--token-budget', '4000')
+    expect(resumed.status, resumed.stdout + resumed.stderr).toBe(0)
+
+    const status = factoryProcess('status', '--json', '--starts', '2')
+    expect(status.status, status.stderr).toBe(0)
+    expect(JSON.parse(status.stdout).lines[0].starts).toMatchObject([
+      {
+        result: 'ok',
+        spend: { durationMs: expect.any(Number), tokens: { value: 75, incomplete: false } },
+      },
+      {
+        result: 'interrupted',
+        spend: { durationMs: expect.any(Number), tokens: { value: null, incomplete: true } },
+      },
     ])
   })
 

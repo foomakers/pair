@@ -58,14 +58,14 @@ export function faultAttempts(
   previous: StepRecord,
   step: StepLaunch,
   diagnosis: Diagnosis,
-  origin?: FaultAttempt['origin'],
+  attribution: Pick<FaultAttempt, 'origin' | 'factorySpendId'>,
 ) {
   return [
     ...(previous.attempts ?? []),
     {
       ...diagnosis,
+      ...attribution,
       attempt: step.attempt,
-      origin,
       ...(step.round !== undefined && { round: step.round }),
     },
   ]
@@ -92,7 +92,10 @@ export async function recordFault(
   if (previous?.state !== 'running' || previous.executions !== step.attempt)
     throw new Error(`cannot record a fault for inactive step ${step.id}`)
   const attempt = step.attempt
-  const attempts = faultAttempts(previous, step, diagnosis, origin)
+  const attempts = faultAttempts(previous, step, diagnosis, {
+    origin,
+    factorySpendId: run.factorySpendId,
+  })
   const route = retryReturn(run, state, step)
   const fix = retryFix(state, step)
   const budget = retryBudget(route.limited || fix.limited, diagnosis, previous, step)

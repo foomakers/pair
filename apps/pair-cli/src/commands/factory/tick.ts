@@ -6,12 +6,13 @@ import {
   factoryScheduleDecision,
   readFactoryRecord,
   recordFactorySkip,
+  type FactoryStart,
   type ResolvedFactoryLine,
 } from '@pair/workflows'
-import { LOCK_DIRECTORY, livenessOf } from '@pair/workflows/cli'
+import { LOCK_DIRECTORY, livenessOf, type Liveness } from '@pair/workflows/cli'
 import { withFactoryRecordLock } from './record-lock'
 
-type Location = { workingArea: string; file: string; line: string }
+export type FactoryLineLocation = { workingArea: string; file: string; line: string }
 type LaunchResult = { kind: 'started' } | { kind: 'skipped'; reason: string }
 const ACK_TIMEOUT_MS = 30_000
 
@@ -25,7 +26,7 @@ function launchResult(value: unknown): value is LaunchResult {
 
 async function launch(
   fs: FileSystemService,
-  { file, line, workingArea }: Location,
+  { file, line, workingArea }: FactoryLineLocation,
   at: number,
   stopAt?: number,
 ) {
@@ -70,40 +71,39 @@ async function launch(
   }
 }
 
-function lineLock(fs: FileSystemService, at: Location) {
+export function readFactoryLineLock(fs: FileSystemService, at: FactoryLineLocation) {
   const path = join(at.workingArea, LOCK_DIRECTORY, factoryLineKey(at))
-  const liveness = fs.existsSync(path) ? livenessOf(path).state : 'dead'
-  return liveness === 'alive' ? 'running' : liveness === 'unknown' ? 'locked' : 'free'
+  return fs.existsSync(path) ? livenessOf(path) : undefined
 }
 
-function decide(
-  fs: FileSystemService,
-  at: Location,
+const scheduleLock = { alive: 'running', dead: 'free', unknown: 'locked' } as const
+
+export function scheduleFactoryLine(
   definition: ResolvedFactoryLine & { cron: string },
+  {
+    starts,
+    now,
+    lock,
+  }: { starts: readonly FactoryStart[]; now: number; lock: Liveness | undefined },
 ) {
-  const { starts } = readFactoryRecord(fs, at)
   const latest = Math.max(-Infinity, ...starts.map(start => Date.parse(start.startedAt)))
-  const decision = factoryScheduleDecision(
+  const { cron, timezone, limits, 'max-delay-minutes': maxDelayMinutes } = definition
+  const { 'frequency-minutes': frequencyMinutes, 'duration-minutes': durationMinutes } =
+    limits ?? {}
+  return factoryScheduleDecision(
     {
-      cron: definition.cron,
-      ...(definition.timezone !== undefined && { timezone: definition.timezone }),
-      ...(definition['max-delay-minutes'] !== undefined && {
-        'max-delay-minutes': definition['max-delay-minutes'],
-      }),
-      ...(definition.limits?.['frequency-minutes'] !== undefined && {
-        frequencyMinutes: definition.limits['frequency-minutes'],
-      }),
-      ...(definition.limits?.['duration-minutes'] !== undefined && {
-        durationMinutes: definition.limits['duration-minutes'],
-      }),
+      cron,
+      ...(timezone !== undefined && { timezone }),
+      ...(maxDelayMinutes !== undefined && { 'max-delay-minutes': maxDelayMinutes }),
+      ...(frequencyMinutes !== undefined && { frequencyMinutes }),
+      ...(durationMinutes !== undefined && { durationMinutes }),
     },
     {
-      now: Date.now(),
+      now,
       ...(Number.isFinite(latest) && { lastStartedAt: latest }),
-      lock: lineLock(fs, at),
+      lock: lock === undefined ? 'free' : scheduleLock[lock.state],
     },
   )
-  return decision
 }
 
 function fleetLocation(definition: ResolvedFactoryLine): string {
@@ -124,7 +124,11 @@ export async function tickFactory(
     if (definition.on !== 'schedule' || definition.cron === undefined) continue
     const at = { workingArea, file, line }
     try {
-      const decision = decide(fs, at, { ...definition, cron: definition.cron })
+      const { starts } = readFactoryRecord(fs, at)
+      const decision = scheduleFactoryLine(
+        { ...definition, cron: definition.cron },
+        { starts, now: Date.now(), lock: readFactoryLineLock(fs, at) },
+      )
       if (decision.kind === 'skip') {
         await withFactoryRecordLock(at, () =>
           recordFactorySkip(fs, at, { at: new Date().toISOString(), reason: decision.reason }),

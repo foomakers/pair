@@ -1,4 +1,4 @@
-import { createHash } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 import { dirname, join, resolve } from 'path'
 import { createInterface } from 'node:readline/promises'
 import {
@@ -74,6 +74,7 @@ import {
   resolveWorkflowRun,
   usesTierLabels,
   workflowConfiguration,
+  type RecordFactorySpend,
   type Services,
 } from './workflow-host'
 import type { RunCommandConfig, RunScopeOptions, RunWorkflowBatch } from './parser'
@@ -383,7 +384,7 @@ type BatchRequest = {
   services: Services
   planningLimits?: Services['limits']
   registerInterruptCleanup?: (cleanup: () => void) => void
-  onCardLaunch?: (id: string) => void
+  recordSpend?: RecordFactorySpend
 }
 type BatchDefinition = NonNullable<ReturnType<typeof resolveWorkflowDefinition>>
 
@@ -1237,7 +1238,6 @@ function batchLauncher(
       // Once: a later relaunch by polling is not an automatic resume.
       const live = plan.resumed.get(card.id)
       plan.resumed.delete(card.id)
-      input.onCardLaunch?.(card.id)
       const run = {
         ...request,
         card: card.id,
@@ -1248,6 +1248,7 @@ function batchLauncher(
         card,
         autoResume: live !== undefined && !checkpoint.resumed.has(card.id),
         report: result => prior.set(card.id, result),
+        recordSpend: input.recordSpend,
         releases,
         watch: checkpoint.watch,
       })
@@ -1646,6 +1647,7 @@ async function runFactoryBatch(
 async function claimFactoryStart(
   input: BatchRequest,
   at: Parameters<typeof recordFactoryStart>[1],
+  spendId: string,
   setStarted: (started: ReturnType<typeof recordFactoryStart>) => void,
 ): Promise<boolean> {
   const scheduled = input.request.factory?.scheduled
@@ -1673,6 +1675,7 @@ async function claimFactoryStart(
       input.services.fs,
       at,
       scheduled === undefined ? 'manual' : 'scheduled',
+      spendId,
     )
     setStarted(started)
     await started
@@ -1701,6 +1704,33 @@ async function runFactoryPlan(
   }
 }
 
+function factorySpend(at: Parameters<typeof recordFactoryStart>[1]) {
+  let started: ReturnType<typeof recordFactoryStart> | undefined
+  const factorySpendId = randomUUID()
+  const cardIds = new Set<string>()
+  let savedCardCount = 0
+  const saveSpend = async (result?: FactoryStartResult) => {
+    const save = await started
+    if (save === undefined) return
+    await withFactoryRecordLock(at, async () => {
+      if (result === undefined && (isInterrupted() || savedCardCount === cardIds.size)) return
+      const cards = [...cardIds]
+      await save(result, cards)
+      savedCardCount = cards.length
+    })
+  }
+  const recordSpend: RecordFactorySpend = card => {
+    cardIds.add(card)
+    return { factorySpendId, checkpointSpend: saveSpend }
+  }
+  return {
+    claim: (input: BatchRequest) =>
+      claimFactoryStart(input, at, factorySpendId, value => (started = value)),
+    recordSpend,
+    saveSpend,
+  }
+}
+
 function runRecordedFactoryBatch(
   input: BatchRequest,
   resolved: BatchDefinition,
@@ -1708,20 +1738,15 @@ function runRecordedFactoryBatch(
   releaseLock: () => void,
 ): Promise<number> {
   let stopBatch: (() => void) | undefined
-  const cardIds = new Set<string>()
-  let started: ReturnType<typeof recordFactoryStart> | undefined
   let finishing: Promise<void> | undefined
-  const finish = async (result: FactoryStartResult) => {
-    const end = await started
-    if (end !== undefined) await withFactoryRecordLock(at, () => end(result, [...cardIds]))
-  }
+  const { claim, recordSpend, saveSpend } = factorySpend(at)
   const batch: BatchRequest = {
     ...input,
     planningLimits:
       input.request.factory?.scheduled !== undefined && input.config.limits?.stopAtMs !== undefined
         ? input.services.limits
         : undefined,
-    onCardLaunch: id => cardIds.add(id),
+    recordSpend,
     registerInterruptCleanup: cleanup => {
       stopBatch = cleanup
     },
@@ -1733,16 +1758,14 @@ function runRecordedFactoryBatch(
       } finally {
         // An interrupt can arrive while the normal result is being written.
         await finishing?.catch(() => undefined)
-        await finish('interrupted').finally(releaseLock)
+        await saveSpend('interrupted').finally(releaseLock)
       }
     },
     async () => {
-      const accepted = await claimFactoryStart(input, at, value => {
-        started = value
-      })
+      const accepted = await claim(input)
       if (!accepted) return 0
       if (isInterrupted()) return 1
-      return runFactoryPlan(batch, resolved, result => (finishing = finish(result)))
+      return runFactoryPlan(batch, resolved, result => (finishing = saveSpend(result)))
     },
   )
 }

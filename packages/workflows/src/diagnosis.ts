@@ -16,6 +16,7 @@ export interface Diagnosis extends ProcessDiagnostics {
 }
 
 export interface FaultAttempt extends Diagnosis {
+  readonly factorySpendId?: string | undefined
   readonly origin?:
     | {
         readonly host: RunHost

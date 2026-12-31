@@ -7,13 +7,28 @@ const HISTORY_SIZE = 20
 const RESULTS = ['ok', 'failed', 'interrupted'] as const
 export type FactoryStartResult = (typeof RESULTS)[number]
 
+/** Half-open range of new step rows, with the time spent settling any earlier rows. */
+export type FactoryStepRange = {
+  readonly card: string
+  readonly ledger: string
+  readonly from: number
+  readonly to: number
+  readonly durations?: readonly number[]
+  readonly settledMs?: number
+}
+
 export type FactoryStart = {
   readonly startedAt: string
   readonly trigger: 'manual' | 'scheduled'
   readonly cardIds: readonly string[]
+  readonly spendId?: string
+  readonly stepRanges?: readonly FactoryStepRange[]
 } & (
   | { readonly endedAt?: never; readonly result?: never }
-  | { readonly endedAt: string; readonly result: FactoryStartResult }
+  | {
+      readonly endedAt: string
+      readonly result: FactoryStartResult
+    }
 )
 
 export type FactorySkip = {
@@ -45,10 +60,52 @@ function timestamp(value: unknown): boolean {
   return Number.isFinite(date.getTime()) && date.toISOString() === value
 }
 
-function validEnd({ endedAt, result }: Partial<FactoryStart>, keys: number): boolean {
-  return endedAt === undefined && result === undefined
-    ? keys === 3
-    : keys === 5 && timestamp(endedAt) && result !== undefined && RESULTS.includes(result)
+function validStepRangeTimes({ from, to, durations, settledMs }: FactoryStepRange): boolean {
+  const hasSpend =
+    settledMs === undefined ? to > from : from > 0 && Number.isFinite(settledMs) && settledMs > 0
+  return (
+    hasSpend &&
+    (durations === undefined ||
+      (Array.isArray(durations) &&
+        durations.length === to - from &&
+        durations.every(ms => Number.isFinite(ms) && ms >= 0)))
+  )
+}
+
+function validStepRange(value: unknown): value is FactoryStepRange {
+  if (value === null || typeof value !== 'object') return false
+  const range = value as FactoryStepRange
+  const { card, ledger, from, to, durations, settledMs } = range
+  const validBounds = [from, to].every(Number.isSafeInteger) && from >= 0 && to >= from
+  return (
+    validBounds &&
+    Object.keys(value).length ===
+      4 + Number(durations !== undefined) + Number(settledMs !== undefined) &&
+    typeof card === 'string' &&
+    typeof ledger === 'string' &&
+    /^[\w][\w.-]*--[\w-]+\.jsonl$/.test(ledger) &&
+    validStepRangeTimes(range)
+  )
+}
+
+function validSpendFields(start: Partial<FactoryStart>, keys: number): boolean {
+  const hasId = 'spendId' in start
+  const hasRanges = 'stepRanges' in start
+  return (
+    keys === Number(hasId) + Number(hasRanges) &&
+    (!hasId ||
+      (typeof start.spendId === 'string' &&
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(start.spendId))) &&
+    (!hasRanges || (Array.isArray(start.stepRanges) && start.stepRanges.every(validStepRange)))
+  )
+}
+
+function validEnd(start: Partial<FactoryStart>, keys: number): boolean {
+  const { endedAt, result } = start
+  const hasEnd = endedAt !== undefined || result !== undefined
+  if (hasEnd && (!timestamp(endedAt) || result === undefined || !RESULTS.includes(result)))
+    return false
+  return validSpendFields(start, keys - (hasEnd ? 5 : 3))
 }
 
 function validStart(value: unknown): value is FactoryStart {
@@ -129,16 +186,18 @@ export async function recordFactorySkip(
   await writeAtomic(files, path, `${JSON.stringify({ ...record, lastSkip }, null, 2)}\n`)
 }
 
-/** Hold the line lock from this append through the returned finish write. */
+/** Hold the line lock from this append through the returned progress and finish writes. */
 export async function recordFactoryStart(
   files: RunFiles,
   at: RecordLocation,
   trigger: FactoryStart['trigger'],
+  spendId?: string,
 ) {
   const path = recordPath(at)
   const record = readFactoryRecord(files, at)
   const previous = record.starts.slice(1 - HISTORY_SIZE)
   const startedAt = new Date().toISOString()
+  const identity = { startedAt, trigger, ...(spendId !== undefined && { spendId }) }
   const save = (start: FactoryStart, lastSkip: FactorySkip | undefined) =>
     writeAtomic(
       files,
@@ -146,10 +205,19 @@ export async function recordFactoryStart(
       `${JSON.stringify({ starts: [...previous, start], ...(lastSkip !== undefined && { lastSkip }) }, null, 2)}\n`,
     )
   await files.mkdir(dirname(path), { recursive: true })
-  await save({ startedAt, trigger, cardIds: [] }, record.lastSkip)
-  return (result: FactoryStartResult, cardIds: readonly string[]) =>
+  await save({ ...identity, cardIds: [] }, record.lastSkip)
+  return (
+    result: FactoryStartResult | undefined,
+    cardIds: readonly string[],
+    stepRanges?: readonly FactoryStepRange[],
+  ) =>
     save(
-      { startedAt, trigger, cardIds, endedAt: new Date().toISOString(), result },
+      {
+        ...identity,
+        cardIds,
+        ...(result !== undefined && { endedAt: new Date().toISOString(), result }),
+        ...(stepRanges !== undefined && { stepRanges }),
+      },
       readFactoryRecord(files, at).lastSkip,
     )
 }
