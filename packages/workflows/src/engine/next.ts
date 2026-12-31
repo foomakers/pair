@@ -10,7 +10,8 @@ import {
   type WhenDecision,
 } from './decision'
 import { effectiveSelection, matches, type CardFacts } from '../select'
-import { exhaustedFault } from './fault'
+import { withoutWait } from './backoff'
+import { exhaustedFault, reservedRetry } from './fault'
 import { launchControl, nextInLoop, plainLaunch, reserveLaunch } from './launch'
 import { advanceLoop, observeExhaustion } from './loop'
 import { workflowInputs } from './outputs'
@@ -200,13 +201,15 @@ function exhaustedReturn(state: RunStateFile, step: Step, route: NonNullable<Ste
   if (unresolved) detail.summary = unresolved
   return { detail, unresolved }
 }
+const returnToCheck = (state: RunStateFile, step: Step) =>
+  reservedRetry(state.steps[step.id]) ? undefined : step.return
 
 export async function stopExhaustedReturn(
   run: RunDirectory,
   state: RunStateFile,
   step: Step,
 ): Promise<'failed' | 'parked' | undefined> {
-  const route = step.return
+  const route = returnToCheck(state, step)
   if (route === undefined) return undefined
   const exhausted = exhaustedReturn(state, step, route)
   if (!exhausted) return undefined
@@ -346,6 +349,11 @@ export function riskTierFor(state: RunStateFile, workflow: Workflow, step: Step)
   return risk.pr === inputs['pr'] && risk.head === inputs['head'] ? risk.tier : undefined
 }
 
+/** The running or waiting execution is the one being decided again; otherwise the next one. */
+const decidedAttempt = (saved?: StepRecord) =>
+  saved?.waitingForRetry?.attempt ??
+  Math.max(1, (saved?.executions ?? 0) + (saved?.state === 'running' ? 0 : 1))
+
 /** Where a `when` is judged: the step or loop child, its loop round and its execution number. */
 function whenSlot(state: RunStateFile, step: Step) {
   const child = step.kind === 'loop' ? loopChild(state, step).child : undefined
@@ -353,8 +361,7 @@ function whenSlot(state: RunStateFile, step: Step) {
   const id = child === undefined ? step.id : `${step.id}/${child.id}`
   const saved = state.steps[id]
   const round = state.loops?.[step.id]?.round
-  // The running execution is the one being decided again (a resume); otherwise the next one.
-  const attempt = Math.max(1, (saved?.executions ?? 0) + (saved?.state === 'running' ? 0 : 1))
+  const attempt = decidedAttempt(saved)
   return { target, id, saved, round, attempt }
 }
 
@@ -404,14 +411,15 @@ type Skip = { reason: string; decision?: WhenDecision | undefined }
 /** Settles the step: `ok` when it enters an include, `skipped` with its reason otherwise. */
 async function settle(run: RunDirectory, from: RunStateFile, slot: Slot, skip?: Skip) {
   const { step, target, id, saved } = slot
+  const history = executionHistory(saved && withoutWait(saved))
   const record: StepRecord = skip
     ? {
         state: 'skipped',
-        ...executionHistory(saved),
+        ...history,
         summary: 'skipped: when did not match',
         reason: skip.reason,
       }
-    : { state: 'ok', ...executionHistory(saved), summary: 'include entered' }
+    : { state: 'ok', ...history, summary: 'include entered' }
   await closeTurn(run, from, [step, target], { ...from.steps, [id]: record })
   const checked = { id, kind: target.kind as KindName }
   return skip

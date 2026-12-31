@@ -1,3 +1,4 @@
+import type { RunStateFile } from '@pair/workflows'
 import * as worktrees from '@pair/workflows/worktree'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleFactoryCommand, parseFactoryCommand } from '../factory'
@@ -399,6 +400,53 @@ steps:
       ])
     },
   )
+
+  it('#918 AC2 918-R8-1: reports and saves retry waits only within the factory maximum', async () => {
+    tracker([card('610', 'Review'), card('609', 'In Progress')])
+    write(
+      'pair.config.json',
+      JSON.stringify({ engine: { id: 'claude', backoff: { base: 5, jitter: 0 } } }),
+    )
+    write(
+      factoryFile,
+      `lines:
+  shipping:
+    workflow: quick
+    on: manual
+    maximum: 1
+`,
+    )
+    const stoppedAt = Date.parse('2099-01-01T00:00:00Z')
+    const statSync = fs.statSync.bind(fs)
+    vi.spyOn(fs, 'statSync').mockImplementation(path => ({ ...statSync(path), mtimeMs: stoppedAt }))
+    vi.useFakeTimers({ now: stoppedAt, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      for (const id of ['610', '609'])
+        await run(['quick'], { 'my-skill': () => undefined }, { card: id })
+      const step = (id: string) =>
+        (JSON.parse(fs.readFileSync(`${runDir(`quick-${id}`)}/state.json`)) as RunStateFile).steps[
+          'prepare'
+        ]
+
+      const batch = start()
+      await vi.advanceTimersByTimeAsync(1)
+      const retryAt = '2099-01-01T00:00:05.000Z'
+      expect.soft(step('610')?.waitingForRetry).toMatchObject({ attempt: 2, at: retryAt })
+      expect.soft(step('609')?.waitingForRetry).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(4999)
+      expect(await batch, output()).toBe(0)
+
+      expect(step('610')?.state).toBe('ok')
+      expect(step('609')?.state).toBe('failed')
+      expect(readSummary(summaryFiles()[0]!).cards.map(({ id }: { id: string }) => id)).toEqual([
+        '610',
+      ])
+      expect(output()).toContain(`#610: waiting for a new attempt at ${retryAt}`)
+      expect(output()).not.toContain('#609: waiting for a new attempt')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 
   it('AC3, R957-02: preserves factory flag overrides when the deadline parks a card', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-01-01T00:00:00Z'))

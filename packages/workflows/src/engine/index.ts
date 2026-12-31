@@ -1,6 +1,13 @@
 export { effectiveConfiguration, frozenConfiguration } from './configuration'
 export { finishFanoutGroup, openFanoutRun, recordFanout, skipEmptyFanout } from './fanout'
 export { faultsOf, recordFault } from './fault'
+export {
+  DEFAULT_BACKOFF,
+  retryDelay,
+  saveWait,
+  type BackoffPolicy,
+  type RetryBackoff,
+} from './backoff'
 export { pendingMergeClosure } from './launch'
 export {
   limitMessage,
@@ -23,6 +30,7 @@ export {
   CREDITS_COOL_OFF_MS,
   autoResume,
   chargeAutoResume,
+  scheduleAutoResume,
   unfinishedRun,
   type ResumeVerdict,
 } from './auto-resume'

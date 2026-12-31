@@ -142,3 +142,21 @@ describe('#617 AC-2/5: run defaults and per-agent declarations', () => {
     expect(readRunDeclaration({ run }, KNOWN).errors.join('; ')).toMatch(message)
   })
 })
+
+describe('#918 engine.backoff', () => {
+  const read = (backoff: unknown) => readEngineDeclaration({ engine: { id: 'pi', backoff } }, KNOWN)
+
+  it('reads the project values', () => {
+    const backoff = { base: 0, factor: 3, cap: 60, jitter: 0 }
+    expect(read(backoff)).toMatchObject({ backoff, errors: [] })
+  })
+
+  it.each([
+    [{ base: -1 }, 'engine.backoff.base: must be seconds, 0 or more'],
+    [{ factor: 0.5 }, 'engine.backoff.factor: must be a number, 1 or more'],
+    [{ cap: '5m' }, 'engine.backoff.cap: must be seconds, 0 or more'],
+    [{ jitter: 2 }, 'engine.backoff.jitter: must be a number between 0 and 1'],
+    [{ max: 1 }, 'engine.backoff.max: unknown field'],
+    [5, 'engine.backoff: must be an object'],
+  ])('rejects %j', (backoff, error) => expect(read(backoff).errors).toEqual([error]))
+})

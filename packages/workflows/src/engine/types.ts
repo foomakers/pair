@@ -145,6 +145,8 @@ export interface StepRecord extends StepExecutionIdentity {
   readonly attempts?: readonly FaultAttempt[]
   /** Process retries still available for this running or interrupted execution. */
   readonly remainingRetries?: number
+  /** #918: waiting for a new attempt, its number and when it is due. */
+  readonly waitingForRetry?: { readonly attempt: number; readonly at: string }
   readonly summary?: string
   readonly reason?: string
   readonly detail?: string
@@ -216,8 +218,9 @@ export interface RunStateFile {
 }
 
 export function executionHistory(previous?: StepRecord) {
-  const { executions, attempts } = previous ?? {}
+  const { executions, attempts, waitingForRetry } = previous ?? {}
   return {
+    ...(waitingForRetry !== undefined && { waitingForRetry }),
     ...(executions !== undefined && { executions }),
     ...(attempts !== undefined && { attempts }),
   }
