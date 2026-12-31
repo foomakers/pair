@@ -32,7 +32,7 @@ pair-cli factory run batch
 | Line | Workflow | Start | Cards | Limits | Merge |
 | --- | --- | --- | --- | --- | --- |
 | `pr` | [`delivery`](/docs/process-lifecycle/shipped-workflows) | `manual` | Status `Ready` | None. One card at a time by default. | Parks each card for human approval before the merge. |
-| `batch` | [`delivery-auto`](/docs/process-lifecycle/shipped-workflows) | `manual` | Status `Ready` and label `batch` | `parallel: 3` | Merges after an approved review and green checks, without human approval. |
+| `batch` | [`delivery-auto`](/docs/process-lifecycle/shipped-workflows) | `manual` | Status `Ready` and label `batch` | `parallel: 3` | Merges after an approved review, green checks and any [required repository approval](/docs/reference/workflow-kinds#merge). |
 
 Each start takes every matching card. Use `--dry-run` to see them first.
 
@@ -46,7 +46,7 @@ To change the label or the parallelism, copy the [shipped file](https://github.c
 
 ### Example: `dark`
 
-`dark` is `batch` without the label filter. It delivers and merges every Ready card unattended. Save this as `.pair/adoption/tech/factories/default.yaml`, then start it with `pair-cli factory run dark`.
+`dark` is `batch` without the label filter. It takes every Ready card and applies the same merge requirements as `batch`. Save this as `.pair/adoption/tech/factories/default.yaml`, then start it with `pair-cli factory run dark`.
 
 ```yaml non-workflow
 lines:
@@ -69,7 +69,7 @@ lines:
 Use `pr` instead of `batch` or `dark` when:
 
 - The PR gate or the required CI checks do not cover the behavior the cards change.
-- The base branch has no branch protection. Without it, the review and the gate in the workflow are the only controls.
+- The base branch has no branch protection. Pair still enforces its [repository approval policy](/docs/reference/workflow-kinds#merge).
 - The change needs a person's judgment, for example `risk:red` cards, security, data migrations or releases. To keep them out of an unattended line, add `exclusions: { risk: [red] }`.
 
 ## Example

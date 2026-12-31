@@ -20,7 +20,7 @@ pair-cli run delivery --card 123 --telemetry
 
 Answer a parked approval with `pair-cli run delivery --card 123 --approve 123` or `--card 123 --reject "<reason>"`, with a native PR review on that head, or with a card comment `/approve #<pr> <sha>`. A failure or a decision that needs a person stops the run; resume it after resolving the cause.
 
-`delivery-auto` is `delivery` without the `approve` step. After an approved review and green `checks` it squash-merges the reviewed head and closes the card, with no human approval:
+`delivery-auto` is `delivery` without the `approve` step. It squash-merges the reviewed head and closes the card once review, checks and any [required repository approval](/docs/reference/workflow-kinds#merge) are satisfied.
 
 ```bash
 pair-cli run delivery-auto --card 123
