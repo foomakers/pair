@@ -180,20 +180,22 @@ function prepareRows(
     runnerId,
     patterns,
     allowDiscard,
-    logOffset,
+    redactedLogOffset,
   }: {
     now: number
     lastSeq: number
     runnerId: string
     patterns: readonly ProjectPattern[]
     allowDiscard: boolean
-    logOffset: number | undefined
+    redactedLogOffset: number | undefined
   },
 ) {
   const rows: Row[] = []
-  const applyOffset = withLogOffsets(logOffset)
+  const applyOffset = withLogOffsets(redactedLogOffset)
   for (const event of events) {
-    const sanitized = sanitize(event, patterns)
+    const sanitized = sanitize(event, patterns, {
+      redactedLogText: redactedLogOffset !== undefined,
+    })
     if (sanitized.status !== 'accepted' || sanitized.event.pairrunner !== runnerId) {
       // A legacy row or failed redaction must not hold later rows behind it.
       if (allowDiscard) continue
@@ -285,11 +287,11 @@ export class FleetOutbox {
       patterns = [],
       after = 0,
       ledger,
-      logOffset,
+      redactedLogOffset,
     }: {
       patterns?: readonly ProjectPattern[]
       after?: number
-      logOffset?: number
+      redactedLogOffset?: number
       ledger?: { file: string; previous: LedgerPosition | number; position: LedgerPosition }
     } = {},
   ) {
@@ -303,7 +305,7 @@ export class FleetOutbox {
         runnerId: context.runnerId,
         patterns,
         allowDiscard: !!ledger,
-        logOffset,
+        redactedLogOffset,
       })
       if (!added.length && !ledger) return []
       const lastSeq = base + added.length

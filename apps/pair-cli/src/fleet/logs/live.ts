@@ -13,12 +13,14 @@ import { readTranscript, type TranscriptPosition } from './transcript'
 
 type ObservedRun = { readonly runId: string; readonly run: { readonly state: RunStateFile } }
 
-interface Cursor {
+interface PublishedCursor {
   readonly position: TranscriptPosition
   readonly captureId: string
   readonly offset: number
   readonly settled: boolean
 }
+
+type Cursor = PublishedCursor | 'deferred'
 
 interface RepoCapture {
   readonly since: number
@@ -91,44 +93,37 @@ async function appendStep(
   step: LiveStep,
   { previous, patterns }: { previous: Cursor | undefined; patterns: readonly ProjectPattern[] },
 ): Promise<Cursor | undefined> {
-  if (previous?.settled) return previous
+  const published = previous === 'deferred' ? undefined : previous
+  if (published?.settled) return published
   if (!shouldCapture(step, previous)) return undefined
-  const transcript = await readTranscript(fs, step.sessionId, previous?.position)
-  if (!transcript) return undefined
-  const { chunks, position, reset } = transcript
-  const captureId = reset ? randomUUID() : previous!.captureId
-  const offset = reset ? 0 : previous!.offset
-  if (!reset && chunks.length === 0) return { captureId, offset, position, settled: !step.running }
-  const next = await publishStep(options, step, { chunks, captureId, offset, patterns })
-  return { position, captureId, offset: next, settled: !step.running }
+  // A project regex can depend on text anywhere later in the session.
+  if (step.running && patterns.length) return 'deferred'
+  const transcript = await readTranscript(fs, step.sessionId, published?.position, patterns)
+  return transcript && publishStep(options, step, transcript, published)
 }
 
 async function publishStep(
   options: LiveOptions,
   step: LiveStep,
-  {
-    chunks,
-    captureId,
-    offset,
-    patterns,
-  }: {
-    chunks: string[]
-    captureId: string
-    offset: number
-    patterns: readonly ProjectPattern[]
-  },
-) {
+  { chunks, position, reset }: NonNullable<Awaited<ReturnType<typeof readTranscript>>>,
+  previous?: PublishedCursor,
+): Promise<PublishedCursor> {
+  const captureId = reset ? randomUUID() : previous!.captureId
+  const offset = reset ? 0 : previous!.offset
+  const settled = !step.running
+  if (!reset && chunks.length === 0) return { captureId, offset, position, settled }
   const now = Date.now()
   const events = logEvents(step, options.identity, now, { chunks, captureId })
   const sent = await options.outbox().append(events, now, {
-    patterns,
     after: options.after,
-    logOffset: offset,
+    redactedLogOffset: offset,
   })
   const end = sent.at(-1)
-  return end?.type === 'pair.fleet.v1.log.chunk'
-    ? end.data.offset + Buffer.byteLength(end.data.text)
-    : offset
+  const next =
+    end?.type === 'pair.fleet.v1.log.chunk'
+      ? end.data.offset + Buffer.byteLength(end.data.text)
+      : offset
+  return { position, captureId, offset: next, settled }
 }
 
 export function createLiveLogs(fs: FileSystemService, options: LiveOptions) {

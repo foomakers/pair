@@ -108,6 +108,8 @@ curl 'http://127.0.0.1:4790/v1/runs/rnr_example%3Aimplement-886/steps/implement/
 
 Logs are on demand by default. Set `{"live":true}` in the followed repository’s
 local `.pair/fleet/settings.json` to receive updates as Claude writes them.
+Repositories with custom redaction rules receive their capture when the step
+finishes so rules can match text across records.
 See [step logs and retention](/docs/reference/fleet#step-log-responses).
 
 ## Retention

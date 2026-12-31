@@ -28,9 +28,11 @@ define the v1 log chunk event.
   `GET /v1/requests`. The request identifies a workflow execution. The runner resolves the local Claude session.
 - A successful request poll advertises support for optional capture fields in
   the v1 log chunk event. The runner uses that capability check for live delivery.
-- Live delivery reads complete records from the current local session and sends
-  redacted appends. A rewrite begins a new capture. Local workflow state binds
-  the active Claude session to the run instance, step, attempt and round.
+- The runner redacts complete transcript records in context before chunking.
+  Live delivery with built-in rules sends redacted appends. Project rules can
+  depend on later records, so their capture waits for the step to finish. A
+  rewrite begins a new capture. Local workflow state binds the active Claude
+  session to the run instance, step, attempt and round.
 - Postgres retains up to 5 MB of redacted text per cached execution under
   the event retention policy. The event stream keeps chunk metadata for replay
   accounting.

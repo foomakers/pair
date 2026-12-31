@@ -52,14 +52,15 @@ function redactText(
   text: string | Uint8Array,
   hasProjectPatterns: boolean,
   matchProject: (text: string) => RankedSpan[],
+  maxTextBytes: number,
 ): string {
-  const bytes = typeof text === 'string' ? Buffer.from(text.slice(0, MAX_TEXT_BYTES + 1)) : text
-  const truncated = bytes.length > MAX_TEXT_BYTES
+  const bytes = typeof text === 'string' ? Buffer.from(text.slice(0, maxTextBytes + 1)) : text
+  const truncated = bytes.length > maxTextBytes
   // Project expressions may span lines, so no complete line is safe to retain at a cut.
   if (truncated && hasProjectPatterns) return '[TRUNCATED]'
 
   // Drop the incomplete line before decoding or matching so a split credential cannot escape.
-  const end = truncated ? bytes.subarray(0, MAX_TEXT_BYTES).lastIndexOf(0x0a) + 1 : bytes.length
+  const end = truncated ? bytes.subarray(0, maxTextBytes).lastIndexOf(0x0a) + 1 : bytes.length
   const bounded = Buffer.from(bytes.buffer, bytes.byteOffset, end).toString('utf8')
   const builtInSpans = BUILT_IN_PATTERNS.flatMap(({ name, spans }, priority) =>
     spans(bounded).map(span => ({ ...span, name, priority })),
@@ -68,7 +69,10 @@ function redactText(
   return truncated ? `${redacted}[TRUNCATED]` : redacted
 }
 
-export function createRedactor(patterns: readonly ProjectPattern[] = []) {
+export function createRedactor(
+  patterns: readonly ProjectPattern[] = [],
+  maxTextBytes = MAX_TEXT_BYTES,
+) {
   let remaining = PROJECT_MATCH_BUDGET_MS
   const hasProjectPatterns = patterns.length > 0
 
@@ -91,7 +95,8 @@ export function createRedactor(patterns: readonly ProjectPattern[] = []) {
     return spans
   }
 
-  return (text: string | Uint8Array) => redactText(text, hasProjectPatterns, matchProject)
+  return (text: string | Uint8Array) =>
+    redactText(text, hasProjectPatterns, matchProject, maxTextBytes)
 }
 
 export function redact(text: string | Uint8Array, projectPatterns?: readonly ProjectPattern[]) {

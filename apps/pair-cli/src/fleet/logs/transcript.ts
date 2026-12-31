@@ -4,9 +4,13 @@ import { join } from 'node:path'
 import { openReadFile, type FileSystemService } from '@pair/content-ops'
 import { MAX_LOG_BYTES } from '../protocol'
 import { isRecord } from '../protocol/validate'
+import type { ProjectPattern } from '../redaction/project-patterns'
+import { createRedactor } from '../redaction/redact'
 
 const LINE_BYTES = 65_536
+const MAX_CONTEXT_BYTES = 50_000_000
 const TRUNCATED = '[TRUNCATED]\n'
+const truncation = Buffer.from(TRUNCATED)
 
 async function transcriptPath(fs: FileSystemService, sessionId: string) {
   const root = await fs.realpath(
@@ -46,7 +50,6 @@ function messageLine(record: Record<string, unknown>): string {
 }
 
 function transcriptLine(line: Buffer, sessionId: string): string {
-  if (line.length > LINE_BYTES) return TRUNCATED
   try {
     const record: unknown = JSON.parse(line.toString('utf8'))
     return isRecord(record) && record['sessionId'] === sessionId ? messageLine(record) : ''
@@ -55,29 +58,53 @@ function transcriptLine(line: Buffer, sessionId: string): string {
   }
 }
 
-function chunkLines(bytes: Buffer, sessionId: string, truncated: boolean): string[] {
-  const chunks: string[] = []
-  let chunk = truncated ? TRUNCATED : ''
-  let size = Buffer.byteLength(chunk)
-  const firstLine = truncated ? bytes.indexOf(0x0a) + 1 : 0
-  if (truncated && firstLine === 0) return [TRUNCATED]
-  for (let start = firstLine; start < bytes.length; ) {
+function completeLines(bytes: Buffer, sessionId: string) {
+  const lines: string[] = []
+  for (let start = 0; start < bytes.length; ) {
     const end = bytes.indexOf(0x0a, start)
-    if (end < 0) break
+    // An omitted record can open a multiline span that continues into later records.
+    if (end - start > LINE_BYTES) return { lines, missingContext: true }
     const decoded = transcriptLine(bytes.subarray(start, end), sessionId)
-    const line = Buffer.byteLength(decoded) > LINE_BYTES ? TRUNCATED : decoded
-    const lineBytes = Buffer.byteLength(line)
+    if (Buffer.byteLength(decoded) > LINE_BYTES) return { lines, missingContext: true }
+    lines.push(decoded)
     start = end + 1
-    if (size + lineBytes > LINE_BYTES) {
-      chunks.push(chunk)
-      chunk = ''
-      size = 0
-    }
-    chunk += line
-    size += lineBytes
   }
-  if (chunk) chunks.push(chunk)
+  return { lines, missingContext: false }
+}
+
+const continuationByte = (byte: number) => (byte & 0xc0) === 0x80
+
+function chunkText(bytes: Buffer, start: number): string[] {
+  const chunks: string[] = []
+  while (start < bytes.length) {
+    let end = Math.min(bytes.length, start + LINE_BYTES)
+    while (end < bytes.length && continuationByte(bytes[end]!)) end--
+    chunks.push(bytes.toString('utf8', start, end))
+    start = end
+  }
   return chunks
+}
+
+function redactedTail(text: string): Buffer {
+  const bytes = Buffer.from(text.replaceAll('\0', '\uFFFD'))
+  if (bytes.length <= MAX_LOG_BYTES) return bytes
+  let start = bytes.length - MAX_LOG_BYTES + truncation.length
+  while (continuationByte(bytes[start]!)) start++
+  return Buffer.concat([truncation, bytes.subarray(start)])
+}
+
+function captureText(
+  bytes: Buffer,
+  {
+    sessionId,
+    complete,
+    patterns,
+  }: { sessionId: string; complete: boolean; patterns: readonly ProjectPattern[] },
+) {
+  const { lines, missingContext } = completeLines(bytes, sessionId)
+  if (patterns.length && (missingContext || !complete)) return truncation
+  const redact = createRedactor(patterns, MAX_CONTEXT_BYTES)
+  return redactedTail(redact(lines.join('')) + (missingContext ? TRUNCATED : ''))
 }
 
 type File = Awaited<ReturnType<typeof openReadFile>>
@@ -89,25 +116,21 @@ export interface TranscriptPosition {
   readonly dev: number
   readonly ino: number
   readonly size: number
-  readonly modifiedAt: number
-  readonly changedAt: number
-  readonly start: number
+  readonly mtimeMs: number
+  readonly ctimeMs: number
   readonly consumed: number
   readonly digest: string
+  readonly textBytes: number
+  readonly textDigest: string
 }
 
 const fingerprint = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 
-async function readBytes(file: File, start: number, end: number): Promise<Buffer> {
-  const buffer = Buffer.alloc(end - start)
+async function readBytes(file: File, size: number): Promise<Buffer> {
+  const buffer = Buffer.alloc(size)
   let position = 0
   while (position < buffer.length) {
-    const { bytesRead } = await file.read(
-      buffer,
-      position,
-      buffer.length - position,
-      start + position,
-    )
+    const { bytesRead } = await file.read(buffer, position, buffer.length - position, position)
     if (!bytesRead) break
     position += bytesRead
   }
@@ -118,23 +141,16 @@ function sameFile(previous: TranscriptPosition, stat: FileStat) {
   return previous.dev === stat.dev && previous.ino === stat.ino
 }
 
-function unchanged(previous: TranscriptPosition, stat: FileStat) {
+function unchanged(previous: Pick<FileStat, 'size' | 'mtimeMs' | 'ctimeMs'>, stat: FileStat) {
   return (
     previous.size === stat.size &&
-    previous.modifiedAt === stat.mtimeMs &&
-    previous.changedAt === stat.ctimeMs
+    previous.mtimeMs === stat.mtimeMs &&
+    previous.ctimeMs === stat.ctimeMs
   )
 }
 
-async function unchangedPrefix(
-  file: File,
-  previous: TranscriptPosition,
-  start: number,
-  end: number,
-) {
-  if (previous.consumed < start || previous.consumed > end) return undefined
-  const prefix = await readBytes(file, previous.start, previous.consumed)
-  return fingerprint(prefix) === previous.digest ? prefix : undefined
+function matchesPrefix(bytes: Buffer, length: number, digest: string) {
+  return length <= bytes.length && fingerprint(bytes.subarray(0, length)) === digest
 }
 
 function previousFile(
@@ -155,42 +171,51 @@ async function transcriptUpdate(
     path,
     sessionId,
     previous,
+    patterns,
   }: {
     path: string
     sessionId: string
     previous: TranscriptPosition | undefined
+    patterns: readonly ProjectPattern[]
   },
 ) {
   const prior = previousFile(path, sessionId, stat, previous)
   if (prior && unchanged(prior, stat)) return { position: prior, chunks: [], reset: false }
 
-  const start = Math.max(0, stat.size - MAX_LOG_BYTES)
-  // Compare the retained prefix to detect a rewrite even when the file grew.
-  const prefix = prior && (await unchangedPrefix(file, prior, start, stat.size))
-  const reset = prefix === undefined
-  const offset = reset ? start : prior!.consumed
-  const bytes = await readBytes(file, offset, stat.size)
+  // Read from the beginning so a tail never loses the opening of a multiline match.
+  const tooLarge = stat.size > MAX_CONTEXT_BYTES
+  const bytes = tooLarge ? Buffer.alloc(0) : await readBytes(file, stat.size)
+  if (!unchanged(stat, await file.stat())) return undefined
   const complete = bytes.subarray(0, bytes.lastIndexOf(0x0a) + 1)
-  const tail = reset ? complete : Buffer.concat([prefix!, complete]).subarray(start - prior!.start)
+  const text = tooLarge
+    ? truncation
+    : captureText(complete, { sessionId, complete: complete.length === stat.size, patterns })
+  // Rewrite or compaction starts a new capture, as does a change to redacted text already sent.
+  const append =
+    prior !== undefined &&
+    matchesPrefix(complete, prior.consumed, prior.digest) &&
+    matchesPrefix(text, prior.textBytes, prior.textDigest)
   const position = {
     path,
     sessionId,
     dev: stat.dev,
     ino: stat.ino,
     size: stat.size,
-    modifiedAt: stat.mtimeMs,
-    changedAt: stat.ctimeMs,
-    start,
-    consumed: offset + complete.length,
-    digest: fingerprint(tail),
+    mtimeMs: stat.mtimeMs,
+    ctimeMs: stat.ctimeMs,
+    consumed: complete.length,
+    digest: fingerprint(complete),
+    textBytes: text.length,
+    textDigest: fingerprint(text),
   }
-  return { position, chunks: chunkLines(complete, sessionId, reset && start > 0), reset }
+  return { position, chunks: chunkText(text, append ? prior.textBytes : 0), reset: !append }
 }
 
 export async function readTranscript(
   fs: FileSystemService,
   sessionId: string,
   previous?: TranscriptPosition,
+  patterns: readonly ProjectPattern[] = [],
 ) {
   if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(sessionId)) return undefined
   try {
@@ -200,7 +225,7 @@ export async function readTranscript(
     try {
       const stat = await file.stat()
       if (!stat.isFile() || stat.nlink !== 1 || (await fs.realpath(path)) !== path) return undefined
-      return await transcriptUpdate(file, stat, { path, sessionId, previous })
+      return await transcriptUpdate(file, stat, { path, sessionId, previous, patterns })
     } finally {
       await file.close()
     }

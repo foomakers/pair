@@ -7,7 +7,7 @@ import { pollRequest, type Connection } from '../connection'
 import type { RunnerIdentity } from '../projection/mapper'
 import type { FleetOutbox } from '../projection/outbox'
 import type { FleetLogRequest } from '../protocol'
-import { loadProjectPatterns } from '../redaction/project-patterns'
+import { loadProjectPatterns, type ProjectPattern } from '../redaction/project-patterns'
 import type { TrackedRepo } from '../runner/repos'
 import { logEvents } from './events'
 import { createLiveLogs } from './live'
@@ -46,15 +46,18 @@ async function findExecution(fs: FileSystemService, request: FleetLogRequest, re
 async function resolveTranscript(
   fs: FileSystemService,
   request: FleetLogRequest,
-  repo?: TrackedRepo,
+  repo: TrackedRepo | undefined,
+  patterns: readonly ProjectPattern[],
 ) {
   const execution = repo && (await findExecution(fs, request, repo))
   if (execution?.engine !== undefined && execution.engine !== 'claude') {
     return { chunks: [''], unavailable: 'engine-unsupported' } as const
   }
   const transcript =
-    execution?.engine === 'claude' && execution.sessionId
-      ? await readTranscript(fs, execution.sessionId)
+    execution?.engine === 'claude' &&
+    execution.sessionId &&
+    (execution.state !== 'running' || !patterns.length)
+      ? await readTranscript(fs, execution.sessionId, undefined, patterns)
       : undefined
   if (transcript === undefined) return { chunks: [''], unavailable: 'no-transcript' } as const
   return { chunks: transcript.chunks }
@@ -63,15 +66,15 @@ async function resolveTranscript(
 async function capture(fs: FileSystemService, options: LogsOptions, request: FleetLogRequest) {
   const followed = options.repos.filter(repo => repo.repo === request.repo)
   const repo = followed.length === 1 ? followed[0] : undefined
-  const transcript = await resolveTranscript(fs, request, repo)
+  const patterns = repo ? loadProjectPatterns(repo.path, fs) : []
+  const transcript = await resolveTranscript(fs, request, repo, patterns)
   const now = Date.now()
   const events = logEvents(request, options.identity, now, {
     ...transcript,
     captureId: randomUUID(),
     requestId: request.id,
   })
-  const patterns = repo ? loadProjectPatterns(repo.path, fs) : []
-  await options.outbox().append(events, now, { after: options.after, patterns, logOffset: 0 })
+  await options.outbox().append(events, now, { after: options.after, redactedLogOffset: 0 })
 }
 
 export function startLogRequests(
