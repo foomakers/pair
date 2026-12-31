@@ -494,7 +494,7 @@
     "workflow": {
       "version": 1,
       "name": "delivery-auto",
-      "description": "Implement, review, check, merge one card without human approval.",
+      "description": "Implement, review, check and merge one card when repository approval requirements are met.",
       "select": {
         "filter": {
           "status": ["Ready"]
