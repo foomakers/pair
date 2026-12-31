@@ -11,6 +11,7 @@ Each entry below is a workflow composition, not a step kind. Pass a card at laun
 | --- | --- | --- | --- |
 | `classify-risk` | Assess and publish a risk label; reassessment never lowers risk. | `mode`: string, `initial` by default; `reassess` for a PR. | `assess`: `tier`, `assessed`, `kept`, `labelTarget`. |
 | `delivery` | Implement, review and fix, check, approve and merge a card. | None. | Last step: `merge`. |
+| `delivery-auto` | Implement, review and fix, check and merge a card once any [required repository approval](/docs/reference/workflow-kinds#merge) is satisfied. | None. | Last step: `merge`. |
 | `discovery` | Brainstorm a root card and refine its Draft stories. | None. | Last step: `refine` include. |
 | `fix-tdd` | Prepare and validate failing regressions, fix findings, and check the seal. | None. | `fix`: `head`, `resolutions`, optional `gateFailures`. |
 | `full` | Refine a card, then deliver it. | None. | Last step: `delivery` include. |
@@ -26,6 +27,7 @@ The inputs below are supplied at launch or by earlier steps by name; they are no
 
 - **`classify-risk`**: Input: card; reassessment also uses PR context. `mode` defaults to `initial`; `reassess` assesses the PR diff and retains the higher existing tier. `assess` returns `tier`, `assessed`, `kept` and `labelTarget`; `publish` replaces the risk label on that target. The output comes from `assess`, not `publish`. No aliases or selection filter are declared.
 - **`delivery`**: Input: card (standalone selection filters `Ready`); implementation supplies PR and head. Build and judge aliases have no declared options. Up to three review rounds reassess risk, review and fix. Exhaustion stops the loop; final reassessment and review are declared conditional on an exhausted status. The PR gate checks `ci-green`, `head-unchanged`, and `base-current`; alignment can return to review up to three times. Approval precedes merge. Output: `merge` kind result. No include parameters.
+- **`delivery-auto`**: The same steps, conditions and inputs as `delivery`, with the workflow approval step omitted. Merge requires approved review, a green PR gate and any [required repository approval](/docs/reference/workflow-kinds#merge) on the current PR head. Output: `merge` kind result. No include parameters.
 - **`discovery`**: Input: root card. Brainstorm produces `cards`; `refinement` runs for each. Output: the final `refine` include result. No parameters, aliases or selection filter are declared.
 - **`fix-tdd`**: Input: card, PR, head and review findings/report context from the caller. Prepare failing tests, validate them at base, fix with `target:increment`, then run `seal-check`. Build defaults to medium effort. Output is selected from `fix`: `head`, `resolutions`, and optional `gateFailures`, not the seal result. It is an optional fix-step include, not a default selected by `quick`. No include parameters or selection filter.
 - **`full`**: Input: card (standalone selection filters `Draft`). Runs `refinement` then `delivery`; their outputs provide subsequent context. Output: `delivery` include result, ultimately `merge`. No aliases or include parameters are declared.
@@ -82,6 +84,17 @@ aliases: { build: {}, judge: {} }
 steps:
   example:
     uses: delivery
+```
+
+**delivery-auto**
+
+```yaml
+version: 1
+name: example-delivery-auto
+aliases: { build: {}, judge: {} }
+steps:
+  example:
+    uses: delivery-auto
 ```
 
 **discovery**

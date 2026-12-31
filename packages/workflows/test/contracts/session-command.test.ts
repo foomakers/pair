@@ -137,6 +137,9 @@ beforeAll(() => {
         `---\nname: ${skill}\ndescription: Fixture skill\n---\n`,
       )
   cpSync(join(repo, workflowRuntime), join(main, workflowRuntime), { recursive: true })
+  const policy = '.pair/knowledge/assets/pr-state.sh'
+  mkdirSync(dirname(join(main, policy)), { recursive: true })
+  cpSync(join(repo, policy), join(main, policy))
   const control = '.claude/skills/pair-next/control-state.mjs'
   mkdirSync(dirname(join(main, control)), { recursive: true })
   cpSync(join(repo, control), join(main, control))
@@ -1473,6 +1476,7 @@ export default defineAdapter({
     workflowPr: () => ${pr},
     prHead: () => state().head,
     workflowPrDetails: () => ({
+      pr: ${pr},
       head: state().head,
       merged: state().merges.length > 0,
       mergeCommit: state().mergeCommit ?? ${JSON.stringify(mergeCommit)},
@@ -1487,6 +1491,8 @@ export default defineAdapter({
     }),
     workflowRepositoryMatches: ({ repository, url }) => url === 'https://example.test/' + repository + '.git',
     workflowBaseUpdate: ({ details }) => details ? { status: 'required', baseSha: state().head } : 'required',
+    workflowCi: ({ sha, base }) => sha === state().head && base === 'main' ? 'green' : 'pending',
+    readLabels: () => ['risk:green'],
     workflowReviews: () => [],
     workflowReviewIdentity: () => 'review-bot',
     workflowActor: () => ({ login: ${JSON.stringify(approver)}, human: true }),
@@ -1877,14 +1883,34 @@ it.each([
     state: 'ok',
     closure: true,
   },
-])('#696 AC-9: $name', async ({ matches, state, closure }) => {
+  {
+    name: '#931 AC3 merges the reviewed and gated head of a workflow with no approval step',
+    matches: true,
+    state: 'ok',
+    closure: false,
+    approval: false,
+  },
+  {
+    name: '#931 AC3 refuses another gated head in a workflow with no approval step',
+    matches: false,
+    state: 'failed',
+    closure: false,
+    approval: false,
+  },
+  {
+    name: '#931 AC3 finishes a verified closure in a workflow with no approval step',
+    matches: true,
+    state: 'ok',
+    closure: true,
+    approval: false,
+  },
+])('#696 AC-9: $name', async ({ matches, state, closure, approval = true }) => {
   const head = installCodeHost('write')
   installClosureTransport(head)
   const source = namedWorkflow(`  implement: { kind: implement }
   review: { kind: review }
   verify: { kind: gate, with: { checks: [head-unchanged] } }
-  consent: { kind: approval }
-  land: { kind: merge, with: { method: squash } }
+${approval ? '  consent: { kind: approval }\n' : ''}  land: { kind: merge, with: { method: squash } }
 `)
   const run = { dir: runDir, files }
   await start(run, { file: join(main, workflowFile), text: source }, { card })
@@ -1897,7 +1923,9 @@ it.each([
       findings: [],
     },
     verify: { gatedHead: matches ? head : 'f'.repeat(40) },
-    consent: { approvedHead: head, approvedPr: pr, approvedBy: approver },
+    ...(approval && {
+      consent: { approvedHead: head, approvedPr: pr, approvedBy: approver },
+    }),
   })) {
     await next(run)
     expect(
@@ -1944,6 +1972,39 @@ it.each([
       : { status: 'failed', reason: 'head-moved' },
   )
   expect(existsSync(join(main, backlog, 'completed', `${card}.md`))).toBe(matches)
+})
+
+it('#931 AC3: refuses a merge when the declared approval recorded no approver', async () => {
+  const head = installCodeHost('write')
+  installClosureTransport(head)
+  const run = { dir: runDir, files }
+  const text = namedWorkflow(`  implement: { kind: implement }
+  review: { kind: review }
+  verify: { kind: gate, with: { checks: [head-unchanged] } }
+  consent: { kind: approval, when: { has: [ask] } }
+  land: { kind: merge }
+`)
+  await start(run, { file: join(main, workflowFile), text }, { card })
+  const outputs = {
+    implement: { pr, head, branch },
+    review: {
+      verdict: 'approved',
+      reportPath: '.pair/working/reviews/report.md',
+      reviewedHead: head,
+      findings: [],
+    },
+    verify: { gatedHead: head },
+  }
+  for (const [step, output] of Object.entries(outputs)) {
+    await next(run)
+    await record(run, step, { status: 'ok', summary: `Fixture ${step}`, ...output })
+  }
+  advance(openSession(['resume', runId, '--engine', 'codex']))
+  expect(JSON.parse(readRun('steps/land/result.json'))).toMatchObject({
+    status: 'failed',
+    reason: 'unverified-merge',
+  })
+  expect(JSON.parse(readFileSync(join(main, codeState), 'utf8')).merges).toEqual([])
 })
 
 it('R754-01 / AC-4: holds the card across workflows until the session stops', async () => {

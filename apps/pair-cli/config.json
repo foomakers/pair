@@ -22,6 +22,7 @@
     "adoption": {
       "source": ".pair/adoption",
       "behavior": "add",
+      "exclude": ["tech/factories/default.yaml"],
       "description": "Adoption guides and onboarding materials",
       "targets": [{ "path": ".pair/adoption", "mode": "canonical" }]
     },

@@ -366,9 +366,8 @@ async function closeSession(
     })) !== true
   )
     throw new Error(`card-closed: ${card}`)
-  const result = await record(run, step.id, await workflowMerge(operation, main, true)(step), {
-    host: host ?? 'session',
-  })
+  const finish = workflowMerge(operation, main, { workflow: saved, closureOnly: true })
+  const result = await record(run, step.id, await finish(step), { host: host ?? 'session' })
   return {
     card,
     status: result.status === 'ok' ? ('complete' as const) : ('failed' as const),

@@ -1,4 +1,8 @@
-import { ENGINE_CREDITS_EXHAUSTED, LOOP_CONDITION_FAULT } from '../diagnosis'
+import {
+  AGENT_HOST_WRITES_UNVERIFIED,
+  ENGINE_CREDITS_EXHAUSTED,
+  LOOP_CONDITION_FAULT,
+} from '../diagnosis'
 import {
   escalationAction,
   untilOnMax,
@@ -119,7 +123,11 @@ export function stoppedApproval(workflow: Workflow, state: RunStateFile): string
 }
 
 export function pausesForProcess(reason: unknown): boolean {
-  return reason === ENGINE_CREDITS_EXHAUSTED || reason === LOOP_CONDITION_FAULT
+  return (
+    reason === AGENT_HOST_WRITES_UNVERIFIED ||
+    reason === ENGINE_CREDITS_EXHAUSTED ||
+    reason === LOOP_CONDITION_FAULT
+  )
 }
 
 export function processPause(state: RunStateFile) {

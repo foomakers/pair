@@ -8,7 +8,6 @@ import {
   type AlignmentFacts,
   type HostOperation,
   type HostProcess,
-  runWorkflowOperation,
 } from '@pair/workflows/cli'
 import { createDirectiveHandler, createSupervisorEndpoint } from '@pair/workflows/supervisor'
 import { workflowDefaultSkill } from './skill-probe'
@@ -27,7 +26,10 @@ import { createHash } from 'crypto'
 import { stripVTControlCharacters } from 'util'
 import type { FileSystemService } from '@pair/content-ops'
 import {
+  AGENT_HOST_WRITES_UNVERIFIED,
   ENGINE_CREDITS_EXHAUSTED,
+  QuotaParkedError,
+  rethrowRunPause,
   adoptLegacyLedger,
   skillForStep,
   cardStateOf,
@@ -53,7 +55,9 @@ import {
   describeSettings,
   expandedWorkflowSource,
   formatError,
+  frozenWorkflow,
   interactiveOf,
+  configurationTiers,
   hasConfigurationTiers,
   kindOf,
   projectKindFinder,
@@ -113,6 +117,7 @@ import {
   gateCommandTimeout,
   gateTimeoutFallback,
   hostSteps,
+  probeAgentQuota,
   refreshReplayInputs,
   riskTagFamily,
   startHostedRun,
@@ -187,7 +192,8 @@ import {
   readWorkflowCards,
   type WorkflowCard,
 } from './workflow-selection'
-import { workflowOperation, workflowScripts } from './workflow-facts'
+import { workflowOperation, workflowOperator, workflowScripts } from './workflow-facts'
+import { quotaPark, reportQuota, resumeAfterQuota, waitForQuota } from './workflow-pool'
 import {
   createQuestion,
   readQuestion,
@@ -812,6 +818,7 @@ async function runAgent(
   agent: ReturnType<typeof meteredAgent>,
   input: SpawnIterationInput,
 ): Promise<IterationResult> {
+  await waitForQuota()
   const { engineEnvironment: environment } = run.resolved
   const { limits } = run.services
   const reason = limits?.check()
@@ -891,7 +898,8 @@ function launcher(run: Launch) {
     if (isAlignmentSkill(uses)) {
       try {
         facts = await alignmentFacts(alignmentOperation(run), aligned)
-      } catch {
+      } catch (error) {
+        rethrowRunPause(error)
         return {
           final:
             '```json\n{"status":"failed","summary":"Alignment facts unavailable","reason":"invalid-result"}\n```',
@@ -902,10 +910,36 @@ function launcher(run: Launch) {
     const providers = resolved.reviewProviders?.get(step.id)
     if (providers !== undefined)
       message += `\n\nResolved review providers: ${JSON.stringify(providers)}`
+    await waitForQuota()
     const outcome = await launch(step, message, meter, resumeSessionId)
-    if (!facts || !('final' in outcome)) return outcome
+    if (!facts || !('final' in outcome)) return holdUnverifiedWrites(run, step, outcome)
     const final = await verifyAlignment(alignmentOperation(run), aligned, facts, outcome.final)
-    return { ...outcome, final }
+    return holdUnverifiedWrites(run, step, { ...outcome, final })
+  }
+}
+
+async function holdUnverifiedWrites(run: Launch, step: StepLaunch, outcome: AgentLaunchResult) {
+  const { resolved, effective, services } = run
+  const locate = () => workflowScripts(services.fs, resolved.project, resolved.main)
+  const resetAt = await probeAgentQuota(
+    request => workflowOperation(locate, resolved.cwd, request, effective),
+    step,
+    outcome,
+  )
+  if (resetAt === undefined) return outcome
+  await reportQuota(resetAt)
+  const reset = new Date(resetAt).toTimeString().slice(0, 5)
+  const decision = {
+    status: 'needs-decision',
+    summary: `Reconcile possible agent host writes after quota resets at ${reset}`,
+    reason: AGENT_HOST_WRITES_UNVERIFIED,
+  }
+  const { model, sessionId, settings } = outcome
+  return {
+    final: '```json\n' + JSON.stringify(decision) + '\n```',
+    model,
+    sessionId,
+    ...(settings && { settings }),
   }
 }
 
@@ -1170,12 +1204,9 @@ function supervisorBounds(run: Launch, idle: number, watch: boolean) {
     : { idleTimeoutSeconds: idle, timeoutSeconds: run.config.iterationTimeoutSeconds }
 }
 
-function supervisorEngine(run: Launch, opened: Opened) {
-  const { resolved } = run
+function supervisorEngine(resolved: Resolved, effective: Configuration | undefined) {
   const id =
-    opened.effective?.supervisor?.engine ??
-    opened.effective?.defaults.engine ??
-    resolved.engine.engine.id
+    effective?.supervisor?.engine ?? effective?.defaults.engine ?? resolved.engine.engine.id
   return engineOf(resolved, id)
 }
 
@@ -1186,7 +1217,7 @@ function supervisorLaunchInput(
   watch = false,
 ) {
   const entry = opened.effective?.supervisor
-  const engine = supervisorEngine(run, opened)
+  const engine = supervisorEngine(run.resolved, opened.effective)
   const policy = policiesOf(run)(engine)
   return {
     base: {
@@ -1838,7 +1869,7 @@ function hostCardFacts({ resolved, request, effective }: Opened, { fs, deps }: S
       return ['red', 'yellow', 'green'].find(tier => labels.includes(`${family ?? 'risk'}:${tier}`))
     },
     async readResultFacts(step: StepLaunch, result: StepResult) {
-      const facts = await readResultFacts(step, result)
+      const facts = await resumeAfterQuota(() => readResultFacts(step, result))
       if (facts.card === undefined && facts.pr === undefined) return facts
       return { ...facts, ...riskFamily() }
     },
@@ -1870,18 +1901,17 @@ function hostKindsOf(opened: Opened, services: Services): HostKinds {
       ? { step: flagStep, answer: request.flagAnswer }
       : undefined
   const process = limitedProcess(runHostProcess, services.limits)
-  const operation: Parameters<typeof cardEligibility>[0] = input =>
-    runWorkflowOperation(process, scriptDir, resolved.cwd, {
-      hostCommandTimeoutMs: configuredHostTimeout(effective),
-      ...input,
-    })
+  const operation = workflowOperator(process, scriptDir, resolved.cwd, effective)
   const steps = hostSteps({
     run: { dir: runDir, files: fs },
     main: resolved.main,
     worktree: worktree ?? resolved.cwd,
     adoption: way,
     operation,
-    process,
+    process: async (...args) => {
+      await waitForQuota()
+      return process(...args)
+    },
     reply,
   })
   return {
@@ -2006,10 +2036,22 @@ async function setCardState(
         timeout: configuredHostTimeout(effective) ?? DEFAULT_HOST_COMMAND_TIMEOUT_MS,
       })
     // The state only moves forward: a step whose state is behind (or equal) sets nothing.
-    if (isAtLeast(await board.getState(card), macrostate, mapping)) return
-    await board.setState(card, literal)
-    console.log(`  Card ${card}: state ${literal}`)
+    const read = () => resumeAfterQuota(() => board.getState(card))
+    if (isAtLeast(await read(), macrostate, mapping)) return
+    const confirmed = await resumeAfterQuota(
+      async () => {
+        await board.setState(card, literal)
+        return literal
+      },
+      async error => {
+        const current = await read()
+        if (!isAtLeast(current, macrostate, mapping)) throw error
+        return current
+      },
+    )
+    console.log(`  Card ${card}: state ${confirmed}`)
   } catch (error) {
+    rethrowRunPause(error)
     throw new Error(`card state ${literal ?? macrostate} not set: ${(error as Error).message}`)
   }
 }
@@ -2031,6 +2073,7 @@ function cardTransitions(opened: Opened, services: Services) {
       try {
         await setCardState(request.card, set.state, opened, services)
       } catch (error) {
+        rethrowRunPause(error)
         console.log(`  Warning: ${(error as Error).message}`)
       }
     },
@@ -2108,7 +2151,10 @@ function readMovedReviewHead(
     workflowOperation(locate, resolved.cwd, { action, card, data }, effective),
   )
   return async () => {
-    const target = await platform.target(request.card).catch(() => undefined)
+    const target = await platform.target(request.card).catch(error => {
+      rethrowRunPause(error)
+      return undefined
+    })
     return target?.pr === previous.pr && target.head !== previous.head ? target.head : undefined
   }
 }
@@ -2298,6 +2344,7 @@ async function fanoutCards(
     prior,
     card => fanoutLaunch(context, card),
   )
+  rethrowRunPause(quotaPark())
   for (const result of [...cards, ...[...prior.values()].filter(result => !found.has(result.id))])
     console.log(`  #${result.id}: ${result.outcome}${result.limit ? ' — ' + result.reason : ''}`)
   return fanoutOutcome(cards, prior)
@@ -2413,6 +2460,7 @@ function consoleHost(
   const { resolved, request, watcher } = opened
   return {
     id: 'pair-run',
+    waitForQuota,
     limit: services.limits?.check,
     files: services.fs,
     telemetryRoot: workflowTelemetryRoot(services.fs, resolved),
@@ -2494,6 +2542,10 @@ async function runOnConsole(
     const answered = await finishQuestion(opened, services)
     if (!answered && !outcome.limit) return reportPendingQuestion(opened, services.fs)
     return finishOnConsole(opened, outcome, { sink, fs: services.fs, verbose: config.verbose })
+  } catch (error) {
+    if (!opened.report && error instanceof QuotaParkedError)
+      sink.event({ event: 'card-end', card: request.card, status: 'parked', reason: error.message })
+    throw error
   } finally {
     sink.finish()
     restore()
@@ -2598,6 +2650,7 @@ function reportStopped(
   fs: FileSystemService,
   verbose: boolean,
 ): number | undefined {
+  if (status === 'parked' && reportQuotaHold(opened, fs)) return 0
   const stopped = stopOf(status, opened.request, verbose)
   if (stopped === undefined) return undefined
   opened.report?.({
@@ -2609,12 +2662,30 @@ function reportStopped(
   return stopped
 }
 
+function reportQuotaHold(opened: Opened, fs: FileSystemService): boolean {
+  const saved = savedRunState(opened.request, opened.runDir, fs)
+  const step = Object.values(saved?.steps ?? {}).find(
+    step => step.reason === AGENT_HOST_WRITES_UNVERIFIED,
+  )
+  if (!step) return false
+  const reason = step.summary ?? 'Reconcile possible agent host writes'
+  console.log(`  Run: awaiting-human — ${reason}`)
+  opened.report?.({
+    id: opened.request.card,
+    outcome: 'parked',
+    reason,
+    ...trackedCheckpoint(opened, fs, 'parked'),
+  })
+  return true
+}
+
 async function finishClosure(
   opened: Opened,
   fs: FileSystemService,
   config: RunCommandConfig,
 ): Promise<number> {
   const { resolved, runDir } = opened
+  const run = { dir: runDir, files: fs }
   const step = await closureStep(opened, fs)
   if (!step) throw new Error('The closed card no longer has a resumable merge')
   const locate = () => workflowScripts(fs, resolved.project, resolved.main)
@@ -2622,9 +2693,9 @@ async function finishClosure(
     (action, card, data) =>
       workflowOperation(locate, resolved.cwd, { action, card, data }, opened.effective),
     resolved.main,
-    true,
+    { workflow: frozenWorkflow(run), closureOnly: true },
   )
-  const result = await record({ dir: runDir, files: fs }, step.id, await finish(step), {
+  const result = await record(run, step.id, await finish(step), {
     host: 'pair-run',
   })
   await restoreStoppedFaults(
@@ -2796,12 +2867,42 @@ function startConsoleRun(
 function printEngineEnvironment(run: Launch, opened: Opened): void {
   const { engineEnvironment: rule, workflow } = run.resolved
   if (rule === undefined || !usesCliEngine(workflow)) return
+  const engines = launchedEngines(run.resolved, opened.effective)
+  console.log(environmentSummary(Object.keys(process.env), rule, engines))
+}
+
+/** The engines the workflow's steps and supervisor launch, each once. */
+function launchedEngines(
+  resolved: Resolved,
+  effective: Configuration | undefined,
+): EngineDefinition[] {
+  const { workflow } = resolved
   const engines = addressedSteps(workflow)
     .filter(step => step.kind !== 'loop' && !interactiveOf(step) && !kindOf(step.kind).host)
-    .map(step => engineOf(run.resolved, stepSettings(run.resolved, run.effective, step).engine))
-  if (workflow.supervisor) engines.push(supervisorEngine(run, opened))
-  const unique = [...new Map(engines.map(engine => [engine.id, engine])).values()]
-  console.log(environmentSummary(Object.keys(process.env), rule, unique))
+    .map(step => engineOf(resolved, stepSettings(resolved, effective, step).engine))
+  if (workflow.supervisor) engines.push(supervisorEngine(resolved, effective))
+  return [...new Map(engines.map(engine => [engine.id, engine])).values()]
+}
+
+/** #929: every engine a new run can launch, whatever tier its card selects; `undefined`: refused and printed. */
+export function workflowEngines(
+  config: RunCommandConfig,
+  request: RunWorkflowRequest,
+  fs: FileSystemService,
+): EngineDefinition[] | undefined {
+  const services = { fs, deps: { workflow: { engineAvailable: () => true } } }
+  const definition = resolveWorkflowDefinition(config, request, services, false)
+  if (definition === undefined) return undefined
+  const { project, workflow } = definition
+  const { tiers } = configurationTiers(project['workflows'] as WorkflowsConfig, workflow.name)
+  const labels = usesTierLabels(definition, request) ? Object.keys(tiers) : []
+  const engines: EngineDefinition[] = []
+  for (const cardLabels of [undefined, ...labels.map(label => [label])]) {
+    const resolved = configureWorkflowRun(config, request, services, { ...definition, cardLabels })
+    if (resolved === undefined) return undefined
+    engines.push(...launchedEngines(resolved, resolved.configuration?.configuration))
+  }
+  return engines
 }
 
 function logWorktree(config: RunCommandConfig, worktree: string) {
@@ -2925,11 +3026,12 @@ async function preflight(opened: Omit<Opened, 'title'>, services: Services): Pro
         )
         return view.closed ? 'closed' : { title: view.title?.trim() ?? '' }
       } catch (error) {
+        rethrowRunPause(error)
         if (String(error).includes('host-transient:')) throw error
         return 'missing'
       }
     })
-  const read = await readCard(card, resolved.cwd)
+  const read = await resumeAfterQuota(() => readCard(card, resolved.cwd))
   if (read === 'missing')
     throw new Error(
       `card-not-found: card ${card} cannot be read from the tracker; nothing was launched.`,
@@ -3109,6 +3211,7 @@ async function readTierLabels(
     if (found.error !== undefined) throw new Error(found.error)
     return found.labels
   } catch (error) {
+    rethrowRunPause(error)
     const reason = error instanceof Error ? error.message : String(error)
     console.log(
       `  Warning: could not read labels for card ${card}: ${reason}. Using the fallback configuration.`,

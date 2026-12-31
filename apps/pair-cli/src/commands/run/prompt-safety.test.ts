@@ -225,7 +225,12 @@ describe('workflow-quick-shipped-controls', () => {
     )('$name $file has no new validation warnings', ({ root, file }) => {
       const { errors, warnings } = validateAdopted(root, join(WORKFLOWS, file))
       expect(errors).toEqual([])
-      expect(warnings.map(({ key, problem }) => ({ key, problem }))).toEqual([])
+      // #931 AC5: this workflow merges with no approval step, and the validator says so (ADR-036).
+      const expected =
+        file === 'delivery-auto.yaml'
+          ? [{ key: 'steps.merge', problem: 'merge has no approval step' }]
+          : []
+      expect(warnings.map(({ key, problem }) => ({ key, problem }))).toEqual(expected)
     })
 
     it.each(

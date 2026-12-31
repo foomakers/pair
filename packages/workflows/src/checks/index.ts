@@ -1,3 +1,4 @@
+import { rethrowRunPause } from '../diagnosis'
 import { hostTimeoutMessage } from '../host/host-timeout'
 import type { StepResult } from '../kinds'
 
@@ -21,7 +22,7 @@ export class HeadChangedError extends Error {
 /** Facts the host reads from the platform; the package never reads them itself. */
 export interface FactReader {
   /** CI on the PR head: `pending` while it runs. */
-  ci(timeoutMs?: number): Promise<'green' | 'pending' | 'red'>
+  ci(timeoutMs?: number, onQuotaWait?: (ms: number) => void): Promise<'green' | 'pending' | 'red'>
   /** The PR head now. */
   head(): Promise<string>
   /** The head verified by the last review step. */
@@ -59,14 +60,17 @@ async function ciGreen(facts: FactReader, options: CheckOptions): Promise<Verdic
     sleep = ms => new Promise(r => setTimeout(r, ms)),
     now = Date.now,
   } = options
-  const deadline = now() + timeoutMinutes * 60_000
+  let deadline = now() + timeoutMinutes * 60_000
   for (;;) {
     const budget = deadline - now()
     if (budget <= 0) return 'ci-timeout'
-    const ci = await facts.ci(budget).catch(error => {
-      if (!(error instanceof HeadChangedError) && now() >= deadline) return 'pending'
-      throw error
-    })
+    const ci = await facts
+      .ci(budget, ms => (deadline += ms))
+      .catch(error => {
+        rethrowRunPause(error)
+        if (!(error instanceof HeadChangedError) && now() >= deadline) return 'pending'
+        throw error
+      })
     const remaining = deadline - now()
     if (remaining <= 0) return 'ci-timeout'
     if (ci === 'green') return undefined
@@ -116,6 +120,7 @@ export async function runChecks(
       const reason = await verdicts[name](facts, options)
       if (reason !== undefined) return { status: 'failed', reason, summary: `check ${name} failed` }
     } catch (error) {
+      rethrowRunPause(error)
       if (error instanceof HeadChangedError)
         return { status: 'failed', reason: 'head-changed', summary: error.message }
       return {

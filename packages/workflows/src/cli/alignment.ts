@@ -1,3 +1,4 @@
+import { rethrowRunPause } from '../diagnosis'
 import { checkAgentResult } from '../dispatch'
 import { sameConflictPaths, validConflictPaths, type StepLaunch } from '../engine'
 import { RESOLVE_CONFLICTS, isAlignmentSkill } from '../grammar'
@@ -136,7 +137,8 @@ export async function verifyAlignment(
       })
       const head = result['result'] === 'updated' ? handoff.newHead : handoff.head
       if (matchesAlignmentTarget(observed, facts.pr, head)) return final
-    } catch {
+    } catch (error) {
+      rethrowRunPause(error)
       // A host read failure cannot confirm publication.
     }
   }

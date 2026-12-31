@@ -1,3 +1,4 @@
+import { RunLimitStop } from './engine/limits'
 import type { RunHost } from './engine/types'
 
 export interface ProcessDiagnostics {
@@ -34,6 +35,23 @@ export interface StepFaults {
 
 export const ENGINE_CREDITS_EXHAUSTED = 'engine-credits-exhausted'
 export const LOOP_CONDITION_FAULT = 'loop-condition-fault'
+export const AGENT_HOST_WRITES_UNVERIFIED = 'agent-host-writes-unverified'
+
+/** Stop at the current boundary, leaving the unfinished step available for resume. */
+export class QuotaParkedError extends Error {
+  constructor(
+    readonly resetAt: number,
+    capMinutes: number,
+  ) {
+    const time = new Date(resetAt).toTimeString().slice(0, 5)
+    super(`rate limit resets at ${time}, beyond the ${capMinutes} min wait cap`)
+  }
+}
+
+/** A run stop must reach the owner before any adapter translates it to a failure. */
+export function rethrowRunPause(error: unknown) {
+  if (error instanceof QuotaParkedError || error instanceof RunLimitStop) throw error
+}
 
 export function isCreditExhausted(fault: Diagnosis): boolean {
   return (

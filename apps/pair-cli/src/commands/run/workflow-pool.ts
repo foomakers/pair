@@ -1,3 +1,97 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { join } from 'node:path'
+import { createQuotaPause, RunLimitStop, type RunFiles } from '@pair/workflows'
+import { isHostQuota } from '@pair/workflows/cli'
+import { acquireRunLock } from './run-lock'
+import type { RunLimitController } from './run-context'
+
+const quota = new AsyncLocalStorage<ReturnType<typeof createQuotaPause>>()
+
+export const quotaPark = () => quota.getStore()?.parked()
+export const quotaWaits = () => quota.getStore()?.waits() || undefined
+export const reportQuota = (resetAt: number) => quota.getStore()?.report(resetAt)
+export const activeQuotaReset = () => quota.getStore()?.activeReset()
+
+/** A second quota report can push an existing wait over the cap. */
+const sleep: Parameters<typeof createQuotaPause>[1]['sleep'] = (ms, signal) => {
+  return new Promise(resolve => {
+    const done = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal?.addEventListener('abort', done, { once: true })
+  })
+}
+
+/** The selection, its parallel workers and their children share the same pause. */
+export async function withWorkflowQuota<T>(
+  {
+    files,
+    main,
+    limits,
+  }: { files: RunFiles; main: string; limits: RunLimitController | undefined },
+  clock: { now(): number; sleep(ms: number): Promise<void> } | undefined,
+  run: () => Promise<T>,
+  capMinutes?: number,
+) {
+  const sleeper = clock?.sleep ?? sleep
+  const pause = createQuotaPause(
+    { files, dir: join(main, '.pair/working/runs/.quota') },
+    {
+      now: clock?.now ?? Date.now,
+      sleep: async (ms, signal) => {
+        const before = limits?.check()
+        if (before) throw new RunLimitStop(before)
+        await sleeper(Math.min(ms, limits?.remaining() ?? ms), signal)
+        const after = limits?.check()
+        if (after) throw new RunLimitStop(after)
+      },
+      announce: time =>
+        console.log(
+          `  waiting for rate limit reset until ${new Date(time).toTimeString().slice(0, 5)}`,
+        ),
+      acquire: dir => {
+        const lock = acquireRunLock(dir)
+        return lock.kind === 'acquired' ? lock.release : undefined
+      },
+    },
+    capMinutes,
+  )
+  try {
+    return await quota.run(pause, run)
+  } finally {
+    const waits = pause.waits()
+    if (waits) console.log(`  Summary: ${waits} rate limit wait${waits === 1 ? '' : 's'}`)
+  }
+}
+
+export function waitForQuota(): Promise<void> {
+  return quota.getStore()?.wait() ?? Promise.resolve()
+}
+
+export async function resumeAfterQuota<T>(
+  operation: () => Promise<T>,
+  reconcile?: (error: unknown) => Promise<T>,
+  onQuotaWait?: (ms: number) => void,
+): Promise<T> {
+  const pause = quota.getStore()
+  if (!pause) return operation()
+  for (;;) {
+    await pause.wait(onQuotaWait)
+    try {
+      return await operation()
+    } catch (error) {
+      if (!isHostQuota(error) || !(await pause.pause(error.resetAt, onQuotaWait))) throw error
+      if (!error.replaySafe) {
+        if (reconcile) return reconcile(error)
+        throw error
+      }
+    }
+  }
+}
+
 export interface PoolInput<T, Outcome> {
   readonly items: readonly T[]
   readonly limit: number
@@ -62,7 +156,8 @@ function startPoolTask<T, Outcome>(
   for (const resource of resources) state.held.add(resource)
   const task = (async () => {
     try {
-      state.results[index] = await Promise.resolve().then(() => input.worker(item))
+      await waitForQuota()
+      state.results[index] = await input.worker(item)
     } catch (error) {
       state.results[index] = input.onWorkerError(item, error)
     } finally {

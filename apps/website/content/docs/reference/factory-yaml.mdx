@@ -13,11 +13,64 @@ pair-cli factory validate <name-or-file> --json
 pair-cli factory preview <name-or-file> <line>
 ```
 
-Pass a name for an adopted factory or a shipped example such as `starter`. An explicit path is resolved from the working directory. A project definition takes precedence over a shipped definition with the same name.
+Pass a name for an adopted factory, the shipped `default` factory, or a shipped example such as `starter`. An explicit path is resolved from the working directory. A project definition takes precedence over a shipped definition with the same name.
 
-Validation checks the YAML, workflow and configuration references, and step IDs. It prints each line's workflow, start rule, selection, limits and fleet. Invalid definitions exit 1 with the file and line of the error. The JSON response includes the parsed YAML under `definition` and the resolved lines under `lines`.
+Validation checks the YAML, workflow and configuration references, and step IDs. It prints each line's source, workflow, start rule, selection, limits and fleet. The source is `project` for an adopted file or an explicit path, and `shipped` for a file that comes with Pair. Invalid definitions exit 1 with the file and line of the error. The JSON response includes the parsed YAML under `definition` and the resolved lines, each with its `source`, under `lines`.
 
 Preview reads the tracker and shows the effective selection expression, selected cards and excluded cards with their reasons. It exits 0 when zero cards match and 1 when the tracker cannot provide the backlog. Both commands are read-only.
+
+## Shipped presets
+
+The shipped `default` factory has two lines. Run them without writing a definition:
+
+```bash
+pair-cli factory validate default
+pair-cli factory run pr --dry-run
+pair-cli factory run batch
+```
+
+| Line | Workflow | Start | Cards | Limits | Merge |
+| --- | --- | --- | --- | --- | --- |
+| `pr` | [`delivery`](/docs/process-lifecycle/shipped-workflows) | `manual` | Status `Ready` | None. One card at a time by default. | Parks each card for human approval before the merge. |
+| `batch` | [`delivery-auto`](/docs/process-lifecycle/shipped-workflows) | `manual` | Status `Ready` and label `batch` | `parallel: 3` | Merges after an approved review, green checks and any [required repository approval](/docs/reference/workflow-kinds#merge). |
+
+Each start takes every matching card. Use `--dry-run` to see them first.
+
+### Replace the shipped file
+
+Pair looks for `.pair/adoption/tech/factories/default.yaml` in the project first. That file replaces the whole shipped file. Nothing is merged, so a shipped line you leave out is absent, and lines added to the shipped file later do not reach you. `pair-cli install` and `pair-cli update` do not write this file.
+
+If the project adopts one factory with another name, `factory run` uses that one. Pass `--factory default` to run a shipped line.
+
+To change the label or the parallelism, copy the [shipped file](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/adoption/tech/factories/default.yaml) to that path and edit `has: [batch]` or `parallel: 3`. For a single start, use `--parallel`.
+
+### Example: `dark`
+
+`dark` is `batch` without the label filter. It takes every Ready card and applies the same merge requirements as `batch`. Save this as `.pair/adoption/tech/factories/default.yaml`, then start it with `pair-cli factory run dark`.
+
+```yaml non-workflow
+lines:
+  pr:
+    workflow: delivery
+    on: manual
+    criteria:
+      status: [Ready]
+  dark:
+    workflow: delivery-auto
+    on: manual
+    criteria:
+      status: [Ready]
+    limits:
+      parallel: 3
+```
+
+### When not to merge unattended
+
+Use `pr` instead of `batch` or `dark` when:
+
+- The PR gate or the required CI checks do not cover the behavior the cards change.
+- The base branch has no branch protection. Pair still enforces its [repository approval policy](/docs/reference/workflow-kinds#merge).
+- The change needs a person's judgment, for example `risk:red` cards, security, data migrations or releases. To keep them out of an unattended line, add `exclusions: { risk: [red] }`.
 
 ## Example
 
@@ -106,7 +159,7 @@ A line's criteria replace the factory's. When both are absent, the filter of the
 
 ## Scheduled starts
 
-[`pair-cli factory tick`](/docs/reference/cli/commands#tick) considers only the latest cron occurrence for each scheduled line. The occurrence must be newer than the last recorded start, including any manual start, and within `max-delay-minutes`. If the machine was off for several occurrences, at most the latest one can start. `limits.frequency-minutes` sets the minimum elapsed time since the last recorded start.
+[Install the timer](/docs/guides/factory-timer) to call `tick` automatically. [`pair-cli factory tick`](/docs/reference/cli/commands#tick) considers only the latest cron occurrence for each scheduled line. The occurrence must be newer than the last recorded start, including any manual start, and within `max-delay-minutes`. If the machine was off for several occurrences, at most the latest one can start. `limits.frequency-minutes` sets the minimum elapsed time since the last recorded start.
 
 The example's `nightly` line is scheduled for 02:00 UTC. A tick at 02:15 UTC can recover the start and the run's deadline remains 02:30 UTC, set by `limits.duration-minutes`. A tick after 02:45 UTC reports `missed` if the occurrence was never started. A fixed local time in a daylight saving gap runs at the first valid instant. When that time repeats, the first occurrence is used.
 

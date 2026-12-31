@@ -7,8 +7,11 @@ import { bindHosts, HostError } from './host/index.mjs'
 import { cardView, prLabelsView, prereqState, resolveMaintainer, workflowCards, workflowDependencies } from './card-facts.mjs'
 import { closeStory } from './close-story.mjs'
 import { stateMapping } from './board-sync.mjs'
+import { synthesize } from './pr-state.mjs'
 
 const [, , action, card, raw] = process.argv
+const quota = { replaySafe: true }
+const hosts = () => bindHosts({ from: process.cwd(), transport: { quota } })
 const allowed = new Set(['admin', 'maintain', 'write'])
 const sameLogin = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase()
 const failed = (reason, summary = 'Workflow merge refused') => ({ status: 'failed', reason, summary })
@@ -78,10 +81,16 @@ const workflowMerge = (host, card, input) => {
     if (input.closureOnly) return failed('merge-not-confirmed')
     if (current.draft) return failed('pr-is-draft')
     const author = input.approvedBy
-    if (!humanLogin(author, code.workflowReviewIdentity({})) || !permission(code, author)
+    // Only a workflow that declares no approval step sends `approval: 'none'`.
+    if (input.approval !== 'none' && (!humanLogin(author, code.workflowReviewIdentity({})) || !permission(code, author)
       || (sameLogin(author, current.author)
-        && !pm.listCardComments({ id: card }).some(comment => soloAnswer(code, current, comment))))
+        && !pm.listCardComments({ id: card }).some(comment => soloAnswer(code, current, comment)))))
       return failed('approval-no-longer-authorized')
+    // The workflow has verified review and gates for this head. Repository
+    // approval is independent of any approval step in the frozen plan.
+    const { label, assertCurrent } = synthesize({ pr, sha: input.head, verdict: 'approved', host: code })
+    if (label !== 'pr-state:ready-to-merge') return failed('pr-not-ready-to-merge')
+    assertCurrent()
     code.merge({ pr, strategy: input.method ?? 'squash', headSha: input.head })
     current = code.workflowPrDetails({ pr })
     if (!current.merged || current.head !== input.head) return failed('merge-not-confirmed')
@@ -100,7 +109,7 @@ function assignCard() {
     const { assign, login } = input
     if (assign !== undefined && login !== undefined) throw new Error('assign-card accepts either assign or login')
     if (assign === 'none') return { status: 'unchanged' }
-    const { pm } = bindHosts({ from: process.cwd() })
+    const { pm } = hosts()
     return pm.assignCard({ id: card, assign, login })
   } catch (error) {
     return { status: 'warning', reason: error.message }
@@ -108,10 +117,16 @@ function assignCard() {
 }
 
 try {
-  const host = action === 'assign-card' ? undefined : bindHosts({ from: process.cwd() })
+  const host = action === 'assign-card' ? undefined : hosts()
   let result
   if (action === 'assign-card') {
     result = assignCard()
+  } else if (action === 'quota') {
+    for (const adapter of host.codeHost === host.pmTool ? [host.pm] : [host.code, host.pm]) {
+      const resetAt = adapter.probeQuota?.()
+      if (resetAt !== undefined) throw new HostError('quota', { resetAt, replaySafe: true })
+    }
+    result = {}
   } else if (action === 'merge') {
     result = workflowMerge(host, card, JSON.parse(raw))
   } else if (action === 'whoami') {
@@ -261,8 +276,14 @@ try {
       result = (code.readCheckRun({ sha, context: 'pair-review' }) ?? code.readCheck({ sha, context: 'pair-review' })) === 'success'
     } else throw new Error('unknown workflow fact')
   }
+  if (quota.error) throw quota.error
   console.log(JSON.stringify(result))
-} catch (error) {
+} catch (cause) {
+  const error = quota.error ?? cause
   console.error(error.message)
-  process.exitCode = 1
+  if (error.kind === 'quota') {
+    const { kind, resetAt, replaySafe } = error
+    console.log(JSON.stringify({ kind, resetAt, replaySafe }))
+    process.exitCode = 75
+  } else process.exitCode = 1
 }

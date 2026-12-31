@@ -1,0 +1,53 @@
+version: 1
+name: delivery-auto
+description: Implement, review, check and merge one card when repository approval requirements are met.
+select:
+  filter: { status: [Ready] }
+  order: [priority, number]
+aliases:
+  build: {}
+  judge: {}
+steps:
+  implement:
+    kind: implement
+    alias: build
+    gates: [target:pr]
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  rounds:
+    kind: loop
+    until: review
+    max: 3
+    escalate: { exhausted: stop }
+    steps:
+      classify:
+        uses: classify-risk
+        with: { mode: reassess }
+      review:
+        kind: review
+        alias: judge
+        escalate: { failed: continue, blocked: stop, needs-decision: stop }
+      fix:
+        kind: fix
+        alias: build
+        gates: [target:pr]
+        escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  final-classify:
+    uses: classify-risk
+    with: { mode: reassess }
+    when: { output: rounds.status, is: [exhausted] }
+  final-review:
+    kind: review
+    alias: judge
+    when: { output: rounds.status, is: [exhausted] }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  checks:
+    kind: gate
+    with: { gates: [target:pr], checks: [ci-green, head-unchanged, base-current] }
+  align:
+    kind: generic
+    skill: pair-capability-align-pr
+    when: { output: checks.result, is: [update-required] }
+    return: { step: rounds, max: 3, on-max: fail, unchanged: checks }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+  merge:
+    kind: merge

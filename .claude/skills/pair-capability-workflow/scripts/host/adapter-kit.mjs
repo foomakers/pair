@@ -97,8 +97,8 @@ export function updateEpicBody(body, children) {
 
 export class HostError extends Error {
   // kind: failed (the CLI exited non-zero) | invalid-json | invalid-output | not-implemented |
-  //       unsupported | invalid-input | code-host-undeclared | adapter-error
-  constructor(kind, { message, method, command, detail, adapter } = {}) {
+  //       unsupported | invalid-input | code-host-undeclared | adapter-error | quota
+  constructor(kind, { message, method, command, detail, adapter, resetAt, replaySafe } = {}) {
     super(message ?? `${kind}${method ? ` (${method})` : ''}${detail ? `: ${detail}` : ''}`)
     this.name = 'HostError'
     this.kind = kind
@@ -106,6 +106,10 @@ export class HostError extends Error {
     if (command !== undefined) this.command = command
     this.detail = detail ?? ''
     if (adapter !== undefined) this.adapter = adapter
+    if (kind === 'quota') {
+      this.resetAt = resetAt
+      this.replaySafe = replaySafe
+    }
   }
 }
 
@@ -156,19 +160,41 @@ export function redactArgs(args) {
   })
 }
 const TRANSIENT_HOST_ERROR =
-  /\b(?:ECONNRESET|ECONNREFUSED|EAI_AGAIN|ETIMEDOUT|ESOCKETTIMEDOUT|ENETUNREACH|EHOSTUNREACH|HTTP\s*(?:429|5\d\d)|(?:status|error)\s*(?:429|5\d\d)|rate limit|timed? out|temporary failure in name resolution|connection reset by peer|i\/o timeout)\b/i
+  /\b(?:ECONNRESET|ECONNREFUSED|EAI_AGAIN|ETIMEDOUT|ESOCKETTIMEDOUT|ENETUNREACH|EHOSTUNREACH|HTTP\s*(?:429|5\d\d)|(?:status|error)\s*(?:429|5\d\d)|rate limit|rate_?limited|timed? out|temporary failure in name resolution|connection reset by peer|i\/o timeout)\b/i
+const SHORT_RETRY_MS = 5 * 60_000
+const QUOTA_SIGNAL = /\b(?:(?:HTTP(?:\/\S+)?|status|error)\s*429|429 Too Many Requests|rate limit|rate_?limited)\b/i
+const validReset = (time, now) => Number.isSafeInteger(time) && time > now && time <= 8.64e15
+
+function quotaReset(diagnostic, retryAt, now, probe) {
+  const retryReset = validReset(retryAt, now) ? retryAt : undefined
+  if (!QUOTA_SIGNAL.test(diagnostic)) return retryReset && retryReset - now > SHORT_RETRY_MS ? retryReset : undefined
+  const reset = /\bX-RateLimit-Reset:[ \t]*(\d+)[ \t]*$/im.exec(diagnostic)?.[1]
+  const milliseconds = /\bX-RateLimit-(?:Requests|Complexity|Endpoint-Requests)-Reset:[ \t]*(\d+)[ \t]*$/im.exec(diagnostic)?.[1]
+  const at = milliseconds ? Number(milliseconds) : Number(reset) * 1000
+  if (validReset(at, now)) return Math.max(at, retryReset ?? at)
+  return retryReset ?? probe?.()
+}
 const waitMs = ms => {
   const flag = new Int32Array(new SharedArrayBuffer(4))
   Atomics.wait(flag, 0, 0, ms)
 }
 
-export function runCli({ bin, args, input, label, operation = label ?? bin, replaySafe = false, sleep = waitMs, now = Date.now, responseError, sanitizeStderr }) {
+export function runCli({ bin, args, input, label, operation = label ?? bin, replaySafe = false, sleep = waitMs, now = Date.now, responseError, sanitizeStderr, probeQuota, quota }) {
+  // A single workflow-facts action can make several calls and convert errors to warnings.
+  // Stop at the first spent quota. A read after a write cannot make that action replayable.
+  if (quota?.error) throw quota.error
+  if (quota && !replaySafe) quota.replaySafe = false
   const command = `${label ?? bin} ${redactArgs(args).join(' ')}`
   const report = (attempt, outcome) => process.stderr.write(`HOST-RETRY: operation=${operation} attempt=${attempt} outcome=${outcome}\n`)
   const requested = Number(process.env.PAIR_HOST_COMMAND_TIMEOUT_MS)
   const configured = Number.isInteger(requested) && requested > 0 && requested <= 300_000
   const timeout = configured ? requested : 30_000
   const deadline = now() + timeout
+  const probeOnce = () => {
+    const probe = probeQuota
+    probeQuota = undefined
+    return probe?.()
+  }
   for (let attempt = 1; attempt <= (replaySafe ? 4 : 1); attempt++) {
     const remaining = Math.max(1, deadline - now())
     const detached = process.platform !== 'win32' && process.env.PAIR_HOST_GROUP_MANAGED !== '1'
@@ -192,14 +218,21 @@ export function runCli({ bin, args, input, label, operation = label ?? bin, repl
     }
     const detail = (responseFailure || stderr || r.error?.message || '').trim().slice(0, MAX_ERROR)
     const diagnostic = responseFailure || r.stderr || r.error?.message || ''
+    const retryAfter = /\bRetry-After:\s*([^\r\n]+)/i.exec(detail)?.[1].trim() ?? /\bHTTP\s*(?:429|5\d\d)\s+Retry-After:\s*(\d+)\b/i.exec(diagnostic)?.[1]
+    const current = now()
+    const retryAt = /^\d+$/.test(retryAfter) ? current + Number(retryAfter) * 1000 : Date.parse(retryAfter)
+    const resetAt = quotaReset(diagnostic, retryAt, current, probeOnce)
+    if (validReset(resetAt, current)) {
+      const error = new HostError('quota', { resetAt, replaySafe: quota?.replaySafe ?? replaySafe, message: `host quota resets at ${new Date(resetAt).toISOString()}` })
+      if (quota) quota.error = error
+      throw error
+    }
     const transient = TRANSIENT_HOST_ERROR.test(diagnostic) || r.error?.code === 'ETIMEDOUT'
     if (!transient) {
       if (attempt > 1) report(attempt, 'permanent')
       throw new HostError('failed', { message: `${command} failed: ${detail}`, command, detail })
     }
-    const retryAfter = /\bRetry-After:\s*([^\r\n]+)/i.exec(detail)?.[1].trim() ?? /\bHTTP\s*(?:429|5\d\d)\s+Retry-After:\s*(\d+)\b/i.exec(diagnostic)?.[1]
-    const retryAt = retryAfter && !/^\d+$/.test(retryAfter) ? Date.parse(retryAfter) : NaN
-    const delay = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Number.isFinite(retryAt) ? Math.max(0, retryAt - now()) : 1000 * 2 ** (attempt - 1)
+    const delay = Number.isFinite(retryAt) ? Math.max(0, retryAt - current) : 1000 * 2 ** (attempt - 1)
     const cause = r.error?.code === 'ETIMEDOUT' ? 'ETIMEDOUT' : (TRANSIENT_HOST_ERROR.exec(diagnostic)?.[0] ?? 'transient')
     const adjustment = configured ? ' Set host-command-timeout-seconds in the workflow configuration to change the limit.' : ''
     const exhausted = (outOfTime = false) => new HostError('transient-exhausted', {
