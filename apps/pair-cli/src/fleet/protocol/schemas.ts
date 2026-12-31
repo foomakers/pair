@@ -76,6 +76,19 @@ const text: FleetSchema = {
 const nullable = (schema: FleetSchema): FleetSchema => ({ anyOf: [schema, { const: null }] })
 const list = (items: FleetSchema): FleetSchema => ({ type: 'array', items })
 
+export const FLEET_LOG_REQUEST_SCHEMA = closedObject(
+  {
+    type: { const: 'log.request' },
+    id: identifier,
+    repo,
+    runId: identifier,
+    instanceId: identifier,
+    step: identifier,
+    attempt: positive,
+  },
+  { round: positive },
+)
+
 const runScope = { pairrepo: repo, pairrun: identifier, pairinstance: identifier }
 const runnerScope = { pairrepo: empty, pairrun: empty, pairinstance: empty }
 const envelope = {

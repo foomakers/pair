@@ -58,6 +58,15 @@ In this example, `DEMO-123` becomes `[REDACTED:internal-id]`. Each name must be 
 - An unknown or malformed event, or a redaction error, yields a counted discard without an event body. Recognized patterns can also redact harmless text that happens to match.
 - `pair-cli fleet start` validates the file of every followed repository before it contacts the hub. The runner redacts projected events before writing them to the outbox. Log streaming in [#886](https://github.com/foomakers/pair/issues/886) will redact complete buffered lines before chunking.
 
+### Claude Code transcript format
+
+Claude Code 2.1.358 was verified to write UTF-8 JSON Lines to
+`~/.claude/projects/*/<sessionId>.jsonl`. Each line is a separate record.
+User and assistant message records carry `type`, `sessionId` and a
+`message.content` string or array. The runner resolves the session from its
+local workflow attempt. The `log.request` payload contains the run, instance,
+step and attempt coordinates, plus the round when applicable.
+
 ## Version negotiation and compatibility
 
 The runner offers versions in `runner.hello.data.protocol`. A hub supporting `[1]` selects `{ "protocol": 1 }` from an offer of `[1, 2]`. `negotiate` selects the highest common version regardless of either list's order. With no common version it returns `unsupported-protocol` and the hub's `supported` list.

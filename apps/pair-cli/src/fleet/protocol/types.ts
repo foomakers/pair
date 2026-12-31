@@ -268,3 +268,15 @@ type FleetEventByType = {
 }
 
 export type FleetEvent<Type extends FleetEventType = FleetEventType> = FleetEventByType[Type]
+
+/** Hub-to-runner read request. File locations and session IDs are resolved locally. */
+export interface FleetLogRequest {
+  readonly type: 'log.request'
+  readonly id: string
+  readonly repo: `${string}/${string}`
+  readonly runId: string
+  readonly instanceId: string
+  readonly step: string
+  readonly attempt: number
+  readonly round?: number
+}

@@ -1,3 +1,4 @@
+import { validateLogRequest } from './index'
 import { describe, expect, it } from 'vitest'
 import { FLEET_EVENT_TYPES, FLEET_EXAMPLES, validateBatch, validateEvent } from './index'
 
@@ -213,5 +214,34 @@ describe('validateBatch (#878 T-3, AC4)', () => {
     expect(result).not.toHaveProperty('events')
     expect(result).not.toHaveProperty('discardedByType')
     expect(result).not.toHaveProperty('discardedSeqs')
+  })
+})
+
+const request = {
+  type: 'log.request',
+  id: 'request-1',
+  repo: 'owner/repo',
+  runId: 'delivery-886',
+  instanceId: 'instance-1',
+  step: 'implement',
+  attempt: 1,
+  round: 2,
+}
+
+describe('Fleet log request protocol', () => {
+  it('accepts coordinates for exactly one execution', () => {
+    expect(validateLogRequest(request)).toEqual(request)
+  })
+
+  it.each([
+    { type: 'exec' },
+    { path: '/tmp/foreign.jsonl' },
+    { sessionId: 'foreign-session' },
+    { repo: '../repo' },
+    { runId: '' },
+    { attempt: 0 },
+    { round: 1.5 },
+  ])('rejects unsupported or invalid inputs %j', change => {
+    expect(validateLogRequest({ ...request, ...change })).toBeUndefined()
   })
 })
