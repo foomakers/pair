@@ -22,6 +22,9 @@ import AdmZip from 'adm-zip'
 /** Open a private append target that can be inherited as child process output. */
 export const openAppendFile = (path: string) => fs.open(path, 'a', 0o600)
 
+/** Open a file whose descriptor can be inherited as child process input. */
+export const openReadFile = (path: string) => fs.open(path, 'r')
+
 // File system service interface
 export interface FileSystemService {
   accessSync: (path: string) => void

@@ -1,10 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { userInfo } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
-import type { FileSystemService } from '@pair/content-ops'
+import { openReadFile, type FileSystemService } from '@pair/content-ops'
 import { acquireRunLock, retainRunLockForChild } from '@pair/workflows/cli'
 import type { EngineDefinition } from '../run/engines'
 import { timerProblems } from './timer-preflight'
@@ -82,34 +82,42 @@ function readCrontab(): string {
   throw new Error(`Cannot read your crontab: ${message}. Check that \`crontab -l\` works.`)
 }
 
-const crontabWriter = `
-process.once('message', input => {
-  const { status, error, stderr } = require('node:child_process').spawnSync('crontab', ['-'], { input })
-  if (error) console.error(error.message)
-  else if (status !== 0) process.stderr.write(stderr)
-  process.exitCode = status === 0 ? 0 : 1
-  if (process.connected) process.disconnect()
-})
-`
+async function writeCrontab(fs: FileSystemService, directory: string, content: string) {
+  const staging = fs.mkdtempSync(join(tmpdir(), 'pair-crontab-'))
+  let input: Awaited<ReturnType<typeof openReadFile>> | undefined
+  try {
+    // Stage the whole edit so the writer can finish even if the installer is interrupted.
+    try {
+      const file = join(staging, 'crontab')
+      fs.writeFileSync(file, content)
+      input = await openReadFile(file)
+    } finally {
+      fs.rmSync(staging, { recursive: true, force: true })
+    }
+    await runCrontabWriter(directory, input.fd)
+  } finally {
+    await input?.close()
+  }
+}
 
-async function writeCrontab(directory: string, content: string): Promise<void> {
-  // The detached worker waits for the full edit over IPC, then lives until crontab exits.
-  const writer = spawn(process.execPath, ['--input-type=commonjs', '-e', crontabWriter], {
+async function runCrontabWriter(directory: string, input: number): Promise<void> {
+  // Wait for lock publication, then replace the shell so the lock tracks crontab itself.
+  const writer = spawn('/bin/sh', ['-c', 'IFS= read -r start && exec crontab - <&3 3<&-'], {
     detached: true,
     env: cronEnv(),
-    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+    stdio: ['pipe', 'ignore', 'pipe', input],
   })
+  const start = writer.stdin!
   let message = ''
   writer.stderr!.setEncoding('utf8').on('data', (chunk: string) => (message += chunk))
+  start.on('error', (error: Error) => (message += error.message))
   const closed = once(writer, 'close')
   if (writer.pid !== undefined) {
     try {
       retainRunLockForChild(directory, writer.pid)
-      await new Promise<void>((resolve, reject) =>
-        writer.send(content, error => (error ? reject(error) : resolve())),
-      )
+      start.end('start\n')
     } catch (error) {
-      if (writer.connected) writer.disconnect()
+      start.destroy()
       await closed
       throw error
     }
@@ -131,7 +139,7 @@ async function changeCrontab(
       try {
         const content = edit(readCrontab())
         if (content === undefined) return false
-        await writeCrontab(directory, content)
+        await writeCrontab(fs, directory, content)
         return true
       } finally {
         lock.release()
