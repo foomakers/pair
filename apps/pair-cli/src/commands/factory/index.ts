@@ -15,10 +15,14 @@ import {
 import { loadConfigWithOverrides } from '#config'
 import { getKnowledgeHubDatasetPath } from '#config/kb-resolver'
 import { tickFactory } from './tick'
+import { installTimer, readTimerSettings, uninstallTimer } from './timer'
+import type { EngineDefinition } from '../run/engines'
 import { mainCheckoutOrCwd } from '../run/main-checkout'
 import { projectWorkingArea } from '../run/run-context'
 import { handleRunCommand } from '../run/handler'
 import { parseRunCommand } from '../run/parser'
+import { workflowScripts } from '../run/workflow-facts'
+import { workflowEngines } from '../run/workflow-host'
 import { locateConfiguration } from '../run/workflow-configuration'
 import { readWorkflowCards } from '../run/workflow-selection'
 import { checkWorkflow, locateWorkflow, reportValidation } from '../run/workflow-source'
@@ -49,6 +53,7 @@ type FactoryOptions = Partial<RunFlags> & {
   json?: boolean
   factory?: string
   dryRun?: boolean
+  interval?: string
 }
 
 type FactoryContext = Parameters<typeof readWorkflowCards>[0]
@@ -57,6 +62,12 @@ export type FactoryCommandConfig = { readonly command: 'factory' } & (
   | { readonly action: 'validate'; readonly name: string; readonly json: boolean }
   | { readonly action: 'preview'; readonly name: string; readonly line: string }
   | { readonly action: 'tick'; readonly name: string | undefined }
+  | {
+      readonly action: 'install'
+      readonly name: string | undefined
+      readonly interval: number | undefined
+    }
+  | { readonly action: 'uninstall' }
   | {
       readonly action: 'scheduled'
       readonly name: string
@@ -69,23 +80,29 @@ export type FactoryCommandConfig = { readonly command: 'factory' } & (
 
 export const factoryCommandMetadata = {
   name: 'factory',
-  description: 'Validate a factory, preview a line, or start manual and scheduled runs',
+  description: 'Validate a factory, preview a line, start runs, or manage the timer',
   usage: 'pair-cli factory <action> [name-or-line] [line] [options]',
   examples: [
     'pair-cli factory validate default',
     'pair-cli factory preview default batch',
     'pair-cli factory run pr --dry-run',
     'pair-cli factory tick --factory demo',
+    'pair-cli factory install --interval 10',
+    'pair-cli factory uninstall',
   ],
   options: [
-    { flags: '<action>', description: 'validate, preview, run or tick' },
+    { flags: '<action>', description: 'validate, preview, run, tick, install or uninstall' },
     {
       flags: '[name-or-line]',
       description: 'Factory name or file for validate and preview, line for run',
     },
     { flags: '[line]', description: 'Named line to preview' },
     { flags: '--json', description: 'Output the validated definition and resolved lines as JSON' },
-    { flags: '--factory <name-or-file>', description: 'Select a factory for run or tick' },
+    { flags: '--factory <name-or-file>', description: 'Select a factory for run, tick or install' },
+    {
+      flags: '--interval <minutes>',
+      description: 'Minutes between ticks for install, from 1 to 59 (default: 5)',
+    },
     { flags: '--dry-run', description: 'Resolve the line and preview cards without launching' },
     { flags: '--parallel <n>', description: 'Override the line’s parallelism' },
     { flags: '--max-duration <duration>', description: 'Override the line’s duration limit' },
@@ -100,10 +117,29 @@ export const factoryCommandMetadata = {
 } as const
 
 export function parseFactoryCommand(
-  { json, factory, dryRun, parallel, maxDuration, tokenBudget, stopAt, stopGrace }: FactoryOptions,
+  {
+    json,
+    factory,
+    dryRun,
+    interval,
+    parallel,
+    maxDuration,
+    tokenBudget,
+    stopAt,
+    stopGrace,
+  }: FactoryOptions,
   [action, name, line]: readonly string[],
 ): FactoryCommandConfig {
   const flags = { parallel, maxDuration, tokenBudget, stopAt, stopGrace }
+  if (action === 'install' || action === 'uninstall')
+    return parseTimerAction(action, { factory, interval }, [
+      name,
+      line,
+      json,
+      dryRun,
+      ...Object.values(flags),
+    ])
+  if (interval !== undefined) throw new Error('--interval is only available for factory install')
   if (action === 'tick' || action === '_scheduled')
     return parseTickAction(action, { json, factory, dryRun, flags }, name, line)
   if (action === 'run') {
@@ -112,6 +148,31 @@ export function parseFactoryCommand(
   if ([factory, dryRun, ...Object.values(flags)].some(value => value !== undefined))
     throw new Error('Run options are only available for factory run')
   return parseFactoryInspection(action, name, line, json)
+}
+
+function parseTimerAction(
+  action: 'install' | 'uninstall',
+  { factory, interval }: { factory: string | undefined; interval: string | undefined },
+  others: readonly unknown[],
+): FactoryCommandConfig {
+  const unexpected = others.some(value => value !== undefined)
+  if (action === 'uninstall') {
+    if (unexpected || factory !== undefined || interval !== undefined)
+      throw new Error('Expected pair-cli factory uninstall')
+    return { command: 'factory', action }
+  }
+  if (unexpected || factory?.trim() === '')
+    throw new Error(
+      'Expected pair-cli factory install [--interval <minutes>] [--factory <name-or-file>]',
+    )
+  return { command: 'factory', action, name: factory, interval: parseInterval(interval) }
+}
+
+function parseInterval(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined
+  if (!/^([1-9]|[1-5]\d)$/.test(value))
+    throw new Error('--interval must be a whole number of minutes from 1 to 59')
+  return Number(value)
 }
 
 function parseTickAction(
@@ -517,40 +578,100 @@ function printDefinition(
   return 0
 }
 
+type DefinitionCommand = Exclude<FactoryCommandConfig, { action: 'uninstall' }>
+
+function openFactory(
+  config: DefinitionCommand,
+  fs: FileSystemService,
+  { cwd, root }: { cwd: string; root: string },
+) {
+  const installs = config.action === 'install'
+  const main = installs ? mainCheckoutOrCwd(root) : root
+  const at = { cwd: installs ? main : cwd, main }
+  const timer = installs ? readTimerSettings(main, config.interval, config.name) : undefined
+  const name = config.name ?? timer?.factory
+  const located = locateFactory(fs, at, name, installs || config.action === 'tick')
+  if (located === undefined) return undefined
+  const inspects = config.action === 'validate' || config.action === 'preview'
+  const project = loadConfigWithOverrides(fs, {
+    projectRoot: main,
+    skipBaseConfig: !fs.existsSync(join(fs.rootModuleDirectory(), 'config.json')),
+  }).config
+  return {
+    file: inspects ? located.path : fs.realpathSync(located.path),
+    located,
+    context: { fs, project, ...at },
+    timer,
+    workingArea: () => projectWorkingArea(fs, main, mainCheckoutOrCwd(main), project),
+  }
+}
+
+function missingFactory(config: DefinitionCommand): number {
+  if (config.action === 'install') throw new Error(`No factory found. Add one in ${FACTORIES_DIR}.`)
+  return 0
+}
+
+/** The engines of the lines `tick` can start. */
+function timerEngines(
+  { fs, main }: FactoryContext,
+  file: string,
+  lines: Readonly<Record<string, ResolvedFactoryLine>>,
+): EngineDefinition[] {
+  const engines = new Map<string, EngineDefinition>()
+  for (const [line, definition] of Object.entries(lines)) {
+    if (definition.on !== 'schedule' || definition.cron === undefined) continue
+    const scheduled = { command: 'factory', action: 'scheduled', name: file, line, at: 0 } as const
+    const { run } = resolveFactoryRun(factoryRunConfig(scheduled), definition, file)
+    const request = { ...run.workflowBatch!, card: '' }
+    const launched = workflowEngines({ ...run, cwd: main }, request, fs)
+    if (launched === undefined) throw new Error(`Line '${line}' cannot start; no timer installed.`)
+    for (const engine of launched) engines.set(engine.id, engine)
+  }
+  return [...engines.values()]
+}
+
+async function handleDefinition(
+  config: DefinitionCommand,
+  fs: FileSystemService,
+  at: { cwd: string; root: string },
+): Promise<number> {
+  const opened = openFactory(config, fs, at)
+  if (opened === undefined) return missingFactory(config)
+  const { file, located, context, timer, workingArea } = opened
+  const { checked, configurationParallelism } = readDefinition(context, file)
+  if (checked.factory === undefined) return 1
+  if (config.action === 'install')
+    return installTimer(
+      fs,
+      {
+        root: at.root,
+        main: context.main,
+        workingArea: workingArea(),
+        scripts: workflowScripts(fs, context.project, context.main),
+        engines: timerEngines(context, file, checked.lines),
+        factory: timer!.factory === undefined ? undefined : file,
+      },
+      timer!,
+    )
+  if (config.action === 'tick') return tickFactory(fs, file, checked.lines, workingArea())
+  if (config.action === 'validate')
+    return printDefinition(located, checked.factory, checked.lines, config.json)
+  return handleFactoryLine(context, config, {
+    file,
+    lines: checked.lines,
+    configurationParallelism,
+  })
+}
+
 export async function handleFactoryCommand(
   config: FactoryCommandConfig,
   fs: FileSystemService,
 ): Promise<number> {
   try {
     const cwd = resolve(fs.currentWorkingDirectory())
-    const main = (await detectRepoRoot(cwd, fs)) ?? cwd
-    const at = { cwd, main }
-    const located = locateFactory(fs, at, config.name, config.action === 'tick')
-    if (located === undefined) return 0
-    const file = ['run', 'tick', 'scheduled'].includes(config.action)
-      ? fs.realpathSync(located.path)
-      : located.path
-    const project = loadConfigWithOverrides(fs, {
-      projectRoot: main,
-      skipBaseConfig: !fs.existsSync(join(fs.rootModuleDirectory(), 'config.json')),
-    }).config
-    const context = { fs, project, ...at }
-    const { checked, configurationParallelism } = readDefinition(context, file)
-    if (checked.factory === undefined) return 1
-    if (config.action === 'tick')
-      return tickFactory(
-        fs,
-        file,
-        checked.lines,
-        projectWorkingArea(fs, main, mainCheckoutOrCwd(main), project),
-      )
-    if (config.action === 'validate')
-      return printDefinition(located, checked.factory, checked.lines, config.json)
-    return await handleFactoryLine(context, config, {
-      file,
-      lines: checked.lines,
-      configurationParallelism,
-    })
+    const root = (await detectRepoRoot(cwd, fs)) ?? cwd
+    if (config.action === 'uninstall') return await uninstallTimer(fs, mainCheckoutOrCwd(root))
+    return await handleDefinition(config, fs, { cwd, root })
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     return 1

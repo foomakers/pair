@@ -159,7 +159,7 @@ A line's criteria replace the factory's. When both are absent, the filter of the
 
 ## Scheduled starts
 
-[`pair-cli factory tick`](/docs/reference/cli/commands#tick) considers only the latest cron occurrence for each scheduled line. The occurrence must be newer than the last recorded start, including any manual start, and within `max-delay-minutes`. If the machine was off for several occurrences, at most the latest one can start. `limits.frequency-minutes` sets the minimum elapsed time since the last recorded start.
+[Install the timer](/docs/guides/factory-timer) to call `tick` automatically. [`pair-cli factory tick`](/docs/reference/cli/commands#tick) considers only the latest cron occurrence for each scheduled line. The occurrence must be newer than the last recorded start, including any manual start, and within `max-delay-minutes`. If the machine was off for several occurrences, at most the latest one can start. `limits.frequency-minutes` sets the minimum elapsed time since the last recorded start.
 
 The example's `nightly` line is scheduled for 02:00 UTC. A tick at 02:15 UTC can recover the start and the run's deadline remains 02:30 UTC, set by `limits.duration-minutes`. A tick after 02:45 UTC reports `missed` if the occurrence was never started. A fixed local time in a daylight saving gap runs at the first valid instant. When that time repeats, the first occurrence is used.
 

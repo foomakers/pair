@@ -127,6 +127,13 @@ export interface EngineDefinition {
   readonly env?: Readonly<Record<string, string>>
   /** #919: variables the engine documents it needs; a project's environment rule never removes them. */
   readonly requiredEnv: readonly string[]
+  /** #929: how to tell, without a prompt, that the engine is signed in. Absent: the engine cannot say. */
+  readonly login?: {
+    readonly args: readonly string[]
+    /** Output that means signed out; absent: a nonzero exit does. */
+    readonly loggedOut?: RegExp
+    readonly remedy: string
+  }
   /** Where this entry's values were verified. Printed nowhere; read by the next maintainer. */
   readonly verifiedAgainst: string
   /**
@@ -173,6 +180,8 @@ const PI: EngineDefinition = {
   verifiedAgainst:
     '@earendil-works/pi-coding-agent@0.84.3 (dist/modes/print-mode.js, dist/core/agent-session.js)',
   setup: '`/pair-capability-setup-harness` with `$harness: pi`',
+  // pi 0.84.3 exits 0 when signed out (2026-12-30)
+  login: { args: ['--list-models'], loggedOut: /No models available/, remedy: 'pi, then /login' },
   // pi-coding-agent@0.84.3 docs/providers.md, `--help`; pi-ai@0.84.3 dist/env-api-keys.js (2026-12-24)
   requiredEnv: [
     ...BASE_ENV,
@@ -320,6 +329,8 @@ const CLAUDE: EngineDefinition = {
     isMissingEvent: claudeMissingSessionEvent,
   },
   skillInvocationStyle: 'slash',
+  // claude 2.1.358: exits 1 when signed out (2026-12-30)
+  login: { args: ['auth', 'status'], remedy: 'claude auth login' },
   autonomy: { kind: 'flag', autonomyArgs: ['--permission-mode', 'bypassPermissions'] },
   projectTrust: {
     kind: 'headless-implicit',
@@ -377,6 +388,8 @@ const CODEX: EngineDefinition = {
       line.includes(id) &&
       /No saved session found with ID|no rollout found for thread id/.test(line),
   },
+  // codex-cli 0.180.0: exits 1 when signed out (2026-12-30)
+  login: { args: ['login', 'status'], remedy: 'codex login' },
   skillInvocationStyle: 'instruction',
   autonomy: {
     kind: 'flag',

@@ -22,7 +22,7 @@ Complete reference for all `pair-cli` commands with syntax, options, and example
 - [tokens](#tokens): Count words and estimated tokens per area of a project's pair files
 - [run](#run): Run a pair skill headlessly on a chosen engine, in a re-invocation loop
 - [workflow](#workflow): Validate a workflow by name or file
-- [factory](#factory): Validate a factory, preview cards, or start manual and scheduled runs
+- [factory](#factory): Validate a factory, preview cards, start runs, or install the timer
 - [fleet](#fleet): Run the Fleet hub that collects workflow runs from your machines
 
 ## Rules that apply to every command
@@ -889,6 +889,23 @@ For the [Factory YAML example](/docs/reference/factory-yaml#scheduled-starts), a
 | `unreadable record` | The start record could not be read. The tick exits nonzero and preserves the record. |
 
 An invalid factory prevents any start. An individual launch failure still allows the other lines to be evaluated and makes the tick exit nonzero. After a successful start, the detached run reports its result in the line's record and log.
+
+### Install and uninstall the timer
+
+```bash
+pair-cli factory install
+pair-cli factory install --interval 10 --factory demo
+pair-cli factory uninstall
+```
+
+`install` adds one cron entry for this repository that calls `tick` from the main checkout, then prints the entry, the interval and the log location. Repeat it to update the same entry. A missing tool or login, or an invalid factory, exits `1` and creates nothing. `uninstall` removes only this repository's entry and exits `0` when none is installed.
+
+| Flag | Effect |
+| --- | --- |
+| `--interval <minutes>` | Minutes between ticks, from 1 to 59. Defaults to the installed interval, or 5. |
+| `--factory <name-or-file>` | Factory for `tick`. A relative path starts from the main checkout. Reinstall keeps the existing selection unless you pass this flag. Select a factory when several are adopted and the timer has no selection. |
+
+Follow [Schedule factory runs](/docs/guides/factory-timer) for the log, sleep behavior and login problems.
 
 ## run
 

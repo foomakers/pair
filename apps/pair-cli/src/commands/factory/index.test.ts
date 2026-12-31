@@ -375,6 +375,14 @@ describe('factory run resolution (#927 AC1–AC3, AC5, AC7)', () => {
   })
 })
 
+describe('factory install interval (#929 AC1, AC2)', () => {
+  it.each(['0', '60', '2.5', 'five'])('refuses %s, which cron cannot step', async interval => {
+    await expect(
+      runFactory(factoryFiles(valid), ['install', '--interval', interval]),
+    ).rejects.toThrow('whole number of minutes from 1 to 59')
+  })
+})
+
 describe('factory validate line sources (#931 AC1, AC4)', () => {
   const bundled = resolve(__dirname, '../../assets/factories/default.yaml')
   const shipped =

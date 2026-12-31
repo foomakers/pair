@@ -124,7 +124,7 @@
 - `$BASE_URL/docs/support/general-faq`
 - `$BASE_URL/docs/support/troubleshooting`
 
-**Guides** (25 pages):
+**Guides** (26 pages):
 
 - `$BASE_URL/docs/guides`
 - `$BASE_URL/docs/guides/adopt-existing-repo`
@@ -141,6 +141,7 @@
 - `$BASE_URL/docs/guides/matt-pocock-flow`
 - `$BASE_URL/docs/guides/delivery-metrics`
 - `$BASE_URL/docs/guides/external-kb`
+- `$BASE_URL/docs/guides/factory-timer`
 - `$BASE_URL/docs/guides/fleet-hub`
 - `$BASE_URL/docs/guides/fleet`
 - `$BASE_URL/docs/guides/fleet/keep-a-machine-online`
@@ -189,13 +190,13 @@
 
 ### Expected Result
 
-- All 131 URLs return HTTP 200
+- All 132 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 131 pages
+- Total: 132 pages
 
 ---
 
@@ -274,3 +275,4 @@
 - #710 (delete the old delivery cycle): MT-CP501 page count 118 → 112 — removed `/docs/guides/autonomy-and-profiles`, `/docs/guides/hooks-and-severities`, `/docs/guides/tag-automation` and `/docs/process-lifecycle/tag-driven-automation`.
 - #882 (Fleet hub): MT-CP501 page count 125 → 126, Guides 21 → 22. Added `/docs/guides/fleet-hub`.
 - #884 (Fleet runner): MT-CP501 page count 129 → 130, Guides 24 → 25. Added `/docs/guides/fleet/keep-a-machine-online`.
+- #929 (factory timer): MT-CP501 page count 131 → 132, Guides 25 → 26. Added `/docs/guides/factory-timer`.
