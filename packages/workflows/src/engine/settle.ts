@@ -87,10 +87,10 @@ export const pick = (
   )
 }
 
-/** The number of this launch of `id`. Settling a kept result is still the launch that returned it. */
+/** A reserved retry or kept result keeps its existing attempt number. */
 export const launches = (state: RunStateFile, id: string): number => {
-  const { executions = 0, pendingResult } = state.steps[id] ?? {}
-  return pendingResult === undefined ? executions + 1 : executions
+  const { executions = 0, pendingResult, waitingForRetry } = state.steps[id] ?? {}
+  return waitingForRetry?.attempt ?? (pendingResult === undefined ? executions + 1 : executions)
 }
 
 /** The loop child that is next, with its id. */

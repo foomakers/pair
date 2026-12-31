@@ -358,6 +358,10 @@ A top-level `engine` field, a sibling of `asset_registries`, names the agent pro
 - **`model`**: map keyed by engine id, the model an engine drives when the
   [workflow configuration](#named-yaml-workflow-configurations) sets none
   (`{"model": {"codex": "gpt-5.5"}}`).
+- **`backoff`**: the wait before a new attempt after a transient error
+  ([Retries and backoff](/docs/workflows/run#retries-and-backoff)). `base` (seconds, default `5`),
+  `factor` (`1` or more, default `2`), `cap` (seconds, default `300`) and `jitter` (`0` to `1`,
+  default `0.1`). An invalid value stops the run at start.
 
 A top-level `run` block layers defaults over `engine`. `run.defaults` takes `engine`, `model` and
 `idleTimeout`. `run.agents.<engine-id>` takes `command` and `args` (a runner launched literally

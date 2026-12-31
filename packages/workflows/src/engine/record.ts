@@ -1,5 +1,6 @@
 import { type KindName, type Step } from '../grammar'
 import { settle, stepKind, type StepKind, type StepResult, type StepStatus } from '../kinds'
+import { withoutWait } from './backoff'
 import { advanceLoop, observeExhaustion, shouldAdvanceLoop, stopKilledLoop } from './loop'
 import { mergeOutputs, resultOutputs } from './outputs'
 import {
@@ -71,7 +72,8 @@ export function recordOf(
   return {
     state: status,
     ...(round !== undefined && { round }),
-    ...executionHistory(previous),
+    // #918: a settled attempt waits for nothing.
+    ...executionHistory(previous && withoutWait(previous)),
     summary,
     ...(reason !== undefined && { reason }),
     ...(detail !== undefined && { detail }),
