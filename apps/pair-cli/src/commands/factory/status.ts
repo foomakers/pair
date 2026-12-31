@@ -24,7 +24,7 @@ type StartStatus = { startedAt: string; result: FactoryStartResult | 'running'; 
 type Limits = NonNullable<ResolvedFactoryLine['limits']> | null
 type SpendStep = {
   durationMs: number
-  tokens: ReturnType<typeof tokenTotal>
+  tokens?: ReturnType<typeof tokenTotal>
 }
 type LedgerRow = ReturnType<typeof readLedger>['rows'][number] &
   Partial<Pick<StepTelemetry, 'kind' | 'startedAt' | 'tokens'>>
@@ -74,14 +74,20 @@ function ledgerFiles(fs: FileSystemService, root: string): string[] {
   })
 }
 
-function spendStep(row: LedgerRow, card: string, from: number, until: number): SpendStep[] {
+function spendStep(
+  row: LedgerRow,
+  card: string,
+  from: number,
+  until: number,
+  durationMs = row.durationMs,
+): SpendStep[] {
   if (row.card !== card) return []
   if (row.kind === 'loop' || (row.status === 'skipped' && row.decision !== undefined)) return []
   const startedAt = Date.parse(row.startedAt ?? '')
   if (!(startedAt >= from && startedAt <= until)) return []
   return [
     {
-      durationMs: row.durationMs,
+      durationMs,
       tokens: tokenTotal({ ...UNKNOWN_TOKENS, ...row.tokens }),
     },
   ]
@@ -113,12 +119,17 @@ function stepsWithinStart(start: FactoryStart, getSteps: () => LedgerSteps): Spe
   const until = Date.parse(start.endedAt)
   const ledgers = getSteps()
   const cardsWithoutRanges = new Set(start.cardIds)
-  const ranges = start.stepRanges.flatMap(({ card, ledger, from: first, to }) => {
-    cardsWithoutRanges.delete(card)
-    const rows = ledgers.get(ledger) ?? []
-    const steps = rows.slice(first, to).flatMap(row => spendStep(row, card, from, until))
-    return rows.length < to ? [steps, []] : [steps]
-  })
+  const ranges = start.stepRanges.flatMap(
+    ({ card, ledger, from: first, to, durations, settledMs }) => {
+      cardsWithoutRanges.delete(card)
+      const rows = ledgers.get(ledger) ?? []
+      const steps = rows
+        .slice(first, to)
+        .flatMap((row, index) => spendStep(row, card, from, until, durations?.[index]))
+      if (settledMs !== undefined && rows.length >= first) steps.push({ durationMs: settledMs })
+      return rows.length < to ? [steps, []] : [steps]
+    },
+  )
   return [...ranges, ...Array.from(cardsWithoutRanges, () => [])]
 }
 
@@ -129,8 +140,8 @@ function startSpend(groups: readonly SpendStep[][]): Spend {
   let incomplete = groups.some(group => group.length === 0)
   for (const step of steps) {
     durationMs += step.durationMs
-    if (step.tokens.value !== null) value = (value ?? 0) + step.tokens.value
-    incomplete ||= step.tokens.unknown !== undefined
+    if (step.tokens?.value != null) value = (value ?? 0) + step.tokens.value
+    incomplete ||= step.tokens?.unknown !== undefined
   }
   return {
     durationMs: steps.length === 0 ? null : durationMs,

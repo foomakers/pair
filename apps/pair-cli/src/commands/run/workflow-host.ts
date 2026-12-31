@@ -40,7 +40,7 @@ import {
   flushOutcomes,
   openFanoutRun,
   recoverTerminalFaults,
-  retainedStepPosition,
+  retainedStepSnapshot,
   telemetryWriter,
   recordSupervisor,
   measured,
@@ -2545,13 +2545,27 @@ function trackFactorySpend(opened: Opened, fs: FileSystemService, telemetryEnabl
   recordSpend(request.card)
   if (!telemetryEnabled) return undefined
   const run = workflowRunFiles(fs, runDir, resolved)
-  const before = retainedStepPosition(run)
+  const before = retainedStepSnapshot(run)
   if (before === undefined) return undefined
   return () => {
     if (isInterrupted()) return
-    const after = retainedStepPosition(run)
-    if (after?.ledger === before.ledger && after.steps > before.steps)
-      recordSpend(request.card, { ledger: after.ledger, from: before.steps, to: after.steps })
+    const after = retainedStepSnapshot(run)
+    const from = before.steps.length
+    if (after?.ledger !== before.ledger || after.steps.length < from) return
+    const durations = after.steps.slice(from).map(row => row.durationMs)
+    // Settling a parked result adds time to its existing row and preserves its tokens.
+    const settledMs = before.steps.reduce(
+      (total, row, i) => total + Math.max(0, after.steps[i]!.durationMs - row.durationMs),
+      0,
+    )
+    if (durations.length > 0 || settledMs > 0)
+      recordSpend(request.card, {
+        ledger: after.ledger,
+        from,
+        to: after.steps.length,
+        durations,
+        ...(settledMs > 0 && { settledMs }),
+      })
   }
 }
 

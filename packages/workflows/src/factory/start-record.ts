@@ -7,12 +7,14 @@ const HISTORY_SIZE = 20
 const RESULTS = ['ok', 'failed', 'interrupted'] as const
 export type FactoryStartResult = (typeof RESULTS)[number]
 
-/** Half-open range of step rows in a retained run ledger. */
+/** Half-open range of new step rows, with the time spent settling any earlier rows. */
 export type FactoryStepRange = {
   readonly card: string
   readonly ledger: string
   readonly from: number
   readonly to: number
+  readonly durations?: readonly number[]
+  readonly settledMs?: number
 }
 
 export type FactoryStart = {
@@ -59,16 +61,24 @@ function timestamp(value: unknown): boolean {
 
 function validStepRange(value: unknown): value is FactoryStepRange {
   if (value === null || typeof value !== 'object') return false
-  const { card, ledger, from, to } = value as FactoryStepRange
+  const { card, ledger, from, to, durations, settledMs } = value as FactoryStepRange
   return (
-    Object.keys(value).length === 4 &&
+    Object.keys(value).every(key =>
+      ['card', 'ledger', 'from', 'to', 'durations', 'settledMs'].includes(key),
+    ) &&
     typeof card === 'string' &&
     typeof ledger === 'string' &&
     /^[\w][\w.-]*--[\w-]+\.jsonl$/.test(ledger) &&
     Number.isSafeInteger(from) &&
     Number.isSafeInteger(to) &&
     from >= 0 &&
-    to > from
+    to >= from &&
+    (to > from || settledMs !== undefined) &&
+    (durations === undefined ||
+      (Array.isArray(durations) &&
+        durations.length === to - from &&
+        durations.every(ms => Number.isSafeInteger(ms) && ms >= 0))) &&
+    (settledMs === undefined || (from > 0 && Number.isSafeInteger(settledMs) && settledMs > 0))
   )
 }
 
