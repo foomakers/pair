@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { ENGINES } from './engines'
@@ -7,10 +7,15 @@ import { spawn, spawnSync } from 'node:child_process'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
 describe('interrupt-group.integration', () => {
+  const scratch: string[] = []
+  afterAll(() => {
+    for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true })
+  })
   it.each(['return', 'throw'])(
     '#601 AC3: queued SIGINT wins when a synchronous host read ends with %s',
     outcome => {
       const dir = mkdtempSync(join(tmpdir(), 'pair-601-signal-'))
+      scratch.push(dir)
       const source = readFileSync(join(process.cwd(), 'src/commands/run/interrupt.ts'), 'utf8')
       const compiled = transpileModule(source, {
         compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
@@ -39,6 +44,7 @@ describe('interrupt-group.integration', () => {
 
   it('#601 AC3: SIGINT interrupts a blocked host read promptly', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pair-601-live-signal-'))
+    scratch.push(dir)
     const source = readFileSync(join(process.cwd(), 'src/commands/run/interrupt.ts'), 'utf8')
     writeFileSync(
       join(dir, 'interrupt.js'),
@@ -142,6 +148,7 @@ describe('interrupt-group.integration', () => {
         const { whileInterruptible } = await import('./interrupt.js')
         const { spawnIteration } = await import('./spawn.js')
         const cwd = mkdtempSync(join(tmpdir(), 'pair-intr-'))
+        scratch.push(cwd)
         const file = join(cwd, 'engine.js')
         writeFileSync(file, engineScript(traps))
         const engine = { ...ENGINES.claude, command: process.execPath, headlessArgs: [file] }

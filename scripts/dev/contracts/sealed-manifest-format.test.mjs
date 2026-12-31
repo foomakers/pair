@@ -3,13 +3,18 @@
 // the repo-root `.prettierignore` (red-snapshot.mjs seal writes that entry). The prettier wrappers pass
 // explicit `--ignore-path`s, which replace prettier's default lookup — so the root file must be one of
 // them, from the repo root AND from a package directory, or a formatter run rewrites the sealed bytes.
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+
+const scratch = []
+after(() => {
+  for (const root of scratch) rmSync(root, { recursive: true, force: true })
+})
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const BIN = join(REPO, 'tools/prettier-config/bin')
@@ -19,6 +24,7 @@ const MANIFEST = '{\n  "a": [\n    "x",\n    "y"\n  ]\n}\n'
 
 const workspace = () => {
   const root = mkdtempSync(join(tmpdir(), 'sealed-fmt-'))
+  scratch.push(root)
   spawnSync('git', ['init', '-q'], { cwd: root, env })
   writeFileSync(join(root, '.prettierignore'), '.pair/red-snapshots/\n')
   writeFileSync(join(root, '.prettierrc.json'), '{}\n')
