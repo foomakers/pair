@@ -6,7 +6,7 @@
   "dispositionCounts": {
     "standalone-script": 34,
     "type-contract": 13,
-    "os-guarantee": 39,
+    "os-guarantee": 40,
     "in-flight-churn": 19,
     "repo-contract": 51,
     "boundary-adapter": 1
@@ -2858,6 +2858,31 @@
       "reason": "The fixture verifies process exit status, Git ignore discovery and exact file bytes on disk.",
       "decision": "Keep an exact-path OS integration fixture for #693.",
       "testCategory": "real-process"
+    },
+    {
+      "path": "scripts/dev/contracts/scratch-cleanup.test.mjs",
+      "hash": "d4a89b761406a7beba659ff60746d098bfe80a21f673ce319c3552c7ff33101f",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 4
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "scripts/dev/contracts/scratch-cleanup.test.mjs",
+      "sourceSymbols": ["mkdtempSync", "readdirSync", "readFileSync", "rmSync", "writeFileSync"],
+      "observedOperations": [
+        "mkdtempSync",
+        "readdirSync",
+        "readFileSync",
+        "rmSync",
+        "writeFileSync"
+      ],
+      "operationConsumer": "Real Node test subprocesses consume an isolated TMPDIR; the parent verifies its directory entries and sentinel bytes on disk.",
+      "reason": "The cleanup contract proves actual subprocess scratch removal and preservation of an unrelated file, which an in-memory filesystem cannot witness.",
+      "decision": "Keep the exact-path #995 real-OS contract with owned temporary directory teardown.",
+      "testCategory": "real-os-integration"
     },
     {
       "path": "scripts/dev/contracts/sealed-manifest-format.test.mjs",
