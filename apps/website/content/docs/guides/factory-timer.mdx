@@ -1,0 +1,67 @@
+---
+title: Schedule factory runs
+description: Install one cron entry that calls factory tick, read its log, change its interval, remove it and fix login problems.
+---
+
+**Goal**: start the scheduled lines of a [factory](/docs/reference/factory-yaml#scheduled-starts) automatically on macOS or Linux.
+
+One cron entry per repository calls [`pair-cli factory tick`](/docs/reference/cli/commands#tick). The schedule of each line stays in the factory file, so you change it there and leave the entry alone.
+
+## Prerequisites
+
+- An adopted factory that passes `pair-cli factory validate <name>`, with at least one line that has a `cron` expression
+- `pair-cli` in a location that stays in place, such as a global install or the main checkout's dependencies
+- `cron` running, with `crontab` available to your user. A minimal Linux server may need the `cron` or `cronie` package
+- The tracker's CLI and the engines of your scheduled lines, installed and signed in for the same user
+
+## Install
+
+```bash
+pair-cli factory install
+```
+
+The command checks tools and logins with the environment cron will have, then prints the entry, the interval and the log location. If a check fails, it names the tool or login to fix and creates no entry.
+
+The default interval is 5 minutes. Choose from 1 to 59:
+
+```bash
+pair-cli factory install --interval 10
+```
+
+Cron restarts the count every hour. An interval that does not divide 60 leaves a shorter gap at the end of the hour.
+
+If you adopted several factories, add `--factory <name>`. A relative file path starts from the main checkout. From a linked worktree, the entry still points to the main checkout.
+
+Run `install` again after you move or upgrade Node, change `PATH`, or schedule a line that uses another engine. The entry keeps its interval unless you pass `--interval`. With nothing to change, the command prints `No change`.
+
+## Check the log
+
+Wait for one interval, then read the log. With the default working area:
+
+```bash
+tail .pair/working/automation/factory/timer.log
+```
+
+Each tick adds one line per scheduled line, such as `nightly: started` or `nightly: skipped (not due)`. See the [skip reasons](/docs/reference/cli/commands#tick). A started line keeps running after `tick` ends and writes its own log in the same directory.
+
+The log grows by a few lines per tick. You can empty the file at any time.
+
+## Remove
+
+```bash
+pair-cli factory uninstall
+```
+
+Only this repository's entry is removed. Runs already started continue. If no timer is installed, the command says so and exits `0`.
+
+## Sleep and shutdown
+
+Cron does not fire while the machine sleeps or is off. The first tick afterwards can still start the latest missed occurrence, within the line's `max-delay-minutes`.
+
+## Troubleshooting
+
+- **`Missing login`, but the engine works in your shell.** Cron does not receive variables such as `ANTHROPIC_API_KEY` or `GH_TOKEN`, and the entry never stores them. Sign in with the command in the message, then install again. A tracker that accepts only a variable, such as Linear with `LINEAR_API_KEY`, cannot run from the timer.
+- **Install succeeds, but a run in the log reports a login error.** On macOS, a login in the keychain is readable only while your user is logged in and the keychain is unlocked. On a headless Linux server, use a login that the tool keeps in a file.
+- **The log says `node: not found`.** The entry holds the `PATH` of the shell that ran `install`. Version managers can use a directory that lasts as long as one shell. Install again from a shell where `command -v node` prints a permanent path.
+- **The log stays empty.** Check that cron is running. On macOS, a repository in `Documents`, `Desktop` or `Downloads` also needs Full Disk Access for `/usr/sbin/cron`, in System Settings, Privacy & Security. If the working area was deleted, install again to create the log directory.
+- **You moved or deleted the repository.** Its old entry stays, because `uninstall` recognizes an entry by the path of the main checkout. Run `crontab -e`, delete the line that contains the old path and ends with `# pair-factory-tick:` and an ID, then install from the new location.
