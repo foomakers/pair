@@ -262,7 +262,12 @@ describe('factory tick (#928)', () => {
       await planning
       const history = JSON.parse(disk.readFileSync(join(project, record('due'))))
       expect(history.starts).toEqual([
-        { trigger: 'scheduled', cardIds: [], startedAt: expect.any(String) },
+        {
+          trigger: 'scheduled',
+          cardIds: [],
+          startedAt: expect.any(String),
+          spendId: expect.any(String),
+        },
       ])
       expect(disk.readFileSync(join(project, records, `${lineKey('due')}.log`))).toContain(
         `--stop-at ${new Date(scheduled + 30 * minute).toISOString()}`,

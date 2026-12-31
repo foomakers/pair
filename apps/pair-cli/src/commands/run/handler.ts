@@ -1,13 +1,22 @@
 import { format } from 'util'
+import { loadConfigWithOverrides } from '#config'
+import { QuotaParkedError, RunLimitStop } from '@pair/workflows'
 import { worktreeInventoryAsset } from './worktree-inventory-asset'
-import { mainCheckout } from './main-checkout'
+import { mainCheckout, mainCheckoutOrCwd } from './main-checkout'
+import { resolve } from 'node:path'
 import { runHostProcess } from './host-process'
 import { plainConsole, plainNote } from './plain-console'
 import type { FileSystemService } from '@pair/content-ops'
 import { type RunCommandConfig } from './parser'
-import { handleMappedWorkflow, handleWorkflowBatch } from './workflow-batch'
-import { handleWorkflowRun } from './workflow-host'
-import { runLimits, type RunHandlerDependencies, type RunUsage } from './run-context'
+import { handleMappedWorkflow, handleWorkflowBatch, resumeCommand } from './workflow-batch'
+import { handleWorkflowRun, type Services } from './workflow-host'
+import { withWorkflowQuota } from './workflow-pool'
+import {
+  declaredEngineBlock,
+  runLimits,
+  type RunHandlerDependencies,
+  type RunUsage,
+} from './run-context'
 
 /** `pair-cli run <workflow>` — runs a YAML workflow; the delivery cycle path was removed (#710). */
 
@@ -107,26 +116,53 @@ async function withPlainConsole(run: () => Promise<number>): Promise<number> {
 }
 
 async function runCommand(
-  rawConfig: RunCommandConfig,
+  config: RunCommandConfig,
   fs: FileSystemService,
-  callerDeps: RunHandlerDependencies,
+  deps: RunHandlerDependencies,
 ): Promise<number> {
-  const limits = rawConfig.limits && runLimits(rawConfig.limits, callerDeps.workflow?.clock?.now)
-  const services = { fs, deps: callerDeps, limits }
+  const limits = config.limits && runLimits(config.limits, deps.workflow?.clock?.now)
+  const services = { fs, deps, limits }
   try {
-    if (rawConfig.limits) console.log(`  Run limits: ${rawConfig.limits.flags}`)
-    if (rawConfig.workflowBatch !== undefined)
-      return await handleWorkflowBatch(rawConfig, rawConfig.workflowBatch, services)
-    if (rawConfig.workflow !== undefined)
-      return await handleWorkflowRun(rawConfig, rawConfig.workflow, services)
-    const mapped = await handleMappedWorkflow(rawConfig, services)
-    if (mapped !== undefined) return mapped
-    throw new Error(
-      'Select a YAML workflow with pair run <workflow> --card <id>, or configure defaultWorkflow.',
-    )
+    if (config.limits) console.log(`  Run limits: ${config.limits.flags}`)
+    return await runWithQuota(config, services)
   } finally {
     if (limits) printUsage(limits.finish())
   }
+}
+
+async function runWithQuota(config: RunCommandConfig, services: Services): Promise<number> {
+  const { fs, deps, limits } = services
+  const run = () => dispatchWorkflow(config, services)
+  if (config.dryRun) return run()
+  try {
+    const cwd = resolve(config.cwd ?? fs.currentWorkingDirectory())
+    const main = mainCheckoutOrCwd(cwd)
+    const project = loadConfigWithOverrides(fs, { projectRoot: cwd }).config
+    const cap = declaredEngineBlock(project).rateLimitWaitCapMinutes
+    return await withWorkflowQuota({ files: fs, main, limits }, deps.workflow?.clock, run, cap)
+  } catch (error) {
+    if (!(error instanceof QuotaParkedError || error instanceof RunLimitStop)) throw error
+    const request = config.workflow
+      ? { ...config.workflow, cards: [config.workflow.card] }
+      : config.workflowBatch
+    const resume = request
+      ? resumeCommand({ config, request })
+      : 'the same command without --restart'
+    console.log(`  Run: parked — ${error.message}. Resume with ${resume}`)
+    return 0
+  }
+}
+
+async function dispatchWorkflow(config: RunCommandConfig, services: Services): Promise<number> {
+  if (config.workflowBatch !== undefined)
+    return await handleWorkflowBatch(config, config.workflowBatch, services)
+  if (config.workflow !== undefined)
+    return await handleWorkflowRun(config, config.workflow, services)
+  const mapped = await handleMappedWorkflow(config, services)
+  if (mapped !== undefined) return mapped
+  throw new Error(
+    'Select a YAML workflow with pair run <workflow> --card <id>, or configure defaultWorkflow.',
+  )
 }
 
 function printUsage({ elapsedMs, windowMs, tokenBudget, tokens }: RunUsage) {

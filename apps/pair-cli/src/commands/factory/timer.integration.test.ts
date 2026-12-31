@@ -137,6 +137,34 @@ beforeEach(() => {
 
 afterEach(() => disk.rmSync(root, { recursive: true, force: true }))
 
+describe('factory status (#930 AC4, AC5)', () => {
+  it.each([
+    { installed: true, interval: 10, expected: /\btimer\b[:\s|]*installed\b[^\n]*\b10\s*min/i },
+    { installed: false, interval: null, expected: /\btimer\b[^\n]*\bnot installed\b/i },
+  ])(
+    'reports installed=$installed in the table and JSON without writing cron',
+    async ({ installed, interval, expected }) => {
+      expect(await factory(['install', '--interval', '10'])).toMatchObject({ status: 0 })
+      const cwd = installed ? project : createProject('two')
+      const before = crontab()
+      const writeAttempt = join(root, 'unexpected-crontab-write')
+      stubCrontab(`echo unexpected > '${writeAttempt}'; exit 1`)
+
+      const [table, machine] = await Promise.all([
+        factory(['status'], { cwd }),
+        factory(['status', '--json'], { cwd }),
+      ])
+
+      expect(disk.existsSync(writeAttempt)).toBe(false)
+      expect(crontab()).toBe(before)
+      expect(table.status, table.stderr).toBe(0)
+      expect(machine.status, machine.stderr).toBe(0)
+      expect.soft(table.stdout).toMatch(expected)
+      expect(JSON.parse(machine.stdout).timer).toEqual({ installed, interval })
+    },
+  )
+})
+
 describe('factory install (#929)', () => {
   it('creates one entry in an empty crontab and prints it with its interval and log (AC1)', async () => {
     const result = await factory(['install'])

@@ -78,6 +78,13 @@ export interface EscalationTelemetry {
   readonly do: EscalationAction
 }
 
+/** Ownership of usage already in a step row, including time added by a later settlement. */
+interface FactorySpend {
+  readonly id: string
+  readonly durationMs: number
+  readonly includesTokens?: true
+}
+
 /** One step execution or loop exhaustion. A re-executed step has one record per execution. */
 export interface StepTelemetry extends LedgerIdentity {
   readonly type: 'step'
@@ -92,6 +99,7 @@ export interface StepTelemetry extends LedgerIdentity {
   readonly startedAt: string
   readonly durationMs: number
   readonly tokens: Tokens
+  readonly factorySpend?: readonly FactorySpend[]
   /** Present when a token entry is estimated: how, and what the estimate does not see. */
   readonly estimate?: 'lower-bound-from-text'
   readonly status: StepStatus | 'exhausted' | 'skipped'
@@ -421,7 +429,18 @@ export async function recordSupervisor(
   ])
 }
 
-function stepRecord(identity: LedgerIdentity, execution: StepExecution): StepTelemetry {
+function initialFactorySpend(
+  id: string | undefined,
+  durationMs: number,
+): Pick<StepTelemetry, 'factorySpend'> {
+  return id === undefined ? {} : { factorySpend: [{ id, durationMs, includesTokens: true }] }
+}
+
+function stepRecord(
+  identity: LedgerIdentity,
+  execution: StepExecution,
+  factorySpendId?: string,
+): StepTelemetry {
   const { step, settings, tokens, reason, escalate, diagnosis, findingCounts, decision } = execution
   const isEstimate = Object.values(tokens).some(entry => entry.source === 'estimated')
   return {
@@ -438,6 +457,7 @@ function stepRecord(identity: LedgerIdentity, execution: StepExecution): StepTel
     startedAt: execution.startedAt.toISOString(),
     durationMs: execution.durationMs,
     tokens,
+    ...initialFactorySpend(factorySpendId, execution.durationMs),
     ...(isEstimate && { estimate: 'lower-bound-from-text' as const }),
     status: execution.status,
     ...(reason !== undefined && { reason }),
@@ -457,9 +477,14 @@ const attemptKey = (id: string, attempt: number, round?: number) =>
 const settledRow = (
   parked: StepTelemetry,
   { durationMs, status, reason, escalate, findingCounts }: StepTelemetry,
+  factorySpendId: string | undefined,
 ): StepTelemetry => ({
   ...parked,
   durationMs: parked.durationMs + durationMs,
+  ...(factorySpendId !== undefined &&
+    durationMs > 0 && {
+      factorySpend: [...(parked.factorySpend ?? []), { id: factorySpendId, durationMs }],
+    }),
   status,
   ...(reason !== undefined && { reason }),
   ...(escalate !== undefined && { escalate }),
@@ -470,14 +495,14 @@ const settledRow = (
 export async function recordStep(run: RunDirectory, execution: StepExecution): Promise<void> {
   const records = recordsOf(run)
   const steps = records.filter((row): row is StepTelemetry => row.type === 'step')
-  const record = stepRecord(ledgerIdentity(run), execution)
+  const record = stepRecord(ledgerIdentity(run), execution, run.factorySpendId)
   const key = attemptKey(record.step, record.attempt, record.round)
   // No row when the start that parked the result ran without telemetry.
   const parked =
     execution.step.pendingResult &&
     steps.find(row => attemptKey(row.step, row.attempt, row.round) === key)
   if (parked) {
-    const settled = settledRow(parked, record)
+    const settled = settledRow(parked, record, run.factorySpendId)
     return write(
       run,
       records.map(row => (row === parked ? settled : row)),
@@ -504,7 +529,10 @@ export async function recordStep(run: RunDirectory, execution: StepExecution): P
   await write(run, [...records, record])
 }
 
-type RecoveredFault = Omit<StepExecution, 'durationMs' | 'tokens'> & { diagnosis: Diagnosis }
+type RecoveredFault = Omit<StepExecution, 'durationMs' | 'tokens'> & {
+  diagnosis: Diagnosis
+  factorySpendId?: string | undefined
+}
 
 /** An interrupted process has measured elapsed time and no recoverable token measurement. */
 export function recoveredExecution(fault: RecoveredFault): StepExecution {
@@ -538,7 +566,9 @@ export async function recordMissingFaultSteps(
   if (missing.length === 0 && last?.type === 'run' && last.status === terminal) return
   const repaired = [
     ...retained,
-    ...missing.map(fault => stepRecord(ledgerIdentity(run), recoveredExecution(fault))),
+    ...missing.map(({ factorySpendId, ...fault }) =>
+      stepRecord(ledgerIdentity(run), recoveredExecution(fault), factorySpendId),
+    ),
   ]
   await write(
     run,

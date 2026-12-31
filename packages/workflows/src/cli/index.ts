@@ -10,6 +10,9 @@ export { approvalPlatform, approvalRunner, type ApprovalPlatform } from './workf
 export {
   assignCard,
   cardEligibility,
+  HostQuotaError,
+  isHostQuota,
+  probeAgentQuota,
   configuredHostTimeout,
   runWorkflowOperation,
   stepFacts,

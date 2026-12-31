@@ -355,6 +355,7 @@ A top-level `engine` field, a sibling of `asset_registries`, names the agent pro
   cannot find it (`{"bin": {"pi": "/opt/pi/bin/pi"}}`). Consulted first when the engine is resolved.
 - **`idleTimeout`**: seconds without an engine event before `pair-cli run` stops an iteration
   (positive integer, default `1800`). `--idle-timeout` wins over it.
+- **`rateLimitWaitCapMinutes`** sets the [host quota wait cap](#host-quota-wait-cap) for the whole run.
 - **`model`**: map keyed by engine id, the model an engine drives when the
   [workflow configuration](#named-yaml-workflow-configurations) sets none
   (`{"model": {"codex": "gpt-5.5"}}`).
@@ -397,6 +398,16 @@ Use a single-card `--dry-run` to inspect the resolved workflow and settings. A b
 <Callout type="warn">
   CLI YAML workflows launch agent steps in the engine's unattended mode. Project-trust approval is independent and uses `--approve-project-trust` per invocation.
 </Callout>
+
+### Host quota wait cap
+
+Set `engine.rateLimitWaitCapMinutes` in the project's `pair.config.json` alongside `id`. Keep your current engine ID. The value must be a nonnegative whole number of minutes. Omitting the field allows a 70-minute wait. Set it to `0` to park immediately on a future reset.
+
+```json
+{ "engine": { "id": "codex", "rateLimitWaitCapMinutes": 15 } }
+```
+
+With this setting, an HTTP 429 or `RATELIMITED` response with a reset in 15 minutes pauses the run. A reset in 16 minutes parks the remaining cards. A `Retry-After` longer than five minutes follows the same rule. Extending a pause counts against the original cap. See [host quota pauses](/docs/workflows/run#host-quota-pauses) for the status line and how to resume.
 
 ## Workflow Configurations (`workflows`)
 

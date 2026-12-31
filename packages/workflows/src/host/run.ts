@@ -9,6 +9,7 @@ import {
 import { parkLaunch } from '../engine/launch'
 import { checkLaunch } from '../engine/limits'
 import { type StepResult } from '../kinds'
+import { QuotaParkedError, rethrowRunPause } from '../diagnosis'
 import { reopenRun } from '../telemetry'
 import { recordLocked, serialized } from './lock'
 import {
@@ -30,6 +31,7 @@ export async function runStep(
   writer?: Writer,
 ): Promise<StepEvent> {
   try {
+    await host.waitForQuota?.()
     if (!step.exhaustedFault) checkLaunch(host.limit)
     return await executeReserved(host, run, step, writer)
   } catch (error) {
@@ -63,6 +65,7 @@ async function executeReserved(
   try {
     launch = await startStep(host, run, step)
   } catch (error) {
+    rethrowRunPause(error)
     const result = await recordLocked(run, step.id, {
       status: 'blocked',
       reason: 'risk-floor-unavailable',
@@ -120,6 +123,7 @@ export function flyingSteps(host: WorkflowHost, run: ObservedRun, writer: Writer
         runStep(host, run, step, writer).then(event => ({ id: step.id, event })),
       ),
     landed,
+    settle: () => Promise.allSettled(flying.values()),
     /** Let every flying step record; returns the last event recorded. */
     async drain(last: StepEvent | undefined): Promise<StepEvent | undefined> {
       let current = last
@@ -133,6 +137,7 @@ function runOptions(host: WorkflowHost) {
   return {
     ...(host.limit && { limit: host.limit }),
     ...(host.telemetryRoot !== undefined && { telemetryRoot: host.telemetryRoot }),
+    ...(host.waitForQuota && { waitForQuota: host.waitForQuota }),
     ...(host.supervise && { supervise: host.supervise }),
     ...(host.emit && { emit: host.emit }),
     ...(host.takeProactive && { takeProactive: host.takeProactive }),
@@ -145,11 +150,31 @@ export async function runSteps(
   dir: string,
   telemetry?: TelemetryOptions,
 ): Promise<RunOutcome> {
-  const run = observeRun({ files: host.files, dir, ...runOptions(host) })
+  const run = observeRun({
+    files: host.files,
+    dir,
+    ...runOptions(host),
+    factorySpendId: telemetry?.factorySpendId,
+  })
   const writer = telemetry && telemetryWriter(run, telemetry)
   if (writer === undefined) await reopenRun(run).catch(() => undefined)
   else await writer.reconcile()
   const flight = flyingSteps(host, run, writer)
+  try {
+    return await driveSteps(host, run, writer, flight)
+  } catch (error) {
+    // Keep the run lock until siblings already in flight have finished recording.
+    if (error instanceof QuotaParkedError || error instanceof RunLimitStop) await flight.settle()
+    throw error
+  }
+}
+
+async function driveSteps(
+  host: WorkflowHost,
+  run: ObservedRun,
+  writer: Writer,
+  flight: ReturnType<typeof flyingSteps>,
+): Promise<RunOutcome> {
   let last: StepEvent | undefined
   for (;;) {
     const found = await advanceStep(host, run, undefined, { inFlight: flight.keys() })

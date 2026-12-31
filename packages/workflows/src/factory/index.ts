@@ -25,6 +25,7 @@ export {
   recordFactoryStart,
   type FactoryStart,
   type FactoryStartResult,
+  type FactoryStepRange,
 } from './start-record'
 
 const RISKS = ['green', 'yellow', 'red'] as const

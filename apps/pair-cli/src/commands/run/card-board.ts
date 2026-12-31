@@ -44,22 +44,29 @@ export function ghBoard(
     const { bindHosts } = await import(/* webpackIgnore: true */ url)
     const wow = join(main, '.pair/adoption/tech/way-of-working.md')
     const wayOfWorking = fs.existsSync(wow) ? fs.readFileSync(wow) : undefined
-    return (
-      bindHosts({ dir: main, from: main, transport: { ghBin, wayOfWorking } }) as { pm: PmHost }
+    const quota: { replaySafe: boolean; error?: Error } = { replaySafe: true }
+    const pm = (
+      bindHosts({ dir: main, from: main, transport: { ghBin, wayOfWorking, quota } }) as {
+        pm: PmHost
+      }
     ).pm
+    return { pm, quota }
   }
   return {
     async getState(card: string): Promise<string | null> {
-      const pm = await bind()
-      return withHostTimeout(timeout, () => pm.cardState({ id: card })).boardState ?? null
+      const { pm, quota } = await bind()
+      const result = withHostTimeout(timeout, () => pm.cardState({ id: card }))
+      if (quota.error) throw quota.error
+      return result.boardState ?? null
     },
     async setState(card: string, state: string): Promise<void> {
-      const pm = await bind()
+      const { pm, quota } = await bind()
       for (const [step, r] of [
         ['membership', () => pm.ensureBoardMembership({ id: card })],
         ['state', () => pm.setBoardState({ id: card, state })],
       ] as const) {
         const out = withHostTimeout(timeout, r)
+        if (quota.error) throw quota.error
         if (out.confirmed !== true)
           throw new Error(`${step} unconfirmed: ${out.error ?? 'no read-back'}`)
       }

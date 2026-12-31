@@ -179,12 +179,13 @@ export async function withSiblings(
   }
 }
 
-export function launchNext(
+export async function launchNext(
   run: RunDirectory,
   context: Parameters<typeof nextInLoop>[1],
   workflow: Workflow,
   step: Step,
 ) {
+  await run.waitForQuota?.()
   return step.kind === 'loop'
     ? nextInLoop(run, context, workflow, step)
     : reserveLaunch(run, context, plainLaunch(context.state, workflow, step, run))

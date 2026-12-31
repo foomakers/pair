@@ -1,4 +1,4 @@
-import { createHash } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 import { dirname, join, resolve } from 'path'
 import { createInterface } from 'node:readline/promises'
 import {
@@ -14,6 +14,7 @@ import {
   factoryLineKey,
   factorySelectionFacts,
   FROZEN_WORKFLOW,
+  QuotaParkedError,
   limitMessage,
   parseWorkflow,
   matches,
@@ -39,7 +40,7 @@ import { withFactoryRecordLock } from '../factory/record-lock'
 import { MACROSTATES } from './card-readiness'
 import { mainCheckoutOrCwd } from './main-checkout'
 import { isInterrupted, whileInterruptible } from './interrupt'
-import { runPool, type PoolInput } from './workflow-pool'
+import { quotaPark, quotaWaits, runPool, type PoolInput } from './workflow-pool'
 import { availableWorkflowNames, checkWorkflow, locateWorkflow } from './workflow-source'
 import { formatError } from '@pair/workflows'
 import { inPooledCard } from './pooled-card'
@@ -73,6 +74,7 @@ import {
   resolveWorkflowRun,
   usesTierLabels,
   workflowConfiguration,
+  type RecordFactorySpend,
   type Services,
 } from './workflow-host'
 import type { RunCommandConfig, RunScopeOptions, RunWorkflowBatch } from './parser'
@@ -261,7 +263,7 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
     items: cards.filter(card => !prior.has(card.id)),
     limit,
     ready: card => !deps.updating() && !deps.error(card.id) && blocked(card.id).length === 0,
-    mayStart: () => !isInterrupted() && !limits?.check(),
+    mayStart: () => !isInterrupted() && !limits?.check() && !quotaPark(),
     ...(limits && { remaining: limits.remaining }),
     ...waits({ delay, polling, external }, prior),
     worker: async card => {
@@ -272,26 +274,34 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
       return result
     },
     notStarted: ({ id }) => {
+      const parked = quotaPark()
       const reason = isInterrupted()
         ? 'interrupted'
-        : (deps.error(id) ??
+        : (parked?.message ??
+          deps.error(id) ??
           `waiting for ${blocked(id)
             .map(dep => `#${dep}`)
             .join(', ')}`)
       const stopped = limits?.check()
       const result = stopped
         ? parkedAtLimit(id, stopped)
-        : { id, outcome: 'waiting' as const, reason }
+        : { id, outcome: parked ? ('parked' as const) : ('waiting' as const), reason }
       prior.set(id, result)
       return result
     },
     onWorkerError: ({ id }, error) => {
-      const result = { id, outcome: 'failed', reason: (error as Error).message } as const
+      const result = workerError(id, error)
       prior.set(id, result)
       return result
     },
   })
   return cards.map(({ id }) => withOutsideDependencies(prior.get(id)!, deps.outside(id)))
+}
+
+function workerError(id: string, error: unknown): BatchOutcome {
+  if (error instanceof RunLimitStop) return parkedAtLimit(id, error.reason)
+  const outcome = error instanceof QuotaParkedError ? 'parked' : 'failed'
+  return { id, outcome, reason: (error as Error).message }
 }
 
 /** What the pool waits on besides its workers. */
@@ -374,7 +384,7 @@ type BatchRequest = {
   services: Services
   planningLimits?: Services['limits']
   registerInterruptCleanup?: (cleanup: () => void) => void
-  onCardLaunch?: (id: string) => void
+  recordSpend?: RecordFactorySpend
 }
 type BatchDefinition = NonNullable<ReturnType<typeof resolveWorkflowDefinition>>
 
@@ -1068,7 +1078,10 @@ const configFlags = (config: BatchRequest['config']): string[] => [
   ...(config.noColor ? ['--no-color'] : []),
 ]
 
-function resumeCommand({ config, request }: BatchRequest): string {
+export function resumeCommand({
+  config,
+  request,
+}: Pick<BatchRequest, 'config' | 'request'>): string {
   const quote = (value: string) =>
     /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
   const args = ['pair-cli']
@@ -1145,10 +1158,17 @@ function writeSummary(input: BatchRequest, plan: Plan, cards: readonly BatchOutc
   }
   fs.mkdirSync(dirname(summary), { recursive: true })
   const limits = input.services.limits?.finish()
-  fs.writeFileSync(summary, `${JSON.stringify({ cards, totals, limits }, null, 2)}\n`)
+  fs.writeFileSync(
+    summary,
+    `${JSON.stringify({ cards, totals, limits, rateLimitWaits: quotaWaits() }, null, 2)}\n`,
+  )
   if (verbose) console.log(`  Summary: ${summary} · ${JSON.stringify(totals)}`)
   reportApprovalDependencies(fs, plan, cards)
-  if (totals.waiting || totals.parked) printResumeInstructions(input)
+  if (totals.waiting || totals.parked) {
+    const parked = quotaPark()
+    if (parked) console.log(`  Run: parked — ${parked.message}`)
+    printResumeInstructions(input)
+  }
   return totals.failed ? 1 : 0
 }
 
@@ -1169,7 +1189,8 @@ async function renderBatchCard(
     },
     launch,
   ).catch((error: unknown) => {
-    sink.event({ event: 'card-end', card: card.id, status: 'interrupted', reason: String(error) })
+    const status = error instanceof QuotaParkedError ? 'parked' : 'interrupted'
+    sink.event({ event: 'card-end', card: card.id, status, reason: String(error) })
     throw error
   })
   if (!ended) {
@@ -1217,7 +1238,6 @@ function batchLauncher(
       // Once: a later relaunch by polling is not an automatic resume.
       const live = plan.resumed.get(card.id)
       plan.resumed.delete(card.id)
-      input.onCardLaunch?.(card.id)
       const run = {
         ...request,
         card: card.id,
@@ -1228,6 +1248,7 @@ function batchLauncher(
         card,
         autoResume: live !== undefined && !checkpoint.resumed.has(card.id),
         report: result => prior.set(card.id, result),
+        recordSpend: input.recordSpend,
         releases,
         watch: checkpoint.watch,
       })
@@ -1626,6 +1647,7 @@ async function runFactoryBatch(
 async function claimFactoryStart(
   input: BatchRequest,
   at: Parameters<typeof recordFactoryStart>[1],
+  spendId: string,
   setStarted: (started: ReturnType<typeof recordFactoryStart>) => void,
 ): Promise<boolean> {
   const scheduled = input.request.factory?.scheduled
@@ -1653,6 +1675,7 @@ async function claimFactoryStart(
       input.services.fs,
       at,
       scheduled === undefined ? 'manual' : 'scheduled',
+      spendId,
     )
     setStarted(started)
     await started
@@ -1681,6 +1704,33 @@ async function runFactoryPlan(
   }
 }
 
+function factorySpend(at: Parameters<typeof recordFactoryStart>[1]) {
+  let started: ReturnType<typeof recordFactoryStart> | undefined
+  const factorySpendId = randomUUID()
+  const cardIds = new Set<string>()
+  let savedCardCount = 0
+  const saveSpend = async (result?: FactoryStartResult) => {
+    const save = await started
+    if (save === undefined) return
+    await withFactoryRecordLock(at, async () => {
+      if (result === undefined && (isInterrupted() || savedCardCount === cardIds.size)) return
+      const cards = [...cardIds]
+      await save(result, cards)
+      savedCardCount = cards.length
+    })
+  }
+  const recordSpend: RecordFactorySpend = card => {
+    cardIds.add(card)
+    return { factorySpendId, checkpointSpend: saveSpend }
+  }
+  return {
+    claim: (input: BatchRequest) =>
+      claimFactoryStart(input, at, factorySpendId, value => (started = value)),
+    recordSpend,
+    saveSpend,
+  }
+}
+
 function runRecordedFactoryBatch(
   input: BatchRequest,
   resolved: BatchDefinition,
@@ -1688,20 +1738,15 @@ function runRecordedFactoryBatch(
   releaseLock: () => void,
 ): Promise<number> {
   let stopBatch: (() => void) | undefined
-  const cardIds = new Set<string>()
-  let started: ReturnType<typeof recordFactoryStart> | undefined
   let finishing: Promise<void> | undefined
-  const finish = async (result: FactoryStartResult) => {
-    const end = await started
-    if (end !== undefined) await withFactoryRecordLock(at, () => end(result, [...cardIds]))
-  }
+  const { claim, recordSpend, saveSpend } = factorySpend(at)
   const batch: BatchRequest = {
     ...input,
     planningLimits:
       input.request.factory?.scheduled !== undefined && input.config.limits?.stopAtMs !== undefined
         ? input.services.limits
         : undefined,
-    onCardLaunch: id => cardIds.add(id),
+    recordSpend,
     registerInterruptCleanup: cleanup => {
       stopBatch = cleanup
     },
@@ -1713,16 +1758,14 @@ function runRecordedFactoryBatch(
       } finally {
         // An interrupt can arrive while the normal result is being written.
         await finishing?.catch(() => undefined)
-        await finish('interrupted').finally(releaseLock)
+        await saveSpend('interrupted').finally(releaseLock)
       }
     },
     async () => {
-      const accepted = await claimFactoryStart(input, at, value => {
-        started = value
-      })
+      const accepted = await claim(input)
       if (!accepted) return 0
       if (isInterrupted()) return 1
-      return runFactoryPlan(batch, resolved, result => (finishing = finish(result)))
+      return runFactoryPlan(batch, resolved, result => (finishing = saveSpend(result)))
     },
   )
 }

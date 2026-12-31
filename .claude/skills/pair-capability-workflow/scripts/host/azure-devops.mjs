@@ -80,7 +80,7 @@ export default defineAdapter({
       const method = args.indexOf('--http-method')
       const replaySafe = ['boards work-item show', 'boards query --wiql', 'repos pr show', 'repos pr list', 'repos ref list'].includes(command) ||
         (args[0] === 'devops' && args[1] === 'invoke' && method >= 0 && String(args[method + 1]).toUpperCase() === 'GET')
-      return runCli({ bin, args, label: 'az', replaySafe, sleep: transport.sleep, now: transport.now })
+      return runCli({ bin, args, label: 'az', replaySafe, sleep: transport.sleep, now: transport.now, quota: transport.quota })
     }
     const azJson = (args, what) => parseJson(az([...args, '--output', 'json']), { command: `az ${what}` })
     const adoption = transport.wayOfWorking ?? adoptionText(process.cwd())

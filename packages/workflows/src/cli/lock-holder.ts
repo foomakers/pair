@@ -45,7 +45,7 @@ export interface HolderNote {
 }
 
 export type Liveness =
-  | { readonly state: 'alive'; readonly pid: number }
+  | { readonly state: 'alive'; readonly pid: number; readonly acquiredAt?: string }
   | { readonly state: 'dead'; readonly pid: number }
   | { readonly state: 'unknown'; readonly pid?: number }
 
@@ -68,7 +68,7 @@ export function readHolder(path: string): HolderNote {
 }
 
 export function livenessOf(path: string, isAlive: (pid: number) => boolean = pidIsAlive): Liveness {
-  const { pid, host, session } = readHolder(path)
+  const { pid, host, session, acquiredAt } = readHolder(path)
   if (pid === undefined) return { state: 'unknown' }
   // No host recorded (older locks) ⇒ same host; a different host's pid says nothing about this one.
   if (host !== undefined && host !== hostname()) return { state: 'unknown', pid }
@@ -80,5 +80,7 @@ export function livenessOf(path: string, isAlive: (pid: number) => boolean = pid
           session.token,
           isAlive,
         )
-  return { state: alive ? 'alive' : 'dead', pid }
+  return alive
+    ? { state: 'alive', pid, ...(acquiredAt !== undefined && { acquiredAt }) }
+    : { state: 'dead', pid }
 }

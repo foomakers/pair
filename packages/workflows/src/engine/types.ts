@@ -39,12 +39,16 @@ export interface RunFiles {
 export interface RunDirectory {
   readonly files: RunFiles
   readonly dir: string
+  /** Shared by every card in the host's run, including fan-out children. */
+  readonly waitForQuota?: () => Promise<void>
   /** Shared by all cards in this invocation. Never part of the saved workflow. */
   readonly limit?: () => LimitReason | undefined
   /** A validated plan the host already holds: scheduling uses it instead of reading the frozen copy. */
   readonly plan?: Workflow
   /** Standalone ledger directory resolved by the host. */
   readonly telemetryRoot?: string
+  /** Factory start responsible for usage in this invocation. */
+  readonly factorySpendId?: string | undefined
   /** Observes explicit escalation and loop exhaustion after the engine saves the outcome. */
   readonly observeOutcome?: (outcome: EngineOutcome) => void
   readonly evaluateUntil?: UntilEvaluator

@@ -7,7 +7,6 @@ import {
   validAlignment,
   type AlignmentFacts,
   type HostProcess,
-  runWorkflowOperation,
 } from '@pair/workflows/cli'
 import { createDirectiveHandler, createSupervisorEndpoint } from '@pair/workflows/supervisor'
 import { workflowDefaultSkill } from './skill-probe'
@@ -26,7 +25,10 @@ import { createHash } from 'crypto'
 import { stripVTControlCharacters } from 'util'
 import type { FileSystemService } from '@pair/content-ops'
 import {
+  AGENT_HOST_WRITES_UNVERIFIED,
   ENGINE_CREDITS_EXHAUSTED,
+  QuotaParkedError,
+  rethrowRunPause,
   adoptLegacyLedger,
   skillForStep,
   cardStateOf,
@@ -115,6 +117,7 @@ import {
   gateCommandTimeout,
   gateTimeoutFallback,
   hostSteps,
+  probeAgentQuota,
   refreshReplayInputs,
   riskTagFamily,
   startHostedRun,
@@ -189,7 +192,8 @@ import {
   readWorkflowCards,
   type WorkflowCard,
 } from './workflow-selection'
-import { workflowOperation, workflowScripts } from './workflow-facts'
+import { workflowOperation, workflowOperator, workflowScripts } from './workflow-facts'
+import { quotaPark, reportQuota, resumeAfterQuota, waitForQuota } from './workflow-pool'
 import {
   createQuestion,
   readQuestion,
@@ -816,6 +820,7 @@ async function runAgent(
   agent: ReturnType<typeof meteredAgent>,
   input: SpawnIterationInput,
 ): Promise<IterationResult> {
+  await waitForQuota()
   const { engineEnvironment: environment } = run.resolved
   const { limits } = run.services
   const reason = limits?.check()
@@ -895,7 +900,8 @@ function launcher(run: Launch) {
     if (alignment) {
       try {
         facts = await alignmentFacts(run, step)
-      } catch {
+      } catch (error) {
+        rethrowRunPause(error)
         return {
           final:
             '```json\n{"status":"failed","summary":"Alignment facts unavailable","reason":"invalid-result"}\n```',
@@ -906,8 +912,35 @@ function launcher(run: Launch) {
     const providers = resolved.reviewProviders?.get(step.id)
     if (providers !== undefined)
       message += `\n\nResolved review providers: ${JSON.stringify(providers)}`
+    await waitForQuota()
     const outcome = await launch(step, message, meter, resumeSessionId)
-    return verifyAlignment(run, step, facts, outcome)
+    const verified = await verifyAlignment(run, step, facts, outcome)
+    return holdUnverifiedWrites(run, step, verified)
+  }
+}
+
+async function holdUnverifiedWrites(run: Launch, step: StepLaunch, outcome: AgentLaunchResult) {
+  const { resolved, effective, services } = run
+  const locate = () => workflowScripts(services.fs, resolved.project, resolved.main)
+  const resetAt = await probeAgentQuota(
+    request => workflowOperation(locate, resolved.cwd, request, effective),
+    step,
+    outcome,
+  )
+  if (resetAt === undefined) return outcome
+  await reportQuota(resetAt)
+  const reset = new Date(resetAt).toTimeString().slice(0, 5)
+  const decision = {
+    status: 'needs-decision',
+    summary: `Reconcile possible agent host writes after quota resets at ${reset}`,
+    reason: AGENT_HOST_WRITES_UNVERIFIED,
+  }
+  const { model, sessionId, settings } = outcome
+  return {
+    final: '```json\n' + JSON.stringify(decision) + '\n```',
+    model,
+    sessionId,
+    ...(settings && { settings }),
   }
 }
 
@@ -939,7 +972,8 @@ async function verifyAlignment(
             facts.pr,
             handoff['status'] === 'updated' ? handoff['newHead'] : handoff['head'],
           )
-        } catch {
+        } catch (error) {
+          rethrowRunPause(error)
           valid = false
         }
       }
@@ -1834,6 +1868,11 @@ function conclude(
   return ending.exit
 }
 
+export type RecordFactorySpend = (card: string) => {
+  factorySpendId: string
+  checkpointSpend: () => Promise<void>
+}
+
 interface Opened {
   readonly resolved: Resolved
   readonly request: RunWorkflowRequest
@@ -1845,6 +1884,7 @@ interface Opened {
   /** The card's worktree, where gate commands run. */
   readonly worktree?: string
   readonly report?: (outcome: BatchOutcome) => void
+  readonly recordSpend?: RecordFactorySpend | undefined
   readonly watch?: (runDir: string) => boolean
   readonly flagStep?: string
   readonly closureOnly?: true
@@ -1895,7 +1935,7 @@ function hostCardFacts({ resolved, request, effective }: Opened, { fs, deps }: S
       return ['red', 'yellow', 'green'].find(tier => labels.includes(`${family ?? 'risk'}:${tier}`))
     },
     async readResultFacts(step: StepLaunch, result: StepResult) {
-      const facts = await readResultFacts(step, result)
+      const facts = await resumeAfterQuota(() => readResultFacts(step, result))
       if (facts.card === undefined && facts.pr === undefined) return facts
       return { ...facts, ...riskFamily() }
     },
@@ -1927,18 +1967,17 @@ function hostKindsOf(opened: Opened, services: Services): HostKinds {
       ? { step: flagStep, answer: request.flagAnswer }
       : undefined
   const process = limitedProcess(runHostProcess, services.limits)
-  const operation: Parameters<typeof cardEligibility>[0] = input =>
-    runWorkflowOperation(process, scriptDir, resolved.cwd, {
-      hostCommandTimeoutMs: configuredHostTimeout(effective),
-      ...input,
-    })
+  const operation = workflowOperator(process, scriptDir, resolved.cwd, effective)
   const steps = hostSteps({
     run: { dir: runDir, files: fs },
     main: resolved.main,
     worktree: worktree ?? resolved.cwd,
     adoption: way,
     operation,
-    process,
+    process: async (...args) => {
+      await waitForQuota()
+      return process(...args)
+    },
     reply,
   })
   return {
@@ -2063,10 +2102,22 @@ async function setCardState(
         timeout: configuredHostTimeout(effective) ?? DEFAULT_HOST_COMMAND_TIMEOUT_MS,
       })
     // The state only moves forward: a step whose state is behind (or equal) sets nothing.
-    if (isAtLeast(await board.getState(card), macrostate, mapping)) return
-    await board.setState(card, literal)
-    console.log(`  Card ${card}: state ${literal}`)
+    const read = () => resumeAfterQuota(() => board.getState(card))
+    if (isAtLeast(await read(), macrostate, mapping)) return
+    const confirmed = await resumeAfterQuota(
+      async () => {
+        await board.setState(card, literal)
+        return literal
+      },
+      async error => {
+        const current = await read()
+        if (!isAtLeast(current, macrostate, mapping)) throw error
+        return current
+      },
+    )
+    console.log(`  Card ${card}: state ${confirmed}`)
   } catch (error) {
+    rethrowRunPause(error)
     throw new Error(`card state ${literal ?? macrostate} not set: ${(error as Error).message}`)
   }
 }
@@ -2088,6 +2139,7 @@ function cardTransitions(opened: Opened, services: Services) {
       try {
         await setCardState(request.card, set.state, opened, services)
       } catch (error) {
+        rethrowRunPause(error)
         console.log(`  Warning: ${(error as Error).message}`)
       }
     },
@@ -2165,7 +2217,10 @@ function readMovedReviewHead(
     workflowOperation(locate, resolved.cwd, { action, card, data }, effective),
   )
   return async () => {
-    const target = await platform.target(request.card).catch(() => undefined)
+    const target = await platform.target(request.card).catch(error => {
+      rethrowRunPause(error)
+      return undefined
+    })
     return target?.pr === previous.pr && target.head !== previous.head ? target.head : undefined
   }
 }
@@ -2355,6 +2410,7 @@ async function fanoutCards(
     prior,
     card => fanoutLaunch(context, card),
   )
+  rethrowRunPause(quotaPark())
   for (const result of [...cards, ...[...prior.values()].filter(result => !found.has(result.id))])
     console.log(`  #${result.id}: ${result.outcome}${result.limit ? ' — ' + result.reason : ''}`)
   return fanoutOutcome(cards, prior)
@@ -2470,6 +2526,7 @@ function consoleHost(
   const { resolved, request, watcher } = opened
   return {
     id: 'pair-run',
+    waitForQuota,
     limit: services.limits?.check,
     files: services.fs,
     telemetryRoot: workflowTelemetryRoot(services.fs, resolved),
@@ -2506,14 +2563,16 @@ async function runWatching(
   sink: ConsoleSink,
 ): Promise<RunOutcome> {
   const { config, opened } = context
-  const { watcher } = opened
+  const { watcher, runDir } = opened
+  const telemetry = telemetryOf(config, opened)
+  const spend = isInterrupted() ? undefined : opened.recordSpend?.(opened.request.card)
   watcher?.start()
   let status = 'interrupted'
   try {
     const outcome = await runSteps(
       consoleHost(context, launch, sink),
-      opened.runDir,
-      telemetryOf(config, opened),
+      runDir,
+      telemetry && { ...telemetry, ...spend },
     )
     status = outcome.run
     return outcome
@@ -2551,6 +2610,10 @@ async function runOnConsole(
     const answered = await finishQuestion(opened, services)
     if (!answered && !outcome.limit) return reportPendingQuestion(opened, services.fs)
     return finishOnConsole(opened, outcome, { sink, fs: services.fs, verbose: config.verbose })
+  } catch (error) {
+    if (!opened.report && error instanceof QuotaParkedError)
+      sink.event({ event: 'card-end', card: request.card, status: 'parked', reason: error.message })
+    throw error
   } finally {
     sink.finish()
     restore()
@@ -2655,6 +2718,7 @@ function reportStopped(
   fs: FileSystemService,
   verbose: boolean,
 ): number | undefined {
+  if (status === 'parked' && reportQuotaHold(opened, fs)) return 0
   const stopped = stopOf(status, opened.request, verbose)
   if (stopped === undefined) return undefined
   opened.report?.({
@@ -2664,6 +2728,23 @@ function reportStopped(
     ...trackedCheckpoint(opened, fs, status === 'parked' ? 'parked' : 'done'),
   })
   return stopped
+}
+
+function reportQuotaHold(opened: Opened, fs: FileSystemService): boolean {
+  const saved = savedRunState(opened.request, opened.runDir, fs)
+  const step = Object.values(saved?.steps ?? {}).find(
+    step => step.reason === AGENT_HOST_WRITES_UNVERIFIED,
+  )
+  if (!step) return false
+  const reason = step.summary ?? 'Reconcile possible agent host writes'
+  console.log(`  Run: awaiting-human — ${reason}`)
+  opened.report?.({
+    id: opened.request.card,
+    outcome: 'parked',
+    reason,
+    ...trackedCheckpoint(opened, fs, 'parked'),
+  })
+  return true
 }
 
 async function finishClosure(
@@ -3013,11 +3094,12 @@ async function preflight(opened: Omit<Opened, 'title'>, services: Services): Pro
         )
         return view.closed ? 'closed' : { title: view.title?.trim() ?? '' }
       } catch (error) {
+        rethrowRunPause(error)
         if (String(error).includes('host-transient:')) throw error
         return 'missing'
       }
     })
-  const read = await readCard(card, resolved.cwd)
+  const read = await resumeAfterQuota(() => readCard(card, resolved.cwd))
   if (read === 'missing')
     throw new Error(
       `card-not-found: card ${card} cannot be read from the tracker; nothing was launched.`,
@@ -3066,6 +3148,7 @@ type BatchCard = {
   card: WorkflowCard
   autoResume?: boolean
   report: (outcome: BatchOutcome) => void
+  recordSpend?: Opened['recordSpend']
   releases: Set<() => void>
   watch?: (runDir: string) => boolean
 }
@@ -3197,6 +3280,7 @@ async function readTierLabels(
     if (found.error !== undefined) throw new Error(found.error)
     return found.labels
   } catch (error) {
+    rethrowRunPause(error)
     const reason = error instanceof Error ? error.message : String(error)
     console.log(
       `  Warning: could not read labels for card ${card}: ${reason}. Using the fallback configuration.`,
@@ -3377,6 +3461,7 @@ function openedBatchCard(
     title: batch.card.title,
     ...(batch.autoResume && { autoResume: true }),
     report: batch.report,
+    recordSpend: batch.recordSpend,
     ...(batch.watch && { watch: batch.watch }),
   }
 }
