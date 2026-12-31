@@ -1,4 +1,5 @@
-import { execFile, execFileSync } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -109,17 +110,21 @@ writeFileSync(${JSON.stringify(ready)}, '')
   return install
 }
 
-beforeEach(() => {
-  root = disk.realpathSync(disk.mkdtempSync(join(tmpdir(), 'pair-factory-timer-')))
-  bin = join(root, 'bin')
-  store = join(root, 'crontab')
+function stubCrontab(writer = `/bin/cat > '${store}'`) {
   script(
     'crontab',
     `if [ "$1" = -l ]; then
   [ -f '${store}' ] || { echo 'crontab: no crontab for tester' >&2; exit 1; }
   /bin/cat '${store}'
-else /bin/cat > '${store}'; fi`,
+else ${writer}; fi`,
   )
+}
+
+beforeEach(() => {
+  root = disk.realpathSync(disk.mkdtempSync(join(tmpdir(), 'pair-factory-timer-')))
+  bin = join(root, 'bin')
+  store = join(root, 'crontab')
+  stubCrontab()
   script('claude', '[ "$1 $2" = "auth status" ]')
   script('gh', 'echo me')
   link(process.execPath, join(bin, 'node'))
@@ -193,6 +198,66 @@ describe('factory install (#929)', () => {
     expect(entries().some(entry => entry.includes(`cd '${second}' `))).toBe(true)
     expect(crontab()).toContain(FOREIGN)
   })
+
+  it('keeps the crontab locked while an interrupted install is still writing (AC1, PR984-04)', async () => {
+    const second = createProject('two')
+    const ready = join(root, 'writer-ready')
+    const release = join(root, 'writer-release')
+    const done = join(root, 'writer-done')
+    const account = join(root, 'account.cjs')
+    write(account, 'require("node:os").userInfo = () => ({ homedir: process.env.HOME })\n')
+    const env = { HOME: root, PATH: bin, NODE_OPTIONS: `--require=${account}` }
+    const writer = join(root, 'writer.cjs')
+    write(
+      writer,
+      `const fs = require('node:fs')
+const content = fs.readFileSync(0)
+const watcher = fs.watch(${JSON.stringify(root)}, finish)
+fs.writeFileSync(${JSON.stringify(ready)}, '')
+finish()
+function finish() {
+  if (!fs.existsSync(${JSON.stringify(release)})) return
+  watcher.close()
+  fs.writeFileSync(${JSON.stringify(store)}, content)
+  fs.writeFileSync(${JSON.stringify(done)}, '')
+}
+`,
+    )
+    stubCrontab(`
+  if [ "$PWD" = '${project}' ]; then exec node '${writer}'; fi
+  /bin/cat > '${store}'`)
+    write(store, FOREIGN)
+    const installer = spawn(process.execPath, [...CLI_ENTRY, 'factory', 'install'], {
+      cwd: project,
+      env,
+      stdio: 'ignore',
+    })
+    const exited = once(installer, 'exit')
+
+    try {
+      await expect.poll(() => disk.existsSync(ready), { timeout: 5_000 }).toBe(true)
+      installer.kill('SIGKILL')
+      expect(await exited).toEqual([null, 'SIGKILL'])
+
+      const competing = await factory(['install'], { cwd: second, env })
+      expect(competing.status).toBe(1)
+      expect(competing.stderr).toContain('Another command is updating your crontab')
+      expect(crontab()).toBe(FOREIGN)
+    } finally {
+      installer.kill('SIGKILL')
+      await exited
+      write(release, '')
+      if (disk.existsSync(ready))
+        await expect.poll(() => disk.existsSync(done), { timeout: 5_000 }).toBe(true)
+    }
+
+    expect(await factory(['install'], { cwd: second, env })).toMatchObject({ status: 0 })
+    expect(entries()).toEqual([
+      expect.stringContaining(`cd '${project}' `),
+      expect.stringContaining(`cd '${second}' `),
+    ])
+    expect(crontab()).toContain(FOREIGN)
+  }, 20_000)
 
   it('refuses to restore a timer removed during its reinstall (AC2–3, PR984-04)', async () => {
     write(store, FOREIGN)
