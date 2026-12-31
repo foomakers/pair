@@ -21,12 +21,20 @@
  * for what a remote source KB may declare, a different trust boundary).
  */
 
-/** What the block may declare. One field; anything else is a config mistake, not an extension. */
+/** The project-wide engine settings. */
 export interface EngineDeclaration {
   id: string
+  rateLimitWaitCapMinutes?: number
 }
 
-const DECLARABLE_FIELDS = ['id', 'bin', 'model', 'idleTimeout', 'backoff'] as const
+const DECLARABLE_FIELDS = [
+  'id',
+  'bin',
+  'model',
+  'idleTimeout',
+  'backoff',
+  'rateLimitWaitCapMinutes',
+] as const
 const BACKOFF_FIELDS = ['base', 'factor', 'cap', 'jitter'] as const
 
 export interface EngineBlockOutcome {
@@ -49,6 +57,8 @@ export interface EngineBlockOutcome {
   model?: Readonly<Record<string, string>>
   /** US-573: `engine.idleTimeout` — seconds without an engine event before `pair run` stops an iteration. */
   idleTimeout?: number
+  /** Longest host quota pause in whole minutes. Zero parks immediately. */
+  rateLimitWaitCapMinutes?: number
   /** #918: `engine.backoff` — `base` and `cap` in seconds, `factor`, `jitter` (0..1). */
   backoff?: Partial<Record<(typeof BACKOFF_FIELDS)[number], number>>
   /** Validation errors, in the same style as the registry ones (empty ⇒ valid or absent). */
@@ -139,13 +149,11 @@ export function readEngineDeclaration(
   return { engine: id, ...fields.value, errors: [] }
 }
 
-/** `bin`, `model` and `idleTimeout`, each validated; the first invalid one is the error. */
+/** Report the first invalid optional field. */
 function readOptionalFields(
   block: Record<string, unknown>,
   knownEngineIds: readonly string[],
-):
-  | { value: Pick<EngineBlockOutcome, 'bin' | 'model' | 'idleTimeout' | 'backoff'> }
-  | { errors: string[] } {
+): { value: Omit<EngineBlockOutcome, 'engine' | 'errors'> } | { errors: string[] } {
   const bin = readIdKeyedPaths(block['bin'], knownEngineIds, 'bin')
   if ('errors' in bin) return bin
   const model = readIdKeyedPaths(block['model'], knownEngineIds, 'model')
@@ -154,7 +162,12 @@ function readOptionalFields(
   if ('errors' in idle) return idle
   const backoff = readBackoff(block['backoff'])
   if ('errors' in backoff) return backoff
-  return { value: { bin: bin.value, model: model.value, ...idle.value, ...backoff.value } }
+  const cap = block['rateLimitWaitCapMinutes']
+  const value = { bin: bin.value, model: model.value, ...idle.value, ...backoff.value }
+  if (cap === undefined) return { value }
+  if (typeof cap !== 'number' || !Number.isSafeInteger(cap) || cap < 0)
+    return { errors: ['engine.rateLimitWaitCapMinutes: must be a non-negative integer of minutes'] }
+  return { value: { ...value, rateLimitWaitCapMinutes: cap } }
 }
 
 /** `engine.bin` / `engine.model`: a map keyed by engine id. Absent is legal; a bad entry is not. */

@@ -1,9 +1,12 @@
 import { join } from 'node:path'
 import { HeadChangedError, type FactReader } from '../checks'
+import { isCreditExhausted, rethrowRunPause } from '../diagnosis'
+import { checkAgentResult } from '../dispatch'
+import { stepKind } from '../kinds'
 import type { Configuration } from '../configuration'
 import type { Assignment } from '../grammar'
 import type { StepLaunch } from '../engine'
-import type { WorkflowHost } from '../host'
+import type { AgentLaunchResult, WorkflowHost } from '../host'
 import type { HostProcess } from '../worktree/host-process'
 import { fixedOperationTimeout, operationTimeout } from './workflow-facts-budget'
 
@@ -13,6 +16,7 @@ type Request = {
   card: string
   data?: unknown
   timeout?: number
+  onQuotaWait?: (ms: number) => void
   hostCommandTimeoutMs?: number | undefined
   signal?: AbortSignal
 }
@@ -71,6 +75,65 @@ function workflowPayload(action: string, data: unknown): { args: string[]; input
   return { args: [payload] }
 }
 
+export class HostQuotaError extends Error {
+  readonly kind = 'quota'
+  constructor(
+    readonly resetAt: number,
+    readonly replaySafe: boolean,
+  ) {
+    super(`host quota resets at ${new Date(resetAt).toISOString()}`)
+  }
+}
+
+/** The installed adapter can report the same signal in-process or through workflow-facts. */
+export function isHostQuota(
+  value: unknown,
+): value is Pick<HostQuotaError, 'kind' | 'resetAt' | 'replaySafe'> {
+  if (!value || typeof value !== 'object') return false
+  const { kind, resetAt, replaySafe } = value as Record<string, unknown>
+  return (
+    kind === 'quota' &&
+    typeof resetAt === 'number' &&
+    Number.isSafeInteger(resetAt) &&
+    resetAt > 0 &&
+    resetAt <= 8.64e15 &&
+    typeof replaySafe === 'boolean'
+  )
+}
+
+function readQuota(stdout: string): HostQuotaError | undefined {
+  try {
+    const signal: unknown = JSON.parse(stdout)
+    if (isHostQuota(signal)) return new HostQuotaError(signal.resetAt, signal.replaySafe)
+  } catch {
+    // A malformed response still reports the original process failure.
+  }
+  return undefined
+}
+
+/** A failed agent can be the first caller to encounter a spent host quota. */
+export async function probeAgentQuota(
+  operation: HostOperation,
+  step: StepLaunch,
+  outcome: AgentLaunchResult,
+): Promise<number | undefined> {
+  if ('sessionMissing' in outcome) return
+  if ('fault' in outcome) {
+    if (isCreditExhausted(outcome.fault)) return
+  } else if (
+    checkAgentResult(outcome.final, stepKind(step.kind, step.contract)).result.status !== 'failed'
+  )
+    return
+  try {
+    await operation({ action: 'quota', card: String(step.inputs['card'] ?? '') })
+  } catch (error) {
+    // Missing adapters and failed probes must preserve the original agent failure.
+    rethrowRunPause(error)
+    if (error instanceof HostQuotaError) return error.resetAt
+  }
+  return undefined
+}
+
 /** Call the installed host adapter without involving the agent. */
 export async function runWorkflowOperation(
   runHostProcess: HostProcess,
@@ -89,10 +152,22 @@ export async function runWorkflowOperation(
     env: { PAIR_HOST_COMMAND_TIMEOUT_MS: configurable ? String(budget) : undefined },
   })
   signal?.throwIfAborted()
+  return workflowResponse(result, budget, configurable)
+}
+
+function workflowResponse(
+  result: Awaited<ReturnType<HostProcess>>,
+  budget: number,
+  configurable: boolean,
+): unknown {
   if (result.timedOut)
     throw new Error(
       `host-transient: host command timed out after ${budget} ms.${configurable ? ' Set host-command-timeout-seconds in the workflow configuration to change the limit.' : ''}`,
     )
+  if (result.status === 75) {
+    const quota = readQuota(result.stdout)
+    if (quota) throw quota
+  }
   if (result.status !== 0)
     throw new Error(
       result.error?.message ?? (result.stderr.trim() || 'workflow host operation failed'),
@@ -123,6 +198,7 @@ export async function assignCard(
     }
     throw new Error(reason ?? 'unreadable assignment result')
   } catch (error) {
+    rethrowRunPause(error)
     warn(`  Warning: card ${card} assignment: ${(error as Error).message}`)
     return undefined
   }
@@ -160,7 +236,7 @@ function factRead(operation: HostOperation, step: StepLaunch) {
   const checks = step.with['checks']
   const reviewedHead = step.inputs['reviewedHead']
   const pinHead = Array.isArray(checks) && checks.includes('head-unchanged')
-  const read = async (action: string, timeout?: number): Promise<unknown> => {
+  const read = async (action: string, timeout?: number, onQuotaWait?: (ms: number) => void) => {
     const card = step.inputs['card']
     if (typeof card !== 'string' || card.length === 0) throw new Error('workflow card is missing')
     const expectedHead = pinnedHead(action, pinHead, reviewedHead)
@@ -169,6 +245,7 @@ function factRead(operation: HostOperation, step: StepLaunch) {
       card,
       ...(expectedHead !== undefined && { data: { expectedHead } }),
       ...(timeout === undefined ? {} : { timeout }),
+      ...(onQuotaWait === undefined ? {} : { onQuotaWait }),
     })
     if (expectedHead !== undefined && isHeadChanged(value)) throw new HeadChangedError()
     return value
@@ -195,8 +272,8 @@ export function stepFacts(operation: HostOperation, step: StepLaunch): FactReade
       const head = step.inputs['reviewedHead']
       return typeof head === 'string' ? head : undefined
     },
-    ci: async timeout => {
-      const ci = await read('ci', timeout)
+    ci: async (timeout, onQuotaWait) => {
+      const ci = await read('ci', timeout, onQuotaWait)
       if (ci !== 'green' && ci !== 'pending' && ci !== 'red') throw new Error('unreadable CI state')
       return ci
     },

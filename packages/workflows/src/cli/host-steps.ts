@@ -1,3 +1,4 @@
+import { rethrowRunPause } from '../diagnosis'
 import { start, type RunDirectory, type StartOptions, type StepLaunch } from '../engine'
 import { frozenWorkflow, readState } from '../engine/store'
 import { readGateRegistry, readGateTargets, type StepResult } from '../kinds'
@@ -79,6 +80,7 @@ export function hostSteps(input: {
             ? labels(step)
             : workflowMerge(call, main, { workflow: frozenWorkflow(run) })(step))
       } catch (error) {
+        rethrowRunPause(error)
         return {
           status: 'failed',
           summary: `The host could not complete ${step.kind}`,

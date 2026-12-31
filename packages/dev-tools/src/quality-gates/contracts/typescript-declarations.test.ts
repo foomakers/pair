@@ -22,6 +22,15 @@ const publicEntries = [
   ['packages/workflows', 'workflows', '/worktree'],
 ]
 
+const quotaConsumer = `
+import { createQuotaPause } from '@pair/workflows'
+export const sleep: Parameters<typeof createQuotaPause>[1]['sleep'] = async (_ms, signal) => {
+  const wake = () => {}
+  signal?.addEventListener('abort', wake, { once: true })
+  signal?.removeEventListener('abort', wake)
+}
+`
+
 it.each(publicEntries)(
   '#757 AC-2: %s resolves %s%s with explicit consumer types',
   (workspace, name, entry) => {
@@ -30,7 +39,11 @@ it.each(publicEntries)(
       const scope = join(cwd, 'node_modules/@pair')
       fs.mkdirSync(scope, { recursive: true })
       fs.symlinkSync(join(root, workspace), join(scope, name))
-      fs.writeFileSync(join(cwd, 'consumer.ts'), `export * from '@pair/${name}${entry}'\n`)
+      const consumer = `export * from '@pair/${name}${entry}'\n`
+      fs.writeFileSync(
+        join(cwd, 'consumer.ts'),
+        name === 'workflows' && entry === '' ? consumer + quotaConsumer : consumer,
+      )
       fs.writeFileSync(
         join(cwd, 'tsconfig.json'),
         JSON.stringify({

@@ -14,6 +14,7 @@ import {
   factoryLineKey,
   factorySelectionFacts,
   FROZEN_WORKFLOW,
+  QuotaParkedError,
   limitMessage,
   parseWorkflow,
   matches,
@@ -39,7 +40,7 @@ import { withFactoryRecordLock } from '../factory/record-lock'
 import { MACROSTATES } from './card-readiness'
 import { mainCheckoutOrCwd } from './main-checkout'
 import { isInterrupted, whileInterruptible } from './interrupt'
-import { runPool, type PoolInput } from './workflow-pool'
+import { quotaPark, quotaWaits, runPool, type PoolInput } from './workflow-pool'
 import { availableWorkflowNames, checkWorkflow, locateWorkflow } from './workflow-source'
 import { formatError } from '@pair/workflows'
 import { inPooledCard } from './pooled-card'
@@ -261,7 +262,7 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
     items: cards.filter(card => !prior.has(card.id)),
     limit,
     ready: card => !deps.updating() && !deps.error(card.id) && blocked(card.id).length === 0,
-    mayStart: () => !isInterrupted() && !limits?.check(),
+    mayStart: () => !isInterrupted() && !limits?.check() && !quotaPark(),
     ...(limits && { remaining: limits.remaining }),
     ...waits({ delay, polling, external }, prior),
     worker: async card => {
@@ -272,26 +273,34 @@ export async function scheduleWorkflowCards<T extends Schedulable>(
       return result
     },
     notStarted: ({ id }) => {
+      const parked = quotaPark()
       const reason = isInterrupted()
         ? 'interrupted'
-        : (deps.error(id) ??
+        : (parked?.message ??
+          deps.error(id) ??
           `waiting for ${blocked(id)
             .map(dep => `#${dep}`)
             .join(', ')}`)
       const stopped = limits?.check()
       const result = stopped
         ? parkedAtLimit(id, stopped)
-        : { id, outcome: 'waiting' as const, reason }
+        : { id, outcome: parked ? ('parked' as const) : ('waiting' as const), reason }
       prior.set(id, result)
       return result
     },
     onWorkerError: ({ id }, error) => {
-      const result = { id, outcome: 'failed', reason: (error as Error).message } as const
+      const result = workerError(id, error)
       prior.set(id, result)
       return result
     },
   })
   return cards.map(({ id }) => withOutsideDependencies(prior.get(id)!, deps.outside(id)))
+}
+
+function workerError(id: string, error: unknown): BatchOutcome {
+  if (error instanceof RunLimitStop) return parkedAtLimit(id, error.reason)
+  const outcome = error instanceof QuotaParkedError ? 'parked' : 'failed'
+  return { id, outcome, reason: (error as Error).message }
 }
 
 /** What the pool waits on besides its workers. */
@@ -1068,7 +1077,10 @@ const configFlags = (config: BatchRequest['config']): string[] => [
   ...(config.noColor ? ['--no-color'] : []),
 ]
 
-function resumeCommand({ config, request }: BatchRequest): string {
+export function resumeCommand({
+  config,
+  request,
+}: Pick<BatchRequest, 'config' | 'request'>): string {
   const quote = (value: string) =>
     /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
   const args = ['pair-cli']
@@ -1145,10 +1157,17 @@ function writeSummary(input: BatchRequest, plan: Plan, cards: readonly BatchOutc
   }
   fs.mkdirSync(dirname(summary), { recursive: true })
   const limits = input.services.limits?.finish()
-  fs.writeFileSync(summary, `${JSON.stringify({ cards, totals, limits }, null, 2)}\n`)
+  fs.writeFileSync(
+    summary,
+    `${JSON.stringify({ cards, totals, limits, rateLimitWaits: quotaWaits() }, null, 2)}\n`,
+  )
   if (verbose) console.log(`  Summary: ${summary} · ${JSON.stringify(totals)}`)
   reportApprovalDependencies(fs, plan, cards)
-  if (totals.waiting || totals.parked) printResumeInstructions(input)
+  if (totals.waiting || totals.parked) {
+    const parked = quotaPark()
+    if (parked) console.log(`  Run: parked — ${parked.message}`)
+    printResumeInstructions(input)
+  }
   return totals.failed ? 1 : 0
 }
 
@@ -1169,7 +1188,8 @@ async function renderBatchCard(
     },
     launch,
   ).catch((error: unknown) => {
-    sink.event({ event: 'card-end', card: card.id, status: 'interrupted', reason: String(error) })
+    const status = error instanceof QuotaParkedError ? 'parked' : 'interrupted'
+    sink.event({ event: 'card-end', card: card.id, status, reason: String(error) })
     throw error
   })
   if (!ended) {
