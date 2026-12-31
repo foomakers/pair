@@ -2484,29 +2484,41 @@ steps:
     expect(exit).toBe(0)
   })
 
-  it('AC3 holds an agent with an ambiguous write after a positive quota probe (Q922-03)', async () => {
-    write(
-      '.pair/adoption/tech/workflows/quick.yaml',
-      reviewLoop.replace('kind: review', 'kind: review, retries: 2'),
-    )
-    let writes = 0
-    const review = () => (++writes === 1 ? undefined : REVIEWED)
-    const invoke = () => run(['quick'], { ...OK, 'pair-process-review': review }, {}, { clock })
+  it.each([
+    { source: 'the quota probe', peer: false, cap: 70 },
+    { source: 'a peer pause', peer: true, cap: 70 },
+    { source: 'a peer pause', peer: true, cap: 5 },
+  ])(
+    'AC3 holds an ambiguous agent write with quota from $source and cap $cap (Q922-03)',
+    async ({ peer, cap }) => {
+      configureCap(cap)
+      write(
+        '.pair/adoption/tech/workflows/quick.yaml',
+        reviewLoop.replace('kind: review', 'kind: review, retries: 2'),
+      )
+      let writes = 0
+      const review = () => {
+        if (++writes > 1) return REVIEWED
+        if (peer) write('.pair/working/runs/.quota/reset-at', String(resetAt))
+        return undefined
+      }
+      const invoke = () => run(['quick'], { ...OK, 'pair-process-review': review }, {}, { clock })
 
-    expect(await invoke()).toBe(0)
-    const saved = JSON.parse(fs.readFileSync(join(runDir(), 'state.json'))) as RunStateFile
-    expect(saved.steps['rounds/review']).toMatchObject({
-      state: 'needs-decision',
-      round: 1,
-      executions: 1,
-    })
-    expect(saved.steps['rounds/review']?.attempts ?? []).toHaveLength(0)
-    expect(lines.join('\n')).toMatch(/reconcile.*host writes/i)
+      expect(await invoke()).toBe(0)
+      const saved = JSON.parse(fs.readFileSync(join(runDir(), 'state.json'))) as RunStateFile
+      expect.soft(saved.steps['rounds/review']).toMatchObject({
+        state: 'needs-decision',
+        round: 1,
+        executions: 1,
+      })
+      expect.soft(saved.steps['rounds/review']?.attempts ?? []).toHaveLength(0)
+      expect.soft(lines.join('\n')).toMatch(/reconcile.*host writes/i)
 
-    vi.setSystemTime(resetAt)
-    expect(await invoke()).toBe(0)
-    expect(writes).toBe(1)
-  })
+      vi.setSystemTime(resetAt)
+      expect(await invoke()).toBe(0)
+      expect(writes).toBe(1)
+    },
+  )
 
   it('AC5 refuses a negative cap before preflight', async () => {
     configureCap(-1)
