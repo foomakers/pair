@@ -79,7 +79,7 @@ export function* recoverableFaults(run: RunDirectory, now: () => Date) {
   }
 }
 
-export function telemetryGuard(telemetry: TelemetryOptions) {
+export function telemetryGuard(telemetry: TelemetryOptions, subject = 'telemetry') {
   let told = false
   return async (write: () => Promise<void>): Promise<void> => {
     try {
@@ -87,7 +87,7 @@ export function telemetryGuard(telemetry: TelemetryOptions) {
     } catch (error) {
       if (!told)
         telemetry.warn?.(
-          `telemetry was not written: ${(error as Error).message} — the run goes on without it`,
+          `${subject} was not written: ${(error as Error).message} — the run goes on without it`,
         )
       told = true
     }
@@ -137,6 +137,8 @@ async function recordSkipped(
  */
 export function telemetryWriter(run: ObservedRun, telemetry: TelemetryOptions) {
   const guard = telemetryGuard(telemetry)
+  const guardCheckpoint = telemetryGuard(telemetry, 'factory progress checkpoint')
+  const { checkpointSpend } = telemetry
   const meteredRun = { ...run, factorySpendId: telemetry.factorySpendId }
   const safe = (write: () => Promise<void>, checkpoint = false) =>
     serialized(run, async () => {
@@ -144,7 +146,7 @@ export function telemetryWriter(run: ObservedRun, telemetry: TelemetryOptions) {
         await adoptLegacyLedger(run)
         await write()
       })
-      if (checkpoint) await telemetry.checkpointSpend?.()
+      if (checkpoint && checkpointSpend !== undefined) await guardCheckpoint(checkpointSpend)
     })
   const now = telemetry.now ?? (() => new Date())
   const step = (execution: Omit<StepExecution, 'host' | 'settings'>, model?: string) =>
