@@ -157,20 +157,25 @@ describe('factory start records (#927 AC6)', () => {
     ])
   })
 
-  it('shows spend for a completed step when SIGINT interrupts the next (#930 AC2, AC3, AC6)', () => {
-    write(
-      '.pair/adoption/tech/workflows/delivery.yaml',
-      `version: 1
+  it.each([
+    { signal: 'SIGINT', exitCode: 130, exitSignal: null },
+    { signal: 'SIGKILL', exitCode: null, exitSignal: 'SIGKILL' },
+  ])(
+    'shows completed step spend after $signal (#930 AC2, AC3, AC6)',
+    ({ signal, exitCode, exitSignal }) => {
+      write(
+        '.pair/adoption/tech/workflows/delivery.yaml',
+        `version: 1
 name: delivery
 steps:
   build: { kind: generic, skill: build }
   check: { kind: generic, skill: build }
 `,
-    )
-    write('.claude/skills/build/SKILL.md', '---\nname: build\n---\n')
-    write(
-      facts,
-      `const card = { id: '42', title: 'Card 42', boardState: 'Ready', labels: [], closed: false, assignees: [], body: '' }
+      )
+      write('.claude/skills/build/SKILL.md', '---\nname: build\n---\n')
+      write(
+        facts,
+        `const card = { id: '42', title: 'Card 42', boardState: 'Ready', labels: [], closed: false, assignees: [], body: '' }
 const answers = {
   'workflow-card': card,
   'workflow-cards': { cards: [card] },
@@ -178,19 +183,19 @@ const answers = {
 }
 console.log(JSON.stringify(answers[process.argv[2]]))
 `,
-    )
-    write(
-      join(dirname(facts), 'worktree.mjs'),
-      `console.log(JSON.stringify({ root: process.cwd(), path: process.cwd(), branch: 'feature/42', created: false, reused: true }))\n`,
-    )
-    const result = '```json\n{"status":"ok","summary":"Built"}\n```'
-    write(
-      'bin/claude',
-      `#!/usr/bin/env node
+      )
+      write(
+        join(dirname(facts), 'worktree.mjs'),
+        `console.log(JSON.stringify({ root: process.cwd(), path: process.cwd(), branch: 'feature/42', created: false, reused: true }))\n`,
+      )
+      const result = '```json\n{"status":"ok","summary":"Built"}\n```'
+      write(
+        'bin/claude',
+        `#!/usr/bin/env node
 const fs = require('node:fs')
 if (fs.existsSync('first-step')) {
-  process.kill(process.ppid, 'SIGINT')
-  setInterval(() => {}, 60_000)
+  process.kill(process.ppid, '${signal}')
+  if ('${signal}' === 'SIGINT') setInterval(() => {}, 60_000)
 } else {
   fs.writeFileSync('first-step', '')
   const result = ${JSON.stringify(result)}
@@ -198,17 +203,21 @@ if (fs.existsSync('first-step')) {
   console.log(JSON.stringify({ type: 'result', subtype: 'success', result, usage }))
 }
 `,
-    )
-    disk.chmodSync(join(project, 'bin/claude'), 0o755)
+      )
+      disk.chmodSync(join(project, 'bin/claude'), 0o755)
 
-    const interrupted = factoryProcess('run', 'shipping', '--token-budget', '4000')
-    expect(interrupted.status, interrupted.stdout + interrupted.stderr).toBe(130)
-    const status = factoryProcess('status', '--json')
-    expect(status.status, status.stderr).toBe(0)
-    expect(JSON.parse(status.stdout).lines[0].starts).toMatchObject([
-      { result: 'interrupted', spend: { durationMs: expect.any(Number), tokens: { value: 75 } } },
-    ])
-  })
+      const interrupted = factoryProcess('run', 'shipping', '--token-budget', '4000')
+      expect(interrupted, interrupted.stdout + interrupted.stderr).toMatchObject({
+        status: exitCode,
+        signal: exitSignal,
+      })
+      const status = factoryProcess('status', '--json')
+      expect(status.status, status.stderr).toBe(0)
+      expect(JSON.parse(status.stdout).lines[0].starts).toMatchObject([
+        { result: 'interrupted', spend: { durationMs: expect.any(Number), tokens: { value: 75 } } },
+      ])
+    },
+  )
 
   it('retains only the latest 20 starts of a line', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
