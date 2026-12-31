@@ -13,7 +13,7 @@ export const reportQuota = (resetAt: number) => quota.getStore()?.report(resetAt
 export const activeQuotaReset = () => quota.getStore()?.activeReset()
 
 /** A second quota report can push an existing wait over the cap. */
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+const sleep: Parameters<typeof createQuotaPause>[1]['sleep'] = (ms, signal) => {
   return new Promise(resolve => {
     const done = () => {
       clearTimeout(timer)
