@@ -1,7 +1,8 @@
 import {
   alignmentFacts,
-  matchesAlignmentTarget,
-  validAlignment,
+  alignmentRole,
+  isAlignmentSkill,
+  verifyAlignment,
   type AlignmentFacts,
 } from './alignment'
 import { createHash } from 'node:crypto'
@@ -12,7 +13,7 @@ import {
   type Configuration,
   type WorkflowsConfig,
 } from '../configuration'
-import { buildMessage, checkAgentResult, UnsafeMessageError } from '../dispatch'
+import { buildMessage, UnsafeMessageError } from '../dispatch'
 import {
   FROZEN_WORKFLOW,
   STATE_FILE,
@@ -46,7 +47,7 @@ import {
   type StepEvent,
   type WorkflowHost,
 } from '../host'
-import { skillForStep, kindByName, kindOf, stepKind } from '../kinds'
+import { skillForStep, kindOf, stepKind } from '../kinds'
 import { effectiveSelection, type CardFacts } from '../select'
 import { reopenRun, type Usage } from '../telemetry'
 import { prepareReplayHead } from '../worktree'
@@ -658,9 +659,7 @@ const alignmentOperation = (project: Project, run: RunDirectory) =>
   sessionHostOperation(project.main, () => workflowScripts(project), effectiveConfiguration(run))
 
 async function prepareSessionAlignment(project: Project, run: RunDirectory, step: StepLaunch) {
-  if (step.uses !== 'pair-capability-align-pr') return step
-  const facts =
-    step.inputs['alignmentFacts'] ?? (await alignmentFacts(alignmentOperation(project, run), step))
+  const facts = await alignmentFacts(alignmentOperation(project, run), step)
   return { ...step, inputs: { ...step.inputs, alignmentFacts: facts } }
 }
 
@@ -670,26 +669,9 @@ async function verifySessionAlignment(
   step: StepLaunch,
   final: string,
 ) {
-  if (step.uses !== 'pair-capability-align-pr') return final
+  if (!isAlignmentSkill(step.uses)) return final
   const facts = step.inputs['alignmentFacts'] as AlignmentFacts | undefined
-  if (facts && validAlignment(final, facts)) {
-    const result = checkAgentResult(final, kindByName.generic).result
-    if (result.status !== 'ok') return final
-    const handoff = JSON.parse(String(result.handoff)) as { head?: string; newHead?: string }
-    try {
-      const observed = await alignmentOperation(
-        project,
-        run,
-      )({
-        action: 'approval-target',
-        card: String(step.inputs['card']),
-      })
-      if (matchesAlignmentTarget(observed, facts.pr, handoff.newHead ?? handoff.head)) return final
-    } catch {
-      // A host read failure cannot confirm an alignment.
-    }
-  }
-  return '```json\n{"status":"failed","summary":"Invalid alignment result","reason":"invalid-result"}\n```'
+  return verifyAlignment(alignmentOperation(project, run), step, facts, final)
 }
 
 function agentDispatch(
@@ -709,7 +691,9 @@ function agentDispatch(
       return { result: { ...result, ready: [{ id, kind, attempt, settings }] } }
     let ready
     try {
-      launch = await prepareSessionAlignment(project, run, { ...launch, uses: routed.uses })
+      launch = { ...launch, uses: alignmentRole(launch.uses, routed.uses) }
+      if (isAlignmentSkill(launch.uses) && !launch.inputs['alignmentFacts'])
+        launch = await prepareSessionAlignment(project, run, launch)
       const prepared = { ...routed, inputs: launch.inputs }
       ready = await readyPacket({ run, lease }, prepared, fallbackHandoff)
       const facts = launch.inputs['alignmentFacts']
@@ -799,9 +783,11 @@ async function selectSessionStep(
     selected = await advanceStep(host, run, canStart, {
       approval: lease.approval?.step,
       preflight: async step => {
-        if (needsHost(step) || packet(step).uses !== 'pair-capability-align-pr') return
+        if (needsHost(step)) return
+        const uses = alignmentRole(step.uses, packet(step).uses)
+        if (!isAlignmentSkill(uses)) return
         preflightStep = step
-        prepared = await prepareSessionAlignment(project, run, { ...step, uses: packet(step).uses })
+        prepared = await prepareSessionAlignment(project, run, { ...step, uses })
         preflightStep = undefined
       },
     })
@@ -978,13 +964,14 @@ export async function recordSession(
       writer === undefined
         ? ''
         : sessionMessage(sessionDispatch(resolved, resumeSessionId), lease.engine, lease.worktree)
-    const final = await verifySessionAlignment(project, run, resolved, readMessage(file))
+    const final = await verifySessionAlignment(project, run, launch, readMessage(file))
     const result = await settleAgentStep(host, observed, launch, {
       final,
       model,
       ...sessionExecution(lease, sessionId),
     })
-    await writer?.execution(launch, result, { sent, final, usage, startedAt, model })
+    const executed = { ...launch, uses: resolved.uses }
+    await writer?.execution(executed, result, { sent, final, usage, startedAt, model })
     await flushOutcomes(host, observed, writer)
     await endStep(host, launch, result)
     if (result.status === 'skipped') await writer?.close('skipped')

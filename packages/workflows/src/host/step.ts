@@ -7,7 +7,7 @@ import {
   type StepLaunch,
   saveWait,
 } from '../engine'
-import { type Assignment } from '../grammar'
+import { RESOLVE_CONFLICTS, type Assignment } from '../grammar'
 import { stepBoundary } from './eligibility'
 import { serialized } from './lock'
 import type { StepEvent, StepExecutionResult, WorkflowHost } from './types'
@@ -205,5 +205,17 @@ export async function endStep(
     ...(detail !== undefined && { detail }),
   }
   await emitStep(host, event)
+  if (step.uses === RESOLVE_CONFLICTS && status === 'ok') {
+    try {
+      if (!host.commentOnCard) throw new Error('the host does not support card comments')
+      await host.commentOnCard({
+        card: String(step.inputs['card']),
+        marker: `<!-- pair:workflow-resolution ${step.inputs['gatedHead']} -->`,
+        body: summary,
+      })
+    } catch (error) {
+      host.warn?.(`${step.id}: resolution comment was not written (${String(error)})`)
+    }
+  }
   return event
 }

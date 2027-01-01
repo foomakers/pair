@@ -6,6 +6,11 @@ import { type When, whenSchema } from './when'
 
 export { type When, whenSchema }
 
+export const ALIGN_PR = 'pair-capability-align-pr'
+export const RESOLVE_CONFLICTS = 'pair-capability-resolve-conflicts'
+export const isAlignmentSkill = (skill?: string) =>
+  skill === ALIGN_PR || skill === RESOLVE_CONFLICTS
+
 /** The step kinds of grammar v1. A kind's contract lives in `kinds/`. */
 export const KIND_NAMES = [
   'implement',

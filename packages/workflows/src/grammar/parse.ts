@@ -9,7 +9,10 @@ import {
   type ParamSources,
 } from '../params'
 import {
+  ALIGN_PR,
+  RESOLVE_CONFLICTS,
   ancestorsOf,
+  escalationAction,
   errorAt,
   expandedStepSchema,
   expandedWorkflowSchema,
@@ -18,6 +21,7 @@ import {
   nameError,
   scriptSchema,
   stepSchema,
+  untilStep,
   workflowSchemaV1,
   type Lines,
   type ParsedWorkflow,
@@ -25,6 +29,7 @@ import {
   type PromptPosition,
   type Script,
   type Step,
+  type When,
   type Workflow,
   type WorkflowError,
 } from '.'
@@ -418,6 +423,72 @@ function bindParams(
   return substituteParams(raw, resolved.values, source)
 }
 
+/** Only this opt-in skill has a default return budget. Validate explicit values as usual. */
+function defaultResolutionLimit(value: RawWorkflow) {
+  for (const step of Object.values(value?.steps ?? {})) {
+    if (step?.skill === RESOLVE_CONFLICTS && isPlain(step.return) && !('max' in step.return))
+      Object.assign(step.return, { max: 2 })
+  }
+}
+
+function stopsOnFailure(step: Step) {
+  return (
+    (escalationAction(step.escalate?.failed) ?? step['on-failed']) !== 'continue' &&
+    escalationAction(step.escalate?.blocked) !== 'continue' &&
+    escalationAction(step.escalate?.['needs-decision']) !== 'continue'
+  )
+}
+
+function matchesOnlyConflict(when: When | undefined, id: string) {
+  if (when?.output !== `${id}.result` || Object.keys(when).length !== 2) return false
+  const values = Array.isArray(when.is) ? when.is : [when.is]
+  return values.length === 1 && values[0] === 'conflict'
+}
+
+function resolutionErrors(steps: Step[], source: Pick<Workflow, 'file' | 'lines'>) {
+  return steps.flatMap((step, index) => {
+    if (step.skill !== RESOLVE_CONFLICTS) return []
+    const align = steps[index - 1]
+    if (align && validResolution(align, step, steps.slice(0, index))) return []
+    return [
+      errorAt(source, ['steps', step.id], {
+        problem:
+          'conflict resolution requires an alignment conflict and a bounded return through review and gates',
+        fix: 'place the resolver after alignment, match only conflict, stop on failure and return to the same review loop with on-max: escalate and an unconditional gate before alignment',
+      }),
+    ]
+  })
+}
+
+function validResolution(align: Step, step: Step, steps: readonly Step[]) {
+  if (align.skill !== ALIGN_PR || !matchesOnlyConflict(step.when, align.id)) return false
+  if (![align, step].every(one => one.kind === 'generic' && stopsOnFailure(one))) return false
+  const loop = steps.find(one => one.id === step.return?.step)
+  return (
+    step.return?.['on-max'] === 'escalate' &&
+    loop !== undefined &&
+    loop.id === align.return?.step &&
+    alwaysReviews(loop) &&
+    alwaysGates(loop, align, steps)
+  )
+}
+
+function alwaysReviews(loop: Step) {
+  const review = loop.steps?.find(child => child.id === untilStep(loop))
+  return review?.kind === 'review' && !review.when
+}
+
+function alwaysGates(loop: Step, align: Step, steps: readonly Step[]) {
+  const beforeAlign = ancestorsOf(align, steps)
+  return steps.some(
+    gate =>
+      gate.kind === 'gate' &&
+      !gate.when &&
+      beforeAlign.has(gate.id) &&
+      ancestorsOf(gate, steps).has(loop.id),
+  )
+}
+
 /** Parses one workflow file: a typed `Workflow`, or every error found, each with file, line, key and fix. */
 export function parseWorkflow(
   text: string,
@@ -433,6 +504,7 @@ export function parseWorkflow(
     : bindParams(source.value, { file, lines }, binding)
   if (bound.errors.length > 0) return { errors: bound.errors }
   const value = bound.value as RawWorkflow
+  defaultResolutionLimit(value)
   const errors = formErrors(value, { file, lines }, expanded)
   if (errors.length > 0) return { errors }
   const stepsWithPaths = Object.entries(value.steps).flatMap(([id, step]) => [
@@ -457,6 +529,7 @@ export function parseWorkflow(
   const steps = Object.entries(value.steps).map(parseStep({ file, lines }, []))
   const watch = watchConcurrencyErrors(value.supervisor?.mode, steps, { file, lines })
   const late = [
+    ...resolutionErrors(steps, { file, lines }),
     ...undeclared,
     ...longPrompts,
     ...declarationErrors(stepsWithPaths, { file, lines }),

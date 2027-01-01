@@ -42,7 +42,7 @@ A configuration sets each step's engine, model and effort. The run takes `--conf
 ## What You Get
 
 - **Knowledge Base** — guidelines, how-to guides, and templates for every SDLC phase
-- **Agent Skills** — 52 idempotent skills following the [agentskills.io](https://agentskills.io) open standard
+- **Agent Skills** — 53 idempotent skills following the [agentskills.io](https://agentskills.io) open standard
 - **Adoption Files** — project-specific decisions (architecture, tech stack, way of working)
 - **AI-friendly index** — `.pair/llms.txt` for machine-readable KB discovery ([llmstxt.org](https://llmstxt.org))
 
@@ -58,7 +58,7 @@ Resources managed by pair in this repo:
 | `.pair/adoption/tech/` | Architecture, tech stack, infrastructure, way of working, 44 ADRs |
 | `.pair/adoption/product/` | PRD, subdomain model |
 | `.pair/adoption/decision-log/` | Non-architectural decision records |
-| `.claude/skills/` | 52 Agent Skills — process skills (implement, review, refine) and capabilities (quality gates, estimation, manual testing, debt assessment) |
+| `.claude/skills/` | 53 Agent Skills — process skills (implement, review, refine) and capabilities (quality gates, estimation, manual testing, debt assessment) |
 | `AGENTS.md` | Universal agent entry point linking to `.pair/` |
 
 ## Documentation

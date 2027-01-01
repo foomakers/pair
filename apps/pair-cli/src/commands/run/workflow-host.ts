@@ -1,11 +1,13 @@
 import { rememberClaudeSession } from '../../fleet/logs/active-session'
 import type { RetryBackoff } from '@pair/workflows'
 import {
-  alignmentFacts as readAlignmentFacts,
+  alignmentFacts,
+  alignmentRole,
   assignCard,
-  matchesAlignmentTarget,
-  validAlignment,
+  isAlignmentSkill,
+  verifyAlignment,
   type AlignmentFacts,
+  type HostOperation,
   type HostProcess,
 } from '@pair/workflows/cli'
 import { createDirectiveHandler, createSupervisorEndpoint } from '@pair/workflows/supervisor'
@@ -58,7 +60,6 @@ import {
   interactiveOf,
   configurationTiers,
   hasConfigurationTiers,
-  kindByName,
   kindOf,
   projectKindFinder,
   useProjectKinds,
@@ -795,17 +796,15 @@ function watchAgent(
 }
 
 /** One agent per step, in the card's worktree, on the engine, model and effort its settings say. */
-const alignmentFacts = (run: Launch, step: StepLaunch) =>
-  readAlignmentFacts(
-    request =>
-      workflowOperation(
-        () => workflowScripts(run.services.fs, run.resolved.project, run.resolved.main),
-        run.resolved.cwd,
-        request,
-        run.effective,
-      ),
-    step,
-  )
+const alignmentOperation =
+  (run: Launch): HostOperation =>
+  request =>
+    workflowOperation(
+      () => workflowScripts(run.services.fs, run.resolved.project, run.resolved.main),
+      run.resolved.cwd,
+      request,
+      run.effective,
+    )
 
 function checkInterrupted(signal: AbortSignal | undefined, launched: boolean): void {
   if (!signal?.aborted) return
@@ -894,12 +893,12 @@ function launcher(run: Launch) {
     meter: (usage: Usage) => void,
     resumeSessionId?: string,
   ): Promise<AgentLaunchResult> => {
-    const alignment =
-      stepSkill(resolved, run.effective, stepOf(resolved, step.id)) === 'pair-capability-align-pr'
     let facts: AlignmentFacts | undefined
-    if (alignment) {
+    const uses = alignmentRole(stepOf(resolved, step.id).skill, step.uses)
+    const aligned = { ...step, uses }
+    if (isAlignmentSkill(uses)) {
       try {
-        facts = await alignmentFacts(run, step)
+        facts = await alignmentFacts(alignmentOperation(run), aligned)
       } catch (error) {
         rethrowRunPause(error)
         return {
@@ -914,8 +913,9 @@ function launcher(run: Launch) {
       message += `\n\nResolved review providers: ${JSON.stringify(providers)}`
     await waitForQuota()
     const outcome = await launch(step, message, meter, resumeSessionId)
-    const verified = await verifyAlignment(run, step, facts, outcome)
-    return holdUnverifiedWrites(run, step, verified)
+    if (!facts || !('final' in outcome)) return holdUnverifiedWrites(run, step, outcome)
+    const final = await verifyAlignment(alignmentOperation(run), aligned, facts, outcome.final)
+    return holdUnverifiedWrites(run, step, { ...outcome, final })
   }
 }
 
@@ -942,50 +942,6 @@ async function holdUnverifiedWrites(run: Launch, step: StepLaunch, outcome: Agen
     sessionId,
     ...(settings && { settings }),
   }
-}
-
-async function verifyAlignment(
-  run: Launch,
-  step: StepLaunch,
-  facts: AlignmentFacts | undefined,
-  outcome: AgentLaunchResult,
-): Promise<AgentLaunchResult> {
-  if (facts && 'final' in outcome) {
-    let valid = validAlignment(outcome.final, facts)
-    if (valid) {
-      const result = checkAgentResult(outcome.final, kindByName.generic).result
-      if (result.status === 'ok') {
-        const handoff = JSON.parse(String(result.handoff)) as {
-          status: string
-          head?: string
-          newHead?: string
-        }
-        try {
-          const observed = await workflowOperation(
-            () => workflowScripts(run.services.fs, run.resolved.project, run.resolved.main),
-            run.resolved.cwd,
-            { action: 'approval-target', card: String(step.inputs['card']) },
-            run.effective,
-          )
-          valid = matchesAlignmentTarget(
-            observed,
-            facts.pr,
-            handoff['status'] === 'updated' ? handoff['newHead'] : handoff['head'],
-          )
-        } catch (error) {
-          rethrowRunPause(error)
-          valid = false
-        }
-      }
-    }
-    if (!valid)
-      return {
-        ...outcome,
-        final:
-          '```json\n{"status":"failed","summary":"Invalid alignment result","reason":"invalid-result"}\n```',
-      }
-  }
-  return outcome
 }
 
 function supervisorHistory(services: Services, path: string): unknown[] {

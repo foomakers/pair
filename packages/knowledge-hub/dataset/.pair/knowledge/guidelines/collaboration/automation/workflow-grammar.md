@@ -374,6 +374,25 @@ An `ok` result from `until` exits the loop immediately. By default, a failed `un
 
 On a `gate` step, `with.command-timeout-minutes` limits each command. It accepts whole minutes from 1 to 120. When omitted, Pair uses `PAIR_GATE_TIMEOUT_MS` in milliseconds, with a default of 10 minutes. The dry run shows the value and source. A resume uses the frozen workflow and gate fallback. For the host command default, see [workflow configuration](workflow-configuration.md#the-file).
 
+### Resolve base conflicts
+
+By default, `align` aborts a conflicting merge and the run stops. To opt in for one workflow, add this step immediately after `align` and before approval. Use the same review loop ID as `align.return.step`. For a loop named `review-rounds`, replace `rounds` with `review-rounds`.
+
+```yaml partial
+  resolve:
+    kind: generic
+    skill: pair-capability-resolve-conflicts
+    when: { output: align.result, is: [conflict] }
+    return: { step: rounds, on-max: escalate }
+    escalate: { failed: stop, blocked: stop, needs-decision: stop }
+```
+
+Keep both steps set to stop on failure. Only a verified `align.result` of `conflict` with a list of paths enters `resolve`. Other alignment errors stop the run. The resolver has its own allowance of two attempts per run. To change it, set a positive integer in `return.max` and keep `on-max: escalate`. If another conflict occurs after the last attempt, the workflow parks the card and comments with the unresolved paths.
+
+A conflict in any lockfile or generated mirror parks the whole card without a push. For other conflicts, the agent merges the observed base into the PR branch and edits only the reported paths. Git must provide the `AUTO_MERGE` tree so the helper can distinguish those edits from clean merge changes. Leftover markers, extra edits or a moved ref prevent publication. The helper rechecks both refs and pushes with a lease on the PR head. If the base moves during the push, it withdraws the new head and restores the branch.
+
+The run and card show the resolved paths. The new head starts a fresh review loop. Gates and approval run again before merge. To turn resolution off, remove the step and start a new run.
+
 ### `when` and `skipped`
 
 ```yaml
