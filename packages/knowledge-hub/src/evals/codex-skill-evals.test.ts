@@ -138,38 +138,47 @@ describe('Codex skill evaluation', () => {
       expect(() => codexPermissionArguments(root)).toThrow(/root/i)
     }
   })
-  it('reads the final answer and usage from a completed JSON event stream', () => {
-    const events = [
-      {
-        type: 'item.completed',
-        item: { type: 'agent_message', phase: 'commentary', text: 'working' },
-      },
-      {
-        type: 'item.completed',
-        item: { type: 'agent_message', phase: 'final_answer', text: 'done' },
-      },
-      { type: 'turn.completed', usage: { input_tokens: 12, output_tokens: 3 } },
-    ]
-      .map(e => JSON.stringify(e))
-      .join('\n')
-    expect(codexResponse(events)).toEqual({ text: 'done', inputTokens: 12, outputTokens: 3 })
-  })
+  describe('single-turn evidence', () => {
+    const stream = (...events: unknown[]) => events.map(e => JSON.stringify(e)).join('\n')
+    const started = { type: 'turn.started' }
+    const answer = (text: unknown) => ({
+      type: 'item.completed',
+      item: { type: 'agent_message', phase: 'final_answer', text },
+    })
+    const final = answer('done')
+    const completed = { type: 'turn.completed', usage: { input_tokens: 12, output_tokens: 3 } }
 
-  it('rejects an incomplete stream instead of reporting a passing result', () => {
-    expect(() => codexResponse('{"type":"turn.started"}')).toThrow(/incomplete/i)
-  })
+    it('reads the final answer and usage from a completed JSON event stream', () => {
+      const events = stream(
+        { type: 'thread.started' },
+        started,
+        {
+          type: 'item.completed',
+          item: { type: 'agent_message', phase: 'commentary', text: 'working' },
+        },
+        final,
+        completed,
+      )
+      expect(codexResponse(events)).toEqual({ text: 'done', inputTokens: 12, outputTokens: 3 })
+    })
 
-  it('rejects missing usage rather than recording zero tokens', () => {
-    const events = [
-      {
-        type: 'item.completed',
-        item: { type: 'agent_message', phase: 'final_answer', text: 'done' },
-      },
-      { type: 'turn.completed', usage: {} },
-    ]
-      .map(e => JSON.stringify(e))
-      .join('\n')
-    expect(() => codexResponse(events)).toThrow(/usage/i)
+    it.each([
+      ['incomplete turn', stream(started)],
+      ['stale usage', stream(final, completed, started, answer('next'))],
+      ['failed last turn', stream(final, completed, started, { type: 'turn.failed' })],
+      ['cross-turn answer', stream(final, started, completed)],
+      ['multiple completions', stream(final, completed, completed)],
+      ['multiple answers', stream(final, answer('next'), completed)],
+      ['error before completion', stream(final, { type: 'error' }, completed)],
+      ['blank answer', stream(answer('  '), completed)],
+      ['non-string answer', stream(answer(42), completed)],
+    ])('rejects %s', (_reason, events) => {
+      expect(() => codexResponse(events)).toThrow(/incomplete|invalid|ambiguous/i)
+    })
+
+    it('rejects missing usage rather than recording zero tokens', () => {
+      expect(() => codexResponse(stream(final, { ...completed, usage: {} }))).toThrow(/usage/i)
+    })
   })
 
   it('accepts only a clear binary judge decision', () => {
