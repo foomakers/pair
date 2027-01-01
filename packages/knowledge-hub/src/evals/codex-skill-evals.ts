@@ -49,6 +49,7 @@ export function codexPermissionArguments(root: string): string[] {
     [':minimal', 'read'],
     ...denied.map(path => [path, 'none']),
     ['/opt/homebrew', 'read'],
+    ['/System/Library/OpenSSL/openssl.cnf', 'read'],
     [root, 'read'],
   ]
     .map(([path, access]) => `${JSON.stringify(path)}=${JSON.stringify(access)}`)
