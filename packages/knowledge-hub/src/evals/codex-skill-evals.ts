@@ -2,6 +2,7 @@ import type { EvalCase, EvalSuite, Grader } from './skill-evals'
 import { fileSystemService as fs } from '@pair/content-ops'
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { execFile } from 'node:child_process'
+import { finished } from 'node:stream/promises'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
@@ -110,9 +111,14 @@ export async function runCodex(
     timeout: 300_000,
     maxBuffer: 16 * 1024 * 1024,
   })
-  child.child.stdin?.end(prompt)
-  const { stdout } = await child
-  return codexResponse(stdout)
+  const stdin = child.child.stdin
+  const delivery = stdin ? finished(stdin) : Promise.reject(new Error('Missing Codex stdin'))
+  stdin?.end(prompt)
+  // An early exit can also break the pipe. Prefer the CLI's diagnostic.
+  const [cli, input] = await Promise.allSettled([child, delivery])
+  if (cli.status === 'rejected') throw cli.reason
+  if (input.status === 'rejected') throw input.reason
+  return codexResponse(cli.value.stdout)
 }
 
 type Event = {
