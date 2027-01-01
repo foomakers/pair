@@ -348,6 +348,11 @@ describe('Codex skill evaluation', () => {
     )
     expect(result.summary).toEqual({ cases: 2, passed: 2, passRate: 1, meanDelta: 0 })
     expect(result.usage).toEqual({ inputTokens: 24, outputTokens: 12 })
+    expect(result.evidenceLimits).toEqual({
+      routing: 'not-measured',
+      costUsd: 'unavailable',
+      equivalence: 'not-established',
+    })
     expect(saved.filter(id => id === 'a')).toHaveLength(6)
     expect(saved.filter(id => id === 'b')).toHaveLength(6)
   })

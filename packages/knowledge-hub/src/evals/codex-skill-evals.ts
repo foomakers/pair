@@ -282,6 +282,11 @@ export async function evaluateCodexSuite(
   io: SuiteIO,
 ): Promise<{
   summary: ReturnType<typeof summarizeCodexCases>
+  evidenceLimits: {
+    routing: 'not-measured'
+    costUsd: 'unavailable'
+    equivalence: 'not-established'
+  }
   usage: { inputTokens: number; outputTokens: number }
   cases: (CaseResult & { usage: { inputTokens: number; outputTokens: number } })[]
 }> {
@@ -296,6 +301,11 @@ export async function evaluateCodexSuite(
   }
   return {
     summary: summarizeCodexCases(results, threshold),
+    evidenceLimits: {
+      routing: 'not-measured',
+      costUsd: 'unavailable',
+      equivalence: 'not-established',
+    },
     usage: results.reduce(
       (sum, result) => ({
         inputTokens: sum.inputTokens + result.usage.inputTokens,
