@@ -65,10 +65,11 @@ it('allows the arm but denies reads of a sibling and writes in the arm', async (
     expect((await invoke('codex', [...args, '/bin/cat', join(arm, 'visible.txt')])).stdout).toBe(
       'visible',
     )
-    expect(
-      (await invoke('codex', [...args, process.execPath, '-e', 'process.stdout.write("node-ok")']))
-        .stdout,
-    ).toBe('node-ok')
+    // #924 R12: exercise Node 24's system configuration even on Homebrew Node.
+    for (const flags of [[], ['--openssl-config=/System/Library/OpenSSL/openssl.cnf']]) {
+      const command = [process.execPath, ...flags, '-e', 'process.stdout.write("node-ok")']
+      expect((await invoke('codex', [...args, ...command])).stdout).toBe('node-ok')
+    }
     await expect(
       invoke('codex', [...args, '/bin/cat', join(secret, 'hidden.txt')]),
     ).rejects.toThrow()
