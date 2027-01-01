@@ -69,6 +69,28 @@ describe('Codex skill evaluation', () => {
     }
   })
 
+  it.each(['knowledge', 'skill'])(
+    'rejects a linked %s root before copying either fixture',
+    async linked => {
+      const root = await mkdtemp(join(tmpdir(), 'pair-eval-root-'))
+      try {
+        const sibling = join(root, 'sibling')
+        await mkdir(sibling)
+        await writeFile(join(sibling, 'secret'), 'private')
+        await symlink(sibling, join(root, linked))
+        const ordinary = join(root, linked === 'skill' ? 'knowledge' : 'skill')
+        await mkdir(ordinary)
+        await writeFile(join(ordinary, 'guide.md'), 'guide')
+        await expect(
+          prepareArms(root, join(root, 'knowledge'), join(root, 'skill')),
+        ).rejects.toThrow(/symlink/i)
+        expect(await fs.exists(join(root, 'with/.pair/knowledge'))).toBe(false)
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    },
+  )
+
   it('rejects a skill symlink that could expose files outside the fixture', async () => {
     const root = await mkdtemp(join(tmpdir(), 'pair-eval-link-'))
     try {
