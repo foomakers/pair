@@ -121,6 +121,26 @@ type Event = {
   usage?: { input_tokens?: number; output_tokens?: number }
 }
 
+function finalAnswer(events: Event[]): string {
+  if (events.some(e => !e.type?.startsWith('item.'))) throw new Error('Invalid Codex turn')
+  const answers = events.filter(
+    e =>
+      e.type === 'item.completed' &&
+      e.item?.type === 'agent_message' &&
+      e.item.phase === 'final_answer',
+  )
+  const text = answers[0]?.item?.text
+  if (answers.length !== 1 || typeof text !== 'string' || !text.trim())
+    throw new Error('Invalid or ambiguous Codex answer')
+  return text
+}
+
+function tokenCount(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+    throw new Error('Missing or invalid Codex usage')
+  return value
+}
+
 /** Fail closed on incomplete model output. */
 export function codexResponse(jsonl: string): {
   text: string
@@ -131,29 +151,15 @@ export function codexResponse(jsonl: string): {
     .split('\n')
     .filter(Boolean)
     .map(line => JSON.parse(line) as Event)
-  const final = [...events]
-    .reverse()
-    .find(
-      e =>
-        e.type === 'item.completed' &&
-        e.item?.type === 'agent_message' &&
-        e.item.phase === 'final_answer',
-    )
-  const completed = [...events].reverse().find(e => e.type === 'turn.completed')
-  if (!final?.item?.text || !completed?.usage) throw new Error('Incomplete Codex event stream')
-  const { input_tokens, output_tokens } = completed.usage
-  if (
-    !Number.isSafeInteger(input_tokens) ||
-    !Number.isSafeInteger(output_tokens) ||
-    input_tokens! < 0 ||
-    output_tokens! < 0
-  ) {
-    throw new Error('Missing or invalid Codex usage')
-  }
+  if (events[0]?.type === 'thread.started') events.shift()
+  if (events[0]?.type === 'turn.started') events.shift()
+  const completed = events.pop()
+  if (completed?.type !== 'turn.completed' || !completed.usage)
+    throw new Error('Incomplete Codex event stream')
   return {
-    text: final.item.text,
-    inputTokens: input_tokens!,
-    outputTokens: output_tokens!,
+    text: finalAnswer(events),
+    inputTokens: tokenCount(completed.usage.input_tokens),
+    outputTokens: tokenCount(completed.usage.output_tokens),
   }
 }
 
