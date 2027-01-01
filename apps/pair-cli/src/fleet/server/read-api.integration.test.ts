@@ -5,9 +5,10 @@ import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import type { Pool } from 'pg'
 import { fileSystemService } from '@pair/content-ops'
-import { FLEET_EXAMPLES } from '../protocol'
+import { FLEET_EXAMPLES, type FleetLogRequest } from '../protocol'
 import { hashCredential } from './auth'
 import { migrate, openDatabase } from './db'
+import { purgeEvents } from './retention'
 import { createFleetServer } from './server'
 import { createTestDatabase, FLEET_TEST_DB } from '../../test-utils/fleet-db'
 
@@ -198,6 +199,107 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
       } finally {
         await new Promise(r => open.close(r))
       }
+    })
+  })
+  describe('step logs (#886 AC1, AC3–5)', () => {
+    const path = '/v1/runs/rnr_example%3Aimplement-878/steps/implement/log'
+    const claim = (credential: string, wait = 0) =>
+      get(`/v1/requests?wait=${wait}`, { authorization: `Bearer ${credential}` })
+    const readLog = async () => (await get(path)).json()
+    const deliver = (seq: number, id: string, extra: Record<string, unknown> = {}) =>
+      post(
+        [
+          ev('log.chunk', seq, 'rnr_example', {
+            data: {
+              step: 'implement',
+              attempt: 1,
+              requestId: id,
+              captureId: id,
+              offset: 0,
+              final: true,
+              text: 'redacted\n',
+              ...extra,
+            },
+          }),
+        ],
+        'c1',
+      )
+
+    beforeEach(async () => {
+      await post(
+        [
+          ev('runner.hello', 1),
+          ev('run.snapshot', 2, 'rnr_example', {
+            data: {
+              ...FLEET_EXAMPLES['pair.fleet.v1.run.snapshot'].data,
+              steps: [{ step: 'implement', state: 'ok', executions: 1 }],
+            },
+          }),
+        ],
+        'c1',
+      )
+    })
+
+    it('requests one capture from its runner and retains it with offline provenance', async () => {
+      const first = readLog()
+      const found = await claim('c1', 2)
+      expect(found.status).toBe(200)
+      const { request: log } = (await found.json()) as { request: FleetLogRequest }
+      expect(log).toMatchObject({
+        type: 'log.request',
+        repo: 'foomakers/pair',
+        step: 'implement',
+        attempt: 1,
+      })
+      expect((await claim('c2')).status).toBe(204)
+      expect((await deliver(3, log.id)).status).toBe(200)
+      const cached = {
+        status: 'available',
+        runnerId: 'rnr_example',
+        acquiredAt: T0.toISOString(),
+        text: 'redacted\n',
+      }
+      expect(await first).toEqual(cached)
+      expect(await readLog()).toEqual(cached)
+      expect((await claim('c1')).status).toBe(204)
+      clock = plus(181_000)
+      expect(await readLog()).toEqual(cached)
+      await purgeEvents(db, 30, plus(31 * 86_400_000))
+      expect(await readLog()).toEqual({ status: 'unavailable', reason: 'offline' })
+    })
+
+    it('returns 404 for unknown coordinates and rejects untrusted callers', async () => {
+      expect((await get(path.replace('implement/log', 'unknown/log'))).status).toBe(404)
+      expect((await get(path, { 'x-forwarded-for': '127.0.0.1' })).status).toBe(403)
+      expect((await claim('incorrect')).status).toBe(401)
+    })
+
+    it.each(['no-transcript', 'engine-unsupported'])(
+      'returns the runner outcome %s',
+      async reason => {
+        const first = readLog()
+        const { request: log } = (await (await claim('c1', 2)).json()) as {
+          request: FleetLogRequest
+        }
+        expect((await deliver(3, log.id, { text: '', unavailable: reason })).status).toBe(200)
+        expect(await first).toEqual({ status: 'unavailable', reason })
+      },
+    )
+
+    it('keeps a partial copy offline and replaces it on the next online acquisition', async () => {
+      const first = readLog()
+      const { request: log } = (await (await claim('c1', 2)).json()) as { request: FleetLogRequest }
+      expect((await deliver(3, log.id, { final: false, text: 'partial' })).status).toBe(200)
+      clock = plus(181_000)
+      expect(await first).toMatchObject({ status: 'partial', text: 'partial' })
+      expect(await readLog()).toMatchObject({ status: 'partial', text: 'partial' })
+      await post([ev('runner.heartbeat', 4)], 'c1')
+      const retry = readLog()
+      const { request: next } = (await (await claim('c1', 2)).json()) as {
+        request: FleetLogRequest
+      }
+      expect((await deliver(5, next.id)).status).toBe(200)
+      expect(await retry).toMatchObject({ status: 'available', text: 'redacted\n' })
     })
   })
 })

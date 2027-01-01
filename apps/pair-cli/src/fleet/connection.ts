@@ -1,6 +1,11 @@
 import { homedir } from 'os'
 import type { FileSystemService } from '@pair/content-ops'
-import type { FleetAcknowledgement, FleetWireEvent } from './protocol'
+import {
+  validateLogRequest,
+  type FleetAcknowledgement,
+  type FleetLogRequest,
+  type FleetWireEvent,
+} from './protocol'
 import { isLoopbackHost } from './server/read-api'
 
 const REQUEST_TIMEOUT_MS = 10_000
@@ -38,9 +43,10 @@ interface HubRequest {
   readonly path: string
   readonly token?: string
   readonly body?: string
+  readonly signal?: AbortSignal
 }
 
-async function send({ hub, method, path, token, body }: HubRequest): Promise<Response> {
+async function send({ hub, method, path, token, body, signal }: HubRequest): Promise<Response> {
   try {
     return await fetch(`${hub}${path}`, {
       method,
@@ -48,7 +54,7 @@ async function send({ hub, method, path, token, body }: HubRequest): Promise<Res
       ...(body !== undefined && { body }),
       // A redirect could leave HTTPS and take the token with it.
       redirect: 'error',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
   } catch (error) {
     throw new Error(`Cannot reach the Fleet hub at ${hub}: ${(error as Error).message}`)
@@ -152,4 +158,26 @@ export async function sendEvents(
   }
   const { supported } = answer
   throw new HubRefusal(reason, Array.isArray(supported) ? supported.filter(Number.isInteger) : [])
+}
+
+export async function pollRequest(
+  { hub, credential: token }: Connection,
+  stop: AbortSignal,
+  wait: number,
+): Promise<FleetLogRequest | 'unsupported' | undefined> {
+  const signal = AbortSignal.any([stop, AbortSignal.timeout(30_000)])
+  const response = await send({
+    hub,
+    token,
+    method: 'GET',
+    path: `/v1/requests?wait=${wait}`,
+    signal,
+  })
+  if (response.status === 204) return undefined
+  if ([401, 403, 404, 405].includes(response.status)) return 'unsupported'
+  if (response.ok) {
+    const request = validateLogRequest((await answerOf(response))['request'])
+    if (request) return request
+  }
+  throw new Error('Invalid Fleet log request response')
 }

@@ -2,13 +2,18 @@
 // Contract (r2-g1): the PreToolUse hook never rewrites command text (rtk resolves through the
 // SessionStart PATH entry) and forwards ONLY rtk's hookSpecificOutput.updatedInput, never a
 // permission decision or any other field, whatever shape rtk prints.
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+
+const scratch = []
+after(() => {
+  for (const root of scratch) rmSync(root, { recursive: true, force: true })
+})
 
 const HOOK = resolve(dirname(fileURLToPath(import.meta.url)), 'rtk-review-hook.mjs')
 // a fake rtk: `rtk hook claude` prints `stdout` and exits `code`; it never reaches a real rtk
@@ -19,6 +24,7 @@ process.exit(${code})
 `
 const project = (stdout, code) => {
   const root = mkdtempSync(join(tmpdir(), 'rtkhook-'))
+  scratch.push(root)
   if (stdout !== undefined) {
     mkdirSync(join(root, '.tools/bin'), { recursive: true })
     writeFileSync(join(root, '.tools/bin/rtk'), fake(stdout, code))

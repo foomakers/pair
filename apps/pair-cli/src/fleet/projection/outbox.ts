@@ -8,7 +8,7 @@ import {
   type FleetWireEvent,
 } from '../protocol'
 import type { ProjectPattern } from '../redaction/project-patterns'
-import { sanitize } from '../redaction/sanitize'
+import { sanitize, type SanitizedFleetEvent } from '../redaction/sanitize'
 import { fleetFile } from '../runner/local'
 import type { LedgerPosition } from './ledger'
 
@@ -133,12 +133,15 @@ function readOutbox(fs: FileSystemService, file: string, { hub, runnerId }: Cont
   }
 }
 
+const isEvictable = ({ event }: Row) =>
+  event.type === 'pair.fleet.v1.telemetry.row' || event.type === 'pair.fleet.v1.log.chunk'
+
 /** Keep state events even if they alone exceed the size limit. */
 function trim(rows: readonly Row[], now: number, maxAgeMs: number, maxBytes: number) {
   let droppedThrough = 0
   let bytes = 0
   const sizes = rows.flatMap(row => {
-    if (row.event.type === 'pair.fleet.v1.telemetry.row' && now - row.at > maxAgeMs) {
+    if (isEvictable(row) && now - row.at > maxAgeMs) {
       droppedThrough = Math.max(droppedThrough, row.event.pairseq)
       return []
     }
@@ -148,7 +151,7 @@ function trim(rows: readonly Row[], now: number, maxAgeMs: number, maxBytes: num
   })
   const kept = []
   for (const { row, size } of sizes) {
-    if (bytes > maxBytes && row.event.type === 'pair.fleet.v1.telemetry.row') {
+    if (bytes > maxBytes && isEvictable(row)) {
       bytes -= size
       droppedThrough = Math.max(droppedThrough, row.event.pairseq)
     } else {
@@ -156,6 +159,17 @@ function trim(rows: readonly Row[], now: number, maxAgeMs: number, maxBytes: num
     }
   }
   return { kept, droppedThrough }
+}
+
+function withLogOffsets(offset: number | undefined) {
+  return (event: SanitizedFleetEvent): SanitizedFleetEvent => {
+    if (offset === undefined || event.type !== 'pair.fleet.v1.log.chunk') return event
+    const clean = Buffer.from(event.data.text).toString().replaceAll('\0', '\uFFFD')
+    const text = Buffer.byteLength(clean) <= 65_536 ? clean : '[TRUNCATED]\n'
+    const chunk = { ...event, data: { ...event.data, offset, text } }
+    offset += Buffer.byteLength(text)
+    return chunk
+  }
 }
 
 function prepareRows(
@@ -166,23 +180,32 @@ function prepareRows(
     runnerId,
     patterns,
     allowDiscard,
+    redactedLogOffset,
   }: {
     now: number
     lastSeq: number
     runnerId: string
     patterns: readonly ProjectPattern[]
     allowDiscard: boolean
+    redactedLogOffset: number | undefined
   },
 ) {
   const rows: Row[] = []
+  const applyOffset = withLogOffsets(redactedLogOffset)
   for (const event of events) {
-    const sanitized = sanitize(event, patterns)
+    const sanitized = sanitize(event, patterns, {
+      redactedLogText: redactedLogOffset !== undefined,
+    })
     if (sanitized.status !== 'accepted' || sanitized.event.pairrunner !== runnerId) {
       // A legacy row or failed redaction must not hold later rows behind it.
       if (allowDiscard) continue
       throw new Error('Invalid Fleet outbox event')
     }
-    const next = { ...sanitized.event, id: randomUUID(), pairseq: lastSeq + rows.length + 1 }
+    const next = {
+      ...applyOffset(sanitized.event),
+      id: randomUUID(),
+      pairseq: lastSeq + rows.length + 1,
+    }
     if (bytesOf(next) + 2 > MAX_BATCH_BYTES) {
       if (allowDiscard) continue
       throw new Error('Fleet event exceeds a protocol limit')
@@ -264,9 +287,11 @@ export class FleetOutbox {
       patterns = [],
       after = 0,
       ledger,
+      redactedLogOffset,
     }: {
       patterns?: readonly ProjectPattern[]
       after?: number
+      redactedLogOffset?: number
       ledger?: { file: string; previous: LedgerPosition | number; position: LedgerPosition }
     } = {},
   ) {
@@ -280,6 +305,7 @@ export class FleetOutbox {
         runnerId: context.runnerId,
         patterns,
         allowDiscard: !!ledger,
+        redactedLogOffset,
       })
       if (!added.length && !ledger) return []
       const lastSeq = base + added.length

@@ -192,6 +192,10 @@ export type FleetTelemetryRow = LedgerRow &
     | { readonly type: 'reopen'; readonly durationMs: 0 }
   )
 
+export const MAX_LOG_BYTES = 5_000_000
+export const FLEET_LOG_UNAVAILABLE = ['no-transcript', 'engine-unsupported'] as const
+export type FleetLogUnavailable = (typeof FLEET_LOG_UNAVAILABLE)[number]
+
 interface EventData {
   readonly 'runner.hello': {
     readonly protocol: readonly number[]
@@ -236,6 +240,9 @@ interface EventData {
     readonly round?: number
     readonly offset: number
     readonly final: boolean
+    readonly captureId?: string
+    readonly requestId?: string
+    readonly unavailable?: FleetLogUnavailable
     /** Redact on the runner before sending. */
     readonly text: string
   }
@@ -268,3 +275,15 @@ type FleetEventByType = {
 }
 
 export type FleetEvent<Type extends FleetEventType = FleetEventType> = FleetEventByType[Type]
+
+/** Hub-to-runner read request. File locations and session IDs are resolved locally. */
+export interface FleetLogRequest {
+  readonly type: 'log.request'
+  readonly id: string
+  readonly repo: `${string}/${string}`
+  readonly runId: string
+  readonly instanceId: string
+  readonly step: string
+  readonly attempt: number
+  readonly round?: number
+}

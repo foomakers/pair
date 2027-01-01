@@ -4,6 +4,7 @@ import type { FileSystemService } from '@pair/content-ops'
 import { resolveWorkingPathOverride } from '@pair/workflows/cli'
 import { loadConfigWithOverrides } from '#config'
 import { connectionFile, readConnection, sendEvents, type Connection } from '../../fleet/connection'
+import { startLogRequests } from '../../fleet/logs/runner'
 import { createOutboxSender, openOutbox } from '../../fleet/projection/outbox'
 import { watchProjection } from '../../fleet/projection/watcher'
 import { FLEET_V2_RESYNC, type FleetWireEvent } from '../../fleet/protocol'
@@ -134,49 +135,84 @@ function snapshotWithRecovery(
   }
 }
 
-/** Keeps this machine connected to the hub, in the foreground, until `stop`. */
-export async function startRunner(
+function startProjection(
   fs: FileSystemService,
-  { repo, version, stop }: { repo: string; version: string; stop: AbortSignal },
-): Promise<number> {
+  connection: Connection,
+  options: Parameters<typeof watchProjection>[1],
+  stop: AbortSignal,
+) {
+  const logs = startLogRequests(fs, connection, options, stop)
+  const close = watchProjection(fs, { ...options, observeLogs: logs.observe })
+  return {
+    watcher: close,
+    async close() {
+      await Promise.all([close(), logs.close()])
+    },
+  }
+}
+
+interface StartOptions {
+  readonly repo: string
+  readonly version: string
+  readonly stop: AbortSignal
+}
+
+/** Keeps this machine connected to the hub, in the foreground, until `stop`. */
+export async function startRunner(fs: FileSystemService, options: StartOptions): Promise<number> {
   const connection = await requireConnection(fs)
-  const { hub, runnerId } = connection
   const unlock = await lockMachine(fs)
   try {
-    const repos = await followRepo(fs, repo)
-    const bootId = randomUUID()
-    const lastAck = savedState(fs, hub, runnerId)?.lastAck
-    const resumed = lastAck ? { lastAck } : {}
-    const { report, reportProjection } = reportRunner(fs, { hub, runnerId, bootId })
-    console.log(`Connecting to ${hub} as ${runnerId}`)
-    await report({ status: 'starting', ...resumed })
-    const transport = negotiateWith(connection)
-    const sender = createOutboxSender(() => openOutbox(fs, { hub, runnerId }), transport.post)
-    const hello = helloFor(fs, version, repos)
-    const identity = { runnerId, bootId }
-    const close = watchProjection(fs, {
+    return await runConnected(fs, connection, options)
+  } finally {
+    await unlock()
+  }
+}
+
+async function runConnected(
+  fs: FileSystemService,
+  connection: Connection,
+  { repo, version, stop }: StartOptions,
+): Promise<number> {
+  const { hub, runnerId } = connection
+  const repos = await followRepo(fs, repo)
+  const bootId = randomUUID()
+  const lastAck = savedState(fs, hub, runnerId)?.lastAck
+  const resumed = lastAck ? { lastAck } : {}
+  const { report, reportProjection } = reportRunner(fs, { hub, runnerId, bootId })
+  console.log(`Connecting to ${hub} as ${runnerId}`)
+  await report({ status: 'starting', ...resumed })
+  const transport = negotiateWith(connection)
+  const sender = createOutboxSender(() => openOutbox(fs, { hub, runnerId }), transport.post)
+  const hello = helloFor(fs, version, repos)
+  const identity = { runnerId, bootId }
+  const projection = startProjection(
+    fs,
+    connection,
+    {
       repos,
       identity,
       outbox: sender.outbox,
       protocol: transport.protocol,
       after: lastAck?.seq ?? 0,
       report: reportProjection,
-    })
-    const snapshot = snapshotWithRecovery(close, sender, transport.protocol, { identity, stop })
-    const end = await runRunner({
-      runnerId,
-      bootId,
-      hello,
-      ...resumed,
-      activeRuns: close.activeRuns,
-      send: sender.send,
-      projection: { ...sender, snapshot },
-      report,
-      stop,
-    }).finally(close)
-    await report(end)
-    return end.status === 'stopped' ? 0 : 1
-  } finally {
-    await unlock()
-  }
+    },
+    stop,
+  )
+  const snapshot = snapshotWithRecovery(projection.watcher, sender, transport.protocol, {
+    identity,
+    stop,
+  })
+  const end = await runRunner({
+    runnerId,
+    bootId,
+    hello,
+    ...resumed,
+    activeRuns: projection.watcher.activeRuns,
+    send: sender.send,
+    projection: { ...sender, snapshot },
+    report,
+    stop,
+  }).finally(projection.close)
+  await report(end)
+  return end.status === 'stopped' ? 0 : 1
 }

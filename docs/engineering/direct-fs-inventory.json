@@ -2916,6 +2916,31 @@
       "testCategory": "real-process"
     },
     {
+      "path": "scripts/dev/contracts/scratch-cleanup.test.mjs",
+      "hash": "d4a89b761406a7beba659ff60746d098bfe80a21f673ce319c3552c7ff33101f",
+      "dependencies": [
+        {
+          "form": "import",
+          "specifier": "node:fs",
+          "line": 4
+        }
+      ],
+      "disposition": "os-guarantee",
+      "producer": "scripts/dev/contracts/scratch-cleanup.test.mjs",
+      "sourceSymbols": ["mkdtempSync", "readdirSync", "readFileSync", "rmSync", "writeFileSync"],
+      "observedOperations": [
+        "mkdtempSync",
+        "readdirSync",
+        "readFileSync",
+        "rmSync",
+        "writeFileSync"
+      ],
+      "operationConsumer": "Real Node test subprocesses consume an isolated TMPDIR; the parent verifies its directory entries and sentinel bytes on disk.",
+      "reason": "The cleanup contract proves actual subprocess scratch removal and preservation of an unrelated file, which an in-memory filesystem cannot witness.",
+      "decision": "Keep the exact-path #995 real-OS contract with owned temporary directory teardown.",
+      "testCategory": "real-os-integration"
+    },
+    {
       "path": "scripts/dev/contracts/sealed-manifest-format.test.mjs",
       "hash": "4265c1f18d560b0cc7c8db77ed25b2fc9ea573c0630ea73e7b7b8400e12849ae",
       "dependencies": [

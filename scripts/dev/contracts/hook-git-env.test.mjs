@@ -3,13 +3,26 @@
 // hooks reach (vitest, node --test, smoke) that spawns `git init` in a temp dir under that environment
 // re-initialises the REAL repository instead (core.bare=true). The hooks scrub the family once, before
 // anything runs — this pins it for every hook: a stubbed `pnpm` plays the fixture.
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+
+const scratch = []
+after(() => {
+  for (const root of scratch) rmSync(root, { recursive: true, force: true })
+})
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')))
@@ -18,6 +31,7 @@ const git = (cwd, ...args) => spawnSync('git', args, { cwd, env: clean, encoding
 for (const hook of ['pre-commit', 'pre-push']) {
   test(`${hook}: a fixture's git init under the hook's inherited GIT_DIR never touches the repository`, () => {
     const t = mkdtempSync(join(tmpdir(), 'hook-env-'))
+    scratch.push(t)
     const main = join(t, 'main')
     mkdirSync(main)
     git(main, 'init', '-q', '-b', 'main')

@@ -6,6 +6,7 @@ import { authenticate } from './auth'
 import { createCode, enroll, revokeSelf } from './enrollment'
 import { readBody, Refusal, type Reply } from './http'
 import { ingest } from './ingest'
+import { pollLogRequest, readStepLog } from './logs'
 import { listRunners, listRuns, readRun, requireLocal } from './read-api'
 
 export interface FleetServerOptions {
@@ -16,7 +17,11 @@ export interface FleetServerOptions {
 interface Route {
   readonly method: 'GET' | 'POST' | 'DELETE'
   readonly path: RegExp
-  readonly handle: (request: IncomingMessage, params: readonly string[]) => Promise<Reply>
+  readonly handle: (
+    request: IncomingMessage,
+    params: readonly string[],
+    stop: AbortSignal,
+  ) => Promise<Reply>
 }
 
 async function health(db: Pool): Promise<Reply> {
@@ -45,6 +50,32 @@ function decode(param: string): string {
   } catch {
     throw new Refusal(400, { error: 'invalid-path' })
   }
+}
+
+function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
+  return [
+    {
+      method: 'GET',
+      path: /^\/v1\/requests$/,
+      handle: async (request, _, stop) => {
+        const runnerId = await authenticate(db, request.headers.authorization)
+        const wait = queryOf(request).get('wait') ?? '0'
+        if (!/^(?:[0-9]|1[0-9]|2[0-5])$/.test(wait)) {
+          throw new Refusal(400, { error: 'invalid-wait' })
+        }
+        return pollLogRequest(db, runnerId, Number(wait), stop)
+      },
+    },
+    {
+      method: 'GET',
+      path: /^\/v1\/runs\/([^/]+)\/steps\/([^/]+)\/log$/,
+      handle: async (request, [runKey, step], stop) => {
+        requireLocal(request)
+        const repo = queryOf(request).get('repo')
+        return readStepLog(db, runKey!, step!, { now, stop, ...(repo !== null && { repo }) })
+      },
+    },
+  ]
 }
 
 function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
@@ -77,6 +108,7 @@ function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
       path: /^\/v1\/runners\/self$/,
       handle: ({ headers }) => revokeSelf(db, headers.authorization, now()),
     },
+    ...logRoutes({ db, now }),
     read(/^\/v1\/runners$/, () => listRunners(db, now())),
     read(/^\/v1\/repos\/([^/]+)\/runs$/, ([repo]) => listRuns(db, repo!)),
     read(/^\/v1\/repos\/([^/]+)\/runs\/([^/]+)$/, ([repo, key]) => readRun(db, repo!, key!)),
@@ -94,13 +126,21 @@ function failure(error: Error & { code?: unknown }): Reply {
   return { status: 503, body: { error: 'unavailable' } }
 }
 
-async function answer(table: readonly Route[], request: IncomingMessage): Promise<Reply> {
+function queryOf(request: IncomingMessage): URLSearchParams {
+  return new URLSearchParams(request.url?.split('?').slice(1).join('?'))
+}
+
+async function answer(
+  table: readonly Route[],
+  request: IncomingMessage,
+  stop: AbortSignal,
+): Promise<Reply> {
   const path = (request.url ?? '/').split('?')[0]!
   const matches = table.filter(route => route.path.test(path))
   if (matches.length === 0) return { status: 404, body: { error: 'not-found' } }
   const route = matches.find(({ method }) => method === request.method)
   if (route === undefined) return { status: 405, body: { error: 'method-not-allowed' } }
-  return route.handle(request, route.path.exec(path)!.slice(1).map(decode))
+  return route.handle(request, route.path.exec(path)!.slice(1).map(decode), stop)
 }
 
 function send(response: ServerResponse, { status, body }: Reply): void {
@@ -112,7 +152,9 @@ function send(response: ServerResponse, { status, body }: Reply): void {
 export function createFleetServer({ db, now = () => new Date() }: FleetServerOptions): Server {
   const table = routes({ db, now })
   return createServer((request, response) => {
-    answer(table, request).then(
+    const controller = new AbortController()
+    response.once('close', () => controller.abort())
+    answer(table, request, controller.signal).then(
       reply => send(response, reply),
       (error: Error) => send(response, failure(error)),
     )

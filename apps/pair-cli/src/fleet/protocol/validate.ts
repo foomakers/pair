@@ -1,5 +1,10 @@
-import { FLEET_ENVELOPE_SCHEMA, FLEET_EVENT_SCHEMAS, type FleetSchema } from './schemas'
-import type { FleetEnvelope, FleetEvent, FleetEventType } from './types'
+import {
+  FLEET_ENVELOPE_SCHEMA,
+  FLEET_LOG_REQUEST_SCHEMA,
+  FLEET_EVENT_SCHEMAS,
+  type FleetSchema,
+} from './schemas'
+import type { FleetEnvelope, FleetEvent, FleetEventType, FleetLogRequest } from './types'
 
 export const MAX_BATCH_BYTES = 1_000_000
 export const MAX_BATCH_EVENTS = 500
@@ -250,6 +255,12 @@ export function matchesFleetSchema(schema: FleetSchema, value: unknown): boolean
 
 export function matchesFleetSource(source: unknown, runner: unknown): boolean {
   return typeof runner === 'string' && source === `pair-runner/${runner}`
+}
+
+export function validateLogRequest(value: unknown): FleetLogRequest | undefined {
+  return matchesFleetSchema(FLEET_LOG_REQUEST_SCHEMA, value)
+    ? (value as FleetLogRequest)
+    : undefined
 }
 
 export function validateEvent(value: unknown): FleetEventValidation {
