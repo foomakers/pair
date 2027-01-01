@@ -220,6 +220,7 @@ interface Row {
   observedOperations?: string[]
 }
 interface Registry {
+  files: number
   dispositionCounts: Record<string, number>
   rows: Row[]
 }
@@ -235,11 +236,12 @@ describe('direct-fs registry carries no deferral', () => {
     expect(Object.keys((await registry()).dispositionCounts)).not.toContain(DEFERRED)
   })
 
-  it('keeps dispositionCounts equal to the rows', async () => {
-    const { rows, dispositionCounts } = await registry()
+  it('keeps file and disposition totals equal to the rows', async () => {
+    const { rows, files, dispositionCounts } = await registry()
     const counted: Record<string, number> = {}
     for (const r of rows) counted[r.disposition] = (counted[r.disposition] ?? 0) + 1
     expect(dispositionCounts).toEqual(counted)
+    expect(files).toBe(rows.length)
   })
 
   it('gives every remaining exception a reason and decision (control)', async () => {
