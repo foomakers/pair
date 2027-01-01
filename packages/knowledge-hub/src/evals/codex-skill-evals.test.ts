@@ -116,7 +116,7 @@ describe('Codex skill evaluation', () => {
     expect(args).toContain('approval_policy="never"')
     expect(args.join(' ')).toContain('"/private/tmp"="none"')
     expect(args.join(' ')).toContain('"/private/tmp/eval"="read"')
-    expect(args.at(-1)).toBe('task')
+    expect(args.at(-1)).toBe('-')
   })
 
   it('disables shell tools for a judge', () => {

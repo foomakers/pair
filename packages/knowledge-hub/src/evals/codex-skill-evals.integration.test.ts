@@ -16,32 +16,44 @@ import {
 const { chmod, mkdir, realpath, rm, symlink, writeFile } = fs
 const mkdtemp = async (prefix: string) => fs.mkdtempSync(prefix)
 
-it('closes stdin so the Codex process can finish', async () => {
-  if (process.platform !== 'darwin') {
-    await expect(runCodex(tmpdir(), 'prompt')).rejects.toThrow(/not verified/i)
-    return
-  }
-  const root = await mkdtemp(join(tmpdir(), 'pair-eval-stdin-'))
-  const oldPath = process.env.PATH
-  try {
-    const executable = join(root, 'codex')
-    await writeFile(
-      executable,
-      '#!/usr/bin/env node\nprocess.stdin.resume(); process.stdin.on("end", () => { console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",phase:"final_answer",text:"done"}})); console.log(JSON.stringify({type:"turn.completed",usage:{input_tokens:1,output_tokens:1}})); });\n',
-    )
-    await chmod(executable, 0o755)
-    process.env.PATH = `${root}${delimiter}${oldPath ?? ''}`
-    expect(await runCodex(root, 'prompt')).toEqual({
-      text: 'done',
-      inputTokens: 1,
-      outputTokens: 1,
-    })
-  } finally {
-    if (oldPath === undefined) delete process.env.PATH
-    else process.env.PATH = oldPath
-    await rm(root, { recursive: true, force: true })
-  }
+it.each(['plain text', '- summarize this change', 'review'])(
+  'sends %s literally and closes stdin',
+  async prompt => {
+    if (process.platform !== 'darwin') {
+      await expect(runCodex(tmpdir(), 'prompt')).rejects.toThrow(/not verified/i)
+      return
+    }
+    const root = await mkdtemp(join(tmpdir(), 'pair-eval-stdin-'))
+    const oldPath = process.env.PATH
+    try {
+      const executable = join(root, 'codex')
+      await writeFile(
+        executable,
+        `#!${process.execPath}
+let text = ''
+process.stdin.setEncoding('utf8')
+process.stdin.on('data', chunk => { text += chunk })
+process.stdin.on('end', () => {
+  if (process.argv.at(-1) !== '-' || process.argv.includes(text)) process.exit(2)
+  console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',phase:'final_answer',text}}))
+  console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:1,output_tokens:1}}))
 })
+`,
+      )
+      await chmod(executable, 0o755)
+      process.env.PATH = `${root}${delimiter}${oldPath ?? ''}`
+      expect(await runCodex(root, prompt)).toEqual({
+        text: prompt,
+        inputTokens: 1,
+        outputTokens: 1,
+      })
+    } finally {
+      if (oldPath === undefined) delete process.env.PATH
+      else process.env.PATH = oldPath
+      await rm(root, { recursive: true, force: true })
+    }
+  },
+)
 
 it('allows the arm but denies reads of a sibling and writes in the arm', async () => {
   if (process.platform !== 'darwin') {
