@@ -3,6 +3,21 @@ import { redact } from './redact'
 
 // #879 AC1–2. All credentials are fictitious.
 describe('redact', () => {
+  // #981 AC1–2: construct fictitious installation tokens at runtime.
+  const parts = ['demoHeader', 'demo-Payload_x', 'demo_Signature-y']
+  const token = ['ghs', '123456', parts.join('.')].join('_')
+  const partial = ['ghs', '123456', parts.slice(0, 2).join('.')].join('_')
+  const older = ['ghs', 'Example123'].join('_')
+  it.each([
+    ['bare', token, '[REDACTED:github-token]'],
+    ['sentence', `used ${token}.`, 'used [REDACTED:github-token].'],
+    ['JSON', JSON.stringify({ token }), '{"token":"[REDACTED:github-token]"}'],
+    ['partial', `token ${partial}`, 'token [REDACTED:github-token]'],
+    ['older before dot', `see ${older}.log`, 'see [REDACTED:github-token].log'],
+  ])('#981 redacts %s installation tokens', (_case, input, expected) => {
+    expect(redact(input)).toBe(expected)
+  })
+
   it.each(['ghp_', 'github_pat_', 'gho_', 'ghu_', 'ghs_', 'ghr_'])(
     'redacts a %s credential in free text',
     prefix => {
