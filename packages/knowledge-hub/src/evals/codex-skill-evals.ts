@@ -1,6 +1,6 @@
 import type { EvalCase, EvalSuite, Grader } from './skill-evals'
 import { fileSystemService as fs } from '@pair/content-ops'
-import { basename, isAbsolute, join, normalize } from 'node:path'
+import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
@@ -28,12 +28,20 @@ export async function prepareArms(
   const withoutSkill = join(root, 'without')
   await fs.mkdir(withSkill)
   await fs.mkdir(withoutSkill)
+  const knowledgeRoot = resolve(knowledge)
+  const skillRoot = resolve(skill)
+  for (const source of [knowledgeRoot, skillRoot]) {
+    const entries = await fs.readdir(dirname(source))
+    const entry = entries.find(candidate => candidate.name === basename(source))
+    if (entry?.isSymbolicLink()) throw new Error(`Unsupported fixture symlink: ${source}`)
+    if (!entry?.isDirectory()) throw new Error(`Invalid fixture directory: ${source}`)
+  }
   for (const arm of [withSkill, withoutSkill]) {
     await fs.mkdir(join(arm, '.pair'), { recursive: true })
-    await copyFixture(knowledge, join(arm, '.pair/knowledge'), false)
+    await copyFixture(knowledgeRoot, join(arm, '.pair/knowledge'), false)
   }
   await fs.mkdir(join(withSkill, '.agents/skills'), { recursive: true })
-  await copyFixture(skill, join(withSkill, '.agents/skills', basename(skill)), true)
+  await copyFixture(skillRoot, join(withSkill, '.agents/skills', basename(skillRoot)), true)
   return { with: withSkill, without: withoutSkill }
 }
 
