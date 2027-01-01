@@ -55,6 +55,42 @@ process.stdin.on('end', () => {
   },
 )
 
+// #924 R16: isolate the caller so an unhandled stdin error fails this test.
+it('rejects with the CLI diagnostic when it exits before reading the prompt', async () => {
+  if (process.platform !== 'darwin') {
+    await expect(runCodex(tmpdir(), 'prompt')).rejects.toThrow(/not verified/i)
+    return
+  }
+  const root = await mkdtemp(join(tmpdir(), 'pair-eval-early-exit-'))
+  try {
+    const executable = join(root, 'codex')
+    await writeFile(executable, '#!/bin/sh\necho "unsupported option" >&2\nexit 2\n')
+    await chmod(executable, 0o755)
+    const caller = `
+      const { runCodex } = require('./src/evals/codex-skill-evals')
+      const assert = require('node:assert/strict')
+      process.exitCode = 1
+      runCodex(process.argv[1], 'x'.repeat(1024 * 1024)).catch(error => {
+        assert.equal(error.code, 2)
+        assert.equal(error.stderr, 'unsupported option\\n')
+        process.exitCode = 0
+      })
+    `
+    const result = spawnSync(
+      process.execPath,
+      ['-r', 'ts-node/register/transpile-only', '-e', caller, root],
+      {
+        cwd: join(__dirname, '../..'),
+        env: { ...process.env, PATH: root },
+        encoding: 'utf8',
+      },
+    )
+    expect(result.status, result.stderr).toBe(0)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 it('allows the arm but denies reads of a sibling and writes in the arm', async () => {
   if (process.platform !== 'darwin') {
     await expect(runCodex(tmpdir(), 'prompt')).rejects.toThrow(/not verified/i)
