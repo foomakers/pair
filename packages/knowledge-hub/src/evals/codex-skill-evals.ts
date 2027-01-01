@@ -74,7 +74,7 @@ export function codexPermissionArguments(root: string): string[] {
   ]
 }
 
-export function codexArguments(prompt: string, root: string, judge = false): string[] {
+export function codexArguments(root: string, judge = false): string[] {
   return [
     'exec',
     '--strict-config',
@@ -93,7 +93,7 @@ export function codexArguments(prompt: string, root: string, judge = false): str
     'gpt-6.2-sol',
     '-c',
     'model_reasoning_effort=high',
-    prompt,
+    '-',
   ]
 }
 
@@ -105,12 +105,12 @@ export async function runCodex(
   if (process.platform !== 'darwin')
     throw new Error('Codex eval isolation is not verified on this platform')
   const root = await fs.realpath(cwd)
-  const child = execFileAsync('codex', codexArguments(prompt, root, judge), {
+  const child = execFileAsync('codex', codexArguments(root, judge), {
     cwd: root,
     timeout: 300_000,
     maxBuffer: 16 * 1024 * 1024,
   })
-  child.child.stdin?.end()
+  child.child.stdin?.end(prompt)
   const { stdout } = await child
   return codexResponse(stdout)
 }

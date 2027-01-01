@@ -105,7 +105,7 @@ describe('Codex skill evaluation', () => {
     }
   })
   it('selects Codex high and isolates the skill catalog for each invocation', () => {
-    const args = codexArguments('task', '/private/tmp/eval')
+    const args = codexArguments('/private/tmp/eval')
     expect(args).toContain('gpt-6.2-sol')
     expect(args).toContain('model_reasoning_effort=high')
     expect(args).toContain('skip_host_skill_discovery')
@@ -120,7 +120,7 @@ describe('Codex skill evaluation', () => {
   })
 
   it('disables shell tools for a judge', () => {
-    const args = codexArguments('judge', '/private/tmp/eval', true)
+    const args = codexArguments('/private/tmp/eval', true)
     expect(args).toContain('shell_tool')
     expect(args).toContain('unified_exec')
     expect(args.filter(arg => arg === '--disable')).toHaveLength(2)
