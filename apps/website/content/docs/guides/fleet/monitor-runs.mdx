@@ -68,6 +68,8 @@ Each runner prints `Fleet online` and stays in the foreground. To keep it runnin
 
 If a machine is missing, check the tunnel and [runner status](/docs/guides/fleet/keep-a-machine-online#when-the-hub-is-unreachable). If enrollment fails, [check the hub and code](/docs/guides/fleet-hub#troubleshooting). The dashboard is read-only. Continue to handle approvals and start workflows where you normally run them.
 
+To compare token use across machines, [enable telemetry and read the delivery metrics](/docs/guides/delivery-metrics#compare-machines-in-fleet). Fleet can show a run even when it has no token measurements.
+
 ## Use a VPS instead
 
 Run the [hub setup](#set-up-the-hub) and `pair-cli fleet code` on the VPS. Open the tunnel on **each** client with the VPS as the SSH destination, including the workstation where you open the dashboard. Keep the dashboard and database private. For runners without SSH, [expose only the runner routes over TLS](/docs/reference/fleet#tls-proxy).
