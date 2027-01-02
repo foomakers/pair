@@ -203,6 +203,40 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
       expect(JSON.stringify(view)).not.toMatch(/One decision is pending|Private prompt/)
     })
 
+    it('keeps queue age across snapshots and resets it on re-parking (F-887-03)', async () => {
+      const older = '2026-12-22T12:00:00.000Z'
+      const newer = '2026-12-22T13:00:00.000Z'
+      const sync = '2026-12-22T14:00:00.000Z'
+      const parked = FLEET_EXAMPLES['pair.fleet.v1.step.parked'].data
+      await seed([
+        ev('runner.hello', 1),
+        ev('step.parked', 2, 'rnr_example', { time: older }),
+        ev('step.parked', 3, 'rnr_example', { time: newer, pairrun: 'second' }),
+      ])
+      await seed([
+        ev('run.snapshot', 4, 'rnr_example', {
+          time: sync,
+          data: {
+            ...FLEET_EXAMPLES['pair.fleet.v1.run.snapshot'].data,
+            state: 'parked',
+            steps: [{ step: parked.step, state: parked.state, executions: 2, round: 1 }],
+          },
+        }),
+      ])
+      expect((await overview()).attention).toMatchObject([
+        { runId: 'implement-878', observedAt: older },
+        { runId: 'second', observedAt: newer },
+      ])
+      await seed([
+        ev('step.started', 5, 'rnr_example', { time: sync }),
+        ev('step.parked', 6, 'rnr_example', { time: T0.toISOString() }),
+      ])
+      expect((await overview()).attention).toMatchObject([
+        { runId: 'second', observedAt: newer },
+        { runId: 'implement-878', observedAt: T0.toISOString() },
+      ])
+    })
+
     it('preserves runner observation, source and hub contact when offline', async () => {
       const observedAt = plus(-2000).toISOString()
       await seed([ev('runner.hello', 1, 'rnr_example', { time: observedAt })])
