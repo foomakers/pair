@@ -75,13 +75,15 @@ export async function listRuns(db: Pool, repo: string): Promise<Reply> {
   const usage = new Map(
     rows.map(({ key, instance_id, ...tokens }) => [key, { instance_id, tokens }]),
   )
-  const runs = projections.filter(run => !unsupported.has(run.runnerId)).map(run => {
-    const totals = usage.get(runKey(run))
-    return {
-      ...runView(run),
-      tokens: totals?.instance_id === run.instanceId ? totals.tokens : undefined,
-    }
-  })
+  const runs = projections
+    .filter(run => !unsupported.has(run.runnerId))
+    .map(run => {
+      const totals = usage.get(runKey(run))
+      return {
+        ...runView(run),
+        tokens: totals?.instance_id === run.instanceId ? totals.tokens : undefined,
+      }
+    })
   return { status: 200, body: { runs } }
 }
 

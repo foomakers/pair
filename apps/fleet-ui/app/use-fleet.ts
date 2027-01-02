@@ -87,14 +87,22 @@ function normalize(route: Route, { repos, data, error, historyUnavailable }: Sna
   const repo = repos.includes(route.repo) ? route.repo : ''
   if (route.key && repo) return route
   const page = route.page === 'Board' && !repo ? 'Overview' : route.page
-  return { ...route, repo, page, ...filters(route, data, historyUnavailable), key: '', instance: '' }
+  return {
+    ...route,
+    repo,
+    page,
+    ...filters(route, data, historyUnavailable),
+    key: '',
+    instance: '',
+  }
 }
 
 function filters(route: Route, data: Snapshot['data'], historyUnavailable?: boolean) {
   const machine =
     !data || data.machines.some(m => m.runnerId === route.machine) ? route.machine : ''
   const run =
-    !data || historyUnavailable ||
+    !data ||
+    historyUnavailable ||
     [...data.runs, ...data.attention].some(
       r => r.runKey === route.run && (!machine || machine === r.runnerId),
     )

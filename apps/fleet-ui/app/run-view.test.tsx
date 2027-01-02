@@ -99,7 +99,10 @@ async function open(
   path = runPath,
   run: RunDetail = current,
   log: (url: URL) => Response = missing,
-  { extraRuns = [], historyFails = false }: { extraRuns?: RunDetail[]; historyFails?: boolean } = {},
+  {
+    extraRuns = [],
+    historyFails = false,
+  }: { extraRuns?: RunDetail[]; historyFails?: boolean } = {},
 ) {
   history.replaceState(null, '', path)
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
@@ -430,7 +433,9 @@ it('#889 redistributes runs once and totals only the two selected workflows', as
 
 it('#889 restores the scoped selection and filters after opening a run', async () => {
   vi.stubGlobal('scrollTo', vi.fn())
-  await open('/?page=runs&repo=foomakers%2Fpair&machine=rnr_laptop', measured, missing, { extraRuns: [reviewRun] })
+  await open('/?page=runs&repo=foomakers%2Fpair&machine=rnr_laptop', measured, missing, {
+    extraRuns: [reviewRun],
+  })
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '888' } })
   choose(screen.getByRole('combobox', { name: /state|status/i }), /running/i)
   choose(group(), /state|status/i)
