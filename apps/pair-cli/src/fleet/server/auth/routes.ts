@@ -84,6 +84,10 @@ function signIn(status: number, reason: keyof typeof messages): Reply {
   }
 }
 
+export function expiredSession(): Reply {
+  return signIn(401, 'expired')
+}
+
 export function authRoutes(db: Pool, access: HostedAccess, now: () => Date): readonly Route[] {
   async function callback(request: IncomingMessage): Promise<Reply> {
     const result = parseCallback(queryOf(request), readCookie(request, STATE))
@@ -121,7 +125,7 @@ export function authRoutes(db: Pool, access: HostedAccess, now: () => Date): rea
       method: 'GET',
       access: 'public',
       path: /^\/auth\/expired$/,
-      handle: async () => signIn(401, 'expired'),
+      handle: async () => expiredSession(),
     },
   ]
 }

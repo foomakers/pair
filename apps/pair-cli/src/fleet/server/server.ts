@@ -4,7 +4,7 @@ import type { Pool } from 'pg'
 import { MAX_BATCH_BYTES } from '../protocol'
 import { authenticate } from './auth'
 import { requireUser } from './auth/guard'
-import { authRoutes } from './auth/routes'
+import { authRoutes, expiredSession } from './auth/routes'
 import type { ServerAccess } from './config'
 import { createCode, enroll, revokeSelf } from './enrollment'
 import { queryOf, readBody, Refusal, type Reply, type Route } from './http'
@@ -171,6 +171,7 @@ async function answer(
   if (route.access !== 'public' && route.access !== 'runner') {
     const user = await requireUser(request, route, options)
     if (!user) {
+      if (path === '/auth/logout') return expiredSession()
       return path === '/'
         ? { status: 302, headers: { location: '/auth/login' }, body: {} }
         : { status: 401, body: { error: 'unauthorized' } }
