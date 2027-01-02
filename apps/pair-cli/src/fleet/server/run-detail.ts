@@ -1,0 +1,112 @@
+import { FLEET_V2_SNAPSHOT, type FleetEvent, type FleetTelemetryRow } from '../protocol'
+import { isStepEvent, without, type RunProjection, type StepProjection } from './projection'
+
+type Measurement = Extract<FleetTelemetryRow, { type: 'step' }>
+type Attempt = Pick<
+  StepProjection,
+  'step' | 'state' | 'kind' | 'round' | 'summary' | 'reason' | 'fault'
+> & {
+  readonly attempt: number
+  readonly measurement?: Measurement
+}
+type History = Map<string, Map<string, Attempt>>
+
+function record(history: History, observation: Attempt) {
+  const { step, round, attempt } = observation
+  const attempts = history.get(step) ?? new Map<string, Attempt>()
+  const key = JSON.stringify([round, attempt])
+  attempts.set(key, { ...attempts.get(key), ...observation })
+  history.set(step, attempts)
+}
+
+function observe(history: History, event: FleetEvent) {
+  if (event.type === 'pair.fleet.v1.telemetry.row' && event.data.type === 'step') {
+    const { step, round, attempt, kind, status } = event.data
+    record(history, {
+      step,
+      ...(round !== undefined && { round }),
+      attempt,
+      kind,
+      state: status,
+      measurement: event.data,
+    })
+  } else if (isStepEvent(event)) {
+    record(history, { state: 'running', ...event.data })
+  } else if (event.type === FLEET_V2_SNAPSHOT || event.type === 'pair.fleet.v1.run.snapshot') {
+    for (const { executions, ...step } of event.data.steps) {
+      if (executions && step.state !== 'pending') record(history, { ...step, attempt: executions })
+    }
+  }
+}
+
+type AttemptView = Omit<Attempt, 'measurement'> &
+  Partial<
+    Pick<
+      Measurement,
+      'startedAt' | 'durationMs' | 'tokens' | 'findingCounts' | 'engine' | 'model' | 'uses'
+    >
+  >
+
+function attemptView({ measurement, ...outcome }: Attempt): AttemptView {
+  if (!measurement) return outcome
+  const { startedAt, durationMs, tokens, findingCounts, engine, model, uses, reason } = measurement
+  return {
+    ...(reason && { reason }),
+    ...outcome,
+    startedAt,
+    durationMs,
+    tokens,
+    ...(findingCounts && { findingCounts }),
+    engine,
+    ...(model && { model }),
+    uses,
+  }
+}
+
+// Runner observation times can reflect a replay. Only ledger rows time an execution.
+function durations(history: History) {
+  let first = Infinity
+  let last = -Infinity
+  let workMs = 0
+  for (const attempts of history.values()) {
+    for (const { measurement } of attempts.values()) {
+      if (!measurement) return { elapsedMs: null, workMs: null }
+      const start = Date.parse(measurement.startedAt)
+      first = Math.min(first, start)
+      last = Math.max(last, start + measurement.durationMs)
+      workMs += measurement.durationMs
+    }
+  }
+  return first === Infinity
+    ? { elapsedMs: null, workMs: null }
+    : { elapsedMs: last - first, workMs }
+}
+
+interface RunDetail {
+  readonly steps: readonly (StepProjection & {
+    readonly attempts: readonly AttemptView[]
+  })[]
+  readonly workflowProgress: NonNullable<RunProjection['progress']> | null
+  readonly elapsedMs: number | null
+  readonly workMs: number | null
+}
+
+/** Events are in runner sequence order for the selected instance, across runner boots. */
+export function runDetail(run: RunProjection, events: readonly FleetEvent[]): RunDetail {
+  const history: History = new Map()
+  for (const event of events) observe(history, event)
+  const steps = Object.values(run.steps).map(step => {
+    const { attempt } = step
+    if (attempt && step.state !== 'pending') {
+      record(history, {
+        ...without(step, 'startedAt', 'endedAt', 'seq', 'observedAt', 'source'),
+        attempt,
+      })
+    }
+    const attempts = Array.from(history.get(step.step)?.values() ?? [])
+      .sort((a, b) => (a.round ?? 0) - (b.round ?? 0) || a.attempt - b.attempt)
+      .map(attemptView)
+    return { ...step, attempts }
+  })
+  return { steps, workflowProgress: run.progress ?? null, ...durations(history) }
+}

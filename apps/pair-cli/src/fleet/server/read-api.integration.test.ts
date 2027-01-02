@@ -459,6 +459,87 @@ steps:
       })
     })
 
+    // #888 AC1, AC6. A runner boot is independent of the workflow instance.
+    it('#888 keeps resumed rounds together and opens a restart as a separate history', async () => {
+      const url = `/v1/repos/${REPO}/runs/rnr_example%3Aimplement-878`
+      const row = FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'].data
+      const progress = { done: 3, total: 7, loops: [{ step: 'review', round: 2, max: 3 }] }
+      const findings = { open: 2, resolved: 1, new: 1 }
+      expect(
+        (
+          await post(
+            [
+              ev('step.ended', 5),
+              ev('telemetry.row', 6, 'rnr_example', { data: { ...row, findingCounts: findings } }),
+              ev('run.started', 7, 'rnr_example', { pairboot: 'boot_new' }),
+              ev('telemetry.row', 8, 'rnr_example', {
+                data: { ...row, round: 2, attempt: 3, status: 'ok' },
+              }),
+              ev('run.snapshot', 9, 'rnr_example', {
+                type: 'pair.fleet.v2.run.progress',
+                data: progress,
+              }),
+            ],
+            'c1',
+          )
+        ).status,
+      ).toBe(200)
+      const resumed = {
+        instanceId: 'inst_example',
+        workflowProgress: progress,
+        steps: expect.arrayContaining([
+          expect.objectContaining({
+            step: 'review',
+            attempts: [
+              expect.objectContaining({
+                round: 1,
+                state: 'needs-decision',
+                summary: 'Review complete.',
+                findingCounts: findings,
+              }),
+              expect.objectContaining({ round: 2, state: 'ok' }),
+            ],
+          }),
+        ]),
+      }
+      expect((await json(url)).run).toMatchObject(resumed)
+      expect(
+        (await post([ev('run.started', 10, 'rnr_example', { pairinstance: 'inst_restart' })], 'c1'))
+          .status,
+      ).toBe(200)
+      expect((await json(url)).run).toMatchObject({
+        instanceId: 'inst_restart',
+        instances: expect.arrayContaining(['inst_example', 'inst_restart']),
+        steps: [],
+      })
+      expect((await json(url + '?instance=inst_example')).run).toMatchObject(resumed)
+      expect((await get(url + '?instance=missing')).status).toBe(404)
+    })
+
+    it('#888 links a fan-out parent only when visible in this repo, including another runner', async () => {
+      const url = `/v1/repos/${REPO}/runs/rnr_example%3Aimplement-878`
+      expect(
+        (
+          await post(
+            [
+              ev('run.started', 5, 'rnr_example', {
+                type: 'pair.fleet.v2.run.parent',
+                data: { parentRun: 'delivery' },
+              }),
+            ],
+            'c1',
+          )
+        ).status,
+      ).toBe(200)
+      await post(
+        [ev('run.started', 1, 'rnr_other', { pairrun: 'delivery', pairrepo: 'other/pair' })],
+        'c2',
+      )
+      expect((await json(url)).run).toMatchObject({ parentRun: 'delivery', parentKey: null })
+      await post([ev('run.started', 2, 'rnr_other', { pairrun: 'delivery' })], 'c2')
+      expect((await json(url)).run).toMatchObject({ parentKey: 'rnr_other:delivery' })
+    })
+
     it('an unknown run → 404', async () => {
       const res = await get(`/v1/repos/${REPO}/runs/rnr_example%3Anope`)
       expect(res.status).toBe(404)

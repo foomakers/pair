@@ -5,7 +5,8 @@ import { FLEET_REPO_PATTERN } from '../protocol/schemas'
 import { Refusal, type Reply } from './http'
 import { presenceState, type Presence } from './presence'
 import { progressOf, type RunProjection } from './projection'
-import { loadRuns } from './run-store'
+import { runDetail } from './run-detail'
+import { loadHistory, loadRuns } from './run-store'
 
 const LOOPBACK_PEER = /^(?:::1|(?:::ffff:)?127(?:\.\d{1,3}){3})$/i
 const LOOPBACK_HOST = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i
@@ -46,6 +47,7 @@ function runView(run: RunProjection) {
     ...run,
     snapshotSeq: undefined,
     progressSeq: undefined,
+    parentSeq: undefined,
     runKey: runKey(run),
     progress: progressOf(run),
     steps: Object.values(run.steps),
@@ -56,11 +58,33 @@ export async function listRuns(db: Pool, repo: string): Promise<Reply> {
   return { status: 200, body: { runs: (await loadRuns(db, { repo })).map(runView) } }
 }
 
-export async function readRun(db: Pool, repo: string, key: string): Promise<Reply> {
+async function parentKey(db: Pool, { repo, runnerId, parentRun }: RunProjection) {
+  if (!parentRun) return null
+  const parents = await loadRuns(db, { repo, runId: parentRun })
+  const parent =
+    parents.find(run => run.runnerId === runnerId) ??
+    (parents.length === 1 ? parents[0] : undefined)
+  return parent ? runKey(parent) : null
+}
+
+export async function readRun(
+  db: Pool,
+  repo: string,
+  key: string,
+  instance: string | null,
+): Promise<Reply> {
   const [runnerId, ...runId] = key.split(':')
-  const [run] = await loadRuns(db, { repo, runnerId: runnerId!, runId: runId.join(':') })
+  const [current] = await loadRuns(db, { repo, runnerId: runnerId!, runId: runId.join(':') })
+  if (current === undefined) throw new Refusal(404, { error: 'not-found' })
+  const { run, events, instances } = await loadHistory(db, current, instance ?? current.instanceId)
   if (run === undefined) throw new Refusal(404, { error: 'not-found' })
-  return { status: 200, body: { run: runView(run) } }
+  const detail = {
+    ...runView(run),
+    ...runDetail(run, events),
+    instances,
+    parentKey: await parentKey(db, run),
+  }
+  return { status: 200, body: { run: detail } }
 }
 
 const hubObservation = (now: Date) => ({

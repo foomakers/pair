@@ -124,7 +124,9 @@ function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
       readOverview(db, repo!, query.get('period'), now()),
     ),
     read(/^\/v1\/repos\/([^/]+)\/runs$/, ([repo]) => listRuns(db, repo!)),
-    read(/^\/v1\/repos\/([^/]+)\/runs\/([^/]+)$/, ([repo, key]) => readRun(db, repo!, key!)),
+    read(/^\/v1\/repos\/([^/]+)\/runs\/([^/]+)$/, ([repo, key], query) =>
+      readRun(db, repo!, key!, query.get('instance')),
+    ),
   ]
 }
 

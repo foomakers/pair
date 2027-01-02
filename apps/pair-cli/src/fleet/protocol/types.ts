@@ -20,12 +20,14 @@ type EventName = (typeof EVENT_NAMES)[number]
 type FleetV1EventType = `${typeof FLEET_V1_PREFIX}${EventName}`
 export const FLEET_V2_SNAPSHOT = 'pair.fleet.v2.run.snapshot'
 export const FLEET_V2_PROGRESS = 'pair.fleet.v2.run.progress'
+export const FLEET_V2_PARENT = 'pair.fleet.v2.run.parent'
 export const FLEET_V2_RESYNC = 'pair.fleet.v2.runner.resync'
 export type FleetEventType =
   | FleetV1EventType
   | typeof FLEET_V2_SNAPSHOT
   | typeof FLEET_V2_RESYNC
   | typeof FLEET_V2_PROGRESS
+  | typeof FLEET_V2_PARENT
 /** The published v1 event catalog. The negotiated v2 snapshot is available separately. */
 export const FLEET_EVENT_TYPES: readonly FleetV1EventType[] = EVENT_NAMES.map<FleetV1EventType>(
   name => `${FLEET_V1_PREFIX}${name}`,
@@ -266,6 +268,11 @@ type FleetEventByType = {
     readonly type: typeof FLEET_V2_PROGRESS
     readonly pairrepo: `${string}/${string}`
     readonly data: SnapshotProgress
+  }
+  [FLEET_V2_PARENT]: FleetEnvelope & {
+    readonly type: typeof FLEET_V2_PARENT
+    readonly pairrepo: `${string}/${string}`
+    readonly data: { readonly parentRun: string }
   }
   [FLEET_V2_SNAPSHOT]: FleetEnvelope & {
     readonly type: typeof FLEET_V2_SNAPSHOT
