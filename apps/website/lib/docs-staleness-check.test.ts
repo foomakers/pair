@@ -11,7 +11,9 @@ import {
   githubHeadingSlugs,
   checkCatalogSync,
   checkCommandAnchors,
+  checkCliCommands,
   checkDocsCommands,
+  resolveRoot,
   countHowToGuides,
   buildValidRoutes,
   readSkillDescription,
@@ -28,7 +30,8 @@ import {
   checkViaLines,
 } from './docs-staleness-check'
 import { join } from 'node:path'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 
 // White-box unit tests for the docs-staleness gate LOGIC. Exported functions are
 // tested directly — no spawning of any CLI/script. The thin `tsx` CLI wrapper is
@@ -356,6 +359,39 @@ describe('checkCommandAnchors', () => {
 describe('checkDocsCommands', () => {
   const commands = ['install', 'update', 'kb-validate']
   const doc = (content: string) => [{ rel: 'a.mdx', content }]
+
+  it('#891 AC2 checks Fleet subcommands against the CLI in DOCS_STALENESS_ROOT', () => {
+    const root = mkdtempSync(join(tmpdir(), 'fleet-docs-'))
+    vi.stubEnv('DOCS_STALENESS_ROOT', root)
+    try {
+      const commandsDir = join(resolveRoot(), 'apps/pair-cli/src/commands')
+      const reference = join(root, 'commands.mdx')
+      mkdirSync(join(commandsDir, 'fleet'), { recursive: true })
+      writeFileSync(reference, '[fleet](#fleet)\n## fleet\n')
+      writeFileSync(
+        join(commandsDir, 'fleet/index.ts'),
+        `export function parseFleetCommand(action: string) {
+          switch (action) {
+            case 'inspect':
+              return action
+          }
+        }`,
+      )
+      const { errors } = checkCliCommands(
+        commandsDir,
+        reference,
+        doc(
+          'Try `pair-cli fleet inspect`, `pair-cli fleet launch` or `pair-cli fleet --help`.\n```bash\npair-cli fleet typo\n```',
+        ),
+      )
+      expect(errors).toHaveLength(2)
+      expect(errors).toContainEqual(expect.stringMatching(/a\.mdx.*pair-cli fleet launch/))
+      expect(errors).toContainEqual(expect.stringMatching(/a\.mdx.*pair-cli fleet typo/))
+    } finally {
+      vi.unstubAllEnvs()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 
   it('flags a command a doc tells the reader to run that does not exist', () => {
     const errs = checkDocsCommands(doc('Run `pair-cli init` first.'), commands)
