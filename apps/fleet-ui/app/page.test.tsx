@@ -353,6 +353,29 @@ describe('Fleet access (#892 T-5)', () => {
     expect(form).toHaveAttribute('action', '/auth/logout')
   })
 
+  it.each(['refresh', 'reload'])(
+    'PR1002-01 AC6 keeps sign-out without workspace data on a hosted 503 during %s',
+    async phase => {
+      sharedHub()
+      serve(undefined, [pair], hosted)
+      await openFleet()
+      fireEvent.click(nav('Settings'))
+      vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
+      if (phase === 'reload') {
+        cleanup()
+        await openFleet('page=settings')
+      } else {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(15_000)
+        })
+      }
+      expect(document.body).not.toHaveTextContent(/rnr_laptop|foomakers|octo/)
+      const form = screen.getByRole('button', { name: logout }).closest('form')
+      expect(form?.method).toBe('post')
+      expect(form).toHaveAttribute('action', '/auth/logout')
+    },
+  )
+
   it('AC2 explains missing grants instead of suggesting a runner connection', async () => {
     serve(undefined, [], hosted)
     await openFleet()
