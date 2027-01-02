@@ -196,3 +196,36 @@ it('#888 accepts a revised outcome until a later transition supersedes it', () =
     { state: 'needs-decision', attempts: [{ state: 'needs-decision', durationMs: 1250 }] },
   ])
 })
+
+const fault = FLEET_EXAMPLES['pair.fleet.v1.step.fault']
+
+// #888 AC2, AC3 (F-888-04): diagnosis elapsedMs is not execution telemetry.
+it('#888 shows a timeout without timing after a successful retry', () => {
+  const retry = { ...ended, pairseq: 11, data: { ...ended.data, attempt: 3, state: 'ok' } } as const
+  const run = project(project(project(undefined, started), fault), retry)!
+  const detail = runDetail(run, [started, fault, retry])
+  expect(detail).toMatchObject({
+    elapsedMs: null,
+    workMs: null,
+    steps: [
+      {
+        state: 'ok',
+        attempts: [
+          { attempt: 2, state: 'failed', reason: expect.stringContaining('timeout') },
+          { attempt: 3, state: 'ok' },
+        ],
+      },
+    ],
+  })
+  expect(detail.steps[0]!.attempts[0]).not.toHaveProperty('durationMs')
+})
+
+// #888 AC2 (F-888-04): an explicit outcome supersedes the fault fallback.
+it('#888 replaces a timeout with a later outcome for the same attempt', () => {
+  const run = project(undefined, fault)!
+  expect(runDetail(run, [fault]).steps[0]?.state).toBe('failed')
+  const outcome = { ...ended, pairseq: 11, data: { ...ended.data, state: 'ok' } } as const
+  const detail = runDetail(project(run, outcome)!, [fault, outcome])
+  expect(detail.steps).toMatchObject([{ state: 'ok', attempts: [{ state: 'ok' }] }])
+  expect(detail.steps[0]!.attempts[0]).not.toHaveProperty('reason')
+})
