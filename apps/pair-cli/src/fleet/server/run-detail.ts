@@ -2,10 +2,7 @@ import { FLEET_V2_SNAPSHOT, type FleetEvent, type FleetTelemetryRow } from '../p
 import { isStepEvent, without, type RunProjection, type StepProjection } from './projection'
 
 type Measurement = Extract<FleetTelemetryRow, { type: 'step' }>
-type Attempt = Pick<
-  StepProjection,
-  'step' | 'state' | 'kind' | 'round' | 'summary' | 'reason' | 'fault'
-> & {
+type Attempt = StepProjection & {
   readonly attempt: number
   readonly measurement?: Measurement
 }
@@ -20,9 +17,11 @@ function record(history: History, observation: Attempt) {
 }
 
 function observe(history: History, event: FleetEvent) {
+  const observed = { seq: event.pairseq, observedAt: event.time, source: event.source }
   if (event.type === 'pair.fleet.v1.telemetry.row' && event.data.type === 'step') {
     const { step, round, attempt, kind, status } = event.data
     record(history, {
+      ...observed,
       step,
       ...(round !== undefined && { round }),
       attempt,
@@ -31,15 +30,17 @@ function observe(history: History, event: FleetEvent) {
       measurement: event.data,
     })
   } else if (isStepEvent(event) && event.data.kind !== 'loop') {
-    record(history, { state: 'running', ...event.data })
+    record(history, { ...observed, state: 'running', ...event.data })
   } else if (event.type === FLEET_V2_SNAPSHOT || event.type === 'pair.fleet.v1.run.snapshot') {
     for (const { executions, ...step } of event.data.steps) {
-      if (executions && step.state !== 'pending') record(history, { ...step, attempt: executions })
+      if (executions && step.state !== 'pending') {
+        record(history, { ...observed, ...step, attempt: executions })
+      }
     }
   }
 }
 
-type AttemptView = Omit<Attempt, 'measurement'> &
+type AttemptView = Omit<Attempt, 'measurement' | 'seq' | 'observedAt' | 'source'> &
   Partial<
     Pick<
       Measurement,
@@ -47,7 +48,8 @@ type AttemptView = Omit<Attempt, 'measurement'> &
     >
   >
 
-function attemptView({ measurement, ...outcome }: Attempt): AttemptView {
+function attemptView(attempt: Attempt): AttemptView {
+  const { measurement, ...outcome } = without(attempt, 'seq', 'observedAt', 'source')
   if (!measurement) return outcome
   const { startedAt, durationMs, tokens, findingCounts, engine, model, uses, reason } = measurement
   return {
@@ -106,22 +108,21 @@ export function runDetail(run: RunProjection, events: readonly FleetEvent[]): Ru
   for (const event of events) observe(history, event)
   // Snapshots list loop containers separately and omit step kinds.
   const loops = new Set(run.loops?.map(loop => loop.step))
-  const steps = Object.values(run.steps).map(step => {
-    if (step.kind === 'loop' || (!step.kind && loops.has(step.step))) {
+  const names = new Set([...Object.keys(run.steps), ...history.keys()])
+  const steps = Array.from(names, name => {
+    const step = run.steps[name]
+    if (step && (step.kind === 'loop' || (!step.kind && loops.has(name)))) {
       history.delete(step.step)
       return { ...step, attempts: [] }
     }
-    const { attempt } = step
-    if (attempt && step.state !== 'pending') {
-      record(history, {
-        ...without(step, 'startedAt', 'endedAt', 'seq', 'observedAt', 'source'),
-        attempt,
-      })
+    if (step?.attempt && step.state !== 'pending') {
+      record(history, { ...without(step, 'startedAt', 'endedAt'), attempt: step.attempt })
     }
-    const attempts = Array.from(history.get(step.step)?.values() ?? [])
-      .sort((a, b) => (a.round ?? 0) - (b.round ?? 0) || a.attempt - b.attempt)
-      .map(attemptView)
-    return { ...step, attempts }
+    const attempts = Array.from(history.get(name)?.values() ?? []).sort(
+      (a, b) => (a.round ?? 0) - (b.round ?? 0) || a.attempt - b.attempt,
+    )
+    const current = step ?? without(attempts.at(-1)!, 'measurement')
+    return { ...current, attempts: attempts.map(attemptView) }
   })
   return { steps, workflowProgress: run.progress ?? null, ...metrics(history) }
 }
