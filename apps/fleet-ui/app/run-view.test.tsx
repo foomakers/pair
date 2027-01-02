@@ -99,8 +99,7 @@ async function open(
   path = runPath,
   run: RunDetail = current,
   log: (url: URL) => Response = missing,
-  extraRuns: RunDetail[] = [],
-  historyFails = false,
+  { extraRuns = [], historyFails = false }: { extraRuns?: RunDetail[]; historyFails?: boolean } = {},
 ) {
   history.replaceState(null, '', path)
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
@@ -143,7 +142,7 @@ async function open(
 // #889 F-889-01: a transient history failure must not widen the selected run.
 it('preserves a historical run filter until history recovers', async () => {
   const path = '/?page=runs&repo=foomakers%2Fpair&run=rnr_office%3Aplan-716'
-  await open(path, current, missing, [], true)
+  await open(path, current, missing, { historyFails: true })
   expect(param('run')).toBe(parent.runKey)
   const savedPath = location.pathname + location.search
   cleanup()
@@ -414,7 +413,7 @@ function choose(select: HTMLElement, name: RegExp) {
 }
 
 it('#889 redistributes runs once and totals only the two selected workflows', async () => {
-  await open('/?page=runs', measured, missing, [reviewRun])
+  await open('/?page=runs', measured, missing, { extraRuns: [reviewRun] })
   choose(group(), /repo/i)
   expect(selectGroup(/foomakers\/pair/)).not.toBeChecked()
   choose(group(), /machine/i)
@@ -431,7 +430,7 @@ it('#889 redistributes runs once and totals only the two selected workflows', as
 
 it('#889 restores the scoped selection and filters after opening a run', async () => {
   vi.stubGlobal('scrollTo', vi.fn())
-  await open('/?page=runs&repo=foomakers%2Fpair&machine=rnr_laptop', measured, missing, [reviewRun])
+  await open('/?page=runs&repo=foomakers%2Fpair&machine=rnr_laptop', measured, missing, { extraRuns: [reviewRun] })
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '888' } })
   choose(screen.getByRole('combobox', { name: /state|status/i }), /running/i)
   choose(group(), /state|status/i)
