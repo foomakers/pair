@@ -1,0 +1,57 @@
+---
+title: Navigate Fleet
+description: Find the oldest pending request, compare token use and trace a run to its machine in the local Fleet dashboard.
+---
+
+[Start the Fleet hub](/docs/guides/fleet-hub) and open the address it prints on the hub machine. The default is [http://127.0.0.1:4790](http://127.0.0.1:4790). Fleet is read-only. These examples use sample repositories and runners.
+
+## Steps
+
+### Find what needs attention
+
+1. Open **Overview**. **All repositories** combines activity across the repositories the hub lists. A machine following two repositories counts once.
+2. Choose a repository in the header. The example uses **sample/atlas**. The selection stays in the URL. Hover over a shortened name to see the full repository.
+3. Read **Needs your attention** from the top. The oldest request comes first. Select a row to see the matching run in **Runs**. Use your browser’s Back button to return.
+4. Check **Active runs** for the card number, workflow, runner and progress.
+
+![Overview for sample/atlas with two requests, two active runs, a token chart and two of three machines online](/fleet/fleet-overview.png)
+
+_The review for card #812 has waited 38 minutes. It comes before the blocked step for #903._
+
+### Compare token use
+
+Select **Last 7 days** on the token chart to switch from hourly totals today to daily totals for the last seven days, including today. Select **Today** to switch back. Both views use UTC.
+
+The chart adds measured and estimated tokens. The line below the total shows each share and counts missing measurements separately. A gap means no observation for that interval. Run summaries repeat earlier usage, so Fleet counts only step and supervisor records.
+
+### Search within a repository
+
+Press **⌘K** or **Ctrl+K** and enter a card number, run ID or machine name. Select a result to navigate, or press **Escape** to close the search. You can also search for a repository to switch scope.
+
+![Search for 887 in sample/atlas showing card 887 and run delivery-887](/fleet/fleet-search.png)
+
+_Both results belong to sample/atlas, even though sample/docs has a run with the same ID._
+
+### Inspect a machine
+
+Open **Machines**. Select a machine to open **Runs** filtered to that runner. Choose **Clear filter** to see the other runs in the current scope.
+
+![Machines in sample/atlas showing laptop offline and studio-mac and worker-01 online](/fleet/fleet-machines.png)
+
+_The laptop row shows the last snapshot from pair-runner/laptop, observed two hours ago._
+
+**Stale** and **Offline** describe the hub’s last contact with a runner. Check the snapshot age and source before relying on its status. A machine marked **Unsupported** stays visible but contributes no activity or token totals.
+
+## Verify
+
+Select a machine with an active run. Check that its ID appears above the list in **Runs** and that each visible run belongs to that machine. Go back to **Machines** and confirm that the repository selection is unchanged.
+
+### When data is missing
+
+If the repository has no machines, [connect a runner](/docs/guides/fleet-hub#connect-a-machine) with `pair-cli fleet connect`, then [start it in the repository](/docs/guides/fleet/keep-a-machine-online).
+
+![Overview for sample/archive with No machines connected and the Fleet connect command](/fleet/fleet-empty.png)
+
+_The hub knows about sample/archive, but no machine currently follows it._
+
+If the hub is unreachable or the protocol is unsupported, the banner identifies the problem and the age of the saved data, if available. Fleet retries every 15 seconds. Offline reload requires a previous visit at the same address, service worker support and retained browser storage. The browser keeps snapshots separately for each repository and period.
