@@ -188,6 +188,15 @@ it('keeps a selected historical machine when it leaves the current machine list'
   expect(param('machine')).toBe('rnr_office')
 })
 
+// #889 F-889-03: an unavailable history cannot disprove a historical machine.
+it('keeps a selected historical machine while history is unavailable', async () => {
+  await open('/?page=runs&repo=foomakers%2Fpair&machine=rnr_office', current, missing, {
+    hideMachines: true,
+    historyFails: true,
+  })
+  expect(param('machine')).toBe('rnr_office')
+})
+
 afterEach(() => {
   cleanup()
   localStorage.clear()
