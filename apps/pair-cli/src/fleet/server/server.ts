@@ -75,8 +75,7 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
       path: /^\/v1\/runs\/([^/]+)\/steps\/([^/]+)\/log$/,
       handle: async (request, [runKey, step], stop) => {
         requireLocal(request)
-        const repo = queryOf(request).get('repo')
-        return readStepLog(db, runKey!, step!, { now, stop, ...(repo !== null && { repo }) })
+        return readStepLog(db, runKey!, step!, { now, stop, query: queryOf(request) })
       },
     },
   ]

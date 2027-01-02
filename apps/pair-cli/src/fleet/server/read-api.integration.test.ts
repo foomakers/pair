@@ -670,6 +670,43 @@ steps:
       expect(await readLog()).toEqual({ status: 'unavailable', reason: 'offline' })
     })
 
+    // #888 AC2, AC6. A newer execution's transcript cannot stand in for an earlier one.
+    it('#888 serves a cached step log only for the requested instance, attempt and round', async () => {
+      const execution = { step: 'implement', attempt: 3, round: 2 }
+      const response = await post(
+        [
+          ev('step.ended', 3, 'rnr_example', {
+            data: { ...execution, kind: 'review', state: 'ok' },
+          }),
+          ev('log.chunk', 4, 'rnr_example', {
+            data: {
+              ...execution,
+              captureId: '00000000-0000-4000-8000-000000000004',
+              offset: 0,
+              final: true,
+              text: 'Latest review',
+            },
+          }),
+        ],
+        'c1',
+      )
+      expect(response.status).toBe(200)
+      const scoped = async (query: string) => (await get(`${path}?repo=${REPO}&${query}`)).json()
+      const current = 'instance=inst_example&attempt=3&round=2'
+      expect(await scoped(current)).toMatchObject({ status: 'available', text: 'Latest review' })
+      for (const query of [
+        'instance=inst_first&attempt=3&round=2',
+        'instance=inst_example&attempt=2&round=2',
+        'instance=inst_example&attempt=3&round=1',
+        'instance=inst_example&attempt=3',
+      ]) {
+        expect
+          .soft(await scoped(query), query)
+          .toMatchObject({ status: 'unavailable', reason: 'no-transcript' })
+      }
+      expect((await claim('c1')).status).toBe(204)
+    })
+
     it('returns 404 for unknown coordinates and rejects untrusted callers', async () => {
       expect((await get(path.replace('implement/log', 'unknown/log'))).status).toBe(404)
       expect((await get(path, { 'x-forwarded-for': '127.0.0.1' })).status).toBe(403)

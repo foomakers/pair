@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { RunDetail } from './fleet'
 import Fleet from './page'
 
 const repo = 'foomakers/pair'
@@ -28,6 +29,7 @@ const current = {
   workflowProgress: { done: 3, total: 7, loops: [{ step, round: 2, max: 3 }] },
   elapsedMs: null,
   workMs: null,
+  measuredTokens: null,
   parentRun: 'plan-716',
   parentKey: 'rnr_office:plan-716',
   steps: [
@@ -80,11 +82,18 @@ const parent = {
   instances: ['inst_first'],
 }
 
-async function open(path = runPath, run = current) {
+const missing = () => new Response(null, { status: 404 })
+
+async function open(
+  path = runPath,
+  run: RunDetail = current,
+  log: (url: URL) => Response = missing,
+) {
   history.replaceState(null, '', path)
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href)
     const { pathname } = url
+    if (pathname.endsWith('/log')) return log(url)
     if (pathname === '/v1/repos') return Response.json({ ...hub, repos: [repo] })
     if (pathname === '/v1/repos/foomakers%2Fpair/overview')
       return Response.json({
@@ -110,12 +119,12 @@ async function open(path = runPath, run = current) {
         tokens: [],
       })
     if (pathname === runsApi) return Response.json({ runs: [run, parent] })
-    if (!pathname.startsWith(runsApi + '/')) return new Response(null, { status: 404 })
+    if (!pathname.startsWith(runsApi + '/')) return missing()
     const key = decodeURIComponent(pathname.slice(runsApi.length + 1))
     if (key === runKey)
       return Response.json({ run: url.searchParams.get('instance') === 'inst_first' ? first : run })
     if (key === parent.runKey) return Response.json({ run: parent })
-    return new Response(null, { status: 404 })
+    return missing()
   })
   await act(async () => {
     render(<Fleet />)
@@ -136,6 +145,162 @@ async function click(element: HTMLElement) {
     fireEvent.click(element)
   })
 }
+
+function showReview() {
+  fireEvent.click(tab('Workflow'))
+  const tree = within(screen.getByRole('tabpanel'))
+  fireEvent.click(tree.getByRole('button', { name: /delivery/i }))
+  fireEvent.click(tree.getByRole('button', { name: /review/i }))
+  return tree
+}
+
+// #888 AC2, AC5. The second review overlaps a 2s parallel check.
+it('#888 keeps handoff, findings, duration and token sources with each attempt', async () => {
+  const review = current.steps[0]!
+  const run = {
+    ...current,
+    elapsedMs: 5000,
+    workMs: 7000,
+    measuredTokens: 230,
+    steps: [
+      {
+        ...review,
+        attempts: [
+          {
+            ...review.attempts[0]!,
+            summary: 'Fix the race.',
+            durationMs: 2000,
+            tokens: {
+              read: { source: 'measured', value: 135 },
+              cached: { source: 'measured', value: 76 },
+              written: { source: 'estimated', value: 42 },
+            },
+          },
+          {
+            ...review.attempts[1]!,
+            summary: 'Ready for merge.',
+            durationMs: 3000,
+            tokens: {
+              read: { source: 'estimated', value: 207 },
+              cached: { source: 'unknown', value: null },
+              written: { source: 'measured', value: 19 },
+            },
+          },
+        ],
+      },
+      {
+        step: 'check',
+        state: 'ok',
+        source,
+        observedAt,
+        attempts: [{ attempt: 1, state: 'ok', durationMs: 2000 }],
+      },
+    ],
+  }
+  await open(runPath, run)
+  const tree = showReview()
+  const main = screen.getByRole('main')
+  expect(main).toHaveTextContent(/elapsed\D*5\s*s/i)
+  expect(main).toHaveTextContent(/work\D*7\s*s/i)
+  const one = tree.getByText(/^Round 1/i).closest('li')
+  const two = tree.getByText(/^Round 2/i).closest('li')
+  expect(one).toHaveTextContent(/needs.decision.*2 open/i)
+  expect(one).toHaveTextContent('Fix the race.')
+  expect(one).toHaveTextContent(/2\s*s/i)
+  expect(one).toHaveTextContent(/fresh input\D*135\W*measured/i)
+  expect(one).toHaveTextContent(/cache\D*76\W*measured/i)
+  expect(one).toHaveTextContent(/output\D*42\W*estimated/i)
+  expect(two).toHaveTextContent(/(ok|completed).*2 resolved/i)
+  expect(two).toHaveTextContent('Ready for merge.')
+  expect(two).toHaveTextContent(/3\s*s/i)
+  expect(two).toHaveTextContent(/fresh input\D*207\W*estimated/i)
+  expect(two).toHaveTextContent(/cache\D*unknown/i)
+  expect(two).toHaveTextContent(/output\D*19\W*measured/i)
+  expect(main).toHaveTextContent(/measured tokens\s*230/i)
+})
+
+// #888 AC3. The runner observed both rounds but sent no telemetry.
+it('#888 reports missing timing and tokens without inventing zeros', async () => {
+  await open()
+  const main = screen.getByRole('main')
+  expect(main).toHaveTextContent(/timing unavailable/i)
+  const row = showReview()
+    .getByText(/^Round 2/i)
+    .closest('li')
+  expect(row).toHaveTextContent(/timing unavailable/i)
+  expect(row).toHaveTextContent(/tokens?\D*unknown/i)
+  expect(main).not.toHaveTextContent(/\b0\s*(ms|s|tokens?)\b/i)
+  expect(main).toHaveTextContent(/measured tokens\s*unknown/i)
+})
+
+it('#888 shows an explicitly measured zero in the run summary', async () => {
+  await open(runPath, { ...current, measuredTokens: 0 })
+  expect(screen.getByRole('main')).toHaveTextContent(/measured tokens\s*0/i)
+})
+
+// #888 AC2. The hub returns redacted log text for a single execution on demand.
+it('#888 scopes log text to the selected execution and clears it on restart', async () => {
+  const text = '<img src=x onerror="alert(1)">'
+  const log = vi.fn((url: URL) =>
+    Response.json({
+      status: 'available',
+      runnerId,
+      acquiredAt: observedAt,
+      text: url.searchParams.get('round') === '1' ? text : 'Second log',
+    }),
+  )
+  await open(runPath, current, log)
+  const tree = showReview()
+  expect(log).not.toHaveBeenCalled()
+  const [one, two] = tree.getAllByRole('button', { name: /log/i })
+  await click(one!)
+  const request = log.mock.calls[0]![0]
+  expect(request.pathname).toBe('/v1/runs/rnr_laptop%3Aimplement-888/steps/delivery%2Freview/log')
+  expect(Object.fromEntries(request.searchParams)).toMatchObject({
+    repo,
+    instance: 'inst_restart',
+    attempt: '1',
+    round: '1',
+  })
+  expect(tree.getByText(text)).toBeVisible()
+  expect(tree.queryByRole('img')).toBeNull()
+  await click(two!)
+  expect(tree.getByText('Second log').closest('li')).not.toHaveTextContent(text)
+  await act(async () => {
+    fireEvent.change(screen.getByRole('combobox', { name: /instance/i }), {
+      target: { value: 'inst_first' },
+    })
+  })
+  expect(screen.queryByText(text)).toBeNull()
+  expect(screen.queryByText('Second log')).toBeNull()
+})
+
+it.each(['offline', 'no-transcript', 'engine-unsupported'])(
+  '#888 disables only the affected log and explains %s',
+  async reason => {
+    await open(runPath, current, () => Response.json({ status: 'unavailable', reason }))
+    const tree = showReview()
+    await click(tree.getAllByRole('button', { name: /log/i })[1]!)
+    const [one, two] = tree.getAllByRole('button', { name: /log/i })
+    expect(one).toBeEnabled()
+    expect(two).toBeDisabled()
+    expect(two!.closest('li')).toHaveTextContent(new RegExp(reason.replace('-', '[- ]'), 'i'))
+  },
+)
+
+// #888 T-3 business rule. Keep first-increment runs read-only.
+it('#888 shows the disabled composer and command actions with their release label', async () => {
+  await open()
+  fireEvent.click(tab('Chat'))
+  const chat = screen.getByRole('tabpanel')
+  expect(chat).toHaveTextContent(/second increment/i)
+  expect(within(chat).getByRole('textbox')).toBeDisabled()
+  expect(within(chat).getByRole('button', { name: /send/i })).toBeDisabled()
+  fireEvent.click(tab('Commands'))
+  const commands = screen.getByRole('tabpanel')
+  expect(commands).toHaveTextContent(/second increment/i)
+  for (const action of within(commands).getAllByRole('button')) expect(action).toBeDisabled()
+})
 
 // #888 AC1, AC7 and T-2 keyboard interaction through @pair/brand.
 it('#888 opens a nested step inline with engine progress and distinct round outcomes', async () => {
@@ -187,10 +352,7 @@ it('#888 keeps the filtered origin and position through a step and its fan-out p
   expect(location.pathname).toBe('/run')
   expect(param('key')).toBe(runKey)
   vi.stubGlobal('scrollY', 0)
-  fireEvent.click(tab('Workflow'))
-  const tree = within(screen.getByRole('tabpanel'))
-  fireEvent.click(tree.getByRole('button', { name: /delivery/i }))
-  fireEvent.click(tree.getByRole('button', { name: /review/i }))
+  showReview()
   await click(crumbs().getByRole('link', { name: /plan-716/i }))
   expect(param('key')).toBe(parent.runKey)
   expect(screen.getByRole('main')).toHaveTextContent('rnr_office')

@@ -31,7 +31,10 @@ it('#888 distinguishes elapsed span from cumulative work and preserves token sou
       attempt: 1,
       status: 'ok',
       durationMs,
-      tokens: { ...row.data.tokens, written: { source: 'estimated', value: 10 } },
+      tokens:
+        step === 'right'
+          ? { ...row.data.tokens, cached: { source: 'measured', value: 80 } }
+          : { ...row.data.tokens, written: { source: 'estimated', value: 10 } },
     },
   })
   const detail = runDetail(run, [
@@ -42,6 +45,7 @@ it('#888 distinguishes elapsed span from cumulative work and preserves token sou
   expect(detail).toMatchObject({
     elapsedMs: 2000,
     workMs: 3500,
+    measuredTokens: 2720,
     steps: [
       {
         step: 'left',
@@ -68,6 +72,26 @@ it('#888 leaves missing metrics unavailable even when a step was observed', () =
   expect(runDetail(run, [snapshot])).toMatchObject({
     elapsedMs: null,
     workMs: null,
+    measuredTokens: null,
     workflowProgress: null,
   })
 })
+
+// #888 AC3, AC5: no measured components differs from an explicit measured zero.
+it.each([
+  { read: { source: 'estimated', value: 12 }, expected: null },
+  { read: { source: 'measured', value: 0 }, expected: 0 },
+] as const)(
+  '#888 reports $expected measured tokens for $read.source input',
+  ({ read, expected }) => {
+    const tokens = {
+      ...row.data.tokens,
+      read,
+      written: { source: 'unknown', value: null },
+    } as const
+    const detail = runDetail(project(undefined, snapshot)!, [
+      { ...row, data: { ...row.data, tokens } },
+    ])
+    expect(detail).toMatchObject({ measuredTokens: expected })
+  },
+)

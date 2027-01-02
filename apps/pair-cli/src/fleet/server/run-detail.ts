@@ -64,22 +64,30 @@ function attemptView({ measurement, ...outcome }: Attempt): AttemptView {
 }
 
 // Runner observation times can reflect a replay. Only ledger rows time an execution.
-function durations(history: History) {
+function metrics(history: History) {
   let first = Infinity
   let last = -Infinity
   let workMs = 0
+  let complete = true
+  let measuredTokens: number | null = null
   for (const attempts of history.values()) {
     for (const { measurement } of attempts.values()) {
-      if (!measurement) return { elapsedMs: null, workMs: null }
+      if (!measurement) {
+        complete = false
+        continue
+      }
       const start = Date.parse(measurement.startedAt)
       first = Math.min(first, start)
       last = Math.max(last, start + measurement.durationMs)
       workMs += measurement.durationMs
+      for (const { source, value } of Object.values(measurement.tokens)) {
+        if (source === 'measured') measuredTokens = (measuredTokens ?? 0) + value
+      }
     }
   }
-  return first === Infinity
-    ? { elapsedMs: null, workMs: null }
-    : { elapsedMs: last - first, workMs }
+  return complete && first !== Infinity
+    ? { elapsedMs: last - first, workMs, measuredTokens }
+    : { elapsedMs: null, workMs: null, measuredTokens }
 }
 
 interface RunDetail {
@@ -89,6 +97,7 @@ interface RunDetail {
   readonly workflowProgress: NonNullable<RunProjection['progress']> | null
   readonly elapsedMs: number | null
   readonly workMs: number | null
+  readonly measuredTokens: number | null
 }
 
 /** Events are in runner sequence order for the selected instance, across runner boots. */
@@ -108,5 +117,5 @@ export function runDetail(run: RunProjection, events: readonly FleetEvent[]): Ru
       .map(attemptView)
     return { ...step, attempts }
   })
-  return { steps, workflowProgress: run.progress ?? null, ...durations(history) }
+  return { steps, workflowProgress: run.progress ?? null, ...metrics(history) }
 }
