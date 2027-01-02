@@ -84,6 +84,17 @@ const parent = {
 
 const missing = () => new Response(null, { status: 404 })
 
+function runResponse(url: URL, run: RunDetail) {
+  const { pathname } = url
+  if (pathname === runsApi) return Response.json({ runs: [run, parent] })
+  if (!pathname.startsWith(runsApi + '/')) return missing()
+  const key = decodeURIComponent(pathname.slice(runsApi.length + 1))
+  if (key === runKey)
+    return Response.json({ run: url.searchParams.get('instance') === 'inst_first' ? first : run })
+  if (key === parent.runKey) return Response.json({ run: parent })
+  return missing()
+}
+
 async function open(
   path = runPath,
   run: RunDetail = current,
@@ -93,6 +104,7 @@ async function open(
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href)
     const { pathname } = url
+    if (pathname === '/v1/me') return Response.json({ mode: 'local', login: 'local' })
     if (pathname.endsWith('/log')) return log(url)
     if (pathname === '/v1/repos') return Response.json({ ...hub, repos: [repo] })
     if (pathname === '/v1/repos/foomakers%2Fpair/overview')
@@ -118,13 +130,7 @@ async function open(
         attention: [],
         tokens: [],
       })
-    if (pathname === runsApi) return Response.json({ runs: [run, parent] })
-    if (!pathname.startsWith(runsApi + '/')) return missing()
-    const key = decodeURIComponent(pathname.slice(runsApi.length + 1))
-    if (key === runKey)
-      return Response.json({ run: url.searchParams.get('instance') === 'inst_first' ? first : run })
-    if (key === parent.runKey) return Response.json({ run: parent })
-    return missing()
+    return runResponse(url, run)
   })
   await act(async () => {
     render(<Fleet />)

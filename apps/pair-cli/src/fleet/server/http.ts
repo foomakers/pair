@@ -1,14 +1,36 @@
-import type { IncomingMessage } from 'http'
+import type { IncomingMessage, OutgoingHttpHeaders } from 'http'
 
-export type Reply =
-  | { readonly status: number; readonly body: object }
-  | { readonly status: 200; readonly body: Buffer; readonly contentType: string }
+export type Reply = {
+  readonly status: number
+  readonly headers?: OutgoingHttpHeaders
+} & ({ readonly body: object } | { readonly body: Buffer | string; readonly contentType: string })
+
+export type Operator =
+  | { mode: 'local'; login: 'local' }
+  | { mode: 'hosted'; githubId: number; login: string }
+
+export interface Route {
+  /** Unmarked routes require an operator with grants. */
+  readonly access?: 'public' | 'runner' | 'session' | 'identity'
+  readonly method: 'GET' | 'POST' | 'DELETE'
+  readonly path: RegExp
+  readonly handle: (
+    request: IncomingMessage & { user?: Operator },
+    params: readonly string[],
+    stop: AbortSignal,
+  ) => Promise<Reply>
+}
+
+export function queryOf(request: IncomingMessage): URLSearchParams {
+  return new URLSearchParams(request.url?.split('?').slice(1).join('?'))
+}
 
 /** An answer that stops the request. Thrown inside a transaction, it also rolls it back. */
 export class Refusal extends Error {
   constructor(
     readonly status: number,
     readonly body: { readonly error: string; readonly [detail: string]: unknown },
+    readonly headers: OutgoingHttpHeaders = {},
   ) {
     super(body.error)
   }
