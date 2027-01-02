@@ -82,7 +82,10 @@ export function url(route: Route) {
   return `/?${params}`
 }
 
-function normalize(route: Route, { repos, data, error, historyUnavailable }: Snapshot): Route {
+function normalize(
+  route: Route,
+  { repos, data, error, historyUnavailable, cachedAt }: Snapshot,
+): Route {
   if (error && !repos.length) return route
   const repo = repos.includes(route.repo) ? route.repo : ''
   if (route.key && repo) return route
@@ -91,7 +94,7 @@ function normalize(route: Route, { repos, data, error, historyUnavailable }: Sna
     ...route,
     repo,
     page,
-    ...filters(route, data, historyUnavailable),
+    ...filters(route, data, historyUnavailable || cachedAt !== undefined),
     key: '',
     instance: '',
   }
@@ -99,7 +102,11 @@ function normalize(route: Route, { repos, data, error, historyUnavailable }: Sna
 
 function filters(route: Route, data: Snapshot['data'], historyUnavailable?: boolean) {
   const machine =
-    !data || data.machines.some(m => m.runnerId === route.machine) ? route.machine : ''
+    !data ||
+    data.machines.some(m => m.runnerId === route.machine) ||
+    [...data.runs, ...data.attention].some(r => r.runnerId === route.machine)
+      ? route.machine
+      : ''
   const run =
     !data ||
     historyUnavailable ||
