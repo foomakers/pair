@@ -1,4 +1,5 @@
 import type { IncomingMessage, OutgoingHttpHeaders } from 'http'
+import type { Grant } from './grants/can'
 
 export type Reply = {
   readonly status: number
@@ -9,13 +10,17 @@ export type Operator =
   | { mode: 'local'; login: 'local' }
   | { mode: 'hosted'; githubId: number; login: string }
 
-export interface Route {
-  /** Unmarked routes require an operator with grants. */
-  readonly access?: 'public' | 'runner' | 'session' | 'identity'
+export type FleetRequest = IncomingMessage & { user?: Operator }
+
+type RouteAccess =
+  | { readonly access: 'repo' | 'repo-query'; readonly grant: Grant }
+  | { readonly access?: 'public' | 'runner' | 'session' | 'identity'; readonly grant?: never }
+
+export type Route = RouteAccess & {
   readonly method: 'GET' | 'POST' | 'DELETE'
   readonly path: RegExp
   readonly handle: (
-    request: IncomingMessage & { user?: Operator },
+    request: FleetRequest,
     params: readonly string[],
     stop: AbortSignal,
   ) => Promise<Reply>

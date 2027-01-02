@@ -5,9 +5,11 @@ import { fileSystemService, logger } from '@pair/content-ops'
 import type { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestDatabase, FLEET_TEST_DB } from '../../../test-utils/fleet-db'
+import { FLEET_EXAMPLES } from '../../protocol'
 import { hashCredential } from '../auth'
 import { migrate, openDatabase } from '../db'
-import { createFleetServer } from '../server'
+import { ingest } from '../ingest'
+import { createFleetServer, routes } from '../server'
 import { createSession, readSession } from './sessions'
 
 const access = {
@@ -20,12 +22,14 @@ const access = {
 } as const
 const browser = fetch
 const github = vi.fn<typeof fetch>()
+const runPath = '/v1/repos/foomakers%2Fpair/runs/rnr_example:implement-878'
+const logPath = '/v1/runs/rnr_example:implement-878/steps/review/log'
 const dataPaths = [
   '/v1/runners',
   '/v1/repos/foomakers%2Fpair/overview?period=day',
   '/v1/repos/foomakers%2Fpair/runs',
-  '/v1/repos/foomakers%2Fpair/runs/r1:run',
-  '/v1/runs/r1:run/steps/check/log?repo=foomakers%2Fpair',
+  runPath,
+  logPath + '?repo=foomakers%2Fpair',
 ]
 
 async function listen(server: Server) {
@@ -215,10 +219,22 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
   // #892 T-4. Use a nonempty hub so an unfiltered catalog cannot pass.
   describe('operator guard', () => {
     beforeAll(async () => {
-      await db.query("INSERT INTO runners (runner_id, credential_hash) VALUES ('r1', $1)", [
-        hashCredential('runner-token'),
-      ])
-      await db.query(`INSERT INTO presence VALUES ('r1', '{"repos":["foomakers/pair"]}')`)
+      await db.query(
+        "INSERT INTO runners (runner_id, credential_hash) VALUES ('rnr_example', $1)",
+        [hashCredential('runner-token')],
+      )
+      const hello = FLEET_EXAMPLES['pair.fleet.v1.runner.hello']
+      const log = FLEET_EXAMPLES['pair.fleet.v1.log.chunk']
+      await ingest(db, {
+        runnerId: 'rnr_example',
+        receivedAt: new Date(),
+        body: JSON.stringify([
+          { ...hello, data: { ...hello.data, repos: ['foomakers/pair', 'foomakers/other'] } },
+          FLEET_EXAMPLES['pair.fleet.v1.run.snapshot'],
+          FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'],
+          { ...log, data: { ...log.data, captureId: log.id, text: 'private transcript' } },
+        ]),
+      })
     })
 
     async function session(now?: Date) {
@@ -311,8 +327,66 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
 
     it.each(dataPaths)('AC2 blocks direct reads without grants on %s', async path => {
       github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
-      expect((await call(path, await session())).status).toBe(403)
+      expect((await call(path, await session())).status).toBe(path === '/v1/runners' ? 403 : 404)
       expect(github).toHaveBeenCalledOnce()
+    })
+
+    describe('#893 repository grants', () => {
+      let headers: { cookie: string }
+      beforeEach(async () => {
+        github.mockImplementation(async () => Response.json({ id: 42, login: 'octo' }))
+        headers = await session()
+        await db.query(`INSERT INTO grants
+          SELECT id, repo, permission FROM users CROSS JOIN (VALUES
+            ('foomakers/pair','view'), ('foomakers/other','transcript'),
+            ('foomakers/unseen','view')
+          ) AS rights(repo, permission) WHERE github_id=42`)
+      })
+      afterEach(async () => {
+        await db.query('DELETE FROM grants')
+      })
+
+      it('requires an explicit grant on every registered repository route', () => {
+        const table = routes({ db, access, now: () => new Date() })
+        const scoped = table.filter(({ path }) =>
+          /^\^\/v1\/(repos|runs)\//.test(path.source.replaceAll('\\/', '/')),
+        )
+        expect(scoped.length).toBeGreaterThanOrEqual(4)
+        for (const route of scoped) {
+          expect(route.grant, route.path.source).toMatch(
+            /^(view|transcript|control|launch|approve)$/,
+          )
+        }
+      })
+
+      it('AC2 lists permissions only for observed repositories with view', async () => {
+        const catalog = (await (await call('/v1/repos', headers)).json()) as {
+          permissions: unknown
+        }
+        expect(catalog).toMatchObject({ repos: ['foomakers/pair'] })
+        expect(catalog.permissions).toEqual({ 'foomakers/pair': ['view'] })
+      })
+
+      it.each(['overview?period=day', 'runs'])('AC1 permits %s with view', async path => {
+        expect((await call('/v1/repos/foomakers%2Fpair/' + path, headers)).status).toBe(200)
+      })
+
+      it('AC1 shows run status and telemetry but withholds transcripts with view alone', async () => {
+        const detail = await (await call(runPath, headers)).json()
+        expect.soft(detail).toMatchObject({ run: { state: 'running', measuredTokens: 1440 } })
+        expect(JSON.stringify(detail)).not.toContain('private transcript')
+        expect((await call(logPath + '?repo=foomakers%2Fpair', headers)).status).toBe(403)
+      })
+
+      it('AC1 serves the transcript only when view and transcript share the same repo', async () => {
+        await db.query(`INSERT INTO grants SELECT id, 'foomakers/pair', 'transcript'
+          FROM users WHERE github_id=42`)
+        const response = await call(logPath + '?repo=foomakers%2Fpair', headers)
+        expect.soft(await response.json()).toMatchObject({ text: 'private transcript' })
+        expect.soft((await call(logPath, headers)).status).toBe(404)
+        await db.query(`DELETE FROM grants WHERE "grant"='view'`)
+        expect((await call(logPath + '?repo=foomakers%2Fpair', headers)).status).toBe(404)
+      })
     })
 
     it('AC2 does not grant enrollment rights on sign-in', async () => {
@@ -327,6 +401,9 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
       try {
         const me = await browser(url + '/v1/me')
         expect.soft(await me.json()).toEqual({ mode: 'local', login: 'local' })
+        expect
+          .soft(await (await browser(url + logPath)).json())
+          .toMatchObject({ text: 'private transcript' })
         const proxied = await browser(url + '/v1/me', { headers: { 'x-forwarded-proto': 'https' } })
         expect.soft(proxied.status).toBe(403)
         const post = (origin: string) =>

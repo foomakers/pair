@@ -1,6 +1,7 @@
 import type { Operator } from '../http'
 
-export type Grant = 'view' | 'transcript' | 'control' | 'launch' | 'approve'
+export const GRANTS = ['view', 'transcript', 'control', 'launch', 'approve'] as const
+export type Grant = (typeof GRANTS)[number]
 
 export interface GrantRow {
   readonly githubId: number
