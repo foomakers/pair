@@ -8,7 +8,7 @@ import {
   TreeNode,
 } from '@pair/brand'
 import { useEffect, useState } from 'react'
-import { loadRun, type RunDetail, type WorkflowStep } from './fleet'
+import { effectiveGrants, loadRun, type RunDetail, type WorkflowStep } from './fleet'
 import { duration, StepDetail } from './step-detail'
 import { url, type FleetView, type Route } from './use-fleet'
 
@@ -236,7 +236,7 @@ function Rounds({
   step,
   max,
 }: {
-  run: RunDetail
+  run: RunDetail | undefined
   step: WorkflowStep
   max: number | undefined
 }) {
@@ -255,7 +255,15 @@ function Rounds({
   ))
 }
 
-function WorkflowTree({ run, select }: { run: RunDetail; select: (step: string) => void }) {
+function WorkflowTree({
+  run,
+  select,
+  transcript,
+}: {
+  run: RunDetail
+  select: (step: string) => void
+  transcript: boolean
+}) {
   const loops = new Map(
     (run.workflowProgress?.loops ?? run.loops ?? []).map(loop => [loop.step, loop]),
   )
@@ -273,7 +281,9 @@ function WorkflowTree({ run, select }: { run: RunDetail; select: (step: string) 
           onExpandedChange={expanded =>
             select(expanded ? node.path : node.path.split('/').slice(0, -1).join('/'))
           }>
-          {node.step && <Rounds run={run} step={node.step} max={loop?.max} />}
+          {node.step && (
+            <Rounds run={transcript ? run : undefined} step={node.step} max={loop?.max} />
+          )}
           {render(node.children)}
         </TreeNode>
       )
@@ -323,6 +333,7 @@ function Commands() {
 }
 
 function Detail({ view, run }: { view: FleetView; run: RunDetail }) {
+  const permissions = effectiveGrants(view, run.repo)
   const [tab, setTab] = useState('Activity')
   const [step, setStep] = useState('')
   return (
@@ -339,18 +350,20 @@ function Detail({ view, run }: { view: FleetView; run: RunDetail }) {
               {
                 id: 'Workflow',
                 label: 'Workflow',
-                content: <WorkflowTree run={run} select={setStep} />,
+                content: (
+                  <WorkflowTree
+                    run={run}
+                    select={setStep}
+                    transcript={permissions.includes('transcript')}
+                  />
+                ),
               },
-              {
-                id: 'Chat',
-                label: 'Chat',
-                content: <Chat />,
-              },
-              {
-                id: 'Commands',
-                label: 'Commands',
-                content: <Commands />,
-              },
+              ...(permissions.includes('control')
+                ? [
+                    { id: 'Chat', label: 'Chat', content: <Chat /> },
+                    { id: 'Commands', label: 'Commands', content: <Commands /> },
+                  ]
+                : []),
             ]}
           />
         </div>
@@ -376,7 +389,8 @@ export function RunView({ view }: { view: FleetView }) {
       })
     return () => controller.abort()
   }, [repo, key, instance, allowed, view.data])
-  if (run === null) return <p role='alert'>Run unavailable for this repository and instance.</p>
+  if (!allowed || run === null)
+    return <p role='alert'>Run unavailable for this repository and instance.</p>
   if (!run) return <p role='status'>Loading run…</p>
   return <Detail key={run.instanceId} view={view} run={run} />
 }

@@ -4,6 +4,7 @@ import {
   BoltIcon,
   Button,
   Callout,
+  CheckCircleIcon,
   DashboardSelect,
   DashboardSurface,
   FolderIcon,
@@ -14,6 +15,9 @@ import {
   TerminalIcon,
   ThemeToggle,
 } from '@pair/brand'
+import { useState } from 'react'
+import { effectiveGrants } from './fleet'
+import { GrantEditor, RepositoryPicker } from './grants'
 import { FleetContent, availability } from './overview'
 import { RunView } from './run-view'
 import { Search } from './search'
@@ -106,39 +110,84 @@ function SignOut() {
   )
 }
 
-function Settings({ user, error }: FleetView) {
+function Connections({ user, error }: FleetView) {
+  return (
+    <DashboardSurface className='divide-y divide-[var(--pair-dashboard-border)]'>
+      <h2 className='px-6 py-5 text-lg font-bold tracking-tight'>Connections</h2>
+      {['Tracker', 'Code host'].map(name => (
+        <div key={name} className='px-6 py-4'>
+          <h3 className='font-semibold'>{name}</h3>
+          <p className='mt-1 text-[var(--pair-text-muted)]'>Not reported</p>
+        </div>
+      ))}
+      <div className='flex items-center justify-between gap-4 px-6 py-4'>
+        <div className='min-w-0'>
+          <h3 className='font-semibold'>Hub</h3>
+          <p className='mt-1 break-all text-[var(--pair-text-muted)]'>{location.host}</p>
+        </div>
+        <StatusBadge state={error ? 'offline' : 'online'} />
+      </div>
+      {user?.mode === 'hosted' && (
+        <div className='px-6 py-4'>
+          <h3 className='font-semibold'>GitHub account</h3>
+          <p className='mt-1 break-all text-[var(--pair-text-muted)]'>@{user.login}</p>
+        </div>
+      )}
+    </DashboardSurface>
+  )
+}
+
+function EffectivePermissions({ view, repo }: { view: FleetView; repo: string }) {
+  const permissions = effectiveGrants(view, repo)
+  return (
+    <section aria-label='Effective permissions' className='space-y-2'>
+      <h3 className='font-semibold'>Effective permissions</h3>
+      {permissions.length ? (
+        <div className='flex flex-wrap gap-2'>
+          {permissions.map(grant => (
+            <span key={grant} className='pair-status-badge capitalize' data-tone='success'>
+              <CheckCircleIcon /> {grant}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className='text-[var(--pair-text-muted)]'>
+          {repo ? 'No repository access.' : 'Select a repository to see your permissions.'}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function Settings(view: FleetView) {
+  const { user, route } = view
+  const [selected, setSelected] = useState('')
   if (!user) return null
   const hosted = user.mode === 'hosted'
+  const admin = hosted && user.admin === true
+  const repo = route.repo || selected
   return (
     <div className='grid gap-5 text-sm lg:grid-cols-[5fr_3fr]'>
-      <DashboardSurface className='divide-y divide-[var(--pair-dashboard-border)]'>
-        <h2 className='px-6 py-5 text-lg font-bold tracking-tight'>Connections</h2>
-        <div className='flex items-center justify-between gap-4 px-6 py-4'>
-          <div className='min-w-0'>
-            <h3 className='font-semibold'>Hub</h3>
-            <p className='mt-1 break-all text-[var(--pair-text-muted)]'>{location.host}</p>
-          </div>
-          <StatusBadge state={error ? 'offline' : 'online'} />
-        </div>
-        {hosted && (
-          <div className='px-6 py-4'>
-            <h3 className='font-semibold'>GitHub account</h3>
-            <p className='mt-1 break-all text-[var(--pair-text-muted)]'>@{user.login}</p>
-          </div>
-        )}
-      </DashboardSurface>
+      <Connections {...view} />
       <DashboardSurface className='space-y-4 p-6'>
-        <h2 className='text-lg font-bold tracking-tight'>
-          {hosted ? 'Hosted access' : 'Local access'}
-        </h2>
-        <p>
-          {hosted
-            ? 'Your GitHub account needs a separate grant for each repository.'
-            : 'Your local hub runs on this computer. Only shared hubs require GitHub sign-in.'}
-        </p>
-        <p className='text-[var(--pair-text-muted)]'>Fleet is read-only.</p>
+        {hosted ? (
+          <>
+            <h2 className='text-lg font-bold tracking-tight'>Hosted access</h2>
+            <p>Your GitHub account needs a separate grant for each repository.</p>
+          </>
+        ) : (
+          <>
+            <h2 className='text-lg font-bold tracking-tight'>Local access</h2>
+            <p>Your local hub runs on this computer. Only shared hubs require GitHub sign-in.</p>
+          </>
+        )}
+        {admin && !route.repo && <RepositoryPicker repo={repo} select={setSelected} />}
+        <EffectivePermissions view={view} repo={repo} />
         {hosted && <SignOut />}
       </DashboardSurface>
+      {admin && repo && (
+        <GrantEditor key={repo} repo={repo} refresh={view.refresh} revision={view.revision} />
+      )}
     </div>
   )
 }
@@ -163,7 +212,8 @@ function Banner({ error, cachedAt, user, paused }: FleetView) {
 
 function Workspace(view: FleetView) {
   const { route, data, error, user, repos } = view
-  if (route.page === 'Settings') return <Settings {...view} />
+  if (route.page === 'Settings')
+    return <Settings key={JSON.stringify([route.repo, user?.githubId, user?.admin])} {...view} />
   if (route.page === 'Board') return <p>Board is unavailable in this read-only view.</p>
   if (!data) return error ? null : <p role='status'>Loading Fleet…</p>
   if (user?.mode === 'hosted' && !repos.length)

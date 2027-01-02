@@ -99,14 +99,21 @@ async function open(
   path = runPath,
   run: RunDetail = current,
   log: (url: URL) => Response = missing,
+  grants?: string[],
 ) {
   history.replaceState(null, '', path)
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href)
     const { pathname } = url
-    if (pathname === '/v1/me') return Response.json({ mode: 'local', login: 'local' })
+    if (pathname === '/v1/me')
+      return Response.json(
+        grants
+          ? { mode: 'hosted', login: 'octo', githubId: 42, admin: false }
+          : { mode: 'local', login: 'local' },
+      )
     if (pathname.endsWith('/log')) return log(url)
-    if (pathname === '/v1/repos') return Response.json({ ...hub, repos: [repo] })
+    if (pathname === '/v1/repos')
+      return Response.json({ ...hub, repos: [repo], permissions: { [repo]: grants } })
     if (pathname === '/v1/repos/foomakers%2Fpair/overview')
       return Response.json({
         ...hub,
@@ -141,6 +148,7 @@ afterEach(() => {
   cleanup()
   localStorage.clear()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 const tab = (name: string) => screen.getByRole('tab', { name })
@@ -242,6 +250,37 @@ it('#888 reports missing timing and tokens without inventing zeros', async () =>
 it('#888 shows an explicitly measured zero in the run summary', async () => {
   await open(runPath, { ...current, measuredTokens: 0 })
   expect(screen.getByRole('main')).toHaveTextContent(/measured tokens\s*0/i)
+})
+
+it('#893 AC1 keeps progress and findings visible with view alone, without logs or actions', async () => {
+  await open(runPath, current, missing, ['view'])
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '3 of 7')
+  for (const name of ['Chat', 'Commands']) {
+    const tab = screen.queryByRole('tab', { name })
+    if (tab) {
+      fireEvent.click(tab)
+      expect(within(screen.getByRole('tabpanel')).queryByRole('button')).toBeNull()
+    }
+  }
+  const tree = showReview()
+  expect(tree.getByText(/2 open/i)).toBeVisible()
+  expect(tree.queryByRole('button', { name: /log|transcript/i })).toBeNull()
+})
+
+it('#893 AC1 removes an open transcript when the next poll reports only view', async () => {
+  vi.useFakeTimers()
+  const grants = ['view', 'transcript']
+  const log = () =>
+    Response.json({ status: 'available', runnerId, acquiredAt: observedAt, text: 'Private log' })
+  await open(runPath, current, log, grants)
+  await click(showReview().getAllByRole('button', { name: /log/i })[0]!)
+  expect(screen.getByText('Private log')).toBeVisible()
+  grants.pop()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15_000)
+  })
+  expect(screen.queryByText('Private log')).toBeNull()
+  expect(screen.getByRole('progressbar')).toBeVisible()
 })
 
 // #888 AC2. The hub returns redacted log text for a single execution on demand.

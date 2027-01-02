@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { loadFleet, type Period, type Snapshot } from './fleet'
 
 export const pages = ['Overview', 'Board', 'Runs', 'Machines', 'Settings'] as const
@@ -130,6 +130,7 @@ function pushRoute(route: Route, next: Route) {
 }
 
 export function useFleet() {
+  const [revision, refresh] = useReducer((value: number) => value + 1, 0)
   const [route, setRoute] = useState<Route>()
   const [snapshot, setSnapshot] = useState<Snapshot>({ repos: [] })
   const repo = route?.repo
@@ -165,7 +166,7 @@ export function useFleet() {
       history.replaceState(history.state, '', url(next))
       setRoute(next)
     })
-  }, [repo, period, includeHistory])
+  }, [repo, period, includeHistory, revision])
 
   function navigate(changes: Partial<Route>, scroll?: number) {
     const next = { ...(route ?? initial), key: '', instance: '', ...changes }
@@ -176,7 +177,7 @@ export function useFleet() {
     setRoute(next)
   }
 
-  return { ...snapshot, route: route ?? initial, navigate }
+  return { ...snapshot, route: route ?? initial, navigate, refresh, revision }
 }
 
 export type FleetView = ReturnType<typeof useFleet>
