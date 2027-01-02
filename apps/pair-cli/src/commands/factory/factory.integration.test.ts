@@ -238,6 +238,48 @@ describe('shipped factory presets (#931, #932)', () => {
     }
   }
 
+  it('#932 F1 AC5: night previews the same batch resume before new work as scheduled execution', async () => {
+    tracker([card('41', ['batch'])])
+    vi.mocked(engine.spawnIteration).mockImplementationOnce(async ({ onEvent }) => {
+      onEvent?.({
+        type: 'result',
+        subtype: 'success',
+        result: IMPLEMENTED,
+        usage: { input_tokens: 10, output_tokens: 1 },
+      })
+      return { outcome: 'success', detail: 'terminal event: success' }
+    })
+    const batch = parseFactoryCommand({ tokenBudget: '10' }, ['run', 'batch'])
+    expect(await handleFactoryCommand(batch, fs), output()).toBe(0)
+    expect(merged).toEqual([])
+    tracker([card('1', ['night']), card('41', ['batch', 'risk:red'], 'In Progress')])
+    lines.length = 0
+    const dryRun = parseFactoryCommand({ dryRun: true }, ['run', 'night'])
+    expect(await handleFactoryCommand(dryRun, fs), output()).toBe(0)
+    expect(engine.spawnIteration).toHaveBeenCalledOnce()
+    expect.soft(output()).toContain(
+      'Selected (2):\n  41 Card 41 - resume unfinished delivery-auto run\n  1 Card 1 - matched selection',
+    )
+    expect.soft(output()).toContain('Excluded (0):')
+    const start = new Date(2027, 0, 12, 1)
+    vi.useFakeTimers({ toFake: ['Date'], now: start })
+    try {
+      await runScheduled([
+        'factory',
+        '_scheduled',
+        'night',
+        String(start.getTime()),
+        '--factory',
+        'default',
+        '--stop-at',
+        new Date(2027, 0, 12, 6).toISOString(),
+      ])
+      expect(merged).toEqual(['41', '1'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each(['window-end', 'budget-reached'])(
     '#932 AC2–4: night stops at %s and stays idle until tomorrow',
     async stopReason => {
