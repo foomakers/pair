@@ -46,7 +46,7 @@ steps:
     with:
       gates: [target:pr]
       checks: [ci-green, head-unchanged, base-current]
-  align:
+  align: # To opt in, insert resolve after align and return to review-rounds. See workflow-grammar.md.
     kind: generic
     skill: pair-capability-align-pr
     when: { output: gate.result, is: [update-required] }

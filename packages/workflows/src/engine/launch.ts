@@ -5,6 +5,7 @@ import { assignmentOf } from './configuration'
 import { chargeFix, chargeReturn, exhaustedFault, reservedRetry } from './fault'
 import { exhaustLoop, observeExhaustion } from './loop'
 import { declaredInputs, inputsBefore, mergeOutputs } from './outputs'
+import { alignmentConflict } from './review'
 import {
   fallbackOf,
   haltFor,
@@ -392,6 +393,7 @@ export function plainLaunch(
   const replayAttempt = replayAttemptOf(state)
   const saved = state.steps[step.id]
   const kind = kindOf(step.kind)
+  const conflict = alignmentConflict(state, step)
   return {
     id: step.id,
     kind: step.kind,
@@ -405,11 +407,15 @@ export function plainLaunch(
     ...pendingOf(saved),
     ...retryBoardStatusOf(saved),
     ...assignmentOf(workflow, step, run),
-    ...(run !== undefined &&
-      linearContext(run, step, () => linearPredecessor(workflow, state, step))),
+    // The resolver receives structured facts. The same paths as one prose token can exceed the host limit.
+    ...(conflict
+      ? { context: 'fresh' as const }
+      : run !== undefined &&
+        linearContext(run, step, () => linearPredecessor(workflow, state, step))),
     inputs: {
       ...pick(inputsBefore(step, workflow.steps, state), step.kind),
       ...declaredInputs(step, state, inputsBefore(step, workflow.steps, state)),
+      ...(conflict && { alignmentFacts: conflict }),
     },
     ...contractOf(step),
     attempt,

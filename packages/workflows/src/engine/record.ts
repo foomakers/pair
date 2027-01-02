@@ -1,4 +1,4 @@
-import { type KindName, type Step } from '../grammar'
+import { type EscalationRule, type KindName, type Step } from '../grammar'
 import { settle, stepKind, type StepKind, type StepResult, type StepStatus } from '../kinds'
 import { withoutWait } from './backoff'
 import { advanceLoop, observeExhaustion, shouldAdvanceLoop, stopKilledLoop } from './loop'
@@ -8,8 +8,10 @@ import {
   applyReturn,
   classifiedAfterRecord,
   countsHistory,
+  exhaustedResolution,
   reviewFindingCounts,
   reviewOrigins,
+  routeConflict,
 } from './review'
 import { explicitEscalation, fallbackOf, loopRound, pendingOf } from './settle'
 import {
@@ -121,12 +123,18 @@ export async function recordContextFallback(
 
 export function observeEscalation(
   run: RunDirectory,
-  { id, round }: { id: string; round: number | undefined },
+  {
+    id,
+    round,
+    unresolved,
+  }: { id: string; round: number | undefined; unresolved: string | undefined },
   step: Step,
   result: StepResult,
 ): void {
   const { status, summary, reason } = result
-  const rule = explicitEscalation(step, status)
+  const rule: EscalationRule | undefined = unresolved
+    ? { do: 'stop', comment: unresolved }
+    : explicitEscalation(step, status)
   if (status !== 'ok' && rule !== undefined)
     run.observeOutcome?.({
       id,
@@ -260,7 +268,7 @@ export async function record(
   checkAttempt(stepId, previous, options.attempt)
   const { step, outer, childId } = launchable(run, stepId)
   const kind = stepKind(step.kind, step)
-  const settled = settledStepResult(step, result, state, kind)
+  const settled = routeConflict(run, step, settledStepResult(step, result, state, kind))
   const round = childId === undefined ? undefined : loopRound(state, outer)
   await writeResult(run, resultDir(run, stepId, round), settled, options.output)
   const outputs = resultOutputs(kind.outputs, settled)
@@ -293,7 +301,8 @@ export async function record(
     findingCounts,
   })
   run.emit?.({ event: 'step-end', step: stepId, status: settled.status })
-  if (!action) observeEscalation(run, { id: stepId, round }, step, settled)
+  const unresolved = exhaustedResolution(state, step)
+  if (!action) observeEscalation(run, { id: stepId, round, unresolved }, step, settled)
   observeExhaustion(run, progress)
   return settled
 }

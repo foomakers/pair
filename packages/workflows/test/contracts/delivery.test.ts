@@ -359,6 +359,45 @@ const validation = {
   }),
 }
 
+describe('#924 R5 AC2 — resolution must replay review and gates', () => {
+  const file = 'delivery.yaml'
+  const delivery = readFileSync(resolve(root, 'adoption/tech/workflows', file), 'utf8').replace(
+    /^ {2}# (resolve:| {2}.+)$/gm,
+    '  $1',
+  )
+  const verify = `  verify:
+    kind: loop
+    until: check
+    max: 2
+    on-max: fail
+    steps:
+      check: { kind: generic, skill: verify }
+  checks:`
+  const extraLoop = delivery.replace('  checks:', verify)
+
+  it('accepts the documented opt-in', () => {
+    const result = validate(delivery, file, validation)
+    expect(result.errors).toEqual([])
+    expect(result.workflow?.steps.find(step => step.id === 'resolve')?.return?.step).toBe('rounds')
+  })
+
+  it.each([
+    ['a non-review loop', extraLoop.replaceAll('step: rounds', 'step: verify')],
+    ['different loops', extraLoop.replace('step: rounds', 'step: verify')],
+    [
+      'a skippable gate',
+      delivery.replace(
+        '  checks:',
+        '  checks:\n    when: { output: rounds.status, is: [exhausted] }',
+      ),
+    ],
+  ])('rejects a return through %s', (_case, text) => {
+    expect(validate(text, file, validation).errors).toContainEqual(
+      expect.objectContaining({ key: 'steps.resolve', problem: expect.stringMatching(/review/) }),
+    )
+  })
+})
+
 describe.each(sources)('delivery alignment: %s (#752)', path => {
   const text = readFileSync(resolve(root, path), 'utf8')
   const source = expandedWorkflowSource(validate(text, 'delivery.yaml', validation).workflow!, {
@@ -489,7 +528,16 @@ describe.each(sources)('delivery alignment: %s (#752)', path => {
     const { run, gate } = await atGate()
     const alignment = (await decide(run, gate, true)).ready[0]!
     expect(alignment.kind).toBe('generic')
-    await record(run, alignment.id, { status: 'failed', summary: result, result })
+    await record(run, alignment.id, {
+      status: 'failed',
+      summary: result,
+      result,
+      handoff: JSON.stringify(
+        result === 'conflict'
+          ? { status: result, paths: ['src/service.ts'] }
+          : { status: result, reason: 'fetch' },
+      ),
+    })
     const stopped = await next(run)
     expect(stopped.ready).toEqual([])
     expect(stopped.run).not.toBe('running')

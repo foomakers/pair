@@ -15,6 +15,7 @@ import { exhaustedFault, reservedRetry } from './fault'
 import { launchControl, nextInLoop, plainLaunch, reserveLaunch } from './launch'
 import { advanceLoop, observeExhaustion } from './loop'
 import { workflowInputs } from './outputs'
+import { exhaustedResolution } from './review'
 import {
   awaitingTransition,
   dependenciesSettled,
@@ -191,6 +192,16 @@ export async function launchNext(
     : reserveLaunch(run, context, plainLaunch(context.state, workflow, step, run))
 }
 
+function exhaustedReturn(state: RunStateFile, step: Step, route: NonNullable<Step['return']>) {
+  const noProgress = state.unchangedReturns?.[step.id] === true
+  if (!noProgress && (state.returns?.[step.id] ?? 0) < route.max) return undefined
+  const unresolved = exhaustedResolution(state, step)
+  const detail = noProgress
+    ? { reason: 'return-unchanged', summary: `return ${step.id} made no progress` }
+    : { reason: 'return-max', summary: `return ${step.id} reached ${route.max} attempts` }
+  if (unresolved) detail.summary = unresolved
+  return { detail, unresolved }
+}
 const returnToCheck = (state: RunStateFile, step: Step) =>
   reservedRetry(state.steps[step.id]) ? undefined : step.return
 
@@ -201,12 +212,10 @@ export async function stopExhaustedReturn(
 ): Promise<'failed' | 'parked' | undefined> {
   const route = returnToCheck(state, step)
   if (route === undefined) return undefined
-  const noProgress = state.unchangedReturns?.[step.id] === true
-  if (!noProgress && (state.returns?.[step.id] ?? 0) < route.max) return undefined
+  const exhausted = exhaustedReturn(state, step, route)
+  if (!exhausted) return undefined
+  const { unresolved, detail } = exhausted
   const outcome = route['on-max'] === 'fail' ? 'failed' : 'blocked'
-  const detail = noProgress
-    ? { reason: 'return-unchanged', summary: `return ${step.id} made no progress` }
-    : { reason: 'return-max', summary: `return ${step.id} reached ${route.max} attempts` }
   await writeState(run, {
     ...state,
     steps: {
@@ -218,6 +227,13 @@ export async function stopExhaustedReturn(
       },
     },
   })
+  if (unresolved)
+    run.observeOutcome?.({
+      id: step.id,
+      status: outcome,
+      ...detail,
+      rule: { do: 'stop', comment: unresolved },
+    })
   return outcome === 'blocked' ? 'parked' : 'failed'
 }
 

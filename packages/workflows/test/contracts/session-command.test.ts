@@ -26,6 +26,12 @@ import {
   recordSession,
   stopSession,
 } from '../../src/cli/session'
+import { runHostProcess } from '../../src/worktree/host-process'
+
+vi.mock('../../src/worktree/host-process', async load => {
+  const actual = await load<typeof import('../../src/worktree/host-process')>()
+  return { ...actual, runHostProcess: vi.fn(actual.runHostProcess) }
+})
 
 const repo = join(__dirname, '../../../..')
 const script = '.claude/skills/pair-capability-workflow/scripts/workflow.mjs'
@@ -1525,7 +1531,7 @@ it('#696 AC-1/AC-4: resumes on the registered worktree from the linked PR branch
   }
 })
 
-it.each([false, true])('#752 F5: only accepts a published head (published=%s)', async published => {
+async function sessionAtAlignment(afterAlign = '', resolver?: string) {
   const head = installCodeHost('write')
   git('remote', 'add', 'origin', 'https://example.test/fixture/pair.git')
   git('worktree', 'add', '-b', branch, worktree, 'main')
@@ -1533,25 +1539,48 @@ it.each([false, true])('#752 F5: only accepts a published head (published=%s)', 
     'worktrees/42/.agents/skills/pair-capability-align-pr/SKILL.md',
     '---\nname: pair-capability-align-pr\ndescription: Align the pull request\n---\nAlign the pull request.',
   )
+  if (afterAlign)
+    write(
+      'worktrees/42/.agents/skills/pair-capability-resolve-conflicts/SKILL.md',
+      'Resolve conflicts.',
+    )
   const source = namedWorkflow(`  implement: { kind: implement }
   rounds:
     kind: loop
     max: 2
     until: review
     steps:
-      review: { kind: generic, skill: pair-fixture-draft }
+      review: { kind: review }
   verify: { kind: gate, with: { gates: [quality-gate] } }
   align:
     kind: generic
     skill: pair-capability-align-pr
     return: { step: rounds, max: 2, on-max: fail }
-`)
+${afterAlign}`)
   const run = { dir: runDir, files }
-  await start(run, { file: join(main, workflowFile), text: source }, { card })
+  await start(
+    run,
+    { file: join(main, workflowFile), text: source },
+    {
+      card,
+      configuration: {
+        text: `${configurationDefaults}host-command-timeout-seconds: 90\n${
+          resolver === undefined ? '' : `steps: { resolve: { skill: ${resolver} } }\n`
+        }`,
+      },
+    },
+  )
   await next(run)
   await record(run, 'implement', { status: 'ok', summary: 'Implemented', pr, head, branch })
   await next(run)
-  await record(run, 'rounds/review', drafted)
+  await record(run, 'rounds/review', {
+    status: 'ok',
+    summary: 'Approved',
+    verdict: 'approved',
+    reviewedHead: head,
+    reportPath: '.pair/working/reviews/report.md',
+    findings: [],
+  })
   await next(run)
   await record(run, 'verify', { status: 'ok', summary: 'Verified', gatedHead: head })
   const lease = openSession(['resume', runId, '--engine', 'codex'])
@@ -1559,6 +1588,12 @@ it.each([false, true])('#752 F5: only accepts a published head (published=%s)', 
   const offer = await nextSession(sessionProject(), run, lease[1], {})
   expect.soft(offer.ready[0]).toMatchObject({ id: 'align' })
   expect.soft(JSON.stringify(offer.ready[0])).toContain('refs/heads/main')
+  return { run, lease, head, file }
+}
+
+it.each([false, true])('#752 F5: only accepts a published head (published=%s)', async published => {
+  vi.mocked(runHostProcess).mockClear()
+  const { run, lease, head, file } = await sessionAtAlignment()
   writeFileSync(
     file,
     fenced({
@@ -1579,7 +1614,69 @@ it.each([false, true])('#752 F5: only accepts a published head (published=%s)', 
   expect(outcome, JSON.stringify(outcome)).toMatchObject(
     published ? { status: 'ok' } : { status: 'failed', reason: 'invalid-result' },
   )
+  // #924 R9 — both alignment reads keep the configured host limit.
+  for (const action of ['pr-alignment', 'approval-target'])
+    expect(
+      vi.mocked(runHostProcess).mock.calls.find(([, args]) => args[1] === action)?.[3],
+    ).toMatchObject({ timeout: 90_000 })
 })
+
+// #924 R7 AC1/2/5 — an installed skill with another name keeps the resolver's checks.
+it.each([
+  { skill: 'pair-capability-resolve-conflicts', override: undefined },
+  { skill: 'pair-fixture-draft', override: 'pair-fixture-draft' },
+])(
+  '#924 AC2: session dispatches only the reported conflicts to $skill and rejects an unpublished resolution',
+  async ({ skill, override }) => {
+    const { run, lease, head, file } = await sessionAtAlignment(
+      `  resolve:
+    kind: generic
+    skill: pair-capability-resolve-conflicts
+    when: { output: align.result, is: [conflict] }
+    return: { step: rounds, max: 2, on-max: escalate }
+`,
+      override,
+    )
+    // #924 R1 AC1/3 — the path list exceeds the prose limit as one JSON token.
+    const paths = ['launch', 'record', 'review', 'settle'].map(
+      name => `packages/workflows/src/engine/${name}.integration.test.ts`,
+    )
+    writeFileSync(
+      file,
+      fenced({
+        status: 'failed',
+        summary: 'Conflict',
+        result: 'conflict',
+        handoff: JSON.stringify({ status: 'conflict', paths }),
+      }),
+    )
+    await recordSession(sessionProject(), run, lease[1], { step: 'align', file })
+    const offer = await nextSession(sessionProject(), run, lease[1], {})
+    expect(offer.ready[0]).toMatchObject({ id: 'resolve', uses: skill })
+    expect(offer.ready[0]).toMatchObject({
+      message: expect.not.stringContaining('Previous step handoff:'),
+    })
+    for (const fact of [head, `refs/heads/${branch}`, 'refs/heads/main', ...paths])
+      expect(offer.ready[0]).toMatchObject({ message: expect.stringContaining(fact) })
+    writeFileSync(
+      file,
+      fenced({
+        status: 'ok',
+        summary: 'Resolved',
+        result: 'updated',
+        handoff: JSON.stringify({
+          status: 'updated',
+          oldHead: head,
+          newHead: mergeCommit,
+          baseSha: head,
+          paths,
+        }),
+      }),
+    )
+    const outcome = await recordSession(sessionProject(), run, lease[1], { step: 'resolve', file })
+    expect(outcome).toMatchObject({ status: 'failed', reason: 'invalid-result' })
+  },
+)
 
 it('#752 F11: preflight failure does not consume an alignment dispatch', async () => {
   const head = installCodeHost('write')

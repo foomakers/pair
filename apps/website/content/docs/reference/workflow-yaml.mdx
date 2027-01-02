@@ -80,7 +80,7 @@ A configuration can replace the workflow's selection filter and order independen
 | `on-failed` | `stop` or `continue`. | Top-level shorthand for `escalate.failed`. Default `stop`. |
 | `escalate` | Maps `failed`, `blocked`, `needs-decision` or loop-only `exhausted` to `stop`, `continue` or an object with `do` and string `comment`. | `stop` fails or parks according to the outcome. `continue` records it and moves on. A comment can interpolate the outcome reason with `{reason}`. |
 | `on-resume` | Object with required nonblank `reason` and earlier `step` ID. | After the named failure reason, refreshes the PR head and replays from that step on resume. |
-| `return` | Object with required earlier `step`, positive `max`, and `on-max: escalate` or `fail`. Optional `unchanged` names a step between target and return. | Replays from an earlier step with a bounded budget. `unchanged` detects a replay without progress. |
+| `return` | Object with required earlier `step`, positive `max`, and `on-max: escalate` or `fail`. Only [conflict resolution](/docs/reference/workflow-library#resolve-base-conflicts) can omit `max` for a default of two. Optional `unchanged` names a step between target and return. | Replays from an earlier step with a bounded budget. `unchanged` detects a replay without progress. |
 | `inputs`, `outputs` | Fields as `name: type` (`string`, `integer`, `boolean`), `name: [a, b]` (an `enum`), or a JSON Schema object. | See [Step data](#step-data). Not allowed on a loop. |
 | `until`, `max`, `on-max`, `steps` | Loop-only keys. | See [Loop grammar](#loop-grammar). |
 
