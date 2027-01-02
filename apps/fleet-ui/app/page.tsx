@@ -179,7 +179,7 @@ function Settings(view: FleetView) {
   const hosted = user?.mode === 'hosted'
   const admin = hosted && user.admin === true
   const repo = route.repo || selected
-  const details = useGrantDetails(admin ? repo : '', view.revision)
+  const details = useGrantDetails(admin ? repo : '', view.revision, view.data)
   if (!user) return null
 
   function renderPermissions() {

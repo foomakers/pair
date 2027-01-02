@@ -87,7 +87,7 @@ function Audit({ audit, repo }: { audit: Details['audit']; repo: string }) {
   )
 }
 
-export function useGrantDetails(repo: string, revision: number) {
+export function useGrantDetails(repo: string, revision: number, snapshot: object | undefined) {
   const [result, setResult] = useState<{
     repo: string
     revision: number
@@ -105,7 +105,7 @@ export function useGrantDetails(repo: string, revision: number) {
     return () => {
       current = false
     }
-  }, [repo, revision])
+  }, [repo, revision, snapshot])
   return result?.repo === repo && result.revision === revision ? result.details : undefined
 }
 
