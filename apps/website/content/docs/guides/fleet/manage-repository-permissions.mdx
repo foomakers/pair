@@ -1,0 +1,43 @@
+---
+title: Manage repository permissions
+description: Give a teammate access to one Fleet repository, revoke a permission and verify the change in the audit history.
+---
+
+On a [shared hub](/docs/guides/fleet/access-a-shared-hub), sign-in alone grants no repository access. The first person to sign in becomes the hub administrator. On an existing hub, the earliest account becomes administrator when the grant migration runs. Administrators manage permissions but still need **View** to read runs.
+
+## Steps
+
+### Give a teammate access
+
+1. Ask your teammate to sign in once so their GitHub account appears in Fleet. Make sure a [runner](/docs/guides/fleet/keep-a-machine-online) has reported the repository.
+2. As administrator, open **Settings**. Select the repository in the header. If you don't have **View** yourself, choose **All repositories**, then use **Select a repository to manage** under **Hosted access**.
+3. Check the repository name above **Manage permissions**. Find your teammate's row and select **View**. Wait for the check mark and a new entry in **Audit history**. Each change saves separately. If Fleet reports an error, reload and check the row before retrying.
+4. Select any additional permissions your teammate needs. **Effective permissions** shows your own access. The table shows each account's grants.
+
+![Settings for sample/atlas with View and Transcript for river-demo and View and Control checked for sam-demo](/fleet/fleet-permissions.png)
+
+_The administrator can read step logs. Sam can see runs and has Control, but cannot read transcripts._
+
+| Grant | What it covers |
+| --- | --- |
+| View | List the repository and inspect run status, steps and telemetry. |
+| Transcript | Read available redacted step logs. Opening a log also requires View. |
+| Control | Run and step commands, answers and chat. |
+| Launch | Starting a new run. |
+| Approve | Approval decisions. Fleet never grants this automatically. |
+
+Each grant is independent. Control, Launch and Approve record authorization for those operations. The current dashboard does not execute commands or submit approvals. A [local hub](/docs/guides/fleet/access-a-shared-hub#use-a-local-hub) gives the local operator all five permissions except Approve and has no grant editor.
+
+### Revoke a permission
+
+Clear the checkbox in the same account row. In this example, clear **Control** for **@sam-demo** on **sample/atlas**. The hub checks current permissions on each request. To remove all access, clear every checked grant for that account on the repository.
+
+![Audit history for sample/atlas showing river-demo revoking Control from sam-demo above the earlier grant](/fleet/fleet-audit.png)
+
+_The newest row records when the change happened, who made it, the action, the permission and the affected account. Earlier entries remain visible._
+
+## Verify
+
+Switch to another repository and check its own table and history. Switch back and confirm **Control** is still clear. With **View** alone, Sam can [inspect a run](/docs/guides/fleet/inspect-a-run) without seeing **View log**, **Chat** or **Commands**. Without **View**, the repository disappears from Sam's list and direct run requests return `404`.
+
+Grants follow the runner's exact repository key. If a remote changes, check the new key and remove obsolete grants from the old one. Reusing a key retains its permissions.

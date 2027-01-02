@@ -12,11 +12,11 @@ Use the HTTPS address from your hub administrator. Fleet sends you to GitHub bef
 1. Open the shared hub. Check the GitHub account and the name of the OAuth app before you authorize it. Fleet requests `read:user` to identify you.
 2. After GitHub sends you back, check the account in the header. Select it or open **Settings** to see the hub address and **Hosted access**.
 
-![Hosted Settings showing the sample GitHub account @river-demo, an online hub and a Sign out button](/fleet/fleet-hosted-settings.png)
+![Hosted Settings showing @sam-demo with View on sample/atlas, an online hub and a Sign out button](/fleet/fleet-hosted-settings.png)
 
 _The GitHub account in Connections matches the account in the header._
 
-**No repository access** means you signed in successfully. Fleet requires a separate grant for each repository. This release supports hosted sign-in only. Hosted users see an empty catalog until repository grants are available. Use the [local dashboard](/docs/guides/fleet/navigate-fleet) to monitor runs.
+**No repository access** means you signed in successfully but have no visible repositories. Ask an administrator for **View** on the repository. Administrators can [manage repository permissions](/docs/guides/fleet/manage-repository-permissions) in Settings even with an empty catalog.
 
 ![Hosted Overview with No repository access and an empty repository selection](/fleet/fleet-no-grants.png)
 
@@ -73,7 +73,8 @@ For hub administrators, start with the [Fleet Postgres setup](/docs/guides/fleet
    pair-cli fleet server --mode hosted --db postgres://fleet@127.0.0.1:5432/fleet
    ```
 
-4. On the same host, terminate TLS at a reverse proxy. In addition to the [runner routes](/docs/reference/fleet#tls-proxy), forward `/`, `/_next/static/*`, `/auth/*`, `/v1/me` and `/v1/repos` to the hub. Preserve the browser's `Origin` header for sign-out. Keep cookies, authorization headers and callback query strings out of proxy logs.
+4. Restrict initial access to the intended administrator. The first hosted account becomes administrator. Before upgrading, verify who owns the earliest account.
+5. On the same host, terminate TLS at a reverse proxy. In addition to the [runner routes](/docs/reference/fleet#tls-proxy), forward `/`, `/run`, `/_next/static/*`, `/auth/*`, `/v1/me`, `/v1/repos`, `/v1/repos/*`, `/v1/runs/*` and `/v1/admin/grants`. Preserve encoded slashes, query strings and the browser's `Origin` header. Allow `GET`, `PUT` and `DELETE` on the grants endpoint. Keep cookies, authorization headers and callback query strings out of proxy logs.
 
 Before returning to local mode, remove the browser routes from the proxy.
 

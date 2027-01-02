@@ -5,6 +5,7 @@
     "navigate-fleet",
     "inspect-a-run",
     "access-a-shared-hub",
+    "manage-repository-permissions",
     "use-fleet-controls"
   ]
 }
