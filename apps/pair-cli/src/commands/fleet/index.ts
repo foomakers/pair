@@ -4,6 +4,7 @@ import type { FileSystemService } from '@pair/content-ops'
 import { hubUrl } from '../../fleet/connection'
 import { runningPid } from '../../fleet/runner/local'
 import { createFleetServer, migrate, openDatabase, startRetention } from '../../fleet/server'
+import { serverAccess } from '../../fleet/server/config'
 import { connectRunner, createEnrollCode, leaveHub } from './enrollment'
 import { startRunner } from './start'
 import { showStatus } from './status'
@@ -13,6 +14,8 @@ interface FleetServerConfig {
   readonly command: 'fleet'
   readonly action: 'server'
   readonly db: string
+  readonly mode: string
+  readonly host: string
   readonly port: number
   readonly retentionDays: number
 }
@@ -33,6 +36,8 @@ export type FleetCommandConfig =
 
 interface ParseFleetOptions {
   readonly db?: string
+  readonly mode?: string
+  readonly host?: string
   readonly port?: string | number
   readonly retentionDays?: string | number
   readonly hub?: string
@@ -63,6 +68,8 @@ export const fleetCommandMetadata = {
   options: [
     { flags: '<action>', description: 'server, code, connect, leave, start, stop or status' },
     { flags: '--db <url>', description: 'server: Postgres connection URL (required)' },
+    { flags: '--mode <mode>', description: 'server: local (default) or hosted with GitHub login' },
+    { flags: '--host <host>', description: 'server: only 127.0.0.1 is allowed' },
     {
       flags: '--port <port>',
       description: `server, code: hub port on 127.0.0.1 (default: ${DEFAULT_PORT}; server: 0 picks a free one)`,
@@ -110,6 +117,8 @@ function parseServer(options: ParseFleetOptions): FleetServerConfig {
     command: 'fleet',
     action: 'server',
     db: options.db,
+    mode: options.mode ?? 'local',
+    host: options.host ?? '127.0.0.1',
     port: portOption(options.port, 0),
     retentionDays: integerOption(
       '--retention-days',
@@ -165,12 +174,13 @@ function stopSignal(): AbortSignal {
 }
 
 async function runServer(config: FleetServerConfig, fs: FileSystemService): Promise<number> {
+  const access = serverAccess(config, process.env)
   const db = openDatabase(config.db)
   try {
     await migrate(db, fs)
     const stop = stopSignal()
     const stopped = new Promise(resolve => stop.addEventListener('abort', resolve))
-    const server = createFleetServer({ db })
+    const server = createFleetServer({ db, access })
     const port = await listen(server, config.port)
     const stopRetention = startRetention(db, config.retentionDays)
     console.log(`Fleet hub listening on http://127.0.0.1:${port}`)

@@ -90,7 +90,9 @@ Use the same command for a lost machine. `curl http://127.0.0.1:4790/v1/runners`
 
 ## Host it on a VPS
 
-The hub listens on `127.0.0.1`. Use the [Fleet Caddy configuration](/docs/reference/fleet#tls-proxy) to expose authenticated runner routes over TLS.
+For GitHub sign-in, see [Access a shared hub](/docs/guides/fleet/access-a-shared-hub).
+
+In local mode, use the [Fleet Caddy configuration](/docs/reference/fleet#tls-proxy) to expose authenticated runner routes over TLS.
 
 To read from your own machine, open an SSH tunnel and use the same local URLs:
 

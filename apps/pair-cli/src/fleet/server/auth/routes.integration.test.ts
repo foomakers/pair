@@ -1,0 +1,416 @@
+import { randomBytes } from 'node:crypto'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { fileSystemService, logger } from '@pair/content-ops'
+import type { Pool } from 'pg'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createTestDatabase, FLEET_TEST_DB } from '../../../test-utils/fleet-db'
+import { hashCredential } from '../auth'
+import { migrate, openDatabase } from '../db'
+import { createFleetServer } from '../server'
+import { createSession, readSession } from './sessions'
+
+const access = {
+  mode: 'hosted',
+  origin: 'https://hub.example.org',
+  clientId: 'fleet-client',
+  clientSecret: 'test-secret',
+  sessionKey: randomBytes(32),
+  hours: 8,
+} as const
+const browser = fetch
+const github = vi.fn<typeof fetch>()
+const dataPaths = [
+  '/v1/runners',
+  '/v1/repos/foomakers%2Fpair/overview?period=day',
+  '/v1/repos/foomakers%2Fpair/runs',
+  '/v1/repos/foomakers%2Fpair/runs/r1:run',
+  '/v1/runs/r1:run/steps/check/log?repo=foomakers%2Fpair',
+]
+
+async function listen(server: Server) {
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
+
+function cookie(header: string) {
+  expect(header).toMatch(/^__Host-/)
+  for (const flag of ['HttpOnly', 'Secure', 'SameSite=Lax', 'Path=/']) {
+    expect(header.split(/;\s*/)).toContain(flag)
+  }
+  expect(header).not.toMatch(/domain=/i)
+  return header.split(';')[0]!
+}
+
+// #892 T-3. Exercise the public HTTP routes and Postgres. Only GitHub is simulated.
+describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
+  let db: Pool
+  let drop: () => Promise<void>
+  let server: Server
+  let base: string
+
+  beforeAll(async () => {
+    const created = await createTestDatabase()
+    drop = created.drop
+    db = openDatabase(created.url)
+    await migrate(db, fileSystemService)
+    server = createFleetServer({ db, access })
+    base = await listen(server)
+  })
+  afterAll(async () => {
+    await new Promise(resolve => server.close(resolve))
+    await db.end()
+    await drop()
+  })
+  beforeEach(() => {
+    vi.stubGlobal('fetch', github.mockReset())
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  async function login() {
+    const response = await browser(base + '/auth/login', { redirect: 'manual' })
+    expect(response.status).toBe(302)
+    const location = new URL(response.headers.get('location')!)
+    const header = response.headers.get('set-cookie')!
+    return { location, header, state: location.searchParams.get('state')!, pair: cookie(header) }
+  }
+
+  function callback(pair: string, query: string) {
+    return browser(base + '/auth/callback?' + query, {
+      redirect: 'manual',
+      headers: { cookie: pair },
+    })
+  }
+
+  it('AC1 requests only read:user and binds each login to a fresh short-lived state', async () => {
+    const { location, header, state, pair } = await login()
+    expect(location.origin + location.pathname).toBe('https://github.com/login/oauth/authorize')
+    expect(location.searchParams.get('client_id')).toBe(access.clientId)
+    expect(location.searchParams.get('redirect_uri')).toBe(access.origin + '/auth/callback')
+    expect(location.searchParams.getAll('scope')).toEqual(['read:user'])
+    expect(location.href).not.toContain(access.clientSecret)
+    expect(state).toBeTruthy()
+    expect(pair.split('=')[1]).toBe(state)
+    expect(header).toMatch(/Max-Age=[1-9]\d*/i)
+    expect((await login()).state).not.toBe(state)
+  })
+
+  it('AC1 rejects a mismatched state before exchanging the code', async () => {
+    const { pair } = await login()
+    const response = await callback(pair, 'code=test-code&state=wrong')
+    expect(response.status).toBe(400)
+    expect(github).not.toHaveBeenCalled()
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=0')
+  })
+
+  it.each(['access_denied', 'restricted profile'])(
+    'AC5 explains how to get approval on %s',
+    async reason => {
+      if (reason === 'restricted profile') {
+        github
+          .mockResolvedValueOnce(Response.json({ access_token: 'test-token', scope: 'read:user' }))
+          .mockResolvedValueOnce(Response.json({ message: 'test-secret' }, { status: 403 }))
+      }
+      const { pair, state } = await login()
+      const query =
+        reason === 'access_denied'
+          ? 'error=access_denied&error_description=test-secret'
+          : 'code=test-code'
+      const response = await callback(pair, `state=${state}&${query}`)
+      expect(response.status).toBe(403)
+      expect(response.headers.getSetCookie()).toEqual([expect.stringContaining('Max-Age=0')])
+      expect(response.headers.get('content-type')).toContain('text/html')
+      const page = await response.text()
+      expect(page).toMatch(/organization/i)
+      expect(page).toMatch(/admin|owner/i)
+      expect(page).toMatch(/approv|allow/i)
+      expect(page).toContain('/auth/login')
+      expect(page).not.toContain(access.clientSecret)
+      expect(github).toHaveBeenCalledTimes(reason === 'access_denied' ? 0 : 2)
+    },
+  )
+
+  it.each(['exchange', 'profile'])(
+    'PR1002-03 AC5 gives retry advice for a throttled %s',
+    async stage => {
+      if (stage === 'profile') {
+        github.mockResolvedValueOnce(Response.json({ access_token: 'test-token' }))
+      }
+      vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+      const reset = 1_800_000_120
+      github.mockResolvedValueOnce(
+        stage === 'profile'
+          ? new Response(null, {
+              status: 403,
+              headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) },
+            })
+          : new Response(null, { status: 429, headers: { 'retry-after': '120' } }),
+      )
+      const { pair, state } = await login()
+      const response = await callback(pair, `code=test-code&state=${state}`)
+      expect(response.status).toBe(429)
+      expect(Number(response.headers.get('retry-after'))).toBe(120)
+      const page = await response.text()
+      expect(page).toMatch(/try again later/i)
+      expect(page).not.toMatch(/approv|owner/i)
+    },
+  )
+
+  it('AC2 exchanges the code at GitHub and AC4 revokes the session only on same-origin POST', async () => {
+    github
+      .mockResolvedValueOnce(Response.json({ access_token: 'test-token', scope: 'read:user' }))
+      .mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
+    const { pair, state } = await login()
+    const response = await callback(pair, `code=test-code&state=${state}`)
+    expect([302, 303]).toContain(response.status)
+    expect(response.headers.get('location')).toBe('/')
+    const [exchange, profile] = github.mock.calls.map(args => new Request(...args))
+    expect(exchange!.url).toBe('https://github.com/login/oauth/access_token')
+    expect(exchange!.method).toBe('POST')
+    expect(exchange!.redirect).not.toBe('follow')
+    const body = await exchange!.text()
+    for (const value of [access.clientId, access.clientSecret, 'test-code'])
+      expect(body).toContain(value)
+    expect(profile!.url).toBe('https://api.github.com/user')
+    expect(profile!.method).toBe('GET')
+    expect(profile!.redirect).not.toBe('follow')
+    expect(profile!.headers.get('authorization')).toBe('Bearer test-token')
+
+    const cookies = response.headers.getSetCookie()
+    const stateName = pair.split('=')[0] + '='
+    expect(cookies.find(value => value.startsWith(stateName))).toContain('Max-Age=0')
+    const session = cookie(cookies.find(value => !value.startsWith(stateName))!)
+    const read = () => readSession(db, session.split('=')[1]!, access.sessionKey)
+    expect(await read()).toMatchObject({ githubId: 42, login: 'octo', token: 'test-token' })
+    const logout = (origin: string) =>
+      browser(base + '/auth/logout', {
+        method: 'POST',
+        headers: { cookie: session, origin },
+        redirect: 'manual',
+      })
+    expect((await logout('https://untrusted.example.org')).status).toBe(403)
+    expect(await read()).toBeDefined()
+    const signedOut = await logout(access.origin)
+    expect(signedOut.status).toBeLessThan(400)
+    expect(signedOut.headers.get('set-cookie')).toContain(session.split('=')[0] + '=;')
+    expect(signedOut.headers.get('set-cookie')).toContain('Max-Age=0')
+    expect(await read()).toBeUndefined()
+    expect((await browser(base + '/v1/me', { headers: { cookie: session } })).status).toBe(401)
+  })
+
+  it('keeps GitHub failure details and credentials out of logs and responses', async () => {
+    const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+    github.mockRejectedValueOnce(new Error('test-secret test-code test-token'))
+    const { pair, state } = await login()
+    const response = await callback(pair, `state=${state}&code=test-code`)
+    expect(response.status).toBeGreaterThanOrEqual(500)
+    expect(JSON.stringify(log.mock.calls) + (await response.text())).not.toMatch(
+      /test-secret|test-code|test-token/,
+    )
+  })
+
+  // #892 T-4. Use a nonempty hub so an unfiltered catalog cannot pass.
+  describe('operator guard', () => {
+    beforeAll(async () => {
+      await db.query("INSERT INTO runners (runner_id, credential_hash) VALUES ('r1', $1)", [
+        hashCredential('runner-token'),
+      ])
+      await db.query(`INSERT INTO presence VALUES ('r1', '{"repos":["foomakers/pair"]}')`)
+    })
+
+    async function session(now?: Date) {
+      const id = await createSession(
+        db,
+        { githubId: 42, login: 'octo', token: 'test-token' },
+        access,
+        now,
+      )
+      return { cookie: '__Host-fleet-session=' + id }
+    }
+
+    const call = (path: string, headers: Record<string, string> = {}, method = 'GET') =>
+      browser(base + path, { method, headers, redirect: 'manual' })
+
+    it.each(['/', '/run?repo=foomakers%2Fpair&key=r1:run'])(
+      'AC1 redirects anonymous %s to sign-in',
+      async path => {
+        const response = await call(path)
+        expect(response.status).toBe(302)
+        expect(response.headers.get('location')).toBe('/auth/login')
+      },
+    )
+
+    it.each([
+      '/fleet-sw.js',
+      '/_next/static/chunks/app.js',
+      '/_next/static/css/app.css',
+      '/v1/me',
+      '/v1/repos',
+      ...dataPaths,
+    ])('AC1 prevents anonymous reads of %s', async path => {
+      expect((await call(path)).status).toBe(401)
+    })
+
+    it('AC1 requires a session for POST /v1/enroll-codes', async () => {
+      expect((await call('/v1/enroll-codes', { origin: access.origin }, 'POST')).status).toBe(401)
+    })
+
+    it.each(['missing', 'expired'])(
+      'PR1002-02 AC4 offers sign-in on logout when the session is %s',
+      async state => {
+        const cookie = state === 'expired' ? await session(new Date(0)) : {}
+        const response = await call('/auth/logout', { ...cookie, origin: access.origin }, 'POST')
+        expect(response.status).toBe(401)
+        expect(response.headers.get('content-type')).toContain('text/html')
+        expect(await response.text()).toContain('href="/auth/login"')
+      },
+    )
+
+    it.each(['/auth/expired', '/auth/signed-out'])(
+      'GET %s cannot change session cookies',
+      async path => {
+        expect((await call(path, await session())).headers.getSetCookie()).toEqual([])
+      },
+    )
+
+    it('AC2 shows identity without credentials through the TLS proxy', async () => {
+      github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
+      const me = await call('/v1/me', { ...(await session()), 'x-forwarded-proto': 'https' })
+      expect(me.status).toBe(200)
+      expect(await me.json()).toEqual({ mode: 'hosted', githubId: 42, login: 'octo' })
+      expect(new Request(...github.mock.calls[0]!).headers.get('authorization')).toBe(
+        'Bearer test-token',
+      )
+    })
+
+    it('AC2 returns an empty catalog without grants', async () => {
+      github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
+      const repos = await call('/v1/repos', await session())
+      expect(repos.status).toBe(200)
+      expect(await repos.json()).toMatchObject({
+        protocol: 1,
+        source: 'pair-hub',
+        observedAt: expect.any(String),
+        repos: [],
+      })
+    })
+
+    it('AC2 serves the authenticated shell without checking GitHub per chunk', async () => {
+      github.mockImplementation(async () => Response.json({ id: 42, login: 'octo' }))
+      const headers = await session()
+      const html = await (await call('/', headers)).text()
+      const chunk = html.match(/src="(\/_next\/static\/[^"]+\.js)"/)?.[1]
+      expect(chunk).toBeDefined()
+      github.mockClear()
+      expect((await call(chunk!, headers)).status).toBe(200)
+      expect(github).not.toHaveBeenCalled()
+    })
+
+    it.each(dataPaths)('AC2 blocks direct reads without grants on %s', async path => {
+      github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
+      expect((await call(path, await session())).status).toBe(403)
+      expect(github).toHaveBeenCalledOnce()
+    })
+
+    it('AC2 does not grant enrollment rights on sign-in', async () => {
+      github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
+      const headers = { ...(await session()), origin: access.origin }
+      expect((await call('/v1/enroll-codes', headers, 'POST')).status).toBe(403)
+    })
+
+    it('AC3 allows local access, preserving loopback and POST origin checks', async () => {
+      const local = createFleetServer({ db })
+      const url = await listen(local)
+      try {
+        const me = await browser(url + '/v1/me')
+        expect.soft(await me.json()).toEqual({ mode: 'local', login: 'local' })
+        const proxied = await browser(url + '/v1/me', { headers: { 'x-forwarded-proto': 'https' } })
+        expect.soft(proxied.status).toBe(403)
+        const post = (origin: string) =>
+          browser(url + '/v1/enroll-codes', { method: 'POST', headers: { origin } })
+        expect.soft((await post(access.origin)).status).toBe(403)
+        expect((await post(url)).status).toBe(200)
+      } finally {
+        await new Promise(resolve => local.close(resolve))
+      }
+    })
+
+    it('AC4 rejects an expired session before calling GitHub', async () => {
+      expect((await call('/v1/repos', await session(new Date(0)))).status).toBe(401)
+      expect(github).not.toHaveBeenCalled()
+    })
+
+    it('AC4 deletes a revoked session on the next API request', async () => {
+      github.mockResolvedValueOnce(new Response(null, { status: 401 }))
+      const headers = await session()
+      expect((await call('/v1/repos', headers)).status).toBe(401)
+      expect(
+        await readSession(db, headers.cookie.split('=')[1]!, access.sessionKey),
+      ).toBeUndefined()
+    })
+
+    it.each([
+      [403, { 'retry-after': '75' }, '75'],
+      [429, { 'retry-after': '90' }, '90'],
+      [403, {}, '60'],
+    ] as const)(
+      'PR1002-03 forwards the retry delay on GitHub %i with %j',
+      async (status, headers, delay) => {
+        github.mockResolvedValueOnce(
+          Response.json(
+            { message: 'You have exceeded a secondary rate limit.' },
+            { status, headers },
+          ),
+        )
+        const operator = await session()
+        const response = await call('/v1/me', operator)
+        expect(response.status).toBe(429)
+        expect(response.headers.get('retry-after')).toBe(delay)
+        expect(
+          await readSession(db, operator.cookie.split('=')[1]!, access.sessionKey),
+        ).toBeDefined()
+      },
+    )
+
+    it('fails closed without leaking provider errors and still permits logout', async () => {
+      const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+      github.mockRejectedValue(new Error('test-token'))
+      const headers = await session()
+      const response = await call('/v1/me', headers)
+      expect(response.status).toBe(503)
+      expect(JSON.stringify(log.mock.calls) + (await response.text())).not.toContain('test-token')
+      expect(
+        (await call('/auth/logout', { ...headers, origin: access.origin }, 'POST')).status,
+      ).toBe(303)
+    })
+
+    it.each([undefined, 'https://untrusted.example.org'])(
+      'rejects POST origin %s',
+      async origin => {
+        const headers = { ...(await session()), ...(origin && { origin }) }
+        expect((await call('/auth/logout', headers, 'POST')).status).toBe(403)
+        expect((await call('/v1/enroll-codes', headers, 'POST')).status).toBe(403)
+      },
+    )
+
+    it.each([
+      ['POST', '/v1/events'],
+      ['POST', '/v1/enroll'],
+      ['DELETE', '/v1/runners/self'],
+      ['GET', '/v1/requests'],
+    ] as const)('a session cannot authorize runner %s %s', async (method, path) => {
+      expect((await call(path, await session(), method)).status).toBe(401)
+      expect(github).not.toHaveBeenCalled()
+    })
+
+    it('keeps health public and runner credentials separate', async () => {
+      const runner = { authorization: 'Bearer runner-token' }
+      expect((await call('/health')).status).toBe(200)
+      expect((await call('/v1/requests', runner)).status).toBe(204)
+      expect((await call('/v1/repos', runner)).status).toBe(401)
+    })
+  })
+})

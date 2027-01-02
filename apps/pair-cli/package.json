@@ -73,11 +73,13 @@
     "@types/pg": "catalog:",
     "@vercel/ncc": "0.45.0",
     "@vitest/coverage-v8": "catalog:",
+    "jsdom": "catalog:",
     "ts-node": "catalog:",
     "@typescript/native": "catalog:",
     "typescript": "catalog:typescript-api",
     "vite-tsconfig-paths": "catalog:",
     "vitest": "catalog:",
+    "vitest-axe": "catalog:",
     "yaml": "catalog:"
   },
   "prettier": "@pair/prettier-config"

@@ -114,9 +114,7 @@ export async function loadRun(repo: string, key: string, instance: string, signa
 }
 
 async function historyFor({ repo, machines }: Overview, signal: AbortSignal) {
-  const response = await fetch(runsPath(repo), { signal, cache: 'no-store' })
-  if (!response.ok) throw new Error()
-  const { runs }: { runs: ListedRun[] } = await response.json()
+  const { runs } = await request<{ runs: ListedRun[] }>(runsPath(repo), signal)
   const unsupported = new Set(
     machines.filter(m => m.protocol === 'unsupported').map(m => m.runnerId),
   )
@@ -178,6 +176,12 @@ function combine(entries: Overview[]) {
 export type FleetData = ReturnType<typeof combine>
 
 class UnsupportedProtocol extends Error {}
+class SessionExpired extends Error {}
+class RateLimited extends Error {
+  constructor(readonly seconds: number) {
+    super('GitHub rate limit reached')
+  }
+}
 
 function validate<T extends Hub>(value: T) {
   if (value.protocol !== 1) throw new UnsupportedProtocol()
@@ -186,10 +190,19 @@ function validate<T extends Hub>(value: T) {
   return value
 }
 
-async function read<T extends Hub>(path: string, signal: AbortSignal) {
+async function request<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal, cache: 'no-store' })
+  if (response.status === 401) throw new SessionExpired()
+  if (response.status === 429) {
+    const seconds = Number(response.headers.get('retry-after'))
+    throw new RateLimited(Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 60)
+  }
   if (!response.ok) throw new Error()
-  return validate<T>(await response.json())
+  return response.json()
+}
+
+async function read<T extends Hub>(path: string, signal: AbortSignal) {
+  return validate(await request<T>(path, signal))
 }
 
 function save(key: string, value: Hub) {
@@ -237,16 +250,61 @@ function fallback(repos: string[], period: Period) {
   }
 }
 
+interface Identity {
+  mode: 'local' | 'hosted'
+  login: string
+}
+
 export interface Snapshot {
   repos: string[]
+  user?: Identity
+  expired?: boolean
   data?: FleetData
   error?: string
+  retryAfter?: number
+  paused?: boolean
   cachedAt?: number
   historyUnavailable?: boolean
 }
 
 function selected(repos: string[], repo: string) {
   return repos.includes(repo) ? [repo] : repos
+}
+
+async function identify(signal: AbortSignal): Promise<Identity> {
+  const { mode, login } = await request<Identity>('/v1/me', signal)
+  if (!['local', 'hosted'].includes(mode) || typeof login !== 'string') throw new Error()
+  return { mode, login }
+}
+
+async function readCatalog(signal: AbortSignal) {
+  const catalog = await read<Catalog>('/v1/repos', signal)
+  if (!Array.isArray(catalog.repos) || !catalog.repos.every(name => typeof name === 'string'))
+    throw new Error()
+  return catalog
+}
+
+function offline(repo: string, period: Period, error: string, repos?: string[]): Snapshot {
+  const names = repos ?? cached<Catalog>('fleet:repos')?.repos
+  if (!Array.isArray(names)) return { repos: [], error }
+  return {
+    user: { mode: 'local', login: 'local' },
+    repos: names,
+    error,
+    ...fallback(selected(names, repo), period),
+  }
+}
+
+// Hosted hubs require HTTPS. Only a local loopback origin can reload offline.
+function isLocalOrigin() {
+  return (
+    location.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+  )
+}
+
+function cacheOverview(catalog: Catalog, entries: Overview[], period: Period) {
+  save('fleet:repos', catalog)
+  for (const entry of entries) save(keyFor(entry.repo, period), entry)
 }
 
 async function withHistory(
@@ -258,7 +316,8 @@ async function withHistory(
     const history = await Promise.all(entries.map(entry => historyFor(entry, signal)))
     snapshot.data.runs.push(...history.flat())
     return snapshot
-  } catch {
+  } catch (error) {
+    if (error instanceof SessionExpired || error instanceof RateLimited) throw error
     return { ...snapshot, historyUnavailable: true }
   }
 }
@@ -269,13 +328,12 @@ export async function loadFleet(
   signal: AbortSignal,
   includeHistory: boolean,
 ): Promise<Snapshot> {
+  let user: Snapshot['user']
   let repos: string[] | undefined
   try {
-    const catalog = await read<Catalog>('/v1/repos', signal)
-    if (!Array.isArray(catalog.repos) || !catalog.repos.every(name => typeof name === 'string'))
-      throw new Error()
+    user = await identify(signal)
+    const catalog = await readCatalog(signal)
     repos = catalog.repos
-    save('fleet:repos', catalog)
     const entries = await Promise.all(
       selected(repos, repo).map(async name => {
         const path = `/v1/repos/${encodeURIComponent(name)}/overview?period=${period}`
@@ -283,16 +341,18 @@ export async function loadFleet(
       }),
     )
     const data = combine(entries)
-    for (const entry of entries) save(keyFor(entry.repo, period), entry)
-    if (includeHistory) return withHistory(entries, signal, { repos, data })
-    return { repos, data }
+    if (user.mode === 'local') cacheOverview(catalog, entries, period)
+    const snapshot = { user, repos, data }
+    return includeHistory ? await withHistory(entries, signal, snapshot) : snapshot
   } catch (error) {
-    const names = repos ?? cached<Catalog>('fleet:repos')?.repos
-    const allowed = Array.isArray(names) ? names : []
-    return {
-      repos: allowed,
-      error: error instanceof UnsupportedProtocol ? 'Unsupported hub protocol' : 'Hub unreachable',
-      ...fallback(selected(allowed, repo), period),
+    if (error instanceof SessionExpired) return { repos: [], expired: true }
+    if (error instanceof RateLimited) {
+      return { repos: [], error: error.message, retryAfter: error.seconds }
     }
+    const message =
+      error instanceof UnsupportedProtocol ? 'Unsupported hub protocol' : 'Hub unreachable'
+    if (user?.mode === 'hosted') return { user, repos: [], error: message }
+    if (!isLocalOrigin()) return { repos: [], error: message }
+    return offline(repo, period, message, repos)
   }
 }

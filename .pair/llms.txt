@@ -73,6 +73,7 @@
 - [ADR-050: Deliver Fleet transcripts on demand with per-repository live opt-in](.pair/adoption/tech/adr/adr-050-fleet-transcript-delivery.md)
 - [ADR-051: Codex skill evaluations](.pair/adoption/tech/adr/adr-051-codex-skill-evaluations.md)
 - [ADR-052: Serve the Fleet static export from the CLI](.pair/adoption/tech/adr/adr-052-fleet-ui-static-export.md)
+- [ADR-053: GitHub sign-in for hosted Fleet](.pair/adoption/tech/adr/adr-053-fleet-hosted-access.md)
 - [Architecture](.pair/adoption/tech/architecture.md)
 - [Automation Policy — this project's delta](.pair/adoption/tech/automation.md)
 - [Bounded Context Catalog (Grouped)](.pair/adoption/tech/boundedcontext/README.md)

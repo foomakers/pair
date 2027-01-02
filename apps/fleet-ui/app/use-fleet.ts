@@ -82,20 +82,34 @@ function poll(
 ) {
   let controller: AbortController
   let disposed = false
+  let timer: number
+  let retries = 0
   async function refresh() {
     controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 10_000)
     const result = await loadFleet(repo, period, controller.signal, includeHistory)
     window.clearTimeout(timeout)
-    if (!disposed) update(result)
+    if (disposed) return
+    const delay = result.retryAfter ? Math.max(15, result.retryAfter) * 2 ** retries : 15
+    retries = result.retryAfter ? retries + 1 : 0
+    // Stop after three retries or if the browser timer would overflow.
+    if (retries > 3 || delay * 1000 > 2_147_483_647) {
+      update({ ...result, paused: true })
+      return
+    }
+    update(result)
+    if (!result.expired) timer = window.setTimeout(refresh, delay * 1000)
   }
   void refresh()
-  const timer = window.setInterval(refresh, 15_000)
   return () => {
     disposed = true
     controller.abort()
-    window.clearInterval(timer)
+    window.clearTimeout(timer)
   }
+}
+
+function clearData(snapshot: Snapshot): Snapshot {
+  return snapshot.user ? { repos: snapshot.repos, user: snapshot.user } : snapshot
 }
 
 function useScrollPosition(snapshot: Snapshot, page?: Route['page']) {
@@ -124,17 +138,18 @@ export function useFleet() {
   const position = useScrollPosition(snapshot, route?.page)
 
   useEffect(() => {
+    if (snapshot.expired) location.replace('/auth/expired')
+    if (snapshot.user?.mode !== 'local' || snapshot.error) return
     // Online monitoring still works when browser policy disables offline storage.
     void navigator.serviceWorker?.register('/fleet-sw.js').catch(() => undefined)
-  }, [])
+  }, [snapshot.expired, snapshot.user?.mode, snapshot.error])
 
   useEffect(() => {
     function restore() {
       const next = fromUrl()
       position.current = history.state?.scroll
       setRoute(next)
-      if (next.repo !== repo || next.period !== period)
-        setSnapshot(previous => ({ repos: previous.repos }))
+      if (next.repo !== repo || next.period !== period) setSnapshot(clearData)
     }
     if (repo === undefined) restore()
     window.addEventListener('popstate', restore)
@@ -144,10 +159,11 @@ export function useFleet() {
   useEffect(() => {
     if (repo === undefined || !period) return
     return poll(repo, period, includeHistory, result => {
+      setSnapshot(result)
+      if (result.expired) return
       const next = normalize(fromUrl(), result)
       history.replaceState(history.state, '', url(next))
       setRoute(next)
-      setSnapshot(result)
     })
   }, [repo, period, includeHistory])
 
@@ -155,7 +171,7 @@ export function useFleet() {
     const next = { ...(route ?? initial), key: '', instance: '', ...changes }
     position.current = scroll
     if (next.repo !== repo && changes.run === undefined) next.run = ''
-    if (next.repo !== repo || next.period !== period) setSnapshot({ repos: snapshot.repos })
+    if (next.repo !== repo || next.period !== period) setSnapshot(clearData)
     pushRoute(route ?? initial, next)
     setRoute(next)
   }

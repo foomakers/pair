@@ -1,0 +1,82 @@
+---
+title: Access a shared hub
+description: Sign in to hosted Fleet with GitHub, check your account, sign out and troubleshoot access. Configure an OAuth app for your hub.
+---
+
+Use the HTTPS address from your hub administrator. Fleet sends you to GitHub before it opens the workspace. The screenshots below use a sample account and a test hub on loopback.
+
+## Steps
+
+### Sign in and check access
+
+1. Open the shared hub. Check the GitHub account and the name of the OAuth app before you authorize it. Fleet requests `read:user` to identify you.
+2. After GitHub sends you back, check the account in the header. Select it or open **Settings** to see the hub address and **Hosted access**.
+
+![Hosted Settings showing the sample GitHub account @river-demo, an online hub and a Sign out button](/fleet/fleet-hosted-settings.png)
+
+_The GitHub account in Connections matches the account in the header._
+
+**No repository access** means you signed in successfully. Fleet requires a separate grant for each repository. This release supports hosted sign-in only. Hosted users see an empty catalog until repository grants are available. Use the [local dashboard](/docs/guides/fleet/navigate-fleet) to monitor runs.
+
+![Hosted Overview with No repository access and an empty repository selection](/fleet/fleet-no-grants.png)
+
+_A missing grant differs from a visible repository with no connected machines._
+
+### Sign out or renew a session
+
+Choose **Settings → Sign out**. To return, select **Sign in with GitHub**. Signing out ends this Fleet session and leaves your GitHub login alone.
+
+![Fleet confirms sign-out and offers Sign in with GitHub](/fleet/fleet-signed-out.png)
+
+_The signed-out page lets you start a new session._
+
+Sessions last eight hours by default. If your session expires or GitHub revokes the token, the next API check returns `401`. Fleet clears the workspace and asks you to sign in again. Hosted Fleet does not save offline snapshots.
+
+![The expired session page asks the user to sign in again](/fleet/fleet-expired.png)
+
+_Use the same GitHub account to resume access._
+
+### Resolve a denied sign-in
+
+If you cancelled authorization, try again. If your organization restricts OAuth apps, give the app name to an organization owner and ask them to [review and approve the app](https://docs.github.com/en/organizations/managing-oauth-access-to-your-organizations-data/approving-oauth-apps-for-your-organization). After approval, select **Sign in with GitHub**. If Fleet reports an invalid or expired sign-in request, start again in the same browser.
+
+![GitHub denied access message with organization owner approval instructions](/fleet/fleet-denied.png)
+
+_Organization approval and Fleet repository grants are separate._
+
+### Use a local hub
+
+[Run a Fleet hub](/docs/guides/fleet-hub) with the default `--mode local`. Open `http://127.0.0.1:4790` on the same machine. The header shows **local** without GitHub sign-in. Local mode rejects forwarded operator requests.
+
+![Local Settings showing the loopback hub and Local access without a sign-out button](/fleet/fleet-local-settings.png)
+
+_Local access uses the machine running the hub._
+
+### Configure hosted access
+
+For hub administrators, start with the [Fleet Postgres setup](/docs/guides/fleet-hub). Enroll machines in local mode before switching. Hosted users cannot create enrollment codes.
+
+1. [Register a GitHub OAuth app](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app). For a hub at `https://fleet.example.com`, use that URL as the homepage and `https://fleet.example.com/auth/callback` as the authorization callback URL.
+2. Set the following environment variables for the hub process. Store secrets in your deployment's secret manager. Keep the encryption key separate from the database and stable across restarts.
+
+   | Variable | Value |
+   | --- | --- |
+   | `PAIR_FLEET_ORIGIN` | Public HTTPS origin, such as `https://fleet.example.com`, without a path |
+   | `PAIR_FLEET_CLIENT_ID` | OAuth app client ID |
+   | `PAIR_FLEET_CLIENT_SECRET` | OAuth app client secret |
+   | `PAIR_FLEET_SESSION_KEY` | 32 random bytes encoded as 64 hexadecimal characters. Generate once with `openssl rand -hex 32` |
+   | `PAIR_FLEET_SESSION_HOURS` | Optional positive whole number of hours, default `8` |
+
+3. With `PGPASSWORD` set for Postgres, start the hub. It applies pending migrations at startup and listens on `127.0.0.1:4790`.
+
+   ```bash
+   pair-cli fleet server --mode hosted --db postgres://fleet@127.0.0.1:5432/fleet
+   ```
+
+4. On the same host, terminate TLS at a reverse proxy. In addition to the [runner routes](/docs/reference/fleet#tls-proxy), forward `/`, `/_next/static/*`, `/auth/*`, `/v1/me` and `/v1/repos` to the hub. Preserve the browser's `Origin` header for sign-out. Keep cookies, authorization headers and callback query strings out of proxy logs.
+
+Before returning to local mode, remove the browser routes from the proxy.
+
+## Verify
+
+Open the public address in a private window. Confirm that GitHub sign-in comes first. After authorization, open **Settings**, check the account and sign out. Open `/v1/me` on the same hub. The API should return `401` without an account name.

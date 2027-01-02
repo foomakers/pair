@@ -932,6 +932,7 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/guides/fleet/keep-a-machine-online',
     '/docs/guides/fleet/navigate-fleet',
     '/docs/guides/fleet/inspect-a-run',
+    '/docs/guides/fleet/access-a-shared-hub',
     '/docs/guides/fleet/use-fleet-controls',
     '/docs/guides/install-via-marketplace',
     '/docs/guides/join-a-pair-project',
