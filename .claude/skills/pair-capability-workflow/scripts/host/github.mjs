@@ -112,6 +112,7 @@ export default defineAdapter({
       if (!ref?.inScope) throw new HostError('invalid-input', { message: `github: invalid or out-of-scope issue ${JSON.stringify(id)}` })
       return `${apiRepo(repo ? resolveRepo(repo) : undefined)}/issues/${ref.id}`
     }
+    const readIssue = endpoint => parseJson(gh(['api', endpoint]), { command: 'gh api issue' })
     const pullEndpoint = (repo, pr) => {
       if (!Number.isSafeInteger(pr) || pr < 1) throw new Error('Expected a positive PR number')
       return `${apiRepo(resolveRepo(repo))}/pulls/${pr}`
@@ -471,10 +472,16 @@ export default defineAdapter({
       readCard(id, { repo, fields } = {}) {
         const endpoint = issueEndpoint(id, repo)
         if (!fields) return { body: gh(['api', endpoint, '-q', '.body // ""']) }
-        const issue = parseJson(gh(['api', endpoint]), { command: 'gh api issue' })
+        const issue = readIssue(endpoint)
         const typed = fields.includes('cardType')
         if (typed && (!Number.isInteger(issue?.number) || issue.pull_request))
           throw new HostError('invalid-output', { message: `gh api issue: ${id} is not an issue` })
+        // REST issue assignees omit the display name returned by gh issue view.
+        if (!typed && fields.includes('assignees')) {
+          for (const user of issue.assignees ?? []) {
+            user.name ??= parseJson(gh(['api', `users/${encodeURIComponent(user.login)}`]), { command: 'gh api users' }).name
+          }
+        }
         // Factory reads retain the same REST field values as listCards.
         const values = typed ? restCard(issue, true, storyLabel()) : cardFields(issue)
         const card = Object.fromEntries(fields.map(field => [field, values[field]]))
@@ -492,8 +499,9 @@ export default defineAdapter({
           const number = /^#?(\d+)$/.exec(String(id))?.[1]
           if (!number) throw new Error('Assignment needs a GitHub issue number')
           const slug = resolveRepo(repo)
+          const issue = `repos/${slug}/issues/${number}`
           const readOwners = () => {
-            const assignees = this.readCard(number, { repo: slug, fields: ['assignees'] })?.assignees
+            const assignees = readIssue(issue)?.assignees
             if (!Array.isArray(assignees) || assignees.some(owner => typeof owner?.login !== 'string' || !owner.login))
               throw new Error(`Could not read assignees on #${number}`)
             return assignees.map(owner => owner.login)
@@ -509,7 +517,6 @@ export default defineAdapter({
             return before.some(isTarget) ? { status: 'unchanged' } : { status: 'held', owners: before }
           if (clear ? before.length === 0 : before.length === 1 && isTarget(before[0]))
             return { status: 'unchanged' }
-          const issue = `repos/${slug}/issues/${number}`
           if (!clear && !implicit) gh(['api', `${issue}/assignees/${encodeURIComponent(login)}`])
 
           const assignees = clear ? [] : [login]
