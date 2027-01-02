@@ -2,9 +2,9 @@ import { join, resolve } from 'path'
 import { detectRepoRoot, type FileSystemService } from '@pair/content-ops'
 import {
   STEP_ID,
+  completedRun,
   factorySelectionFacts,
   parseConfiguration,
-  selectFactoryCards,
   validateFactory,
   type Factory,
   type FactoryFleet,
@@ -23,7 +23,9 @@ import { projectWorkingArea } from '../run/run-context'
 import { handleRunCommand } from '../run/handler'
 import { parseRunCommand } from '../run/parser'
 import { workflowScripts } from '../run/workflow-facts'
-import { workflowEngines } from '../run/workflow-host'
+import { factoryCandidates } from '../run/workflow-batch'
+import { resumedRun, type Resumed } from '../run/workflow-resume'
+import { retryBackoff, workflowEngines } from '../run/workflow-host'
 import { locateConfiguration } from '../run/workflow-configuration'
 import { readWorkflowCards } from '../run/workflow-selection'
 import { checkWorkflow, locateWorkflow, reportValidation } from '../run/workflow-source'
@@ -409,6 +411,7 @@ function printLine(name: string, line: ResolvedFactoryLine & { source: LineSourc
   console.log(`    Source: ${line.source}`)
   console.log(`    Workflow: ${line.workflow}`)
   console.log(`    Start rule: ${line.on}`)
+  if (line.cron !== undefined) console.log(`    Cron: ${line.cron} (${line.timezone ?? 'local'})`)
   if (line.configuration !== undefined) console.log(`    Configuration: ${line.configuration}`)
   console.log(`    Selection: ${selectionText(line.selection)}`)
   console.log(`    Limits: ${JSON.stringify(line.limits) ?? 'none'}`)
@@ -418,25 +421,55 @@ function printLine(name: string, line: ResolvedFactoryLine & { source: LineSourc
   }
 }
 
-export async function readFactoryLineSelection(at: FactoryContext, selection: FactorySelection) {
-  const { cards } = await readWorkflowCards(at, { factoryFacts: factorySelectionFacts(selection) })
-  const { selected, excluded } = selectFactoryCards(selection, cards)
+async function readFactoryLineSelection(
+  at: FactoryContext,
+  { selection, workflow }: ResolvedFactoryLine,
+) {
+  const main = mainCheckoutOrCwd(at.main)
+  const runs = join(main, '.pair/working/runs')
+  const factoryFacts = factorySelectionFacts(selection)
+  if (at.fs.existsSync(runs) && !factoryFacts.includes('status')) factoryFacts.push('status')
+  const { cards } = await readWorkflowCards(at, { factoryFacts })
+  const run = (id: string) => ({
+    files: at.fs,
+    dir: join(runs, `${workflow}-${id}`),
+    workflow,
+    main,
+  })
+  const backoff = retryBackoff(at.project, { fs: at.fs, deps: {} })
+  const resumed = new Map<string, Resumed>()
+  for (const card of cards) {
+    const live = resumedRun({}, card, run(card.id), backoff)
+    if (live) resumed.set(card.id, live)
+  }
+  const { selected, prior, rejected } = factoryCandidates(selection, cards, {
+    resumed,
+    prior: new Map(),
+    completed: ({ id }) => completedRun(run(id), { card: id, workflow }),
+  })
   const titles = new Map(cards.map(({ id, title }) => [id, title]))
-  return { selected, excluded: excluded.map(card => ({ ...card, title: titles.get(card.id) })) }
+  const excluded = [...rejected, ...prior.values()].map(card => ({
+    ...card,
+    title: titles.get(card.id),
+  }))
+  return { selected: selected.filter(card => !prior.has(card.id)), excluded, resumed }
 }
 
 async function previewLine(
   at: FactoryContext,
   name: string,
-  selection: FactorySelection,
+  line: ResolvedFactoryLine,
 ): Promise<number> {
   try {
-    const { selected, excluded } = await readFactoryLineSelection(at, selection)
+    const { selected, excluded, resumed } = await readFactoryLineSelection(at, line)
     console.log(`Line: ${name}`)
-    console.log(`Selection: ${selectionText(selection)}`)
+    console.log(`Selection: ${selectionText(line.selection)}`)
     console.log(`Selected (${selected.length}):`)
     for (const { id, title } of selected) {
-      console.log(`  ${id} ${title || '(title unavailable)'} - matched selection`)
+      const reason = resumed.has(id)
+        ? `resume unfinished ${line.workflow} run`
+        : 'matched selection'
+      console.log(`  ${id} ${title || '(title unavailable)'} - ${reason}`)
     }
     console.log(`Excluded (${excluded.length}):`)
     for (const { id, title, reason } of excluded) {
@@ -582,13 +615,13 @@ async function handleFactoryLine(
     if (config.action === 'run') console.error(`Available lines: ${Object.keys(lines).join(', ')}`)
     return 1
   }
-  if (config.action === 'preview') return previewLine(context, config.line, line.selection)
+  if (config.action === 'preview') return previewLine(context, config.line, line)
   const runConfig = factoryRunConfig(config)
   const request = resolveFactoryRun(runConfig, line, file)
   const parallel =
     line.configuration === undefined ? undefined : configurationParallelism.get(line.configuration)
   printFactoryRun(request, runConfig, line, parallel)
-  if (request.run.dryRun) return previewLine(context, request.line, request.selection)
+  if (request.run.dryRun) return previewLine(context, request.line, line)
   const { run, selection } = request
   const batch = run.workflowBatch
   if (batch === undefined) throw new Error(`Expected a workflow batch for line '${config.line}'`)
