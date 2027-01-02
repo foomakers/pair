@@ -1,9 +1,22 @@
 ---
 title: Fleet
-description: Connect a runner, navigate the local Fleet dashboard and try the keyboard controls.
+description: Connect runners to a hub, monitor activity by repository and check what the read-only dashboard supports.
 ---
+
+Fleet is an [unreleased preview](/docs/whats-new#unreleased). The screenshots show the dashboard with sample repositories and runners. Check that `pair-cli fleet --help` lists the Fleet commands before following these guides.
+
+## Connect your machines
 
 - [Monitor runs across machines](/docs/guides/fleet/monitor-runs) from the first hub setup to a shared overview.
 - [Keep a machine online](/docs/guides/fleet/keep-a-machine-online) with `pair-cli fleet start`, choose the repositories it follows, check it and stop it.
-- [Navigate Fleet](/docs/guides/fleet/navigate-fleet) to find pending requests, compare token usage and inspect machines.
-- [Use Fleet controls](/docs/guides/fleet/use-fleet-controls) to select a repository and inspect a sample card in light and dark mode.
+- [Troubleshoot the hub](/docs/guides/fleet-hub#troubleshooting) or check [what Fleet sends and retains](/docs/reference/fleet#what-fleet-sends).
+
+## Explore the dashboard
+
+Choose **All repositories** for a combined view or select one repository in the header to narrow the results.
+
+- [Overview](/docs/guides/fleet/navigate-fleet#find-what-needs-attention) shows pending requests, active runs, machines and [token usage](/docs/guides/delivery-metrics#compare-machines-in-fleet).
+- [Machines](/docs/guides/fleet/navigate-fleet#inspect-a-machine) shows runner availability and when each machine last reported.
+- [Runs](/docs/guides/fleet/navigate-fleet#filter-runs) lists current activity. Use this flat list to find a card by number.
+- [Board](/docs/guides/fleet/use-fleet-controls#check-board-availability) is unavailable. The dashboard has no card hierarchy or links to cards and pull requests yet.
+- [Settings](/docs/guides/fleet/use-fleet-controls#change-the-theme) points to the theme switch. Fleet is read-only.
