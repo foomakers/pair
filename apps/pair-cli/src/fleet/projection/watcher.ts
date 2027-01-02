@@ -178,7 +178,14 @@ function runObservations(
       { repo: repo as Repo, runId, instanceId },
       now,
     )
-    if (snapshot) return [{ key, value, event: runSnapshot(run, envelope, data) }]
+    if (snapshot) {
+      // Both snapshot schemas carry outcomes only. Replay actual waits before the snapshot
+      // closes the cursor gap, using the same escalation rules as live transitions.
+      const waits = runTransitions(run, undefined, envelope).filter(
+        event => event.type === 'pair.fleet.v1.step.parked',
+      )
+      return [...waits, runSnapshot(run, envelope, data)].map(event => ({ key, value, event }))
+    }
     if (!data || scan.progress.get(key) === value) return []
     const event: SanitizedFleetEvent = { ...envelope, type: FLEET_V2_PROGRESS, data }
     return [{ key, value, event }]

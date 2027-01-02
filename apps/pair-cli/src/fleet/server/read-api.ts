@@ -2,7 +2,6 @@ import type { IncomingMessage } from 'http'
 import type { Pool } from 'pg'
 import { FLEET_PROTOCOLS, negotiate } from '../protocol'
 import { FLEET_REPO_PATTERN } from '../protocol/schemas'
-import { PARKED_STEP_STATES } from '../protocol/types'
 import { Refusal, type Reply } from './http'
 import { presenceState, type Presence } from './presence'
 import { progressOf, type RunProjection } from './projection'
@@ -123,15 +122,9 @@ function activity(projections: readonly RunProjection[]) {
     }))
   const attention = projections
     .flatMap(run =>
-      Object.values(run.steps)
-        .filter(step => PARKED_STEP_STATES.some(state => state === step.state))
-        .map(({ step, state, observedAt, parkedAt, source }) => ({
-          ...runIdentity(run),
-          step,
-          state,
-          observedAt: parkedAt ?? observedAt,
-          source,
-        })),
+      Object.values(run.steps).flatMap(({ step, state, parkedAt, source }) =>
+        parkedAt ? [{ ...runIdentity(run), step, state, observedAt: parkedAt, source }] : [],
+      ),
     )
     .sort((a, b) => Date.parse(a.observedAt) - Date.parse(b.observedAt))
   return { runs, attention }
