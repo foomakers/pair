@@ -27,6 +27,30 @@ describe.runIf(FLEET_TEST_DB)('hosted Fleet sessions', () => {
     await drop()
   })
 
+  // #893 T-1. Only the first hosted account bootstraps administration.
+  it('retains the first administrator across subsequent and repeat sign-ins', async () => {
+    await createSession(db, identity, config, now)
+    const next = { ...identity, githubId: 7, login: 'second' }
+    await Promise.all([
+      createSession(db, next, config, now),
+      createSession(db, identity, config, now),
+    ])
+    const { rows } = await db.query('SELECT login FROM users WHERE is_admin')
+    expect(rows).toEqual([{ login: 'octo' }])
+  })
+
+  // #893 AC5. Even the application connection cannot rewrite the audit trail.
+  it('preserves recorded grant changes', async () => {
+    await createSession(db, identity, config, now)
+    await db.query(
+      `INSERT INTO grant_audit (actor, target, repo_key, "grant", op)
+       SELECT id, id, 'foomakers/pair', 'view', 'grant' FROM users WHERE github_id = 42`,
+    )
+    await expect(db.query("UPDATE grant_audit SET op = 'revoke'")).rejects.toThrow()
+    await expect(db.query('DELETE FROM grant_audit')).rejects.toThrow()
+    expect((await db.query('SELECT op FROM grant_audit')).rows).toEqual([{ op: 'grant' }])
+  })
+
   it('stores only the SHA-256 hash of a 32-byte ID and an encrypted GitHub token', async () => {
     const id = await createSession(db, identity, config, now)
     expect(Buffer.from(id, 'base64url')).toHaveLength(32)

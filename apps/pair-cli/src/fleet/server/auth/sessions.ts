@@ -2,6 +2,8 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import type { Pool } from 'pg'
 import { hashCredential } from '../auth'
 import type { HostedAccess } from '../config'
+import { inTransaction } from '../db'
+import { upsertUser } from '../grants/store'
 
 interface User {
   githubId: number
@@ -52,22 +54,13 @@ export async function createSession(
 ): Promise<string> {
   const id = randomBytes(32).toString('base64url')
   const expiresAt = new Date(now.getTime() + config.hours * 3_600_000)
-  await db.query(
-    `WITH account AS (
-       INSERT INTO users (github_id, login) VALUES ($1, $2)
-       ON CONFLICT (github_id) DO UPDATE SET login = EXCLUDED.login
-       RETURNING id
-     )
-     INSERT INTO sessions (id_hash, user_id, token_enc, expires_at)
-     SELECT $3, id, $4, $5 FROM account`,
-    [
-      session.githubId,
-      session.login,
-      hashCredential(id),
-      sealToken(session.token, config.sessionKey),
-      expiresAt,
-    ],
-  )
+  await inTransaction(db, async client => {
+    const userId = await upsertUser(client, session.githubId, session.login)
+    await client.query(
+      'INSERT INTO sessions (id_hash, user_id, token_enc, expires_at) VALUES ($1, $2, $3, $4)',
+      [hashCredential(id), userId, sealToken(session.token, config.sessionKey), expiresAt],
+    )
+  })
   return id
 }
 
