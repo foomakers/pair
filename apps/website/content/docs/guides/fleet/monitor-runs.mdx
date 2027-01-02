@@ -17,7 +17,7 @@ _Both runners send observations to the same hub. Only the workstation needs Post
 ## Prerequisites
 
 - [Install pair-cli](/docs/getting-started/quickstart) on both machines. Check that `pair-cli fleet --help` lists `server`, `connect` and `start`.
-- On each machine, choose a pair checkout with a Git `origin` that identifies an `owner/name` repository. Use the same repository on both to see them together. Choose one with an existing workflow run to see run data immediately.
+- On each machine, choose a pair checkout with a Git `origin` that identifies an `owner/name` repository. Use the same repository on both to see them together.
 - Install Docker with Compose on the workstation. Make sure you can SSH from the second machine to the workstation.
 
 ## Steps
@@ -63,8 +63,10 @@ Each runner prints `Fleet online` and stays in the foreground. To keep it runnin
 ## Verify
 
 1. In a separate terminal on each machine, run `pair-cli fleet status`. Check the runner ID and followed repositories. This command reads local files.
-2. In the browser, choose **All repositories** and open **Machines**. Find both runners online. Select a machine to see its runs.
-3. Open **Overview** and select the shared repository. Check **Active runs** and **Needs your attention**. A finished run can appear in **Runs** with neither list populated. See [Navigate Fleet](/docs/guides/fleet/navigate-fleet) for examples.
+2. In the browser, choose **All repositories** and open **Machines**. Find both runners online.
+3. With a running workflow in either checkout, open **Overview** and select the shared repository. Find the card and runner under **Active runs**. Open **Runs** to see the same activity and any pending requests. See [Navigate Fleet](/docs/guides/fleet/navigate-fleet) for examples.
+
+Both lists can be empty when work finishes. For completed runs, [query the hub on the workstation](/docs/guides/fleet/keep-a-machine-online#verify) with `GET /v1/repos/:repo/runs`. Encode the slash in the repository name as `%2F`.
 
 If a machine is missing, check the tunnel and [runner status](/docs/guides/fleet/keep-a-machine-online#when-the-hub-is-unreachable). If enrollment fails, [check the hub and code](/docs/guides/fleet-hub#troubleshooting). The dashboard is read-only. Continue to handle approvals and start workflows where you normally run them.
 
