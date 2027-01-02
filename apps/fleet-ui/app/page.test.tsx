@@ -324,14 +324,14 @@ describe('Empty Fleet (#887 AC3)', () => {
   })
 })
 
-describe('Fleet access (#892 T-5)', () => {
-  const logout = /sign out|log out/i
-  function sharedHub() {
-    const replace = vi.fn()
-    vi.stubGlobal('location', Object.assign(new URL('https://hub.example.org/'), { replace }))
-    return replace
-  }
+const logout = /sign out|log out/i
+function sharedHub() {
+  const replace = vi.fn()
+  vi.stubGlobal('location', Object.assign(new URL('https://hub.example.org/'), { replace }))
+  return replace
+}
 
+describe('Fleet sign-out and retries (#892 T-5)', () => {
   it('AC3 identifies local access without a sign-out action', async () => {
     serve()
     await openFleet('page=settings')
@@ -422,7 +422,9 @@ describe('Fleet access (#892 T-5)', () => {
     expect(limited).toHaveBeenCalledOnce()
     expect(screen.getByRole('alert')).toHaveTextContent(/try again later/i)
   })
+})
 
+describe('Fleet access (#892 T-5)', () => {
   it('AC2 explains missing grants instead of suggesting a runner connection', async () => {
     serve(undefined, [], hosted)
     await openFleet()

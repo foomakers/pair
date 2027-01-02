@@ -52,19 +52,29 @@ function normalize(route: Route, { repos, data, error }: Snapshot): Route {
 function poll(repo: string, period: Period, update: (value: Snapshot) => void) {
   let controller: AbortController
   let disposed = false
+  let timer: number
+  let retries = 0
   async function refresh() {
     controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 10_000)
     const result = await loadFleet(repo, period, controller.signal)
     window.clearTimeout(timeout)
-    if (!disposed) update(result)
+    if (disposed) return
+    const delay = result.retryAfter ? Math.max(15, result.retryAfter) * 2 ** retries : 15
+    retries = result.retryAfter ? retries + 1 : 0
+    // Stop after three retries or if the browser timer would overflow.
+    if (retries > 3 || delay * 1000 > 2_147_483_647) {
+      update({ ...result, paused: true })
+      return
+    }
+    update(result)
+    if (!result.expired) timer = window.setTimeout(refresh, delay * 1000)
   }
   void refresh()
-  const timer = window.setInterval(refresh, 15_000)
   return () => {
     disposed = true
     controller.abort()
-    window.clearInterval(timer)
+    window.clearTimeout(timer)
   }
 }
 

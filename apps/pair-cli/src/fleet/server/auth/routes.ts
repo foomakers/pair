@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http'
 import type { Pool } from 'pg'
 import type { HostedAccess } from '../config'
 import { queryOf, type Reply, type Route } from '../http'
-import { authorizeUrl, exchangeCode, GitHubDenied, githubIdentity } from './github'
+import { authorizeUrl, exchangeCode, GitHubDenied, githubIdentity, GitHubRateLimit } from './github'
 import { createSession, revokeSession } from './sessions'
 
 const STATE = '__Host-fleet-state'
@@ -51,15 +51,20 @@ const messages = {
   denied:
     'GitHub denied access. If your organization restricts OAuth apps, ask an organization owner to approve the Fleet OAuth app, then try again.',
   unavailable: 'Fleet could not complete sign-in. Try again later.',
+  limited: 'GitHub has temporarily limited requests. Try again later.',
   expired: 'Your session has expired. Sign in again to continue.',
   signedOut: 'You have signed out of Fleet.',
 }
 
-function signIn(status: number, reason: keyof typeof messages): Reply {
+function signIn(status: number, reason: keyof typeof messages, retryAfter?: number): Reply {
   const callback = reason !== 'signedOut' && reason !== 'expired'
   return {
     status,
-    headers: { ...(callback && { 'set-cookie': cookie(STATE) }), 'referrer-policy': 'no-referrer' },
+    headers: {
+      ...(callback && { 'set-cookie': cookie(STATE) }),
+      ...(retryAfter && { 'retry-after': String(retryAfter) }),
+      'referrer-policy': 'no-referrer',
+    },
     contentType: 'text/html; charset=utf-8',
     body: `<!doctype html><html lang="en"><head><meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -101,6 +106,7 @@ export function authRoutes(db: Pool, access: HostedAccess, now: () => Date): rea
       return redirect('/', [cookie(STATE), cookie(SESSION, id, access.hours * 3600)])
     } catch (error) {
       // Never forward provider errors or credentials to the request logger.
+      if (error instanceof GitHubRateLimit) return signIn(429, 'limited', error.retryAfter)
       return error instanceof GitHubDenied ? signIn(403, 'denied') : signIn(503, 'unavailable')
     }
   }

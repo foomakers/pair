@@ -84,6 +84,11 @@ export type FleetData = ReturnType<typeof combine>
 
 class UnsupportedProtocol extends Error {}
 class SessionExpired extends Error {}
+class RateLimited extends Error {
+  constructor(readonly seconds: number) {
+    super('GitHub rate limit reached')
+  }
+}
 
 function validate<T extends Hub>(value: T) {
   if (value.protocol !== 1) throw new UnsupportedProtocol()
@@ -95,6 +100,10 @@ function validate<T extends Hub>(value: T) {
 async function request<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal, cache: 'no-store' })
   if (response.status === 401) throw new SessionExpired()
+  if (response.status === 429) {
+    const seconds = Number(response.headers.get('retry-after'))
+    throw new RateLimited(Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 60)
+  }
   if (!response.ok) throw new Error()
   return response.json()
 }
@@ -159,6 +168,8 @@ export interface Snapshot {
   expired?: boolean
   data?: FleetData
   error?: string
+  retryAfter?: number
+  paused?: boolean
   cachedAt?: number
 }
 
@@ -222,6 +233,9 @@ export async function loadFleet(
     return { user, repos, data }
   } catch (error) {
     if (error instanceof SessionExpired) return { repos: [], expired: true }
+    if (error instanceof RateLimited) {
+      return { repos: [], error: error.message, retryAfter: error.seconds }
+    }
     const message =
       error instanceof UnsupportedProtocol ? 'Unsupported hub protocol' : 'Hub unreachable'
     if (user?.mode === 'hosted') return { user, repos: [], error: message }

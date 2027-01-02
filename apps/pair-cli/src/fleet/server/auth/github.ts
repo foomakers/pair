@@ -2,6 +2,29 @@ import type { HostedAccess } from '../config'
 
 export class GitHubDenied extends Error {}
 
+export class GitHubRateLimit extends Error {
+  constructor(readonly retryAfter: number) {
+    super('GitHub rate limit')
+  }
+}
+
+function retrySeconds(headers: Headers, exhausted: boolean) {
+  const retry = Number(headers.get('retry-after'))
+  const reset = exhausted ? Number(headers.get('x-ratelimit-reset')) - Date.now() / 1000 : 0
+  const delay = Math.ceil(Math.max(retry || 0, reset || 0))
+  return Number.isSafeInteger(delay) && delay > 0 ? delay : 60
+}
+
+async function checkAccess(response: Response) {
+  const { status, headers } = response
+  if (status !== 403 && status !== 429) return
+  const exhausted = headers.get('x-ratelimit-remaining') === '0'
+  if (status === 403 && !exhausted && !headers.has('retry-after')) {
+    if (!/rate limit/i.test(await response.text())) throw new GitHubDenied()
+  }
+  throw new GitHubRateLimit(retrySeconds(headers, exhausted))
+}
+
 function client(access: HostedAccess) {
   return { client_id: access.clientId, redirect_uri: access.origin + '/auth/callback' }
 }
@@ -19,7 +42,7 @@ export async function exchangeCode(access: HostedAccess, code: string): Promise<
     redirect: 'error',
     signal: AbortSignal.timeout(10_000),
   })
-  if (response.status === 403) throw new GitHubDenied()
+  await checkAccess(response)
   const { access_token: token, error } = (await response.json()) as Record<string, unknown>
   if (error === 'access_denied') throw new GitHubDenied()
   if (!response.ok || error || typeof token !== 'string' || !token.trim()) {
@@ -36,7 +59,7 @@ export async function githubIdentity(token: string) {
     signal: AbortSignal.timeout(10_000),
   })
   if (response.status === 401) return undefined
-  if (response.status === 403) throw new GitHubDenied()
+  await checkAccess(response)
   if (!response.ok) throw new Error('GitHub profile unavailable')
   const { id, login } = (await response.json()) as Record<string, unknown>
   if (

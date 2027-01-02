@@ -30,6 +30,7 @@ export class Refusal extends Error {
   constructor(
     readonly status: number,
     readonly body: { readonly error: string; readonly [detail: string]: unknown },
+    readonly headers: OutgoingHttpHeaders = {},
   ) {
     super(body.error)
   }

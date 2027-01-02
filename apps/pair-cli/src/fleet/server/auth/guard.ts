@@ -3,7 +3,7 @@ import type { Pool } from 'pg'
 import type { ServerAccess } from '../config'
 import { Refusal, type Operator, type Route } from '../http'
 import { requireLocal } from '../read-api'
-import { githubIdentity } from './github'
+import { githubIdentity, GitHubRateLimit } from './github'
 import { sessionId } from './routes'
 import { readSession, revokeSession } from './sessions'
 
@@ -34,7 +34,10 @@ export async function requireUser(
   if (route.access === 'session') {
     return { mode: 'hosted', githubId: session.githubId, login: session.login }
   }
-  const user = await githubIdentity(session.token).catch(() => {
+  const user = await githubIdentity(session.token).catch(error => {
+    if (error instanceof GitHubRateLimit) {
+      throw new Refusal(429, { error: 'rate-limited' }, { 'retry-after': String(error.retryAfter) })
+    }
     throw new Refusal(503, { error: 'unavailable' })
   })
   if (!user || user.githubId !== session.githubId) {

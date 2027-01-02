@@ -142,7 +142,7 @@ function Settings({ user, error }: FleetView) {
   )
 }
 
-function Banner({ error, cachedAt, user }: FleetView) {
+function Banner({ error, cachedAt, user, paused }: FleetView) {
   if (!error) return null
   const age =
     cachedAt === undefined ? null : Math.max(0, Math.floor((Date.now() - cachedAt) / 60000))
@@ -154,7 +154,7 @@ function Banner({ error, cachedAt, user }: FleetView) {
           : age === null
             ? 'No cached data for this selection.'
             : `Showing stale pair-hub data from ${age < 1 ? 'less than a minute' : age + ' min'} ago.`}{' '}
-        Retrying automatically.
+        {paused ? 'Try again later by reloading this page.' : 'Retrying automatically.'}
       </Callout>
     </div>
   )
