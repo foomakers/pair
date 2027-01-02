@@ -83,6 +83,28 @@ describe('#939 GitHub cards over REST', () => {
     })
   })
 
+  it('resolves missing assignee names from REST profiles only when requested (#939 AC4)', () => {
+    const row = {
+      title: 'Title',
+      assignees: [
+        { node_id: 'U1', id: 7, login: 'person' },
+        { node_id: 'U2', id: 8, login: 'other' },
+      ],
+    }
+    const { host, calls } = record(row, row, { name: 'Person' }, { name: null })
+    expect(host.readCard(12, { repo, fields: ['title'] })).toEqual({ title: 'Title' })
+    expect(host.readCard(12, { repo, fields: ['assignees'] }).assignees).toEqual([
+      { id: 'U1', login: 'person', databaseId: 7, name: 'Person' },
+      { id: 'U2', login: 'other', databaseId: 8, name: '' },
+    ])
+    expect(calls.map(c => c.request)).toEqual([
+      `GET ${issue}`,
+      `GET ${issue}`,
+      'GET users/person',
+      'GET users/other',
+    ])
+  })
+
   it('keeps empty issue fields and accepts an in-scope URL', () => {
     const { host, calls } = record({ title: 'Title', body: null, closed_at: null })
     expect(host.readCard(url, { repo, fields: ['title', 'body', 'closedAt'] })).toEqual({
