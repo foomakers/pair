@@ -41,6 +41,8 @@ Detail: [merge-and-cascade.md](../../knowledge/guidelines/technical-standards/) 
 
 ## State Mapping
 
+The [board sync workflow](../../../.github/workflows/pair-board-sync.yml) uses `pull_request` and runs the default branch's scripts with `PAIR_PROJECT_TOKEN`. Audit cards after merge conflicts prevent a run. See the [board sync decision](../decision-log/2027-01-01-board-sync-pull-request.md).
+
 Maps this project's GitHub Projects board columns to the 5 canonical macrostates (see [canonical-states.md](../../knowledge/guidelines/collaboration/project-management-tool/canonical-states.md)). Skills read and write item state through this map, never the raw board labels.
 
 | Board State | Macrostate  |
