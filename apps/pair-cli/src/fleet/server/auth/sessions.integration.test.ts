@@ -5,6 +5,7 @@ import { fileSystemService } from '@pair/content-ops'
 import { createTestDatabase, FLEET_TEST_DB } from '../../../test-utils/fleet-db'
 import { hashCredential } from '../auth'
 import { migrate, openDatabase } from '../db'
+import { purgeEvents } from '../retention'
 import { createSession, readSession, revokeSession } from './sessions'
 
 // #892 T-2 / AC4. Persist protected credentials and revoke just the signed-out session.
@@ -50,5 +51,18 @@ describe.runIf(FLEET_TEST_DB)('hosted Fleet sessions', () => {
     await revokeSession(db, first)
     expect(await readSession(db, first, config.sessionKey, now)).toBeUndefined()
     expect(await readSession(db, second, config.sessionKey, now)).toMatchObject(identity)
+  })
+
+  // #892 PR1002-04: retention removes expired credentials while preserving active sessions.
+  it('purges expired sessions and retains active sessions', async () => {
+    const expired = await createSession(db, identity, config, now)
+    const active = await createSession(db, identity, config, new Date(now.getTime() + 60 * 60_000))
+    const boundary = new Date(now.getTime() + 2 * 60 * 60_000)
+    await purgeEvents(db, 30, boundary)
+    const { rows } = await db.query<{ id_hash: string }>(
+      'SELECT id_hash FROM sessions WHERE id_hash = ANY($1)',
+      [[hashCredential(expired), hashCredential(active)]],
+    )
+    expect(rows.map(row => row.id_hash)).toEqual([hashCredential(active)])
   })
 })
