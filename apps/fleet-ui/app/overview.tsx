@@ -147,7 +147,7 @@ function ActivityRow({
     <Button
       variant='ghost'
       className={`${row} ${request ? '!min-h-24' : ''}`}
-      onClick={() => navigate({ page: 'Runs', repo, machine: '', run: runKey })}>
+      onClick={() => navigate({ page: 'Runs', repo, key: runKey })}>
       <Icon className={`${icon} ${request ? warning : active}`} />
       <span className='min-w-0 flex-1'>
         <span className='block truncate font-bold' title={runId}>
@@ -185,6 +185,8 @@ function Activity({
         onClick={() => navigate({ page: 'Runs', machine: '', run: '' })}>
         All runs →
       </Button>
+    ) : title === 'Run history' ? (
+      'Newest first'
     ) : (
       'Oldest first'
     )
@@ -199,7 +201,7 @@ function Activity({
       ))}
       {!items.length && (
         <p className={`p-6 ${muted}`}>
-          {title === 'Active runs' ? 'No active runs' : 'No pending requests'}
+          {title === 'Needs your attention' ? 'No pending requests' : 'No runs'}
         </p>
       )}
     </Panel>
@@ -211,7 +213,9 @@ function Runs({ data, route, navigate }: ContentProps) {
   const matches = (item: Run | RequestStep) =>
     (!machine || item.runnerId === machine) && (!run || item.runKey === run)
   const requests = data.attention.filter(matches)
-  const active = data.runs.filter(matches)
+  const runs = data.runs
+    .filter(matches)
+    .sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))
   return (
     <div className='space-y-5'>
       {(machine || run) && (
@@ -228,8 +232,8 @@ function Runs({ data, route, navigate }: ContentProps) {
       {requests.length > 0 && (
         <Activity title='Needs your attention' items={requests} navigate={navigate} />
       )}
-      {(active.length > 0 || !requests.length) && (
-        <Activity title='Active runs' items={active} navigate={navigate} />
+      {(runs.length > 0 || !requests.length) && (
+        <Activity title='Run history' items={runs} navigate={navigate} />
       )}
     </div>
   )
@@ -253,7 +257,11 @@ export function FleetContent(props: ContentProps) {
     <div className='grid gap-5 lg:grid-cols-[5fr_3fr]'>
       <Activity title='Needs your attention' items={data.attention} navigate={navigate} />
       <Tokens buckets={data.tokens} period={route.period} navigate={navigate} />
-      <Activity title='Active runs' items={data.runs} navigate={navigate} />
+      <Activity
+        title='Active runs'
+        items={data.runs.filter(run => run.state === 'running')}
+        navigate={navigate}
+      />
       <Machines {...props} />
     </div>
   )

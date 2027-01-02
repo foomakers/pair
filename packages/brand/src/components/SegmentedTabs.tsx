@@ -11,6 +11,7 @@ export interface SegmentedTab {
 export interface SegmentedTabsProps {
   label: string
   tabs: readonly SegmentedTab[]
+  onSelect?: (id: string) => void
 }
 
 function tabIndexForKey(key: string, index: number, count: number) {
@@ -28,7 +29,7 @@ function tabIndexForKey(key: string, index: number, count: number) {
   }
 }
 
-export function SegmentedTabs({ label, tabs }: SegmentedTabsProps) {
+function useTabSelection({ tabs, onSelect }: SegmentedTabsProps) {
   const scope = useId()
   const [selectedId, setSelectedId] = useState(tabs[0]?.id)
   const selected = Math.max(
@@ -36,14 +37,25 @@ export function SegmentedTabs({ label, tabs }: SegmentedTabsProps) {
     tabs.findIndex(tab => tab.id === selectedId),
   )
 
+  function select(id: string) {
+    setSelectedId(id)
+    onSelect?.(id)
+  }
+
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const next = tabIndexForKey(event.key, index, tabs.length)
     if (next === undefined) return
     event.preventDefault()
-    setSelectedId(tabs[next]?.id)
+    select(tabs[next]!.id)
     event.currentTarget.ownerDocument.getElementById(`${scope}-tab-${next}`)?.focus()
   }
 
+  return { scope, selected, select, navigate }
+}
+
+export function SegmentedTabs(props: SegmentedTabsProps) {
+  const { label, tabs } = props
+  const { scope, selected, select, navigate } = useTabSelection(props)
   if (tabs.length === 0) return null
   return (
     <div>
@@ -57,7 +69,7 @@ export function SegmentedTabs({ label, tabs }: SegmentedTabsProps) {
             aria-controls={`${scope}-panel-${index}`}
             aria-selected={index === selected}
             tabIndex={index === selected ? 0 : -1}
-            onClick={() => setSelectedId(tab.id)}
+            onClick={() => select(tab.id)}
             onKeyDown={event => navigate(event, index)}>
             {tab.label}
           </button>

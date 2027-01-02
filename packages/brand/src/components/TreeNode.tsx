@@ -1,36 +1,42 @@
 'use client'
 
-import { Children, useId, useState, type ReactNode } from 'react'
+import { Children, useId, useState, type CSSProperties, type ReactNode } from 'react'
 
 export interface TreeNodeProps {
   label: string
+  style?: CSSProperties
+  onExpandedChange?: (expanded: boolean) => void
   children?: ReactNode
 }
 
-export function TreeNode({ label, children }: TreeNodeProps) {
+export function TreeNode({ label, children, style, onExpandedChange }: TreeNodeProps) {
   const [expanded, setExpanded] = useState(false)
   const groupId = useId()
+  function expand(next: boolean) {
+    setExpanded(next)
+    onExpandedChange?.(next)
+  }
 
   if (Children.toArray(children).length === 0) {
     return (
-      <li className='pair-tree-node-leaf' tabIndex={0}>
+      <li className='pair-tree-node-leaf' style={style} tabIndex={0}>
         {label}
       </li>
     )
   }
 
   return (
-    <li className='pair-tree-node'>
+    <li className='pair-tree-node' style={style}>
       <button
         className='pair-tree-node-toggle'
         type='button'
         aria-expanded={expanded}
         aria-controls={groupId}
-        onClick={() => setExpanded(!expanded)}
+        onClick={() => expand(!expanded)}
         onKeyDown={event => {
           if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
             event.preventDefault()
-            setExpanded(event.key === 'ArrowRight')
+            expand(event.key === 'ArrowRight')
           }
         }}>
         <span className='pair-tree-node-chevron' aria-hidden />

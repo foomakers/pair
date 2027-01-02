@@ -1,5 +1,6 @@
 import {
   FLEET_V2_PROGRESS,
+  FLEET_V2_PARENT,
   FLEET_V2_SNAPSHOT,
   type FleetEvent,
   type FleetEventType,
@@ -41,6 +42,8 @@ export interface RunProjection extends Observed {
   readonly instanceId: string
   readonly snapshotSeq?: number
   readonly progressSeq?: number
+  readonly parentSeq?: number
+  readonly parentRun?: string
   readonly state: Snapshot['state'] | EventOf<'run.ended'>['data']['status']
   readonly workflow?: { readonly name: string; readonly hash?: string }
   readonly configuration?: { readonly hash: string }
@@ -73,10 +76,18 @@ const newRun = (event: FleetEvent): RunProjection => ({
 })
 
 function latestSeq(run: RunProjection): number {
-  return Math.max(run.seq, run.progressSeq ?? -1, ...Object.values(run.steps).map(step => step.seq))
+  return Math.max(
+    run.seq,
+    run.progressSeq ?? -1,
+    run.parentSeq ?? -1,
+    ...Object.values(run.steps).map(step => step.seq),
+  )
 }
 
-function without<T extends object, K extends keyof T>(value: T, ...keys: readonly K[]): Omit<T, K> {
+export function without<T extends object, K extends keyof T>(
+  value: T,
+  ...keys: readonly K[]
+): Omit<T, K> {
   const kept = Object.entries(value).filter(([key]) => !keys.includes(key as K))
   return Object.fromEntries(kept) as Omit<T, K>
 }
@@ -178,8 +189,14 @@ function currentInstance(
 
 const isRunEvent = (event: FleetEvent): event is RunEvent =>
   event.type.startsWith('pair.fleet.v1.run.') || event.type === FLEET_V2_SNAPSHOT
-const isStepEvent = (event: FleetEvent): event is StepEvent =>
+export const isStepEvent = (event: FleetEvent): event is StepEvent =>
   event.type.startsWith('pair.fleet.v1.step.')
+
+const isProjectionEvent = (event: FleetEvent) =>
+  isRunEvent(event) ||
+  isStepEvent(event) ||
+  event.type === FLEET_V2_PROGRESS ||
+  event.type === FLEET_V2_PARENT
 
 /** The sequence an event must exceed: its step's, else the snapshot that listed every step. */
 function seqBefore(run: RunProjection, event: RunEvent | StepEvent): number {
@@ -192,10 +209,14 @@ export function project(
   current: RunProjection | undefined,
   event: FleetEvent,
 ): RunProjection | undefined {
-  if (!isRunEvent(event) && !isStepEvent(event) && event.type !== FLEET_V2_PROGRESS) return current
+  if (!isProjectionEvent(event)) return current
   const run = currentInstance(current, event)
   if (run === undefined) return current
   if (event.type === FLEET_V2_PROGRESS) return withProgress(run, event.pairseq, event.data)
+  if (event.type === FLEET_V2_PARENT)
+    return event.pairseq > (run.parentSeq ?? -1)
+      ? { ...run, parentSeq: event.pairseq, parentRun: event.data.parentRun }
+      : run
   if (event.pairseq <= seqBefore(run, event)) return current
   if (isRunEvent(event)) return projectRun(run, event)
   const { step } = event.data

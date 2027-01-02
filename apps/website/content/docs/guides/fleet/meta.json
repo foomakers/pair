@@ -1,4 +1,10 @@
 {
   "title": "Fleet",
-  "pages": ["keep-a-machine-online", "navigate-fleet", "access-a-shared-hub", "use-fleet-controls"]
+  "pages": [
+    "keep-a-machine-online",
+    "navigate-fleet",
+    "inspect-a-run",
+    "access-a-shared-hub",
+    "use-fleet-controls"
+  ]
 }

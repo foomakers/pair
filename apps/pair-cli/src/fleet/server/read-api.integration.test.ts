@@ -459,6 +459,87 @@ steps:
       })
     })
 
+    // #888 AC1, AC6. A runner boot is independent of the workflow instance.
+    it('#888 keeps resumed rounds together and opens a restart as a separate history', async () => {
+      const url = `/v1/repos/${REPO}/runs/rnr_example%3Aimplement-878`
+      const row = FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'].data
+      const progress = { done: 3, total: 7, loops: [{ step: 'review', round: 2, max: 3 }] }
+      const findings = { open: 2, resolved: 1, new: 1 }
+      expect(
+        (
+          await post(
+            [
+              ev('step.ended', 5),
+              ev('telemetry.row', 6, 'rnr_example', { data: { ...row, findingCounts: findings } }),
+              ev('run.started', 7, 'rnr_example', { pairboot: 'boot_new' }),
+              ev('telemetry.row', 8, 'rnr_example', {
+                data: { ...row, round: 2, attempt: 3, status: 'ok' },
+              }),
+              ev('run.snapshot', 9, 'rnr_example', {
+                type: 'pair.fleet.v2.run.progress',
+                data: progress,
+              }),
+            ],
+            'c1',
+          )
+        ).status,
+      ).toBe(200)
+      const resumed = {
+        instanceId: 'inst_example',
+        workflowProgress: progress,
+        steps: expect.arrayContaining([
+          expect.objectContaining({
+            step: 'review',
+            attempts: [
+              expect.objectContaining({
+                round: 1,
+                state: 'needs-decision',
+                summary: 'Review complete.',
+                findingCounts: findings,
+              }),
+              expect.objectContaining({ round: 2, state: 'ok' }),
+            ],
+          }),
+        ]),
+      }
+      expect((await json(url)).run).toMatchObject(resumed)
+      expect(
+        (await post([ev('run.started', 10, 'rnr_example', { pairinstance: 'inst_restart' })], 'c1'))
+          .status,
+      ).toBe(200)
+      expect((await json(url)).run).toMatchObject({
+        instanceId: 'inst_restart',
+        instances: expect.arrayContaining(['inst_example', 'inst_restart']),
+        steps: [],
+      })
+      expect((await json(url + '?instance=inst_example')).run).toMatchObject(resumed)
+      expect((await get(url + '?instance=missing')).status).toBe(404)
+    })
+
+    it('#888 links a fan-out parent only when visible in this repo, including another runner', async () => {
+      const url = `/v1/repos/${REPO}/runs/rnr_example%3Aimplement-878`
+      expect(
+        (
+          await post(
+            [
+              ev('run.started', 5, 'rnr_example', {
+                type: 'pair.fleet.v2.run.parent',
+                data: { parentRun: 'delivery' },
+              }),
+            ],
+            'c1',
+          )
+        ).status,
+      ).toBe(200)
+      await post(
+        [ev('run.started', 1, 'rnr_other', { pairrun: 'delivery', pairrepo: 'other/pair' })],
+        'c2',
+      )
+      expect((await json(url)).run).toMatchObject({ parentRun: 'delivery', parentKey: null })
+      await post([ev('run.started', 2, 'rnr_other', { pairrun: 'delivery' })], 'c2')
+      expect((await json(url)).run).toMatchObject({ parentKey: 'rnr_other:delivery' })
+    })
+
     it('an unknown run → 404', async () => {
       const res = await get(`/v1/repos/${REPO}/runs/rnr_example%3Anope`)
       expect(res.status).toBe(404)
@@ -587,6 +668,43 @@ steps:
       expect(await readLog()).toEqual(cached)
       await purgeEvents(db, 30, plus(31 * 86_400_000))
       expect(await readLog()).toEqual({ status: 'unavailable', reason: 'offline' })
+    })
+
+    // #888 AC2, AC6. A newer execution's transcript cannot stand in for an earlier one.
+    it('#888 serves a cached step log only for the requested instance, attempt and round', async () => {
+      const execution = { step: 'implement', attempt: 3, round: 2 }
+      const response = await post(
+        [
+          ev('step.ended', 3, 'rnr_example', {
+            data: { ...execution, kind: 'review', state: 'ok' },
+          }),
+          ev('log.chunk', 4, 'rnr_example', {
+            data: {
+              ...execution,
+              captureId: '00000000-0000-4000-8000-000000000004',
+              offset: 0,
+              final: true,
+              text: 'Latest review',
+            },
+          }),
+        ],
+        'c1',
+      )
+      expect(response.status).toBe(200)
+      const scoped = async (query: string) => (await get(`${path}?repo=${REPO}&${query}`)).json()
+      const current = 'instance=inst_example&attempt=3&round=2'
+      expect(await scoped(current)).toMatchObject({ status: 'available', text: 'Latest review' })
+      for (const query of [
+        'instance=inst_first&attempt=3&round=2',
+        'instance=inst_example&attempt=2&round=2',
+        'instance=inst_example&attempt=3&round=1',
+        'instance=inst_example&attempt=3',
+      ]) {
+        expect
+          .soft(await scoped(query), query)
+          .toMatchObject({ status: 'unavailable', reason: 'no-transcript' })
+      }
+      expect((await claim('c1')).status).toBe(204)
     })
 
     it('returns 404 for unknown coordinates and rejects untrusted callers', async () => {

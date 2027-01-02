@@ -30,6 +30,99 @@ export interface Run extends Activity {
   progress: { done: number; total: number }
 }
 
+type ListedRun = Omit<Run, 'workflow'> & { workflow?: { name: string } }
+
+export interface TokenEntry {
+  source: string
+  value: number | null
+}
+
+export interface Attempt {
+  state: string
+  round?: number
+  attempt: number
+  reason?: string
+  summary?: string
+  durationMs?: number
+  tokens?: Record<'read' | 'cached' | 'written', TokenEntry>
+  findingCounts?: { open: number; resolved: number; new: number }
+}
+
+export interface WorkflowStep extends Observation {
+  step: string
+  state: string
+  summary?: string
+  reason?: string
+  attempts: Attempt[]
+}
+
+interface Loop {
+  step: string
+  round: number
+  max: number
+}
+
+export interface RunDetail extends ListedRun {
+  instanceId: string
+  instances: string[]
+  elapsedMs: number | null
+  workMs: number | null
+  measuredTokens: number | null
+  parentRun?: string
+  parentKey: string | null
+  workflowProgress: (Run['progress'] & { loops: Loop[] }) | null
+  loops?: Loop[]
+  summary?: string
+  reason?: string
+  steps: WorkflowStep[]
+}
+
+const runsPath = (repo: string) => `/v1/repos/${encodeURIComponent(repo)}/runs`
+
+export type StepLog =
+  | { status: 'available' | 'partial'; runnerId: string; acquiredAt: string; text: string }
+  | { status: 'unavailable'; reason: string }
+
+export type RunScope = Pick<RunDetail, 'repo' | 'runnerId' | 'runKey' | 'instanceId'>
+
+export async function loadLog(run: RunScope, step: string, { attempt, round }: Attempt) {
+  const path = `/v1/runs/${encodeURIComponent(run.runKey)}/steps/${encodeURIComponent(step)}/log`
+  const query = new URLSearchParams({
+    repo: run.repo,
+    instance: run.instanceId,
+    attempt: String(attempt),
+  })
+  if (round !== undefined) query.set('round', String(round))
+  const response = await fetch(`${path}?${query}`, { cache: 'no-store' })
+  if (!response.ok) throw new Error()
+  const log: StepLog = await response.json()
+  if (log.status !== 'unavailable' && log.runnerId !== run.runnerId) throw new Error()
+  return log
+}
+
+export async function loadRun(repo: string, key: string, instance: string, signal: AbortSignal) {
+  const query = instance ? `?instance=${encodeURIComponent(instance)}` : ''
+  const response = await fetch(`${runsPath(repo)}/${encodeURIComponent(key)}${query}`, {
+    signal,
+    cache: 'no-store',
+  })
+  if (!response.ok) throw new Error()
+  const { run }: { run: RunDetail } = await response.json()
+  if (run.repo !== repo || run.runKey !== key || (instance && run.instanceId !== instance))
+    throw new Error()
+  return run
+}
+
+async function historyFor({ repo, machines }: Overview, signal: AbortSignal) {
+  const { runs } = await request<{ runs: ListedRun[] }>(runsPath(repo), signal)
+  const unsupported = new Set(
+    machines.filter(m => m.protocol === 'unsupported').map(m => m.runnerId),
+  )
+  return runs
+    .filter(run => run.repo === repo && run.state !== 'running' && !unsupported.has(run.runnerId))
+    .map(({ workflow, ...run }) => ({ ...run, ...(workflow && { workflow: workflow.name }) }))
+}
+
 export interface RequestStep extends Activity {
   step: string
 }
@@ -171,6 +264,7 @@ export interface Snapshot {
   retryAfter?: number
   paused?: boolean
   cachedAt?: number
+  historyUnavailable?: boolean
 }
 
 function selected(repos: string[], repo: string) {
@@ -208,10 +302,31 @@ function isLocalOrigin() {
   )
 }
 
+function cacheOverview(catalog: Catalog, entries: Overview[], period: Period) {
+  save('fleet:repos', catalog)
+  for (const entry of entries) save(keyFor(entry.repo, period), entry)
+}
+
+async function withHistory(
+  entries: Overview[],
+  signal: AbortSignal,
+  snapshot: Snapshot & { data: FleetData },
+) {
+  try {
+    const history = await Promise.all(entries.map(entry => historyFor(entry, signal)))
+    snapshot.data.runs.push(...history.flat())
+    return snapshot
+  } catch (error) {
+    if (error instanceof SessionExpired || error instanceof RateLimited) throw error
+    return { ...snapshot, historyUnavailable: true }
+  }
+}
+
 export async function loadFleet(
   repo: string,
   period: Period,
   signal: AbortSignal,
+  includeHistory: boolean,
 ): Promise<Snapshot> {
   let user: Snapshot['user']
   let repos: string[] | undefined
@@ -226,11 +341,9 @@ export async function loadFleet(
       }),
     )
     const data = combine(entries)
-    if (user.mode === 'local') {
-      save('fleet:repos', catalog)
-      for (const entry of entries) save(keyFor(entry.repo, period), entry)
-    }
-    return { user, repos, data }
+    if (user.mode === 'local') cacheOverview(catalog, entries, period)
+    const snapshot = { user, repos, data }
+    return includeHistory ? await withHistory(entries, signal, snapshot) : snapshot
   } catch (error) {
     if (error instanceof SessionExpired) return { repos: [], expired: true }
     if (error instanceof RateLimited) {

@@ -124,7 +124,7 @@
 - `$BASE_URL/docs/support/general-faq`
 - `$BASE_URL/docs/support/troubleshooting`
 
-**Guides** (28 pages):
+**Guides** (29 pages):
 
 - `$BASE_URL/docs/guides`
 - `$BASE_URL/docs/guides/adopt-existing-repo`
@@ -146,6 +146,7 @@
 - `$BASE_URL/docs/guides/fleet`
 - `$BASE_URL/docs/guides/fleet/keep-a-machine-online`
 - `$BASE_URL/docs/guides/fleet/navigate-fleet`
+- `$BASE_URL/docs/guides/fleet/inspect-a-run`
 - `$BASE_URL/docs/guides/fleet/access-a-shared-hub`
 - `$BASE_URL/docs/guides/fleet/use-fleet-controls`
 - `$BASE_URL/docs/guides/install-via-marketplace`
@@ -192,13 +193,13 @@
 
 ### Expected Result
 
-- All 134 URLs return HTTP 200
+- All 135 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 134 pages
+- Total: 135 pages
 
 ---
 
@@ -279,4 +280,5 @@
 - #884 (Fleet runner): MT-CP501 page count 129 → 130, Guides 24 → 25. Added `/docs/guides/fleet/keep-a-machine-online`.
 - #929 (factory timer): MT-CP501 page count 131 → 132, Guides 25 → 26. Added `/docs/guides/factory-timer`.
 - #887 (Navigate Fleet): MT-CP501 page count 132 → 133, Guides 26 → 27. Added `/docs/guides/fleet/navigate-fleet`.
-- #892 (Access a shared hub): MT-CP501 page count 133 → 134, Guides 27 → 28. Added `/docs/guides/fleet/access-a-shared-hub`.
+- #888 (Inspect a run): MT-CP501 page count 133 → 134, Guides 27 → 28. Added `/docs/guides/fleet/inspect-a-run`.
+- #892 (Access a shared hub): MT-CP501 page count 134 → 135, Guides 28 → 29. Added `/docs/guides/fleet/access-a-shared-hub`.

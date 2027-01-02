@@ -1,0 +1,47 @@
+---
+title: Inspect a run
+description: Find out why a workflow stopped, compare review rounds and return to the filtered Runs list.
+---
+
+[Open Fleet on the hub machine](/docs/guides/fleet/navigate-fleet). The screenshots use sample data. You can follow the same steps with any run in a repository your hub lists.
+
+## Steps
+
+### Find the stopped step
+
+1. Select a repository in the header. This example uses **sample/atlas**.
+2. Open **Machines** and select **worker-01** to filter **Runs** to that machine. To see the whole repository, open **Runs** and clear any filter.
+3. Select **review** under **Needs your attention**, or select **delivery-888** in **Run history**. Check the repository, machine and instance above **Activity**.
+4. Read the activity blocks. Here the run is parked because a maintainer needs to decide whether to retry when a runner is offline. The workflow summary shows which steps have finished.
+
+![Activity for delivery-888 in sample/atlas showing a parked run and a review that needs a decision on worker-01](/fleet/run-activity.png)
+
+_The first three steps finished. Review is waiting and close is still pending._
+
+### Compare rounds and inspect evidence
+
+1. Select **Workflow**. Expand **review** to see its attempts. With the keyboard, focus a row and press Right Arrow to expand or Left Arrow to collapse. Expand any enclosing workflow first.
+2. Compare the outcome, findings and handoff for each round. The handoff is the summary sent by the runner. **Round 2 / 3** means the second round of a possible three. The **Steps** count comes from the workflow engine and is absent when the runner provides no progress.
+3. Select **View log** on the attempt you want. Fleet shows redacted text and the capture time when a copy is available. A partial log may be incomplete. If the button becomes disabled, read the reason beside it. An offline runner, missing transcript or unsupported engine can prevent retrieval. Older attempts require a retained copy.
+
+![Expanded review showing two rounds, findings, handoffs, fresh input, cache, output and a View log button for each attempt](/fleet/run-tree.png)
+
+_Round 1 opened two findings. Round 2 resolved one and left one open. Its handoff explains the decision._
+
+**Elapsed** spans the first recorded start through the last finish. **Cumulative work** adds the individual durations, including overlapping steps. Here 36 minutes of work fit into 34 minutes. **Measured tokens** adds only measured components. Each attempt labels fresh input, cache and output separately so you can see which values are estimates or unknown.
+
+### When timing is missing
+
+Open a run without step telemetry, such as **delivery-889** in the sample, then expand **inspect** under **Workflow**. Fleet can show the step state even when timing and token counts are unavailable.
+
+![Running inspect step with Timing unavailable and Tokens unknown, without a workflow progress bar](/fleet/run-no-telemetry.png)
+
+_The runner reported that inspect started. Fleet has no measurements for this attempt._
+
+### Switch histories or follow the parent
+
+A resume keeps the same instance. A restart creates a separate history. Use **Instance** when multiple histories are still available. For a fan-out child, follow the parent name in the breadcrumb to open its run, even on another machine, when Fleet can identify it in the same repository.
+
+## Verify
+
+Select **Runs** in the breadcrumb to return to the original list. Verify that the repository, machine filter and scroll position match where you started. If you opened the run from **Overview**, the breadcrumb leads back there. **Chat** and **Commands** are read-only in this increment.

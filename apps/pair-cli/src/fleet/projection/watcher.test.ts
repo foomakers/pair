@@ -118,3 +118,48 @@ it('delivers settled and appended telemetry once after a runner restart', async 
     vi.useRealTimers()
   }
 })
+
+// #888 AC4: carry the durable relationship, never infer it from a card or run name.
+it('#888 reports the fan-out parent alongside a negotiated snapshot', async () => {
+  const { pairrepo, pairrunner, pairboot } = FLEET_EXAMPLES['pair.fleet.v1.run.started']
+  const fs = new InMemoryFileSystemService(
+    { '/repo/.pair/fleet/redaction.json': '{"patterns":[]}' },
+    '/repo',
+    '/repo',
+  )
+  const run = { files: fs, dir: '/repo/.pair/working/runs/quick-888' }
+  await start(
+    run,
+    {
+      file: 'quick.yaml',
+      text: 'version: 1\nname: quick\nsteps:\n  inspect: { kind: generic, skill: inspect }\n',
+    },
+    { card: '888' },
+  )
+  const file = run.dir + '/state.json'
+  const state = JSON.parse(fs.readFileSync(file))
+  await fs.writeFile(
+    file,
+    JSON.stringify({ ...state, parentRun: 'delivery', fanoutChild: 'inspect' }),
+  )
+  const outbox = openOutbox(fs, { hub: 'https://fleet.example', runnerId: pairrunner })
+  const stop = watchProjection(fs, {
+    repos: [{ repo: pairrepo, path: '/repo', telemetry: '/repo/.pair/working/telemetry' }],
+    identity: { runnerId: pairrunner, bootId: pairboot },
+    outbox: () => outbox,
+    after: 0,
+    report: async () => {},
+  })
+  try {
+    await stop.snapshot(2)
+    expect(outbox.batch(0)).toContainEqual(
+      expect.objectContaining({
+        type: 'pair.fleet.v2.run.parent',
+        pairrun: 'quick-888',
+        data: { parentRun: 'delivery' },
+      }),
+    )
+  } finally {
+    await stop()
+  }
+})

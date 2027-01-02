@@ -469,7 +469,7 @@ describe('Fleet access (#892 T-5)', () => {
     expect(replace).toHaveBeenCalledWith('/auth/expired')
   })
 
-  it.each(['/v1/repos', '/v1/repos/foomakers%2Fpair/overview'])(
+  it.each(['/v1/repos', '/v1/repos/foomakers%2Fpair/overview', '/v1/repos/foomakers%2Fpair/runs'])(
     'AC4 clears the workspace and returns to sign-in on 401 at %s',
     async path => {
       const replace = sharedHub()
@@ -477,6 +477,7 @@ describe('Fleet access (#892 T-5)', () => {
       await openFleet()
       expect(panel(/machines/i)).toHaveTextContent('rnr_laptop')
       serve(undefined, [pair], hosted, path)
+      if (path.endsWith('/runs')) location.search = '?page=runs'
       await act(async () => {
         await vi.advanceTimersByTimeAsync(15_000)
       })

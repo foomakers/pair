@@ -66,8 +66,7 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
       method: 'GET',
       path: /^\/v1\/runs\/([^/]+)\/steps\/([^/]+)\/log$/,
       handle: async (request, [runKey, step], stop) => {
-        const repo = queryOf(request).get('repo')
-        return readStepLog(db, runKey!, step!, { now, stop, ...(repo !== null && { repo }) })
+        return readStepLog(db, runKey!, step!, { now, stop, query: queryOf(request) })
       },
     },
   ]
@@ -77,7 +76,7 @@ const uiRoutes: readonly Route[] = [
   {
     method: 'GET',
     access: 'session',
-    path: /^\/$/,
+    path: /^\/(?:run)?$/,
     handle: () => fleetAsset('index.html', 'text/html'),
   },
   {
@@ -131,6 +130,12 @@ function routes(options: Required<FleetServerOptions>): readonly Route[] {
       handle: ({ headers }) => revokeSelf(db, headers.authorization, now()),
     },
     ...logRoutes(options),
+    ...readRoutes(db, now),
+  ]
+}
+
+function readRoutes(db: Pool, now: () => Date): readonly Route[] {
+  return [
     read(/^\/v1\/runners$/, () => listRunners(db, now())),
     {
       method: 'GET',
@@ -142,7 +147,9 @@ function routes(options: Required<FleetServerOptions>): readonly Route[] {
       readOverview(db, repo!, query.get('period'), now()),
     ),
     read(/^\/v1\/repos\/([^/]+)\/runs$/, ([repo]) => listRuns(db, repo!)),
-    read(/^\/v1\/repos\/([^/]+)\/runs\/([^/]+)$/, ([repo, key]) => readRun(db, repo!, key!)),
+    read(/^\/v1\/repos\/([^/]+)\/runs\/([^/]+)$/, ([repo, key], query) =>
+      readRun(db, repo!, key!, query.get('instance')),
+    ),
   ]
 }
 
@@ -172,7 +179,7 @@ async function answer(
     const user = await requireUser(request, route, options)
     if (!user) {
       if (path === '/auth/logout') return expiredSession()
-      return path === '/'
+      return path === '/' || path === '/run'
         ? { status: 302, headers: { location: '/auth/login' }, body: {} }
         : { status: 401, body: { error: 'unauthorized' } }
     }

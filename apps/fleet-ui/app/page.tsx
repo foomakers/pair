@@ -15,6 +15,7 @@ import {
   ThemeToggle,
 } from '@pair/brand'
 import { FleetContent, availability } from './overview'
+import { RunView } from './run-view'
 import { Search } from './search'
 import { pages, useFleet, type FleetView } from './use-fleet'
 
@@ -177,9 +178,25 @@ function Workspace(view: FleetView) {
   return <FleetContent data={data} route={route} navigate={view.navigate} />
 }
 
+function Title({ route, data }: FleetView) {
+  return (
+    <>
+      <h1 className='text-4xl font-bold tracking-tight'>{route.page}</h1>
+      <p
+        className='mb-6 mt-2 truncate text-sm text-pair-text-muted-light dark:text-pair-text-muted-dark'
+        title={route.repo}>
+        {route.repo || 'All repositories'}
+        {route.page === 'Machines' && data?.machines.length
+          ? ` · ${availability(data.machines)}`
+          : ''}
+      </p>
+    </>
+  )
+}
+
 export default function Fleet() {
   const view = useFleet()
-  const { route, data, error, user } = view
+  const { route, error, user } = view
   if (!user)
     return (
       <main className={`${container} py-8`}>
@@ -192,16 +209,17 @@ export default function Fleet() {
       <Header view={view} />
       <main className={`${container} py-8`}>
         <Banner {...view} />
-        <h1 className='text-4xl font-bold tracking-tight'>{route.page}</h1>
-        <p
-          className='mb-6 mt-2 truncate text-sm text-pair-text-muted-light dark:text-pair-text-muted-dark'
-          title={route.repo}>
-          {route.repo || 'All repositories'}
-          {route.page === 'Machines' && data?.machines.length
-            ? ` · ${availability(data.machines)}`
-            : ''}
-        </p>
-        <Workspace {...view} />
+        {route.key ? (
+          <RunView key={JSON.stringify([route.repo, route.key, route.instance])} view={view} />
+        ) : (
+          <>
+            <Title {...view} />
+            {route.page === 'Runs' && view.historyUnavailable && (
+              <p role='status'>Run history unavailable. Showing current activity.</p>
+            )}
+            <Workspace {...view} />
+          </>
+        )}
       </main>
     </div>
   )

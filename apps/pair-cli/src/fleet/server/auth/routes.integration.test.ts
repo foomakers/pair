@@ -234,11 +234,14 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
     const call = (path: string, headers: Record<string, string> = {}, method = 'GET') =>
       browser(base + path, { method, headers, redirect: 'manual' })
 
-    it('AC1 redirects the anonymous shell to sign-in', async () => {
-      const response = await call('/')
-      expect(response.status).toBe(302)
-      expect(response.headers.get('location')).toBe('/auth/login')
-    })
+    it.each(['/', '/run?repo=foomakers%2Fpair&key=r1:run'])(
+      'AC1 redirects anonymous %s to sign-in',
+      async path => {
+        const response = await call(path)
+        expect(response.status).toBe(302)
+        expect(response.headers.get('location')).toBe('/auth/login')
+      },
+    )
 
     it.each([
       '/fleet-sw.js',
