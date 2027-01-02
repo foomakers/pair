@@ -166,3 +166,33 @@ it('#888 includes a child and its findings when only telemetry saw it', () => {
     ],
   })
 })
+
+// #888 AC1, AC2 (F-888-03): the watcher missed the end before the round reset.
+it('#888 keeps a measured failure over the projected start of that round', () => {
+  const start = { ...started, data: { ...started.data, step: failedRound.data.step } }
+  const run = project(undefined, start)!
+  expect(runDetail(run, [start, failedRound]).steps).toMatchObject([
+    {
+      state: 'failed',
+      attempts: [{ state: 'failed', durationMs: 1250, findingCounts: { open: 2 } }],
+    },
+  ])
+  const next = { ...start, pairseq: 12, data: { ...start.data, round: 2 } }
+  const replay = { ...failedRound, pairseq: 13 }
+  expect(runDetail(project(run, next)!, [start, failedRound, next, replay]).steps).toMatchObject([
+    { state: 'running', round: 2, attempts: [{ state: 'failed' }, { state: 'running' }] },
+  ])
+})
+
+// #888 AC2 (F-888-03): order revisions and explicit outcomes by runner sequence.
+it('#888 accepts a revised outcome until a later transition supersedes it', () => {
+  const revision = { ...row, data: { ...row.data, status: 'failed' } } as const
+  const run = project(undefined, ended)!
+  expect(runDetail(run, [ended, revision]).steps).toMatchObject([
+    { state: 'failed', attempts: [{ state: 'failed', summary: 'Review complete.' }] },
+  ])
+  const later = { ...ended, pairseq: 12 }
+  expect(runDetail(project(run, later)!, [ended, revision, later]).steps).toMatchObject([
+    { state: 'needs-decision', attempts: [{ state: 'needs-decision', durationMs: 1250 }] },
+  ])
+})
