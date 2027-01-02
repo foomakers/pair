@@ -27,4 +27,4 @@ lines:
       duration-minutes: 300
       token-budget: 50000000
       parallel: 1
-      frequency-minutes: 1440
+      frequency-minutes: 1200
