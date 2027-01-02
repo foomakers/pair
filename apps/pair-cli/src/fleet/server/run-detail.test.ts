@@ -95,3 +95,47 @@ it.each([
     expect(detail).toMatchObject({ measuredTokens: expected })
   },
 )
+
+const started = FLEET_EXAMPLES['pair.fleet.v1.step.started']
+const ended = FLEET_EXAMPLES['pair.fleet.v1.step.ended']
+
+// #888 AC1, AC3, AC5 (F-888-01): loop transitions describe a container, not work.
+it('#888 times measured rounds without inventing loop attempts', () => {
+  const loop = { step: 'cycle', kind: 'loop', attempt: 1 }
+  const start = { ...started, data: { ...loop, round: 1 } }
+  const end = { ...ended, pairseq: 13, data: { ...loop, round: 2, state: 'ok' } } as const
+  const run = project(project(undefined, start), end)!
+  const rounds = [1, 2].map(round => ({
+    ...row,
+    pairseq: 10 + round,
+    data: {
+      ...row.data,
+      step: 'cycle/review',
+      round,
+      startedAt: round === 1 ? '2026-12-22T15:04:05.000Z' : '2026-12-22T15:04:06.250Z',
+    },
+  }))
+  const events = [start, ...rounds, end]
+  const detail = runDetail(run, events)
+  expect(detail).toMatchObject({ elapsedMs: 2500, workMs: 2500 })
+  expect(detail.steps[0]).toMatchObject({ step: 'cycle', state: 'ok', attempts: [] })
+  expect(runDetail(project(run, { ...started, pairseq: 14 })!, events)).toMatchObject({
+    elapsedMs: null,
+    workMs: null,
+  })
+})
+
+// #888 AC1 (F-888-01): snapshots identify containers through loops, without kind.
+it('#888 keeps snapshot loop status without executions', () => {
+  const event: FleetEvent<'pair.fleet.v1.run.snapshot'> = {
+    ...snapshot,
+    data: {
+      ...snapshot.data,
+      loops: [{ step: 'cycle', round: 2, max: 3 }],
+      steps: [{ step: 'cycle', state: 'running', executions: 1 }],
+    },
+  }
+  expect(runDetail(project(undefined, event)!, [event]).steps).toMatchObject([
+    { step: 'cycle', state: 'running', attempts: [] },
+  ])
+})
