@@ -515,6 +515,7 @@ async function preview(
   tracker: Awaited<ReturnType<typeof hostProcess.runHostProcess>>,
   name = 'demo',
 ) {
+  vi.spyOn(checkout, 'mainCheckoutOrCwd').mockReturnValue(project)
   const fs = factoryFiles(previewDefinition)
   fs.writeFileSync(factsScript, '')
   const writes = [
@@ -609,6 +610,7 @@ describe('factory run resolution (#927 AC1–AC3, AC5, AC7)', () => {
   ])(
     'previews the resolved line and cards without writing',
     async (definition, flags, expected) => {
+      vi.spyOn(checkout, 'mainCheckoutOrCwd').mockReturnValue(project)
       const fs = factoryFiles(definition)
       fs.writeFileSync(factsScript, '')
       vi.spyOn(hostProcess, 'runHostProcess').mockResolvedValue(trackerCards(card('52', 'Ship it')))

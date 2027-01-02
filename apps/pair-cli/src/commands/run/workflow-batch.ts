@@ -922,7 +922,7 @@ function plannedOutcome(
   }
 }
 
-function factoryCandidates(
+export function factoryCandidates(
   factory: FactorySelection,
   cards: readonly WorkflowCard[],
   {
@@ -934,10 +934,10 @@ function factoryCandidates(
     prior: Map<string, BatchOutcome>
     completed: (card: WorkflowCard) => boolean
   },
-): ReturnType<typeof selectCards> {
+) {
   const { maximum, ...selection } = effectiveFactorySelection(factory)
   const known = orderCards(
-    cards.filter(card => prior.has(card.id) || (resumed.has(card.id) && card.status !== 'Done')),
+    cards.filter(card => prior.has(card.id) || resumed.has(card.id)),
     selection.order,
   )
   const picked = selectFactoryCards(
@@ -950,15 +950,22 @@ function factoryCandidates(
     ...picked.selected,
   ].filter(card => {
     const { id } = card
+    if (resumed.has(id) && card.status === 'Done') {
+      picked.excluded.push({ id, reason: 'card already Done' })
+      return false
+    }
     const outcome = prior.get(id) ?? resumed.get(id)?.outcome
     if (outcome !== undefined) prior.set(id, outcome)
     else if (completed(card))
       prior.set(id, { id, outcome: 'skipped', reason: 'workflow already complete' })
-    else if (remaining <= 0) return false
-    else remaining--
+    else if (remaining <= 0) {
+      picked.excluded.push({ id, reason: `over maximum of ${maximum}` })
+      return false
+    } else remaining--
     return true
   })
-  return { selected, prior, excluded: [] }
+  // Show filter reasons in previews only. They are not batch outcomes.
+  return { selected, prior, excluded: [], rejected: picked.excluded }
 }
 
 function workflowCandidates(

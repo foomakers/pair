@@ -30,13 +30,13 @@ pair-cli factory run batch --dry-run
 pair-cli factory run night --factory default --dry-run
 ```
 
-| Line | Workflow | Start | Cards | Limits | Merge |
+| Line | Workflow | Start | New cards | Limits | Merge |
 | --- | --- | --- | --- | --- | --- |
 | `pr` | [`delivery`](/docs/process-lifecycle/shipped-workflows) | `manual` | Status `Ready` | None. One card at a time by default. | Parks each card for human approval before the merge. |
 | `batch` | [`delivery-auto`](/docs/process-lifecycle/shipped-workflows) | `manual` | Status `Ready` and label `batch` | `parallel: 3` | Merges after an approved review, green checks and any [required repository approval](/docs/reference/workflow-kinds#merge). |
 | `night` | [`delivery-auto`](/docs/process-lifecycle/shipped-workflows) | Daily at 01:00 local time | Status `Ready` and label `night`, excluding `risk:red` | One at a time, five hours, 50 million tokens | Same requirements as `batch`. |
 
-Each start takes every matching card. Use `--dry-run` to see them first.
+Preview and `--dry-run` list eligible unfinished runs first, then new cards. Both read the tracker and local run history without starting work.
 
 ### Night
 
@@ -46,7 +46,9 @@ Start with a dry run. It lists selected and excluded cards with reasons and star
 pair-cli factory run night --factory default --dry-run
 ```
 
-To opt in, add the `night` label to a Ready card. Run the preview again to check the selection. New work excludes cards labelled `risk:red`. Eligible unfinished runs resume first. With no eligible cards, no work starts.
+To opt in a new card, add the `night` label to a Ready card. New work excludes cards labelled `risk:red`.
+
+**Check resumes before installing the timer.** `batch` and `night` share the `delivery-auto` workflow. Either line can resume an unfinished run from the other, even if the card lacks the line's label, has moved to In Progress or Review, or now carries `risk:red`. The dry run marks these cards with `resume unfinished delivery-auto run`. They can proceed through merge. Closed and Done cards never resume. With no eligible resumes or new cards, no work starts.
 
 For automatic starts, [install the timer](/docs/guides/factory-timer) with `pair-cli factory install --factory default`. A bare `tick` checks adopted factories only. The shipped cron expression `0 1 * * *` uses local time. A missed start can recover for up to 60 minutes, and the five-hour window still runs from the scheduled time. A later tick cannot restart the same occurrence. The minimum interval of 1,440 elapsed minutes can delay the next start after a late launch or a clock change.
 
@@ -88,7 +90,7 @@ Use `pr` instead of `batch`, `night` or `dark` when:
 
 - The PR gate or the required CI checks do not cover the behavior the cards change.
 - The base branch has no branch protection. Pair still enforces its [repository approval policy](/docs/reference/workflow-kinds#merge).
-- The change needs a person's judgment, for example `risk:red` cards, security, data migrations or releases. To keep them out of an unattended line, add `exclusions: { risk: [red] }`.
+- The change needs a person's judgment, for example `risk:red` cards, security, data migrations or releases. Use `exclusions: { risk: [red] }` to filter new cards. Review [unfinished runs](#night) separately.
 
 ## Example
 
