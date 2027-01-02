@@ -18,6 +18,15 @@ describe('redact', () => {
     expect(redact(input)).toBe(expected)
   })
 
+  it.each([
+    { platform: 'linux', eol: '\n' },
+    { platform: 'win32', eol: '\r\n' },
+  ])('#981 preserves $platform line endings around an installation token', ({ eol }) => {
+    expect(redact(`GH_TOKEN: ${token}${eol}next line`)).toBe(
+      `GH_TOKEN: [REDACTED:github-token]${eol}next line`,
+    )
+  })
+
   it.each(['ghp_', 'github_pat_', 'gho_', 'ghu_', 'ghs_', 'ghr_'])(
     'redacts a %s credential in free text',
     prefix => {
