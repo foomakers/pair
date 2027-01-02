@@ -4,7 +4,10 @@ import { networkInterfaces } from 'node:os'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import type { Pool } from 'pg'
-import { fileSystemService } from '@pair/content-ops'
+import { fileSystemService, InMemoryFileSystemService } from '@pair/content-ops'
+import { next, record, start } from '@pair/workflows'
+import { openOutbox } from '../projection/outbox'
+import { watchProjection } from '../projection/watcher'
 import { FLEET_EXAMPLES, type FleetLogRequest } from '../protocol'
 import { hashCredential } from './auth'
 import { migrate, openDatabase } from './db'
@@ -112,7 +115,7 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
       startedAt: T0.toISOString(),
     }
     const ledger = { schema: 2, workflow: 'implement', durationMs: 100, tokens: step.tokens }
-    const seed = async (events: Doc[], credential = 'c1') => {
+    const seed = async (events: unknown[], credential = 'c1') => {
       expect((await post(events, credential)).status).toBe(200)
     }
     const overview = async (period = 'day', scope = repo) => {
@@ -235,6 +238,71 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
         { runId: 'second', observedAt: newer },
         { runId: 'implement-878', observedAt: T0.toISOString() },
       ])
+    })
+
+    it('queues only explicit waits through continuation and cold resync (F-887-04)', async () => {
+      const root = '/repo'
+      const files = new InMemoryFileSystemService(
+        { '/repo/.pair/fleet/redaction.json': '{"patterns":[]}' },
+        root,
+        root,
+      )
+      const run = { dir: '/repo/.pair/working/runs/quick-887', files }
+      await start(
+        run,
+        {
+          file: 'quick.yaml',
+          text: `version: 1
+name: quick
+steps:
+  inspect: { kind: generic, skill: inspect, escalate: { needs-decision: continue } }
+  publish: { kind: generic, skill: publish }
+`,
+        },
+        { card: '887' },
+      )
+      const result = { status: 'needs-decision', summary: 'Pending', reason: 'Confirm' }
+      await next(run)
+      await record(run, 'inspect', result)
+      await next(run)
+      const identity = { runnerId: 'rnr_example', bootId: 'boot_example' }
+      const outbox = openOutbox(files, {
+        hub: 'https://fleet.example',
+        runnerId: identity.runnerId,
+      })
+      const stop = watchProjection(files, {
+        repos: [{ repo, path: root, telemetry: '/repo/.pair/working/telemetry' }],
+        identity,
+        outbox: () => outbox,
+        after: 1,
+        report: async () => {},
+      })
+      try {
+        await stop.snapshot(1)
+        const first = outbox.batch(1)
+        expect(first.at(-1)?.type).toBe('pair.fleet.v1.run.snapshot')
+        await seed([ev('runner.hello', 1), ...first.slice(0, -1)])
+        expect
+          .soft(await overview())
+          .toMatchObject({ runs: [{ runId: 'quick-887' }], attention: [] })
+        await seed(first.slice(-1))
+        expect.soft((await overview()).attention).toEqual([])
+
+        await record(run, 'publish', result)
+        await stop.snapshot(2)
+        await seed(outbox.batch(first.at(-1)!.pairseq))
+        const waiting = [{ step: 'publish', state: 'needs-decision' }]
+        expect.soft((await overview()).attention).toMatchObject(waiting)
+
+        // A fresh projection has no earlier transitions to disambiguate the two outcomes.
+        await db.query('DELETE FROM runs')
+        const after = outbox.lastPendingSeq
+        await stop.snapshot(2)
+        await seed(outbox.batch(after))
+        expect((await overview()).attention).toMatchObject(waiting)
+      } finally {
+        await stop()
+      }
     })
 
     it('preserves runner observation, source and hub contact when offline', async () => {
