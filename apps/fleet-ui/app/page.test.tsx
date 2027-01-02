@@ -616,6 +616,32 @@ describe('Fleet repository permissions (#893)', () => {
 })
 
 describe('Fleet grant changes and audit history (#893)', () => {
+  it('preserves a pending failed revocation and focus across a poll', async () => {
+    const pending = deferred<Response>()
+    const user = { login: 'mira', githubId: 81, admin: false, grants: ['view', 'control'] }
+    serveSettings({ [pair]: ['view'] }, (_, request) =>
+      request.method === 'GET'
+        ? Response.json({ users: [{ ...admin, grants: ['view'] }, user], audit: [] })
+        : pending.promise,
+    )
+    await openFleet(settingsPath)
+    const control = toggle('mira.*81', 'control')
+    control.focus()
+    await act(async () => {
+      fireEvent.click(control)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(toggle('mira.*81', 'control')).toBe(control)
+    expect(control).toHaveFocus()
+    await act(async () => {
+      pending.resolve(new Response(null, { status: 500 }))
+    })
+    expect(screen.getByRole('alert')).toBeVisible()
+    expect(control).toBeChecked()
+  })
+
   it('AC5 confirms a control revocation only on success and shows the returned audit event', async () => {
     const pending = deferred<Response>()
     const write = vi.fn()
