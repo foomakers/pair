@@ -95,6 +95,16 @@ function Header({ view }: { view: FleetView }) {
   )
 }
 
+function SignOut() {
+  return (
+    <form method='post' action='/auth/logout'>
+      <Button type='submit' variant='ghost'>
+        Sign out
+      </Button>
+    </form>
+  )
+}
+
 function Settings({ user, error }: FleetView) {
   if (!user) return null
   const hosted = user.mode === 'hosted'
@@ -126,13 +136,7 @@ function Settings({ user, error }: FleetView) {
             : 'Your local hub runs on this computer. Only shared hubs require GitHub sign-in.'}
         </p>
         <p className='text-[var(--pair-text-muted)]'>Fleet is read-only.</p>
-        {hosted && (
-          <form method='post' action='/auth/logout'>
-            <Button type='submit' variant='ghost'>
-              Sign out
-            </Button>
-          </form>
-        )}
+        {hosted && <SignOut />}
       </DashboardSurface>
     </div>
   )
@@ -180,6 +184,7 @@ export default function Fleet() {
     return (
       <main className={`${container} py-8`}>
         {error ? <Banner {...view} /> : <p role='status'>Loading Fleet…</p>}
+        {error && location.protocol === 'https:' && <SignOut />}
       </main>
     )
   return (
