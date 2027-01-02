@@ -3,9 +3,10 @@ import { logger } from '@pair/content-ops'
 import type { Pool } from 'pg'
 import { MAX_BATCH_BYTES } from '../protocol'
 import { authenticate } from './auth'
+import { authRoutes } from './auth/routes'
 import type { ServerAccess } from './config'
 import { createCode, enroll, revokeSelf } from './enrollment'
-import { readBody, Refusal, type Reply } from './http'
+import { queryOf, readBody, Refusal, type Reply, type Route } from './http'
 import { ingest } from './ingest'
 import { pollLogRequest, readStepLog } from './logs'
 import { listRepos, listRunners, listRuns, readOverview, readRun, requireLocal } from './read-api'
@@ -15,16 +16,6 @@ export interface FleetServerOptions {
   readonly db: Pool
   readonly now?: () => Date
   readonly access?: ServerAccess
-}
-
-interface Route {
-  readonly method: 'GET' | 'POST' | 'DELETE'
-  readonly path: RegExp
-  readonly handle: (
-    request: IncomingMessage,
-    params: readonly string[],
-    stop: AbortSignal,
-  ) => Promise<Reply>
 }
 
 async function health(db: Pool): Promise<Reply> {
@@ -85,8 +76,9 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
 }
 
 function routes(options: Required<FleetServerOptions>): readonly Route[] {
-  const { db, now } = options
+  const { db, now, access } = options
   return [
+    ...(access.mode === 'hosted' ? authRoutes(db, access, now) : []),
     read(/^\/$/, () => fleetAsset('index.html', 'text/html')),
     read(/^\/fleet-sw\.js$/, () => fleetAsset('fleet-sw.js', 'text/javascript')),
     read(/^\/(_next\/static\/(?:[\w-]+\/)*[\w.-]+\.(js|css))$/, ([file, extension]) =>
@@ -142,10 +134,6 @@ function failure(error: Error & { code?: unknown }): Reply {
   return { status: 503, body: { error: 'unavailable' } }
 }
 
-function queryOf(request: IncomingMessage): URLSearchParams {
-  return new URLSearchParams(request.url?.split('?').slice(1).join('?'))
-}
-
 async function answer(
   table: readonly Route[],
   request: IncomingMessage,
@@ -162,6 +150,7 @@ async function answer(
 function send(response: ServerResponse, reply: Reply): void {
   const asset = 'contentType' in reply
   response.writeHead(reply.status, {
+    ...reply.headers,
     'content-type': asset ? reply.contentType : 'application/json',
     'cache-control': 'no-store',
   })
