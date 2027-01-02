@@ -28,6 +28,7 @@ interface Activity extends Observation {
 export interface Run extends Activity {
   startedAt?: string
   progress: { done: number; total: number }
+  tokens?: Omit<Bucket, 'start'>
 }
 
 type ListedRun = Omit<Run, 'workflow'> & { workflow?: { name: string } }
