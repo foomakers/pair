@@ -115,6 +115,8 @@ Hosted overview, run and log requests without `view` return `404`. A hosted log 
 
 For [repository permissions](/docs/guides/fleet/manage-repository-permissions), send a JSON body such as `{"githubId":42,"repo":"sample/atlas","grant":"view"}`. Valid grants are `view`, `transcript`, `control`, `launch` and `approve`. To assign or remove the separate hub administrator role, use `{"githubId":42,"grant":"admin"}` without a repository. Each change creates one audit entry. Repeating the same request creates no extra entry. Repository history excludes hub role changes.
 
+Each repository audit entry includes `at`, `op`, `grant`, the latest known logins (`actor`, `target`) and stable numeric GitHub IDs (`actorGithubId`, `targetGithubId`). Use the IDs to identify who made the change and whose permissions changed, even after a rename.
+
 The grants endpoint returns `403` for a non-administrator or local operator. Writes return `400` for an invalid grant, `404` for an unknown account and `409` if the change would remove the last administrator.
 
 Encode `:repo` and `:runKey` for a URL: `foomakers/pair` becomes `foomakers%2Fpair`. The `runKey` of a run is `<runnerId>:<runId>`. Encode the step ID too. If the same runner and run ID appear in multiple repositories, add `?repo=foomakers%2Fpair` to select one.

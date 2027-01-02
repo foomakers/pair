@@ -12,7 +12,19 @@ interface Account {
 
 interface Details {
   users: Account[]
-  audit: { actor: string; target: string; op: 'grant' | 'revoke'; grant: Grant; at: string }[]
+  audit: {
+    actor: string
+    actorGithubId: number
+    target: string
+    targetGithubId: number
+    op: 'grant' | 'revoke'
+    grant: Grant
+    at: string
+  }[]
+}
+
+function accountLabel(login: string, githubId: number) {
+  return `@${login} (GitHub ID ${githubId})`
 }
 
 async function read<T>(query: string): Promise<T> {
@@ -59,14 +71,14 @@ function Audit({ audit, repo }: { audit: Details['audit']; repo: string }) {
           id: header,
           header,
         }))}
-        rows={audit.map(({ at, actor, op, grant, target }, index) => ({
+        rows={audit.map((event, index) => ({
           id: String(index),
           cells: [
-            new Date(at).toLocaleString(),
-            '@' + actor,
-            op === 'grant' ? 'Granted' : 'Revoked',
-            grant,
-            '@' + target,
+            new Date(event.at).toLocaleString(),
+            accountLabel(event.actor, event.actorGithubId),
+            event.op === 'grant' ? 'Granted' : 'Revoked',
+            event.grant,
+            accountLabel(event.target, event.targetGithubId),
           ],
         }))}
         empty='No permission changes yet.'
@@ -75,31 +87,39 @@ function Audit({ audit, repo }: { audit: Details['audit']; repo: string }) {
   )
 }
 
-export function GrantEditor({
-  repo,
-  refresh,
-  revision,
-}: {
-  repo: string
-  refresh: () => void
-  revision: number
-}) {
-  const [details, setDetails] = useState<Details | null>()
-  const [saving, setSaving] = useState(false)
-  const [failed, setFailed] = useState(false)
+export function useGrantDetails(repo: string, revision: number) {
+  const [result, setResult] = useState<{
+    repo: string
+    revision: number
+    details: Details | null
+  }>()
   useEffect(() => {
+    setResult(undefined)
+    if (!repo) return
     let current = true
     read<Details>(`?repo=${encodeURIComponent(repo)}`)
       .catch(() => null)
-      .then(result => {
-        if (!current) return
-        setDetails(result)
-        setSaving(false)
+      .then(details => {
+        if (current) setResult({ repo, revision, details })
       })
     return () => {
       current = false
     }
   }, [repo, revision])
+  return result?.repo === repo && result.revision === revision ? result.details : undefined
+}
+
+export function GrantEditor({
+  repo,
+  refresh,
+  details,
+}: {
+  repo: string
+  refresh: () => void
+  details: Details
+}) {
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   async function change(githubId: number, grant: Grant, enabled: boolean) {
     setSaving(true)
@@ -118,8 +138,6 @@ export function GrantEditor({
     }
   }
 
-  if (details === null) return <p role='alert'>Could not load permissions for {repo}.</p>
-  if (!details) return <p role='status'>Loading permissions…</p>
   return (
     <>
       <section aria-label='Manage permissions' className='min-w-0 lg:col-span-2'>
@@ -132,13 +150,13 @@ export function GrantEditor({
           rows={details.users.map(user => ({
             id: String(user.githubId),
             cells: [
-              '@' + user.login,
+              accountLabel(user.login, user.githubId),
               ...grants.map(grant => (
                 <input
                   key={grant}
                   type='checkbox'
                   className='h-5 w-5 cursor-pointer accent-pair-blue disabled:cursor-wait dark:accent-pair-teal'
-                  aria-label={`${user.login} ${grant}`}
+                  aria-label={`${accountLabel(user.login, user.githubId)} ${grant}`}
                   checked={user.grants.includes(grant)}
                   disabled={saving}
                   onChange={event => change(user.githubId, grant, event.target.checked)}

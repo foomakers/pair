@@ -44,6 +44,18 @@ If you cancelled authorization, try again. If your organization restricts OAuth 
 
 _Organization approval and Fleet repository grants are separate._
 
+### Check the first administrator
+
+Before starting a new or upgraded hub, restrict sign-in to the intended administrator at the reverse proxy. Keep that restriction in place until the administrator signs in and confirms that `/v1/me` shows their GitHub ID and `"admin": true`.
+
+On upgrade, both local and hosted startup apply pending migrations. The grants migration makes the account with the lowest `users.id` the administrator. Stop the old hub and run this query against the Fleet database **before starting the upgraded hub in either mode**.
+
+```sql
+SELECT id, github_id, login FROM users ORDER BY id LIMIT 1;
+```
+
+Compare `github_id` with the intended administrator's numeric GitHub ID. Logins can change or be reused. If the IDs differ or you cannot verify the account, stop and resolve ownership before upgrading. If the table is empty or the database is new, the first person to sign in through GitHub becomes administrator.
+
 ### Use a local hub
 
 [Run a Fleet hub](/docs/guides/fleet-hub) with the default `--mode local`. Open `http://127.0.0.1:4790` on the same machine. The header shows **local** without GitHub sign-in. Local mode rejects forwarded operator requests.
@@ -54,7 +66,7 @@ _Local access uses the machine running the hub._
 
 ### Configure hosted access
 
-For hub administrators, start with the [Fleet Postgres setup](/docs/guides/fleet-hub). Enroll machines in local mode before switching. Hosted users cannot create enrollment codes.
+For hub administrators, [check the first administrator](#check-the-first-administrator) before following the [Fleet Postgres setup](/docs/guides/fleet-hub). Enroll machines in local mode before switching. Hosted users cannot create enrollment codes.
 
 1. [Register a GitHub OAuth app](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app). For a hub at `https://fleet.example.com`, use that URL as the homepage and `https://fleet.example.com/auth/callback` as the authorization callback URL.
 2. Set the following environment variables for the hub process. Store secrets in your deployment's secret manager. Keep the encryption key separate from the database and stable across restarts.
@@ -73,8 +85,7 @@ For hub administrators, start with the [Fleet Postgres setup](/docs/guides/fleet
    pair-cli fleet server --mode hosted --db postgres://fleet@127.0.0.1:5432/fleet
    ```
 
-4. Restrict initial access to the intended administrator. The first hosted account becomes administrator. Before upgrading, verify who owns the earliest account.
-5. On the same host, terminate TLS at a reverse proxy. In addition to the [runner routes](/docs/reference/fleet#tls-proxy), forward `/`, `/run`, `/_next/static/*`, `/auth/*`, `/v1/me`, `/v1/repos`, `/v1/repos/*`, `/v1/runs/*` and `/v1/admin/grants`. Preserve encoded slashes, query strings and the browser's `Origin` header. Allow `GET`, `PUT` and `DELETE` on the grants endpoint. Keep cookies, authorization headers and callback query strings out of proxy logs.
+4. On the same host, terminate TLS at a reverse proxy. In addition to the [runner routes](/docs/reference/fleet#tls-proxy), forward `/`, `/run`, `/_next/static/*`, `/auth/*`, `/v1/me`, `/v1/repos`, `/v1/repos/*`, `/v1/runs/*` and `/v1/admin/grants`. Preserve encoded slashes, query strings and the browser's `Origin` header. Allow `GET`, `PUT` and `DELETE` on the grants endpoint. Keep cookies, authorization headers and callback query strings out of proxy logs.
 
 Before returning to local mode, remove the browser routes from the proxy.
 

@@ -491,6 +491,14 @@ const settingsPath = 'page=settings&repo=foomakers%2Fpair'
 const admin = { ...hosted, admin: true }
 const effective = () => panel(/effective|your (access|permissions|grants)/i)
 const audit = () => panel(/audit/i)
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(done => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
 function toggle(user: string, grant: string) {
   const name = new RegExp(`(?=.*${user})(?=.*${grant})`, 'i')
   return screen.queryByRole('switch', { name }) ?? screen.getByRole('checkbox', { name })
@@ -543,6 +551,28 @@ describe('Fleet repository permissions (#893)', () => {
     expect(main).toHaveTextContent(/code host/i)
   })
 
+  it('AC6 shows the signed-in admin’s grants without View across repository switches', async () => {
+    serveSettings({}, repo =>
+      Response.json({
+        users: [
+          { ...admin, githubId: 43, grants: ['approve'] },
+          { ...admin, grants: repo === docs ? ['control'] : [] },
+        ],
+        audit: [],
+      }),
+    )
+    await openFleet('page=settings')
+    const selector = within(screen.getByRole('main')).getByRole('combobox', { name: /repo/i })
+    for (const repo of [docs, pair, docs]) {
+      await act(async () => {
+        fireEvent.change(selector, { target: { value: repo } })
+      })
+      expect(effective()).toHaveTextContent(repo === docs ? /control/i : /no repository access/i)
+      expect(effective()).not.toHaveTextContent(/approve|view/i)
+      expect(within(scope()).queryByRole('option', { name: repo })).toBeNull()
+    }
+  })
+
   it('AC6 lets an admin grant their first view without already seeing the repo', async () => {
     const write = vi.fn()
     const permissions: Record<string, string[]> = {}
@@ -570,21 +600,32 @@ describe('Fleet repository permissions (#893)', () => {
 
 describe('Fleet grant changes and audit history (#893)', () => {
   it('AC5 confirms a control revocation only on success and shows the returned audit event', async () => {
-    const pending = Promise.withResolvers<Response>()
+    const pending = deferred<Response>()
     const write = vi.fn()
     const user = { login: 'mira', githubId: 81, admin: false, grants: ['view', 'control'] }
-    const event = { actor: 'octo', target: 'mira', grant: 'control', op: 'revoke', at: observedAt }
+    const event = {
+      actor: 'octo',
+      actorGithubId: 42,
+      target: 'mira',
+      targetGithubId: 81,
+      grant: 'control',
+      op: 'revoke',
+      at: observedAt,
+    }
     serveSettings({ [pair]: ['view'] }, async (_, request) => {
       if (request.method === 'GET')
         return Response.json({
-          users: [user],
+          users: [{ ...admin, grants: ['view'] }, { ...user, githubId: 82, grants: [] }, user],
           audit: user.grants.includes('control') ? [] : [event],
         })
       write(request.method, await request.json())
       return pending.promise
     })
     await openFleet(settingsPath)
-    const control = () => toggle('mira', 'control')
+    const control = () => toggle('mira.*81', 'control')
+    expect(screen.getByText(/mira.*81/)).toBeVisible()
+    expect(screen.getByText(/mira.*82/)).toBeVisible()
+    expect(toggle('mira.*82', 'control')).not.toBeChecked()
     expect(control()).toBeChecked()
     await act(async () => {
       fireEvent.click(control())
@@ -598,8 +639,9 @@ describe('Fleet grant changes and audit history (#893)', () => {
     })
     expect(control()).not.toBeChecked()
     const history = audit()
-    for (const term of [/octo/i, /mira/i, /control/i, /revok/i, /2026/])
-      expect(history).toHaveTextContent(term)
+    expect(within(history).getByRole('cell', { name: /octo.*42/ })).toBeVisible()
+    expect(within(history).getByRole('cell', { name: /mira.*81/ })).toBeVisible()
+    for (const term of [/control/i, /revok/i, /2026/]) expect(history).toHaveTextContent(term)
   })
 
   it('AC6 keeps a denied grant off and reports the failed change', async () => {
@@ -616,14 +658,24 @@ describe('Fleet grant changes and audit history (#893)', () => {
     expect(toggle('octo', 'approve')).not.toBeChecked()
     expect(effective()).not.toHaveTextContent(/approve/i)
   })
+})
 
+describe('Fleet grant repository switching (#893)', () => {
   it('AC6 clears grants and history during a switch and ignores a late response', async () => {
-    const slow = Promise.withResolvers<void>()
+    const slow = deferred<void>()
     const user = { login: 'mira', githubId: 81, admin: false }
-    const event = { actor: 'alex', target: 'mira', grant: 'approve', op: 'grant', at: observedAt }
+    const event = {
+      actor: 'alex',
+      actorGithubId: 78,
+      target: 'mira',
+      targetGithubId: 81,
+      grant: 'approve',
+      op: 'grant',
+      at: observedAt,
+    }
     const docsSettings = {
       users: [{ ...user, grants: ['launch'] }],
-      audit: [{ ...event, actor: 'jules', grant: 'launch' }],
+      audit: [{ ...event, actor: 'jules', actorGithubId: 79, grant: 'launch' }],
     }
     serveSettings({ [pair]: ['view'], [docs]: ['view'] }, repo =>
       repo === docs

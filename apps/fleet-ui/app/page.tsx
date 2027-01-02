@@ -16,8 +16,8 @@ import {
   ThemeToggle,
 } from '@pair/brand'
 import { useState } from 'react'
-import { effectiveGrants } from './fleet'
-import { GrantEditor, RepositoryPicker } from './grants'
+import { effectiveGrants, type Grant } from './fleet'
+import { GrantEditor, RepositoryPicker, useGrantDetails } from './grants'
 import { FleetContent, availability } from './overview'
 import { RunView } from './run-view'
 import { Search } from './search'
@@ -137,8 +137,7 @@ function Connections({ user, error }: FleetView) {
   )
 }
 
-function EffectivePermissions({ view, repo }: { view: FleetView; repo: string }) {
-  const permissions = effectiveGrants(view, repo)
+function EffectivePermissions({ permissions, repo }: { permissions: Grant[]; repo: string }) {
   return (
     <section aria-label='Effective permissions' className='space-y-2'>
       <h3 className='font-semibold'>Effective permissions</h3>
@@ -159,35 +158,49 @@ function EffectivePermissions({ view, repo }: { view: FleetView; repo: string })
   )
 }
 
+function AccessHeading({ hosted }: { hosted: boolean }) {
+  return (
+    <>
+      <h2 className='text-lg font-bold tracking-tight'>
+        {hosted ? 'Hosted access' : 'Local access'}
+      </h2>
+      <p>
+        {hosted
+          ? 'Your GitHub account needs a separate grant for each repository.'
+          : 'Your local hub runs on this computer. Only shared hubs require GitHub sign-in.'}
+      </p>
+    </>
+  )
+}
+
 function Settings(view: FleetView) {
   const { user, route } = view
   const [selected, setSelected] = useState('')
-  if (!user) return null
-  const hosted = user.mode === 'hosted'
+  const hosted = user?.mode === 'hosted'
   const admin = hosted && user.admin === true
   const repo = route.repo || selected
+  const details = useGrantDetails(admin ? repo : '', view.revision)
+  if (!user) return null
+
+  function renderPermissions() {
+    if (!admin || !repo)
+      return <EffectivePermissions permissions={effectiveGrants(view, repo)} repo={repo} />
+    if (details === undefined) return <p role='status'>Loading permissions…</p>
+    const permissions = details?.users.find(account => account.githubId === user.githubId)?.grants
+    if (!permissions) return <p role='alert'>Could not load permissions for {repo}.</p>
+    return <EffectivePermissions permissions={permissions} repo={repo} />
+  }
+
   return (
     <div className='grid gap-5 text-sm lg:grid-cols-[5fr_3fr]'>
       <Connections {...view} />
       <DashboardSurface className='space-y-4 p-6'>
-        {hosted ? (
-          <>
-            <h2 className='text-lg font-bold tracking-tight'>Hosted access</h2>
-            <p>Your GitHub account needs a separate grant for each repository.</p>
-          </>
-        ) : (
-          <>
-            <h2 className='text-lg font-bold tracking-tight'>Local access</h2>
-            <p>Your local hub runs on this computer. Only shared hubs require GitHub sign-in.</p>
-          </>
-        )}
+        <AccessHeading hosted={hosted} />
         {admin && !route.repo && <RepositoryPicker repo={repo} select={setSelected} />}
-        <EffectivePermissions view={view} repo={repo} />
+        {renderPermissions()}
         {hosted && <SignOut />}
       </DashboardSurface>
-      {admin && repo && (
-        <GrantEditor key={repo} repo={repo} refresh={view.refresh} revision={view.revision} />
-      )}
+      {details && <GrantEditor repo={repo} refresh={view.refresh} details={details} />}
     </div>
   )
 }

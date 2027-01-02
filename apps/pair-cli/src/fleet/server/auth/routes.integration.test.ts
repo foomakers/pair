@@ -468,7 +468,9 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
         const target = { githubId: 43, login: 'ada', admin: false }
         const audit = {
           actor: 'octo',
+          actorGithubId: 42,
           target: 'ada',
+          targetGithubId: 43,
           at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
         }
         expect((await change('PUT', { ...control, repo: other, grant: 'approve' })).ok).toBe(true)
@@ -496,6 +498,16 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
         )
         expect(await (await call(path, admin)).json()).toMatchObject({
           repos: expect.arrayContaining([other]),
+        })
+      })
+
+      it('AC5 preserves audit identities after a rename and login reuse', async () => {
+        const repo = 'foomakers/renamed'
+        expect((await change('PUT', { ...control, repo })).ok).toBe(true)
+        await createSession(db, { githubId: 43, login: 'grace', token: 'ada-token' }, access)
+        await createSession(db, { githubId: 44, login: 'ada', token: 'new-token' }, access)
+        expect(await settings(repo)).toMatchObject({
+          audit: [{ actorGithubId: 42, targetGithubId: 43, grant: 'control', op: 'grant' }],
         })
       })
 

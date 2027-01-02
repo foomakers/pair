@@ -11,10 +11,11 @@ On a [shared hub](/docs/guides/fleet/access-a-shared-hub), sign-in alone grants 
 
 1. Ask your teammate to sign in once so their GitHub account appears in Fleet. Make sure a [runner](/docs/guides/fleet/keep-a-machine-online) has reported the repository.
 2. As administrator, open **Settings**. Select the repository in the header. If you don't have **View** yourself, choose **All repositories**, then use **Select a repository to manage** under **Hosted access**.
-3. Check the repository name above **Manage permissions**. Find your teammate's row and select **View**. Wait for the check mark and a new entry in **Audit history**. Each change saves separately. If Fleet reports an error, reload and check the row before retrying.
-4. Select any additional permissions your teammate needs. **Effective permissions** shows your own access. The table shows each account's grants.
+3. Check the repository name above **Manage permissions**. Match the numeric GitHub ID beside the login to your teammate's account. Logins can change or be reused.
+4. Select **View** in the matching row. Wait for the check mark and a new entry in **Audit history**. Each change saves separately. If Fleet reports an error, reload and check the row before retrying.
+5. Select any additional permissions your teammate needs. **Effective permissions** shows your own grants for the selected repository, even without **View**.
 
-![Settings for sample/atlas with View and Transcript for river-demo and View and Control checked for sam-demo](/fleet/fleet-permissions.png)
+![Settings for sample/atlas with View and Transcript for river-demo (GitHub ID 1) and View and Control for sam-demo (GitHub ID 2)](/fleet/fleet-permissions.png)
 
 _The administrator can read step logs. Sam can see runs and has Control, but cannot read transcripts._
 
@@ -32,7 +33,7 @@ Each grant is independent. Control, Launch and Approve record authorization for 
 
 Clear the checkbox in the same account row. In this example, clear **Control** for **@sam-demo** on **sample/atlas**. The hub checks current permissions on each request. To remove all access, clear every checked grant for that account on the repository.
 
-![Audit history for sample/atlas showing river-demo revoking Control from sam-demo above the earlier grant](/fleet/fleet-audit.png)
+![Audit history for sample/atlas showing river-demo (GitHub ID 1) revoking Control from sam-demo (GitHub ID 2) above the earlier grant](/fleet/fleet-audit.png)
 
 _The newest row records when the change happened, who made it, the action, the permission and the affected account. Earlier entries remain visible._
 

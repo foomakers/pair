@@ -60,7 +60,8 @@ export async function settings(db: Pool, repo: string) {
     [repo],
   )
   const audit = await db.query(
-    `SELECT a.login AS actor, t.login AS target, "grant", op, at
+    `SELECT a.login AS actor, a.github_id::float8 AS "actorGithubId",
+            t.login AS target, t.github_id::float8 AS "targetGithubId", "grant", op, at
      FROM grant_audit JOIN users a ON actor = a.id JOIN users t ON target = t.id
      WHERE repo_key = $1 ORDER BY at DESC`,
     [repo],
