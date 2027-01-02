@@ -10,7 +10,7 @@ import {
   readState,
   STATE_FILE,
 } from '@pair/workflows'
-import { FLEET_V2_PROGRESS, STEP_STATES } from '../protocol/types'
+import { FLEET_V2_PARENT, FLEET_V2_PROGRESS, STEP_STATES } from '../protocol/types'
 import { isRecord } from '../protocol/validate'
 import { loadProjectPatterns, type ProjectPattern } from '../redaction/project-patterns'
 import type { SanitizedFleetEvent } from '../redaction/sanitize'
@@ -172,23 +172,27 @@ function runObservations(
     const instanceId = run.state.instanceId ?? 'legacy'
     const data = protocol === 2 ? progress(run.workflow, run.state, children) : undefined
     const key = join(path, runId)
-    const value = data && JSON.stringify([instanceId, data])
+    const { parentRun } = run.state
+    const value = data && JSON.stringify([instanceId, data, parentRun])
+    if (!snapshot && scan.progress.get(key) === value) return []
     const envelope = runEnvelope(
       scan.options.identity,
       { repo: repo as Repo, runId, instanceId },
       now,
     )
+    const events: SanitizedFleetEvent[] = []
+    if (data && parentRun) events.push({ ...envelope, type: FLEET_V2_PARENT, data: { parentRun } })
     if (snapshot) {
       // Both snapshot schemas carry outcomes only. Replay actual waits before the snapshot
       // closes the cursor gap, using the same escalation rules as live transitions.
       const waits = runTransitions(run, undefined, envelope).filter(
         event => event.type === 'pair.fleet.v1.step.parked',
       )
-      return [...waits, runSnapshot(run, envelope, data)].map(event => ({ key, value, event }))
+      events.push(...waits, runSnapshot(run, envelope, data))
+    } else if (data) {
+      events.push({ ...envelope, type: FLEET_V2_PROGRESS, data })
     }
-    if (!data || scan.progress.get(key) === value) return []
-    const event: SanitizedFleetEvent = { ...envelope, type: FLEET_V2_PROGRESS, data }
-    return [{ key, value, event }]
+    return events.map(event => ({ key, value, event }))
   })
 }
 

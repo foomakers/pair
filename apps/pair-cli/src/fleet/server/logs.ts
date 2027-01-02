@@ -31,28 +31,57 @@ interface CachedLog {
   readonly text: string
 }
 
-async function locate(db: Pool, runKey: string, step: string, repo?: string): Promise<LogKey> {
+function logNumber(value: string | null) {
+  if (value === null || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)))
+    throw new Refusal(400, { error: 'invalid-execution' })
+  return Number(value)
+}
+
+function execution(query: URLSearchParams) {
+  if (!query.has('instance') && !query.has('attempt') && !query.has('round')) return
+  const repo = query.get('repo')
+  const instance = query.get('instance')
+  const attempt = logNumber(query.get('attempt'))
+  const round = query.has('round') ? logNumber(query.get('round')) : -1
+  if (!repo || !instance || attempt < 1) throw new Refusal(400, { error: 'invalid-execution' })
+  return { repo, instance, attempt, round }
+}
+
+function runIdentity(runKey: string) {
   const separator = runKey.indexOf(':')
   if (separator <= 0) throw new Refusal(404, { error: 'not-found' })
-  const runnerId = runKey.slice(0, separator)
-  const runId = runKey.slice(separator + 1)
+  return { runnerId: runKey.slice(0, separator), runId: runKey.slice(separator + 1) }
+}
+
+async function locate(db: Pool, runKey: string, step: string, query: URLSearchParams) {
+  const { runnerId, runId } = runIdentity(runKey)
+  const requested = execution(query)
   const { rows } = await db.query<{ repo: string; instance_id: string; doc: StepProjection }>(
     `SELECT repo, instance_id, doc FROM steps
      WHERE runner_id=$1 AND run_id=$2 AND step=$3 AND ($4::text IS NULL OR repo=$4)
      LIMIT 2`,
-    [runnerId, runId, step, repo ?? null],
+    [runnerId, runId, step, query.get('repo')],
   )
-  if (rows.length !== 1) throw new Refusal(404, { error: 'not-found' })
   const [row] = rows
-  return [
+  const latestAttempt = row?.doc.attempt ?? 1
+  const latestRound = row?.doc.round ?? -1
+  if (requested) {
+    const { repo, instance, attempt, round } = requested
+    const current =
+      row?.instance_id === instance && latestAttempt === attempt && latestRound === round
+    return { key: [runnerId, repo, runId, instance, step, attempt, round] as const, current }
+  }
+  if (rows.length !== 1) throw new Refusal(404, { error: 'not-found' })
+  const key: LogKey = [
     runnerId,
     row!.repo,
     runId,
     row!.instance_id,
     step,
-    row!.doc.attempt ?? 1,
-    row!.doc.round ?? -1,
+    latestAttempt,
+    latestRound,
   ]
+  return { key, current: true }
 }
 
 const cachedReply = (key: LogKey, log: CachedLog): Reply => ({
@@ -131,9 +160,10 @@ export async function readStepLog(
   db: Pool,
   runKey: string,
   step: string,
-  { now, stop, repo }: { now: () => Date; stop: AbortSignal; repo?: string },
+  { now, stop, query }: { now: () => Date; stop: AbortSignal; query: URLSearchParams },
 ): Promise<Reply> {
-  const key = await locate(db, runKey, step, repo)
+  const { key, current } = await locate(db, runKey, step, query)
+  if (!current) return (await cache(db, key)) ?? unavailable('no-transcript')
   const known = await knownLog(db, key, now(), false)
   if (known) return known
   await enqueue(db, key)

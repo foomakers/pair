@@ -75,8 +75,7 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
       path: /^\/v1\/runs\/([^/]+)\/steps\/([^/]+)\/log$/,
       handle: async (request, [runKey, step], stop) => {
         requireLocal(request)
-        const repo = queryOf(request).get('repo')
-        return readStepLog(db, runKey!, step!, { now, stop, ...(repo !== null && { repo }) })
+        return readStepLog(db, runKey!, step!, { now, stop, query: queryOf(request) })
       },
     },
   ]
@@ -84,7 +83,7 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
 
 function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
   return [
-    read(/^\/$/, () => fleetAsset('index.html', 'text/html')),
+    read(/^\/(?:run)?$/, () => fleetAsset('index.html', 'text/html')),
     read(/^\/fleet-sw\.js$/, () => fleetAsset('fleet-sw.js', 'text/javascript')),
     read(/^\/(_next\/static\/(?:[\w-]+\/)*[\w.-]+\.(js|css))$/, ([file, extension]) =>
       fleetAsset(file!, extension === 'js' ? 'text/javascript' : 'text/css'),
@@ -124,7 +123,9 @@ function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
       readOverview(db, repo!, query.get('period'), now()),
     ),
     read(/^\/v1\/repos\/([^/]+)\/runs$/, ([repo]) => listRuns(db, repo!)),
-    read(/^\/v1\/repos\/([^/]+)\/runs\/([^/]+)$/, ([repo, key]) => readRun(db, repo!, key!)),
+    read(/^\/v1\/repos\/([^/]+)\/runs\/([^/]+)$/, ([repo, key], query) =>
+      readRun(db, repo!, key!, query.get('instance')),
+    ),
   ]
 }
 

@@ -50,6 +50,32 @@ async function saveRun(client: PoolClient, { steps, ...run }: RunProjection): Pr
   )
 }
 
+/** The runs table holds only the current instance. Earlier histories expire with their events. */
+export async function loadHistory(db: Pool, current: RunProjection, instanceId: string) {
+  const key = [current.repo, current.runnerId, current.runId]
+  const { rows: instances } = await db.query<{ instance_id: string }>(
+    `SELECT instance_id FROM events
+     WHERE repo = $1 AND runner_id = $2 AND run_id = $3
+       AND doc->>'type' NOT IN ('pair.fleet.v1.log.chunk', 'pair.fleet.v1.telemetry.row')
+     GROUP BY instance_id ORDER BY min(seq)`,
+    key,
+  )
+  const { rows } = await db.query<{ doc: FleetEvent }>(
+    `SELECT doc FROM events
+     WHERE repo = $1 AND runner_id = $2 AND run_id = $3 AND instance_id = $4
+       AND doc->>'type' <> 'pair.fleet.v1.log.chunk' ORDER BY seq`,
+    [...key, instanceId],
+  )
+  const events = rows.map(row => row.doc)
+  const run =
+    current.instanceId === instanceId
+      ? current
+      : events.reduce<RunProjection | undefined>(project, undefined)
+  const ids = new Set(instances.map(row => row.instance_id))
+  ids.add(current.instanceId)
+  return { run, events, instances: [...ids] }
+}
+
 /** Fold a runner's new events into the runs they belong to. */
 export async function updateRuns(client: PoolClient, events: readonly FleetEvent[]): Promise<void> {
   const byRun = new Map<string, FleetEvent[]>()

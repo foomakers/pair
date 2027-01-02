@@ -11,6 +11,7 @@ export {
   MAX_LOG_BYTES,
   type FleetLogUnavailable,
   FLEET_V2_PROGRESS,
+  FLEET_V2_PARENT,
   FLEET_V2_RESYNC,
   FLEET_V2_SNAPSHOT,
   type FleetAcknowledgement,
