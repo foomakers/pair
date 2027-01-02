@@ -107,7 +107,10 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
     const path = `/v1/repos/${REPO}/overview`
     const provenance = { protocol: 1, source: 'pair-hub', observedAt: T0.toISOString() }
     const hello = FLEET_EXAMPLES['pair.fleet.v1.runner.hello'].data
-    const step = FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'].data
+    const step = {
+      ...FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'].data,
+      startedAt: T0.toISOString(),
+    }
     const ledger = { schema: 2, workflow: 'implement', durationMs: 100, tokens: step.tokens }
     const seed = async (events: Doc[], credential = 'c1') => {
       expect((await post(events, credential)).status).toBe(200)
@@ -279,7 +282,7 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
       expect((await overview()).tokens).toMatchObject([{ measured: 5760, unknown: 4 }])
     })
 
-    it('groups step and supervisor usage by UTC hour or day, ignoring duplicate run totals', async () => {
+    it('groups backfilled steps by execution and supervisors by observation (F-887-02)', async () => {
       const first = '2026-12-16T00:00:00.000Z'
       const today = '2026-12-22T00:00:00.000Z'
       const tokens = { ...step.tokens, written: { source: 'estimated', value: 12 } }
@@ -288,10 +291,10 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
         ev('telemetry.row', seq, 'rnr_example', { time, data })
       await seed([
         ev('runner.hello', 1),
-        row(2, '2026-12-15T23:59:59.999Z', { ...step, attempt: 1 }),
-        row(3, first, step),
+        row(2, T0.toISOString(), { ...step, attempt: 1, startedAt: '2026-12-15T23:59:59.999Z' }),
+        row(3, T0.toISOString(), { ...step, startedAt: first }),
         row(4, today, supervisor),
-        row(5, '2026-12-22T14:59:59.000Z', { ...step, attempt: 3 }),
+        row(5, T0.toISOString(), { ...step, attempt: 3, startedAt: '2026-12-22T14:59:59.000Z' }),
         row(6, '2026-12-22T14:59:59.500Z', supervisor),
         row(7, T0.toISOString(), { ...ledger, type: 'run', status: 'done', steps: 1 }),
       ])
