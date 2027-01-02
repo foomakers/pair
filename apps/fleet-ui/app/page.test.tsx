@@ -8,6 +8,7 @@ const pair = 'foomakers/pair'
 const docs = 'foomakers/docs'
 const observedAt = '2026-12-22T15:00:00.000Z'
 const hub = { protocol: 1, source: 'pair-hub', observedAt }
+const hosted = { mode: 'hosted', login: 'octo', githubId: 42 }
 
 function overview(repo: string, runnerId = repo === pair ? 'rnr_laptop' : 'rnr_office'): FleetData {
   const source = `pair-runner/${runnerId}`
@@ -50,11 +51,15 @@ function serve(
   read: (repo: string, period: string) => FleetData & { protocol?: number } = repo =>
     overview(repo),
   repos = [pair, docs],
+  identity: { mode: string; login: string } = { mode: 'local', login: 'local' },
+  deniedPath?: string,
 ) {
   const requests: string[] = []
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href)
     requests.push(url.pathname + url.search)
+    if (url.pathname === deniedPath) return new Response(null, { status: 401 })
+    if (url.pathname === '/v1/me') return Response.json(identity)
     if (url.pathname === '/v1/repos') return Response.json({ ...hub, repos })
     const repo = repos.find(r => url.pathname === `/v1/repos/${encodeURIComponent(r)}/overview`)
     const period = url.searchParams.get('period')
@@ -317,6 +322,96 @@ describe('Empty Fleet (#887 AC3)', () => {
     fireEvent.click(nav('Machines'))
     expect(screen.getByRole('main')).toHaveTextContent('pair-cli fleet connect')
   })
+})
+
+describe('Fleet access (#892 T-5)', () => {
+  const logout = /sign out|log out/i
+  function sharedHub() {
+    const replace = vi.fn()
+    vi.stubGlobal('location', Object.assign(new URL('https://hub.example.org/'), { replace }))
+    return replace
+  }
+
+  it('AC3 identifies local access without a sign-out action', async () => {
+    serve()
+    await openFleet('page=settings')
+    expect(screen.getByRole('banner')).toHaveTextContent(/\blocal\b/i)
+    expect(screen.getByRole('main')).toHaveTextContent(/\blocal\b/i)
+    expect(screen.queryByRole('button', { name: logout })).toBeNull()
+  })
+
+  it('AC2 and AC6 show the hosted account and submit sign-out from Settings', async () => {
+    serve(undefined, [], hosted)
+    await openFleet()
+    expect(screen.getByRole('banner')).toHaveTextContent('octo')
+    fireEvent.click(nav('Settings'))
+    const main = screen.getByRole('main')
+    expect(main).toHaveTextContent(/hosted/i)
+    expect(main).toHaveTextContent('octo')
+    const form = within(main).getByRole('button', { name: logout }).closest('form')
+    expect(form?.method).toBe('post')
+    expect(form).toHaveAttribute('action', '/auth/logout')
+  })
+
+  it('AC2 explains missing grants instead of suggesting a runner connection', async () => {
+    serve(undefined, [], hosted)
+    await openFleet()
+    const main = screen.getByRole('main')
+    expect(main).toHaveTextContent(/grant|repository access|access to .*repositories/i)
+    expect(main).not.toHaveTextContent(/no machines|fleet connect/i)
+  })
+
+  it('AC2 distinguishes an authorized repository without machines', async () => {
+    serve(() => ({ machines: [], attention: [], runs: [], tokens: [] }), [pair], hosted)
+    await openFleet('repo=foomakers%2Fpair')
+    expect(screen.getByRole('main')).toHaveTextContent(/no machines/i)
+  })
+
+  it('AC1 never persists hosted data or registers the offline worker', async () => {
+    const register = vi.fn().mockResolvedValue({})
+    vi.stubGlobal('navigator', { serviceWorker: { register } })
+    serve(undefined, [pair], hosted)
+    await openFleet()
+    expect(panel(/machines/i)).toHaveTextContent('rnr_laptop')
+    expect(Object.values(localStorage).join()).not.toMatch(/foomakers|rnr_laptop|octo/)
+    expect(register).not.toHaveBeenCalled()
+  })
+
+  it('AC1 keeps browser snapshots private on an offline hosted reload', async () => {
+    serve(undefined, [pair])
+    await openFleet()
+    cleanup()
+    sharedHub()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await openFleet()
+    expect(screen.getByRole('alert')).toBeVisible()
+    expect(document.body).not.toHaveTextContent(/rnr_laptop|foomakers/)
+  })
+
+  it('AC1 returns to sign-in before loading a workspace on an initial 401', async () => {
+    const replace = sharedHub()
+    const requests = serve(undefined, [pair], hosted, '/v1/me')
+    await openFleet()
+    expect(document.body).not.toHaveTextContent(/rnr_laptop|foomakers/)
+    expect(requests).toEqual(['/v1/me'])
+    expect(replace).toHaveBeenCalledWith('/auth/expired')
+  })
+
+  it.each(['/v1/repos', '/v1/repos/foomakers%2Fpair/overview'])(
+    'AC4 clears the workspace and returns to sign-in on 401 at %s',
+    async path => {
+      const replace = sharedHub()
+      serve(undefined, [pair], hosted)
+      await openFleet()
+      expect(panel(/machines/i)).toHaveTextContent('rnr_laptop')
+      serve(undefined, [pair], hosted, path)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000)
+      })
+      expect(document.body).not.toHaveTextContent(/rnr_laptop|foomakers|octo/)
+      expect(replace).toHaveBeenCalledWith('/auth/expired')
+    },
+  )
 })
 
 describe('Last valid Fleet data (#887 AC6)', () => {

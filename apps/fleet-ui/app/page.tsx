@@ -5,10 +5,12 @@ import {
   Button,
   Callout,
   DashboardSelect,
+  DashboardSurface,
   FolderIcon,
   GridPlusIcon,
   PairLogo,
   SlidersIcon,
+  StatusBadge,
   TerminalIcon,
   ThemeToggle,
 } from '@pair/brand'
@@ -26,13 +28,13 @@ const icons = {
 const container = 'mx-auto max-w-screen-2xl px-4 sm:px-8 lg:px-14'
 
 function Header({ view }: { view: FleetView }) {
-  const { route, navigate, repos } = view
+  const { route, navigate, repos, user } = view
   return (
     <header className='border-b border-[var(--pair-dashboard-border)] bg-[var(--pair-dashboard-surface)]'>
       <div
         className={`${container} flex flex-wrap items-center justify-between gap-3 py-4 text-sm xl:flex-nowrap`}>
-        <div className='flex min-w-0 flex-1 items-center gap-3 sm:gap-6 xl:flex-initial'>
-          <div className='flex items-center gap-1 text-lg'>
+        <div className='flex min-w-0 basis-full items-center justify-between gap-3 sm:flex-1 sm:justify-start sm:gap-6 xl:flex-initial'>
+          <div className='flex shrink-0 items-center gap-1 text-lg'>
             <PairLogo variant='favicon' size={28} animate={false} />
             <strong className='text-2xl tracking-tight'>pair</strong> Fleet
           </div>
@@ -72,7 +74,17 @@ function Header({ view }: { view: FleetView }) {
             )
           })}
         </nav>
-        <div className='flex items-center gap-2'>
+        <div className='flex w-full items-center gap-2 sm:w-auto'>
+          <Button
+            variant='ghost'
+            className='mr-auto max-w-36 truncate !rounded-full border-none !bg-[var(--pair-dashboard-hover)] !px-3 text-xs hover:underline'
+            title={`Account settings for ${user?.login}`}
+            onClick={() => navigate({ page: 'Settings' })}>
+            <span className='sr-only'>Open settings for </span>
+            {user?.mode === 'hosted' && '@'}
+            {user?.login}
+            <span className='sr-only'> account</span>
+          </Button>
           <Search view={view} />
           <div className='[&>button]:!static [&>button]:border-none'>
             <ThemeToggle />
@@ -83,25 +95,93 @@ function Header({ view }: { view: FleetView }) {
   )
 }
 
-function Banner({ error, cachedAt }: FleetView) {
+function Settings({ user, error }: FleetView) {
+  if (!user) return null
+  const hosted = user.mode === 'hosted'
+  return (
+    <div className='grid gap-5 text-sm lg:grid-cols-[5fr_3fr]'>
+      <DashboardSurface className='divide-y divide-[var(--pair-dashboard-border)]'>
+        <h2 className='px-6 py-5 text-lg font-bold tracking-tight'>Connections</h2>
+        <div className='flex items-center justify-between gap-4 px-6 py-4'>
+          <div className='min-w-0'>
+            <h3 className='font-semibold'>Hub</h3>
+            <p className='mt-1 break-all text-[var(--pair-text-muted)]'>{location.host}</p>
+          </div>
+          <StatusBadge state={error ? 'offline' : 'online'} />
+        </div>
+        {hosted && (
+          <div className='px-6 py-4'>
+            <h3 className='font-semibold'>GitHub account</h3>
+            <p className='mt-1 break-all text-[var(--pair-text-muted)]'>@{user.login}</p>
+          </div>
+        )}
+      </DashboardSurface>
+      <DashboardSurface className='space-y-4 p-6'>
+        <h2 className='text-lg font-bold tracking-tight'>
+          {hosted ? 'Hosted access' : 'Local access'}
+        </h2>
+        <p>
+          {hosted
+            ? 'Your GitHub account needs a separate grant for each repository.'
+            : 'Your local hub runs on this computer. Only shared hubs require GitHub sign-in.'}
+        </p>
+        <p className='text-[var(--pair-text-muted)]'>Fleet is read-only.</p>
+        {hosted && (
+          <form method='post' action='/auth/logout'>
+            <Button type='submit' variant='ghost'>
+              Sign out
+            </Button>
+          </form>
+        )}
+      </DashboardSurface>
+    </div>
+  )
+}
+
+function Banner({ error, cachedAt, user }: FleetView) {
   if (!error) return null
   const age =
     cachedAt === undefined ? null : Math.max(0, Math.floor((Date.now() - cachedAt) / 60000))
   return (
     <div role='alert' className='mb-5'>
       <Callout type='warning' title={error}>
-        {age === null
-          ? 'No cached data for this selection.'
-          : `Showing stale pair-hub data from ${age < 1 ? 'less than a minute' : age + ' min'} ago.`}{' '}
+        {user?.mode !== 'local'
+          ? ''
+          : age === null
+            ? 'No cached data for this selection.'
+            : `Showing stale pair-hub data from ${age < 1 ? 'less than a minute' : age + ' min'} ago.`}{' '}
         Retrying automatically.
       </Callout>
     </div>
   )
 }
 
+function Workspace(view: FleetView) {
+  const { route, data, error, user, repos } = view
+  if (route.page === 'Settings') return <Settings {...view} />
+  if (route.page === 'Board') return <p>Board is unavailable in this read-only view.</p>
+  if (!data) return error ? null : <p role='status'>Loading Fleet…</p>
+  if (user?.mode === 'hosted' && !repos.length)
+    return (
+      <DashboardSurface className='px-6 py-14 text-center'>
+        <h2 className='text-lg font-bold tracking-tight'>No repository access</h2>
+        <p className='mt-2 text-sm text-[var(--pair-text-muted)]'>
+          Ask the hub administrator to grant your GitHub account access to a repository.
+        </p>
+      </DashboardSurface>
+    )
+  return <FleetContent data={data} route={route} navigate={view.navigate} />
+}
+
 export default function Fleet() {
   const view = useFleet()
-  const { route, data, error } = view
+  const { route, data, error, user } = view
+  if (!user)
+    return (
+      <main className={`${container} py-8`}>
+        {error ? <Banner {...view} /> : <p role='status'>Loading Fleet…</p>}
+      </main>
+    )
   return (
     <div className='min-h-screen bg-[var(--pair-dashboard-canvas)] text-pair-text-light dark:text-pair-text-dark'>
       <Header view={view} />
@@ -116,12 +196,7 @@ export default function Fleet() {
             ? ` · ${availability(data.machines)}`
             : ''}
         </p>
-        {!data && !error && <p role='status'>Loading Fleet…</p>}
-        {data && <FleetContent data={data} route={route} navigate={view.navigate} />}
-        {route.page === 'Board' && <p>Board is unavailable in this read-only view.</p>}
-        {route.page === 'Settings' && (
-          <p>Fleet is read-only. Use the theme switch in the header to change appearance.</p>
-        )}
+        <Workspace {...view} />
       </main>
     </div>
   )

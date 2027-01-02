@@ -68,6 +68,10 @@ function poll(repo: string, period: Period, update: (value: Snapshot) => void) {
   }
 }
 
+function clearData(snapshot: Snapshot): Snapshot {
+  return snapshot.user ? { repos: snapshot.repos, user: snapshot.user } : snapshot
+}
+
 export function useFleet() {
   const [route, setRoute] = useState<Route>()
   const [snapshot, setSnapshot] = useState<Snapshot>({ repos: [] })
@@ -75,16 +79,17 @@ export function useFleet() {
   const period = route?.period
 
   useEffect(() => {
+    if (snapshot.expired) location.replace('/auth/expired')
+    if (snapshot.user?.mode !== 'local' || snapshot.error) return
     // Online monitoring still works when browser policy disables offline storage.
     void navigator.serviceWorker?.register('/fleet-sw.js').catch(() => undefined)
-  }, [])
+  }, [snapshot.expired, snapshot.user?.mode, snapshot.error])
 
   useEffect(() => {
     function restore() {
       const next = fromUrl()
       setRoute(next)
-      if (next.repo !== repo || next.period !== period)
-        setSnapshot(previous => ({ repos: previous.repos }))
+      if (next.repo !== repo || next.period !== period) setSnapshot(clearData)
     }
     if (repo === undefined) restore()
     window.addEventListener('popstate', restore)
@@ -94,17 +99,18 @@ export function useFleet() {
   useEffect(() => {
     if (repo === undefined || !period) return
     return poll(repo, period, result => {
+      setSnapshot(result)
+      if (result.expired) return
       const next = normalize(fromUrl(), result)
       history.replaceState(null, '', url(next))
       setRoute(next)
-      setSnapshot(result)
     })
   }, [repo, period])
 
   function navigate(changes: Partial<Route>) {
     const next = { ...(route ?? initial), ...changes }
     if (next.repo !== repo && changes.run === undefined) next.run = ''
-    if (next.repo !== repo || next.period !== period) setSnapshot({ repos: snapshot.repos })
+    if (next.repo !== repo || next.period !== period) setSnapshot(clearData)
     history.pushState(null, '', url(next))
     setRoute(next)
   }

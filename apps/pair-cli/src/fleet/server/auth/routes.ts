@@ -62,7 +62,24 @@ function signIn(status: number, reason: keyof typeof messages): Reply {
     headers: { ...(callback && { 'set-cookie': cookie(STATE) }), 'referrer-policy': 'no-referrer' },
     contentType: 'text/html; charset=utf-8',
     body: `<!doctype html><html lang="en"><head><meta charset="utf-8">
-      <title>Sign in to Fleet</title></head><body><main><h1>Sign in to Fleet</h1>
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Sign in to Fleet · pair</title>
+      <style>
+        body { margin:0; min-height:100vh; display:grid; place-items:center;
+          background:#f8f8f9; color:#0a0d14; font:1rem/1.6 "Plus Jakarta Sans",system-ui,sans-serif }
+        main { margin:1rem; max-width:22rem; padding:clamp(1.5rem,6vw,3rem);
+          background:white; border:1px solid #e6e7e9; border-radius:1rem }
+        strong { display:flex; align-items:center; gap:.5rem; font-size:1.5rem; letter-spacing:-.05em }
+        strong::before { content:""; width:.4rem; height:1.1rem; border-radius:1rem;
+          margin-right:.65rem; background:#0062ff; box-shadow:.65rem 0 #00d1ff }
+        h1 { margin:1.75rem 0 .75rem; font-size:2rem; line-height:1.2; letter-spacing:-.04em }
+        p { color:#4b5563; margin:0 0 2rem }
+        a { display:block; padding:.75rem; border-radius:.5rem; text-align:center;
+          text-decoration:none; font-weight:600; background:#0062ff; color:white }
+        a:hover { background:#004dcc }
+        a:focus-visible { outline:3px solid #0a0d14; outline-offset:4px }
+      </style></head><body><main>
+      <strong>pair</strong><h1>Sign in to Fleet</h1>
       <p>${messages[reason]}</p><a href="/auth/login">Sign in with GitHub</a></main></body></html>`,
   }
 }
