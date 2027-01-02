@@ -133,6 +133,32 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
     },
   )
 
+  it.each(['exchange', 'profile'])(
+    'PR1002-03 AC5 gives retry advice for a throttled %s',
+    async stage => {
+      if (stage === 'profile') {
+        github.mockResolvedValueOnce(Response.json({ access_token: 'test-token' }))
+      }
+      vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+      const reset = 1_800_000_120
+      github.mockResolvedValueOnce(
+        stage === 'profile'
+          ? new Response(null, {
+              status: 403,
+              headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) },
+            })
+          : new Response(null, { status: 429, headers: { 'retry-after': '120' } }),
+      )
+      const { pair, state } = await login()
+      const response = await callback(pair, `code=test-code&state=${state}`)
+      expect(response.status).toBe(429)
+      expect(Number(response.headers.get('retry-after'))).toBe(120)
+      const page = await response.text()
+      expect(page).toMatch(/try again later/i)
+      expect(page).not.toMatch(/approv|owner/i)
+    },
+  )
+
   it('AC2 exchanges the code at GitHub and AC4 revokes the session only on same-origin POST', async () => {
     github
       .mockResolvedValueOnce(Response.json({ access_token: 'test-token', scope: 'read:user' }))
@@ -322,6 +348,29 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
         await readSession(db, headers.cookie.split('=')[1]!, access.sessionKey),
       ).toBeUndefined()
     })
+
+    it.each([
+      [403, { 'retry-after': '75' }, '75'],
+      [429, { 'retry-after': '90' }, '90'],
+      [403, {}, '60'],
+    ] as const)(
+      'PR1002-03 forwards the retry delay on GitHub %i with %j',
+      async (status, headers, delay) => {
+        github.mockResolvedValueOnce(
+          Response.json(
+            { message: 'You have exceeded a secondary rate limit.' },
+            { status, headers },
+          ),
+        )
+        const operator = await session()
+        const response = await call('/v1/me', operator)
+        expect(response.status).toBe(429)
+        expect(response.headers.get('retry-after')).toBe(delay)
+        expect(
+          await readSession(db, operator.cookie.split('=')[1]!, access.sessionKey),
+        ).toBeDefined()
+      },
+    )
 
     it('fails closed without leaking provider errors and still permits logout', async () => {
       const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined)

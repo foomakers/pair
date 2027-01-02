@@ -376,6 +376,53 @@ describe('Fleet access (#892 T-5)', () => {
     },
   )
 
+  it('PR1002-03 waits for the GitHub retry delay before resuming polling', async () => {
+    sharedHub()
+    const limited = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 429,
+          headers: { 'retry-after': '75' },
+        }),
+    )
+    vi.stubGlobal('fetch', limited)
+    await openFleet()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(74_999)
+    })
+    expect(limited).toHaveBeenCalledOnce()
+    expect(screen.getByRole('alert')).toHaveTextContent(/rate limit/i)
+    expect(screen.getByRole('button', { name: logout })).toBeVisible()
+    serve(undefined, [], hosted)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(screen.getByRole('banner')).toHaveTextContent('octo')
+  })
+
+  it('PR1002-03 backs off and stops after three throttled retries', async () => {
+    sharedHub()
+    const limited = vi.fn(async () => new Response(null, { status: 429 }))
+    vi.stubGlobal('fetch', limited)
+    await openFleet()
+    for (const delay of [60_000, 120_000, 240_000]) {
+      limited.mockClear()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(delay - 1)
+      })
+      expect(limited).not.toHaveBeenCalled()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(limited).toHaveBeenCalledOnce()
+    }
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600_000)
+    })
+    expect(limited).toHaveBeenCalledOnce()
+    expect(screen.getByRole('alert')).toHaveTextContent(/try again later/i)
+  })
+
   it('AC2 explains missing grants instead of suggesting a runner connection', async () => {
     serve(undefined, [], hosted)
     await openFleet()
