@@ -93,6 +93,11 @@ export function useGrantDetails(repo: string, revision: number, snapshot: object
     revision: number
     details: Details | null
   }>()
+  const [previousRepo, setPreviousRepo] = useState(repo)
+  if (repo !== previousRepo) {
+    setPreviousRepo(repo)
+    setResult(undefined)
+  }
   useEffect(() => {
     if (!repo) return
     let current = true
