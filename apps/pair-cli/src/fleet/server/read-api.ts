@@ -149,24 +149,27 @@ async function tokenBuckets(
   if (period === 'week') start.setUTCDate(start.getUTCDate() - 6)
   const { rows } = await db.query(
     `WITH usage AS (
-       SELECT doc, row_number() OVER (
-         PARTITION BY runner_id, run_id, instance_id,
-                      doc->'data'->>'step', doc->'data'->>'round', doc->'data'->>'attempt',
-                      CASE WHEN doc->'data'->>'type' = 'supervisor' THEN id END
-         ORDER BY seq DESC
-       ) AS revision
+       SELECT doc->'data'->'tokens' AS tokens,
+              -- Supervisor rows have no execution timestamp. Use the runner observation.
+              coalesce(doc->'data'->>'startedAt', doc->>'time')::timestamptz AS used_at,
+              row_number() OVER (
+                PARTITION BY runner_id, run_id, instance_id,
+                             doc->'data'->>'step', doc->'data'->>'round', doc->'data'->>'attempt',
+                             CASE WHEN doc->'data'->>'type' = 'supervisor' THEN id END
+                ORDER BY seq DESC
+              ) AS revision
        FROM events
        WHERE repo = $2 AND runner_id <> ALL($3::text[])
          AND doc->>'type' = 'pair.fleet.v1.telemetry.row'
          AND doc->'data'->>'type' IN ('step', 'supervisor')
      )
-     SELECT date_trunc($1, (doc->>'time')::timestamptz, 'UTC') AS start,
+     SELECT date_trunc($1, used_at, 'UTC') AS start,
             coalesce(sum((value->>'value')::float8) FILTER (WHERE value->>'source' = 'measured'), 0) AS measured,
             coalesce(sum((value->>'value')::float8) FILTER (WHERE value->>'source' = 'estimated'), 0) AS estimated,
             (count(*) FILTER (WHERE value->>'source' = 'unknown'))::int AS unknown
-     FROM usage CROSS JOIN LATERAL jsonb_each(doc->'data'->'tokens')
+     FROM usage CROSS JOIN LATERAL jsonb_each(tokens)
      WHERE revision = 1
-       AND (doc->>'time')::timestamptz BETWEEN $4 AND $5
+       AND used_at BETWEEN $4 AND $5
      GROUP BY start ORDER BY start`,
     [period === 'day' ? 'hour' : 'day', repo, [...unsupported], start, now],
   )

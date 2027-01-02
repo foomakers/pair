@@ -228,7 +228,11 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
         ev('run.snapshot', 3, 'rnr_example', { pairrepo: other }),
         ev('step.parked', 4, 'rnr_example', { pairrepo: other }),
         ev('run.ended', 5, 'rnr_example', { pairrepo: other }),
-        ev('telemetry.row', 6, 'rnr_example', { pairrepo: other, time: T0.toISOString() }),
+        ev('telemetry.row', 6, 'rnr_example', {
+          pairrepo: other,
+          time: T0.toISOString(),
+          data: step,
+        }),
       ])
       await seed([ev('runner.hello', 1, 'rnr_other')], 'c2')
       const first = await overview()
@@ -253,7 +257,7 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
         ev('run.snapshot', 2),
         ev('step.parked', 3, 'rnr_example', { pairrun: 'waiting' }),
         ev('run.ended', 4, 'rnr_example', { pairrun: 'waiting' }),
-        ev('telemetry.row', 5, 'rnr_example', { time: T0.toISOString() }),
+        ev('telemetry.row', 5, 'rnr_example', { time: T0.toISOString(), data: step }),
       ])
       // Emulate a hub downgrade. Live ingestion rejects unsupported hellos atomically.
       await db.query("UPDATE presence SET doc = jsonb_set(doc, '{protocol}', '[99]')")
@@ -267,7 +271,8 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
 
     it('counts the latest revision of each attempt and every supervisor row (F-887-01)', async () => {
       const time = plus(-1000).toISOString()
-      const row = (seq: number, data: Doc) => ev('telemetry.row', seq, 'rnr_example', { time, data })
+      const row = (seq: number, data: Doc) =>
+        ev('telemetry.row', seq, 'rnr_example', { time, data })
       const attempt = { ...step, startedAt: time }
       const provisional = { ...step.tokens, written: { source: 'measured', value: 60 } }
       const supervisor = { ...ledger, type: 'supervisor' }
