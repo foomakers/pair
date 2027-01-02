@@ -7,6 +7,7 @@ import { loadRuns } from './run-store'
 
 const LOOPBACK_PEER = /^(?:::1|(?:::ffff:)?127(?:\.\d{1,3}){3})$/i
 const LOOPBACK_HOST = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i
+const OPERATOR_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
 const FORWARDING_HEADER = /^(?:forwarded|via|x-real-ip|x-forwarded-.+)$/
 
 export const isLoopbackHost = (host: string): boolean => LOOPBACK_HOST.test(host)
@@ -18,7 +19,7 @@ export const isLoopbackHost = (host: string): boolean => LOOPBACK_HOST.test(host
 export function requireLocal(request: IncomingMessage): void {
   const local =
     LOOPBACK_PEER.test(request.socket.remoteAddress ?? '') &&
-    isLoopbackHost(request.headers.host ?? '') &&
+    OPERATOR_HOST.test(request.headers.host ?? '') &&
     !Object.keys(request.headers).some(name => FORWARDING_HEADER.test(name))
   if (!local) throw new Refusal(403, { error: 'loopback-only' })
 }

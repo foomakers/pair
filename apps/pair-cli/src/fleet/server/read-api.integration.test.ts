@@ -167,25 +167,24 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
       expect((await get('/v1/runners', headers)).status).toBe(403)
     })
 
-    it('a non-loopback Host → 403', async () => {
-      const status = await new Promise<number>((resolve, reject) => {
-        const url = new URL(base)
-        request(
-          {
-            host: url.hostname,
-            port: url.port,
-            path: '/v1/runners',
-            headers: { host: 'hub.example.com' },
-          },
-          res => {
+    describe.each(['/', '/v1/runners'])('Host allow-list on %s (#887 AC4)', path => {
+      it.each([
+        ['127.0.0.1:8080', 200],
+        ['localhost', 200],
+        ['[::1]:8080', 200],
+        ['hub.example.com', 403],
+        ['127.0.0.2:8080', 403],
+      ] as const)('Host %s → %i', async (host, expected) => {
+        const status = await new Promise<number>((resolve, reject) => {
+          request(`${base}${path}`, { headers: { host } }, res => {
             res.resume()
             resolve(res.statusCode ?? 0)
-          },
-        )
-          .on('error', reject)
-          .end()
+          })
+            .on('error', reject)
+            .end()
+        })
+        expect(status).toBe(expected)
       })
-      expect(status).toBe(403)
     })
 
     it.skipIf(!LAN)('a non-loopback peer → 403', async () => {
