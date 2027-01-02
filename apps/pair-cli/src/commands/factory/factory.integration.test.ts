@@ -274,9 +274,11 @@ describe('shipped factory presets (#931, #932)', () => {
     const dryRun = parseFactoryCommand({ dryRun: true }, ['run', 'night'])
     expect(await handleFactoryCommand(dryRun, fs), output()).toBe(0)
     expect(engine.spawnIteration).toHaveBeenCalledOnce()
-    expect.soft(output()).toContain(
-      'Selected (2):\n  41 Card 41 - resume unfinished delivery-auto run\n  1 Card 1 - matched selection',
-    )
+    expect
+      .soft(output())
+      .toContain(
+        'Selected (2):\n  41 Card 41 - resume unfinished delivery-auto run\n  1 Card 1 - matched selection',
+      )
     expect.soft(output()).toContain('Excluded (0):')
     const start = new Date(2027, 0, 12, 1)
     vi.useFakeTimers({ toFake: ['Date'], now: start })
