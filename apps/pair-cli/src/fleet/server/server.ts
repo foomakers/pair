@@ -3,6 +3,7 @@ import { logger } from '@pair/content-ops'
 import type { Pool } from 'pg'
 import { MAX_BATCH_BYTES } from '../protocol'
 import { authenticate } from './auth'
+import type { ServerAccess } from './config'
 import { createCode, enroll, revokeSelf } from './enrollment'
 import { readBody, Refusal, type Reply } from './http'
 import { ingest } from './ingest'
@@ -13,6 +14,7 @@ import { fleetAsset } from './ui'
 export interface FleetServerOptions {
   readonly db: Pool
   readonly now?: () => Date
+  readonly access?: ServerAccess
 }
 
 interface Route {
@@ -82,7 +84,8 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
   ]
 }
 
-function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
+function routes(options: Required<FleetServerOptions>): readonly Route[] {
+  const { db, now } = options
   return [
     read(/^\/$/, () => fleetAsset('index.html', 'text/html')),
     read(/^\/fleet-sw\.js$/, () => fleetAsset('fleet-sw.js', 'text/javascript')),
@@ -117,7 +120,7 @@ function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
       path: /^\/v1\/runners\/self$/,
       handle: ({ headers }) => revokeSelf(db, headers.authorization, now()),
     },
-    ...logRoutes({ db, now }),
+    ...logRoutes(options),
     read(/^\/v1\/runners$/, () => listRunners(db, now())),
     read(/^\/v1\/repos$/, () => listRepos(db, now())),
     read(/^\/v1\/repos\/([^/]+)\/overview$/, ([repo], query) =>
@@ -166,8 +169,12 @@ function send(response: ServerResponse, reply: Reply): void {
 }
 
 /** The Fleet hub API. The caller listens and owns the database pool. */
-export function createFleetServer({ db, now = () => new Date() }: FleetServerOptions): Server {
-  const table = routes({ db, now })
+export function createFleetServer({
+  db,
+  now = () => new Date(),
+  access = { mode: 'local' },
+}: FleetServerOptions): Server {
+  const table = routes({ db, now, access })
   return createServer((request, response) => {
     const controller = new AbortController()
     response.once('close', () => controller.abort())
