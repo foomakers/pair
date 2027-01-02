@@ -102,7 +102,14 @@ async function open(
   {
     extraRuns = [],
     historyFails = false,
-  }: { extraRuns?: RunDetail[]; historyFails?: boolean } = {},
+    overviewFails = false,
+    hideMachines = false,
+  }: {
+    extraRuns?: RunDetail[]
+    historyFails?: boolean
+    overviewFails?: boolean
+    hideMachines?: boolean
+  } = {},
 ) {
   history.replaceState(null, '', path)
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
@@ -113,28 +120,39 @@ async function open(
     if (pathname.endsWith('/log')) return log(url)
     if (pathname === '/v1/repos') return Response.json({ ...hub, repos: [repo] })
     if (pathname === '/v1/repos/foomakers%2Fpair/overview')
-      return Response.json({
-        ...hub,
-        repo,
-        machines: [
-          { runnerId, state: 'online', observedAt, source, lastContact: observedAt, protocol: 2 },
-        ],
-        runs: [
-          {
+      return overviewFails
+        ? missing()
+        : Response.json({
+            ...hub,
             repo,
-            runnerId,
-            source,
-            observedAt,
-            runKey,
-            runId: run.runId,
-            workflow: 'implement',
-            state: run.state,
-            progress: run.progress,
-          },
-        ],
-        attention: [],
-        tokens: [],
-      })
+            machines: hideMachines
+              ? []
+              : [
+                  {
+                    runnerId,
+                    state: 'online',
+                    observedAt,
+                    source,
+                    lastContact: observedAt,
+                    protocol: 2,
+                  },
+                ],
+            runs: [
+              {
+                repo,
+                runnerId,
+                source,
+                observedAt,
+                runKey,
+                runId: run.runId,
+                workflow: 'implement',
+                state: run.state,
+                progress: run.progress,
+              },
+            ],
+            attention: [],
+            tokens: [],
+          })
     return runResponse(url, run, extraRuns)
   })
   await act(async () => {
@@ -151,6 +169,23 @@ it('preserves a historical run filter until history recovers', async () => {
   cleanup()
   await open(savedPath)
   expect(param('run')).toBe(parent.runKey)
+})
+
+// #889 F-889-01: cached overview has no authoritative historical runs.
+it('keeps the historical run selected when the overview falls back to cache', async () => {
+  const path = '/?page=runs&repo=foomakers%2Fpair&run=rnr_office%3Aplan-716'
+  await open(path)
+  cleanup()
+  await open(path, current, missing, { overviewFails: true })
+  expect(param('run')).toBe(parent.runKey)
+})
+
+// #889 F-889-03: a historical runner may no longer advertise this repository.
+it('keeps a selected historical machine when it leaves the current machine list', async () => {
+  await open('/?page=runs&repo=foomakers%2Fpair&machine=rnr_office', current, missing, {
+    hideMachines: true,
+  })
+  expect(param('machine')).toBe('rnr_office')
 })
 
 afterEach(() => {
