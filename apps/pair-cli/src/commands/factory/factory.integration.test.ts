@@ -25,6 +25,7 @@ import {
   write,
 } from '../run/workflow-host.harness'
 import { handleFactoryCommand, parseFactoryCommand } from './index'
+import { scheduleFactoryLine } from './tick'
 import { timerEntry } from './timer'
 
 vi.mock('node:child_process', async importOriginal => ({
@@ -183,8 +184,24 @@ describe('shipped factory presets (#931, #932)', () => {
       'duration-minutes': 300,
       'token-budget': 50_000_000,
       parallel: 1,
-      'frequency-minutes': 1440,
+      'frequency-minutes': 1200,
     })
+  })
+
+  it.each([
+    ['launch delay', '2027-03-13T01:00:01.200-08:00', '2027-03-14T01:00:00-08:00'],
+    ['late recovery and DST', '2027-03-14T01:55:01.200-08:00', '2027-03-15T01:00:00-07:00'],
+  ])('#932 F2 AC1: night starts at the next 01:00 after %s', async (_, startedAt, next) => {
+    const validate = parseFactoryCommand({ json: true }, ['validate', 'default'])
+    expect(await handleFactoryCommand(validate, fs), output()).toBe(0)
+    const night = { ...JSON.parse(output()).lines.night, timezone: 'America/Los_Angeles' }
+    const scheduledAt = Date.parse(next)
+    const decision = scheduleFactoryLine(night, {
+      starts: [{ startedAt, trigger: 'scheduled', cardIds: [] }],
+      now: scheduledAt + 1000,
+      lock: undefined,
+    })
+    expect(decision).toMatchObject({ kind: 'start', scheduledAt })
   })
 
   it('#932 AC1: validates a project budget in place of the shipped night budget', async () => {
