@@ -48,7 +48,10 @@ export const BUILT_IN_PATTERNS: readonly BuiltInPattern[] = [
     '(?!AWS_SECRET_ACCESS_KEY\\b)(?:\\w*_(?:TOKEN|SECRET|KEY|PASSWORD)|PASSWORD)',
   ),
   pattern('bearer-token', /(\bAuthorization:[^\S\r\n]*Bearer[^\S\r\n]+)[^\s"',;]+/gi, true),
-  pattern('github-token', /(?:gh[pousr]_|github_pat_)[a-z0-9_]+/gi),
+  pattern(
+    'github-token',
+    /ghs_[a-z0-9]+_[\w-]+(?:\.[\w-]+)*|(?:gh[pousr]_|github_pat_)[a-z0-9_]+/gi,
+  ),
   pattern('aws-access-key', /(?:AKIA|ASIA)[A-Z0-9]{16}/g),
   pattern('anthropic-key', /sk-ant-[a-z0-9_-]+/gi),
   pattern('openai-key', /sk-[a-z0-9_-]+/gi),
