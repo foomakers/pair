@@ -25,7 +25,7 @@ const setup = (member: boolean, failWrites = false) => {
   const dir = fs.mkdtempSync(join(tmpdir(), 'pair-board-'))
   scratch.push(dir)
   const log = join(dir, 'log.json')
-  fs.writeFileSync(log, JSON.stringify({ member, calls: [] }))
+  fs.writeFileSync(log, JSON.stringify({ member }))
   fs.mkdirSync(join(dir, '.pair/adoption/tech'), { recursive: true })
   fs.writeFileSync(join(dir, '.pair/adoption/tech/way-of-working.md'), WOW)
   const bin = join(dir, 'gh')
@@ -33,15 +33,18 @@ const setup = (member: boolean, failWrites = false) => {
     bin,
     `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2); const s = JSON.parse(fs.readFileSync(${JSON.stringify(log)}, 'utf8'))
-const q = (a.find(x => x.startsWith('query=')) || '').slice(6); const out = x => process.stdout.write(JSON.stringify(x))
 s.limit = process.env.PAIR_HOST_COMMAND_TIMEOUT_MS
-s.calls.push(q.split('{')[0] + (a.find(x => x.startsWith('option=')) || ''))
+const out = x => process.stdout.write(JSON.stringify(x))
+const path = a.find(x => x.startsWith('repos/') || x.startsWith('orgs/')); const verb = a[a.indexOf('-X') + 1]
+const write = a.includes('-X') ? JSON.parse(fs.readFileSync(0, 'utf8')) : undefined
+const item = () => ({ id: 9, content_type: 'Issue', content: { number: 627, repository_url: 'https://api.github.com/repos/o/r' }, fields: [{ id: 5, value: s.set ? { id: s.set, name: { raw: s.set === 'o2' ? 'Review' : 'Todo' } } : null }] })
 const save = () => fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(s))
-if (a[0] === 'repo') process.stdout.write('o/r\\n')
-else if (a[0] === 'project') out({ projects: [{ id: 'P1', title: 'B', number: 1 }] })
-else if (q.startsWith('mutation($project:ID!,$content')) { ${failWrites ? 'process.exit(1)' : 's.member = true'} ; out({}) }
-else if (q.startsWith('mutation')) { s.set = a.find(x => x.startsWith('option=')).slice(7); out({ data: { updateProjectV2ItemFieldValue: { projectV2Item: { fieldValueByName: { name: s.set === 'o2' ? 'Review' : 'Todo' } } } } }) }
-else out({ data: { repository: { issue: { id: 'I1', projectItems: { nodes: s.member ? [{ id: 'IT1', project: { id: 'P1', title: 'B', fields: { nodes: [{ id: 'F1', name: 'Status', options: [{ id: 'o1', name: 'Todo' }, { id: 'o2', name: 'Review' }] }] } } }] : [] } } } } })
+if (path === 'repos/{owner}/{repo}') process.stdout.write('o/r\\n')
+else if (path.startsWith('orgs/o/projectsV2?')) out([{ node_id: 'P1', title: 'B', number: 1 }])
+else if (path.includes('/fields?')) out([{ id: 5, name: 'Status', data_type: 'single_select', options: [{ id: 'o1', name: { raw: 'Todo' } }, { id: 'o2', name: { raw: 'Review' } }] }])
+else if (path.includes('/items?')) out(s.member ? [item()] : [])
+else if (verb === 'POST') { ${failWrites ? 'process.exit(1)' : 's.member = true'} ; out({ id: 9 }) }
+else { if (verb === 'PATCH') s.set = write.fields[0].value; out(item()) }
 save()
 `,
   )

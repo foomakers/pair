@@ -38,7 +38,7 @@ This is **grep-verifiable**: the generated pipeline and its [`tier-resolve.sh`](
 
 ```bash
 # labels come from the code host's PR API — TAGS ONLY, no diff inspection
-PR_LABELS="$(gh pr view "$PR_NUMBER" --json labels -q '.labels[].name')"
+PR_LABELS="$(gh api "repos/{owner}/{repo}/pulls/$PR_NUMBER" -q '.labels[].name')"
 source tier-resolve.sh
 TIER="$(resolve_tier "$PR_LABELS")"   # green | yellow | red  (red = fail-safe default)
 ```

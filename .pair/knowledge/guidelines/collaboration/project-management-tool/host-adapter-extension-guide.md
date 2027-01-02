@@ -29,7 +29,7 @@ Every `.mjs` file in `scripts/host/` is loaded by `loadAdapters` as a candidate 
 
 | Method            | Side (ADR-018) | Contract                                                                                                                             |
 | ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `readCard`        | pm-tool        | `readCard(id, { repo, fields })` — no `fields`: `{ body }`, the card text exactly as stored; `fields`: an object with those keys, spelled as `gh issue view --json` spells them (`number`, `url`, `title`, `body`, `labels` as `[{ name }]`, `state` `OPEN \| CLOSED`, `stateReason`) |
+| `readCard`        | pm-tool        | `readCard(id, { repo, fields })` — no `fields`: `{ body }`, the card text exactly as stored; `fields`: an object with those keys, spelled in `gh --json` casing (`number`, `url`, `title`, `body`, `labels` as `[{ name }]`, `state` `OPEN \| CLOSED`, `stateReason`) |
 | `cardHash`        | pm-tool        | **Not yours to write.** `defineAdapter` derives it from `readCard` with the shared canonicalization; an adapter that defines it is refused |
 | `prHead`          | code-host      | `prHead({ pr, repo })` → the PR head as a 40-hex sha; a value that is not a 40-hex sha throws `HostError('invalid-output')` |
 | `upsertComment`   | code-host      | `upsertComment({ pr, marker, body, repo })` → `{ action: created \| updated \| unchanged, id, url, marker }`, or `{ error: body-too-long \| marker-ambiguous }` — build it on `upsertByMarker` |

@@ -243,7 +243,7 @@ pair "Set priority P0 for GitHub issue #[issue_number] in project board"
 
 ```bash
 # Export project data for analysis
-gh project item-list [project_number] --format json > project_data.json
+gh api --paginate --slurp "orgs/[ORG]/projectsV2/[project_number]/items?per_page=100" > project_data.json  # user board: users/[USERNAME]/…
 ```
 
 ## Automation Rules

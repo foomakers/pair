@@ -78,7 +78,7 @@ resolve_pr_state() {
 
 # light_auto_approve_allowed <pr_labels> <light_declared> <tier> <state>
 #   pr_labels      : the pull request's label NAMES (TAGS ONLY). PREFER one name per LINE
-#                    (on GitHub: `gh pr view <n> --json labels -q '.labels[].name'`) or
+#                    (on GitHub: `gh api repos/{owner}/{repo}/pulls/<n> -q '.labels[].name'`) or
 #                    comma-separated: both delimit whole names, so a label whose NAME
 #                    contains a space (`good first issue`) stays one label. The
 #                    space-joined shape (`-q '[.labels[].name]|join(" ")'`) is accepted as
@@ -135,8 +135,8 @@ light_auto_approve_allowed() {
   #   a name. Split on newlines ALONE: a name may legally contain a COMMA (`theme, light`),
   #   and translating commas here would cut one whole name into two fields and match the
   #   tag against a fragment nobody applied.
-  #   RESIDUAL, single label + a comma in its NAME. `LABELS="$(gh pr view <n> --json labels
-  #   -q '.labels[].name')"` strips the trailing newline, so a PR carrying the ONE label
+  #   RESIDUAL, single label + a comma in its NAME. `LABELS="$(gh api
+  #   "repos/{owner}/{repo}/pulls/<n>" -q '.labels[].name')"` strips the trailing newline, so a PR carrying the ONE label
   #   `theme, light` reaches this function as `theme, light` with NO newline, takes the
   #   comma branch below and matches on the fragment `light`. Nothing in that string says
   #   whether the comma delimits two names or belongs to one — the same irrecoverable

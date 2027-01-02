@@ -49,7 +49,7 @@ The merge happens on the **code host**; the item writes in Step 6.4 happen on th
 
 1. **Act**: Merge the PR on the code host using the adopted strategy (for GitHub, per [github-implementation.md](../../../.pair/knowledge/guidelines/collaboration/project-management-tool/github-implementation.md)):
    - MCP-first: use `merge_pull_request` with `merge_method` and `commit_title` + `commit_message`.
-   - CLI fallback: `gh pr merge <number> --squash --subject "<title>" --body "<body>"`.
+   - CLI fallback: `gh api -X PUT repos/{owner}/{repo}/pulls/<number>/merge -f merge_method=squash -f sha=<reviewed head sha> -f commit_title="<title>" -f commit_message="<body>"` (refused when the head moved).
 2. **Verify**: PR merged and closed on the code host.
 
 ### Step 6.4: Update Story & Parent Cascade
@@ -60,7 +60,7 @@ The state write goes **directly to the board field** — never through the item 
 
 1. **Act**: Close the user story issue on the **PM tool** (an item write — never the code host; resolve the item id from the PR's `Refs: <issue-id>` cross-link when the tools are split). GitHub example:
    - MCP: `issue_write` with `method = update`, `state = closed`, `state_reason = completed`.
-   - CLI: `gh issue close <story-number> --reason completed`.
+   - CLI: `gh api -X PATCH repos/{owner}/{repo}/issues/<story-number> -f state=closed -f state_reason=completed`.
 2. **Act**: Write the story's board state to the state `## State Mapping` resolves for `Done`, under the order above, per the [implementation guide](../../../.pair/knowledge/guidelines/collaboration/project-management-tool/github-implementation.md) for the adopted tool. No tracked view is named, or the board has no state for `Done` ⇒ **no state field is written and it is reported as such** — never as a state that was written.
 3. **Act**: Check parent epic — read sub-issues to determine if ALL stories are Done:
    - MCP: `issue_read` with `method = get_sub_issues` on the epic.

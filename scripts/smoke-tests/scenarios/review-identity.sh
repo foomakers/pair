@@ -833,7 +833,7 @@ app_auth_ok() { # app_auth_ok <repo> <repos in the installation, newline separat
 app_gh_stub() {
   gh() {
     case "$*" in
-    *"--repo $REPO"*) : ;;
+    *"repos/$REPO/pulls/"*) : ;;
     *) printf 'unrelated-human\n'; return 0 ;;
     esac
     [ "$AUTHOR" = __fail__ ] &&
@@ -960,7 +960,7 @@ bot_probe() { # bot_probe <acting login> <repo-variable value> <pr author> [perm
       printf '%s\n' "$_var"
       ;;
     *collaborators*) printf '%s\n' "$_perm" ;;
-    *"--repo $REPO"*)
+    *"repos/$REPO/pulls/"*)
       # `__fail__`: the author read itself FAILS (404/network). The empty string is the
       # other unknown-author shape — a successful read that returns no login.
       [ "$_author" = __fail__ ] &&
@@ -993,7 +993,7 @@ bot_probe_reason() { # bot_probe_reason <acting> <repo-variable> <pr author> —
       printf '%s\n' "$_var"
       ;;
     *collaborators*) printf '%s\n' "$_perm" ;;
-    *"--repo $REPO"*)
+    *"repos/$REPO/pulls/"*)
       # `__fail__`: the author read itself FAILS (404/network). The empty string is the
       # other unknown-author shape — a successful read that returns no login.
       [ "$_author" = __fail__ ] &&

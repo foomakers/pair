@@ -67,7 +67,7 @@ describe('defect 4: publish-pr registers pending at t0 via the script', () => {
   const p = skill('capability/publish-pr')
   it('calls pr-state.mjs register with the PR head sha, idempotent', () => {
     expect(p).toMatch(/pr-state\.mjs register --pr <n> --sha <PR head sha>/)
-    expect(p).toMatch(/headRefOid/)
+    expect(p).toMatch(/gh api repos\/\{owner\}\/\{repo\}\/pulls\/<n> -q \.head\.sha/)
     expect(p).toMatch(/\*\*idempotent\*\*/)
     expect(p).toMatch(/read-failed/)
     expect(p).toMatch(/check-run-producer-exists/)
@@ -76,9 +76,11 @@ describe('defect 4: publish-pr registers pending at t0 via the script', () => {
 
 describe('defect 5: review never switches the main checkout', () => {
   const r = skill('process/review')
-  it('reads via gh pr diff / git show / throwaway worktree and forbids checkout', () => {
+  it('reads via the REST diff / git show / throwaway worktree and forbids checkout', () => {
     expect(r).toMatch(/never switch the main checkout/)
-    expect(r).toMatch(/gh pr diff <n>/)
+    expect(r).toMatch(
+      /gh api repos\/\{owner\}\/\{repo\}\/pulls\/<n> -H "Accept: application\/vnd\.github\.diff"/,
+    )
     expect(r).toMatch(/git show <head-sha>:<path>/)
     expect(r).toMatch(/throwaway worktree/)
     expect(r).toMatch(/Never `git checkout` \/ `git switch` \/ `gh pr checkout`/)

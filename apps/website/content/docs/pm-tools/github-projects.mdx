@@ -28,6 +28,7 @@ Add these lines to `.pair/adoption/tech/way-of-working.md`:
   The project is <your-project-name> under the GitHub organization <your-org>.
   See `.pair/knowledge/guidelines/collaboration/project-management-tool/README.md` for usage.
   Use #github MCP to access GitHub Projects, boards, and issues.
+- `pm-project`: `<your-project-title-or-number>`
 ```
 
 ### Prerequisites
@@ -41,14 +42,14 @@ Add these lines to `.pair/adoption/tech/way-of-working.md`:
 pair uses the **GitHub MCP Server** as the primary way to interact with GitHub Projects. MCP provides structured tool calls for:
 
 - Creating and updating issues from process skills
-- Managing project board status transitions via GraphQL
+- Managing project board status transitions
 - Querying issue state for `/pair-next` recommendations
 
-When the MCP server is not available (e.g., in CI environments or tools without MCP support), pair falls back to the **`gh` CLI** for the same operations. The `gh` CLI provides equivalent functionality via `gh issue`, `gh api graphql`, and `gh pr` commands.
+When the MCP server is not available (e.g., in CI environments or tools without MCP support), pair falls back to the **`gh` CLI** for the same operations. The `gh` CLI provides equivalent functionality via `gh api` REST calls.
 
 ```text
 Primary:   GitHub MCP Server (structured tool calls)
-Fallback:  gh CLI (gh issue create, gh api graphql, gh pr create)
+Fallback:  gh CLI (gh api repos/{owner}/{repo}/..., gh api orgs/{org}/projectsV2/...)
 ```
 
 Install the GitHub MCP Server following your AI tool's MCP setup guide. If using `gh` as fallback, ensure it is authenticated (`gh auth login`).
@@ -77,7 +78,15 @@ Task                →   Checklist item in story issue body
 
 Internally, pair skills always think in [canonical macrostates](/docs/concepts/canonical-states) (`Draft`, `Ready`, `In Progress`, `Review`, `Done`) and resolve them to your actual board columns via the optional `State Mapping` section in `way-of-working.md`, omitted by default when your columns already match the canonical names.
 
-pair updates status via GitHub Projects GraphQL API:
+pair reads and writes board status through the GitHub Projects v2 **REST** API. For `gh` OAuth and classic tokens, grant the `project` scope (`gh auth refresh -s project`). When the host lacks REST Projects v2, the board operation returns an error naming the endpoint. See the [Projects v2 REST API](https://docs.github.com/en/rest/projects/items).
+
+These calls stay GraphQL because GitHub has no REST equivalent:
+
+- finding the board linked to the repository, when `pm-project` is not declared
+- reading the login of an installation token
+- moving a draft PR to ready
+- enabling auto-merge
+- reading and adding a PR's closing references
 
 | pair Action | GitHub Projects Effect |
 |------------|----------------------|

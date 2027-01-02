@@ -30,7 +30,7 @@ This framework covers:
 
 Every harness in this framework exposes a CLI. Not every harness exposes MCP (pi does not, by design — see [pi.md](pi.md)). So **CLI is the baseline access path pair's skills are written against, and MCP is opt-in enrichment** where a harness offers it — never a requirement a fitness check assumes silently. A skill that only works through MCP is not portable across this framework by construction.
 
-**Confirmed coverage gap**: multi-comment / inline-line-comment PR reviews currently have no documented CLI path — [`github-implementation.md`](../../../collaboration/project-management-tool/github-implementation.md)'s Pending Review Workflow is MCP-only, and the CLI fallback (`gh pr review`) covers only a single summary-body review. See that file's "CLI Coverage Gap" section for the remedy/limitation. This is exactly why a harness's MCP support must be declared up front, as part of its fitness check, rather than discovered mid-review.
+**Confirmed coverage gap**: multi-comment / inline-line-comment PR reviews currently have no documented CLI path — [`github-implementation.md`](../../../collaboration/project-management-tool/github-implementation.md)'s Pending Review Workflow is MCP-only, and the CLI fallback (`gh api …/pulls/{n}/reviews` without `comments[]`) covers only a single summary-body review. See that file's "CLI Coverage Gap" section for the remedy/limitation. This is exactly why a harness's MCP support must be declared up front, as part of its fitness check, rather than discovered mid-review.
 
 ## Directory Contents
 

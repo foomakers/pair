@@ -30,8 +30,8 @@
 #
 # ANOTHER CODE HOST: override `pr_view_json` — the ONE read — and nothing else changes.
 # It may be defined before sourcing (this file does not overwrite an existing definition)
-# or after it (the resolver binds the name at call time). `headRefName`/`headRefOid` are
-# GitHub's spelling of "the PR's head branch" / "the PR's head COMMIT SHA"; substitute the
+# or after it (the resolver binds the name at call time). `head.ref`/`head.sha` are
+# GitHub REST's spelling of "the PR's head branch" / "the PR's head COMMIT SHA"; substitute the
 # host's own field names and command per
 #   .pair/knowledge/guidelines/technical-standards/ai-development/skill-conventions/way-of-working-pm-resolution.md
 
@@ -43,13 +43,33 @@
 # row asserting a mismatch nothing established.
 if ! command -v pr_view_json >/dev/null 2>&1; then
   pr_view_json() {
-    if [ -n "${1:-}" ]; then
-      gh pr view "$1" --json labels,headRefName,headRefOid,number \
-        -q '.headRefName, .headRefOid, .number, (.labels[].name)'
-    else
-      gh pr view --json labels,headRefName,headRefOid,number \
-        -q '.headRefName, .headRefOid, .number, (.labels[].name)'
+    local q='.head.ref, .head.sha, .number, (.labels[].name)' id="${1:-}" out
+    case "$id" in
+    '') id="$(git symbolic-ref --short HEAD)" || return 1 ;; # detached ⇒ unreadable, not "no PR"
+    https://github.com/*/pull/*)
+      id="${id#https://github.com/}"
+      gh api "repos/${id%/pull/*}/pulls/${id##*/}" -q "$q"
+      return
+      ;;
+    *[!0-9]*) ;;                                            # a branch name
+    *)
+      gh api "repos/{owner}/{repo}/pulls/$id" -q "$q"
+      return
+      ;;
+    esac
+    # ponytail: head owner is the base repo's, so a fork branch needs its PR number as `$pr`.
+    id="${id//\%/%25}"
+    id="${id//\#/%23}"
+    id="${id//&/%26}"
+    id="${id//+/%2B}"
+    # The open PR wins, else the latest one.
+    out="$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$id&state=all&per_page=100" \
+      -q "(map(select(.state == \"open\"))[0] // .[0]) // empty | $q")" || return 1
+    if [ -z "$out" ]; then
+      echo "no pull requests found for branch \"${1:-$(git symbolic-ref --short HEAD)}\"" >&2
+      return 1
     fi
+    printf '%s\n' "$out"
   }
 fi
 

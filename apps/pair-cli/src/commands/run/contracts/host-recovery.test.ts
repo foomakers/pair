@@ -81,7 +81,7 @@ describe('#922 AC1, AC6: host quota signals', () => {
       expect.objectContaining({ kind: 'quota', resetAt: 480_000 }),
     )
     expect(calls.map(args => args.slice(0, 2))).toEqual([
-      ['issue', 'view'],
+      ['api', 'repos/{owner}/{repo}/issues/922'],
       ['api', 'rate_limit'],
     ])
   })
@@ -94,7 +94,16 @@ describe('#922 AC1, AC6: host quota signals', () => {
     expect(() => adapter.readCard('922')).toThrow(
       expect.objectContaining({ kind: 'transient-exhausted' }),
     )
-    expect(calls.filter(args => args[0] === 'issue')).toHaveLength(4)
+    expect(calls.filter(args => args[1] === 'repos/{owner}/{repo}/issues/922')).toHaveLength(4)
+  })
+
+  it('keeps a quota error when resolving a card URL over REST (#939 AC1)', async () => {
+    const calls = fakeGh(() => fail('HTTP 429 Retry-After: 601'))
+    const adapter = await github()
+    expect(() => adapter.parseCardRef('https://github.com/foomakers/pair/issues/922')).toThrow(
+      expect.objectContaining({ kind: 'quota', resetAt: 601_000, replaySafe: true }),
+    )
+    expect(calls[0]?.slice(0, 2)).toEqual(['api', 'repos/{owner}/{repo}'])
   })
 
   it('reads the Linear reset in milliseconds on a RATELIMITED GraphQL response', async () => {
@@ -216,12 +225,12 @@ describe('US-601 AC1/AC4: GitHub adapter recovery', () => {
     async state => {
       const head = 'a'.repeat(40)
       const calls = fakeGh(args =>
-        args[1] === 'merge'
+        args.includes('PUT')
           ? fail('ECONNRESET')
           : ok(
               JSON.stringify({
-                state: state === 'MOVED' ? 'MERGED' : state,
-                headRefOid: state === 'MOVED' ? 'b'.repeat(40) : head,
+                merged_at: state === 'OPEN' ? null : '2026-01-01T00:00:00Z',
+                head: { sha: state === 'MOVED' ? 'b'.repeat(40) : head },
               }),
             ),
       )
@@ -229,7 +238,11 @@ describe('US-601 AC1/AC4: GitHub adapter recovery', () => {
       const merge = () => adapter.merge({ pr: 7, repo: 'foomakers/pair', headSha: head })
       if (state === 'MERGED') expect(merge()).toMatchObject({ merged: true })
       else expect(merge).toThrow(/host-transient/)
-      expect(calls.map(a => a.slice(0, 2).join(' '))).toEqual(['pr merge', 'pr view'])
+      const pull = 'repos/foomakers/pair/pulls/7'
+      expect(calls.map(a => a.filter(x => x.startsWith('repos/')))).toEqual([
+        [`${pull}/merge`],
+        [pull],
+      ])
     },
   )
 

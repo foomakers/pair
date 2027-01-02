@@ -1,9 +1,4 @@
-// github.mjs — the GitHub adapter (US-492 T-2): an EXTRACTION, not a rewrite. Every `gh` call the
-// cycle scripts made before US-492 lives here with its argv unchanged — `pr-comment.mjs`'s comment
-// list/post/edit, `pr-state.mjs`'s commit status + label swap, `cycle-state.mjs`'s card read,
-// search, create, edit and single-comment read — plus the three interface methods the scripts had
-// no call site for yet (`prHead`, `merge`, `closeAndCascade`), spelled per github-implementation.md
-// and merge-and-cascade.md. CHECK_CONTEXT and STATE_LABELS stay GitHub constants, here.
+// GitHub adapter. Keep the card and PR interfaces stable across transport changes (ADR-026).
 //
 // Transport: `gh` from PATH, or `transport.ghBin` / PAIR_GH_BIN (a test's recorder). `gh`
 // authenticates itself; this file never reads a token.
@@ -21,6 +16,21 @@ const COMMENT_URL_RE = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:pull|issues
 const SHA_RE = /^[0-9a-f]{40}$/
 const REVIEW_CONTEXTS = new Set([CHECK_CONTEXT, 'pair-explicit-approval'])
 const apiRepo = repo => (repo ? `repos/${repo}` : 'repos/{owner}/{repo}')
+const cardSummary = issue => ({ number: issue.number, url: issue.html_url, title: issue.title, body: issue.body ?? '' })
+
+// Preserve the field names, node IDs and enum values of the card interface.
+function cardFields(issue) {
+  return {
+    ...cardSummary(issue),
+    id: issue.node_id,
+    state: issue.state?.toUpperCase(),
+    stateReason: (issue.state_reason ?? '').toUpperCase(),
+    createdAt: issue.created_at,
+    closedAt: issue.closed_at,
+    labels: issue.labels?.map(l => ({ id: l.node_id, name: l.name, color: l.color, description: l.description ?? '' })),
+    assignees: issue.assignees?.map(a => ({ id: a.node_id, login: a.login, databaseId: a.id, name: a.name ?? '' })),
+  }
+}
 
 export default defineAdapter({
   id: 'github',
@@ -65,9 +75,9 @@ export default defineAdapter({
     }
     const gh = (args, { input } = {}) =>
       runCli({ bin, args, input, label: 'gh', operation: `gh:${args[0]}:${readOnly(args) ? 'read' : 'write'}`, replaySafe: readOnly(args), probeQuota, quota: transport.quota, now: transport.now, sleep: transport.sleep })
+    const write = (method, path, body) => gh(['api', '-X', method, path, '--input', '-'], { input: JSON.stringify(body) })
     const withRepo = (args, repo) => (repo ? [...args, '--repo', repo] : args)
-    // A write that needs an explicit `--repo` never sends an empty one: the given slug, else the
-    // current checkout's (`gh repo view`), else a typed refusal BEFORE the write.
+    // Resolve an explicit slug or the current checkout before a write needing a repository name.
     const SLUG_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
     const resolveRepo = repo => {
       if (repo !== undefined && repo !== null && repo !== '') {
@@ -76,18 +86,50 @@ export default defineAdapter({
       }
       let out = ''
       try {
-        out = gh(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner']).trim()
+        out = gh(['api', apiRepo(), '-q', '.full_name']).trim()
       } catch (error) {
         if (error?.kind === 'transient-exhausted' || error?.kind === 'quota') throw error
         out = ''
       }
-      if (!SLUG_RE.test(out)) throw new HostError('invalid-input', { message: 'github: repo unresolved — no --repo given and `gh repo view` could not resolve one; nothing was written (pass --repo owner/name)' })
+      if (!SLUG_RE.test(out)) throw new HostError('invalid-input', { message: 'github: repo unresolved — no --repo given and `gh api` could not resolve one; nothing was written (pass --repo owner/name)' })
       return out
+    }
+    // A bare `#?<n>` is a card of the bound repo (US-572).
+    const parseCardRef = (ref, { repo } = {}) => {
+      const bare = /^#?(\d+)$/.exec(String(ref ?? ''))
+      if (bare) return { id: bare[1], number: Number(bare[1]), inScope: true }
+      const m = ISSUE_URL_RE.exec(String(ref ?? ''))
+      if (!m) return null
+      let bound = repo
+      if (bound === undefined) try { bound = resolveRepo() } catch (error) {
+        if (error?.kind === 'transient-exhausted' || error?.kind === 'quota') throw error
+        /* unresolved: foreign, fail closed */
+      }
+      return { id: m[3], number: Number(m[3]), inScope: `${m[1]}/${m[2]}` === bound }
+    }
+    const issueEndpoint = (id, repo) => {
+      const ref = parseCardRef(id, { repo })
+      if (!ref?.inScope) throw new HostError('invalid-input', { message: `github: invalid or out-of-scope issue ${JSON.stringify(id)}` })
+      return `${apiRepo(repo ? resolveRepo(repo) : undefined)}/issues/${ref.id}`
     }
     const pullEndpoint = (repo, pr) => {
       if (!Number.isSafeInteger(pr) || pr < 1) throw new Error('Expected a positive PR number')
       return `${apiRepo(resolveRepo(repo))}/pulls/${pr}`
     }
+    // A PR given as number, URL or branch name; a branch prefers its open PR, else the latest one.
+    const pullRef = (pr, repo) => {
+      const url = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(String(pr))
+      if (url) return { root: `repos/${url[1]}`, number: Number(url[2]) }
+      const bare = /^#?(\d+)$/.exec(String(pr))
+      if (bare) return { root: apiRepo(repo), number: Number(bare[1]) }
+      const slug = resolveRepo(repo)
+      const head = encodeURIComponent(`${slug.split('/')[0]}:${pr}`)
+      const rows = parseJson(gh(['api', `repos/${slug}/pulls?head=${head}&state=all&per_page=100`]), { command: 'gh api pulls' })
+      const hit = rows.find(row => row.state === 'open') ?? rows[0]
+      if (!Number.isInteger(hit?.number)) throw new HostError('invalid-output', { message: `gh api pulls: no pull request for ${JSON.stringify(pr)}` })
+      return { root: `repos/${slug}`, number: hit.number }
+    }
+    const readPull = ({ root, number }) => parseJson(gh(['api', `${root}/pulls/${number}`]), { command: 'gh api pull' })
     const readTargetSha = (root, branch) => {
       const base = parseJson(gh(['api', `${root}/branches/${branch}`]), { command: 'gh api branch' })
       if (!SHA_RE.test(base?.commit?.sha)) throw new Error('target branch unreadable')
@@ -116,20 +158,46 @@ export default defineAdapter({
       assignees: issue.assignees,
       ...(includeType && { cardType: restType(issue, label) }),
     })
+    // Projects v2 lists page by cursor: `--paginate` follows the Link header.
+    const readPages = path => splitPages(gh(['api', '--paginate', path])).flat()
+    // Owner projects over REST: organization, then user. A host with neither endpoint is a typed gap,
+    // never a GraphQL fallback.
+    const projectLists = new Map()
+    const listProjects = owner => {
+      if (projectLists.has(owner)) return projectLists.get(owner)
+      let root = `orgs/${owner}/projectsV2`
+      let rows
+      try {
+        rows = readPages(`${root}?per_page=100`)
+      } catch (e) {
+        if (!/HTTP 404\b/i.test(String(e?.detail))) throw e
+        root = `users/${owner}/projectsV2`
+        try {
+          rows = readPages(`${root}?per_page=100`)
+        } catch (error) {
+          if (!/HTTP 404\b/i.test(String(error?.detail))) throw error
+          throw new HostError('unsupported', { message: `github: REST Projects v2 unavailable: GET ${root} answered 404 (GitHub Enterprise Server before 3.20, or no access)` })
+        }
+      }
+      const projects = rows.map(p => ({ path: `${root}/${p.number}`, id: p.node_id, number: p.number, title: p.title, closed: Boolean(p.closed_at) }))
+      projectLists.set(owner, projects)
+      return projects
+    }
     // The adopted board, never guessed from prose: `pm-project` (full title or number) among the owner's
-    // projects; absent, the one open project linked to the repository; otherwise a typed gap.
+    // projects; absent, the one open project linked to the repository (GraphQL: REST has no such read);
+    // otherwise a typed gap.
     const LINKED_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){projectsV2(first:20){nodes{id title number closed}}}}'
     const findBoard = slug => {
       const [owner, name] = slug.split('/')
       const declared = /`pm-project`\s*:\s*`([^`]+)`/.exec(adoption())?.[1]?.trim()
       if (declared) {
-        const projects = parseJson(gh(['project', 'list', '--owner', owner, '--limit', '1000', '--format', 'json']), { command: 'gh project list' })?.projects ?? []
-        const hits = projects.filter(p => p?.title === declared || [String(p?.number), `#${p?.number}`].includes(declared))
-        return hits.length === 1 && hits[0].id ? { id: hits[0].id, title: hits[0].title } : { gap: 'board-unresolved', error: `pm-project ${JSON.stringify(declared)} matched ${hits.length} projects of ${owner}` }
+        const hits = listProjects(owner).filter(p => !p.closed && (p.title === declared || [String(p.number), `#${p.number}`].includes(declared)))
+        return hits.length === 1 ? hits[0] : { gap: 'board-unresolved', error: `pm-project ${JSON.stringify(declared)} matched ${hits.length} projects of ${owner}` }
       }
       const q = parseJson(gh(['api', 'graphql', '-f', `query=${LINKED_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`]), { command: 'gh api graphql projects' })
       const linked = (q?.data?.repository?.projectsV2?.nodes ?? []).filter(p => p?.id && !p.closed)
-      return linked.length === 1 ? { id: linked[0].id, title: linked[0].title } : { gap: 'board-unconfigured', error: `no \`pm-project\` in way-of-working.md and ${slug} links ${linked.length} open projects` }
+      const hit = linked.length === 1 ? listProjects(owner).find(p => p.id === linked[0].id) : undefined
+      return hit ?? { gap: 'board-unconfigured', error: `no \`pm-project\` in way-of-working.md and ${slug} links ${linked.length} open projects` }
     }
     const boards = new Map()
     const resolveBoard = repo => {
@@ -266,13 +334,12 @@ export default defineAdapter({
     }
 
     const readLabels = ({ pr, repo }) => {
-      const number = /^\d+$/.test(String(pr)) ? pr : parseJson(gh(withRepo(['pr', 'view', String(pr), '--json', 'number'], repo)), { command: 'gh pr view' })?.number
-      if (!/^\d+$/.test(String(number))) throw new HostError('invalid-output', { message: `gh pr view ${JSON.stringify(pr)}: PR number missing` })
-      return JSON.parse(gh(['api', `${apiRepo(repo)}/issues/${number}/labels`])).map(l => String(l.name))
+      const { root, number } = pullRef(pr, repo)
+      return JSON.parse(gh(['api', `${root}/issues/${number}/labels`])).map(l => String(l.name))
     }
-    // True only on a host-confirmed merge (`mergedAt` set): closed-unmerged and unreadable are false / thrown.
+    // True only on a host-confirmed merge (`merged_at` set): closed-unmerged and unreadable are false / thrown.
     const isMerged = ({ pr, repo }) => {
-      return Boolean(parseJson(gh(withRepo(['pr', 'view', String(pr)], repo).concat(['--json', 'mergedAt'])), { command: 'gh pr view' })?.mergedAt)
+      return Boolean(readPull(pullRef(pr, repo))?.merged_at)
     }
     const mergedSafe = a => {
       try {
@@ -294,7 +361,8 @@ export default defineAdapter({
         return { applied: null, removed: [], confirmed: false, error: e.message }
       }
     }
-    const closeIssue = (id, repo) => gh(withRepo(['issue', 'close', String(id), '--reason', 'completed'], repo))
+    const closeIssue = (id, repo, state_reason = 'completed') =>
+      write('PATCH', issueEndpoint(id, repo), { state: 'closed', state_reason })
     const subIssues = (id, repo) => parseJson(gh(['api', `${apiRepo(repo)}/issues/${id}/sub_issues`]), { command: 'gh api sub_issues' })
     // The parent of an issue through the REST sub-issues API. A 404 means "no parent"; any other
     // failure stops the cascade and is reported (never guessed into "no parent").
@@ -348,34 +416,48 @@ export default defineAdapter({
         return { id: String(issue.number), state: issue.state, closed: issue.state === 'closed', foreign: slug.toLowerCase() === bound ? null : `${slug}#${issue.number}` }
       })
     }
-    const BOARD_QUERY = 'query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issue(number:$n){id projectItems(first:100){nodes{id fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} project{id title fields(first:30){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}}}}}}}}'
-    const BOARD_MUTATION = 'mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}'
-    const boardIssue = (id, slug) => {
-      const [owner, name] = slug.split('/')
-      return parseJson(gh(['api', 'graphql', '-f', `query=${BOARD_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${Number(id)}`]), { command: 'gh api graphql board' })?.data?.repository?.issue
+    const statusFields = new Map()
+    const statusField = project => {
+      if (!statusFields.has(project.path))
+        statusFields.set(project.path, readPages(`${project.path}/fields?per_page=100`).find(f => f?.name === 'Status' && f.data_type === 'single_select') ?? null)
+      return statusFields.get(project.path)
     }
-    const boardItems = (issue, board) => (issue?.projectItems?.nodes ?? []).filter(item => item?.project?.id === board.id)
-    const boardStatuses = (issue, board) => boardItems(issue, board).map(item => ({ status: item.fieldValueByName }))
+    const statusOf = (item, field) => {
+      const value = item?.fields?.find(f => f.id === field?.id)?.value
+      return value ? { optionId: value.id, name: value.name?.raw } : null
+    }
+    const isCard = (item, id, slug) =>
+      item?.content_type === 'Issue' && item.content?.number === Number(id) &&
+      String(item.content.repository_url).toLowerCase().endsWith(`/repos/${slug}`.toLowerCase())
+    const itemsPath = (project, field) => `${project.path}/items?per_page=100${field ? `&fields=${field.id}` : ''}`
+    // `q` is an undocumented text match: filter exactly, and page the whole board before "not a member".
+    // ponytail: no item cache, so a non-member pages the board on every read; cache per run if the REST quota hurts.
+    const findItem = (project, id, slug) => {
+      const field = statusField(project)
+      const path = itemsPath(project, field)
+      const hit = readPages(`${path}&q=${Number(id)}`).find(item => isCard(item, id, slug))
+        ?? readPages(path).find(item => isCard(item, id, slug))
+      return hit ? { id: hit.id, status: statusOf(hit, field) } : null
+    }
+    // The card interface's `projectItems`: REST has no per-issue read, so each owner project is asked.
+    const projectItems = (id, slug) =>
+      listProjects(slug.split('/')[0]).flatMap(project => {
+        const item = findItem(project, id, slug)
+        return item ? [{ status: item.status ?? { optionId: '', name: '' }, title: project.title }] : []
+      })
 
+    // Read the adopted board once per selection group, including non-members.
     const groupBoardItems = ({ ids, repo }) => {
-      // GraphQL issue numbers are positive 32-bit integers. Leave other refs to the single-card path.
-      const numbers = ids.filter(id => /^\d+$/.test(id) && Number(id) > 0 && Number(id) <= 2147483647)
+      const numbers = ids.filter(id => /^\d+$/.test(id) && Number(id) > 0 && Number.isSafeInteger(Number(id)))
       if (!numbers.length) return
       const slug = resolveRepo(repo)
       const board = resolveBoard(slug)
       if (board.gap) return new Map(numbers.map(id => [id, board]))
-      const [owner, name] = slug.split('/')
-      const issues = numbers.map((id, i) => `card${i}:issue(number:${Number(id)}){projectItems(first:100){nodes{fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} project{id}}}}`)
-      const query = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${issues.join(' ')}}}`
-      const result = parseJson(gh(['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`]), { command: 'gh api graphql group board' })
-      const repository = result?.data?.repository
-      if (!repository || result.errors?.length) return
-      const items = new Map()
-      numbers.forEach((id, i) => {
-        const issue = repository[`card${i}`]
-        if (issue === null || Array.isArray(issue?.projectItems?.nodes)) items.set(id, boardStatuses(issue, board))
-      })
-      return items
+      const field = statusField(board)
+      const items = readPages(itemsPath(board, field))
+      return new Map(numbers.map(id => [
+        id, items.filter(item => isCard(item, id, slug)).map(item => ({ status: statusOf(item, field) })),
+      ]))
     }
 
     return {
@@ -385,28 +467,24 @@ export default defineAdapter({
       errorPrefix: 'gh',
 
       // ── card side (pm-tool) ──
-      // No `fields`: the raw body exactly as `gh … -q .body` prints it (the card-hash input).
-      // `fields`: the parsed `--json <fields>` object.
+      // The card hash includes the CLI's terminating newline. Selected fields do not.
       readCard(id, { repo, fields } = {}) {
-        const base = withRepo(['issue', 'view', String(id)], repo)
-        if (!fields) {
-          try {
-            return { body: gh([...base, '--json', 'body', '-q', '.body']) }
-          } catch (e) {
-            e.command = `gh issue view ${id}`
-            throw e
-          }
+        const endpoint = issueEndpoint(id, repo)
+        if (!fields) return { body: gh(['api', endpoint, '-q', '.body // ""']) }
+        const issue = parseJson(gh(['api', endpoint]), { command: 'gh api issue' })
+        const typed = fields.includes('cardType')
+        if (typed && (!Number.isInteger(issue?.number) || issue.pull_request))
+          throw new HostError('invalid-output', { message: `gh api issue: ${id} is not an issue` })
+        // Factory reads retain the same REST field values as listCards.
+        const values = typed ? restCard(issue, true, storyLabel()) : cardFields(issue)
+        const card = Object.fromEntries(fields.map(field => [field, values[field]]))
+        if (fields.includes('projectItems')) {
+          const { number } = parseCardRef(id, { repo })
+          let items
+          // Read on first use: a board-scoped caller asks `boardItems`, and a non-member pages every board.
+          Object.defineProperty(card, 'projectItems', { enumerable: true, get: () => (items ??= projectItems(number, resolveRepo(repo))) })
         }
-        if (fields.includes('cardType')) {
-          const number = /^#?(\d+)$/.exec(String(id))?.[1]
-          if (!number) throw new HostError('invalid-input', { message: 'GitHub issue number required to read its type' })
-          const issue = parseJson(gh(['api', `${apiRepo(repo)}/issues/${number}`]), { command: 'gh api issue' })
-          if (!Number.isInteger(issue?.number) || issue.pull_request)
-            throw new HostError('invalid-output', { message: `gh api issue: ${id} is not an issue` })
-          const card = restCard(issue, true, storyLabel())
-          return Object.fromEntries(fields.map(field => [field, card[field]]))
-        }
-        return parseJson(gh([...base, '--json', fields.join(',')]), { command: 'gh issue view' })
+        return card
       },
       assignCard({ id, repo, assign = 'me', login: explicit }) {
         if (explicit === undefined && assign === 'none') return { status: 'unchanged' }
@@ -434,7 +512,6 @@ export default defineAdapter({
           const issue = `repos/${slug}/issues/${number}`
           if (!clear && !implicit) gh(['api', `${issue}/assignees/${encodeURIComponent(login)}`])
 
-          const write = (method, path, body) => gh(['api', '-X', method, path, '--input', '-'], { input: JSON.stringify(body) })
           const assignees = clear ? [] : [login]
           // Claim additively so a concurrent owner can be seen on the read-back.
           if (implicit) write('POST', `${issue}/assignees`, { assignees })
@@ -498,12 +575,15 @@ export default defineAdapter({
       boardItems({ id, repo }) {
         const slug = resolveRepo(repo)
         const board = resolveBoard(slug)
-        return board.gap ? board : boardStatuses(boardIssue(id, slug), board)
+        if (board.gap) return board
+        const item = findItem(board, id, slug)
+        return item ? [{ status: item.status }] : []
       },
       groupBoardItems,
       findCards({ repo, search }) {
-        const rows = parseJson(gh(['issue', 'list', '--repo', resolveRepo(repo), '--search', search, '--json', 'number,url,title,body']), { command: 'gh issue list' })
-        return Array.isArray(rows) ? rows : []
+        const query = new URLSearchParams({ q: `repo:${resolveRepo(repo)} is:issue is:open ${search}` })
+        const result = parseJson(gh(['api', `search/issues?${query}`]), { command: 'gh api search/issues' })
+        return result.items.map(cardSummary)
       },
       childCards({ id, repo }) {
         return issueRelations(id, 'sub_issues', repo).flatMap(({ id, closed, foreign }) => {
@@ -667,26 +747,14 @@ export default defineAdapter({
         return runCli({ bin: 'bash', args, input, label: 'approval-policy' }).trim() === comment.authorLogin
       },
       createCard({ repo, title, body }) {
-        const out = gh(['issue', 'create', '--repo', resolveRepo(repo), '--title', title, '--body', body])
-        return { url: out.trim().split('\n').pop() }
+        const out = write('POST', `${apiRepo(resolveRepo(repo))}/issues`, { title, body })
+        return { url: parseJson(out, { command: 'gh api create issue' }).html_url }
       },
       updateCard({ repo, id, body }) {
-        gh(['issue', 'edit', String(id), '--repo', resolveRepo(repo), '--body', body])
+        write('PATCH', issueEndpoint(id, resolveRepo(repo)), { body })
         return { id }
       },
-      // A bare `#?<n>` is a card of the bound repo (US-572: `--root`/`--story` are validated here).
-      parseCardRef(ref, { repo } = {}) {
-        const bare = /^#?(\d+)$/.exec(String(ref ?? ''))
-        if (bare) return { id: bare[1], number: Number(bare[1]), inScope: true }
-        const m = ISSUE_URL_RE.exec(String(ref ?? ''))
-        if (!m) return null
-        let bound = repo
-        if (bound === undefined) try { bound = resolveRepo() } catch (error) {
-          if (error?.kind === 'transient-exhausted' || error?.kind === 'quota') throw error
-          /* unresolved: foreign, fail closed */
-        }
-        return { id: m[3], number: Number(m[3]), inScope: `${m[1]}/${m[2]}` === bound }
-      },
+      parseCardRef,
       // Close the card (`completed`), then walk up: a parent whose sub-issues are ALL closed is
       // closed too, recursively (merge-and-cascade.md Steps 6.2–6.4). Board state is the caller's.
       closeAndCascade({ id, repo }) {
@@ -705,12 +773,13 @@ export default defineAdapter({
       },
       closeCard({ id, repo, reason }) {
         try {
-          const wanted = reason === 'merged' ? 'completed' : reason === 'unmerged' ? 'not planned' : null
+          const wanted = reason === 'merged' ? 'completed' : reason === 'unmerged' ? 'not_planned' : null
           if (!wanted) return { confirmed: false, error: `unknown close reason ${JSON.stringify(reason)}` }
-          const before = parseJson(gh(withRepo(['issue', 'view', String(id)], repo).concat(['--json', 'state,stateReason'])), { command: 'gh issue view' })
-          if (before.state !== 'CLOSED' || String(before.stateReason).toLowerCase().replace('_', ' ') !== wanted) gh(withRepo(['issue', 'close', String(id), '--reason', wanted], repo))
-          const after = parseJson(gh(withRepo(['issue', 'view', String(id)], repo).concat(['--json', 'state,stateReason'])), { command: 'gh issue view' })
-          const confirmed = after.state === 'CLOSED' && String(after.stateReason).toLowerCase().replace('_', ' ') === wanted
+          const read = () => this.readCard(id, { repo, fields: ['state', 'stateReason'] })
+          const matches = card => card.state === 'CLOSED' && card.stateReason === wanted.toUpperCase()
+          if (!matches(read())) closeIssue(id, repo, wanted)
+          const after = read()
+          const confirmed = matches(after)
           return { confirmed, error: confirmed ? null : `read-back: issue state is ${after.state}/${after.stateReason}` }
         } catch (e) {
           return { confirmed: false, error: e.message }
@@ -721,10 +790,10 @@ export default defineAdapter({
           const parent = parentOf(id, repo)
           if (parent === null) return { confirmed: false, gap: 'parent-absent', error: `issue #${id} has no parent` }
           const children = subIssues(parent, repo).map(issue => ({ id: String(issue.number), closed: issue.state === 'closed' }))
-          const body = gh(withRepo(['issue', 'view', String(parent)], repo).concat(['--json', 'body', '-q', '.body']))
+          const { body } = this.readCard(parent, { repo })
           const next = updateEpicBody(body, children)
-          if (next.trimEnd() !== body.trimEnd()) gh(['issue', 'edit', String(parent), '--repo', resolveRepo(repo), '--body', next])
-          const after = gh(withRepo(['issue', 'view', String(parent)], repo).concat(['--json', 'body', '-q', '.body']))
+          if (next.trimEnd() !== body.trimEnd()) this.updateCard({ id: parent, repo, body: next })
+          const { body: after } = this.readCard(parent, { repo })
           const confirmed = updateEpicBody(after, children).trimEnd() === after.trimEnd()
           return { confirmed, parent, changed: next.trimEnd() !== body.trimEnd(), error: confirmed ? null : `read-back: epic #${parent} checklist differs` }
         } catch (e) {
@@ -736,54 +805,49 @@ export default defineAdapter({
           const slug = resolveRepo(repo)
           const board = resolveBoard(slug)
           if (board.gap) return { confirmed: false, gap: board.gap, error: board.error }
-          const before = boardIssue(id, slug)
-          if (!before?.id) return { confirmed: false, gap: 'issue-unresolved', error: `issue #${id} has no node id` }
-          if (boardItems(before, board).length === 0) {
-            const mutation = 'mutation($project:ID!,$content:ID!){addProjectV2ItemById(input:{projectId:$project,contentId:$content}){item{id}}}'
-            gh(['api', 'graphql', '-f', `query=${mutation}`, '-F', `project=${board.id}`, '-F', `content=${before.id}`])
-          }
-          const confirmed = boardItems(boardIssue(id, slug), board).length > 0
+          if (findItem(board, id, slug)) return { confirmed: true, error: null }
+          const [owner, name] = slug.split('/')
+          const added = parseJson(write('POST', `${board.path}/items`, { type: 'Issue', owner, repo: name, number: Number(id) }), { command: 'gh api project items' })
+          const confirmed = isCard(parseJson(gh(['api', `${board.path}/items/${Number(added?.id)}`]), { command: 'gh api project item' }), id, slug)
           return { confirmed, error: confirmed ? null : `read-back: issue #${id} is absent from ${board.title}` }
         } catch (e) {
-          return { confirmed: false, gap: 'membership-write-failed', error: e.message }
+          return { confirmed: false, gap: e.kind === 'unsupported' ? 'board-unsupported' : 'membership-write-failed', error: e.message }
         }
       },
 
-      // The card's board `Status` field, written through GraphQL variables (never interpolated) and
-      // READ BACK from the mutation's own payload (github-implementation.md, Project Board Status
+      // The card's board `Status` field, written through REST Projects v2 and
+      // READ BACK from the write's own response (github-implementation.md, Project Board Status
       // Transitions). Reported, never thrown and never a silent skip: a card that is not a project
-      // item, sits on several boards, or whose board has no such option is `confirmed: false`.
+      // item of the adopted board, or whose board has no such option is `confirmed: false`.
       setBoardState({ id, state, repo }) {
         try {
           const slug = resolveRepo(repo)
           const board = resolveBoard(slug)
           if (board.gap) return { applied: state, confirmed: false, gap: board.gap, error: board.error }
-          const items = boardItems(boardIssue(id, slug), board)
-          if (items.length === 0) return { applied: state, confirmed: false, error: `issue #${id} is not an item of ${board.title} — no board field to write` }
-          if (items.length > 1) return { applied: state, confirmed: false, error: `issue #${id} sits on ${items.length} projects (${items.map(i => i.project?.title).join(', ')}) — the board is never guessed` }
-          const [item] = items
-          const field = (item.project?.fields?.nodes ?? []).find(f => f?.name === 'Status')
-          const option = field?.options?.find(o => o.name === state)
-          if (!field || !option) return { applied: state, confirmed: false, error: `board "${item.project?.title}" has no Status option "${state}"` }
-          const out = parseJson(gh(['api', 'graphql', '-f', `query=${BOARD_MUTATION}`, '-F', `project=${item.project.id}`, '-F', `item=${item.id}`, '-F', `field=${field.id}`, '-f', `option=${option.id}`]), { command: 'gh api graphql mutation' })
-          const now = out?.data?.updateProjectV2ItemFieldValue?.projectV2Item?.fieldValueByName?.name
+          const item = findItem(board, id, slug)
+          if (!item) return { applied: state, confirmed: false, error: `issue #${id} is not an item of ${board.title} — no board field to write` }
+          const field = statusField(board)
+          const option = field?.options?.find(o => o.name?.raw === state)
+          if (!option) return { applied: state, confirmed: false, error: `board "${board.title}" has no Status option "${state}"` }
+          const out = parseJson(write('PATCH', `${board.path}/items/${item.id}`, { fields: [{ id: field.id, value: option.id }] }), { command: 'gh api project item' })
+          const now = statusOf(out, field)?.name
           return { applied: state, confirmed: now === state, error: now === state ? null : `read-back: Status is ${JSON.stringify(now)}` }
         } catch (e) {
-          return { applied: state, confirmed: false, error: e.message }
+          return { applied: state, confirmed: false, ...(e.kind === 'unsupported' && { gap: 'board-unsupported' }), error: e.message }
         }
       },
       // US-523: add one label to the CARD, created on first use (A8), READ BACK. Reported, never thrown:
       // a refused write is `confirmed: false` with the reason, so the caller still posts its comment.
       labelCard({ id, label, repo }) {
         try {
+          const endpoint = issueEndpoint(id, repo)
           try {
             gh(withRepo(['label', 'create', label, '--description', 'Needs a human review before it proceeds'], repo))
           } catch (e) {
             if (!/already exists/i.test(String(e?.detail ?? e?.message ?? ''))) throw e
           }
-          gh(withRepo(['issue', 'edit', String(id), '--add-label', label], repo))
-          const now = parseJson(gh(withRepo(['issue', 'view', String(id)], repo).concat(['--json', 'labels'])), { command: 'gh issue view labels' })
-          const has = (now?.labels ?? []).some(l => l?.name === label)
+          write('POST', `${endpoint}/labels`, { labels: [label] })
+          const has = this.readCard(id, { repo, fields: ['labels'] }).labels.some(l => l.name === label)
           return { applied: label, confirmed: has, error: has ? null : `read-back: label ${JSON.stringify(label)} is not on issue #${id}` }
         } catch (e) {
           return { applied: label, confirmed: false, error: e.message }
@@ -792,9 +856,8 @@ export default defineAdapter({
       // US-523: remove one label from the CARD (an attended completion clears `needs-review`), READ BACK. Reported, never thrown.
       unlabelCard({ id, label, repo }) {
         try {
-          gh(withRepo(['issue', 'edit', String(id), '--remove-label', label], repo))
-          const now = parseJson(gh(withRepo(['issue', 'view', String(id)], repo).concat(['--json', 'labels'])), { command: 'gh issue view labels' })
-          const has = (now?.labels ?? []).some(l => l?.name === label)
+          gh(['api', '-X', 'DELETE', `${issueEndpoint(id, repo)}/labels/${encodeURIComponent(label)}`])
+          const has = this.readCard(id, { repo, fields: ['labels'] }).labels.some(l => l.name === label)
           return { removed: label, confirmed: !has, error: has ? `read-back: label ${JSON.stringify(label)} is still on issue #${id}` : null }
         } catch (e) {
           return { removed: label, confirmed: false, error: e.message }
@@ -840,8 +903,8 @@ export default defineAdapter({
         }
       },
       prHead({ pr, repo }) {
-        const out = gh(withRepo(['pr', 'view', String(pr)], repo).concat(['--json', 'headRefOid', '-q', '.headRefOid'])).trim()
-        if (!SHA_RE.test(out)) throw new HostError('invalid-output', { message: `gh pr view ${pr}: head is not a 40-hex sha: ${JSON.stringify(out)}` })
+        const out = readPull(pullRef(pr, repo))?.head?.sha
+        if (!SHA_RE.test(out)) throw new HostError('invalid-output', { message: `gh api pull ${pr}: head is not a 40-hex sha: ${JSON.stringify(out)}` })
         return out
       },
       listComments,
@@ -932,24 +995,25 @@ export default defineAdapter({
           return { applied: label, removed: [], confirmed: false, error: e.message }
         }
       },
-      // merge-and-cascade.md CLI fallback: `gh pr merge <n> --squash --subject <title> --body <body>`.
+      // merge-and-cascade.md: PUT pulls/{n}/merge.
       merge({ pr, repo, strategy = 'squash', message = '', headSha }) {
         if (!['squash', 'merge', 'rebase'].includes(strategy)) throw new HostError('unsupported', { message: `merge strategy ${JSON.stringify(strategy)} (expected squash | merge | rebase)`, method: 'merge' })
         if (headSha !== undefined && !(typeof headSha === 'string' && SHA_RE.test(headSha))) throw new HostError('invalid-input', { message: `merge headSha is not a 40-hex sha: ${JSON.stringify(headSha)}`, method: 'merge' })
         const [subject, ...rest] = String(message).split('\n')
-        const args = withRepo(['pr', 'merge', String(pr), `--${strategy}`], repo)
-        // Pinned to the reviewed head: the host refuses when the PR head moved since it was read.
-        if (headSha) args.push('--match-head-commit', headSha)
-        if (subject) args.push('--subject', subject)
-        if (rest.join('\n').trim()) args.push('--body', rest.join('\n').replace(/^\n+/, ''))
+        const target = pullRef(pr, repo)
+        const data = { merge_method: strategy }
+        // Pinned to the reviewed head: the host answers 409 when the PR head moved since it was read.
+        if (headSha) data.sha = headSha
+        if (subject) data.commit_title = subject
+        if (rest.join('\n').trim()) data.commit_message = rest.join('\n').replace(/^\n+/, '')
         try {
-          gh(args)
+          write('PUT', `${target.root}/pulls/${target.number}/merge`, data)
         } catch (error) {
           if (error?.kind !== 'transient-exhausted' || !headSha) throw error
-          const state = parseJson(gh(withRepo(['pr', 'view', String(pr), '--json', 'state,headRefOid'], repo)), { command: 'gh pr view' })
-          if (state.state !== 'MERGED' || state.headRefOid !== headSha) throw error
+          const state = readPull(target)
+          if (!state?.merged_at || state.head?.sha !== headSha) throw error
         }
-        return { merged: true, pr: Number(pr), strategy }
+        return { merged: true, pr: target.number, strategy }
       },
     }
   },
