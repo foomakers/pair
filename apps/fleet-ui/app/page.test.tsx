@@ -1,0 +1,361 @@
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FleetData } from './fleet'
+import Fleet from './page'
+
+const pair = 'foomakers/pair'
+const docs = 'foomakers/docs'
+const observedAt = '2026-12-22T15:00:00.000Z'
+const hub = { protocol: 1, source: 'pair-hub', observedAt }
+
+function overview(repo: string, runnerId = repo === pair ? 'rnr_laptop' : 'rnr_office'): FleetData {
+  const source = `pair-runner/${runnerId}`
+  const runId = 'implement-888'
+  return {
+    machines: [
+      {
+        runnerId,
+        state: 'online',
+        lastContact: observedAt,
+        observedAt,
+        source,
+        protocol: 2,
+        slots: 2,
+        engines: ['codex'],
+        cliVersion: '0.6.0',
+      },
+    ],
+    runs: [
+      {
+        repo,
+        runnerId,
+        runId,
+        runKey: `${runnerId}:${runId}`,
+        card: '888',
+        workflow: 'implement',
+        state: 'running',
+        progress: { done: 1, total: 2 },
+        startedAt: observedAt,
+        observedAt,
+        source,
+      },
+    ],
+    attention: [],
+    tokens: [],
+  }
+}
+
+function serve(
+  read: (repo: string, period: string) => FleetData & { protocol?: number } = repo =>
+    overview(repo),
+  repos = [pair, docs],
+) {
+  const requests: string[] = []
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    const url = new URL(input instanceof Request ? input.url : input, location.href)
+    requests.push(url.pathname + url.search)
+    if (url.pathname === '/v1/repos') return Response.json({ ...hub, repos })
+    const repo = repos.find(r => url.pathname === `/v1/repos/${encodeURIComponent(r)}/overview`)
+    const period = url.searchParams.get('period')
+    if (!repo || (period !== 'day' && period !== 'week')) {
+      return new Response(null, { status: 400 })
+    }
+    return Response.json({ ...hub, repo, ...read(repo, period) })
+  })
+  return requests
+}
+
+async function openFleet(query = '') {
+  history.replaceState(null, '', `/?${query}`)
+  await act(async () => {
+    render(<Fleet />)
+  })
+}
+
+const param = (key: string) => new URLSearchParams(location.search).get(key)
+const scope = () => screen.getByRole('combobox', { name: /repo/i })
+const nav = (name: string) => within(screen.getByRole('navigation')).getByText(name)
+
+async function selectRepo(value: string) {
+  await act(async () => {
+    fireEvent.change(scope(), { target: { value } })
+  })
+}
+
+function search(value: string) {
+  fireEvent.keyDown(document, { key: 'k', metaKey: true })
+  const dialog = within(screen.getByRole('dialog'))
+  const input = dialog.getByRole('searchbox')
+  expect(input).toHaveFocus()
+  fireEvent.change(input, { target: { value } })
+  return dialog
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(observedAt) })
+})
+
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('Fleet navigation (#887 AC5, AC7)', () => {
+  it('restricts unknown URL scopes to allowed repositories and requires one for Board', async () => {
+    const requests = serve()
+    await openFleet('repo=private%2Fhidden')
+    expect(param('repo')).toBeNull()
+    expect(requests).not.toContainEqual(expect.stringContaining('hidden'))
+    expect(nav('Board')).toBeDisabled()
+    expect(nav('Settings')).toBeVisible()
+    const global = search('rnr')
+    expect(global.getByText(/rnr_laptop/)).toBeVisible()
+    expect(global.getByText(/rnr_office/)).toBeVisible()
+    fireEvent.keyDown(global.getByRole('searchbox'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await selectRepo(pair)
+    expect(param('repo')).toBe(pair)
+    expect(nav('Board')).toBeEnabled()
+  })
+
+  it('returns from Machines with valid filters, dropping an invalid machine on scope change', async () => {
+    const requests = serve()
+    await openFleet('repo=foomakers%2Fpair&period=week&machine=rnr_laptop')
+    expect(scope()).toHaveValue(pair)
+    fireEvent.click(nav('Machines'))
+    expect(screen.getByRole('heading', { name: 'Machines' })).toBeVisible()
+    fireEvent.click(nav('Overview'))
+    expect(screen.getByRole('heading', { name: 'Overview' })).toBeVisible()
+    expect(param('machine')).toBe('rnr_laptop')
+    await selectRepo(docs)
+    expect(param('machine')).toBeNull()
+    expect(param('period')).toBe('week')
+    expect(requests).toContain('/v1/repos/foomakers%2Fdocs/overview?period=week')
+  })
+
+  it('scopes matching card and run IDs while allowing navigation to another repository', async () => {
+    serve()
+    await openFleet()
+    await selectRepo(docs)
+    const results = search('888')
+    expect(results.getByText(/card.*888/i)).toBeVisible()
+    expect(results.getByText(/run.*888/i)).toBeVisible()
+    const input = results.getByRole('searchbox')
+    fireEvent.change(input, { target: { value: 'rnr' } })
+    expect(results.getByText(/rnr_office/)).toBeVisible()
+    expect(results.queryByText(/rnr_laptop/)).toBeNull()
+    fireEvent.change(input, { target: { value: 'pair' } })
+    await act(async () => {
+      fireEvent.click(results.getByText(/foomakers\/pair/))
+    })
+    expect(scope()).toHaveValue(pair)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+const panel = (name: RegExp) => screen.getByRole('region', { name })
+
+function withRequest(repo: string) {
+  const data = overview(repo)
+  const run = data.runs[0]!
+  data.attention.push({
+    ...run,
+    runId: 'review-901',
+    runKey: `${run.runnerId}:review-901`,
+    card: '901',
+    workflow: 'review',
+    step: repo === pair ? 'confirm-merge' : 'approve-docs',
+    state: 'needs-decision',
+    observedAt: repo === pair ? observedAt : '2026-12-22T14:45:00.000Z',
+  })
+  return data
+}
+
+describe('Fleet Overview (#887 AC1, AC5)', () => {
+  it('orders requests across repositories by oldest first and shows both active runs', async () => {
+    serve(withRequest)
+    await openFleet()
+    expect(panel(/attention/i)).toHaveTextContent(/approve-docs.*confirm-merge/)
+    const active = panel(/active runs/i)
+    expect(active).toHaveTextContent(pair)
+    expect(active).toHaveTextContent(docs)
+    expect(active).toHaveTextContent('rnr_laptop')
+    expect(active).toHaveTextContent('rnr_office')
+    await selectRepo(docs)
+    expect(panel(/attention/i)).not.toHaveTextContent('confirm-merge')
+    expect(panel(/active runs/i)).not.toHaveTextContent('rnr_laptop')
+  })
+
+  it('counts shared runners once and marks unsupported machines outside availability totals', async () => {
+    serve(repo => {
+      const data = overview(repo)
+      if (repo === docs) {
+        data.machines.push(...overview(pair).machines)
+        data.machines.push({ ...overview(repo, 'rnr_old').machines[0]!, protocol: 'unsupported' })
+      }
+      return data
+    })
+    await openFleet()
+    const machines = panel(/machines/i)
+    expect(machines).toHaveTextContent(/2\s*\/\s*2 online/i)
+    expect(within(machines).getByText('rnr_laptop')).toBeVisible()
+    expect(machines).toHaveTextContent('rnr_office')
+    fireEvent.click(nav('Machines'))
+    expect(screen.getByRole('main')).toHaveTextContent(/rnr_old.*unsupported/i)
+  })
+
+  it('labels the token trend, separates missing data and reloads the selected period', async () => {
+    const requests = serve((repo, period) => ({
+      ...overview(repo),
+      tokens: [
+        { start: '2026-12-22T00:00:00.000Z', measured: 120, estimated: 37, unknown: 2 },
+        ...(period === 'week'
+          ? [{ start: '2026-12-21T00:00:00.000Z', measured: 40, estimated: 5, unknown: 1 }]
+          : []),
+      ],
+    }))
+    await openFleet()
+    expect(screen.getByRole('img', { name: /token/i })).toBeVisible()
+    expect(panel(/token/i)).toHaveTextContent(/240 measured.*74 estimated.*4 (missing|unknown)/i)
+    await selectRepo(pair)
+    expect(panel(/token/i)).toHaveTextContent(/120 measured.*37 estimated.*2 (missing|unknown)/i)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /week|7 days/i }))
+    })
+    expect(requests).toContain('/v1/repos/foomakers%2Fpair/overview?period=week')
+    expect(panel(/token/i)).toHaveTextContent(/160 measured.*42 estimated.*3 (missing|unknown)/i)
+  })
+
+  it('distinguishes absent telemetry from measured zero', async () => {
+    serve()
+    await openFleet()
+    expect(panel(/token/i)).toHaveTextContent(/no (token|data|telemetry)|missing|unavailable/i)
+    expect(panel(/token/i)).not.toHaveTextContent(/\b0 measured/i)
+  })
+})
+
+describe('Fleet Machines and Runs (#887 AC1, AC2, AC5)', () => {
+  it.each([
+    ['stale', 2],
+    ['offline', 5],
+  ] as const)(
+    'shows snapshot age and source when an online machine becomes %s',
+    async (state, minutes) => {
+      const data = overview(pair)
+      serve(() => data, [pair])
+      await openFleet('page=machines')
+      expect(screen.getByText(/^online$/i)).toBeVisible()
+      data.machines[0]!.state = state
+      vi.setSystemTime(Date.parse(observedAt) + minutes * 60_000)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000)
+      })
+      const main = screen.getByRole('main')
+      expect(main).toHaveTextContent(new RegExp(state, 'i'))
+      expect(main).toHaveTextContent(new RegExp(`${minutes}\\s*m(in(ute)?s?)? ago`, 'i'))
+      expect(main).toHaveTextContent('pair-runner/rnr_laptop')
+    },
+  )
+
+  it('opens Runs filtered to the selected machine', async () => {
+    serve()
+    await openFleet()
+    fireEvent.click(nav('Machines'))
+    fireEvent.click(screen.getByText('rnr_office'))
+    expect(param('machine')).toBe('rnr_office')
+    expect(screen.getByRole('heading', { name: 'Runs' })).toBeVisible()
+    expect(screen.getByRole('main')).toHaveTextContent(docs)
+    expect(screen.getByRole('main')).not.toHaveTextContent(pair)
+  })
+
+  it('opens a parked search result without unrelated active runs', async () => {
+    serve(withRequest)
+    await openFleet()
+    const results = search('review-901')
+    await act(async () => {
+      fireEvent.click(results.getByText(/review-901.*foomakers\/docs/))
+    })
+    expect(param('repo')).toBe(docs)
+    expect(param('run')).toBe('rnr_office:review-901')
+    const main = screen.getByRole('main')
+    expect(main).toHaveTextContent('approve-docs')
+    expect(main).not.toHaveTextContent(/confirm-merge|888/)
+  })
+
+  it('clears a selected run even when another repository has the same runner and run ID', async () => {
+    serve(repo => overview(repo, 'rnr_shared'))
+    await openFleet('repo=foomakers%2Fpair&page=runs&run=rnr_shared%3Aimplement-888')
+    expect(param('run')).toBe('rnr_shared:implement-888')
+    await selectRepo(docs)
+    expect(param('run')).toBeNull()
+  })
+})
+
+describe('Empty Fleet (#887 AC3)', () => {
+  it('offers connection instructions with no repositories', async () => {
+    serve(undefined, [])
+    await openFleet()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('main')).toHaveTextContent('pair-cli fleet connect')
+  })
+
+  it('shows the full repository name on hover and connect guidance when no machine is present', async () => {
+    const long = `foomakers/${'long-repository-name-'.repeat(4)}app`
+    serve(
+      repo =>
+        repo === long ? { machines: [], attention: [], runs: [], tokens: [] } : overview(repo),
+      [pair, long],
+    )
+    await openFleet()
+    await selectRepo(long)
+    expect(scope()).toHaveAttribute('title', long)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('main')).toHaveTextContent('pair-cli fleet connect')
+    fireEvent.click(nav('Machines'))
+    expect(screen.getByRole('main')).toHaveTextContent('pair-cli fleet connect')
+  })
+})
+
+describe('Last valid Fleet data (#887 AC6)', () => {
+  it('labels cached data with its age after an offline reload and isolates repository and period', async () => {
+    serve()
+    await openFleet('repo=foomakers%2Fpair')
+    expect(search('laptop').getByText(/rnr_laptop/)).toBeVisible()
+    cleanup()
+    vi.setSystemTime(new Date('2026-12-22T15:05:00.000Z'))
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await openFleet('repo=foomakers%2Fpair')
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(/hub.*(unreachable|offline|unavailable)/i)
+    expect(alert).toHaveTextContent(/5\s*m(in(ute)?s?)? ago/i)
+    expect(search('laptop').getByText(/rnr_laptop/)).toBeVisible()
+    for (const query of ['repo=foomakers%2Fdocs', 'repo=foomakers%2Fpair&period=week']) {
+      cleanup()
+      await openFleet(query)
+      expect(screen.getByRole('alert')).toHaveTextContent(/no (cached|previous|saved|valid|last)/i)
+      expect(search('laptop').queryByText(/rnr_laptop/)).toBeNull()
+    }
+  })
+
+  it('rejects an unsupported overview protocol without displaying it as live data', async () => {
+    serve(repo => ({ ...overview(repo), protocol: 99 }))
+    await openFleet('repo=foomakers%2Fpair')
+    expect(screen.getByRole('alert')).toHaveTextContent(/unsupported.*protocol/i)
+    expect(search('laptop').queryByText(/rnr_laptop/)).toBeNull()
+  })
+
+  it('resumes live reads automatically when the hub comes back', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await openFleet()
+    expect(screen.getByRole('alert')).toHaveTextContent(/hub/i)
+    serve()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000)
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(search('office').getByText(/rnr_office/)).toBeVisible()
+  })
+})

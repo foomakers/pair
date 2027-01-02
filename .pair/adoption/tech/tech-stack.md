@@ -77,6 +77,7 @@ Use `turbo` from the repository root to run cross-workspace tasks (e.g. `turbo b
 
 ## UI frameworks & libraries
 
+- `apps/fleet-ui` uses Next.js 15 (App Router, static export), React 19 and `@pair/brand`. The CLI serves the files without a Next.js runtime. [ADR-052](adr/adr-052-fleet-ui-static-export.md)
 - React is adopted for UI component development (peer dependency: ^18.0.0 || ^19.0.0).
 - Tailwind CSS v3.4.17 is adopted for styling (downgraded from v4.0.0 for Vite compatibility).
 - PostCSS v8.4.49 is adopted for CSS processing with Tailwind CSS.

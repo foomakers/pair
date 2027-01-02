@@ -1,9 +1,8 @@
 import type { IncomingMessage } from 'http'
 
-export interface Reply {
-  readonly status: number
-  readonly body: object
-}
+export type Reply =
+  | { readonly status: number; readonly body: object }
+  | { readonly status: 200; readonly body: Buffer; readonly contentType: string }
 
 /** An answer that stops the request. Thrown inside a transaction, it also rolls it back. */
 export class Refusal extends Error {

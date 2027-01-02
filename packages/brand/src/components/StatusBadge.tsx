@@ -11,6 +11,8 @@ interface BadgeAppearance {
 }
 
 const badges: Record<string, BadgeAppearance> = {
+  online: { label: 'Online', icon: CheckCircleIcon, tone: 'success' },
+  unsupported: { label: 'Unsupported', icon: 'M8 3 2 13h12ZM8 7v2m0 2h.01', tone: 'warning' },
   running: { label: 'Running', icon: 'M8 2a6 6 0 1 1-6 6', tone: 'active' },
   parked: { label: 'Parked', icon: 'M6 4v8m4-8v8', tone: 'warning' },
   failed: { label: 'Failed', icon: 'm4 4 8 8m0-8-8 8', tone: 'danger' },

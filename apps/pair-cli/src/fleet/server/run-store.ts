@@ -6,12 +6,13 @@ interface RunFilter {
   readonly repo: string
   readonly runnerId?: string
   readonly runId?: string
+  readonly states?: readonly RunProjection['state'][]
 }
 
 /** Runs of a repository, most recently observed first. */
 export async function loadRuns(
   db: Pool | PoolClient,
-  { repo, runnerId, runId }: RunFilter,
+  { repo, runnerId, runId, states }: RunFilter,
 ): Promise<readonly RunProjection[]> {
   const { rows } = await db.query<{
     doc: Omit<RunProjection, 'steps'>
@@ -20,9 +21,10 @@ export async function loadRuns(
     `SELECT r.doc, coalesce(jsonb_agg(s.doc ORDER BY s.position) FILTER (WHERE s.step IS NOT NULL), '[]') AS steps
      FROM runs r LEFT JOIN steps s USING (runner_id, repo, run_id)
      WHERE r.repo = $1 AND ($2::text IS NULL OR r.runner_id = $2) AND ($3::text IS NULL OR r.run_id = $3)
+       AND ($4::text[] IS NULL OR r.doc->>'state' = ANY($4))
      GROUP BY r.runner_id, r.repo, r.run_id
      ORDER BY r.doc->>'observedAt' DESC, r.runner_id, r.run_id`,
-    [repo, runnerId ?? null, runId ?? null],
+    [repo, runnerId ?? null, runId ?? null, states ?? null],
   )
   return rows.map(({ doc, steps }) => ({
     ...doc,

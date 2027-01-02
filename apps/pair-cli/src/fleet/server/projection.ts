@@ -26,6 +26,7 @@ export interface StepProjection extends Observed {
   readonly attempt?: number
   readonly round?: number
   readonly action?: string
+  readonly parkedAt?: string
   readonly fault?: EventOf<'step.fault'>['data']['fault']
   readonly summary?: string
   readonly reason?: string
@@ -90,11 +91,19 @@ function withProgress(run: RunProjection, seq: number, progress?: Progress): Run
 function snapshotRun(run: RunProjection, event: SnapshotEvent): RunProjection {
   const { progress, ...data } = event.data as Snapshot & { progress?: Progress }
   const updated = withProgress(run, event.pairseq, progress)
-  const steps = data.steps.map(({ executions, ...step }) => ({
-    ...step,
-    ...(executions !== undefined && { attempt: executions }),
-    ...observed(event),
-  }))
+  const steps = data.steps.map(({ executions, ...step }) => {
+    const prior = run.steps[step.step]
+    const sameWait =
+      prior?.state === step.state &&
+      prior.attempt === Math.max(1, executions ?? 1) &&
+      prior.round === step.round
+    return {
+      ...step,
+      ...(executions !== undefined && { attempt: executions }),
+      ...(sameWait && prior.parkedAt && { attempt: prior.attempt, parkedAt: prior.parkedAt }),
+      ...observed(event),
+    }
+  })
   const newer = Object.values(run.steps).filter(step => step.seq > event.pairseq)
   return {
     ...(data.state === run.state ? updated : reopened(updated)),
@@ -126,6 +135,24 @@ function projectRun(run: RunProjection, event: RunEvent): RunProjection {
   }
 }
 
+function projectOutcome(
+  same: StepProjection | undefined,
+  event: EventOf<'step.ended' | 'step.parked'>,
+): StepProjection {
+  const step = {
+    ...(same && without(same, 'parkedAt', 'action')),
+    ...event.data,
+    ...observed(event),
+  }
+  // Reconnecting runners replay the same outcome. Only a park can open a wait.
+  const prior = same?.state === step.state ? same.parkedAt : undefined
+  if (event.type === 'pair.fleet.v1.step.ended') {
+    return { ...step, endedAt: event.time, ...(prior && { parkedAt: prior }) }
+  }
+  if (event.data.action === 'continue') return step
+  return { ...step, parkedAt: prior ?? event.time }
+}
+
 function projectStep(previous: StepProjection | undefined, event: StepEvent): StepProjection {
   const { attempt, round } = event.data
   const same = previous?.attempt === attempt && previous.round === round ? previous : undefined
@@ -133,9 +160,8 @@ function projectStep(previous: StepProjection | undefined, event: StepEvent): St
     case 'pair.fleet.v1.step.started':
       return { ...event.data, ...observed(event), state: 'running', startedAt: event.time }
     case 'pair.fleet.v1.step.ended':
-      return { ...same, ...event.data, ...observed(event), endedAt: event.time }
     case 'pair.fleet.v1.step.parked':
-      return { ...same, ...event.data, ...observed(event) }
+      return projectOutcome(same, event)
     case 'pair.fleet.v1.step.fault':
       return { ...same, ...event.data, ...observed(event), state: same?.state ?? 'running' }
   }

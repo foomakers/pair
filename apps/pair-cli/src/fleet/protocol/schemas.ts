@@ -64,9 +64,10 @@ const count = { ...integer, minimum: 0 }
 const positive = { ...count, minimum: 1 }
 const duration = { type: 'number', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } as const
 const empty = { const: '' }
+export const FLEET_REPO_PATTERN = '^(?!\\.{1,2}/)[A-Za-z0-9._-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$'
 const repo = {
   ...string,
-  pattern: '^(?!\\.{1,2}/)[A-Za-z0-9._-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$',
+  pattern: FLEET_REPO_PATTERN,
   description: 'Normalized Git remote owner/name.',
 }
 const text: FleetSchema = {

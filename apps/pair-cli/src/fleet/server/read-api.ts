@@ -1,5 +1,7 @@
 import type { IncomingMessage } from 'http'
 import type { Pool } from 'pg'
+import { FLEET_PROTOCOLS, negotiate } from '../protocol'
+import { FLEET_REPO_PATTERN } from '../protocol/schemas'
 import { Refusal, type Reply } from './http'
 import { presenceState, type Presence } from './presence'
 import { progressOf, type RunProjection } from './projection'
@@ -7,6 +9,7 @@ import { loadRuns } from './run-store'
 
 const LOOPBACK_PEER = /^(?:::1|(?:::ffff:)?127(?:\.\d{1,3}){3})$/i
 const LOOPBACK_HOST = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i
+const OPERATOR_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
 const FORWARDING_HEADER = /^(?:forwarded|via|x-real-ip|x-forwarded-.+)$/
 
 export const isLoopbackHost = (host: string): boolean => LOOPBACK_HOST.test(host)
@@ -18,7 +21,7 @@ export const isLoopbackHost = (host: string): boolean => LOOPBACK_HOST.test(host
 export function requireLocal(request: IncomingMessage): void {
   const local =
     LOOPBACK_PEER.test(request.socket.remoteAddress ?? '') &&
-    isLoopbackHost(request.headers.host ?? '') &&
+    OPERATOR_HOST.test(request.headers.host ?? '') &&
     !Object.keys(request.headers).some(name => FORWARDING_HEADER.test(name))
   if (!local) throw new Refusal(403, { error: 'loopback-only' })
 }
@@ -58,4 +61,128 @@ export async function readRun(db: Pool, repo: string, key: string): Promise<Repl
   const [run] = await loadRuns(db, { repo, runnerId: runnerId!, runId: runId.join(':') })
   if (run === undefined) throw new Refusal(404, { error: 'not-found' })
   return { status: 200, body: { run: runView(run) } }
+}
+
+const hubObservation = (now: Date) => ({
+  protocol: 1,
+  source: 'pair-hub',
+  observedAt: now.toISOString(),
+})
+
+export async function listRepos(db: Pool, now: Date): Promise<Reply> {
+  const { rows } = await db.query<{ repo: string }>(
+    `SELECT jsonb_array_elements_text(doc->'repos') AS repo FROM presence
+     UNION SELECT repo FROM runs
+     UNION SELECT repo FROM events WHERE repo <> ''
+     ORDER BY repo`,
+  )
+  return { status: 200, body: { ...hubObservation(now), repos: rows.map(row => row.repo) } }
+}
+
+async function machinesFor(db: Pool, repo: string, now: Date) {
+  const { rows } = await db.query<{ runner_id: string; doc: Presence }>(
+    'SELECT runner_id, doc FROM presence ORDER BY runner_id',
+  )
+  const unsupported = new Set<string>()
+  const machines = []
+  for (const { runner_id: runnerId, doc } of rows) {
+    const agreed = negotiate(doc.protocol ?? [], FLEET_PROTOCOLS)
+    if ('error' in agreed) unsupported.add(runnerId)
+    if (!doc.repos?.includes(repo)) continue
+    machines.push({
+      runnerId,
+      protocol: 'protocol' in agreed ? agreed.protocol : 'unsupported',
+      state: presenceState(doc, now),
+      lastContact: doc.lastContact,
+      observedAt: doc.observedAt,
+      source: doc.source,
+      slots: doc.slots,
+      engines: doc.engines,
+      cliVersion: doc.cliVersion,
+    })
+  }
+  return { machines, unsupported }
+}
+
+function runIdentity(run: RunProjection) {
+  const { runnerId, repo, runId, card } = run
+  return { runnerId, repo, runId, card, runKey: runKey(run), workflow: run.workflow?.name }
+}
+
+function activity(projections: readonly RunProjection[]) {
+  const runs = projections
+    .filter(run => run.state === 'running')
+    .map(run => ({
+      ...runIdentity(run),
+      state: run.state,
+      observedAt: run.observedAt,
+      source: run.source,
+      startedAt: run.startedAt,
+      progress: progressOf(run),
+    }))
+  const attention = projections
+    .flatMap(run =>
+      Object.values(run.steps).flatMap(({ step, state, parkedAt, source }) =>
+        parkedAt ? [{ ...runIdentity(run), step, state, observedAt: parkedAt, source }] : [],
+      ),
+    )
+    .sort((a, b) => Date.parse(a.observedAt) - Date.parse(b.observedAt))
+  return { runs, attention }
+}
+
+// Run totals repeat step and supervisor usage. Count missing components separately.
+async function tokenBuckets(
+  db: Pool,
+  repo: string,
+  unsupported: ReadonlySet<string>,
+  { period, now }: { period: 'day' | 'week'; now: Date },
+) {
+  const start = new Date(now)
+  start.setUTCHours(0, 0, 0, 0)
+  if (period === 'week') start.setUTCDate(start.getUTCDate() - 6)
+  const { rows } = await db.query(
+    `WITH usage AS (
+       SELECT doc->'data'->'tokens' AS tokens,
+              -- Supervisor rows have no execution timestamp. Use the runner observation.
+              coalesce(doc->'data'->>'startedAt', doc->>'time')::timestamptz AS used_at,
+              row_number() OVER (
+                PARTITION BY runner_id, run_id, instance_id,
+                             doc->'data'->>'step', doc->'data'->>'round', doc->'data'->>'attempt',
+                             CASE WHEN doc->'data'->>'type' = 'supervisor' THEN id END
+                ORDER BY seq DESC
+              ) AS revision
+       FROM events
+       WHERE repo = $2 AND runner_id <> ALL($3::text[])
+         AND doc->>'type' = 'pair.fleet.v1.telemetry.row'
+         AND doc->'data'->>'type' IN ('step', 'supervisor')
+     )
+     SELECT date_trunc($1, used_at, 'UTC') AS start,
+            coalesce(sum((value->>'value')::float8) FILTER (WHERE value->>'source' = 'measured'), 0) AS measured,
+            coalesce(sum((value->>'value')::float8) FILTER (WHERE value->>'source' = 'estimated'), 0) AS estimated,
+            (count(*) FILTER (WHERE value->>'source' = 'unknown'))::int AS unknown
+     FROM usage CROSS JOIN LATERAL jsonb_each(tokens)
+     WHERE revision = 1
+       AND used_at BETWEEN $4 AND $5
+     GROUP BY start ORDER BY start`,
+    [period === 'day' ? 'hour' : 'day', repo, [...unsupported], start, now],
+  )
+  return rows
+}
+
+export async function readOverview(
+  db: Pool,
+  repo: string,
+  period: string | null,
+  now: Date,
+): Promise<Reply> {
+  if (!new RegExp(FLEET_REPO_PATTERN).test(repo)) throw new Refusal(400, { error: 'invalid-repo' })
+  if (period !== 'day' && period !== 'week') throw new Refusal(400, { error: 'invalid-period' })
+  const { machines, unsupported } = await machinesFor(db, repo, now)
+  const projections = await loadRuns(db, { repo, states: ['running', 'parked'] })
+  const scoped = projections.filter(run => !unsupported.has(run.runnerId))
+  const tokens = await tokenBuckets(db, repo, unsupported, { period, now })
+  return {
+    status: 200,
+    body: { ...hubObservation(now), repo, machines, ...activity(scoped), tokens },
+  }
 }

@@ -14,6 +14,10 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "@pair/fleet-ui#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"]
+    },
     "@pair/website#build": {
       "dependsOn": ["^build"],
       "outputs": [".next/**", "!.next/cache/**"]

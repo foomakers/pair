@@ -4,7 +4,10 @@ import { networkInterfaces } from 'node:os'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import type { Pool } from 'pg'
-import { fileSystemService } from '@pair/content-ops'
+import { fileSystemService, InMemoryFileSystemService } from '@pair/content-ops'
+import { next, record, start } from '@pair/workflows'
+import { openOutbox } from '../projection/outbox'
+import { watchProjection } from '../projection/watcher'
 import { FLEET_EXAMPLES, type FleetLogRequest } from '../protocol'
 import { hashCredential } from './auth'
 import { migrate, openDatabase } from './db'
@@ -101,6 +104,325 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
     expect((await states())['rnr_example']).toEqual(['offline', seen])
   })
 
+  describe('overview (#887 AC1, AC2, AC5)', () => {
+    const repo = 'foomakers/pair'
+    const other = 'foomakers/other'
+    const path = `/v1/repos/${REPO}/overview`
+    const provenance = { protocol: 1, source: 'pair-hub', observedAt: T0.toISOString() }
+    const hello = FLEET_EXAMPLES['pair.fleet.v1.runner.hello'].data
+    const step = {
+      ...FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'].data,
+      startedAt: T0.toISOString(),
+    }
+    const ledger = { schema: 2, workflow: 'implement', durationMs: 100, tokens: step.tokens }
+    const seed = async (events: unknown[], credential = 'c1') => {
+      expect((await post(events, credential)).status).toBe(200)
+    }
+    const overview = async (period = 'day', scope = repo) => {
+      const res = await get(`/v1/repos/${encodeURIComponent(scope)}/overview?period=${period}`)
+      expect(res.status).toBe(200)
+      return (await res.json()) as { machines: Doc[]; runs: Doc[]; attention: Doc[]; tokens: Doc[] }
+    }
+
+    it('discovers distinct repositories from hello and history, including before any run', async () => {
+      expect(await json('/v1/repos')).toMatchObject({ ...provenance, repos: [] })
+      await seed([
+        ev('runner.hello', 1, 'rnr_example', { data: { ...hello, repos: [repo, other] } }),
+        ev('run.snapshot', 2),
+        ev('run.ended', 3, 'rnr_example', { pairrepo: 'foomakers/past' }),
+      ])
+      expect(await json('/v1/repos')).toMatchObject({
+        repos: [other, repo, 'foomakers/past'],
+      })
+    })
+
+    it('returns empty collections when no machines or history match', async () => {
+      expect(await overview()).toMatchObject({
+        ...provenance,
+        repo,
+        machines: [],
+        runs: [],
+        attention: [],
+        tokens: [],
+      })
+    })
+
+    it('lists both online machines, active runs and parked requests oldest first without free text', async () => {
+      const older = '2026-12-22T13:00:00.000Z'
+      const newer = '2026-12-22T14:00:00.000Z'
+      for (const [runner, credential, time] of [
+        ['rnr_example', 'c1', newer],
+        ['rnr_other', 'c2', older],
+      ] as const) {
+        await seed(
+          [
+            ev('runner.hello', 1, runner, { time }),
+            ev('run.snapshot', 2, runner, {
+              time,
+              data: {
+                ...FLEET_EXAMPLES['pair.fleet.v1.run.snapshot'].data,
+                steps: [{ step: 'review', state: 'running', summary: 'Private prompt' }],
+              },
+            }),
+            ev('run.started', 3, runner, { pairrun: 'waiting', time }),
+            ev('step.parked', 4, runner, { pairrun: 'waiting', time }),
+            ev('run.ended', 5, runner, { pairrun: 'waiting', time: T0.toISOString() }),
+          ],
+          credential,
+        )
+      }
+      const view = await overview()
+      expect(view.machines).toMatchObject([
+        { runnerId: 'rnr_example', state: 'online', protocol: 2, slots: 2 },
+        { runnerId: 'rnr_other', state: 'online', protocol: 2, slots: 2 },
+      ])
+      const active = {
+        repo,
+        runId: 'implement-878',
+        card: '878',
+        state: 'running',
+        progress: { done: 0, total: 1 },
+      }
+      expect(view.runs).toMatchObject([
+        {
+          ...active,
+          runnerId: 'rnr_example',
+          observedAt: newer,
+          source: 'pair-runner/rnr_example',
+        },
+        { ...active, runnerId: 'rnr_other', observedAt: older, source: 'pair-runner/rnr_other' },
+      ])
+      const request = {
+        repo,
+        runId: 'waiting',
+        card: '878',
+        step: 'review',
+        state: 'needs-decision',
+      }
+      expect(view.attention).toMatchObject([
+        { ...request, runnerId: 'rnr_other', observedAt: older },
+        { ...request, runnerId: 'rnr_example', observedAt: newer },
+      ])
+      expect(JSON.stringify(view)).not.toMatch(/One decision is pending|Private prompt/)
+    })
+
+    it('keeps queue age across snapshots and resets it on re-parking (F-887-03)', async () => {
+      const older = '2026-12-22T12:00:00.000Z'
+      const newer = '2026-12-22T13:00:00.000Z'
+      const sync = '2026-12-22T14:00:00.000Z'
+      const parked = FLEET_EXAMPLES['pair.fleet.v1.step.parked'].data
+      await seed([
+        ev('runner.hello', 1),
+        ev('step.parked', 2, 'rnr_example', { time: older }),
+        ev('step.parked', 3, 'rnr_example', { time: newer, pairrun: 'second' }),
+      ])
+      await seed([
+        ev('run.snapshot', 4, 'rnr_example', {
+          time: sync,
+          data: {
+            ...FLEET_EXAMPLES['pair.fleet.v1.run.snapshot'].data,
+            state: 'parked',
+            steps: [{ step: parked.step, state: parked.state, executions: 2, round: 1 }],
+          },
+        }),
+      ])
+      expect((await overview()).attention).toMatchObject([
+        { runId: 'implement-878', observedAt: older },
+        { runId: 'second', observedAt: newer },
+      ])
+      await seed([
+        ev('step.started', 5, 'rnr_example', { time: sync }),
+        ev('step.parked', 6, 'rnr_example', { time: T0.toISOString() }),
+      ])
+      expect((await overview()).attention).toMatchObject([
+        { runId: 'second', observedAt: newer },
+        { runId: 'implement-878', observedAt: T0.toISOString() },
+      ])
+    })
+
+    it('queues only explicit waits through continuation and cold resync (F-887-04)', async () => {
+      const root = '/repo'
+      const files = new InMemoryFileSystemService(
+        { '/repo/.pair/fleet/redaction.json': '{"patterns":[]}' },
+        root,
+        root,
+      )
+      const run = { dir: '/repo/.pair/working/runs/quick-887', files }
+      await start(
+        run,
+        {
+          file: 'quick.yaml',
+          text: `version: 1
+name: quick
+steps:
+  inspect: { kind: generic, skill: inspect, escalate: { needs-decision: continue } }
+  publish: { kind: generic, skill: publish }
+`,
+        },
+        { card: '887' },
+      )
+      const result = { status: 'needs-decision', summary: 'Pending', reason: 'Confirm' }
+      await next(run)
+      await record(run, 'inspect', result)
+      await next(run)
+      const identity = { runnerId: 'rnr_example', bootId: 'boot_example' }
+      const outbox = openOutbox(files, {
+        hub: 'https://fleet.example',
+        runnerId: identity.runnerId,
+      })
+      const stop = watchProjection(files, {
+        repos: [{ repo, path: root, telemetry: '/repo/.pair/working/telemetry' }],
+        identity,
+        outbox: () => outbox,
+        after: 1,
+        report: async () => {},
+      })
+      try {
+        await stop.snapshot(1)
+        const first = outbox.batch(1)
+        expect(first.at(-1)?.type).toBe('pair.fleet.v1.run.snapshot')
+        await seed([ev('runner.hello', 1), ...first.slice(0, -1)])
+        expect
+          .soft(await overview())
+          .toMatchObject({ runs: [{ runId: 'quick-887' }], attention: [] })
+        await seed(first.slice(-1))
+        expect.soft((await overview()).attention).toEqual([])
+
+        await record(run, 'publish', result)
+        await stop.snapshot(2)
+        await seed(outbox.batch(first.at(-1)!.pairseq))
+        const waiting = [{ step: 'publish', state: 'needs-decision' }]
+        expect.soft((await overview()).attention).toMatchObject(waiting)
+
+        // A fresh projection has no earlier transitions to disambiguate the two outcomes.
+        await db.query('DELETE FROM runs')
+        const after = outbox.lastPendingSeq
+        await stop.snapshot(2)
+        await seed(outbox.batch(after))
+        expect((await overview()).attention).toMatchObject(waiting)
+      } finally {
+        await stop()
+      }
+    })
+
+    it('preserves runner observation, source and hub contact when offline', async () => {
+      const observedAt = plus(-2000).toISOString()
+      await seed([ev('runner.hello', 1, 'rnr_example', { time: observedAt })])
+      expect((await overview()).machines).toMatchObject([{ state: 'online' }])
+      clock = plus(181_000)
+      expect(await overview()).toMatchObject({
+        observedAt: clock.toISOString(),
+        machines: [
+          {
+            state: 'offline',
+            lastContact: T0.toISOString(),
+            observedAt,
+            source: 'pair-runner/rnr_example',
+          },
+        ],
+      })
+    })
+
+    it('isolates identical runner, run and card IDs across scopes, including status and tokens', async () => {
+      await seed([
+        ev('runner.hello', 1, 'rnr_example', { data: { ...hello, repos: [repo, other] } }),
+        ev('run.snapshot', 2),
+        ev('run.snapshot', 3, 'rnr_example', { pairrepo: other }),
+        ev('step.parked', 4, 'rnr_example', { pairrepo: other }),
+        ev('run.ended', 5, 'rnr_example', { pairrepo: other }),
+        ev('telemetry.row', 6, 'rnr_example', {
+          pairrepo: other,
+          time: T0.toISOString(),
+          data: step,
+        }),
+      ])
+      await seed([ev('runner.hello', 1, 'rnr_other')], 'c2')
+      const first = await overview()
+      expect(first).toMatchObject({
+        machines: [{ runnerId: 'rnr_example' }, { runnerId: 'rnr_other' }],
+        runs: [{ repo, state: 'running', card: '878' }],
+        attention: [],
+        tokens: [],
+      })
+      expect(JSON.stringify(first)).not.toContain(other)
+      expect(await overview('day', other)).toMatchObject({
+        machines: [{ runnerId: 'rnr_example' }],
+        runs: [],
+        attention: [{ repo: other, card: '878' }],
+        tokens: [{ measured: 1440, unknown: 1 }],
+      })
+    })
+
+    it('marks incompatible stored presence and excludes its runs, requests and tokens', async () => {
+      await seed([
+        ev('runner.hello', 1),
+        ev('run.snapshot', 2),
+        ev('step.parked', 3, 'rnr_example', { pairrun: 'waiting' }),
+        ev('run.ended', 4, 'rnr_example', { pairrun: 'waiting' }),
+        ev('telemetry.row', 5, 'rnr_example', { time: T0.toISOString(), data: step }),
+      ])
+      // Emulate a hub downgrade. Live ingestion rejects unsupported hellos atomically.
+      await db.query("UPDATE presence SET doc = jsonb_set(doc, '{protocol}', '[99]')")
+      expect(await overview()).toMatchObject({
+        machines: [{ runnerId: 'rnr_example', protocol: 'unsupported' }],
+        runs: [],
+        attention: [],
+        tokens: [],
+      })
+    })
+
+    it('counts the latest revision of each attempt and every supervisor row (F-887-01)', async () => {
+      const time = plus(-1000).toISOString()
+      const row = (seq: number, data: Doc) =>
+        ev('telemetry.row', seq, 'rnr_example', { time, data })
+      const attempt = { ...step, startedAt: time }
+      const provisional = { ...step.tokens, written: { source: 'measured', value: 60 } }
+      const supervisor = { ...ledger, type: 'supervisor' }
+      await seed([
+        ev('runner.hello', 1),
+        row(2, { ...attempt, attempt: 1 }),
+        row(3, { ...attempt, tokens: provisional }),
+        row(4, attempt),
+        row(5, supervisor),
+        row(6, supervisor),
+      ])
+      expect((await overview()).tokens).toMatchObject([{ measured: 5760, unknown: 4 }])
+    })
+
+    it('groups backfilled steps by execution and supervisors by observation (F-887-02)', async () => {
+      const first = '2026-12-16T00:00:00.000Z'
+      const today = '2026-12-22T00:00:00.000Z'
+      const tokens = { ...step.tokens, written: { source: 'estimated', value: 12 } }
+      const supervisor = { ...ledger, type: 'supervisor', tokens }
+      const row = (seq: number, time: string, data: Doc) =>
+        ev('telemetry.row', seq, 'rnr_example', { time, data })
+      await seed([
+        ev('runner.hello', 1),
+        row(2, T0.toISOString(), { ...step, attempt: 1, startedAt: '2026-12-15T23:59:59.999Z' }),
+        row(3, T0.toISOString(), { ...step, startedAt: first }),
+        row(4, today, supervisor),
+        row(5, T0.toISOString(), { ...step, attempt: 3, startedAt: '2026-12-22T14:59:59.000Z' }),
+        row(6, '2026-12-22T14:59:59.500Z', supervisor),
+        row(7, T0.toISOString(), { ...ledger, type: 'run', status: 'done', steps: 1 }),
+      ])
+      expect((await overview()).tokens).toEqual([
+        { start: today, measured: 1200, estimated: 12, unknown: 1 },
+        { start: '2026-12-22T14:00:00.000Z', measured: 2640, estimated: 12, unknown: 2 },
+      ])
+      expect((await overview('week')).tokens).toEqual([
+        { start: first, measured: 1440, estimated: 0, unknown: 1 },
+        { start: today, measured: 3840, estimated: 24, unknown: 3 },
+      ])
+    })
+
+    it.each([`${path}?period=month`, '/v1/repos/*/overview?period=day'])(
+      'rejects an invalid period or wildcard scope on %s',
+      async url => {
+        expect((await get(url)).status).toBe(400)
+      },
+    )
+  })
+
   describe('runs', () => {
     const order = [
       { step: 'verify', state: 'ok' },
@@ -167,25 +489,24 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
       expect((await get('/v1/runners', headers)).status).toBe(403)
     })
 
-    it('a non-loopback Host → 403', async () => {
-      const status = await new Promise<number>((resolve, reject) => {
-        const url = new URL(base)
-        request(
-          {
-            host: url.hostname,
-            port: url.port,
-            path: '/v1/runners',
-            headers: { host: 'hub.example.com' },
-          },
-          res => {
+    describe.each(['/', '/v1/runners'])('Host allow-list on %s (#887 AC4)', path => {
+      it.each([
+        ['127.0.0.1:8080', 200],
+        ['localhost', 200],
+        ['[::1]:8080', 200],
+        ['hub.example.com', 403],
+        ['127.0.0.2:8080', 403],
+      ] as const)('Host %s → %i', async (host, expected) => {
+        const status = await new Promise<number>((resolve, reject) => {
+          request(`${base}${path}`, { headers: { host } }, res => {
             res.resume()
             resolve(res.statusCode ?? 0)
-          },
-        )
-          .on('error', reject)
-          .end()
+          })
+            .on('error', reject)
+            .end()
+        })
+        expect(status).toBe(expected)
       })
-      expect(status).toBe(403)
     })
 
     it.skipIf(!LAN)('a non-loopback peer → 403', async () => {

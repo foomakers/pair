@@ -150,6 +150,7 @@ it.each(configs)('#757 AC-3: %s enforces strictness in handwritten and generated
 })
 
 const reviewedDeclarations = [
+  'apps/fleet-ui/app/globals.d.css.ts',
   'apps/website/app/global.d.css.ts',
   'packages/brand/dev/styles.d.css.ts',
 ]
@@ -235,63 +236,69 @@ it.each(['reference', 'compilerOptions.types'])(
   },
 )
 
-it('#757 AC-4 R758-02: rejects a missing CSS module despite Next ambient types', async () => {
-  await withCssFixture(async cwd => {
-    const importer = 'apps/website/app/style-fixture.ts'
-    const stylesheet = join(cwd, 'apps/website/app/fixture.module.css')
-    const specifier = './fixture.module.css'
-    const website = join(cwd, 'apps/website')
-    const config = join(website, 'tsconfig.json')
-    fs.symlinkSync(join(root, 'apps/website/node_modules'), join(website, 'node_modules'))
-    fs.writeFileSync(join(website, 'next-env.d.ts'), '/// <reference types="next" />\n')
-    fs.writeFileSync(join(cwd, importer), `import styles from '${specifier}'\nexport { styles }\n`)
-    fs.writeFileSync(
-      config,
-      JSON.stringify({
-        extends: join(root, 'apps/website/tsconfig.json'),
-        compilerOptions: { incremental: false },
-        files: ['next-env.d.ts', 'app/style-fixture.ts'],
-        include: [],
-      }),
-    )
+it.each(['apps/website', 'apps/fleet-ui'])(
+  '#757 AC-4 R758-02, #887: rejects a missing CSS module despite Next ambient types in %s',
+  async app => {
+    await withCssFixture(async cwd => {
+      const importer = `${app}/app/style-fixture.ts`
+      const specifier = './fixture.module.css'
+      const stylesheet = join(cwd, dirname(importer), specifier)
+      const project = join(cwd, app)
+      const config = join(project, 'tsconfig.json')
+      fs.symlinkSync(join(root, app, 'node_modules'), join(project, 'node_modules'))
+      fs.writeFileSync(join(project, 'next-env.d.ts'), '/// <reference types="next" />\n')
+      fs.writeFileSync(
+        join(cwd, importer),
+        `import styles from '${specifier}'\nexport { styles }\n`,
+      )
+      fs.writeFileSync(
+        config,
+        JSON.stringify({
+          extends: join(root, app, 'tsconfig.json'),
+          compilerOptions: { incremental: false },
+          files: ['next-env.d.ts', 'app/style-fixture.ts'],
+          include: [],
+        }),
+      )
 
-    fs.writeFileSync(stylesheet, '')
-    expect(await checkStylesheets(cwd)).toEqual([])
-    fs.rmSync(stylesheet)
+      fs.writeFileSync(stylesheet, '')
+      expect(await checkStylesheets(cwd)).toEqual([])
+      fs.rmSync(stylesheet)
 
-    const checked = spawnSync(process.execPath, [compiler, '-p', config, '--pretty', 'false'], {
-      cwd,
-      encoding: 'utf8',
+      const checked = spawnSync(process.execPath, [compiler, '-p', config, '--pretty', 'false'], {
+        cwd,
+        encoding: 'utf8',
+      })
+      expect(checked.error).toBeUndefined()
+      expect(checked.status, checked.stdout + checked.stderr).toBe(0)
+      expect(await checkStylesheets(cwd)).toEqual([
+        `Missing stylesheet: ${importer} imports ${specifier}`,
+      ])
+
+      // The same Next file is inspected first for the app, then for Brand.
+      fs.writeFileSync(stylesheet, '')
+      const brand = join(cwd, 'packages/brand')
+      fs.writeFileSync(join(brand, 'dev/fixture.module.css'), '')
+      fs.writeFileSync(
+        join(brand, 'dev/style-fixture.ts'),
+        `/// <reference path="../../../${app}/next-env.d.ts" />\n` +
+          "import './fixture.module.css'\n",
+      )
+      fs.writeFileSync(
+        join(brand, 'tsconfig.json'),
+        JSON.stringify({
+          extends: join(root, 'packages/brand/tsconfig.json'),
+          compilerOptions: { noLib: true, types: [] },
+          files: ['dev/style-fixture.ts'],
+          include: [],
+        }),
+      )
+      expect(await checkStylesheets(cwd)).toEqual([
+        expect.stringMatching(/^Ambient CSS declaration: .*next\/types\/global\.d\.ts$/),
+      ])
     })
-    expect(checked.error).toBeUndefined()
-    expect(checked.status, checked.stdout + checked.stderr).toBe(0)
-    expect(await checkStylesheets(cwd)).toEqual([
-      `Missing stylesheet: ${importer} imports ${specifier}`,
-    ])
-
-    // The same Next file is inspected first for the website, then for Brand.
-    fs.writeFileSync(stylesheet, '')
-    const brand = join(cwd, 'packages/brand')
-    fs.writeFileSync(join(brand, 'dev/fixture.module.css'), '')
-    fs.writeFileSync(
-      join(brand, 'dev/style-fixture.ts'),
-      '/// <reference path="../../../apps/website/next-env.d.ts" />\n' +
-        "import './fixture.module.css'\n",
-    )
-    fs.writeFileSync(
-      join(brand, 'tsconfig.json'),
-      JSON.stringify({
-        extends: join(root, 'packages/brand/tsconfig.json'),
-        compilerOptions: { noLib: true, types: [] },
-        files: ['dev/style-fixture.ts'],
-        include: [],
-      }),
-    )
-    expect(await checkStylesheets(cwd)).toEqual([
-      expect.stringMatching(/^Ambient CSS declaration: .*next\/types\/global\.d\.ts$/),
-    ])
-  })
-})
+  },
+)
 
 it.each(['scss', 'sass'])('#757 AC-4 R758-02: checks local %s modules', async extension => {
   await withCssFixture(async cwd => {
