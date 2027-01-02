@@ -1,0 +1,35 @@
+{
+  "name": "@pair/fleet-ui",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build",
+    "ts:check": "tsc --noEmit",
+    "lint": "lint",
+    "lint:fix": "lint-fix",
+    "prettier:check": "prettier-check",
+    "prettier:fix": "prettier-fix"
+  },
+  "dependencies": {
+    "@pair/brand": "workspace:*",
+    "next": "catalog:",
+    "next-themes": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@pair/oxlint-config": "workspace:*",
+    "@pair/prettier-config": "workspace:*",
+    "@pair/ts-config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@typescript/native": "catalog:",
+    "autoprefixer": "catalog:",
+    "postcss": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:typescript-api"
+  },
+  "prettier": "@pair/prettier-config"
+}

@@ -76,4 +76,11 @@ fs.cpSync(
   { recursive: true },
 )
 
+const fleetExport = process.argv[2]
+if (fleetExport) {
+  const ui = path.join(rootDir, 'dist/fleet/server/ui')
+  fs.rmSync(ui, { recursive: true, force: true })
+  fs.cpSync(path.join(rootDir, fleetExport), ui, { recursive: true })
+}
+
 console.log('✅ Post-build: package.json copied to dist/ with rewritten imports')

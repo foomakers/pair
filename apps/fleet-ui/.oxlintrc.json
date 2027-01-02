@@ -1,0 +1,9 @@
+{
+  "extends": ["../../tools/oxlint-config/react.json"],
+  "ignorePatterns": ["/.next/", "/out/", "/next-env.d.ts", "node_modules/"],
+  "settings": {
+    "react": {
+      "version": "19.0.0"
+    }
+  }
+}

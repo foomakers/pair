@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
+import { get } from 'node:http'
 import type { Pool } from 'pg'
 import { fileSystemService } from '@pair/content-ops'
 import { migrate, openDatabase } from './db'
@@ -12,6 +13,35 @@ const listen = (s: Server) =>
     s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${(s.address() as AddressInfo).port}`)),
   )
 const close = (s: Server) => new Promise(r => s.close(r))
+
+// #887 T-1: exercise the installed layout, including the exported Next chunks.
+it('serves the Fleet export and confines requests to its public assets', async () => {
+  const db = openDatabase('postgres://127.0.0.1:1/fleet')
+  const server = createFleetServer({ db })
+  const base = await listen(server)
+  try {
+    const page = await fetch(base)
+    expect(page.status).toBe(200)
+    expect(page.headers.get('content-type')).toContain('text/html')
+    const html = await page.text()
+    expect(html).toContain('Fleet')
+    const chunk = html.match(/src="(\/_next\/static\/[^"]+\.js)"/)?.[1]
+    expect(chunk).toBeDefined()
+    const asset = await fetch(base + chunk)
+    expect(asset.status).toBe(200)
+    expect(asset.headers.get('content-type')).toContain('javascript')
+    const status = await new Promise(resolve => {
+      get(base, { path: '/_next/static/../../../package.json' }, response => {
+        response.resume()
+        resolve(response.statusCode)
+      })
+    })
+    expect(status).toBe(404)
+  } finally {
+    await close(server)
+    await db.end()
+  }
+})
 
 // #882 T-2: schema migrations (ADR-046 Storage) and GET /health
 describe.skipIf(!FLEET_TEST_DB)('fleet hub schema and /health', () => {

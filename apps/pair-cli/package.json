@@ -34,7 +34,7 @@
   },
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
-    "postbuild": "chmod +x dist/cli.js && node scripts/postbuild.js",
+    "postbuild": "chmod +x dist/cli.js && node scripts/postbuild.js ../fleet-ui/out",
     "dev": "ts-node src/cli.ts",
     "telemetry:report": "node dist/commands/run/telemetry-report.js",
     "test": "vitest run",
@@ -63,6 +63,7 @@
     "pg": "catalog:"
   },
   "devDependencies": {
+    "@pair/fleet-ui": "workspace:*",
     "@pair/oxlint-config": "workspace:*",
     "@pair/prettier-config": "workspace:*",
     "@pair/markdownlint-config": "workspace:*",

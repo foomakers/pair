@@ -8,6 +8,7 @@ import { readBody, Refusal, type Reply } from './http'
 import { ingest } from './ingest'
 import { pollLogRequest, readStepLog } from './logs'
 import { listRunners, listRuns, readRun, requireLocal } from './read-api'
+import { fleetAsset } from './ui'
 
 export interface FleetServerOptions {
   readonly db: Pool
@@ -80,6 +81,10 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
 
 function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
   return [
+    read(/^\/$/, () => fleetAsset('index.html', 'text/html')),
+    read(/^\/(_next\/static\/(?:[\w-]+\/)*[\w.-]+\.(js|css))$/, ([file, extension]) =>
+      fleetAsset(file!, extension === 'js' ? 'text/javascript' : 'text/css'),
+    ),
     { method: 'GET', path: /^\/health$/, handle: () => health(db) },
     {
       method: 'POST',
@@ -143,9 +148,13 @@ async function answer(
   return route.handle(request, route.path.exec(path)!.slice(1).map(decode), stop)
 }
 
-function send(response: ServerResponse, { status, body }: Reply): void {
-  response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-  response.end(JSON.stringify(body))
+function send(response: ServerResponse, reply: Reply): void {
+  const asset = 'contentType' in reply
+  response.writeHead(reply.status, {
+    'content-type': asset ? reply.contentType : 'application/json',
+    'cache-control': 'no-store',
+  })
+  response.end(asset ? reply.body : JSON.stringify(reply.body))
 }
 
 /** The Fleet hub API. The caller listens and owns the database pool. */
