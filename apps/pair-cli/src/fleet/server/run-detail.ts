@@ -12,7 +12,12 @@ function record(history: History, observation: Attempt) {
   const { step, round, attempt } = observation
   const attempts = history.get(step) ?? new Map<string, Attempt>()
   const key = JSON.stringify([round, attempt])
-  attempts.set(key, { ...attempts.get(key), ...observation })
+  const prior = attempts.get(key)
+  // A replayed start cannot reopen a completed execution.
+  const keep =
+    prior &&
+    (prior.seq >= observation.seq || (prior.state !== 'running' && observation.state === 'running'))
+  attempts.set(key, keep ? { ...observation, ...prior } : { ...prior, ...observation })
   history.set(step, attempts)
 }
 
@@ -110,7 +115,7 @@ export function runDetail(run: RunProjection, events: readonly FleetEvent[]): Ru
   const loops = new Set(run.loops?.map(loop => loop.step))
   const names = new Set([...Object.keys(run.steps), ...history.keys()])
   const steps = Array.from(names, name => {
-    const step = run.steps[name]
+    const step = Object.hasOwn(run.steps, name) ? run.steps[name] : undefined
     if (step && (step.kind === 'loop' || (!step.kind && loops.has(name)))) {
       history.delete(step.step)
       return { ...step, attempts: [] }
@@ -121,8 +126,20 @@ export function runDetail(run: RunProjection, events: readonly FleetEvent[]): Ru
     const attempts = Array.from(history.get(name)?.values() ?? []).sort(
       (a, b) => (a.round ?? 0) - (b.round ?? 0) || a.attempt - b.attempt,
     )
-    const current = step ?? without(attempts.at(-1)!, 'measurement')
+    const latest = attempts.at(-1)
+    const current = currentStep(step, latest)
     return { ...current, attempts: attempts.map(attemptView) }
   })
   return { steps, workflowProgress: run.progress ?? null, ...metrics(history) }
+}
+
+function currentStep(
+  step: StepProjection | undefined,
+  latest: Attempt | undefined,
+): StepProjection {
+  if (!step) return without(latest!, 'measurement')
+  if (!latest) return step
+  const same = step.round === latest.round && step.attempt === latest.attempt
+  if (same) return { ...step, ...without(latest, 'measurement') }
+  return latest.seq > step.seq ? without(latest, 'measurement') : step
 }
