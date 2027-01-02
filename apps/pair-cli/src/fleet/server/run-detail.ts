@@ -30,7 +30,7 @@ function observe(history: History, event: FleetEvent) {
       state: status,
       measurement: event.data,
     })
-  } else if (isStepEvent(event)) {
+  } else if (isStepEvent(event) && event.data.kind !== 'loop') {
     record(history, { state: 'running', ...event.data })
   } else if (event.type === FLEET_V2_SNAPSHOT || event.type === 'pair.fleet.v1.run.snapshot') {
     for (const { executions, ...step } of event.data.steps) {
@@ -104,7 +104,13 @@ interface RunDetail {
 export function runDetail(run: RunProjection, events: readonly FleetEvent[]): RunDetail {
   const history: History = new Map()
   for (const event of events) observe(history, event)
+  // Snapshots list loop containers separately and omit step kinds.
+  const loops = new Set(run.loops?.map(loop => loop.step))
   const steps = Object.values(run.steps).map(step => {
+    if (step.kind === 'loop' || (!step.kind && loops.has(step.step))) {
+      history.delete(step.step)
+      return { ...step, attempts: [] }
+    }
     const { attempt } = step
     if (attempt && step.state !== 'pending') {
       record(history, {
