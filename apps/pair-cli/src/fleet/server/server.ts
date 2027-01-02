@@ -1,13 +1,14 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http'
+import { createServer, type Server, type ServerResponse } from 'http'
 import { logger } from '@pair/content-ops'
 import type { Pool } from 'pg'
 import { MAX_BATCH_BYTES } from '../protocol'
 import { authenticate } from './auth'
-import { requireUser } from './auth/guard'
+import { requireGrant, requireUser } from './auth/guard'
 import { authRoutes, expiredSession } from './auth/routes'
 import type { ServerAccess } from './config'
 import { createCode, enroll, revokeSelf } from './enrollment'
-import { queryOf, readBody, Refusal, type Reply, type Route } from './http'
+import { grantRoutes, identity } from './grants/routes'
+import { queryOf, readBody, Refusal, type FleetRequest, type Reply, type Route } from './http'
 import { ingest } from './ingest'
 import { pollLogRequest, readStepLog } from './logs'
 import { listRepos, listRunners, listRuns, readOverview, readRun } from './read-api'
@@ -28,12 +29,14 @@ async function health(db: Pool): Promise<Reply> {
   }
 }
 
-function read(
+function repoRead(
   path: RegExp,
   answerRead: (params: readonly string[], query: URLSearchParams) => Promise<Reply>,
 ): Route {
   return {
     method: 'GET',
+    access: 'repo',
+    grant: 'view',
     path,
     handle: (request, params) => answerRead(params, queryOf(request)),
   }
@@ -65,6 +68,8 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
     {
       method: 'GET',
       path: /^\/v1\/runs\/([^/]+)\/steps\/([^/]+)\/log$/,
+      access: 'repo-query',
+      grant: 'transcript',
       handle: async (request, [runKey, step], stop) => {
         return readStepLog(db, runKey!, step!, { now, stop, query: queryOf(request) })
       },
@@ -94,17 +99,18 @@ const uiRoutes: readonly Route[] = [
   },
 ]
 
-function routes(options: Required<FleetServerOptions>): readonly Route[] {
+export function routes(options: Required<FleetServerOptions>): readonly Route[] {
   const { db, now, access } = options
   return [
     ...(access.mode === 'hosted' ? authRoutes(db, access, now) : []),
     ...uiRoutes,
+    ...grantRoutes(db),
     { method: 'GET', access: 'public', path: /^\/health$/, handle: () => health(db) },
     {
       method: 'GET',
       access: 'identity',
       path: /^\/v1\/me$/,
-      handle: async request => ({ status: 200, body: request.user! }),
+      handle: request => identity(db, request.user!),
     },
     {
       method: 'POST',
@@ -136,18 +142,18 @@ function routes(options: Required<FleetServerOptions>): readonly Route[] {
 
 function readRoutes(db: Pool, now: () => Date): readonly Route[] {
   return [
-    read(/^\/v1\/runners$/, () => listRunners(db, now())),
+    { method: 'GET', path: /^\/v1\/runners$/, handle: () => listRunners(db, now()) },
     {
       method: 'GET',
       access: 'identity',
       path: /^\/v1\/repos$/,
-      handle: request => listRepos(db, now(), request.user!.mode),
+      handle: request => listRepos(db, now(), request.user!),
     },
-    read(/^\/v1\/repos\/([^/]+)\/overview$/, ([repo], query) =>
+    repoRead(/^\/v1\/repos\/([^/]+)\/overview$/, ([repo], query) =>
       readOverview(db, repo!, query.get('period'), now()),
     ),
-    read(/^\/v1\/repos\/([^/]+)\/runs$/, ([repo]) => listRuns(db, repo!)),
-    read(/^\/v1\/repos\/([^/]+)\/runs\/([^/]+)$/, ([repo, key], query) =>
+    repoRead(/^\/v1\/repos\/([^/]+)\/runs$/, ([repo]) => listRuns(db, repo!)),
+    repoRead(/^\/v1\/repos\/([^/]+)\/runs\/([^/]+)$/, ([repo, key], query) =>
       readRun(db, repo!, key!, query.get('instance')),
     ),
   ]
@@ -164,10 +170,17 @@ function failure(error: Error & { code?: unknown }): Reply {
   return { status: 503, body: { error: 'unavailable' } }
 }
 
+function unauthorized(path: string): Reply {
+  if (path === '/auth/logout') return expiredSession()
+  return path === '/' || path === '/run'
+    ? { status: 302, headers: { location: '/auth/login' }, body: {} }
+    : { status: 401, body: { error: 'unauthorized' } }
+}
+
 async function answer(
   table: readonly Route[],
   options: Required<FleetServerOptions>,
-  request: IncomingMessage,
+  request: FleetRequest,
   stop: AbortSignal,
 ): Promise<Reply> {
   const path = (request.url ?? '/').split('?')[0]!
@@ -177,15 +190,15 @@ async function answer(
   if (route === undefined) return { status: 405, body: { error: 'method-not-allowed' } }
   if (route.access !== 'public' && route.access !== 'runner') {
     const user = await requireUser(request, route, options)
-    if (!user) {
-      if (path === '/auth/logout') return expiredSession()
-      return path === '/' || path === '/run'
-        ? { status: 302, headers: { location: '/auth/login' }, body: {} }
-        : { status: 401, body: { error: 'unauthorized' } }
-    }
-    Object.assign(request, { user })
+    if (!user) return unauthorized(path)
+    request.user = user
   }
-  return route.handle(request, route.path.exec(path)!.slice(1).map(decode), stop)
+  const params = route.path.exec(path)!.slice(1).map(decode)
+  if (route.grant) {
+    const repo = route.access === 'repo-query' ? queryOf(request).get('repo') : params[0]
+    await requireGrant(options.db, request.user!, repo ?? '', route.grant)
+  }
+  return route.handle(request, params, stop)
 }
 
 function send(response: ServerResponse, reply: Reply): void {

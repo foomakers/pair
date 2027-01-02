@@ -79,7 +79,7 @@ async function openFleet(query = '') {
 }
 
 const param = (key: string) => new URLSearchParams(location.search).get(key)
-const scope = () => screen.getByRole('combobox', { name: /repo/i })
+const scope = () => within(screen.getByRole('banner')).getByRole('combobox', { name: /repo/i })
 const nav = (name: string) => within(screen.getByRole('navigation')).getByText(name)
 
 async function selectRepo(value: string) {
@@ -485,6 +485,293 @@ describe('Fleet access (#892 T-5)', () => {
       expect(replace).toHaveBeenCalledWith('/auth/expired')
     },
   )
+})
+
+const settingsPath = 'page=settings&repo=foomakers%2Fpair'
+const admin = { ...hosted, admin: true }
+const effective = () => panel(/effective|your (access|permissions|grants)/i)
+const audit = () => panel(/audit/i)
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(done => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+function toggle(user: string, grant: string) {
+  const name = new RegExp(`(?=.*${user})(?=.*${grant})`, 'i')
+  return screen.queryByRole('switch', { name }) ?? screen.getByRole('checkbox', { name })
+}
+
+function serveSettings(
+  permissions: Record<string, string[]>,
+  grants?: (repo: string, request: Request) => Response | Promise<Response>,
+) {
+  const requests = serve(undefined, [pair, docs], grants ? admin : hosted)
+  const fallback = fetch
+  vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input, location.href)
+    if (url.pathname === '/v1/repos')
+      return Response.json({ ...hub, repos: Object.keys(permissions), permissions })
+    if (grants && url.pathname === '/v1/admin/grants') {
+      const request = new Request(input instanceof Request ? input : url, init)
+      const repo = url.searchParams.get('repo')
+      if (!repo && request.method === 'GET') return Response.json({ repos: [pair, docs] })
+      return grants(repo ?? '', request)
+    }
+    return fallback(input, init)
+  })
+  return requests
+}
+
+describe('Fleet repository permissions (#893)', () => {
+  it.each([true, false])(
+    'updates admin effective grants after another session changes Control (%s)',
+    async enabled => {
+      let grants = enabled ? [] : ['control']
+      serveSettings({ [pair]: ['view'] }, () =>
+        Response.json({ users: [{ ...admin, grants }], audit: [] }),
+      )
+      await openFleet(`page=settings&repo=${encodeURIComponent(pair)}`)
+      expect(effective().textContent?.toLowerCase().includes('control')).toBe(!enabled)
+      grants = enabled ? ['control'] : []
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000)
+      })
+      expect(effective().textContent?.toLowerCase().includes('control')).toBe(enabled)
+    },
+  )
+
+  it('AC4 shows all local permissions except approve', async () => {
+    serve()
+    await openFleet(settingsPath)
+    const summary = effective()
+    for (const grant of ['view', 'transcript', 'control', 'launch'])
+      expect(summary).toHaveTextContent(new RegExp(grant, 'i'))
+    expect(summary).not.toHaveTextContent(/approve/i)
+  })
+
+  it('AC6 scopes effective permissions for non-admins without fetching editing or audit data', async () => {
+    const requests = serveSettings({ [pair]: ['view'], [docs]: ['view', 'launch'] })
+    await openFleet(settingsPath)
+    expect(effective()).toHaveTextContent(/view/i)
+    expect(effective()).not.toHaveTextContent(/launch/i)
+    await selectRepo(docs)
+    expect(effective()).toHaveTextContent(/launch/i)
+    expect(requests.some(path => path.startsWith('/v1/admin/'))).toBe(false)
+    expect(screen.queryByRole('region', { name: /audit/i })).toBeNull()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('switch')).toBeNull()
+    const main = screen.getByRole('main')
+    expect(main).toHaveTextContent(/tracker/i)
+    expect(main).toHaveTextContent(/code host/i)
+  })
+
+  it('AC6 shows the signed-in admin’s grants without View across repository switches', async () => {
+    serveSettings({}, repo =>
+      Response.json({
+        users: [
+          { ...admin, githubId: 43, grants: ['approve'] },
+          { ...admin, grants: repo === docs ? ['control'] : [] },
+        ],
+        audit: [],
+      }),
+    )
+    await openFleet('page=settings')
+    const selector = within(screen.getByRole('main')).getByRole('combobox', { name: /repo/i })
+    for (const repo of [docs, pair, docs]) {
+      await act(async () => {
+        fireEvent.change(selector, { target: { value: repo } })
+      })
+      expect(effective()).toHaveTextContent(repo === docs ? /control/i : /no repository access/i)
+      expect(effective()).not.toHaveTextContent(/approve|view/i)
+      expect(within(scope()).queryByRole('option', { name: repo })).toBeNull()
+    }
+  })
+
+  it('AC6 lets an admin grant their first view without already seeing the repo', async () => {
+    const write = vi.fn()
+    const permissions: Record<string, string[]> = {}
+    serveSettings(permissions, async (repo, request) => {
+      if (request.method !== 'GET') {
+        write(request.method, await request.json())
+        permissions[pair] = ['view']
+        return Response.json({})
+      }
+      return Response.json({ users: [{ ...admin, grants: permissions[repo] ?? [] }], audit: [] })
+    })
+    await openFleet('page=settings')
+    const selector = within(screen.getByRole('main')).getByRole('combobox', { name: /repo/i })
+    await act(async () => {
+      fireEvent.change(selector, { target: { value: pair } })
+    })
+    await act(async () => {
+      fireEvent.click(toggle('octo', 'view'))
+    })
+    expect(write).toHaveBeenCalledWith('PUT', { repo: pair, githubId: 42, grant: 'view' })
+    expect(effective()).toHaveTextContent(/view/i)
+    expect(within(scope()).getByRole('option', { name: pair })).toBeInTheDocument()
+  })
+})
+
+describe('Fleet grant changes and audit history (#893)', () => {
+  it('preserves a pending failed revocation and focus across a poll', async () => {
+    const pending = deferred<Response>()
+    const user = { login: 'mira', githubId: 81, admin: false, grants: ['view', 'control'] }
+    serveSettings({ [pair]: ['view'] }, (_, request) =>
+      request.method === 'GET'
+        ? Response.json({ users: [{ ...admin, grants: ['view'] }, user], audit: [] })
+        : pending.promise,
+    )
+    await openFleet(settingsPath)
+    const control = toggle('mira.*81', 'control')
+    control.focus()
+    await act(async () => {
+      fireEvent.click(control)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(toggle('mira.*81', 'control')).toBe(control)
+    expect(control).toHaveFocus()
+    await act(async () => {
+      pending.resolve(new Response(null, { status: 500 }))
+    })
+    expect(screen.getByRole('alert')).toBeVisible()
+    expect(control).toBeChecked()
+  })
+
+  it('AC5 confirms a control revocation only on success and shows the returned audit event', async () => {
+    const pending = deferred<Response>()
+    const write = vi.fn()
+    const user = { login: 'mira', githubId: 81, admin: false, grants: ['view', 'control'] }
+    const event = {
+      actor: 'octo',
+      actorGithubId: 42,
+      target: 'mira',
+      targetGithubId: 81,
+      grant: 'control',
+      op: 'revoke',
+      at: observedAt,
+    }
+    serveSettings({ [pair]: ['view'] }, async (_, request) => {
+      if (request.method === 'GET')
+        return Response.json({
+          users: [{ ...admin, grants: ['view'] }, { ...user, githubId: 82, grants: [] }, user],
+          audit: user.grants.includes('control') ? [] : [event],
+        })
+      write(request.method, await request.json())
+      return pending.promise
+    })
+    await openFleet(settingsPath)
+    const control = () => toggle('mira.*81', 'control')
+    expect(screen.getByText(/mira.*81/)).toBeVisible()
+    expect(screen.getByText(/mira.*82/)).toBeVisible()
+    expect(toggle('mira.*82', 'control')).not.toBeChecked()
+    expect(control()).toBeChecked()
+    await act(async () => {
+      fireEvent.click(control())
+    })
+    expect(write).toHaveBeenCalledWith('DELETE', { repo: pair, githubId: 81, grant: 'control' })
+    expect(control()).toBeChecked()
+    expect(audit()).not.toHaveTextContent(/revoke/i)
+    await act(async () => {
+      user.grants.pop()
+      pending.resolve(Response.json({}))
+    })
+    expect(control()).not.toBeChecked()
+    const history = audit()
+    expect(within(history).getByRole('cell', { name: /octo.*42/ })).toBeVisible()
+    expect(within(history).getByRole('cell', { name: /mira.*81/ })).toBeVisible()
+    for (const term of [/control/i, /revok/i, /2026/]) expect(history).toHaveTextContent(term)
+  })
+
+  it('AC6 keeps a denied grant off and reports the failed change', async () => {
+    serveSettings({ [pair]: ['view'] }, (_, request) =>
+      request.method === 'GET'
+        ? Response.json({ users: [{ ...admin, grants: ['view'] }], audit: [] })
+        : new Response(null, { status: 500 }),
+    )
+    await openFleet(settingsPath)
+    await act(async () => {
+      fireEvent.click(toggle('octo', 'approve'))
+    })
+    expect(screen.getByRole('alert')).toBeVisible()
+    expect(toggle('octo', 'approve')).not.toBeChecked()
+    expect(effective()).not.toHaveTextContent(/approve/i)
+  })
+})
+
+describe('Fleet grant repository switching (#893)', () => {
+  it('does not restore stale grants while a reselected repository is loading', async () => {
+    const pending = deferred<void>()
+    let visits = 0
+    const user = { login: 'mira', githubId: 81, admin: false, grants: ['control'] }
+    serveSettings({ [pair]: ['view'], [docs]: ['view'] }, repo => {
+      if (repo === docs || (repo === pair && ++visits > 1))
+        return pending.promise.then(() => Response.json({ users: [user], audit: [] }))
+      return Response.json({ users: [user], audit: [] })
+    })
+    await openFleet('page=settings')
+    const selector = within(screen.getByRole('main')).getByRole('combobox', { name: /repo/i })
+    await act(async () => {
+      fireEvent.change(selector, { target: { value: pair } })
+    })
+    expect(toggle('mira', 'control')).toBeChecked()
+    await act(async () => {
+      fireEvent.change(selector, { target: { value: docs } })
+    })
+    await act(async () => {
+      fireEvent.change(selector, { target: { value: pair } })
+    })
+    expect(screen.getByRole('main')).not.toHaveTextContent(/mira/)
+    await act(async () => {
+      pending.resolve()
+    })
+    expect(toggle('mira', 'control')).toBeChecked()
+  })
+
+  it('AC6 clears grants and history during a switch and ignores a late response', async () => {
+    const slow = deferred<void>()
+    const user = { login: 'mira', githubId: 81, admin: false }
+    const event = {
+      actor: 'alex',
+      actorGithubId: 78,
+      target: 'mira',
+      targetGithubId: 81,
+      grant: 'approve',
+      op: 'grant',
+      at: observedAt,
+    }
+    const docsSettings = {
+      users: [{ ...user, grants: ['launch'] }],
+      audit: [{ ...event, actor: 'jules', actorGithubId: 79, grant: 'launch' }],
+    }
+    serveSettings({ [pair]: ['view'], [docs]: ['view'] }, repo =>
+      repo === docs
+        ? slow.promise.then(() => Response.json(docsSettings))
+        : Response.json({ users: [{ ...user, grants: ['approve'] }], audit: [event] }),
+    )
+    await openFleet(settingsPath)
+    expect(toggle('mira', 'approve')).toBeChecked()
+    for (const grant of ['view', 'transcript', 'control', 'launch'])
+      expect(toggle('mira', grant)).not.toBeChecked()
+    expect(audit()).toHaveTextContent(/alex/)
+    await selectRepo(docs)
+    expect(screen.getByRole('main')).not.toHaveTextContent(/mira|alex/)
+    await selectRepo(pair)
+    await act(async () => {
+      slow.resolve()
+    })
+    expect(toggle('mira', 'approve')).toBeChecked()
+    expect(audit()).toHaveTextContent(/alex/)
+    await selectRepo(docs)
+    expect(toggle('mira', 'launch')).toBeChecked()
+    expect(toggle('mira', 'approve')).not.toBeChecked()
+    expect(audit()).toHaveTextContent(/jules/)
+    expect(audit()).not.toHaveTextContent(/alex/)
+  })
 })
 
 describe('Last valid Fleet data (#887 AC6)', () => {

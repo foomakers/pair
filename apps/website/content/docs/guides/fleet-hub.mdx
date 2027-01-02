@@ -24,7 +24,7 @@ Connected machines publish runs from the repositories they follow. The hub expos
 
    Postgres 16 listens on `127.0.0.1:5432` and keeps its data in the `pair-fleet_fleet-db` volume. Set `FLEET_DB_PORT` to use another port.
 
-2. **Start the hub.** `PGPASSWORD` keeps the password out of the command line.
+2. **Start the hub.** [Check the first administrator](/docs/guides/fleet/access-a-shared-hub#check-the-first-administrator) before upgrading, even locally. `PGPASSWORD` keeps credentials off the command line.
 
    ```bash
    PGPASSWORD="$FLEET_DB_PASSWORD" pair-cli fleet server --db postgres://fleet@127.0.0.1:5432/fleet

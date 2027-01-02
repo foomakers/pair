@@ -5,9 +5,11 @@ import { fileSystemService, logger } from '@pair/content-ops'
 import type { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestDatabase, FLEET_TEST_DB } from '../../../test-utils/fleet-db'
+import { FLEET_EXAMPLES } from '../../protocol'
 import { hashCredential } from '../auth'
 import { migrate, openDatabase } from '../db'
-import { createFleetServer } from '../server'
+import { ingest } from '../ingest'
+import { createFleetServer, routes } from '../server'
 import { createSession, readSession } from './sessions'
 
 const access = {
@@ -20,12 +22,14 @@ const access = {
 } as const
 const browser = fetch
 const github = vi.fn<typeof fetch>()
+const runPath = '/v1/repos/foomakers%2Fpair/runs/rnr_example:implement-878'
+const logPath = '/v1/runs/rnr_example:implement-878/steps/review/log'
 const dataPaths = [
   '/v1/runners',
   '/v1/repos/foomakers%2Fpair/overview?period=day',
   '/v1/repos/foomakers%2Fpair/runs',
-  '/v1/repos/foomakers%2Fpair/runs/r1:run',
-  '/v1/runs/r1:run/steps/check/log?repo=foomakers%2Fpair',
+  runPath,
+  logPath + '?repo=foomakers%2Fpair',
 ]
 
 async function listen(server: Server) {
@@ -215,10 +219,22 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
   // #892 T-4. Use a nonempty hub so an unfiltered catalog cannot pass.
   describe('operator guard', () => {
     beforeAll(async () => {
-      await db.query("INSERT INTO runners (runner_id, credential_hash) VALUES ('r1', $1)", [
-        hashCredential('runner-token'),
-      ])
-      await db.query(`INSERT INTO presence VALUES ('r1', '{"repos":["foomakers/pair"]}')`)
+      await db.query(
+        "INSERT INTO runners (runner_id, credential_hash) VALUES ('rnr_example', $1)",
+        [hashCredential('runner-token')],
+      )
+      const hello = FLEET_EXAMPLES['pair.fleet.v1.runner.hello']
+      const log = FLEET_EXAMPLES['pair.fleet.v1.log.chunk']
+      await ingest(db, {
+        runnerId: 'rnr_example',
+        receivedAt: new Date(),
+        body: JSON.stringify([
+          { ...hello, data: { ...hello.data, repos: ['foomakers/pair', 'foomakers/other'] } },
+          FLEET_EXAMPLES['pair.fleet.v1.run.snapshot'],
+          FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'],
+          { ...log, data: { ...log.data, captureId: log.id, text: 'private transcript' } },
+        ]),
+      })
     })
 
     async function session(now?: Date) {
@@ -249,6 +265,7 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
       '/_next/static/css/app.css',
       '/v1/me',
       '/v1/repos',
+      '/v1/admin/grants',
       ...dataPaths,
     ])('AC1 prevents anonymous reads of %s', async path => {
       expect((await call(path)).status).toBe(401)
@@ -280,7 +297,7 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
       github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
       const me = await call('/v1/me', { ...(await session()), 'x-forwarded-proto': 'https' })
       expect(me.status).toBe(200)
-      expect(await me.json()).toEqual({ mode: 'hosted', githubId: 42, login: 'octo' })
+      expect(await me.json()).toEqual({ mode: 'hosted', githubId: 42, login: 'octo', admin: true })
       expect(new Request(...github.mock.calls[0]!).headers.get('authorization')).toBe(
         'Bearer test-token',
       )
@@ -311,8 +328,209 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
 
     it.each(dataPaths)('AC2 blocks direct reads without grants on %s', async path => {
       github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
-      expect((await call(path, await session())).status).toBe(403)
+      expect((await call(path, await session())).status).toBe(path === '/v1/runners' ? 403 : 404)
       expect(github).toHaveBeenCalledOnce()
+    })
+
+    describe('#893 repository grants', () => {
+      let headers: { cookie: string }
+      beforeEach(async () => {
+        github.mockImplementation(async () => Response.json({ id: 42, login: 'octo' }))
+        headers = await session()
+        await db.query(`INSERT INTO grants
+          SELECT id, repo, permission FROM users CROSS JOIN (VALUES
+            ('foomakers/pair','view'), ('foomakers/other','transcript'),
+            ('foomakers/unseen','view')
+          ) AS rights(repo, permission) WHERE github_id=42`)
+      })
+      afterEach(async () => {
+        await db.query('DELETE FROM grants')
+      })
+
+      it('requires an explicit grant on every registered repository route', () => {
+        const table = routes({ db, access, now: () => new Date() })
+        const scoped = table.filter(({ path }) =>
+          /^\^\/v1\/(repos|runs)\//.test(path.source.replaceAll('\\/', '/')),
+        )
+        expect(scoped.length).toBeGreaterThanOrEqual(4)
+        for (const route of scoped) {
+          expect(route.grant, route.path.source).toMatch(
+            /^(view|transcript|control|launch|approve)$/,
+          )
+        }
+      })
+
+      it('AC2 lists permissions only for observed repositories with view', async () => {
+        const catalog = (await (await call('/v1/repos', headers)).json()) as {
+          permissions: unknown
+        }
+        expect(catalog).toMatchObject({ repos: ['foomakers/pair'] })
+        expect(catalog.permissions).toEqual({ 'foomakers/pair': ['view'] })
+      })
+
+      it.each(['overview?period=day', 'runs'])('AC1 permits %s with view', async path => {
+        expect((await call('/v1/repos/foomakers%2Fpair/' + path, headers)).status).toBe(200)
+      })
+
+      it('AC1 shows run status and telemetry but withholds transcripts with view alone', async () => {
+        const detail = await (await call(runPath, headers)).json()
+        expect.soft(detail).toMatchObject({ run: { state: 'running', measuredTokens: 1440 } })
+        expect(JSON.stringify(detail)).not.toContain('private transcript')
+        expect((await call(logPath + '?repo=foomakers%2Fpair', headers)).status).toBe(403)
+      })
+
+      it('AC1 serves the transcript only when view and transcript share the same repo', async () => {
+        await db.query(`INSERT INTO grants SELECT id, 'foomakers/pair', 'transcript'
+          FROM users WHERE github_id=42`)
+        const response = await call(logPath + '?repo=foomakers%2Fpair', headers)
+        expect.soft(await response.json()).toMatchObject({ text: 'private transcript' })
+        expect.soft((await call(logPath, headers)).status).toBe(404)
+        await db.query(`DELETE FROM grants WHERE "grant"='view'`)
+        expect((await call(logPath + '?repo=foomakers%2Fpair', headers)).status).toBe(404)
+      })
+    })
+
+    describe('#893 T-4 grant administration', () => {
+      const path = '/v1/admin/grants'
+      const repo = 'foomakers/pair'
+      const control = { githubId: 43, repo, grant: 'control' }
+      const role = { githubId: 43, grant: 'admin' }
+      let admin: { cookie: string }
+      let member: { cookie: string }
+
+      beforeEach(async () => {
+        admin = await session()
+        const id = await createSession(
+          db,
+          { githubId: 43, login: 'ada', token: 'ada-token' },
+          access,
+        )
+        member = { cookie: '__Host-fleet-session=' + id }
+        github.mockImplementation(async (...args) => {
+          const ada = new Request(...args).headers.get('authorization') === 'Bearer ada-token'
+          return Response.json(ada ? { id: 43, login: 'ada' } : { id: 42, login: 'octo' })
+        })
+      })
+
+      function change(
+        method: 'PUT' | 'DELETE',
+        body: object,
+        user = admin,
+        origin: string = access.origin,
+      ) {
+        return browser(base + path, {
+          method,
+          headers: { ...user, origin, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      }
+
+      async function settings(key: string) {
+        const res = await call(path + '?repo=' + encodeURIComponent(key), admin)
+        expect(res.status).toBe(200)
+        return res.json()
+      }
+
+      it('AC6 discovers observed repos before the first view grant', async () => {
+        expect(await (await call(path, admin)).json()).toMatchObject({
+          repos: expect.arrayContaining([repo, 'foomakers/other']),
+        })
+        expect(await (await call('/v1/repos', admin)).json()).toMatchObject({ repos: [] })
+      })
+
+      it('denies ordinary users both grant data and changes', async () => {
+        expect.soft(await (await call('/v1/me', member)).json()).toMatchObject({ admin: false })
+        expect.soft((await call(path, member)).status).toBe(403)
+        expect.soft((await change('PUT', role, member)).status).toBe(403)
+        expect((await change('DELETE', control, member)).status).toBe(403)
+      })
+
+      it.each(['PUT', 'DELETE'] as const)('rejects cross-origin %s', async method => {
+        expect((await change(method, control, admin, 'https://other.example')).status).toBe(403)
+      })
+
+      it.each([
+        { githubId: 43, grant: 'view' },
+        { ...control, grant: 'owner' },
+        { ...role, repo },
+        { ...control, githubId: '43' },
+      ])('rejects malformed changes %j', async body => {
+        expect((await change('PUT', body)).status).toBe(400)
+      })
+
+      it('requires an existing account', async () => {
+        expect((await change('PUT', { ...control, githubId: 999 })).status).toBe(404)
+        expect(await settings(repo)).toMatchObject({ users: expect.any(Array) })
+      })
+
+      it('AC5/6 audits each change once, newest first, scoped to the selected repo', async () => {
+        const other = 'foomakers/archive'
+        const target = { githubId: 43, login: 'ada', admin: false }
+        const audit = {
+          actor: 'octo',
+          actorGithubId: 42,
+          target: 'ada',
+          targetGithubId: 43,
+          at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        }
+        expect((await change('PUT', { ...control, repo: other, grant: 'approve' })).ok).toBe(true)
+        expect((await change('PUT', control)).ok).toBe(true)
+        expect((await change('PUT', control)).ok).toBe(true)
+        expect(await settings(repo)).toMatchObject({
+          users: expect.arrayContaining([{ ...target, grants: ['control'] }]),
+          audit: [{ ...audit, grant: 'control', op: 'grant' }],
+        })
+        expect((await change('DELETE', control)).ok).toBe(true)
+        expect((await change('DELETE', control)).ok).toBe(true)
+        expect(await settings(repo)).toMatchObject({
+          users: expect.arrayContaining([{ ...target, grants: [] }]),
+          audit: [
+            { ...audit, grant: 'control', op: 'revoke' },
+            { ...audit, grant: 'control', op: 'grant' },
+          ],
+        })
+        expect(await settings(other)).toMatchObject({
+          users: expect.arrayContaining([{ ...target, grants: ['approve'] }]),
+          audit: [{ ...audit, grant: 'approve', op: 'grant' }],
+        })
+        expect((await change('DELETE', { ...control, repo: other, grant: 'approve' })).ok).toBe(
+          true,
+        )
+        expect(await (await call(path, admin)).json()).toMatchObject({
+          repos: expect.arrayContaining([other]),
+        })
+      })
+
+      it('AC5 preserves audit identities after a rename and login reuse', async () => {
+        const repo = 'foomakers/renamed'
+        expect((await change('PUT', { ...control, repo })).ok).toBe(true)
+        await createSession(db, { githubId: 43, login: 'grace', token: 'ada-token' }, access)
+        await createSession(db, { githubId: 44, login: 'ada', token: 'new-token' }, access)
+        expect(await settings(repo)).toMatchObject({
+          audit: [{ actorGithubId: 42, targetGithubId: 43, grant: 'control', op: 'grant' }],
+        })
+      })
+
+      it('keeps one admin when both attempt self-removal and records only successful changes', async () => {
+        try {
+          expect((await change('PUT', role)).ok).toBe(true)
+          expect((await call(path, member)).status).toBe(200)
+          const responses = await Promise.all([
+            change('DELETE', { ...role, githubId: 42 }),
+            change('DELETE', role, member),
+          ])
+          expect(responses.filter(r => r.ok)).toHaveLength(1)
+          expect(responses.map(r => r.status)).toContain(409)
+          const removed = responses[0].ok ? admin : member
+          expect((await call(path, removed)).status).toBe(403)
+          const audit = await db.query(
+            `SELECT op FROM grant_audit WHERE "grant"='admin' ORDER BY at`,
+          )
+          expect(audit.rows).toEqual([{ op: 'grant' }, { op: 'revoke' }])
+        } finally {
+          await db.query('UPDATE users SET is_admin = (github_id = 42)')
+        }
+      })
     })
 
     it('AC2 does not grant enrollment rights on sign-in', async () => {
@@ -327,6 +545,10 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
       try {
         const me = await browser(url + '/v1/me')
         expect.soft(await me.json()).toEqual({ mode: 'local', login: 'local' })
+        expect.soft((await browser(url + '/v1/admin/grants')).status).toBe(403)
+        expect
+          .soft(await (await browser(url + logPath)).json())
+          .toMatchObject({ text: 'private transcript' })
         const proxied = await browser(url + '/v1/me', { headers: { 'x-forwarded-proto': 'https' } })
         expect.soft(proxied.status).toBe(403)
         const post = (origin: string) =>

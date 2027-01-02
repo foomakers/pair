@@ -69,7 +69,12 @@ function Log({ run, step, attempt }: Execution) {
   )
 }
 
-export function StepDetail({ run, step, attempt, max }: Execution & { max: number | undefined }) {
+export function StepDetail({
+  run,
+  step,
+  attempt,
+  max,
+}: Omit<Execution, 'run'> & { run: RunScope | undefined; max: number | undefined }) {
   const { round, state, findingCounts, durationMs, tokens, summary, reason } = attempt
   return (
     <li className='mr-4 mb-3 space-y-2 border-l-2 border-[var(--pair-dashboard-border)] px-3 py-1'>
@@ -104,7 +109,7 @@ export function StepDetail({ run, step, attempt, max }: Execution & { max: numbe
       ) : (
         <p className={muted}>Tokens unknown</p>
       )}
-      <Log run={run} step={step} attempt={attempt} />
+      {run && <Log run={run} step={step} attempt={attempt} />}
     </li>
   )
 }

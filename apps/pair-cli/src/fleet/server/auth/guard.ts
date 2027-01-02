@@ -1,6 +1,8 @@
 import type { IncomingMessage } from 'node:http'
 import type { Pool } from 'pg'
 import type { ServerAccess } from '../config'
+import type { Grant } from '../grants/can'
+import { loadPolicy } from '../grants/store'
 import { Refusal, type Operator, type Route } from '../http'
 import { requireLocal } from '../read-api'
 import { githubIdentity, GitHubRateLimit } from './github'
@@ -44,7 +46,14 @@ export async function requireUser(
     await revokeSession(db, id)
     return
   }
-  // Until #893 supplies grants, identity alone cannot authorize data access.
-  if (route.access !== 'identity') throw new Refusal(403, { error: 'forbidden' })
+  // Unscoped operator endpoints are local only.
+  if (!route.access) throw new Refusal(403, { error: 'forbidden' })
   return { mode: 'hosted', ...user }
+}
+
+export async function requireGrant(db: Pool, user: Operator, repo: string, grant: Grant) {
+  if (!repo && user.mode === 'hosted') throw new Refusal(404, { error: 'not-found' })
+  const { can } = await loadPolicy(db, user)
+  if (!can(user, repo, 'view')) throw new Refusal(404, { error: 'not-found' })
+  if (!can(user, repo, grant)) throw new Refusal(403, { error: 'forbidden' })
 }

@@ -95,19 +95,29 @@ API responses with a body are JSON. Errors carry an `error` code.
 
 | Endpoint | Access | Success |
 | --- | --- | --- |
-| `GET /v1/me` | Local operator or hosted session | `mode`, `login` and, for hosted accounts, `githubId` |
+| `GET /v1/me` | Local operator or hosted session | `mode`, `login` and, for hosted accounts, `githubId` and `admin` |
 | `GET /health` | Any client that reaches the port | `{ "status": "ok", "db": "ok" }`, or `503` when Postgres is unreachable |
 | `POST /v1/enroll-codes` | Loopback only | `code`, valid once until `expiresAt`, 10 minutes later |
 | `POST /v1/enroll` | `Authorization: Bearer <code>` | `runnerId` and its `credential`, returned only here |
 | `DELETE /v1/runners/self` | `Authorization: Bearer <credential>` | `runnerId`, now revoked |
 | `POST /v1/events` | `Authorization: Bearer <credential>` | `{ "ackedSeq": 10 }`, with `protocol` when the batch contains a `runner.hello` |
 | `GET /v1/requests?wait=25` | `Authorization: Bearer <credential>` | `200` with one `request` for this runner, or `204` on timeout |
-| `GET /v1/runs/:runKey/steps/:step/log` | Loopback only | Step log, partial copy or unavailable status |
+| `GET /v1/runs/:runKey/steps/:step/log` | Local operator or hosted View and Transcript with `?repo=:repo` | Step log, partial copy or unavailable status |
 | `GET /v1/runners` | Loopback only | `runners`, each with `state` and `lastContact` |
-| `GET /v1/repos` | Local operator or hosted session | `repos` from runner presence and history locally, empty in hosted mode pending grants |
-| `GET /v1/repos/:repo/overview?period=day` | Loopback only | `machines`, active `runs`, oldest-first `attention` and `tokens` for one repository. Use `day` or `week`. Both reads include `protocol`, `source` and `observedAt` |
-| `GET /v1/repos/:repo/runs` | Loopback only | Repository runs with `state`, `steps`, `progress` and optional `tokens` for the current instance. [Compare run groups](/docs/guides/fleet/compare-run-groups) uses `measured` and `estimated` totals plus the `unknown` count |
-| `GET /v1/repos/:repo/runs/:runKey` | Loopback only | One `run` with retained instance IDs, step attempts, timing, measured tokens and workflow progress. Add `?instance=:instanceId` for an earlier history |
+| `GET /v1/repos` | Local operator or hosted session | Observed `repos` filtered by View and a `permissions` map from each visible key to its effective grants |
+| `GET /v1/admin/grants` | Hosted administrator | `repos` from observations, retained grants and history. Add `?repo=:repo` for `users` with grants and newest-first `audit` entries |
+| `PUT /v1/admin/grants`, `DELETE /v1/admin/grants` | Same-origin hosted administrator | Grant or revoke a permission and return `200` with an empty JSON object |
+| `GET /v1/repos/:repo/overview?period=day` | Local operator or hosted View | `machines`, active `runs`, oldest-first `attention` and `tokens` for one repository. Use `day` or `week`. Both reads include `protocol`, `source` and `observedAt` |
+| `GET /v1/repos/:repo/runs` | Local operator or hosted View | Repository runs with `state`, `steps`, `progress` and optional `tokens` for the current instance. [Compare run groups](/docs/guides/fleet/compare-run-groups) uses `measured` and `estimated` totals plus the `unknown` count |
+| `GET /v1/repos/:repo/runs/:runKey` | Local operator or hosted View | One `run` with retained instance IDs, step attempts, timing, measured tokens and workflow progress. Add `?instance=:instanceId` for an earlier history |
+
+Hosted overview, run and log requests without `view` return `404`. A hosted log request without a repository also returns `404`. With `view` alone, a log request for that repository returns `403`.
+
+For [repository permissions](/docs/guides/fleet/manage-repository-permissions), send a JSON body such as `{"githubId":42,"repo":"sample/atlas","grant":"view"}`. Valid grants are `view`, `transcript`, `control`, `launch` and `approve`. To assign or remove the separate hub administrator role, use `{"githubId":42,"grant":"admin"}` without a repository. Each change creates one audit entry. Repeating the same request creates no extra entry. Repository history excludes hub role changes.
+
+Each repository audit entry includes `at`, `op`, `grant`, the latest known logins (`actor`, `target`) and stable numeric GitHub IDs (`actorGithubId`, `targetGithubId`). Use the IDs to identify who made the change and whose permissions changed, even after a rename.
+
+The grants endpoint returns `403` for a non-administrator or local operator. Writes return `400` for an invalid grant, `404` for an unknown account and `409` if the change would remove the last administrator.
 
 Encode `:repo` and `:runKey` for a URL: `foomakers/pair` becomes `foomakers%2Fpair`. The `runKey` of a run is `<runnerId>:<runId>`. Encode the step ID too. If the same runner and run ID appear in multiple repositories, add `?repo=foomakers%2Fpair` to select one.
 
@@ -158,7 +168,7 @@ fleet.example.com {
 }
 ```
 
-The run and step-log reads and `POST /v1/enroll-codes` are loopback-only. The hub refuses them when they arrive with forwarding headers such as `X-Forwarded-For`, but a proxy can be configured to omit those headers. Keep these routes out of the proxy: anyone who can create a code can connect a machine.
+In local mode keep all operator routes out of the proxy, even if it strips forwarding headers. For hosted mode, add the [browser routes](/docs/guides/fleet/access-a-shared-hub#configure-hosted-access). Keep `POST /v1/enroll-codes` private in both modes. Anyone who can create a code can connect a machine.
 
 If live logs stay empty behind the proxy, check that it forwards
 authenticated `GET /v1/requests` and allows its 25-second wait.

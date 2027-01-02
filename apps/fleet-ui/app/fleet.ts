@@ -142,8 +142,12 @@ interface Hub extends Observation {
   protocol: number
 }
 
+export const grants = ['view', 'transcript', 'control', 'launch', 'approve'] as const
+export type Grant = (typeof grants)[number]
+
 interface Catalog extends Hub {
   repos: string[]
+  permissions: Record<string, Grant[]>
 }
 
 interface Overview extends Hub {
@@ -257,10 +261,13 @@ function fallback(repos: string[], period: Period) {
 interface Identity {
   mode: 'local' | 'hosted'
   login: string
+  githubId?: number
+  admin?: boolean
 }
 
 export interface Snapshot {
   repos: string[]
+  permissions?: Catalog['permissions']
   user?: Identity
   expired?: boolean
   data?: FleetData
@@ -271,14 +278,20 @@ export interface Snapshot {
   historyUnavailable?: boolean
 }
 
+export function effectiveGrants({ user, permissions }: Snapshot, repo: string) {
+  if (user?.mode === 'local') return grants.filter(grant => grant !== 'approve')
+  return permissions?.[repo] ?? []
+}
+
 function selected(repos: string[], repo: string) {
   return repos.includes(repo) ? [repo] : repos
 }
 
 async function identify(signal: AbortSignal): Promise<Identity> {
-  const { mode, login } = await request<Identity>('/v1/me', signal)
+  const identity = await request<Identity>('/v1/me', signal)
+  const { mode, login } = identity
   if (!['local', 'hosted'].includes(mode) || typeof login !== 'string') throw new Error()
-  return { mode, login }
+  return identity
 }
 
 async function readCatalog(signal: AbortSignal) {
@@ -346,7 +359,7 @@ export async function loadFleet(
     )
     const data = combine(entries)
     if (user.mode === 'local') cacheOverview(catalog, entries, period)
-    const snapshot = { user, repos, data }
+    const snapshot = { user, repos, data, permissions: catalog.permissions }
     return includeHistory ? await withHistory(entries, signal, snapshot) : snapshot
   } catch (error) {
     if (error instanceof SessionExpired) return { repos: [], expired: true }

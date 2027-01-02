@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import type { GroupBy } from '../lib/aggregate'
 import { loadFleet, type Period, type Snapshot } from './fleet'
 
@@ -185,10 +185,10 @@ function pushRoute(route: Route, next: Route) {
 }
 
 export function useFleet() {
+  const [revision, refresh] = useReducer((value: number) => value + 1, 0)
   const [route, setRoute] = useState<Route>()
   const [snapshot, setSnapshot] = useState<Snapshot>({ repos: [] })
-  const repo = route?.repo
-  const period = route?.period
+  const { repo, period } = route ?? {}
   const includeHistory = route?.page === 'Runs' && !route.key
   const position = useScrollPosition(snapshot, route?.page)
 
@@ -220,7 +220,7 @@ export function useFleet() {
       history.replaceState(history.state, '', url(next))
       setRoute(next)
     })
-  }, [repo, period, includeHistory])
+  }, [repo, period, includeHistory, revision])
 
   function navigate(changes: Partial<Route>, scroll?: number) {
     const next = nextRoute(route ?? initial, changes)
@@ -232,7 +232,7 @@ export function useFleet() {
     setRoute(next)
   }
 
-  return { ...snapshot, route: route ?? initial, navigate }
+  return { ...snapshot, route: route ?? initial, navigate, refresh, revision }
 }
 
 export type FleetView = ReturnType<typeof useFleet>
