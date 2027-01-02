@@ -934,6 +934,7 @@ test('no circular prev/next footer links on any docs page', async ({ page }) => 
     '/docs/guides/fleet/inspect-a-run',
     '/docs/guides/fleet/access-a-shared-hub',
     '/docs/guides/fleet/manage-repository-permissions',
+    '/docs/guides/fleet/compare-run-groups',
     '/docs/guides/fleet/use-fleet-controls',
     '/docs/guides/install-via-marketplace',
     '/docs/guides/join-a-pair-project',

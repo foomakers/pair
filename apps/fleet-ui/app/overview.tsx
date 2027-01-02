@@ -1,6 +1,7 @@
 import {
   BoltIcon,
   Button,
+  DashboardSelect,
   DashboardSurface,
   LinkIcon,
   Progress,
@@ -8,9 +9,10 @@ import {
   TerminalIcon,
 } from '@pair/brand'
 import type { ReactNode } from 'react'
+import { aggregate, groupBy } from '../lib/aggregate'
 import type { FleetData, Machine, RequestStep, Run } from './fleet'
-import { Tokens } from './tokens'
-import type { FleetView } from './use-fleet'
+import { summary, Tokens } from './tokens'
+import { groupOptions, type FleetView } from './use-fleet'
 
 type ContentProps = Pick<FleetView, 'route' | 'navigate'> & { data: FleetData }
 
@@ -185,8 +187,6 @@ function Activity({
         onClick={() => navigate({ page: 'Runs', machine: '', run: '' })}>
         All runs →
       </Button>
-    ) : title === 'Run history' ? (
-      'Newest first'
     ) : (
       'Oldest first'
     )
@@ -208,32 +208,162 @@ function Activity({
   )
 }
 
-function Runs({ data, route, navigate }: ContentProps) {
-  const { machine, run } = route
+function RunToolbar({ route, navigate }: ContentProps) {
+  const { query, state, group, machine, run } = route
+  const states = ['running', 'parked', 'done', 'failed', 'skipped']
+  return (
+    <div className='flex flex-wrap items-center gap-2 text-sm'>
+      <input
+        type='search'
+        aria-label='Search runs'
+        placeholder='Search card, run, machine or workflow…'
+        className='mr-auto h-10 w-full rounded-lg border border-[var(--pair-dashboard-border)] bg-[var(--pair-dashboard-surface)] px-3 outline-pair-blue sm:w-80'
+        value={query}
+        onChange={event => navigate({ query: event.target.value })}
+      />
+      {(machine || run) && <code className='break-all'>{machine || run}</code>}
+      {(machine || run || query || state) && (
+        <Button
+          variant='ghost'
+          className={`border-none ${accent}`}
+          onClick={() => navigate({ machine: '', run: '', query: '', state: '', selected: [] })}>
+          Clear filters
+        </Button>
+      )}
+      <DashboardSelect
+        label='State'
+        value={state}
+        options={[
+          { value: '', label: 'All states' },
+          ...states.map(value => ({ value, label: value[0]!.toUpperCase() + value.slice(1) })),
+        ]}
+        onChange={event => navigate({ state: event.target.value })}
+      />
+      <DashboardSelect
+        label='Group by'
+        value={group}
+        options={groupOptions}
+        onChange={event =>
+          navigate({ group: groupOptions[event.target.selectedIndex]!.value, selected: [] })
+        }
+      />
+    </div>
+  )
+}
+
+function KpiBar({
+  totals,
+  selected,
+  navigate,
+}: {
+  totals: ReturnType<typeof aggregate>
+  selected: number
+  navigate: FleetView['navigate']
+}) {
+  return (
+    <DashboardSurface
+      role='region'
+      aria-label='Run totals'
+      className='flex flex-wrap items-center gap-4 px-4 py-3 text-sm sm:px-6'>
+      <strong>
+        {selected ? `${selected} group${selected === 1 ? '' : 's'} selected` : 'All filtered runs'}
+      </strong>
+      <span>
+        {totals.count} {totals.count === 1 ? 'run' : 'runs'}
+      </span>
+      <Progress done={totals.done} total={totals.total} />
+      <span className='ml-auto'>
+        <strong>{totals.measured + totals.estimated} tokens</strong> · {summary(totals)}
+      </span>
+      {selected > 0 && (
+        <Button
+          variant='ghost'
+          className={`border-none ${accent}`}
+          onClick={() => navigate({ selected: [] })}>
+          Clear selection
+        </Button>
+      )}
+    </DashboardSurface>
+  )
+}
+
+function Runs(props: ContentProps) {
+  const { data, route, navigate } = props
+  const { machine, run, group, state } = route
+  const query = route.query.trim().toLowerCase()
   const matches = (item: Run | RequestStep) =>
-    (!machine || item.runnerId === machine) && (!run || item.runKey === run)
+    (!machine || item.runnerId === machine) &&
+    (!run || item.runKey === run) &&
+    (!state || ('step' in item ? 'parked' : item.state) === state) &&
+    (!query ||
+      [item.runId, item.runnerId, item.repo, item.workflow, item.card && `#${item.card}`].some(
+        value => value?.toLowerCase().includes(query),
+      ))
   const requests = data.attention.filter(matches)
   const runs = data.runs
     .filter(matches)
     .sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))
+  const groups = group ? groupBy(runs, group) : new Map([['Run history', runs]])
+  const selected = new Set(route.selected)
+  function toggle(name: string) {
+    const next = selected.has(name)
+      ? route.selected.filter(value => value !== name)
+      : [...route.selected, name]
+    navigate({ selected: next })
+  }
   return (
     <div className='space-y-5'>
-      {(machine || run) && (
-        <div className='flex flex-wrap items-center gap-3 text-sm'>
-          <code className='break-all'>{machine || run}</code>
-          <Button
-            variant='ghost'
-            className={`border-none ${accent}`}
-            onClick={() => navigate({ machine: '', run: '' })}>
-            Clear filter
-          </Button>
-        </div>
-      )}
+      <RunToolbar {...props} />
+      <KpiBar
+        totals={aggregate(groups, route.selected)}
+        selected={selected.size}
+        navigate={navigate}
+      />
       {requests.length > 0 && (
         <Activity title='Needs your attention' items={requests} navigate={navigate} />
       )}
-      {(runs.length > 0 || !requests.length) && (
-        <Activity title='Run history' items={runs} navigate={navigate} />
+      {runs.length > 0 ? (
+        <DashboardSurface
+          role='region'
+          aria-label='Run history'
+          className={`overflow-hidden ${divided}`}>
+          {[...groups].map(([name, members]) => (
+            <section key={name} className={divided}>
+              <div className='flex min-h-16 flex-wrap items-center gap-2 px-4 py-3 sm:px-6'>
+                <h2 className='break-all text-lg font-bold tracking-tight'>
+                  {group ? (
+                    <label className='flex cursor-pointer items-center gap-2'>
+                      <input
+                        type='checkbox'
+                        className='h-4 w-4 accent-pair-blue'
+                        checked={selected.has(name)}
+                        onChange={() => toggle(name)}
+                      />
+                      {name || 'Unknown workflow'}
+                    </label>
+                  ) : (
+                    name
+                  )}
+                </h2>
+                <span className={`rounded-full px-2.5 py-1 font-semibold ${active} text-xs`}>
+                  {members.length}
+                </span>
+                <span className={`ml-auto ${muted}`}>
+                  {summary(aggregate(new Map([[name, members]]), []))}
+                </span>
+              </div>
+              {members.map(item => (
+                <ActivityRow key={`${item.repo}:${item.runKey}`} item={item} navigate={navigate} />
+              ))}
+            </section>
+          ))}
+        </DashboardSurface>
+      ) : (
+        !requests.length && (
+          <DashboardSurface role='region' aria-label='Run history' className={`p-6 ${muted}`}>
+            No runs
+          </DashboardSurface>
+        )
       )}
     </div>
   )

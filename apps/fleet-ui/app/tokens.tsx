@@ -7,7 +7,7 @@ interface Trend {
   period: Period
 }
 
-function summary({ measured, estimated, unknown }: Omit<Bucket, 'start'>) {
+export function summary({ measured, estimated, unknown }: Omit<Bucket, 'start'>) {
   return `${measured} measured · ${estimated} estimated · ${unknown} missing`
 }
 

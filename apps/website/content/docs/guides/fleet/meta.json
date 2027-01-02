@@ -6,6 +6,7 @@
     "inspect-a-run",
     "access-a-shared-hub",
     "manage-repository-permissions",
+    "compare-run-groups",
     "use-fleet-controls"
   ]
 }

@@ -108,7 +108,7 @@ API responses with a body are JSON. Errors carry an `error` code.
 | `GET /v1/admin/grants` | Hosted administrator | `repos` from observations, retained grants and history. Add `?repo=:repo` for `users` with grants and newest-first `audit` entries |
 | `PUT /v1/admin/grants`, `DELETE /v1/admin/grants` | Same-origin hosted administrator | Grant or revoke a permission and return `200` with an empty JSON object |
 | `GET /v1/repos/:repo/overview?period=day` | Local operator or hosted View | `machines`, active `runs`, oldest-first `attention` and `tokens` for one repository. Use `day` or `week`. Both reads include `protocol`, `source` and `observedAt` |
-| `GET /v1/repos/:repo/runs` | Local operator or hosted View | `runs` of a repository, with `state`, `steps` and `progress` |
+| `GET /v1/repos/:repo/runs` | Local operator or hosted View | Repository runs with `state`, `steps`, `progress` and optional `tokens` for the current instance. [Compare run groups](/docs/guides/fleet/compare-run-groups) uses `measured` and `estimated` totals plus the `unknown` count |
 | `GET /v1/repos/:repo/runs/:runKey` | Local operator or hosted View | One `run` with retained instance IDs, step attempts, timing, measured tokens and workflow progress. Add `?instance=:instanceId` for an earlier history |
 
 Hosted overview, run and log requests without `view` return `404`. A hosted log request without a repository also returns `404`. With `view` alone, a log request for that repository returns `403`.

@@ -84,9 +84,9 @@ const parent = {
 
 const missing = () => new Response(null, { status: 404 })
 
-function runResponse(url: URL, run: RunDetail) {
+function runResponse(url: URL, run: RunDetail, extraRuns: RunDetail[]) {
   const { pathname } = url
-  if (pathname === runsApi) return Response.json({ runs: [run, parent] })
+  if (pathname === runsApi) return Response.json({ runs: [run, parent, ...extraRuns] })
   if (!pathname.startsWith(runsApi + '/')) return missing()
   const key = decodeURIComponent(pathname.slice(runsApi.length + 1))
   if (key === runKey)
@@ -99,50 +99,109 @@ async function open(
   path = runPath,
   run: RunDetail = current,
   log: (url: URL) => Response = missing,
-  grants?: string[],
+  {
+    grants,
+    extraRuns = [],
+    historyFails = false,
+    overviewFails = false,
+    hideMachines = false,
+  }: {
+    grants?: string[]
+    extraRuns?: RunDetail[]
+    historyFails?: boolean
+    overviewFails?: boolean
+    hideMachines?: boolean
+  } = {},
 ) {
   history.replaceState(null, '', path)
+  const identity = grants
+    ? { mode: 'hosted', login: 'octo', githubId: 42, admin: false }
+    : { mode: 'local', login: 'local' }
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href)
     const { pathname } = url
-    if (pathname === '/v1/me')
-      return Response.json(
-        grants
-          ? { mode: 'hosted', login: 'octo', githubId: 42, admin: false }
-          : { mode: 'local', login: 'local' },
-      )
+    if (pathname === '/v1/me') return Response.json(identity)
+    if (pathname === runsApi && historyFails) return new Response(null, { status: 503 })
     if (pathname.endsWith('/log')) return log(url)
     if (pathname === '/v1/repos')
       return Response.json({ ...hub, repos: [repo], permissions: { [repo]: grants } })
     if (pathname === '/v1/repos/foomakers%2Fpair/overview')
-      return Response.json({
-        ...hub,
-        repo,
-        machines: [
-          { runnerId, state: 'online', observedAt, source, lastContact: observedAt, protocol: 2 },
-        ],
-        runs: [
-          {
+      return overviewFails
+        ? missing()
+        : Response.json({
+            ...hub,
             repo,
-            runnerId,
-            source,
-            observedAt,
-            runKey,
-            runId: run.runId,
-            workflow: 'implement',
-            state: run.state,
-            progress: run.progress,
-          },
-        ],
-        attention: [],
-        tokens: [],
-      })
-    return runResponse(url, run)
+            machines: hideMachines
+              ? []
+              : [
+                  {
+                    runnerId,
+                    state: 'online',
+                    observedAt,
+                    source,
+                    lastContact: observedAt,
+                    protocol: 2,
+                  },
+                ],
+            runs: [
+              {
+                repo,
+                runnerId,
+                source,
+                observedAt,
+                runKey,
+                runId: run.runId,
+                workflow: 'implement',
+                state: run.state,
+                progress: run.progress,
+              },
+            ],
+            attention: [],
+            tokens: [],
+          })
+    return runResponse(url, run, extraRuns)
   })
   await act(async () => {
     render(<Fleet />)
   })
 }
+
+// #889 F-889-01: a transient history failure must not widen the selected run.
+it('preserves a historical run filter until history recovers', async () => {
+  const path = '/?page=runs&repo=foomakers%2Fpair&run=rnr_office%3Aplan-716'
+  await open(path, current, missing, { historyFails: true })
+  expect(param('run')).toBe(parent.runKey)
+  const savedPath = location.pathname + location.search
+  cleanup()
+  await open(savedPath)
+  expect(param('run')).toBe(parent.runKey)
+})
+
+// #889 F-889-01: cached overview has no authoritative historical runs.
+it('keeps the historical run selected when the overview falls back to cache', async () => {
+  const path = '/?page=runs&repo=foomakers%2Fpair&run=rnr_office%3Aplan-716'
+  await open(path)
+  cleanup()
+  await open(path, current, missing, { overviewFails: true })
+  expect(param('run')).toBe(parent.runKey)
+})
+
+// #889 F-889-03: a historical runner may no longer advertise this repository.
+it('keeps a selected historical machine when it leaves the current machine list', async () => {
+  await open('/?page=runs&repo=foomakers%2Fpair&machine=rnr_office', current, missing, {
+    hideMachines: true,
+  })
+  expect(param('machine')).toBe('rnr_office')
+})
+
+// #889 F-889-03: an unavailable history cannot disprove a historical machine.
+it('keeps a selected historical machine while history is unavailable', async () => {
+  await open('/?page=runs&repo=foomakers%2Fpair&machine=rnr_office', current, missing, {
+    hideMachines: true,
+    historyFails: true,
+  })
+  expect(param('machine')).toBe('rnr_office')
+})
 
 afterEach(() => {
   cleanup()
@@ -253,7 +312,7 @@ it('#888 shows an explicitly measured zero in the run summary', async () => {
 })
 
 it('#893 AC1 keeps progress and findings visible with view alone, without logs or actions', async () => {
-  await open(runPath, current, missing, ['view'])
+  await open(runPath, current, missing, { grants: ['view'] })
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '3 of 7')
   for (const name of ['Chat', 'Commands']) {
     const tab = screen.queryByRole('tab', { name })
@@ -272,7 +331,7 @@ it('#893 AC1 removes an open transcript when the next poll reports only view', a
   const grants = ['view', 'transcript']
   const log = () =>
     Response.json({ status: 'available', runnerId, acquiredAt: observedAt, text: 'Private log' })
-  await open(runPath, current, log, grants)
+  await open(runPath, current, log, { grants })
   await click(showReview().getAllByRole('button', { name: /log/i })[0]!)
   expect(screen.getByText('Private log')).toBeVisible()
   grants.pop()
@@ -417,6 +476,73 @@ it('#888 opens a completed run from Runs', async () => {
   await click(screen.getByText('plan-716'))
   expect(param('key')).toBe(parent.runKey)
   expect(tab('Activity')).toBeVisible()
+})
+
+// #889 AC1–4. The active execution appears in both overview and history.
+const measured = { ...current, tokens: { measured: 120, estimated: 12, unknown: 1 } }
+const reviewRun = {
+  ...first,
+  state: 'done',
+  runKey: 'rnr_laptop:review-889',
+  runId: 'review-889',
+  card: '889',
+  workflow: { name: 'review' },
+  tokens: { measured: 33, estimated: 5, unknown: 0 },
+}
+const totals = () => screen.getByRole('region', { name: /totals|summary/i })
+const group = () => screen.getByRole('combobox', { name: /group by/i })
+const selectGroup = (name: RegExp) => screen.getByRole('checkbox', { name })
+function choose(select: HTMLElement, name: RegExp) {
+  const option = within(select).getByRole('option', { name }) as HTMLOptionElement
+  fireEvent.change(select, { target: { value: option.value } })
+}
+
+it('#889 redistributes runs once and totals only the two selected workflows', async () => {
+  await open('/?page=runs', measured, missing, { extraRuns: [reviewRun] })
+  choose(group(), /repo/i)
+  expect(selectGroup(/foomakers\/pair/)).not.toBeChecked()
+  choose(group(), /machine/i)
+  expect(selectGroup(/rnr_office/)).toBeVisible()
+  expect(selectGroup(/rnr_laptop/)).toBeVisible()
+  for (const run of [current, parent, reviewRun]) expect(screen.getByText(run.runId)).toBeVisible()
+  expect(totals()).toHaveTextContent(/5\s*\/\s*9/)
+  choose(group(), /workflow/i)
+  fireEvent.click(selectGroup(/implement/i))
+  fireEvent.click(selectGroup(/review/i))
+  expect(totals()).toHaveTextContent(/4\s*\/\s*8/)
+  expect(totals()).toHaveTextContent(/153 measured.*17 estimated.*1 (unknown|missing)/i)
+})
+
+it('#889 restores the scoped selection and filters after opening a run', async () => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  await open('/?page=runs&repo=foomakers%2Fpair&machine=rnr_laptop', measured, missing, {
+    extraRuns: [reviewRun],
+  })
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '888' } })
+  choose(screen.getByRole('combobox', { name: /state|status/i }), /running/i)
+  choose(group(), /state|status/i)
+  fireEvent.click(selectGroup(/running/i))
+  await click(screen.getByText(current.runId))
+  await click(crumbs().getByText('Runs'))
+  expect(param('machine')).toBe(runnerId)
+  expect(param('repo')).toBe(repo)
+  expect(screen.getByRole('searchbox')).toHaveValue('888')
+  expect(screen.getByRole('combobox', { name: /state|status/i })).toHaveDisplayValue(/running/i)
+  expect(group()).toHaveDisplayValue(/state|status/i)
+  expect(selectGroup(/running/i)).toBeChecked()
+  expect(screen.getByText(current.runId)).toBeVisible()
+  expect(screen.queryByText(reviewRun.runId)).toBeNull()
+  expect(totals()).toHaveTextContent(/3\s*\/\s*7/)
+  expect(totals()).toHaveTextContent(/120 measured/i)
+})
+
+it('#889 clears an empty search without broadening repository scope', async () => {
+  await open('/?page=runs&repo=foomakers%2Fpair')
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'no-such-run' } })
+  expect(totals()).toHaveTextContent(/0 runs/i)
+  fireEvent.click(screen.getByRole('button', { name: /clear filters/i }))
+  expect(param('repo')).toBe(repo)
+  expect(totals()).toHaveTextContent(/2 runs/i)
 })
 
 // #888 T-2 rendering requirement for trees over 200 nodes.

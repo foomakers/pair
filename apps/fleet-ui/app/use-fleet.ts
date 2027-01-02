@@ -1,7 +1,16 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
+import type { GroupBy } from '../lib/aggregate'
 import { loadFleet, type Period, type Snapshot } from './fleet'
 
 export const pages = ['Overview', 'Board', 'Runs', 'Machines', 'Settings'] as const
+export const groupOptions = [
+  { value: '', label: 'No grouping' },
+  { value: 'machine', label: 'By machine' },
+  { value: 'repo', label: 'By repository' },
+  { value: 'workflow', label: 'By workflow' },
+  { value: 'state', label: 'By state' },
+] as const
+
 export interface Route {
   repo: string
   page: (typeof pages)[number]
@@ -10,9 +19,16 @@ export interface Route {
   key: string
   instance: string
   period: Period
+  query: string
+  state: string
+  group: GroupBy | ''
+  selected: string[]
 }
 
+const runFilters = { query: '', state: '', group: '' as const, selected: [] }
+
 const initial: Route = {
+  ...runFilters,
   repo: '',
   page: 'Overview',
   machine: '',
@@ -22,10 +38,21 @@ const initial: Route = {
   instance: '',
 }
 
+function readRunFilters(params: URLSearchParams) {
+  const group = groupOptions.find(option => option.value === params.get('group'))?.value ?? ''
+  return {
+    query: params.get('q') ?? '',
+    state: params.get('state') ?? '',
+    group,
+    selected: group ? params.getAll('selected') : [],
+  }
+}
+
 function fromUrl(): Route {
   const params = new URLSearchParams(location.search)
   const key = location.pathname === '/run' ? (params.get('key') ?? '') : ''
   return {
+    ...readRunFilters(params),
     repo: params.get('repo') ?? '',
     page: key
       ? 'Runs'
@@ -40,10 +67,12 @@ function fromUrl(): Route {
 
 export function url(route: Route) {
   const params = new URLSearchParams()
-  if (route.repo) params.set('repo', route.repo)
+  for (const key of ['repo', 'machine', 'run', 'state', 'group'] as const) {
+    if (route[key]) params.set(key, route[key])
+  }
   if (route.page !== 'Overview') params.set('page', route.page.toLowerCase())
-  if (route.machine) params.set('machine', route.machine)
-  if (route.run) params.set('run', route.run)
+  if (route.query) params.set('q', route.query)
+  for (const name of route.selected) params.append('selected', name)
   params.set('period', route.period)
   if (route.key) {
     params.set('key', route.key)
@@ -53,19 +82,35 @@ export function url(route: Route) {
   return `/?${params}`
 }
 
-function normalize(route: Route, { repos, data, error }: Snapshot): Route {
+function normalize(
+  route: Route,
+  { repos, data, error, historyUnavailable, cachedAt }: Snapshot,
+): Route {
   if (error && !repos.length) return route
   const repo = repos.includes(route.repo) ? route.repo : ''
   if (route.key && repo) return route
   const page = route.page === 'Board' && !repo ? 'Overview' : route.page
-  return { ...route, repo, page, ...filters(route, data), key: '', instance: '' }
+  return {
+    ...route,
+    repo,
+    page,
+    ...filters(route, data, historyUnavailable || cachedAt !== undefined),
+    key: '',
+    instance: '',
+  }
 }
 
-function filters(route: Route, data: Snapshot['data']) {
+function filters(route: Route, data: Snapshot['data'], historyUnavailable?: boolean) {
   const machine =
-    !data || data.machines.some(m => m.runnerId === route.machine) ? route.machine : ''
+    !data ||
+    historyUnavailable ||
+    data.machines.some(m => m.runnerId === route.machine) ||
+    [...data.runs, ...data.attention].some(r => r.runnerId === route.machine)
+      ? route.machine
+      : ''
   const run =
     !data ||
+    historyUnavailable ||
     [...data.runs, ...data.attention].some(
       r => r.runKey === route.run && (!machine || machine === r.runnerId),
     )
@@ -122,6 +167,16 @@ function useScrollPosition(snapshot: Snapshot, page?: Route['page']) {
   return position
 }
 
+function nextRoute(route: Route, changes: Partial<Route>) {
+  const next = { ...route, key: '', instance: '' }
+  if (changes.page && !changes.key) Object.assign(next, runFilters)
+  if (changes.repo !== undefined && changes.repo !== route.repo) {
+    next.run = ''
+    if (!changes.key) next.selected = []
+  }
+  return { ...next, ...changes }
+}
+
 function pushRoute(route: Route, next: Route) {
   const origin = route.key ? history.state?.origin : { route, scroll: window.scrollY }
   if (next.key && !route.key) history.replaceState({ ...history.state, scroll: window.scrollY }, '')
@@ -133,8 +188,7 @@ export function useFleet() {
   const [revision, refresh] = useReducer((value: number) => value + 1, 0)
   const [route, setRoute] = useState<Route>()
   const [snapshot, setSnapshot] = useState<Snapshot>({ repos: [] })
-  const repo = route?.repo
-  const period = route?.period
+  const { repo, period } = route ?? {}
   const includeHistory = route?.page === 'Runs' && !route.key
   const position = useScrollPosition(snapshot, route?.page)
 
@@ -169,11 +223,12 @@ export function useFleet() {
   }, [repo, period, includeHistory, revision])
 
   function navigate(changes: Partial<Route>, scroll?: number) {
-    const next = { ...(route ?? initial), key: '', instance: '', ...changes }
+    const next = nextRoute(route ?? initial, changes)
     position.current = scroll
-    if (next.repo !== repo && changes.run === undefined) next.run = ''
     if (next.repo !== repo || next.period !== period) setSnapshot(clearData)
-    pushRoute(route ?? initial, next)
+    if (!changes.page && changes.query !== undefined)
+      history.replaceState(history.state, '', url(next))
+    else pushRoute(route ?? initial, next)
     setRoute(next)
   }
 

@@ -28,6 +28,7 @@ interface Activity extends Observation {
 export interface Run extends Activity {
   startedAt?: string
   progress: { done: number; total: number }
+  tokens?: Omit<Bucket, 'start'>
 }
 
 type ListedRun = Omit<Run, 'workflow'> & { workflow?: { name: string } }
@@ -113,14 +114,17 @@ export async function loadRun(repo: string, key: string, instance: string, signa
   return run
 }
 
-async function historyFor({ repo, machines }: Overview, signal: AbortSignal) {
+async function historyFor({ repo, machines, runs: active }: Overview, signal: AbortSignal) {
   const { runs } = await request<{ runs: ListedRun[] }>(runsPath(repo), signal)
   const unsupported = new Set(
     machines.filter(m => m.protocol === 'unsupported').map(m => m.runnerId),
   )
-  return runs
-    .filter(run => run.repo === repo && run.state !== 'running' && !unsupported.has(run.runnerId))
-    .map(({ workflow, ...run }) => ({ ...run, ...(workflow && { workflow: workflow.name }) }))
+  const byKey = new Map(active.map(run => [run.runKey, run]))
+  for (const { workflow, ...run } of runs) {
+    if (run.repo !== repo || unsupported.has(run.runnerId)) continue
+    byKey.set(run.runKey, { ...run, ...(workflow && { workflow: workflow.name }) })
+  }
+  return [...byKey.values()]
 }
 
 export interface RequestStep extends Activity {
@@ -327,7 +331,7 @@ async function withHistory(
 ) {
   try {
     const history = await Promise.all(entries.map(entry => historyFor(entry, signal)))
-    snapshot.data.runs.push(...history.flat())
+    snapshot.data.runs = history.flat()
     return snapshot
   } catch (error) {
     if (error instanceof SessionExpired || error instanceof RateLimited) throw error
