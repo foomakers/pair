@@ -704,6 +704,34 @@ describe('Fleet grant changes and audit history (#893)', () => {
 })
 
 describe('Fleet grant repository switching (#893)', () => {
+  it('does not restore stale grants while a reselected repository is loading', async () => {
+    const pending = deferred<void>()
+    let visits = 0
+    const user = { login: 'mira', githubId: 81, admin: false, grants: ['control'] }
+    serveSettings({ [pair]: ['view'], [docs]: ['view'] }, repo => {
+      if (repo === docs || (repo === pair && ++visits > 1))
+        return pending.promise.then(() => Response.json({ users: [user], audit: [] }))
+      return Response.json({ users: [user], audit: [] })
+    })
+    await openFleet('page=settings')
+    const selector = within(screen.getByRole('main')).getByRole('combobox', { name: /repo/i })
+    await act(async () => {
+      fireEvent.change(selector, { target: { value: pair } })
+    })
+    expect(toggle('mira', 'control')).toBeChecked()
+    await act(async () => {
+      fireEvent.change(selector, { target: { value: docs } })
+    })
+    await act(async () => {
+      fireEvent.change(selector, { target: { value: pair } })
+    })
+    expect(screen.getByRole('main')).not.toHaveTextContent(/mira/)
+    await act(async () => {
+      pending.resolve()
+    })
+    expect(toggle('mira', 'control')).toBeChecked()
+  })
+
   it('AC6 clears grants and history during a switch and ignores a late response', async () => {
     const slow = deferred<void>()
     const user = { login: 'mira', githubId: 81, admin: false }
